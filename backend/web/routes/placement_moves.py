@@ -54,6 +54,7 @@ async def _recover_later() -> None:
     """A move cut short by a restart resolves once the devices are known
     again (discovery runs at boot): the source stays, the copy is cancelled."""
     await asyncio.sleep(20.0)
+    await asyncio.to_thread(_handoff.settle_left_over)
     try:
         await _handoff.recover()
     except Exception:  # noqa: BLE001
@@ -290,11 +291,35 @@ async def get_received(hid: str, request: Request) -> JSONResponse:
     # for seconds).
     r = await asyncio.to_thread(_handoff.status_of, hid)
     if r is None:
+        why = _start_failed_for(hid, request)
+        if why:
+            return JSONResponse({"state": "failed", "error": why})
         return JSONResponse({"error": "no handoff %s here" % hid}, status_code=404)
     refused = _sender_refusal(request, str(r.get("title") or ""))
     if refused is not None:
         return refused
     return JSONResponse(r)
+
+
+def _start_failed_for(hid: str, request: Request) -> str:
+    """Why this move's copy could not start here, for this computer's own UI
+    or the computer that sent it (its session is gone, so its sender is the
+    one written down when it came); anyone else hears nothing."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+    from backend.web.core import remote_origin as _remote_origin
+
+    rec = _handoff.start_failed(hid)
+    if rec is None or _guests.scope_guest(request) is not None:
+        return ""
+    if _remote.from_remote(request):
+        who = _remote_origin.caller(request)
+        device = str(who.get("device") or "")[:63]
+        if not device or device != rec.get("from"):
+            return ""
+        if rec.get("from_verified") and not who.get("verified"):
+            return ""
+    return str(rec.get("error") or "")
 
 
 @router.post("/api/placement/handoff/{hid}/release")

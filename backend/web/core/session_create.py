@@ -1187,6 +1187,12 @@ async def _create(
     # Read before the lock: the launch gate's own lock is taken around its
     # change callback, which may want the registry lock.
     waiting_now = _waiting_names() if auto_title and title_base else None
+    if payload.get("handoff") is not None:
+        # What an interrupted move left under this name goes before this copy
+        # takes it: after that, the left-over is no longer looked for.
+        from backend.web.core import placement_handoff as _handoff
+
+        await asyncio.to_thread(_handoff.settle_left_over)
     with srv.ENGINE.lock:
         if title in srv.ENGINE.instances:
             # A NAME WE INVENTED IS OURS TO RE-INVENT. The numbering above ran
@@ -1413,6 +1419,11 @@ async def _create(
         except Exception as err:  # noqa: BLE001
             if srv.log.ErrorLog is not None:
                 srv.log.ErrorLog.Printf("failed to create instance %s: %v", title, err)
+            if payload.get("handoff") is not None:
+                # The computer that sent it is waiting to hear: say why.
+                from backend.web.core import placement_handoff as _handoff
+
+                _handoff.note_start_failed(payload.get("handoff"), str(err))
             # ONLY OUR OWN RECORD, and only OUR failure to report — see
             # :func:`_drop_failed_start`. A title that now belongs to a live
             # session must not be popped (that is how an orphan is minted) and
@@ -2982,7 +2993,9 @@ async def start_batch(
     the same choices (agent, account, folder, computer, ``plan``…: every key
     ``POST /api/instances`` takes, but ``title`` and ``prompt``).
 
-    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``:
+    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``. A task may
+    be ``{"task": "…", "repo_path": "…"}``: that one starts in its own
+    folder (never General), the others in the body's:
 
     * 2 to :data:`BATCH_MAX` non-empty tasks, else **400** (one task is
       ``POST /api/instances``).
@@ -3011,7 +3024,18 @@ async def start_batch(
             {"error": "tasks must be a list of what each session should do"},
             status_code=400,
         )
-    tasks = [str(t).strip() for t in raw if isinstance(t, str) and str(t).strip()]
+    # A line is its words, or {"task", "repo_path"}: a line the person put
+    # in a project of its own (New, SPEC §8.4.1). The rest share the body's.
+    tasks: list = []
+    folders: list = []
+    for t in raw:
+        own = ""
+        if isinstance(t, dict):
+            own = str(t.get("repo_path") or "").strip()
+            t = t.get("task")
+        if isinstance(t, str) and t.strip():
+            tasks.append(t.strip())
+            folders.append(own)
     if len(tasks) < 2:
         return JSONResponse(
             {
@@ -3045,6 +3069,14 @@ async def start_batch(
     failed: list = []
     for i, (task, title) in enumerate(zip(tasks, titles)):
         one = dict(body, prompt=task, title=title)
+        if folders[i]:
+            # Its own project: a repository, never General.
+            one["repo_path"] = folders[i]
+            one.pop("general", None)
+            # The branches picked are the other project's: this one starts
+            # from its own default.
+            for key in ("base_ref", "base_branch", "continue_branch"):
+                one.pop(key, None)
         if link is not None or i == 0:
             # A person's start: the gate was asked above (or by the far
             # computer), so it is not asked again per task.

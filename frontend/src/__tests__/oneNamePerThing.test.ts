@@ -33,7 +33,8 @@ describe("one name per thing", () => {
   });
 
   it("halted is gone: the toast, the lead's line and the Settings switch say failed", () => {
-    expect(code("components/EventToasts.tsx")).toContain('"Shipping failed on " + namedSlot(env.session)');
+    expect(code("lib/toastLook.ts")).toContain('return "Shipping failed on " + name');
+    expect(code("components/EventToasts.tsx")).toContain("shipFailedToast(namedSlot(env.session),");
     expect(code("components/EventToasts.tsx")).not.toMatch(/"[^"]*\bhalted\b[^"]*"\s*\+/);
     expect(code("components/settings/screens/Workspace.tsx")).toContain("Tell the agent when shipping fails");
     expect(code("components/settings/screens/Workspace.tsx")).not.toContain("shipping halt");
@@ -57,7 +58,7 @@ describe("one name per thing", () => {
     expect(editor).toContain('<Switch label="Show in New"');
     expect(editor).not.toContain("In the picker");
     const list = code("components/routes/RouteList.tsx");
-    expect(list).toContain('<h2 className="re-group">Other routes</h2>');
+    expect(list).toContain('<h2 className="re-group">Built-in routes</h2>');
     expect(list).toContain("/> Shown in New");
     expect(list).not.toContain(">More</h2>");
     // The hint under By hand says which option it describes.

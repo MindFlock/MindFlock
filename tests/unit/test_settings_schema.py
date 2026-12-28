@@ -183,6 +183,18 @@ def test_nothing_is_changed_on_an_empty_store(home):
     assert all(r["changed"] in (False, None) for r in p["settings"])
 
 
+def test_an_empty_experiments_record_is_not_a_change(home):
+    """A new install writes ui.experimental as {"items": {}, "kept": []} on
+    first load: "Changed from default" said 1 with nothing changed (newcomer
+    judge 4). A record that holds a choice still counts."""
+    S.update_settings(ui={"experimental": {"items": {}, "kept": []}})
+    p = R.schema_payload()
+    assert _row(p, "ui.experimental")["changed"] is False
+    assert p["changed"] == 0
+    S.update_settings(ui={"experimental": {"items": {"canvas": True}, "kept": []}})
+    assert _row(R.schema_payload(), "ui.experimental")["changed"] is True
+
+
 def test_a_saved_value_is_changed_and_a_value_equal_to_default_is_not(home):
     S.update_settings(general={"long_command_minutes": 25, "revive_on_start": False})
     p = R.schema_payload()

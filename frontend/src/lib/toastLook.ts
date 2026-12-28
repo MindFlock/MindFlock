@@ -61,20 +61,25 @@ export function toastInput(msg: string, o: LookOpts = {}): ToastInput {
     ...(action ? { action } : {}),
     ...(o.link ? { link: { label: o.link.label, onRun: o.link.onClick } } : {}),
     duration: lookDuration(msg, o),
+    // Something failed or was not done: it wraps and stays until dismissed.
+    ...(err ? { stays: true } : {}),
   };
 }
 
 /** Put a toast up. The same words already on screen are replaced in place
  * (one copy, its timer restarted); with the stack full, the oldest toast
- * with nothing to press steps aside so the newest is seen — an Undo is
- * never pushed off (ui/Toast folds a fourth one into the bell instead). */
+ * with nothing to press steps aside so the newest is seen — an Undo or a
+ * failure is never pushed off (ui/Toast folds a fourth one into the bell
+ * instead). */
 export function showToast(input: ToastInput, store: ToastStore = toastStore): string {
   const shown = store.shown();
   if (input.id && shown.some((t) => t.id === input.id)) return store.show(input);
   const same = shown.find((t) => t.title === input.title && (t.message || "") === (input.message || ""));
   if (same) return store.show({ ...input, id: same.id });
   if (shown.length >= TOAST_MAX) {
-    const old = shown.find((t) => !t.action);
+    // Never a failure the person has not dismissed: with only those and
+    // Undos up, the newest folds into the bell (ui/Toast).
+    const old = shown.find((t) => !t.action && !t.stays);
     if (old) store.dismiss(old.id);
   }
   return store.show(input);
@@ -96,4 +101,12 @@ export function retractSaid(msg: string, store: ToastStore = toastStore): void {
 export function installToastLook(store: ToastStore = toastStore): () => void {
   setToastSink({ show: (msg, o) => void say(msg, o, store), retract: (msg) => retractSaid(msg, store) });
   return () => setToastSink(null);
+}
+
+/** "Shipping failed on release-notes: failed to open a pull request: gh:
+ * not available": the reason is in the toast, not only on Routes (judge 4
+ * daily 5). */
+export function shipFailedToast(name: string, reason: string, told: boolean): string {
+  const why = String(reason || "").trim();
+  return "Shipping failed on " + name + (why ? ": " + why : "") + (told ? " — the agent was told what failed" : "");
 }

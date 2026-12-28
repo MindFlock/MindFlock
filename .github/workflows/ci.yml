@@ -141,9 +141,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Parallel runs take ~4 min (Ubuntu) / ~9 min (full macOS); a wedged
-    # runner or a hang pytest-timeout cannot interrupt fails here, not at 6 h.
-    timeout-minutes: 30
+    # The full run takes ~29 min (Ubuntu); a wedged runner or a hang
+    # pytest-timeout cannot interrupt fails here, not at 6 h.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 

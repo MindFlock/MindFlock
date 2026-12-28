@@ -510,15 +510,20 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
         {fixed ? (
           <h1 className="re-title">{draft.name}</h1>
         ) : (
-          <input
-            className="re-title re-title-input"
-            aria-label="Route name"
-            value={draft.name}
-            onChange={(e) => commit({ ...latest.current, name: e.target.value }, 600)}
-            onBlur={() => {
-              if (!latest.current.name.trim()) commit({ ...latest.current, name: plan.name || "New route" });
-            }}
-          />
+          // The name is a field: a pencil says so before it is clicked
+          // (newcomer judge 4, finding 10). A click on the pencil goes to it.
+          <label className="re-title-edit" title="Rename this route">
+            <input
+              className="re-title re-title-input"
+              aria-label="Route name"
+              value={draft.name}
+              onChange={(e) => commit({ ...latest.current, name: e.target.value }, 600)}
+              onBlur={() => {
+                if (!latest.current.name.trim()) commit({ ...latest.current, name: plan.name || "New route" });
+              }}
+            />
+            <Icon name="edit" size={14} className="re-title-pencil" />
+          </label>
         )}
         <span className="re-status" role="status" aria-live="polite">
           {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}

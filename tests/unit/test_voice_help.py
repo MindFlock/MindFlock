@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.web.core import commit_message
+from backend.web.core import help_docs
 from backend.web.core import voice_help as vh
 from backend.web.routes import voice as voice_routes
 from backend.web.server import app
@@ -35,21 +36,21 @@ def fresh(monkeypatch):
 @pytest.mark.parametrize(
     "question, want",
     [
-        ("how do I schedule a template", ("web-ui.md", "new-session dialog")),
-        ("how does the fence work", ("mcp.md", "fences")),
+        # Only the pages written for users are searched (core.help_docs):
+        # the reference's zones, code map, fences and team runs are not.
+        ("how do I schedule a task", ("flights.md", "schedule a route")),
+        ("what is a route", ("flights.md", "routes")),
         ("what does autopilot do", ("", "routes: commit, push")),
-        ("what are red zones", ("web-ui.md", "zones")),
-        ("how do I change the voice words", ("web-ui.md", "voice words")),
-        ("what is the code map", ("web-ui.md", "code map")),
+        ("what do the colours mean", ("web-ui.md", "colours and icons")),
+        ("how do I change the voice words", ("web-ui.md", "voice")),
         (
             "how do I restore a recently closed session",
-            ("web-ui.md", "recently closed"),
+            ("web-ui.md", "the window"),
         ),
-        ("what does the bell do", ("web-ui.md", "notifications")),
-        ("how do I work with other people", ("people.md", "people")),
+        ("what does the bell do", ("web-ui.md", "bell")),
+        ("how do I work with other people", ("web-ui.md", "other people")),
         ("how do I turn on spoken replies on the phone", ("web-ui.md", "voice")),
-        ("what is a team run", ("", "team run")),
-        ("how do I add my mac", ("", "device")),
+        ("how do I add my mac", ("", "computer")),
     ],
 )
 def test_search_finds_the_section(question, want):
@@ -99,6 +100,9 @@ def docs(monkeypatch, tmp_path):
         "# Other\n\nNothing about it here at all.\n", encoding="utf-8"
     )
     monkeypatch.setenv("MINDFLOCK_DOCS_DIR", str(d))
+    # Our own pages: served whole (the real docs' list is core.help_docs).
+    monkeypatch.setitem(help_docs.HELP_DOCS, "web-ui.md", help_docs.ALL)
+    monkeypatch.setitem(help_docs.HELP_DOCS, "other.md", help_docs.ALL)
     return d
 
 

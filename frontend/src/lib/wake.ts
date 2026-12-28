@@ -50,7 +50,7 @@ export function sleepWhy(title: string): string {
   if (peekTerm(title, "agent") && !parkedTitles().includes(title)) return SLEEP_ON_SCREEN;
   return "";
 }
-export const SLEEP_ON_SCREEN = "It is on screen here. Sleep is for a session you are not looking at";
+export const SLEEP_ON_SCREEN = "Not while it is on screen. Sleep is for a session you are not looking at";
 
 /** The server's reason for refusing a sleep (its `veto`), in plain words. */
 export function sleepRefusedText(name: string, veto: string): string {

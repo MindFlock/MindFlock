@@ -605,7 +605,7 @@ def test_the_bundle_shows_the_told_note_on_the_chip_and_the_toast():
         '+ (run.note ? "\\n" + run.note : "")',
         js,
     )
-    assert in_bundle('(d.note ? " — the agent was told what failed" : "")', js)
+    assert in_bundle('(told ? " — the agent was told what failed" : "")', js)
     assert in_bundle('id: "workspace-failure-notes"', js)
     # The row is a shared SettingSwitchRow: it names the field, the row saves it.
     assert in_bundle(

@@ -829,10 +829,12 @@ def test_kinds_dto_passes_option_labels_through_for_verify_only():
         if "option_labels" in fld
     ]
     # Review's mode (bugs / security / standards) and what it does with
-    # findings left after its last round carry labels too.
+    # findings left after its last round carry labels too, and Test's
+    # "fail" says it is a test written first.
     assert sorted(with_labels) == [
         ("review", "mode"),
         ("review", "unresolved"),
+        ("test", "expect"),
         ("verify", "ask"),
         ("verify", "ready"),
         ("verify", "who"),

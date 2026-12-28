@@ -2364,9 +2364,22 @@
   font-size: var(--fs-sm);
 }
 
-/* "Kept from last time · Clear" under New's box (wave 1.20, N8). */
+/* "Kept from last time · typing replaces it · Clear" under New's box
+   (wave 1.20, N8): easy to see (judge 4 daily 9), the box's own text
+   colour on a hairline pill, not small grey print. */
 .nw-kept {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  justify-self: start;
+  align-self: flex-start;
   margin: calc(-1 * var(--s1)) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-micro);
+  padding: 2px var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+.nw-kept b {
+  font-weight: 600;
 }

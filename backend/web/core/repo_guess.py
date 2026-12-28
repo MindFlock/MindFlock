@@ -30,7 +30,7 @@ question or a chore about the computer (``how do I``, ``what is``, ``disk``,
 Being wrong is cheap — the dialog shows the guess with its reason and one
 click changes it, and "Move to repo…" moves a session that started in the
 wrong place — so the guesser prefers a quick honest answer to a slow clever
-one. When nothing stands out it says General ("nothing points at a repo"),
+one. When nothing stands out it says General ("no project folder"),
 never a random repo.
 """
 
@@ -55,7 +55,7 @@ MAX_HISTORY = 400
 REPO_FLOOR = 1.5
 #: General's reason when nothing at all points anywhere: no clue either way
 #: (``core.work_place`` reads it as "not plainly about something else").
-NOTHING_WHY = "nothing points at a repo"
+NOTHING_WHY = "no project folder"
 #: Half-life of a past session's weight (days).
 HALF_LIFE_DAYS = 21.0
 

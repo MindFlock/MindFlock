@@ -452,7 +452,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "mobile",
     label: "Your phone → Phones signed in",
-    sub: "Each phone signs in on its own and is signed out here",
+    sub: "A sign-in for each phone, signed out here one by one",
     terms: ["paired phones", "phones signed in", "sign out phone", "each phone signs in", "phone pairing"],
     anchor: "#mobile-pairing",
   },

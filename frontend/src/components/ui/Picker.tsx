@@ -64,6 +64,9 @@ export type PickerItem = {
   keywords?: string[];
   /** The digit (0–9) that picks it. */
   digit?: number;
+  /** The heading it sits under while nothing is searched ("Your routes"):
+   * one heading where the group changes from the row before. */
+  group?: string;
   /** A second, muted line under the name (a route's "What it does"); the
    * search matches it too. */
   sub?: string;
@@ -330,6 +333,14 @@ export function PickerList(props: PickerListProps) {
   const body: ReactNode[] = [];
   const footRow: ReactNode[] = [];
   entries.forEach((e, i) => {
+    const before = entries[i - 1];
+    if (e.kind === "item" && e.item.group && !q.trim() && (before?.kind !== "item" || before.item.group !== e.item.group)) {
+      body.push(
+        <div key={"g-" + e.item.group} className="mf-mlabel" role="presentation">
+          {e.item.group}
+        </div>,
+      );
+    }
     if (i === unusableLabelAt && unusable) {
       body.push(
         <div key="u-label" className="mf-mlabel" role="presentation">

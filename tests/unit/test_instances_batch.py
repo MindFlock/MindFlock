@@ -164,3 +164,56 @@ def test_pressing_start_twice_starts_the_batch_once(env, monkeypatch, tmp_path):
     assert first.status_code == again.status_code == 202
     assert again.json()["replayed"] is True and again.json()["titles"] == ["a", "b"]
     assert len(runs) == 1
+
+
+def test_a_line_with_its_own_project_starts_there_and_only_that_line(env, monkeypatch):
+    """Daily 1 (judge 4): three tasks in two repositories is one trip
+    through New. A line the person put in another project goes as
+    {task, repo_path}; the others keep the folder the chip has."""
+    _go(monkeypatch)
+    calls = []
+
+    async def _now(payload, *, person="", link=None):
+        calls.append(dict(payload))
+        return sc.JSONResponse({"title": payload["title"]}, status_code=202)
+
+    async def _gated(payload, *, person="", auto="", peer_share=""):
+        calls.append(dict(payload))
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(sc, "create_requested", _now)
+    monkeypatch.setattr(sc, "create_result", _gated)
+    tasks = [LINES[0], {"task": LINES[1], "repo_path": "/work/acme-api"}, LINES[2]]
+    status, body = _batch(_body(tasks=tasks, general=True))
+    assert status == 202, body
+    assert [c["prompt"] for c in calls] == LINES
+    assert [c["repo_path"] for c in calls] == [_FOLDER, "/work/acme-api", _FOLDER]
+    # Its own project is a repository, so that line is never General.
+    assert [c.get("general") for c in calls] == [True, None, True]
+
+
+def test_the_base_branch_picked_for_one_project_is_not_the_others(env, monkeypatch):
+    calls = []
+
+    async def _any(payload, **kw):
+        calls.append(dict(payload))
+        return 202, {"title": payload["title"]}
+
+    async def _first(payload, **kw):
+        _status, out = await _any(payload)
+        return sc.JSONResponse(out, status_code=202)
+
+    _go(monkeypatch)
+    monkeypatch.setattr(sc, "create_requested", _first)
+    monkeypatch.setattr(sc, "create_result", _any)
+    status, _body_out = _batch(
+        _body(
+            tasks=[LINES[0], {"task": LINES[1], "repo_path": "/other/repo"}],
+            base_ref="develop",
+            base_branch="develop",
+        )
+    )
+    assert status == 202
+    assert calls[0]["base_ref"] == "develop"
+    assert calls[1]["repo_path"] == "/other/repo"
+    assert "base_ref" not in calls[1] and "base_branch" not in calls[1]

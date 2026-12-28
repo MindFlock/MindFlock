@@ -38,7 +38,7 @@ const state = (o: Partial<import("../api/phones").PairingState> = {}) => ({
 
 describe("the status line", () => {
   it("says what is in force", () => {
-    expect(pairingStatusText(state())).toMatch(/^Off\. Phones sign in with this computer's access token/);
+    expect(pairingStatusText(state())).toMatch(/^Off: every phone uses this computer's access token/);
     expect(pairingStatusText(state({ enabled: true, auth_enabled: false }))).toMatch(/sign-in is off on this computer/);
     expect(pairingStatusText(state({ enabled: true, live: true }))).toBe("On. No phone has paired yet.");
     expect(pairingStatusText(state({ enabled: true, live: true, phones: 1 }))).toBe("On. 1 phone paired.");

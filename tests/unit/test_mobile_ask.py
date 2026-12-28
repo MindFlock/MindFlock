@@ -117,16 +117,13 @@ def test_ask_sheet_speaks_the_server_contract():
 def test_ask_sheet_open_rules_and_notifications():
     a = _ask_section()
     refresh = _fn(a, "askRefresh")
-    # Never one put off, answered, already shown, or while typing into it.
-    assert (
-        'e.kind === "dialog" && e.parsed && !ask.answered[e.key] && !ask.later[e.key] && !ask.seen[e.key] && !askTypingInto(e.title)'
-        in refresh
-    )
+    # Nothing opens the sheet by itself (SPEC §6.6.1; judge 4, daily 2): the
+    # only open in the refresh is the push's link, which the person tapped.
+    assert "askShow(" not in refresh and "askOpenFor(" not in refresh
+    assert "if (!ask.deepDone) askDeepLink();" in refresh
+    assert "if (ask.open) { askRelist(); return; }" in refresh
     # A prose question is in the stepper only while it is the one shown.
     assert '(e.kind === "dialog" || shown)' in _fn(a, "askList")
-    assert "if (!ask.popup) return;" in refresh
-    # The push's deep link opens before (and regardless of) the pop-up setting.
-    assert refresh.index("askDeepLink()") < refresh.index("if (!ask.popup) return;")
     # A notification only for a hidden page; visible → a buzz, not while listening.
     announce = _fn(a, "askAnnounce")
     assert (
@@ -234,15 +231,11 @@ def test_ask_sheet_answers_claude_select_questions():
 
 
 def test_prose_questions_never_pop_up():
-    """Only a dialog opens the sheet by itself; a prose question opens on its
-    row or notification (askOpenFor), and its notification still goes out."""
+    """No ask opens the sheet by itself: it opens on its row, its Answer or
+    its notification (askOpenFor), and its notification still goes out."""
     a = _ask_section()
     refresh = _fn(a, "askRefresh")
-    fresh = refresh.split("var fresh = all.filter(")[1].split("});")[0]
-    assert 'e.kind === "dialog"' in fresh
-    # Nor a dialog the server could not parse (nothing to answer on the sheet;
-    # a misread frame of a busy screen is the usual reason there is one).
-    assert "e.parsed &&" in fresh
+    assert "askShow(" not in refresh
     entry = _fn(a, "askEntryOf")
     assert "parsed: a.parsed !== false" in entry
     # An older server's clarify stand-in is unparsed too (no `asking` at all).
@@ -250,6 +243,23 @@ def test_prose_questions_never_pop_up():
     # Announced (buzz / notification) whatever its kind.
     assert "askAnnounce(e);" in refresh
     assert "askOpenFor(e.title" in a
+
+
+def test_the_sheet_never_goes_on_to_another_sessions_ask():
+    """After an answer or a Later the sheet shows that session's next ask or
+    closes; once the ask it shows is gone, the same (judge 4, daily 2: the
+    sheet went on to another session's ask over the one opened)."""
+    a = _ask_section()
+    same = _fn(a, "askSameSession")
+    assert "x.title === e.title" in same
+    advance = _fn(a, "askAdvance")
+    assert "askSameSession(" in advance and "list[0]" not in advance
+    assert "if (!next) { askClose(); return; }" in advance
+    relist = _fn(a, "askRelist")
+    gone = relist.split("if (e && at < 0) {\n      // Gone")[1].split("} else if (!e)")[
+        0
+    ]
+    assert "askSameSession(list, e)" in gone and "list[0]" not in gone
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

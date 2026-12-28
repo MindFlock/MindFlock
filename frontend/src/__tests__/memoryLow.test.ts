@@ -107,9 +107,9 @@ describe("↩ Bring back on a row (Coming back = Ask me)", () => {
     expect(offersComeBack(null, "mini::api")).toBe(false);
   });
 
-  it("is on the row's second line, where no move line is", () => {
+  it("is on the row's second line, where no move line is, or one says a Bring back failed", () => {
     const row = code("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain("{!editing && !moveLine && <ComeBackLink inst={inst} />}");
+    expect(row).toContain("{!editing && offersBringBackAgain(moveLine) && <ComeBackLink inst={inst} />}");
     expect(code("components/grid/DeviceChip.tsx")).toMatch(/<Icon name="undo" size=\{12\} \/> \{BRING_BACK\}/);
   });
 });

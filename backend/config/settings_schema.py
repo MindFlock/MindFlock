@@ -576,7 +576,7 @@ _PLACED: Dict[str, _Place] = {
         "projects-git",
         "Branches",
         "Live branch",
-        "The branch that means shipped to users",
+        "Work merged here counts as shipped",
         "production",
         "release branch",
         "deployed",
@@ -1265,7 +1265,7 @@ _PLACED: Dict[str, _Place] = {
         "security",
         "Access",
         "Reachable from your other computers",
-        "Over Tailscale, with the access gate on. Off: this computer only",
+        "On: your phone and other computers can open it. Off: only this computer",
         "Who may open MindFlock",
         "bind",
         "listen",
@@ -1312,7 +1312,7 @@ _PLACED: Dict[str, _Place] = {
     "general.phone_pairing": _p(
         "phone",
         "Your phone",
-        "Phones sign in on their own",
+        "A sign-in for each phone",
         "Phones get their own sign-in you can revoke here",
         "phone pairing",
         "pair phone",
@@ -1506,7 +1506,7 @@ _PLACED: Dict[str, _Place] = {
     "general.self_watch": _p(
         "health",
         "This computer",
-        "Keep helpers in check",
+        "Restart helpers using too much memory",
         "Restarts a MindFlock helper that uses far more memory than it should",
         "self watch",
         "memory leak",
@@ -2940,7 +2940,13 @@ def unplaced_fields() -> List[str]:
 
 
 def _unset(v: Any) -> bool:
-    return v is None or v == "" or v == {} or v == []
+    """Nothing chosen: None, empty, or a record whose every member is
+    (``ui.experimental``'s ``{"items": {}, "kept": []}``, which a new install
+    writes on first load: it counted as "Changed from default" with nothing
+    changed, newcomer judge 4)."""
+    if isinstance(v, dict):
+        return all(_unset(x) for x in v.values())
+    return v is None or v == "" or v == []
 
 
 def _rule_value(d: SettingDef, s: settings_store.Settings) -> bool:

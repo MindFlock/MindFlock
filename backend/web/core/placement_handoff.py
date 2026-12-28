@@ -104,6 +104,12 @@ _RECEIVED: Dict[str, Dict[str, Any]] = {}
 #: handoff id → the Instance that was armed (a record whose title now names
 #: another session, or none, is over).
 _RECEIVED_INST: Dict[str, Any] = {}
+
+#: Copies whose agent could not start here: move id → why, and who sent it.
+#: The session and its record are gone by then; the sender, asking, is told
+#: the reason instead of "no such move". Kept in memory, START_FAILED_KEEP_S.
+_START_FAILED: Dict[str, Dict[str, Any]] = {}
+START_FAILED_KEEP_S = 600.0
 #: A handoff never released within this long is over: its input is freed and
 #: its brief parked for a person (:func:`_sweep_received`).
 RECEIVED_TTL = 900.0
@@ -1172,6 +1178,11 @@ def arm_receive(
             )
         except ValueError as err:
             return str(err)
+    # The copy first, its record after: a sweep between the two would find a
+    # record with no copy and drop it, and the sender would then hear "no
+    # handoff here" until it gave up ("lost the copy").
+    with _LOCK:
+        _RECEIVED_INST[hid] = inst
     _received(
         hid,
         title=title,
@@ -1183,8 +1194,6 @@ def arm_receive(
         **({"from": sender[:63]} if sender else {}),
         **({"from_verified": True} if sender and sender_verified else {}),
     )
-    with _LOCK:
-        _RECEIVED_INST[hid] = inst
     _input_hold.hold(title, "being handed over from another of your computers")
     if in_place:
         st = receive_now(hid, repo_path, handoff)
@@ -1251,6 +1260,50 @@ def _agent_launched(title: str) -> bool:
         return bool(inst is not None and inst.Started())
     except Exception:  # noqa: BLE001
         return False
+
+
+def settle_left_over() -> None:
+    """Before a copy takes its name (and once after a restart): end what an
+    interrupted move left here. A copy whose agent had started outlives a
+    restart of MindFlock in tmux; the next copy of that name then could not
+    start ("tmux session already exists"). The sweep ends it, only when it is
+    certainly the copy's (:func:`_settle_orphan`), and only while no session
+    here has its name. Never raises."""
+    try:
+        _sweep_received()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def note_start_failed(handoff: Any, error: str) -> None:
+    """The copy made for this move could not start: remember why for its
+    sender (:func:`start_failed`), before the session and its record go."""
+    hid = str((handoff or {}).get("id") or "") if isinstance(handoff, dict) else ""
+    if not _HID_RE.match(hid):
+        return
+    now = time.time()
+    with _LOCK:
+        rec = _RECEIVED.get(hid) or {}
+        for old in [
+            h
+            for h, r in _START_FAILED.items()
+            if now - float(r.get("at") or 0) > START_FAILED_KEEP_S
+        ]:
+            _START_FAILED.pop(old, None)
+        _START_FAILED[hid] = {
+            "error": ("its agent could not start there: %s" % error)[:300],
+            "from": str(rec.get("from") or ""),
+            "from_verified": bool(rec.get("from_verified")),
+            "at": now,
+        }
+
+
+def start_failed(hid: str) -> Optional[Dict[str, Any]]:
+    """→ ``{error, from, from_verified}`` when this move's copy could not
+    start here, else None."""
+    with _LOCK:
+        rec = _START_FAILED.get(hid)
+        return dict(rec) if rec else None
 
 
 def status_of(hid: str) -> Optional[Dict[str, Any]]:
@@ -1878,7 +1931,7 @@ def turn_boundary(row: Dict[str, Any], dormant: str = "") -> str:
         return "its agent is mid-turn (%s)" % act
     q = row.get("queue") or {}
     if isinstance(q, dict) and int(q.get("pending") or 0) > 0:
-        return "it has queued prompts"
+        return "it has messages waiting for its agent"
     jobs = row.get("background_jobs") or row.get("jobs") or []
     if isinstance(jobs, list) and any(
         isinstance(j, dict) and j.get("state") in ("running", "stuck") for j in jobs
@@ -2518,8 +2571,14 @@ async def _wait_verified(
     path = "/api/placement/handoff/" + urllib.parse.quote(hid, safe="")
     deadline = time.monotonic() + timeout
     heard = time.monotonic()
+    missing = 0.0  # since when it answers, but knows no such move
     while time.monotonic() < deadline:
         status, body = await _remote.get_json(dev, path, 6.0)
+        if status != 404:
+            missing = 0.0
+        elif not missing:
+            # Its silence while it restarted is not part of this wait.
+            missing = heard = time.monotonic()
         if status == 200 and isinstance(body, dict):
             heard = time.monotonic()
             if body.get("state") in ("ok", "failed", "expired", "cancelled"):
@@ -4100,11 +4159,19 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
 
     m = move_by_id(mid)
     if not m or m.get("state") != "done":
-        return {"ok": False, "error": "no finished move %s to undo" % mid}
+        return {
+            "ok": False,
+            "code": "no_move",
+            "error": (
+                "that move did not finish, so it never went there"
+                if m
+                else "this computer has no record of moving it there"
+            ),
+        }
     try:
         dev = _send.resolve_device(m["device"])
     except Refusal as r:
-        return {"ok": False, "error": r.message}
+        return {"ok": False, "code": r.code, "error": r.message}
     me = str(_remote.self_identity().get("key") or "")
     status, body = await _remote.post_json(
         dev,
@@ -4138,23 +4205,36 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
             "only by hand there)" % (where, m["title"], m["remote_title"], where),
         )
     ok = status == 200 and isinstance(body, dict) and body.get("state") == "done"
+    why = "" if ok else undo_why(status, body, str(dev.get("host") or m["device"]))
     _log.record(
         "move.undone" if ok else "move.undo_failed",
         m["title"],
         m["device"],
-        (
-            "moved back from %s" % m["device"]
-            if ok
-            else "could not move it back: %s"
-            % (
-                (body or {}).get("error")
-                if isinstance(body, dict)
-                else "HTTP %d" % status
-            )
-        ),
+        "moved back from %s" % m["device"] if ok else "could not move it back: " + why,
         id=mid,
     )
-    return {"ok": ok, "status": status, "move": body}
+    out: Dict[str, Any] = {"ok": ok, "status": status, "move": body}
+    if not ok:
+        # Bring back can be pressed again: the move it undoes stays done.
+        out["error"] = why
+    return out
+
+
+def undo_why(status: int, body: Any, where: str) -> str:
+    """Why a Bring back did not happen, in plain words, from what the other
+    computer answered (``status`` 0: it did not answer at all). Its own
+    words when it gave any; never a bare "could not move it back" (judge
+    4, daily 3: the stand-in answered 501 with no words, and that was all
+    the person saw)."""
+    if isinstance(body, dict) and str(body.get("error") or "").strip():
+        return str(body["error"]).strip()
+    if status == 0:
+        return "%s isn't answering: it may be off or asleep" % where
+    if status in (404, 405, 501):
+        return "%s's MindFlock is too old to send it back" % where
+    if isinstance(body, dict) and body.get("state") == "rolled_back":
+        return "it could not be moved and stays on %s, untouched" % where
+    return "%s couldn't do it (error %d)" % (where, status)
 
 
 async def _resolve_one(m: Dict[str, Any]) -> Dict[str, Any]:
@@ -4280,6 +4360,7 @@ def _reset_for_tests() -> None:
         _DONE.clear()
         _RECEIVED.clear()
         _RECEIVED_INST.clear()
+        _START_FAILED.clear()
         _ELSEWHERE.clear()
         _DROPPED_TODO.clear()
         _PROMPT_REFUSED.clear()

@@ -34,7 +34,7 @@ describe("memoryDetail", () => {
         swap_free: 2 * GB,
         psi: { some_avg60: 17.4 },
       })
-    ).toBe("2.1 GB free of 23.5 GB (9%) · swap 88% used · stalled on memory 17% of the last minute");
+    ).toBe("2.1 GB free of 23.5 GB (9%) · swap 88% used · waiting for memory 17% of the last minute");
   });
 
   it("says the stall once: not here when the reason under it already names it", () => {
@@ -47,7 +47,7 @@ describe("memoryDetail", () => {
       why: ["processes stalled on memory 24% of the last minute"],
     };
     const both = memoryDetail(m) + " " + memoryReason(m);
-    expect(both.match(/stalled on memory 24%/g)).toHaveLength(1);
+    expect(both.match(/waiting for memory 24%/g)).toHaveLength(1);
   });
 
   it("leaves out a quiet swap and a calm PSI", () => {

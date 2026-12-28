@@ -170,3 +170,67 @@ describe("the card", () => {
     expect(src).not.toMatch(/addEventListener\("keydown", onKeyDown/);
   });
 });
+
+// --------------------------------------------------------------------------- //
+// Newcomer judge 4, finding 7: never over a control of the page, never an ask
+// the page itself shows (Routes › Running by itself)
+// --------------------------------------------------------------------------- //
+describe("never over the page's controls, never an ask the page shows", async () => {
+  const { askOnPage, askSelectors, controlBoxes, cornerPlace, PAGE_CONTROL } = await import("../components/decisions/CornerCard");
+  type R = { top: number; bottom: number; left: number; right: number; width: number; height: number };
+  const rect = (top: number, bottom: number, left = 1000, right = 1080): R => ({ top, bottom, left, right, width: right - left, height: bottom - top });
+  /** A fake element: its box and the ancestors `closest` finds. */
+  const el = (r: R, inside: string[] = []) => ({
+    getBoundingClientRect: () => r,
+    closest: (s: string) => (s.split(",").some((x) => inside.includes(x.trim())) ? {} : null),
+  });
+  const docOf = (map: (sel: string) => unknown[]) => ({ querySelectorAll: map }) as unknown as Document;
+
+  it("an ask the page lists itself is not repeated in the corner", () => {
+    const cards = [card({ title: "search-index" }), card({ title: "flaky-ci" })];
+    const shown = new Set(["search-index"]);
+    const picked = cornerPick(cards, { ...none, onPage: (c) => shown.has((c as { session: { title: string } }).session.title) }) as { id: string } | null;
+    expect(picked?.id).toBe("c-flaky-ci");
+    // Running by itself's Needs you row, the away strip's row, Needs you's row.
+    const sel = askSelectors({ id: "c-search-index", ref: "session:search-index", session: { title: "search-index" } } as never);
+    expect(sel).toContain('[data-session="search-index"][data-group="needs"]');
+    expect(sel).toContain('[data-card="c-search-index"]');
+    expect(sel).toContain('[data-ref="session:search-index"]');
+    expect(sel).toContain('[data-ask-shown="search-index"]');
+    // On screen only: a row with no box (another tab, folded) does not count,
+    // nor the corner card's own markup.
+    const c = card({ title: "search-index" });
+    expect(askOnPage(c, docOf(() => [el(rect(100, 140))]))).toBe(true);
+    expect(askOnPage(c, docOf(() => [el(rect(0, 0, 0, 0))]))).toBe(false);
+    expect(askOnPage(c, docOf(() => [el(rect(100, 140), [".corner-card"])]))).toBe(false);
+  });
+
+  it("finds the buttons under either corner, but not a terminal's own screen", () => {
+    const bottom = { top: 560, bottom: 760, left: 890, right: 1270 };
+    const top = { top: 50, bottom: 250, left: 890, right: 1270 };
+    const stop = el(rect(600, 628)); // flaky-ci's "Stop here…" under the bottom corner
+    const far = el(rect(400, 428)); // in the middle: under neither
+    const term = el(rect(700, 720), [".pane"]); // a terminal pane's own (its hidden typing field, its tabs)
+    const own = el(rect(600, 628), [".corner-card"]);
+    const seen: string[] = [];
+    const got = controlBoxes([bottom, top], docOf((s) => (seen.push(s), [stop, far, term, own])));
+    expect(seen).toEqual([PAGE_CONTROL]);
+    expect(got).toEqual([{ top: 600, bottom: 628, left: 1000, right: 1080 }]);
+    // A button under the bottom corner moves it to the top; under both, it waits.
+    expect(cornerPlace(bottom, top, got)).toBe("top");
+    expect(cornerPlace(bottom, top, [...got, { top: 60, bottom: 90, left: 1100, right: 1200 }])).toBe("off");
+    // A terminal filling the screen with the keyboard in it still gets the card.
+    const full = { top: 0, bottom: 800, left: 0, right: 1280 };
+    expect(cornerPlace(bottom, top, controlBoxes([bottom, top], docOf(() => [term])), full)).toBe("top");
+    for (const c of ["button", "a[href]", "input", '[role="button"]', '[role="tab"]']) expect(PAGE_CONTROL).toContain(c);
+  });
+
+  it("the card is placed with the page's controls in what it avoids, its top place under both top bars", () => {
+    const css = code("components/decisions/CornerCard.css");
+    expect(css).toContain("top: calc(var(--upper-bar-h) + var(--lower-bar-h) + var(--s3));");
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toContain('const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;');
+    expect(src).toContain("const avoid = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...controlBoxes([bottomBox, topBox])];");
+    expect(src).toContain("onPage: (c) => askOnPage(c)");
+  });
+});

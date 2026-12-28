@@ -312,13 +312,20 @@ describe("step 3: What should it do first?", () => {
     expect(T.SOURCES.map((s) => s.label)).toEqual(["GitHub issues and PRs", "Shortcut", "Jira", "Linear"]);
   });
 
-  it("a pick keeps its sign-in in Finish setting up; none picked takes it out; done items are left alone", () => {
+  it("a pick brings a skipped item back; none picked is not a skip; done items are left alone", () => {
     const steps = [
       { id: "github", done: false, skipped: false },
       { id: "tracker", done: false, skipped: true },
     ] as unknown as import("../api/types").SetupStatus["steps"];
     expect(T.sourceSteps(["github", "jira"], steps)).toEqual([{ step: "tracker", act: "unskip" }]);
-    expect(T.sourceSteps([], steps)).toEqual([{ step: "github", act: "skip" }]);
+    // newcomer judge 4, finding 6: Start used to skip GitHub and the tracker
+    // the person never saw, and Finish setting up said "Skipped for now"
+    expect(T.sourceSteps([], steps)).toEqual([]);
+    const fresh = [
+      { id: "github", done: false, skipped: false },
+      { id: "tracker", done: false, skipped: false },
+    ] as unknown as import("../api/types").SetupStatus["steps"];
+    expect(T.sourceSteps([], fresh)).toEqual([]);
     const done = [{ id: "github", done: true, skipped: false }] as unknown as import("../api/types").SetupStatus["steps"];
     expect(T.sourceSteps([], done)).toEqual([]);
   });

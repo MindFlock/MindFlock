@@ -299,8 +299,12 @@ describe("queue panel, hidden sessions, keyed sidebar, polling", () => {
       // (It also notes when you last typed there — the ask pop-up's "you are
       // already answering it" rule, lib/ask.ts.)
       // canSend() reads the CURRENT `ws` (and says "Reconnecting — that wasn't
-      // sent" over the pane when it isn't open).
-      has(TERMINALS, "term.onData((data) => { typedAt.set(title, Date.now()); if (canSend()) ws!.send(data); else return;") &&
+      // sent" over the pane when it isn't open). Before the first attach,
+      // letters wait for it (lib/heldKeys, heldKeys.test.ts).
+      has(
+        TERMINALS,
+        "term.onData((data) => { typedAt.set(title, Date.now()); if (firstAttach && held.hold(data)) return; if (firstAttach && held.waiting()) return sayNotSent(); if (canSend()) ws!.send(data); else return;"
+      ) &&
         has(TERMINALS, "const canSend = (): boolean => { if (ws && ws.readyState === WebSocket.OPEN) return true;")
     ).toBe(true);
   });

@@ -948,6 +948,24 @@ export function isHomeFolder(folder: string, home: string): boolean {
 
 /** The caret at the end of a box's text: a kept draft goes on where it
  * stopped, never glued in front of it (wave 1.20, N8). */
+/** A kept draft comes back selected (judge 4 daily 9): typing replaces
+ * it, an arrow key or a click keeps it. */
+export function selectAllText(el: HTMLInputElement | HTMLTextAreaElement | null | undefined): void {
+  if (!el || typeof el.setSelectionRange !== "function") return;
+  try {
+    el.setSelectionRange(0, el.value.length);
+  } catch {
+    /* an input type without a selection */
+  }
+}
+
+/** "Kept from last time" stays while the kept text is still in the box
+ * (its first line is), and goes once typing replaced it. */
+export function keptStill(text: string, kept: string): boolean {
+  const first = String(kept || "").trim().split("\n")[0].trim();
+  return !!String(text || "").trim() && !!first && text.includes(first);
+}
+
 export function caretToEnd(el: HTMLInputElement | HTMLTextAreaElement | null | undefined): void {
   if (!el || typeof el.setSelectionRange !== "function") return;
   const n = el.value.length;

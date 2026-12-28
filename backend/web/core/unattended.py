@@ -51,7 +51,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from backend.config.config import GetConfigDir
 from backend.fsutil import atomic_write_json, read_json
@@ -3256,30 +3256,30 @@ def _plural(n: int, one: str, many: str) -> str:
     return "%d %s" % (n, one if n == 1 else many)
 
 
-def stop_all_line(parts: dict) -> str:
-    """The confirm's sentence (SPEC §7.2): "4 routes stop where they are, and
-    an agent that is working on one pauses at the end of its turn. 2 agents
-    working with no route pause too. 2 schedules and 1 source stop starting
-    work. 1 helper closes." Parts that are 0 are left out."""
+def stop_all_lines(parts: dict) -> List[str]:
+    """The confirm's counts, one short line each (SPEC §7.2; newcomer judge
+    4, finding 5: the question used to be one 90-word paragraph): "4 routes
+    stop where they are." / "2 agents working with no route pause." / "2
+    schedules and 1 source stop starting work." / "1 helper closes." Parts
+    that are 0 are left out; an agent at work on a route pauses at the end of
+    its turn, said once under the routes."""
     out: List[str] = []
     if parts.get("route"):
+        n = parts["route"]
         out.append(
-            "%s where %s, and an agent that is working on one pauses at the end "
-            "of its turn."
+            "%s where %s. An agent at work on one pauses at the end of its turn."
             % (
-                _plural(parts["route"], "route stops", "routes stop"),
-                "it is" if parts["route"] == 1 else "they are",
+                _plural(n, "route stops", "routes stop"),
+                "it is" if n == 1 else "they are",
             )
         )
     if parts.get("working"):
         n = parts["working"]
-        verb = "pauses" if n == 1 else "pause"
         out.append(
-            "%s with no route %s%s."
+            "%s with no route %s."
             % (
                 _plural(n, "agent working", "agents working"),
-                verb,
-                " too" if parts.get("route") else "",
+                "pauses" if n == 1 else "pause",
             )
         )
     starts = []
@@ -3295,7 +3295,12 @@ def stop_all_line(parts: dict) -> str:
         )
     if parts.get("helpers"):
         out.append("%s." % _plural(parts["helpers"], "helper closes", "helpers close"))
-    return " ".join(out)
+    return out
+
+
+def stop_all_line(parts: dict) -> str:
+    """:func:`stop_all_lines` as one string (older pages show this)."""
+    return " ".join(stop_all_lines(parts))
 
 
 # ---- stopping and starting --------------------------------------------------------
@@ -3613,7 +3618,12 @@ async def stop_all(now: Optional[float] = None) -> dict:
                 await pause_at_turn_end(str(row["title"]), now)
             except Exception as err:  # noqa: BLE001
                 failed.append({"id": row["id"], "detail": str(err)})
-    return {"parts": parts, "line": stop_all_line(parts), "failed": failed}
+    return {
+        "parts": parts,
+        "line": stop_all_line(parts),
+        "lines": stop_all_lines(parts),
+        "failed": failed,
+    }
 
 
 # ---- this computer and the others ----------------------------------------------------
@@ -3682,34 +3692,64 @@ def _working_there(device: str) -> List[str]:
     ]
 
 
-def computer_line(c: dict, now: Optional[float] = None) -> str:
-    """The honest line for a computer whose rows are not on the page:
-    "mac-mini is offline, so what runs by itself on it is not listed here
-    and Stop all can't reach it. Last seen 2 h ago." (or "didn't answer",
-    or "remote control is off there"), then who was last seen working
-    there."""
-    now = time.time() if now is None else now
-    name = str(c.get("name") or c.get("key") or "Another computer")
+#: The sessions named per computer before "and N more".
+WORKING_SHOWN = 3
+
+
+def _working_short(working: Sequence[str]) -> str:
+    names = [t for t in working if t]
+    shown = ", ".join(names[:WORKING_SHOWN])
+    if len(names) > WORKING_SHOWN:
+        shown += " +%d" % (len(names) - WORKING_SHOWN)
+    return shown
+
+
+def _state_words(c: dict, now: float) -> str:
     why = str(c.get("why") or "offline")
     if why == "offline":
-        head = "%s is offline" % name
-    elif why == "no_control":
-        head = "Remote control is off on %s" % name
-    else:
-        head = "%s didn't answer" % name
-    line = (
-        "%s, so what runs by itself on it is not listed here and Stop all "
-        "can't reach it." % head
-    )
-    seen = float(c.get("last_seen") or 0.0)
-    if why == "offline" and seen > 0:
-        line += " Last seen %s ago." % _ago(now - seen)
-    working = [t for t in c.get("working") or [] if t]
+        seen = float(c.get("last_seen") or 0.0)
+        return "offline, last seen %s ago" % _ago(now - seen) if seen > 0 else "offline"
+    if why == "no_control":
+        return "remote control is off there"
+    return "didn't answer"
+
+
+def computer_line(c: dict, now: Optional[float] = None) -> str:
+    """The short line for one computer whose rows are not on the page:
+    "work-pc: offline, last seen 2 h ago." / "mac-mini: didn't answer. Last
+    seen working there: docs-search." (newcomer judge 4, finding 5: each used
+    to repeat that its rows are not listed and Stop all can't reach it;
+    :func:`not_reached_line` says that once)."""
+    now = time.time() if now is None else now
+    name = str(c.get("name") or c.get("key") or "Another computer")
+    line = "%s: %s." % (name, _state_words(c, now))
+    working = _working_short(c.get("working") or [])
     if working:
-        shown = ", ".join(working[:6])
-        if len(working) > 6:
-            shown += " and %d more" % (len(working) - 6)
-        line += " Working there when last seen: %s." % shown
+        line += " Last seen working there: %s." % working
+    return line
+
+
+def not_reached_line(computers: Sequence[dict]) -> str:
+    """ONE line for every computer Stop all can't reach, and what that means:
+    "Not reached: mac-mini, work-pc. What runs by itself there isn't listed
+    here and keeps running." Then, short, the agents last seen working
+    there: "Last seen working there: docs-search (mac-mini)." "" when every
+    computer answered."""
+    names = [str(c.get("name") or c.get("key") or "") for c in computers]
+    names = [n for n in names if n]
+    if not names:
+        return ""
+    line = (
+        "Not reached: %s. What runs by itself there isn't listed here and keeps running."
+        % ", ".join(names)
+    )
+    seen = []
+    for c in computers:
+        w = _working_short(c.get("working") or [])
+        if w:
+            seen.append("%s (%s)" % (w, c.get("name") or c.get("key")))
+    if seen:
+        line += " Last seen working there: %s." % "; ".join(seen)
     return line
 
 

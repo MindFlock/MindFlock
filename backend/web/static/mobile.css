@@ -2845,14 +2845,25 @@ html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.red
 @media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }
 
 /* --- review 5 -------------------------------------------------------------- */
-/* The session's name never cuts: it takes another line and the header
-   grows; below 360 the step button gives up padding first. */
+/* The session's name takes another line and the header grows; below 360
+   the step button gives up padding first. It breaks only between words (a
+   space, or after a "-"), never inside one: with Answer showing, the name
+   had 57 px and read "worker / - / schem / a" (judge 4, daily 12). A word
+   that is wider than the room ends in "…" on its line instead. */
 #app.flock[data-screen="session"] #picker-title {
   white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: break-word;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
   line-height: 1.15;
+}
+/* A narrow column (Answer showing beside it on a phone): a smaller name,
+   so "worker-" and "schema" each fit their line. */
+#app.flock[data-screen="session"] #picker { container-type: inline-size; }
+@container (max-width: 96px) {
+  #app.flock[data-screen="session"] #picker-title { font-size: 14px; letter-spacing: -0.01em; }
 }
 #app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
 
@@ -4533,6 +4544,9 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
   text-overflow: ellipsis;
 }
 .v1-line:empty { display: none; }
+/* A move or Bring back that failed: its whole reason, wrapped, and where the
+   session still is ("Couldn't bring it back: … Still on mac-mini."). */
+.v1-move-failed .v1-line { white-space: normal; overflow: visible; overflow-wrap: break-word; }
 .v1-ghost { min-height: 56px; cursor: default; opacity: 0.55; }
 /* Your list · 9 (T-168, SPEC §12.2 PH4): one row under the Needs you block. */
 .v1-list-row { width: 100%; border: 0; text-align: left; font: inherit; color: var(--text); }
@@ -4733,6 +4747,7 @@ html.v1 .v1s-qbtn {
 }
 html.v1 .v1s-qbtn:active { background: var(--press); }
 html.v1 .v1s-computer { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-why { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
 /* A card to check: how far its one button goes, and the chip that changes it
    for this card only (T-177). */
 html.v1 .v1s-far { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); }

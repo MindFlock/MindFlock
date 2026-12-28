@@ -138,7 +138,7 @@ const UNREAD: Record<string, string> = {
   signed_out: "Not signed in",
   no_token: "Not signed in",
   expiring: "Its login renews in its next session; numbers then",
-  keychain: "Numbers come from its sessions",
+  keychain: "Numbers show once one of its sessions runs",
   unreadable: "Can't read it right now",
   shared_history: "Its numbers can't be told apart from the others'",
   no_reading: "No numbers yet",
@@ -266,7 +266,7 @@ export function onLimitOptions(): { value: string; label: string }[] {
 export function onLimitHelp(value: string, isDefault = false): string {
   // One line under the row (about 60 characters fit).
   if (isDefault) {
-    return value === "switch" ? "New pool's default: sessions continue on the next account" : "Not chosen yet: sessions wait for the reset, as before";
+    return value === "switch" ? "New pool's default: sessions continue on the next account" : "You haven't picked yet: sessions wait for the reset";
   }
   if (value === "switch") return "Sessions continue on the next account, same conversation";
   if (value === "ask") return "A card asks: continue on the next account, or wait";

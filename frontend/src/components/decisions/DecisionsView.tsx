@@ -107,6 +107,7 @@ import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
 import { reducedMotion } from "../../lib/viewMode";
 import { openSession } from "../outbox/WaitingRow";
+import { fleetCounts } from "../bars/items/fleet/fleetItemModel";
 import { DialogTabs } from "../ui/DialogTabs";
 import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
@@ -1782,15 +1783,25 @@ function FlockArt() {
   );
 }
 
-/** The words when nothing waits (SPEC §6.4). */
+/** The words when nothing waits (SPEC §6.4), while an agent is at work. */
 export const EMPTY_WORDS = "Nothing needs you. Your agents are working.";
+/** The same, when no agent is at work: never "are working" over idle
+ * sessions (newcomer judge 4). */
+export const EMPTY_IDLE_WORDS = "Nothing needs you. No agent is working right now.";
+
+/** The empty deck's head: EMPTY_WORDS only while some agent is at work (the
+ * bottom bar's own "working" count, `fleetCounts`). */
+export function emptyWords(working: number): string {
+  return working > 0 ? EMPTY_WORDS : EMPTY_IDLE_WORDS;
+}
 
 /** Nothing waits: say so, with the resting flock and the way to Your list. */
 function EmptyDeck({ onYourList }: { onYourList(): void }) {
+  const working = fleetCounts(useInstances().data).working;
   return (
     <div className="dc-empty" id="dc-empty">
       <FlockArt />
-      <h2>{EMPTY_WORDS}</h2>
+      <h2>{emptyWords(working)}</h2>
       <p className="dc-muted">Questions, stopped agents and work to check land here the moment they come up.</p>
       <button type="button" className={btnClass("secondary", "md")} id="dc-empty-yourlist" onClick={onYourList}>
         Open {YOUR_LIST}

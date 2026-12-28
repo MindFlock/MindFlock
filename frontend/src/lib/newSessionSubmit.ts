@@ -44,6 +44,7 @@ import {
   type StartAccount,
 } from "../components/dialogs/newSession/startWords";
 import { landingCreated, landingFailed, landingPending, takeLanding } from "../components/dialogs/newSession/landing";
+import { showStartedRun } from "./routesPick";
 
 /** What the dialog had chosen at the press: the route (a saved route's id,
  * builtin:* or builtin:lane-*; "none" = Just the agent) and its name, and
@@ -71,7 +72,9 @@ export type BatchAnswer = {
 
 /** Several sessions from New's lines: the tasks, and the id that makes a
  * second press answer the first instead of starting them again. */
-export type ManyStart = { tasks: string[]; requestId: string };
+/** Several sessions: each line, or a line in a project of its own as
+ * `{task, repo_path}` (lib/linePlaces). */
+export type ManyStart = { tasks: Array<string | { task: string; repo_path: string }>; requestId: string };
 
 /** What the create path reads from the dialog at the render it was built in. */
 export interface NewSessionSubmitCtx {
@@ -393,6 +396,8 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // Plan first lands on the Map's Plan section, to watch the plan arrive
       // and press Go there; anything else on the Agent tab.
       if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
+      // Started on a route from the Routes page: its run, not the editor.
+      else if (!made.route?.error && showStartedRun(inst.title, route)) selectSession(inst.title, { noKeyboard: true });
       else selectSession(inst.title);
       // "Ask me before it ships" is the one choice the create can't carry
       // (a lane route arms its lane without it): only when it is ticked does

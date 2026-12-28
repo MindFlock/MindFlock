@@ -544,6 +544,14 @@ export function shortError(msg: string, title: string, where = ""): string {
   return m || "it could not be reached";
 }
 
+/** Whether a row still offers its Bring back link next to its move line:
+ * with no line, and after a Bring back that failed, so the person can try
+ * again (judge 4, daily 3: the row lost its Bring back after one failed).
+ * Not while a move is asked for, waits or runs, nor while it asks. */
+export function offersBringBackAgain(line: MoveLine | null | undefined): boolean {
+  return !line || (!!line.back && line.stage === "failed" && !line.ask);
+}
+
 /** The finished move that put a remote row where it is (newest first), so
  * Bring back has a move to undo; null when it was not moved from here. */
 export function moveOf(inst: Partial<Instance> | undefined, moves: MoveRecord[] | null | undefined): MoveRecord | null {

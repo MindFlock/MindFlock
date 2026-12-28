@@ -110,12 +110,23 @@ export type RunningAnswer = {
   device: string;
   /** Older servers: absent. */
   computers?: UnheardComputer[];
+  /** Stop all's counts, one short line each. */
+  lines?: string[];
+  /** One line for every computer it can't reach. */
+  not_reached?: string;
 };
 
 /** What Stop all's confirm adds for the computers it can't reach: their own
  * lines, so "after Stop all, nothing works" is never said of them. */
 export function unheardText(computers: readonly UnheardComputer[] | null | undefined): string {
   return (computers || []).map((c) => c.line).filter(Boolean).join(" ");
+}
+
+/** Stop all's question as short lines: what stops, what it can't reach, and
+ * that nothing is lost (judge 4: it was one 90-word paragraph). Pure. */
+export function stopAllLines(data: Pick<RunningAnswer, "line" | "lines" | "not_reached" | "computers"> | null | undefined): string[] {
+  const counts = data?.lines?.length ? data.lines : [data?.line || ""];
+  return [...counts, data?.not_reached || unheardText(data?.computers), "Every row stays here with Start again."].filter(Boolean);
 }
 
 /** The head's line (SPEC §7.2). */
@@ -251,9 +262,9 @@ async function startAgain(row: UnattendedRow) {
 
 async function stopAll(n: number) {
   try {
-    const out = await api<{ failed?: Array<{ id: string; detail: string }>; computers?: UnheardComputer[] }>("/api/unattended/running/stop-all", { method: "POST" });
+    const out = await api<{ failed?: Array<{ id: string; detail: string }>; computers?: UnheardComputer[]; not_reached?: string }>("/api/unattended/running/stop-all", { method: "POST" });
     const failed = out?.failed || [];
-    const unheard = unheardText(out?.computers);
+    const unheard = out?.not_reached || unheardText(out?.computers);
     if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
     else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard, { error: true });
     else toast("Stopped all " + n + ". Each one is kept with Start again");
@@ -450,7 +461,11 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
       {asking && parts && (
         <Confirm
           title={stopAllTitle(parts.total)}
-          body={[data?.line || "", "Every row stays here with Start again.", unheardText(data?.computers)].filter(Boolean).join(" ")}
+          body={stopAllLines(data).map((l) => (
+            <span key={l} className="rbi-stop-line">
+              {l}
+            </span>
+          ))}
           verb={"Stop all " + parts.total}
           onCancel={() => setAsking(false)}
           onConfirm={() => {

@@ -29,10 +29,15 @@
  * The start goes through POST /api/instances/batch (one start path for each
  * task, the gate asked once). Past this computer's room (GET
  * /api/memory/capacity `room`) the block says how many start now and that
- * the rest wait their turn. */
+ * the rest wait their turn.
+ *
+ * Each row can have its own project (lib/linePlaces): a line whose words
+ * point at another one says so on its row, "Looks like acme-api · Start it
+ * in acme-api"; picked, it reads "in acme-api · Undo" and starts there. */
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { Icon } from "../../icons";
+import { inPlace, looksLike, startItIn, UNDO_PLACE, type LinePick } from "../../lib/linePlaces";
 import { Segment } from "../ui/Segment";
 import "./manyLines.css";
 
@@ -244,16 +249,48 @@ export function useRoom(shown: boolean, read: () => Promise<{ room?: number | nu
 
 // ---- The block ---------------------------------------------------------
 
+/** A line's place (lib/linePlaces): the other project its words point at,
+ * and the one the person put it in (it starts there). */
+export type LinePlace = { other: LinePick | null; picked: LinePick | null };
+
 export type ManyLinesProps = {
   state: ManyLinesState;
   /** The branch (or name) each task's session gets, in task order. */
   names: readonly string[];
   room: number | null;
+  /** Each task's place, in task order. */
+  places?: readonly LinePlace[];
+  onPlace?(i: number, pick: LinePick | null): void;
 };
+
+/** A row's place: "in acme-api · Undo" once picked, else "Looks like
+ * acme-api · Start it in acme-api" when its words point elsewhere. */
+function RowPlace({ place, onPlace }: { place?: LinePlace; onPlace(pick: LinePick | null): void }) {
+  if (place?.picked)
+    return (
+      <span className="ml-place is-picked">
+        <Icon name="folder" size={12} />
+        <b>{inPlace(place.picked.name)}</b>
+        <button type="button" className="linklike ml-place-undo" onClick={() => onPlace(null)}>
+          {UNDO_PLACE}
+        </button>
+      </span>
+    );
+  if (!place?.other) return null;
+  const other = place.other;
+  return (
+    <span className="ml-place">
+      <span className="muted">{looksLike(other.name)}</span>
+      <button type="button" className="linklike ml-place-pick" title={other.path} onClick={() => onPlace(other)}>
+        {startItIn(other.name)}
+      </button>
+    </span>
+  );
+}
 
 /** The block under the box: the switch, then one row per task (number,
  * branch, task) or the one-session line. Draws nothing for one task. */
-export function ManyLines({ state, names, room }: ManyLinesProps) {
+export function ManyLines({ state, names, room, places, onPlace }: ManyLinesProps) {
   if (!state.shown) return null;
   const n = state.tasks.length;
   const over = overMaxWords(n);
@@ -288,6 +325,7 @@ export function ManyLines({ state, names, room }: ManyLinesProps) {
                   {first}
                   {more > 0 && <span className="ml-more"> · and {more === 1 ? "1 more line" : more + " more lines"}</span>}
                 </span>
+                {onPlace && <RowPlace place={places?.[i]} onPlace={(pick) => onPlace(i, pick)} />}
               </li>
             );
           })}

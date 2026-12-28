@@ -206,6 +206,19 @@ export const FINISH_ITEMS: readonly FinishItemDef[] = [
 /** The words of the group under the counted items. */
 export const FINISH_LATER_WORDS = "When you want them";
 
+/** A row's second line: "Done", "Skipped for now" only for what the person
+ * skipped, "Not set up yet" for a counted item still to do (never
+ * "Skipped" for something they did not skip: newcomer judge 4, finding 6);
+ * an item for when you want it says what it gives. */
+export const FINISH_NOT_YET = "Not set up yet";
+export function finishSub(item: Pick<FinishItem, "id" | "state" | "counted" | "sub">): string {
+  if (item.state === "done") return "Done";
+  if (item.state === "skipped") return "Skipped for now";
+  // The agent row's line is the step to do next ("Sign in to Claude Code").
+  if (item.id === FINISH_AGENT.id) return item.sub;
+  return item.counted ? FINISH_NOT_YET : item.sub;
+}
+
 /** What this computer knows about the items the server does not track; an
  * unknown fact (undefined) reads as not done. */
 export interface FinishFacts {

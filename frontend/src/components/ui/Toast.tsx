@@ -10,6 +10,9 @@
  *    timer line along its foot: the time left to press it. Pointer or focus
  *    on the toast holds the timer. A `link` is a quiet second way on, under
  *    the words ("mac-mini in Settings").
+ *  - A toast that says something failed or was not done (`stays`) wraps
+ *    its words over as many lines as they need and stays until it is
+ *    dismissed (newcomer judge 4, finding 8); every other keeps its time.
  *  - At most 3 on screen. One more does not push an older one off (an Undo
  *    must stay pressable): it folds straight into the bell. The bell listens
  *    with `store.onFold`.
@@ -58,6 +61,9 @@ export interface ToastItem {
   link?: ToastAction;
   /** Milliseconds on screen; defaults to TOAST_MS, or TOAST_ACTION_MS with an action. */
   duration?: number;
+  /** It says something failed or was not done: its words wrap and it stays
+   * until it is dismissed (no timer). */
+  stays?: boolean;
 }
 
 export type ToastInput = Omit<ToastItem, "id"> & { id?: string };
@@ -173,6 +179,10 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
     timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
   };
   const hold = (what: "pointer" | "focus" | "wait", on: boolean) => {
+    if (item.stays) {
+      held.current[what] = on;
+      return;
+    }
     const was = held.current.pointer || held.current.focus || held.current.wait;
     held.current[what] = on;
     const now = held.current.pointer || held.current.focus || held.current.wait;
@@ -184,6 +194,8 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
 
   useEffect(() => {
     left.current = ms;
+    // A failure stays until it is dismissed.
+    if (item.stays) return stop;
     if (!held.current.wait) start();
     return stop;
     // Restart only when the toast itself changes (same id shown again).
@@ -198,7 +210,7 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
   const alert = item.icon === "st-failed" || item.icon === "st-offline";
   return (
     <div
-      className={"ui-toast" + (item.action ? " has-action" : "")}
+      className={"ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : "")}
       role={alert ? "alert" : "status"}
       onPointerEnter={() => hold("pointer", true)}
       onPointerLeave={() => hold("pointer", false)}
@@ -241,7 +253,7 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
           {item.link.label}
         </button>
       ) : null}
-      {item.action ? (
+      {item.action && !item.stays ? (
         <span className="ui-toast-timer" aria-hidden="true" style={{ animationDuration: ms + "ms" }} />
       ) : null}
     </div>

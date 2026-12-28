@@ -25,7 +25,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent a
 import { useUi, type ViewMode } from "../state/store";
 import { useInstances } from "../state/queries";
 import { Icon, type IconName } from "../icons";
-import { isLive } from "../lib/flights";
+import { onRouteNow } from "./grid/PaneRouteStrip";
 import { needsYouCount, useNeedsYou } from "../lib/needsYou";
 import { needYouWords, openWaiting, placePill, todoTally, todoTallyLine, useNeedsYouPage, useStackPill, YOUR_LIST } from "../lib/todoHub";
 import { useOneCount } from "../lib/oneList";
@@ -150,11 +150,11 @@ function useKeymapVersion(): number {
   return useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
 }
 
-/** Sessions on a route now (what the Routes tab counts; the Routes page's
- * Running tab counts the same rows). */
+/** Sessions on a route now: what the Routes tab counts, the number Running
+ * by itself says for "On a route" (judge 4: 4 here, 6 there). */
 function useOnRoute(): number {
   const { data } = useInstances();
-  return (data || []).filter((i) => !!i.flight && isLive(i.flight)).length;
+  return (data || []).filter(onRouteNow).length;
 }
 
 function ViewTab({ t, iconOnly }: { t: TabSpec; iconOnly: boolean }) {

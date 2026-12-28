@@ -38,7 +38,7 @@
 }
 .ml-row {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr);
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1.3fr) auto;
   gap: var(--s2);
   align-items: center;
   padding: 2px 0;
@@ -76,4 +76,16 @@
 }
 .ml-wait.ml-over .mf-icon {
   color: var(--bad);
+}
+
+/* A row's own project (lib/linePlaces): "Looks like acme-api · Start it in
+   acme-api", or "in acme-api · Undo" once picked. */
+.ml-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
+}
+.ml-place.is-picked b {
+  font-weight: 600;
 }

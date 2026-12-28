@@ -27,6 +27,7 @@ import { quoteBarCol } from "./claudeCopy";
 import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBlock";
 import { apiText } from "../api/client";
 import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, setTermStall, showTermNotice, stallNotice } from "./wsTerm";
+import { heldKeys } from "./heldKeys";
 import { LIVE_FRAME, scrollFrame, setScrolledBack } from "./scrolledBack";
 import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT, withStateColours } from "./termPalette";
 import { onTermFontChange, restyleTerm, TERM_FONT_FAMILY, termFontSize } from "./terminalFont";
@@ -791,15 +792,20 @@ function makeTerm(
   // Input to a socket that isn't open is dropped: say so over the pane
   // (throttled — a held key or a paste is many onData calls), never a
   // "Pasted" toast for text that went nowhere.
+  const sayNotSent = () => {
+    const now = Date.now();
+    if (now - notSentAt <= NOT_SENT_THROTTLE_MS) return;
+    notSentAt = now;
+    showTermNotice(container, notSentLine(state, waitingFor));
+  };
   const canSend = (): boolean => {
     if (ws && ws.readyState === WebSocket.OPEN) return true;
-    const now = Date.now();
-    if (now - notSentAt > NOT_SENT_THROTTLE_MS) {
-      notSentAt = now;
-      showTermNotice(container, notSentLine(state, waitingFor));
-    }
+    sayNotSent();
     return false;
   };
+  // Until the first attach, letters wait for it (lib/heldKeys).
+  let firstAttach = true;
+  const held = heldKeys();
 
   const handle: TermHandle & { _setState(s: string): void } = {
     term,
@@ -872,7 +878,13 @@ function makeTerm(
         reconnectAttempt = 0;
         errorRuns = 0;
         lastError = "";
+        firstAttach = false;
         handle._setState("connected");
+        const waited = held.take();
+        if (waited && sock.readyState === WebSocket.OPEN) {
+          sock.send(waited);
+          if (wsPath === "/terminal") noteTyped(title, waited);
+        }
       };
       sock.onopen = () => {
         downSince = 0;
@@ -955,6 +967,8 @@ function makeTerm(
         // A waiting worker stays "waiting" across its slow re-checks (no
         // "disconnected" flash under the cover each time).
         if (closeAction(code) !== "waiting") handle._setState("disconnected");
+        firstAttach = false;
+        if (held.drop()) sayNotSent();
         if (closed) return;
         if (closeAction(code) === "waiting") {
           dropKeepsake();
@@ -1044,6 +1058,9 @@ function makeTerm(
   if (interactive) {
     term.onData((data) => {
       typedAt.set(title, Date.now());
+      if (firstAttach && held.hold(data)) return;
+      // Never past the letters that wait: Enter would land before them.
+      if (firstAttach && held.waiting()) return sayNotSent();
       if (canSend()) ws!.send(data);
       else return;
       // Sent, and to the agent: a typed prompt's Enter marks the row Working.

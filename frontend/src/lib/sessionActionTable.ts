@@ -240,7 +240,7 @@ export const SESSION_ACTIONS = {
     label: "Queue prompt…",
     keys: "Ctrl+K Q",
     chord: "q",
-    note: "runs when idle",
+    note: "sent when the agent is free",
     enabled: () => true,
     run: (t) => focusQueueInput(t),
   },
@@ -262,7 +262,7 @@ export const SESSION_ACTIONS = {
   // control: this machine's own settled sessions, never a guest's.
   workers: {
     label: "Workers…",
-    note: (c) => (c.inst?.flock ? "on every prompt" : "split now, ask once, or on every prompt"),
+    note: (c) => (c.inst?.flock ? "on every prompt" : "helper sessions it starts"),
     enabled: (c) => flockAvailable(c.inst, cfg()),
     run: (t) => openWorkersMenu(t),
   },
@@ -438,7 +438,7 @@ export const SESSION_ACTIONS = {
   // machine's own rows (the list is this server's).
   couldntDo: {
     label: "Couldn’t do this…",
-    note: "keep it on the list to try again later",
+    note: "put it on the Couldn’t do list, to try later",
     enabled: (c) => !!c.inst && !c.inst.pending && !isRemote(c.inst) && !c.title.includes("::"),
     run: (t) => useUi.getState().openDialogFor("couldnt-do", t),
   },

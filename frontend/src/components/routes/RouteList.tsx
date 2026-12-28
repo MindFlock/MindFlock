@@ -1,9 +1,9 @@
 /** Routes › Saved, the left list (SPEC §7.2): "Find a route", **New route**
  * (Blank · Describe it in a sentence · Duplicate… · Import…, RouteFileIO), then "Shown in New ★"
  * (the starred routes in their picker order), "Your routes" (the other
- * routes you made) and "Other routes" (the built-in ones). Judge 2 N9 read
+ * routes you made) and "Built-in routes" (once "Other routes", read twice by newcomer judge 4). Judge 2 N9 read
  * "In your picker" and "More" twice; judge 3 N9 found a new route last of
- * 23, under Other routes.
+ * 23, under the built-in ones.
  *
  * Each item: the name, its stop glyphs in a row at a fixed pitch (so a longer
  * route is a longer row, left-aligned), and one line: what starts it ("By
@@ -171,7 +171,7 @@ export function RouteListView(props: RouteListViewProps) {
       )}
       {groups.more.length > 0 && (
         <>
-          <h2 className="re-group">Other routes</h2>
+          <h2 className="re-group">Built-in routes</h2>
           {groups.more.map(item)}
         </>
       )}
