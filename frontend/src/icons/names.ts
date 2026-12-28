@@ -163,12 +163,12 @@ export function stepIconKind(step: { kind: string; config?: Record<string, unkno
 
 /** The step kind behind an icon kind: "ship:push" → "ship". */
 export function kindOfIcon(icon: string): string {
-  return icon.startsWith("ship:") ? "ship" : icon;
+  return String(icon ?? "").startsWith("ship:") ? "ship" : icon;
 }
 
 export function stopIconName(kind: string): IconName {
   if (kind === "you" || kind === "perch") return "stop-you";
-  if (kind.startsWith("ship:") && LANE_ICON[kind.slice(5)]) return LANE_ICON[kind.slice(5)];
+  if (typeof kind === "string" && kind.startsWith("ship:") && LANE_ICON[kind.slice(5)]) return LANE_ICON[kind.slice(5)];
   const name = "stop-" + kind;
   return (ICON_FAMILIES["Route stops"] as readonly string[]).includes(name) ? (name as IconName) : "stop-other";
 }

@@ -174,7 +174,8 @@ describe("the page", () => {
     expect(html).toContain('id="routes-page"');
     expect(html).toContain('data-tab="saved"');
     expect(html).toContain('<span class="re-item-sub">By hand · 1 running</span>');
-    expect(html).toContain('<span class="re-item-sub">On a schedule</span>');
+    // A schedule with no time is not scheduled (judge 8 finding 2).
+    expect(html).toContain('<span class="re-item-sub">Not scheduled yet</span>');
     // The first route is picked when none is named: the list editor opens it.
     expect(html).toMatch(/<section class="re-editor" aria-label="Route: Ship it" data-route="builtin:ship">/);
     expect(html).toContain('value="Ship it"');
