@@ -117,3 +117,12 @@
   text-overflow: ellipsis;
   text-align: left;
 }
+
+/* How big a long plan is, above it (lib/planSize): one quiet line. */
+.plan-size {
+  margin: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

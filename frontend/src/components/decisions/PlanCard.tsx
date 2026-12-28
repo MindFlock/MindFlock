@@ -15,6 +15,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { DialogPlan } from "../../api/types";
 import { planBlocks, planLineCount, planNote, planSpans, type PlanBlock as Block } from "../../lib/planPrompt";
+import { planSizeLine } from "../../lib/planSize";
 import { btnClass } from "../ui/Button";
 import { Icon } from "../../icons";
 import "./PlanCard.css";
@@ -77,8 +78,12 @@ export function PlanBlock({ plan, size = "full", onOpen }: { plan: DialogPlan | 
   }
   const lines = planLineCount(plan.text);
   const long = lines > PLAN_FOLD_LINES[size];
+  // How big it is, above a long plan, from its own text; none when it can't
+  // be counted (lib/planSize).
+  const sizeLine = long ? planSizeLine(plan.text) : "";
   return (
     <section className="plan-block" data-size={size} data-all={all ? "true" : undefined} aria-label="The plan">
+      {sizeLine && <p className="plan-size">{sizeLine}</p>}
       <div className="plan-body" tabIndex={long && !all ? 0 : undefined}>
         {planBlocks(plan.text).map(blockEl)}
       </div>
