@@ -55,7 +55,8 @@ describe("the upper bar is what you do; the lower bar is where you are (SPEC §5
     const lower = code("components/LowerBar.tsx");
     expect(lower).toContain('incoming: () => openDialogFor("intake"),');
     expect(lower).toContain('kbd: s.key("intake"),');
-    expect(lower).toContain('const incomingOpen = useUi((s) => s.openDialog === "intake");');
+    // Open, or under a dialog opened over it (judge 7 newcomer 6).
+    expect(lower).toContain('const incomingOpen = useUi((s) => pageShown(s)?.name === "intake");');
   });
 
   it("the Needs you tab counts what needs you — the server's one count (lib/oneList), else lib/needsYou, else the work to check", () => {
@@ -93,7 +94,7 @@ describe("the keys", () => {
     useUi.getState().closeDialog();
     const k = KEYMAP.find((e) => e.id === "verify")!;
     expect(k).toMatchObject({ key: "v", alt: true });
-    expect(k.help?.[2]).toBe("Verify — the next that needs you");
+    expect(k.help?.[2]).toBe("Go to the next Verify that needs you");
     run("verify");
     expect(open()).toEqual([null, null]);
     expect(useUi.getState().view).toBe("sky");
@@ -106,7 +107,7 @@ describe("the palette", () => {
   it("Incoming work… / Schedule… open the dialogs; Behaviors fly the Canvas; Go to the Canvas / Terminals / Routes; Saved routes… is the shelf", () => {
     expect(p).toContain('run: () => ui.openDialogFor("intake"),');
     expect(p).not.toContain('label: "Verify…"');
-    expect(p).toContain('label: "Verify — next that needs you",');
+    expect(p).toContain('label: "Go to the next Verify that needs you",');
     expect(p).toContain("run: () => openBehaviors({ next: true }),");
     // The board is named Verify now; the retired word still finds it.
     expect(p).toContain('label: "Show the Verify board",');
@@ -405,10 +406,10 @@ describe("Schedule lists the scheduled chains", () => {
     expect(view([FLYWAYS[0]])).not.toContain("data-plan=");
   });
 
-  it("a saved stop with no repository says Run now needs a folder, and its folder row offers the picker", () => {
+  it("a saved stop with no repository says it needs a folder of its own, and its folder row offers the picker", () => {
     const bare = plan({ id: "p_bare", name: "Bare", session: { repo_path: "", program: "", model: "", in_place: false }, runs: { next_at: at(21) } });
     const html = view([bare]);
-    expect(html).toContain("Run now and schedules need a folder.");
+    expect(html).toContain("This one needs a folder of its own to run.");
     expect(html).toContain(">Pick one</button>");
     const open = renderToStaticMarkup(
       createElement(ScheduledTabView, {
@@ -430,7 +431,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(open).toContain('value="/home/me/app"');
     expect(open).toContain("Browse…");
     expect(open).toContain("Keep it for its scheduled runs too");
-    expect(open).not.toContain("Run now and schedules need a folder.");
+    expect(open).not.toContain("This one needs a folder of its own to run.");
   });
 
   it("Skip next / Pause write the plan's own trigger; a changed cadence drops a skip", () => {

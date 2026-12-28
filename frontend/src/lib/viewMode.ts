@@ -35,7 +35,7 @@
  * never re-attached: they live in lib/terminals' registry, and a pane that
  * mounts again (in the other view) adopts the same xterm. */
 
-import { useUi, type MainView } from "../state/store";
+import { pageShown, useUi, type MainView } from "../state/store";
 import { motionReduced } from "./motion";
 
 /** The views Ctrl+Y steps through, in the lower bar's order: Terminals →
@@ -82,8 +82,10 @@ export function pageOverOpen(): boolean {
  * top box's "Go to …" rows ask this, not the view alone. */
 export function shownPage(): MainView | "incoming" | "settings" {
   const s = useUi.getState();
-  if (s.openDialog === "intake") return "incoming";
-  if (s.openDialog === "settings") return "settings";
+  // Under a dialog opened over it, the page is still the one you are on.
+  const page = pageShown(s)?.name;
+  if (page === "intake") return "incoming";
+  if (page === "settings") return "settings";
   return s.view;
 }
 

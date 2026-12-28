@@ -292,7 +292,9 @@ def test_a_persons_paced_start_waits_but_is_never_refused(monkeypatch):
             intent=spawn_intent.PERSON,
             paced=True,
         )
-        assert pub["position"] == 2 and not pub.get("started") and ran == []
+        # Queued, never refused, and ahead of the automatic restore: what a
+        # person asked for goes first (judge 7 daily 4).
+        assert pub["position"] == 1 and not pub.get("started") and ran == []
         assert pub["intent"] == "person"
         assert gate.refused() == []
     finally:

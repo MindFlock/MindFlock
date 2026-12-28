@@ -50,7 +50,7 @@ import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, UNREAD_SAID, askOffers, canSend
 import { OwedChecks, OwedNote, ReviewFindings } from "./PerchAsks";
 import { FlywayCanvas } from "./FlywayCanvas";
 import "./Flights.css";
-import { canFixStep, haltedRemedies, nextIsHaltPoint, retryWorksGone, sessionGone, skipCarriesOn, type Remedy } from "../../lib/flights";
+import { canFixStep, haltedRemedies, nextIsHaltPoint, retryWorksGone, sessionGone, skipCarriesOn, stepGap, type Remedy } from "../../lib/flights";
 import { askFix } from "../../lib/buttonWords";
 
 // Pure rules the bell's rows share (outbox/WaitingRow): they live in
@@ -341,7 +341,7 @@ export function YouStepActions({
   // Which remedies, the leading one first (lib/flights haltedRemedies):
   // Run again on a closed session's route, Let the agent fix it on a test /
   // CI / Verify failure, else Retry.
-  const remedies = haltedRemedies({ kind: step.kind, state: flight.state, canFix: fix, gone, retryWorks: retryWorksGone(step.kind, kinds) });
+  const remedies = haltedRemedies({ kind: step.kind, state: flight.state, canFix: fix, gone, retryWorks: retryWorksGone(step.kind, kinds), gap: stepGap(flight)?.kind });
   // The owed perch's sentence is the server's note ("Before this route
   // finishes: 3 checks for you"), which its own text alone would leave out.
   const text = handed ? (/^failed\b/i.test(failedReason) ? failedReason : "Failed: " + failedReason) : ask === "owed" ? askSentence(rec, youText(flight)) : youText(flight);

@@ -631,7 +631,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           )}
           {noFolder && (
             <span className="tpl-needs">
-              Run now and schedules need a folder.{" "}
+              This one needs a folder of its own to run.{" "}
               <button
                 type="button"
                 className="linklike"
@@ -764,7 +764,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           {info.last_at || info.health ? <span className={"scd-last is-" + last.tone}>{last.text}</span> : null}
           {runProblem(t) && (
             <span className="tpl-needs">
-              Run now and schedules need a folder.{" "}
+              This one needs a folder of its own to run.{" "}
               <button type="button" className="linklike" onClick={() => p.dispatch({ t: "edit", name: t.name, focus: "folder" })}>
                 Add one
               </button>

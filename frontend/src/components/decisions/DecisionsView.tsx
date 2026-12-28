@@ -74,6 +74,7 @@ import { openScheduledRun } from "../work/ScheduledTab";
 import {
   NOT_SENT,
   NOTHING_TO_UNDO,
+  tellItOpts,
   notSentToast,
   returnedLine,
   REVIVAL_FAILED_MS,
@@ -89,7 +90,8 @@ import {
   type RevivalState,
 } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
-import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
+import { notYet } from "../../lib/askGuard";
+import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { useFromPaint } from "../../lib/fromPaint";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
@@ -117,7 +119,8 @@ import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { needYouWords, pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, YOUR_LIST } from "../../lib/todoHub";
 import { DeviceFilter, deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided, type Group } from "./Queue";
-import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
+import { DECISIONS_PICK_HELP, decisionsPick, doorStart, GONE_AFTER_MS, goneLine, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
+import { selectSession } from "../../lib/sessionActions";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
@@ -396,6 +399,24 @@ function Deck({
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
+  // A link or notification that named something no longer waiting says so,
+  // once: the card on top is another session's.
+  const instancesRef = useRef(instances);
+  instancesRef.current = instances;
+  useEffect(() => {
+    const d = useUi.getState().deckStart;
+    if (!start || !d?.named || d.target !== start) return;
+    const t = window.setTimeout(() => {
+      if (asked.current.target !== start) return;
+      const known = instancesRef.current.some((i) => i.title === start);
+      toast(goneLine(known ? windowName(start) : ""), {
+        id: "needs-gone",
+        icon: "st-idle",
+        ...(known ? { action: { label: "Open it", ariaLabel: "Open " + windowName(start), onClick: () => selectSession(start) } } : {}),
+      });
+    }, GONE_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [start, nonce]);
   // What you decided in this visit: struck through in the queue where it
   // was, until you leave the view (SPEC §6.4). Every answer is also written
   // down (lib/answerLog) for Your answers.
@@ -687,7 +708,7 @@ function Deck({
                 }),
             });
             toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line) toast(o.line, { id: tid });
+          } else if (o?.line) toast(o.line, { id: tid, ...tellItOpts(card, op, text) });
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -787,7 +808,7 @@ function Deck({
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
-      toast(line, { id: answerToastId(card.title || card.key) });
+      toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up
@@ -1039,6 +1060,7 @@ function Deck({
         e.preventDefault();
         e.stopPropagation();
         if (more === "enter") {
+          if (pressedAt() - topChange.current.at < ENTER_SETTLE_MS) return void notYet(topCardEl(), topChange.current.at);
           // A choice card: Enter is "Choose…", the pop-up with every answer
           // (SPEC §6.5); 1–n still pick on the card. Its prompt gone with
           // the agent there is no pop-up to show: the first answer goes

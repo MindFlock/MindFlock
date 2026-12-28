@@ -49,6 +49,12 @@ QUEUE = "queue"
 LIST = "list"
 
 PERSON_INTENTS = frozenset({PERSON, COMMAND})
+#: Starts a person asked for, whether they start at once or wait their turn:
+#: a person's own, and the rest of New's lines (``list``). In the launch
+#: gate's queue they go ahead of every automatic start, keeping their own
+#: order, and the live-agent cap (which is for automatic starts) never holds
+#: them (judge 7 daily 4).
+ASKED_INTENTS = PERSON_INTENTS | frozenset({LIST})
 SYSTEM_INTENTS = frozenset({RESTORE, SCHEDULE, ROUTE, PIPELINE, AGENT, QUEUE, LIST})
 INTENTS = PERSON_INTENTS | SYSTEM_INTENTS
 
@@ -98,6 +104,12 @@ _BY_SOURCE = (
 def is_person(intent: Optional[str]) -> bool:
     """Whether ``intent`` is a person's own start."""
     return str(intent or "") in PERSON_INTENTS
+
+
+def asked(intent: Optional[str]) -> bool:
+    """Whether a person asked for this start (:data:`ASKED_INTENTS`), even
+    one that waits its turn."""
+    return str(intent or "") in ASKED_INTENTS
 
 
 def gate_kind(intent: Optional[str]) -> str:

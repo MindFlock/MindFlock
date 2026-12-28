@@ -128,11 +128,15 @@ function waitsForYou(s: { kind: string; halt?: boolean; config?: Record<string, 
  * Ship stop with no lane pushes, backend flights.normalize_step), up to the
  * first stop that waits for you. "" for Just the agent, for a route that
  * asks before anything leaves, and for a lane route while "Ask me before it
- * ships" is ticked (`askFirst`: New re-arms the lane with it). */
+ * ships" is ticked (`askFirst`: New re-arms the lane with it).
+ *
+ * `gap`: the folder's repository can't send work out (no remote, backend
+ * core.remote_gap): the line says where it stops instead, "Open a PR:
+ * acme-api has no remote, so it stops at commit" (judge 7 daily 2). */
 export function startNote(
   id: string | null | undefined,
   plans: readonly FlightPlan[] | null | undefined,
-  o: { askFirst?: boolean } = {}
+  o: { askFirst?: boolean; gap?: { says: string } | null } = {}
 ): string {
   const r = String(id || "").trim();
   if (!r || r === JUST_THE_AGENT) return "";
@@ -148,7 +152,9 @@ export function startNote(
     if (s.kind !== "ship") continue;
     most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push") as ShipLane));
   }
-  return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+  if (most < 0) return "";
+  if (o.gap?.says) return `${plan.name}: ${o.gap.says}`;
+  return `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
 }
 
 /** Why a route can't be picked in New ("" = it can). Every saved route can

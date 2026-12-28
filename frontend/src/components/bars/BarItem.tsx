@@ -149,11 +149,15 @@ export function useBarItemShown(id: string): boolean {
 
 /** How many fold steps a bar takes: none while its items fit, one more each
  * time they overflow, back to none when it grows. Measured before paint, so
- * a fold never flashes. (No layout, as in a test: it never folds.) */
-export function useFoldTaken(ref: RefObject<HTMLElement | null>, stepCount: number): number {
+ * a fold never flashes. Measured again when an item grows by itself, and
+ * from none when other items are drawn (`drawn`: a selection starts or
+ * ends). (No layout, as in a test: it never folds.) */
+export function useFoldTaken(ref: RefObject<HTMLElement | null>, stepCount: number, drawn = ""): number {
   const [taken, setTaken] = useState(0);
   const [, setTick] = useState(0);
   const lastWidth = useRef(-1);
+
+  useIsoLayoutEffect(() => setTaken(0), [drawn]);
 
   useIsoLayoutEffect(() => {
     const el = ref.current;
@@ -173,7 +177,15 @@ export function useFoldTaken(ref: RefObject<HTMLElement | null>, stepCount: numb
       else setTick((t) => t + 1);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    // An item's own store can change its words without the bar drawing again.
+    const zones = new ResizeObserver(() => {
+      if (el.scrollWidth > el.clientWidth + 1) setTick((t) => t + 1);
+    });
+    for (const z of Array.from(el.children)) zones.observe(z);
+    return () => {
+      ro.disconnect();
+      zones.disconnect();
+    };
   }, [ref]);
 
   return Math.min(taken, stepCount);
@@ -381,7 +393,7 @@ export function Bar({ name, ctx, className, children }: BarProps) {
   const drawn = itemsToDraw(useBarItems(name), ctx, pref);
   const holder = useMiddleHolder(drawn);
   const steps = foldSteps(drawn);
-  const level = foldLevel(steps, useFoldTaken(ref, steps.length));
+  const level = foldLevel(steps, useFoldTaken(ref, steps.length, drawn.map((it) => it.id).join(" ") + "|" + (holder || "")));
   const { targetProps, menu } = useBarMenu(name);
 
   return (
@@ -393,7 +405,7 @@ export function Bar({ name, ctx, className, children }: BarProps) {
       data-bar={name}
       data-fold={level || undefined}
       // Every fold taken: what is left gives way rather than overlap (bars.css).
-      data-fold-all={steps.length > 0 && level >= steps.length ? "" : undefined}
+      data-fold-all={steps.length > 0 && level === steps[steps.length - 1] ? "" : undefined}
       {...targetProps}
     >
       {(BAR_ZONES[name] as readonly string[]).map((zone) => {

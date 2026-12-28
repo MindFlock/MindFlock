@@ -9,14 +9,15 @@
  *   - Each line is guessed by itself, with the same placement the top box
  *     uses for a new session (POST /api/repo-guess, core/repo_guess). A line
  *     whose guess is another repository says so ON THAT LINE ("Looks like
- *     acme-api"), with a button to start that line there ("Start it in
- *     acme-api"); once picked it reads as the top box says a place ("in
+ *     acme-api"), with a button that puts that line there ("Use acme-api":
+ *     it only moves the line, it starts nothing); once picked it reads as the top box says a place ("in
  *     acme-api"), with Undo.
  *   - Several lines start in ONE trip: each picked line goes to POST
  *     /api/instances/batch as `{task, repo_path}`; the rest take the chip's
  *     folder.
- * One line alone: its "Start it in acme-api" moves the chip (the line is
- * the whole start), which the person did. */
+ * One line alone: its "Use acme-api" moves the chip (the line is the whole
+ * start), which the person did; Enter then starts it there. "Start it in"
+ * read as starting at once (judge 7 newcomer 9). */
 
 import { useEffect, useRef, useState } from "react";
 import { shouldGuess, type PlaceGuess } from "./placeGuess";
@@ -42,7 +43,7 @@ export function otherPlace(guess: PlaceGuess | null | undefined, folderPath: str
 
 /** The words (the top box's "New session · in acme-api" for a place). */
 export const looksLike = (name: string) => "Looks like " + name;
-export const startItIn = (name: string) => "Start it in " + name;
+export const placeWords = (name: string) => "Use " + name;
 export const inPlace = (name: string) => "in " + name;
 export const UNDO_PLACE = "Undo";
 

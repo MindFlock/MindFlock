@@ -670,3 +670,35 @@ def test_a_lookup_while_typing_never_starts_an_agent(monkeypatch):
         out = ask("the invoices export needs a header row", rows)
         assert out["how"] == "words"
     assert asked == []
+
+
+@pytest.mark.parametrize(
+    "text,to",
+    [
+        ("@login-page add a forgot password link", None),
+        ("@auth-page add a link", None),
+        ("@api-uath use the new error format", None),
+        ("tell login page to add a link", None),
+        ("@api-auth use it", "api-auth"),
+        ("@auth use it", "api-auth"),
+        ("@api use it", "api-auth"),
+        ("@keeps-to-do add a title", "make-small-web-page-keeps-to-do"),
+        ("tell the api auth session to use it", "api-auth"),
+    ],
+)
+def test_a_typed_name_reaches_only_a_session_it_names(text, to):
+    """One shared word made it "You named it" and sent it there."""
+    rows = [
+        {"title": "make-small-web-page-keeps-to-do", "status": "running"},
+        {"title": "api-auth", "status": "running"},
+    ]
+    out = pr.route(text, rows, pr.words_only)
+    if to:
+        assert (out["target"], out["how"]) == (to, "name")
+    else:
+        assert out["how"] != "name" and out["confidence"] != "high"
+    if text.startswith("@") and not to:
+        assert out["target"] is None and out["new"] is False
+        assert out["reason"].startswith("No session called ")
+        assert set(out["choices"]) == {r["title"] for r in rows}
+        assert pr.addressed_many("@api-auth " + text, rows)["missing"]

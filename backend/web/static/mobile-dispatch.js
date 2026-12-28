@@ -122,8 +122,12 @@ var MindFlockDispatch = (function () {
   // (frontend/src/components/omnibox/verbOnName.ts); both run the cases in
   // frontend/src/__tests__/verbOnNameCases.json. Real work ("close the file
   // handle in export.py") stays a send. -> null, or {verb, query, hits:
-  // [rows], tie, computer}.
-  var NAME_VERBS = { close: "close", rename: "rename", move: "move", sleep: "sleep", wake: "wake", open: "open", stop: "pause", pause: "pause" };
+  // [rows], tie, computer, closed: [per hit], to}. judge 7 daily 1: "reopen
+  // release-notes" ("bring back …", "restart …") also looks in Recently
+  // closed (`closed`), and "rename usage-report to usage-sql" carries the
+  // new name in `to`.
+  var NAME_VERBS = { close: "close", rename: "rename", move: "move", sleep: "sleep", wake: "wake", open: "open", stop: "pause", pause: "pause", reopen: "reopen", restart: "reopen" };
+  var NEW_NAME = /^[A-Za-z0-9][\w.-]{0,59}$/;
   var NOT_NAMES = {};
   "a an the this that these those it its it's them all everything every each my our your his her their of in on at by for to into onto from with without and or but not no as is are be up down out over off now then so me us"
     .split(" ").forEach(function (w) { NOT_NAMES[w] = 1; });
@@ -135,12 +139,14 @@ var MindFlockDispatch = (function () {
     if (name.indexOf(word) >= 0) return 3;
     return -1;
   }
-  function verbOnName(text, sessions, computers) {
+  function verbOnName(text, sessions, computers, closed) {
     var t = String(text || "").trim();
     if (!t || t.indexOf("\n") >= 0 || t.length > 80) return null;
+    var said = t.replace(/[.!?\u2026]+$/, "").replace(/[,\s]+please$/i, "").trim();
     t = t.toLowerCase().replace(/[.!?\u2026]+$/, "")
       .replace(/^(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|hey|now)[,\s]+)+/, "")
-      .replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+      .replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim()
+      .replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
     var m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
     if (!m || !Object.prototype.hasOwnProperty.call(NAME_VERBS, m[1])) return null;
     var verb = NAME_VERBS[m[1]];
@@ -158,11 +164,18 @@ var MindFlockDispatch = (function () {
         rest = to[1];
       }
     }
+    var to = null;
+    if (verb === "rename") {
+      var named = /^(.+?) to (\S+)$/.exec(rest);
+      var asTyped = /\sto\s+(\S+)$/i.exec(said);
+      if (named && asTyped && NEW_NAME.test(asTyped[1])) { to = asTyped[1]; rest = named[1]; }
+    }
     rest = rest.replace(/^@/, "").replace(/^(?:the|my|this|that) /, "").replace(/ (?:session|agent|one)$/, "").trim();
     var words = rest.split(" ").filter(Boolean);
     if (!words.length || words.length > 2) return null;
     var scored = [];
-    (sessions || []).forEach(function (r, i) {
+    var shut = verb === "reopen" ? (closed || []) : [];
+    shut.concat(sessions || []).forEach(function (r, i) {
       var title = String(r.title || "");
       var names = [r.name, title.split("::").pop() || title].map(function (n) { return String(n || "").toLowerCase(); }).filter(Boolean);
       if (names.indexOf(rest) >= 0) { scored.push({ r: r, s: -1, i: i }); return; }
@@ -179,9 +192,11 @@ var MindFlockDispatch = (function () {
     });
     if (!scored.length) return null;
     scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
+    var top = scored.slice(0, 3);
     return {
-      verb: verb, query: rest, computer: computer,
-      hits: scored.slice(0, 3).map(function (x) { return x.r; }),
+      verb: verb, query: rest, computer: computer, to: to,
+      hits: top.map(function (x) { return x.r; }),
+      closed: top.map(function (x) { return x.i < shut.length; }),
       tie: scored.length > 1 && scored[0].s === scored[1].s,
     };
   }
@@ -190,9 +205,15 @@ var MindFlockDispatch = (function () {
   function verbQuestion(ask) {
     if (!ask) return "";
     var who = ask.tie ? "which one" : ask.hits[0].name;
+    if (ask.verb === "rename" && ask.to) return "Rename " + who + " to " + ask.to + "?";
+    // Reopen: a closed one comes back; an open one whose agent is down
+    // restarts (its row's `offer`: Restart, Start, Wake); one that runs is
+    // only opened, and the question says so.
+    if (ask.verb === "reopen" && !ask.tie && !ask.closed[0])
+      return ask.hits[0].offer ? ask.hits[0].offer + " " + who + "?" : who + " is open and running. Open it?";
     if (ask.verb === "sleep") return "Put " + who + " to sleep?";
     if (ask.verb === "move") return "Move " + who + (ask.computer ? " to " + ask.computer : " to another computer") + "?";
-    var word = { close: "Close", rename: "Rename", wake: "Wake", open: "Open", pause: "Pause" }[ask.verb];
+    var word = { close: "Close", rename: "Rename", wake: "Wake", open: "Open", pause: "Pause", reopen: "Reopen" }[ask.verb];
     return word + " " + who + "?";
   }
   // What Send posts: the text alone, or, when the preview is of this very
@@ -213,11 +234,16 @@ var MindFlockDispatch = (function () {
   }
 
   // ---- state -----------------------------------------------------------------
-  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null, preview: null, looking: false, picks: {}, planMenu: -1 };
+  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, closed: null, verbDone: null, rec: null, listening: false, els: null, pending: null, preview: null, looking: false, picks: {}, planMenu: -1 };
   // mobile.js hands over the session rows (with the names the list shows)
   // and how to open one; without it the titles from /api/instances.
-  var HOOKS = { rows: null, open: null };
-  function hooks(h) { HOOKS.rows = h && h.rows || null; HOOKS.open = h && h.open || null; }
+  // `restart` starts a row's downed agent (its `offer` says how); `reopened`
+  // waits for a reopened session to show up in the list and selects it.
+  var HOOKS = { rows: null, open: null, restart: null, reopened: null };
+  function hooks(h) {
+    HOOKS.rows = h && h.rows || null; HOOKS.open = h && h.open || null;
+    HOOKS.restart = h && h.restart || null; HOOKS.reopened = h && h.reopened || null;
+  }
   function nameRows() {
     if (HOOKS.rows) return HOOKS.rows() || [];
     return (D.sessions || []).map(function (t) { return { title: t, name: String(t).split("::").pop() }; });
@@ -230,8 +256,27 @@ var MindFlockDispatch = (function () {
   // pressed for these very words.
   function verbAskNow(text) {
     if (!text || D.anyway === text) return null;
-    if (!HOOKS.rows && D.sessions === null && /^\W*(?:please |ok |hey )?(?:close|rename|move|sleep|wake|open|stop|pause)\b/i.test(text)) needSessions();
-    return verbOnName(text, nameRows(), linkedComputers());
+    if (!HOOKS.rows && D.sessions === null && /^\W*(?:please |ok |hey )?(?:close|rename|move|sleep|wake|open|stop|pause|reopen|restart|bring)\b/i.test(text)) needSessions();
+    if (D.closed === null && /^\W*(?:please |ok |hey )?(?:reopen|restart|bring)\b/i.test(text)) needClosed();
+    return verbOnName(text, nameRows(), linkedComputers(), D.closed || []);
+  }
+  // Recently closed, as rows "reopen release-notes" can name: the newest of
+  // each title that is not open again (the top box's closedRows).
+  function needClosed() {
+    D.closed = [];
+    call("GET", "/api/recently-closed").then(function (j) {
+      var list = Array.isArray(j) ? j : (j && (j.entries || j.closed)) || [];
+      var open = {};
+      nameRows().forEach(function (r) { open[r.title] = 1; });
+      var best = {};
+      list.forEach(function (e) {
+        if (!e || typeof e.id !== "string" || typeof e.title !== "string" || open[e.title]) return;
+        var at = Date.parse(String(e.closed_at || "")) || Number(e.closed_at) || 0;
+        if (!best[e.title] || at > best[e.title].at) best[e.title] = { id: e.id, title: e.title, name: e.title, exists: e.exists !== false, at: at };
+      });
+      D.closed = Object.keys(best).map(function (k) { return best[k]; }).sort(function (a, b) { return b.at - a.at; });
+      paintPlan();
+    }).catch(function () {});
   }
   var PREVIEW_MS = 600;
   var SEND_WAIT_MS = 1500;
@@ -476,7 +521,9 @@ var MindFlockDispatch = (function () {
     box.textContent = "";
     var pv = D.preview;
     var text = D.els.field.value.trim();
+    if (!text && D.verbDone) { box.classList.remove("hidden"); paintVerbDone(box); return; }
     if (!text) { box.classList.add("hidden"); return; }
+    D.verbDone = null;
     box.classList.remove("hidden");
     var ask = verbAskNow(text);
     if (ask) { paintVerbAsk(box, ask, text); return; }
@@ -526,11 +573,8 @@ var MindFlockDispatch = (function () {
     row.appendChild(words);
     box.appendChild(row);
     var acts = el("div", "dsp-acts dsp-verb-acts");
-    ask.hits.forEach(function (r) {
-      acts.appendChild(button("dsp-act is-primary", "Open " + r.name, function () {
-        hide();
-        if (HOOKS.open) HOOKS.open(r.title);
-      }));
+    ask.hits.forEach(function (r, i) {
+      acts.appendChild(verbButton(ask, r, i));
     });
     acts.appendChild(button("dsp-act", "Send it anyway", function () {
       D.anyway = text;
@@ -538,6 +582,61 @@ var MindFlockDispatch = (function () {
       send();
     }));
     box.appendChild(acts);
+  }
+
+  // The button that does what the words ask on one session (judge 7 daily 1):
+  // "rename … to …" renames it here, with Undo; "reopen" brings a closed one
+  // back or restarts a downed agent; anything else opens the session, where
+  // the command is one tap.
+  function verbButton(ask, r, i) {
+    if (ask.verb === "rename" && ask.to) {
+      var to = ask.to;
+      return button("dsp-act is-primary", "Rename " + r.name + " to " + to, function () { renameTo(r.title, to, r.title); });
+    }
+    if (ask.verb === "reopen" && ask.closed[i] && r.exists !== false)
+      return button("dsp-act is-primary", "Reopen " + r.name, function () { reopenFrom(r); });
+    if (ask.verb === "reopen" && !ask.closed[i] && r.offer && HOOKS.restart)
+      return button("dsp-act is-primary", r.offer + " " + r.name, function () { hide(); HOOKS.restart(r.title); });
+    return button("dsp-act is-primary", "Open " + r.name, function () {
+      hide();
+      if (HOOKS.open) HOOKS.open(r.title);
+    });
+  }
+  function verbFailed(msg) {
+    var box = D.els && D.els.plan;
+    if (!box) return;
+    box.appendChild(el("div", "dsp-plan-why dsp-warn", msg));
+  }
+  // POST /rename; `back` is the name Undo puts back.
+  function renameTo(title, to, back) {
+    call("POST", "/api/instances/" + encodeURIComponent(title) + "/rename", { to: to }).then(function (j) {
+      var now = (j && j.title) || to;
+      D.verbDone = { now: now, back: back };
+      D.anyway = "";
+      if (D.els) { D.els.field.value = ""; paintCount(); }
+      paintPlan();
+    }).catch(function (err) { verbFailed("Couldn\u2019t rename it: " + err.message); });
+  }
+  function reopenFrom(r) {
+    call("POST", "/api/recently-closed/" + encodeURIComponent(r.id) + "/reopen", {}).then(function (j) {
+      D.closed = null;
+      if (D.els) { D.els.field.value = ""; paintCount(); }
+      hide();
+      if (HOOKS.reopened) HOOKS.reopened((j && j.title) || r.title);
+    }).catch(function (err) { verbFailed("Couldn\u2019t reopen it: " + err.message); });
+  }
+  // "Renamed to usage-sql", with Undo, once the box is empty again.
+  function paintVerbDone(box) {
+    var done = D.verbDone;
+    var row = el("div", "dsp-plan-row dsp-verb");
+    var words = el("div", "dsp-plan-words");
+    words.appendChild(el("b", "", "Renamed to " + done.now));
+    row.appendChild(words);
+    row.appendChild(button("dsp-act", "Undo", function () {
+      D.verbDone = null;
+      renameTo(done.now, done.back, done.now);
+    }));
+    box.appendChild(row);
   }
 
   // ---- voice: the phone's own recognizer, words land in the box --------------

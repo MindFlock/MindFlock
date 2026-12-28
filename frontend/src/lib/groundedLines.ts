@@ -79,8 +79,8 @@ export function needsSession(plan: Pick<FlightPlan, "name" | "lane">): string {
 }
 
 /** One stop of `def`, the way the palette makes it (the kind's defaults). */
-export function defaultStepFor(def: StepKindDef): FlightStep {
-  return newStep(def, []);
+export function defaultStepFor(def: StepKindDef, set?: Record<string, unknown>): FlightStep {
+  return newStep(def, [], set);
 }
 
 /** The saved stop a grounded line came from: the `group.plan_id` every one of

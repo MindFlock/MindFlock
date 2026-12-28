@@ -170,19 +170,57 @@ export interface NotifAction {
   run(): unknown;
 }
 
-/** A toast that folded into the bell, as its row: "Notices", its words, its
- * button and its link; a failure is listed first, with those that need you.
- * Pure. */
-export function foldedToastRow(t: ToastItem, ts: number): Notif {
+/** A folded toast's heading by its kind, read from its glyph (judge 7 daily
+ * 8: every one was headed "Notices", with the news in the grey line). */
+const FOLD_KINDS: Partial<Record<string, string>> = {
+  "st-failed": "Didn't work",
+  route: "Routes",
+  bell: "Notifications",
+  plus: "Started",
+  trash: "Removed",
+  gear: "Settings",
+  agent: "Agents",
+  device: "Computers",
+  send: "Sent",
+  undo: "Undone",
+  "st-landed": "Shipped",
+  idea: "Ideas",
+  terminal: "Sessions",
+  session: "Sessions",
+  edit: "Changed",
+  check: "Done",
+};
+
+/** A folded toast's heading and line. One about a session is headed by the
+ * session's name, as the rows under Needs you are ("Carry on: run “Push”
+ * — search-index" → search-index, "Carry on: run “Push”"); another by its
+ * kind; a failure "Didn't work". `sessions`: the session names there are. */
+export function foldedHeading(t: Pick<ToastItem, "title" | "message" | "icon" | "stays">, sessions: readonly string[] = []): { name: string; text: string } {
+  const names = new Set(sessions);
+  const msg = (t.message || "").trim();
+  if (msg && names.has(msg)) return { name: msg, text: t.title };
+  const colon = /^([^:\s]+): (.+)$/.exec(t.title);
+  if (colon && names.has(colon[1])) return { name: colon[1], text: colon[2] + (msg ? " — " + msg : "") };
+  const text = t.title + (msg ? " — " + msg : "");
+  if (t.stays) return { name: "Didn't work", text };
+  if (/^Route\b/.test(t.title)) return { name: "Routes", text };
+  return { name: FOLD_KINDS[t.icon || "check"] || "Note", text };
+}
+
+/** A toast that folded into the bell, as its row: headed by its session or
+ * its kind (:func:`foldedHeading`), its words, its button and its link; a
+ * failure is listed first, with those that need you. Pure. */
+export function foldedToastRow(t: ToastItem, ts: number, sessions: readonly string[] = []): Notif {
   const acts: NotifAction[] = [];
   if (t.action) acts.push({ label: t.action.label, title: t.action.label, run: () => t.action!.onRun() });
   if (t.link) acts.push({ label: t.link.label, title: t.link.label, run: () => t.link!.onRun() });
+  const { name, text } = foldedHeading(t, sessions);
   return {
     seq: 0,
     ts,
     session: "",
-    name: "Notices",
-    text: t.title + (t.message ? " — " + t.message : ""),
+    name,
+    text,
     cls: t.stays ? "n-fail" : "n-info",
     dedupe: "toast:" + t.id + ":" + t.title,
     actions: acts.length ? acts : null,
@@ -608,7 +646,8 @@ export function NotificationsBell() {
   useEffect(
     () =>
       toastStore.onFold((t) => {
-        const row = foldedToastRow(t, Date.now() / 1000);
+        const sessions = (queryClient.getQueryData<Instance[]>(["instances"]) || []).map((i) => i.title);
+        const row = foldedToastRow(t, Date.now() / 1000, sessions);
         setNotifs((prev) => (prev.some((x) => x.dedupe === row.dedupe) ? prev : [...prev, row]));
       }),
     []

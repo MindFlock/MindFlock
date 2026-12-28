@@ -95,28 +95,16 @@ import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
 import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
+import { openTopBox, toggleTopBox, topBoxText } from "../../lib/topBoxOpen";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
 // Open / close
 // --------------------------------------------------------------------------- //
 
-/** Open the top box (with `text` in it, when given). */
-export function openTopBox(text?: string): void {
-  const ui = useUi.getState();
-  if (text !== undefined) useTopBoxText.text = text;
-  if (ui.openDialog !== "palette") ui.openDialogFor("palette");
-}
-
-/** The keys' toggle: open it, or close it when it is open. */
-export function toggleTopBox(): void {
-  const ui = useUi.getState();
-  if (ui.openDialog === "palette") ui.closeDialog();
-  else ui.openDialogFor("palette");
-}
-
-/** Text handed to the next opening (openTopBox(text)). */
-const useTopBoxText: { text: string | null } = { text: null };
+// openTopBox / toggleTopBox live in lib/topBoxOpen (a toast opens the box
+// without loading it); the box takes the text handed to it from there.
+export { openTopBox, toggleTopBox };
 
 /** The placeholder, in full and as a narrow bar folds it (SPEC §5.1). */
 export const TOP_BOX_PLACEHOLDER = "Tell your agents anything, or find a session…";
@@ -388,8 +376,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
   useEffect(() => {
     if (open) {
       backTo.current = document.activeElement as HTMLElement | null;
-      const handed = useTopBoxText.text;
-      useTopBoxText.text = null;
+      const handed = topBoxText.text;
+      topBoxText.text = null;
       setText(handed ?? "");
       setCursor(0);
       setOnePlace(false);
@@ -685,7 +673,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
     // A command word and part of a name ("close add-health", "move flaky-ci
     // to mac-mini"): that command on that session leads (judge 6 daily 2).
-    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
     const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
     // One or two words that are part of open sessions' names (judge 5
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes

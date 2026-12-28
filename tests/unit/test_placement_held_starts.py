@@ -447,7 +447,9 @@ class TestCreatePath:
         monkeypatch.setattr(SC, "preflight", ok_preflight)
         monkeypatch.setattr(SC, "_queue_checks", lambda *a: None)
         monkeypatch.setattr(SC, "_title_refusal", lambda t: None)
-        monkeypatch.setattr(G, "admit", lambda key: (False, "memory is low", "memory"))
+        monkeypatch.setattr(
+            G, "admit", lambda key, intent="": (False, "memory is low", "memory")
+        )
         rec = {"reason": "memory is low", "position": 1, "why": "memory"}
         monkeypatch.setattr(G, "gate_auto", lambda *a, **k: dict(rec))
         dropped = []

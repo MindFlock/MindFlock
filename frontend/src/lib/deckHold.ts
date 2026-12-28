@@ -35,6 +35,12 @@ import { ANSWER_GUARD_MS, notYet } from "./askGuard";
  * guard every card that takes a key uses (lib/askGuard). */
 export const TOP_SETTLE_MS = ANSWER_GUARD_MS;
 
+/** How long after the top card changed Enter is ignored: longer than Y and N,
+ * because Enter also sends the note that answered the card before, and a
+ * second press of it must not answer a card nobody has read (judge 7
+ * newcomer 2). */
+export const ENTER_SETTLE_MS = 1500;
+
 /** What the deck holds on top: the card's key, and its session so the hold
  * can follow a card whose key changed (an older server's prompt, once
  * read). */

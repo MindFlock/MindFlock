@@ -214,7 +214,7 @@ describe("the context start", () => {
     const n = useUi.getState().deckStart!.n;
     // Again from elsewhere (a bell row): its key, a new request.
     useUi.getState().openDecisions({ target: "flight:f_halted" });
-    expect(useUi.getState().deckStart).toEqual({ target: "flight:f_halted", n: n + 1 });
+    expect(useUi.getState().deckStart).toEqual({ target: "flight:f_halted", n: n + 1, named: true });
   });
 
   it("the old To-do doors land in the right spot of the one place", () => {

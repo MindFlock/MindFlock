@@ -171,7 +171,7 @@ describe("the review block and the chip line on the full card", () => {
     expect(h).toContain("src/export.ts");
     expect(h).toContain("+40");
     expect(h).toContain("all 2 passed");
-    expect(h).toContain("Yes also does:");
+    expect(h).toContain("After Yes:");
     expect(h).toContain("commit, push, open PR");
     expect(h).toContain("· set for acme-api");
     // Not said twice: no "What it did" / "Files" folds beside the block.
@@ -242,7 +242,7 @@ describe("the chip: this card only; the rule is the project's", () => {
   it("a card whose ends can't change says how far without a chip", () => {
     const { c, f } = faceOf(false, served({ half: true, rule: "what is left of your yes", source: "half" }));
     const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
-    expect(h).toContain("Yes also does:");
+    expect(h).toContain("After Yes:");
     expect(h).not.toContain("dc-far-chip");
   });
 });

@@ -41,6 +41,7 @@ import {
   newStep,
   stopsBefore,
   toggleHalt,
+  withConfig,
   type FlightPlan,
   type FlightStep,
   type OnFail,
@@ -275,7 +276,7 @@ function StopSettings({ step, def, steps, onChange }: { step: FlightStep; def: S
   const [more, setMore] = useState(false);
   const { main, more: moreFields } = splitFields(step, def);
   const onFail = (step.on_fail || defaultOnFail(def)) as OnFail;
-  const setField = (f: StepKindField, v: unknown) => onChange({ config: { ...step.config, [f.name]: v } }, typeof v === "string" && f.type !== "select" ? 600 : 0);
+  const setField = (f: StepKindField, v: unknown) => onChange(withConfig(step, { ...step.config, [f.name]: v }), typeof v === "string" && f.type !== "select" ? 600 : 0);
   const field = (f: StepKindField) => {
     const v = step.config?.[f.name] === undefined ? f.default : step.config?.[f.name];
     // A choice and a switch read as the other settings: label left, the
@@ -450,7 +451,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
     if ("kind" in drop) {
       const def = kinds?.find((k) => k.kind === drop.kind);
       if (!def) return;
-      const step = newStep(def, latest.current.steps.map((s) => s.id));
+      const step = newStep(def, latest.current.steps.map((s) => s.id), drop.config);
       const steps = insertSteps(latest.current.steps, at, [step]);
       setSteps(steps);
       setOpen(steps[at]?.id ?? null);

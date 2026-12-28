@@ -1,5 +1,5 @@
 {
-  "_": "A command word and part of a session's name (judge 6 daily 2). Run against the top box's rule (verbOnName.test.ts: components/omnibox/verbOnName.ts) and the phone's Dispatch (tests/unit/test_mobile_dispatch.py: mobile-dispatch.js verbOnName). want null: the words are work and are sent. Otherwise the command, the sessions offered (their names, the closest first), whether the two closest tie, and the computer of a move.",
+  "_": "A command word and part of a session's name (judge 6 daily 2; reopen and rename … to …: judge 7 daily 1). closed: Recently closed, which only reopen looks in; a closed hit is shown as closed:<name>. to: the new name a rename said. Run against the top box's rule (verbOnName.test.ts: components/omnibox/verbOnName.ts) and the phone's Dispatch (tests/unit/test_mobile_dispatch.py: mobile-dispatch.js verbOnName). want null: the words are work and are sent. Otherwise the command, the sessions offered (their names, the closest first), whether the two closest tie, and the computer of a move.",
   "sessions": [
     { "name": "add-health-endpoint-returns", "title": "add-health-endpoint-returns" },
     { "name": "add-rate-limit", "title": "add-rate-limit" },
@@ -8,7 +8,12 @@
     { "name": "billing-export", "title": "billing-export" },
     { "name": "api-auth", "title": "api-auth" },
     { "name": "acme-api", "title": "acme-api" },
-    { "name": "nightly-deps", "title": "mac-mini::nightly-deps" }
+    { "name": "nightly-deps", "title": "mac-mini::nightly-deps" },
+    { "name": "usage-report", "title": "usage-report" }
+  ],
+  "closed": [
+    { "name": "release-notes", "title": "release-notes" },
+    { "name": "old-parser", "title": "old-parser" }
   ],
   "computers": [
     { "device": "mac-mini", "host": "ethans-mac-mini.local" },
@@ -34,6 +39,20 @@
     { "text": "rename theme-toggle", "want": { "verb": "rename", "hits": ["theme-toggle"], "tie": false, "computer": null } },
     { "text": "stop flaky", "want": { "verb": "pause", "hits": ["flaky-ci"], "tie": false, "computer": null } },
     { "text": "pause api-auth", "want": { "verb": "pause", "hits": ["api-auth"], "tie": false, "computer": null } },
+    { "text": "reopen release-notes", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "bring back release-notes", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "bring release-notes back", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "restart release-notes", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "please reopen the release-notes session", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "reopen notes", "want": { "verb": "reopen", "hits": ["closed:release-notes"], "tie": false, "computer": null } },
+    { "text": "bring back the parser", "want": { "verb": "reopen", "hits": ["closed:old-parser"], "tie": false, "computer": null } },
+    { "text": "restart flaky-ci", "want": { "verb": "reopen", "hits": ["flaky-ci"], "tie": false, "computer": null } },
+    { "text": "reopen theme", "want": { "verb": "reopen", "hits": ["theme-toggle"], "tie": false, "computer": null } },
+    { "text": "rename usage-report to usage-sql", "want": { "verb": "rename", "hits": ["usage-report"], "tie": false, "computer": null, "to": "usage-sql" } },
+    { "text": "Rename usage-report to Usage-SQL.", "want": { "verb": "rename", "hits": ["usage-report"], "tie": false, "computer": null, "to": "Usage-SQL" } },
+    { "text": "rename the usage-report session to usage-sql", "want": { "verb": "rename", "hits": ["usage-report"], "tie": false, "computer": null, "to": "usage-sql" } },
+    { "text": "rename usage to usage-sql", "want": { "verb": "rename", "hits": ["usage-report"], "tie": false, "computer": null, "to": "usage-sql" } },
+    { "text": "rename usage-report", "want": { "verb": "rename", "hits": ["usage-report"], "tie": false, "computer": null } },
 
     { "text": "close the file handle in export.py", "want": null },
     { "text": "move the auth code into its own module", "want": null },
@@ -51,6 +70,19 @@
     { "text": "fix add-health", "want": null },
     { "text": "add-health", "want": null },
     { "text": "close", "want": null },
+    { "text": "restart the worker when it crashes", "want": null },
+    { "text": "reopen the file handle after a fork", "want": null },
+    { "text": "restart the dev server on port 3000", "want": null },
+    { "text": "bring back the old behaviour of the parser", "want": null },
+    { "text": "rename usage-report to the new name", "want": null },
+    { "text": "rename flaky-ci to a better name", "want": null },
+    { "text": "rename the endpoint to /health", "want": null },
+    { "text": "rename the User model to Account in usage-report", "want": null },
+    { "text": "reopen it", "want": null },
+    { "text": "bring it back", "want": null },
+    { "text": "restart", "want": null },
+    { "text": "reopen the PR", "want": null },
+    { "text": "restart the server", "want": null },
     { "text": "close add-health\nand then tell flaky-ci to rerun", "want": null }
   ]
 }

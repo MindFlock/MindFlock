@@ -63,6 +63,20 @@
   min-width: 0;
 }
 
+/* The lower and the bottom bar's zones never shrink under their items: the
+   bar has to overflow to know it must fold (useFoldTaken). Shrunk, their
+   words were drawn over each other and nothing folded ("Reports3 selected"
+   at 1280 px). */
+.mf-bar--lower .mf-bar-zone,
+.mf-bar--bottom .mf-bar-zone {
+  flex: none;
+}
+/* All folded and still too narrow: the middle gives way, never the tabs. */
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"] {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
 /* The right zone ends the bar; the upper bar's center takes the room
    between its two sides (the top box sits there). */
 .mf-bar-zone[data-zone="right"] {

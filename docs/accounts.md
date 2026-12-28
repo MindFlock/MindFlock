@@ -582,7 +582,7 @@ past any account that is itself at or past `early_pct`, to the first with
 room. When every other account is past it too, the one with the most room
 takes the start, and for an early switch only when it has more room than the
 default. So with Personal at 92 % and Work at 30 %, New preselects Work
-("The account with room: Work", was "Next with room (Work)"); with Work at 95 % it stays on Personal.
+("Work · has room": the account's name first, so a narrow chip never cuts it; why is its tooltip); with Work at 95 % it stays on Personal.
 
 - One account, or no pool: nothing changes.
 - A pool set to *Ask me* or *Wait* at a limit never moves a start by itself.

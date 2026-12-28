@@ -121,10 +121,10 @@ describe("the address", () => {
 });
 
 describe("the line on Terminals", () => {
-  it("sits in the lower bar's middle on Terminals only, and folds away, never into a menu", () => {
+  it("sits in the lower bar's middle on Terminals only, and folds to short words, never away or into a menu", () => {
     const it_ = barItems("lower").find((i) => i.id === "lower.terminals.away")!;
     expect(it_).toBeTruthy();
-    expect(it_).toMatchObject({ bar: "lower", zone: "middle", view: "terminals", foldAs: { to: "hide" } });
+    expect(it_).toMatchObject({ bar: "lower", zone: "middle", view: "terminals", foldAs: { to: "short" } });
     expect(itemInContext(it_, { view: "terminals", session: null })).toBe(true);
     expect(itemInContext(it_, { view: "needs-you", session: null })).toBe(false);
     expect(itemInContext(it_, { view: "routes", session: null })).toBe(false);

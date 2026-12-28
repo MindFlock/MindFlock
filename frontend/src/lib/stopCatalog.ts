@@ -3,7 +3,7 @@
  * lists every kind in, the catalog's filter, and what a row's drag carries
  * (the same MIMEs as its chip on the shelf). Pure, so it is tested alone. */
 
-import { STOP_MIME, type FlightPlan, type StepKindDef } from "./flights";
+import { STOP_MIME, SHIP_LANE_TITLES, type FlightPlan, type StepKindDef } from "./flights";
 import { FLYWAY_MIME } from "./skyLayout";
 import { kindName } from "../components/flights/StopParts";
 
@@ -39,9 +39,25 @@ export function catalogMatch(query: string, ...texts: Array<string | undefined>)
 }
 
 /** The kinds the filter keeps: by the name the stop gets, label (Perch for
- * `you`), kind and summary. */
+ * `you`), kind and summary; Push also by the names of where it carries the
+ * work to (Commit, Open PR, a pull request, Merge when green). */
 export function filterKinds<K extends Pick<StepKindDef, "kind" | "label" | "summary"> & { default_title?: string }>(kinds: readonly K[], query: string): K[] {
-  return kinds.filter((k) => catalogMatch(query, k.default_title || "", kindName(k), k.label, k.kind, k.summary));
+  return kinds.filter((k) => catalogMatch(query, k.default_title || "", kindName(k), k.label, k.kind, k.summary, k.kind === "ship" ? SHIP_LANE_WORDS : ""));
+}
+
+const SHIP_LANE_WORDS = Object.values(SHIP_LANE_TITLES).join("\n") + "\npull request\nopen a PR";
+
+/** The place a search names for Push to carry the work to: "PR", "open PR",
+ * "pull request" → "pr"; "commit" → "commit"; "merge" → "merge"; null when
+ * it names none (or only "push"). The furthest one named wins. The card then
+ * reads "Open PR" and adds a Push stop set to it (judge 7 newcomer 8). */
+export function laneOfQuery(query: string): "commit" | "pr" | "merge" | null {
+  const words = query.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const starts = (word: string) => words.some((w) => w.length >= 3 && word.startsWith(w));
+  if (starts("merge")) return "merge";
+  if (words.some((w) => w === "pr" || w === "prs") || starts("pull")) return "pr";
+  if (starts("commit")) return "commit";
+  return null;
 }
 
 /** A kind's name on its card: the name the stop gets once added (its
@@ -72,7 +88,9 @@ export function planPath(plan: Pick<FlightPlan, "steps">): string {
 }
 
 /** What a catalog row adds (Add, Enter) — the shape the board's drop takes. */
-export type CatalogDrop = { kind: string } | { planId: string };
+/** What a card adds: a stop of a kind (with settings the search picked, a
+ * Push stop's `lane`), or a saved route. */
+export type CatalogDrop = { kind: string; config?: Record<string, unknown> } | { planId: string };
 
 /** The catalog's rows in the order ↑ / ↓ walk them: the kinds, then the
  * saved stops. */
@@ -200,7 +218,7 @@ export function familyGroups<K extends Pick<StepKindDef, "family">>(kinds: reado
 export interface KindCard<K> {
   section: "blocks";
   key: string;
-  drop: { kind: string };
+  drop: { kind: string; config?: Record<string, unknown> };
   name: string;
   perch: boolean;
   def: K;
@@ -229,15 +247,27 @@ export function catalogCards<K extends Pick<StepKindDef, "kind" | "label" | "sum
   query: string
 ): { blocks: KindCard<K>[]; groups: FamilyGroup<KindCard<K>>[]; grouped: boolean; multi: PlanCard<P>[]; all: Array<CatalogCard<K, P>> } {
   const grouped = hasFamilies(kinds);
+  const lane = laneOfQuery(query);
+  const card = (def: K): KindCard<K> =>
+    def.kind === "ship" && lane
+      ? { section: "blocks", key: "kind:" + def.kind, drop: { kind: def.kind, config: { lane } }, name: SHIP_LANE_TITLES[lane], perch: false, def }
+      : { section: "blocks", key: "kind:" + def.kind, drop: { kind: def.kind }, name: stopCardName(def), perch: def.actor === "you", def };
   const groups = familyGroups(filterKinds(catalogKinds(kinds), query), grouped).map((g) => ({
     ...g,
-    items: g.items.map((def): KindCard<K> => ({ section: "blocks", key: "kind:" + def.kind, drop: { kind: def.kind }, name: stopCardName(def), perch: def.actor === "you", def })),
+    items: g.items.map(card),
   }));
   const blocks = groups.flatMap((g) => g.items);
   const multi = filterPlans(plans, query).map(
     (plan): PlanCard<P> => ({ section: "multi", key: "plan:" + plan.id, drop: { planId: plan.id }, name: plan.name, builtin: !!plan.builtin, path: planPath(plan), plan })
   );
   return { blocks, groups, grouped, multi, all: [...blocks, ...multi] };
+}
+
+/** The card picked first for a search: Push when the search names where it
+ * carries the work ("PR" picks Open PR, not the Agent card whose summary
+ * says "prompt"), so Enter adds what was asked for; else the first. */
+export function firstPick(all: ReadonlyArray<{ key: string }>, query: string): number {
+  return laneOfQuery(query) ? Math.max(0, all.findIndex((c) => c.key === "kind:ship")) : 0;
 }
 
 /** The arrows over the cards, laid out as one grid per section (`sizes`, in

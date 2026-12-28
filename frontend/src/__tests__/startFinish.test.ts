@@ -156,7 +156,7 @@ describe("accessible names and live regions", () => {
     // Settings (never a section's title, which can be another region's
     // name), not a modal that hides the bars from a screen reader.
     expect(squash(code("components/settings/SettingsPage.tsx"))).toContain(
-      '<Modal id="settings-page" className="set-page" role="region" aria-label="Settings"'
+      '<Modal id="settings-page" className={"set-page" + (under ? " is-under" : "")} role="region" aria-label="Settings"'
     );
     expect(code("components/settings/SettingsPage.tsx")).toContain('<h1 className="set-page-title" id="settings-title">');
     // Setup is a ui/Dialog (T-025): its panel is the modal dialog, named by

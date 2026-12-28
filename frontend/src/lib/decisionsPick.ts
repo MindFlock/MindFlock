@@ -101,6 +101,18 @@ export function doorStart(
   return { tab: "waiting", target: door.target };
 }
 
+/** How long a named card is looked for before the view says it isn't there:
+ * a prompt being read brings its card a moment later. */
+export const GONE_AFTER_MS = 1500;
+
+/** What the view says when a link or a notification named something that no
+ * longer waits: without it, another session's card stood there unexplained.
+ * `name`: the session's name as shown, "" when the target is no session (a
+ * card answered elsewhere). */
+export function goneLine(name: string): string {
+  return name ? name + " isn’t waiting on you now" : "That one is no longer waiting on you";
+}
+
 /** What `selectSession` gets back from the view: it showed the session's
  * thing, or the view makes way and the session opens. */
 export type PickResult = "shown" | "open";

@@ -22,7 +22,7 @@ import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { deletePlan, resetPlan, savePlan } from "../../lib/flightsApi";
 import { checkRename, needsSession, planDots } from "../../lib/groundedLines";
 import { clickOrDouble, type ClickOrDouble } from "../../lib/clickOrDouble";
-import { cardMenu, catalogCards, familyLabel, gridMove, savedDragData, stopDragData, type CatalogCard, type CatalogDrop } from "../../lib/stopCatalog";
+import { cardMenu, catalogCards, familyLabel, firstPick, gridMove, savedDragData, stopDragData, type CatalogCard, type CatalogDrop } from "../../lib/stopCatalog";
 import { errMsg } from "../../lib/format";
 import { downloadRoutes, importLines, importRouteFile, importRouteLink, isRouteLink, ROUTE_FILE_SUFFIX, type ImportResult } from "../../lib/routeFiles";
 import { toast } from "../../lib/toast";
@@ -528,7 +528,7 @@ export function StopCatalogBody({
       value={query}
       onChange={(e) => {
         setQuery(e.target.value);
-        setActive(0);
+        setActive(firstPick(catalogCards(kinds, plans, e.target.value).all, e.target.value));
       }}
       onKeyDown={onFilterKey}
     />

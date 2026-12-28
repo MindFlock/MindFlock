@@ -9,6 +9,11 @@
   display: block;
   overflow: auto;
 }
+/* Under a dialog opened over it (store pageUnder): it stays, under the
+   dialog (both are .modal, z 50). */
+#incoming-page.modal.inc-page.is-under {
+  z-index: 49;
+}
 body:has(.mf-bottom-bar) #incoming-page.inc-page {
   bottom: var(--bottom-bar-h);
 }

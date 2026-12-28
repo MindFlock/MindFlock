@@ -10,7 +10,7 @@
  * card in front.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { decisionsPick, doorStart, pickInDecisions, setDecisionsPicker, type PickSources } from "../lib/decisionsPick";
+import { decisionsPick, doorStart, goneLine, pickInDecisions, setDecisionsPicker, type PickSources } from "../lib/decisionsPick";
 import { code } from "./sourceText";
 
 const base: PickSources = {
@@ -153,5 +153,12 @@ describe("the wiring", () => {
     );
     expect(code("components/todo/CouldntDoView.tsx")).toContain('items.find((i) => i.session === target && i.state === "open")');
     expect(code("components/tidy/TidyView.tsx")).toContain('(picked ? " is-picked" : "")');
+  });
+});
+
+describe("goneLine: a link to something that no longer waits", () => {
+  it("names the session, or says that one is over", () => {
+    expect(goneLine("worker-schema")).toBe("worker-schema isn’t waiting on you now");
+    expect(goneLine("")).toBe("That one is no longer waiting on you");
   });
 });

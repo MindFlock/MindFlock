@@ -30,6 +30,8 @@ describe("About this page: one card on each of the six views", () => {
     expect(about.pageOf("terminals", "stack")).toBe("terminals");
     expect(about.pageOf("incoming", "stack")).toBe("incoming");
     expect(about.pageOf("routes", "stack")).toBe("routes");
+    // Routes › Canvas (the sky) has its own card (judge 7 newcomer 7).
+    expect(about.pageOf("routes", "stack", true)).toBe("canvas");
     expect(about.pageOf("needs-you", "stack")).toBe("needs-you");
     expect(about.pageOf("needs-you", "yours")).toBe("your-list");
     expect(about.pageOf("reports", "stack")).toBe("reports");
@@ -69,7 +71,7 @@ describe("About this page: one card on each of the six views", () => {
   });
 
   it("every card says the words table's three lines; Terminals adds the legend", () => {
-    expect([...words.PAGE_IDS].sort()).toEqual(["incoming", "needs-you", "reports", "routes", "terminals", "your-list"]);
+    expect([...words.PAGE_IDS].sort()).toEqual(["canvas", "incoming", "needs-you", "reports", "routes", "terminals", "your-list"]);
     for (const id of words.PAGE_IDS) {
       const w = words.pageWords(id);
       const html = renderToStaticMarkup(createElement(about.AboutBody, { page: id }));
@@ -91,6 +93,7 @@ describe("About this page: one card on each of the six views", () => {
     expect(about.followedALink(undefined)).toBe(false);
     expect(about.followedALink({ type: "navigate" })).toBe(true);
     expect(about.aboutFromAddress("#routes/about", false)).toEqual({ open: null, replace: "#routes", back: "#routes" });
+    expect(about.aboutFromAddress("#canvas/about", true)).toEqual({ open: "canvas", replace: null, back: "#routes/canvas" });
     expect(about.aboutFromAddress("#your-list/about", true)).toEqual({ open: "your-list", replace: null, back: "#needs-you" });
     expect(about.aboutFromAddress("#routes/saved", true).open).toBeNull();
     expect(about.aboutFromAddress("#settings/about", true).open).toBeNull();
@@ -186,3 +189,25 @@ function spec() {
 function escape(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 }
+
+describe("the Canvas explains itself, and Routes names its number (judge 7 newcomer 7)", () => {
+  it("the Canvas's card says what the Canvas is, in its own words, not Routes'", async () => {
+    const words = await import("../words");
+    const c = words.pageWords("canvas");
+    expect(c.name).toBe("Canvas");
+    expect(c.for).toMatch(/^The Canvas draws every session's route on one board/);
+    expect(c.for).not.toBe(words.pageWords("routes").for);
+    expect(c.rule).toContain("for that session only");
+  });
+  it("Routes' count sentence names which number it means", async () => {
+    const words = await import("../words");
+    const n = words.pageWords("routes").numbers;
+    expect(n).toContain("The number on the Routes tab is the sessions on a route now.");
+    expect(n).toContain("Saved counts your saved routes");
+    expect(n).not.toContain("The count on the tab");
+  });
+  it("the card and the Help menu ask for the Canvas when the sky is the view", () => {
+    expect(code("components/help/AboutPage.tsx")).toContain('const canvas = useUi((s) => s.view === "sky");');
+    expect(code("components/help/HelpMenu.tsx")).toContain('needsYouPage, view === "sky");');
+  });
+});

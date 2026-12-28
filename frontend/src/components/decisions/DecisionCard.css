@@ -439,7 +439,7 @@
   font-size: var(--fs-xs);
 }
 
-/* "Yes goes as far as: [commit, push, open PR ▾] · set for acme-api", under the
+/* "After Yes: [commit, push, open PR ▾] · set for acme-api", under the
    buttons (components/decisions/FarChip). */
 .dc-far {
   display: flex;

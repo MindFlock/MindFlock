@@ -60,7 +60,8 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, RoutePickerView } from "../routes/RoutePicker";
 import { openFolderPicker } from "../../lib/folderPicker";
-import { defaultSchedule, scheduleBody, scheduleFromText, scheduleProblem, scheduleWords, weeklyLabel, withDays, type ScheduleDays, type ScheduleFields } from "./quickSchedule";
+import { defaultSchedule, scheduleBody, scheduleFromText, scheduledLine, scheduleProblem, scheduleWords, weeklyLabel, withDays, type ScheduleDays, type ScheduleFields } from "./quickSchedule";
+import { scheduledActions } from "./scheduledToast";
 import "./workBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -677,7 +678,8 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
         json: { name: asked, prompt, program: data?.agent || undefined, repo_path: folderNow.path, schedule: scheduleBody(schedule) },
       });
       const name = d?.template?.name || asked;
-      toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
+      // "Scheduled: tonight at 9:00 PM", with Undo and Open (judge 7 newcomer 6).
+      toast(scheduledLine(schedule), { message: name + " · in " + folderNow.name, ...scheduledActions([name], api, true) });
       finish({ dest: "schedule", title: name });
     } catch (err) {
       setBusy(false);

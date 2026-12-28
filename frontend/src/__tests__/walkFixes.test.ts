@@ -100,9 +100,9 @@ describe("one toast per answer, updated to the real outcome (SPEC §6.3, walk it
 
   it("each place that speaks for the answer uses its one id", () => {
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key) });");
+    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });");
     expect(view).toContain("toast(o.line || line, { id: tid, duration: UNDO_MS,");
-    expect(view).toContain("toast(o.line, { id: tid });");
+    expect(view).toContain("toast(o.line, { id: tid, ...tellItOpts(card, op, text) });");
     expect(view).toContain("{ id: tid, error: true }");
     expect(code("lib/decisionsRun.ts")).toContain("seen, answerToastId(title || card.key))");
     expect(code("lib/stage.ts")).toContain('offerUrl(url, "PR opened for " + title, answerToastId(title));');

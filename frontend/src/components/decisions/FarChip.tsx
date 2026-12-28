@@ -1,4 +1,4 @@
-/** "Yes goes as far as: [commit, push, open PR ▾] · set for acme-api" — the line
+/** "After Yes: [commit, push, open PR ▾] · set for acme-api" — the line
  * under a check card's buttons (SPEC §6.1.1, T-177).
  *
  * The chip's words and the rule after it are the server's (GET
@@ -40,9 +40,10 @@ export const FAR_FALLBACK: Readonly<Record<string, string>> = {
 };
 
 /** The line's lead: how far the card's Yes carries the work ("How far it
- * goes" read as a riddle to a newcomer, judge 3). mobile-stack.js and
+ * goes" read as a riddle to a newcomer, judge 3; "Yes goes as far as:" and
+ * "Yes also does:" were read twice by judges 5 and 7). mobile-stack.js and
  * cli_plain.py say the same. */
-export const FAR_LEAD = "Yes also does:";
+export const FAR_LEAD = "After Yes:";
 
 /** "Change acme-api's rule…", or the project's own words when it has no
  * short name. */

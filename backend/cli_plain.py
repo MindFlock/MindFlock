@@ -1131,7 +1131,7 @@ def _answer_one(
             yes = card.get("yes") or {}
             if not args.as_json:
                 print(
-                    "  Yes also does: %s · %s"
+                    "  After Yes: %s · %s"
                     % (
                         _FAR_SAYS.get(want, want),
                         (card.get("review") or {}).get("far_rule") or "this card only",

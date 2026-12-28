@@ -33,7 +33,7 @@ import { errorPop } from "../../lib/errorPop";
 import { sourceReach, type FlightPlan, type StepKindDef } from "../../lib/flights";
 import { toast } from "../../lib/toast";
 import { useFlightKinds, useFlightPlans, useMindflockStatus } from "../../state/queries";
-import { useUi } from "../../state/store";
+import { pageShown, useUi } from "../../state/store";
 import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { embeddedGuard } from "../flights/embedGuard";
 import { flipTickets } from "../intake/AutoStartSwitches";
@@ -87,6 +87,13 @@ export function tabWords(label: string, n: number): string {
   return n > 0 ? label + " · " + n : label;
 }
 
+/** Incoming's place: the store's `dialogTarget` while it is on screen, its
+ * own while a dialog stands over it (store pageUnder). */
+function incomingTarget(s: Parameters<typeof pageShown>[0]): string | null {
+  const p = pageShown(s);
+  return p?.name === "intake" ? p.target : null;
+}
+
 function useScheduledCount(): number {
   const { templates, status } = useScheduledTemplates();
   const timed = (useFlightPlans().data || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule).length;
@@ -95,7 +102,7 @@ function useScheduledCount(): number {
 
 /** The lower bar's middle while Incoming is open: Arrived · Scheduled. */
 export function IncomingTabsItem(_: BarItemProps) {
-  const target = useUi((s) => s.dialogTarget);
+  const target = useUi(incomingTarget);
   const on = incomingTabOf(target);
   const counts: Record<IncomingTabKey, number> = { arrived: useArrivedCount(), scheduled: useScheduledCount() };
   return (
@@ -166,15 +173,18 @@ export function IncomingHead({
 }
 
 export function IncomingPage() {
-  const open = useUi((s) => s.openDialog === "intake");
-  const target = useUi((s) => s.dialogTarget);
+  // Open, or standing under a dialog opened over it (store pageUnder).
+  const open = useUi((s) => pageShown(s)?.name === "intake");
+  // A dialog stands over it: it draws under that dialog (incomingTab.css).
+  const under = useUi((s) => s.openDialog !== "intake");
+  const target = useUi(incomingTarget);
   const close = useUi((s) => s.closeDialog);
   if (!open) return null;
   const tab = incomingTabOf(target);
   return (
     <Modal
       id="incoming-page"
-      className="inc-page"
+      className={"inc-page" + (under ? " is-under" : "")}
       role="region"
       // Its own name: not the title row, which carries a count ("Incoming
       // 1 on a timer"), and never the same as Settings' region.

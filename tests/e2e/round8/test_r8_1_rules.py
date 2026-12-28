@@ -235,7 +235,7 @@ def test_c_the_check_card_lists_the_diffs_files_and_its_reach(fleet, surface, ki
         assert "also changed" not in rows, (t, rows)
         repo = "acme-api" if t.startswith(("csv", "search")) else "acme-web"
         far = card.locator("p.dc-far")
-        expect(far).to_contain_text("Yes also does:")
+        expect(far).to_contain_text("After Yes:")
         expect(far).to_contain_text("set for %s" % repo)
         label = card.locator("button.dc-yes .dc-btn-label").inner_text()
         failed = any(
@@ -319,7 +319,8 @@ def test_d_the_selection_bar_carries_every_verb_and_moves_nothing(fleet, surface
         ("#selbar-wake", "Wake"),
         ("#selbar-pause", "Pause"),
         (".mf-selbar-move button", "Move to"),
-        ("#selbar-route", "route"),
+        # "Put on a route", or "Route" in a narrow window.
+        ("#selbar-route", re.compile("route", re.I)),
         ("#selbar-close", "Close"),
     ]:
         expect(bar.locator(sel).first).to_contain_text(word)

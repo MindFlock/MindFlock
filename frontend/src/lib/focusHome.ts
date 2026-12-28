@@ -41,8 +41,20 @@ function shown(el: HTMLElement): boolean {
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
 }
 
+/** What a box holds that takes the focus itself, instead of its first
+ * control: a card to answer. Its first control can be its No, and the Enter
+ * that answered the last card would answer this one unread (judge 7
+ * newcomer 2). */
+export const FOCUS_HOME = "[data-focus-home]";
+
 function focusIn(box: Element | null): boolean {
   if (!(box instanceof HTMLElement)) return false;
+  const own = Array.from(box.querySelectorAll<HTMLElement>(FOCUS_HOME)).find(shown);
+  if (own) {
+    if (!own.hasAttribute("tabindex")) own.tabIndex = -1;
+    own.focus({ preventScroll: true });
+    return document.activeElement === own;
+  }
   const first = tabStops(box).find(shown);
   if (first) {
     first.focus({ preventScroll: false });

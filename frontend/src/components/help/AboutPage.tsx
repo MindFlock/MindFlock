@@ -34,9 +34,12 @@ export const ABOUT_ITEM_ID = "lower.about";
 export const ABOUT_LABEL = "About this page";
 
 /** The page the person is on, in the words table's ids. Your list is a
- * page of Needs you (the lower bar's middle), so it has a card of its own. */
-export function pageOf(view: BarView, needsYouPage: string): PageId | null {
+ * page of Needs you (the lower bar's middle), so it has a card of its own;
+ * so is the Canvas on Routes (`canvas`: the sky is the view), which has its
+ * own words (judge 7 newcomer 7: it showed Routes' text). */
+export function pageOf(view: BarView, needsYouPage: string, canvas = false): PageId | null {
   if (view === "needs-you") return needsYouPage === "yours" ? "your-list" : "needs-you";
+  if (view === "routes" && canvas) return "canvas";
   if (view === "terminals" || view === "incoming" || view === "routes" || view === "reports") return view;
   return null;
 }
@@ -58,6 +61,7 @@ function goTo(page: PageId): void {
   if (ui.openDialog === "intake") ui.closeDialog();
   if (page === "terminals") setView("grid");
   else if (page === "routes") openRoutesView();
+  else if (page === "canvas") useUi.getState().showSky();
   else if (page === "reports") openReports();
   else if (page === "needs-you") ui.openDecisions({ target: "" });
   else if (page === "your-list") ui.openDecisions({ tab: "todo" });
@@ -76,7 +80,7 @@ export function followedALink(nav: { type?: string } | undefined): boolean {
 export function aboutFromAddress(hash: string, fromLink: boolean): { open: PageId | null; replace: string | null; back: string } {
   const p = parseAboutHash(hash);
   if (!p) return { open: null, replace: null, back: "" };
-  const back = "#" + (p === "your-list" ? "needs-you" : p);
+  const back = "#" + (p === "your-list" ? "needs-you" : p === "canvas" ? "routes/canvas" : p);
   return fromLink ? { open: p, replace: null, back } : { open: null, replace: back, back };
 }
 
@@ -135,7 +139,8 @@ export function AboutBody({ page }: { page: PageId }) {
 
 export function AboutItem({ ctx, folded }: BarItemProps) {
   const needsYouPage = useNeedsYouPage();
-  const page = pageOf(ctx.view, needsYouPage);
+  const canvas = useUi((s) => s.view === "sky");
+  const page = pageOf(ctx.view, needsYouPage, canvas);
   const open = useHelpUi((s) => s.about);
   const ref = useRef<HTMLButtonElement>(null);
   const before = useRef<string>("");

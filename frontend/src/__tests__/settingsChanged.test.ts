@@ -33,7 +33,7 @@ const copied: string[] = [];
 vi.mock("../lib/clipboard", () => ({ copyText: vi.fn(async (t: string) => (copied.push(t), true)) }));
 
 const { rowChips, rowExtras, copyKey, ENV_CHIP, CHANGED_CHIP } = await import("../components/settings/kit/ScopeChip");
-const { ChangedScreen, changedGroups, changedTitle, nowLine, resetWithUndo } = await import("../components/settings/screens/Changed");
+const { ChangedScreen, changedGroups, changedTitle, nowLine, resetWithUndo, voiceName } = await import("../components/settings/screens/Changed");
 const { writeSetting, writeBrowser, canReset } = await import("../lib/settingsWrite");
 const { changedSettings } = await import("../lib/settingsSchema");
 const { Row, RowExtrasContext } = await import("../components/ui/Row");
@@ -98,6 +98,29 @@ describe("Changed from default", () => {
     const s = schema({ "prefs.theme": { value: "dark", changed: true }, "repository.repo_routes": { value: { "acme/api": "p1" }, changed: true } });
     expect(nowLine(def(s, "prefs.theme"))).toBe("Now: Dark · Default: Automatic");
     expect(nowLine(def(s, "repository.repo_routes"))).toBe("Now: 1 set · Default: None");
+  });
+
+  it("names what a person saw, never a raw id: the voice, the agent, one shortcut (judge 7 daily 7)", () => {
+    const s = schema({
+      "voice.assistant_voice": { value: "af_bella", changed: true },
+      "prefs.keymap": { value: { keys: { "go-decisions": [{ key: "d", alt: true }] }, chords: {} }, changed: true },
+      "coding_cli.default_provider": { value: "codex", changed: true },
+    });
+    // The picker's own words when its list has come, else the id's rule.
+    expect(nowLine(def(s, "voice.assistant_voice"))).toBe("Now: Bella (US, female) · Default: Heart (US, female)");
+    expect(nowLine(def(s, "voice.assistant_voice"), { voices: { af_bella: "Bella (US, female)", af_heart: "Heart (US, female)" } })).toBe(
+      "Now: Bella (US, female) · Default: Heart (US, female)",
+    );
+    expect(nowLine({ ...def(s, "voice.assistant_voice"), value: "af_nicole" }, { voices: { af_nicole: "Nicole (US, female, soft)" } })).toContain("Now: Nicole (US, female, soft)");
+    expect(voiceName("bm_george")).toBe("George (UK, male)");
+    expect(voiceName("my-own-voice")).toBeNull();
+    expect(nowLine({ ...def(s, "voice.assistant_voice"), value: "my-own-voice" })).toContain("Now: my-own-voice");
+    // The Keyboard page says "1 changed"; this page says the same number.
+    expect(nowLine(def(s, "prefs.keymap"))).toBe("Now: 1 shortcut · Default: None");
+    expect(nowLine({ ...def(s, "prefs.keymap"), value: { keys: { a: [], b: [] }, chords: { c: "x" } } })).toBe("Now: 3 shortcuts · Default: None");
+    expect(nowLine(def(s, "coding_cli.default_provider"))).toBe("Now: Codex · Default: Automatic");
+    const html = render(createElement(ChangedScreen, { schema: s, sections: DOC.sections }));
+    expect(html).not.toMatch(/af_bella|af_heart|2 set/);
   });
 
   it("the groups add up to the nav's count, by section in the nav's order", () => {

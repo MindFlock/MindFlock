@@ -202,6 +202,42 @@
   margin: var(--s1);
   background: var(--hair);
 }
+/* The menu's foot (Menu pinFrom): the last groups (the session menu's
+   Close session…) stay in view while the rows above scroll, and while rows
+   are hidden below the ones in view a fade with a ▾ says so (judge 7
+   newcomer 4). Sticky inside the menu's own scroll. */
+.mf-mfoot {
+  position: sticky;
+  bottom: calc(-1 * var(--s1));
+  margin: 0 calc(-1 * var(--s1)) calc(-1 * var(--s1));
+  padding: 0 var(--s1);
+  background: var(--float);
+  z-index: 1;
+}
+.mf-mfoot.is-pinned {
+  padding-bottom: var(--s1);
+}
+.mf-mfoot:not(.is-pinned) {
+  height: 0;
+  padding: 0;
+}
+.mf-mmore {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 32px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+  background: linear-gradient(to bottom, transparent, var(--float) 70%);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mf-mmore:hover {
+  color: var(--text);
+}
 
 /* --- Popover -------------------------------------------------------------- */
 .mf-pop {

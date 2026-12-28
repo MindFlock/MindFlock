@@ -158,7 +158,34 @@ def _match(
     hit, cands = _voice_router.find_sessions(
         name, rows, mode="strict" if strict else ""
     )
-    return hit, list(cands or [])
+    # The voice matcher takes the closest name, for a misheard word. Typed
+    # words must all be in the name: "@login-page" went to
+    # make-small-web-page-keeps-to-do for its one "page" (judge 7 newcomer 1).
+    if hit is not None and not _names_it(name, hit):
+        hit = None
+    return hit, [r for r in cands or [] if _names_it(name, r)]
+
+
+#: Words around a typed name that are no part of it ("the docs session").
+_AROUND_NAME = frozenset("the my our this that session agent one".split())
+
+
+def _names_it(name: str, row: dict) -> bool:
+    """Whether every word of the typed ``name`` is in ``row``'s name, or
+    starts one of its words ("flaky" and "ci flaky" name flaky-ci), or it is
+    the name written as one word ("flakyci")."""
+    said = _voice_router._toks(name)
+    said = [w for w in said if w not in _AROUND_NAME] or said
+    joined = "".join(said)
+    for title in (_name(row), str(row.get("title") or "")):
+        words = _voice_router._toks(title)
+        if not words:
+            continue
+        if "".join(words).startswith(joined):
+            return True
+        if all(any(w.startswith(s) for w in words) for s in said):
+            return True
+    return False
 
 
 #: Two or more leading "@name"s ("@a @b text", "@a, @b: text", "@a and @b
@@ -695,6 +722,19 @@ def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
             "confidence": "low",
             "reason": "More than one session is called “%s”." % got["name"],
             "choices": _fill(names[:CHOICES_MAX], rows, got["body"]),
+        }
+    at = _AT_RE.match(text)
+    if at:
+        # "@name" that is no session: nothing goes anywhere until the person
+        # picks (SPEC §8.4.1); the names spelled like it are offered.
+        return {
+            "text": _body(at.group("body")),
+            "how": "none",
+            "target": None,
+            "new": False,
+            "confidence": "low",
+            "reason": unknown_name_words(at.group("name")),
+            "choices": closest_names(at.group("name"), rows, CHOICES_MAX),
         }
     shown = _recent_first(rows)[:MODEL_SESSIONS_MAX]
     picked = None
@@ -1445,21 +1485,27 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     return None
 
 
+def closest_names(name: str, rows: List[dict], n: int = 1) -> List[str]:
+    """The ``n`` session names spelled most like ``name``, closest first: to
+    offer, never to send to."""
+    titles = [_name(r) for r in _recent_first(rows)]
+    close = difflib.get_close_matches(
+        name.lower(), [t.lower() for t in titles], n=n, cutoff=0
+    )
+    return [t for c in close for t in titles if t.lower() == c][:n] or titles[:n]
+
+
 def _unknown_name(text: str, rows: List[dict], guess) -> Optional[dict]:
     """An "@name" that is no session ("@zebra fix the header"), after
     :func:`_by_name` found none: held, never sent and never a new session
     on its own. Its two places are the session whose name is closest, then a
-    new session (newcomer judge 4, finding 4). A near miss ("@dark-mood")
-    is a name :func:`addressed` already matched, so it never comes here."""
+    new session (newcomer judge 4, finding 4). A near miss ("@flaky-cl") is
+    held too, with the name it is near as its first place."""
     m = _AT_RE.match(str(text or "").strip())
     if not m:
         return None
     name, body = m.group("name"), _body(m.group("body"))
-    titles = [_name(r) for r in _recent_first(rows)]
-    close = difflib.get_close_matches(
-        name.lower(), [t.lower() for t in titles], n=1, cutoff=0
-    )
-    first = [t for t in titles if close and t.lower() == close[0]][:1] or titles[:1]
+    first = closest_names(name, rows)
     choices = [place_session(t) for t in first] + [place_new(body, guess(body))]
     return _held(body, unknown_name_words(name), "name", choices, quote=text)
 

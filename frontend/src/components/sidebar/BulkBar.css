@@ -196,12 +196,16 @@
   color: var(--muted);
   font-size: 11px;
 }
+/* Two lines at most, never one cut line (judge 7: the tip was read only
+   after a click). */
 .rn-tip-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
 }
 .rn-x {
   display: inline-grid;

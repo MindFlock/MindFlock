@@ -22,7 +22,7 @@
  * Alt+J opens and closes Needs you; Alt+I opens Incoming (lib/keymap). */
 
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useUi, type ViewMode } from "../state/store";
+import { pageShown, useUi, type ViewMode } from "../state/store";
 import { useInstances } from "../state/queries";
 import { Icon, type IconName } from "../icons";
 import { onRouteNow } from "./grid/PaneRouteStrip";
@@ -252,10 +252,10 @@ export function tabKeyTarget(key: string, at: number, n: number): number | null 
 /** The lower bar's left zone: the loop's three tabs, then Terminals ▾. */
 export function LoopTabs({ ctx, folded }: BarItemProps) {
   useKeymapVersion();
-  const incomingOpen = useUi((s) => s.openDialog === "intake");
+  const incomingOpen = useUi((s) => pageShown(s)?.name === "intake");
   // Settings is a page over the view (SPEC §9.1): no view tab is selected
   // while it is open, and a view tab leaves it.
-  const settingsOpen = useUi((s) => s.openDialog === "settings");
+  const settingsOpen = useUi((s) => pageShown(s)?.name === "settings");
   const leave = (go: () => void) => () => {
     leavePageOver();
     go();
@@ -451,8 +451,11 @@ export function LowerBar() {
   const view = useUi((s) => s.view);
   const session = useUi((s) => s.focused);
   // Incoming is a view (a page over the one under it): its middle shows.
-  const incoming = useUi((s) => s.openDialog === "intake");
+  // Settings is a page with no controls of its own here: the view under it
+  // keeps its tabs to itself (judge 7 newcomer 10 saw Routes' "Running by
+  // itself" underlined over Settings), and About this page has no card.
+  const page = useUi((s) => pageShown(s)?.name ?? null);
   const overlay = useUi((s) => s.openDialog !== null && s.openDialog !== "intake");
-  const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };
+  const ctx: BarContext = { view: page === "intake" ? "incoming" : page === "settings" ? "settings" : barViewOf(view), session, overlay };
   return <Bar name="lower" ctx={ctx} className="mf-lower-bar" />;
 }

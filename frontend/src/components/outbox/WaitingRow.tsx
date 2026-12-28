@@ -41,7 +41,7 @@ import { releaseChoices } from "../../lib/splitRun";
 import { unattendedAct } from "../../lib/unattended";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flightAction, flightPath, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
-import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, type Flight } from "../../lib/flights";
+import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, stepGap, type Flight } from "../../lib/flights";
 import { flyAgainTitle } from "../../lib/routeStart";
 import { UNREAD_SAID, askOffers, askTextOf, canSendSaid, flightAsk, owedGroups } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
@@ -818,16 +818,20 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
   // again on a closed session's route, Let the agent fix it on a test / CI /
   // Verify failure, else Retry — as the stop itself and the Sky's panel.
   const kind = fl?.step?.kind || (full ? full.steps[full.cursor]?.kind : "") || "";
+  // A push that failed for want of a remote or a sign-in (judge 7 daily 2):
+  // never the agent fix; the line says what a person can do.
+  const gap = stepGap(full) || row?.flight?.step?.gap || null;
   const remedies = haltedRemedies({
     kind,
     state: full?.state || "halted",
-    canFix: !!full && !gone && canFixStep(full),
+    canFix: !!full && !gone && !gap && canFixStep(full),
     gone,
     retryWorks: retryWorksGone(kind, kinds),
+    gap: gap?.kind,
   });
   // The chip names the stop; the line says what failed, without it again
   // (and not at all when the reason is only the chip's own words).
-  const why = haltedWhy(at, w.reason);
+  const why = gap ? gap.why + ". " + gap.how : haltedWhy(at, w.reason);
   return (
     <div className="pr-open-item ob-item ob-flight_halted" data-outbox-row={w.title || w.key}>
       <RouteMain w={w} row={row} shown={shown} full={full} gone={gone} />

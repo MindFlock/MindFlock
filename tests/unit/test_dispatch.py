@@ -433,9 +433,11 @@ def test_an_at_name_that_is_no_session_is_held_never_a_new_session():
         assert [c["kind"] for c in p["choices"]] == ["session", "new"]
     titles = {r["title"] for r in ROWS}
     assert p["choices"][0]["title"] in titles
-    # A near miss is a name, as before ("@dark-mood" for dark-mode).
+    # A near miss is held too, the name it is near offered first (judge 7
+    # newcomer 1: "@login-page" went to a session with "page" in its name).
     (p,) = pr.split("@flaky-cl rerun it", ROWS, ask=no_model, guess=guess)
-    assert p["to"] == {"kind": "session", "title": "flaky-ci"}
+    assert p["to"] is None and p["why"] == "No session called flaky-cl."
+    assert p["choices"][0]["title"] == "flaky-ci"
     # With no session at all, still held: a new session is the one place.
     (p,) = pr.split("@zebra fix the header", [], ask=no_model, guess=guess)
     assert p["to"] is None and [c["kind"] for c in p["choices"]] == ["new"]

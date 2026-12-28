@@ -856,6 +856,38 @@ button.ui-chip:disabled {
   margin: var(--s1);
   background: var(--hair);
 }
+.mf-mfoot {
+  position: sticky;
+  bottom: calc(-1 * var(--s1));
+  margin: 0 calc(-1 * var(--s1)) calc(-1 * var(--s1));
+  padding: 0 var(--s1);
+  background: var(--float);
+  z-index: 1;
+}
+.mf-mfoot.is-pinned {
+  padding-bottom: var(--s1);
+}
+.mf-mfoot:not(.is-pinned) {
+  height: 0;
+  padding: 0;
+}
+.mf-mmore {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 32px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+  background: linear-gradient(to bottom, transparent, var(--float) 70%);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mf-mmore:hover {
+  color: var(--text);
+}
 .mf-pop {
   display: flex;
   flex-direction: column;
@@ -1205,19 +1237,39 @@ button.ui-chip:disabled {
   font-weight: var(--fw-semibold);
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ui-toast:has(.ui-toast-msg) .ui-toast-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .ui-toast.is-stays .ui-toast-title {
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
-.ui-toast.is-stays .ui-toast-icon {
+.ui-toast-action,
+.ui-toast-x {
   align-self: start;
+}
+.ui-toast-icon {
+  align-self: start;
+  margin-top: calc((var(--button-h-sm) - 16px) / 2);
 }
 .ui-toast-msg {
   grid-column: 2 / 4;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -1395,6 +1447,14 @@ button.ui-chip:disabled {
   align-items: center;
   gap: var(--s1);
   min-width: 0;
+}
+.mf-bar--lower .mf-bar-zone,
+.mf-bar--bottom .mf-bar-zone {
+  flex: none;
+}
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"] {
+  flex: 0 1 auto;
+  overflow: hidden;
 }
 .mf-bar-zone[data-zone="right"] {
   margin-left: auto;
@@ -9149,6 +9209,9 @@ button.assist-chip:hover {
   background: var(--bg);
   display: block;
   overflow: auto;
+}
+#incoming-page.modal.inc-page.is-under {
+  z-index: 49;
 }
 body:has(.mf-bottom-bar) #incoming-page.inc-page {
   bottom: var(--bottom-bar-h);
@@ -25595,6 +25658,9 @@ body.narrow .sidebar-resizer {
   align-items: stretch;
   justify-content: stretch;
 }
+#settings-page.modal.set-page.is-under {
+  z-index: 49;
+}
 body:has(.mf-bottom-bar) #settings-page.set-page {
   bottom: var(--bottom-bar-h);
 }
@@ -30406,8 +30472,10 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
 }
 .rn-x {
   display: inline-grid;
@@ -49072,6 +49140,20 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   .notif-mx-row.has-app .ui-row-ctl {
     justify-self: end;
   }
+}
+.notif-mx-cell.is-locked {
+  cursor: help;
+}
+.notif-mx-cell.is-locked .ui-switch {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.notif-mx-note {
+  max-width: none;
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 .add-acct-step {
   display: flex;

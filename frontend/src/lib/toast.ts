@@ -70,6 +70,12 @@ export interface ToastOpts {
   /** The same id again updates that toast in place (ui/Toast): an answer
    * keeps one toast from the press to its real outcome (lib/answerToast). */
   id?: string;
+  /** The muted line under the bold one (ui/Toast `message`). Only the
+   * app's stack draws it. */
+  message?: string;
+  /** A quiet second way on, under the words (ui/Toast `link`): "Open"
+   * beside an Undo. Only the app's stack draws it. */
+  link?: { label: string; onClick(): void };
   /** The state glyph ui/Toast draws (lib/toastLook): a toast that says
    * nothing happened ("Nothing to reopen") is `st-idle`, one kept for later
    * `st-waiting` — never the plain check a success wears. */

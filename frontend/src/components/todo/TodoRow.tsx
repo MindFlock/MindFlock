@@ -27,7 +27,7 @@ import { isSelect, selectStage } from "../../lib/askSelect";
 import { verifyOf } from "../../lib/sessionState";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
-import { canFixStep, haltedRemedies, retryWorksGone, sessionGone, type Flight } from "../../lib/flights";
+import { canFixStep, haltedRemedies, retryWorksGone, sessionGone, stepGap, type Flight } from "../../lib/flights";
 import { askOffers, flightAsk } from "../../lib/stopAsks";
 import { FLIGHT_PAUSED, deviceOfTitle, type NeedsYouRow, type FlightWaiting } from "../../lib/needsYou";
 import { remoteRouteAct } from "../../lib/routeRemote";
@@ -367,6 +367,7 @@ export function RouteActions({
       canFix: !!full && !gone && canFixStep(full),
       gone,
       retryWorks: retryWorksGone(kind, kinds),
+      gap: stepGap(full)?.kind,
     }).filter((r) => !device || r === "retry" || r === "skip");
     const lead = remedies[0];
     return (

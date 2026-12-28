@@ -56,6 +56,10 @@ Two kinds of caller:
   FIFO queue here (:func:`enqueue` / :func:`gate_auto`) instead of starting.
   The session row says "Waiting for memory" and has a Start-anyway action.
   The queue drains by itself, one admission at a time, as memory allows.
+  What a person asked for that waits its turn (the rest of New's lines,
+  intent ``list``; a paced Start all) goes ahead of every automatic start,
+  after the others a person asked for, and the live-agent cap does not hold
+  it (:func:`spawn_intent.asked`; ``decide(capped=False)``).
   Past :func:`queue_max` queued launches a new one is refused
   (:class:`QueueFull`).
 
@@ -1127,7 +1131,11 @@ def _low_with_room(a: dict) -> bool:
 
 
 def decide(
-    kind: str = "auto", *, now: Optional[float] = None, fresh: bool = False
+    kind: str = "auto",
+    *,
+    now: Optional[float] = None,
+    fresh: bool = False,
+    capped: bool = True,
 ) -> dict:
     """Whether a launch may start now → ``{"decision", "reason", "why",
     "level", "assess"}``. ``why`` names what holds an automatic start:
@@ -1148,7 +1156,12 @@ def decide(
 
     The budget (:func:`budget`): an automatic start also waits (``why``
     ``"memory"``) while the level reads ok but one more session would not
-    fit above the reserve — checked after the cap."""
+    fit above the reserve — checked after the cap.
+
+    ``capped=False``: a start a person asked for that waits its turn (the
+    rest of New's lines, :func:`spawn_intent.asked`): paced like an automatic
+    start, but the live-agent cap, which is for automatic starts, does not
+    hold it (judge 7 daily 4)."""
     now = time.time() if now is None else now
     a = assess(fresh=fresh, now=now)
     worst = _worst(a)
@@ -1197,7 +1210,7 @@ def decide(
         out.update(decision="wait", why="drive", reason="waiting: " + drive)
         return out
     cap, live = a["cap"], a["live"]
-    if cap and live is not None and live >= cap:
+    if capped and cap and live is not None and live >= cap:
         out.update(
             decision="wait",
             why="cap",
@@ -1484,8 +1497,22 @@ def _put(
         )
         _note_refused(title, kind, source, intent, str(full))
         raise full
+    # What a person asked for goes ahead of every automatic start, after the
+    # others a person asked for; automatic starts keep their order (judge 7
+    # daily 4: a line typed in New waited 6 minutes behind an agent's start
+    # that the live-agent cap held).
+    at = len(_QUEUE)
+    if spawn_intent.asked(intent):
+        at = next(
+            (
+                i
+                for i, x in enumerate(_QUEUE)
+                if not spawn_intent.asked(x.get("intent"))
+            ),
+            len(_QUEUE),
+        )
     if why not in WHYS:
-        why = "queue" if _QUEUE else "memory"
+        why = "queue" if at else "memory"
     it = {
         "id": "lq%d" % next(_IDS),
         "title": title,
@@ -1500,8 +1527,8 @@ def _put(
         "args": args,
         "intent": intent,
     }
-    _QUEUE.append(it)
-    return _public(it, len(_QUEUE)), True
+    _QUEUE.insert(at, it)
+    return _public(it, at + 1), True
 
 
 def _after_put(pub: dict, added: bool, kind: str) -> None:
@@ -1601,26 +1628,39 @@ def _warm() -> None:
     memory_pressure.snapshot()
 
 
-def _admit_locked(key: str) -> Tuple[bool, str, str]:
-    if _QUEUE:
-        return False, _behind(len(_QUEUE), _QUEUE[0]), "queue"
-    verdict = decide("auto")
+def _ahead(intent: str = "") -> List[dict]:
+    """The queued launches a new one of ``intent`` waits behind (the caller
+    holds ``_LOCK``): every one, but for a start a person asked for
+    (:func:`spawn_intent.asked`), which waits only behind the others a
+    person asked for."""
+    if spawn_intent.asked(intent):
+        return [x for x in _QUEUE if spawn_intent.asked(x.get("intent"))]
+    return list(_QUEUE)
+
+
+def _admit_locked(key: str, intent: str = "") -> Tuple[bool, str, str]:
+    ahead = _ahead(intent)
+    if ahead:
+        return False, _behind(len(ahead), ahead[0]), "queue"
+    verdict = decide("auto", capped=not spawn_intent.asked(intent))
     if verdict["decision"] != "go":
         return False, verdict["reason"], verdict.get("why") or "memory"
     note_start(key, auto=True)
     return True, "", ""
 
 
-def admit(key: str) -> Tuple[bool, str, str]:
+def admit(key: str, intent: str = "") -> Tuple[bool, str, str]:
     """Check and note in one step → ``(go, reason, why)`` (``why`` from
     :data:`WHYS`, ``""`` on go). Go only when nothing waits ahead (FIFO) and
     :func:`decide` says go; the start is then noted (``key``: the title, or
     a placeholder) before the lock is let go, so two concurrent automatic
     starts can't both pass on the same reading. A caller whose launch then
-    fails calls :func:`unnote_start`."""
+    fails calls :func:`unnote_start`. ``intent``: a start a person asked for
+    (the rest of New's lines) waits only behind other such starts, and the
+    live-agent cap does not hold it."""
     _warm()
     with _LOCK:
-        return _admit_locked(key)
+        return _admit_locked(key, intent)
 
 
 def admit_auto(key: str) -> Tuple[bool, str]:
@@ -1683,7 +1723,9 @@ def gate_auto(
     with _LOCK:
         queued = next((it for it in _QUEUE if it["title"] == title), None)
         if queued is None:
-            go, reason, why = _admit_locked(title)
+            go, reason, why = _admit_locked(
+                title, spawn_intent.of(kind, source, intent)
+            )
             if go:
                 return None
     if queued is None and creates:
@@ -2065,7 +2107,10 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
             return None
         last = _LAST_AUTO["at"]
         titles = [x["title"] for x in _QUEUE]
-    verdict = decide("auto", now=now, fresh=True)
+        # A start a person asked for leads the queue (:func:`_put`): the
+        # live-agent cap, which is for automatic starts, does not hold it.
+        asked = spawn_intent.asked(_QUEUE[0].get("intent"))
+    verdict = decide("auto", now=now, fresh=True, capped=not asked)
     # Read outside _LOCK (core.input_hold's sweepers reach the handoff module).
     away = (
         {t for t in titles if _moved_out(t)} if verdict["decision"] == "go" else set()
@@ -2090,6 +2135,10 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
             # The first one not being moved out (:func:`_moved_out`); one
             # that is keeps its place until its move is done or rolled back.
             for i, x in enumerate(_QUEUE):
+                if asked and not spawn_intent.asked(x.get("intent")):
+                    # Judged without the cap: only a start a person asked
+                    # for may go on this verdict.
+                    break
                 if x["title"] not in away:
                     it = _QUEUE.pop(i)
                     _fly(it, auto=True)
