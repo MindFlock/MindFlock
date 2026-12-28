@@ -306,26 +306,51 @@
   color: var(--muted);
 }
 
+/* The words wrap to three lines at most (judge 7 newcomer 3): the bold
+   line alone takes three, with a muted line under it two and one. Words
+   past that show on hover and wait in the bell (ui/Toast is-cut). */
 .ui-toast-title {
   font-weight: var(--fw-semibold);
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-/* A toast that says something failed or was not done: every word shows,
-   over two lines or more, and it stays until dismissed (ui/Toast stays). */
+.ui-toast:has(.ui-toast-msg) .ui-toast-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* A toast that says something failed or was not done wraps the same way,
+   and its time ends in the bell (ui/Toast stays). */
 .ui-toast.is-stays .ui-toast-title {
   white-space: normal;
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
-.ui-toast.is-stays .ui-toast-icon {
+/* One line sits in the middle of the buttons' row; more lines grow down
+   from it, the glyph and the buttons staying at the top. */
+.ui-toast-action,
+.ui-toast-x {
   align-self: start;
+}
+.ui-toast-icon {
+  align-self: start;
+  margin-top: calc((var(--button-h-sm) - 16px) / 2);
 }
 
 .ui-toast-msg {
   grid-column: 2 / 4;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-sm);
 }

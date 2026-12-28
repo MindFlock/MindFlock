@@ -299,7 +299,7 @@ def test_the_palette_lists_commands_before_focus_rows():
         'label: "Recently closed…", hint: "reopen or delete closed sessions"',
         '  "pr",\n',
         '  "merge",\n',
-        'label: "Verify — next that needs you"',
+        'label: "Go to the next Verify that needs you"',
         'label: "Show the Verify board"',
         'label: "Customize…", hint: "choose sidebar bars and the pane header"',
     ):

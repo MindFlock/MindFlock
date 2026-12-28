@@ -136,6 +136,13 @@ export function scheduleWords(s: ScheduleFields, o: ClockOpts = {}): string {
   return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + at;
 }
 
+/** The toast once it is saved (judge 7 newcomer 6): "Scheduled: tonight at
+ * 9:00 PM", "Scheduled: every weekday at 21:00", in the person's clock. */
+export function scheduledLine(s: ScheduleFields, o: ClockOpts = {}): string {
+  const w = scheduleWords(s, o).replace(/^Once /, "");
+  return "Scheduled: " + w[0].toLowerCase() + w.slice(1);
+}
+
 /** The label How often shows for a weekly schedule ("Every Friday"). */
 export function weeklyLabel(weekday: number | undefined): string {
   const day = DAY_NAMES[weekday ?? 1] || "monday";

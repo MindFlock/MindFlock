@@ -31,7 +31,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "rea
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
 import { changedSettings } from "../../lib/settingsSchema";
-import { useUi } from "../../state/store";
+import { pageShown, useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
 import { useModalFocus } from "../ui/Dialog";
@@ -105,8 +105,14 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
 }
 
 export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => void }) {
-  const open = useUi((s) => s.openDialog === "settings");
-  const target = useUi((s) => s.dialogTarget);
+  // Open, or standing under a dialog opened over it (store pageUnder).
+  const open = useUi((s) => pageShown(s)?.name === "settings");
+  // A dialog stands over it: it draws under that dialog (SettingsDialog.css).
+  const under = useUi((s) => s.openDialog !== "settings");
+  const target = useUi((s) => {
+    const p = pageShown(s);
+    return p?.name === "settings" ? p.target : null;
+  });
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialogFor = useUi((s) => s.openDialogFor);
   const model = useSettingsModel(open);
@@ -252,7 +258,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
             share one (SPEC §15.1). The section is the h1 inside. */}
         <Modal
           id="settings-page"
-          className="set-page"
+          className={"set-page" + (under ? " is-under" : "")}
           role="region"
           aria-label="Settings"
           closeOnBackdrop={false}

@@ -50,7 +50,7 @@ import { hasOwnRoute } from "../routes/RouteList";
 import { ScheduleWhen } from "./WorkBox";
 import { defaultSchedule, scheduleFromText, scheduleProblem, scheduleWords, type ScheduleFields } from "./quickSchedule";
 import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type LinePlace, type ManyLinesState } from "./ManyLines";
-import { looksLike, startItIn, type LinePick } from "../../lib/linePlaces";
+import { looksLike, placeWords, type LinePick } from "../../lib/linePlaces";
 import {
   BOX_HINT,
   BOX_PLACEHOLDER,
@@ -398,7 +398,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <Icon name="folder" size={14} />
             <span className="nw-grow">{looksLike(p.onePlace.name)}</span>
             <Button size="sm" id="new-line-place-pick" onClick={p.onePlace.onPick}>
-              {startItIn(p.onePlace.name)}
+              {placeWords(p.onePlace.name)}
             </Button>
           </div>
         ) : p.hint ? (

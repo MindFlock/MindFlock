@@ -21,6 +21,7 @@
  * session restarted. Their toast reports what happened instead. */
 
 import type { Instance } from "../api/types";
+import { tellItAction } from "./answerToast";
 import type { DecisionCard, DecisionOp } from "./decisions";
 
 /** How long the Undo of a reversible decision stays on its toast: 4 s
@@ -40,11 +41,26 @@ export function undoKind(card: Pick<DecisionCard, "review">, op: DecisionOp, tex
   return "none";
 }
 
-/** What Z says when there is nothing it can take back (judge 3, N5): what
- * it does take back, and the way to take back an answer an agent already
- * has. */
-export const NOTHING_TO_UNDO =
-  "Nothing to take back. Z takes back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S).";
+/** The toast options of an answer's toast, from the press on: one that
+ * cannot be taken back gets "Tell it something…" as its one action (judge 7
+ * newcomer 2b: an Undo there would pretend); one that can gets its Undo
+ * once the server has answered, so nothing here. A new session started
+ * with the words has no session to tell yet. */
+export function tellItOpts(
+  card: Pick<DecisionCard, "review" | "title">,
+  op: DecisionOp,
+  text = ""
+): { action?: { label: string; ariaLabel: string; onClick(): void } } {
+  if (undoKind(card, op, text) !== "none" || op.op === "fresh" || op.op === "make_pr") return {};
+  const action = tellItAction(card.title || "");
+  return action ? { action } : {};
+}
+
+/** What Z says when there is nothing it can take back (judge 3, N5), in two
+ * short sentences (judge 7 newcomer 2b): an answer an agent already has
+ * stays with it, and the way to change it. What Z does take back is in the
+ * keys sheet and the page's help. */
+export const NOTHING_TO_UNDO = "Nothing to take back. To change an answer, tell the agent something (S).";
 
 /** A decision that came back unsent, as one line for its card. */
 export interface Returned {

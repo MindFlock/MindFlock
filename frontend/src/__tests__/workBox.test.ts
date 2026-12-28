@@ -347,7 +347,7 @@ describe("two tasks stay two schedules", () => {
   it("the toast names the schedule the server kept, numbered or not", () => {
     const box = code("components/work/WorkBox.tsx");
     expect(box).toContain("const name = d?.template?.name || asked;");
-    expect(box).toContain("toast(`Scheduled: ${name}");
+    expect(box).toContain('toast(scheduledLine(schedule), { message: name + " · in " + folderNow.name, ...scheduledActions([name], api, true) });');
   });
   it("an edit says so, so the server replaces that one", () => {
     const lib = code("lib/templates.ts");

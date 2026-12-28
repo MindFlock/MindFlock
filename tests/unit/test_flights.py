@@ -131,6 +131,27 @@ def test_plan_needs_steps_name_and_at_most_forty():
     assert e3.value.field == "trigger.kind"
 
 
+def test_a_push_stops_name_follows_where_it_carries_the_work_until_renamed():
+    # Judge 7 newcomer 8: set to Open PR, a stop still named Push read wrong.
+    p = F.normalize_plan(
+        {
+            "name": "x",
+            "steps": [
+                dict(step("ship", lane="pr"), title="Push"),
+                dict(step("ship", lane="commit"), title="Merge when green"),
+                dict(step("ship", lane="merge"), title="Ship it to main"),
+                dict(step("ship", lane="push"), title="Open PR"),
+            ],
+        }
+    )
+    assert [s["title"] for s in p["steps"]] == [
+        "Open PR",
+        "Commit",
+        "Ship it to main",  # a name the person gave stays
+        "Push",
+    ]
+
+
 def test_steps_get_ids_titles_and_defaults():
     p = F.normalize_plan(
         {

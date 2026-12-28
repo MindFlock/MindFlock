@@ -411,7 +411,9 @@ describe("the dialog: one screen first, the full form under More options", () =>
     expect(DIALOG).toContain("const texts = manyOn ? many.tasks : [text];");
     expect(DIALOG).toContain('for (const t of texts) await api("/api/ideas", { json: { text: t } });');
     expect(DIALOG).toContain('"Saved as an idea in Your list"');
-    expect(DIALOG).toContain('for (const body of bodies) await dapi("/api/templates", { json: body });');
+    // Each saved name is kept, for the toast's Undo (judge 7 newcomer 6).
+    expect(DIALOG).toContain("for (const [i, body] of bodies.entries()) {");
+    expect(DIALOG).toContain('const r = await dapi<{ template?: { name?: string } }>("/api/templates", { json: body });');
   });
 
   it("asks the work box for the session already on it, place new", () => {

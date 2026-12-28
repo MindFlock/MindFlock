@@ -748,12 +748,12 @@ var MindFlockStack = (function () {
     if (fl) {
       var far = el("p", "v1s-far");
       // The desktop's FarChip FAR_LEAD.
-      far.appendChild(document.createTextNode("Yes goes as far as: "));
+      far.appendChild(document.createTextNode("After Yes: "));
       if (fl.pick) {
         var chip = el("button", "v1s-far-chip", fl.words);
         chip.type = "button";
         chip.disabled = !!S.busy;
-        chip.setAttribute("aria-label", "Yes goes as far as: " + fl.words + ". Change it for this card");
+        chip.setAttribute("aria-label", "After Yes: " + fl.words + ". Change it for this card");
         chip.appendChild(icon("chev-d", 12));
         chip.addEventListener("click", function () { farSheet(c); });
         far.appendChild(chip);

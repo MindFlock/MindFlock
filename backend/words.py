@@ -695,7 +695,15 @@ _TABLE_JSON = r"""
       "docs": "flights.md",
       "for": "A route is a list of stops a session goes through by itself: write the code, run the tests, open a pull request, and so on.",
       "rule": "A stop that needs you holds the route and puts a card in Needs you; the route goes on once you answer.",
-      "numbers": "The count on the tab is the sessions on a route now. Running by itself counts everything that works or starts without you, not only sessions."
+      "numbers": "The number on the Routes tab is the sessions on a route now. Saved counts your saved routes; Running by itself counts everything that works or starts without you, not only sessions."
+    },
+    {
+      "id": "canvas",
+      "name": "Canvas",
+      "docs": "flights.md",
+      "for": "The Canvas draws every session's route on one board: each line is a session, each dot a stop, and the bird flies over the stop it is on now.",
+      "rule": "Picking a route here starts it at once, with Undo in the toast. A stop you add here is for that session only; to change a saved route, edit it on Saved.",
+      "numbers": "It has no counts: a line is as long as its route, so a longer line has more stops, and the solid part is how far it has come."
     },
     {
       "id": "needs-you",

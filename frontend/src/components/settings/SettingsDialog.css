@@ -32,6 +32,12 @@
   justify-content: stretch;
 }
 
+/* Under a dialog opened over it (store pageUnder): it stays, under the
+   dialog (both are .modal, z 50). */
+#settings-page.modal.set-page.is-under {
+  z-index: 49;
+}
+
 body:has(.mf-bottom-bar) #settings-page.set-page {
   bottom: var(--bottom-bar-h);
 }

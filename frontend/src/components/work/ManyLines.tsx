@@ -37,7 +37,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { Icon } from "../../icons";
-import { inPlace, looksLike, startItIn, UNDO_PLACE, type LinePick } from "../../lib/linePlaces";
+import { inPlace, looksLike, placeWords, UNDO_PLACE, type LinePick } from "../../lib/linePlaces";
 import { Segment } from "../ui/Segment";
 import "./manyLines.css";
 
@@ -264,7 +264,7 @@ export type ManyLinesProps = {
 };
 
 /** A row's place: "in acme-api · Undo" once picked, else "Looks like
- * acme-api · Start it in acme-api" when its words point elsewhere. */
+ * acme-api · Use acme-api" when its words point elsewhere. */
 function RowPlace({ place, onPlace }: { place?: LinePlace; onPlace(pick: LinePick | null): void }) {
   if (place?.picked)
     return (
@@ -282,7 +282,7 @@ function RowPlace({ place, onPlace }: { place?: LinePlace; onPlace(pick: LinePic
     <span className="ml-place">
       <span className="muted">{looksLike(other.name)}</span>
       <button type="button" className="linklike ml-place-pick" title={other.path} onClick={() => onPlace(other)}>
-        {startItIn(other.name)}
+        {placeWords(other.name)}
       </button>
     </span>
   );

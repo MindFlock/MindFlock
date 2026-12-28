@@ -95,28 +95,16 @@ import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
 import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
+import { openTopBox, toggleTopBox, topBoxText } from "../../lib/topBoxOpen";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
 // Open / close
 // --------------------------------------------------------------------------- //
 
-/** Open the top box (with `text` in it, when given). */
-export function openTopBox(text?: string): void {
-  const ui = useUi.getState();
-  if (text !== undefined) useTopBoxText.text = text;
-  if (ui.openDialog !== "palette") ui.openDialogFor("palette");
-}
-
-/** The keys' toggle: open it, or close it when it is open. */
-export function toggleTopBox(): void {
-  const ui = useUi.getState();
-  if (ui.openDialog === "palette") ui.closeDialog();
-  else ui.openDialogFor("palette");
-}
-
-/** Text handed to the next opening (openTopBox(text)). */
-const useTopBoxText: { text: string | null } = { text: null };
+// openTopBox / toggleTopBox live in lib/topBoxOpen (a toast opens the box
+// without loading it); the box takes the text handed to it from there.
+export { openTopBox, toggleTopBox };
 
 /** The placeholder, in full and as a narrow bar folds it (SPEC §5.1). */
 export const TOP_BOX_PLACEHOLDER = "Tell your agents anything, or find a session…";
@@ -388,8 +376,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
   useEffect(() => {
     if (open) {
       backTo.current = document.activeElement as HTMLElement | null;
-      const handed = useTopBoxText.text;
-      useTopBoxText.text = null;
+      const handed = topBoxText.text;
+      topBoxText.text = null;
       setText(handed ?? "");
       setCursor(0);
       setOnePlace(false);

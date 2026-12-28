@@ -235,7 +235,7 @@ def test_c_the_check_card_lists_the_diffs_files_and_its_reach(fleet, surface, ki
         assert "also changed" not in rows, (t, rows)
         repo = "acme-api" if t.startswith(("csv", "search")) else "acme-web"
         far = card.locator("p.dc-far")
-        expect(far).to_contain_text("Yes also does:")
+        expect(far).to_contain_text("After Yes:")
         expect(far).to_contain_text("set for %s" % repo)
         label = card.locator("button.dc-yes .dc-btn-label").inner_text()
         failed = any(

@@ -1323,6 +1323,10 @@ def normalize_step(
         sid = "s%d" % n
     taken.add(sid)
     title = _text(raw.get("title"), 120) or _default_title(kind, config)
+    if kind == "ship" and title in _LANE_LABEL.values():
+        # A Push stop's name follows where it carries the work to until the
+        # person renames it (judge 7 newcomer 8): "Push" set to pr is "Open PR".
+        title = _default_title(kind, config)
     step = {
         "id": sid,
         "kind": kind,

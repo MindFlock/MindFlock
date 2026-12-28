@@ -92,7 +92,7 @@ export function PaneMoreMenu({
           <Icon name="more" size={14} />
         </button>
       </Tooltip>
-      {m.open && <Menu {...m.menuProps} label="Session" head={head} entries={build(ask)} align="end" />}
+      {m.open && <Menu {...m.menuProps} label="Session" head={head} entries={build(ask)} align="end" pinFrom="close" />}
       {asking?.kind === "close" && (
         <Confirm
           title={"Close " + name + "?"}

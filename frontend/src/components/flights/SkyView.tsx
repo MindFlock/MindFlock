@@ -1616,10 +1616,10 @@ export function SkyView() {
   };
   /** Stops with no session yet: a grounded flight of a saved stop or of one
    * stop of a kind. */
-  const makeGrounded = async (d: { plan: FlightPlan } | { kind: string }): Promise<Flight | null> => {
+  const makeGrounded = async (d: { plan: FlightPlan } | { kind: string; config?: Record<string, unknown> }): Promise<Flight | null> => {
     if ("plan" in d) return startGrounded({ plan_id: d.plan.id });
     const def = kinds.find((k) => k.kind === d.kind);
-    return def ? startGrounded({ steps: [defaultStepFor(def)] }) : null;
+    return def ? startGrounded({ steps: [defaultStepFor(def, d.config)] }) : null;
   };
   /** A chip on empty sky: stops with no session yet, pinned where it fell —
    * unfocused, like everything the board is given. */
@@ -1706,15 +1706,16 @@ export function SkyView() {
     const off = plan ? needsSession(plan) : "";
     if (off) return void toast(off);
     const into = plan ? null : buildingRoute(groundFocus, flights);
+    const set = "kind" in d ? d.config : undefined;
     const def = plan ? undefined : kinds.find((k) => k.kind === (d as { kind: string }).kind);
     if (into && def) {
       const key = groundedKey(into.id);
       growing.current.set(key, measured[key]?.w || 0);
-      if (await tackOn(into.id, newStep(def, into.steps.map((st) => st.id)))) toast(addedToRouteText(def.label, groundedName(into)));
+      if (await tackOn(into.id, newStep(def, into.steps.map((st) => st.id), set))) toast(addedToRouteText(def.label, groundedName(into)));
       else growing.current.delete(key);
       return;
     }
-    const f = await makeGrounded(plan ? { plan } : { kind: (d as { kind: string }).kind });
+    const f = await makeGrounded(plan ? { plan } : { kind: (d as { kind: string }).kind, config: set });
     if (!f || !alive.current) return;
     const at = spotRef.current(f, near);
     setLayout((l) => patchSkyLine(l, groundedKey(f.id), { x: at.x, y: at.y, pinned: true }));

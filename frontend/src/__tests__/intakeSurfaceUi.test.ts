@@ -83,7 +83,7 @@ describe("the Incoming work dialog shell", () => {
     // session behind it instead.
     const page = code(SRC["components/work/IncomingTab.tsx"]);
     expect(page).toContain('id="incoming-page"');
-    expect(page).toMatch(/<Modal\s+id="incoming-page"\s+className="inc-page"\s+role="region"/);
+    expect(page).toMatch(/<Modal\s+id="incoming-page"\s+className=\{"inc-page" \+ \(under \? " is-under" : ""\)\}\s+role="region"/);
     expect(DIALOG).not.toContain("<Modal");
   });
 

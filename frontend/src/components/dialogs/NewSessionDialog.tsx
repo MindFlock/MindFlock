@@ -54,8 +54,9 @@ import { Picker } from "../ui/Picker";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
-import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
-import { scheduleBody, scheduleFromText } from "../work/quickSchedule";
+import { scheduleName, type ScheduleFields } from "../work/WorkBox";
+import { scheduleBody, scheduleFromText, scheduledLine } from "../work/quickSchedule";
+import { scheduledActions } from "../work/scheduledToast";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
 import {
@@ -198,6 +199,7 @@ import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
 import { useExperiment } from "../../lib/experiments";
+import { leavePageOver } from "../../lib/viewMode";
 
 /** The full form's fold. The form is what New's "More options" opens, so
  * the fold inside it is named for what it holds, never a second "More
@@ -1795,10 +1797,12 @@ export function NewSessionDialog() {
       return true;
     },
     // A create (or a run's start) closes the dialog: the draft it was made
-    // from is spent, so the next opening starts fresh.
+    // from is spent, so the next opening starts fresh. A session started
+    // goes to its work: the page New was opened over goes too.
     closeDialog: () => {
       draftSpent.current = true;
       closeDialog();
+      leavePageOver();
     },
   });
   // Never launch an agent this device doesn't have: the session would sit
@@ -2028,8 +2032,9 @@ export function NewSessionDialog() {
       return next;
     });
   };
-  /** One line: its other project, said under the box; picking it moves
-   * the chip (the line is the whole start). */
+  /** One line: its other project, said under the box; "Use acme-api" moves
+   * the chip (the line is the whole start) and puts the caret back in the
+   * box, so Enter starts it there. It starts nothing itself. */
   const onePlace =
     !many.shown && !sendTo && !badName && linePlaces[0]?.other
       ? {
@@ -2037,6 +2042,7 @@ export function NewSessionDialog() {
           onPick: () => {
             const o = linePlaces[0].other!;
             pickPlace({ kind: "repo", path: o.path, label: o.name, why: "", guessed: false });
+            describeRef.current?.focus();
           },
         }
       : null;
@@ -2184,9 +2190,18 @@ export function NewSessionDialog() {
     setKeeping(true);
     setError("");
     try {
-      for (const body of bodies) await dapi("/api/templates", { json: body });
-      toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
+      // The names the server really saved them under (a taken name is kept
+      // apart as "<name> 2"): Undo removes exactly these.
+      const saved: string[] = [];
+      const asked = [...used];
+      for (const [i, body] of bodies.entries()) {
+        const r = await dapi<{ template?: { name?: string } }>("/api/templates", { json: body });
+        saved.push(String(r?.template?.name || asked[i] || ""));
+      }
+      if (!device) void ensureTemplates(true);
+      toast(scheduledLine(sched), { message: name, ...scheduledActions(saved, dapi, !device) });
       draftSpent.current = true;
+      // Back to the page it was opened over (Incoming stays Incoming).
       closeDialog();
     } catch (err) {
       setError("Couldn't schedule it: " + errMsg(err));

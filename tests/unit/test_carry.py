@@ -379,7 +379,7 @@ def test_a_project_with_no_remote_stops_at_commit_and_says_why(tmp_path):
     got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
     assert got["far"] == "commit"
     assert got["wanted"] == "pr"
-    assert got["rule"] == "acme-api has no remote, so it stops at commit"
+    assert got["rule"] == "acme-api has no remote to push to"
     # Its button says commit, and only commit: nothing outward, Y presses it.
     assert C.label(got["far"], "Looks good", False) == "Looks good: commit"
     # A chip on the card is stopped the same way.

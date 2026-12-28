@@ -15,7 +15,7 @@ describe("words a newcomer read twice", () => {
   });
 
   it("Yes says what else it does; one line per session", () => {
-    expect(FAR_LEAD).toBe("Yes also does:");
+    expect(FAR_LEAD).toBe("After Yes:");
     expect(BOX_HINT).toContain("each line starts its own session");
     expect(BOX_HINT).not.toContain("several lines several sessions");
   });

@@ -74,6 +74,8 @@ export function RowMenu(props: RowMenuProps) {
         gap={gap}
         initialFocus={at.keyboard ? "first" : "none"}
         entries={sessionMenuEntries({ ...sm, onDone: undefined })}
+        // Close session stays in view while the rest scrolls, as on a pane.
+        pinFrom="close"
         onClose={(r) => onClose(refocusOn(r))}
       />
     );

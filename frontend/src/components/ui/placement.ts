@@ -35,6 +35,12 @@ export type PlaceOptions = {
   offset?: number;
   /** The least space kept from the window's edge (default 8). */
   margin?: number;
+  /** Above or below: when it fits on neither side but fits in the window,
+   * slide it along the window to fit whole (over its anchor) instead of
+   * cutting it to the bigger side and scrolling (judge 7 newcomer 4: the
+   * session menu opened upward and hid Close session below the fold). A
+   * menu's; a tooltip or popover keeps clear of what it points at. */
+  slide?: boolean;
 };
 
 export type Placement = {
@@ -83,10 +89,16 @@ export function place(anchor: Box, size: Size, vp: Size, opts: PlaceOptions = {}
   const need = vertical ? size.height : size.width;
 
   let maxHeight: number | undefined;
+  let slid = false;
   if (room(anchor, vp, side, gap, margin) < need) {
     const other = OPPOSITE[side];
     if (room(anchor, vp, other, gap, margin) >= need) side = other;
-    else {
+    else if (opts.slide && vertical && size.height <= vp.height - 2 * margin) {
+      // Room in the window, not beside the anchor: the side with more room,
+      // slid along the window until the whole surface fits.
+      if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
+      slid = true;
+    } else {
       if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
       if (vertical) maxHeight = Math.max(0, room(anchor, vp, side, gap, margin));
     }
@@ -97,6 +109,7 @@ export function place(anchor: Box, size: Size, vp: Size, opts: PlaceOptions = {}
   const h = maxHeight !== undefined ? Math.min(size.height, maxHeight) : size.height;
   if (vertical) {
     y = side === "bottom" ? anchor.y + anchor.height + gap : anchor.y - gap - h;
+    if (slid) y = clamp(y, margin, vp.height - margin - size.height);
     const lo = margin;
     const hi = vp.width - margin - size.width;
     const at = (al: Align) =>

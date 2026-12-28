@@ -453,7 +453,7 @@ ROWS = [
         "detail": "",
         "line": "Add password reset",
         "dots": ["done", "now", "todo"],
-        "route": "Ship it \u00b7 stop 2 of 3: Push",
+        "route": "Ship it \u00b7 Step 2 of 3 \u00b7 Push",
     },
     {
         "title": "usage",
@@ -471,7 +471,7 @@ ROWS = [
         "detail": "Look over the guide",
         "line": "Rewrite the guide",
         "dots": ["attn", "todo"],
-        "route": "Docs review \u00b7 stop 1 of 2",
+        "route": "Docs review \u00b7 Step 1 of 2",
     },
     {
         "title": "db",
@@ -622,8 +622,8 @@ def test_go_through_them_and_the_pills_open_their_lists():
     assert got["afterBack"] == "home"
     # On a route: each with its route and stop, as line 2.
     assert got["routes"] == [
-        "api-authShip it \u00b7 stop 2 of 3: Push",
-        "docsDocs review \u00b7 stop 1 of 2",
+        "api-authShip it \u00b7 Step 2 of 3 \u00b7 Push",
+        "docsDocs review \u00b7 Step 1 of 2",
     ]
     assert got["incoming"] == 1 and got["view"] == "routes"
     # T-091's stack, once it is there, is what the need-you pill opens.

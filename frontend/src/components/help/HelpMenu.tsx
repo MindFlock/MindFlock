@@ -184,7 +184,7 @@ export function HelpMenu() {
   const view = useUi((s) => s.view);
   const incoming = useUi((s) => s.openDialog === "intake");
   const needsYouPage = useNeedsYouPage();
-  const page = pageOf(incoming ? "incoming" : barViewOf(view), needsYouPage);
+  const page = pageOf(incoming ? "incoming" : barViewOf(view), needsYouPage, view === "sky");
   const menuAsk = useHelpUi((s) => s.menuAsk);
 
   // F1: open (or close) this menu, as a click on the ? does.
