@@ -274,7 +274,7 @@ pages) and an **Accent**. The phone page is always dark.
 
 **GitHub** lets MindFlock open and merge pull requests and watch their
 checks. Open **Finish setting up** at the foot of the sidebar and click
-**Connect GitHub**, or go to Settings › Health › Connections. Click **Sign in
+**Connect GitHub**, or go to Settings › Connections. Click **Sign in
 with GitHub** and type the code it shows on GitHub's page. If that button is
 not there, make a token on GitHub (the dialog's first step opens the page,
 already filled in), paste it and click **Save & test**. You can push without
@@ -6783,7 +6783,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
     the step shows a skeleton of the install row, then the setup payload's own
     doctor result, never an empty card. **Re-check**. ② **Sign in to your
     agent** (the default agent's **agent card** — the same card Settings →
-    Health → Connections, Agents and Custom agents show, with its one next action:
+    Connections, Agents and Custom agents show, with its one next action:
     **Install** → **Sign in** → **Test**; *Using Claude Code · change*; *Using
     an API key instead? Add an API key* — opens Settings → Accounts & limits with its
     add form on **API key** for the default agent, via the one-shot intent in
@@ -7096,7 +7096,7 @@ wants to use your confidential information* prompt no longer appears for
 github.com at each clone or push, and **Check I can push** exercises the
 same helper a session's push will. Every one of these routes is for the
 person at this computer (`privileged()`), never a relayed or anonymous caller.
-Settings → Health → Connections' GitHub card links its **Docs** here.
+Settings → Connections' GitHub card links its **Docs** here.
 
 ## Make-PR dialog
 
@@ -8545,7 +8545,7 @@ when it is deep-linked one — so every old link keeps working, including the
 values) and the welcome tour's setup slides. A target may also name a source
 after a colon — `tickets:jira`, `prs:acme/api` (`parseIntakeTarget`) — and the
 tab then opens that source's heading with its editor open, scrolled into view:
-this is what a ticket source's **Open in Incoming work** on Settings → Health → Connections does
+this is what a ticket source's **Open in Incoming work** on Settings → Connections does
 (the row's `source_id`), instead of landing on the top of the tab.
 
 **Running on another of your computers.** With [Your computers](#settings-)
@@ -8903,7 +8903,7 @@ a day and nothing Test fills in is missing), **Needs attention** (with why:
 fill in (run Test)*, *last tested over a day ago — retest*) or **Off** (*no
 credentials yet*) — read from the verdict stored on the source
 (`last_test`), never from whether a token happens to be saved; Settings →
-Health → Connections reads the same rule. Required fields wear a red **\***, and a
+Connections reads the same rule. Required fields wear a red **\***, and a
 field Test fills in says *filled by Test*. A save is checked against the
 provider catalog (required fields, URL / email / key / gid shapes, *Anyone's*
 needing an ingest state); what it refuses shows inline under each field, the
@@ -8921,7 +8921,7 @@ is looked up by Test from the token — one workspace fills it in, several offer
 section*, **Move to section on start** and **Comment when moved**. A GitHub
 Issues source has no token field; one saved before the single GitHub credential
 still carries its own and says *This source still has its own token — move it
-to Settings → Health → Connections → GitHub → Connect (read as a fallback this release,
+to Settings → Connections → GitHub → Connect (read as a fallback this release,
 ignored from the next)*.
 
 A ticket source's and a repository's **Fast-track to** offer **Off** plus the
@@ -10376,11 +10376,15 @@ A few screens got quieter:
   (`SKIP_PERMISSIONS_LABEL` / `SKIP_PERMISSIONS_TIP`, exported for the flag
   chips). Its flags field suggests a
   harmless per-agent example (never a permission-skipping flag), and
-  **Sessions running at once** says it plainly: no limit on sessions you
+  **Sessions running at once** says it plainly (its tip ends *unless you set
+  a number here*, with the config key only in a *For scripts:* line): no limit on sessions you
   start, a **Set in Incoming work ›** row for auto-started ticket sessions
   (`engine.max_sessions` is set only in Incoming work › Auto-start), and a link to Agent
   orchestration's spawn limits for sessions an agent starts.
-- **Connections** leads with **What you use** — the default agent, GitHub
+- **Connections** (its own page in the Work group, after Projects & git:
+  a newcomer looks for **Connect GitHub** there, not under Health;
+  `#settings/connections` and the old `#settings/health/connections` land
+  on it) leads with **What you use** — the default agent, GitHub
   and the ticket tracker — and its header count covers exactly those rows in
   both modes. Every other agent CLI installed on the machine is folded under
   **Other agents on this computer (N)** with neutral pills (**Not set up**,
@@ -10752,7 +10756,9 @@ labels above the inputs.
   attached (see [Agent teams](#agent-teams-mindflock-mcp)). Applies on each
   session's next launch; a running agent keeps what it started with. When the
   server runs with `MINDFLOCK_AGENT_MCP=0` the switch is drawn off and locked,
-  **Locked** on it and the reason as its line (judge 2 N10); a worker limit an
+  **Locked** on it and the reason as its line in plain words (*this run of
+  MindFlock was started with workers turned off*), the variable's name only
+  in its *For scripts:* tail (judge 2 N10, newcomer judge 5); a worker limit an
   environment variable sets shows that value, locked, the same way. Under Shared tools › More options, **Sessions an agent may manage** (`general.agent_mcp_scope`, was Agent MCP scope):
   *Default (children)*, *Children* (manage only the sessions it spawned),
   *Read-only* (look and check its inbox, no messaging) or *All* (manage any

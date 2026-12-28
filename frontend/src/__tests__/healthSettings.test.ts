@@ -204,24 +204,27 @@ describe("System logs", () => {
 });
 
 describe("old links and search still find everything", () => {
-  it("connections, doctor, logs and thiscomputer land on Health", () => {
+  it("doctor, logs and thiscomputer land on Health; connections on its own page (newcomer judge 5, finding 7)", () => {
     const secs = liveSections(false);
     for (const [key, sub] of [
-      ["connections", ""],
-      ["doctor", "doctor"],
+      ["doctor", ""],
       ["logs", "logs"],
       ["thiscomputer", "thiscomputer"],
-      ["health/doctor", "doctor"],
+      ["health/doctor", ""],
     ])
       expect(resolvePlace(key, secs), key).toEqual({ kind: "section", section: "health", sub });
-    expect(SECTIONS.find((s) => s.id === "health")?.parts.map((p) => p.screen)).toEqual(["connections", "doctor", "thiscomputer", "logs"]);
+    for (const key of ["connections", "health/connections"])
+      expect(resolvePlace(key, secs), key).toEqual({ kind: "section", section: "connections", sub: "" });
+    expect(SECTIONS.find((s) => s.id === "health")?.parts.map((p) => p.screen)).toEqual(["doctor", "thiscomputer", "logs"]);
+    expect(SECTIONS.find((s) => s.id === "connections")).toMatchObject({ group: "work", label: "Connections", parts: [{ screen: "connections" }] });
   });
 
   it("search finds the install button, folded connections, memory thresholds and the first-start report", () => {
     const top = (q: string) => searchSettings(q, 3).map((e) => e.label);
-    expect(top("install missing")).toContain("Health → Install everything missing");
-    expect(top("mcp")).toContain("Health → More connections");
-    expect(top("other agents")).toContain("Health → Other agents on this computer");
+    expect(top("install missing")).toContain("Connections → Install everything missing");
+    expect(top("mcp")).toContain("Connections → More connections");
+    expect(top("other agents")).toContain("Connections → Other agents on this computer");
+    expect(top("connect github").some((l) => l.startsWith("Connections"))).toBe(true);
     expect(top("memory threshold")).toContain("Health → Memory thresholds");
     expect(top("first start")).toContain("Health → First-start report");
     expect(top("doctor")).toContain("Doctor");

@@ -261,8 +261,10 @@ def test_connections(mf_server, page, open_app):
     page.locator("#settings-btn").click()
     settings = page.locator("#settings-page")
     expect(settings).to_be_visible(timeout=10_000)
-    settings.locator(".set-nav-item[data-section='health']").click()
-    expect(page).to_have_url(re.compile(r"#settings/health$"))
+    # Connections is its own page in the Work group (newcomer judge 5,
+    # finding 7: nobody looked for Connect GitHub under Health).
+    settings.locator(".set-nav-item[data-section='connections']").click()
+    expect(page).to_have_url(re.compile(r"#settings/connections$"))
     screen = settings.locator(".set-screen[data-screen='connections']")
     expect(screen).to_be_visible()
 

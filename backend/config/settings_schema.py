@@ -194,6 +194,13 @@ SECTIONS: Tuple[Section, ...] = (
         "Folders, branches, your editor and commits.",
     ),
     Section(
+        "connections",
+        "work",
+        "Connections",
+        "computer",
+        "GitHub, your ticket tracker and your agents: what MindFlock talks to.",
+    ),
+    Section(
         "cleanup",
         "work",
         "Disk cleanup",
@@ -235,7 +242,7 @@ SECTIONS: Tuple[Section, ...] = (
         "mindflock",
         "Health",
         "computer",
-        "What MindFlock talks to, and how this computer copes.",
+        "The tools MindFlock needs, and how this computer copes.",
     ),
     Section(
         "updates",
@@ -730,7 +737,7 @@ _PLACED: Dict[str, _Place] = {
     ),
     # ---- github ----------------------------------------------------------
     "github.token": _p(
-        "health",
+        "connections",
         "Connections",
         "GitHub token",
         "A token for GitHub when you are not signed in with gh",
@@ -906,7 +913,7 @@ _PLACED: Dict[str, _Place] = {
         fold=True,
     ),
     "github.oauth_client_id": _p(
-        "health",
+        "connections",
         "Connections",
         "GitHub sign-in app",
         "Your own GitHub OAuth app's client id, for Sign in with GitHub",

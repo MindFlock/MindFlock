@@ -60,8 +60,9 @@ afterEach(() => {
 
 describe("a place in Settings", () => {
   it("old screen keys land on the section that holds them now (SPEC §14.1)", () => {
-    expect(where("connections")).toBe("health");
-    expect(where("doctor")).toBe("health/doctor");
+    // Connections has its own page (newcomer judge 5, finding 7).
+    expect(where("connections")).toBe("connections");
+    expect(where("doctor")).toBe("health");
     expect(where("logs")).toBe("health/logs");
     expect(where("coding")).toBe("agents");
     expect(where("providers")).toBe("agents/providers");
@@ -78,9 +79,11 @@ describe("a place in Settings", () => {
 
   it("section ids, their aliases and feature names land too", () => {
     expect(where("health")).toBe("health");
-    expect(where("health/doctor")).toBe("health/doctor");
     // The first screen of a section is its top: no sub.
-    expect(where("health/connections")).toBe("health");
+    expect(where("health/doctor")).toBe("health");
+    expect(where("health/thiscomputer")).toBe("health/thiscomputer");
+    // A screen that moved to its own page: the old link lands there.
+    expect(where("health/connections")).toBe("connections");
     // A sub the section does not hold is just the section.
     expect(where("health/voice")).toBe("health");
     expect(where("access")).toBe("security");
@@ -107,10 +110,11 @@ describe("a place in Settings", () => {
     expect(p && placeTarget(p)).toBe("extensions/traffic");
   });
 
-  it("a plain open lands where you last were, else on the default (Health)", () => {
-    expect(placeTarget(landingPlace(null, sections, null))).toBe("health");
-    expect(placeTarget(landingPlace(null, sections, "doctor"))).toBe("health/doctor");
-    expect(placeTarget(landingPlace(null, sections, "retired-key"))).toBe("health");
+  it("a plain open lands where you last were, else on the default (Connections)", () => {
+    expect(placeTarget(landingPlace(null, sections, null))).toBe("connections");
+    expect(placeTarget(landingPlace(null, sections, "doctor"))).toBe("health");
+    expect(placeTarget(landingPlace(null, sections, "thiscomputer"))).toBe("health/thiscomputer");
+    expect(placeTarget(landingPlace(null, sections, "retired-key"))).toBe("connections");
     // A named place always wins over the last one.
     expect(placeTarget(landingPlace("voice", sections, "doctor"))).toBe("voice");
     // What "where you were" remembers is the screen shown, the key older
@@ -196,14 +200,24 @@ function render(target: string | null) {
 }
 
 describe("the page", () => {
-  it("#settings/connections lands on Health: its title, its nav row, its screens", () => {
+  it("#settings/connections lands on Connections, its own page: its title, its nav row, its screen", () => {
     const parsed = parseHash("#settings/connections");
     const html = render(parsed!.target);
-    expect(html).toMatch(/<h1 class="set-page-title" id="settings-title">Health<\/h1>/);
-    expect(html).toContain("Settings › Health");
-    expect(html).toMatch(/class="set-nav-item active" data-section="health"/);
+    expect(html).toMatch(/<h1 class="set-page-title" id="settings-title">Connections<\/h1>/);
+    expect(html).toContain("Settings › Connections");
+    expect(html).toMatch(/class="set-nav-item active" data-section="connections"/);
     expect(html).toMatch(/class="set-screen active" data-screen="connections"/);
+    expect(html).not.toMatch(/class="set-screen active" data-screen="doctor"/);
+    // The old address, from before it had its own page, lands there too.
+    expect(render(parseHash("#settings/health/connections")!.target)).toMatch(/class="set-nav-item active" data-section="connections"/);
+  });
+
+  it("#settings/health holds the tools and this computer, with System logs as a drill-in", () => {
+    const html = render(parseHash("#settings/health")!.target);
+    expect(html).toMatch(/<h1 class="set-page-title" id="settings-title">Health<\/h1>/);
+    expect(html).toMatch(/class="set-nav-item active" data-section="health"/);
     expect(html).toMatch(/class="set-screen active" data-screen="doctor"/);
+    expect(html).not.toMatch(/class="set-screen active" data-screen="connections"/);
     // System logs is a drill-in row, not stacked.
     expect(html).toMatch(/class="set-drill" data-drill="logs"/);
     expect(html).not.toMatch(/data-screen="logs"/);

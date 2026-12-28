@@ -506,7 +506,7 @@ test that exercises the loop sets it `True` and isolates `ENGINE` itself.
 server with a stub `claude` on `PATH` (the cold-install job's stub, so no
 credentials) — in a headless system Chrome, and asserts on what a user sees:
 the first-run setup card, Ctrl+N → a session row with a terminal, ✕ → Recently
-closed → Reopen, Settings → Health → Connections, and the Ctrl+W guard with the
+closed → Reopen, Settings → Connections, and the Ctrl+W guard with the
 palette open. Each test boots its own server into a scratch `$HOME` with its
 own tmux server (never the default socket), on a free port, with
 `CS_CURSOR_AUTOADOPT=0`. They are opt-in — a plain `pytest` skips them — and

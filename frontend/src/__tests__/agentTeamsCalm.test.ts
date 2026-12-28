@@ -65,7 +65,9 @@ describe("Agent teams when the environment rules", () => {
     const row = rowOf(render(ENV_OFF), "orch-allow-workers");
     expect(row).toContain(ENV_CHIP);
     expect(ENV_CHIP).toBe("Locked");
-    expect(row).toContain("Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on.");
+    // Plain words first; the variable only in the "for scripts" line (newcomer judge 5, finding 7).
+    expect(row).toContain("Off for now: this run of MindFlock was started with workers turned off. Start it again normally to turn this on. For scripts: MINDFLOCK_AGENT_MCP=0.");
+    expect(row.indexOf("MINDFLOCK_AGENT_MCP")).toBeGreaterThan(row.indexOf("For scripts:"));
     expect(row).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="false"[^>]*disabled=""/);
   });
 

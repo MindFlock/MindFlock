@@ -270,7 +270,7 @@ def _screens_block() -> str:
 
 def test_settings_nav_order_and_groups():
     # SPEC §9.3 (T-061): the screens keep their keys and order (deep links
-    # and the CLI use them); the nav's groups are the 20 SECTIONS', each
+    # and the CLI use them); the nav's groups are the 21 SECTIONS', each
     # section naming its group and the screens it holds.
     block = _screens_block()
     keys = re.findall(r'\{ key: "([^"]+)", label: "[^"]+",', block)
@@ -322,7 +322,8 @@ def test_settings_nav_order_and_groups():
     found = re.findall(
         r'\{ id: "([a-z-]+)", group: "([a-z]+)", label: "([^"]+)"', sections
     )
-    assert [g for _, g, _ in found] == ["you"] * 5 + ["agents"] * 3 + ["work"] * 4 + [
+    # Connections is its own page in Work since newcomer judge 5 (finding 7).
+    assert [g for _, g, _ in found] == ["you"] * 5 + ["agents"] * 3 + ["work"] * 5 + [
         "devices"
     ] * 4 + ["mindflock"] * 4
     assert [label for _, _, label in found] == [
@@ -337,6 +338,7 @@ def test_settings_nav_order_and_groups():
         "Incoming",
         "Routes & checks",
         "Projects & git",
+        "Connections",
         "Disk cleanup",
         "Your computers",
         "Your phone",

@@ -91,7 +91,7 @@ export const SETTINGS_PAGE: Readonly<Record<string, string>> = {
   mobile: "Your phone",
   peer: "People",
   security: "Access & security",
-  connections: "Health › Connections",
+  connections: "Connections",
   doctor: "Health › Tools on this computer",
   thiscomputer: "Health › This computer",
   logs: "Health › System logs",
@@ -101,7 +101,7 @@ export const SETTINGS_PAGE: Readonly<Record<string, string>> = {
   experimental: "Experimental",
 };
 
-/** "Settings › Health › Connections › GitHub" for a search entry: the page
+/** "Settings › Connections › GitHub" for a search entry: the page
  * it sits on today, then the control it names (an entry's own first word is
  * the screen's, sometimes an old name, so it is replaced). */
 export function settingsPath(e: Pick<SettingsSearchEntry, "key" | "label">): string[] {
