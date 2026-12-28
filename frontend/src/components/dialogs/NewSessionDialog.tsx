@@ -1150,7 +1150,7 @@ export function NewSessionDialog() {
   /** What New preselects: the project's own Default route (its page in
    * Settings, for the folder in the field), else Settings' default route for
    * new sessions. */
-  const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);
+  const { route: projectRoute, project: routeProject, gap: repoGap } = useProjectRoute(open, repoPath, dapi);
   const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 
   /** A batch's box read as a list, and every choice about how the things in
@@ -2610,7 +2610,7 @@ export function NewSessionDialog() {
             kinds={kinds.data}
             routeWhy={routeWhy}
             routeWhose={routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : "")}
-            startNote={startNote(route, plans.data, { askFirst: draft.askFirst })}
+            startNote={startNote(route, plans.data, { askFirst: draft.askFirst, gap: general ? null : repoGap })}
             recent={recent}
             onRecent={(r) => {
               setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));

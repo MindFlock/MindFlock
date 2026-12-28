@@ -16,6 +16,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { code } from "./sourceText";
 import { NewWorkWindow, boxKey, boxRows, recentDetail, type NewWorkWindowProps } from "../components/work/NewWorkWindow";
 import {
   BOX_HINT,
@@ -77,7 +78,7 @@ describe("the route New preselects, and whose it is", () => {
     expect(DIALOG).toContain(
       "const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);"
     );
-    expect(DIALOG).toContain("const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);");
+    expect(DIALOG).toContain("const { route: projectRoute, project: routeProject, gap: repoGap } = useProjectRoute(open, repoPath, dapi);");
     expect(DIALOG).not.toMatch(/\.fasttrack_depth|repo_route|repository\.route|default_lane/);
     // The preselection holds until the person picks a route this opening.
     expect(DIALOG).toContain("if (!open || routeTouched.current) return;");
@@ -98,6 +99,15 @@ describe("the amber line beside Start: what the route sends out by itself", () =
     expect(startNote("p_ticket", ALL)).toBe("Ticket to merge will push the branch by itself");
     expect(startNote("builtin:lane-pr", ALL)).toBe("Open a PR will open a PR by itself");
     expect(startNote("builtin:lane-merge", ALL)).toBe("Merge when green will open a PR and merge it by itself");
+  });
+
+  it("in a repository with no remote, says where it stops instead (judge 7 daily 2)", () => {
+    const gap = { says: "acme-api has no remote, so it stops at commit" };
+    expect(startNote("builtin:lane-pr", ALL, { gap })).toBe("Open a PR: acme-api has no remote, so it stops at commit");
+    expect(startNote("p_ship", ALL, { gap })).toBe("Ship it: acme-api has no remote, so it stops at commit");
+    // A route that sends nothing out says nothing, gap or not.
+    expect(startNote("p_docs", ALL, { gap })).toBe("");
+    expect(code("components/dialogs/NewSessionDialog.tsx")).toContain("startNote={startNote(route, plans.data, { askFirst: draft.askFirst, gap: general ? null : repoGap })}");
   });
 
   it("is quiet when every outward stop asks first or is a halt point", () => {
@@ -134,7 +144,7 @@ describe("the amber line beside Start: what the route sends out by itself", () =
     expect(startNote("builtin:lane-pr", ALL, { askFirst: false })).toBe("Open a PR will open a PR by itself");
     // A saved route's stops decide for themselves: the tick re-arms lanes only.
     expect(startNote("p_ship", ALL, { askFirst: true })).toBe("Ship it will open a PR by itself");
-    expect(DIALOG).toContain("startNote={startNote(route, plans.data, { askFirst: draft.askFirst })}");
+    expect(DIALOG).toContain("startNote={startNote(route, plans.data, { askFirst: draft.askFirst, gap: general ? null : repoGap })}");
   });
 });
 

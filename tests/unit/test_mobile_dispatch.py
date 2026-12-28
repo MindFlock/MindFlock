@@ -330,7 +330,10 @@ def test_the_phone_asks_reopen_restart_and_rename_to_in_plain_words():
     names the new name."""
     data = json.loads(VERB_CASES.read_text())
     sessions = json.dumps(
-        [dict(s, offer="Restart" if s["name"] == "flaky-ci" else "") for s in data["sessions"]]
+        [
+            dict(s, offer="Restart" if s["name"] == "flaky-ci" else "")
+            for s in data["sessions"]
+        ]
     )
     closed = json.dumps(data["closed"])
     got = run(
@@ -354,13 +357,18 @@ def test_the_phone_asks_reopen_restart_and_rename_to_in_plain_words():
 def test_the_phone_buttons_rename_reopen_and_restart_on_the_session():
     src = DISPATCH.read_text()
     assert 'button("dsp-act is-primary", "Rename " + r.name + " to " + to' in src
-    assert '"/api/instances/" + encodeURIComponent(title) + "/rename", { to: to }' in src
+    assert (
+        '"/api/instances/" + encodeURIComponent(title) + "/rename", { to: to }' in src
+    )
     assert 'button("dsp-act is-primary", "Reopen " + r.name' in src
     assert '"/api/recently-closed/" + encodeURIComponent(r.id) + "/reopen"' in src
     assert 'button("dsp-act is-primary", r.offer + " " + r.name' in src
     assert 'button("dsp-act", "Undo"' in src
     mobile = (STATIC / "mobile.js").read_text()
-    assert "restart: function (t) { var ro = restartOffer(instByTitle(t)); if (ro && !ro.busy) restartSession(t, ro.how); }," in mobile
+    assert (
+        "restart: function (t) { var ro = restartOffer(instByTitle(t)); if (ro && !ro.busy) restartSession(t, ro.how); },"
+        in mobile
+    )
 
 
 def test_send_asks_instead_of_dispatching_a_command_on_a_session():

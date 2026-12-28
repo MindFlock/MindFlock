@@ -4086,7 +4086,8 @@ def _unattended_failure(f: dict) -> Optional[dict]:
 def _row_step(f: dict, step: dict) -> dict:
     """The session row's ``flight.step``: ``{id, kind, title, state, actor,
     note}`` plus ``failed_reason`` when the stop failed — so the phone page
-    and the pane strip can say WHY a stop waits. A stop parked because its
+    and the pane strip can say WHY a stop waits — and ``gap`` ``{kind, why,
+    how}`` when a push failed for want of a remote or a sign-in. A stop parked because its
     result could not be read (:func:`unread_ask`) adds ``ask: "unread"`` and
     ``said`` (what it said, at most :data:`ROW_SAID_CHARS`), so the phone
     page offers that ask's own answers."""
@@ -4097,6 +4098,18 @@ def _row_step(f: dict, step: dict) -> dict:
     failed = detail.get("failed_reason")
     if failed:
         out["failed_reason"] = str(failed)
+        # A push or PR that failed for want of a remote or a sign-in: no
+        # agent can fix that (core.remote_gap, judge 7 daily 2). The phone's
+        # tile and the desktop's rows offer Skip / Run it again instead.
+        if step.get("kind") in ("ship", "ticket"):
+            try:
+                from backend.web.core import remote_gap as _gap
+
+                gap = _gap.of_failure("%s %s" % (failed, out["note"]))
+            except Exception:  # noqa: BLE001 — a row build never fails on it
+                gap = None
+            if gap:
+                out["gap"] = {k: gap[k] for k in ("kind", "why", "how")}
     elif ss.get("state") == "waiting_you" and detail.get("ask") == ASK_UNREAD:
         out["ask"] = ASK_UNREAD
         said = str(detail.get("said") or "").strip()
@@ -6465,11 +6478,29 @@ def apply(flight: dict, action: dict, now: float) -> dict:
             ss["note"] = reason
             flight["state"] = "halted"
             flight["reason"] = reason
+            _note_gap(step, ss, reason)
             _hist(flight, now, sid, "failed", reason)
             _hist(flight, now, sid, "halted", reason)
     if flight["step_states"].get(sid) is ss:
         _track_fix(flight, step, ss, old_fix, action, now)
     return flight
+
+
+def _note_gap(step: dict, ss: dict, reason: str) -> None:
+    """A push or PR stop that failed for want of a remote or a sign-in
+    (core.remote_gap, judge 7 daily 2): its detail says so (``gap``: ``{kind,
+    why, how}``), so no surface offers the agent fix for it — no agent can
+    add your remote or sign you in."""
+    if step.get("kind") not in ("ship", "ticket"):
+        return
+    try:
+        from backend.web.core import remote_gap as _gap
+
+        gap = _gap.of_failure(reason)
+    except Exception:  # noqa: BLE001 — a word on a card, never a failure
+        gap = None
+    if gap and isinstance(ss.get("detail"), dict):
+        ss["detail"]["gap"] = {k: gap[k] for k in ("kind", "why", "how")}
 
 
 # --------------------------------------------------------------------------- #

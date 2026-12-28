@@ -369,7 +369,7 @@ export interface FlightRow {
   /** `ask` "unread" with `said`: the stop finished but its result could not
    * be read (lib/stopAsks); `note` the stop's sentence. Optional: an older
    * server sends none of the three. */
-  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor; note?: string; ask?: string; said?: string };
+  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor; note?: string; ask?: string; said?: string; gap?: StepGap };
   /** Checks owed to the person at the end, grouped by Verify stop, and
    * their line — only while something is owed (lib/stopAsks). */
   owed?: OwedGroup[];
@@ -1199,10 +1199,30 @@ export function canFixStep(flight: Pick<Flight, "steps" | "cursor" | "state" | "
   const step = flight.steps[flight.cursor];
   const ss = step ? flight.step_states?.[step.id] : undefined;
   if (!ss) return false;
+  // A push that failed for want of a remote or a sign-in: no agent can fix
+  // that (`stepGap`).
+  if (stepGap(flight)) return false;
   if (ss.state === "failed") return !ss.detail?.moved_on;
   return ss.state === "waiting_you" && !!ss.detail?.failed_reason;
 }
 
+
+/** Why a push or PR stop can't run here (backend core.remote_gap, judge 7
+ * daily 2): the repository has no remote, or nobody is signed in to push. */
+export interface StepGap {
+  kind: "no_remote" | "no_sign_in" | string;
+  why: string;
+  how: string;
+}
+
+/** The current stop's gap (its `detail.gap`, written when it failed), or
+ * null. Then the agent fix is never offered, and Skip leads when there is
+ * no remote. */
+export function stepGap(flight: Pick<Flight, "steps" | "cursor" | "step_states"> | null | undefined): StepGap | null {
+  const step = flight?.steps[flight.cursor];
+  const g = step ? (flight?.step_states?.[step.id]?.detail as { gap?: unknown } | undefined)?.gap : undefined;
+  return g && typeof g === "object" && typeof (g as StepGap).kind === "string" ? (g as StepGap) : null;
+}
 
 /** Kinds whose failure re-running alone rarely mends — a test, CI checks, a
  * Verify: "Let the agent fix it" is the leading remedy on them (when the
@@ -1230,8 +1250,14 @@ export type Remedy = "again" | "retry" | "fix" | "skip" | "stop";
  *    and Stop the route — never an action that would fail or only wait;
  *  - a test, CI or Verify failure the agent can take (`canFix`): **Let the
  *    agent fix it**, then Retry, then Skip;
- *  - any other: Retry, then Let the agent fix it (when it can), then Skip. */
-export function haltedRemedies(o: { kind: string; state: string; canFix: boolean; gone: boolean; retryWorks: boolean }): Remedy[] {
+ *  - any other: Retry, then Let the agent fix it (when it can), then Skip;
+ *  - a push that can't run here (`gap`, lib/flights stepGap): Skip first
+ *    with no remote, Run it again first with no sign-in; never the fix. */
+export function haltedRemedies(o: { kind: string; state: string; canFix: boolean; gone: boolean; retryWorks: boolean; gap?: string }): Remedy[] {
+  // A push with nowhere to push: Skip leads, and the agent fix is not one
+  // (`stepGap`). Without a sign-in: Run it again, once signed in.
+  if (!o.gone && o.gap === "no_remote") return ["skip", "retry"];
+  if (!o.gone && o.gap) return ["retry", "skip"];
   if (o.gone) {
     const out: Remedy[] = [];
     if (o.state === "halted") out.push("again");

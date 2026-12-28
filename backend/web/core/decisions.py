@@ -60,6 +60,7 @@ from urllib.parse import quote
 
 from backend.web.core import carry as _carry
 from backend.web.core import prompt_truth as _truth
+from backend.web.core import remote_gap as _gap
 
 __all__ = [
     "BANDS",
@@ -944,6 +945,12 @@ def _ship_card(ctx: _Ctx, w: dict) -> dict:
     lane = str(w.get("lane") or "") or (
         "commit" if w.get("step") == "commit" else "push"
     )
+    # A ship you asked to see first, in a repository with nowhere to push
+    # (judge 7 daily 2): the card says it stops at commit, and its Yes
+    # commits only, so the press does what the button said.
+    gap = _gap.of_row(row) if lane in OUTWARD else None
+    if gap:
+        lane = "commit"
     p = w.get("preview") if isinstance(w.get("preview"), dict) else {}
     msg = str(p.get("commit_message") or p.get("pr_title") or "")
     base = str((ctx.autopilot.get(title) or {}).get("base") or "")
@@ -982,7 +989,11 @@ def _ship_card(ctx: _Ctx, w: dict) -> dict:
         "blocked",
         yes=_yes(
             _LANE_YES.get(lane, "Ship it"),
-            _lane_effect(lane, base, str(row.get("branch") or "")),
+            (
+                "%s. %s" % (gap["says"], _lane_effect(lane, base, ""))
+                if gap
+                else _lane_effect(lane, base, str(row.get("branch") or ""))
+            ),
             outward=lane in OUTWARD,
         ),
         no=_no("Not yet…", "Holds; the agent gets your why", note=True),
@@ -990,6 +1001,7 @@ def _ship_card(ctx: _Ctx, w: dict) -> dict:
         look_at={"text": "Commit message: " + msg.splitlines()[0]} if msg else None,
         folds=folds,
         extras=[{"label": "Open session", "op": "open"}],
+        **({"gap": gap} if gap else {}),
     )
 
 
@@ -1323,6 +1335,25 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         acts["no"] = [_send(title, "Wait before “%s”: %s" % (stitle, NOTE))]
         acts["open"] = [_open(title)]
     ss = (flight.get("step_states") or {}).get(sid) or {}
+    # A stop that pushes, in a repository with nowhere to push (judge 7
+    # daily 2): Carry on would only fail. Skip this stop is the Yes, and the
+    # card says how to add a remote.
+    gap = _gap.of_row(row) if lane in OUTWARD else None
+    if gap:
+        yes = _yes(
+            "Skip this stop",
+            "%s: “%s” can't run. Skips it and carries on; nothing is pushed"
+            % (gap["why"], stitle),
+        )
+        acts["yes"] = acts["skip"]
+        extras = [{"label": "Open session", "op": "open"}] if title else []
+        look = {"text": gap["how"]}
+    else:
+        yes = _yes(yes_w, effect, outward=_step_outward(step))
+        extras = [{"label": "Skip this stop", "op": "skip"}] + (
+            [{"label": "Open session", "op": "open"}] if title else []
+        )
+        look = None
     return _card(
         ctx,
         "paused",
@@ -1333,17 +1364,18 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         # put the stop there.
         "Paused before “%s”: you asked it to stop there" % stitle,
         "blocked",
-        yes=_yes(yes_w, effect, outward=_step_outward(step)),
+        yes=yes,
         no=(
             _no(no_w, "Stays paused; the agent gets your why", note=True)
             if title
             else None
         ),
         acts=acts,
+        look_at=look,
         folds=[_details(row, [("Route", flight.get("plan_name") or "")])],
-        extras=[{"label": "Skip this stop", "op": "skip"}]
-        + ([{"label": "Open session", "op": "open"}] if title else []),
+        extras=extras,
         subject=title or str(flight.get("plan_name") or ""),
+        **({"gap": gap} if gap else {}),
     )
 
 
@@ -1373,6 +1405,15 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         "skip": [_post(spath + "/skip")],
     }
     output = str(ss.get("note") or "")
+    # A push or PR that failed for want of a remote or a sign-in (judge 7
+    # daily 2): no agent can fix that, so "Please fix it" is not offered.
+    # No remote: Skip this stop is the Yes. No sign-in: Run it again, once
+    # you have signed in. The card says how.
+    gap = (
+        _gap.for_ship(row, "%s %s" % (reason, output))
+        if _step_outward(step) and _gap.of_failure("%s %s" % (reason, output))
+        else None
+    )
     folds = []
     if output and output != reason:
         folds.append({"id": "output", "title": "Output", "body": output[:4000]})
@@ -1391,6 +1432,39 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         headline = "%s failed at “%s”" % (run, stitle)
     else:
         headline = "“%s” failed" % stitle
+    yes = (
+        _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
+        if title
+        else None
+    )
+    extras = [
+        # R runs it again, unless running it sends work out (SPEC §6.3).
+        (
+            {"label": "Run it again", "op": "run_again", "outward": True}
+            if _step_outward(step)
+            else {"label": "Run it again", "op": "run_again", "key": "R"}
+        ),
+        {"label": "Skip this stop", "op": "skip"},
+    ] + ([{"label": "Open session", "op": "open"}] if title else [])
+    if gap and gap["kind"] == _gap.NO_REMOTE:
+        yes = _yes(
+            "Skip this stop",
+            "%s: nothing to push to. Moves on; the stop is marked skipped" % gap["why"],
+        )
+        acts["yes"] = acts["skip"]
+        extras = [e for e in extras if e["op"] not in ("skip", "run_again")]
+    elif gap:
+        yes = _yes(
+            "Run it again",
+            "Runs “%s” again. Sign in first, or it fails the same way" % stitle,
+            outward=True,
+        )
+        acts["yes"] = acts["run_again"]
+        extras = [e for e in extras if e["op"] != "run_again"]
+    if gap:
+        look = {"text": "%s. %s" % (gap["why"], gap["how"])}
+    else:
+        look = {"text": reason} if reason else None
     return _card(
         ctx,
         "failed_stop",
@@ -1399,11 +1473,7 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         _num(ss.get("since")) or _num(flight.get("updated")),
         ("%s: %s" % (headline, reason)) if reason else headline,
         "trouble",
-        yes=(
-            _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
-            if title
-            else None
-        ),
+        yes=yes,
         no=_no(
             no_w,
             "Ends the route here; the work and branch stay"
@@ -1411,20 +1481,12 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
             note=bool(title),
         ),
         acts=acts,
-        look_at={"text": reason} if reason else None,
+        look_at=look,
         folds=folds,
-        extras=[
-            # R runs it again, unless running it sends work out (SPEC §6.3).
-            (
-                {"label": "Run it again", "op": "run_again", "outward": True}
-                if _step_outward(step)
-                else {"label": "Run it again", "op": "run_again", "key": "R"}
-            ),
-            {"label": "Skip this stop", "op": "skip"},
-        ]
-        + ([{"label": "Open session", "op": "open"}] if title else []),
+        extras=extras,
         subject=title or str(flight.get("plan_name") or ""),
         run_by=by,
+        **({"gap": gap} if gap else {}),
     )
 
 

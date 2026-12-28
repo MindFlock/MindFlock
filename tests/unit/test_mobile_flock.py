@@ -563,6 +563,28 @@ def test_pair_a_paused_route_carries_on_or_waits_with_a_note():
     }
 
 
+def test_pair_a_push_with_no_remote_or_no_sign_in_is_never_please_fix_it():
+    """judge 7 daily 2: an agent can't add your remote or sign you in."""
+    no_remote = pair({"needs": "halted", "canFix": False, "gap": "no_remote"})
+    assert no_remote["yes"] == _b(
+        "Skip this stop", "Nothing to push to. The route goes on", "skip"
+    )
+    sign_in = pair({"needs": "halted", "canFix": False, "gap": "no_sign_in"})
+    assert sign_in["yes"] == _b(
+        "Run it again", "Sign in first, or it fails the same way", "retry"
+    )
+    for p in (no_remote, sign_in):
+        assert "fix" not in (p["yes"]["label"] + p["no"]["label"]).lower()
+    src = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
+    assert "canFix: !!(fl && fl.step && !fl.step.gap && !remoteRoute(inst))," in src
+    assert (
+        'gap: fl && fl.step && fl.step.gap ? String(fl.step.gap.kind || "") : "",'
+        in src
+    )
+    assert 'skip: "route_skip",' in src
+    assert 'acts: gap.kind === "no_remote" ? [SKIP, RETRY] : [RETRY, SKIP],' in src
+
+
 def test_pair_a_stop_that_is_yours():
     assert pair({"needs": "wait_for_me"}) == {
         "yes": _b("All good", "Marks this stop done. The route goes on", "done"),

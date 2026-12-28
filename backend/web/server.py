@@ -5782,8 +5782,9 @@ async def repo_branches(path: str = "") -> JSONResponse:
 async def repo_project(path: str = "") -> JSONResponse:
     """What a project's page set for the repo in the folder ``path`` (the New
     dialog's Folder field): ``{"repo": "owner/name" | "<checkout>" | "", "route":
-    "<route id>" | ""}`` — ``route`` is the page's Default route, ``""`` for your
-    default. Same folders as ``/api/repos/branches`` (a forwarded caller never
+    "<route id>" | "", "gap": {...} | null}`` — ``route`` is the page's Default
+    route, ``""`` for your default; ``gap`` is ``core.remote_gap``'s (no remote:
+    a route that pushes stops at commit). Same folders as ``/api/repos/branches`` (a forwarded caller never
     makes git run in an arbitrary folder); anything else answers blanks."""
     blank = {"repo": "", "route": ""}
     if not (path or "").strip() or not _branches_path_allowed(path):
@@ -5793,10 +5794,19 @@ async def repo_project(path: str = "") -> JSONResponse:
         from backend import repo_base
         from backend.config import settings as _settings
 
+        from backend.web.core import remote_gap as _gap
+
         # A repo with no forge remote is keyed by its main checkout's path,
         # as /api/repos/bases (the projects list) names it.
-        key = repo_base.project_key(os.path.realpath(os.path.expanduser(path)))
-        return {"repo": key, "route": _settings.repo_route_for(key) if key else ""}
+        full = os.path.realpath(os.path.expanduser(path))
+        key = repo_base.project_key(full)
+        # ``gap``: it has no remote, so a route that pushes stops at commit
+        # (New's route line says so before Start, judge 7 daily 2).
+        return {
+            "repo": key,
+            "route": _settings.repo_route_for(key) if key else "",
+            "gap": _gap.of_path(full) if key else None,
+        }
 
     return JSONResponse(await asyncio.to_thread(_find))
 

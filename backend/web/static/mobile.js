@@ -1876,6 +1876,16 @@
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       var failed = fl.failure && fl.failure.text ? fl.failure : null;
       if (failed && failed.retry) RETRY.hint = failed.retry;
+      // A push that failed for want of a remote or a sign-in (the row's
+      // flight.step.gap, judge 7 daily 2): no agent can fix that, so the
+      // agent fix is not offered and the sheet says what a person can do.
+      var gap = fl.step && fl.step.gap ? fl.step.gap : null;
+      if (gap)
+        return {
+          head: route + " · " + haltedWords(inst), detail: gap.why + ". " + gap.how + ".",
+          steps: [], stepsLabel: "",
+          acts: gap.kind === "no_remote" ? [SKIP, RETRY] : [RETRY, SKIP],
+        };
       return {
         head: route + " · " + haltedWords(inst), detail: (failed ? why : haltedWhy(at, why)) || "The stop failed.",
         steps: [], stepsLabel: "",
@@ -17226,7 +17236,8 @@
       needs: r.needs, reason: ss.reason || "", offline: r.offline,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
       unread: routeUnread(fl),
-      canFix: !!(fl && fl.step && !remoteRoute(inst)),
+      canFix: !!(fl && fl.step && !fl.step.gap && !remoteRoute(inst)),
+      gap: fl && fl.step && fl.step.gap ? String(fl.step.gap.kind || "") : "",
       restart: ro ? ro.label : "",
       ship: st ? st.label : "", shipAct: st ? st.act : "",
     }, set);
@@ -17275,7 +17286,7 @@
     var inst = instByTitle(title);
     if (!inst || btn.disabled) return;
     var name = nameOf(title);
-    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix",
+    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix", skip: "route_skip",
                 verify_yes: "verify_yes", verify_no: "verify_no", verify_fix: "verify_fix" };
     if (KEY[b.act]) {
       waitAct(title, KEY[b.act]);

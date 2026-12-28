@@ -537,6 +537,10 @@ var MindFlockFlock = (function () {
   // sets (the browser's `mf-card-words`; Friendly when unset).
   //   s: what words() takes, plus
   //      canFix    a halted stop the agent can be handed (this device's)
+  //      gap       a push that failed for want of a remote ("no_remote") or
+  //                a sign-in ("no_sign_in"): no agent can fix it, so the
+  //                Yes skips the stop or runs it again (row flight.step.gap,
+  //                the server's core.remote_gap)
   //      restart   the word for bringing a stopped agent back (Restart,
   //                Start, Wake)
   //      ship      the next git step's label when work is ready ("Push")
@@ -573,6 +577,12 @@ var MindFlockFlock = (function () {
       return s.verifyStop ? { yes: b("Open the checks", "Shows the steps to try", "open"), no: null }
                           : { yes: b(w("stop")[0], "Marks this stop done. The route goes on", "done"),
                               no: b(w("stop")[1], "The agent gets your why and fixes it", "say") };
+    if (s.needs === "halted" && s.gap === "no_remote")
+      return { yes: b("Skip this stop", "Nothing to push to. The route goes on", "skip"),
+               no: b("More answers\u2026", "Run it again, or open it", "sheet") };
+    if (s.needs === "halted" && s.gap)
+      return { yes: b("Run it again", "Sign in first, or it fails the same way", "retry"),
+               no: b("More answers\u2026", "Skip it, or open it", "sheet") };
     if (s.needs === "halted")
       return { yes: s.canFix ? b(w("failed")[0], "The agent fixes it, then the stop runs again", "fix")
                              : b("Run it again", "Runs the stop again as it is", "retry"),
