@@ -1783,7 +1783,7 @@ magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
 first and the jump rows last: **New session…**, then the dialog openers — Open
 Incoming work (plus **Incoming work: Tickets** / **Incoming work: GitHub PRs** / **Incoming work:
 GitHub issues** — the tabs' own names — so typing "issues" lands on that queue instead of on a dialog you then
-have to navigate), **Verify — check that pushed changes work**, **Customize…**, **Prompts…** (*manage saved prompts*),
+have to navigate), **Go to the next Verify that needs you**, **Customize…**, **Prompts…** (*manage saved prompts*),
 **Schedule…** (`Alt+S`; also on the short menu), **Templates…** (*your templates — in
 Schedule*, the name it had, kept so the word still finds it), **Schedule a task…**
 (*daily, weekdays, once or cron* — opens Schedule on a new one with **Run on a schedule**
@@ -5231,7 +5231,7 @@ built-in alias.
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
-| `Alt+V` | Verify — pushed changes nobody has checked |
+| `Alt+V` | Go to the next Verify that needs you |
 | `Alt+S` | Incoming › Scheduled — templates (and scheduled flyways) that start sessions on their own |
 | `Alt+P` | The top box — tell your agents anything; each thought goes to the right session (see [Sending to a session](#sending-to-a-session)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
