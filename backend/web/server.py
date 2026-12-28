@@ -18084,8 +18084,10 @@ async def events_ws(ws: WebSocket) -> None:
         last_seq = since
         for env in _events.BUS.backlog(since):
             last_seq = max(last_seq, int(env.get("seq") or 0))
-            if guest is not None and not _guests.event_allowed(env, guest):
-                continue
+            if guest is not None:
+                if not _guests.event_allowed(env, guest):
+                    continue
+                env = _guests.event_view(env)
             await ws.send_json(env)
         while True:
             getter = asyncio.create_task(queue.get())
@@ -18100,8 +18102,10 @@ async def events_ws(ws: WebSocket) -> None:
             if seq and seq <= last_seq:
                 continue  # already delivered via the backlog replay
             last_seq = max(last_seq, seq)
-            if guest is not None and not _guests.event_allowed(env, guest):
-                continue
+            if guest is not None:
+                if not _guests.event_allowed(env, guest):
+                    continue
+                env = _guests.event_view(env)
             await ws.send_json(env)
     except WebSocketDisconnect:
         pass

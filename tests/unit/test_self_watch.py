@@ -1430,7 +1430,7 @@ def test_only_the_owner_on_this_device_reaches_it():
         assert remote._fwd_target(method, path) is None  # the device forwarder
     # The "restarted" notice names the owner's servers: never a guest's event.
     assert guests.event_allowed({"event": "system.helper_restarted"}, guest) is False
-    assert guests.event_allowed({"event": "system.update_available"}, guest) is True
+    assert guests.event_allowed({"event": "hello"}, guest) is True
     # Relayed by another MindFlock: refused, like every configure route.
     _tick(_table(shared_mb=2000), _health(busy=True), now=time.time())
     c = TestClient(app)

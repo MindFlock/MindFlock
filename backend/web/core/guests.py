@@ -603,9 +603,26 @@ def _as_now(guest: dict) -> Optional[dict]:
         return None
 
 
+#: The events about no session a guest hears: the stream's own frames. Every
+#: other one is about the owner's computer, and many name sessions and devices
+#: in their data (``system.sessions_slept``): a new event stays with the owner
+#: until it is named here.
+_GUEST_PLAIN_EVENTS = ("", "hello")
+
+
+def event_view(env: dict) -> dict:
+    """``env`` as a guest sees it: a message to a shared session says that it
+    came, not which other session wrote it or what."""
+    if env.get("event") != "session.message":
+        return env
+    data = env.get("data")
+    data = data if isinstance(data, dict) else {}
+    return {**env, "data": {k: v for k, v in data.items() if k not in ("from", "text")}}
+
+
 def event_allowed(env: dict, guest: dict) -> bool:
     """Whether one ``/api/events`` envelope may reach a guest: its own
-    sessions' events and the session-less ones (hello, server-wide) — for the
+    sessions' events and the stream's own frames — for the
     link as it stands now (:func:`_as_now`), not as it was when the stream
     opened."""
     now = _as_now(guest)
@@ -620,4 +637,6 @@ def event_allowed(env: dict, guest: dict) -> bool:
         # memory): never an invite's.
         return False
     s = env.get("session") or ""
-    return not s or s in reach(now)
+    if not s:
+        return str(env.get("event") or "") in _GUEST_PLAIN_EVENTS
+    return s in reach(now)
