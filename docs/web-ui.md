@@ -5023,13 +5023,17 @@ the same.)
 ## Bulk session actions
 
 Select sessions right on the rail: **Ctrl/⌘-click** a row to pick it,
-**Shift-click** to pick the range from the last pick, **Space** on a focused
+**Shift-click** to pick the range from the last pick (with nothing picked yet,
+the row a plain click chose counts as the first pick, so ⌘-click or
+Shift-click after it takes it too), **Space** on a focused
 row to add or drop it, **Shift+↑/↓** to grow the pick, or the head's
 **Select ▾** to pick every session in a state (*All waiting on you*, *All
 stopped or failing*, *All finished*, *All sleeping*, *All working*, *All idle
 or not started*, *Every session*; each with its count). Picked rows are tinted
 with a ✓ where their slot number was, and the sidebar head says *N selected*
-with **Select ▾** and **✕**.
+with **Select ▾** and **✕**. While rows are picked the rail holds its order:
+no re-sort, and a session that starts meanwhile goes to the end of the list
+instead of pushing the rows down; it catches up when the selection ends.
 
 While anything is selected, the **selection bar** sits in the middle of the
 lower bar (with nothing selected it is not in the DOM, and no pane moves
