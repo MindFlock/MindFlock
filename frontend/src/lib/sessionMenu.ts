@@ -81,6 +81,9 @@ export interface MenuItem {
   checked?: boolean;
   /** A glyph of the icon set drawn before the label (Close's x). */
   icon?: IconName;
+  /** A muted short line under the label: how this one differs from the
+   * entries like it (STOP_LINES). */
+  sub?: string;
   /** A menu one level in (Move to ›: the computers, devices/MoveToMenu). */
   submenu?: UiMenuEntry[];
   /** Drawn, greyed, and says why in its title. */
@@ -92,6 +95,23 @@ export interface MenuItem {
 }
 
 export type MenuGroupId = "work" | "ship" | "session" | "danger";
+
+/** The muted line under each way to stop a session, and under the two
+ * entries a newcomer could not guess (newcomer judge 5, finding 5): what
+ * stops, what stays, and how to get it back, true to what each does —
+ * Pause kills the agent and keeps the folder and branch until Resume
+ * (POST /pause), Sleep frees its memory and wakes with its conversation
+ * when opened (core/sleep.py), Close moves it to Recently closed with its
+ * folder (Undo, Reopen), Delete removes the folder and branch for good. */
+export const STOP_LINES = {
+  pause: "Stops the agent. Stays in the sidebar; Resume starts it again",
+  sleep: "Stops the agent to free memory. Opening it wakes it, same chat",
+  close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
+  delete: "Deletes its folder and branch, unsaved work too. No way back",
+  deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
+  workers: "Helper sessions this one starts, each on its own branch",
+  couldntDo: "Puts it on a list of work to try again later",
+} as const;
 
 export interface MenuGroup {
   id: MenuGroupId;
@@ -363,10 +383,11 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     // it is opened) and their ways back. Each shows on the row at the click.
     fromTable("resume", { note: actionNote("resume", ctx) }),
     fromTable("wake", { note: actionNote("wake", ctx) }),
-    fromTable("pause", { note: actionNote("pause", ctx) }),
-    fromTable("sleep", { note: actionNote("sleep", ctx) }),
+    fromTable("pause", { note: actionNote("pause", ctx), sub: STOP_LINES.pause }),
+    fromTable("sleep", { note: actionNote("sleep", ctx), sub: STOP_LINES.sleep }),
     fromTable("workers", {
       note: inst.flock ? "on every prompt" : undefined,
+      sub: STOP_LINES.workers,
       title: "Sessions this one starts: let the agent split this now, ask for workers once, or on every prompt",
     }),
     // A worker an agent started closes by itself once it is finished and its
@@ -397,7 +418,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       },
     // The "Couldn't do" list (lib/couldntDo): what it did not finish, kept to
     // try again later.
-    fromTable("couldntDo", { note: actionNote("couldntDo", ctx) }),
+    fromTable("couldntDo", { note: actionNote("couldntDo", ctx), sub: STOP_LINES.couldntDo }),
   ]);
 
   const group = remote ? null : detachableGroup(inst);
@@ -524,6 +545,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       icon: "x",
       keys: sessionAction("close").keys,
       note: actionNote("close", ctx),
+      sub: STOP_LINES.close,
       title: "Stops the agent and moves the session to Recently closed; reopen it from there (Ctrl+Shift+T)",
       run: () => sessionAction("close").run(title),
     },
@@ -531,6 +553,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       key: "delete",
       label: sessionAction("delete").short!,
       danger: true,
+      sub: inst.in_place ? STOP_LINES.deleteInPlace : STOP_LINES.delete,
       confirm: deleteConfirmText(inst),
       title: deleteMenuTitle(inst),
       // Already asked (the strip): the answer may name the sessions holding

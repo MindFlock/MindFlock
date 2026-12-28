@@ -2921,6 +2921,16 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   header…** (Customize opened on its Pane header page)
 - then the two ways to leave a session: **✕ Close** and **Delete…**.
 
+Each way to stop a session carries a muted short line under it saying how it
+differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** *Stops the
+agent. Stays in the sidebar; Resume starts it again* · **Sleep** *Stops the
+agent to free memory. Opening it wakes it, same chat* · **Close** *Stops it
+and leaves the sidebar. Reopen it from Recently closed* · **Delete…**
+*Deletes its folder and branch, unsaved work too. No way back* (a session
+working in place: *Removes it from MindFlock. Its folder and branch stay*).
+**Workers…** says *Helper sessions this one starts, each on its own branch*
+and **Couldn’t do this…** *Puts it on a list of work to try again later*.
+
 Every verb's label, shortcut and when-it-applies rule comes from one table
 (`lib/sessionActionTable.ts`) that this menu, the command palette and the
 `Ctrl+K` chords all read. A verb that doesn't apply is left out — unless the
