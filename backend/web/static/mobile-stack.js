@@ -1046,7 +1046,11 @@ var MindFlockStack = (function () {
           S.mine[c.id] = true;
           if (j.open) { var t = str(j.open); leave(function () { hook("open")(t); }); return; }
           if (j.view) { var v = str(j.view), s = str(j.session); leave(function () { hook("view")(v, s); }); return; }
-          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), str(j.effect));
+          // A No that sends work back says what really happened (the
+          // server's outcome: "Sent back. api-docs waits for a free slot (1
+          // ahead): it gets your note as soon as it has one"), not only what
+          // the button promised (judge 8 daily, finding 6).
+          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), (op === "no" && str(j.outcome)) || str(j.effect));
           var rest = cards().filter(function (x) { return x.id !== c.id; });
           var next = nextAfter(before, rest, c.id);
           S.body = Object.assign({}, S.body, { cards: rest });

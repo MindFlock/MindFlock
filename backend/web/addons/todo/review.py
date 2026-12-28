@@ -1093,6 +1093,56 @@ def outcome_line(card: dict, data: dict) -> Tuple[str, bool]:
     return "", False
 
 
+def _ahead_words(n: int) -> str:
+    return "next" if n <= 0 else "%d ahead" % n
+
+
+def sent_back_line(title: str) -> str:
+    """What a Send back says once the note is left (judge 8 daily, finding
+    6: "Sent back to api-docs." while api-docs slept behind a full slot, so
+    the note waited in line). The note is left once, in the mailbox lane;
+    this only says when it gets there:
+
+    * waiting in the launch gate already: it gets the note as soon as it
+      has a free slot, and how many are ahead;
+    * asleep, and waking would wait (no room, or others queued first): the
+      same, with how many are ahead;
+    * asleep with room: it wakes and reads the note;
+    * otherwise: sent back."""
+    try:
+        from backend.web.core import launch_gate as _gate
+        from backend.web.core import sleep as _sleep
+    except Exception:  # noqa: BLE001
+        return "Sent back to %s." % title
+    try:
+        w = _gate.waiting(title)
+    except Exception:  # noqa: BLE001
+        w = None
+    if w:
+        ahead = max(0, int(w.get("position") or 1) - 1)
+        return (
+            "Sent back. %s waits for a free slot (%s): it gets your note as "
+            "soon as it has one." % (title, _ahead_words(ahead))
+        )
+    try:
+        asleep = _sleep.is_sleeping(title)
+    except Exception:  # noqa: BLE001
+        asleep = False
+    if not asleep:
+        return "Sent back to %s." % title
+    try:
+        queued = len(_gate.items())
+        room = _gate.room()
+    except Exception:  # noqa: BLE001
+        queued, room = 0, None
+    if queued or room == 0:
+        return (
+            "Sent back. %s is asleep and waits for a free slot (%s): it gets "
+            "your note as soon as it has one." % (title, _ahead_words(queued))
+        )
+    return "Sent back. %s is asleep: it wakes and reads your note." % title
+
+
 def send_back_text(card: dict, note: str, provider: str) -> str:
     """The MindFlock note Send back leaves for the session (one line)."""
     from backend.web.core import mailbox as _mailbox
@@ -1287,7 +1337,7 @@ async def _decide(
         from . import ask as _ask
 
         await _ask.send_note(title, send_back_text(card, note, _ask.provider_of(title)))
-        detail = "Sent back to %s." % title
+        detail = await asyncio.to_thread(sent_back_line, title)
     else:
         detail = "Dismissed."
 

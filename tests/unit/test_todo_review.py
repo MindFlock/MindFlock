@@ -665,6 +665,54 @@ def test_send_back_leaves_a_note_with_the_failures(client, work, bus):
     assert R.open_count() == 1
 
 
+def test_send_back_says_when_a_sleeping_or_queued_session_gets_the_note(
+    client, work, monkeypatch
+):
+    """Judge 8 daily, finding 6: "Sent back to api-docs." while api-docs
+    slept behind a full slot, so the note waited in line. The line says when
+    the note gets there; the note is left once, whatever the line says."""
+    from backend.web.core import launch_gate as G
+    from backend.web.core import sleep as S
+
+    state = {"asleep": False, "waiting": None, "queued": [], "room": 3}
+    monkeypatch.setattr(S, "is_sleeping", lambda t: state["asleep"])
+    monkeypatch.setattr(G, "waiting", lambda t: state["waiting"])
+    monkeypatch.setattr(G, "items", lambda: list(state["queued"]))
+    monkeypatch.setattr(G, "room", lambda now=None: state["room"])
+
+    def send_back():
+        cid = _report(client).json()["card"]["id"]
+        r = client.post(
+            "/api/todo/review/%s/verdict" % cid,
+            json={"verdict": "send_back", "note": "the button is grey"},
+        )
+        assert r.status_code == 200, r.text
+        return r.json()["detail"]
+
+    assert send_back() == "Sent back to %s." % LIVE
+    state.update(asleep=True)
+    assert (
+        send_back() == "Sent back. %s is asleep: it wakes and reads your note." % LIVE
+    )
+    # Asleep, and every slot is taken: one waits ahead of it.
+    state.update(room=0, queued=[{"title": "other"}])
+    assert send_back() == (
+        "Sent back. %s is asleep and waits for a free slot (1 ahead): it gets "
+        "your note as soon as it has one." % LIVE
+    )
+    state.update(queued=[])
+    assert "(next)" in send_back()
+    # Already in the launch gate's queue, second in line.
+    state.update(waiting={"title": LIVE, "position": 2})
+    assert send_back() == (
+        "Sent back. %s waits for a free slot (1 ahead): it gets your note as "
+        "soon as it has one." % LIVE
+    )
+    # Nothing is sent twice: one note per Send back, none extra for a wake.
+    msgs = mailbox.fetch(LIVE, unread_only=False, limit=20)["messages"]
+    assert len(msgs) == 5 and all(m["kind"] == mailbox.NOTE_KIND for m in msgs)
+
+
 def test_send_back_to_a_closed_session_is_refused(client, work, monkeypatch):
     cid = _report(client).json()["card"]["id"]
     monkeypatch.delitem(server.ENGINE.instances, LIVE)
