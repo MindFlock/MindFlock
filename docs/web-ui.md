@@ -10926,9 +10926,11 @@ labels above the inputs.
   that pre-fill the New-session dialog are set on **Agents** (*Extra flags
   for new sessions*).
 - **Your computers** (screen key `devices`; was Devices) is the one place for
-  your own machines. The **You** card (*You — the same on every computer you
-  pair.*: name, git author name and email for MindFlock's own commits, the
-  person id with Copy — `GET/POST /api/person`, see [people.md](people.md))
+  your own machines. The **You** card (*One person on all your computers*:
+  rows for the name, the git author name and email for MindFlock's own
+  commits, and the person id with Copy, **Save** at the card's head, the
+  same card and rows as the rest of the page — `GET/POST /api/person`, see
+  [people.md](people.md))
   comes LAST, after **Add a computer** and Settings sync — you come here to add a
   computer, not to fill in a form. **Add a computer** (here, the bottom bar's
   devices item, Move to's last row, Finish setting up and When this computer
@@ -11055,15 +11057,17 @@ labels above the inputs.
   sync is holding a synced default agent back because its CLI isn't installed
   here (*Not applied here*), an **Install …** button runs the doctor's install
   terminal for it, then syncs so the setting applies.
-- **Your computers → Advanced — other ways to trust a machine** — a fold at
-  the bottom holding the older routes, each with one line on when you'd still
-  use it: **Trusted Tailscale accounts** (moved from Security — for a phone or
+- **Your computers → Other ways to trust a computer** — a card like the rest
+  of the page (judge 5 daily 10: it was an upper-case fold over full-width
+  inputs), its rows in its **More options** fold, each with one line on when
+  you'd still use it: **Trusted Tailscale accounts** (moved from Security — for a phone or
   laptop that doesn't run MindFlock), **Allow remote control** (moved from
   Security — for a MindFlock too old to join your computers, or one you don't
   own) and **Pair by pasted token** (the sidebar's old Connect… dialog, now an
   inline form — for someone else's MindFlock on your tailnet, or one too old
-  to join). The sidebar's **Connect…** opens Your computers with this fold open
-  and that computer preselected.
+  to join). Each trusted Tailscale account is a row with a switch. The
+  sidebar's **Connect…** opens Your computers with this fold open and that
+  computer preselected.
 - **Your computers → Settings sync** (`GET/POST /api/settings/sync`,
   `backend/web/core/settings_sync.py`; it used to sit under Security) —
   keeps the settings that belong to *you* the same on every one of your

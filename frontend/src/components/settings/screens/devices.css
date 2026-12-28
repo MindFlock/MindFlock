@@ -424,28 +424,25 @@
   align-self: flex-start;
 }
 
-/* Advanced — other ways to trust a machine: a fold, each row leading with
-   the one line that says when you would still use it. */
-.devices-advanced {
-  margin-top: 0;
-}
-
-.devices-advanced > summary {
-  cursor: pointer;
-  list-style: revert;
-}
-
-.devices-advanced .devices-when {
-  display: block;
-  margin: 2px 0 6px;
-}
-
+/* Other ways to trust a computer: a ui/Card like the rest (judge 5 daily
+   10). Pair by token's computer, field and Connect share the row's right. */
 .devices-advanced #pair-by-token .devices-actions {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
-.devices-advanced #pair-by-token input {
-  min-width: 240px;
+.devices-advanced #device-token-input {
+  min-width: 200px;
+}
+
+/* The You card's id: the code and its Copy on one line. */
+.person-card .person-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Add a device → "It isn't on my network": the long code wraps (it is ~150

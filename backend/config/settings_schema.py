@@ -1253,8 +1253,8 @@ _PLACED: Dict[str, _Place] = {
     "general.remote_control": _p(
         "experimental",
         "Trust",
-        "Remote control",
-        "Let your other computers on the tailnet control this one",
+        "Allow remote control",
+        "By a MindFlock you paired by token. Your own computers always can",
         "remote",
         "control from another computer",
         control="select",
