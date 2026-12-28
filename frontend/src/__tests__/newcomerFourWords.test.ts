@@ -108,8 +108,9 @@ describe("3. a claim with no proof", () => {
 
 describe("4. how far Yes goes", () => {
   it("the line's lead", () => {
-    // "Yes goes as far as:" was read twice by newcomer judge 5.
-    expect(FAR_LEAD).toBe("Yes also does:");
+    // "Yes goes as far as:" was read twice by newcomer judge 5, "Yes also
+    // does:" by judge 7.
+    expect(FAR_LEAD).toBe("After Yes:");
     expect(code("components/decisions/FarChip.tsx")).not.toMatch(/"How far it goes/);
   });
 });

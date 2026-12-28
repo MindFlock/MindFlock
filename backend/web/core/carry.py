@@ -448,7 +448,9 @@ def reach(
             got,
             far="commit",
             wanted=got["far"],
-            rule="%s has no remote, so it stops at commit" % who,
+            # "After Yes: commit · acme-api has no remote to push to" (the
+            # line said "commit" twice before, judge 7).
+            rule="%s has no remote to push to" % who,
         )
     return got
 
@@ -466,7 +468,7 @@ def _reach(
     project = str((snap.get("projects") or {}).get(title) or "")
     name = project_name(project) if project else ""
     # "set for acme-web": "acme-web's rule" read as jargon to a newcomer
-    # (judge 3); the line reads "Yes also does: commit · set for acme-web".
+    # (judge 3); the line reads "After Yes: commit · set for acme-web".
     whose = ("set for %s" % name) if name else "set for this project"
     base = {"project": project, "name": name}
     if not live:
