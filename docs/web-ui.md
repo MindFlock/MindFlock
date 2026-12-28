@@ -7218,8 +7218,9 @@ follow-up confirm in a bar under the header, and failures show in a
 bottom-right card — never a browser `confirm()` or `alert()`, which the desktop
 app does not implement.
 
-Each row carries both identities — the saved name / branch / session title, then
-badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
+Each row carries both identities — the saved name or else the session's name
+first, its branch under it (judge 5 daily 11: the cut-off branch led the row),
+then badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
 `provisioned`, `worktree gone`, `in use: <session>`), when it was last used
 ("closed 3d ago" for a session, "used 5d ago" for a leftover directory), and its
 size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
@@ -10389,7 +10390,10 @@ A few screens got quieter:
   Advanced fold. The **Default agent** tiles mark the default from the
   start: with nothing saved (a new install), the agent the server starts
   sessions with (`is_default` on `/api/providers/status`) is marked, shown
-  and not saved (`defaultAgent.initialDefault`). Turning on a skip-permissions flag shows *⚠ Skip permission
+  and not saved (`defaultAgent.initialDefault`). A default that is installed
+  but not signed in says so at once, under the tiles: *Codex is the default
+  now, but it isn't signed in: new sessions with it stop at its sign-in. Sign
+  in below.* (`defaultAgent.defaultSignInLine`). Turning on a skip-permissions flag shows *⚠ Skip permission
   prompts: the agent runs commands and edits files without asking you*
   (`SKIP_PERMISSIONS_LABEL` / `SKIP_PERMISSIONS_TIP`, exported for the flag
   chips). Its flags field suggests a
@@ -11325,8 +11329,9 @@ labels above the inputs.
     Model / Voice name fields swap models; a saved `""` shows whichever engine the server
     resolved it to, the built-in one wherever it exists. The built-in engine
     needs nothing filled in except, for the voice, **Voice name** — a select
-    of the system's voices (`system.voices`, the system default first; free
-    text when it lists none). A host adds **URL** and **API key** (masked
+    of the system's voices (`system.voices`, the system default first, each
+    voice once though macOS lists some twice, with a **Find a voice…** row;
+    free text when it lists none). A host adds **URL** and **API key** (masked
     once saved, blank keeps it, **Clear** forgets it through
     `POST /api/voice/clear-key`) and **Model**; local models add a whisper
     size for recognition and a piper voice name. Under each block a

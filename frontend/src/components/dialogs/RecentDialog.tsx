@@ -638,12 +638,11 @@ export function RecentDialog() {
                   {/* The saved name (rename alias) is the headline when there is
                       one — it is the name the user gave this work, and it survives
                       the session on purpose (see clearStaleAlias). Otherwise the
-                      BRANCH: it carries the descriptive tail
-                      ("…/path-expansion-never-routes-cloudflare") that says what
-                      the session was for. Then the title, then the directory's own
+                      session's name, then its branch under it (judge 5 daily 11:
+                      the cut-off branch led the row); then the directory's own
                       name, which is all a row that was never a session has.
-                      Deliberately NOT run through displayBranch() — that strips the
-                      prefix, and here the whole name is the point. */}
+                      The branch is NOT run through displayBranch() — that strips
+                      the prefix, and here the whole name is the point. */}
                   <span
                     className="recent-name"
                     title={[
@@ -662,10 +661,10 @@ export function RecentDialog() {
                     {/* Keep the identities the headline displaced visible: the
                         branch says what the work was, the title is what Reopen
                         acts on and what a delete confirmation names. */}
-                    {a && e.branch && (
+                    {e.branch && e.branch !== label(e) && (
                       <span className="recent-slug muted">{e.branch}</span>
                     )}
-                    {e.title && (a || e.branch) && (
+                    {a && e.title && (
                       <span className="recent-slug muted">{e.title}</span>
                     )}
                     {/* Which directory — an in-place session's branch is
