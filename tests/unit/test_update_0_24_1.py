@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import http.server
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace
@@ -444,3 +445,48 @@ async def test_an_unknown_callers_refresh_leaves_the_owners_lists(monkeypatch):
     dev = {"key": "other", "base_url": "http://x.invalid", "instances": [1]}
     await remote._fetch_instances(dev)
     assert dev["instances"] == [1]
+
+
+# --------------------------------------------------------------------------- #
+# A read-only SQLite connection
+# --------------------------------------------------------------------------- #
+def _sqlite(path):
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE t (x)")
+    c.close()
+
+
+def test_a_read_only_sqlite_connection_stays_in_its_file(tmp_path):
+    from backend.web.addons.dbclient.adapters import SqliteAdapter
+
+    db, other = tmp_path / "a.db", tmp_path / "b.db"
+    _sqlite(db)
+    _sqlite(other)
+    conn = SqliteAdapter().connect({"file": str(db), "read_only": True})
+    try:
+        assert conn.execute("SELECT count(*) FROM t").fetchall() == [(0,)]
+        assert conn.execute("PRAGMA table_info(t)").fetchall()
+        for sql in (
+            "ATTACH DATABASE '%s' AS o" % other,
+            "ATTACH DATABASE 'file:%s?mode=rw' AS o" % db,
+            "VACUUM INTO '%s'" % (tmp_path / "copy.db"),
+        ):
+            with pytest.raises(sqlite3.DatabaseError):
+                conn.execute(sql)
+    finally:
+        conn.close()
+    assert not (tmp_path / "copy.db").exists()
+
+
+def test_a_writable_sqlite_connection_may_still_attach(tmp_path):
+    from backend.web.addons.dbclient.adapters import SqliteAdapter
+
+    db, other = tmp_path / "a.db", tmp_path / "b.db"
+    _sqlite(db)
+    _sqlite(other)
+    conn = SqliteAdapter().connect({"file": str(db)})
+    try:
+        conn.execute("ATTACH DATABASE '%s' AS o" % other)
+        assert conn.execute("SELECT count(*) FROM o.t").fetchall() == [(0,)]
+    finally:
+        conn.close()

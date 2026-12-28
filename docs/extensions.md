@@ -1216,7 +1216,7 @@ chokepoint behind the query pad, the table page, the row batch and export:
   the next call reconnects. Connect timeout 5 s. `on_shutdown` closes every
   pool.
 - **Read-only profiles** are enforced at connect, per engine: sqlite opens
-  `mode=ro`, PostgreSQL gets `default_transaction_read_only=on`, MySQL runs
+  `mode=ro` and refuses `ATTACH` and `VACUUM INTO`, PostgreSQL gets `default_transaction_read_only=on`, MySQL runs
   `SET SESSION TRANSACTION READ ONLY`.
 - **Guards on user SQL.** A quote/comment-aware scanner (the Python twin of
   the frontend's `sql.js` — the client's splitter is a convenience, never the
