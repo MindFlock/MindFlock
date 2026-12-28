@@ -70,12 +70,12 @@ const usage = (extra: Partial<JobUsageSummary> = {}): JobUsageSummary => ({
 // ---- Starts ------------------------------------------------------------------
 
 describe("Starts: what starts the route, in the editor", () => {
-  it("picking a group keeps what the route holds: an event kind stays; a fresh schedule has no time", () => {
+  it("picking a group keeps what the route holds: an event kind stays; a fresh schedule has no time and is off", () => {
     const issue = plan({ trigger: { kind: "issue", schedule: null, paused: false } });
     expect(RS.triggerFor(issue, "event").kind).toBe("issue");
     expect(RS.triggerFor(plan(), "event").kind).toBe("ticket");
-    // Judge 8 finding 2: never a default time.
-    expect(RS.triggerFor(plan(), "schedule")).toEqual({ kind: "schedule", schedule: null, paused: false });
+    // Judge 8 findings 2 and 3: never a default time, never switched on by the click.
+    expect(RS.triggerFor(plan(), "schedule")).toEqual({ kind: "schedule", schedule: null, paused: true });
     const sched = plan({ trigger: { kind: "schedule", schedule: { at: "03:00", days: "weekdays" }, paused: false } });
     expect(RS.triggerFor(sched, "schedule").schedule).toEqual({ at: "03:00", days: "weekdays" });
     expect(RS.triggerFor(sched, "manual")).toEqual({ kind: "manual", schedule: null, paused: false });

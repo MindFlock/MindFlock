@@ -205,7 +205,13 @@ def test_fire_goes_through_the_flights_start_call(monkeypatch):
     # The start carries its route, in case another computer takes it (T-111).
     assert made[0].pop("route_start")["plan"]["id"] == p["id"]
     assert made == [
-        {"repo_path": "/repo", "prompt": "Tidy Nightly", "from": "schedule"}
+        {
+            "repo_path": "/repo",
+            "prompt": "Tidy Nightly",
+            # Named for the route, not its task (judge 8 finding 3).
+            "name_from": "Nightly",
+            "from": "schedule",
+        }
     ]
 
 

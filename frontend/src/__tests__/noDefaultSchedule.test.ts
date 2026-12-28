@@ -120,3 +120,37 @@ describe("a schedule with no time never reads as scheduled (desktop)", () => {
     expect(code("components/routes/RouteStarts.tsx")).not.toMatch(/at: "\d{1,2}:\d{2}"/);
   });
 });
+
+describe("choosing On a schedule doesn't switch it on (finding 3)", () => {
+  it("a fresh schedule is off; a time and a project folder let the person switch it on", () => {
+    const byHand = mine({ kind: "manual", schedule: null, paused: false }, { repo_path: "/home/me/app" });
+    const t = RS.triggerFor(byHand, "schedule");
+    expect(t).toMatchObject({ kind: "schedule", schedule: null, paused: true });
+    const git = { path: "/home/me/app", exists: true, is_dir: true, is_git: true };
+    expect(RS.startsBlocked({ ...byHand, trigger: t }, git)).toBe("Pick a time first.");
+    const timed = { ...byHand, trigger: { ...t, schedule: { at: "21:00", days: "daily" as const } } };
+    expect(RS.startsBlocked(timed, git)).toBe("");
+    expect(RS.startsBlocked({ ...timed, session: { ...timed.session, repo_path: "" } }, null)).toBe("Pick a folder first.");
+  });
+
+  it("a folder that is not a git repository says so at once, by name", () => {
+    const home = { path: "/Users/me", exists: true, is_dir: true, is_git: false };
+    const route = mine({ schedule: { at: "21:00", days: "daily" } }, { repo_path: "/Users/me" });
+    expect(RS.folderProblem(route, home)).toBe("me is not a git repository: pick a project folder.");
+    expect(RS.startsBlocked(route, home)).toBe("Pick a project folder first.");
+    // A route with no stop that needs git: it says what it can't do, and may start.
+    const commandOnly = mine({ schedule: { at: "21:00", days: "daily" } }, { repo_path: "/Users/me" }, [step("s1", "command", "Run the tests", { command: "make test" })]);
+    expect(RS.routeNeedsGit(commandOnly)).toBe(false);
+    expect(RS.folderProblem(commandOnly, home)).toBe("me is not a git repository: the route can run there, but it can't commit, push or work on a branch of its own.");
+    expect(RS.startsBlocked(commandOnly, home)).toBe("");
+    // An answer for another path (still typing) says nothing yet.
+    expect(RS.folderProblem(route, { ...home, path: "/Users" })).toBe("");
+    expect(RS.folderProblem(route, { path: "/Users/me", exists: false, is_dir: false, is_git: false })).toBe("me isn't there: pick a project folder.");
+  });
+
+  it("the editor asks the server about the folder and shows the line under Repository", () => {
+    const src = code("components/routes/RouteStarts.tsx");
+    expect(src).toContain('"/api/repos/check?path=" + encodeURIComponent(p)');
+    expect(src).toContain(': problem || undefined}>');
+  });
+});

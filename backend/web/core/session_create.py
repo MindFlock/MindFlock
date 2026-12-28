@@ -875,7 +875,8 @@ async def _create(
         ""
         if title
         else (
-            title_from_prompt(prompt)
+            title_from_prompt(str(payload.get("name_from") or ""))
+            or title_from_prompt(prompt)
             or ("general" if general else title_from_place(repo_path))
         )
     )
@@ -2673,7 +2674,14 @@ async def _create_gated(
             return None, key
         typed = bool(title)
         if not typed:
-            base = title_from_prompt(str(payload.get("prompt") or "")) or "worker"
+            # A route's run is named for the route (``name_from``), never
+            # just "worker" (judge 8 finding 3); else its task, its folder.
+            base = (
+                title_from_prompt(str(payload.get("name_from") or ""))
+                or title_from_prompt(str(payload.get("prompt") or ""))
+                or title_from_place(str(payload.get("repo_path") or ""))
+                or "worker"
+            )
             title = await asyncio.to_thread(free_title, base)
             if ctx["repo"]:
                 refusal, title = await _branch_free(ctx["repo"], title, base)

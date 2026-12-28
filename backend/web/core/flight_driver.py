@@ -3840,6 +3840,10 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
                 "no_repo", 400, "pick a folder for the new session"
             )
         new_payload = _session_payload(plan["session"], repo, prompt)
+        # A saved route's run is named for the route ("nightly-chores"), not
+        # its task or "worker" (judge 8 finding 3); an ad-hoc one by its task.
+        if plan_id:
+            new_payload["name_from"] = str(plan.get("name") or "")
         # session.started's ``from`` (core.session_create): a person's start
         # from Routes is New's; a timer's is Scheduled's; a trigger's, the
         # route's own.

@@ -119,10 +119,10 @@ describe("Starts: the three triggers' fields", () => {
   it("When main is red says what it watches", () => {
     const html = fields({ kind: "main_red", schedule: null, paused: true, repo: "/r", quiet_minutes: 15 });
     expect(html).toContain("red starts it");
-    // Paused: the switch is OFF, and a line says what that means.
-    expect(html).toMatch(/role="switch" aria-checked="false"/);
-    expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
-    // The same with a folder for its session.
+    // Paused with no folder for its session: OFF, and it can't go on until one is picked.
+    expect(html).toMatch(/role="switch" aria-checked="false" disabled=""/);
+    expect(html).toContain("Pick a folder first. Then switch it on.");
+    // Paused with a folder: the switch is OFF, and a line says what that means.
     const withFolder = render(
       createElement(RouteStarts, {
         plan: { ...plan({ kind: "main_red", schedule: null, paused: true, repo: "/r", quiet_minutes: 15 }), session: { repo_path: "/r", program: "", model: "", in_place: false } },

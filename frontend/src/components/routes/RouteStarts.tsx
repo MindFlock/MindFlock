@@ -24,6 +24,7 @@
  * route scroll into view with its segment focused (TakeoffDialog's door). */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { api } from "../../api/client";
 import { Icon } from "../../icons";
 import {
   EVENT_GROUP_HINT,
@@ -66,20 +67,65 @@ export const BY_HAND_HINT = "Nothing starts it by itself: you pick it when you s
 /** The trigger a group means, keeping what the route already holds: an
  * event kind stays when "When something happens" is picked again, and a
  * schedule keeps its time. "On a schedule" picked fresh has NO time ("Not
- * scheduled yet"): never a default one (judge 8 finding 2). */
+ * scheduled yet") and starts switched off: the person picks a time and a
+ * folder, then switches it on (judge 8 findings 2 and 3: one click saved
+ * "Every day at 21:00", switched on, with no folder). */
 export function triggerFor(plan: Pick<FlightPlan, "trigger">, group: TriggerGroup): FlightPlan["trigger"] {
   const kind = kindOfGroup(group, plan.trigger.kind);
+  const fresh = kind === "schedule" && plan.trigger.kind !== "schedule";
   return {
     ...plan.trigger,
     kind,
     schedule: kind === "schedule" ? plan.trigger.schedule || null : null,
+    ...(fresh ? { paused: true } : {}),
   };
 }
 
+/** The stops that need the folder to be a git repository: the ship ladder
+ * and what reads a PR, a split's workers (each on a branch), and an agent or
+ * a Verify that works on a branch of its own (not one in the folder itself). */
+const GIT_KINDS = new Set(["ship", "checks", "reviews", "split", "join"]);
+const BRANCH_KINDS = new Set(["agent", "verify"]);
+
+/** Whether any stop of the route needs a git repository to work in. */
+export function routeNeedsGit(plan: Pick<FlightPlan, "steps" | "session">): boolean {
+  const inPlace = !!plan.session?.in_place;
+  return (plan.steps || []).some((s) => GIT_KINDS.has(s.kind) || (!inPlace && BRANCH_KINDS.has(s.kind)));
+}
+
+/** What /api/repos/check says about the folder (null: not known yet). */
+export type FolderCheck = { path: string; exists: boolean; is_dir: boolean; is_git: boolean } | null;
+
+/** The folder's last name, for the line that names it ("home"). */
+function folderName(path: string): string {
+  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/** The line under Repository about the folder itself ("" = nothing to say):
+ * not there, or not a git repository — "<name> is not a git repository: pick
+ * a project folder" when a stop needs git, else what the route can't do
+ * there. Said at once, as the folder is set (judge 8 finding 3). */
+export function folderProblem(plan: Pick<FlightPlan, "steps" | "session">, check: FolderCheck): string {
+  const path = plan.session.repo_path.trim();
+  if (!path || !check || check.path !== path) return "";
+  const name = folderName(path);
+  if (!check.exists || !check.is_dir) return name + " isn't there: pick a project folder.";
+  if (check.is_git) return "";
+  if (routeNeedsGit(plan)) return name + " is not a git repository: pick a project folder.";
+  return name + " is not a git repository: the route can run there, but it can't commit, push or work on a branch of its own.";
+}
+
 /** Why "Starts by itself" can't be switched on yet ("" = it can): a schedule
- * needs a saved time. */
-export function startsBlocked(plan: Pick<FlightPlan, "trigger">): string {
-  return plan.trigger.kind === "schedule" && !plan.trigger.schedule ? "Pick a time first." : "";
+ * needs a saved time, a start that makes a session a folder, and that folder
+ * must be one its stops can work in. */
+export function startsBlocked(plan: Pick<FlightPlan, "trigger" | "steps" | "session">, check: FolderCheck): string {
+  const kind = plan.trigger.kind;
+  if (kind === "schedule" && !plan.trigger.schedule) return "Pick a time first.";
+  if (!triggerMakesSession(kind) || kind === "manual") return "";
+  if (!plan.session.repo_path.trim()) return "Pick a folder first.";
+  const problem = folderProblem(plan, check);
+  return problem && (!check?.exists || !check.is_dir || routeNeedsGit(plan)) ? "Pick a project folder first." : "";
 }
 
 /** The event kinds as the Picker lists them. */
@@ -119,6 +165,30 @@ export function moreOptionsOn(plan: Pick<FlightPlan, "trigger" | "session">, whe
  * may leave some out), so the rows read and write whole values. */
 export function withSession(plan: FlightPlan): FlightPlan {
   return { ...plan, session: { repo_path: "", program: "", model: "", in_place: false, ...(plan.session as Partial<FlightPlan["session"]> | undefined) } };
+}
+
+/** /api/repos/check for the route's folder, asked a moment after it stops
+ * changing (null until it answers, and for no folder). */
+function useFolderCheck(path: string): FolderCheck {
+  const [check, setCheck] = useState<FolderCheck>(null);
+  useEffect(() => {
+    const p = path.trim();
+    if (!p) {
+      setCheck(null);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api<Omit<NonNullable<FolderCheck>, "path">>("/api/repos/check?path=" + encodeURIComponent(p))
+        .then((c) => live && setCheck({ path: p, exists: !!c.exists, is_dir: !!c.is_dir, is_git: !!c.is_git }))
+        .catch(() => live && setCheck(null));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [path]);
+  return check;
 }
 
 // ---- the door from the retired dialog ----------------------------------------
@@ -195,7 +265,9 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
   const quiet = plan.trigger.quiet_minutes ?? 60;
   const [more, setMore] = useState(() => !!plan.session.model || (kind === "schedule" && extrasSet(when)) || ((watchesMain || isHook) && quiet !== 60));
   const moreOn = moreOptionsOn(plan, when);
-  const blocked = startsBlocked(plan);
+  const check = useFolderCheck(sessionRows ? plan.session.repo_path : "");
+  const problem = sessionRows ? folderProblem(plan, check) : "";
+  const blocked = startsBlocked(plan, check);
   // A schedule with no time saved: "Not scheduled yet" and Pick a time; the
   // editor opens on that button (or once a time is being typed).
   const unscheduled = kind === "schedule" && !plan.trigger.schedule;
@@ -213,7 +285,7 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
   };
   const agentList = agentItems(agents.names, installed, agents.fallback, plan.session.program);
   const repoRow = (
-    <StartsRow label="Repository" hint={!plan.session.repo_path.trim() && kind !== "manual" ? "Needed: without a folder it can't start by itself." : undefined}>
+    <StartsRow label="Repository" hint={!plan.session.repo_path.trim() && kind !== "manual" ? "Needed: without a folder it can't start by itself." : problem || undefined}>
       <PathField
         id={"rs-repo-" + plan.id}
         className="fl-path rs-path"
