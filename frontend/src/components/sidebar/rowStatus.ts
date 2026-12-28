@@ -13,6 +13,7 @@ import { askWordKey } from "../../lib/stateWords";
 import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
 import { shipOutcomeOf } from "../../lib/shipOutcome";
+import type { CardLine } from "../../lib/oneList";
 import { fmtClock, SIGN_IN_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
@@ -93,7 +94,7 @@ type FlightLite = { state?: string; reason?: string; step?: { title?: string; st
 
 /** The row's status. `noAgent` is the agent-blocked reading (not installed
  * here, not signed in), which wins over everything: nothing starts. */
-export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null): RowStatus {
+export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null, card?: CardLine | null): RowStatus {
   // The icon and the word are the state's, from the table; a word passed in
   // only adds to it ("Waits its turn · 2 ahead", "Waits · 3:40 pm").
   const out = (state: StateId, word: string = stateWord(state), detail = "", needsYou = false, line = ""): RowStatus => ({
@@ -166,13 +167,23 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // Starting is a wait like any other (it starts by itself): "Waits · starting".
   if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", undefined, "starting");
   if (ss.state === "working") return out("working");
+  // What came of its last ship, until its next change of state (judge 8,
+  // finding 4; the pane says the same, lib/tileState).
+  const shipped = shipOutcomeOf(inst);
+  // Idle with a card in Needs you: the line says what the card decided
+  // (judge 8 daily 5; backend core.decisions `session_line`), never calmer:
+  // "PR didn't open" (Failed), "Landed", "Ready for a PR". The card's state
+  // and the ship's own words when both tell of the same failure.
+  if (card) {
+    const said = card.state === "failed" && shipped && !shipped.ok ? shipped.line : card.word;
+    if (card.state === "landed") return out("landed", undefined, inst.pr_merged ? mergedWords(inst) : "", false, said);
+    return out(card.state, undefined, card.state === "failed" ? lower(said) : "", true, said);
+  }
   // Idle: landed beats ready to check (a merged PR's card is a receipt).
   if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
-  // What came of its last ship, until its next change of state (judge 8,
-  // finding 4; the pane says the same, lib/tileState): a PR that wasn't
-  // opened waits on you — its Needs you card has Try again.
-  const shipped = shipOutcomeOf(inst);
-  if (shipped) return shipped.ok ? out("idle", undefined, lower(shipped.line), false, shipped.line) : out("review", undefined, lower(shipped.line), true, shipped.line);
+  // A PR that wasn't opened waits on you, as Failed: its Needs you card
+  // says so too, with Try again.
+  if (shipped) return shipped.ok ? out("idle", undefined, lower(shipped.line), false, shipped.line) : out("failed", undefined, lower(shipped.line), true, shipped.line);
   if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
   if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
   // Honest end states: an end the agent never reported is not a plain idle.

@@ -734,6 +734,10 @@ var MindFlockFlock = (function () {
     // "waits for you at a stop" is Asks you).
     if (s.needs === "asking" || s.needs === "approval" || s.needs === "plan" || s.needs === "wait_for_me") return "asks";
     if (s.needs === "halted" || s.needs === "broken" || s.needs === "checks") return "failed";
+    // Its Needs you card decided its line (backend core.decisions
+    // session_line, judge 8 daily 5): never calmer than the card. Not while
+    // it works, is down or asleep (a sleeping finished session stays Asleep).
+    if (s.card && s.card.state && !s.offline && !s.moving && !BUSY[s.state] && !s.asleep) return s.card.state;
     if (s.needs) return "review";   // ready to ship, what Verify found: work to look at
     if (s.offline) return "offline";
     if (s.moving) return "moving";
@@ -743,6 +747,22 @@ var MindFlockFlock = (function () {
     if (s.landed) return "landed";
     if (s.checkable) return "review";
     return "idle";
+  }
+  // The line the session's card decided ({state, word}), from a GET
+  // /api/decisions body: null without a card, or for a card that decides
+  // nothing (a question says itself already). The desktop's lib/oneList
+  // cardLineOf, the same rule.
+  var CARD_LINE_STATES = { failed: true, review: true, landed: true };
+  function cardLineOf(body, title) {
+    var cards = body && body.cards;
+    if (!cards || !title) return null;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i] || {}, ses = c.session || {};
+      if (ses.title !== title || ses.device) continue;
+      var l = c.line;
+      return l && l.word && CARD_LINE_STATES[l.state] ? { state: l.state, word: String(l.word) } : null;
+    }
+    return null;
   }
   function stateWord(id) { return STATE_WORD[id] || STATE_WORD.idle; }
   function stateIcon(id) { return STATE_ICON[id] || STATE_ICON.idle; }
@@ -966,7 +986,7 @@ var MindFlockFlock = (function () {
   }
 
   return {
-    layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
+    layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, cardLineOf: cardLineOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,

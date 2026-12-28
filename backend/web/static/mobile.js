@@ -17702,11 +17702,16 @@
   // line, the route dots. mobile-home.js draws them and reads the count.
   function v1RowOf(r) {
     var inst = r.inst, fl = rowFlight(inst);
+    // What its Needs you card decided its line says (judge 8 daily 5):
+    // "PR didn't open", "Landed" — never calmer than the card.
+    var Home = window.MindFlockHome;
+    var card = FL.cardLineOf && Home && Home.decisions ? FL.cardLineOf(Home.decisions(), inst.title) : null;
     var state = FL.stateOf({
       needs: r.needs, reason: r.ss.reason || "", state: r.state, offline: r.offline,
       asleep: !!inst.sleeping, landed: !!inst.pr_merged || inst.stage === "merged",
-      checkable: !!flockToCheck()[inst.title],
+      checkable: !!flockToCheck()[inst.title], card: card,
     });
+    var cardSaid = card && state === card.state;
     var step = fl && fl.step && fl.step.title ? String(fl.step.title).trim() : "";
     // The desktop bottom bar's rule (mobile-flock.js homeGroup / bucket):
     // Working is what that bar counts as working; a queued or held start,
@@ -17719,8 +17724,10 @@
       state: state,
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
-      detail: r.needs ? flockClip(flockLine(r), 90) : "",
-      line: flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
+      detail: cardSaid ? flockClip(card.word, 90) : r.needs ? flockClip(flockLine(r), 90) : "",
+      // The card's words take the task line's place, as on the desktop's
+      // row (rowStatus `line`): what it waits on comes first.
+      line: cardSaid ? flockClip(card.word, 90) : flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
       // A move or Bring back that failed: the row wraps its whole reason.
       moveFailed: moveFailed,
       dots: FL.dots(fl),

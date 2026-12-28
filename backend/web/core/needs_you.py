@@ -155,6 +155,12 @@ def short_of(card: dict) -> str:
     """The list row's few words for ``card`` ("Agent closed", "Ready to
     review", "Approve: publish 2.4"); else its headline, cut at a word."""
     kind = str(card.get("kind") or "")
+    # The card decided its session's line (core.decisions ``session_line``):
+    # the list row says the same words as the sidebar and the phone, so it
+    # is never calmer than the card ("PR didn't open", "Landed").
+    said = card.get("line") if isinstance(card.get("line"), dict) else None
+    if said and said.get("word"):
+        return _clip(str(said["word"]))
     if kind == "scheduled_failure":
         head = str(card.get("headline") or "")
         return (

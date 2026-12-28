@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
+from backend.words import state_word as _state_word
 from backend.web.core import carry as _carry
 from backend.web.core import prompt_truth as _truth
 from backend.web.core import remote_gap as _gap
@@ -1935,11 +1936,17 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
         c.get("title") and "Finished: %s — does it look right?" % c.get("title"),
         "Finished work on %s — does it look right?" % (c.get("branch") or "its branch"),
     )
+    # The session's line while this is its card (see ``session_line``).
+    said = session_line("review", "Ready to review")
     if half:
         headline = _carry.half_line(half["done"], half["rest"], half["reason"])
+        rest = [s for s in half.get("rest") or [] if s in HALF_WORDS]
+        if rest:
+            said = session_line("failed", HALF_WORDS[rest[0]])
     elif reach.get("source") == "landed":
         # It says so first: the pane and the sidebar already say "Landed".
         headline = "Already landed: %s. %s" % (reach["rule"], headline)
+        said = session_line("landed", _state_word("landed"))
     return _card(
         ctx,
         "review",
@@ -1982,6 +1989,7 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
             "branch": str(c.get("branch") or row.get("branch") or ""),
             "base": str(c.get("base") or ""),
         },
+        line=said,
     )
 
 
@@ -2059,6 +2067,27 @@ def pr_failed(rec: dict) -> str:
     return _one_line(rec.get("reason") or "", 200)
 
 
+#: What a session's line says for the part of a ship that didn't happen
+#: (a review card that stopped half way): the first step left.
+HALF_WORDS = {
+    "commit": "Not committed",
+    "push": "Push didn't go",
+    "pr": "PR didn't open",
+    "merge": "Not merged",
+}
+#: A ready_for_pr card whose PR step failed: the session's line.
+PR_FAILED_WORD = "PR didn't open"
+
+
+def session_line(state: str, word: str) -> dict:
+    """``{state, word}``: what the session's line says while this card is its
+    one card (judge 8 daily 5). The sidebar, the phone's list and Needs you's
+    own list row read it from the card, so a line is never calmer than its
+    card: no second rule decides it. ``state`` is a state id of the words
+    table (``failed``, ``review``, ``landed``)."""
+    return {"state": state, "word": word}
+
+
 def pr_failed_line(reason: str) -> str:
     """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
     return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
@@ -2133,6 +2162,11 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
             {"label": "Pick the base…", "op": "open"},
             {"label": "Open session", "op": "open"},
         ],
+        line=(
+            session_line("failed", PR_FAILED_WORD)
+            if failed
+            else session_line("review", "Ready for a PR")
+        ),
     )
 
 

@@ -76,6 +76,27 @@ export interface ServerCard {
    * The card's Yes is then what can be done (Skip this stop, Run it again
    * once signed in, Commit), never "Please fix it" or "pushes it". */
   gap?: ServerGap | null;
+  /** What the session's line says while this is its card (backend
+   * core.decisions `session_line`, judge 8 daily 5): "PR didn't open",
+   * "Landed", "Ready for a PR". The sidebar and the phone's list say it, so
+   * a line is never calmer than its card. */
+  line?: CardLine | null;
+}
+
+/** A session's line as its card decided it. `state` is a state id of the
+ * words table. */
+export interface CardLine {
+  state: "failed" | "review" | "landed";
+  word: string;
+}
+
+/** The line `title`'s card decided, or null: no card for it, or one that
+ * decides nothing (a question says itself on the row already). Pure. */
+export function cardLineOf(list: Pick<OneList, "cards"> | null | undefined, title: string): CardLine | null {
+  if (!list || !title) return null;
+  const c = list.cards.find((x) => x.session?.title === title && !x.session?.device);
+  const l = c?.line;
+  return l && l.word && (l.state === "failed" || l.state === "review" || l.state === "landed") ? l : null;
 }
 
 /** Why work can't leave this computer, as the server says it. */
