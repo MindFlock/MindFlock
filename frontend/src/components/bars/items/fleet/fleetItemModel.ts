@@ -5,8 +5,10 @@
  *
  *   working  a session whose agent is at work (`activity === "working"`)
  *   queued   an automatic start waiting in the launch gate (a row's
- *            `waiting_for_memory`, or a gate item with no row yet: a worker
- *            or ticket session still to be made)
+ *            `waiting_for_memory`, a row still being made included, or a
+ *            gate item with no row yet): GET /api/launch-gate's `queued`, once
+ *            per title. The phone counts by the same rule (mobile-flock.js
+ *            fleetCounts; judge 6 daily 6: "1 queued" there, "3 queued" here)
  *   held     a worker its lead holds until its turn (`order.state` "held")
  *
  * A count of 0 is left out ("5 working", never "5 working · 0 queued"); with
@@ -63,7 +65,10 @@ export function fleetCounts(rows: readonly FleetRow[] | null | undefined, gate?:
   const out: FleetCounts = { working: 0, queued: 0, held: 0, asleep: 0, waiting: [] };
   const seen = new Set<string>();
   for (const r of rows || []) {
-    if (!r || r.peer_share || r.pending) continue;
+    if (!r || r.peer_share) continue;
+    // A start still being made counts only while it waits in the gate (a
+    // queued create's row carries the gate's record): queued, like the API.
+    if (r.pending && !r.waiting_for_memory) continue;
     seen.add(r.title);
     const w = r.waiting_for_memory;
     if (w) {

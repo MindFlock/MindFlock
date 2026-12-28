@@ -17654,7 +17654,7 @@
       incoming: null, needsSig: needsSig,
       // The head's counts and its usage read every row, by the desktop's
       // rules (mobile-flock.js fleetCounts, usageTop).
-      counts: FL.fleetCounts(instances), insts: instances,
+      counts: FL.fleetCounts(instances, window.MindFlockComputers && window.MindFlockComputers.gateNow ? window.MindFlockComputers.gateNow() : null), insts: instances,
     });
   }
   // The Needs you list, until the stack (T-091): 0.24's cards, each with its
