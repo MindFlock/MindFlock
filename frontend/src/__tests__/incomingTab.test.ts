@@ -77,7 +77,7 @@ describe("where Incoming is", () => {
   it("is a page in App, and the lower bar reads it as the Incoming view", () => {
     expect(code(APP_RAW)).toContain("<IncomingPage />");
     const lower = code(LOWER_RAW);
-    expect(lower).toContain('const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };');
+    expect(lower).toContain('const ctx: BarContext = { view: page === "intake" ? "incoming" : page === "settings" ? "settings" : barViewOf(view), session, overlay };');
     // Another view's tab leaves it, as it leaves Settings (lib/viewMode's
     // leavePageOver closes either; every view door calls it).
     expect(lower).toContain("const leave = (go: () => void) => () => { leavePageOver(); go(); };");

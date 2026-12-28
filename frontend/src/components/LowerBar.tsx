@@ -451,8 +451,11 @@ export function LowerBar() {
   const view = useUi((s) => s.view);
   const session = useUi((s) => s.focused);
   // Incoming is a view (a page over the one under it): its middle shows.
-  const incoming = useUi((s) => pageShown(s)?.name === "intake");
+  // Settings is a page with no controls of its own here: the view under it
+  // keeps its tabs to itself (judge 7 newcomer 10 saw Routes' "Running by
+  // itself" underlined over Settings), and About this page has no card.
+  const page = useUi((s) => pageShown(s)?.name ?? null);
   const overlay = useUi((s) => s.openDialog !== null && s.openDialog !== "intake");
-  const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };
+  const ctx: BarContext = { view: page === "intake" ? "incoming" : page === "settings" ? "settings" : barViewOf(view), session, overlay };
   return <Bar name="lower" ctx={ctx} className="mf-lower-bar" />;
 }
