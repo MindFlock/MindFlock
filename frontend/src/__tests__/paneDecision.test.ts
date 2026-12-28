@@ -137,7 +137,7 @@ describe("the compact card on a tile", () => {
 describe("a Ready to review tile (SPEC §6.7, judge 7 daily 3)", async () => {
   const { tileStatus } = await import("../lib/tileState");
   const { deriveSessionState } = await import("../lib/sessionState");
-  const ready = inst("release-notes", { ready_to_check: { card: "c-release-notes", since: NOW - 60 }, autopilot: { depth: "pr" } } as Partial<Instance>);
+  const ready = inst("release-notes", { ready_to_check: { card: "c-release-notes", since: NOW - 60 }, autopilot: { depth: "pr" } } as unknown as Partial<Instance>);
   const review = { id: "c-release-notes", session: "release-notes", title: "Draft the 1.4 release notes", branch: "feature/release-notes", finished_at: NOW - 60, claims: [], steps: [], diff: { files: 1, added: 2, removed: 0 }, verdict: null };
   const card = () => tileCard(decisionCards({ instances: [ready], reviews: [review as never] }), "release-notes", new Set())!;
 
