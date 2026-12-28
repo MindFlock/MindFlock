@@ -79,6 +79,9 @@ export interface ToastItem {
    * longer (its `duration`), and when its time is up it goes to the bell
    * rather than away. */
   stays?: boolean;
+  /** It answers something the person just did here (lib/toastLook): sent to
+   * the bell unseen, it shows as the bottom bar's one line. */
+  said?: boolean;
 }
 
 export type ToastInput = Omit<ToastItem, "id"> & { id?: string };

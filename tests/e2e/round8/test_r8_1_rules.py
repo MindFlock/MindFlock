@@ -376,13 +376,19 @@ def test_d_select_by_state_counts_as_needs_you_does_and_one_message_reaches_each
     box.fill("use the new error format")
     box.press("Enter")
     expect(
-        page.get_by_text("%d of %d sessions got it" % (len(working), len(working)))
+        _said(page, "%d of %d sessions got it" % (len(working), len(working)))
     ).to_be_visible(timeout=10_000)
 
 
 # --------------------------------------------------------------------------- #
 # e) New: lines and names
 # --------------------------------------------------------------------------- #
+def _said(page, words: str):
+    """``words`` where the person sees them: a toast, or, while the corner
+    card is up, the one line in the bottom bar (never only in the bell)."""
+    return page.locator(".ui-toast, .mf-notice-item").filter(has_text=words).first
+
+
 def _new(page):
     page.locator("#new-btn, button:has-text('New')").first.click()
     box = page.locator("textarea#new-box")
@@ -461,9 +467,7 @@ def test_e_two_names_send_to_both(fleet, surface):
     expect(start).to_contain_text("Send to 2 sessions", timeout=500)
     box.press("Enter")
     # Both at once: each send waits (about 5 s here) for its session to take it.
-    expect(
-        page.locator(".ui-toast").filter(has_text="2 of 2 sessions got it")
-    ).to_be_visible(timeout=12_000)
+    expect(_said(page, "2 of 2 sessions got it")).to_be_visible(timeout=12_000)
     expect(box).to_be_hidden()
     items = (fleet.get("/api/router").get("items") or [])[sent_before:]
     assert sorted(i["target"] for i in items) == ["api-auth", "worker-ui"], items

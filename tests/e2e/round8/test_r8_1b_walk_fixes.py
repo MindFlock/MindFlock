@@ -195,7 +195,7 @@ def test_the_top_box_sends_several_names_to_each_of_them(fleet, surface):
 OPEN_CARD = r"""
 async (t) => {
   window.__keyAt = 0;
-  window.addEventListener("keydown", () => { window.__keyAt = window.__keyAt || performance.now(); }, { capture: true, once: true });
+  window.addEventListener("keydown", (e) => { window.__keyAt = window.__keyAt || e.timeStamp; }, { capture: true, once: true });
   location.hash = "#needs-you/" + t;
   const t0 = performance.now();
   const sel = "#decisions-view article.dc-card[data-size=full]";
@@ -216,11 +216,32 @@ async (t) => {
 """
 
 
-def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(fleet, surface):
+#: A busy machine: the page is stuck for 600 ms after the card was drawn and
+#: before it is on the screen.
+STUCK = r"""
+(t) => {
+  const see = new MutationObserver(() => {
+    const s = document.querySelector("#decisions-view article.dc-card[data-size=full] .dc-session");
+    if (!s || !s.textContent.includes(t)) return;
+    see.disconnect();
+    const end = performance.now() + 600;
+    while (performance.now() < end);
+  });
+  see.observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true });
+}
+"""
+
+
+@pytest.mark.parametrize("busy", [False, True], ids=["calm", "busy"])
+def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(
+    fleet, surface, busy
+):
     """A plain Y pressed before the card's guard is over answers nothing
     and says nothing, and the card's buttons dim until it takes answers;
     the next Y is taken. (Plain Y on a card whose Yes sends work out only
-    says why it does not press, so nothing goes out either way.)"""
+    says why it does not press, so nothing goes out either way.) On a busy
+    machine too: the half second counts from when the card is on the screen
+    (lib/fromPaint)."""
     d = fleet.decisions()
     outward = [
         c
@@ -233,6 +254,8 @@ def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(fleet, surfac
     page = surface("desk", "#needs-you")
     expect(page.locator("#dc-count")).to_have_text(str(d["count"]), timeout=15_000)
     t = outward[1]["session"]["title"]
+    if busy:
+        page.evaluate(STUCK, t)
     shown = page.evaluate(OPEN_CARD, t)
     assert shown, "the card never came up"
     page.keyboard.press("y")

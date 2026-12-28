@@ -89,9 +89,13 @@ def test_an_error_that_stays_leaves_the_confirmations_beside_it(fleet, surface):
 
 def test_a_route_switch_confirms_at_once_and_the_tile_shows_it(fleet, surface):
     page = surface("desk", "")
-    expect(page.locator("section.pane .prs-chip").first).to_be_visible(timeout=20_000)
-    pane = page.locator("section.pane:has(.prs-chip)").first
-    title = pane.get_attribute("data-title")
+    # One session's tile, by name: which tiles are up, and their order, is
+    # the page's own (the last used first), and "the first with a route"
+    # became another tile in the middle of the test.
+    title = "search-index"
+    page.locator("li.inst[data-title='%s'] .meta .title" % title).first.click()
+    pane = page.locator("section.pane[data-title='%s']" % title)
+    expect(pane.locator(".prs-chip").first).to_be_visible(timeout=20_000)
     chip = pane.locator(".prs-chip").first
     before = chip.inner_text().strip()
     chip.click()

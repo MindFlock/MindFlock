@@ -41,7 +41,7 @@ import { keepsCard, overlapCards } from "./kinds/extra";
 import { reconcileDeck, stillFresh } from "./kinds/served";
 import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -90,6 +90,7 @@ import {
 } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
+import { useFromPaint } from "../../lib/fromPaint";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
@@ -505,6 +506,7 @@ function Deck({
   // When the card on top became ANOTHER question (lib/deckHold
   // `nextShowing`): a prompt that was only read is the same one.
   topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, { id: top ? sidOf(top) : undefined, acted });
+  useFromPaint(topChange);
   useEffect(() => {
     if (staleNow) return;
     if (!top) {
@@ -1018,8 +1020,17 @@ function Deck({
   // Window capture runs before the app keymap (document capture), so Z /
   // Ctrl+Z undo a decision here — and with nothing to undo, Ctrl+Z is the
   // keymap's again (reopen the last-closed session).
+  // One listener for as long as the view shows, handing each key to the
+  // newest render: taken off and put back at every change of card, it missed
+  // a key that arrived during the swap.
+  const onKeyNow = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const listen = (e: KeyboardEvent) => onKeyNow.current(e);
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
+  }, []);
+  useLayoutEffect(() => {
+    onKeyNow.current = (e: KeyboardEvent) => {
       if (e.defaultPrevented || overlayOpen()) return;
       // Enter presses the filled button; → and ← still answer Yes and No
       // for one release, and say once that Y and N are the keys now [OD-35].
@@ -1057,9 +1068,7 @@ function Deck({
       e.stopPropagation();
       run(c);
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [run, top, exit, face]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
 
   // The stack's ONE count, from the very cards it holds (lib/todoHub
   // `stackPill`: what needs you, else the work to check). The lower bar's

@@ -48622,6 +48622,7 @@ function toastInput(msg, o = {}) {
 	} : void 0;
 	return {
 		...o.id ? { id: o.id } : {},
+		said: true,
 		icon: o.icon ?? (err ? "st-failed" : "check"),
 		...parts,
 		...action ? { action } : {},
@@ -75461,7 +75462,11 @@ function nextShowing(prev, face, o = {}) {
 		changed
 	};
 }
-function pressVerdict(s, now = Date.now()) {
+function pressedAt(ev = globalThis.window?.event, now = Date.now(), clock = performance.now()) {
+	const late = ev && ev.timeStamp > 0 ? clock - ev.timeStamp : 0;
+	return late > 0 ? now - late : now;
+}
+function pressVerdict(s, now = pressedAt()) {
 	if (!s.face) return "settling";
 	if (now - s.at >= ANSWER_GUARD_MS) return "take";
 	return s.changed ? "changed" : "settling";
@@ -75469,7 +75474,7 @@ function pressVerdict(s, now = Date.now()) {
 var CHANGED_NOW = "This just changed. Read it, then answer.";
 var CHANGED_SIGN_MS = 1800;
 var signTimers = /* @__PURE__ */ new WeakMap();
-function signChange(el, s, now = Date.now()) {
+function signChange(el, s, now = pressedAt()) {
 	const v = pressVerdict(s, now);
 	if (!el || v === "take") return v;
 	notYet(el, s.at, now);
@@ -75537,6 +75542,30 @@ function keepsNote(was, now, typed) {
 	return !!a && a === sameCard(now);
 }
 var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
+//#endregion
+//#region src/lib/fromPaint.ts
+function startedAt(s, now) {
+	return {
+		...s,
+		at: now
+	};
+}
+function useFromPaint(ref) {
+	const started = (0, import_react.useRef)(0);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!ref.current.face || ref.current.at === started.current) return;
+		const start = () => {
+			started.current = Date.now();
+			ref.current = startedAt(ref.current, started.current);
+		};
+		start();
+		if (typeof requestAnimationFrame !== "function") return;
+		const drawn = started.current;
+		requestAnimationFrame(() => {
+			if (ref.current.face && ref.current.at === drawn) start();
+		});
+	});
+}
 //#endregion
 //#region src/components/AnswerStrip.tsx
 var RETIRED_VARIANT = "rail";
@@ -75951,6 +75980,7 @@ function useAnswerStrip(title, waiting, opts = {}) {
 	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
 	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	showing.current = nextShowing(showing.current, dialogFace(title, state.dialog), { acted: (k) => answeredHere.current.has(k) });
+	useFromPaint(showing);
 	const pick = (key) => {
 		const s = live.current;
 		const d = s.dialog;
@@ -127061,16 +127091,18 @@ registerBarItem({
 //#region src/components/bars/items/notice/NoticeItem.tsx
 var NOTICE_ITEM_ID = "bottom.notice";
 var NOTICE_MS = 3e4;
+var NOTICE_SAID_MS = 6e3;
 var UNSEEN = [
 	"card",
 	"wait",
 	"full"
 ];
 function noticeWords(item, why) {
-	return item.stays && UNSEEN.includes(why) ? item.title : "";
+	return (item.stays || item.said) && UNSEEN.includes(why) ? item.title : "";
 }
 function createNoticeLine(store = toastStore, ms = NOTICE_MS) {
 	let text = "";
+	let failed = false;
 	let timer = null;
 	const listeners = /* @__PURE__ */ new Set();
 	const set = (t) => {
@@ -127080,16 +127112,19 @@ function createNoticeLine(store = toastStore, ms = NOTICE_MS) {
 	};
 	store.onFold((item, why) => {
 		const words = noticeWords(item, why);
-		if (!words) return;
+		if (!words || text && failed && !item.stays) return;
+		if (text === words && failed !== !!item.stays) text = "";
+		failed = !!item.stays;
 		set(words);
 		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => set(""), ms);
+		timer = setTimeout(() => set(""), failed ? ms : Math.min(ms, NOTICE_SAID_MS));
 	});
 	store.subscribe(() => {
 		if (text && !store.folded().length) set("");
 	});
 	return {
 		get: () => text,
+		failed: () => failed,
 		clear: () => set(""),
 		subscribe(fn) {
 			listeners.add(fn);
@@ -127101,10 +127136,11 @@ var noticeLine = createNoticeLine();
 function NoticeItem() {
 	const text = (0, import_react.useSyncExternalStore)(noticeLine.subscribe, noticeLine.get, noticeLine.get);
 	if (!text) return null;
+	const failed = noticeLine.failed();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarButton, {
 		label: text + " · in the bell",
-		icon: "st-failed",
-		className: "mf-notice-item",
+		icon: failed ? "st-failed" : "check",
+		className: "mf-notice-item" + (failed ? " is-failed" : ""),
 		onClick: () => {
 			noticeLine.clear();
 			document.dispatchEvent(new CustomEvent("mf-open-bell"));
@@ -127117,7 +127153,7 @@ registerBarItem({
 	bar: "bottom",
 	zone: "right",
 	order: 50,
-	label: "A failure in the bell",
+	label: "What went to the bell unseen",
 	render: NoticeItem
 });
 //#endregion
@@ -148535,6 +148571,7 @@ function usePaneDecision(inst, o) {
 		want: card.want,
 		loading: !!card.loading
 	} : null, { acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k) });
+	useFromPaint(shown);
 	const x = (0, import_react.useMemo)(() => ({
 		dialog: dialog.d,
 		loadedAt: dialog.at,
@@ -164568,6 +164605,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
 	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
+	useFromPaint(showing);
 	const armedRef = (0, import_react.useRef)(armed);
 	armedRef.current = armed;
 	const pastGuard = () => {
@@ -165441,6 +165479,7 @@ function CornerCard() {
 		id: card?.id,
 		acted: (k) => answered.has(k) || later.has(k)
 	});
+	useFromPaint(shown);
 	const off = place === "off";
 	(0, import_react.useEffect)(() => {
 		cornerCard.set(!!id && !off);
@@ -174628,6 +174667,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		id: top ? sidOf(top) : void 0,
 		acted
 	});
+	useFromPaint(topChange);
 	(0, import_react.useEffect)(() => {
 		if (staleNow) return;
 		if (!top) {
@@ -175129,8 +175169,14 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		cards,
 		staleNow
 	]);
+	const onKeyNow = (0, import_react.useRef)(() => {});
 	(0, import_react.useEffect)(() => {
-		const onKey = (e) => {
+		const listen = (e) => onKeyNow.current(e);
+		window.addEventListener("keydown", listen, true);
+		return () => window.removeEventListener("keydown", listen, true);
+	}, []);
+	(0, import_react.useLayoutEffect)(() => {
+		onKeyNow.current = (e) => {
 			if (e.defaultPrevented || overlayOpen()) return;
 			const more = stackKey(e, document.activeElement);
 			if (more && top && !exit) {
@@ -175159,14 +175205,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			e.stopPropagation();
 			run(c);
 		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, [
-		run,
-		top,
-		exit,
-		face
-	]);
+	});
 	const pill = stackPill((0, import_react.useMemo)(() => stackTally(deck), [deck]));
 	const allLive = (0, import_react.useMemo)(() => allCards.filter((c) => !doneSet.has(c.key)), [allCards, doneSet]);
 	const onePill = oneCount ? oneCount.count > 0 ? {

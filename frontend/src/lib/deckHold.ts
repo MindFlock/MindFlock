@@ -145,11 +145,20 @@ export function nextShowing(prev: Showing, face: AskFace | null, o: { now?: numb
   return { face, id: o.id, at: o.now ?? Date.now(), changed };
 }
 
+/** When the key or click being handled was PRESSED (ms, as `Date.now()`):
+ * on a busy machine it is handled later, and by then the guard it was
+ * pressed in was over, so an answer to a card nobody had read was taken.
+ * Outside an event: now. */
+export function pressedAt(ev: { timeStamp: number } | undefined = globalThis.window?.event, now: number = Date.now(), clock: number = performance.now()): number {
+  const late = ev && ev.timeStamp > 0 ? clock - ev.timeStamp : 0;
+  return late > 0 ? now - late : now;
+}
+
 /** What a press at `now` does: `take` it; `changed` (the question became
  * another one a moment ago: take nothing and say so); `settling` (it just
  * appeared: take nothing, quietly). Pure. */
 export type PressVerdict = "take" | "changed" | "settling";
-export function pressVerdict(s: Showing, now: number = Date.now()): PressVerdict {
+export function pressVerdict(s: Showing, now: number = pressedAt()): PressVerdict {
   if (!s.face) return "settling";
   if (now - s.at >= ANSWER_GUARD_MS) return "take";
   return s.changed ? "changed" : "settling";
@@ -166,7 +175,7 @@ const signTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 /** A press on `el` was not taken: its buttons dim for the rest of the guard
  * (lib/askGuard `notYet`), and when the question had just changed the card
  * says so (`[data-changed-now]`, styles/system.css). */
-export function signChange(el: Element | null | undefined, s: Showing, now: number = Date.now()): PressVerdict {
+export function signChange(el: Element | null | undefined, s: Showing, now: number = pressedAt()): PressVerdict {
   const v = pressVerdict(s, now);
   if (!el || v === "take") return v;
   notYet(el, s.at, now);

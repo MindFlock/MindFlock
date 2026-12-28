@@ -1,7 +1,10 @@
 /* The notice line (NoticeItem): one line, cut with an ellipsis, in the
-   failure colour; the whole words are its tooltip. */
+   failure colour for a failure; the whole words are its tooltip. */
 .mf-notice-item {
   max-width: min(420px, 36vw);
+}
+
+.mf-notice-item.is-failed {
   color: var(--danger, var(--fg));
 }
 

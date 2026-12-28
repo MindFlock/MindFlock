@@ -18,6 +18,25 @@ describe("a failure that goes to the bell unseen shows as one line in the bottom
     expect(noticeWords({ title: "Scheduled" }, "card")).toBe("");
   });
 
+  it("what you did yourself shows too, for less long, and never over a failure", () => {
+    vi.useFakeTimers();
+    try {
+      const store = createToastStore();
+      const line = createNoticeLine(store);
+      showToast(toastInput("3 of 3 sessions got it"), store, true);
+      expect([line.get(), line.failed()]).toEqual(["3 of 3 sessions got it", false]);
+      vi.advanceTimersByTime(6001);
+      expect(line.get()).toBe("");
+      showToast(toastInput("Couldn't push"), store, true);
+      showToast(toastInput("Saved"), store, true);
+      expect([line.get(), line.failed()]).toEqual(["Couldn't push", true]);
+      // News of another session is the bell's only.
+      expect(noticeWords({ title: "api-auth finished" }, "card")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("set by the fold, gone when the bell is opened or after its time", () => {
     vi.useFakeTimers();
     try {

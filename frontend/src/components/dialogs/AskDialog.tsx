@@ -95,6 +95,7 @@ import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
 import { ARM_HINT, askArm, isGoToAsk } from "../../lib/askGuard";
 import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
+import { useFromPaint } from "../../lib/fromPaint";
 import { toast } from "../../lib/toast";
 import { logAnswer } from "../../lib/answerLog";
 import { runDecision } from "../../lib/decisionsRun";
@@ -659,6 +660,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
   const showing = useRef<Showing>(NOTHING_SHOWN);
   const answeredHere = useRef<Set<string>>(new Set());
   showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
+  useFromPaint(showing);
   const armedRef = useRef(armed);
   armedRef.current = armed;
   /** Inside the guard nothing is taken, and the card says why. A press
