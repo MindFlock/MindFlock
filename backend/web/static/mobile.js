@@ -3893,6 +3893,34 @@
       .catch(function () { /* no picker: Default, as before */ });
   }
 
+  // The project's name, as the folder picker and the desktop say it
+  // ("acme-web"): the folder's last part. A trailing slash or a Windows
+  // separator is no part of it.
+  function folderNameOf(path) {
+    var full = String(path || "").replace(/[\\/]+$/, "");
+    var parts = full.split(/[\\/]/);
+    return parts[parts.length - 1] || full;
+  }
+
+  // The confirm sheet's folder: the project's name, the path small under it
+  // (judge 7 daily 8: the raw path filled the sheet). textContent only:
+  // directory names are the person's.
+  function paintFolderName(el, path, shown) {
+    var name = folderNameOf(path || shown);
+    var small = String(shown || path || "");
+    var n = document.createElement("span");
+    n.className = "new-folder-proj";
+    n.textContent = name;
+    el.textContent = "";
+    el.appendChild(n);
+    if (small && small !== name) {
+      var s = document.createElement("span");
+      s.className = "new-folder-path";
+      s.textContent = small;
+      el.appendChild(s);
+    }
+  }
+
   function showPlan(p) {
     newPlan = p;
     newFolderLabel.textContent = p.device ? "Folder on " + deviceLabel(p.device) : "Folder";
@@ -3900,7 +3928,7 @@
     newTitleEl.value = p.title || "";
     newPromptEl.value = p.prompt || "";
     newTitleEl.placeholder = namePlaceholder();
-    newFolderNameEl.textContent = p.folder_display || p.repo_path || "";
+    paintFolderName(newFolderNameEl, p.repo_path, p.folder_display);
     // What the PERSON asked for (the tick, or a sentence that asked to work in
     // the folder itself), kept apart from in_place: a folder with no git
     // forces in_place, and that must not follow them to the next folder
