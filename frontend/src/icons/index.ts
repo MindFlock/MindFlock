@@ -5,6 +5,7 @@ export {
   STATE_TONE,
   STATE_WORD,
   isIconName,
+  stepIconKind,
   stopIconName,
   type IconFamily,
   type IconName,
