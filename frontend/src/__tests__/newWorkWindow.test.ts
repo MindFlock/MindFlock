@@ -20,6 +20,8 @@ import { code } from "./sourceText";
 import { NewWorkWindow, boxKey, boxRows, recentDetail, type NewWorkWindowProps } from "../components/work/NewWorkWindow";
 import {
   BOX_HINT,
+  BOX_HINT_LINES,
+  BOX_HINT_NAME,
   NEW_PURPOSE,
   NEW_TITLE,
   ROUTE_SAYS,
@@ -325,7 +327,11 @@ describe("the one screen's markup", () => {
     expect(html).toContain(NEW_TITLE);
     expect(html).toContain(NEW_PURPOSE);
     expect(html).toContain('id="new-box"');
-    expect(html).toContain(BOX_HINT.replace(/'/g, "&#x27;"));
+    // Under the empty box, from the first moment: Shift+Enter, one session
+    // per line (SPEC §8.4.1; judge 8 daily, finding 3). The @name sentence
+    // is there for screen readers until it matters.
+    expect(html).toMatch(/<p class="nw-boxhint" id="new-box-hint">Shift\+Enter adds a line: each line starts its own session\. <span class="mf-sr-only">@name at the front/);
+    expect(BOX_HINT).toBe(BOX_HINT_LINES + " " + BOX_HINT_NAME);
     expect(html).toContain('id="new-route-row"');
     expect(html).toContain(ROUTE_SAYS);
     expect(html).toContain("Ship it is your default for new sessions");

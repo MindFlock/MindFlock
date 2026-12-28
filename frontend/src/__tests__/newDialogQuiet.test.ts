@@ -1,16 +1,21 @@
 // Judge 6 newcomer 7: before typing anything, New showed the Enter/@name
 // rule, two unlabelled icon buttons and a three-line paragraph about routes.
-// The rule shows once there are two lines or an "@" (screen readers always
-// hear it); what a route is shows once, only while the person has none of
+// The @name half shows once there are two lines or an "@" (screen readers
+// always hear it); one session per line shows from the start (judge 8); what a route is shows once, only while the person has none of
 // their own; the two buttons carry their words.
 import { describe, expect, it } from "vitest";
-import { NO_DEFAULT_ROUTE, ROUTE_SAID_KEY, boxHintShown, routeSaysShown, routeWhose } from "../components/dialogs/newSession/startWords";
+import { BOX_HINT_LINES, NO_DEFAULT_ROUTE, ROUTE_SAID_KEY, boxHintShown, routeSaysShown, routeWhose } from "../components/dialogs/newSession/startWords";
 import { code, css, cssRule } from "./sourceText";
 
 const WIN = code("components/work/NewWorkWindow.tsx");
 
 describe("the Enter/@name rule", () => {
-  it("shows with two lines or an @, not for one plain line", () => {
+  it("one session per line shows under the empty box from the first moment (judge 8 daily, finding 3)", () => {
+    expect(WIN).toContain('<p className="nw-boxhint" id="new-box-hint">');
+    expect(WIN).toContain("{platformKeys(BOX_HINT_LINES, onMac())}");
+    expect(BOX_HINT_LINES).toBe("Shift+Enter adds a line: each line starts its own session.");
+  });
+  it("the @name sentence shows with two lines or an @, not for one plain line", () => {
     expect(boxHintShown("")).toBe(false);
     expect(boxHintShown("fix the login bug")).toBe(false);
     expect(boxHintShown("fix the login bug\nadd a test")).toBe(true);
@@ -18,7 +23,7 @@ describe("the Enter/@name rule", () => {
   });
   it("hidden only visually: the box is still described by it", () => {
     expect(WIN).toContain('aria-describedby="new-box-hint"');
-    expect(WIN).toContain('className={"nw-boxhint" + (boxHintShown(p.text) ? "" : " mf-sr-only")} id="new-box-hint"');
+    expect(WIN).toContain('<span className={boxHintShown(p.text) ? undefined : "mf-sr-only"}>{BOX_HINT_NAME}</span>');
     expect(cssRule(css("components/work/newWorkWindow.css"), ".nw-boxfoot")).toContain("justify-content: flex-end");
   });
 });

@@ -36,11 +36,17 @@ export const SEVERAL_LINES_NEW = "each line starts its own session";
 /** What several lines (or sentences) do in the top box, in its footer, its
  * hint card and Settings › Keyboard alike. */
 export const SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
-export const BOX_HINT = "Enter: " + SEVERAL_LINES_NEW + ". Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
-/** The Enter/@name rule shows under the box only once it matters: two
- * lines, or an "@" (judge 6 newcomer 7: it was one of five things read
- * before typing anything). Screen readers always hear it (the box's
- * aria-describedby). */
+/** The line under the box, from the first moment (SPEC §8.4.1; judge 8
+ * daily, finding 3: with it only after a second line, the judge started
+ * three tasks one at a time and found the rule in Settings › Keyboard). */
+export const BOX_HINT_LINES = "Shift+Enter adds a line: " + SEVERAL_LINES_NEW + ".";
+/** Its second sentence, about `@name`. */
+export const BOX_HINT_NAME = "@name at the front sends it to a session that is already running.";
+export const BOX_HINT = BOX_HINT_LINES + " " + BOX_HINT_NAME;
+/** The @name sentence shows only once it matters: two lines, or an "@"
+ * (judge 6 newcomer 7: the whole rule was one of five things read before
+ * typing anything). The several-lines sentence always shows; screen
+ * readers always hear both (the box's aria-describedby). */
 export function boxHintShown(text: string): boolean {
   return text.includes("\n") || text.includes("@");
 }
