@@ -13,6 +13,8 @@ from urllib.parse import quote
 
 import pytest
 
+from tests.e2e.round8._fleet import wait_for
+
 expect = pytest.importorskip("playwright.sync_api").expect
 
 #: Every card's Yes and No (setupModel ANSWER_BUTTONS).
@@ -56,6 +58,17 @@ def _watch(page, seconds: float) -> tuple:
 def test_a_link_opens_its_card_at_once(fleet, surface):
     """``#needs-you/<session>`` typed over another view, before that session's
     prompt was read: the first card of the list showed, and stayed."""
+    # Its question is asked again if a check before this one answered it: the
+    # corner card's Y (test_r8_1_rules) answers whichever session is in it.
+    fleet.set_screen("worker-schema", "choose")
+    wait_for(
+        lambda: any(
+            (c.get("session") or {}).get("title") == "worker-schema"
+            for c in fleet.decisions()["cards"]
+        ),
+        20,
+        what="worker-schema to ask its question",
+    )
     for wait in (50, 900):
         page = surface("desk", "")
         expect(page.locator("li.inst[data-title='worker-schema']")).to_be_visible(
