@@ -11,14 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Someone else's pull request opens only after you allow it.** Opening one
   lets its code run on this computer, so a review of a pull request that isn't
-  yours now stops with a message and the command that allows it: `mindflock
-  allow-pr owner/repo#7` for that pull request at its current commit, or with
-  `--author` for every pull request its author opens in that repository. Your
+  yours now stops with a message and the command that allows it, to run in a
+  terminal: `mindflock allow-pr owner/repo#7` for that pull request at its
+  current commit. For a teammate or a bot whose pull requests you review often,
+  `mindflock allow-pr owner/repo#7 --author` allows every one they open in that
+  repository. Your
   own pull requests and automatic reviews (they only ever take yours) work as
   before, and so do reviews an earlier version opened, reopening them included.
 
 ### Fixed
 
+- **Git in the background runs no hooks** when it only reads a repository or
+  moves refs; adding a worktree, committing and pushing run yours as before.
+  Needs git 2.31 or newer: an older git ignores the setting.
+- **The agents' hook lines run Python in isolated mode**, so a file in the
+  session's folder can't stand in for one of Python's own modules.
 - **Ticket attachments: the tracker's sign-in goes only to the tracker.** A
   file is downloaded with the API token when it is on the tracker's own https
   host, and without it after a redirect to another host.

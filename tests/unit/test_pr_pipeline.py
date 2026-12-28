@@ -670,6 +670,53 @@ class TestPRMonitorScan:
         # PR 2 wrong author; PR 3 too fresh; only PR 1 remains.
         assert [p.number for p in eligible] == [1]
 
+    @pytest.mark.parametrize("author", ["other", "", "ME-too", "dependabot[bot]"])
+    async def test_never_returns_another_logins_pr(self, tmp_path, monkeypatch, author):
+        """The pipeline opens what these two return without asking
+        (core.pr_allow asks for everyone else's)."""
+        monkeypatch.setattr(pr_monitor, "_STATE_DIR", tmp_path)
+        old = datetime.now(timezone.utc) - timedelta(days=1)
+        monitor = pr_monitor.PRMonitor(make_config(toml_token="tok"))
+        monitor._list_prs = AsyncMock(
+            return_value=[PullRequest(2, "f", "s", "main", "t", "u", author, old)]
+        )
+        monitor._authenticated_user_login = AsyncMock(return_value="me")
+        assert await monitor.scan() == [] and await monitor.my_open_prs() == []
+
+    @pytest.mark.parametrize("status, login", [(200, ""), (200, None), (401, "me")])
+    async def test_an_unknown_login_returns_no_pr(
+        self, tmp_path, monkeypatch, status, login
+    ):
+        """GitHub not saying who this is must never match a PR without an
+        author: both raise, and nothing is opened."""
+        monkeypatch.setattr(pr_monitor, "_STATE_DIR", tmp_path)
+        old = datetime.now(timezone.utc) - timedelta(days=1)
+
+        class _Answer:
+            def __init__(self, *_a, **_k):
+                self.status = status
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_a):
+                return False
+
+            def get(self, *_a, **_k):
+                return self
+
+            async def json(self):
+                return {"login": login} if login is not None else {}
+
+        monkeypatch.setattr(pr_monitor.aiohttp, "ClientSession", _Answer)
+        monitor = pr_monitor.PRMonitor(make_config(toml_token="tok"))
+        monitor._list_prs = AsyncMock(
+            return_value=[PullRequest(2, "f", "s", "main", "t", "u", "", old)]
+        )
+        for ask in (monitor.scan, monitor.my_open_prs):
+            with pytest.raises(RuntimeError):
+                await ask()
+
     async def test_processed_prs_excluded(self, tmp_path, monkeypatch):
         monkeypatch.setattr(pr_monitor, "_STATE_DIR", tmp_path)
         # Seed a processed PR via the real state writer inside tmp_path.

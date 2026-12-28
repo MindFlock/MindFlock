@@ -286,3 +286,14 @@ def test_an_agent_is_told_to_ask_its_user():
     err = http.ApiError(403, "Pull request #7 is by alice", {"code": "allow_pr"})
     text = str(FlightTools()._flight_error(err, "run_pr_review"))
     assert "is by alice" in text and "Tell your user" in text
+
+
+def test_a_bots_pull_request_says_the_same(github):
+    from backend.web.core import pr_allow
+
+    github.pr = _pr(author="dependabot[bot]")
+    said, _ = asyncio.run(pr_allow.decide("o/r", github.pr))
+    assert "is by dependabot[bot]" in said
+    assert "`mindflock allow-pr o/r#7`" in said and "--author" in said
+    pr_allow.allow("o/r", 7, "", "dependabot[bot]", every=True)
+    assert asyncio.run(pr_allow.decide("o/r", github.pr)) == ("", False)
