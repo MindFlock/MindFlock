@@ -32,6 +32,8 @@ import { useConfig, useDevices, useExtensions, useFlightPlans } from "../../stat
 import { setTheme } from "../../lib/theme";
 import { requestMove } from "../devices/MoveToMenu";
 import { commandFor, commandWords, type BoxCommand } from "./boxCommands";
+import { verbOnName } from "./verbOnName";
+import { verbRows } from "./verbRows";
 import type { KeymapHost } from "../../lib/keymap";
 import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
@@ -677,11 +679,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // Words that ARE a command or a setting MindFlock has ("switch to
     // light", "move billing-export to mac-mini"): that is the Enter row,
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
-    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
+    // A command word and part of a name ("close add-health", "move flaky-ci
+    // to mac-mini"): that command on that session leads (judge 6 daily 2).
+    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
     // One or two words that are part of open sessions' names (judge 5
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes
     // after them, so a name search never starts an agent.
-    const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
+    const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
     const openRows: Row[] = named.map((r, i) => ({
       ...sessionRow(r, i, manyDevices),
       key: "open:" + r.title,
@@ -716,6 +721,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       });
     } else if (closedHit) {
       out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });
+    } else if (verbAsk) {
+      out.push({ id: "verb", label: verbAsk.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(verbAsk, computers || [], () => setCursor(1)) });
     } else if (openRows.length) {
       out.push({ id: "open", label: "Open a session", rows: openRows });
     } else if (lead) {

@@ -816,6 +816,9 @@ var MindFlockComputers = (function () {
     mount: mount, refresh: refresh, openList: openList, openMove: openMove, moveRow: moveRow,
     lineFor: lineFor, failedFor: failedFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
     isOpen: function () { return !!C.sheet; },
+    // Your other computers as last read ([{device, host}]), for Dispatch's
+    // "move flaky-ci to mac-mini" (mobile-dispatch.js verbOnName).
+    linkedNow: function () { return C.devices ? linked(C.devices) : []; },
     // the pure rules, for the tests
     linked: linked, selfName: selfName, reportWord: reportWord, others: others, otherLine: otherLine,
     shortNow: shortNow, thisWord: thisWord, meters: meters, leadOf: leadOf, otherLead: otherLead, nextMove: nextMove,

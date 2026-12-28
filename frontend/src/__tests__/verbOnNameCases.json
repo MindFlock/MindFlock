@@ -1,0 +1,56 @@
+{
+  "_": "A command word and part of a session's name (judge 6 daily 2). Run against the top box's rule (verbOnName.test.ts: components/omnibox/verbOnName.ts) and the phone's Dispatch (tests/unit/test_mobile_dispatch.py: mobile-dispatch.js verbOnName). want null: the words are work and are sent. Otherwise the command, the sessions offered (their names, the closest first), whether the two closest tie, and the computer of a move.",
+  "sessions": [
+    { "name": "add-health-endpoint-returns", "title": "add-health-endpoint-returns" },
+    { "name": "add-rate-limit", "title": "add-rate-limit" },
+    { "name": "flaky-ci", "title": "flaky-ci" },
+    { "name": "theme-toggle", "title": "theme-toggle" },
+    { "name": "billing-export", "title": "billing-export" },
+    { "name": "api-auth", "title": "api-auth" },
+    { "name": "acme-api", "title": "acme-api" },
+    { "name": "nightly-deps", "title": "mac-mini::nightly-deps" }
+  ],
+  "computers": [
+    { "device": "mac-mini", "host": "ethans-mac-mini.local" },
+    { "device": "work-pc", "host": "work-pc" }
+  ],
+  "cases": [
+    { "text": "close add-health", "want": { "verb": "close", "hits": ["add-health-endpoint-returns"], "tie": false, "computer": null } },
+    { "text": "close add-rate", "want": { "verb": "close", "hits": ["add-rate-limit"], "tie": false, "computer": null } },
+    { "text": "Close the add-health session.", "want": { "verb": "close", "hits": ["add-health-endpoint-returns"], "tie": false, "computer": null } },
+    { "text": "please close add-health", "want": { "verb": "close", "hits": ["add-health-endpoint-returns"], "tie": false, "computer": null } },
+    { "text": "close health endpoint", "want": { "verb": "close", "hits": ["add-health-endpoint-returns"], "tie": false, "computer": null } },
+    { "text": "close add", "want": { "verb": "close", "hits": ["add-health-endpoint-returns", "add-rate-limit"], "tie": true, "computer": null } },
+    { "text": "close api", "want": { "verb": "close", "hits": ["api-auth", "acme-api"], "tie": false, "computer": null } },
+    { "text": "close auth", "want": { "verb": "close", "hits": ["api-auth"], "tie": false, "computer": null } },
+    { "text": "move flaky-ci", "want": { "verb": "move", "hits": ["flaky-ci"], "tie": false, "computer": null } },
+    { "text": "move flaky-ci to mac-mini", "want": { "verb": "move", "hits": ["flaky-ci"], "tie": false, "computer": "mac-mini" } },
+    { "text": "move flaky over to the work-pc", "want": { "verb": "move", "hits": ["flaky-ci"], "tie": false, "computer": "work-pc" } },
+    { "text": "move flaky-ci to ethans-mac-mini", "want": { "verb": "move", "hits": ["flaky-ci"], "tie": false, "computer": "mac-mini" } },
+    { "text": "sleep billing", "want": { "verb": "sleep", "hits": ["billing-export"], "tie": false, "computer": null } },
+    { "text": "sleep nightly", "want": { "verb": "sleep", "hits": ["nightly-deps"], "tie": false, "computer": null } },
+    { "text": "wake up billing-export", "want": { "verb": "wake", "hits": ["billing-export"], "tie": false, "computer": null } },
+    { "text": "open theme", "want": { "verb": "open", "hits": ["theme-toggle"], "tie": false, "computer": null } },
+    { "text": "rename theme-toggle", "want": { "verb": "rename", "hits": ["theme-toggle"], "tie": false, "computer": null } },
+    { "text": "stop flaky", "want": { "verb": "pause", "hits": ["flaky-ci"], "tie": false, "computer": null } },
+    { "text": "pause api-auth", "want": { "verb": "pause", "hits": ["api-auth"], "tie": false, "computer": null } },
+
+    { "text": "close the file handle in export.py", "want": null },
+    { "text": "move the auth code into its own module", "want": null },
+    { "text": "move the auth code to a new module", "want": null },
+    { "text": "open a PR for the parser fix", "want": null },
+    { "text": "rename the User model to Account", "want": null },
+    { "text": "open a PR", "want": null },
+    { "text": "close it", "want": null },
+    { "text": "sleep on it", "want": null },
+    { "text": "close down the server", "want": null },
+    { "text": "stop the tests when they pass", "want": null },
+    { "text": "move flaky-ci to the cloud", "want": null },
+    { "text": "open the settings", "want": null },
+    { "text": "wake me up at 9", "want": null },
+    { "text": "fix add-health", "want": null },
+    { "text": "add-health", "want": null },
+    { "text": "close", "want": null },
+    { "text": "close add-health\nand then tell flaky-ci to rerun", "want": null }
+  ]
+}
