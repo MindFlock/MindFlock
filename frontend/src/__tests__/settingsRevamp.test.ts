@@ -104,9 +104,9 @@ describe("settings screens", () => {
     const expectGroups: Record<string, string[]> = {
       you: ["general", "appearance", "notifications", "voice"],
       agents: ["coding", "accounts", "spending", "providers", "localmodel", "orchestration"],
-      work: ["workspace", "ide", "cleanup"],
+      work: ["workspace", "ide", "connections", "cleanup"],
       devices: ["devices", "mobile", "peer", "security"],
-      mindflock: ["connections", "doctor", "logs", "thiscomputer", "advanced", "extensions"],
+      mindflock: ["doctor", "logs", "thiscomputer", "advanced", "extensions"],
     };
     for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(groupOf(k), k).toBe(g);
     // The screens carry no group of their own any more: the section does.

@@ -862,7 +862,9 @@ def test_picking_the_ticket_starts_it_and_undo_stops_it(client):
     assert client.tickets == ["SC-1443"]
     assert r.json()["piece"]["result"]["session"] == "sc-1443-dark-mode"
     assert r.json()["piece"]["result"]["lineage_id"] == "lin-ticket-1"
-    assert r.json()["batch"]["head"] == "6 thoughts · 6 sent"
+    # All of them went: said plainly, not "6 thoughts · 6 sent" (newcomer
+    # judge 5 read "1 thought · 1 sent" twice).
+    assert r.json()["batch"]["head"] == "All 6 sent"
     r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
     assert r.status_code == 200 and client.removed == ["sc-1443-dark-mode"]
     # Send it again: the same place.
@@ -1570,3 +1572,24 @@ def test_a_picked_place_that_cannot_be_sends_nothing(client):
     many[13]["to"] = {"kind": "idea"}
     r = client.post("/api/dispatch", json={"text": "x", "pieces": many})
     assert r.status_code == 400 and "11 thoughts at a time" in r.text
+
+
+def test_a_batch_that_all_went_says_so_plainly():
+    """Newcomer judge 5 read "1 thought · 1 sent" twice."""
+    assert pr.batch_head({"pieces": [{"state": "sent"}]}) == "Sent"
+    assert pr.batch_head({"pieces": [{"state": "queued"}] * 3}) == "All 3 sent"
+    # Anything held or failed keeps the counts.
+    held = {"pieces": [{"state": "sent"}, {"state": "held"}]}
+    assert pr.batch_head(held) == "2 thoughts · 1 sent · 1 needs you"
+
+
+def test_a_near_name_is_not_you_named_it():
+    """Newcomer judge 5 typed @add-dark-mod-tog and read "You named
+    add-dark-mode-toggle.": a match on what was typed says so."""
+    exact = pr._by_name("@flaky-ci fix the picker test", ROWS)
+    assert exact["why"] == "You named flaky-ci."
+    same = pr._by_name("@FLAKY-CI fix the picker test", ROWS)
+    assert same["why"] == "You named flaky-ci."
+    near = pr._by_name("@flaky fix the picker test", ROWS)
+    assert near is not None and near["to"]["title"] == "flaky-ci"
+    assert near["why"] == "Closest to “flaky”: flaky-ci."

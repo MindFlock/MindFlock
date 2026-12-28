@@ -59,7 +59,7 @@ import "./CornerCard.css";
 
 // --- Words -------------------------------------------------------------------------
 
-export const CORNER_FOOT = "Your typing stays where it was. Click this card or press Alt+A to answer with keys.";
+export const CORNER_FOOT = "What you were typing is kept. Click this card, or press Alt+A, to answer from the keyboard.";
 export const CORNER_FOOT_ARMED = "Y and N answer now. Esc goes back to your work.";
 export const CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your work.";
 export const CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";

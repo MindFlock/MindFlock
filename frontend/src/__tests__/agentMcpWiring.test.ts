@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { lineageMark, messageNotif, messageToastText } from "../lib/agentMessages";
 import { AGENT_MCP_SCOPE_OPTIONS } from "../components/settings/screens/AgentOrchestration";
-import { SRC, normCode, fn, has } from "./sourceText";
+import { SRC, code, normCode, fn, has } from "./sourceText";
 
 const id = (t: string) => t;
 const ROW = "components/sidebar/SidebarRow.tsx";
@@ -94,9 +94,11 @@ describe("Settings: the attach switch and the scope select", () => {
   it("binds general.agent_mcp and general.agent_mcp_scope", () => {
     const rows = fn("components/settings/screens/AgentOrchestration.tsx", "AgentMcpRows");
     // SPEC §9.3: the switch is Agent teams › Workers › "Allow workers"; its
-    // tip still says what it attaches.
+    // tip says what it attaches in plain words, the MCP name only in its
+    // "For scripts:" line (newcomer judge 5).
     expect(rows).toContain("Allow workers");
-    expect(rows).toContain("(agent-to-agent messaging and orchestration)");
+    expect(rows).toContain("message them, and start and steer worker sessions of its own");
+    expect(rows).toContain("For scripts: this is MindFlock's MCP server, general.agent_mcp.");
     expect(has(rows, 'storedOn(s.get("general", "agent_mcp"), true)')).toBe(true);
     expect(has(rows, 's.saveField("general", "agent_mcp", v)')).toBe(true);
     const scope = fn("components/settings/screens/AgentOrchestration.tsx", "AgentMcpScopeRow");
@@ -104,8 +106,11 @@ describe("Settings: the attach switch and the scope select", () => {
     expect(has(scope, "AGENT_MCP_SCOPE_OPTIONS.map(")).toBe(true);
     expect(has(scope, 's.saveField("general", "agent_mcp_scope", v === SCOPE_DEFAULT_ID ? "" : v)')).toBe(true);
     expect(AGENT_MCP_SCOPE_OPTIONS.map((o) => o.value)).toEqual(expect.arrayContaining(["children", "readonly", "all"]));
-    expect(rows).toContain("MINDFLOCK_AGENT_MCP=0");
-    expect(rows).toContain("next launch");
+    // The variable that turns it off lives in AGENT_TOOLS_OFF's "For
+    // scripts:" tail (newcomer judge 5).
+    expect(rows).toContain("AGENT_TOOLS_OFF");
+    expect(code("components/settings/screens/AgentOrchestration.tsx")).toContain("For scripts: MINDFLOCK_AGENT_MCP=0.");
+    expect(rows).toContain("next start");
   });
 
   it("never uses native dialogs", () => {

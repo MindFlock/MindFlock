@@ -226,3 +226,29 @@ def test_a_preset_drops_onto_a_line_as_its_one_stop():
     f = F.take_off(F.get_plan("builtin:verify"), session="s", now=NOW)
     out = F.op_add_plan(f, F.get_plan("builtin:preset-selfreview"), now=NOW)
     assert [s["title"] for s in out["steps"]][-1] == "Self-review"
+
+
+def test_the_scheduled_built_in_says_what_it_does(_store):
+    """Newcomer judge 5, finding 9: "Scheduled task" sat under "Not
+    scheduled". It is named for what it does; its id did not change."""
+    plan = F.get_plan("builtin:schedule")
+    assert plan["name"] == "Work, then open a PR"
+    assert "schedul" not in plan["name"].lower()
+    assert [s["kind"] for s in plan["steps"]] == ["agent", "ship", "ship", "ship"]
+    # The depth cut and links by id still find it.
+    assert F.get_plan("builtin:schedule@commit") is not None
+
+
+def test_a_stored_copy_with_the_old_name_takes_the_new_one(_store):
+    """Every save writes the built-ins back, so an older install holds
+    "Scheduled task": it reads as the new name; a name typed by hand stays."""
+    import json
+    from pathlib import Path
+
+    _store.mkdir(parents=True, exist_ok=True)
+    old = dict(F.get_plan("builtin:schedule"), name="Scheduled task")
+    Path(F.plans_path()).write_text(json.dumps({"plans": [old]}))
+    assert F.get_plan("builtin:schedule")["name"] == "Work, then open a PR"
+    mine = dict(old, name="My nightly PR")
+    Path(F.plans_path()).write_text(json.dumps({"plans": [mine]}))
+    assert F.get_plan("builtin:schedule")["name"] == "My nightly PR"

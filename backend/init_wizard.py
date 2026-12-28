@@ -695,6 +695,21 @@ SAFE_CHIPS = (
     "Find and fix a failing test",
     "Improve the README",
 )
+#: The first tasks for a new, empty project, where there is no code to
+#: explain or test yet (StepTask.tsx EMPTY_CHIPS; newcomer judge 5,
+#: finding 11).
+EMPTY_CHIPS = (
+    "Set up a starter app",
+    "Add a README that says what this is for",
+    "Ask me what to build, then plan it",
+)
+
+
+def chips_for(kind: str) -> tuple:
+    """The first-task chips for a project of ``kind`` ("empty", "folder"…)."""
+    return EMPTY_CHIPS if kind == "empty" else SAFE_CHIPS
+
+
 #: The agents shown before the rest, when they are not installed, and how
 #: many show (StepAgent.tsx FEATURED / TILE_COUNT).
 FEATURED = ("claude", "codex", "gemini", "opencode")
@@ -957,21 +972,23 @@ def _pick_project(
     return {"path": answer, "kind": "folder"}
 
 
-def _pick_task(assume_yes: bool = False) -> str:
+def _pick_task(assume_yes: bool = False, kind: str = "") -> str:
     """Question 4: the first task → its words (``""``: none, so nothing
     starts — the app's Start stays off until there is a task). A number
-    takes one of the safe first tasks."""
+    takes one of the safe first tasks (:func:`chips_for` the project's
+    ``kind``: an empty project gets its own)."""
     if assume_yes:
         return ""
     _heading(TASK_TITLE, TASK_LEAD)
-    for n, chip in enumerate(SAFE_CHIPS, 1):
+    chips = chips_for(kind)
+    for n, chip in enumerate(chips, 1):
         print("  %d  %s" % (n, chip))
     for _ in range(_MAX_REPO_PROMPTS):
         answer = _ask("\n  Type the task, or a number: ")
         if answer is None:
             return ""
-        if answer.isdigit() and 1 <= int(answer) <= len(SAFE_CHIPS):
-            return SAFE_CHIPS[int(answer) - 1]
+        if answer.isdigit() and 1 <= int(answer) <= len(chips):
+            return chips[int(answer) - 1]
         if answer:
             return answer
         print("  Start needs a task — type one, or pick a number")
@@ -1224,7 +1241,7 @@ def run(assume_yes: bool = False, *, serving: bool = False) -> int:
 
     failed = [c for c in checks if c.status == "fail"]
     # 4. What should it do first?
-    task = _pick_task(assume_yes) if project else ""
+    task = _pick_task(assume_yes, project.get("kind", "")) if project else ""
     if task and project:
         st = readiness(checks, project["path"] if project["kind"] == "folder" else "")
         if st["tools"] and st["sign_in"] and not failed:

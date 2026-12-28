@@ -363,10 +363,11 @@ describe("keys while it is up", () => {
     expect(c).toMatch(/ref=\{i === prim \? primaryBtn : undefined\}/);
   });
 
-  it("Esc is Later — unless the mic was listening, which it stops first", () => {
+  it("Esc closes — unless the mic was listening, which it stops first; Later is J (newcomer judge 5)", () => {
     const c = code("components/dialogs/AskDialog.tsx");
     expect(c).toMatch(/onEscape=\{\(\) => askMic\(\)\?\.cancel\(\) === true\}/);
-    expect(c).toMatch(/onCancel=\{\(\) => laterRef\.current\?\.\(\)\}/);
+    expect(c).toMatch(/onCancel=\{\(\) => closeAsk\(current\.title\)\}/);
+    expect(c).not.toMatch(/onCancel=\{\(\) => laterRef\.current\?\.\(\)\}/);
     // Enter sends the box, Shift+Enter is a newline.
     expect(c).toMatch(/e\.key !== "Enter" \|\| e\.shiftKey/);
   });

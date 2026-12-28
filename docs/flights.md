@@ -1265,7 +1265,7 @@ workers), is each card under the Overview drawer's *Landed*.
 
 - **Ticket to merge** (`builtin:ticket`, trigger ticket): Agent works the ticket → Commit → Push → Verify (this branch · agent only · right away) → Open PR → Reviews settle (10 min) → Checks → Perch: Approve the merge (step title "Approve the merge") → Merge → Ticket: comment (step title "Ticket: comment"; it posts "Merged by MindFlock" and moves the ticket nowhere — set the step's `state` to move it).
 - **Pull request** (`builtin:pr`, trigger pr): Agent addresses the review comments → Commit → Push → Reviews settle → Checks.
-- **Scheduled task** (`builtin:schedule`, trigger schedule): Agent → Commit → Push → Open PR.
+- **Work, then open a PR** (`builtin:schedule`, trigger schedule; called *Scheduled task* before 1.0, which read oddly under *Not scheduled*): Agent → Commit → Push → Open PR. The id did not change.
 - **Verify on live** (`builtin:verify`, trigger manual): "Verify on live · agent, then you · once on the live branch" (`where: live`, `ready: on_branch`, `who: both`).
 
 Every built-in's agent step keeps `join` on (the default), so a ticket agent
@@ -4358,7 +4358,7 @@ interface StopCatalogProps {
   overwrites the typing. *Now in* the row's `path` (else `folder`); **New
   folder** is a `PathField` (Tab completion through `/api/browse`, Browse…)
   seeded with the folder's parent + `/` (`moveDestSeed`); the sentence;
-  **Even if it is mid-turn** (→ `force`); Cancel / **Move**, greyed with a
+  **Even if it is in the middle of a task** (→ `force`); Cancel / **Move**, greyed with a
   reason (`moveBlockReason`) for an empty path, the folder itself, or the
   bare parent. No `confirm`/`prompt`/`alert`.
 - **The action** — `lib/sessionActions.ts` `moveSession(title, dest, force)`:
@@ -6490,7 +6490,7 @@ the People screen's toast, `answerDrop(key)`. Esc cancels every open ask.
 **Device blocks** (`DeviceBlock`, key `device:<name>`, from `useDevices()`
 minus `self`): the host name, the connected dot, "os · N sessions". A line
 dropped asks inline: "Move “name” to mac-mini? Its agent pauses while it
-moves.", the "Even if it is mid-turn" tick (`force`), Move / Cancel; a
+moves.", the "Even if it is in the middle of a task" tick (`force`), Move / Cancel; a
 device not connected refuses with the reason. Move →
 `moveSessionToDevice(title, device, force)` = the existing `POST
 /api/instances/{title}/move {device, force}`; a refusal shows the route's

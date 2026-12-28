@@ -148,7 +148,10 @@ Your first bird is flying
    `my-project`, made at the start, with git). With no projects found, Enter
    starts an empty one. The folder is remembered as `general.last_repo_path`.
 5. **What should it do first?** Type the task, or a number for one of the
-   three safe first tasks. Start needs a task.
+   three safe first tasks. An empty new project offers its own three, since
+   there is no code to explain or test yet: *Set up a starter app*, *Add a
+   README that says what this is for*, *Ask me what to build, then plan it*.
+   Start needs a task.
 
 It then starts the session through the server, the same request the app's
 Start sends (no route: just the agent; a folder without git runs in place),
@@ -1048,7 +1051,7 @@ Answers:
 ```
 - `--far review|commit|push|pr|merge` says yes and carries the review's work
   that far (`review`: mark it reviewed, nothing ships). It is the card's
-  "Yes goes as far as" chip: it changes how far for this card only
+  "Yes also does" chip (was "Yes goes as far as"): it changes how far for this card only
   (`POST /api/carry/cards/{id}`), prints the card's new line, asks as above
   when the work would leave this computer, then presses the one button. The
   project's rule and other cards stay as they were. A card whose chip can't

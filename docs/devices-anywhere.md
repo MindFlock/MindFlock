@@ -61,10 +61,10 @@ in again. It is also access-controlled, where a gist is only unlisted.
   `X-OAuth-Scopes` lacks `repo` is refused before any call, and a 403/404 on
   the create/read/write calls (fine-grained tokens report no scopes) gets the
   same answer. The status line then says: *"GitHub sign-in is missing the
-  repo permission — reconnect GitHub (Settings → Health → Connections → GitHub), or give your
+  repo permission — reconnect GitHub (Settings → Connections → GitHub), or give your
   fine-grained token access to a private repo named mindflock-devices
   (Contents: read and write)."* No token at all: *"Not signed in to GitHub —
-  connect GitHub (Settings → Health → Connections → GitHub) so your computers can find each other."*
+  connect GitHub (Settings → Connections → GitHub) so your computers can find each other."*
 - Every computer must be signed in to the **same GitHub account**. Settings
   sync already shares the GitHub token across the fleet, so this is the
   normal case. A computer on another account sees no records, and its status
@@ -430,7 +430,7 @@ K_confirm = HKDF(group key, purpose "pair-confirm", group id, epoch)        (the
 5. No GitHub sign-in on the joiner after the sync (the inviter used `gh`'s
    login or an environment token, which don't sync): the join line says
    *"<host> can't reach this computer yet: GitHub isn't signed in here … Connect
-   GitHub (Settings → Health → Connections → GitHub) with the same account as on <host>."*
+   GitHub (Settings → Connections → GitHub) with the same account as on <host>."*
 6. Box unticked: the join is complete (both rosters), the switch and remote
    control stay off, and the line says so and that the two can't reach each
    other until the switch is on here or both use Tailscale. No settings sync
@@ -496,7 +496,7 @@ GitHub account:
 
 ## Manual check: a new computer without Tailscale (about fifteen minutes)
 
-Two computers: A with MindFlock signed in to GitHub (Settings → Health → Connections → GitHub; a
+Two computers: A with MindFlock signed in to GitHub (Settings → Connections → GitHub; a
 token saved there, so settings sync carries it), and B, a fresh install with
 **no Tailscale** (or `tailscale down`) and no GitHub sign-in. A third
 computer C (any MindFlock, a scratch install is fine) for the stolen-code
@@ -516,7 +516,7 @@ check.
    reach this computer already…" until B's address is in GitHub).
 4. Within a couple of minutes: your `mindflock-devices` repo has two `.rec`
    files; each computer lists the other reachable `via: "tunnel"`; B's
-   Settings → Health → Connections → GitHub shows the token that came with settings sync; a session
+   Settings → Connections → GitHub shows the token that came with settings sync; a session
    started on B from A (forwarding between computers) works.
 5. Failure spot checks: paste the same code again on C within its 10
    minutes: C says *"This code was already used by another computer…"*, and

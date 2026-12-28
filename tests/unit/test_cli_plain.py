@@ -626,7 +626,7 @@ def test_far_moves_this_cards_chip_then_presses_it(monkeypatch, capsys, app, ste
     (verdict,) = [b for _, p, b in steps if p.endswith("/verdict")]
     assert verdict["far"] == "commit"
     out = capsys.readouterr().out
-    assert "Yes goes as far as: commit · this card only" in out
+    assert "Yes also does: commit · this card only" in out
 
 
 def test_far_that_matches_presses_without_touching_the_chip(

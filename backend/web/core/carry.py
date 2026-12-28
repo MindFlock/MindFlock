@@ -466,7 +466,7 @@ def _reach(
     project = str((snap.get("projects") or {}).get(title) or "")
     name = project_name(project) if project else ""
     # "set for acme-web": "acme-web's rule" read as jargon to a newcomer
-    # (judge 3); the line reads "Yes goes as far as: commit · set for acme-web".
+    # (judge 3); the line reads "Yes also does: commit · set for acme-web".
     whose = ("set for %s" % name) if name else "set for this project"
     base = {"project": project, "name": name}
     if not live:

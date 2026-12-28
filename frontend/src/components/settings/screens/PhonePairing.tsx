@@ -56,7 +56,7 @@ export function lastSeenText(lastSeen: number, nowS: number): string {
 
 /** One line under the switch: what is in force right now. */
 export function pairingStatusText(st: PairingState): string {
-  if (!st.enabled) return "Off: every phone uses this computer's access token.";
+  if (!st.enabled) return "Off: all your phones share this computer's one access token.";
   if (!st.auth_enabled)
     return "On, but sign-in is off on this computer (" + SECURITY_PAGE + "), so phones need no sign-in at all. It takes effect when sign-in is on.";
   const n = st.phones;

@@ -196,7 +196,7 @@ export function gateCover(w: { why?: unknown; reason?: string | null; position?:
  * "Sessions you start yourself have no limit", which a person held by the
  * agent limit read as false. */
 export const SESSIONS_AT_ONCE_HINT =
-  "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless max_live_agents is set under [general] in config.toml.";
+  "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless you set a number here. For scripts: max_live_agents under [general] in config.toml.";
 
 /** The rail bar's head while the gate holds anything. */
 export function holdHead(why: WaitWhy): string {

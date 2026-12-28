@@ -288,7 +288,7 @@ describe("a device drop target", () => {
     const ask = html({}, "fix-login");
     expect(ask).toMatch(/^<div class="sky-device is-asking"/);
     expect(ask).toContain("Move <strong>fix-login</strong> to mac-mini? Its agent pauses while it moves.");
-    expect(ask).toContain("Even if it is mid-turn");
+    expect(ask).toContain("Even if it is in the middle of a task");
     expect(ask).toContain('<button type="submit" class="fl-btn btn-primary">Move</button>');
     const off = html({ connected: false }, "fix-login");
     expect(off).toContain("Not connected");
@@ -324,7 +324,7 @@ describe("a device drop target", () => {
     expect(src).toContain("await moveSessionToDevice(dropped, device.device, force);");
     expect(src).not.toMatch(/\bwindow\.(prompt|alert|confirm)\(/);
     expect(deviceMoveError(new ApiError(400, "bad_dest", { error: "bad_dest" }))).toBe(NO_DEVICE_MOVE);
-    expect(deviceMoveError(new ApiError(409, "working", { error: "working" }))).toContain("mid-turn");
+    expect(deviceMoveError(new ApiError(409, "working", { error: "working" }))).toContain("in the middle of a task");
     expect(deviceMoveError(new Error("boom"))).toBe("boom");
   });
 });

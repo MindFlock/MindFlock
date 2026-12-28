@@ -53,6 +53,15 @@ function watchOf(): TipWatch {
   };
 }
 
+/** A text field outside a terminal has the focus (a rename in place, a
+ * form, the top box): no tip now. A terminal's helper textarea does not
+ * count, or a focused terminal would hold every tip off. */
+export function fieldFocused(el: Element | null = typeof document !== "undefined" ? document.activeElement : null): boolean {
+  if (!el || typeof (el as HTMLElement).closest !== "function") return false;
+  if ((el as HTMLElement).closest(".xterm, .ftip")) return false;
+  return isTypingTarget(el);
+}
+
 /** The anchor, when it is drawn and inside the window. */
 function anchorEl(selector: string): HTMLElement | null {
   if (typeof document === "undefined") return null;
@@ -106,6 +115,9 @@ export function FeatureTips() {
       save(markUsed(progress.current, watchOf()));
       const cur = upRef.current;
       if (cur && progress.current.used.includes(cur.tip.id)) setUp(null);
+      // A dialog opened: the tip goes now, not at the next tick, so it is
+      // never left showing behind it (newcomer judge 5).
+      else if (cur && useUi.getState().openDialog) setUp(null);
     };
     check();
     return useUi.subscribe(check);
@@ -120,8 +132,16 @@ export function FeatureTips() {
       lastTyped.current = Date.now();
       if (upRef.current && !cardRef.current?.contains(e.target as Node)) setUp(null);
     };
+    // A rename field or a form takes the focus: the tip up goes now.
+    const onFocus = (e: FocusEvent) => {
+      if (upRef.current && fieldFocused(e.target as Element | null)) setUp(null);
+    };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("focusin", onFocus, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("focusin", onFocus, true);
+    };
   }, [popout]);
 
   // The tick: show the next tip, or check the one up.
@@ -139,6 +159,7 @@ export function FeatureTips() {
         guest: !!config?.guest,
         overlay: overlayOpen() || !!ui.coachTour || ui.tourOpen,
         lastTypedAt: lastTyped.current,
+        editing: fieldFocused(),
         hidden: typeof document !== "undefined" && document.visibilityState === "hidden",
         anchorShown: (sel: string) => !!anchorEl(sel),
       };

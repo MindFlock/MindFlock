@@ -129,7 +129,7 @@ export function DeviceBlock({ device, dropped = "", onDone, target = false, targ
           ) : (
             <>
               <label className="sky-device-choice">
-                <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Even if it is mid-turn
+                <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Even if it is in the middle of a task
               </label>
               {err && <p className="sky-device-err">{err}</p>}
             </>

@@ -20,7 +20,7 @@ import { Dialog } from "../ui/Dialog";
 import { PathField } from "../PathField";
 import { MOVE_MID_TURN, moveToRepoSession } from "../../lib/sessionActions";
 import { windowName } from "../../lib/windowName";
-import { placeChips, type PlaceGuess } from "../../lib/placeGuess";
+import { placeChips, type PlaceChip, type PlaceGuess } from "../../lib/placeGuess";
 import "./MoveSessionDialog.css";
 
 /** Agents whose conversation survives the move (their provider's
@@ -32,6 +32,20 @@ export function moveRepoChatLine(provider: string): string {
   return CARRIES.has(provider)
     ? "The agent stops, gets a new branch in that repo, and carries on in the same conversation."
     : "The agent stops and starts again in a new branch of that repo, with a summary of the chat so far as its first prompt (this agent can’t resume a conversation in another folder).";
+}
+
+/** The repos Move to repo suggests: the guess's, never the one the session
+ * is in already (Enter would move it nowhere; newcomer judge 5, finding 8),
+ * at most three. `here` is the row's `repo`: its repo's name (a path works
+ * too). */
+export function moveRepoChips(guess: PlaceGuess | null | undefined, here: string): PlaceChip[] {
+  const norm = (p: string) => p.replace(/[\\/]+$/, "");
+  const last = (p: string) => norm(p).split(/[\\/]/).pop() || "";
+  const at = norm(here || "");
+  const isHere = (c: PlaceChip) => !!at && (norm(c.path) === at || last(c.path) === last(at) || c.label === last(at));
+  return placeChips(guess, 4)
+    .filter((c) => c.kind === "repo" && !isHere(c))
+    .slice(0, 3);
 }
 
 /** Why Move is greyed ("" = it can go). */
@@ -58,6 +72,8 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
   // Typed into the field: a stray click on the scrim keeps the dialog.
   const [typed, setTyped] = useState(false);
   const task = inst?.task || "";
+  // The repo it is in now, by name (a General session has none).
+  const here = inst?.general ? "" : inst?.repo || "";
 
   useEffect(() => {
     let live = true;
@@ -66,19 +82,20 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
       .then((g) => {
         if (!live) return;
         setGuess(g);
-        // Seed the field with the guessed repo — never over what was typed.
-        const first = placeChips(g).find((c) => c.kind === "repo");
+        // Seed the field with the guessed repo — never over what was typed,
+        // never the repo it is in.
+        const first = moveRepoChips(g, here)[0];
         if (first) setRepo((cur) => cur || first.path);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [task, title]);
+  }, [task, title, here]);
 
   const name = windowName(title);
   const why = moveRepoBlockReason(repo);
-  const repos = placeChips(guess).filter((c) => c.kind === "repo");
+  const repos = moveRepoChips(guess, here);
 
   const submit = async () => {
     if (why || busy) return;
@@ -155,7 +172,7 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
             setMidTurn(false);
           }}
         />
-        Even if it is mid-turn
+        Even if it is in the middle of a task
       </label>
       {midTurn && (
         <p className="move-midturn" role="alert">

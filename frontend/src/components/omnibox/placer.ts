@@ -149,8 +149,9 @@ export function whyLine(item: Pick<SentItem, "how" | "reason">): string {
     picked: "You picked it",
     corrected: "You picked it after a wrong one",
   };
-  const lead = by[item.how] || "";
   const reason = item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : "";
+  // A near match ("Closest to “add-dark-mod-tog”: …") is not "You named it".
+  const lead = item.how === "name" && /^Closest to /.test(reason) ? "" : by[item.how] || "";
   return [lead, reason].filter(Boolean).join(" — ");
 }
 

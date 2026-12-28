@@ -50,9 +50,10 @@ function def(s: SettingsSchema, id: string): SettingDef {
 }
 
 describe("settings registry, as the browser reads it", () => {
-  it("has the twenty 1.0 sections plus projects, each with settings", async () => {
+  it("has the twenty-one 1.0 sections plus projects, each with settings", async () => {
     const s = await schema();
-    expect(s.sections.filter((x) => x.id !== "projects")).toHaveLength(20);
+    // Twenty, and Connections on its own page since newcomer judge 5.
+    expect(s.sections.filter((x) => x.id !== "projects")).toHaveLength(21);
     for (const sec of s.sections) expect(s.settings.some((d) => d.section === sec.id)).toBe(true);
   });
 

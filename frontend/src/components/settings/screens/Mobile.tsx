@@ -2,20 +2,24 @@
  * your phone, on Settings' cards (SPEC §9.3, T-069):
  *
  *  1. **Get the app**: Get MindFlock for iPhone (the App Store button once
- *     `IPHONE_APP_URL` exists); until then **On your phone**: open MindFlock
- *     in the phone's browser by scanning the code below.
- *  2. **Pair a phone**: THE QR with one sentence (`scanLine`), drawn only
- *     once this computer runs Tailscale and is reachable, so it never opens
- *     a URL that hangs.
+ *     `IPHONE_APP_URL` exists); until then **On your phone**: the one
+ *     sentence first ("Your phone needs Tailscale, a free app, …"), then
+ *     what to do: the steps, or scan MindFlock's code once it is on the
+ *     screen, never "scan the code" before (newcomer judge 5, finding 1).
+ *  2. **The steps**, numbered in the order you do them, Tailscale first
+ *     (below).
+ *  3. **4. Scan MindFlock's code**: THE QR with one sentence (`scanLine`),
+ *     drawn only once this computer runs Tailscale and is reachable, so it
+ *     never opens a URL that hangs.
  *
  * The iPhone app is not out. Until an iPhone has paired from it (a phone of
  * `kind: "app"` in GET /api/mobile/phones), nothing here speaks of the app:
  * no app in the sentences, and no "Notifications to the app" card (newcomer
  * judge 4, blocker 2). With one paired, both come back.
- *  3. **Before you scan** (or **Ready**): the steps with their live state —
- *     Tailscale on this computer (GET /api/tailscale/health), Tailscale on
- *     the phone (the app's QR: we can't see the phone), MindFlock reachable
- *     (not bound to 127.0.0.1, GET /api/mobile). A ✗ step says what is wrong
+ *  The steps (card **Steps**, or **Ready**) with their live state:
+ *     1. Tailscale on this computer (GET /api/tailscale/health), 2. Tailscale
+ *     on the phone (the app's QR: we can't see the phone), 3. MindFlock
+ *     reachable (not bound to 127.0.0.1, GET /api/mobile). A ✗ step says what is wrong
  *     in one plain line and, when there is one, the command that fixes it in
  *     ONE Copy box.
  *
@@ -55,7 +59,23 @@ import { Button, btnClass } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Confirm } from "../../ui/Confirm";
 import { Row } from "../../ui/Row";
-import { hasIphone, REACH_BUTTON, REACH_LABEL, REACH_NOT_YET, REACH_OK, REACH_TEXT, REACH_TITLE, REACH_VERB, scanLine } from "./phoneWords";
+import {
+  hasIphone,
+  NEEDS_TAILSCALE,
+  openLine,
+  REACH_BUTTON,
+  REACH_NOT_YET,
+  REACH_OK,
+  REACH_TEXT,
+  REACH_TITLE,
+  REACH_VERB,
+  SCAN_WAITING,
+  scanLine,
+  STEP_COMPUTER,
+  STEP_PHONE,
+  STEP_REACH,
+  STEP_SCAN,
+} from "./phoneWords";
 
 interface MobilePayload {
   serve_mode?: string;
@@ -215,6 +235,8 @@ export function Mobile(p: ScreenProps) {
   const one = computerRow(health, { caps, error: healthErr });
   const three = reachableRow(data, { caps });
   const ready = one.state === "ok" && three === "ok";
+  // MindFlock's own code is on the screen: only then does any line say "scan".
+  const qrShown = ready && !!data?.qr_svg;
 
   return (
     <>
@@ -223,16 +245,13 @@ export function Mobile(p: ScreenProps) {
           phone's browser, instead of a heading with nothing to get
           (newcomer judge 3, line 16). */}
       <Card id="mobile-get-app" title={IPHONE_APP_URL ? "Get the app" : "On your phone"}>
+        <p className="set-hint mobile-needs" id="mobile-needs-tailscale">
+          {NEEDS_TAILSCALE}
+        </p>
         <Row
           id="mobile-iphone-app"
           label={IPHONE_APP_URL ? "Get MindFlock for iPhone" : "Open MindFlock in your phone's browser"}
-          help={
-            IPHONE_APP_URL
-              ? "Or open this page in any phone's browser"
-              : iphone
-                ? "Scan the code below with the phone's camera, or in the MindFlock app"
-                : "Scan the code below with the phone's camera"
-          }
+          help={IPHONE_APP_URL ? "Or open this page in any phone's browser" : openLine(qrShown, iphone)}
         >
           {IPHONE_APP_URL ? (
             <a className={btnClass("secondary", "sm")} href={IPHONE_APP_URL} target="_blank" rel="noopener noreferrer">
@@ -241,38 +260,9 @@ export function Mobile(p: ScreenProps) {
           ) : null}
         </Row>
       </Card>
-      {/* 2. The QR, once it would open a page that loads. */}
-      <Card id="mobile-pair" title="Pair a phone" sub="Your phone reaches this computer over Tailscale, a private network">
-        <div id="mobile-body" className="mobile-body" data-phone-step="mindflock">
-          {!ready || !data ? (
-            <p className="set-hint" id="mobile-waiting">
-              The QR appears here once the steps below are done.
-            </p>
-          ) : (
-            <>
-              {data.qr_svg && (
-                // Server-generated segno SVG (trusted). The ONE MindFlock QR:
-                // it encodes the shared phone link once this computer
-                // advertises it, else this computer's own URL.
-                <div id="mobile-qr" dangerouslySetInnerHTML={{ __html: data.qr_svg }} />
-              )}
-              <div className="mobile-qr-text">
-                <p id="mobile-scan-line">
-                  <strong>{scanLine(iphone)}</strong>
-                </p>
-                {data.note && <p className="set-hint">{data.note}</p>}
-                <p className="set-hint" id="mobile-sign-in-hint">
-                  {signInHint(data)}
-                </p>
-                <UrlList urls={phoneUrls(data.urls)} />
-              </div>
-            </>
-          )}
-        </div>
-      </Card>
-      {/* 3. What the QR needs first, each step with its live state. */}
-      <Card id="mobile-steps" title={ready ? "Ready" : "Before you scan"}>
-        <Row id="mobile-step-computer" label="Tailscale on this computer" help={one.line} chips={[<StepGlyph key="s" state={one.state} />]}>
+      {/* 1–3. What the QR needs first, in the order you do it, each step with its live state. */}
+      <Card id="mobile-steps" title={ready ? "Ready" : "Steps"}>
+        <Row id="mobile-step-computer" label={STEP_COMPUTER} help={one.line} chips={[<StepGlyph key="s" state={one.state} />]}>
           <span data-phone-step="computer" data-state={one.state} hidden />
         </Row>
         {one.fix && <CopyBox text={one.fix} />}
@@ -281,17 +271,17 @@ export function Mobile(p: ScreenProps) {
             the one fix. */}
         {one.state !== "ok" &&
           (one.card ? (
-            <TailscaleCard active={p.active} onHealth={() => void load()} />
+            <TailscaleCard active={p.active} untitled onHealth={() => void load()} />
           ) : one.state === "fail" ? (
             <details className="mobile-ts-details">
               <summary>More about Tailscale on this computer</summary>
-              <TailscaleCard active={p.active} onHealth={() => void load()} />
+              <TailscaleCard active={p.active} untitled onHealth={() => void load()} />
             </details>
           ) : null)}
         <PhoneAppRow app={data?.phone_app} />
         <Row
           id="mobile-step-reachable"
-          label={REACH_LABEL}
+          label={STEP_REACH}
           help={
             three === "fail"
               ? REACH_NOT_YET
@@ -336,9 +326,40 @@ export function Mobile(p: ScreenProps) {
           </p>
         )}
       </Card>
-      {/* 4. Each phone signs in on its own, and is signed out here. */}
+      {/* 4. The QR, once it would open a page that loads. */}
+      <Card id="mobile-pair" title={STEP_SCAN} sub="Your phone reaches this computer over Tailscale, a private network">
+        <div id="mobile-body" className="mobile-body" data-phone-step="mindflock">
+          {!ready || !data ? (
+            <p className="set-hint" id="mobile-waiting">
+              {SCAN_WAITING}
+            </p>
+          ) : (
+            <>
+              {data.qr_svg && (
+                // Server-generated segno SVG (trusted). The ONE MindFlock QR:
+                // it encodes the shared phone link once this computer
+                // advertises it, else this computer's own URL.
+                <div id="mobile-qr" dangerouslySetInnerHTML={{ __html: data.qr_svg }} />
+              )}
+              <div className="mobile-qr-text">
+                {qrShown && (
+                  <p id="mobile-scan-line">
+                    <strong>{scanLine(iphone)}</strong>
+                  </p>
+                )}
+                {data.note && <p className="set-hint">{data.note}</p>}
+                <p className="set-hint" id="mobile-sign-in-hint">
+                  {signInHint(data)}
+                </p>
+                <UrlList urls={phoneUrls(data.urls)} />
+              </div>
+            </>
+          )}
+        </div>
+      </Card>
+      {/* Each phone signs in on its own, and is signed out here. */}
       <PhonePairing active={p.active} onChange={load} />
-      {/* 5. Notifications to the iPhone app: on or not, each phone's last
+      {/* Notifications to the iPhone app: on or not, each phone's last
           problem, Send a test, and the relay under More options. Only once
           an iPhone has paired from the app: the app is not out yet. */}
       {iphone && <PhonePush active={p.active} />}
@@ -363,7 +384,7 @@ export function PhoneAppRow({ app }: { app?: MobilePayload["phone_app"] }) {
     <>
       <Row
         id="mobile-step-tailscale"
-        label="Tailscale on your phone"
+        label={STEP_PHONE}
         help={app?.login ? "Install the Tailscale app and sign in as " + app.login : "Install the Tailscale app and sign in with this computer's account"}
       >
         <span data-phone-step="tailscale" hidden />

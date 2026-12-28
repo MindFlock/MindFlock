@@ -127,6 +127,9 @@ function toEntry(it: SessionItem, run: (it: SessionItem) => void): MenuItem {
     icon: it.icon ?? (it.external ? "external" : undefined),
     checked: it.checked,
     detail: it.disabled ? undefined : note,
+    // A disabled row says why in its detail; a second line beside a long
+    // reason wraps a word per line, so it goes.
+    sub: it.disabled ? undefined : it.sub,
     shortcut: it.keys,
     disabled: it.disabled ? shortReason(it.note || it.title || "") : undefined,
     danger: it.danger,

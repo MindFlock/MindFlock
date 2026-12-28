@@ -272,14 +272,15 @@ export function pickOrder<T extends { name: string }>(name: string, sessions: re
 }
 
 /** The rows an "@name" that is no session leads with (newcomer judge 4,
- * finding 4): "No session called zebra" first (Enter goes down to the
- * sessions, it sends nothing), then a Send to row per session, closest
- * name first, then Start a new session instead. Nothing starts or is sent
- * until a row below the first is chosen. */
+ * finding 4): "No session called zebra" first, then a Send to row per
+ * session, closest name first, then Start a new session instead. Enter on
+ * the first row opens the list and chooses nothing, however often it is
+ * pressed (newcomer judge 5, finding 3): only an arrow key, a click or more
+ * typing chooses a row below it. */
 export function unknownNameRows(
   at: { name: string; body: string },
   sessions: readonly { title: string; name: string; state?: Row["state"] }[],
-  go: { send(title: string): void; startNew(): void; down(): void; newDetail?: string }
+  go: { send(title: string): void; startNew(): void; open(): void; opened?: boolean; newDetail?: string }
 ): Row[] {
   const picks = pickOrder(at.name, sessions);
   return [
@@ -287,11 +288,10 @@ export function unknownNameRows(
       key: "unknown:" + at.name,
       kind: "lead",
       label: noSessionCalled(at.name),
-      sub: picks.length ? "Pick the session it is for" : "No session is running",
+      sub: !picks.length ? "No session is running" : go.opened ? "Choose one with ↓ or a click. Enter alone sends nothing" : "Pick the session it is for",
       icon: "st-asks",
       keepOpen: true,
-      moves: true,
-      run: go.down,
+      run: go.open,
     },
     ...picks.map(
       (r): Row => ({
@@ -542,6 +542,15 @@ export function TopBox({ host }: { host: KeymapHost }) {
     [mode, guest, stopAsk, text, names, wb.data]
   );
   const atWaiting = !!unknownAt && !wb.data;
+  // Its rows appear with nothing chosen: the cursor on "No session called…",
+  // even when it sat lower while the server was answering, and the list
+  // closed again for a new name.
+  const [unknownOpen, setUnknownOpen] = useState(false);
+  const unknownKey = unknownAt && !atWaiting ? unknownAt.name : "";
+  useEffect(() => {
+    setUnknownOpen(false);
+    if (unknownKey) setCursor(0);
+  }, [unknownKey]);
   const wbNow = useRef(wb);
   wbNow.current = wb;
   const newDetail = wb.viewProps.rows[DEST_ORDER.indexOf("new")]?.detail;
@@ -703,7 +712,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
         rows: unknownNameRows(unknownAt, sessions, {
           send: (title) => void sendPicked(text, title),
           startNew: () => wbNow.current.viewProps.onDo(DEST_ORDER.indexOf("new")),
-          down: () => setCursor((c) => c + 1),
+          open: () => setUnknownOpen(true),
+          opened: unknownOpen,
           newDetail,
         }),
       });
@@ -773,7 +783,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, atWaiting, sendPicked, newDetail, computers, themeLight]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

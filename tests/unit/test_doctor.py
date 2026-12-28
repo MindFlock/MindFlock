@@ -243,7 +243,8 @@ class TestGh:
     def test_troubleshooting_heading_matches_the_unsigned_line(self, monkeypatch):
         # TROUBLESHOOTING.md is indexed by what the doctor prints; its gh
         # heading said "installed but not authenticated" long after the line
-        # became "installed but not signed in (optional — …)".
+        # became "installed but not signed in (optional — …)", and since
+        # newcomer judge 5 "installed, not signed in (optional: …)".
         from pathlib import Path
 
         monkeypatch.setattr(doctor.shutil, "which", _which({"gh": "/usr/bin/gh"}))

@@ -1691,8 +1691,12 @@ def _builtin_defaults() -> Dict[str, dict]:
                 _s("s5", "checks", "CI checks", on_fail="agent"),
             ],
         },
+        # Named for what it does, not "Scheduled task": it sat under
+        # Incoming › Scheduled's "Not scheduled" and read as a contradiction
+        # (newcomer judge 5, finding 9). The id stays, so saved schedules,
+        # depth variants and links by id keep working.
         "builtin:schedule": {
-            "name": "Scheduled task",
+            "name": "Work, then open a PR",
             "description": "Run the agent, then commit, push and open a PR.",
             "trigger": {"kind": "schedule"},
             "steps": [
@@ -2011,13 +2015,27 @@ def _stored_plan(raw: dict) -> dict:
     return plan
 
 
+#: Built-ins whose default name changed: ``id -> old default name``. Every
+#: save writes the built-ins back to the store, so an install that saved
+#: any route holds the old name; one still called that takes the new
+#: default on load (a name the person typed stays).
+RENAMED_BUILTINS: Dict[str, str] = {"builtin:schedule": "Scheduled task"}
+
+
 def _plans_locked() -> Dict[str, dict]:
     """Every plan, built-ins seeded (caller holds the lock)."""
     plans = _builtin_defaults()
     for raw in _load_plans_raw():
         pid = str(raw.get("id") or "")
         if pid:
-            plans[pid] = _stored_plan(raw)
+            plan = _stored_plan(raw)
+            if (
+                pid in RENAMED_BUILTINS
+                and plan.get("name") == RENAMED_BUILTINS[pid]
+                and pid in plans
+            ):
+                plan["name"] = plans[pid]["name"]
+            plans[pid] = plan
     return plans
 
 

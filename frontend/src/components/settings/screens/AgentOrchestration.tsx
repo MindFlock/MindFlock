@@ -300,15 +300,15 @@ function AgentMcpRows() {
         <>
           Allow workers
           <InfoTip>
-            Launches each {clis} session with MindFlock's MCP server attached (agent-to-agent messaging and
-            orchestration), so its agent can see the other sessions, message them, and start and steer worker sessions
-            of its own. Applies on each session's next launch — running agents keep what they started with.
+            Gives each {clis} session MindFlock's tools, so its agent can see the other sessions, message them, and
+            start and steer worker sessions of its own. Applies on each session's next start; running agents keep what
+            they started with. For scripts: this is MindFlock's MCP server, general.agent_mcp.
           </InfoTip>
         </>
       }
       help={
         envOff
-          ? "Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on."
+          ? AGENT_TOOLS_OFF
           : "A lead can start, message and steer helpers for parts of its task"
       }
     >
@@ -318,6 +318,11 @@ function AgentMcpRows() {
     </Row>
   );
 }
+
+/** Allow workers, while this run of MindFlock has them turned off: in plain
+ * words; the variable's name is only in the "for scripts" line (newcomer
+ * judge 5, finding 7). */
+export const AGENT_TOOLS_OFF = "Off for now: this run of MindFlock was started with workers turned off. Start it again normally to turn this on. For scripts: MINDFLOCK_AGENT_MCP=0.";
 
 /** How far an agent may MANAGE other sessions through the MCP (answer their
  * prompts, kill them, re-parent them). Seeing the other sessions and

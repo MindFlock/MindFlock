@@ -95,6 +95,13 @@ def test_a_question_tool_prompt_card_has_its_answers(monkeypatch):
         ("2", "SQLite"),
         ("3", "Redis"),
     ]
+    # Each answer keeps its one-line explanation, for the phone (newcomer
+    # judge 5, finding 10).
+    assert [o.get("desc") for o in card["choice"]["options"]] == [
+        "what the API already uses",
+        "one file, no server",
+        "fast, but not kept on disk",
+    ]
     # "Type something" and "Chat about this" are reached through More…
     assert card["choice"]["more"] is True
     assert "why" not in card and not card.get("unreadable")
@@ -124,6 +131,7 @@ def test_the_list_reads_the_prompt_itself(sources, monkeypatch):  # noqa: F811
     assert public["choice"]["options"][0] == {
         "key": "1",
         "label": "Postgres",
+        "desc": "what the API already uses",
         "op": "pick_1",
     }
 
@@ -272,10 +280,11 @@ def test_the_phone_card_has_the_answers_as_rows(monkeypatch):
     got = _phone(card, PHONE_LOOK)
     assert got == {
         "rows": True,
+        # Each answer with its one-line explanation, as on the desktop.
         "btns": [
-            "Postgres",
-            "SQLite",
-            "Redis",
+            "Postgreswhat the API already uses",
+            "SQLiteone file, no server",
+            "Redisfast, but not kept on disk",
             "More\u2026Every answer, in the session",
         ],
         "why": None,

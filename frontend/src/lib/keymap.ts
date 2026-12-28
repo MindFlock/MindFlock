@@ -708,7 +708,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "n",
     mod: true,
     id: "new",
-    help: ["Navigation", "Ctrl+N / Alt+N", "New — one line starts a session, several lines several sessions, @name sends to one that is running"],
+    help: ["Navigation", "Ctrl+N / Alt+N", "New — each line starts its own session, @name sends to one that is running"],
     run: () => newSession(),
   },
   // browser-safe alias

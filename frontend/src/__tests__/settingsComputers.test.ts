@@ -115,14 +115,17 @@ describe("Your phone leads with the phone, then the QR (SPEC §9.3)", () => {
     expect(SCAN_LINE_BROWSER).toBe("Scan this with your phone's camera. MindFlock opens in the phone's browser.");
     const html = await render();
     const cards = [...html.matchAll(/<section id="([^"]+)" class="ui-card-wrap"/g)].map((m) => m[1]);
-    expect(cards.slice(0, 2)).toEqual(["mobile-get-app", "mobile-pair"]);
+    // The phone card, then the steps in the order you do them, then
+    // MindFlock's code as step 4 (newcomer judge 5, finding 1).
+    expect(cards.slice(0, 3)).toEqual(["mobile-get-app", "mobile-steps", "mobile-pair"]);
     // No App Store address exists yet (TestFlight first, OD-72): the card
     // offers the phone's browser, with no button to a page that isn't there
     // and no "Get MindFlock for iPhone" heading that offers nothing
     // (newcomer judge 3, line 16).
     if (!IPHONE_APP_URL) {
       expect(html).toContain("Open MindFlock in your phone&#x27;s browser");
-      expect(html).toContain("Scan the code below with the phone&#x27;s camera");
+      // Before MindFlock's code is on the screen nothing says to scan.
+      expect(html).toContain("Do steps 1 to 3 below. Then MindFlock&#x27;s code shows in step 4.");
       expect(html).not.toContain("Get MindFlock for iPhone");
       expect(html).not.toContain(">App Store<");
     } else {
@@ -131,6 +134,39 @@ describe("Your phone leads with the phone, then the QR (SPEC §9.3)", () => {
       expect(html).toContain(">App Store<");
     }
     expect(code("components/settings/screens/Mobile.tsx")).toMatch(/IPHONE_APP_URL\s*\? "Or open this page in any phone's browser"/);
+  });
+
+  it("Tailscale first, numbered steps, and no 'scan' until MindFlock's code shows (newcomer judge 5, finding 1)", async () => {
+    const w = await import("../components/settings/screens/phoneWords");
+    const html = await render();
+    // The one sentence comes before anything else on the page.
+    expect(html.indexOf(w.NEEDS_TAILSCALE)).toBeGreaterThan(0);
+    expect(html.indexOf(w.NEEDS_TAILSCALE)).toBeLessThan(html.indexOf('id="mobile-steps"'));
+    expect(w.NEEDS_TAILSCALE).toBe("Your phone needs Tailscale, a free app, signed in to the same account as this computer.");
+    // Steps 1 to 4, in that order on the page.
+    const at = [w.STEP_COMPUTER, w.STEP_PHONE, w.STEP_REACH, w.STEP_SCAN].map((t) => html.indexOf(t.replace("'", "&#x27;")));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(w.STEP_COMPUTER.startsWith("1. Tailscale")).toBe(true);
+    // No MindFlock code yet: no line tells you to scan one.
+    expect(html).not.toMatch(/Scan the code below|Scan MindFlock&#x27;s code in|Scan this/);
+    expect(html).toContain(w.SCAN_WAITING.replace("'", "&#x27;"));
+    expect(w.openLine(true, false)).toBe("Scan MindFlock's code in step 4 with the phone's camera");
+    expect(w.openLine(false, true)).not.toMatch(/scan/i);
+    // The scan line under the QR only with the QR.
+    expect(code("components/settings/screens/Mobile.tsx")).toMatch(/\{qrShown && \(\s*<p id="mobile-scan-line">/);
+  });
+
+  it("the Tailscale box under step 1 says its title once", async () => {
+    const { TailscaleCardView } = await import("../components/settings/screens/TailscaleCard");
+    const h = { installed: true, running: false, issues: [] } as never;
+    const plain = renderToStaticMarkup(createElement(TailscaleCardView, { health: h }));
+    const under = renderToStaticMarkup(createElement(TailscaleCardView, { health: h, untitled: true }));
+    expect(plain).toContain("Tailscale on this computer");
+    expect(under).not.toContain("Tailscale on this computer");
+    const src = code("components/settings/screens/Mobile.tsx");
+    expect(src.match(/<TailscaleCard /g)?.length).toBe(2);
+    expect(src.match(/<TailscaleCard active=\{p\.active\} untitled /g)?.length).toBe(2);
   });
 
   it("with no iPhone paired, nothing on the page speaks of the app (newcomer judge 4, blocker 2)", async () => {

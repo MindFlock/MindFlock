@@ -4814,6 +4814,9 @@ html.v1 .v1s-btn {
   touch-action: manipulation;
 }
 html.v1 .v1s-btns.v1s-rows .v1s-btn { min-height: 48px; }
+/* A choice's answers: no glyph, none filled, each with its explanation under it. */
+html.v1 .v1s-btn.v1s-answer { grid-template-columns: minmax(0, 1fr); }
+html.v1 .v1s-answer .v1s-eff { grid-column: 1; }
 html.v1 .v1s-btn > b { font-size: 15px; font-weight: var(--fw-semibold); line-height: 1.25; overflow-wrap: anywhere; }
 html.v1 .v1s-eff { grid-column: 2; font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 html.v1 .v1s-btn:active { background: var(--press); }

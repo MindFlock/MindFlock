@@ -407,6 +407,16 @@ describe("step 3: What should it do first?", () => {
     expect(view({ task: "Improve the README" })).toMatch(/aria-pressed="true"[^>]*>(<[^>]+>)*Improve the README/);
   });
 
+  it("an empty new project gets chips that make sense with no code yet (newcomer judge 5, finding 11)", () => {
+    const html = view({ project: { kind: "empty", path: "/src/todo-app", name: "todo-app" } as never });
+    expect(text(html)).toContain("Set up a starter app Add a README that says what this is for Ask me what to build, then plan it");
+    expect(text(html)).not.toContain("Find and fix a failing test");
+    expect(text(html)).not.toContain("Explain how this project fits together");
+    expect(html).toContain(`placeholder="${T.EMPTY_PLACEHOLDER}"`);
+    expect(T.chipsFor({ kind: "repo" } as never)).toBe(T.SAFE_CHIPS);
+    expect(T.chipsFor(null)).toBe(T.SAFE_CHIPS);
+  });
+
   it("the summary line: every part a button, and no route named (SPEC §10.1; wave 1.20, N12)", () => {
     const html = view({ branch: "health-endpoint" });
     expect(text(html)).toContain("Claude Code · in acme-api · new branch health-endpoint · asks before it acts " + T.SOURCES_LINE);

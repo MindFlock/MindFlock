@@ -69,7 +69,8 @@ describe("#6 Your phone follows the Tailscale sign-in", () => {
       "if (runningFlippedOn(prevHealth.current, health) && health) onHealthRef.current?.(health);"
     );
     const mobile = flat(SCREENS + "Mobile.tsx");
-    expect(mobile.split("<TailscaleCard active={p.active} onHealth={() => void load()} />").length).toBe(3);
+    // Untitled since newcomer judge 5: the box said its title twice.
+    expect(mobile.split("<TailscaleCard active={p.active} untitled onHealth={() => void load()} />").length).toBe(3);
     expect(mobile).not.toContain("<TailscaleCard active={p.active} />");
   });
 });

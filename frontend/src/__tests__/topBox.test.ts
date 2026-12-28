@@ -492,7 +492,7 @@ describe("each thought's place, before Send", () => {
 
   it("New, the top box and Settings › Keyboard say the same about several lines", async () => {
     const W = await import("../components/dialogs/newSession/startWords");
-    expect(W.BOX_HINT).toBe("Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
+    expect(W.BOX_HINT).toBe("Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
     const keymap = code("lib/keymap.ts");
     expect(keymap).toContain(W.SEVERAL_LINES_NEW);
     expect(keymap).toContain(W.SEVERAL_LINES_TOP);
@@ -532,7 +532,7 @@ describe("an @name that matches nothing", () => {
     const rows = unknownNameRows({ name: "zebra", body: "Fix the header" }, sessions, {
       send: (t) => did.push("send " + t),
       startNew: () => did.push("new"),
-      down: () => did.push("down"),
+      open: () => did.push("open"),
       newDetail: "Claude Code in acme-web · Just the agent · this computer",
     });
     expect(rows.map((r) => r.label)).toEqual([
@@ -544,18 +544,25 @@ describe("an @name that matches nothing", () => {
     ]);
     expect(rows[0].sub).toBe("Pick the session it is for");
     expect(rows[1].sub).toBe("“Fix the header”");
-    // Enter is on the first row: it goes down to the sessions, nothing else.
+    // Enter is on the first row: it opens the list and chooses nothing,
+    // however often it is pressed (newcomer judge 5, finding 3). The row
+    // does not move the cursor, so the box puts it back on this row.
     rows[0].run!();
-    expect(did).toEqual(["down"]);
-    expect(rows[0].moves).toBe(true);
+    rows[0].run!();
+    rows[0].run!();
+    expect(did).toEqual(["open", "open", "open"]);
+    expect(rows[0].moves).toBeFalsy();
+    expect(rows[0].keepOpen).toBe(true);
+    const opened = unknownNameRows({ name: "zebra", body: "Fix the header" }, sessions, { send: () => {}, startNew: () => {}, open: () => {}, opened: true });
+    expect(opened[0].sub).toBe("Choose one with ↓ or a click. Enter alone sends nothing");
     rows[1].run!();
     rows[4].run!();
-    expect(did).toEqual(["down", "send zebra-stripes", "new"]);
+    expect(did).toEqual(["open", "open", "open", "send zebra-stripes", "new"]);
     // Closest name first, then the finder's order, at most four.
     const many = Array.from({ length: 6 }, (_, i) => ({ title: "s" + i, name: "s" + i }));
     expect(pickOrder("zebra", many).map((s) => s.name)).toEqual(["s0", "s1", "s2", "s3"]);
     // No session at all: it says so, and a new session is the one way on.
-    const none = unknownNameRows({ name: "zebra", body: "Fix it" }, [], { send: () => {}, startNew: () => {}, down: () => {} });
+    const none = unknownNameRows({ name: "zebra", body: "Fix it" }, [], { send: () => {}, startNew: () => {}, open: () => {} });
     expect(none.map((r) => r.label)).toEqual(["No session called zebra", "Start a new session instead"]);
     expect(none[0].sub).toBe("No session is running");
   });
@@ -577,6 +584,11 @@ describe("an @name that matches nothing", () => {
   it("the box draws those rows in place of Send it, and Enter waits for the server's answer", () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain("if (unknownAt && !atWaiting && !hit && !closedHit) {");
+    // Enter never walks down to a session: the first row only opens the
+    // list, and the rows appear with the cursor on it.
+    expect(box).not.toContain("setCursor((c) => c + 1)");
+    expect(box).toContain("open: () => setUnknownOpen(true),");
+    expect(box).toMatch(/setUnknownOpen\(false\);\s*if \(unknownKey\) setCursor\(0\);/);
     expect(box).toContain("} else if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
     expect(box).toMatch(/if \(r\.kind === "dispatch"\) \{\s*(\/\/[^\n]*\s*)?if \(atWaiting\) return;/);
     // The picked session gets the line as written, picked by hand.
