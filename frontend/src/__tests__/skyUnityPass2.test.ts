@@ -21,6 +21,10 @@ describe("M8: the agent tile names the step it is on", () => {
     // finding 5: "Idle" on a stop the route had finished with).
     expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Done");
   });
+  it("an agent that isn't signed in says so, never Idle (judge 8)", () => {
+    expect(agentStep(row({ activity: "idle" }), [], "Waits for sign-in")).toBe("Waits for sign-in");
+    expect(agentStep(row({ activity: "idle" }), [], "Idle")).toBe("Idle");
+  });
 
   it("judge finding 5: a passed agent stop says Done and wears the done check; a route not begun, Idle", () => {
     // routes-running's release-notes: Lint ✓, Tell me ✓, the agent idle.

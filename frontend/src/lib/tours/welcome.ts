@@ -20,7 +20,7 @@ export const WELCOME_TOUR: TourDef = {
     {
       target: '[data-tour="needs-you"], #todo-btn',
       title: "Needs you",
-      body: "When an agent wants you (a question, a check, a stop) it lands here, so keep working until the count says otherwise.",
+      body: "When an agent wants you (a question, a check, a stop) it shows here and the count goes up; at 0, nothing waits on you.",
     },
     {
       target: '[data-tour="new"], #new-btn',

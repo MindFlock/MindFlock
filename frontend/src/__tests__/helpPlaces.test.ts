@@ -345,7 +345,7 @@ describe("every tip shows this computer's keys (the daily judge's slip: Ctrl+P o
     // The top box's tip says the key the box shows: ⌘K on a Mac, never ⌘P.
     const { topBoxKey } = await import("../lib/platform");
     expect(topBoxKey(true)).toBe("⌘K");
-    expect(code("components/work/NewWorkWindow.tsx")).toContain("{platformKeys(BOX_HINT, onMac())}");
+    expect(code("components/work/NewWorkWindow.tsx")).toContain("{platformKeys(BOX_HINT_LINES, onMac())}");
     expect(code("components/work/WorkBox.tsx")).toContain('platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())');
     expect(code("components/omnibox/TopBox.tsx")).toContain('{platformKey("Shift+Enter", onMac())} adds a line.');
     expect(code("components/onboarding/GridEmpty.tsx")).toContain('usableShortcuts("new").map((k) => shownKey(k))');

@@ -190,7 +190,7 @@ export function ScheduledFailedMark() {
  * /api/job-usage, averaged over its measured runs). Another agent's job (no
  * window) says its tokens; before a measured run it says so. */
 export function perRunWords(s: JobUsageSummary | null | undefined): string {
-  if (!s || !s.runs) return "Cost shows after its first run";
+  if (!s || !s.runs) return "Its cost shows here once it has run";
   if (s.avg_session_pct !== null && s.avg_session_pct !== undefined) return "About " + fmtPct(s.avg_session_pct) + " of a 5-hour window per run";
   if (s.avg_tokens) return "About " + fmtTokens(s.avg_tokens) + " tokens per run";
   return "";
@@ -815,8 +815,8 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
       <span className="scd-t">{f.name}</span>
       <span className="scd-m">{stopCount(f.steps.length) + " · " + routeStarts(f)}</span>
       <span className="scd-a">
-        <Button size="sm" variant="quiet" className="scd-sched" onClick={() => p.onEditPlan?.(f)} title="Give it a time in its Starts row, and it starts by itself">
-          Schedule…
+        <Button size="sm" variant="quiet" className="scd-sched" onClick={() => p.onEditPlan?.(f)} title="Give it a time in its Starts row, then switch it on">
+          {f.trigger?.kind === "schedule" ? "Pick a time" : "Schedule…"}
         </Button>
       </span>
     </div>
@@ -845,7 +845,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
   return (
     <section className="inc-body scd-tab" id="incoming-scheduled" aria-labelledby="incoming-title">
       <IncomingHead
-        pill={n > 0 ? n + " on a timer" : undefined}
+        pill={n > 0 ? n + " scheduled" : undefined}
         line="Everything here starts a new session by itself on a timer, or now with Run now. To tell a session that is already running, write @ and its name in the top box."
       />
       {elsewhere ? (

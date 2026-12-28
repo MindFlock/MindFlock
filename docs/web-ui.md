@@ -244,7 +244,10 @@ timer. It has two tabs:
 - **Saved:** your routes and the built-in ones, each as a list of stops you
   can edit.
 - **Running by itself:** everything that works or starts without you, on all
-  your computers, with a **Stop** (or **Pause**, or **Close**) on each and **Stop all**.
+  your computers, with **End route** on a session's route (never "Stop", so it
+  is not mistaken for a card's **Stop here…** on the same row; a toast offers
+  **Undo** for 10 s), **Pause**, **Stop** or **Close** on the other rows, and
+  **Stop all**.
 - **Canvas:** every session drawn with its route.
 
 [flights.md](flights.md) is the guide: put a session on a route, answer a
@@ -396,11 +399,16 @@ them. Nothing else on your computer is open to them.
 ## Help, and telling us about a problem
 
 **Help** (the **?** in the upper bar, or F1) has **Ask how something
-works…**, **Keyboard shortcuts**, **Docs**, **What's new**, **Report a
-problem…** and **About this page**.
+works…**, **Stop all…**, **Keyboard shortcuts**, **Docs**, **What's new**,
+**Report a problem…** and **About this page**.
 
 - **Ask how something works…** answers a question about MindFlock from the
   pages written for people using it, and can point at the place in the app.
+  A question about stopping everything ("How do I stop all agents?") opens
+  **Routes › Running by itself**, where **Stop all** is.
+- **Stop all…** opens **Routes › Running by itself** with its Stop all
+  question up. It still asks first, with the numbers, before it stops
+  anything.
 - **Report a problem…** asks what happened, and can attach the last lines of
   the log and the versions. It shows the whole report first, with keys,
   passwords and your sessions' names taken out. Nothing is sent until you
@@ -671,7 +679,7 @@ is reached from Decisions; no new button on the bar.
 **Verify has no top-bar button any more** (docs/behaviors.md §4; `TopBar.tsx`
 keeps only its poll): Verify is a session's own agent checking its work,
 started from the session's ⋯ menu and answered in its pane, the bell and the
-Overview ([Verify](#verify)). `Alt+V` flies the Overview to the next Verify that needs
+Overview ([Verify](#verify)). `Alt+V` flies the Overview to the next Verify stop that needs
 you, else the next failed one. What follows describes the button as it was.
 
 **Verify** was always on the bar once the [calm first hour](#layout) was over
@@ -1783,7 +1791,7 @@ magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
 first and the jump rows last: **New session…**, then the dialog openers — Open
 Incoming work (plus **Incoming work: Tickets** / **Incoming work: GitHub PRs** / **Incoming work:
 GitHub issues** — the tabs' own names — so typing "issues" lands on that queue instead of on a dialog you then
-have to navigate), **Go to the next Verify that needs you**, **Customize…**, **Prompts…** (*manage saved prompts*),
+have to navigate), **Go to the next Verify stop that needs you**, **Customize…**, **Prompts…** (*manage saved prompts*),
 **Schedule…** (`Alt+S`; also on the short menu), **Templates…** (*your templates — in
 Schedule*, the name it had, kept so the word still finds it), **Schedule a task…**
 (*daily, weekdays, once or cron* — opens Schedule on a new one with **Run on a schedule**
@@ -2371,7 +2379,7 @@ memory that just ran out; one notification says how many (*N sessions stayed
 offline after the restart — press Start on the ones you need.*). Opening a
 grid of sleepers wakes them one at a time as memory allows: a pane whose turn
 has not come says **Waits · memory** with **Start anyway**. Settings →
-General → **Bring agents back by themselves after a shutdown or crash**
+General → **Restart agents when MindFlock starts again**
 (`general.revive_on_start`, **off by default**)
 opts in to the old behaviour: once the server has booted (past its 30 s quiet
 window) it relaunches in the background every session whose agent was running
@@ -5231,7 +5239,7 @@ built-in alias.
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
-| `Alt+V` | Go to the next Verify that needs you |
+| `Alt+V` | Go to the next Verify stop that needs you |
 | `Alt+S` | Incoming › Scheduled — templates (and scheduled flyways) that start sessions on their own |
 | `Alt+P` | The top box — tell your agents anything; each thought goes to the right session (see [Sending to a session](#sending-to-a-session)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
@@ -6160,7 +6168,7 @@ server and follow you between computers. They have three doors, one job each:
   no session selected, a pick says to select one first.
 - **The Prompts dialog** (`#prompts-dialog`, from the bar menu's **Manage
   prompts…**, the palette's **Prompts…** or New's **Manage…** — which comes
-  back to New as it was on Close) opens on *Saved text you send to a running
+  back to New as it was on Close) opens on *Saved prompts you send to a running
   session. To start a new session from a saved setup, use Templates.* It adds and
   deletes them, previews a long one (⋮), and pastes the same way into a
   session you choose: the selected one by default, any other running session
@@ -7033,7 +7041,11 @@ yet, in one sentence (`lib/featureTips.ts` holds the list and every rule;
 `components/tips/FeatureTips.tsx` draws it). The card has a button that does
 the thing (**Open To-do**, **Show the Overview**, **Open it** …), **Got it**, and **No more
 tips**, plus the feature's shortcut where it has one. `Esc` dismisses it; hover
-or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
+or focus keeps it up. It never covers the top bar, the tab row (the lower bar),
+the bottom bar, a row of tabs or the strip above a list (While you were away,
+the sidebar's notices): `placeTip` puts it below its control, pushed past those,
+else above or beside it, and a tip with no such place waits (judge 8, finding 7;
+`tests/e2e/round8/test_r8_0b_tips_clear_the_bars.py`). It is a note (`role="note"`), not a dialog, and it never
 takes focus.
 
 The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
@@ -7055,6 +7067,11 @@ The rules:
   opens or a field takes the focus, not at the next 4-second check (newcomer
   judge 5 saw one cover a route's title being renamed, and one left behind
   Recently closed).
+- Only on the page a tip belongs to (Terminals, for every tip so far), never
+  on Needs you while you answer cards, and only in a quiet moment there: no
+  click or key for 30 seconds (`ACT_QUIET_MS`, the pause What moved waits
+  for). One up goes when you move to another page (judge 8, a working day,
+  finding 9; `tests/e2e/round8/test_r8_0d_tips_wait_on_needs_you.py`).
 - Got it, No more tips, `Esc` or the button retire it. One left alone fades
   after 40 seconds and is retired after its third appearance.
 - **Settings → General → Help → Show feature tips** turns them all off.
@@ -10344,7 +10361,7 @@ A few screens got quieter:
 - **Advanced → Platform (Windows / WSL only)** shows only on Windows/WSL, or
   where a WSL distro or Windows Terminal command is already set.
 - **Extensions** folds *Create an extension* closed.
-- **Security**'s turn-off and **Regenerate** confirm in an inline row with
+- **Security**'s turn-off and **Make a new token…** confirm in an inline row with
   **Cancel**, and **Accounts & limits**' **Remove** / **Remove anyway** in a
   ui/Confirm. They used to be browser `confirm()`s, which do nothing in the
   desktop app.
@@ -10827,7 +10844,7 @@ labels above the inputs.
   [Send a message / prompt queue](#send-a-message--prompt-queue--per-pane) for
   the gate it shares with `wait_for_limit`). Off leaves it parked; the "Usage comes back"
   notification fires either way.
-- **General → Bring agents back by themselves after a shutdown or crash**
+- **General → Restart agents when MindFlock starts again**
   (`general.revive_on_start`, **default off**; note: *Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.*) — on, the server
   relaunches, in the background after it boots, every session whose agent was
   running when it went down (see [One session state](#one-session-state)),
@@ -11587,9 +11604,11 @@ labels above the inputs.
 - **Security** — only the access token and the gate now, and a pointer
   (*Trusting your own computers lives in Your computers*). **Require access
   token**: *Auto — only when exposed beyond localhost (default)*, *Always on*
-  or *Always off* (asked first on an inline row). **This computer's access
-  token**: **Show** / **Hide**, **Copy** and a **Regenerate**
-  button (`POST /api/settings/auth-token/rotate`) for compromise recovery: it
+  or *Always off* (asked first on an inline row). Its help says what each
+  does to open pages: *Always* asks every browser for the token, this one
+  too (copy it first); a phone that scanned the QR stays signed in.
+  **This computer's access token**: **Show** / **Hide**, **Copy** and a
+  **Make a new token…** button (`POST /api/settings/auth-token/rotate`) for compromise recovery: it
   mints a new token and invalidates every issued cookie, QR code, and paired
   computer at once. The browser you regenerate from stays signed in (its cookie
   is re-issued). Unavailable (409) when `MINDFLOCK_AUTH_TOKEN` pins the token —
@@ -11605,7 +11624,7 @@ labels above the inputs.
   owns a device stays listed so it can be unticked. **(this computer's
   owner)** marks this node's own login (shown only when this node is
   untagged). With Tailscale stopped and nothing trusted, the row reads
-  *Tailscale isn't running on this computer.* Regenerating the token does not
+  *Tailscale isn't running on this computer.* A new token does not
   sign out trusted accounts: untick the login to revoke them.
 - **Remote computers** — when `general.remote_control` is on (Your computers →
   Advanced → **Allow remote control**), other MindFlock

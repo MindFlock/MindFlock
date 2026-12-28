@@ -271,3 +271,74 @@ describe("the switch and the card", () => {
     expect(TIPS_CSS).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 });
+
+describe("a tip never covers the tabs, the bars or a strip (judge 8 finding 7)", () => {
+  // The 1024 px window of the judge's picture: the top bar, the tab row
+  // (the lower bar), While you were away in it, the bottom bar.
+  const TOP = { left: 0, top: 0, right: 1024, bottom: 38 };
+  const TABS = { left: 0, top: 38, right: 1024, bottom: 72 };
+  const AWAY = { left: 550, top: 42, right: 760, bottom: 68 };
+  const BOTTOM = { left: 0, top: 740, right: 1024, bottom: 768 };
+  const NOTICES = { left: 0, top: 110, right: 258, bottom: 134 };
+  const CLEAR = [TOP, TABS, AWAY, BOTTOM, NOTICES];
+  const CARD = { w: 300, h: 110 };
+  const card = (at: { left: number; top: number }) => ({ left: at.left, top: at.top, right: at.left + 300, bottom: at.top + 110 });
+
+  it("the top box's tip goes below the tab row, not on it", () => {
+    const box = { left: 250, top: 6, right: 762, bottom: 32 }; // #palette-btn
+    const at = T.placeTip(box, 1024, 768, CARD, CLEAR)!;
+    expect(at).not.toBeNull();
+    expect(at.top).toBeGreaterThanOrEqual(TABS.bottom);
+    for (const c of CLEAR) expect(T.boxesTouch(card(at), c, 0)).toBe(false);
+  });
+
+  it("a tip on a tab in the tab row sits under the row; one on the bottom bar above it", () => {
+    const tab = { left: 270, top: 44, right: 360, bottom: 66 }; // #todo-btn
+    const at = T.placeTip(tab, 1440, 900, CARD, [TOP, { ...TABS, right: 1440 }])!;
+    expect(at.top).toBeGreaterThanOrEqual(TABS.bottom);
+    const usage = { left: 1300, top: 878, right: 1430, bottom: 898 };
+    const up = T.placeTip(usage, 1440, 900, CARD, [{ left: 0, top: 872, right: 1440, bottom: 900 }])!;
+    expect(up.top + 110).toBeLessThanOrEqual(872);
+  });
+
+  it("the strip above a list is stepped over too; no clear place = no tip", () => {
+    const fold = { left: 12, top: 84, right: 240, bottom: 104 };
+    const at = T.placeTip(fold, 1024, 768, CARD, CLEAR)!;
+    expect(T.boxesTouch(card(at), NOTICES, 0)).toBe(false);
+    // A window all bars: nowhere to go.
+    expect(T.placeTip(fold, 1024, 200, CARD, [{ left: 0, top: 0, right: 1024, bottom: 200 }])).toBeNull();
+  });
+
+  it("a tip with no clear place waits; the card and the tick use the same placement", () => {
+    const p = T.EMPTY_PROGRESS;
+    expect(T.nextTip(p, ctx({ placeable: (sel) => sel !== "#palette-btn" }))?.id).toBe("todo");
+    expect(T.nextTip(p, ctx({ placeable: () => true }))?.id).toBe("palette");
+    expect(TIPS_SRC).toContain('export const KEEP_CLEAR = "#topbar, .mf-lower-bar, .mf-bar--bottom, [role=tablist], #away-strip, .rail-notices";');
+    expect(TIPS_SRC).toContain("placeable: (sel: string) => !!tipPlace(sel),");
+    expect(TIPS_SRC).toContain("const at = tipPlace(up.tip.anchor, h);");
+    expect(TIPS_SRC).not.toContain("placeCard(");
+  });
+});
+
+describe("a tip waits for a quiet moment on its own page (judge 8, a working day, finding 9)", () => {
+  const fresh = T.EMPTY_PROGRESS;
+  it("never on Needs you while cards are answered, only on the page it belongs to", () => {
+    expect(T.tipBlocker(fresh, ctx({ view: "decisions" }))).toBe("answering");
+    expect(T.nextTip(fresh, ctx({ view: "decisions" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "routes" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "reports" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "grid" }))?.id).toBe(T.FEATURE_TIPS[0].id);
+    for (const t of T.FEATURE_TIPS) expect(T.tipBelongs(t, "grid")).toBe(true);
+  });
+  it("a click or a key (J, Y, a card's button) holds it for ACT_QUIET_MS", () => {
+    expect(T.ACT_QUIET_MS).toBe(30_000);
+    expect(T.tipBlocker(fresh, ctx({ view: "grid", lastActedAt: NOW - 2_000 }))).toBe("busy");
+    expect(T.nextTip(fresh, ctx({ view: "grid", lastActedAt: NOW - 29_000 }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "grid", lastActedAt: NOW - 31_000 }))).not.toBeNull();
+  });
+  it("one up goes when the person moves to a page it doesn't belong to", () => {
+    const tip = T.FEATURE_TIPS[0];
+    expect(T.tipShouldHide(tip, NOW - 1000, ctx({ view: "decisions" }))).toBe(true);
+    expect(T.tipShouldHide(tip, NOW - 1000, ctx({ view: "grid" }))).toBe(false);
+  });
+});

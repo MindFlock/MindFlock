@@ -125,6 +125,8 @@ def overview(cards: List[dict]) -> dict:
 #: details rather than what kind of thing waits.
 _SHORT = {
     "agent_closed": _words.state_word("offline"),
+    "sign_in": _words.wait_word("signin"),
+    "couldnt_start": "Couldn't start",
     "review": "Ready to review",
     "ready_for_pr": "Ready for a PR",
     "failed_stop": "A stop failed",
@@ -153,6 +155,12 @@ def short_of(card: dict) -> str:
     """The list row's few words for ``card`` ("Agent closed", "Ready to
     review", "Approve: publish 2.4"); else its headline, cut at a word."""
     kind = str(card.get("kind") or "")
+    # The card decided its session's line (core.decisions ``session_line``):
+    # the list row says the same words as the sidebar and the phone, so it
+    # is never calmer than the card ("PR didn't open", "Landed").
+    said = card.get("line") if isinstance(card.get("line"), dict) else None
+    if said and said.get("word"):
+        return _clip(str(said["word"]))
     if kind == "scheduled_failure":
         head = str(card.get("headline") or "")
         return (

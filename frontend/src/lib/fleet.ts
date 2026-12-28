@@ -601,7 +601,7 @@ export function keyConflicts(members: FleetMember[] | null | undefined): FleetMe
   );
 }
 
-/** The toast after Security → Regenerate: the phone's QR carried the old
+/** The toast after Access & security → Make a new token: the phone's QR carried the old
  * token, and — in a group — the devices' shared key was replaced with it. */
 export function rotatedToast(
   r:
@@ -620,7 +620,7 @@ export function rotatedToast(
   const missed = r?.missed || r?.fleet?.missed || [];
   const rotated = r?.rotated || r?.fleet?.rotated;
   const failed = r?.rotate_failed || r?.fleet?.rotate_failed || [];
-  const bits = ["Access token regenerated — scan the QR again on your phone; other browsers sign in again"];
+  const bits = ["New access token made — scan the QR again on your phone; other browsers sign in again"];
   if (rekeyed.length) bits.push("new key sent to " + rekeyed.join(", "));
   if (missed.length)
     bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new key when back online");
@@ -632,7 +632,7 @@ export function rotatedToast(
     const byHand = [...failed, ...missed.filter((k) => !failed.includes(k))];
     if (byHand.length)
       bits.push(
-        "regenerate the access token on " + byHand.join(", ") + " too (Security there) — " +
+        "make a new access token on " + byHand.join(", ") + " too (Access & security there) — " +
           (byHand.length > 1 ? "theirs still work" : "its old one still works")
       );
   }

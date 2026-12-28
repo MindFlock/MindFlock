@@ -122,7 +122,7 @@ describe("the tab", () => {
   it("is Incoming's page: On a timer, then Not scheduled", () => {
     const html = view();
     expect(html).toContain('id="incoming-title"');
-    expect(html).toContain("3 on a timer");
+    expect(html).toContain("3 scheduled");
     const sched = html.indexOf('id="schedule-scheduled"');
     const saved = html.indexOf('id="schedule-saved"');
     expect(sched > 0 && sched < saved).toBe(true);

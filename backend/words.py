@@ -12,10 +12,11 @@ deriveSessionState``). ``frontend/src/words/states.fixture.json`` holds rows
 in every state with the id both sides must give; vitest and pytest both read
 it, so the two readings cannot drift apart.
 
-What the browser knows and the server does not stays out: the agent install
-check (not installed here, not signed in) and the debounce of the live
-activity. A row the sidebar reads through either can differ until the next
-poll.
+The agent install check (not installed here, not signed in) is the row's
+``agent_block`` (``backend/web/core/agent_block.py``), read here and in the
+sidebar alike. What the browser knows and the server does not stays out: the
+debounce of the live activity. A row the sidebar reads through it can differ
+until the next poll.
 """
 
 from __future__ import annotations
@@ -193,6 +194,12 @@ _TABLE_JSON = r"""
       "id": "drive",
       "why": "the drive",
       "means": "a drive agents read at start isn't answering; it starts once it does"
+    },
+    {
+      "id": "signin",
+      "why": "sign-in",
+      "word": "Waits for sign-in",
+      "means": "its agent isn't signed in on this computer; it can't start or go on until you sign in, so it is a card in Needs you (Stopped)"
     }
   ],
   "pressure": [
@@ -296,7 +303,7 @@ _TABLE_JSON = r"""
       "key": null,
       "consequence": "Ends the route where it is; the session, its work and its branch stay",
       "cli": "mindflock route NAME --stop",
-      "note": "on Running by itself too"
+      "note": "on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)"
     },
     {
       "id": "run-again",
@@ -874,6 +881,13 @@ def _derive(inst: dict) -> dict:
         return out("offline") if gave_up else out("starting")
     if inst.get("pending") or inst.get("status") == "loading":
         return out("starting")
+    # Its agent isn't installed here or isn't signed in (the row's
+    # ``agent_block``, core.agent_block): nothing starts until you act.
+    block = _d(inst.get("agent_block"))
+    if block.get("why") == "signed_out":
+        return out("needs_you", "signin", block=block)
+    if block.get("why") == "missing":
+        return out("needs_you", "agent_missing", block=block)
     if inst.get("held_offline") and not inst.get("device"):
         return out("offline", held=True)
     if inst.get("sleeping"):
@@ -953,7 +967,7 @@ def _ask_line(inst: dict) -> str:
         if isinstance(plan, dict):
             # A plan waiting for a go (core.plan_card): what it wants.
             title = _one_line(plan.get("title"))
-            return "Wants to start on its plan" + (": " + title if title else "")
+            return "Plan: " + title if title else "Wants to start on its plan"
         cmd = _one_line(d.get("command"))
         if cmd:
             return "Allow %s?" % cmd
@@ -1000,6 +1014,11 @@ def row_status(inst: dict) -> dict:
         return out("asleep")
     reason = ss["reason"]
     if ss["state"] == "needs_you":
+        if reason == "signin":
+            return out("waiting", True, wait_word("signin"))
+        if reason == "agent_missing":
+            name = str(_d(ss.get("block")).get("name") or "its agent")
+            return out("failed", True, "Failed: %s isn't installed" % name)
         if reason == "question":
             return out("asks", True, _ask_line(inst))
         if reason == "flight_you":
@@ -1072,6 +1091,10 @@ def groups_of_rows(rows: Iterable[dict]) -> Dict[str, int]:
     for row in rows:
         rs = row_status(row)
         group = STATES[rs["state"]].get("group")
+        if _d(_d(row).get("agent_block")).get("why"):
+            # Its Needs you card sits with the things that stopped
+            # (core.decisions_start), whatever its icon.
+            group = "stopped"
         if rs["needs_you"] and group:
             out[group] += 1
     return out

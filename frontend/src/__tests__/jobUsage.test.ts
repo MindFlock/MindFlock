@@ -168,6 +168,6 @@ describe("rendered", () => {
     expect(withUsage).toContain("About 3.2% of a 5-hour window per run");
     expect(withUsage).toContain("about 3.2% of the 5-hour window");
     const none = renderToStaticMarkup(createElement(ScheduledTabView, { ...base, jobUsage: {} }));
-    expect(none).toContain("Cost shows after its first run");
+    expect(none).toContain("Its cost shows here once it has run");
   });
 });

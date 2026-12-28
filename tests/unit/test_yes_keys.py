@@ -34,6 +34,8 @@ PINNED = {
     "plan": "plain",  # starts the workers / the agent's plan
     "scheduled_failure": "plain",  # starts the run again here
     "agent_closed": "plain",  # restarts the agent
+    "sign_in": "plain",  # opens the session (or the agent's sign-in window)
+    "couldnt_start": "plain",  # starts the agent again here
     "followup": "plain",  # closes the follow-up
     "verify": "plain",  # runs Verify again
     "checks": "plain",  # the agent fixes the failed checks
@@ -76,6 +78,7 @@ def _built_kinds() -> set:
         "decisions.py",
         "decisions_extra.py",
         "decision_kinds.py",
+        "decisions_start.py",
         "overlap.py",
     ):
         src = (CORE / name).read_text()

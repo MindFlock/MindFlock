@@ -124,7 +124,7 @@ describe("Starts (where When … starts retired): labelled rows, only the chosen
   });
 
   it("the on/off says what ON means; a paused one is OFF, with the line that says so", () => {
-    const html = starts(plan(SCHED));
+    const html = starts(plan(SCHED, { repo_path: "/r" }));
     expect(html).toMatch(/role="switch" aria-checked="false"[^>]*aria-label="Starts by itself"/);
     expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
     const on = starts(plan({ ...SCHED, paused: false }));
@@ -227,9 +227,12 @@ describe("the stop dialog says each thing once", () => {
 });
 
 describe("what 'When something happens' holds, before it is picked", () => {
-  it("a muted line lists the events under Starts; once picked, the Picker takes its place", () => {
+  it("a muted line lists the events under By hand (not under a schedule); once picked, the Picker takes its place", () => {
+    const byHand = render(createElement(RouteStarts, { plan: plan({ kind: "manual", schedule: null, paused: false }), onChange() {} }));
+    expect(byHand).toContain('<p class="rs-hint rs-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
+    // Judge 8 (words read twice): under On a schedule it read as the schedule's own.
     const sched = render(createElement(RouteStarts, { plan: plan(SCHED), onChange() {} }));
-    expect(sched).toContain('<p class="rs-hint rs-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
+    expect(sched).not.toContain("rs-event-hint");
     const issue = render(createElement(RouteStarts, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {} }));
     expect(issue).not.toContain("rs-event-hint");
     expect(issue).toContain('class="ui-picker rs-event"');

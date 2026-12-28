@@ -31,12 +31,44 @@ describe("the read-back says what the stop does", () => {
   });
 
   it("a Ship stop: as far as it goes, and whether it asks first", () => {
+    // A stop alone says what it does first when it is missing.
     expect(E.stopDoes(step("ship", { lane: "commit" }))).toBe("Commits the work.");
-    expect(E.stopDoes(step("ship", { lane: "push" }))).toBe("Commits the work and pushes the branch.");
-    expect(E.stopDoes(step("ship", { lane: "pr", ask_first: true }))).toBe("Commits, pushes and opens the pull request. It asks you first, before anything leaves this machine.");
-    expect(E.stopDoes(step("ship", { lane: "merge" }))).toBe("Commits, pushes, opens the pull request and merges it once CI is green.");
+    expect(E.stopDoes(step("ship", { lane: "push" }))).toBe("Pushes the branch; commits the work first if that isn't done.");
+    expect(E.stopDoes(step("ship", { lane: "pr", ask_first: true }))).toBe(
+      "Opens the pull request; commits and pushes first if that isn't done. It asks you first, before anything leaves this machine."
+    );
+    expect(E.stopDoes(step("ship", { lane: "merge" }))).toBe("Merges the pull request once CI is green; commits, pushes and opens the pull request first if that isn't done.");
     // Commit never leaves the machine: nothing to ask.
     expect(E.stopDoes(step("ship", { lane: "commit", ask_first: true }))).toBe("Commits the work.");
+  });
+
+  it("in a route, Commit, Push and Open PR each say only what they add (judge 8 finding 9)", () => {
+    const commit = step("ship", { lane: "commit" });
+    const push = step("ship", { lane: "push" });
+    const pr = step("ship", { lane: "pr" });
+    const agent = step("agent", { prompt: "" });
+    expect(E.stopDoes(commit, [agent])).toBe("Commits the work.");
+    expect(E.stopDoes(push, [agent, commit])).toBe("Pushes the branch.");
+    expect(E.stopDoes(pr, [agent, commit, push])).toBe("Opens the pull request.");
+    // A rung skipped before it: it says what it does first.
+    expect(E.stopDoes(pr, [agent, commit])).toBe("Opens the pull request; pushes the branch first if that isn't done.");
+    expect(E.stopDoes(step("ship", { lane: "merge" }), [push])).toBe("Merges the pull request once CI is green; opens the pull request first if that isn't done.");
+    // No three descriptions alike.
+    const said = [E.stopDoes(commit, [agent]), E.stopDoes(push, [agent, commit]), E.stopDoes(pr, [agent, commit, push])];
+    expect(new Set(said).size).toBe(3);
+  });
+
+  it("Commit, Push, Open PR and Merge have their own glyphs, from the app's own set", async () => {
+    const { stepIconKind, stopIconName } = await import("../icons/names");
+    const glyph = (lane?: string) => stopIconName(stepIconKind(step("ship", lane === undefined ? {} : { lane })));
+    expect([glyph("commit"), glyph("push"), glyph("pr"), glyph("merge")]).toEqual(["commit", "push", "pr", "merge"]);
+    expect(glyph()).toBe("push"); // no lane: a Push
+    expect(glyph("weird")).toBe("stop-ship");
+    expect(stopIconName(stepIconKind(step("agent")))).toBe("stop-agent");
+    // A saved route's line draws them: "Work, then open a PR".
+    const { routeLineOfPlan } = await import("../lib/routeLine");
+    const line = routeLineOfPlan({ name: "w", steps: [{ ...step("agent"), id: "a" }, { ...step("ship", { lane: "commit" }), id: "c" }, { ...step("ship", { lane: "push" }), id: "p" }, { ...step("ship", { lane: "pr" }), id: "r" }] });
+    expect(line.stops.map((x) => x.glyph)).toEqual(["stop-agent", "commit", "push", "pr"]);
   });
 
   it("CI checks, Wait, Wait for me, Command, Notify; an unknown kind says nothing", () => {

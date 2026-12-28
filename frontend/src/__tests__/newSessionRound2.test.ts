@@ -17,6 +17,7 @@ import {
   titleFromFolder,
   DESCRIBE_CAP_MS,
   agentMissingReason,
+  agentPickNote,
   plannedName,
   elapsedLabel,
   preferInstalled,
@@ -114,7 +115,11 @@ describe("uninstalled agents", () => {
     expect(preferInstalled("codex", ["codex", "claude"], null)).toBe("codex");
   });
   it("are marked in the picker, and read from /api/providers/status", () => {
-    expect(AGENT).toContain('installed && installed[p.name] === false ? " (not installed)" : ""');
+    // The words beside each agent: newSession agentPickNote ("not installed",
+    // or "needs sign-in" for one known not signed in), in brackets.
+    expect(AGENT).toContain("agentPickerItem(p.name, p.name + noteSuffix(agentPickNote(p.name, installed, signedOut)))");
+    expect(AGENT).toContain('(note ? " (" + note + ")" : "")');
+    expect(agentPickNote("codex", { codex: false }, null)).toBe("not installed");
     expect(DIALOG).toContain('"/api/providers/status"');
     expect(DIALOG).toContain("if (agentMissing && !runMode) {");
   });
@@ -214,7 +219,7 @@ describe("Templates vs Prompts: one line each", () => {
     expect(SCHEDULED_TAB).toContain("Everything here starts a new session by itself on a timer");
     // Prompts is not on screen here (newcomer judge, read twice): the top box is.
     expect(SCHEDULED_TAB).toContain("To tell a session that is already running, write @ and its name in the top box.");
-    expect(PROMPTS_DIALOG).toContain("Saved text you send to a running session.");
+    expect(PROMPTS_DIALOG).toContain("Saved prompts you send to a running session.");
     // The contradictions the judges quoted are gone.
     for (const src of [TEMPLATES_DIALOG, SCHEDULED_TAB]) {
       expect(src).not.toContain("is also what the Prompts bar pastes");

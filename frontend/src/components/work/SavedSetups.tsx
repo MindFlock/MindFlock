@@ -8,7 +8,7 @@
  *   Save this setup…   in Start's split ▾ (W2): a name, then the chips, the
  *                      folder, the task and the route are kept as a
  *                      template (POST /api/templates, the same store).
- *   Saved text ▾       at the box's right end (W7): a saved prompt goes in
+ *   Saved prompts ▾    at the box's right end (W7): a saved prompt goes in
  *                      at the caret.
  *   Shared files ▾     at the box's right end: a shared file goes in as the
  *                      words a send would paste for it (POST
@@ -132,7 +132,7 @@ function clip(text: string): string {
   return one.length > 64 ? one.slice(0, 63) + "…" : one;
 }
 
-/** Saved text ▾'s entries: your saved prompts, then the built-in ones. */
+/** Saved prompts ▾'s entries: your saved prompts, then the built-in ones. */
 export function savedTextEntries(saved: readonly Preset[], onInsert: (p: Preset) => void): MenuEntry[] {
   const row = (p: Preset, k: string): MenuEntry => ({ id: k + p.name, label: p.name, sub: clip(p.prompt), onSelect: () => onInsert(p) });
   const out: MenuEntry[] = saved.map((p) => row(p, "u:"));
@@ -189,10 +189,10 @@ export function BoxTools({
     : [{ id: "none", label: hub.data ? "Nothing in Shared files yet" : "Reading Shared files…", disabled: hub.data ? "empty" : "a moment" }];
   return (
     <span className="ss-tools">
-      <Button size="sm" variant="quiet" icon="edit" id="new-saved-text" aria-label="Insert saved text" title="Insert saved text at the caret" {...savedMenu.triggerProps}>
-        Saved text
+      <Button size="sm" variant="quiet" icon="edit" id="new-saved-text" aria-label="Insert a saved prompt" title="Put one of your saved prompts in the box, where the caret is" {...savedMenu.triggerProps}>
+        Saved prompts
       </Button>
-      {savedMenu.open && <Menu {...savedMenu.menuProps} label="Insert saved text" align="end" width={340} entries={savedTextEntries(saved, (p) => insert(p.prompt))} />}
+      {savedMenu.open && <Menu {...savedMenu.menuProps} label="Insert a saved prompt" align="end" width={340} entries={savedTextEntries(saved, (p) => insert(p.prompt))} />}
       <Button size="sm" variant="quiet" icon="shared" id="new-shared-files" aria-label="Attach from Shared files" title="Attach from Shared files: the agent gets its path" {...filesMenu.triggerProps}>
         Shared files
       </Button>

@@ -60,6 +60,8 @@ import { ReviewBlock } from "./ReviewBlock";
 import { PlanBlock } from "./PlanCard";
 import { planFirstLine } from "../../lib/planPrompt";
 import { openStop } from "../../lib/stopOpen";
+import { copyText } from "../../lib/clipboard";
+import { toast } from "../../lib/toast";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
@@ -227,6 +229,9 @@ function useOwnForms(p: DecisionCardProps) {
   const press = (b: FaceButton | FaceRow) => {
     // A failed stop's own dialog: the card opens it (lib/stopOpen).
     if (b.run.do === "stop") return openStop(p.card.title, p.card.flight?.step_id || "", b.run.edit);
+    // Copy the request (a failed queued start): here, and the card stays.
+    const copy = copyOf(b);
+    if (copy !== null) return void copyText(copy).then((ok) => toast(ok ? "Copied" : "Couldn't copy it", ok ? {} : { error: true }));
     if (own && "note" in b && b.note) return setNoteFor(b);
     if (own && "confirm" in b && b.confirm) return setConfirmFor(b);
     p.onPress(b);
@@ -626,6 +631,10 @@ function CompactCard(p: DecisionCardProps) {
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => setPlanOpen(false), [card.key]);
   const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
+  // A tile is narrow: the plan's name first, not "Wants to start on this
+  // plan: …" cut right before it (newcomer judge 8, finding 10).
+  const planName = card.kind === "plan_prompt" ? (card.prep.agentPlan?.title || "").trim() : "";
+  const headline = planName ? "Plan: " + planName : face.headline;
   const look = face.lookAt ? lookLine(face.lookAt) : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
   // Everything that is not the two answers: the quiet buttons first (a
   // failed stop's Run it again, Skip this stop), then the extras.
@@ -661,7 +670,7 @@ function CompactCard(p: DecisionCardProps) {
           <DecisionIcon kind={card.kind} todo={!!card.todo} size={16} />
         </span>
         <span className="dcc-hl" title={face.headline}>
-          {face.headline}
+          {headline}
         </span>
         <span className="dcc-more">
           <MoreButton items={more} onPress={f.press} who={who} />
@@ -673,7 +682,7 @@ function CompactCard(p: DecisionCardProps) {
         )}
         {card.kind === "plan_prompt" && (
           <button type="button" className="dcc-look dcc-plan-toggle linklike" aria-expanded={planOpen} title={look || "Read the plan"} onClick={() => setPlanOpen((v) => !v)}>
-            <Icon name={planOpen ? "chev-d" : "chev-r"} size={12} /> {planOpen ? "Hide the plan" : look ? "Read the plan · " + planLine : "Read the plan"}
+            <Icon name={planOpen ? "chev-d" : "chev-r"} size={12} /> {planOpen ? "Hide the plan" : look && !planName ? "Read the plan · " + planLine : "Read the plan"}
           </button>
         )}
         {yes && !face.rows.length && (
@@ -736,6 +745,13 @@ function CompactCard(p: DecisionCardProps) {
       </article>
     </div>
   );
+}
+
+/** The words a press copies here (an extra `copy`: a failed queued start's
+ * request), or null for a press that is an answer. */
+export function copyOf(b: FaceButton | FaceRow): string | null {
+  const op = b.run.do === "op" ? (b.run.op as { op?: string; act?: string; text?: string }) : null;
+  return op && op.op === "extra" && op.act === "copy" ? String(op.text || "") : null;
 }
 
 /** The folds of a full card, in the contract's order: What it did (✓/✗

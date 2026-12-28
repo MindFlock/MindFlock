@@ -455,4 +455,4 @@ def test_the_rows_line_on_a_plan_says_what_the_card_says():
     }
     got = words.row_status(inst)
     assert got["state"] == "asks" and got["needs_you"] is True
-    assert got["line"] == "Wants to start on its plan: Per-key rate limiter"
+    assert got["line"] == "Plan: Per-key rate limiter"

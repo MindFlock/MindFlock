@@ -908,6 +908,44 @@
     "effect": "Does it",
     "op": "approve"
    }
+  },
+  {
+   "id": "c29",
+   "kind": "sign_in",
+   "glyph": "k-account",
+   "band": "trouble",
+   "session": {
+    "title": "codex-one"
+   },
+   "subject": "codex-one",
+   "since": 1798300000,
+   "headline": "Sign in to Codex",
+   "short": "Waits for sign-in",
+   "ref": "session:codex-one",
+   "yes": {
+    "label": "Sign in",
+    "effect": "Opens codex-one: Codex asks you to sign in in its terminal",
+    "op": "yes"
+   }
+  },
+  {
+   "id": "c30",
+   "kind": "couldnt_start",
+   "glyph": "k-failed",
+   "band": "trouble",
+   "session": {
+    "title": "flaky-ci"
+   },
+   "subject": "flaky-ci",
+   "since": 1798300000,
+   "headline": "Its agent couldn't start: Windows drive not answering",
+   "short": "Couldn't start",
+   "ref": "session:flaky-ci",
+   "yes": {
+    "label": "Try again",
+    "effect": "Starts the agent again; its task is kept until it starts",
+    "op": "yes"
+   }
   }
  ]
 }

@@ -26,7 +26,7 @@ import { verifySentence } from "../../lib/verifyStop";
 import { ChipRow, FlField, NumberField, PromptBox, Seg, TextField, Toggle, DurationField } from "./controls";
 import "./Flights.css";
 import "./StopParts.css";
-import { Icon } from "../../icons";
+import { Icon, stepIconKind } from "../../icons";
 
 /** A kind's name as the palette and the inspector say it: a `you` stop is a
  * perch (an older server still calls it "You"), a `someone` stop waits on
@@ -570,7 +570,7 @@ export function StopInspector({
     <section className={"fl-inspector" + (perch ? " fl-inspector-perch" : "") + (readOnly ? " fl-readonly" : "")} aria-label={"Stop: " + step.title}>
       <header className="fl-inspector-head">
         <span className="fl-box-icon">
-          <StopIcon kind={perch ? "perch" : step.kind} />
+          <StopIcon kind={perch ? "perch" : stepIconKind(step)} />
         </span>
         <span className="fl-inspector-kind">
           <strong>{kindName(def, step.kind)}</strong>
@@ -664,7 +664,7 @@ export function StopForm({
           change: a Verify stop's whole check (lib/verifyStop.ts), any
           other's halt point, Only when and If it fails. */}
       <p className={"fl-form-note fl-stop-sentence fl-fld-wide" + (verify ? " vf-sentence" : " muted")} role="status" aria-label="What the route does here">
-        {verify ? stopSentence(step, fallback, verifySentence(step.config, onFail)) : [stopDoes(step), stopSentence(step, fallback, "", [def])].filter(Boolean).join(" ")}
+        {verify ? stopSentence(step, fallback, verifySentence(step.config, onFail)) : [stopDoes(step, lineSteps ? lineSteps.slice(0, Math.max(0, lineSteps.findIndex((x) => x.id === step.id))) : undefined), stopSentence(step, fallback, "", [def])].filter(Boolean).join(" ")}
       </p>
       <FlField label="Title" wide={false} hint={errHint("title")}>
         <TextField label="Stop title" value={step.title} onChange={(t) => !readOnly && onChange({ title: t })} />

@@ -448,7 +448,7 @@ MISSING = (
 #: What a card whose plan was cut says.
 CUT = "This is the start of the plan. Open the session to read all of it."
 #: A plan read off the agent's screen.
-FROM_SCREEN = "Read from the agent's screen."
+FROM_SCREEN = "MindFlock copied this plan from the agent's terminal."
 
 
 def headline(plan: dict) -> str:

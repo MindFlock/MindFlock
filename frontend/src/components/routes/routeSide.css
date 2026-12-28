@@ -146,7 +146,8 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-.rs-on {
+.rs-on,
+.rs-unscheduled {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);

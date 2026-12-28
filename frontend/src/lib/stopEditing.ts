@@ -551,12 +551,34 @@ export function canFail(kind: string, kinds?: readonly (Pick<StepKindDef, "kind"
   return !NEVER_FAILS.has(kind);
 }
 
+/** The ship ladder, each rung doing the ones before it when they are not done. */
+const SHIP_LADDER = ["commit", "push", "pr", "merge"] as const;
+/** What each Ship rung adds, alone (judge 8 finding 9). */
+const SHIP_ADDS: Record<string, string> = {
+  commit: "Commits the work",
+  push: "Pushes the branch",
+  pr: "Opens the pull request",
+  merge: "Merges the pull request once CI is green",
+};
+/** What it does first when no stop before it did, by the rungs missing. */
+const SHIP_FIRST: Record<string, string> = {
+  commit: "commits the work",
+  push: "pushes the branch",
+  "commit push": "commits and pushes",
+  pr: "opens the pull request",
+  "push pr": "pushes and opens the pull request",
+  "commit push pr": "commits, pushes and opens the pull request",
+};
+
 /** What a stop will DO with its settings, in one sentence — the read-back's
  * first part, so the dialog says what happens before what happens if it
- * fails: "Commits, pushes and opens the pull request.", "Waits up to 60 min
- * for the PR's CI checks to pass." "" for a kind without one (its own
- * summary under its name says it). */
-export function stopDoes(step: Pick<FlightStep, "kind" | "config">): string {
+ * fails: "Opens the pull request.", "Waits up to 60 min for the PR's CI
+ * checks to pass." "" for a kind without one (its own summary under its name
+ * says it). A Ship stop says only what it adds when the stops `before` it
+ * already do the earlier rungs ("Pushes the branch." after a Commit), and
+ * what it does first when they don't ("Pushes the branch; commits the work
+ * first if that isn't done."). No `before`: a stop alone. */
+export function stopDoes(step: Pick<FlightStep, "kind" | "config">, before?: readonly Pick<FlightStep, "kind" | "config">[]): string {
   const c = (step.config || {}) as Record<string, unknown>;
   const n = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
   // In the field's own unit (minutes) until it is clearer in hours.
@@ -573,13 +595,16 @@ export function stopDoes(step: Pick<FlightStep, "kind" | "config">): string {
     }
     case "ship": {
       const lane = String(c.lane ?? "push").trim().toLowerCase();
-      const does: Record<string, string> = {
-        commit: "Commits the work.",
-        push: "Commits the work and pushes the branch.",
-        pr: "Commits, pushes and opens the pull request.",
-        merge: "Commits, pushes, opens the pull request and merges it once CI is green.",
-      };
-      const said = does[lane] || "";
+      const at = (SHIP_LADDER as readonly string[]).indexOf(lane);
+      // The highest rung a Ship stop before this one reaches (-1: none).
+      const done = Math.max(
+        -1,
+        ...(before || [])
+          .filter((b) => b.kind === "ship")
+          .map((b) => (SHIP_LADDER as readonly string[]).indexOf(String((b.config as Record<string, unknown> | undefined)?.lane ?? "push").trim().toLowerCase()))
+      );
+      const first = at > 0 ? SHIP_FIRST[SHIP_LADDER.slice(done + 1, at).join(" ")] || "" : "";
+      const said = at < 0 ? "" : SHIP_ADDS[lane] + (first ? "; " + first + " first if that isn't done." : ".");
       return said && c.ask_first && lane !== "commit" ? said + " It asks you first, before anything leaves this machine." : said;
     }
     case "checks":

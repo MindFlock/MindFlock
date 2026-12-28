@@ -191,6 +191,20 @@ const FOLD_KINDS: Partial<Record<string, string>> = {
   check: "Done",
 };
 
+/** The longest session name `text` mentions as a whole word, or "". */
+function namedIn(text: string, names: ReadonlySet<string>): string {
+  let best = "";
+  for (const n of names) {
+    if (!n || n.length <= best.length) continue;
+    const at = text.indexOf(n);
+    if (at < 0) continue;
+    const before = at === 0 ? " " : text[at - 1];
+    const after = text[at + n.length] ?? " ";
+    if (/[\s“"'(]/.test(before) && /[\s:,.;”"')]/.test(after)) best = n;
+  }
+  return best;
+}
+
 /** A folded toast's heading and line. One about a session is headed by the
  * session's name, as the rows under Needs you are ("Carry on: run “Push”
  * — search-index" → search-index, "Carry on: run “Push”"); another by its
@@ -202,6 +216,10 @@ export function foldedHeading(t: Pick<ToastItem, "title" | "message" | "icon" | 
   const colon = /^([^:\s]+): (.+)$/.exec(t.title);
   if (colon && names.has(colon[1])) return { name: colon[1], text: colon[2] + (msg ? " — " + msg : "") };
   const text = t.title + (msg ? " — " + msg : "");
+  // A failure that names its session ("Shipping failed on release-notes: …")
+  // is headed by it too, never only "Didn't work" (judge 8, finding 4).
+  const named = namedIn(t.title + " " + msg, names);
+  if (named) return { name: named, text };
   if (t.stays) return { name: "Didn't work", text };
   if (/^Route\b/.test(t.title)) return { name: "Routes", text };
   return { name: FOLD_KINDS[t.icon || "check"] || "Note", text };

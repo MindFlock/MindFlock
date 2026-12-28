@@ -1489,6 +1489,11 @@ def prepare_device_links(sb: Sandbox, names=tuple(DEVICES)) -> None:
     )
 
 
+def prepare_mac_mini_link(sb: Sandbox) -> None:
+    """Pair this computer with mac-mini only (``v1-fleet``)."""
+    prepare_device_links(sb, ("mac-mini",))
+
+
 #: This computer's memory in ``memory-tight``: 22.4 of 25.4 GB in use, and
 #: processes stalled on memory 24 % of the last minute — "low" (tight), not
 #: critical (backend/memory_pressure.py's lines).
@@ -2005,12 +2010,22 @@ def capabilities(name: str, spec: Dict[str, Any], sessions: int) -> Dict[str, An
 
 
 def serve_device(hello: dict, rows: List[dict], caps: dict) -> ThreadingHTTPServer:
-    """One fake MindFlock on a free 127.0.0.1 port: hello, its sessions and
-    its capability report, read-only; anything else is a 404."""
+    """One fake MindFlock on a free 127.0.0.1 port: hello, its sessions, its
+    capability report and what runs by itself there (nothing: a 1.0
+    MindFlock's empty list), read-only; anything else is a 404.
+
+    It answers every read the other computer's pages make of a linked
+    computer, so they agree that it is there: with no Running-by-itself
+    list, that page said "mac-mini: didn't answer" while Settings said
+    Connected and the phone listed its session as working (judge 8 daily,
+    finding 4)."""
     bodies = {
         "/api/remote/hello": json.dumps(hello).encode(),
         "/api/instances": json.dumps(rows).encode(),
         "/api/placement/capabilities": json.dumps(caps).encode(),
+        "/api/unattended/running": json.dumps(
+            {"device": hello.get("device", ""), "rows": []}
+        ).encode(),
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -2156,8 +2171,11 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "routes": ["lead-running", "halted", "waiting", "failed"],
         "reports": ["release-notes"],
         "gh_prs": True,
+        # Paired with the one computer it stands up: a token for work-pc too
+        # made Running by itself say "work-pc: offline" about a computer
+        # no other page shows (judge 8 daily, finding 4).
         "prepare": _prepare(
-            prepare_accounts, prepare_device_links, prepare_move_record
+            prepare_accounts, prepare_mac_mini_link, prepare_move_record
         ),
         "after": [
             switch_account("orchestrator", "work"),

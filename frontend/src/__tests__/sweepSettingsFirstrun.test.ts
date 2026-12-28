@@ -44,7 +44,7 @@ describe("settings search finds a setting by the job's words", () => {
     ["command warning", "General → Long-command alert"],
     ["keep awake", "Health → Keep this computer awake"],
     ["lid", "Health → Keep this computer awake"],
-    ["crash", "General → Bring agents back after a crash"],
+    ["crash", "General → Restart agents when MindFlock starts again"],
     ["what's new", "General → What's new"],
     ["ticket source", "Connections → Ticket tracker"],
     ["git author", "Your computers → You"],

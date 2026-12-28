@@ -17,7 +17,11 @@ same four numbers to every window and phone:
   away (one that already waited before is in the list, not here);
 * **need**: the whole Needs you list, its one count (core.needs_you) and how
   long its oldest card has waited;
-* **running**: the sessions working now.
+* **running**: the sessions working now, by the lower bar's own rule
+  (:func:`fleet_bucket`, the same as the web's ``fleetBucket`` and the
+  phone's ``bucket``) over every row of the session list: sessions on your
+  other computers and sessions with no route count too, so the strip's
+  "still running" and the bar's "N working" agree (judge 8 daily, finding 1).
 
 Each number is ``len(rows)`` of the rows it serves (need's rows are the list
 itself), so a number never says more than its list can show. The strip shows
@@ -47,6 +51,7 @@ __all__ = [
     "LANDED_KEEP_S",
     "SHOW_S",
     "absence",
+    "fleet_bucket",
     "note_input",
     "note_landed",
     "subscribe",
@@ -229,6 +234,35 @@ def _landed() -> List[dict]:
 # --------------------------------------------------------------------------- #
 # The four numbers
 # --------------------------------------------------------------------------- #
+def fleet_bucket(row: dict) -> str:
+    """Which of the lower bar's counts ``row`` is in: ``working``,
+    ``queued``, ``held``, ``asleep`` or ``""``. The one rule for "working",
+    step for step the web's ``fleetBucket`` (bars/items/fleet/fleetItemModel)
+    and the phone's ``bucket`` (mobile-flock.js): a session shared to you
+    from someone else's computer is theirs; one on your other computer that
+    did not answer its last ask is not known; a start waiting in the launch
+    gate is queued; a row still being made otherwise is nothing yet; a
+    worker its lead holds is held; then the agent's own activity."""
+    if not isinstance(row, dict) or row.get("peer_share"):
+        return ""
+    # Another computer's session whose computer did not answer its last ask
+    # (core.remote merged_instances): what it does now is not known.
+    if row.get("device") and row.get("device_quiet"):
+        return ""
+    if row.get("waiting_for_memory"):
+        return "queued"
+    if row.get("pending"):
+        return ""
+    order = row.get("order")
+    if isinstance(order, dict) and order.get("state") == "held":
+        return "held"
+    if row.get("activity") == "working":
+        return "working"
+    if row.get("sleeping"):
+        return "asleep"
+    return ""
+
+
 def _title(card: dict) -> str:
     return str((card.get("session") or {}).get("title") or "")
 
@@ -256,7 +290,8 @@ def summary(
 ) -> dict:
     """``GET /api/away``. ``cards``: the Needs you list as built
     (core.decisions, one per session, in the list's order); ``rows``: the
-    session rows. ``{away: false}`` when there is no absence to tell, or
+    session rows (this computer's and your other computers', as
+    ``GET /api/instances`` lists them). ``{away: false}`` when there is no absence to tell, or
     nothing changed in it; else ``{away: true, id, start, end, back,
     finished, stopped, need, running}``, each of the four ``{count, rows}``
     (need: ``{count, oldest}``, its rows are the list)."""
@@ -309,8 +344,8 @@ def summary(
             "glyph": "st-working",
             "at": 0.0,
         }
-        for r in local
-        if _words.state_of(r) == "working"
+        for r in rows
+        if r.get("title") and fleet_bucket(r) == "working"
     ]
     new_asks = sum(1 for c in cards if inside(_num(c.get("since"))))
     if not (finished or stopped or new_asks):
@@ -337,10 +372,31 @@ def summary(
 def current(now: Optional[float] = None) -> dict:
     """:func:`summary` over the live server's list and rows."""
     from backend.web.core import decisions as _decisions
-    from backend.web.core import events as _events
 
     now = time.time() if now is None else float(now)
     a = absence(now)
     if not a:
         return {"away": False}
-    return summary(_decisions.decisions(), _events.sessions_snapshot(), now=now, away=a)
+    return summary(_decisions.decisions(), _session_rows(), now=now, away=a)
+
+
+def _session_rows() -> List[dict]:
+    """The session list as ``GET /api/instances`` serves it, for the counts:
+    this computer's rows (with a wake that just happened) and your other
+    computers' (without a copy a move is still making of a session here)."""
+    from backend.web.core import events as _events
+
+    rows = _events.sessions_snapshot()
+    try:
+        from backend.web.core import sleep as _sleep
+
+        _sleep.overlay(rows)
+    except Exception:  # noqa: BLE001 — the rows as the tick left them
+        pass
+    try:
+        from backend.web.core import remote as _remote
+
+        rows += _remote.without_arriving_copies(_remote.merged_instances(), rows)
+    except Exception:  # noqa: BLE001 — no other computers: this one's rows
+        pass
+    return rows

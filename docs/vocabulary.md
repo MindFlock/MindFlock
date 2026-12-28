@@ -77,6 +77,7 @@ the sidebar, the bottom bar and the corner card (OD-63).
 | `queue` | Waits its turn | it starts after the ones ahead of it; with how many: "Waits its turn · 2 ahead" |
 | `turn` | Waits its turn | a worker that starts when the workers before it finish |
 | `drive` | Waits · the drive | a drive agents read at start isn't answering; it starts once it does |
+| `signin` | Waits for sign-in | its agent isn't signed in on this computer; it can't start or go on until you sign in, so it is a card in Needs you (Stopped) |
 <!-- /words:waits -->
 
 <!-- words:pressure (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
@@ -128,7 +129,7 @@ the Yes and No words on cards; these action names never change.
 | `move` | Move to › | — | "Continues on {computer} at its next pause" | `mindflock send NAME COMPUTER` (alias move) |
 | `bring-back` | Bring back | — | "Returns it to this computer" | `mindflock send NAME --back` |
 | `route` | Put on a route › | 0–9 in the picker | "Starts {route} at its first stop, at once" | `mindflock route NAME ROUTE` |
-| `stop-route` | Stop | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` (on Running by itself too) |
+| `stop-route` | Stop | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` (on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)) |
 | `run-again` | Run it again | R | "Runs the stop again as it is" | `mindflock route NAME --again` |
 | `skip` | Skip this stop | — | "Moves on; the stop is marked skipped, not done" | `mindflock route NAME --skip` |
 | `restart` | Restart it | — | "Starts the agent again in the same session, with its history" | `mindflock restart NAME` |

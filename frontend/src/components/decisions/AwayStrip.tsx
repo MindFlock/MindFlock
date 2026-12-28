@@ -9,7 +9,13 @@
  *                        sessions that landed, as plain rows with Open
  *   stopped or failed    the stopped-or-failing cards that came in while away
  *   need you · oldest    the whole list: THE one count (lib/oneList)
- *   still running        the sessions working now
+ *   still running        the sessions working now, by the lower bar's own
+ *                        rule over the same session list (fleetItemModel
+ *                        fleetBucket): the strip, the Terminals line and
+ *                        the bar's "N working" read one list at one moment,
+ *                        so they never disagree (judge 8 daily, finding 1).
+ *                        The server's rows (same rule) stand in only until
+ *                        the window has the list
  *
  * Each number is a button that filters (`#needs-you/away/<filter>`): need you
  * is the list as it is (the default), the other three list their rows here
@@ -37,6 +43,9 @@ import { Icon, isIconName } from "../../icons";
 import { queryClient } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
+import type { Instance } from "../../api/types";
+import { stateWord } from "../../words";
+import { workingRows, type FleetRow } from "../bars/items/fleet/fleetItemModel";
 import { sinceWords } from "../../lib/format";
 import { useOneCount } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
@@ -110,15 +119,37 @@ export function parseAway(body: unknown): AwayNumbers | null {
   };
 }
 
-/** The rows a filter lists (need: none here, the list itself is its rows). */
-export function awayRows(a: AwayNumbers, f: AwayFilter): AwayRow[] {
-  return f === "finished" ? a.finished : f === "stopped" ? a.stopped : f === "running" ? a.running : [];
+/** "still running"'s rows from the session list this window has: every row
+ * the lower bar counts as working (sessions on your other computers and
+ * sessions with no route included), in the list's order. */
+export function runningRowsOf(rows: readonly (FleetRow & Partial<Pick<Instance, "title">>)[] | null | undefined): AwayRow[] {
+  return workingRows(rows).map((r) => ({
+    card: "",
+    session: r.title,
+    subject: r.title,
+    short: stateWord("working"),
+    glyph: "st-working",
+    at: 0,
+  }));
+}
+
+/** The rows a filter lists (need: none here, the list itself is its rows).
+ * `running`: the live rows of still running (runningRowsOf), when the
+ * window has the session list; else the server's. */
+export function awayRows(a: AwayNumbers, f: AwayFilter, running?: AwayRow[] | null): AwayRow[] {
+  return f === "finished" ? a.finished : f === "stopped" ? a.stopped : f === "running" ? running || a.running : [];
 }
 
 /** The number each button says: the length of the rows it lists; need you
  * is the one count (`need`, the list's own number when the page has it). */
-export function awayCount(a: AwayNumbers, f: AwayFilter, need?: number | null): number {
-  return f === "need" ? (typeof need === "number" ? need : a.need.count) : awayRows(a, f).length;
+export function awayCount(a: AwayNumbers, f: AwayFilter, need?: number | null, running?: AwayRow[] | null): number {
+  return f === "need" ? (typeof need === "number" ? need : a.need.count) : awayRows(a, f, running).length;
+}
+
+/** The live rows of still running, or null until the list is in. */
+function useRunningRows(): AwayRow[] | null {
+  const { data } = useInstances();
+  return data ? runningRowsOf(data) : null;
 }
 
 /** "18 h 20 min", "45 min", "2 d 3 h": how long the absence was. */
@@ -348,8 +379,8 @@ installAwayInput();
 /** The numbers' words on a narrow lower bar: one or two each. */
 const SHORT_WORDS: Record<AwayFilter, string> = { finished: "finished", stopped: "stopped", need: "need you", running: "running" };
 
-function NumberButton({ f, a, need, on, line, short }: { f: AwayFilter; a: AwayNumbers; need: number | null; on: boolean; line?: boolean; short?: boolean }) {
-  const n = awayCount(a, f, need);
+function NumberButton({ f, a, need, running, on, line, short }: { f: AwayFilter; a: AwayNumbers; need: number | null; running: AwayRow[] | null; on: boolean; line?: boolean; short?: boolean }) {
+  const n = awayCount(a, f, need, running);
   const words = short ? SHORT_WORDS[f] : filterWords(f, a);
   return (
     <button
@@ -371,6 +402,7 @@ export function AwayStrip() {
   const a = useAway();
   const f = useAwayFilter();
   const one = useOneCount();
+  const running = useRunningRows();
   useEffect(() => {
     if (a) shownOnNeedsYou = a.id;
   }, [a]);
@@ -384,7 +416,7 @@ export function AwayStrip() {
       </span>
       <span className="mf-away-nums">
         {AWAY_FILTERS.map((k) => (
-          <NumberButton key={k} f={k} a={a} need={need} on={(f || "need") === k} />
+          <NumberButton key={k} f={k} a={a} need={need} running={running} on={(f || "need") === k} />
         ))}
       </span>
       <Tooltip label="Hide this until you have been away again">
@@ -404,7 +436,7 @@ export function AwayList({ filter: f }: { filter: AwayFilter }) {
   const a = useAway();
   const { data: instances } = useInstances();
   if (!a || f === "need") return null;
-  const rows = awayRows(a, f);
+  const rows = awayRows(a, f, instances ? runningRowsOf(instances) : null);
   const agentOf = (t: string) => {
     const inst = (instances || []).find((i) => i.title === t);
     return inst?.provider || inst?.program || "";
@@ -450,6 +482,7 @@ export function AwayLine({ folded }: BarItemProps) {
   const short = folded === "short";
   const a = useAway();
   const one = useOneCount();
+  const running = useRunningRows();
   const selecting = useUi((s) => s.bulkSelected.size > 0);
   if (!a || selecting) return null;
   const need = one ? one.count : null;
@@ -458,7 +491,7 @@ export function AwayLine({ folded }: BarItemProps) {
       <b>{short ? "Away" : "While you were away"}</b>
       <span className="mf-away-when">{spanWords(a.end - a.start)}</span>
       {AWAY_FILTERS.map((k) => (
-        <NumberButton key={k} f={k} a={a} need={need} on={false} line short={short} />
+        <NumberButton key={k} f={k} a={a} need={need} running={running} on={false} line short={short} />
       ))}
       <Tooltip label="Hide this until you have been away again">
         <Button variant="quiet" size="sm" icon="x" id="away-line-x" className="mf-away-x" aria-label="Hide" onClick={() => putAwayNow(a.id)} />

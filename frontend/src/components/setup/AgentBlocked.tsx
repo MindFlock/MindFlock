@@ -18,7 +18,7 @@
  * While a "not signed in" banner is up it re-reads the Setup payload, so the
  * row and pane clear by themselves once the sign-in lands. */
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { useUi } from "../../state/store";
 import { agentName } from "../../lib/agentNames";
 import { reviveSession } from "../../lib/revive";
@@ -95,20 +95,52 @@ export async function reviveIfSignedIn(title: string, provider: string): Promise
   return reviveSession(title);
 }
 
-/** Sign in, then relaunch the session's agent (it quit at launch). */
+/** A "Sign in" pressed somewhere else (the Needs you card, backend
+ * core/decisions_start): the session to sign in from, and every session
+ * that waits for the same sign-in (each starts again once it lands). */
+let signInAsked: { title: string; titles: string[] } | null = null;
+const SIGN_IN_ASKED = "mf:agent-sign-in";
+
+/** The card's Yes: what the sidebar's "Sign in" does. The session opens —
+ * its terminal shows the agent's sign-in — and, when its agent quit, its
+ * pane opens the sign-in window; once signed in, each of `titles` starts
+ * again. */
+export function askSignIn(title: string, titles: readonly string[], exited: boolean): void {
+  // `open`: from Needs you it goes to the session, never back to its card.
+  selectSession(title, { open: true });
+  if (!exited) return;
+  signInAsked = { title, titles: titles.length ? [...titles] : [title] };
+  window.dispatchEvent(new CustomEvent(SIGN_IN_ASKED));
+}
+
+/** Take the card's ask for `title`, once: the sessions to start again. */
+export function takeSignInAsk(title: string): string[] | null {
+  if (!signInAsked || signInAsked.title !== title) return null;
+  const titles = signInAsked.titles;
+  signInAsked = null;
+  return titles;
+}
+
+/** Sign in, then relaunch the session's agent (it quit at launch) — and
+ * every other session that waited for the same sign-in, when the Needs you
+ * card asked for it. */
 function useSignInThenRestart(title: string, b: AgentBlock) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<string[] | null>(null);
   const window_ = open ? (
     <SignInWindow
       provider={b.name}
       onClose={() => {
-        setOpen(false);
+        const titles = open;
+        setOpen(null);
         notifyConnectionsChanged();
-        void reviveIfSignedIn(title, b.name);
+        void (async () => {
+          for (const t of titles) await reviveIfSignedIn(t, b.name);
+        })();
       }}
     />
   ) : null;
-  return { start: () => setOpen(true), window_ };
+  const start = useCallback((titles: string[] = [title]) => setOpen(titles), [title]);
+  return { start, window_ };
 }
 
 /** The rail row's chip: `className` is the row's stage-chip classes. */
@@ -161,6 +193,18 @@ export function AgentBlockedBanner({ block, title }: { block: AgentBlock | null;
 function Banner({ block, title }: { block: AgentBlock; title: string }) {
   const signIn = useSignInThenRestart(title, block);
   const install = useOpenInstall(block.name);
+  // "Sign in" on its Needs you card: the sign-in window opens here.
+  const startSignIn = signIn.start;
+  useEffect(() => {
+    if (!block.exited) return;
+    const take = () => {
+      const titles = takeSignInAsk(title);
+      if (titles) startSignIn(titles);
+    };
+    take();
+    window.addEventListener(SIGN_IN_ASKED, take);
+    return () => window.removeEventListener(SIGN_IN_ASKED, take);
+  }, [block.exited, title, startSignIn]);
   return (
     <div className="pane-noagent" role="alert" data-why={block.why}>
       <span>{blockedSentence(block)}</span>

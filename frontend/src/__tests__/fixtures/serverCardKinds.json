@@ -130,7 +130,7 @@
     "title": "s-memory"
    },
    "short": "The memory card: what happened, in a\u2026",
-   "since": 1799997000.0,
+   "since": 1799997060.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -161,7 +161,7 @@
    "ref": "card:memory_move-18a30aea534c",
    "session": null,
    "short": "The memory_move card: what happened\u2026",
-   "since": 1799997060.0,
+   "since": 1799997120.0,
    "subject": "mac-mini",
    "yes": {
     "careful": false,
@@ -196,7 +196,7 @@
     "title": "s-paused"
    },
    "short": "The paused card",
-   "since": 1799997180.0,
+   "since": 1799997240.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -231,7 +231,7 @@
     "title": "s-permission"
    },
    "short": "The permission card: what happened, in\u2026",
-   "since": 1799997240.0,
+   "since": 1799997300.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -266,7 +266,7 @@
     "title": "s-plan"
    },
    "short": "The plan card: what happened, in a\u2026",
-   "since": 1799997300.0,
+   "since": 1799997360.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -301,7 +301,7 @@
     "title": "s-question"
    },
    "short": "The question card: what happened, in a\u2026",
-   "since": 1799997420.0,
+   "since": 1799997480.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -336,7 +336,7 @@
     "title": "s-ready-for-pr"
    },
    "short": "Ready for a PR",
-   "since": 1799997480.0,
+   "since": 1799997540.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -371,7 +371,7 @@
     "title": "s-scope"
    },
    "short": "The scope card: what happened, in a\u2026",
-   "since": 1799997660.0,
+   "since": 1799997720.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -406,7 +406,7 @@
     "title": "s-setup"
    },
    "short": "The setup card: what happened, in a\u2026",
-   "since": 1799997720.0,
+   "since": 1799997780.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -437,7 +437,7 @@
    "ref": "card:share_history-ec293888813e",
    "session": null,
    "short": "The share_history card: what happened\u2026",
-   "since": 1799997780.0,
+   "since": 1799997840.0,
    "subject": "mac-mini",
    "yes": {
     "careful": false,
@@ -472,7 +472,7 @@
     "title": "s-ship"
    },
    "short": "The ship card: what happened, in a\u2026",
-   "since": 1799997840.0,
+   "since": 1799997900.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -507,7 +507,7 @@
     "title": "s-stop"
    },
    "short": "The stop card: what happened, in a\u2026",
-   "since": 1799997900.0,
+   "since": 1799998020.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -542,7 +542,7 @@
     "title": "s-team-step"
    },
    "short": "The team_step card: what happened, in\u2026",
-   "since": 1799997960.0,
+   "since": 1799998080.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -694,6 +694,41 @@
    "extras": [],
    "folds": [],
    "glyph": "k-failed",
+   "headline": "The couldnt_start card: what happened, in a sentence",
+   "id": "couldnt_start-a398ec330c47",
+   "kind": "couldnt_start",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-couldnt-start",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-couldnt-start"
+   },
+   "short": "Couldn't start",
+   "since": 1799996820.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-failed",
    "headline": "The failed_stop card: what happened, in a sentence",
    "id": "failed_stop-5c114d917e9e",
    "kind": "failed_stop",
@@ -713,7 +748,7 @@
     "title": "s-failed-stop"
    },
    "short": "A stop failed",
-   "since": 1799996880.0,
+   "since": 1799996940.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -748,7 +783,7 @@
     "title": "s-pr-checks"
    },
    "short": "The PR's checks failed",
-   "since": 1799997360.0,
+   "since": 1799997420.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -779,7 +814,42 @@
    "ref": "unattended:nightly",
    "session": null,
    "short": "Scheduled run failed",
-   "since": 1799997600.0,
+   "since": 1799997660.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "trouble",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-account",
+   "headline": "The sign_in card: what happened, in a sentence",
+   "id": "sign_in-ce79221cca77",
+   "kind": "sign_in",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "session:s-sign-in",
+   "session": {
+    "agent": "claude",
+    "device": "",
+    "title": "s-sign-in"
+   },
+   "short": "Waits for sign-in",
+   "since": 1799997960.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -814,7 +884,7 @@
     "title": "s-followup"
    },
    "short": "A follow-up came back",
-   "since": 1799996940.0,
+   "since": 1799997000.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -860,7 +930,7 @@
    "ref": "card:overlap-b57fc60add11",
    "session": null,
    "short": "2 sessions change one file",
-   "since": 1799997120.0,
+   "since": 1799997180.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -895,7 +965,7 @@
     "title": "s-review"
    },
    "short": "Ready to review",
-   "since": 1799997540.0,
+   "since": 1799997600.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -930,7 +1000,7 @@
     "title": "s-verify"
    },
    "short": "Verify waits on you",
-   "since": 1799998020.0,
+   "since": 1799998140.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -965,7 +1035,7 @@
     "title": "s-verify-stop"
    },
    "short": "The verify_stop card: what happened\u2026",
-   "since": 1799998080.0,
+   "since": 1799998200.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1015,6 +1085,7 @@
   "budget",
   "checks",
   "choice",
+  "couldnt_start",
   "device_takes",
   "failed_stop",
   "followup",
@@ -1033,6 +1104,7 @@
   "setup",
   "share_history",
   "ship",
+  "sign_in",
   "stop",
   "team_step",
   "verify",

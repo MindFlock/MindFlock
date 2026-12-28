@@ -6,7 +6,7 @@ import { api } from "../../../api/client";
 import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
 import { openSettings } from "../../../lib/openSettings";
 import { Picker } from "../../ui/Picker";
-import { modelLabel, type InstalledMap, type Provider } from "../newSession";
+import { agentPickNote, modelLabel, type InstalledMap, type Provider } from "../newSession";
 import { agentPickerItem } from "../../ui/AgentLogo";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
@@ -71,12 +71,16 @@ export function accountSetter(ctx: AccountCtx) {
   return setAccount;
 }
 
+/** " (needs sign-in)" after an agent's name in the picker; "" for none. */
+const noteSuffix = (note: string) => (note ? " (" + note + ")" : "");
+
 export function AgentFields({
   scope = "new",
   defaultLabel,
   program,
   providers,
   installed = null,
+  signedOut = null,
   setAgent,
   device,
   authProfiles,
@@ -100,6 +104,9 @@ export function AgentFields({
   /** Which agents this device has (null = unknown): a missing one is
    * marked "not installed" in the list, and Create refuses it. */
   installed?: InstalledMap | null;
+  /** Agents this device's setup check knows aren't signed in: marked
+   * "needs sign-in", still pickable. */
+  signedOut?: Record<string, boolean> | null;
   setAgent(value: string): void;
   device: string;
   /** The account picker's data; a form without one (a template's) leaves
@@ -144,7 +151,7 @@ export function AgentFields({
           items={[
             ...(defaultLabel !== undefined ? [{ id: "", label: defaultLabel }] : []),
             ...(!providers.some((p) => p.name === program) && program ? [agentPickerItem(program)] : []),
-            ...shown.map((p) => agentPickerItem(p.name, p.name + (installed && installed[p.name] === false ? " (not installed)" : ""))),
+            ...shown.map((p) => agentPickerItem(p.name, p.name + noteSuffix(agentPickNote(p.name, installed, signedOut)))),
           ]}
           // The folded ones stay pickable (Create then says to install it).
           unusable={

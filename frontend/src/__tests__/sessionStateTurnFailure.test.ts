@@ -2,7 +2,7 @@
  * its last turn ended on an error: Claude's StopFailure hook).
  *
  * Pinned: a login failure ("auth") is the existing signed-out block
- * (`agentBlocked` → "Not signed in", the Sign in chip), with no Setup login
+ * (`agentBlocked` → "Waits for sign-in", the Sign in chip), with no Setup login
  * probe needed and on an account profile too, only while the activity is
  * idle; the hint names the error and /login. A limit, a billing stop or a
  * plain error is no block (the activity says limit; the others change no
@@ -18,12 +18,12 @@ const row = (activity: string, turn_failure: unknown, more: Partial<Instance> = 
 const AUTH = { kind: "auth", error: "authentication_failed", message: "API Error: 401" };
 
 describe("turn_failure → the signed-out block", () => {
-  it("a login failure is Not signed in, with no login probe at all", () => {
+  it("a login failure waits for sign-in, with no login probe at all", () => {
     const b = agentBlocked(row("idle", AUTH), null, "idle");
     expect(b).toEqual({ name: "claude", why: "signed_out", exited: false, reported: "authentication_failed" });
     const ss = agentBlockedState(b!);
     expect(ss.state).toBe("needs_you");
-    expect(ss.label).toBe("Not signed in");
+    expect(ss.label).toBe("Waits for sign-in");
     expect(ss.inBell).toBe(true);
     expect(ss.hint).toContain("authentication_failed");
     expect(ss.hint).toContain("/login");

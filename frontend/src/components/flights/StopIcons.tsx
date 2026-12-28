@@ -6,7 +6,7 @@
 
 import type { StepKindDef } from "../../lib/flights";
 import type { DiagramNode } from "../../lib/flightDiagram";
-import { Icon, type IconName } from "../../icons";
+import { Icon, kindOfIcon, type IconName } from "../../icons";
 import { StopIcon, nearestIconSize } from "./Bird";
 
 /** The palette's families (round 15) plus `flow` (one chain driving
@@ -67,7 +67,7 @@ export function nodeFamily(n: Pick<DiagramNode, "kind" | "icon" | "perch" | "gro
   if (n.perch) return "people";
   if (n.kind === "group") return n.group?.steps[0] ? kindFamily(n.group.steps[0].kind, kinds) : "work";
   if (n.kind === "session" || n.kind === "child" || n.kind === "branch" || n.kind === "parent") return "work";
-  return kindFamily(n.icon, kinds);
+  return kindFamily(kindOfIcon(n.icon), kinds);
 }
 
 /** The icon a tile shows for `kind` (`n.perch ? "perch" : n.icon`; the

@@ -145,8 +145,30 @@ export const STATE_WORD: Record<StateIconName, string> = {
 /** The route editor's stop kinds and the glyph each one draws. `you` and the
  * older `perch` are the stop that waits for you: a raised hand, never a bird.
  * A kind not listed here draws `stop-other`. */
+/** A Ship stop's glyph by its lane: the app's own commit, push, pr and merge
+ * glyphs (judge 8 finding 9: Commit, Push and Open PR shared one up-arrow
+ * and read as three copies of one stop). */
+const LANE_ICON: Readonly<Record<string, IconName>> = { commit: "commit", push: "push", pr: "pr", merge: "merge" };
+
+/** The icon kind of a stop: a Ship stop's is "ship:<lane>" (its lane's
+ * glyph, through stopIconName), any other's its kind. A Ship stop with no
+ * lane is a Push (the server's default). */
+export function stepIconKind(step: { kind: string; config?: Record<string, unknown> | null }): string {
+  if (step.kind !== "ship") return step.kind;
+  const lane = String(step.config?.lane ?? "push")
+    .trim()
+    .toLowerCase();
+  return LANE_ICON[lane] ? "ship:" + lane : "ship";
+}
+
+/** The step kind behind an icon kind: "ship:push" → "ship". */
+export function kindOfIcon(icon: string): string {
+  return String(icon ?? "").startsWith("ship:") ? "ship" : icon;
+}
+
 export function stopIconName(kind: string): IconName {
   if (kind === "you" || kind === "perch") return "stop-you";
+  if (typeof kind === "string" && kind.startsWith("ship:") && LANE_ICON[kind.slice(5)]) return LANE_ICON[kind.slice(5)];
   const name = "stop-" + kind;
   return (ICON_FAMILIES["Route stops"] as readonly string[]).includes(name) ? (name as IconName) : "stop-other";
 }

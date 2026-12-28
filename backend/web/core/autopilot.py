@@ -1226,6 +1226,9 @@ def dto(title: str):
         "skipped": list(rec.get("skipped") or []),
         # The failed hook's output the agent was handed (see precommit_output).
         "fix_output": rec.get("fix_output") or "",
+        # When it last changed: a halt or a finish is said on the session
+        # until its agent's state changes after this (web lib/shipOutcome).
+        "at": float(rec.get("updated") or 0.0),
     }
 
 

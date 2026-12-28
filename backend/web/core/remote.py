@@ -1252,7 +1252,13 @@ async def _fetch_instances(dev: dict) -> None:
                 return
             data = await resp.json(content_type=None) if resp.status == 200 else None
             if isinstance(data, list):
-                dev.update(instances=data, instances_ok=True, error="", fetch_misses=0)
+                dev.update(
+                    instances=data,
+                    instances_ok=True,
+                    error="",
+                    fetch_misses=0,
+                    instances_at=time.time(),
+                )
             else:
                 # An error page / unexpected body: the last good list is no
                 # longer this device's state — never serve it as current.
@@ -1456,12 +1462,28 @@ def without_arriving_copies(rows: List[dict], here) -> List[dict]:
 # --------------------------------------------------------------------------- #
 # API payloads
 # --------------------------------------------------------------------------- #
+def quiet(dev: dict) -> bool:
+    """Its last two asks went unanswered (session list or hello), inside the
+    grace that keeps its rows listed. Its rows are then what it said when last
+    heard, not what it does now. One miss is a blip: rows that flipped from
+    Working and back on each would only flicker."""
+    return max(int(dev.get("fetch_misses") or 0), int(dev.get("misses") or 0)) >= 2
+
+
 def merged_instances() -> List[dict]:
-    """Connected devices' sessions, title-namespaced for the merged snapshot."""
+    """Connected devices' sessions, title-namespaced for the merged snapshot.
+
+    Each row carries ``device_heard`` (when its computer last sent its
+    session list, epoch s) and, while that computer's last two asks went
+    unanswered (:func:`quiet`), ``device_quiet: true``: the row is then
+    what it said when last heard, so no page shows it as Working as if that
+    were known (judge 8 daily, finding 4)."""
     out: List[dict] = []
     for dev in _DEVICES.values():
         if not _connected(dev) or not dev.get("instances_ok"):
             continue
+        heard = float(dev.get("instances_at") or 0.0) or last_seen(dev["key"])
+        hushed = quiet(dev)
         for inst in dev["instances"]:
             if not isinstance(inst, dict) or not inst.get("title"):
                 continue
@@ -1473,6 +1495,8 @@ def merged_instances() -> List[dict]:
             entry = dict(inst)
             entry["device"] = dev["key"]
             entry["device_label"] = dev["host"] or dev["key"]
+            entry["device_heard"] = heard
+            entry["device_quiet"] = hushed
             entry["display_title"] = entry["title"]
             entry["title"] = join_title(dev["key"], entry["title"])
             _namespace_refs(entry, dev["key"])
@@ -1605,7 +1629,9 @@ async def connect_device(device: str, token: str) -> Tuple[bool, str]:
     if token:
         set_token(device, token)
     if isinstance(data, list):
-        dev.update(instances=data, instances_ok=True, error="")
+        dev.update(
+            instances=data, instances_ok=True, error="", instances_at=time.time()
+        )
     return True, ""
 
 

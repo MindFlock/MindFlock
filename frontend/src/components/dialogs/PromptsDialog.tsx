@@ -326,7 +326,7 @@ export function PromptsDialog() {
       id="prompts-dialog"
       panelId="prompts-dialog-panel"
       title="Saved prompts"
-      purpose="Saved text you send to a running session. To start a new session from a saved setup, use Schedule."
+      purpose="Saved prompts you send to a running session. To start a new session from a saved setup, use Schedule."
       onCancel={closeDialog}
       dirty={dirty}
     >

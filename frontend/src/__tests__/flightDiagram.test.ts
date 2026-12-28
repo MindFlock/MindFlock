@@ -208,7 +208,8 @@ describe("the session diagram", () => {
     const d = sessionDiagram([armed], "me");
     expect(d.mode).toBe("ladder");
     expect(d.nodes.map((n) => n.id)).toEqual(["session:me", "rung:commit", "rung:push", "add"]);
-    expect(d.nodes.find((n) => n.id === "rung:push")).toMatchObject({ kind: "rung", icon: "ship", state: "current" });
+    // Each rung its own lane glyph (judge 8 finding 9).
+    expect(d.nodes.find((n) => n.id === "rung:push")).toMatchObject({ kind: "rung", icon: "ship:push", state: "current" });
   });
 
   it("a live flight draws its stops (the full flight when cached), and wins over the ladder", () => {

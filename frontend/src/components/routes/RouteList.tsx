@@ -107,14 +107,22 @@ const EACH: Record<string, string> = {
   hook: "When a hook fires",
 };
 
+/** What a route on a schedule with no time saved says, everywhere (the
+ * route list, its editor, Incoming › Scheduled): it never starts by itself. */
+export const NOT_SCHEDULED = "Not scheduled yet";
+
 /** What starts a route, in the list's words: "By hand", "Every day at 03:00",
- * "Each new ticket"; a paused trigger says so. */
+ * "Each new ticket"; a paused trigger says so. A schedule with no time is
+ * "Not scheduled yet", never "On a schedule" (judge 8 finding 2). */
 export function routeStarts(p: Pick<FlightPlan, "trigger">): string {
   const t = p.trigger;
   const k = t?.kind || "manual";
   let words = "By hand";
-  if (k === "schedule") words = scheduleLabel((t.schedule || null) as TemplateSchedule | null) || "On a schedule";
-  else if (k !== "manual") words = EACH[k] || "When something happens";
+  if (k === "schedule") {
+    const label = scheduleLabel((t.schedule || null) as TemplateSchedule | null);
+    if (!label) return NOT_SCHEDULED;
+    words = label;
+  } else if (k !== "manual") words = EACH[k] || "When something happens";
   return k !== "manual" && t?.paused ? words + " (paused)" : words;
 }
 

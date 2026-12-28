@@ -418,6 +418,10 @@ def test_a_fake_device_answers_hello_rows_and_capabilities():
             ("/api/remote/hello", {"device": "mac-mini"}),
             ("/api/instances", [{"title": "a"}]),
             ("/api/placement/capabilities", {"v": 1}),
+            # What runs by itself there (judge 8 daily, finding 4: without
+            # it Running by itself said "didn't answer" about a computer
+            # every other page showed as connected).
+            ("/api/unattended/running?mine=1", {"device": "mac-mini", "rows": []}),
         ):
             with urllib.request.urlopen(base + path, timeout=5) as r:
                 assert json.load(r) == want
@@ -506,3 +510,20 @@ def test_plan_card_shows_a_short_plan_and_one_of_120_lines():
     assert short.startswith("# Per-key rate limiter\n") and "```python" in short
     long = scenarios.SESSIONS["billing-rewrite-plan"]["role"]
     assert long["screen"] == "plan" and len(long["plan"].splitlines()) == 120
+
+
+def test_v1_fleet_is_paired_only_with_the_computer_it_stands_up(tmp_path):
+    """A token for work-pc too made Running by itself say "work-pc:
+    offline" about a computer no other page shows (judge 8 daily, finding
+    4): v1-fleet pairs mac-mini, the one computer it serves."""
+
+    class SB:
+        mf_home = tmp_path
+
+    scenarios.prepare_mac_mini_link(SB())
+    assert set(json.loads((tmp_path / "remote_devices.json").read_text())) == {
+        "mac-mini"
+    }
+    assert (
+        "prepare_mac_mini_link" in scenarios.SCENARIOS["v1-fleet"]["prepare"].__name__
+    )

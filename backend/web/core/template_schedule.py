@@ -1834,8 +1834,14 @@ def flight_plans_status(plans: List[dict], now: Optional[float] = None) -> List[
         return plans
     out = []
     for plan in plans:
-        if (plan.get("trigger") or {}).get("kind") == "schedule":
+        trig = plan.get("trigger") or {}
+        if trig.get("kind") == "schedule":
             row = dict(st["runs"].get(_key(plan.get("id"))) or {})
+            if not schedule_or_none(trig.get("schedule")):
+                # No time saved: it never starts by itself, and says so in
+                # the words every client shows (judge 8 finding 2).
+                row["schedule_label"] = NOT_SCHEDULED
+                row["next_at"] = None
             row.setdefault("next_at", None)
             row.setdefault("last_session", "")
             row.setdefault("last_error", "")
@@ -1846,6 +1852,11 @@ def flight_plans_status(plans: List[dict], now: Optional[float] = None) -> List[
             plan = dict(plan, runs=row)
         out.append(plan)
     return out
+
+
+#: What a route on a schedule with no time saved says (its ``runs``'
+#: ``schedule_label``): the frontend's ``NOT_SCHEDULED`` (RouteList.tsx).
+NOT_SCHEDULED = "Not scheduled yet"
 
 
 # --------------------------------------------------------------------------- #

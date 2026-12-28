@@ -134,7 +134,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
-    label: "General → Bring agents back after a crash",
+    label: "General → Restart agents when MindFlock starts again",
     sub: "Whether agents come back by themselves when MindFlock restarts",
     terms: ["crash", "after a crash", "reboot", "shutdown", "shut down", "bring back", "come back", "revive", "restart agents"],
     anchor: "#general-revive-on-start",

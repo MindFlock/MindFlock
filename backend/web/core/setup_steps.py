@@ -89,6 +89,7 @@ __all__ = [
     "summary",
     "note_doctor",
     "github_connected",
+    "provider_login",
     "provider_logins",
     "agent_choices",
     "choose_agent",
@@ -623,6 +624,30 @@ def github_connected(checks: Iterable[Any] = ()) -> bool:
 # --------------------------------------------------------------------------- #
 # Per-provider login state (step 2's one-button-per-installed-CLI)
 # --------------------------------------------------------------------------- #
+def provider_login(p, default: str = "") -> dict:
+    """One agent CLI's row of :func:`provider_logins`: ``{name, installed,
+    logged_in, login_cmd, default}``. The one reading of "is this agent here
+    and signed in": Setup, New's picker and a session that waits for sign-in
+    (:mod:`backend.web.core.agent_block`) all read it. May raise."""
+    from backend import doctor
+
+    binary = doctor._resolve_agent_binary(p.name)
+    installed = bool(shutil.which(binary))
+    logged: Optional[bool] = None
+    if installed:
+        if doctor._auth_evidence(p) or doctor._local_model_auth(p.name):
+            logged = True
+        elif doctor._declares_auth_sources(p):
+            logged = False
+    return {
+        "name": p.name,
+        "installed": installed,
+        "logged_in": logged,
+        "login_cmd": doctor._declared_login_command(p) if installed else "",
+        "default": p.name == default,
+    }
+
+
 def provider_logins() -> List[dict]:
     """``[{name, installed, logged_in, login_cmd, default}]`` for every
     registered agent CLI. ``logged_in`` is ``True`` on evidence, ``False`` when
@@ -637,25 +662,7 @@ def provider_logins() -> List[dict]:
             if p.name == "generic":
                 continue
             try:
-                binary = doctor._resolve_agent_binary(p.name)
-                installed = bool(shutil.which(binary))
-                logged: Optional[bool] = None
-                if installed:
-                    if doctor._auth_evidence(p) or doctor._local_model_auth(p.name):
-                        logged = True
-                    elif doctor._declares_auth_sources(p):
-                        logged = False
-                out.append(
-                    {
-                        "name": p.name,
-                        "installed": installed,
-                        "logged_in": logged,
-                        "login_cmd": (
-                            doctor._declared_login_command(p) if installed else ""
-                        ),
-                        "default": p.name == default,
-                    }
-                )
+                out.append(provider_login(p, default))
             except Exception:  # noqa: BLE001 — one odd provider, not the list
                 continue
     except Exception:  # noqa: BLE001

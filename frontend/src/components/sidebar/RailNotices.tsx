@@ -72,8 +72,19 @@ export function RailNotices({ tip }: { tip: boolean }) {
         onClick={() => setOpen(!open)}
       >
         <Icon name={open ? "chev-d" : "chev-r"} size={12} />
-        <span className="rn-fold-n">{line}</span>
-        {!open && <span className="rn-fold-what">· {rows.map((r) => r.words).join(" · ")}</span>}
+        {/* Folded: what the notices are, then their count as a small mark —
+            the fixed words give way, never the notices' own (judge 8
+            finding 10: "3 notices · Agents wait to start · Agents …"). */}
+        {open ? (
+          <span className="rn-fold-n">{line}</span>
+        ) : (
+          <>
+            <span className="rn-fold-what">{rows.map((r) => r.words).join(" · ")}</span>
+            <span className="rn-fold-count" aria-label={line}>
+              {rows.length}
+            </span>
+          </>
+        )}
       </button>
       {open && rows.map((r) => <div key={r.id}>{r.node}</div>)}
     </div>

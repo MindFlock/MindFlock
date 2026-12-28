@@ -734,6 +734,10 @@ var MindFlockFlock = (function () {
     // "waits for you at a stop" is Asks you).
     if (s.needs === "asking" || s.needs === "approval" || s.needs === "plan" || s.needs === "wait_for_me") return "asks";
     if (s.needs === "halted" || s.needs === "broken" || s.needs === "checks") return "failed";
+    // Its Needs you card decided its line (backend core.decisions
+    // session_line, judge 8 daily 5): never calmer than the card. Not while
+    // it works, is down or asleep (a sleeping finished session stays Asleep).
+    if (s.card && s.card.state && !s.offline && !s.moving && !BUSY[s.state] && !s.asleep) return s.card.state;
     if (s.needs) return "review";   // ready to ship, what Verify found: work to look at
     if (s.offline) return "offline";
     if (s.moving) return "moving";
@@ -743,6 +747,22 @@ var MindFlockFlock = (function () {
     if (s.landed) return "landed";
     if (s.checkable) return "review";
     return "idle";
+  }
+  // The line the session's card decided ({state, word}), from a GET
+  // /api/decisions body: null without a card, or for a card that decides
+  // nothing (a question says itself already). The desktop's lib/oneList
+  // cardLineOf, the same rule.
+  var CARD_LINE_STATES = { failed: true, review: true, landed: true };
+  function cardLineOf(body, title) {
+    var cards = body && body.cards;
+    if (!cards || !title) return null;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i] || {}, ses = c.session || {};
+      if (ses.title !== title || ses.device) continue;
+      var l = c.line;
+      return l && l.word && CARD_LINE_STATES[l.state] ? { state: l.state, word: String(l.word) } : null;
+    }
+    return null;
   }
   function stateWord(id) { return STATE_WORD[id] || STATE_WORD.idle; }
   function stateIcon(id) { return STATE_ICON[id] || STATE_ICON.idle; }
@@ -894,6 +914,9 @@ var MindFlockFlock = (function () {
   // "1 queued" while the desktop and the API said 3).
   function bucket(inst) {
     if (!inst || inst.peer_share) return "";
+    // Another computer's session whose computer did not answer its last ask
+    // (the server's device_quiet): what it does now is not known.
+    if (inst.device && inst.device_quiet) return "";
     if (inst.waiting_for_memory) return "queued";
     if (inst.pending) return "";
     if (inst.order && inst.order.state === "held") return "held";
@@ -929,6 +952,26 @@ var MindFlockFlock = (function () {
     if (n(c.held)) parts.push(n(c.held) + " held");
     return parts.join(" \u00b7 ");
   }
+  // A session on another computer that did not answer its last ask (the
+  // server's device_quiet): its row says when it was last heard from, in the
+  // desktop's words (lib/deviceHeard heardLine), never Working as if known.
+  function quietRow(inst) { return !!(inst && inst.device && inst.device_quiet); }
+  function agoWords(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    if (s < 60) return s + " s";
+    if (s < 3600) return Math.floor(s / 60) + " min";
+    if (s < 86400) return Math.floor(s / 3600) + " h";
+    return Math.floor(s / 86400) + " d";
+  }
+  function heardLine(inst, nowSec) {
+    inst = inst || {};
+    var where = String(inst.device_label || inst.device || "that computer");
+    var heard = n(inst.device_heard);
+    if (heard <= 0) return "Not heard from " + where + " yet";
+    var now = nowSec == null ? Date.now() / 1000 : nowSec;
+    return "Last heard from " + where + " " + agoWords(now - heard) + " ago";
+  }
+
   // The 1.0 Home's group of a session, by the same rule: what needs you,
   // then the counted working, then what waits to start or to go on by itself
   // (queued, held, an account's limit, a start under way), then the rest.
@@ -966,9 +1009,10 @@ var MindFlockFlock = (function () {
   }
 
   return {
-    layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
+    layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, cardLineOf: cardLineOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
+    quietRow: quietRow, heardLine: heardLine,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

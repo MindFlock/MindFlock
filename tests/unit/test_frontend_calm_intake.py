@@ -224,7 +224,7 @@ def test_security_and_accounts_never_call_a_native_confirm():
     assert "<Confirm" in _code(_SETTINGS / "screens" / "Accounts.tsx")
     sec = _read(_SETTINGS / "screens" / "Security.tsx")
     assert 'verb="Turn it off"' in sec
-    assert "Regenerate" in sec
+    assert "Make a new token" in sec
     # Same server calls as before.
     assert '"/api/settings/auth-token/rotate"' in sec
     assert 's.saveField("general", "auth_mode", "off")' in sec

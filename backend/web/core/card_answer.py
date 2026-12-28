@@ -92,6 +92,8 @@ RELAY_KIND: Dict[str, str] = {
     "checks": "k-failed",
     "pr_checks": "k-failed",
     "agent_closed": "k-failed",
+    "couldnt_start": "k-failed",  # its agent isn't installed / refused to start
+    "sign_in": "k-account",  # its agent isn't signed in
     # To check.
     "review": "k-review",
     "verify_stop": "k-review",

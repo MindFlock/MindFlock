@@ -94,7 +94,7 @@ describe("the keys", () => {
     useUi.getState().closeDialog();
     const k = KEYMAP.find((e) => e.id === "verify")!;
     expect(k).toMatchObject({ key: "v", alt: true });
-    expect(k.help?.[2]).toBe("Go to the next Verify that needs you");
+    expect(k.help?.[2]).toBe("Go to the next Verify stop that needs you");
     run("verify");
     expect(open()).toEqual([null, null]);
     expect(useUi.getState().view).toBe("sky");
@@ -107,7 +107,7 @@ describe("the palette", () => {
   it("Incoming work… / Schedule… open the dialogs; Behaviors fly the Canvas; Go to the Canvas / Terminals / Routes; Saved routes… is the shelf", () => {
     expect(p).toContain('run: () => ui.openDialogFor("intake"),');
     expect(p).not.toContain('label: "Verify…"');
-    expect(p).toContain('label: "Go to the next Verify that needs you",');
+    expect(p).toContain('label: "Go to the next Verify stop that needs you",');
     expect(p).toContain("run: () => openBehaviors({ next: true }),");
     // The board is named Verify now; the retired word still finds it.
     expect(p).toContain('label: "Show the Verify board",');
@@ -397,12 +397,14 @@ describe("Schedule lists the scheduled chains", () => {
     expect(del && "disabled" in del && del.disabled).toBe("built in: Pause stops it");
   });
 
-  it("a saved stop on a schedule with no time set is Not scheduled, with Schedule…", () => {
+  it("a saved stop on a schedule with no time set is Not scheduled yet, with Pick a time", () => {
     const unset = plan({ id: "p_unset", name: "No time yet", trigger: { kind: "schedule", schedule: null, paused: false } });
     const html = view([FLYWAYS[0], unset]);
     const saved = html.slice(html.indexOf('id="schedule-saved"'));
     expect(saved).toContain('data-plan="p_unset"');
-    expect(saved).toContain(">Schedule…</button>");
+    expect(saved).toContain(">Pick a time</button>");
+    expect(saved).toContain("Not scheduled yet");
+    expect(saved).not.toContain("On a schedule");
     expect(view([FLYWAYS[0]])).not.toContain("data-plan=");
   });
 

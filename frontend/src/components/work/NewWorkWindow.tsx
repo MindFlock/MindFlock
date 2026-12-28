@@ -3,7 +3,8 @@
  *
  *   the box            2 lines, grows to 6, focused; Enter starts,
  *                      Shift+Enter adds a line
- *   the hint line      what the box can do (startWords.BOX_HINT)
+ *   the hint line      what the box can do (startWords.BOX_HINT_LINES from
+ *                      the first moment, BOX_HINT_NAME once it matters)
  *   "Send it there"    a running session that matches the task with
  *                      confidence: "This looks like api-auth's work · Send
  *                      it there instead" (writes `@api-auth` in front)
@@ -52,7 +53,8 @@ import { defaultSchedule, scheduleFromText, scheduleProblem, scheduleWords, type
 import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type LinePlace, type ManyLinesState } from "./ManyLines";
 import { looksLike, placeWords, type LinePick } from "../../lib/linePlaces";
 import {
-  BOX_HINT,
+  BOX_HINT_LINES,
+  BOX_HINT_NAME,
   BOX_PLACEHOLDER,
   NO_DEFAULT_ROUTE,
   ROUTE_SAID_KEY,
@@ -358,8 +360,9 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           aria-describedby="new-box-hint"
         />
         <div className="nw-boxfoot">
-          <p className={"nw-boxhint" + (boxHintShown(p.text) ? "" : " mf-sr-only")} id="new-box-hint">
-            {platformKeys(BOX_HINT, onMac())}
+          <p className="nw-boxhint" id="new-box-hint">
+            {platformKeys(BOX_HINT_LINES, onMac())}{" "}
+            <span className={boxHintShown(p.text) ? undefined : "mf-sr-only"}>{BOX_HINT_NAME}</span>
           </p>
           {!sending && p.boxTools}
         </div>

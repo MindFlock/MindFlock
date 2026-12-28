@@ -87,8 +87,9 @@ as**, or autopilot.)
 - **Routes › Running by itself.** One page lists every session on a route, on
   all your computers, and everything else that works without you. Each row says where the route is and what it does
   next. The next stop is shown in amber when it sends work out without asking.
-  **Stop** ends one route; **Stop all** ends everything that runs by itself.
-  The session, its work and its branch stay.
+  **End route** ends one route where it is, with **Undo** for 10 s (the session
+  goes back on the same stop; pressing Undo twice flies it once); **Stop all**
+  ends everything that runs by itself. The session, its work and its branch stay.
 - **Routes › Canvas.** Every session is drawn with its route as a line of
   stops. See [On the Canvas](#on-the-canvas).
 - **On the phone.** The phone's home page says how many sessions are on routes.
@@ -1265,7 +1266,7 @@ workers), is each card under the Overview drawer's *Landed*.
 
 - **Ticket to merge** (`builtin:ticket`, trigger ticket): Agent works the ticket → Commit → Push → Verify (this branch · agent only · right away) → Open PR → Reviews settle (10 min) → Checks → Perch: Approve the merge (step title "Approve the merge") → Merge → Ticket: comment (step title "Ticket: comment"; it posts "Merged by MindFlock" and moves the ticket nowhere — set the step's `state` to move it).
 - **Pull request** (`builtin:pr`, trigger pr): Agent addresses the review comments → Commit → Push → Reviews settle → Checks.
-- **Work, then open a PR** (`builtin:schedule`, trigger schedule; called *Scheduled task* before 1.0, which read oddly under *Not scheduled*): Agent → Commit → Push → Open PR. The id did not change.
+- **Work, then open a PR** (`builtin:schedule`, trigger schedule; called *Scheduled task* before 1.0, which read oddly under *Not scheduled*): Agent → Commit → Push → Open PR. The id did not change. It ships with **no time**: every client says *Not scheduled yet* (its `runs.schedule_label`, `next_at` null), its *Starts by itself* switch is off and can't go on until a time is saved, and the server never starts it by itself (judge 8, finding 2). No form fills in a default time.
 - **Verify on live** (`builtin:verify`, trigger manual): "Verify on live · agent, then you · once on the live branch" (`where: live`, `ready: on_branch`, `who: both`).
 
 Every built-in's agent step keeps `join` on (the default), so a ticket agent

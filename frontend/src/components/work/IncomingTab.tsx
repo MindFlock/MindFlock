@@ -187,7 +187,7 @@ export function IncomingPage() {
       className={"inc-page" + (under ? " is-under" : "")}
       role="region"
       // Its own name: not the title row, which carries a count ("Incoming
-      // 1 on a timer"), and never the same as Settings' region.
+      // 1 scheduled"), and never the same as Settings' region.
       aria-label="Incoming"
       closeOnBackdrop={false}
       // An embedded editor with unsaved work takes Escape first.
