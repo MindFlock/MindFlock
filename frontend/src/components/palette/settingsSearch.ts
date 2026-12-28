@@ -414,7 +414,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "devices",
     label: "Your computers → When this computer runs short",
     sub: "Memory or CPU: what MindFlock does by itself, gentlest first",
-    terms: ["runs short", "running short", "low memory", "memory low", "memory full", "out of memory", "cpu busy", "overloaded", "ladder", "memory pressure"],
+    terms: ["runs short", "running short", "low memory", "memory low", "memory full", "out of memory", "cpu busy", "overloaded" /*w:old*/, "ladder", "memory pressure"],
     anchor: "#memory-low",
   },
   {
@@ -435,7 +435,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "devices",
     label: "Your computers → Move sessions to another computer",
     sub: "Step 3 when this computer runs short: Automatically, Ask me or Never",
-    terms: ["move sessions", "auto move", "automove", "move automatically", "move to another computer", "offload", "placement"],
+    terms: ["move sessions", "auto move", "automove", "move automatically", "move to another computer", "offload" /*w:old*/, "placement"],
     anchor: "#memory-low-move",
   },
   {
