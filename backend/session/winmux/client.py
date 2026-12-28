@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from backend import compat
+from backend import compat, muxchoice
 from backend.session.winmux import proto
 
 __all__ = [
@@ -137,7 +137,8 @@ _MIDDLEMAN = (
 def _spawn_host(run_dir: str, env: Dict[str, str]) -> None:
     from backend.session.winmux import _bootstrap
 
-    argv = [sys.executable, "-c", _bootstrap.HOST_CODE, _root(), run_dir]
+    code = _bootstrap.HERDR_HOST_CODE if muxchoice.herdr() else _bootstrap.HOST_CODE
+    argv = [sys.executable, "-c", code, _root(), run_dir]
     kw: Dict[str, Any] = dict(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -241,6 +242,54 @@ def stop_host(timeout: float = 10.0) -> bool:
     return not _pid_alive(pid)
 
 
+def _herdr_sessions_left() -> bool:
+    """herdr mode: whether an earlier host left sessions behind. herdr holds
+    the processes, so they are alive without a host and the next command, of
+    any kind, starts one to find them again."""
+    if not muxchoice.herdr():
+        return False
+    try:
+        with open(os.path.join(proto.run_dir(), "herdr.json"), encoding="utf-8") as f:
+            return bool(json.load(f).get("sessions"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def refresh_host(timeout: float = 10.0) -> None:
+    """herdr mode, when the MindFlock server starts: end a host that runs an
+    older MindFlock's code. Its sessions stay in herdr and the next command
+    starts a new host that picks them up. Does nothing otherwise."""
+    info = _read_info() if muxchoice.herdr() else None
+    if info is None:
+        return
+    from backend.session.herdr.host import build_id
+
+    if info.get("build") != build_id():
+        release_host(timeout)
+
+
+def release_host(timeout: float = 10.0) -> bool:
+    """End a herdr-mode host and leave its sessions running in herdr. True
+    when there was one."""
+    info = _read_info()
+    if info is None or info.get("mux") != "herdr":
+        return False
+    try:
+        sock = _connect(info, 5.0)
+        try:
+            proto.send_json(sock, {"op": "handoff", "token": info["token"]})
+            proto.recv_line(sock, bytearray())
+        finally:
+            sock.close()
+    except OSError:
+        return False
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and _pid_alive(int(info.get("pid") or 0)):
+        time.sleep(0.05)
+    _forget(info)
+    return True
+
+
 def _request(
     payload: dict, start: bool, timeout: Optional[float], env: Dict[str, str]
 ) -> Optional[dict]:
@@ -250,7 +299,7 @@ def _request(
     for _ in range(4):
         info = _read_info()
         if info is None:
-            if not start:
+            if not start and not _herdr_sessions_left():
                 return None
             info = _start_host(env)
         left = None if deadline is None else max(0.01, deadline - time.monotonic())
@@ -631,6 +680,7 @@ class Terminal:
         ns: str = "default",
         detach_others: bool = False,
         env: Optional[Dict[str, str]] = None,
+        ignore_size: bool = False,
     ) -> None:
         self.session = session
         self.readonly = readonly
@@ -653,8 +703,11 @@ class Terminal:
             "detach_others": detach_others,
             "env": {k: e[k] for k in _CTX_ENV if k in e},
             "termname": e.get("TERM", "xterm-256color"),
+            "ignore_size": ignore_size,
         }
         info = _read_info()
+        if info is None and _herdr_sessions_left():
+            info = _start_host(e)
         message = None
         if info is None:
             message = "no server running on %s" % proto.socket_label(ns)
@@ -765,8 +818,16 @@ def attach(
     dimensions: Tuple[int, int] = (24, 80),
     ns: str = "default",
     env: Optional[Dict[str, str]] = None,
+    ignore_size: bool = False,
 ) -> Terminal:
-    return Terminal(session, readonly=readonly, dimensions=dimensions, ns=ns, env=env)
+    return Terminal(
+        session,
+        readonly=readonly,
+        dimensions=dimensions,
+        ns=ns,
+        env=env,
+        ignore_size=ignore_size,
+    )
 
 
 # -- console client ----------------------------------------------------------------------

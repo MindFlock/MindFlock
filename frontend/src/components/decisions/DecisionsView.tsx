@@ -36,9 +36,11 @@
 import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
+import { NotDoneYet } from "./NotDone";
+import { NOT_DONE, opensProductionForm, wantProductionForm } from "../../lib/workOpen";
 import { GroupedList } from "./GroupedList";
 import { keepsCard, overlapCards } from "./kinds/extra";
-import { reconcileDeck, stillFresh } from "./kinds/served";
+import { hasOwnLater, reconcileDeck, stillFresh } from "./kinds/served";
 import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -92,7 +94,8 @@ import {
 } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { notYet } from "../../lib/askGuard";
-import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
+import { READ_FIRST_LINE, wasRead } from "../../lib/approvalRead";
+import { CHANGED_EXACT, CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { useFromPaint } from "../../lib/fromPaint";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
@@ -285,8 +288,8 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
 }
 
 /** What the deck holds on top for `card` (lib/deckHold `Held`). */
-function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading">): Held {
-  return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading };
+function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading" | "served">): Held {
+  return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading, exact: !!card.served?.trust };
 }
 
 /** The card on top, as drawn (the guard's signs go on it). */
@@ -944,6 +947,8 @@ function Deck({
     }
     if (btn.confirm && !confirmed) return setConfirming(btn);
     setConfirming(null);
+    // "It runs here..." (Y on the production card) opens the card's form.
+    if (top.served?.production && opensProductionForm(b.run, top)) return wantProductionForm(top.key);
     exec(top, b.run, "", b.label.replace(/…$/, ""));
   };
 
@@ -976,6 +981,12 @@ function Deck({
       // The card on top changed a moment ago: this press was aimed at the
       // one before it (or is the second half of a double press). Ignored.
       if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);
+      // A card about code MindFlock held back takes no answer key until it
+      // was read: its text opened, or the card clicked (lib/approvalRead).
+      if (face?.no?.readFirst && !wasRead(top.key) && (c.cmd === "approve" || c.cmd === "reject" || c.cmd === "pick")) {
+        setShake((n) => n + 1);
+        return void setKeyLine(READ_FIRST_LINE);
+      }
       switch (c.cmd) {
         case "approve":
           // "Are you sure?" is never answered by the key that asked it: a
@@ -1201,7 +1212,7 @@ function Deck({
           {staleNow && (
             <div className="dc-changed" id="dc-changed" role="status" aria-live="polite">
               <Icon name="update" size={14} />
-              <span className="dc-changed-text">{CHANGED_HEAD}</span>
+              <span className="dc-changed-text">{staleNow.served?.trust ? CHANGED_EXACT : CHANGED_HEAD}</span>
               <button type="button" className={btnClass("primary", "sm")} id="dc-see-new" onClick={seeNew} title="Its new question (J)">
                 {SEE_NEW} <kbd>J</kbd>
               </button>
@@ -1239,9 +1250,11 @@ function Deck({
           />
           </div>
           <div className="dc-under">
-            <button type="button" className={btnClass("ghost") + " dc-later"} id="dc-later" title="The next card. Nothing is decided (J)" onClick={() => run({ cmd: "later" })}>
-              <span aria-hidden="true">⌄</span> Not now <kbd>J</kbd>
-            </button>
+            {!hasOwnLater(top) && (
+              <button type="button" className={btnClass("ghost") + " dc-later"} id="dc-later" title="The next card. Nothing is decided (J)" onClick={() => run({ cmd: "later" })}>
+                <span aria-hidden="true">⌄</span> Not now <kbd>J</kbd>
+              </button>
+            )}
             {deck.length > 1 && ahead.length === 0 && (
               <span className="dc-next" title="The next card">
                 <DecisionIcon family={FAMILY_OF[deck[1].kind]} size={13} />
@@ -1288,7 +1301,10 @@ const WAITING_TAB = "waiting";
  * a tab of Your list. It used to sit under Your answers, where its "No
  * history yet" box read as the answers' (judge 2, N7). */
 const LIST_HISTORY_TAB = "list-history";
-type DeckTab = typeof WAITING_TAB | TodoView | typeof LIST_HISTORY_TAB;
+/** Not done yet (components/decisions/NotDone): open work, beside Your list
+ * and Your answers. */
+const NOT_DONE_TAB = "notdone";
+type DeckTab = typeof WAITING_TAB | TodoView | typeof LIST_HISTORY_TAB | typeof NOT_DONE_TAB;
 
 /** The head's Keys ▾ is remembered open or closed in this browser. */
 const KEYS_OPEN_KEY = "mf_needsyou_keys_open";
@@ -1318,8 +1334,8 @@ export function keysLine(face: CardFace): Array<{ key: string; word: string }> {
 }
 
 /** The page of Needs you a tab of the view is (lib/todoHub). */
-function pageOf(tab: DeckTab): "stack" | "yours" | "answers" {
-  return tab === WAITING_TAB ? "stack" : tab === "history" ? "answers" : "yours";
+function pageOf(tab: DeckTab): "stack" | "yours" | "answers" | "notdone" {
+  return tab === WAITING_TAB ? "stack" : tab === "history" ? "answers" : tab === NOT_DONE_TAB ? "notdone" : "yours";
 }
 
 /** Where each old tab went (T-034): Needs you is the stack; Your list,
@@ -1609,7 +1625,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         "One at a time or All at once is in the bar above. " +
         DECK_KEYS_HELP +
         " Enter presses the filled button. " +
-        "Your list (with Couldn’t do and Left over) and Your answers are in the bar above. " +
+        "Your list (with Couldn’t do and Left over), Not done yet and Your answers are in the bar above. " +
         DECISIONS_PICK_HELP}
     </HelpTip>
   );
@@ -1671,15 +1687,15 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
           <Icon name="chev-l" size={12} /> Needs you
         </button>
         <h1 className="dc-title" id="dc-title">
-          {tab === "history" ? "Your answers" : YOUR_LIST}
+          {tab === "history" ? "Your answers" : tab === NOT_DONE_TAB ? NOT_DONE : YOUR_LIST}
         </h1>
         <span className="dc-head-acts" id="dc-head-acts">
-          {tab !== "history" && <AddDoor onAdd={addToList} />}
+          {tab !== "history" && tab !== NOT_DONE_TAB && <AddDoor onAdd={addToList} />}
           {menu}
         </span>
       </div>
       {/* Couldn't do and Left over are tabs of Your list now (T-034). */}
-      {tab !== "history" && (
+      {tab !== "history" && tab !== NOT_DONE_TAB && (
         <DialogTabs tabs={yourListTabs} value={tab} onChange={(k) => setTab(k as DeckTab)} label="Your list" idPrefix="dc" id="dc-tabs" />
       )}
     </header>
@@ -1702,8 +1718,10 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       <>
         {/* Your answers: the server's record (components/decisions/History). */}
         {tab === "history" && <YourAnswers nameOf={windowName} onOpen={(t) => openSession(t)} />}
+        {/* Not done yet: open work, grouped by what it waits for. */}
+        {tab === NOT_DONE_TAB && <NotDoneYet />}
         {/* Your answers lists answers only; Your list's history is a tab of Your list. */}
-        {tab !== "history" && <ListView view={tab === LIST_HISTORY_TAB ? "history" : tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />}
+        {tab !== "history" && tab !== NOT_DONE_TAB && <ListView view={tab === LIST_HISTORY_TAB ? "history" : tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />}
         {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
         {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
         {/* Ideas, a section of Your list (T-054). */}

@@ -1,0 +1,13 @@
+{
+  "name": "mindflock",
+  "version": "1.0.0",
+  "description": "Adds the MindFlock MCP server to Claude Code. Needs MindFlock installed and running on this machine.",
+  "author": {
+    "name": "MindFlock",
+    "url": "https://github.com/MindFlock/MindFlock"
+  },
+  "homepage": "https://github.com/MindFlock/MindFlock/blob/main/docs/mcp.md",
+  "repository": "https://github.com/MindFlock/MindFlock",
+  "license": "Apache-2.0",
+  "keywords": ["mindflock", "mcp", "agents", "orchestration"]
+}

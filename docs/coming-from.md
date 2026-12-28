@@ -104,7 +104,8 @@ approved their exact text for that repository. Until then the worktree is
 made, nothing of the repository's runs, the agent's queued prompts wait, and
 the session pane shows the text with **Approve and run** / **Don't run**
 (plus a To-do item). An approval is remembered, so switching branches never
-asks again; a pull or an edit that changes the text asks again. Commands in
+asks again; a pull or an edit that changes the text asks again. In someone
+else's pull request an approval covers that exact code only. Commands in
 your own settings need no approval
 ([configuration.md](configuration.md#mindflocktoml--per-repo-workspace-config), "Trust").
 

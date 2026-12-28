@@ -34,6 +34,14 @@
   phone's ``POST /api/mobile/cards/answer`` (routes/phone_app.py) runs
   through :func:`carry_out` too.
 
+A card about code MindFlock held back (``kind: "setup"``, its ``trust``
+names the request) is answered with ``{hash}``, the hash of the text the
+person read: 400 ``hash_required`` without it, 409 ``changed`` when the text
+is not that one any more (:func:`shown_text`). Its Yes reaches
+``/api/setup-trust/approve`` with the caller's own credentials, so a guest
+link, a call another MindFlock relays and anything that is not the person at
+this computer is refused there as on the route itself.
+
 A guest link gets 403; so does a note from a paired phone that may only
 answer (``code: "answer_only"``), and an op such a phone may not make on
 that kind of card (``core.phone_gate.ANSWER_ONLY_CARD_OPS``: approving a
@@ -374,6 +382,9 @@ async def carry_out(
             "error": _phone_gate.ANSWER_ONLY_CARD_REFUSAL,
             "code": "answer_only",
         }
+    refused = shown_text(card, op, payload)
+    if refused is not None:
+        return refused
     # The note rule (SPEC §6.3): the one place a No without a note is
     # refused; MindFlock's own asks never carry ``note_required``.
     no = card.get("no") or {}
@@ -400,6 +411,27 @@ async def carry_out(
     finally:
         _release(card, op, done)
     return status, out
+
+
+def shown_text(card: dict, op: str, payload: dict) -> Optional[Tuple[int, dict]]:
+    """A card about held-back code (core.setup_trust, ``trust``) is answered
+    with the hash of the text that was on screen (``payload.hash``): 400
+    ``hash_required`` without one, 409 ``changed`` when it is not the text
+    the card holds now. Opening the session needs neither."""
+    trust = card.get("trust") if isinstance(card.get("trust"), dict) else None
+    if not trust or not trust.get("hash") or op == "open":
+        return None
+    shown = payload.get("hash")
+    if not isinstance(shown, str) or not shown:
+        return 400, {
+            "error": "Send the hash of the text you read (the card's trust.hash)",
+            "code": "hash_required",
+        }
+    if shown != trust["hash"]:
+        from backend.web.core import decision_kinds as _kinds
+
+        return 409, {"error": _kinds.CHANGED_WHILE_SHOWN, "code": "changed"}
+    return None
 
 
 async def _run(

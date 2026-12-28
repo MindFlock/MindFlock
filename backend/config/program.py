@@ -22,10 +22,10 @@ imports ``config.py``; putting it there would close an import cycle.
 from __future__ import annotations
 
 import os
-import shutil
 
 from backend.config.config import DEFAULT_PROGRAM, LoadConfig
 from backend.config.settings import load_settings
+from backend.which import which
 
 
 def _cli_installed(name: str) -> bool:
@@ -43,7 +43,7 @@ def _cli_installed(name: str) -> bool:
             return False
         if os.sep in binary:
             return os.path.isfile(binary) and os.access(binary, os.X_OK)
-        return bool(shutil.which(binary))
+        return bool(which(binary))
     except Exception:  # noqa: BLE001 — a probe failure is "not installed"
         return False
 

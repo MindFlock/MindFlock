@@ -287,7 +287,9 @@ def _ensure_shell_session(title: str, wt: str):
         "export %s=%s; " % (k, shlex.quote(str(v)))
         for k, v in sorted(git_auth_hints.github_signin({}).items())
     )
-    wrapper = oom + signin
+    from backend.providers import tree_guard
+
+    wrapper = oom + signin + tree_guard.git_prefix(title=title, workdir=wt)
     created = _proc.run_capped(
         [
             "tmux",
@@ -511,11 +513,25 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
         )
     except Exception:  # noqa: BLE001 — never block a relaunch over settings
         pass
-    launcher = os.path.join(wt, provisioning.LAUNCHER_BASENAME)
+    # Only a provisioned session has a launcher, and MindFlock's own: for a
+    # tree nobody here vouched for it lives outside the tree
+    # (provisioned.launcher_path) and is written afresh before every run, so
+    # nothing the tree commits or a pull brings stands in for it.
+    launcher = provisioning.launcher_path(wt)
     use_launcher = (
         not peer_share
-        and os.path.isfile(launcher)
+        and getattr(inst, "Provisioned", False)
         and not getattr(inst, "InPlace", False)
+    )
+    if use_launcher and provisioning.launch_home(wt):
+        use_launcher = srv._rewrite_provisioned_launcher(inst, wt, title=title)
+        if not use_launcher:
+            return name, "refusing to launch: couldn't write this session's launcher"
+        # Judged again just now: a folder the person said is theirs has its
+        # launcher back inside it.
+        launcher = provisioning.launcher_path(wt)
+    use_launcher = (
+        use_launcher and os.path.isfile(launcher) and not os.path.islink(launcher)
     )
     if peer_share:
         # Shared-folder session: sandboxed with the peer-mode MCP, or not at
@@ -546,9 +562,9 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
             # Its first-launch branch seeds the persisted prompt file; the
             # marker it touches on that branch is what made every rerun a
             # resume. Without the file, the queue carries the seed instead.
-            if os.path.isfile(os.path.join(wt, provisioning.PROMPT_BASENAME)):
+            if os.path.isfile(provisioning.prompt_path(wt)):
                 try:
-                    os.unlink(os.path.join(wt, provisioning.STARTED_MARKER))
+                    os.unlink(provisioning.started_path(wt))
                 except OSError:
                     pass
             else:

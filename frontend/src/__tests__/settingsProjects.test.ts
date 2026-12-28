@@ -70,7 +70,7 @@ describe("acme-api's page", () => {
   const html = render();
 
   it("draws its cards in SPEC order", () => {
-    expect(cardTitles(html)).toEqual(["When you say it looks good", "Branches", "Default route", "Agent", "Incoming", "Verify", "Worktree setup"]);
+    expect(cardTitles(html)).toEqual(["When you say it looks good", "Branches", "Default route", "Agent", "Incoming", "Verify", "Where it runs", "Worktree setup"]);
   });
 
   it("leads with what the button on a check card does here (T-177)", () => {

@@ -99,7 +99,14 @@ DONT_KNOW = "The MindFlock docs don't say."
 _PLACE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]*$")
 _PLACES_LINE_RE = re.compile(r"(?im)^\s*\**\s*places\s*\**\s*:\s*(.*?)\s*$")
 _LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")
-_BOLD_RE = re.compile(r"(\*\*|__)(.+?)\1")
+#: Bold may run over a wrapped line (the docs are hard-wrapped), never over a
+#: blank line.
+_BOLD_RE = re.compile(r"(\*\*|__)(?!\s)((?:(?!\n\s*\n).)+?)\1", re.S)
+#: A line that starts its own line in a passage: a list item, a table row,
+#: a code fence.
+_OWN_LINE_RE = re.compile(r"^(?:[-*+]\s|\d+[.)]\s|\||```)")
+#: Where a sentence ends inside a passage.
+_SENTENCE_END_RE = re.compile(r"[.!?:][)\"'”’]?(?=\s)")
 _ITALIC_RE = re.compile(r"(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])")
 _HEADING_LINE_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
 _BULLET_RE = re.compile(r"(?m)^\s*[-*+]\s+")
@@ -155,18 +162,55 @@ def _readable(text: str) -> str:
     return "\n".join(out).strip()
 
 
+def _paragraphs(text: str) -> str:
+    """A docs passage made readable as paragraphs (judge 9, finding 1: every
+    source line was its own paragraph, cut mid-sentence): its hard-wrapped
+    lines joined into one line per paragraph, a list item, table row or
+    code fence kept on its own line; links become their words, italics and
+    heading marks go; **bold** and `code` stay for the box to draw."""
+    s = str(text or "")
+    s = _LINK_RE.sub(r"\1", s)
+    s = _ITALIC_RE.sub(r"\1", s)
+    s = _HEADING_LINE_RE.sub("", s)
+    out: List[str] = []
+    fence = False
+    for raw in s.splitlines():
+        ln = re.sub(r"[ \t]+", " ", raw).strip()
+        if ln.startswith("```"):
+            fence = not fence
+            out.append(ln)
+            continue
+        if not ln:
+            if out and out[-1]:
+                out.append("")
+            continue
+        if (
+            fence
+            or not out
+            or not out[-1]
+            or _OWN_LINE_RE.match(ln)
+            or out[-1].startswith(("|", "```"))
+        ):
+            out.append(ln)
+        else:
+            out[-1] += " " + ln
+    return "\n".join(out).strip()
+
+
 def _cut(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` characters at a line, else a sentence, else
-    a word."""
+    """``text`` cut to ``limit`` characters at a paragraph's end, else a
+    sentence's, else (no sentence ends early enough) a word, with "…"."""
     s = text.strip()
     if len(s) <= limit:
         return s
-    head = s[:limit]
-    for sep in ("\n", ". "):
-        at = head.rfind(sep)
-        if at > limit * 0.5:
-            return head[: at + (1 if sep == ". " else 0)].rstrip()
-    return head.rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
+    head = s[: limit + 1]
+    at = head.rfind("\n")
+    if at > limit * 0.5:
+        return head[:at].rstrip()
+    ends = [m.end() for m in _SENTENCE_END_RE.finditer(head) if m.end() <= limit]
+    if ends and ends[-1] > limit * 0.25:
+        return head[: ends[-1]].rstrip()
+    return head[:limit].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
 
 
 def _heading_text(heading: str) -> str:
@@ -208,7 +252,7 @@ def _source(p) -> dict:
         "doc": p.doc,
         "heading": _heading_text(p.heading),
         "path": " › ".join(_heading_text(h) for h in p.headings),
-        "excerpt": _cut(_readable(p.text), EXCERPT_MAX),
+        "excerpt": _cut(_paragraphs(p.text), EXCERPT_MAX),
     }
 
 

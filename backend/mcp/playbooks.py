@@ -112,6 +112,7 @@ TOOL_NAMES = (
     "add_todo",
     "list_todos",
     "update_todo",
+    "list_work_open",
     "add_idea",
     "add_followup",
     "list_followups",

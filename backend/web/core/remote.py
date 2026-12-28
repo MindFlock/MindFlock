@@ -571,6 +571,12 @@ async def _http_session() -> "aiohttp.ClientSession":
     return _HTTP
 
 
+def _asked_by_stranger() -> bool:
+    from backend.web.core import auth as _auth
+
+    return _auth.asked_by_stranger()
+
+
 def _headers_for(
     device: str, *, auth: bool = True, bearer: Optional[str] = None
 ) -> dict:
@@ -582,10 +588,12 @@ def _headers_for(
     MagicDNS name that says it is in this fleet), else the pasted token for
     it. ``auth=False`` sends no credential at all (the public join routes: a
     device that isn't a member yet must not spray its pasted token at an
-    endpoint that doesn't need it)."""
+    endpoint that doesn't need it). Nor does work done for a stranger
+    (``auth.asked_by_stranger``): whichever route it came by, this device's
+    key must not open the others to them."""
     headers = _marker_headers()
     tok = bearer
-    if tok is None and auth:
+    if tok is None and auth and not _asked_by_stranger():
         tok = _fleet_key_for(device) or token_for(device)
     if tok:
         headers["Authorization"] = "Bearer " + tok
@@ -1233,6 +1241,8 @@ async def discover_now() -> None:
 
 
 async def _fetch_instances(dev: dict) -> None:
+    if _asked_by_stranger():
+        return  # asked without the key, the answer is not the owner's list
     session = await _http_session()
     try:
         async with session.get(
@@ -1835,7 +1845,7 @@ def _refresh_before_done(send, dev: dict):
     return wrapped
 
 
-async def _may_lend_credential(scope) -> bool:
+async def may_lend_credential(scope) -> bool:
     """Whether a proxied request may carry THIS device's credential for the
     target (the fleet key, or the token pasted for it): when this device's
     own gate is on (the caller already proved itself to get here), or the
@@ -1924,7 +1934,7 @@ class RemoteProxyMiddleware:
     """Forward ``/api/instances/<device>::<title>/…`` (HTTP + websocket) to the
     device that owns the session. Mounted INSIDE the auth gate, so the local
     token is checked first; the target's token is attached on the way out —
-    only for a caller this device vouches for (:func:`_may_lend_credential`)."""
+    only for a caller this device vouches for (:func:`may_lend_credential`)."""
 
     def __init__(self, app) -> None:
         self.app = app
@@ -1990,7 +2000,7 @@ class RemoteProxyMiddleware:
             return
         qs = (scope.get("query_string") or b"").decode("latin-1")
         url = dev["base_url"] + target_path + (("?" + qs) if qs else "")
-        lend = await _may_lend_credential(scope)
+        lend = await may_lend_credential(scope)
         if scope["type"] == "http":
             await self._proxy_http(
                 scope,

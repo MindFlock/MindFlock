@@ -37,6 +37,7 @@ import typing
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend import muxchoice
 from backend.config import settings as settings_store
 
 __all__ = [
@@ -1236,7 +1237,7 @@ _PLACED: Dict[str, _Place] = {
         "security",
         "Access",
         "Require an access token",
-        "Always asks every browser for it, this one too; a scanned phone stays signed in",
+        "Auto: only when other computers can reach it. Always: every browser. Off: never",
         "auth",
         "token",
         "password",
@@ -1379,6 +1380,20 @@ _PLACED: Dict[str, _Place] = {
         default="off",
         options=settings_store.KEEP_AWAKE_MODES,
         env="MINDFLOCK_KEEP_AWAKE",
+    ),
+    "general.multiplexer": _p(
+        "health",
+        "This computer",
+        "Run sessions in",
+        "tmux or herdr; a change applies after MindFlock restarts",
+        "herdr",
+        "tmux",
+        "multiplexer",
+        "terminal multiplexer",
+        control="select",
+        default="auto",
+        options=muxchoice.CHOICES,
+        env="MINDFLOCK_MULTIPLEXER",
     ),
     "general.sleep_idle_minutes": _p(
         "health",

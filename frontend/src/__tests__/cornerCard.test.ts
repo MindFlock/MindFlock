@@ -230,7 +230,71 @@ describe("never over the page's controls, never an ask the page shows", async ()
     expect(css).toContain("top: calc(var(--upper-bar-h) + var(--lower-bar-h) + var(--s3));");
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toContain('const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;');
-    expect(src).toContain("const avoid = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...controlBoxes([bottomBox, topBox])];");
+    expect(src).toContain("const edit = editedBoxes().map((b) => b.getBoundingClientRect());");
+    expect(src).toContain("const cover = [...controlBoxes([bottomBox, topBox]), ...readBoxes([bottomBox, topBox], probe)];");
     expect(src).toContain("onPage: (c) => askOnPage(c)");
+  });
+});
+
+// --------------------------------------------------------------------------- //
+// Newcomer judge 9, finding 8: never over text or a button the person needs;
+// no free corner folds it to one line, and it still takes no key until you go
+// to it (SPEC §6.6.1)
+// --------------------------------------------------------------------------- //
+describe("clear of what is read, folded to one line when no corner is free", async () => {
+  const { cornerSpot, readBoxes, CORNER_LINE_PX, READ_STEP_X, READ_STEP_Y } = await import("../components/decisions/CornerCard");
+  const whole = { bottom: { top: 560, bottom: 760, left: 890, right: 1270 }, top: { top: 84, bottom: 284, left: 890, right: 1270 } };
+  const line = { bottom: { top: 760 - CORNER_LINE_PX, bottom: 760, left: 890, right: 1270 }, top: { top: 84, bottom: 84 + CORNER_LINE_PX, left: 890, right: 1270 } };
+
+  it("text under a corner counts like a button: the whole card goes to the free one", () => {
+    const choices = { top: 640, bottom: 700, left: 870, right: 1100 }; // a pane's answer choices (40-fleet)
+    expect(cornerSpot(whole, line, [], [choices])).toEqual({ place: "top", fold: false });
+    expect(cornerSpot(whole, line, [], [])).toEqual({ place: "bottom", fold: false });
+  });
+
+  it("with text under both corners it folds to one line where that line covers nothing", () => {
+    const low = { top: 600, bottom: 700, left: 900, right: 1200 }; // "What it does" (121-dark-1024-routes)
+    const high = { top: 130, bottom: 200, left: 900, right: 1200 };
+    expect(cornerSpot(whole, line, [], [low, high])).toEqual({ place: "bottom", fold: true });
+    // the bottom line over text too: the top line
+    const lowLine = { top: 730, bottom: 750, left: 900, right: 1200 };
+    expect(cornerSpot(whole, line, [], [low, high, lowLine])).toEqual({ place: "top", fold: true });
+    // everything covered: still one line (clear of what is being edited), never the whole card
+    const all = { top: 0, bottom: 800, left: 0, right: 1280 };
+    expect(cornerSpot(whole, line, [], [all])).toEqual({ place: "bottom", fold: true });
+    // only a panel being edited under both keeps it off
+    expect(cornerSpot(whole, line, [all], [])).toEqual({ place: "off", fold: false });
+  });
+
+  it("looks under the corners point by point, a blank terminal line is not text", () => {
+    const seen: [number, number][] = [];
+    const words = { top: 600, bottom: 616, left: 900, right: 1000 };
+    const got = readBoxes([whole.bottom], (x, y) => {
+      seen.push([x, y]);
+      return x >= words.left && x <= words.right && y >= words.top && y <= words.bottom ? words : null;
+    });
+    expect(got).toEqual([words]);
+    // a grid over the whole corner, never a point twice inside a box found
+    expect(seen.length).toBeLessThanOrEqual(Math.ceil(380 / READ_STEP_X) * Math.ceil(200 / READ_STEP_Y));
+    expect(seen.length).toBeGreaterThan(100);
+  });
+
+  it("the folded card shows one line and unfolds only when you go to it (no key before)", () => {
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toContain("const folded = spot.fold && !armed;");
+    expect(src).toContain('data-fold={fold ? "true" : undefined}');
+    expect(src).toContain("asks you: {card.headline}");
+    // a folded card's buttons are not drawn: Enter, Space, Y and N reach nothing
+    expect(src).toContain('{!fold && (\n        <div className="corner-buttons">');
+    // a terminal's lines take no pointer: the line at that height is read, as far as its last letter
+    expect(src).toContain('const term = under.closest(".xterm");');
+    expect(src).toContain("if (term) return termTextAt(doc, term, x, y);");
+    expect(src).toContain('term.querySelectorAll<HTMLElement>(".xterm-rows > div")');
+    expect(src).toContain("return x <= end ? { top: r.top, bottom: r.bottom, left: r.left, right: end } : null;");
+    // the text probe skips the card and its corner neighbours, and a terminal's hidden field
+    expect(src).toContain('const NOT_THE_PAGE = ".corner-card, .corner-stack, .ui-toasts, .xterm-helpers";');
+    const css = code("components/decisions/CornerCard.css");
+    expect(css).toContain('.corner-card[data-fold="true"] {');
+    expect(css).toMatch(/\.corner-fold-line \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
   });
 });

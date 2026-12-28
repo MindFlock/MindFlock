@@ -93,9 +93,10 @@ def test_read_marker_age_reflects_recent_write(marker_dir):
 def test_hook_command_is_shell_safe_and_tagged(marker_dir):
     cmd = am.hook_command("working", str(marker_dir))
     assert am._HOOK_TAG in cmd
-    # shlex must round-trip the command: python3 -c <one quoted arg> || true <tag>
+    # shlex must round-trip the command: python3 -I -c <one quoted arg> || true
+    # <tag> (-I: isolated, the agent's cwd stays off sys.path)
     parts = shlex.split(cmd)
-    assert parts[0] == "python3" and parts[1] == "-c"
+    assert parts[:3] == ["python3", "-I", "-c"]
     assert "||" in parts and "true" in parts
 
 
@@ -103,7 +104,7 @@ def test_notification_hook_command_is_shell_safe_and_tagged(marker_dir):
     cmd = am.notification_hook_command(str(marker_dir))
     assert am._HOOK_TAG in cmd
     parts = shlex.split(cmd)
-    assert parts[0] == "python3" and parts[1] == "-c"
+    assert parts[:3] == ["python3", "-I", "-c"]
     assert "notification_type" in cmd  # inspects the stdin payload
 
 

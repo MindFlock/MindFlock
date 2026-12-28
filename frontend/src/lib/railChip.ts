@@ -14,6 +14,7 @@
  *   Paused before <stop>               Paused            Paused before <stop> (yes)
  *   Paused before its halt point       Paused            Paused before its halt point (yes)
  *   Waits · account limit, resumes 14:05    Waits · account limit  Resumes 14:05 (tooltip)
+ *   Waits for your approval            Waits             Waits for your approval (yes)
  *   ◌ Can't confirm it finished        ◌ Can't confirm   the whole label (tooltip)
  *   Committed (a run piece merged      Idle              Committed (tooltip)
  *     on its lead's branch)
@@ -43,6 +44,8 @@ export const RAIL_CHIP_MAX = 17;
 /** A session that waits: "Waits · account limit[, resumes 14:05]". */
 const WAITS = stateWord("waiting") + " · ";
 const RESUMES = ", resumes ";
+/** Held back until you answer (words.json waits.approval). */
+const APPROVAL = waitWord("approval");
 /** The old words of the same state (a row cached before the rename). */
 const OLD_LIMIT = "Waiting on limit, resumes ";
 
@@ -66,6 +69,9 @@ export function railChipWords(label: string): RailChipWords {
       return { chip: STATE_WORDS.your_step.label, detail: STATE_WORDS.your_step.label + ": " + l.slice(head.length), line: true };
   if (l.startsWith(PAUSED_BEFORE)) return { chip: STATE_WORDS.paused.label, detail: l, line: true };
   if (l.startsWith(OLD_LIMIT)) return railChipWords(waitWord("limit") + RESUMES + l.slice(OLD_LIMIT.length));
+  // Held back until you answer its card: the table's word on the chip, the
+  // whole word on the line (it is yours to act on).
+  if (l === APPROVAL) return { chip: stateWord("waiting"), detail: l, line: true };
   // A wait: "Waits · free slot" while it fits the rail, else the table's
   // word alone ("Waits"), with why and when in the tooltip.
   const wait = waitHead(l);

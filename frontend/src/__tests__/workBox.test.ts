@@ -20,6 +20,7 @@ import { code } from "./sourceText";
 import { setClock12, type ScheduleFields } from "../components/work/quickSchedule";
 import {
   WorkBoxView,
+  destGridRows,
   clockWords,
   cycleDest,
   destRows,
@@ -90,7 +91,8 @@ describe("the four rows", () => {
   it("say when no session matches", () => {
     const rows = destRows({ ...DATA, match: null, preselect: "new" });
     expect(rows[0].label).toBe("Send to a session");
-    expect(rows[0].detail).toBe("No session matches these words · pick one");
+    // the button beside it says "Pick one" (judge 9, finding 6)
+    expect(rows[0].detail).toBe("No session matches these words");
   });
 
   it("offer Add as 3 ideas? for three lines", () => {
@@ -180,6 +182,21 @@ describe("the view", () => {
     expect(html).toContain("Wrong one?");
     expect(html).toContain('data-agent="claude"');
     expect(html.match(/<kbd/g)).toHaveLength(1);
+  });
+
+  it("says Pick one beside a line where nothing matched, Wrong one? beside a match (judge 9, finding 6)", () => {
+    const none = renderToStaticMarkup(h(WorkBoxView, props({ rows: destRows({ ...DATA, match: null, preselect: "new" }) })));
+    expect(none).toContain("No session matches these words");
+    expect(none).toContain(">Pick one<");
+    expect(none).not.toContain("Wrong one?");
+  });
+
+  it("a hidden destination is left out, the others keep their places (the top box's one start line)", () => {
+    const html = renderToStaticMarkup(h(WorkBoxView, props({ hide: "new" })));
+    expect(html.match(/role="option"/g)).toHaveLength(3);
+    expect(html).not.toContain("Start a new session");
+    expect(html).toContain("Save as an idea");
+    expect(destGridRows(4, 0, false, 1).rows).toEqual([1, 0, 2, 3]);
   });
 
   it("opens the new session's chips and the route picker under Start", () => {

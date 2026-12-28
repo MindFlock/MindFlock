@@ -78,6 +78,7 @@ the sidebar, the bottom bar and the corner card (OD-63).
 | `turn` | Waits its turn | a worker that starts when the workers before it finish |
 | `drive` | Waits · the drive | a drive agents read at start isn't answering; it starts once it does |
 | `signin` | Waits for sign-in | its agent isn't signed in on this computer; it can't start or go on until you sign in, so it is a card in Needs you (Stopped) |
+| `approval` | Waits for your approval | MindFlock held back a command, an install or an agent in a folder whose code may not be yours; it goes on when you answer its card in Needs you (Waiting on you) |
 <!-- /words:waits -->
 
 <!-- words:pressure (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->

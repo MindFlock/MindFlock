@@ -37,6 +37,8 @@ import subprocess
 import time
 from typing import Awaitable, Callable, List, Optional, Tuple
 
+from backend.words import wait_word as _wait_word
+
 from . import store
 
 TICK_SECONDS = 20
@@ -380,12 +382,44 @@ def command_summary(code: int, out: str) -> str:
     return "Exit %d: %s" % (code, last)
 
 
+def _command_waits(command: str, cwd: str) -> str:
+    """Why ``command`` may not run in ``cwd`` yet, "" when it may. A folder
+    whose code isn't the person's (someone else's pull request) runs it only
+    once they approved it with exactly that code
+    (:func:`backend.web.core.setup_trust.ask_command`); the check is stalled
+    with this sentence, and checking again after the approval runs it.
+    Blocking; can't tell = it waits."""
+    try:
+        from backend.web.core import setup_trust as _trust
+
+        req = _trust.ask_command(
+            command,
+            cwd,
+            what="This follow-up's check",
+            then=" the next time you check it; declining leaves it unrun",
+        )
+    except Exception as err:  # noqa: BLE001
+        return "MindFlock couldn't check whose code is in %s: %s" % (cwd, err)
+    return "" if req is None else str(req.get("why") or "it waits for your approval")
+
+
 async def run_command_check(row: dict) -> None:
     cwd = os.path.expanduser(row.get("cwd") or row.get("repo_path") or "~")
     await asyncio.to_thread(store.set_checking, row["id"], "command", "")
     if not os.path.isdir(cwd):
         # Nothing was measured, so this is not "it didn't work": say why.
         await _fail(row, "the folder %s doesn't exist" % cwd)
+        return
+    held = await asyncio.to_thread(_command_waits, row["command"], cwd)
+    if held:
+        # Stalled until a person answers its card in Needs you: said so.
+        await asyncio.to_thread(
+            store.record_server_verdict,
+            row["id"],
+            "stalled",
+            "%s: %s" % (_wait_word("approval"), held),
+            only_if_checking=True,
+        )
         return
     code, out = await asyncio.to_thread(run_command, row["command"], cwd)
     verdict = "worked" if code == 0 else "didnt_work"

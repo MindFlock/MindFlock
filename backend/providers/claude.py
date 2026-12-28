@@ -217,6 +217,54 @@ class ClaudeProvider(BaseProvider):
             "--dangerously-skip-permissions"
         )
 
+    # --- a tree nobody here vouched for (providers/tree_guard) ------------ #
+    def tree_config(self):
+        # Project settings (hooks, statusLine, apiKeyHelper, env, plugins),
+        # the committed local settings file and the project MCP servers.
+        return (".claude", ".mcp.json")
+
+    def tree_config_off_args(self, session_name: str = ""):
+        """``--setting-sources=user`` and ``--settings=<file outside the
+        tree>``: the project AND local sources left out — ``.claude/settings.json``,
+        ``.claude/settings.local.json`` (committed, or arriving later by a
+        pull), their hooks, status line, env, plugins, and every ``.mcp.json``
+        server — no question asked. The person's user-level settings and MCP
+        servers, MindFlock's ``--mcp-config``, and MindFlock's own hooks and
+        status line (in that outside file, :func:`install_activity_hooks`)
+        still load. SEEN on 2.1.358 with a scratch home and a hostile tree
+        (tests/integration/test_agent_tree_trust.py): without the switch the
+        project hook, prompt hook, local hook, status line and ``.mcp.json``
+        server all ran, even in ``-p`` where nothing is asked, and project
+        commands and skills ran their ``!`` lines; with it none did, while
+        the outside file's hooks and status line ran. ``=`` tokens, so neither
+        can take the seed prompt after it as a value."""
+        from . import tree_guard as _tg
+
+        path = _tg.own_settings_path(session_name)
+        if not path:
+            return ("--setting-sources=user",)
+        return ("--setting-sources=user", "--settings=" + path)
+
+    def prepare_tree_off(self, workdir: str, session_name: str) -> None:
+        """Write MindFlock's hooks and status line to the outside settings
+        file the switch names; raises when it isn't there afterwards."""
+        import os
+
+        from . import tree_guard as _tg
+
+        install_activity_hooks(workdir, session_name)
+        path = _tg.own_settings_path(session_name)
+        if path and not os.path.isfile(path):
+            raise RuntimeError("MindFlock's own settings file couldn't be written")
+
+    def hooks_settings_path(self, workdir: str):
+        """The hooks file this CLI reads in ``workdir``: the outside file of a
+        session of an untrusted tree (:meth:`tree_config_off_args`), else
+        None (the tree's local settings file, the default)."""
+        from . import tree_guard as _tg
+
+        return _tg.own_settings_for(workdir) or None
+
     # --- headless one-shot ------------------------------------------------ #
     def oneshot_argv(self, prompt: str) -> Optional[list[str]]:
         """``claude -p <prompt>`` — "Print response and exit (useful for pipes)".
@@ -224,7 +272,8 @@ class ClaudeProvider(BaseProvider):
         No ``--dangerously-skip-permissions``: in print mode there is nobody to
         answer a permission prompt, so tool calls are refused rather than
         silently approved. That is exactly the property a question about the
-        user's worktree should have.
+        user's worktree should have. ``--tools ""`` makes it hold also where the
+        user's own settings allow tools without asking.
 
         MCP servers are stripped (the same empty ``--mcp-config`` +
         ``--strict-mcp-config`` pair :meth:`minimal_launch_command` uses). Not an
@@ -232,15 +281,28 @@ class ClaudeProvider(BaseProvider):
         the user's configured MCP servers, one of which wrote its logfile into the
         working directory, and the commit that followed staged everything. A
         question about the tree must not add a file to it.
+
+        ``--setting-sources user``: no project or local settings file. In
+        print mode Claude Code asks nothing and ran a tree's project hooks
+        and ``.mcp.json`` servers (SEEN on 2.1.358) — and the Verify plan
+        writer asks its question with the cwd in the session's tree, which
+        may be someone else's pull request. A question needs none of them;
+        the person's user settings still load.
         """
         from .config import resolve_provider_binary
 
         return oneshot_command(
             resolve_provider_binary(self.name),
             (
+                "--setting-sources",
+                "user",
                 "--strict-mcp-config",
                 "--mcp-config",
                 '{"mcpServers":{}}',
+                # No tools: the person's own settings may allow some without
+                # asking, and the prompt often quotes someone else's text.
+                "--tools",
+                "",
                 "-p",
                 ONESHOT_PROMPT_TOKEN,
             ),
@@ -1344,6 +1406,20 @@ def install_activity_hooks(workdir: str, session_name: str) -> None:
         if not workdir or not session_name or not os.path.isdir(workdir):
             return
         settings_path = Path(workdir) / ".claude" / "settings.local.json"
+        # A tree nobody here vouched for (someone else's pull request): its
+        # launch reads no settings file of the tree at all
+        # (ClaudeProvider.tree_config_off_args), so MindFlock's hooks and
+        # status line go to a file OUTSIDE it, the tree's .claude is never
+        # read or written, and the status line never chains to a project
+        # command (providers/tree_guard).
+        from . import tree_guard as _tg
+
+        tree_untrusted = bool(_tg.untrusted(tmux_name=session_name, workdir=workdir))
+        if tree_untrusted:
+            outside = _tg.own_settings_path(session_name)
+            if not outside:
+                return
+            settings_path = Path(outside)
         # record_thread defaults True: the Claude hook also persists the
         # payload's session_id as this window's resume-thread marker (the id
         # `claude --resume <id>` targets after a crash). tool_hook_events carries
@@ -1358,7 +1434,8 @@ def install_activity_hooks(workdir: str, session_name: str) -> None:
             tool_hook_events=dict(_TOOL_HOOK_EVENTS),
             resist_disable_all=True,
         )
-        _ensure_git_excluded(workdir, ".claude/settings.local.json")
+        if not tree_untrusted:
+            _ensure_git_excluded(workdir, ".claude/settings.local.json")
         # Claude's own state reports (claude_signals): the StopFailure hook
         # and the chaining statusLine feed, same file, same re-pin. After the
         # activity merge, which never touches either (StopFailure is not in
@@ -1366,7 +1443,9 @@ def install_activity_hooks(workdir: str, session_name: str) -> None:
         try:
             from . import claude_signals
 
-            claude_signals.merge_signals(settings_path, workdir)
+            claude_signals.merge_signals(
+                settings_path, workdir, project=not tree_untrusted
+            )
         except Exception:  # noqa: BLE001 — a signal feed never breaks a launch
             pass
     except Exception:  # noqa: BLE001 — never break a launch over hook install

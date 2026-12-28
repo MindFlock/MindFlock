@@ -68,7 +68,7 @@ import { LANE_LABEL } from "../../lib/autopilot";
 import { api } from "../../api/client";
 import type { FleetStatus } from "../../api/types";
 import { useConfig, useFlightPlans, useGithubConnected, useInstances } from "../../state/queries";
-import { scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
+import { isExampleRoute, scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
 import { deletePlan, savePlan, takeOff } from "../../lib/flightsApi";
 import { openRoutes } from "../routes/RoutesPage";
 import { focusStartsOf } from "../routes/RouteStarts";
@@ -338,7 +338,8 @@ export type ScheduleEntry = { kind: "template"; t: Template } | { kind: "plan"; 
  * templates and the scheduled saved chains together — soonest next run
  * first, then any with no next run, then the paused ones; a tie keeps
  * templates first. A saved chain whose trigger is a schedule with no time
- * set yet is not on it (it is "Not scheduled"). */
+ * set yet is not on it (it is "Not scheduled"), nor is a built-in example
+ * never switched on (isExampleRoute: offered under "Not scheduled"). */
 export function scheduleEntries(
   templates: Template[],
   status: Pick<TemplateRunsStatus, "runs">,
@@ -351,7 +352,7 @@ export function scheduleEntries(
       r: rank(!!t.schedule?.paused, Number(status.runs[t.name.trim().toLowerCase()]?.next_at) || 0),
     })),
     ...scheduledFlyways(plans)
-      .filter((f) => !!f.trigger.schedule)
+      .filter((f) => !!f.trigger.schedule && !isExampleRoute(f))
       .map((f) => ({
         e: { kind: "plan" as const, f },
         r: rank(!!(f.trigger.paused || f.runs?.paused), Number(f.runs?.next_at) || 0),

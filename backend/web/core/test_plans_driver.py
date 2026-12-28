@@ -1925,6 +1925,9 @@ def _prepare_verify_checkout(repo_root: str, title: str, ref: str) -> dict:
             if p:
                 live[os.path.realpath(p)] = name
 
+        from backend.providers import tree_guard
+
+        no_hooks = tree_guard.no_hooks_args(repo, rev=sha)
         inst = _server().ENGINE.instances.get(title)
         reused = False
         if inst is not None:
@@ -1937,7 +1940,11 @@ def _prepare_verify_checkout(repo_root: str, title: str, ref: str) -> dict:
                     "the open session %s is not in a checkout of its own (%s) — "
                     "end it and run again" % (title, path or "no folder")
                 )
-            res = _checkout_git(["checkout", "--quiet", "--detach", sha], path, False)
+            # The commit under check may be someone else's pull request: its
+            # own git hooks must not run because it is checked out.
+            res = _checkout_git(
+                [*no_hooks, "checkout", "--quiet", "--detach", sha], path, False
+            )
             if res.returncode != 0:
                 return fail(
                     "%s could not move to %s: %s" % (path, sha[:12], _git_err(res))
@@ -1965,7 +1972,10 @@ def _prepare_verify_checkout(repo_root: str, title: str, ref: str) -> dict:
                 _checkout_git(["worktree", "prune"], repo, unbare)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 res = _checkout_git(
-                    ["worktree", "add", "--detach", path, sha], repo, unbare, 300
+                    [*no_hooks, "worktree", "add", "--detach", path, sha],
+                    repo,
+                    unbare,
+                    300,
                 )
             if res.returncode != 0:
                 return fail(
@@ -1984,6 +1994,11 @@ def _prepare_verify_checkout(repo_root: str, title: str, ref: str) -> dict:
         got = _git_out(head) if head.returncode == 0 else ""
         if got != sha:
             return fail("%s is at %s, not %s" % (path, got[:12] or "nothing", sha[:12]))
+        # A link the commit carries under one of MindFlock's own file names
+        # never takes a write of MindFlock's.
+        from backend.session import scratch as _scratch
+
+        _scratch.clear(path)
         if not reused:
             # What a plain worktree session gets in create_instance (the
             # `.mindflock.toml` copy_untracked + setup_commands), which an
@@ -3180,6 +3195,12 @@ async def _reverify_after_fix(now: Optional[float] = None) -> None:
                 log.ErrorLog.Printf("verify: re-check after fix of %s: %v", pid, err)
 
 
+def _work_open_driver():
+    from backend.web.core import work_open_driver
+
+    return work_open_driver
+
+
 async def _test_plans_due_loop() -> None:
     """Watch every waiting test plan until its work goes live, and poll the
     running ones (started by the lifespan).
@@ -3211,6 +3232,8 @@ async def _test_plans_due_loop() -> None:
             # fast ticks, which exist only to read result files quickly.
             if full:
                 await _sweep_orphan_verify_sessions()
+            # Open work (wave 1.28): merges, deploys, live checks.
+            running = await _work_open_driver().run_pass(full) or running
         except Exception:  # noqa: BLE001 — the loop must never die
             pass
         await asyncio.sleep(

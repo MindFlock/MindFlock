@@ -1191,6 +1191,8 @@ error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
 | GET | `/api/router` | `{items: [line, …], ask_first}` — oldest first |
 | POST | `/api/router/route` | Body `{text}` → `{target, new, confidence: "high"\|"low", reason, choices: [≤ 3 titles], how: "name"\|"words"\|"none", text, repo?}`. Nothing is sent. Asked at every pause in typing, so names and shared words decide; no agent is started. `text` is what to send (addressing words off: `tell docs to add a FAQ` → `Add a FAQ`). `new: true` is new work no session is on (always `low`). `repo` (`{kind, path, name, why}`, `core/repo_guess`) only on a low or new pick. `waits` (`[{title, until, line}]`) only when a target is stopped at its usage limit: `until` is the queue's hold, else when the session's own account has room again (`usage_api.limit_reset_at`: its cooling mark, then a spent window in that account's kept reading; file reads only), `null` when neither is known; `line` says it (*"login-fix waits until 3:40 pm, when its account's limit resets."*). 400 for an empty text |
 | POST | `/api/router/send` | Body `{text, target? \| new: true, repo_path?, how?, reason?, confidence?, corrects?, start_anyway?}` → `{item, result}`. A `target` gets the text through `POST /api/instances/{title}/send` with `dialog_safe: true` (a dialog or the usage-limit menu on screen: queued); `result` is that route's body. `new` creates a session through `POST /api/instances` (named `title_from_prompt`, the text as its prompt, `repo_path` or `guess_place`). `corrects: <id>` marks that line `wrong: true`. A failed send is recorded (`status: "failed"`, `error`) and answered with the instance route's status; a low-memory **409** `{result: {memory_confirm: true, …}}` records nothing — resend with `start_anyway: true`. 400 without a text, or without exactly one of `target` / `new` |
+| POST | `/api/router/move` | "Move it…": body `{from, text, to: {kind: "session", title} \| {kind: "new", repo_path?}, sent_at?, anyway?}` → `{plan, words, to, result}`. `plan`: `unqueued` (it never reached `from`), `tell` (`from` is told to disregard it), `tell_failed` (it may not have seen that), `acted` or `gone`. An agent that already finished with it: **409** `{acted: true, error}` until sent again with `anyway: true`. Files are never undone |
+| POST | `/api/router/elsewhere` | Body `{text, here}` → `{hint: {title, line, how} \| null}`: whether the words clearly belong to another session than `here`. Words only; nothing is sent |
 | POST | `/api/router/settings` | Body `{ask_first: bool}` → the state. 400 for a non-boolean |
 | DELETE | `/api/router` | The state, history emptied (`ask_first` kept) |
 
@@ -1216,14 +1218,18 @@ message's words, the deterministic fallback runs instead: one piece per
 line or sentence, then names, then the cues ("eventually / someday / maybe" →
 idea; "every Friday", "each weekday at 8", "on Mondays" → schedule), checked
 before word overlap. Word overlap sends a piece only when a session's name
-stands in it ("the csv export" ↔ `csv-export`), or when it shares at least two
-words with one session's task. A project's name ("acme-api") never picks a
-session. A one-word match is held. Shared words alone never send into a
-session that is waiting on the person (a question, a permission, a dialog)
-or in the middle of a turn: the piece starts a new session, its `why` says
-so, and that session is its other place (`prompt_router.busy_words`;
-`POST /api/router/route` answers `new: true`, `busy` and that session as
-`target` with `confidence: "low"`).
+stands in it ("the csv export" ↔ `csv-export`), when it shares at least two
+words with one session's task, or one word that no other session has. New
+work that merely mentions such a word, a generic word of a title ("update",
+"plan") and a project's name ("acme-api") never pick a session; a weaker match
+is held. A sure match to a session in the middle of a turn, or waiting on the
+person, goes on its prompt queue (`to.wait`: `"turn"` or `"question"`), never
+into its box. A short reply goes to a waiting session as its answer
+(`to.answer`, `to.choice` for a question menu's option) only when exactly one
+waiting session's question offers its words; a permission, a command and a
+plan are never answered. A session asleep, merged or closed in the last 14
+days is a place too (`to.revive`: `wake`, `merged` or `reopen`), said in
+`why`. A message that names no work ("yes", "sounds good") is held.
 
 **`POST /api/dispatch/preview`** `{text, tickets?, here?}` → `{"pieces":
 [{quote, text, to, confidence, why, how, choices}]}`: the same split and
@@ -1787,7 +1793,7 @@ survives server restarts. Events: `session.setup_started/finished`,
 | GET | `/api/instances/{title}/setup?lines=200` | `{status, log}` — setup state (`running/ok/failed`, rc, `copied` files, `steps` per dependency step, `hold` = whether queued prompts wait for it, `error` = the one-line why) + log tail |
 | POST | `/api/instances/{title}/setup/rerun` | Re-run the worktree preparation (pin files + `copy_untracked`, the dependency steps, `setup_commands`) → 202; 400 when there is nothing to do, 409 while running |
 | GET | `/api/instances/{title}/check?lines=200` | `{status, log}` — check state incl. `sha` it ran against and `stale` vs current HEAD |
-| POST | `/api/instances/{title}/check` | Run `check_command` in the worktree → 202; 400 without config, 409 while running. Also auto-runs when a session reaches the `committed`/`pushed` stage with no (or a stale) result. |
+| POST | `/api/instances/{title}/check` | Run `check_command` in the worktree → 202; 400 without config, 409 while running. Also auto-runs when a session reaches the `committed`/`pushed` stage with no (or a stale) result, except in a folder that holds someone else's pull request. |
 
 ### Code map & red zones
 
@@ -2057,6 +2063,7 @@ row, unless it is waived here). The per-session zones read also answers
 
 | Method | Path | Behavior |
 |---|---|---|
+| POST | `/api/instances/{title}/show-in-herdr` | Focus the session's pane in herdr ([herdr.md](herdr.md)) → `{ok}`; 409 when sessions do not run in herdr (`multiplexer` in `GET /api/config`) or the session is not running |
 | POST | `/api/instances/{title}/ide` | Open/focus the workspace in the configured IDE (Settings → Projects & git → Editor; Cursor by default). GUI editors get new windows maximized + existing ones focused; terminal editors open in a new terminal window → `{ok, opened_new}`; 400 if the IDE isn't launchable |
 | GET | `/api/ides` | The known-IDE registry: `{ides: [{command, name, kind, installed}], current, current_name}` — for the Settings detected-IDE picker |
 | GET/POST | `/api/cursor/autoadopt` | Get/set `{enabled}` — auto-adopt Cursor-opened workspaces as sessions |
@@ -3820,9 +3827,200 @@ unattended: {key, name, by, device, reason, action}}`.
 
 A scheduled template's row in `GET /api/templates` `runs`, and a scheduled
 plan's `runs` in `GET /api/flights/plans`, carry `health`: `{state:
-running|succeeded|failed|did_not_start|skipped|stopped|none, at, text,
+running|succeeded|failed|did_not_start|skipped|stopped|unknown|none, at, text,
 reason?, missed, missed_at?}` — the last run's outcome and the due times of
 the last day that passed with no run.
+
+### Open work
+
+**Merged is not done** (`core/work_open.py`, `core/work_open_driver.py`,
+`core/work_open_cards.py`, `routes/work_open.py`; wave 1.28). A piece of
+work is one session's branch, kept in `work_open.json` in the MindFlock home
+(0600, atomic writes, its own lock; a broken file is set aside as
+`work_open.json.corrupt-<ts>`, never fatal) until it is really done. It
+stays listed when its session closes, sleeps, moves computer or the server
+restarts; work on another computer is listed once, by lineage, with that
+computer's name.
+
+**No work, no item.** A session with no commit beyond its base and no
+uncommitted change (a question, a look round, a review) is only its session
+row while open, and leaves by itself once closed. An agent's worker (its row
+has a `parent` whose branch is its base) is part of its parent's work: never
+its own item, said in the parent's `why` ("2 workers still going"); a
+`spawn_session(separate=true)` worker (forked from the base branch) and a
+worker with its own pull request are their own. When the parent is gone, a
+worker with commits the parent never took (by patch, so a squash counts) and
+not on the live branch becomes its own item; the others leave. A session
+deleted with its branch is set aside ("You deleted it", with the done ones);
+a worker's delete leaves no item. A closed session whose folder has
+uncommitted changes is open work: "Closed with changes not committed".
+
+Work merged before the update is not listed: the store's
+first pass is a baseline, and a merge is dated by when it really happened
+(the pull request's `merged_at`, else the commit's time on the live branch),
+never by when MindFlock first saw it. Work never merged stays as long as its
+branch does (never dropped silently), and says how long it has been open
+("Not merged yet, open 12 days"); done work is kept 7 days.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/work-open` | `{"items": [...], "counts": {building, you, deploy, checking, failed, old}, "ask_project": [{slug, project, times, suggest?: {where, from}}]}`; done work (kept 7 days) only with `?done=1`. `suggest` is where GitHub says it may run (the repository's homepage, else its newest successful deployment's address), asked once a day at most. Opening it asks every open pull request at once (at most every 30 s). More than 8 items not merged, closed and older than 7 days are each `old: true` (the screen folds them into one line) and counted in `counts.old`, not in `building` |
+| POST | `/api/work-open/set_aside` · `/api/work-open/reopen` | Body `{"ids": [...]}` → `{"ok", "done": [ids], "refused": {id: why}, "undo"?}`: several at once; `undo` (set_aside only) is the reopen call that takes it back. 400 another action or no ids |
+| POST | `/api/work-open/{id}/{action}` | Body `{"note"?}` → `{"ok", "item"}` (`open`: `{"ok", "title", "device", "session_open"}`). 400 a bad action or `wrong` without a note, 404 no such work, 409 an action that does not fit |
+| GET | `/api/projects/production?repo=<path>` (or `?slug=<key>`) | `{"key", "project", "production", "suggest"}`: the key the server stores under, the stored answer (`kind` "" = not set up) and the suggestion (or null). 400 with neither |
+| PUT | `/api/projects/production` | Body `{"slug", "kind": "runs"\|"nothing"\|"later", "where", "ready": "minutes"\|"github"\|"url", "minutes", "version_url", "deploy_name"}` → `{"ok", "slug", "production"}`. `slug` may be a repository path: it is made into the one project key, which `slug` answers. Owner only (403), except `later`, which writes no setting; 400 with the sentence |
+
+All three are 403 for a guest link. A phone that may only answer can read
+the list and post `works`, `set_aside`, `reopen`, `keep_waiting` and `open`
+(as other cards' answers); `check_now`, `wrong` and `send_back`, which start
+an agent, go through the card as their neighbours do (`core/phone_gate.py`).
+
+**An item** is `{id, title, task, repo, project, branch, device, pr_url,
+stage, since, line, why, session_open, evidence, check_id, actions,
+wait_text, old}`. `wait_text` is a deploy row's quiet second half ("4 more
+minutes", a project that deploys by minutes), else "".
+`stage` is decided by one function (`work_open.decide`), first match wins:
+
+- `done`: set aside by the person, or they said it works, or merged in a
+  project with nothing to deploy (or not set up, or "Not now"), or checked
+  live and every step passed with evidence;
+- `building`: not merged yet and nothing waits on the person (its agent
+  works, or its session waits to be merged or is closed);
+- `you`: not merged and its session waits on the person; or its pull
+  request was closed without merging ("Pull request closed without
+  merging"); or the live check needs them (a step only they can do, a step
+  with no evidence, or no check could run: "No live check ran: <why>",
+  only when writing or starting the check really failed); or the deploy has
+  not shown up after 2 hours, or 4 times what is usual in that project
+  ("The deploy hasn't shown up"); or a running check has not answered in an
+  hour ("The live check hasn't answered");
+- `failed`: the live check found something wrong, or the deploy failed.
+  Once the person sends it back (Something's wrong, Send it back) it is
+  `building` at once, with no card: "Sent back: <first words>" while the
+  note is on its way or queued, "Being fixed: <first words>" while its
+  agent works. It is `you` again only when the note can't be delivered
+  (`note_stuck`) or the agent finished its turn with no new commit
+  ("<title> answered without a fix", code `no_fix`, a card whose Yes "Send
+  it back" takes an optional note); a new commit is a new round;
+- `checking`: an agent checks it live, or writes its checklist first
+  ("Writing the checklist from the merged change");
+- `deploy`: merged, waiting for the deploy.
+
+`line` is the sentence the UI shows as it is: "Merged, not checked live
+yet", "Waiting for the deploy", "Checking it live", "Live check failed:
+<first words>", "Deploy failed: <reason>", "Checked live, it works",
+"Merged", "Set aside, not checked live", "Being built", "Not merged yet",
+"Does it work live? The check needs you", "Sent back: <first words>",
+"Being fixed: <first words>", "<title> answered without a fix". `why` says
+what it waits for.
+`since` is when it entered its stage. `actions`: `check_now`, `works`,
+`wrong`, `send_back` (a failed check or deploy), `resend` (a note that
+could not go), `set_aside`,
+`keep_waiting` (a late deploy or check), `open`,
+`reopen` (work on another computer, or a finished round: `open` only).
+
+**Actions.** `works` ends it. `wrong` needs a note and gives it to the
+session (reopened first when it was closed; never typed over a running
+turn). `send_back` (no note needed) gives the session what the check or
+the deploy saw, with the note if there is one, reopening it when closed;
+409 before the merge. **A note goes once**: it is claimed in the store
+before it is handed over (a claim older than 2 minutes is taken over), so the
+action's own delivery and a pass never both send it. One that can't go is
+tried again after 1, 5 and 15 minutes, then is a card ("Couldn't give your
+note to X", Yes "Try again" = `resend`, No "It works"), the note kept. When
+its session can't be reopened, a new session `<title>-fix` starts on the
+live branch with the same prompt, through the normal start and its gates; it
+carries the work on (same id, one row, `why` says so); when that can't start
+either, the card says why. `set_aside` ends it without a check; `reopen` undoes it. `check_now`
+starts the live check now, whatever the deploy signal says. `keep_waiting`
+gives a late deploy (2 hours, or its patience) or check (1 hour) more time;
+409 when nothing is late.
+
+**Rounds.** A session that goes on after its work was done (it works, set
+aside, passed, merged) starts a new round only when its branch has commits
+beyond the merged head that are not on the live branch, or a different pull
+request appears. The finished round stays listed as done, as `<id>~<n>`, for
+its 7 days. A passing glitch in a row's `pr_merged` never starts one.
+
+**Merges are found from the item**, not from the session's row (a session
+usually closes when its PR opens, and the merge happens on GitHub later): a
+few items a pass (8, every 5 minutes each, hinted ones first), the pull
+request by its address (GitHub's REST API with the token, else `gh`; cached
+5 minutes, at least every 10 minutes for an open pull request, backing off
+up to 30 minutes while offline), else the branch head
+on the live branch after a fetch: an ancestor (merge commit, fast-forward)
+or its content (a squash). A PR closed without merging is said, with Set it
+aside.
+
+**Where a project runs** is stored in its Verify settings
+(`repository.verify_repo_settings[<slug>].environments`, the `live`
+environment: `production`, `reach`, `ready`, `deploy_minutes`,
+`version_url`, `deploy_name`), no second store. The key is the GitHub
+`owner/name`, else the repository's path (`test_plans.settings_key`, which
+Verify reads too, so two folders with one name never share an answer).
+`nothing`: merged is done, never asked again. `later` ("Not now"): merged is
+done for now; asked again after the project's next merge a week later at the
+earliest, three times at most.
+
+**The deploy** is seen only by what the project chose: `minutes` after the
+merge; `github`: a deployment (the environment named by `deploy_name`, else
+production/prod/live first) whose commit is ours or has ours (its newest
+status success; failure or error is a failed deploy), else a workflow run on
+the live branch whose name is `deploy_name`, else says deploy, release or
+publish, finished with success on a commit that has ours. Ordinary CI is not
+a deploy; a cancelled or skipped run (overtaken by a newer one) is not a
+failure. `why` names the run believed. `url`: the version address shows our
+commit or a later one that has it (http(s), 5 s, 64 KB; the address the
+person typed may be private, a redirect elsewhere must be public). "Has
+ours" is local git after a fetch, else GitHub's compare.
+
+**The live check** runs through the session's test plan (`environment:
+"live"`, `test_plans`): in the session's own agent while it is open, else a
+separate checker session marked quiet (why `live_check`) that closes itself
+once the check is over. That checker is started exactly as a Verify run's
+(`run_test_plan` → `create_instance` with `title`, `repo_path`, `in_place`,
+`prompt`, `hidden_by` only): the default program with the person's own
+`coding_cli.default_launch_args` for that CLI and no skip-permissions; open
+work asks for nothing else (`environment`, `notes`, `walk`). With no plan (a closed session, a project Verify
+does not track), one is written first, `live-check-<id>`, from the merged
+change (the merge commit's or the squash's own diff) in the repository, then
+run. While the check runs in the open session, that checklist's own Verify
+card is left out of `GET /api/decisions`: one card per work. Its notes forbid writes, sign-ups, purchases,
+messages, deploys and any change to real data unless the project's own notes
+allow that step, and any sign-in or key. That is an instruction to the agent, not a
+lock: launch args that skip permission prompts apply to the checker too. It runs inside the test-plans pass
+(every minute, every 4 s while a check runs).
+
+**Rows.** Each `/api/instances` row gains `work`: `{id, stage, line,
+merged}` or null. A merged row (its `pr_merged`, or the work's `merged`)
+whose work is not done is `waiting` with that line (`failed` when its live
+check failed); `landed` only once it is done (`words.row_status`). Merged
+work is never "Ready to review", and has no `review` or `ready_for_pr` card
+while its work item stands; new commits after the merge are a new round and
+bring them back.
+
+**Cards** (in `GET /api/decisions`): `live_check` (band `to_check`; Yes
+"It works", No "Something's wrong..." with a note, extra "Set it aside";
+the `evidence` fold is what the agent saw; when no check ran, Yes "Try
+again" and the extra "It works"; a late deploy or check, "The deploy of X
+hasn't shown up" / "The live check of X hasn't answered", Yes "Check now",
+No "Something's wrong...", extras "Keep waiting" and "Set it aside"; a PR
+closed without merging, Yes "Set it aside", No "Keep it"; a failed check
+or deploy, band `trouble`, "<name> doesn't work live" / "<name>'s deploy
+failed", Yes "Send it back" ("Gives <name> what the check saw, to fix it",
+no note needed), No "It works" ("Marks it done"), extras "Check again" and
+"Set it aside") and
+`project_production` (band `yours`: it blocks nobody, so it comes after
+every waiting, failed and to-check card and is never counted as waiting; no
+session, after the project's first
+merge: "Where does <project> run once it's merged?"; Yes "It runs here..."
+answers `{"view": "project-production"}` for the client's form, No "Nothing
+to deploy" and the extra "Not now" are answered from the card).
+
+**Routes.** "Ticket to merge" and "Bot PR" end with a `live` stop ("Check it
+live"): it waits for the work to be done, fails with the line when the check
+or the deploy failed, and is skipped in a project with nowhere set up. Saved
+routes are never rewritten.
 
 ### Decisions
 
@@ -3855,7 +4053,7 @@ changed.
 | PUT | `/api/carry/rules` | `{project, far}` → `{ok, rule}`: the project's rule (`far: null`: back to the default). The device owner only; an answer-only phone is refused (not on its allowlist). **400** for another `far` |
 | POST | `/api/carry/cards/{id}` | `{far}` → `{ok, card}`: how far this check card's Yes goes, for this card only (`far: null`: back to the rule); `card` is the card with its new words. **404** `gone`; **400** `no_chip` on a card whose ends can't change (its session is closed, or it is the rest of a run that stopped half way). Not for an answer-only phone |
 | POST | `/api/decisions/answers` | `{said, card?, ref?, kind?, session?, subject?, asked?, outcome?, note?}` → `{ok, answer}`: writes down an answer the web gave through another endpoint (a key to a prompt, a stop's Done), for Your answers; `{card, undone: true}` → `{ok}` marks the newest answer to `card` taken back. Kept in `answers.json` (500 answers, 30 days). An answer through `POST /api/decisions/{id}/{op}` is written down by the server itself. **400** without `said`; 403 for a guest link |
-| POST | `/api/decisions/{id}/{op}` | `{note?, far?, words?}` (a check card's Yes: `far` and `words: {label, effect}` are what the pressed button said; see the verdict route) → `{ok: true, id, op, steps: [{path, status}], effect, outcome}` (`outcome`: the last step's own `detail`, such as a review's "On its way: commit, push, open PR"; `""` when it gave none — `mindflock answer` prints it after the effect). Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. **One answer at a time**: while an op on the card is under way, or for 20 s after a Yes, a No or a choice went through on that same question (the list is rebuilt from the sessions' state a few seconds behind), another answer to it is **404** `gone` and does nothing, so a double press, or the phone's answer and the computer's at once, act once (`POST /api/mobile/cards/answer` shares this code). 403 for a guest link |
+| POST | `/api/decisions/{id}/{op}` | `{note?, far?, words?}` (a check card's Yes: `far` and `words: {label, effect}` are what the pressed button said; see the verdict route) → `{ok: true, id, op, steps: [{path, status}], effect, outcome}` (`outcome`: the last step's own `detail`, such as a review's "On its way: commit, push, open PR"; `""` when it gave none — `mindflock answer` prints it after the effect). Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A card about held-back code (it carries `trust`, see **Setup trust**) takes `{hash}` too, the `trust.hash` of the text it showed: without it **400** `{code: "hash_required"}`, and with another **409** `{code: "changed", error: "This changed while you looked: read it again"}`; nothing is carried out. A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. **One answer at a time**: while an op on the card is under way, or for 20 s after a Yes, a No or a choice went through on that same question (the list is rebuilt from the sessions' state a few seconds behind), another answer to it is **404** `gone` and does nothing, so a double press, or the phone's answer and the computer's at once, act once (`POST /api/mobile/cards/answer` shares this code). 403 for a guest link |
 | GET | `/api/away` | While you were away (SPEC §6.4.1, `core/away.py`). `{away: false}` when there is no absence to tell, or nothing changed in it; else `{away: true, id, start, end, back, finished, stopped, need, running}`. An absence is 30 minutes or more with no input from the person on any window or phone; `back` is false while it lasts (`end` is now) and true for an hour after they came back. `finished`, `stopped` and `running` are `{count, rows: [{card, session, subject, short, glyph, at}]}` and `count` is always `len(rows)`: the to-check cards and the landed sessions (`card: ""`) that came in while away; the stopped-or-failing cards that came in while away (one that waited before is not here); the sessions working now. `need` is `{count, oldest}`: the one count and when its oldest card began to wait. Only what kind of thing happened and when is kept (`away.json`), never a session's words. 403 for a guest link; an answer-only phone may read it |
 | POST | `/api/away/here` | → `{ok: true, ended}`: the person's own input on a window or a phone (a key, a click, a tap, a scroll; the web and the phone page send it, at most once a minute). `ended`: the absence this input ended, `{start, end}`, else null. An agent, a schedule or a poll never sends it. 403 for a guest link; an answer-only phone may send it |
 | POST | `/api/overlap/order` | `{first, second}` → `{ok, order: {first, second, paths, base, at}}`: `first` goes first (the overlap card's Yes, or its "Or: … goes first"). Nothing is merged; when `first`'s PR is merged, `second` gets one message on its prompt queue: rebase on the base branch and redo its change of those files on top. `paths` are the files the two change now, as the server computed them for the card, never the caller's. **404** `{code: "gone"}` when the two no longer change a file in common; 403 for a guest link |
@@ -3932,6 +4130,9 @@ Card:
   does: a review's Yes says how far the session's Fast-track carries it
   ("Marks it reviewed — nothing ships" when it has none, and the label then
   drops the "ship it" word: "Looks great: mark it reviewed").
+- **`note_optional`** (on a Yes): the button takes a note when the person
+  writes one, and goes without (open work's "Send it back": the note goes
+  with what the check saw).
 - **`outward`** is true when Yes sends work out of this computer (a push, a
   PR, a merge, an approval); `careful` marks an approval, a Yes that spends
   money (a budget raise), and a review whose own check failed (its label then
@@ -3970,10 +4171,12 @@ Card:
   sidebar and on the phone says the same, never "Starting".
   Every other card of such a session waits while it does; the card goes by
   itself once the session runs. Never a key, token or login output.
-- **The 0.24 asks** (`core/decision_kinds.py`, built from the row): `setup`
-  when a project's setup or check command waits for approval (`setup` /
-  `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
-  hash read, No `/decline`, an optional note goes to the agent); `budget`
+- **What MindFlock held back** (`core/decision_kinds.py` `trust_card`): one
+  `setup` card per open request of `GET /api/setup-trust` (every kind:
+  `setup`, `check`, `script`, `install`, `agent`, `folder`, `command`; see
+  **Setup trust** below for its words and answers). The request's to-do is
+  not a card of its own, and a route stop parked on a `command` request is
+  this same card. **The 0.24 asks** (built from the row): `budget`
   when its budget locked typing (Yes raises past the spend with
   `/budget/raise`); `scope`, one card a file a green zone kept it out of
   (`redzone.scope_requests`; one card a session at a time, the oldest ask
@@ -4235,7 +4438,10 @@ Protocol (shared by all terminal sockets, implemented in
   spawn failure — clients stop reconnecting on 4404/4409/4423/4424,
   otherwise retry ~2.5 s
 - auth close codes (any websocket, from the middleware): **4401**
-  unauthenticated — the SPA/mobile head reload to the login page; **4403**
+  unauthenticated — the SPA/mobile head reload to the login page — also on
+  an open socket, within 2 s of what it signed in with ending (a new access
+  token, a new key for your computers, a Tailscale account no longer
+  trusted, the sign-in turned on), whether or not anything is typed; **4403**
   cross-origin refusal — a hard refusal, not a login prompt (don't retry or
   re-prompt)
 
@@ -4437,51 +4643,74 @@ The commands a repository's `.mindflock.toml` asks MindFlock to run
 `auto_fix_precommit_hook.py` (both provisioning paths: a session's and ticket
 intake's) run only once a person approved the SHA-256 of their exact text for
 that repository (`web/core/setup_trust.py`; [configuration.md](configuration.md)
-"Trust"). A waiting request: `{id, repo, kind: "setup"|"check"|"script", hash,
-text, first_seen, sessions, summary}`; the same object is the setup/check
-status's `approval` while its `state` is `"approval"`. Event:
+"Trust"). So does a dependency install whose tree isn't trusted as it is
+(kind `install`: someone else's pull request, or a branch whose manifests,
+lock files or package-manager settings differ from what you installed —
+configuration.md "Trust: installs"); its text is the commands plus each
+deciding file's blob id, and `why` is the one sentence that says what waits
+and why (also its `summary`). Kind `folder` asks "Is the code in <folder>
+yours?" when the marks can't settle it (the trust record was lost, or a
+pull request review from before the marks): approving it clears the doubt
+for that folder for good and resumes its waiting setup. `text` and `why`
+show every control character of the tree escaped (a command with a newline
+in it is a JSON string), so a line can't be faked or hidden; the hash is of
+the stored text. Kind `command` is a command MindFlock would run by itself
+in a folder whose code isn't the person's: a route's Command, Test or
+Preview stop (approving starts the parked stop again; declining cancels the
+route — docs/flights.md "Someone else's code"), a schedule's precheck or
+ticket intake's setup (approving lets the next due run go ahead). Its
+`text` is the command plus the folder's git tree, so the approval covers
+exactly that code. A waiting request: `{id, repo, kind:
+"setup"|"check"|"script"|"install"|"agent"|"folder"|"command", hash, text,
+first_seen, sessions, summary, why, session, folder, program, whose,
+routes}`: `session` the first session that waits on it (`""` when only a
+folder does), `folder` where it would run, `program` the agent an `agent`
+request would start, `whose` whose pull request the code is when MindFlock
+knows ("pull request #7 is by alice, not you"), `routes` the route stops
+parked on it (`[{session, flight, step}]`). The same object is the
+setup/check status's `approval` while its `state` is `"approval"`, and each
+row of `GET /api/instances` carries `approval: {id, kind}` (or `null`): the
+request that session waits on, of any kind. Event:
 `session.setup_approval` (`session` = the waiting session, `new`:
 `waiting` | `approved` | `declined`, `data` = the request).
 
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/setup-trust` | `{pending: [request…], approvals: {repo: {kind: [{hash, text, at, how: "approved"\|"migrated", by}]}}}` |
-| POST | `/api/setup-trust/approve` | Body `{id, hash}` — approve the text you were shown (the hash must match), remember it, close its To-do, and run what waited in every session that waited → `{ok, request, resumed}`. **Person only** (`auth.may_configure`: never a relayed or guest caller; no MCP tool reaches it) → **403**; **400** without both fields, **404** for an unknown id or a hash that no longer matches |
-| POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. **Person only** |
+| POST | `/api/setup-trust/approve` | Body `{id, hash}` — approve the text you were shown (the hash must match), remember it, close its To-do, and run what waited in every session that waited → `{ok, request, resumed}`. A session whose folder no longer holds the approved content is not resumed (it is left out of `resumed`) and a new request asks for what is there now. **Person only** (`auth.may_configure`: never a relayed or guest caller; no MCP tool reaches it) → **403**; **400** without both fields, **404** for an unknown id or a hash that no longer matches |
+| POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. Body `{id, session}` takes only that session's wait off (a route's **Skip this stop**): the request stays for the others, and goes once none waits → `{ok, declined: [], withdrawn}`. **Person only** |
 | POST | `/api/setup-trust/forget` | Body `{repo, kind?, hash?}` — drop remembered approvals (all of a repo, a kind, or one text) → `{ok, forgotten}`. **Person only** |
 
-**What the phone (`/m`, `static/mobile*.js`) needs to show the approval card**
-— everything below already exists server-side; the desktop card is
-`frontend/src/components/setup/SetupApproval.tsx`:
+**The card.** Each open request is one Needs you card of kind `setup`
+(`GET /api/decisions`), the same on the desktop's Needs you, the session's
+pane, the corner card, the phone (`/m`) and `mindflock answer`:
 
-1. *Which sessions wait.* Each instance in `GET /api/instances` carries
-   `setup` and `check`. A session waits when `setup.state === "approval"` or
-   `check.state === "approval"`; the request is `setup.approval` /
-   `check.approval` = `{id, repo, kind, hash, text, first_seen, sessions,
-   summary}`. A script request from ticket intake has no session (its
-   `sessions` entry is `"path:<workspace>"`): list it from `GET
-   /api/setup-trust` → `pending[]` (same objects), e.g. on the To-do screen.
-2. *What to show.* `summary` as the lead line, `text` verbatim in a
-   monospace block (never trimmed: what the person reads is what the hash
-   covers), `repo`, and `hash.slice(0, 12)`. Kind wording: `setup` — "its
-   queued prompts wait"; `check` — "push stays gated"; `script` — "the
-   workspace was provisioned without it". `setup.secrets_missing` (names
-   only) can go under it.
-3. *The two buttons.* **Approve and run** → `POST /api/setup-trust/approve`
-   `{id, hash}` with the hash shown (200 `{ok, request, resumed}`; 404 means
-   the text changed or someone already answered: refetch). **Don't run** →
-   `POST /api/setup-trust/decline` `{id}`. Both are person-only: a guest
-   link or a relayed device gets 403 — hide the buttons there and say
-   "approve on the computer that runs it". Never `window.confirm`.
-4. *Staying fresh.* `WS /api/events` frames with `event ===
-   "session.setup_approval"` (`new`: `waiting` | `approved` | `declined`,
-   `data` = the request): refetch `/api/setup-trust` and the instance list.
-   The To-do item (`kind: "needs_you"`, `key: "setup-approval:<id>"`) is
-   closed by the server on approve/decline; the phone's To-do list shows it
-   with no extra work.
-5. *Chip words* (match `frontend/src/lib/stage.ts`): "needs your approval",
-   "setup not run" (`setup.state === "declined"`), "checks need approval",
-   "checks declined" (`check.state === "failed" && check.declined`).
+| Kind | Headline | Yes · No |
+|---|---|---|
+| `setup` / `check` / `script` | "<repo> wants to run its setup commands" / "its check" / "its script" | Approve and run · Don't run |
+| `install` | "Install dependencies for <session>?" | Install · Don't install |
+| `agent` | "Start <agent> in <folder>?" (Yes says it follows the settings files found there) | Start · Don't start |
+| `folder` | "Is the code in <folder> yours?" | Yes, it's mine · No |
+| `command` | "Run <command> in <session>?" | Run · Don't run (on a route: it stops the route, and **Skip this stop** is offered) |
+
+`look_at` is the request's `why` (plus whose pull request it is, when
+known). The exact text is the fold **What would run** (`folds[]` entry `{id:
+"text", title, body, exact: true}`): whole, never trimmed, with its control
+characters already escaped by the server; clients show it as text only.
+Each No's effect says what happens and how to be asked again. The card
+carries `trust: {id, hash, kind, changed_line}`; every answer through
+`POST /api/decisions/{id}/{op}` sends `{hash}` (above). Its Yes is
+`careful`: no key answers it, a notification never offers it, and an
+answer-only phone may press only No, Skip this stop or Open session. A
+changed text is a new request with a new id, so an answer to the old card
+is **404** `gone`. A route stop whose folder couldn't be read has no Yes:
+its `trust` is `{id: "", no_approve}` and `look_at` says why (Skip this stop,
+or Stop the route). The row, the tile and the phone say **Waits for your
+approval** for a session that waits (`words.json` `waits.approval`); so does
+a schedule whose precheck waits, and a follow-up whose command check is
+held. Who may answer: the route, and the decisions route that calls it,
+refuse relayed and guest callers (`auth.may_configure`), and no MCP tool
+reaches either.
 
 ## Feedback (`/api/feedback`)
 
@@ -4768,7 +4997,17 @@ caller already signed in — or the caller is `privileged()`: this machine
 the fleet-key cookie, a trusted Tailscale account. An anonymous caller of a
 gate-off device is forwarded **without** a credential, so the target's own
 gate decides (a gated target answers 401); otherwise holding the fleet key
-would let a gate-off member launder strangers into gated ones.
+would let a gate-off member launder strangers into gated ones. The same
+caller's request never carries the credential anywhere else either: it is
+left out where it is put on (`auth.asked_by_stranger`, `remote._headers_for`),
+whatever the route and also in work that goes on after the answer (for 10
+minutes). This is no wall: a computer with its gate off gives whoever reaches
+it a terminal, and a shell there can read what that computer holds, the shared
+key included. Turn the sign-in on wherever anyone but you can reach it. The
+caller
+is refused (403) by the routes that act on another computer for it —
+send a session or files, start or undo a move, stop or start a *Running by
+itself* row there — and sees only this computer's *Running by itself* rows.
 
 | Method | Path | Behavior |
 |---|---|---|
@@ -6578,7 +6817,7 @@ The full contract — data model, states, verdict table, when text — is
 |---|---|---|---|
 | GET | `/api/followups?closed=0\|1&limit=500` | | `{followups, counts: {watching, checking, needs_you, closed, due_24h}}` — open ones needs_you, checking, watching (by `next_at`); `closed=1` adds the closed ones, newest first |
 | GET | `/api/followups/{id}` | | `{followup}` |
-| POST | `/api/followups` | `title`, `question` (required); `when` (default `tomorrow`), `every`, `max_checks`, `until`, `mode` (`agent`/`you`/`command`), `prefer_origin`, `command`, `cwd`, `success`, `baseline`, `how`, `session`, `repo_path`, `branch`, `pr_url`, `links`, `tags`, `priority`, `created_by`, `auto_close`, `timeout_min` | 201 `{followup}`; a local `session` fills `repo_path` (its repo root) / `branch` / `pr_url`; an agent check with neither `session` nor `repo_path` is a 400 |
+| POST | `/api/followups` | `title`, `question` (required); `when` (default `tomorrow`), `every`, `max_checks`, `until`, `mode` (`agent`/`you`/`command`), `prefer_origin`, `command`, `cwd`, `success`, `baseline`, `how`, `session`, `repo_path`, `branch`, `pr_url`, `links`, `tags`, `priority`, `created_by`, `auto_close`, `timeout_min` | 201 `{followup}`; a local `session` fills `repo_path` (its repo root) / `branch` / `pr_url`; an agent check with neither `session` nor `repo_path` is a 400; a `command` check whose folder holds someone else's pull request is stalled, saying why, until a person approves the command (setup trust, kind `command`) and it is checked again |
 | PATCH | `/api/followups/{id}` | any create field but `created_by`; `when` replaces the checkpoints | `{followup}` — 409 for `when` on a closed one |
 | DELETE | `/api/followups/{id}` | | `{ok: true}` |
 | POST | `/api/followups/{id}/check-now` | | `{followup}` — due now, the scheduler runs it at once; 409 when closed or already checking |

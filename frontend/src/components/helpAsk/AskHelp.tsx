@@ -9,7 +9,7 @@
  * Opened from the top box with a question, it asks that question at once.
  * Empty, it offers a few starter questions and says once what answers them.
  * Asked, it shows "Looking in the docs…" with Cancel; then the answer (text:
- * lines, numbered steps, `inline code`), the doc section it came from (the
+ * paragraphs, numbered steps, `inline code`, **bold**), the doc section it came from (the
  * passage itself one click away), and up to three "Show me" pointers. A
  * pointer is a one-step coach mark (onboarding/CoachTour — the tours' ring,
  * card and Esc): the box steps aside while it shows, the place is reached
@@ -38,34 +38,57 @@ import { Icon } from "../../icons";
 /** Longest question typed (the server cuts at 400). */
 const QUESTION_MAX = 300;
 
-/** `a \`b\` c` → text with <code> spans; never HTML. */
-export function inlineCode(line: string): ReactNode[] {
-  return line.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+/** One line of an answer or a docs passage drawn as text (judge 9, finding
+ * 1: raw `**` showed): `code` as <code>, **bold** as <strong>, a markdown
+ * link as its words only (never followed, never an <a>). React elements
+ * and strings only: nothing in the text is ever HTML. A `**` without its
+ * pair (a passage cut inside bold) is dropped. */
+export function inlineText(line: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  line.split("`").forEach((part, i) => {
+    if (i % 2) {
+      out.push(<code key={"c" + i}>{part}</code>);
+      return;
+    }
+    const plain = part.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    const bits = plain.split("**");
+    // An even count: the last `**` has no pair — it joins the text after it.
+    if (bits.length % 2 === 0) bits.splice(-2, 2, bits[bits.length - 2] + bits[bits.length - 1]);
+    bits.forEach((b, j) => {
+      if (!b) return;
+      out.push(j % 2 ? <strong key={i + "b" + j}>{b}</strong> : b);
+    });
+  });
+  return out;
 }
 
-/** The answer's text as paragraphs and a numbered list where its lines are
- * steps ("1. …", "2) …"). */
+/** The old name: inline code only is a subset of `inlineText`. */
+export const inlineCode = inlineText;
+
+/** The answer's text as paragraphs, a numbered list where its lines are
+ * steps ("1. …", "2) …"), and a bulleted one where they are items ("- …").
+ * Each line is a paragraph: the server joins a passage's wrapped lines. */
 export function AnswerText({ text }: { text: string }) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const out: ReactNode[] = [];
-  let steps: string[] = [];
+  let list: { kind: "ol" | "ul"; items: string[] } | null = null;
   const flush = () => {
-    if (!steps.length) return;
-    out.push(
-      <ol key={"ol" + out.length}>
-        {steps.map((s, i) => (
-          <li key={i}>{inlineCode(s)}</li>
-        ))}
-      </ol>
-    );
-    steps = [];
+    if (!list) return;
+    const items = list.items.map((s, i) => <li key={i}>{inlineText(s)}</li>);
+    out.push(list.kind === "ol" ? <ol key={"l" + out.length}>{items}</ol> : <ul key={"l" + out.length}>{items}</ul>);
+    list = null;
   };
   for (const l of lines) {
-    const m = /^\d+[.)]\s+(.*)$/.exec(l);
-    if (m) steps.push(m[1]);
-    else {
+    const step = /^\d+[.)]\s+(.*)$/.exec(l);
+    const item = step ? null : /^[-*+]\s+(.*)$/.exec(l);
+    const kind = step ? "ol" : item ? "ul" : null;
+    if (kind) {
+      if (list && list.kind !== kind) flush();
+      if (!list) list = { kind, items: [] };
+      list.items.push((step || item)![1]);
+    } else {
       flush();
-      out.push(<p key={"p" + out.length}>{inlineCode(l)}</p>);
+      out.push(<p key={"p" + out.length}>{inlineText(l)}</p>);
     }
   }
   flush();
@@ -97,16 +120,29 @@ export function AskHelp() {
     if (open && !pointing) inputRef.current?.focus({ preventScroll: true });
   }, [open, n, pointing]);
 
+  // Each open starts clean (judge 9, finding 1: the last question stayed in
+  // the field, so the next one was typed onto it, and its spotlight stayed
+  // behind the box): an empty field, no answer, no spotlight. Opened with
+  // a question, the effect below puts it in and asks it.
+  useEffect(() => {
+    if (!open || useAskHelp.getState().pointing) return;
+    abortRef.current?.abort();
+    setQ("");
+    setPhase({ kind: "idle" });
+    setShowPassage(false);
+    setCoach(null);
+  }, [open, n]);
+
   // Opened with a question (the top box's "Ask how something works: …"):
   // it is in the field and asked at once.
-  const askRef = useRef<((q: string) => Promise<void>) | null>(null);
+  const askRef = useRef<((q: string, fresh?: boolean) => Promise<void>) | null>(null);
   useEffect(() => {
     if (!open) return;
     const pending = useAskHelp.getState().pending;
     if (!pending) return;
     useAskHelp.setState({ pending: "" });
     setQ(pending);
-    void askRef.current?.(pending);
+    void askRef.current?.(pending, true);
   }, [open, n]);
 
   // Closing cancels a question in flight.
@@ -153,19 +189,23 @@ export function AskHelp() {
     // the drawer, which is where the person now is: the box waits, closed,
     // with its answer, for the next Ask.
     const k = place?.reach.kind;
-    if (k === "settings" || k === "dialog" || k === "hub") useAskHelp.getState().close();
+    if (k === "settings" || k === "dialog" || k === "hub" || k === "about") useAskHelp.getState().close();
     else useAskHelp.getState().setPointing(null);
   };
 
-  const ask = async (question: string) => {
+  /** `fresh`: asked as the box opens, when what this render holds is the
+   * last open's (cleared in the same commit). */
+  const ask = async (question: string, fresh = false) => {
     const text = question.trim().slice(0, QUESTION_MAX);
-    if (!text || phase.kind === "asking") return;
+    if (!text || (!fresh && phase.kind === "asking")) return;
     // The answer on screen already is this question's: nothing to send.
-    if (phase.kind === "answer" && phase.answer.question.toLowerCase() === text.toLowerCase()) return;
+    if (!fresh && phase.kind === "answer" && phase.answer.question.toLowerCase() === text.toLowerCase()) return;
     const ctl = new AbortController();
     abortRef.current = ctl;
     const id = ++reqRef.current;
     setShowPassage(false);
+    // A new question puts the last one's spotlight away.
+    setCoach(null);
     setPhase({ kind: "asking", question: text });
     try {
       const wait = takeAskSlot();

@@ -85,6 +85,9 @@ PINNED_ALLOW_LIST = [
     ("POST", "/api/away/here"),
     ("GET", "/api/todo"),
     ("GET", "/api/todo/review"),
+    ("GET", "/api/work-open"),
+    ("POST", "/api/work-open/[^/]+/(?:works|set_aside|reopen|keep_waiting|open)"),
+    ("POST", "/api/work-open/(?:set_aside|reopen)"),
     ("GET", "/api/outbox"),
     ("GET", "/api/mobile-scroll-speed"),
     ("GET", "/api/settings"),
@@ -275,6 +278,7 @@ def test_every_route_the_app_serves_is_refused_unless_allow_listed():
         "POST /api/away/here",
         "GET /api/todo",
         "GET /api/todo/review",
+        "GET /api/work-open",
         "GET /api/outbox",
         "GET /api/mobile-scroll-speed",
         "GET /api/settings",
@@ -1934,7 +1938,13 @@ def test_an_answer_only_phone_declines_setup_through_the_real_route(
     assert r.status_code == 403
     r = phone.post("/api/decisions/%s/open" % card["id"], json={}, headers=BROWSER)
     assert r.status_code == 200 and r.json()["open"] == "api"
+    # The answer names the text it was about (the card's trust.hash).
     r = phone.post("/api/decisions/%s/no" % card["id"], json={}, headers=BROWSER)
+    assert r.status_code == 400 and r.json()["code"] == "hash_required"
+    assert [p["id"] for p in st.pending_list()] == ["p1"]
+    r = phone.post(
+        "/api/decisions/%s/no" % card["id"], json={"hash": "h" * 64}, headers=BROWSER
+    )
     assert r.status_code == 200, r.text
     assert r.json()["steps"][0] == {"path": "/api/setup-trust/decline", "status": 200}
     assert st.pending_list() == []

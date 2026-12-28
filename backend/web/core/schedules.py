@@ -36,6 +36,8 @@ import signal
 import subprocess
 from typing import Dict, List, Optional
 
+from backend.words import wait_word as _wait_word
+
 #: The most a run on the hour is moved later.
 SPREAD_MAX_S = 300
 #: A precheck's default and maximum time.
@@ -98,7 +100,14 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
     process group, so a
     timeout kills everything it started; stdin is closed; output is kept only
     as its last line, for the history. ``cwd`` empty: the home folder; a
-    ``cwd`` that is gone fails the check (it never runs somewhere else)."""
+    ``cwd`` that is gone fails the check (it never runs somewhere else).
+
+    A ``cwd`` whose code isn't the person's (someone else's pull request: the
+    cached :func:`backend.providers.tree_guard.untrusted` look) runs the
+    command only once a person approved it with exactly that code
+    (:func:`setup_trust.ask_command`); until then this run is skipped with
+    the reason, ``approval`` names the open question, and the next run that
+    is due after the approval goes ahead."""
     if not precheck or not precheck.get("command"):
         return {"ok": True, "code": 0, "detail": "", "timed_out": False}
     timeout = int(precheck.get("timeout_s") or PRECHECK_TIMEOUT_S)
@@ -109,6 +118,30 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
             "detail": "precheck folder is missing: %s" % cwd,
             "timed_out": False,
         }
+    if cwd:
+        try:
+            from backend.web.core import setup_trust as _trust
+
+            req = _trust.ask_command(
+                precheck["command"],
+                cwd,
+                what="This schedule's precheck",
+                then="; declining leaves the schedule's runs skipped",
+            )
+        except Exception as err:  # noqa: BLE001 — can't tell = not run
+            req = {"id": "", "why": "MindFlock couldn't check the folder: %s" % err}
+        if req is not None:
+            return {
+                "ok": False,
+                "code": None,
+                "detail": "%s: %s"
+                % (
+                    _wait_word("approval"),
+                    req.get("why") or "the folder's code isn't yours",
+                ),
+                "timed_out": False,
+                "approval": str(req.get("id") or ""),
+            }
     workdir = cwd or os.path.expanduser("~")
     try:
         argv = (

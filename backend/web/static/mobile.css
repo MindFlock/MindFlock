@@ -4228,6 +4228,10 @@ html.v1 {
   --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
   --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
   --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 50%, var(--text));
+  /* A route's stop still to come (routes/progressLine.css): solid, quieter
+     than a skipped one (--muted) but an icon's 3:1 on every surface
+     (judge 9, finding 9: --border was all but invisible in dark). */
+  --route-future: color-mix(in srgb, var(--muted) 85%, var(--bg));
 
   /* Type: --fs-xs was the 11px step. */
   --fs-xs: var(--fs-micro);
@@ -4531,7 +4535,9 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
   text-overflow: ellipsis;
 }
 .v1-dots { display: inline-flex; gap: var(--s1); justify-self: end; }
-.v1-dot { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border); }
+/* A stop still to come: solid --route-future, the desktop's (judge 9,
+   finding 9: a 1 px --border ring could not be seen). */
+.v1-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--route-future); }
 .v1-dot-done { background: var(--done); box-shadow: none; }
 .v1-dot-now { background: var(--text); box-shadow: none; }
 .v1-dot-attn { background: var(--attn); box-shadow: none; }
@@ -4550,6 +4556,57 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
    session still is ("Couldn't bring it back: … Still on mac-mini."). */
 .v1-move-failed .v1-line { white-space: normal; overflow: visible; overflow-wrap: break-word; }
 .v1-ghost { min-height: 56px; cursor: default; opacity: 0.55; }
+/* Not done yet (wave 1.28, mobile-home.js notDone): open work, grouped by
+   what it waits for. Quiet like every row: only Something's wrong's line
+   wears the failed colour. */
+.v1-work-head { margin: var(--s3) var(--s1) var(--s1); font-size: 13px; font-weight: var(--fw-medium); color: var(--text); }
+.v1-work-n { color: var(--muted); font-weight: 400; }
+.v1-work-list { list-style: none; margin: 0; padding: 0; }
+.v1-work-row { border-bottom: 1px solid var(--hair); }
+.v1-work-row:last-child { border-bottom: 0; }
+.v1-work-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  width: 100%;
+  min-height: var(--ctl-h);
+  padding: var(--s2) var(--s1);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.v1-work-main:active { background: var(--press); }
+.v1-work-main:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r8); }
+.v1-work-main .v1-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v1-work-age { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.v1-work-line { grid-column: 1 / -1; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v1-work-wait { color: var(--muted); }
+.v1-work-row[data-stage="failed"] .v1-work-line { color: var(--danger-text); }
+.v1-work-note { margin: 0 var(--s1) var(--s2); font-size: 13.5px; color: var(--muted); }
+/* Home's one row: "Not done yet · 5", and "1 went wrong" beside it. */
+.v1-nd-row { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
+.v1-nd-row .v1-nd-wrong { font-size: 13px; color: var(--danger-text); white-space: nowrap; }
+.v1-nd-row .v1-st { color: var(--muted); }
+/* The sheet's one action (filled) sits over the rest, full width. */
+html.v1 .v1-work-sheet { font-family: var(--sans); }
+html.v1 .v1-work-sheet .v1-work-main-act { justify-content: center; width: 100%; }
+.v1-work-toast { font-family: var(--sans); }
+.v1-work-toast {
+  position: fixed; left: var(--s3); right: var(--s3); bottom: max(var(--s3), env(safe-area-inset-bottom)); z-index: 62;
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
+  background: var(--text); color: var(--bg);
+  font-size: 14px;
+}
+.v1-work-toast span { flex: 1 1 auto; }
+.v1-work-toast-btn { min-height: var(--ctl-h); padding: 0 var(--s2); border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; }
+.v1-work-done { margin: 0 var(--s1); font-size: 13.5px; color: var(--muted); }
+
 /* Your list · 9 (T-168, SPEC §12.2 PH4): one row under the Needs you block. */
 .v1-list-row { width: 100%; border: 0; text-align: left; font: inherit; color: var(--text); }
 .v1-list-row .v1-st { color: var(--muted); }
@@ -4672,6 +4729,51 @@ html.v1 .v1s-look {
 }
 html.v1 .v1s-look > .v1-icon { margin-top: 2px; color: var(--muted); }
 html.v1 .v1s-look > span { flex: 1 1 auto; min-width: 0; }
+/* A live check's facts (wave 1.28, mobile-stack.js liveCheckEl). */
+html.v1 .v1s-live { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0; font-size: 14px; }
+html.v1 .v1s-live-label { margin: 0; font-size: 12.5px; font-weight: var(--fw-medium); color: var(--muted); }
+html.v1 .v1s-live-where { margin: 0; overflow-wrap: anywhere; }
+html.v1 .v1s-live-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+html.v1 .v1s-live-step { display: flex; gap: var(--s2); align-items: flex-start; }
+html.v1 .v1s-live-mark { display: inline-flex; margin-top: 2px; color: var(--muted); }
+html.v1 .v1s-live-step[data-passed="true"] .v1s-live-mark { color: var(--done); }
+html.v1 .v1s-live-step[data-passed="false"] .v1s-live-mark { color: var(--danger); }
+html.v1 .v1s-live-text { display: flex; flex-direction: column; min-width: 0; }
+html.v1 .v1s-live-ev { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+html.v1 .v1s-live-saw { margin: 0; padding: var(--s2) var(--s3); border-left: 2px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow-y: auto; }
+/* "It runs here...": the form in its sheet (mobile-stack.js productionSheet). */
+/* The production form in the phone's own fields: the note box's look
+   (panel, hairline, 16 px words so the phone does not zoom, the focus
+   ring), labels like the sheet's, and the deploy rule's three ways as
+   tiles in one row. Light and dark from the tokens. */
+html.v1 .v1s-prod { display: flex; flex-direction: column; gap: var(--s2); }
+html.v1 .v1s-prod-label { margin-top: var(--s2); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+html.v1 .v1s-prod-label:first-child { margin-top: 0; }
+html.v1 .v1s-prod-help { margin: 0; font-size: 13px; color: var(--muted); }
+html.v1 .v1s-prod-in {
+  width: 100%; box-sizing: border-box; min-height: var(--ctl-h);
+  padding: 0 var(--s3);
+  border: 1px solid var(--border); border-radius: var(--r8);
+  background: var(--panel); color: var(--text);
+  font: 16px/1.4 var(--sans);
+}
+html.v1 .v1s-prod-in:focus { outline: none; box-shadow: var(--focus-ring); }
+html.v1 .v1s-prod-in[hidden], html.v1 .v1s-prod-sub[hidden], html.v1 .v1s-prod-open[hidden], html.v1 .v1s-prod-line[hidden] { display: none; }
+html.v1 .v1s-prod-line { margin: 0; font-size: 15px; color: var(--text); }
+html.v1 .v1s-prod-change {
+  min-height: var(--ctl-h); padding: 0; border: 0; background: none;
+  color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 2px;
+}
+html.v1 .v1s-prod-open { display: flex; flex-direction: column; gap: var(--s2); }
+html.v1 .v1s-prod-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s1); padding: 2px; border-radius: var(--r8); background: var(--hover); }
+html.v1 .v1s-prod-opt {
+  min-height: var(--ctl-h); padding: 0 var(--s1); border: 0; border-radius: var(--r8);
+  background: none; color: var(--muted); font: inherit; font-size: 14px;
+}
+html.v1 .v1s-prod-opt[aria-checked="true"] { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+html.v1 .v1s-prod-opt:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+html.v1 .v1s-prod-sub { display: flex; align-items: center; gap: var(--s2); }
+html.v1 .v1s-prod-min { width: 6em; flex: 0 0 auto; }
 /* The plan on a plan card (mobile-stack.js planEl): it scrolls inside the
    card; "Show all" lets it grow. */
 html.v1 .v1s-plan {
@@ -4719,6 +4821,13 @@ html.v1 .v1s-fold:active { background: var(--press); }
 html.v1 .v1s-counts { margin-left: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
 html.v1 .v1s-foldbody { margin-top: calc(-1 * var(--s1)); padding: var(--s2) var(--s3); border-left: 2px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--text); -webkit-user-select: text; user-select: text; }
 html.v1 .v1s-lines { white-space: pre-line; overflow-wrap: anywhere; }
+/* A card about held-back code: the exact text, whole, scrolling inside the
+ * card at any width — the page never moves sideways. */
+html.v1 .v1s-exact { margin: 0; max-width: 100%; max-height: 50vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; white-space: pre; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.45; }
+html.v1 .v1s-card[data-kind="setup"] .v1s-foldbody { min-width: 0; max-width: 100%; }
+html.v1 .v1s-card[data-kind="setup"] .v1s-fold { min-height: 44px; }
+html.v1 .v1s-card[data-kind="setup"] .v1s-more { width: 44px; height: 44px; }
+html.v1 .v1s-card[data-kind="setup"] ~ .v1s-notnow { min-height: 44px; }
 html.v1 .v1s-file {
   display: flex; align-items: center; gap: var(--s2); width: 100%;
   min-height: 36px; padding: 0;
@@ -4895,3 +5004,37 @@ html.v1 .v1s-sh-row-btn {
   color: var(--text); font-size: 15px; text-align: left;
 }
 html.v1 .v1s-sh-row-btn:active { background: var(--press); }
+
+/* A Yes that may carry a note (a failed live check's Send it back): a quiet
+   link under the two answers, the whole width. */
+html.v1 .v1s-with-note {
+  grid-column: 1 / -1;
+  justify-self: center;
+  min-height: var(--ctl-h);
+  padding: 0 var(--s3);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Not done yet's old work: one quiet line that opens in place. */
+html.v1 .v1-work-old { margin: var(--s4) 0 0; font-family: var(--sans); }
+html.v1 .v1-work-old-toggle {
+  display: flex; align-items: center; width: 100%; min-height: var(--ctl-h, 44px);
+  padding: 0 var(--s1); border: 0; background: none; color: var(--muted);
+  font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+html.v1 .v1-work-old-toggle::before {
+  content: "\203A"; display: inline-flex; align-items: center; justify-content: center;
+  width: 1em; height: 1em; margin-right: 4px; line-height: 1; transition: transform 0.15s;
+}
+html.v1 .v1-work-old-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+html.v1 .v1-work-old-all {
+  margin: var(--s2) 0 0; min-height: var(--ctl-h, 44px); padding: 0 var(--s4);
+  border: 1px solid var(--border); border-radius: var(--r12); background: var(--panel);
+  color: var(--text); font: inherit; font-size: 15px; cursor: pointer;
+}

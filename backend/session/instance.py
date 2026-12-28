@@ -823,15 +823,22 @@ class Instance:
         # LaunchArgs. () when off / unsupported / anything fails.
         from backend.providers import mcp_attach as _mcp_attach
 
-        _mcp_args = _mcp_attach.attach_args(
+        # attach_parts: the tree guard's switch for a tree nobody here vouched
+        # for (providers/tree_guard; () for the person's own work), then the
+        # MCP's own tokens.
+        _guard_args, _mcp_args = _mcp_attach.attach_parts(
             _provider,
             title=self.Title,
             tmux_name=_ctx.session_name,
             workdir=_wt_path,
+            base_branch=getattr(self, "BaseBranch", "") or "",
         )
-        if _mcp_args:
+        if _guard_args or _mcp_args:
             _ctx = _dataclasses.replace(
-                _ctx, launch_args=tuple(_mcp_args) + tuple(_ctx.launch_args)
+                _ctx,
+                launch_args=tuple(_guard_args)
+                + tuple(_mcp_args)
+                + tuple(_ctx.launch_args),
             )
         # Whether the command set below really carries them: only once the
         # launcher is written / the provider built a command (a bare program
@@ -876,6 +883,7 @@ class Instance:
             except Exception as err:  # noqa: BLE001
                 if log.ErrorLog is not None:
                     log.ErrorLog.Printf("failed to write workspace launcher: %v", err)
+                _refuse_unguarded(self, _guard_args, err)
         else:
             # Plain / in-place session (no launcher). The provider
             # builds the launch command; a custom program runs bare.
@@ -895,9 +903,12 @@ class Instance:
                 if _cmd is not None:
                     self._tmux_session.launch_command = _cmd
                     self._mcp_launch_attached = bool(_mcp_args)
+                elif _guard_args:
+                    raise RuntimeError("the CLI builds no launch command")
             except Exception as err:  # noqa: BLE001
                 if log.ErrorLog is not None:
                     log.ErrorLog.Printf("failed to build launch command: %v", err)
+                _refuse_unguarded(self, _guard_args, err)
         _mcp_attach.note_launch(_ctx.session_name, self._mcp_launch_attached)
         if resume:
             # The resume chain asks this script, before it starts a fresh
@@ -1033,6 +1044,8 @@ class Instance:
                         "failed to cleanup git worktree: {}".format(_err_text(err))
                     )
                 )
+
+        _forget_tree_mark(self)
 
         combined = self._combine_errors(errs)
         if combined is not None:
@@ -2267,6 +2280,46 @@ def _move_folder(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def _forget_tree_mark(inst) -> None:
+    """The session is gone for good (tmux and worktree): its title stops
+    meaning "someone else's code" (a new session of that name is the
+    person's), its launch decision goes, and only the marked commits stay
+    (:func:`backend.web.core.setup_trust.session_gone`). Never raises."""
+    try:
+        from backend.providers import tree_guard as _tg
+
+        if inst._tmux_session is not None:
+            _tg.forget(inst._tmux_session.sanitized_name)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import setup_trust as _trust
+    except Exception:  # noqa: BLE001 — engine-only install: nothing marks trees
+        return
+    _trust.session_gone(getattr(inst, "Title", "") or "")
+
+
+def _refuse_unguarded(inst, guard_args, err) -> None:
+    """A launch that was to carry the tree guard's switch (a tree nobody here
+    vouched for, :mod:`backend.providers.tree_guard`) and whose command
+    couldn't be built: the start fails with a plain sentence. Falling back to
+    the bare program would run the CLI with the tree's configuration on."""
+    if not guard_args:
+        return
+    try:
+        inst._tmux_session.launch_command = None
+        from backend.providers import tree_guard as _tg
+
+        _tg._write(inst._tmux_session.sanitized_name, _tg.FAILED)
+    except Exception:  # noqa: BLE001
+        pass
+    raise RuntimeError(
+        "MindFlock didn't start this agent: this folder holds code nobody here "
+        "vouched for, and its launch couldn't be built with the folder's "
+        "configuration switched off ({})".format(_err_text(err))
+    ) from err
+
+
 def _launch_git_repo(inst, workdir: str) -> bool:
     """The launch context's ``git_repo``: False for a General session, and
     for an in-place one whose folder has no ``.git`` on its way up; True for

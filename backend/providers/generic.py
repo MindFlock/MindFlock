@@ -361,6 +361,14 @@ class GenericProvider(BaseProvider):
         try:
             if not workdir or not session_name or not os.path.isdir(workdir):
                 return
+            from . import tree_guard
+
+            if not tree_guard.may_write_hooks(
+                workdir, session_name, cfg.activity_hooks_file
+            ):
+                # A held launch in a tree nobody vouched for (installed on
+                # approval), or a linked folder on the way to the file.
+                return
             settings_path = Path(workdir) / cfg.activity_hooks_file
             # tool_hook_events carries the red-zone guard + tool feed on this
             # CLI's Pre/Post events when its config opts in (Codex, or a user
@@ -417,6 +425,15 @@ class GenericProvider(BaseProvider):
         return activity_markers.read_activity_marker_age(session_name)
 
     # --- headless one-shot ------------------------------------------------ #
+    def tree_config(self):
+        """The config's ``tree_config`` (None: not known)."""
+        return self.cfg.tree_config
+
+    def tree_own_files(self):
+        # The hooks file install_activity_hooks merges MindFlock's hooks into.
+        f = self.cfg.activity_hooks_file
+        return (f,) if f else ()
+
     def oneshot_argv(self, prompt: str) -> Optional[list[str]]:
         """From the config's ``oneshot_args`` template — None when it has none
         (aider) so the caller falls back to its no-model path."""

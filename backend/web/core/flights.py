@@ -1681,6 +1681,9 @@ def _builtin_defaults() -> Dict[str, dict]:
                 ),
                 _s("s9", "ship", "Merge when green", lane="merge"),
                 _s("s10", "ticket", "Ticket: comment", comment="Merged by MindFlock"),
+                # Merged is not done (wave 1.28): checked where it runs;
+                # skipped in a project with nowhere set up.
+                _s("s11", "live", "Check it live"),
             ],
         },
         "builtin:pr": {
@@ -1737,6 +1740,7 @@ def _builtin_defaults() -> Dict[str, dict]:
                 _s("s3", "sync", "Sync with main", on_fail="agent"),
                 _s("s4", "checks", "CI checks", on_fail="agent"),
                 _s("s5", "ship", "Merge when green", lane="merge"),
+                _s("s6", "live", "Check it live"),
             ],
         },
         "builtin:redmain": {

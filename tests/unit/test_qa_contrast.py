@@ -82,6 +82,19 @@ def test_the_state_colours_and_the_primary_button_are_measured(pairs):
     assert ("outlined Yes text", "--accent-text") in roles
 
 
+def test_a_route_stop_still_to_come_is_measured_as_an_icon_and_passes(pairs):
+    """Judge 9, finding 9: the legend's "still to come" dot (--border) could
+    not be seen in dark. --route-future is measured on every surface a
+    status icon sits on, dark and light, and holds 3:1."""
+    dots = [p for p in pairs if p.role == "route stop to come"]
+    assert {p.fg for p in dots} == {"--route-future"}
+    assert {p.look.split("/")[1] for p in dots} == {"dark", "light"}
+    assert len({p.look for p in dots}) == 50
+    assert all(p.floor == qa.ICON and p.ok for p in dots), [
+        p for p in dots if not p.ok
+    ][:3]
+
+
 def test_the_terminal_green_yellow_and_red_are_the_state_words():
     # termPalette.ts reads them from the tokens; the hex is the fallback.
     assert qa.load().ansi["tokens"] == {
@@ -190,3 +203,15 @@ def test_the_open_list_does_not_hide_a_new_pair_in_an_open_look():
 def test_every_theme_passes():
     left = qa.failures(qa.run(qa.load()))
     assert left == [], "\n".join(qa._row(p) for p in left)
+
+
+def test_the_phone_draws_the_same_stop_to_come():
+    """The phone's route dots (mobile.css .v1-dot) take the same token: the
+    1 px --border ring was as hard to see as the desktop's dot."""
+    css = (_SCRIPT.parents[2] / "backend/web/static/mobile.css").read_text(
+        encoding="utf-8"
+    )
+    rule = re.search(r"^\.v1-dot \{([^}]*)\}", css, re.M).group(1)
+    assert "background: var(--route-future)" in rule
+    assert "--border" not in rule
+    assert "--route-future: color-mix(" in css  # stamped from tokens.css

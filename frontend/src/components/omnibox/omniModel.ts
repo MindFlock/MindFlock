@@ -281,6 +281,14 @@ export function looksLikeFind(text: string): boolean {
   return t.split(/\s+/).length <= FIND_WORDS;
 }
 
+/** Words that read as a task, not a search (judge 9, finding 6): several
+ * thoughts, or one longer than a short search. The top box lists no
+ * settings under them. */
+export function readsAsTask(text: string, mode: BoxMode): boolean {
+  if (mode === "many") return true;
+  return mode === "one" && !looksLikeFind(text);
+}
+
 /** At most this many "Open <session>" rows lead the list. */
 export const OPEN_ROWS_MAX = 5;
 
@@ -331,7 +339,12 @@ export function commandHolds(query: string, label: string): boolean {
 /** "General → Per-session budget" → "Settings › General · Per-session
  * budget": a Settings search entry as the top box lists it. */
 export function settingsRowLabel(entryLabel: string): string {
-  const [screen, ...rest] = String(entryLabel || "").split(" → ");
+  // A part named as its page says it once (judge 9, finding 6: "Settings ›
+  // Updates · Updates").
+  const parts = String(entryLabel || "")
+    .split(" → ")
+    .filter((p, i, all) => i === 0 || p.trim().toLowerCase() !== all[i - 1].trim().toLowerCase());
+  const [screen, ...rest] = parts;
   return "Settings › " + screen + (rest.length ? " · " + rest.join(" · ") : "");
 }
 

@@ -54,10 +54,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from typing import Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from backend.web.core import auth as _auth
@@ -113,7 +114,25 @@ def _person(request: Request) -> str:
 # The doors each piece goes through (module-level: tests replace them)
 # --------------------------------------------------------------------------- #
 def _session_rows(request) -> list:
-    return _router_routes._session_rows(request)
+    """The live rows, then the sessions closed in the last 14 days
+    (:func:`_closed_rows`): finished work is still a place a follow-up goes
+    to (wave 1.28)."""
+    rows = _router_routes._session_rows(request)
+    live = [str(r.get("title") or "") for r in rows if isinstance(r, dict)]
+    return list(rows) + _closed_rows(live)
+
+
+def _closed_rows(live: List[str]) -> list:
+    """Recently closed entries as rows (``core.prompt_router.closed_rows``);
+    [] when the store can't be read."""
+    from backend.web.core import recently_closed as _rc
+
+    try:
+        return _pr.closed_rows(
+            _rc._load_recently_closed(), live=live, exists=os.path.isdir
+        )
+    except Exception:  # noqa: BLE001 — no store: no closed places
+        return []
 
 
 def _guess(text: str) -> Optional[dict]:
@@ -166,6 +185,32 @@ def _split_given(
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
     return await _router_routes._send_to(title, text, request)
+
+
+async def _revive_send(title: str, text: str, request) -> Tuple[int, dict]:
+    """A closed session's follow-up: ``POST /api/instances/{title}/revive-send``
+    in process, the path Steer uses — it reopens the session from Recently
+    closed (its own worktree and conversation) and leaves ``text`` on its
+    prompt queue → ``(status, body)``; ``body["title"]`` is the reopened
+    session's name."""
+    return await _router_routes._revive_send(title, text, request)
+
+
+def _is_live(title: str) -> bool:
+    try:
+        return title in _server().ENGINE.instances
+    except Exception:  # noqa: BLE001 — no engine: nothing is live
+        return False
+
+
+async def _queue_to(title: str, text: str) -> Tuple[int, dict]:
+    """Behind its turn or its question: on ``title``'s prompt queue."""
+    return await asyncio.to_thread(_router_routes._queue_to, title, text)
+
+
+async def _answer_choice(title: str, choice: str, request) -> Tuple[int, dict]:
+    """The pick on ``title``'s question menu (router routes)."""
+    return await _router_routes._answer_choice(title, choice, request)
 
 
 async def _start_new(
@@ -349,7 +394,44 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
         queued: Dict[str, str] = {}
         typed: List[str] = []
         errors: List[str] = []
+        reopened: Dict[str, str] = {}
+        answered: List[str] = []
         for title in titles:
+            first = title == to.get("title")
+            if first and to.get("choice") and _is_live(title):
+                # A reply to its question-tool menu: the option it names is
+                # picked, as the answer buttons pick it. Nothing else is
+                # pressed: a menu that changed meanwhile fails, said.
+                status, body = await _answer_choice(title, to["choice"], request)
+                if status >= 300:
+                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    continue
+                answered.append(title)
+                _record(piece, title, False, "answered")
+                continue
+            if first and to.get("wait") and _is_live(title):
+                # Mid-turn, or waiting on you: on its queue, typed once the
+                # agent is free (Undo and Move it... take it back till then).
+                status, body = await _queue_to(title, text)
+                if status >= 300:
+                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    continue
+                queued[title] = str(body.get("id") or "")
+                _record(piece, title, False, "queued")
+                continue
+            if to.get("revive") == "reopen" and not _is_live(title):
+                # Closed work: reopened through Recently closed, the words
+                # on its queue (it may come back under a new name).
+                status, body = await _revive_send(title, text, request)
+                if status >= 300:
+                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    continue
+                back = str(body.get("title") or title)
+                reopened[title] = back
+                ids = _queue_ids(back)
+                queued[back] = ids[-1] if ids else ""
+                _record(piece, back, False, "queued")
+                continue
             before = set(_queue_ids(title))
             status, body = await _send_session(title, text, request)
             if status >= 300:
@@ -361,9 +443,13 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
             else:
                 typed.append(title)
             _record(piece, title, False, "queued" if body.get("queued") else "sent")
-        if not typed and not queued:
+        if not typed and not queued and not answered:
             return "failed", {"error": "; ".join(errors)}
-        result = {"typed": typed, "queued": queued}
+        result = {"typed": typed, "queued": queued, "sent_at": time.time()}
+        if answered:
+            result["answered"] = answered
+        if reopened:
+            result["reopened"] = reopened
         if errors:
             result["errors"] = errors
         state = "queued" if queued and not typed else "sent"
@@ -598,6 +684,11 @@ async def _reverse(piece: dict, request) -> Tuple[Optional[str], List[str]]:
     res = piece.get("result") or {}
     kind = to.get("kind")
     if kind == "session":
+        if res.get("answered"):
+            return (
+                "%s took it as the answer to its question: a pick can't be taken "
+                "back." % ", ".join(res["answered"])
+            ), []
         if res.get("typed"):
             return "%s already has it." % ", ".join(res["typed"]), []
         missed = []
@@ -853,7 +944,13 @@ def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
             return None, "No session is called %s." % (title or "that")
         also = raw.get("also") if isinstance(raw.get("also"), list) else []
         also = [str(t) for t in also if str(t) in titles and str(t) != title]
-        return _pr.place_session(title, also or None), ""
+        place = _pr.place_session(title, also or None)
+        # Picked by hand, a session mid-turn or waiting on you still gets
+        # it on its queue, never typed into its turn or its prompt.
+        wait = _pr.wait_for(title, rows)
+        if wait:
+            place["wait"] = wait
+        return place, ""
     if kind == "new":
         place = _pr.place_new(text, _guess(text))
         if raw.get("repo_path"):
@@ -920,10 +1017,16 @@ async def dispatch_settings_get(request: Request) -> JSONResponse:
 
 
 @router.post("/api/dispatch/settings")
-async def dispatch_settings_set(payload: dict, request: Request) -> JSONResponse:
+async def dispatch_settings_set(
+    payload: dict,
+    request: Request,
+    allowed: bool = Depends(_auth.configure_allowed),
+) -> JSONResponse:
     refused = _refused(request)
     if refused is not None:
         return refused
+    if not allowed:
+        return _auth.configure_refused()
     patch = payload if isinstance(payload, dict) else {}
     if "grace_s" in patch and (
         isinstance(patch["grace_s"], bool)
@@ -1139,9 +1242,36 @@ async def dispatch_undo(batch_id: str, piece_id: str, request: Request):
     return _answer({"batch": batch, "piece": piece})
 
 
-async def _move(batch_id, piece_id, request, to_raw, start_anyway, held_only):
+def _typed_plans(piece: dict, rows: list) -> Dict[str, str]:
+    """For a piece already typed into sessions: ``{title: plan}``
+    (``core.prompt_router.move_plan``): ``tell`` while its agent is still on
+    it, ``acted`` once it finished with it."""
+    res = piece.get("result") or {}
+    if (piece.get("to") or {}).get("kind") != "session" or piece.get("state") not in (
+        "sent",
+        "queued",
+    ):
+        return {}
+    try:
+        sent_at = float(res.get("sent_at") or 0)
+    except (TypeError, ValueError):
+        sent_at = 0.0
+    by_title = {str(r.get("title") or ""): r for r in rows if isinstance(r, dict)}
+    plans = {t: _pr.move_plan(by_title.get(t), sent_at) for t in res.get("typed") or []}
+    # A pick on a question menu is acted on the moment it is pressed.
+    plans.update({t: "acted" for t in res.get("answered") or []})
+    return plans
+
+
+async def _move(
+    batch_id, piece_id, request, to_raw, start_anyway, held_only, anyway=False
+):
     """Give a piece a new place (or its own again): the old place loses it
-    first, then it waits the grace and goes."""
+    first, then it waits the grace and goes. A prompt already typed into an
+    agent can't be taken back: while the agent is still on it, it is told
+    to disregard it; once it has finished with it, the move is 409
+    ``{"acted": true}`` (saying so) until asked again with ``anyway``, and
+    nothing there is undone."""
     rows = await asyncio.to_thread(_session_rows, request)
     settings = await asyncio.to_thread(_pr.dispatch_settings)
     grace = float(settings["grace_s"])
@@ -1161,6 +1291,16 @@ async def _move(batch_id, piece_id, request, to_raw, start_anyway, held_only):
         place, why = _place(to_raw, piece, rows)
         if place is None:
             return _bad(why)
+    plans = {} if held_only else _typed_plans(piece, rows)
+    acted = [t for t, plan in plans.items() if plan == "acted"]
+    if acted and not anyway and not _pr._same_place(place, piece.get("to")):
+        return JSONResponse(
+            {
+                "acted": True,
+                "error": _pr.acted_words(", ".join(acted), _pr.place_words(place)),
+            },
+            status_code=409,
+        )
     took = {}
 
     def claim_move(p, b):
@@ -1200,8 +1340,40 @@ async def _move(batch_id, piece_id, request, to_raw, start_anyway, held_only):
         if why is not None:
             # The old place keeps it (a typed-in prompt always does): said.
             where = _pr.place_words(old.get("to"))
-            if why == "typed" or typed:
+            answered = (old.get("result") or {}).get("answered") or []
+            if answered:
+                words = (
+                    "%s took it as the answer to its question; nothing there is "
+                    "undone." % ", ".join(answered)
+                )
+            elif why == "typed" or typed:
                 words = "%s keeps it: it was already typed in." % where
+                told = [t for t, plan in plans.items() if plan == "tell"]
+                for t in typed:  # typed by the queue just now: on it still
+                    if t not in plans:
+                        told.append(t)
+                told_ok, unseen = [], []
+                for t in told:
+                    st, tb = await _send_session(
+                        t, _pr.disregard_words(piece.get("text") or ""), request
+                    )
+                    if st < 300 and not tb.get("unconfirmed"):
+                        told_ok.append(t)
+                    else:
+                        unseen.append(t)
+                if told_ok:
+                    words = "%s was told to disregard it." % ", ".join(told_ok)
+                if unseen:
+                    words = (words + " " if told_ok else "") + (
+                        "%s may not have seen the note to disregard it: check it."
+                        % ", ".join(unseen)
+                    )
+                if acted:
+                    words = (
+                        words + " " if told_ok else ""
+                    ) + "%s already acted on it; nothing there is undone." % (
+                        ", ".join(acted)
+                    )
             else:
                 words = "%s keeps it: %s" % (where, why)
             kept_by = {"place": old.get("to"), "words": words}
@@ -1259,6 +1431,7 @@ async def dispatch_move(
         payload.get("to"),
         payload.get("start_anyway") is True,
         held_only=False,
+        anyway=payload.get("anyway") is True,
     )
 
 

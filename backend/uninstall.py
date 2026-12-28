@@ -272,10 +272,8 @@ def _mcp_bridge_running() -> bool:
 
 
 def _session_host_running() -> bool:
-    """Native Windows: whether the session host is up (always False
-    elsewhere — tmux is the user's own program there, left alone)."""
-    if os.name != "nt":
-        return False
+    """Whether the session host is up: native Windows, or with herdr (never
+    with tmux — the user's own program, left alone)."""
     try:
         from backend.session.winmux import client
 
@@ -285,11 +283,12 @@ def _session_host_running() -> bool:
 
 
 def _stop_session_host() -> bool:
-    if os.name != "nt":
-        return False
     try:
         from backend.session.winmux import client
 
+        if os.name != "nt":
+            # The host only: herdr is the user's own program, like tmux.
+            return client.release_host()
         return client.stop_host()
     except Exception:  # noqa: BLE001
         return False

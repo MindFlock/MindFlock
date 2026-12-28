@@ -134,6 +134,7 @@ SAFE = (
     "checkpoint",
     "someone",
     "review",
+    "live",
 )
 UNSAFE = (
     "agent",

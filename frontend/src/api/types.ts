@@ -49,7 +49,7 @@ export interface SetupApprovalRequest {
   id: string;
   /** The repository (`owner/name`, or its folder). */
   repo: string;
-  kind: "setup" | "check" | "script";
+  kind: ApprovalKind;
   /** SHA-256 of the exact text (sent back with the approval). */
   hash: string;
   /** The exact text that would run. */
@@ -59,6 +59,26 @@ export interface SetupApprovalRequest {
   sessions: string[];
   /** One plain sentence ("owner/name asks MindFlock to run …"). */
   summary: string;
+  /** The server's one-line reason (install, agent, folder, command). */
+  why?: string;
+  /** The first session that waits on it ("" when only a folder does). */
+  session?: string;
+  /** Where it would run, as shown. */
+  folder?: string;
+  /** The agent an `agent` request would start. */
+  program?: string;
+  /** Whose pull request the code is, when MindFlock knows. */
+  whose?: string;
+}
+
+/** What MindFlock held back and asks about (backend core/setup_trust KINDS). */
+export type ApprovalKind = "setup" | "check" | "script" | "install" | "agent" | "folder" | "command";
+
+/** The open request a session waits on (its row's `approval`): every surface
+ * says "Waits for your approval" (words.json waits.approval). */
+export interface RowApproval {
+  id: string;
+  kind: ApprovalKind;
 }
 
 export interface SetupSummary {
@@ -453,6 +473,10 @@ export interface Instance {
    * the branch is exactly the commit that PR merged, nothing since. Nothing
    * is ready for a PR (absent on an older server). */
   pr_merged?: boolean;
+  /** Its piece of work, while the server keeps one (wave 1.28: merged is
+   * not done): {id, stage, line}. Read only through lib/workOpen `workSays`,
+   * the one rule; null or absent = merged is done, as before. */
+  work?: import("../lib/workOpen").WorkRef | null;
   /** Present only at the "pr" stage; null = could not find out. */
   merge_state?: MergeState | null;
   failed_step?: string | null;
@@ -579,6 +603,8 @@ export interface Instance {
    * without one. Optional: an older server doesn't send it. */
   task?: string | null;
   setup: SetupSummary | null;
+  /** The open request it waits on (backend core/setup_trust `waits_row`). */
+  approval?: RowApproval | null;
   check: SetupSummary | null;
   ports: { base: number; count: number } | null;
   /** TCP ports processes in this session's panes are listening on (backend
@@ -1284,6 +1310,9 @@ export interface Config {
   caps: Caps;
   home: string;
   ide_name: string;
+  /** What sessions run in: "tmux", "herdr", or "winmux" (native Windows).
+   * Absent on an older server (= not herdr). */
+  multiplexer?: string;
   onboarded: boolean;
   /** This MindFlock home was used before 1.0 (an update, not a new install). */
   used_before_1_0?: boolean;

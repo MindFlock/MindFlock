@@ -271,6 +271,14 @@ STOPS: Dict[str, dict] = {
         "headless Chrome",
         rare=True,
     ),
+    "live": _s(
+        "after a merge: check the work where it runs once deployed (read "
+        "only); skipped in a project with nowhere set up",
+        "checking the branch itself before the merge (verify where=branch)",
+        "none",
+        "the deploy, then the live check (and the person's answer if it " "needs them)",
+        rare=True,
+    ),
     "listen": _s(
         "wait for an outside system to call this stop's URL (a webhook)",
         "almost always: CI is checks, a person is you, time is wait",

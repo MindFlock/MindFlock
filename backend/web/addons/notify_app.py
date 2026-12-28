@@ -186,6 +186,7 @@ RULE_OF: Dict[str, Optional[str]] = {
     "review": "todo_review_ready",
     "verify": "verify_needs_you",
     "followup": "followup_needs_you",
+    "live_check": "verify_needs_you",  # merged work: does it work live?
     # Stopped.
     "agent_closed": "session_offline",
     "sign_in": "session_offline",  # its agent can't go on until you sign in

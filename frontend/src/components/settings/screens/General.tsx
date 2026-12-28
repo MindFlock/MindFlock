@@ -23,6 +23,7 @@ import type { FairShareStatus, KeepAwakeStatus } from "../../../api/types";
 import { pinFairShare } from "../../../lib/fairShare";
 import { searchStatus, searchStatusText, setSearchEnabled, type SearchStatus } from "../../../lib/sessionSearch";
 import { toast } from "../../../lib/toast";
+import { useConfig } from "../../../state/queries";
 import { displayName, useUi } from "../../../state/store";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
@@ -253,11 +254,13 @@ function CardWordsCard() {
 
 /* ---- Health › This computer: the rows ThisComputer.tsx draws ---- */
 
-/** Keep awake, make room when the CPU is busy, keep helpers in check and
- * sleep idle agents: one card's rows (screens/ThisComputer.tsx). */
+/** What sessions run in, keep awake, make room when the CPU is busy, keep
+ * helpers in check and sleep idle agents: one card's rows
+ * (screens/ThisComputer.tsx). */
 export function ThisComputerRows({ envChip = () => undefined }: { envChip?: EnvChip } = {}) {
   return (
     <>
+      <MultiplexerRow chips={envChip("general.multiplexer")} />
       <KeepAwakeRow chips={envChip("general.keep_awake")} />
       <FairShareRow chips={envChip("general.fair_share")} />
       <SelfWatchRow chips={envChip("general.self_watch")} />
@@ -386,6 +389,52 @@ function SelfWatchRow({ chips }: { chips?: string[] }) {
         </>
       }
       help={on ? "Restarts a shared helper that holds far too much memory" : "Off: MindFlock only measures, and restarts nothing"}
+    />
+  );
+}
+
+/** What sessions run in (backend/muxchoice.py, docs/herdr.md): auto | tmux
+ * | herdr, unset = auto. Native Windows has its own session host and no
+ * choice, so no row there. */
+export const MULTIPLEXER_LABEL = "Run sessions in";
+export const MULTIPLEXER_OPTIONS = [
+  { value: "", label: "Automatic" },
+  { value: "tmux", label: "tmux" },
+  { value: "herdr", label: "herdr" },
+];
+
+/** The line under the choice: what is in use now, and that a different choice
+ * waits for a restart and leaves running sessions where they are. */
+export function multiplexerLine(chosen: string, inUse: string): string {
+  if ((chosen === "tmux" || chosen === "herdr") && chosen !== inUse)
+    return `Now ${inUse}. ${chosen} after MindFlock restarts; sessions running in ${inUse} stay there`;
+  return `Now ${inUse}. A change applies after MindFlock restarts`;
+}
+
+function MultiplexerRow({ chips }: { chips?: string[] }) {
+  const s = useSettings();
+  const { data: config } = useConfig();
+  const inUse = config?.multiplexer;
+  if (!inUse || inUse === "winmux") return null;
+  const chosen = String(s.get("general", "multiplexer") ?? "");
+  return (
+    <SettingChoiceRow
+      id="general-multiplexer"
+      chips={chips}
+      group="general"
+      field="multiplexer"
+      options={MULTIPLEXER_OPTIONS}
+      label={
+        <>
+          {MULTIPLEXER_LABEL}
+          <InfoTip>
+            Automatic uses tmux when it is installed, otherwise herdr (version 0.9.5 or newer). A running session stays
+            in the program it started in: pause or close sessions before you switch. Doctor checks the program you
+            choose.
+          </InfoTip>
+        </>
+      }
+      help={multiplexerLine(chosen, inUse)}
     />
   );
 }

@@ -1,0 +1,166 @@
+/* The live check's facts and the "where does it run" form (WorkCards.tsx). */
+.wc-live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+
+.wc-label {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.wc-where {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.wc-where-text {
+  overflow-wrap: anywhere;
+}
+
+.wc-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.wc-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.wc-mark {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.wc-step[data-passed="true"] .wc-mark {
+  color: var(--done);
+}
+.wc-step[data-passed="false"] .wc-mark {
+  color: var(--danger);
+}
+.wc-step[data-person] .wc-mark {
+  color: var(--attn);
+}
+
+.wc-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wc-evidence {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.wc-saw {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--border);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12em;
+  overflow-y: auto;
+}
+
+.wc-prod {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+
+.wc-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.wc-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.wc-help {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* "10 minutes after the merge · Change": the default, one line. */
+.wc-ready-line {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.wc-change {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.wc-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.wc-minutes {
+  flex: 0 0 auto;
+  width: calc(var(--field-h) * 3);
+}
+
+.wc-problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.wc-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.wc-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* Settings › the project › Where it runs (screens/Project ProductionCard). */
+.wc-set-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.wc-set-form {
+  padding: 0 var(--sp-4) var(--sp-3);
+}
+
+.wc-set-said {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

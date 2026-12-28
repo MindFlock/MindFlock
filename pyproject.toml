@@ -1,6 +1,6 @@
 [project]
 name = "mindflock"
-version = "0.24.0"
+version = "0.24.2"
 description = "MindFlock — a private flock of AI coding agents, each in its own git worktree on your own machine; started by your ticket queue (GitHub Issues, Jira, Linear, Shortcut, Asana), merged by you"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -116,7 +116,7 @@ web = [
 default-groups = ["dev", "web"]
 
 [build-system]
-requires = ["uv_build>=0.11.6,<0.14.0"]
+requires = ["uv_build>=0.11.6,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

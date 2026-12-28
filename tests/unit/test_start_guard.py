@@ -494,6 +494,7 @@ class FakeInst:
         self.Program = program
         self.InPlace = False
         self.LaunchArgs = ()
+        self.Provisioned = True
 
     def GetWorktreePath(self):
         return self._wt

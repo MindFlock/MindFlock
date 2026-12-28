@@ -774,7 +774,10 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     expect(corner).to_be_visible(timeout=15_000)
     # (A card that showed for a moment while the panes changed has not used
     # it up: CornerCard CORNER_HINT_MS.)
-    if seen:
+    # Folded to one line (no free corner, judge 9 finding 8) it shows no
+    # hint, and the hint is not used up.
+    folded = corner.get_attribute("data-fold") == "true"
+    if seen or folded:
         expect(corner).not_to_contain_text("What you were typing is kept")
     else:
         expect(corner.locator(".corner-foot")).to_contain_text(
@@ -803,7 +806,8 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
         expect(corner).to_be_visible(timeout=20_000)
         expect(corner).to_have_attribute("data-armed", "false")
         # Seen once already: never again.
-        expect(corner).not_to_contain_text("What you were typing is kept")
+        if seen or not folded:
+            expect(corner).not_to_contain_text("What you were typing is kept")
         time.sleep(0.6)  # past the card's guard: a key now would answer it
         assert not page.evaluate(
             "() => !!document.activeElement.closest('aside.corner-card')"

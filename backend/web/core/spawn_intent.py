@@ -446,7 +446,11 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
         _place_prune(data, now)
         rec = data.get(request_id)
         if rec is not None:
-            if rec.get("state") == "done" and not _place_orphaned(rec, now):
+            if rec.get("state") == "done" and _place_unsaved(rec):
+                # Lost in a restart, and its agent may still run: the sender
+                # settles it by asking (and cancelling), never by a repeat.
+                return ("running", 0, None)
+            if rec.get("state") == "done":
                 return ("done", int(rec.get("status") or 202), rec.get("body"))
             if rec.get("state") == "cancelled":
                 return ("cancelled", 0, None)
@@ -461,7 +465,7 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
                     status=202,
                     body={"title": made},
                     title=made,
-                    kept=True,
+                    saved=True,
                 )
                 _place_save(data)
                 return ("done", 202, {"title": made})
@@ -469,6 +473,7 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
         data[request_id] = {
             "at": now,
             "state": "running",
+            "began": now,
             "boot": _BOOT,
             "title": str(m.get("title") or "")[:200],
             "device": str(m.get("device") or "")[:80],
@@ -505,26 +510,68 @@ def place_made(title: str) -> None:
         pass
 
 
-def place_kept(title: str) -> None:
-    """The session ``title`` is saved: a restart brings it back
-    (session_create, after its start's own save). A create is answered while
-    its session still starts, and the engine saves only started ones, so
-    until this a "started" receipt stands for a session a restart loses
-    (:func:`_place_orphaned`). Not a placed session: nothing. Never raises."""
-    if not title:
-        return
+#: The receipt file's stamp when no receipt in it waited for its session to
+#: reach the disk: nothing to look up at the next save.
+_ALL_SAVED: list = [None]
+
+
+def place_saved(titles, rid: str = "", loaded: bool = False) -> None:
+    """The sessions ``titles`` are on disk, or were removed by a person or
+    ended (``rid``: the placed request running in this task, whose start
+    failed and was told). From here a receipt says "started" whatever happens
+    to its session. Until then a restart loses it, and the receipt must not
+    vouch for it (:func:`_place_unsaved`). Called at every save of the
+    sessions (Engine.save), and once with those a restart brought back
+    (``loaded``): only that says anything of a receipt from before it, since
+    a session made later under the same name is another one. Never raises."""
     try:
+        path = place_path()
         with _PLACE_LOCK:
+            if not _os.path.exists(path):
+                return
+            st = _os.stat(path)
+            stamp = (path, st.st_mtime_ns, st.st_size, st.st_ino)
+            if _ALL_SAVED[0] == stamp and not loaded:
+                return
             data = _place_load()
-            hit = False
-            for rec in data.values():
-                if rec.get("made") == title and not rec.get("kept"):
-                    if rec.get("state") in ("running", "done"):
-                        rec["kept"] = hit = True
+            # (Cut as place_made cuts them.)
+            names = {str(t)[:200] for t in titles or ()}
+            hit = left = False
+            for k, r in data.items():
+                if not r.get("made") or r.get("saved") is True:
+                    continue
+                if r.get("boot") != _BOOT and not loaded:
+                    continue
+                if r["made"] in names or (rid and k == rid):
+                    r["saved"] = hit = True
+                elif r.get("saved") is False or r.get("state") == "running":
+                    left = True
             if hit:
                 _place_save(data)
+            elif not left:
+                _ALL_SAVED[0] = stamp
     except Exception:  # noqa: BLE001
         pass
+
+
+def place_starting(rec: dict) -> bool:
+    """An answered create whose session is not on disk (:func:`place_saved`):
+    "in progress" as long as a session of its name is here (the caller asks).
+    It ends when that is saved, fails or is closed; no clock ends it, since a
+    slow first clone would then read as started and a restart still lose it.
+    Not one waiting in the launch gate's queue (that queue is on disk)."""
+    return rec.get("state") == "done" and rec.get("saved") is False
+
+
+def _place_unsaved(rec: dict) -> bool:
+    """A ``done`` record whose session was still starting when an earlier run
+    of this server ended: it was answered, but never written to disk."""
+    return (
+        rec.get("state") == "done"
+        and rec.get("saved") is False
+        and rec.get("boot") != _BOOT
+        and not _exists_here(str(rec.get("made") or ""))
+    )
 
 
 def place_note(**kw) -> None:
@@ -568,14 +615,14 @@ def _place_finish(request_id: str, status: int, body, now: float) -> None:
             state="done",
             status=int(status),
             body=body,
-            # Whether a restart brings its session back yet (place_kept).
-            kept=bool(rec.get("kept")),
             title=(
                 str((body or {}).get("title") or rec.get("title") or "")[:200]
                 if isinstance(body, dict)
                 else rec.get("title", "")
             ),
         )
+        if rec.get("made") and not (isinstance(body, dict) and body.get("queued")):
+            rec.setdefault("saved", False)
         data[request_id] = rec
         _place_save(data)
 
@@ -596,32 +643,9 @@ def _place_drop(request_id: str) -> None:
 
 def _place_orphaned(rec: dict, now: float) -> bool:
     """A ``running`` record nothing is creating any more: its process ended
-    (a restart, an exception) or it has run past :data:`RECEIPT_STALE_S`. Or
-    a ``done`` one answered by an earlier run of this server that ended
-    before the session was saved (:func:`place_kept`; a record from before
-    that was kept says nothing, and stands). Either is answered by whether
-    its session is here."""
-    if rec.get("state") == "done":
-        return rec.get("kept") is False and rec.get("boot") != _BOOT
+    (a restart, an exception) or it has run past :data:`RECEIPT_STALE_S`."""
     return rec.get("state") == "running" and (
         rec.get("boot") != _BOOT or now - float(rec.get("at") or 0) >= RECEIPT_STALE_S
-    )
-
-
-def place_starting(rec: dict, now: Optional[float] = None) -> bool:
-    """A create this run answered whose session is not saved yet
-    (:func:`place_kept`): until it is, the device says "in progress", so a
-    sender that lost the answer never settles on a session a restart would
-    lose. Not one waiting in the launch gate's queue (that queue is on disk),
-    and never past :data:`RECEIPT_STALE_S`."""
-    now = _time.time() if now is None else float(now)
-    body = rec.get("body") if isinstance(rec.get("body"), dict) else {}
-    return (
-        rec.get("state") == "done"
-        and rec.get("kept") is False
-        and rec.get("boot") == _BOOT
-        and not body.get("queued")
-        and now - float(rec.get("at") or 0) < RECEIPT_STALE_S
     )
 
 
@@ -638,7 +662,8 @@ def place_record(request_id: str) -> Optional[dict]:
     """The record of a placement request here, or None (never seen). A
     ``running`` record nothing is creating any more (an earlier run of this
     server, a create that raised or answered 5xx, one past
-    :data:`RECEIPT_STALE_S`) says ``orphaned: true``."""
+    :data:`RECEIPT_STALE_S`), or an answered one whose session a restart lost
+    before it was on disk, says ``orphaned: true``."""
     if not is_place_id(request_id):
         return None
     with _PLACE_LOCK:
@@ -646,7 +671,7 @@ def place_record(request_id: str) -> Optional[dict]:
     if rec is None:
         return None
     rec = dict(rec)
-    rec["orphaned"] = _place_orphaned(rec, _time.time())
+    rec["orphaned"] = _place_orphaned(rec, _time.time()) or _place_unsaved(rec)
     return rec
 
 
@@ -666,7 +691,7 @@ def place_cancel(
         _place_prune(data, now)
         rec = data.get(request_id)
         if rec is not None and rec.get("state") in ("done", "cancelled"):
-            if not _place_orphaned(rec, now):
+            if not _place_unsaved(rec):
                 return dict(rec)
         if rec is not None and rec.get("state") == "running":
             if not _place_orphaned(rec, now):
@@ -695,7 +720,7 @@ def place_mark_done(request_id: str, title: str, now=None) -> dict:
             status=202,
             body={"title": title},
             title=title,
-            kept=True,
+            saved=True,
         )
         data[request_id] = rec
         _place_save(data)

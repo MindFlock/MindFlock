@@ -234,10 +234,12 @@ class Engine:
             raw = self.state.GetInstances()
             if isinstance(raw, (bytes, bytearray)):
                 raw = bytes(raw).decode("utf-8")
+            found: List[str] = []
             for x in (json.loads(raw) if raw else []) or []:
                 data = InstanceData.from_dict(x)
                 if not data.title:
                     continue
+                found.append(data.title)
                 if _is_tombstoned(data.title, _data_last_seen(data), tombs):
                     continue
                 if _data_looks_dead(data, now):
@@ -261,6 +263,9 @@ class Engine:
                     continue
                 self.instances[inst.Title] = inst
             self.instances_loaded = True
+            from backend.web.core import spawn_intent as _spawn_intent
+
+            _spawn_intent.place_saved(found, loaded=True)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to load instances: %v", err)
@@ -394,6 +399,11 @@ class Engine:
                         log.ErrorLog.Printf("merge-on-save read failed: %v", merge_err)
                 self.state.tombstones = tombs
                 self.state.SaveInstances(_marshal_instances(datas))
+            # A start another computer placed here is only now not lost by a
+            # restart (or was removed here): its receipt may say so.
+            from backend.web.core import spawn_intent as _spawn_intent
+
+            _spawn_intent.place_saved(mine_titles | exclude)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to save instances: %v", err)

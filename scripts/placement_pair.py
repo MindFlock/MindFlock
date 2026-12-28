@@ -218,7 +218,7 @@ class Device(Sandbox):
         """The device dies: SIGKILL, no goodbye."""
         if self.proc is not None and self.proc.poll() is None:
             os.killpg(self.proc.pid, signal.SIGKILL)
-            self.proc.wait(10)
+            self.proc.wait(60)  # stuck in a slow disk's read, it goes late
 
     def restart(self, timeout: float = 120.0) -> None:
         """MindFlock restarts on this device: the server is killed and
@@ -612,17 +612,30 @@ def shoot(dev: "Device", folder: Path) -> None:
             print("      (shot %s failed: %s)" % (view, e))
 
 
+def _environments():
+    """``(pid, [b"NAME=value", ...])`` of every process we may read: /proc,
+    or ``ps`` where there is none (macOS)."""
+    if os.path.isdir("/proc"):
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                yield pid, open("/proc/%s/environ" % pid, "rb").read().split(b"\0")
+            except OSError:
+                continue
+        return
+    out = subprocess.run(["ps", "axeww", "-o", "pid=,command="], capture_output=True)
+    for line in out.stdout.splitlines():
+        words = line.split()
+        if words:
+            yield words[0].decode(), words[1:]
+
+
 def real_ports_seen(devs: List["Device"]) -> List[str]:
     """Processes of these sandboxes told to reach a REAL server's port."""
     homes = [str(d.home).encode() for d in devs]
     bad = []
-    for pid in os.listdir("/proc"):
-        if not pid.isdigit():
-            continue
-        try:
-            env = open("/proc/%s/environ" % pid, "rb").read().split(b"\0")
-        except OSError:
-            continue
+    for pid, env in _environments():
         if not any(e.startswith(b"HOME=" + h) for e in env for h in homes):
             continue
         for e in env:

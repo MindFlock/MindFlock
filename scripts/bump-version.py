@@ -85,9 +85,7 @@ MANIFESTS = [
 ]
 
 # MAJOR.MINOR.PATCH with an optional SemVer pre-release / build suffix.
-SEMVER_RE = re.compile(
-    r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
-)
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 
 
 def read_version(path: Path, pattern: re.Pattern[str], label: str) -> str:
@@ -102,8 +100,7 @@ def read_version(path: Path, pattern: re.Pattern[str], label: str) -> str:
 def read_all() -> dict[str, str]:
     """Map each manifest label to the version it currently carries."""
     return {
-        label: read_version(path, pattern, label)
-        for path, label, pattern in MANIFESTS
+        label: read_version(path, pattern, label) for path, label, pattern in MANIFESTS
     }
 
 

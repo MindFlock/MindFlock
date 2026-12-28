@@ -219,6 +219,8 @@ def test_builtins_are_seeded_first_and_shaped_as_documented():
         "you",
         "ship",
         "ticket",
+        # Merged is not done (wave 1.28): checked live where it runs.
+        "live",
     ]
     assert [s["config"].get("lane") for s in t["steps"] if s["kind"] == "ship"] == [
         "commit",
@@ -226,7 +228,7 @@ def test_builtins_are_seeded_first_and_shaped_as_documented():
         "pr",
         "merge",
     ]
-    assert t["steps"][-1]["config"]["comment"] == "Merged by MindFlock"
+    assert t["steps"][-2]["config"]["comment"] == "Merged by MindFlock"
     v = F.get_plan("builtin:verify")
     assert v["steps"][0]["config"] == {
         "where": "live",
@@ -338,7 +340,7 @@ def test_a_depth_is_the_ship_ladder_only():
     t["steps"][0]["title"] = "My agent"
     F.save_plan(t)
     assert F.get_plan("builtin:ticket@commit")["steps"][0]["title"] == "My agent"
-    assert len(F.get_plan("builtin:ticket")["steps"]) == 10
+    assert len(F.get_plan("builtin:ticket")["steps"]) == 11
     assert F.get_plan("builtin:nope@pr") is None
     with pytest.raises(F.PlanError):
         F.save_plan(dict(cut))
@@ -1331,8 +1333,10 @@ def test_the_store_is_read_once_per_change(monkeypatch):
 
 
 def test_builtin_ticket_step_only_comments():
-    """Review #2: the built-in's last step comments; it moves nothing."""
-    last = F.get_plan("builtin:ticket")["steps"][-1]
+    """Review #2: the built-in's ticket step comments; it moves nothing."""
+    last = next(
+        s for s in F.get_plan("builtin:ticket")["steps"] if s["kind"] == "ticket"
+    )
     assert last["title"] == "Ticket: comment"
     assert last["config"] == {"state": "", "comment": "Merged by MindFlock"}
 

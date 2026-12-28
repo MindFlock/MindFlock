@@ -966,13 +966,13 @@ def _pending_commit_message(wt: str) -> str:
     must not be adopted by the next thing that commits without one.
     """
     try:
-        with open(os.path.join(wt, _server()._COMMIT_STATUS_FILE)) as fh:
+        with open(_server()._commit_file(wt, _server()._COMMIT_STATUS_FILE)) as fh:
             if fh.read().strip() in ("", "0"):
                 return ""
     except OSError:
         return ""  # no attempt recorded — nothing is pending
     try:
-        with open(os.path.join(wt, _server()._COMMIT_MSG_FILE)) as fh:
+        with open(_server()._commit_file(wt, _server()._COMMIT_MSG_FILE)) as fh:
             return fh.read().strip()
     except OSError:
         return ""
@@ -1072,7 +1072,7 @@ def _autopilot_commit(title, wt, rec, detail, fields) -> bool:
     msg = rec.get("message") or ""
     if not msg:
         try:
-            with open(os.path.join(wt, srv._COMMIT_MSG_FILE)) as fh:
+            with open(srv._commit_file(wt, srv._COMMIT_MSG_FILE)) as fh:
                 msg = fh.read().strip()
         except OSError:
             msg = ""

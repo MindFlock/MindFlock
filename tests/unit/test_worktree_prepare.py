@@ -235,7 +235,11 @@ def test_install_fallback_runs_the_package_manager(source, tmp_path, monkeypatch
     (wt / "frontend" / "package-lock.json").write_text('{"changed": true}')
     _fake_bin(tmp_path, monkeypatch, "npm", 'echo "npm $*"; mkdir node_modules')
     log = open(tmp_path / "log", "w+")
-    res = prep.run_dependency_step(_npm_step(), str(src), str(wt), "auto", log)
+    # trusted: the caller (start_setup) already decided this tree's install
+    # may run as is; an untrusted tree's default is tests/unit/test_install_trust.py.
+    res = prep.run_dependency_step(
+        _npm_step(), str(src), str(wt), "auto", log, trusted=True
+    )
     assert res["state"] == "ok" and res["how"] == "install"
     log.seek(0)
     text = log.read()

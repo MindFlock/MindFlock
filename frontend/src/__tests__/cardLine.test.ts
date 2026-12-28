@@ -60,10 +60,14 @@ describe("the row says what its card decided", () => {
     for (const c of [PR_FAILED, LANDED, READY_PR]) expect(railOf(row(c.session!.title), [c]).line, c.id).toBe(c.short);
   });
 
-  it("never over what the row itself must say: working, asking, asleep", () => {
+  it("never over what the row itself must say: working, asking", () => {
     expect(railOf(row("release-notes", { activity: "working" }), [PR_FAILED]).state).toBe("working");
-    // A sleeping finished session stays as decided: Asleep (Wake).
-    expect(railOf(row("release-notes", { sleeping: { since: NOW - 60 } } as Partial<Instance>), [PR_FAILED]).state).toBe("asleep");
+  });
+
+  it("asleep, its card still leads, 'asleep' the second word (judge 9, finding 3: Needs you and the row agree)", () => {
+    const r = railOf(row("release-notes", { sleeping: { since: NOW - 60 } } as Partial<Instance>), [PR_FAILED]);
+    expect(r.state).toBe("failed");
+    expect(r.line).toBe(PR_FAILED.line!.word + " · asleep");
   });
 
   it("only its own session's card, never another device's", () => {

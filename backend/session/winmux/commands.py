@@ -233,13 +233,15 @@ def lookup_for(
             if name == "session_created":
                 return str(int(session.created))
             if name == "session_activity":
-                return str(int(session.activity))
+                seen = [c.activity for c in host.outside_clients(session)]
+                return str(int(max([session.activity] + seen)))
             if name == "session_last_attached":
                 return str(int(session.last_attached)) if session.last_attached else ""
             if name == "session_attached":
-                return str(len(session.clients))
+                return str(len(session.clients) + len(host.outside_clients(session)))
             if name == "session_many_attached":
-                return "1" if len(session.clients) > 1 else "0"
+                n = len(session.clients) + len(host.outside_clients(session))
+                return "1" if n > 1 else "0"
             if name == "session_windows":
                 return "1"
             if name in ("session_path", "pane_start_path"):
@@ -380,7 +382,7 @@ def lookup_for(
         if name == "version":
             return proto.VERSION
         if name == "socket_path":
-            return proto.socket_label(ns.name)
+            return host.socket_label(ns)
         if name == "start_time":
             return str(int(host.started))
         if name == "server_sessions":
@@ -586,10 +588,12 @@ def cmd_select_pane(ctx: "Ctx", a: Args) -> None:
     s, pane = find_pane(ctx, a.get("t"))
     if a.has("T"):
         pane.term.title = a.get("T") or ""
+    else:
+        ctx.host.focus(s)
 
 
 def cmd_select_window(ctx: "Ctx", a: Args) -> None:
-    find_session(ctx, a.get("t"))
+    ctx.host.focus(find_session(ctx, a.get("t")))
 
 
 def cmd_refresh_client(ctx: "Ctx", a: Args) -> None:
@@ -660,7 +664,7 @@ def cmd_list_clients(ctx: "Ctx", a: Args) -> None:
     sessions = [find_session(ctx, a.get("t"))] if a.has("t") else _sessions_sorted(ctx)
     fmt = a.get("F") or LSC_FORMAT
     for s in sessions:
-        for c in list(s.clients):
+        for c in list(s.clients) + ctx.host.outside_clients(s):
             if _filter(ctx, a, s, c):
                 ctx.print(_fmt(ctx, fmt, s, c))
 
@@ -753,7 +757,7 @@ def cmd_capture_pane(ctx: "Ctx", a: Args) -> None:
 
 def cmd_clear_history(ctx: "Ctx", a: Args) -> None:
     _, pane = find_pane(ctx, a.get("t"))
-    pane.term.screen.history.clear()
+    pane.term.clear_history()
 
 
 def cmd_send_keys(ctx: "Ctx", a: Args) -> None:

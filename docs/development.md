@@ -351,7 +351,7 @@ backend/
 ├── cmd/                  # Go-style command executor (mockable)
 ├── config/               # ~/.mindflock config.json + state.json (Go byte-compatible) + settings.py (the web settings store)
 ├── log/                  # Go-style file logger ({tempdir}/mindflock.log)
-├── mcp/                  # the MindFlock MCP stdio server (53 tools + 10 peer-only tools; stdlib only)
+├── mcp/                  # the MindFlock MCP stdio server (54 tools + 10 peer-only tools; stdlib only)
 ├── peer/                 # peer links: invites, pinned-key TLS, relay/tunnel, sandboxed shared folder
 ├── providers/            # coding-agent CLI abstraction + pricing + usage history (+ mcp_attach.py)
 ├── session/              # Instance lifecycle
@@ -526,6 +526,49 @@ it is not a gate yet. Known expected failure: `test_shortcuts_guard` is
 `xfail(strict=False)` until Ctrl+W is guarded while the command palette is
 open; it flips to a pass by itself when that lands.
 
+### Update rehearsal
+
+`scripts/update_rehearsal.py` checks, on Linux/WSL, that updating a real
+0.24.0 install to this checkout loses nothing and starts nothing by itself. It
+also checks that going back to 0.24.0 and forward again works. Each part
+builds scratch "computers" in a short `/tmp/mfup-XXXX` folder. Every computer
+has its own home, settings file, tmux socket and uv tool folder, and they all
+share one spare port on 127.0.0.1/.2/.3. Agents are stubs that log every
+start and every keystroke. Nothing touches `~/.mindflock`, `~/.claude`, ports
+9000/8765 or your tmux server.
+
+```bash
+uv run --group dev --group web python scripts/update_rehearsal.py --part home   # ~4 min
+uv run --group dev --group web python scripts/update_rehearsal.py --part back   # ~3 min
+uv run --group dev --group web python scripts/update_rehearsal.py --part mixed  # ~3 min
+uv run --group dev --group web python scripts/update_rehearsal.py --json /tmp/t.json  # all three
+```
+
+- **home** installs v0.24.0 with its own `install.sh` and fills it through
+  its API: sessions in each state, routes, schedules, to-dos, accounts, a
+  ticket source, settings, a database connection, a paired computer and a
+  phone. It records everything, updates the way `mindflock update` does and
+  compares the result: the same items with the same meaning, the same tmux
+  panes, no new agent starts or prompts beyond one schedule that falls due
+  during the update, no git movement, the same secrets, 0600 kept, and the
+  phone and the paired computer still get in. Four `control:` steps prove
+  that the comparisons can fail.
+- **back** runs 1.0 → `update --auto off` → `update --ref v0.24.0` → 0.24's
+  own `update` on one home, and reports what 0.24 drops (docs/moving-to-1.0.md
+  "Going back to 0.24").
+- **mixed** pairs 0.24 and 1.0 computers both ways and checks the session
+  lists, opening and typing, settings sync, placement and moving a session.
+
+**What is simulated.** The update is the real `backend/cli_update.py`
+(`uv tool install --force` of a git commit, install.json, `POST
+/api/server/restart`), with two differences. The "latest release" answer is
+patched in the process, and the release repo is a local bare repo. That repo
+holds `v0.24.0` and `v1.0.0` (= this checkout's working tree), so nothing is
+fetched from GitHub. Each step prints PASS/FAIL with its evidence.
+`tests/integration/test_update_rehearsal.py` runs one part per test. It
+skips with a reason when the `v0.24.0` tag is missing (a shallow clone), and
+`MINDFLOCK_SKIP_E2E=1` skips it.
+
 ### Benches
 
 `tests/bench/` holds measurement scripts, not tests: pytest's
@@ -559,6 +602,62 @@ vocabulary prompt risks) and **errors** (fast passes that raised; a failed
 pass is counted and the chunk waits for the next, the run goes on). Other
 options: `--phrases N`, `--seed`, `--tail-quiet N`, `--save DIR` (the WAVs),
 `--misses`, `-v`.
+
+### Soak test
+
+`scripts/soak.py` answers one question: does one server with many sessions
+level off over hours, or does something grow? It boots one sealed scratch
+server (the preview's isolation from `scripts/mfpreview/`: its own home under
+`/tmp/mfsoak-XXXX`, its own tmux socket, a spare port, stub agents, no login),
+makes `--sessions` stub sessions and runs a working day on them: a third
+working and printing a line every 2 s, a sixth asking, a third idle, a sixth
+put to sleep and woken; roles rotate, prompts are sent, worktree files change,
+a session is closed and another made every ~5 min, a two-stop route flies on
+an idle session every ~8 min and a scheduled route (`*/15 * * * *`) starts
+sessions by itself. Two browser-like clients poll what the page polls
+(`BROWSER_POLLS` in the script, read from `frontend/src`, at the page's pace)
+with the events and terminal websockets open, reconnecting and reloading now
+and then; a phone-like client polls what `/m` polls and answers asks.
+
+```bash
+uv run --group dev --group web python scripts/soak.py --quick       # ~1 min: the script works
+uv run --group dev --group web python scripts/soak.py --minutes 120 --json /tmp/soak.json
+uv run --group dev --group web python scripts/soak.py --minutes 25 --warmup 10 --tracemalloc --json /tmp/tm.json
+```
+
+Every 30 s it samples the server's RSS / PSS / private memory, its child
+processes, the tmux server and the agents under it, open files by kind,
+sockets by TCP state, threads by name, asyncio tasks by coroutine, the event
+loop's delay, CPU, the scratch home by folder, log sizes and the p50 / p95 of
+every call the clients make. Tasks, threads and loop delay come from a probe
+in the launcher the script writes into the scratch dir (it wraps
+`uvicorn.Server.serve` and answers on a unix socket); no product code is
+involved. `--tracemalloc` is a separate, shorter run: it diffs allocation
+sites between the end of the warm-up and the end. Tracing every allocation
+keeps the server near one full core, so in that run the latency, loop and CPU
+rows read "traced" instead of a verdict; only its memory and allocation sites
+count.
+
+The judge skips `--warmup` (20 min), fits the last hour of each series with a
+Theil–Sen slope (one GC spike barely moves it) and calls it "levels off" when
+the slope is within the series' bound (`BOUNDS` in the script, each with its
+reason: e.g. memory 6 MB/h or 1 %/h, counts 1.5/h or 2 %/h, latency 15 ms/h
+or 10 %/h). `tests/unit/test_soak_script.py` feeds it growing series to prove
+it says "GROWS". The run re-executes itself in `systemd-run --user --scope -p
+MemoryMax=6G` at nice 10 where it can, stops by itself when the machine has
+under 2 GB available, and removes its scratch dir, server, tmux server and
+agents at the end, also on Ctrl-C. Not covered by the stubs: real agent CLIs
+and their MCP servers, the ticket pipeline, auto-sleep / auto-close /
+worktree GC (off in every sealed server), peers and the tailnet.
+
+Files that grow by design, and their caps: `scrollback/*.txt` 512 KB per
+session, deleted with it (`core/scrollback_store.py`); `logs/memory.jsonl`
+rotates at 5 MB with one old copy (`core/memory_watch.py`); finished routes
+keep the last 200 (`core/flights.py` `KEEP_FINISHED`); the tmux server's
+memory follows pane history, `history-limit` 10000 lines per pane
+(`session/tmux/tmux.py`). Each Claude worktree's local settings file is
+~380 KB because the red-zone guard source is inlined into three hook
+commands; it is a fixed size and goes with the worktree.
 
 ### Test map
 

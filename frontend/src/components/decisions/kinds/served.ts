@@ -23,9 +23,15 @@
  * Pure. */
 
 import type { DecisionCard, DecisionKind } from "../../../lib/decisions";
-import { refsOf, type ServerCard } from "../../../lib/oneList";
+import { refsOf, type ServerCard, type ServerTrust } from "../../../lib/oneList";
 import { SERVER_KINDS } from "../../../lib/outwardKeys";
 import type { ExtraOp } from "./extra";
+import { parseLiveCheck, parseProduction, PRODUCTION_WORDS, productionQuestion, type LiveCheckFacts, type ProductionFacts, type ProductionKind } from "../../../lib/workOpen";
+
+/** The server kinds of wave 1.28 drawn from their copy with a body of
+ * their own (DecisionCard LiveCheckBlock, ProductionForm). */
+export const LIVE_CHECK_KIND = "live_check";
+export const PRODUCTION_KIND = "project_production";
 
 /** A choice as the server serves it (several answers instead of a Yes and a No). */
 export interface ServedChoice {
@@ -46,8 +52,20 @@ export interface Served {
   careful: boolean;
   /** Its No asks why first (`no.note_required`). */
   noteRequired: boolean;
+  /** Its Yes may carry a note, never needs one (`yes.note_optional`: a
+   * failed live check's Send it back). */
+  noteOptional?: boolean;
   /** A choice's answers (then there is no Yes or No). */
   rows: Array<{ key: string; label: string; op: string }>;
+  /** A `live_check` card: what was checked and what the agent saw. */
+  liveCheck?: LiveCheckFacts | null;
+  /** A `project_production` card: the project it asks about. */
+  production?: ProductionFacts | null;
+  /** Code MindFlock held back: every answer names the hash of its text, and
+   * no key answers it until it was read (lib/approvalRead). */
+  trust?: ServerTrust | null;
+  /** The server's folds, drawn as they are ("What would run"). */
+  folds?: Array<{ id: string; title: string; body: string; exact?: boolean }>;
 }
 
 /** The server kinds the web draws a card of its own for. */
@@ -62,7 +80,7 @@ export function webDraws(kind: string): boolean {
   return WEB_DRAWN.has(kind) || OWN_COPY.has(kind);
 }
 
-const cardOp = (id: string, answer: string): ExtraOp => ({ op: "extra", act: "card", id, answer });
+const cardOp = (id: string, answer: string, hash = ""): ExtraOp => (hash ? { op: "extra", act: "card", id, answer, hash } : { op: "extra", act: "card", id, answer });
 
 /** The served card's Yes. A `sign_in` card's Yes is the sidebar's own "Sign
  * in" (the session, or the sign-in window), done here: the server can only
@@ -71,13 +89,26 @@ function servedYes(c: ServerCard): ExtraOp {
   const x = c as ServerCard & { agent?: string; sessions?: string[]; exited?: boolean };
   if (c.kind === "sign_in" && c.session?.title)
     return { op: "extra", act: "sign_in", title: c.session.title, agent: String(x.agent || c.session.agent || ""), sessions: (x.sessions || [c.session.title]).map(String), exited: !!x.exited };
-  return cardOp(c.id, String(c.yes?.op || ""));
+  return cardOp(c.id, String(c.yes?.op || ""), c.trust?.hash || "");
+}
+
+/** Does the card carry its own "Not now" (the production question's: it
+ * writes the answer down)? Then the stack's own Not now is not shown on it,
+ * so there are never two at once. J still moves on. */
+export function hasOwnLater(card: Pick<DecisionCard, "served"> | null | undefined): boolean {
+  return !!card?.served?.production;
 }
 
 /** Can the card be answered from its served copy: a Yes, a No, or a choice? */
-export function answerable(c: ServerCard & { choice?: ServedChoice | null }): boolean {
+export function answerable(c: ServerCard & { choice?: ServedChoice | null; production?: unknown }): boolean {
+  // The production question is answered here, through PUT
+  // /api/projects/production, whatever buttons the server served; without
+  // a project named, by the buttons it served, like any card.
+  if (c.kind === PRODUCTION_KIND && parseProduction((c as { project?: unknown }).project ?? c.production, c.subject)) return true;
   return !!(c.yes?.op || c.no?.op || c.choice?.options?.length);
 }
+
+const productionOp = (id: string, slug: string, kind: ProductionKind): ExtraOp => ({ op: "extra", act: "production", id, slug, kind });
 
 /** The served card drawn as a card of the web's own: kind "ask", keyed
  * "card:<id>" (lib/oneList `refsOf` gives the server's ref back, so the list
@@ -94,9 +125,48 @@ export function servedCard(raw: ServerCard): DecisionCard {
     outward: !!c.yes?.outward,
     careful: !!c.yes?.careful,
     noteRequired: !!c.no?.note_required,
+    noteOptional: !!c.yes?.note_optional,
     rows: (c.choice?.options || []).filter((o) => o && o.op).map((o) => ({ key: String(o.key || ""), label: String(o.label || ""), op: String(o.op) })),
   };
+  if (c.trust) {
+    served.trust = c.trust;
+    served.folds = (c.folds || []).filter((f) => f && f.id && f.title);
+  }
+  const hash = c.trust?.hash || "";
   const none = { label: "", op: null, why: "" };
+  const extra = c as ServerCard & { live_check?: unknown; production?: unknown; project?: unknown; folds?: unknown; work?: unknown };
+  if (c.kind === LIVE_CHECK_KIND) served.liveCheck = parseLiveCheck(extra.live_check, extra);
+  // The server names the project `project` {slug, project}.
+  const prod = c.kind === PRODUCTION_KIND ? parseProduction(extra.project ?? extra.production, c.subject) : null;
+  if (prod) {
+    // Three answers, in the card's words: It runs here... (its form in the
+    // card), Nothing to deploy, Not now. Each one PUT, whatever the server
+    // served as its buttons.
+    served.production = prod;
+    served.noteRequired = false;
+    const laterOp = (c.extras || []).find((x) => x && x.op === "later")?.op || "";
+    served.rows = [];
+    return {
+      key: "card:" + c.id,
+      kind: "ask" as DecisionKind,
+      title,
+      device: "",
+      chip: { label: c.short || "Where it runs", tone: "attention" },
+      want: c.headline || productionQuestion(prod.project),
+      reason: c.look_at?.text || "",
+      prep: {},
+      approve: { label: PRODUCTION_WORDS.runs.label, op: productionOp(c.id, prod.slug, "runs"), why: PRODUCTION_WORDS.runs.effect },
+      // No and Not now are the server's own answers when it serves them
+      // (POST /api/decisions/{id}/no|later: the same PUT, and the answer is
+      // written down); a PUT from here otherwise.
+      reject: { label: PRODUCTION_WORDS.nothing.label, op: c.no?.op ? cardOp(c.id, c.no.op) : productionOp(c.id, prod.slug, "nothing"), why: PRODUCTION_WORDS.nothing.effect },
+      extras: [{ label: PRODUCTION_WORDS.later.label, op: laterOp ? cardOp(c.id, laterOp) : productionOp(c.id, prod.slug, "later"), why: PRODUCTION_WORDS.later.effect, key: "L" }],
+      steer: { label: "", op: null, placeholder: "" },
+      hasDiff: false,
+      since: Number(c.since) || 0,
+      served: { ...served, subject: c.subject || prod.project },
+    };
+  }
   return {
     key: "card:" + c.id,
     kind: "ask" as DecisionKind,
@@ -107,8 +177,8 @@ export function servedCard(raw: ServerCard): DecisionCard {
     reason: c.look_at?.text || "",
     prep: {},
     approve: c.yes?.op ? { label: c.yes.label, op: servedYes(c), why: c.yes.effect } : none,
-    reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op), why: c.no.effect } : none,
-    extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: servedExtraOp(c.id, x), why: "", key: x.key || "" })),
+    reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op, hash), why: c.no.effect } : none,
+    extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: servedExtraOp(c.id, x, hash), why: "", key: x.key || "" })),
     steer: { label: "", op: null, placeholder: "" },
     hasDiff: false,
     since: Number(c.since) || 0,
@@ -118,8 +188,8 @@ export function servedCard(raw: ServerCard): DecisionCard {
 
 /** A served extra's op: "copy" copies its words here (the card stays);
  * any other is answered through the server. */
-export function servedExtraOp(id: string, x: { op: string; text?: string }): ExtraOp {
-  return x.op === "copy" ? { op: "extra", act: "copy", text: String(x.text || "") } : cardOp(id, x.op);
+export function servedExtraOp(id: string, x: { op: string; text?: string }, hash = ""): ExtraOp {
+  return x.op === "copy" ? { op: "extra", act: "copy", text: String(x.text || "") } : cardOp(id, x.op, x.op === "open" ? "" : hash);
 }
 
 /** The kinds one prompt on an agent's screen can be. A session has one

@@ -26,6 +26,7 @@
 import { SETTINGS_SEARCH, type SettingsSearchEntry } from "../components/palette/settingsSearch";
 import type { SettingsScreen } from "./openSettings";
 import type { DialogName } from "../state/store";
+import { asksForLegend } from "../components/omnibox/omniModel";
 
 /** What has to happen before a place is on screen. */
 export type PlaceReach =
@@ -36,7 +37,9 @@ export type PlaceReach =
   | { kind: "view"; view: "grid" | "sky" }
   | { kind: "hub" }
   /** Routes › Running by itself (components/routes/RoutesPage `openRoutes`). */
-  | { kind: "running" };
+  | { kind: "running" }
+  /** About this page's card on a page (help/AboutPage), by its address. */
+  | { kind: "about"; page: "terminals" };
 
 export interface HelpPlace {
   /** Stable, lower-case: `[a-z0-9._:-]` (the server drops anything else). */
@@ -367,6 +370,17 @@ const UI_PLACES: HelpPlace[] = [
     how: "Open Routes › Running by itself: Stop all is at the top. Or type stop in the top box, or pick Help › Stop all….",
   },
   {
+    // "What do the colours mean?" (judge 9, finding 1): Show me offered a
+    // branch setting and the Spending switch. The legend is here.
+    id: "about.legend",
+    label: "What the colours and icons mean (Terminals › About this page)",
+    caption: "Every row sign with its word, the route dots and the percentages at the bottom right.",
+    keywords: ["colours", "colors", "colour", "color", "icons", "icon", "legend", "dots", "dot", "signs", "symbols", "what do the colours mean", "what does the dot mean", "green", "amber", "red", "grey", "about this page"],
+    target: "#about-page-card .about-legend, #about-page-btn",
+    reach: { kind: "about", page: "terminals" },
+    how: "Switch to Terminals and click About this page at the right end of the lower bar.",
+  },
+  {
     id: "hub.panel",
     label: "Shared files",
     caption: "Files, pictures and snippets every session can use; drop one in and send it to a session.",
@@ -516,16 +530,31 @@ export function leadsWithPlace(question: string): boolean {
   return isWhereQuestion(question) || asksToStopAll(question);
 }
 
+/** A question about what the colours, icons or dots on screen mean: the
+ * top box's own test, or any question naming them with "mean" ("what does
+ * the dot next to a session mean"). */
+export function asksWhatSignsMean(question: string): boolean {
+  const q = String(question || "");
+  return asksForLegend(q) || (/\b(colou?rs?|icons?|dots?|legend|symbols?|signs?)\b/i.test(q) && /\bmean(s|ing)?\b/i.test(q));
+}
+
 /** The pointers for an answer: the model's ids (registry ones only) when it
  * named any, else the words' own matches. A question about stopping
- * everything leads with Stop all, whatever else was named. */
-export function pointersFor(question: string, modelIds: readonly unknown[] | undefined | null, n = 3): HelpPlace[] {
+ * everything leads with Stop all, whatever else was named. A question
+ * about what the colours, icons or dots mean points at the legend and
+ * nothing else (judge 9, finding 1: a "Show me" must lead where the answer
+ * is about, or not be offered). */
+export function pointersFor(question: string, modelIds: readonly unknown[] | undefined | null, n = 3, guess = true): HelpPlace[] {
+  if (asksWhatSignsMean(question) && !asksToStopAll(question)) return [placeById("about.legend")!];
   const fromModel: HelpPlace[] = [];
   for (const id of modelIds || []) {
     const p = placeById(id);
     if (p && !fromModel.includes(p)) fromModel.push(p);
   }
-  const found = fromModel.length ? fromModel : matchPlaces(question, n);
+  // `guess` false (an answer the docs don't have): no places matched on the
+  // question's words alone, which are about no answer (judge 9, finding 1:
+  // "Show me" offered unrelated settings).
+  const found = fromModel.length ? fromModel : guess ? matchPlaces(question, n) : [];
   if (!asksToStopAll(question)) return found.slice(0, n);
   const stop = placeById("routes.stopall")!;
   return [stop, ...found.filter((p) => p !== stop)].slice(0, n);

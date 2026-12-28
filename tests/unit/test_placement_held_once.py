@@ -427,6 +427,147 @@ class TestSilentDevice:
         code, st = A.received_status(rid, None, exists=lambda t: t == "tidy-readme")
         assert st["state"] == "started" and st["title"] == "tidy-readme"
 
+    def test_the_receiver_restarting_after_it_answered(self, monkeypatch):
+        """Answered 202, killed before the session was on disk: lost there."""
+        there = lambda t: False  # noqa: E731
+        for saved in (False, True):
+            rid = SI.new_place_id()
+            title = "job-%s" % saved + "x" * 230
+            assert SI.receipt_begin("spawn", rid, meta={"title": title}) is None
+            SI.place_made(title)
+            SI.receipt_finish("spawn", rid, 202, {"title": title})
+            # Not on disk yet: it doesn't vouch for it.
+            first = A.received_status(rid, None, exists=lambda t: True)[1]["state"]
+            assert first == "in_progress"
+            if saved:
+                SI.place_rename(title[:200], "renamed")  # while it was starting
+                SI.place_saved(["renamed", title])
+            with monkeypatch.context() as m:
+                m.setattr(SI, "_BOOT", "a-new-process")
+                ended = []
+                m.setattr(
+                    A, "_lost_agent_ended", lambda r: ended.append(r["made"]) or True
+                )
+                # A repeat never runs a second one beside a lost agent.
+                again = SI.receipt_begin("spawn", rid, meta={"title": title})
+                assert again[0] == ("done" if saved else "running")
+                now = A.received_status(rid, None, exists=there)[1]["state"]
+                gone = A.received_cancel(rid, None, exists=there)[1]["state"]
+            if saved:  # closed since, say: it did start
+                assert (now, gone, ended) == ("started", "started", [])
+            else:
+                assert (now, gone, ended) == ("never_seen", "cancelled", [title[:200]])
+                late = SI.receipt_begin("spawn", rid, meta={"title": title})
+                assert late[0] == "cancelled"
+
+    def test_a_lost_agent_is_ended_only_when_it_is_certainly_its_own(
+        self, monkeypatch, tmp_path
+    ):
+        import time
+        import types
+
+        from backend import config
+        from backend.session import mux
+        from backend.web import server
+        from backend.web.core import placement_handoff as H
+
+        now = time.time()
+        monkeypatch.setattr(config, "GetConfigDir", lambda: str(tmp_path))
+        state = tmp_path / "state.json"
+        inside = str(tmp_path / "worktrees" / "fix")
+        ran, tm = [], {}
+
+        def identity(name):
+            assert name == "mindflock_fix_login"
+            if tm.get("err"):
+                raise RuntimeError("tmux didn't answer")
+            return dict(tm) if tm else None
+
+        def run(args, **_k):
+            ran.append(args[-1])
+            if not tm.get("stays"):
+                tm.clear()
+
+        monkeypatch.setattr(H, "_tmux_identity", identity)
+        monkeypatch.setattr(mux, "run", run)
+        engine = types.SimpleNamespace(instances={}, instances_loaded=True)
+        monkeypatch.setattr(server, "ENGINE", engine)
+        rec = {"made": "fix: login", "began": now}
+
+        def ended(**kw):
+            ran.clear()
+            tm.clear()
+            tm.update(kw)
+            return A._lost_agent_ended(rec), len(ran)
+
+        assert ended() == (True, 0)
+        assert ended(path=inside, created=now + 2) == (True, 1)
+        assert ended(path=inside, created=now + 2, stays=1) == (False, 1)
+        assert ended(err=1) == (False, 0)
+        assert ended(path="/home/me/repo", created=now + 2) == (False, 0)
+        assert ended(path=inside, created=now - 60) == (False, 0)
+        # A real session whose title gives the same tmux name.
+        for title in ("fix_login", "fix_log"):
+            state.write_text(json.dumps({"instances": [{"title": title}]}))
+            hit = title == "fix_login"
+            got = ended(path=inside, created=now + 2)
+            assert got == ((False, 0) if hit else (True, 1))
+        state.write_text("{damaged")
+        assert ended(path=inside, created=now + 2) == (False, 0)
+        state.unlink()
+        # The shell of a real session.
+        engine.instances["fix"] = object()
+        rec["made"], was = "fix_sh", rec["made"]
+        monkeypatch.setattr(H, "_tmux_identity", lambda _n: dict(tm))
+        assert ended(path=inside, created=now + 2) == (False, 0)
+        monkeypatch.setattr(H, "_tmux_identity", identity)
+        rec["made"] = was
+        engine.instances.clear()
+        engine.instances["fix_login"] = object()
+        assert ended(path=inside, created=now - 60) == (True, 0)
+        assert ended(path=inside, created=now + 2) == (False, 0)
+
+    def test_a_later_session_of_the_same_name_does_not_vouch(self, monkeypatch):
+        rid = SI.new_place_id()
+        SI.receipt_begin("spawn", rid, meta={"title": "job"})
+        SI.place_made("job")
+        SI.receipt_finish("spawn", rid, 202, {"title": "job"})
+        no = lambda t: False  # noqa: E731
+        with monkeypatch.context() as m:
+            m.setattr(SI, "_BOOT", "a-new-process")
+            SI.place_saved(["other"], loaded=True)
+            SI.place_saved(["job"])  # the person's own, made since
+            assert A.received_status(rid, None, exists=no)[1]["state"] == "never_seen"
+            # Brought back by the restart itself: it is that start.
+            SI.place_saved(["job"], loaded=True)
+            assert A.received_status(rid, None, exists=no)[1]["state"] == "started"
+
+    def test_a_create_cut_off_before_its_answer_ends_its_agent_too(self, monkeypatch):
+        rid = SI.new_place_id()
+        SI.receipt_begin("spawn", rid, meta={"title": "job"})
+        SI.place_made("job")
+        monkeypatch.setattr(SI, "_BOOT", "a-new-process")
+        no = lambda t: False  # noqa: E731
+        runs = [False, True]
+        monkeypatch.setattr(A, "_lost_agent_ended", lambda r: runs.pop(0))
+        assert A.received_cancel(rid, None, exists=no)[1]["state"] == "in_progress"
+        assert A.received_cancel(rid, None, exists=no)[1]["state"] == "cancelled"
+
+    def test_nothing_is_called_lost_before_the_sessions_are_read(self, monkeypatch):
+        import types
+
+        from backend.web import server
+
+        rid = SI.new_place_id()
+        SI.receipt_begin("spawn", rid, meta={"title": "job"})
+        SI.place_made("job")
+        SI.receipt_finish("spawn", rid, 202, {"title": "job"})
+        monkeypatch.setattr(SI, "_BOOT", "a-new-process")
+        engine = types.SimpleNamespace(instances={}, instances_loaded=False)
+        monkeypatch.setattr(server, "ENGINE", engine)
+        assert A.received_status(rid)[1]["state"] == "not_known"
+        assert A.received_cancel(rid)[1]["state"] == "not_known"
+
 
 # --------------------------------------------------------------------------- #
 # The person decides: Start it here

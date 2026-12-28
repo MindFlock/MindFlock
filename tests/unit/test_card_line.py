@@ -145,8 +145,13 @@ def test_the_phone_list_reads_the_same_line_from_the_same_card():
         "process.stdout.write(JSON.stringify([c,"
         " F.stateOf({needs: 'review', state: 'idle', card: c}),"
         " F.stateOf({state: 'idle', checkable: true, card: c}),"
-        # A sleeping finished session stays as decided: Asleep.
+        # Asleep, its card still leads (judge 9, finding 3: Needs you and
+        # the row agree; it used to stay Asleep).
         " F.stateOf({state: 'idle', asleep: true, checkable: true, card: c}),"
+        # Asleep with work to check and no card: Review it.
+        " F.stateOf({state: 'idle', asleep: true, checkable: true}),"
+        # Asleep with nothing to check: Asleep.
+        " F.stateOf({state: 'idle', asleep: true}),"
         " F.stateOf({state: 'working', card: c}),"
         " F.cardLineOf(b, 'other')]))"
     ) % (json.dumps(str(FLOCK)), json.dumps(body))
@@ -154,12 +159,25 @@ def test_the_phone_list_reads_the_same_line_from_the_same_card():
         ["node", "-e", code], capture_output=True, text=True, timeout=30
     )
     assert out.returncode == 0, out.stderr
-    line, needs, checkable, asleep, working, other = json.loads(out.stdout)
+    line, needs, checkable, asleep, asleep_check, asleep_bare, working, other = (
+        json.loads(out.stdout)
+    )
     assert line == {"state": "failed", "word": "PR didn't open"}
-    assert (needs, checkable, asleep, working, other) == (
+    assert (needs, checkable, asleep, asleep_check, asleep_bare, working, other) == (
         "failed",
         "failed",
+        "failed",
+        "review",
         "asleep",
         "working",
         None,
     )
+
+
+def test_the_phone_row_says_ready_to_review_asleep_and_keeps_wake():
+    """Judge 9, finding 3: the phone's Home row and its session page lead
+    with the review, "asleep" second; Wake is still offered."""
+    src = (FLOCK.parent / "mobile.js").read_text(encoding="utf-8")
+    assert '(cardSaid ? card.word : "Ready to review") + " · asleep"' in src
+    assert 'label: "Ready to review · asleep"' in src
+    assert 'if (inst.sleeping) return { how: "wake", label: "Wake" };' in src

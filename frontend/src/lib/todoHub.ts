@@ -169,7 +169,7 @@ export function useStackPill(): Pill | undefined {
 /** The page of Needs you in front: the stack, Your list (its Couldn't do
  * and Left over tabs among it) or Your answers. The view says it; the lower
  * bar's middle marks its link (T-034). */
-export type NeedsYouPage = "stack" | "yours" | "answers";
+export type NeedsYouPage = "stack" | "yours" | "answers" | "notdone";
 let pageNow: NeedsYouPage = "stack";
 const pageListeners = new Set<() => void>();
 

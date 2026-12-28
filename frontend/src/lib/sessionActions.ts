@@ -1690,6 +1690,20 @@ export async function ideSession(title: string, quiet = false) {
   }
 }
 
+/** The words after Show in herdr (exported for tests). The browser can't
+ * raise the herdr window, so they say where to look. */
+export const SHOWN_IN_HERDR = "Its pane is in front in herdr. Switch to your herdr window.";
+
+/** Bring the session's pane to the front in herdr (docs/herdr.md). */
+export async function showInHerdr(title: string) {
+  try {
+    await instApi(title, "/show-in-herdr", { method: "POST" });
+    toast(SHOWN_IN_HERDR);
+  } catch (err) {
+    errorPop("Couldn’t show it in herdr", errMsg(err));
+  }
+}
+
 /** Open the Make-PR dialog (branch picker). The dialog calls submitMakePr with
  * the chosen base — so every entry point (button, palette, keymap, stage pill)
  * asks which branch to merge into first. */

@@ -29,9 +29,10 @@ from __future__ import annotations
 import asyncio
 from typing import Optional
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from backend.web.core import auth as _auth
 from backend.web.core import guests as _guests
 from backend.web.core import idea_backlog as _ib
 from backend.web.routes import _server
@@ -123,11 +124,15 @@ def ideas_settings_get(request: Request) -> JSONResponse:
 
 @router.put("/api/ideas/settings")
 def ideas_settings_put(
-    request: Request, payload: Optional[dict] = None
+    request: Request,
+    payload: Optional[dict] = None,
+    allowed: bool = Depends(_auth.configure_allowed),
 ) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
+    if not allowed:  # "auto" starts agents by itself, here or elsewhere
+        return _auth.configure_refused()
     try:
         return JSONResponse(_ib.put_settings(payload if payload is not None else {}))
     except _ib.IdeaError as err:

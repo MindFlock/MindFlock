@@ -221,7 +221,9 @@ YES_KEYS = {
     "verify": "plain",
     "checks": "plain",
     "memory": "plain",
-    "setup": "plain",
+    # MindFlock holds back code that may not be the person's and asks
+    # (core.setup_trust): only a click on the card approves it, never a key.
+    "setup": "careful",
     "budget": SPENDS_MONEY,
     "scope": "plain",
     "branch_moved": "outward",
@@ -436,6 +438,8 @@ OWN_ASKS = frozenset(
         "couldnt_start",
         "budget",
         "overlap",
+        # MindFlock's own question (core.setup_trust): Don't run is one click.
+        "setup",
     }
 )
 
@@ -2199,6 +2203,7 @@ def build(
     gaps: Optional[List[str]] = None,
     carry: Optional[dict] = None,
     routes: Optional[Dict[str, dict]] = None,
+    trust: Iterable[dict] = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -2224,7 +2229,11 @@ def build(
     ``carry``: core.carry's snapshot (how far each check card's Yes goes,
     its changed files); None reads as an updating home with nothing set.
     ``routes``: each check card's session's latest route, finished ones
-    too: the checks it ran go on the card (:func:`route_checks`)."""
+    too: the checks it ran go on the card (:func:`route_checks`).
+    ``trust``: the open requests of core.setup_trust (``public`` form): one
+    card each (:func:`decision_kinds.trust_card`), plus any a row's setup or
+    check status carries that the list lacks. A route stop parked on one is
+    that card, never a second "stop" card beside it."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -2248,10 +2257,47 @@ def build(
         if gaps is not None and what not in gaps:
             gaps.append(what)
 
+    # MindFlock holds something back and asks (core.setup_trust): one card
+    # per open request. A route stop parked on a request is that card.
+    from backend.web.core import decision_kinds as _kinds
+
+    asked: set = set()
+    reqs = [r for r in trust or () if isinstance(r, dict)]
+    known = {str(r.get("id") or "") for r in reqs}
+    reqs += [r for r in _kinds.row_requests(rows) if str(r.get("id")) not in known]
+    for req in reqs:
+        try:
+            card = _kinds.trust_card(ctx, req)
+        except Exception:  # noqa: BLE001
+            gap("trust")
+            continue
+        if card is not None and card["id"] not in asked:
+            asked.add(card["id"])
+            add(card)
+    have = {str((c.get("trust") or {}).get("id") or "") for c in cards}
     for w in waiting or ():
         if not isinstance(w, dict):
             continue
         kind = str(w.get("kind") or "")
+        if kind == "flight_you":
+            fl = ctx.flights.get(str((w.get("flight") or {}).get("id") or ""))
+            parked = _kinds.parked_on(
+                fl, str((w.get("flight") or {}).get("step") or "")
+            )
+            if parked is not None:
+                # Parked on a person's approval of its command: the request's
+                # card speaks for it; with no request to approve (its folder
+                # couldn't be read) a card that says so, with no Approve.
+                if not parked or parked not in have:
+                    try:
+                        add(
+                            _kinds.unreadable_stop_card(
+                                ctx, fl, str(w.get("reason") or "")
+                            )
+                        )
+                    except Exception:  # noqa: BLE001
+                        gap("waiting")
+                continue
         fn = _extra.WAITING_BUILDERS.get(kind) or _WAITING_BUILDERS.get(kind)
         try:
             add(fn(ctx, w) if fn else _team_card(ctx, w))
@@ -2740,6 +2786,12 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("limit_switch")
         pass
+    try:  # Open work's two cards (wave 1.28): core.work_open_cards.
+        from backend.web.core import work_open_cards as _work_open_cards
+
+        device_asks = list(device_asks) + _work_open_cards.cards()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from backend.web.core import test_plans as _test_plans
 
@@ -2747,6 +2799,13 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("plans")
         plans = []
+    try:
+        from backend.web.core import setup_trust as _setup_trust
+
+        trust = [_setup_trust.public(p) for p in _setup_trust.pending_list()]
+    except Exception:  # noqa: BLE001 — the rows still carry setup and check
+        gap("trust")
+        trust = []
     words = button_words()
     gone = dismissed()
     # Two sessions, one file (core.overlap, T-178): one card per project,
@@ -2783,7 +2842,14 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         gaps=gaps,
         routes=routes,
         carry=carry,
+        trust=trust,
     )
+    try:  # One card: a live check's checklist speaks through live_check.
+        from backend.web.core import work_open_cards as _work_open_cards
+
+        out = _work_open_cards.one_card_per_work(out)
+    except Exception:  # noqa: BLE001
+        pass
     if overlaps:
         try:
             from backend.web.core import overlap as _overlap

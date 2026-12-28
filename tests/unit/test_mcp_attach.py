@@ -482,9 +482,15 @@ def test_minimal_and_oneshot_launches_are_unchanged():
     )
     argv = prov.oneshot_argv("q")
     assert argv[1:] == [
+        # No project or local settings file: a question run with its cwd in
+        # someone else's tree must not run that tree's hooks or MCP servers.
+        "--setting-sources",
+        "user",
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers":{}}',
+        "--tools",
+        "",
         "-p",
         "q",
     ]
@@ -1054,6 +1060,7 @@ def test_relaunch_via_launcher_refreshes_the_run_file(tmp_path, monkeypatch):
     monkeypatch.setenv("UVICORN_PORT", "9222")
     inst = SimpleNamespace(
         Program="claude",
+        Provisioned=True,
         InPlace=False,
         LaunchArgs=(),
         GetWorktreePath=lambda: str(tmp_path),
@@ -1088,6 +1095,7 @@ def test_relaunch_rewrites_a_launcher_baked_for_another_title(tmp_path, monkeypa
     )
     inst = SimpleNamespace(
         Program="claude",
+        Provisioned=True,
         InPlace=False,
         LaunchArgs=(),
         GetWorktreePath=lambda: str(tmp_path),
@@ -1294,6 +1302,7 @@ def test_relaunch_via_launcher_records_what_the_script_carries(tmp_path, monkeyp
     launcher.write_text("claude " + " ".join(shlex.quote(a) for a in want) + "\n")
     inst = SimpleNamespace(
         Program="claude",
+        Provisioned=True,
         InPlace=False,
         LaunchArgs=(),
         GetWorktreePath=lambda: str(tmp_path),

@@ -1,7 +1,7 @@
 # MindFlock — agent onboarding
 
 MindFlock manages fleets of coding-agent sessions: **a session = a git
-workspace + a tmux session running an agent CLI** (44 bundled: claude, codex,
+workspace + a tmux (or herdr) session running an agent CLI** (44 bundled: claude, codex,
 antigravity, aider, opencode, cline, goose, copilot and 36 more as data in
 `backend/providers/`), observable and steerable from a web UI, a
 mobile page, an Electron desktop app, and the `mindflock` CLI.
@@ -35,16 +35,16 @@ hand-started server. Scenarios, views and themes: `docs/development.md`
 
 | Where | What |
 |---|---|
-| `backend/session/` | Engine: Instance lifecycle, git worktrees, tmux/PTY, provisioning |
+| `backend/session/` | Engine: Instance lifecycle, git worktrees, tmux/PTY, provisioning; `mux.py` is the one door to tmux, the Windows session host (`winmux/`) and herdr (`herdr/`) |
 | `backend/providers/` | Per-CLI launch/resume/classification/usage; add a CLI with a TOML, no Python |
 | `backend/web/` | FastAPI server (`server.py` = routes + loops only; helpers in `core/`, one module per concern — see server.py's docstring map), `addons/`, `static/` (committed build output of `frontend/` — rebuild with `npm run build` in `frontend/` in the same commit) |
 | `frontend/` | The React + TypeScript source (Vite) of the web UI; vitest tests in `src/__tests__/`, run by CI with `npm test` |
 | `electron/` | The desktop app: a thin shell (`main.js`, `preload.js`, `offline.html`) that auto-starts the server and installs the engine on first launch |
 | `backend/ticket_ingestion/` | Ticket/PR ingestion pipeline (Shortcut/Jira/Linear/GitHub Issues/Asana) |
 | `backend/web/core/flights.py`, `flight_driver.py` | Flights: plans (rows of steps) and the driver that flies each session through one; every Intake start, the pipeline and scheduled plans arm them (`docs/flights.md`) |
-| `backend/mcp/` | MindFlock MCP stdio server (stdlib only): 53 agent-to-agent tools over the HTTP API (plus 10 peer-only tools in peer mode), identity, scope policy. Auto-attached per launch by `providers/mcp_attach.py`; mailbox + lineage live in `web/core/`. Also `bridge.py`: the shared-MCP bridge that runs a user's opt-in stdio servers once per machine (`providers/mcp_share.py`) |
+| `backend/mcp/` | MindFlock MCP stdio server (stdlib only): 54 agent-to-agent tools over the HTTP API (plus 10 peer-only tools in peer mode), identity, scope policy. Auto-attached per launch by `providers/mcp_attach.py`; mailbox + lineage live in `web/core/`. Also `bridge.py`: the shared-MCP bridge that runs a user's opt-in stdio servers once per machine (`providers/mcp_share.py`) |
 | `backend/peer/` | Peer links: pair-code invites, the pinned-key TLS handshake, the relay/tunnel carriers, the sandboxed shared folder and its agent API |
-| `docs/` | architecture, session-engine, web-api, web-ui, providers, extensions, configuration, cli, mcp, team-runs, peer-link, accounts, development, ingestion-pipeline, flights, desktop-updates (+ desktop-update-test, the manual check); `reference/` holds the long README material; `scripts/build_docs_site.py` builds them as a local site and keeps `docs/llms.txt` current, `scripts/gen_schemas.py` writes `docs/schemas/` |
+| `docs/` | architecture, session-engine, web-api, web-ui, providers, extensions, configuration, cli, mcp, team-runs, peer-link, accounts, development, ingestion-pipeline, flights, herdr, desktop-updates (+ desktop-update-test, the manual check); `reference/` holds the long README material; `scripts/build_docs_site.py` builds them as a local site and keeps `docs/llms.txt` current, `scripts/gen_schemas.py` writes `docs/schemas/` |
 
 ## Conventions
 

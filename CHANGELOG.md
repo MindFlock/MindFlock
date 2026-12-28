@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Really done: merged is not done
+
+- **Open work.** Every session's branch stays listed until it is really
+  done, through a closed or sleeping session, a move to another computer or a
+  restart (`GET /api/work-open`, `work_open.json`). Each item says its stage
+  (building, you, deploy, checking, failed, done) and what it waits for.
+  Work merged before the update is not listed; work never merged is never
+  dropped, and says how long it has been open. A session with no work of
+  its own leaves by itself; an agent's workers are part of its work ("2
+  workers still going"); a session deleted with its branch is set aside;
+  a closed folder with changes not committed is open work. Many old
+  unmerged ones fold into one line, set aside at once with an undo.
+- **The note back goes once,** is tried again after 1, 5 and 15 minutes,
+  and when its session can't be reopened a new session on the live branch
+  carries the work on; if that can't start either, a card says why.
+  Sent back, it leaves "failed" at once ("Sent back", then "Being fixed")
+  and comes back only when it can't be delivered or its agent answered
+  without a fix. "Where does it run?" comes after every other card.
+- **Merges found by MindFlock itself,** after the session closed: the pull
+  request by its address, else the commit on the live branch (merge commit,
+  fast-forward or squash), dated by the real merge. A pull request closed
+  without merging says so, with Set it aside. New commits after the work was
+  done start a new round; the finished one stays listed as done.
+- **Checked live.** In a project that runs somewhere, merged work waits for
+  its deploy (minutes, GitHub's deployment or workflow, or a version address
+  showing the commit), then an agent, told to look and change nothing, tries
+  it live and says whether it works. It runs with your agents' usual
+  permissions, so that is an instruction, not a lock. A later deploy that has the merged commit counts, and
+  ordinary CI is not a deploy. With no checklist, one is written from the
+  merged change first. Every step passed with evidence: done, no card.
+  Anything else: one card, **It works** or **Something's wrong...**, whose
+  note goes back to the session. A deploy or check that never shows up
+  becomes a card after a while: **Check now**, **Keep waiting**. A failed
+  live check or deploy is a card too: **Send it back** hands the session
+  what the check saw. Merged work is never "Ready to review".
+- **Not done yet** in Needs you (and on the phone's Home) lists everything
+  you started that isn't live and checked, what waits for you first.
+- **Asked per project:** "Where does <project> run once it's merged?",
+  stored in the project's Verify settings (`PUT /api/projects/production`),
+  keyed by the repository's path when it has no GitHub remote (the API takes
+  a path and answers the key), with a suggestion from GitHub when it has one. "Not now"
+  asks again after a merge a week later, three times at most. Projects never
+  set up behave as before.
+- **Rows** carry `work`; a merged row still waiting reads Waiting with its
+  line, and Landed only once done.
+- **Routes:** "Ticket to merge" and "Bot PR" end with a **Check it live**
+  stop, skipped where nowhere is set up. MCP gains `list_work_open` (54
+  tools).
+
 ### The new look: one window, three bars
 
 - **Three bars.** The upper bar is what you do anywhere: + New, the top box,
@@ -126,6 +175,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schedule, waits 5 seconds with Undo, and the trail says where it went. A
   piece MindFlock is unsure of is held with its two best places.
   Ctrl+Shift+Space opens the docked Dispatch panel with the whole history.
+- **What you type finds the right session.** A follow-up goes back to the
+  session that did the work, also when it is asleep, merged or was closed in
+  the last 14 days; one in the middle of a turn gets it next; a short answer
+  goes to the question it answers. **Move it…** on "You sent: …" takes a
+  message to the session it was for, and a quiet line under a session's
+  message box says when the words belong to another one.
 - **The Router window is now the top box.** Its work is done there: `@name` in
   front sends to a running session, and Wrong one? picks another. Every
   place you type a task offers the same four destinations: Send to a
@@ -257,6 +312,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Another CLI can opt in with `tool_hook_events = {PreToolUse =
   "pre-gate"}` if its PreToolUse hook accepts a rewritten command. See
   docs/session-engine.md, "Heavy-job gate".
+- **Sessions can run in herdr instead of tmux** on Linux and macOS (herdr
+  0.9.5 or newer). Settings → Health → This computer → Run sessions in, or
+  `MINDFLOCK_MULTIPLEXER`: Automatic (tmux if it is installed, otherwise
+  herdr), tmux or herdr. With tmux installed nothing changes, and with both
+  installed Automatic keeps tmux. Each session is a herdr space in its
+  worktree with the shell as a second tab, and Show in herdr in the
+  session's ⋯ and the command palette brings its pane to the front. Doctor
+  and the setup page check for herdr when it is chosen. A change applies
+  when MindFlock restarts and does not move running sessions. MindFlock alone
+  resumes its agents, so herdr restarting never runs one twice, and the
+  pane you have focused in an open herdr window counts as watched: it is not put to sleep
+  or moved by itself. What differs from tmux is in docs/herdr.md. Thanks to
+  `michaelscodingspot` for asking (#604).
 
 ### Accounts and limits
 
@@ -363,6 +431,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A session moved to a computer that restarts at the last moment runs once.**
+  The move was given up at the first missing answer, while the other computer
+  could not be asked to close its copy, so both kept running. It now waits up
+  to a minute for that computer to come back.
+- **Two settings saved at the same moment both stay.** The later save could
+  put back what the earlier one had changed.
+- **WSL: the first-run screen opens at once.** With no agent installed yet,
+  MindFlock looked for each one in every Windows folder on the PATH; on one
+  laptop the first screen waited 20 seconds for it.
 - **A phone that may only answer gets no button its computer would refuse.**
   Your list reads without ticks, ⋯ More drops Voice and Edit keys…, Paired
   phones offers only signing itself out, and there is no Shell tab (its
@@ -438,6 +515,143 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Auto, however many sessions need you. The phone's Home never lists a
   session that needs you as Quiet, and a card link opens the phone page at
   that card.
+
+### If you used 0.24.1's `mindflock allow-pr`
+
+- **Someone else's pull request opens by itself again, and its code waits.**
+  MindFlock opens it and holds what its code would run until you say yes on
+  its card in Needs you. `mindflock allow-pr` now only says so. What you
+  allowed with it in 0.24.1 does not count as that yes: 1.0 asks once more.
+
+## [0.24.2] - 2026-12-28
+
+### Fixed
+
+- **Background questions to Claude Code get no tools.** MindFlock asks Claude
+  Code short questions in the background, for a session's label, a commit
+  message or a Verify checklist, and the question often quotes a ticket or a
+  pull request. Where your own Claude Code settings allow tools without asking,
+  such a question could use them. Now it has none, and it ignores the settings
+  and hooks of the project it is asked about.
+
+## [0.24.1] - 2026-12-28
+
+### Changed
+
+- **Someone else's pull request opens only after you allow it.** Opening one
+  lets its code run on this computer, so a review of a pull request that isn't
+  yours now stops with a message and the command that allows it, to run in a
+  terminal: `mindflock allow-pr owner/repo#7` for that pull request at its
+  current commit. For a teammate or a bot whose pull requests you review often,
+  `mindflock allow-pr owner/repo#7 --author` allows every one they open in that
+  repository. Your own pull requests and automatic reviews (they only ever take
+  yours) work as before, and so do reviews an earlier version opened, reopening
+  them included.
+
+### Fixed
+
+- **Ticket attachments: the tracker's sign-in goes only to the tracker.** A
+  file is downloaded with the API token when it is on the tracker's own https
+  host, and without it after a redirect to another host.
+- **Open terminals and event streams end with the sign-in they used.** After a
+  new access token or devices' key, a phone signed out, or the sign-in turned
+  on, they close within about 2 seconds; the page reconnects for whoever is
+  still signed in.
+- **Acting on your other devices takes the owner.** On a computer that asks for
+  no sign-in, a caller it doesn't know can no longer send sessions or files to
+  your other devices, move sessions between them, or change the Ideas settings.
+  Such a computer still gives a terminal to anyone who can reach it: turn the
+  sign-in on to stop that.
+- **A route's webhook answers with the route's id and state only.** A script
+  that read more of the 202 answer finds `{ok, flight: {id, state}}`.
+- **Guest links hear only the shared session's events.**
+- **A read-only SQLite connection stays in its own file** (`ATTACH` and `VACUUM
+  INTO` are refused there).
+- **The engine log is readable by its owner only**, an existing one included.
+- **Problem reports leave out more kinds of keys.**
+- **A folder shared with another person can't be moved to another device.**
+- **MindFlock's own background git runs no hooks.** Showing a session's status
+  or fetching no longer starts a project's `post-index-change` or
+  `reference-transaction` hook. Commit, push, checkout, merge and rebase run
+  your hooks as before, and so does everything typed in a terminal.
+  Needs git 2.31 or newer: an older git ignores the setting.
+- **MindFlock's agent hooks never load a module from the project folder.** The
+  hook lines now run Python in isolated mode (`python3 -I`). Hooks written by
+  an older version are replaced on the session's next start.
+- **WSL: the drive repair now works on a drive that has gone completely
+  dead.** On one machine a `/mnt/c` mount answered an I/O error to every
+  request, a look at `/mnt/c` itself included, and no Claude Code session
+  started for 17 hours. The repair script checked that `/mnt/c` was a
+  directory before it unmounted; on a dead mount that check fails, so it
+  stopped with "/mnt/c is not a directory" and never remounted. It now
+  unmounts first and checks after. It also takes off a second dead mount of
+  the same drive left under the first. **On a WSL machine, run `mindflock
+  wsl-drive install` once in a real terminal on that computer to get the
+  new script (version 2); it asks for your password once.**
+- **WSL: a missing or old drive repair is said loudly.** Before, it was one
+  `!` line in `mindflock doctor`. Now it is a To-do in the app until it is
+  done, it is printed at the end of an install and of `mindflock update`,
+  and `mindflock doctor` and `mindflock wsl-drive status` say "NOT READY"
+  with the installed and the bundled version. Each one gives the command
+  and says it needs your password once, in a real terminal. Nothing changes
+  on a machine that is not WSL.
+- **`mindflock wsl-drive install` without a terminal says where to run it.**
+  Before, it failed with "sudo: a terminal is required to read the
+  password". Now, when there is no terminal to type the password in and
+  sudo would ask for one, it changes nothing, prints the exact command to
+  run in a real terminal on that computer, and exits 1.
+- **`mindflock slot` no longer runs a job when its wait runs out.** Before,
+  a job that waited past `--timeout`, or past 10 minutes of low memory, ran
+  anyway. On 2026-12-21 four post-commit code-graph re-indexes that had
+  queued together each gave up at the same 30-minute mark, and all four
+  started at once on a machine that was already out of memory. Now
+  `--on-timeout` decides what happens. `skip` prints one line and exits 0;
+  it is the default for the `gitnexus` pool, so a skipped re-index never
+  fails a commit. `fail` prints one line and exits 75; it is the default
+  everywhere else. `run` keeps the old behaviour. Whatever the setting, a
+  job never starts while memory reads critical.
+- **Duplicate re-indexes run once.** A `mindflock slot` job whose
+  `--dedupe-key` matches one that is already running or queued exits 0 at
+  once instead of queueing a second copy. For the `gitnexus` pool the key
+  defaults to the index being written: its `--name`, else the folder. Three
+  worktrees re-indexing the same `--name sitecheck-v2` now produce one job.
+- **`mindflock slot` kills a command that ignores SIGTERM.** If the command
+  is still alive 30 s after a forwarded SIGTERM or SIGHUP, it gets SIGKILL
+  (`MINDFLOCK_SLOT_KILL_GRACE` changes the 30). A process stuck waiting for
+  memory can ignore SIGTERM. When MindFlock tells an agent to add a time
+  limit, it now suggests `timeout -k 30 …` for the same reason.
+- **`mindflock` commands find a server on a port other than 8765.** Before,
+  a command run without `--port` said "no MindFlock server found" when the
+  only server was on :9000. Now, when nothing answers on 8765, the CLI tries
+  each port a local MindFlock server process listens on, starting with the
+  server from this install. `--port` and `MINDFLOCK_PORT` still win, and
+  `MINDFLOCK_DISCOVER_SCAN=0` turns the search off.
+
+### Added
+
+- **Add MindFlock from inside Claude Code.** This repository is now a Claude
+  Code plugin marketplace with one plugin, `mindflock`, that adds the
+  MindFlock MCP server: `/plugin marketplace add MindFlock/MindFlock`, then
+  `/plugin install mindflock@mindflock`. It needs MindFlock installed (the
+  `mindflock` command on your `PATH`) and running. Your Claude Code gets the
+  same tools and the same default `children` scope as a server you register
+  by hand with `mindflock mcp --print-config`. The plugin holds no token and
+  no address. Inside a session MindFlock started, the plugin's copy serves no
+  tools (`MINDFLOCK_MCP_PLUGIN`), so that agent keeps the one server MindFlock
+  attached, at the scope you set. See docs/mcp.md, "Add it from inside Claude
+  Code".
+- **Heavy-job gate for agents' test runs and builds.** When a Claude Code
+  agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
+  `npm run build`, the command now waits its turn in `mindflock slot --pool
+  heavy`, the same queue the commit hooks use. It also waits until memory
+  reads OK. An agent's `pytest -n` is capped at a quarter of the CPUs, from
+  1 to 4 (`general.agent_memory.test_workers` changes this). A `timeout`
+  without a kill-after gets `-k 30`. The agent is told what changed, and
+  your own permission rules still apply to the rewritten command. Turn it
+  off with `general.agent_memory.heavy_gate = false` or
+  `MINDFLOCK_HEAVY_GATE=0`. Another CLI can opt in with
+  `tool_hook_events = {PreToolUse = "pre-gate"}` if its PreToolUse hook
+  accepts a rewritten command. See docs/session-engine.md, "Heavy-job gate".
 
 ## [0.24.0] - 2026-12-21
 
@@ -10404,7 +10618,9 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.2...HEAD
+[0.24.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.2
+[0.24.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.1
 [0.24.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.0
 [0.23.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.1
 [0.23.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.0

@@ -195,14 +195,11 @@ def test_without_a_model_the_example_still_splits_and_places_every_piece():
         "api-auth",
         "flaky-ci",
     ]
-    # One shared word ("endpoint") is a weak match: never handed to that
-    # session. It is new work in acme-api (SPEC §8.3's own example: "→ + New
-    # session · health-endpoint"), the matched session its second place.
+    # "endpoint" is a word every API task says (COMMON_WORDS): it ties the
+    # task to no session. It is new work in acme-api (SPEC §8.3's own
+    # example: "→ + New session · health-endpoint").
     assert pieces[3]["to"]["kind"] == "new"
     assert pieces[3]["to"]["repo_name"] == "acme-api"
-    assert pieces[3]["confidence"] == "low"
-    assert [c["kind"] for c in pieces[3]["choices"]] == ["session"]
-    assert "starts a new session" in pieces[3]["why"]
     assert kinds(pieces[4:]) == ["idea", "schedule"]  # the cues, before words
     for p in pieces:
         assert p["to"]  # every piece placed: none waits on a weak word match
@@ -285,12 +282,25 @@ def test_ask_if_working_holds_a_piece_for_a_working_session():
         text, rows, ask=picked, settings={"ask_if_working": True}, guess=guess
     )
     assert pieces[0]["to"] is None
-    assert pieces[0]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
+    # Picked by hand, it waits for the end of the turn (wave 1.28 round 2).
+    assert pieces[0]["choices"][0] == {
+        "kind": "session",
+        "title": "flaky-ci",
+        "wait": "turn",
+    }
+    # A sure word match to it is held the same while the setting is on
+    # (round 2: off, it would wait for the end of the turn), flaky-ci first.
     pieces = pr.split(
         text, rows, ask=no_model, settings={"ask_if_working": True}, guess=guess
     )
-    assert pieces[0]["to"]["kind"] == "new"
-    assert pieces[0]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
+    assert pieces[0]["to"] is None
+    assert pieces[0]["why"] == "flaky-ci is working: you asked to be asked first."
+    assert pieces[0]["choices"][0] == {
+        "kind": "session",
+        "title": "flaky-ci",
+        "wait": "turn",
+    }
+    assert pieces[0]["choices"][1]["kind"] == "new"
 
 
 @pytest.mark.parametrize(
@@ -839,8 +849,48 @@ def test_moving_a_typed_prompt_says_the_old_session_keeps_it(client):
     )
     assert r.status_code == 200, r.text
     p = r.json()["piece"]
-    assert p["kept_by"]["words"] == "api-auth keeps it: it was already typed in."
+    # Its agent has not finished with it (wave 1.28): it is told to
+    # disregard it, and never asked to undo anything.
+    assert p["kept_by"]["words"] == "api-auth was told to disregard it."
     assert p["to"] == {"kind": "idea"} and p["state"] == "sent"
+    told = [x for t, x in client.sent if t == "api-auth"][-1]
+    assert told.startswith("Please disregard my last message (“Make the reset")
+    assert "Don't undo anything" in told
+
+
+def test_moving_a_prompt_its_agent_finished_asks_first_and_undoes_nothing(
+    client, monkeypatch
+):
+    _grace(client, 0)
+    b = _send(client)
+    typed = b["pieces"][1]
+    later = time.time() + 60  # it went idle after the send: it acted
+    rows = [
+        (
+            dict(r, activity="idle", activity_since=later)
+            if r["title"] == "api-auth"
+            else r
+        )
+        for r in ROWS
+    ]
+    monkeypatch.setattr(client.rt, "_session_rows", lambda request: rows)
+    url = "/api/dispatch/%s/%s/move" % (b["id"], typed["id"])
+    r = client.post(url, json={"to": {"kind": "idea"}})
+    assert r.status_code == 409, r.text
+    assert r.json()["acted"] is True
+    assert r.json()["error"] == (
+        "api-auth already acted on it. Nothing there is undone. "
+        "Send it to your ideas anyway?"
+    )
+    sent_before = list(client.sent)
+    r = client.post(url, json={"to": {"kind": "idea"}, "anyway": True})
+    assert r.status_code == 200, r.text
+    p = r.json()["piece"]
+    assert p["kept_by"]["words"] == (
+        "api-auth already acted on it; nothing there is undone."
+    )
+    assert p["to"] == {"kind": "idea"}
+    assert client.sent == sent_before  # nobody told to disregard a done job
 
 
 def test_moving_a_new_session_to_an_idea_removes_the_session(client):
@@ -935,8 +985,8 @@ def test_a_schedule_is_refused_to_a_caller_who_may_not_configure(client, monkeyp
     async def no(scope):
         return False
 
-    monkeypatch.setattr(auth, "may_configure", no)
     _grace(client, 0)
+    monkeypatch.setattr(auth, "may_configure", no)
     b = _send(client)
     assert b["pieces"][5]["state"] == "failed"
     assert templates.list_templates() == []
@@ -1631,29 +1681,37 @@ def _waiting_rows():
     ]
 
 
-def test_a_task_sharing_words_with_a_waiting_session_starts_a_new_one():
+def test_a_task_for_a_waiting_session_waits_behind_its_question():
     rows = _waiting_rows()
     # Idle, the words send it there (as before).
     idle = [dict(r, asking=None) for r in rows]
     [p] = pr.split(JUDGE5, idle, ask=no_model, settings={"model": "words"}, guess=guess)
     assert p["to"] == {"kind": "session", "title": "billing-export"}
-    # Waiting on a permission: a new session, billing-export offered.
+    # Waiting on a permission: never typed into its question (judge 5), nor
+    # a second session for its work. Words that open new work ("Add a…")
+    # are not sure enough to wait on its queue: held, billing-export first.
     [p] = pr.split(JUDGE5, rows, ask=no_model, settings={"model": "words"}, guess=guess)
-    assert p["to"]["kind"] == "new"
-    assert {"kind": "session", "title": "billing-export"} in p["choices"]
-    assert p["why"].startswith(
-        "billing-export is waiting on you, so this starts a new session"
+    assert p["to"] is None
+    assert p["choices"][0] == {"kind": "session", "title": "billing-export"}
+    assert p["choices"][1]["kind"] == "new"
+    assert p["why"].startswith("billing-export is waiting on you")
+    # A follow-up on its work waits behind its question (wave 1.28 round 2).
+    follow = "The CSV invoices export should include the tax column."
+    [p] = pr.split(follow, rows, ask=no_model, settings={"model": "words"}, guess=guess)
+    assert p["to"] == {"kind": "session", "title": "billing-export", "wait": "question"}
+    assert p["why"] == (
+        "billing-export is waiting on you; this waits behind its question."
     )
-    # Mid-turn, the same.
+    # Mid-turn: it gets it next.
     working = [
         dict(r, activity="working") if r["title"] == "billing-export" else r
         for r in idle
     ]
     [p] = pr.split(
-        JUDGE5, working, ask=no_model, settings={"model": "words"}, guess=guess
+        follow, working, ask=no_model, settings={"model": "words"}, guess=guess
     )
-    assert p["to"]["kind"] == "new"
-    assert "in the middle of a turn" in p["why"]
+    assert p["to"] == {"kind": "session", "title": "billing-export", "wait": "turn"}
+    assert p["why"] == "billing-export is working; it gets this next."
 
 
 def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
@@ -1671,7 +1729,7 @@ def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
     r = c.post("/api/dispatch/preview", json={"text": JUDGE5})
     assert r.status_code == 200, r.text
     [p] = r.json()["pieces"]
-    assert p["to"]["kind"] == "new"
+    assert p["to"] is None  # held: new work, and billing-export waits on you
     assert {"kind": "session", "title": "billing-export"} in p["choices"]
     assert "waiting on you" in p["why"]
     assert c.sent == [] and c.created == [] and c.armed == []
@@ -1679,3 +1737,31 @@ def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
     assert c.post("/api/dispatch/preview", json={"text": "  "}).status_code == 400
     # Asked at every pause in typing: it never starts an agent to decide.
     assert asked == []
+
+
+def test_a_new_piece_says_why_in_plain_words():
+    """Judge 9, finding 6: "New work no session is on." read as a stray
+    phrase; the default reason is a plain sentence."""
+    answer = json.dumps(
+        {
+            "pieces": [
+                {
+                    "text": "Add a /health endpoint to acme-api that returns the build version.",
+                    "place": "new",
+                    "confidence": "high",
+                    "why": "",
+                }
+            ]
+        }
+    )
+    (piece,) = pr.split(
+        "Add a /health endpoint to acme-api that returns the build version.",
+        ROWS,
+        ask=model_says(answer),
+        guess=guess,
+    )
+    assert piece["to"]["kind"] == "new"
+    assert piece["why"] == "New work: no session has it yet."
+    assert (
+        "New work no session is on." not in open(pr.__file__, encoding="utf-8").read()
+    )

@@ -511,6 +511,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "becomes the new repository's root)",
     )
 
+    allow_ = sub.add_parser(
+        "allow-pr",
+        help="not needed any more: says how someone else's pull request opens",
+        description="0.24.1 opened someone else's pull request only after this "
+        "command. 1.0 opens it by itself and holds its code until you say yes "
+        "on its card in Needs you, so this allows nothing: it only says so.",
+    )
+    allow_.add_argument("pr", metavar="OWNER/REPO#NUMBER", nargs="?", default="")
+    allow_.add_argument("--author", action="store_true", help=argparse.SUPPRESS)
+
     sendf_ = sub.add_parser(
         "send-files",
         parents=[server_opts],
@@ -1387,6 +1397,7 @@ _HELP_GROUPS = (
             "wake",
             "rename",
             "send",
+            "allow-pr",
             "send-files",
             "close",
             "reopen",
@@ -2129,7 +2140,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
             (
                 "the MindFlock session host is not installed (pywinpty)"
                 if mux.IS_WINDOWS
-                else "tmux not found on PATH"
+                else "%s not found on PATH" % mux.backend()
             )
             + " — run `mindflock doctor` for install hints",
             file=sys.stderr,
@@ -2145,8 +2156,8 @@ def _cmd_attach(args: argparse.Namespace) -> int:
         else:
             client.post(base, path, body)
     # Replace this process with tmux so the user lands in the live session
-    # (on Windows: a session-host client in this console).
-    if mux.IS_WINDOWS:
+    # (on Windows and with herdr: a session-host client in this console).
+    if mux.uses_host():
         mux.exec_attach(tmux_name)
     else:
         os.execvp("tmux", ["tmux", "attach-session", "-t", "=" + tmux_name])
@@ -2565,6 +2576,17 @@ def _cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_allow_pr(args: argparse.Namespace) -> int:
+    """``allow-pr``: 0.24.1's command, kept for whoever types it. It allows
+    and saves nothing."""
+    print(
+        "Nothing to allow here any more. MindFlock opens someone else's pull "
+        "request by itself and holds its code until you say yes on its card in "
+        "Needs you."
+    )
+    return 0
+
+
 def _cmd_send(args: argparse.Namespace) -> int:
     """``send TITLE COMPUTER``: ``POST /api/instances/{title}/send-to-device``."""
     base = client.discover(args.host, args.port)
@@ -2931,12 +2953,15 @@ def _health_cols(info: dict) -> List[str]:
         "running": "running",
         "skipped": "skipped",
         "stopped": "stopped",
+        "unknown": "not known",
     }.get(state, "")
     outcome = ""
     if words:
         reason = h.get("reason") if isinstance(h.get("reason"), dict) else {}
         why = str(reason.get("text") or "")
-        if not why and state in ("failed", "did_not_start", "skipped"):
+        if state == "unknown":
+            why = str(h.get("text") or "")
+        elif not why and state in ("failed", "did_not_start", "skipped"):
             why = str(h.get("text") or "").split(": ", 1)[-1]
         when = _fmt_when(h.get("at"))
         outcome = words + (" " + when if when else "") + (": " + why if why else "")
@@ -5371,6 +5396,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "wake": _cmd_sleep_wake,
     "rename": _cmd_rename,
     "send": _cmd_send,
+    "allow-pr": _cmd_allow_pr,
     "send-files": _cmd_send_files,
     "hub": lambda args: _cli_hub_mod().cmd_hub(args),
     "reopen": _cmd_reopen,

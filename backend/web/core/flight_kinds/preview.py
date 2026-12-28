@@ -12,6 +12,12 @@ It runs as the ``command`` kind's job (:func:`flight_driver.run_shell`) with
 ``stop_command`` (optional) takes the preview down: :func:`stop_all` runs it
 for every done preview stop of a flight, best effort; the driver calls it
 when the flight finishes or is cancelled.
+
+In a folder whose code isn't the person's (someone else's pull request) the
+command runs only once a person approved it with exactly that code
+(:func:`flight_driver.shell_gate`), in a process group of its own; its
+``stop_command`` is never run there (it is the tree's too): the group
+MindFlock started is stopped instead (:func:`flight_driver.stop_group`).
 """
 
 from __future__ import annotations
@@ -129,6 +135,9 @@ def _judge(flight, step, ss, obs, now) -> dict:
     output = str(job.get("output") or "")
     code = job.get("exit")
     detail = {"exit": code, "output": _tail(output)}
+    if job.get("foreign"):
+        # Someone else's code: what it left running is stopped by its group.
+        detail.update(foreign=True, pgid=job.get("pgid"))
     if code != 0:
         head = (
             "the preview command did not finish"
@@ -204,6 +213,29 @@ def stop_all(flight: Optional[dict]) -> List[dict]:
             continue
         cmd = str((step.get("config") or {}).get("stop_command") or "").strip()
         st = (flight.get("step_states") or {}).get(step.get("id")) or {}
+        det = st.get("detail") or {}
+        if det.get("foreign") and st.get("state") in ("done", "failed"):
+            # The tree's own stop_command is never run unasked: MindFlock
+            # stops the process group it started for the approved preview.
+            from backend.web.core import flight_driver as D
+
+            stopped = D.stop_group(det.get("pgid"), str(flight.get("id") or ""))
+            _log(
+                "InfoLog",
+                "flight %s: preview %s on code that isn't yours: %s%s",
+                flight.get("id"),
+                step.get("id"),
+                "stopped what it started" if stopped else "nothing left running",
+                ", its stop command not run" if cmd else "",
+            )
+            out.append(
+                {
+                    "step": step.get("id"),
+                    "exit": 0 if stopped else None,
+                    "output": "stopped its process group" if stopped else "",
+                }
+            )
+            continue
         if not cmd or st.get("state") != "done":
             continue
         if not looked:

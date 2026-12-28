@@ -302,8 +302,8 @@ Recently closed all come back as they were.
 Two things to know:
 
 - Settings that only 1.0 has (for example the Experimental switches) are
-  dropped the first time 0.24 saves a setting. 0.24 cannot keep keys it does
-  not know. Nothing you set in 0.24 is lost.
+  dropped the first time 0.24 saves its settings, which it can do by itself
+  soon after it starts. 0.24 cannot keep keys it does not know. Nothing you set in 0.24 is lost.
 - 0.24 marks the 1.0 What's new as seen.
 
 ## Something missing?

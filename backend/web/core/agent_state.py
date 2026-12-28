@@ -1101,6 +1101,17 @@ def _dismiss_trust_prompt(inst, title: str, name: str, text: str) -> bool:
         spec = providers.resolve(getattr(inst, "Program", "") or "").trust_prompt()
         if not spec or not spec.on_screen(text):
             return False
+        # A tree nobody here vouched for: yes only when its launch switched the
+        # tree's configuration off, found it the base branch's, or a person
+        # approved it (providers/tree_guard) — otherwise the person answers.
+        from backend.providers import tree_guard as _tg
+
+        try:
+            wt = inst.GetWorktreePath() if getattr(inst, "_git_worktree", None) else ""
+        except Exception:  # noqa: BLE001
+            wt = ""
+        if not _tg.may_answer_trust(title=title, tmux_name=name, workdir=wt or ""):
+            return True
         now = time.time()
         if now - _TRUST_DISMISS_AT.get(title, 0.0) >= _TRUST_DISMISS_COOLDOWN:
             _TRUST_DISMISS_AT[title] = now
@@ -2759,7 +2770,7 @@ def _handle_branch_drift(srv, inst, wt: str, live: str) -> None:
         # dirty tree here. (The precommit lock and commit-msg files are
         # transient / reused deliberately — left alone.)
         try:
-            os.unlink(os.path.join(wt, ".mindflock_commit_status"))
+            os.unlink(srv._commit_file(wt, srv._COMMIT_STATUS_FILE))
         except OSError:
             pass
         for b in {prev, live, stored}:
@@ -3012,7 +3023,7 @@ def _session_stage(inst) -> dict:
         # Last commit attempt was blocked by pre-commit and changes still remain
         # uncommitted -> show an interrupt stage (not "agent") so the user knows
         # to re-commit (which re-stages the auto-fixes with the same message).
-        status_file = os.path.join(wt, ".mindflock_commit_status")
+        status_file = srv._commit_file(wt, srv._COMMIT_STATUS_FILE)
         if os.path.isfile(status_file):
             try:
                 with open(status_file) as f:

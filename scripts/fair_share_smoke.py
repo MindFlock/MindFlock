@@ -104,14 +104,37 @@ class Session:
     def __init__(self, safe: str, cpus: str, body: str):
         self.unit = "mindflock-%s-%d.scope" % (safe, int(time.time() * 1000))
         argv = [
-            "systemd-run", "--user", "--scope", "--quiet", "--collect",
-            "--slice=" + SLICE, "--unit=" + self.unit, "-p", "Delegate=yes",
-            "--", "taskset", "-c", cpus, "sh", "-c", SPLIT + body,
+            "systemd-run",
+            "--user",
+            "--scope",
+            "--quiet",
+            "--collect",
+            "--slice=" + SLICE,
+            "--unit=" + self.unit,
+            "-p",
+            "Delegate=yes",
+            "--",
+            "taskset",
+            "-c",
+            cpus,
+            "sh",
+            "-c",
+            SPLIT + body,
         ]
-        self.proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+        )
         self.path = ""
         for _ in range(100):
-            cg = sh("systemctl", "--user", "show", "-p", "ControlGroup", "--value", self.unit).stdout.strip()
+            cg = sh(
+                "systemctl",
+                "--user",
+                "show",
+                "-p",
+                "ControlGroup",
+                "--value",
+                self.unit,
+            ).stdout.strip()
             if cg and os.path.isdir("/sys/fs/cgroup" + cg + "/jobs"):
                 self.path = "/sys/fs/cgroup" + cg
                 break
@@ -121,7 +144,11 @@ class Session:
         out, _ = self.proc.communicate()
         work = sum(int(l.split()[1]) for l in out.splitlines() if l.startswith("W "))
         probe = [json.loads(l[2:]) for l in out.splitlines() if l.startswith("P ")]
-        return {"work": work, "probe_ms": probe[0] if probe else None, "alive": "ALIVE" in out}
+        return {
+            "work": work,
+            "probe_ms": probe[0] if probe else None,
+            "alive": "ALIVE" in out,
+        }
 
 
 def calibrate(cpus: str) -> int:
@@ -134,7 +161,9 @@ def calibrate(cpus: str) -> int:
 
 
 def slice_dir() -> str:
-    cg = sh("systemctl", "--user", "show", "-p", "ControlGroup", "--value", SLICE).stdout.strip()
+    cg = sh(
+        "systemctl", "--user", "show", "-p", "ControlGroup", "--value", SLICE
+    ).stdout.strip()
     return "/sys/fs/cgroup" + cg if cg else ""
 
 
@@ -153,7 +182,9 @@ def pressure_total(path: str) -> int:
     return 0
 
 
-def run_phase(label: str, files: dict, k: int, cpus: str, secs: int, scheduler: bool) -> dict:
+def run_phase(
+    label: str, files: dict, k: int, cpus: str, secs: int, scheduler: bool
+) -> dict:
     heavy_body = (
         'for i in 1 2 3 4; do sh -c "echo \\$\\$ > $cg/jobs/cgroup.procs; exec %s %s %d" & done; '
         "%s %s %d %d; wait" % (PY, files["burn"], secs, PY, files["probe"], secs - 1, k)
@@ -166,7 +197,10 @@ def run_phase(label: str, files: dict, k: int, cpus: str, secs: int, scheduler: 
             "smoke_heavy_" + label: "smoke-heavy",
             "smoke_new_" + label: "smoke-new",
         }
-        sched = fs.Scheduler(slice_dir=slice_dir, logger=lambda *a, **kw: weights.append(a[1:3] + (kw.get("weight"),)))
+        sched = fs.Scheduler(
+            slice_dir=slice_dir,
+            logger=lambda *a, **kw: weights.append(a[1:3] + (kw.get("weight"),)),
+        )
 
         def loop():
             while not stop.is_set():
@@ -178,7 +212,9 @@ def run_phase(label: str, files: dict, k: int, cpus: str, secs: int, scheduler: 
     time.sleep(8)  # the heavy one came first
     sdir = slice_dir()
     p0, t0 = pressure_total(sdir), time.monotonic()
-    new = Session("smoke_new_" + label, cpus, "%s %s %d %d" % (PY, files["probe"], secs - 10, k))
+    new = Session(
+        "smoke_new_" + label, cpus, "%s %s %d %d" % (PY, files["probe"], secs - 10, k)
+    )
     time.sleep(6)  # read the weights while both run
     snap = {
         "heavy_weight": read(os.path.join(heavy.path, "cpu.weight")),
@@ -195,7 +231,9 @@ def run_phase(label: str, files: dict, k: int, cpus: str, secs: int, scheduler: 
         "heavy_total_work": h_res["work"],
         "heavy_own_agent_probe_ms": h_res["probe_ms"],
         "new_session_probe_ms": n_res["probe_ms"],
-        "slice_cpu_pressure_some_pct": round(100.0 * (p1 - p0) / 1e6 / max(1e-3, t1 - t0), 1),
+        "slice_cpu_pressure_some_pct": round(
+            100.0 * (p1 - p0) / 1e6 / max(1e-3, t1 - t0), 1
+        ),
         "slice_memory_peak_mb": (int(peak) >> 20) if peak.isdigit() else None,
         "weights_seen": snap,
         "decisions": [list(w) for w in weights],
@@ -243,27 +281,52 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cpus", default="6,7")
     ap.add_argument("--seconds", type=int, default=30)
-    ap.add_argument("--dir", default=os.path.join(os.environ.get("TMPDIR", "/tmp"), "mf-fair-share-smoke-" + TAG))
+    ap.add_argument(
+        "--dir",
+        default=os.path.join(
+            os.environ.get("TMPDIR", "/tmp"), "mf-fair-share-smoke-" + TAG
+        ),
+    )
     args = ap.parse_args()
-    if not sys.platform.startswith("linux") or not os.path.exists("/sys/fs/cgroup/cgroup.controllers"):
+    if not sys.platform.startswith("linux") or not os.path.exists(
+        "/sys/fs/cgroup/cgroup.controllers"
+    ):
         print(json.dumps({"skipped": "needs Linux with cgroup v2"}))
         return 0
     # a short run: the same logic, shorter clocks
     fs.HEAVY_AFTER_S, fs.EWMA_S, fs.CALM_AFTER_S = 5.0, 3.0, 10.0
     files = write_scripts(args.dir)
-    report: dict = {"cpus": args.cpus, "seconds": args.seconds, "load_before": os.getloadavg()}
+    report: dict = {
+        "cpus": args.cpus,
+        "seconds": args.seconds,
+        "load_before": os.getloadavg(),
+    }
     try:
         report["k"] = k = calibrate(args.cpus)
-        report["before"] = run_phase("b", files, k, args.cpus, args.seconds, scheduler=False)
-        report["after"] = run_phase("a", files, k, args.cpus, args.seconds, scheduler=True)
+        report["before"] = run_phase(
+            "b", files, k, args.cpus, args.seconds, scheduler=False
+        )
+        report["after"] = run_phase(
+            "a", files, k, args.cpus, args.seconds, scheduler=True
+        )
         report["memory"] = memory_phase(files, args.cpus)
     finally:
-        for u in sh("systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", "mindflock-smoke_*").stdout.splitlines():
+        for u in sh(
+            "systemctl",
+            "--user",
+            "list-units",
+            "--all",
+            "--plain",
+            "--no-legend",
+            "mindflock-smoke_*",
+        ).stdout.splitlines():
             if u.split():
                 sh("systemctl", "--user", "stop", u.split()[0])
         sh("systemctl", "--user", "stop", SLICE, "mfscratch.slice")
         report["leftover_units"] = sh(
-            "sh", "-c", "systemctl --user list-units --all --no-legend 'mfscratch*' 'mindflock-smoke_*' | wc -l"
+            "sh",
+            "-c",
+            "systemctl --user list-units --all --no-legend 'mfscratch*' 'mindflock-smoke_*' | wc -l",
         ).stdout.strip()
         report["load_after"] = os.getloadavg()
     print(json.dumps(report, indent=1))

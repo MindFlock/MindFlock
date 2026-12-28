@@ -157,8 +157,8 @@ describe("MindFlock's own step is the sentence while it lasts", () => {
 
   it("the repository's setup commands waiting for approval", () => {
     const s = status({ activity: "idle", setup: { state: "approval", approval: { repo: "acme" } } as never });
-    expect(s.sentence).toBe("Needs your approval");
-    expect(s.tip).toContain("acme asks MindFlock to run new or changed setup commands");
+    expect(s.sentence).toBe("Waits for your approval to run its project's setup commands");
+    expect(s.word).toBe("Waits for your approval");
   });
 });
 

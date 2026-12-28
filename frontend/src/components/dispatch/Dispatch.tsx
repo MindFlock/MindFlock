@@ -36,7 +36,7 @@ import { useBarItemShown } from "../bars/BarItem";
 import { EXAMPLE_TEXT } from "../omnibox/omniModel";
 import { splitThoughts } from "../omnibox/thoughts";
 import type { Instance } from "../../api/types";
-import { busyFor, noteFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
+import { busyFor, noteFor, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
 import "./Dispatch.css";
 
 /** A message becomes at most this many pieces (the engine's PIECES_MAX). */
@@ -163,6 +163,7 @@ function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held:
 export function PieceRow({ batch, piece, byTitle, onCorrect }: { batch: string; piece: DPiece; byTitle: Map<string, Instance>; onCorrect: (title: string) => void }) {
   const d = useDispatch();
   const note = noteFor(d, batch, piece.id);
+  const offer = offerFor(d, batch, piece.id);
   const busy = busyFor(d, batch, piece.id);
   const p = piece;
   const held = p.state === "held";
@@ -238,6 +239,14 @@ export function PieceRow({ batch, piece, byTitle, onCorrect }: { batch: string; 
       {note ? (
         <div className="dsp-extra dsp-warn" role="alert">
           {note}
+          {offer ? (
+            <>
+              {" "}
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void d.move(batch, p.id, offer, false, true)}>
+                Send without undoing
+              </Button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

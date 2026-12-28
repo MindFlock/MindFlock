@@ -190,7 +190,7 @@ describe("Needs you's head: one place, every capability (T-034)", () => {
     // the queue: nothing on screen twice).
     expect(v).not.toContain("onAnswers=");
     expect(code("components/LowerBar.tsx")).toContain('onClick={() => useUi.getState().openDecisions({ tab: "history" })}>');
-    expect(v).toContain('{tab !== "history" && <AddDoor onAdd={addToList} />}');
+    expect(v).toContain('{tab !== "history" && tab !== NOT_DONE_TAB && <AddDoor onAdd={addToList} />}');
     // ⋯: a window of its own, your list as a pane.
     expect(html).toMatch(/<details class="todo-menu dc-menu" id="dc-menu">/);
     expect(html).toContain('id="dc-pin"');

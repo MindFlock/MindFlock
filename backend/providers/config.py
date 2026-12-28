@@ -108,6 +108,15 @@ class ProviderConfig:
     #: step, never a first-run "add it to .gitignore?" question, and the
     #: project's own ``.gitignore`` is left alone.
     git_excludes: Tuple[str, ...] = ()
+    #: The files this CLI loads from the folder it starts in that can make it
+    #: run something by itself (hooks, MCP servers, plugins, settings that
+    #: name a command), as git pathspecs: a file, or a folder and all under
+    #: it. In a tree nobody here vouched for (someone else's pull request), a
+    #: CLI starts as usual only when these are the base branch's; otherwise
+    #: it waits for the person's approval (backend/providers/tree_guard.py).
+    #: None = not known: such a tree always waits. Instruction text
+    #: (AGENTS.md …) is not listed. Bundled CLIs only for now (no TOML key).
+    tree_config: Optional[Tuple[str, ...]] = None
     idle_pattern: str = ""
     #: Regexes visible in the pane while the CLI is RUNNING a turn (its in-flight
     #: status line, e.g. an "esc to interrupt" hint). Feeds
@@ -931,6 +940,7 @@ OPENCODE_START_FAILURES = (
 BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="codex",
+        tree_config=("config.toml", ".codex"),
         label="Codex",
         logo="codex.svg",
         start_failures=CODEX_START_FAILURES,
@@ -1087,6 +1097,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="antigravity",
+        tree_config=(".agent", ".agents", ".gemini", ".antigravity"),
         label="Antigravity",
         logo="antigravity.png",
         program_aliases=("agy", "antigravity"),
@@ -1212,6 +1223,12 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="aider",
+        tree_config=(
+            ".aider.conf.yml",
+            ".aider.model.settings.yml",
+            ".aider.model.metadata.json",
+            ".env",
+        ),
         label="Aider",
         logo="aider.svg",
         start_failures=AIDER_START_FAILURES,
@@ -1306,6 +1323,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="opencode",
+        tree_config=("opencode.json", "opencode.jsonc", ".opencode"),
         label="OpenCode",
         logo="opencode.png",
         start_failures=OPENCODE_START_FAILURES,
@@ -1415,6 +1433,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="cline",
+        tree_config=(".clinerules", ".cline"),
         label="Cline",
         logo="cline.png",
         program_aliases=("cline",),
@@ -1518,6 +1537,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="goose",
+        tree_config=(".goose",),
         label="Goose",
         logo="goose.png",
         program_aliases=("goose",),
@@ -1605,6 +1625,22 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="copilot",
+        # Its docs (read 2026-12-26): repository settings in
+        # .github/copilot/settings.json AND .claude/settings.json, hooks in
+        # .github/hooks, MCP in .mcp.json or .github/mcp.json, LSP servers
+        # in .github/lsp.json, custom agents in .github/agents.
+        tree_config=(
+            ".github/copilot",
+            ".github/hooks",
+            ".github/mcp.json",
+            ".github/lsp.json",
+            ".github/agents",
+            ".github/extensions",
+            ".copilot",
+            ".claude",
+            ".mcp.json",
+            ".vscode/mcp.json",
+        ),
         label="GitHub Copilot",
         logo="copilot.png",
         program_aliases=("copilot",),
@@ -1686,6 +1722,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     # ----------------------------------------------------------------------- #
     ProviderConfig(
         name="gemini",
+        tree_config=(".gemini", ".env"),
         label="Gemini CLI",
         logo="gemini.png",
         program_aliases=("gemini",),
@@ -1733,6 +1770,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="cursor",
+        tree_config=(".cursor",),
         label="Cursor CLI",
         logo="cursor.png",
         # Only the agent binary: a bare `cursor` on PATH is the Cursor EDITOR's
@@ -1770,6 +1808,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="kiro",
+        tree_config=(".kiro",),
         label="Kiro CLI",
         logo="kiro.png",
         # `kiro-cli` only: a bare `kiro` may be the Kiro IDE's launcher.
@@ -1861,6 +1900,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="droid",
+        tree_config=(".factory",),
         label="Factory Droid",
         logo="droid.png",
         program_aliases=("droid",),
@@ -1951,6 +1991,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="qwen",
+        tree_config=(".qwen", ".env"),
         label="Qwen Code",
         logo="qwen.png",
         program_aliases=("qwen",),
@@ -2030,6 +2071,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     # in once the pane settles (the provisioned launcher's seeder).
     ProviderConfig(
         name="openclaude",
+        tree_config=(".claude", ".mcp.json", ".openclaude"),
         label="OpenClaude",
         logo="openclaude.svg",
         program_aliases=("openclaude",),
@@ -2237,6 +2279,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="amp",
+        tree_config=(".amp", ".vscode/settings.json"),
         label="Amp",
         logo="amp.png",
         program_aliases=("amp",),
@@ -2258,6 +2301,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="auggie",
+        tree_config=(".augment",),
         label="Auggie",
         logo="auggie.svg",
         program_aliases=("auggie",),
@@ -2288,6 +2332,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="kilo",
+        tree_config=(
+            ".kilocode",
+            ".kilo",
+            "kilo.json",
+            "kilo.jsonc",
+            "opencode.json",
+            "opencode.jsonc",
+            ".opencode",
+        ),
         label="Kilo Code",
         logo="kilo.svg",
         program_aliases=("kilo",),
@@ -2310,6 +2363,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="crush",
+        tree_config=("crush.json", ".crush.json", ".crush"),
         label="Crush",
         logo="crush.png",
         program_aliases=("crush",),
@@ -2355,6 +2409,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="continue",
+        tree_config=(".continue",),
         label="Continue CLI",
         logo="continue.png",
         program_aliases=("cn", "continue"),

@@ -1231,7 +1231,8 @@ chokepoint behind the query pad, the table page, the row batch and export:
   the next call reconnects. Connect timeout 5 s. `on_shutdown` closes every
   pool.
 - **Read-only profiles** are enforced by the database session, per engine:
-  sqlite opens `mode=ro`, PostgreSQL gets `default_transaction_read_only=on`,
+  sqlite opens `mode=ro` and refuses `ATTACH` and `VACUUM INTO` (another
+  file would open writable), PostgreSQL gets `default_transaction_read_only=on`,
   MySQL runs `SET SESSION TRANSACTION READ ONLY`. A session setting outlives
   one call, so every checkout of a read-only profile's pooled connection
   re-asserts it first (`Adapter.hold_read_only`: `ROLLBACK`, then the session

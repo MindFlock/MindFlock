@@ -891,7 +891,7 @@ _STRANGER = {
 
 
 def _owner_and_stranger(monkeypatch):
-    real = remote._may_lend_credential
+    real = remote.may_lend_credential
 
     async def lend(scope):
         if (scope.get("client") or ("",))[0] == "100.64.0.99":
@@ -900,7 +900,7 @@ def _owner_and_stranger(monkeypatch):
             return got
         return True
 
-    monkeypatch.setattr(remote, "_may_lend_credential", lend)
+    monkeypatch.setattr(remote, "may_lend_credential", lend)
 
 
 def test_review1_a_cached_listing_never_reaches_an_unlent_caller(

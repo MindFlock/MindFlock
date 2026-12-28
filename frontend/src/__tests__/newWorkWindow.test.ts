@@ -436,3 +436,49 @@ describe("the dialog: one screen first, the full form under More options", () =>
     expect(DIALOG).toContain('api<{ match?: BoxMatch | null }>("/api/work/destinations", { json: { text, place: "new" } })');
   });
 });
+
+describe("Another folder… keeps New as it is (judge 9, finding 4)", () => {
+  it("opens the folder picker over the same box; its pick sets the folder chip, nothing else", () => {
+    const entry = DIALOG.slice(DIALOG.indexOf('id: "other",'), DIALOG.indexOf('id: "other",') + 400);
+    expect(entry).toContain('label: "Another folder…"');
+    expect(entry).toContain("onSelect: () => anotherFolder(),");
+    // never the long form any more
+    expect(entry).not.toContain("setUpMyself");
+    const fn = DIALOG.slice(DIALOG.indexOf("const anotherFolder = () => {"), DIALOG.indexOf("const folderChip = {"));
+    expect(fn).toContain("openFolderPicker({");
+    expect(fn).toContain('document.getElementById("new-folder-chip")');
+    expect(fn).toContain('onPick: (path) => pickPlace({ kind: "repo", path, label: leafName(path), why: "", guessed: false }),');
+    expect(fn).not.toContain("setUpMyself");
+  });
+});
+
+describe("New preselects an agent that can start (judge 9, finding 5)", () => {
+  it("readyAgentFor: off a signed-out agent onto a signed-in one, the default first; else nothing", async () => {
+    const { readyAgentFor, agentSwapLine } = await import("../components/dialogs/newSession");
+    const names = ["claude", "codex", "aider"];
+    const inst = { claude: true, codex: true, aider: true };
+    const out = { codex: true };
+    const inn = { claude: true };
+    expect(readyAgentFor("codex", names, inst, out, inn)).toBe("claude");
+    expect(readyAgentFor("codex", names, inst, out, { claude: true, aider: true }, "aider")).toBe("aider");
+    // the current one is fine, or not known to be signed out: nothing to change
+    expect(readyAgentFor("claude", names, inst, out, inn)).toBeNull();
+    expect(readyAgentFor("aider", names, inst, out, inn)).toBeNull();
+    // no other agent is known signed in (unknown is not ready), or installed
+    expect(readyAgentFor("codex", names, inst, out, {})).toBeNull();
+    expect(readyAgentFor("codex", names, { ...inst, claude: false }, out, inn)).toBeNull();
+    expect(agentSwapLine("codex", "claude")).toBe("Codex isn't signed in, so New picked Claude Code, which is.");
+  });
+
+  it("a choice the person makes stands: their picks set agentChosen, and the swap never runs over it", () => {
+    expect(DIALOG).toContain("onSelect: () => chooseAgent(p.name),");
+    expect(DIALOG).toContain("setAgent={chooseAgent}");
+    const fx = DIALOG.slice(DIALOG.indexOf("// The agent New preselected"), DIALOG.indexOf("if (!open) return null;"));
+    expect(fx).toContain("if (!open || device || agentChosen.current) return;");
+    expect(fx).toContain("setAgentSwap({ from: cur, to });");
+    // each fresh opening starts unchosen, with no line
+    expect(DIALOG).toContain("agentChosen.current = false;\n    setAgentSwap(null);");
+    // one plain line says why, where the sign-in warning would be
+    expect(DIALOG).toContain("swapNote || missingRow || plainNote");
+  });
+});

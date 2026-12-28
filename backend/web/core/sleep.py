@@ -625,7 +625,8 @@ def _outside_clients(name: str) -> int:
     except Exception:  # noqa: BLE001
         return 1
     me = os.getpid()
-    return sum(1 for pid in pids if _ppid(pid) != me)
+    # (a session-host client runs inside this process: its pid is ours)
+    return sum(1 for pid in pids if pid != me and _ppid(pid) != me)
 
 
 def _child_pending(r: dict) -> bool:
@@ -689,7 +690,7 @@ def _thread_known(inst, title: str) -> bool:
         from backend.session import provisioned as _provisioned
 
         wt = inst.GetWorktreePath()
-        if os.path.isfile(os.path.join(wt, _provisioned.LAUNCHER_BASENAME)):
+        if os.path.isfile(_provisioned.launcher_path(wt)):
             return False
         provider = providers.resolve(getattr(inst, "Program", "") or "")
         return bool(provider.resume_thread_id(tmux.to_mindflock_tmux_name(title)))

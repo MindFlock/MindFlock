@@ -227,18 +227,21 @@ run twice, once there and once here, on the same repository. So:
    core.spawn_intent.place_made). The name the request asked for is never
    used for this: it may be an older session's ("started" would lose the
    work), or be cleaned on the way (`feature/sc-1/x` → `feature-sc-1-x`;
-   "never seen" would start a second one). A create is answered while its
-   session still starts, and only a started session is saved, so the receipt
-   also says when a restart would bring the session back (`kept`,
-   core.spawn_intent.place_kept). Until then it answers `in_progress`; a
-   receiver that restarted before that answers by whether the session is
-   there, never `started` for one it lost. A repeat of that id whose
+   "never seen" would start a second one). A repeat of that id whose
    session exists replays it. A create that waits in the receiving
    computer's launch-gate queue notes its title when it is queued: a queued
    start counts as existing there (it starts by itself later), and its
    queue entry carries the request id. A cancel of an id whose receipt is
    gone or orphaned takes that waiting start out of the queue; a cancel
    while its create still runs there answers `in_progress`.
+   A create is answered before its agent is up, and its session is written
+   to disk only then (`saved` on the receipt, core.spawn_intent.place_saved).
+   Until then it answers `in_progress`. If
+   MindFlock restarts there in between, the session is lost: the receipt then answers `never_seen`, and the cancel that follows
+   ends an agent still running for it, if that agent is certainly this
+   start's; if that can't be told it answers `in_progress` and the start
+   waits for a person. (A start whose answer did arrive
+   before such a restart is not started again by itself.)
 2. **No answer.** No answer at all, a 5xx, a 2xx that is not JSON or names
    no session, or 409 "still being handled" all count as no answer: none of
    them proves what happened (a create can make the session and then fail).
@@ -421,9 +424,14 @@ sent for the same reason. The receiving computer checks everything again
 with its own provider data and refuses (400 `{code: "bad_launch", field:
 "carried_launch"}`) instead of trusting the sender, so the sender starts it
 here. A computer whose report does not list `launch` is skipped ("mac-mini
-runs an older MindFlock that can't take a ticket's effort level and launch
+runs an older MindFlock that can't take a start's effort level and launch
 flags yet"); a ticket with neither still goes to it. A ticket start settled
 here goes back to the pipeline, which applies the same effort once.
+
+**Every other automatic start** (a scheduled or triggered route, an idea) is
+held to the same allow-list: its agent command, and one an agent stop of its
+route names. The command goes bare with the flags that may travel, or the
+start waits here and says why; the receiving computer checks both again.
 
 ### Per-repo pins and hints
 

@@ -468,7 +468,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
  * after a crash (lib/heldOffline) is started by the same button
  * (startSession, which releases the hold). An Offline agent on another
  * device (not restartable here) gets the chip alone. */
-export function SkyStateChip({ ss, inst, title, className }: { ss: SessionState; inst?: { asking?: { kind?: unknown } | null } | null; title: string; className: string }) {
+export function SkyStateChip({ ss, inst, title, className }: { ss: SessionState; inst?: Parameters<typeof headChip>[1]; title: string; className: string }) {
   const [busy, setBusy] = useState(false);
   const c = headChip(ss, inst);
   const chip = (

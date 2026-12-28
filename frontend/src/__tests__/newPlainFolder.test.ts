@@ -46,7 +46,7 @@ describe("New: a folder that is not a git project (N5)", () => {
     expect(dlg).toContain("const plainAsk = plainFolder && !general && !plainAnswer;");
     expect(dlg).toMatch(/: plainAsk\s*\? "This folder is not a git project\. Pick another folder, make it a project, or go on anyway\."/);
     // Page 1 says it under the box; the form says it as Works in.
-    expect(dlg).toContain("note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow || plainNote}");
+    expect(dlg).toContain("note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : swapNote || missingRow || plainNote}");
     expect(dlg).toContain("plain={plainAskProps}");
     expect(dlg).toContain("purpose={plainFolder && !general && !initRepo ? NEW_PURPOSE_PLAIN : undefined}");
     expect(NEW_PURPOSE).toContain("its own branch");

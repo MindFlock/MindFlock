@@ -7,7 +7,11 @@ fenced code block landing in git history, a clean tree being described anyway, o
 a failure that doesn't fall back.
 """
 
+import json
+import os
+import sys
 import subprocess
+import time
 
 import pytest
 
@@ -193,12 +197,18 @@ def test_oneshot_command_none_when_unsupported(args, prompt):
         (
             "claude",
             # MCP servers stripped: one of the user's wrote its logfile into the
-            # worktree, and the commit that followed staged it.
+            # worktree, and the commit that followed staged it. No project or
+            # local settings: a tree's hooks would run in print mode. No tools:
+            # the person's own settings may allow them without asking.
             [
                 "claude",
+                "--setting-sources",
+                "user",
                 "--strict-mcp-config",
                 "--mcp-config",
                 '{"mcpServers":{}}',
+                "--tools",
+                "",
                 "-p",
                 "P",
             ],
@@ -267,22 +277,14 @@ def test_pick_argv_names_what_it_was_asked_for():
 
 
 def _stub_run(monkeypatch, stdout="", returncode=0, capture=None):
-    """Stub the CLI turn while letting real git through.
-
-    The module runs both through ``subprocess.run``, so a blanket patch would
-    also fake the diff collection — and then "nothing was staged" would be proved
-    against a git that never ran.
-    """
-    real = subprocess.run
+    """Stub the CLI turn (``_run_whole``) while git stays real."""
 
     def fake(argv, **kw):
-        if list(argv)[:1] == ["git"]:
-            return real(argv, **kw)
         if capture is not None:
             capture.append((list(argv), kw))
         return subprocess.CompletedProcess(argv, returncode, stdout.encode(), b"nope")
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
 
 
 def test_suggest_returns_the_cleaned_answer(repo, monkeypatch):
@@ -297,8 +299,7 @@ def test_suggest_returns_the_cleaned_answer(repo, monkeypatch):
     argv, kw = calls[0]
     assert argv[0] == "claude" and "-p" in argv
     assert "@@ diff @@" in argv[-1]
-    # It asks, it does not edit: the CLI runs with stdin closed — and NOT in
-    # the worktree: there its transcript became the session's newest one, so
+    # It asks, it does not edit: the CLI does NOT run in the worktree: there its transcript became the session's newest one, so
     # the session's last turn showed the generator (live L5). The diff is in
     # the prompt.
     assert kw["cwd"] != str(repo) and kw["cwd"] == cm.neutral_cwd()
@@ -334,7 +335,7 @@ def test_suggest_reports_a_timeout(repo, monkeypatch):
     def boom(argv, **kw):
         raise subprocess.TimeoutExpired(argv, 45)
 
-    monkeypatch.setattr(cm.subprocess, "run", boom)
+    monkeypatch.setattr(cm, "_run_whole", boom)
     with pytest.raises(cm.CommitMessageError) as err:
         cm.suggest(str(repo), program="claude", timeout=45)
     assert "did not answer" in str(err.value)
@@ -469,3 +470,51 @@ def test_suggest_never_commits_or_stages(repo, monkeypatch):
     ).stdout.decode()
     # intent-to-add shows as an all-zero row, never as staged content
     assert all(row.startswith("0\t0\t") for row in staged.splitlines() if row)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shells")
+@pytest.mark.parametrize("own_group", [False, True])
+def test_a_helper_out_of_time_leaves_nothing_running(tmp_path, monkeypatch, own_group):
+    """A command the helper's agent had started went on alone, for hours. One
+    in a group of its own (Claude Code's are) ends when the CLI is asked to
+    stop and ends it, so it is asked before it is killed."""
+    monkeypatch.setattr(cm, "STOP_GRACE_S", 5.0)
+    note = tmp_path / "pid"
+    # Not setsid(1): macOS has none.
+    alone = "import os; os.setsid(); os.execvp('sleep', ['sleep', '60'])"
+    start = '"%s" -c "%s" &' % (sys.executable, alone) if own_group else "sleep 60 &"
+    script = "%s p=$!; echo $p > %s; trap 'kill $p; exit 1' TERM; wait" % (start, note)
+    if not own_group:
+        script = "trap '' TERM; " + script.replace("trap 'kill $p; exit 1' TERM; ", "")
+        monkeypatch.setattr(cm, "STOP_GRACE_S", 0.3)
+    with pytest.raises(cm.CommitMessageError, match="did not answer"):
+        cm._run(["/bin/sh", "-c", script], str(tmp_path), 0.7)
+    pid = int(note.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(pid, 9)
+        pytest.fail("what the helper started is still running")
+
+
+def test_a_question_gives_no_cli_tools(tmp_path, monkeypatch):
+    """The CLIs with no flag for it are told in their environment, for this
+    run only, and what the person keeps there stays."""
+    monkeypatch.setenv("GOOSE_MODE", "auto")
+    monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", '{"model": "x/y"}')
+    out = cm._run(
+        ["/bin/sh", "-c", 'echo "$GOOSE_MODE"; echo "$OPENCODE_CONFIG_CONTENT"'],
+        str(tmp_path),
+        10,
+    )
+    mode, config = out.split("\n")[:2]
+    assert mode == "chat"
+    assert json.loads(config) == {"model": "x/y", "permission": {"*": "deny"}}
+    assert os.environ["GOOSE_MODE"] == "auto"
+    monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", "not json")
+    got = cm._no_tools_env(dict(os.environ))["OPENCODE_CONFIG_CONTENT"]
+    assert json.loads(got) == {"permission": {"*": "deny"}}

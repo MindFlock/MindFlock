@@ -23,15 +23,18 @@ to the next layer. A missing or corrupt ``settings.json`` yields an all-empty
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
 import re
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
+from backend import compat
 from backend.fsutil import atomic_write_text
 from backend.config.config import GetConfigDir
 
@@ -1524,6 +1527,12 @@ class GeneralSettings:
     ON; ``False`` stops saving and replaying. ``MINDFLOCK_SCROLLBACK`` wins.
     Per device.
 
+    ``multiplexer`` ("Run sessions in"): what sessions run in on Linux and
+    macOS — ``"tmux"``, ``"herdr"``, or ``""`` / ``"auto"`` (tmux if it is
+    installed, otherwise herdr; :mod:`backend.muxchoice`). Read when MindFlock
+    starts; running sessions are not moved. ``MINDFLOCK_MULTIPLEXER`` wins.
+    Per device.
+
     ``keep_awake`` ("Keep this computer awake while agents work"): ``""`` /
     ``"off"`` (never), ``"auto"`` (a sleep lock while any local session is
     working, let go 90 s after the last) or ``"on"`` (while the server runs)
@@ -1715,6 +1724,7 @@ class GeneralSettings:
     resume_on_usage_reset: Optional[bool] = None  # None = on (see docstring)
     revive_on_start: Optional[bool] = None  # None = OFF (see docstring)
     save_scrollback: Optional[bool] = None  # None = on (see docstring)
+    multiplexer: str = ""  # "" / "auto" | "tmux" | "herdr" (see docstring)
     keep_awake: str = ""  # "" / "off" | "auto" | "on" (see docstring)
     sleep_idle_minutes: Optional[int] = None  # None = 45; 0 = off (see docstring)
     memory_sleep_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
@@ -1788,6 +1798,8 @@ class GeneralSettings:
             d["revive_on_start"] = self.revive_on_start
         if self.save_scrollback is not None:
             d["save_scrollback"] = self.save_scrollback
+        if self.multiplexer:
+            d["multiplexer"] = self.multiplexer
         if self.keep_awake:
             d["keep_awake"] = self.keep_awake
         if self.sleep_idle_minutes is not None:
@@ -1868,6 +1880,7 @@ class GeneralSettings:
             resume_on_usage_reset=_opt_bool(d.get("resume_on_usage_reset")),
             revive_on_start=_opt_bool(d.get("revive_on_start")),
             save_scrollback=_opt_bool(d.get("save_scrollback")),
+            multiplexer=_multiplexer(d.get("multiplexer")),
             keep_awake=_keep_awake_mode(d.get("keep_awake")),
             sleep_idle_minutes=_opt_nonneg_int(d.get("sleep_idle_minutes")),
             memory_sleep_minutes=_opt_nonneg_int(d.get("memory_sleep_minutes")),
@@ -3192,6 +3205,15 @@ def _keep_awake_mode(v: Any) -> str:
     return s if s in KEEP_AWAKE_MODES else ""
 
 
+def _multiplexer(v: Any) -> str:
+    """``general.multiplexer`` → one of :data:`backend.muxchoice.CHOICES`, or
+    ``""`` (never set = auto) for anything else."""
+    from backend.muxchoice import CHOICES
+
+    s = str(v or "").strip().lower()
+    return s if s in CHOICES else ""
+
+
 def _opt_bool(v: Any) -> Optional[bool]:
     if v is None:
         return None
@@ -3486,6 +3508,13 @@ VERIFY_ENV_DEPLOY_MAX = 1440
 _VERIFY_ENV_BRANCH_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,199}$")
 
 
+#: ``live``'s ``production``: it runs somewhere, nothing to deploy, ask later.
+VERIFY_PRODUCTION_KINDS = ("runs", "nothing", "later")
+#: ``live``'s ``ready``: how a deploy is seen (minutes passed, GitHub's
+#: deployment or workflow, the version address showing the commit).
+VERIFY_READY_KINDS = ("minutes", "github", "url")
+
+
 def _verify_environments(v: Any) -> List[dict]:
     """Normalize one repo's ``environments`` list (see
     :attr:`RepositorySettings.verify_repo_settings`).
@@ -3520,17 +3549,28 @@ def _verify_environments(v: Any) -> List[dict]:
         if branch and (".." in branch or not _VERIFY_ENV_BRANCH_RE.match(branch)):
             branch = ""
         seen.add(name)
-        out.append(
-            {
-                "name": name,
-                "reach": str(raw.get("reach") or "").strip()[:VERIFY_TARGET_MAX],
-                "branch": branch,
-                "deploy_minutes": min(
-                    VERIFY_ENV_DEPLOY_MAX,
-                    _non_negative_int(raw.get("deploy_minutes"), 0),
-                ),
-            }
-        )
+        env = {
+            "name": name,
+            "reach": str(raw.get("reach") or "").strip()[:VERIFY_TARGET_MAX],
+            "branch": branch,
+            "deploy_minutes": min(
+                VERIFY_ENV_DEPLOY_MAX,
+                _non_negative_int(raw.get("deploy_minutes"), 0),
+            ),
+        }
+        # Where the project runs once merged (wave 1.28, core.work_open):
+        # kept only on ``live`` and only with a known value, so a hand-edit
+        # can't put anything else here.
+        if name == "live":
+            prod = str(raw.get("production") or "").strip()
+            if prod in VERIFY_PRODUCTION_KINDS:
+                env["production"] = prod
+                ready = str(raw.get("ready") or "").strip()
+                env["ready"] = ready if ready in VERIFY_READY_KINDS else "minutes"
+                url = str(raw.get("version_url") or "").strip()
+                if url and re.match(r"^https?://\S+$", url, re.I):
+                    env["version_url"] = url[:VERIFY_TARGET_MAX]
+        out.append(env)
         if len(out) >= VERIFY_ENVIRONMENTS_MAX:
             break
     return out
@@ -3730,6 +3770,46 @@ class SettingsUnreadable(Exception):
 UNREADABLE_HINT = "settings.json couldn't be read — fix or delete it"
 
 
+_WRITE_MUTEX = threading.RLock()
+_WRITE_DEPTH = 0
+
+
+@contextmanager
+def writing() -> Iterator[None]:
+    """Hold this around a read-change-save of the settings. Two at once (a
+    person's save and one the server makes itself, or the pipeline process's)
+    each read the file, and the later save put back what the earlier one had
+    changed. Reentrant within a thread; a lock file that can't be opened still
+    leaves the lock between this process's threads."""
+    global _WRITE_DEPTH
+    with _WRITE_MUTEX:
+        fd = None
+        if _WRITE_DEPTH == 0:
+            path = settings_path()
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+                compat.flock(fd, compat.LOCK_EX)
+            except OSError:
+                pass
+        _WRITE_DEPTH += 1
+        try:
+            yield
+        finally:
+            _WRITE_DEPTH -= 1
+            if fd is not None:
+                os.close(fd)  # closing it releases the lock
+
+
+def _one_at_a_time(fn):
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        with writing():
+            return fn(*args, **kwargs)
+
+    return run
+
+
 def load_settings_strict() -> Settings:
     """The settings store, read from disk — but RAISES
     :class:`SettingsUnreadable` when the file exists and can't be read or
@@ -3777,6 +3857,7 @@ def save_settings(settings: Settings) -> None:
         invalidate()
 
 
+@_one_at_a_time
 def update_settings(**group_patches: dict) -> Settings:
     """Read-modify-write one or more groups and persist.
 
@@ -3814,6 +3895,7 @@ def update_settings(**group_patches: dict) -> Settings:
     return new_settings
 
 
+@_one_at_a_time
 def set_ticketing_sources(sources: list) -> Settings:
     """Replace the whole ticketing sources list and persist.
 
@@ -3834,6 +3916,7 @@ def set_ticketing_sources(sources: list) -> Settings:
     return new_settings
 
 
+@_one_at_a_time
 def set_auth_profiles(profiles: list) -> Settings:
     """Replace the whole auth-profiles list and persist.
 

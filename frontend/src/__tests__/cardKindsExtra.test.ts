@@ -28,7 +28,7 @@ const { cardKeyAct } = await import("../components/decisions/DecisionCard");
 const { OUTWARD_LINE } = await import("../lib/outwardKeys");
 const { allowanceMb, budgetSuggestion, canvasFits, helperExtras, extraOpButton, noteFills, shipMessage, yesMenu } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
-const { deviceCounts, deviceWord, groupOf } = await import("../components/decisions/Queue");
+const { deviceCounts, deviceWord } = await import("../components/decisions/Queue");
 const { rebaseStoppedWords } = await import("../lib/sessionActions");
 const { ApiError } = await import("../api/client");
 
@@ -47,26 +47,11 @@ beforeEach(() => {
   rebase.mockClear();
 });
 
-describe("Wants to run this project's setup", () => {
-  const approval = { id: "r1", repo: "acme/api", kind: "setup" as const, hash: "h1", text: "npm ci\nmake db", sessions: ["api"], summary: "" };
-  const card = one(inst("api", { setup: { state: "approval", approval } }));
-  it("waits on you: Approve and run · Don't run…, the commands to look at", () => {
-    expect(card.kind).toBe("setup");
-    expect(bandOf(card)).toBe("needs");
-    expect(groupOf(card)).toBe("waiting");
-    const f = cardFace(card);
-    expect(f.headline).toBe("Wants to run this project's setup");
-    expect(f.lookAt).toEqual({ text: "npm ci\nmake db", code: true });
-    expect(f.yes).toMatchObject({ label: "Approve and run", key: "Y" });
-    expect(f.no).toMatchObject({ label: "Don't run…", key: "N", note: { send: "Don't run" } });
-  });
-  it("approves with the hash read, or declines and tells the agent why", async () => {
-    await runExtraOp(card, card.approve.op as never, "");
-    await runExtraOp(card, card.reject.op as never, "");
-    expect(calls).toEqual([
-      { path: "/api/setup-trust/approve", json: { id: "r1", hash: "h1" } },
-      { path: "/api/setup-trust/decline", json: { id: "r1" } },
-    ]);
+describe("Held-back code is the server's card, never one the web builds", () => {
+  it("a row whose setup waits for approval raises no web card of its own", () => {
+    const approval = { id: "r1", repo: "acme/api", kind: "setup" as const, hash: "h1", text: "npm ci", sessions: ["api"], summary: "" };
+    const cards = decisionCards({ instances: [inst("api", { setup: { state: "approval", approval } })] });
+    expect(cards.filter((c) => c.kind === "setup")).toEqual([]);
   });
 });
 

@@ -173,8 +173,11 @@ def note_input(now: Optional[float] = None) -> Optional[dict]:
         return dict(ended) if ended else None
 
 
-def note_landed(title: str, at: Optional[float] = None) -> None:
-    """``title``'s work landed (its PR merged) at ``at``."""
+def note_landed(title: str, at: Optional[float] = None, short: str = "") -> None:
+    """``title``'s work landed (its PR merged) at ``at``. ``short``: what the
+    strip says instead of "Landed" (``core.work_open_driver``'s "Checked
+    live, it works": a live check that passed with no card; such an entry is
+    shown even once its session is closed)."""
     title = str(title or "")
     if not title:
         return
@@ -186,7 +189,9 @@ def note_landed(title: str, at: Optional[float] = None) -> None:
             for x in _STATE["landed"]  # type: ignore[union-attr]
             if at - _num(x.get("at")) < LANDED_KEEP_S and x.get("session") != title
         ]
-        keep.append({"session": title, "at": at})
+        keep.append(
+            {"session": title, "at": at, **({"short": short[:80]} if short else {})}
+        )
         _STATE["landed"] = keep[-LANDED_MAX:]
         _save_locked(path)
 
@@ -314,18 +319,28 @@ def summary(
         if c.get("band") == "to_check" and inside(_num(c.get("since")))
     ]
     with_card = {r["session"] for r in finished if r["session"]}
+    work_of = {
+        str(r.get("title") or ""): r.get("work")
+        for r in local
+        if isinstance(r.get("work"), dict)
+    }
     for x in sorted(
         _landed() if landed is None else landed, key=lambda x: _num(x.get("at"))
     ):
         t = str(x.get("session") or "")
-        if t in titles and t not in with_card and inside(_num(x.get("at"))):
+        short = str(x.get("short") or "")
+        # Merged is not done (wave 1.28): a merge whose work still waits for
+        # its deploy or live check has not finished anything yet.
+        if not short and (work_of.get(t) or {}).get("stage") not in (None, "done"):
+            continue
+        if (t in titles or short) and t not in with_card and inside(_num(x.get("at"))):
             with_card.add(t)
             finished.append(
                 {
                     "card": "",
                     "session": t,
                     "subject": t,
-                    "short": _words.state_word("landed"),
+                    "short": short or _words.state_word("landed"),
                     "glyph": "st-landed",
                     "at": _num(x.get("at")),
                 }

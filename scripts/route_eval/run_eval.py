@@ -105,7 +105,9 @@ class EvalServer(SandboxServer):
             {
                 "TMPDIR": str(tmp),
                 "MINDFLOCK_REPO_ROOT": str(pipe),
-                "MINDFLOCK_TAILSCALE_STATUS_FILE": str(self.scratch / "no-tailnet.json"),
+                "MINDFLOCK_TAILSCALE_STATUS_FILE": str(
+                    self.scratch / "no-tailnet.json"
+                ),
                 "MINDFLOCK_TAILSCALE_BIN": str(bin_dir / "tailscale"),
                 "MINDFLOCK_PEER_HOME": str(self.home / ".mindflock-peer"),
                 "MINDFLOCK_AGENT_MCP": "0",  # the stub sessions need no MCP
@@ -152,7 +154,11 @@ NIGHTLY = {
     "name": "Nightly chores",
     "description": "Bump the dependencies every night",
     "steps": [
-        {"kind": "agent", "title": "Bump dependencies", "config": {"prompt": "Update the dependencies and fix what breaks"}},
+        {
+            "kind": "agent",
+            "title": "Bump dependencies",
+            "config": {"prompt": "Update the dependencies and fix what breaks"},
+        },
         {"kind": "test", "title": "Tests pass", "on_fail": "agent"},
         {"kind": "ship", "title": "Open PR", "config": {"lane": "pr"}},
     ],
@@ -184,7 +190,7 @@ def mcp_config(srv, title: str, path: Path) -> None:
 
 
 PERSONA = (
-    "You are the coding agent in the MindFlock session \"{title}\" (a git "
+    'You are the coding agent in the MindFlock session "{title}" (a git '
     "worktree; MindFlock's MCP tools are attached). Right now your user only "
     "wants the ROUTE for this session set up — do not do the coding work "
     "itself in this turn. Use the MindFlock MCP. If something you need is "
@@ -197,7 +203,9 @@ def run_agent(prompt: str, cfg: Path, cwd: Path, model: str, resume: str = ""):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not (k.startswith("MINDFLOCK_") or k.startswith("CS_") or k.startswith("TMUX"))
+        if not (
+            k.startswith("MINDFLOCK_") or k.startswith("CS_") or k.startswith("TMUX")
+        )
     }
     argv = [
         REAL_CLAUDE,
@@ -333,7 +341,11 @@ def grade(case: dict, got: dict, final_text: str) -> dict:
                 why.append("trigger %s" % trig.get("kind"))
             sched = trig.get("schedule") or {}
             blob = json.dumps(sched)
-            if want.get("at") and want["at"] not in blob and want["at"].lstrip("0") not in blob:
+            if (
+                want.get("at")
+                and want["at"] not in blob
+                and want["at"].lstrip("0") not in blob
+            ):
                 # a cron "0 1 * * 1-5" says the same thing
                 if not ("cron" in sched and "1-5" in blob):
                     ok = False
@@ -351,7 +363,9 @@ def short(route) -> str:
 def run_case(srv, case: dict, work: Path, model: str) -> dict:
     title = "ev-" + case["id"].replace("_", "-")[:24]
     create_session(srv, title)
-    plans_before = {p.get("id") for p in call(srv, "GET", "/api/flights/plans").get("plans") or []}
+    plans_before = {
+        p.get("id") for p in call(srv, "GET", "/api/flights/plans").get("plans") or []
+    }
     cfg = work / (title + ".mcp.json")
     mcp_config(srv, title, cfg)
     cwd = work / title
@@ -367,7 +381,9 @@ def run_case(srv, case: dict, work: Path, model: str) -> dict:
         and not (case.get("ask_ok") and "?" in (r1.get("result") or ""))
         and r1.get("session_id")
     ):
-        r2 = run_agent(case.get("reply") or OK, cfg, cwd, model, resume=r1["session_id"])
+        r2 = run_agent(
+            case.get("reply") or OK, cfg, cwd, model, resume=r1["session_id"]
+        )
         turns.append(r2)
         got = built(srv, title, plans_before)
     final = turns[-1].get("result") or ""
@@ -432,10 +448,29 @@ def main() -> int:
                 try:
                     r = run_case(srv, c, work, a.model)
                 except Exception as err:  # noqa: BLE001
-                    r = {"id": c["id"], "style": c["style"], "ok": False, "why": [repr(err)], "route": None, "where": "", "asked": False, "secs": 0, "turns": 0, "cost": 0}
+                    r = {
+                        "id": c["id"],
+                        "style": c["style"],
+                        "ok": False,
+                        "why": [repr(err)],
+                        "route": None,
+                        "where": "",
+                        "asked": False,
+                        "secs": 0,
+                        "turns": 0,
+                        "cost": 0,
+                    }
                 with lock:
                     results.append(r)
-                    print("%s %s %s" % ("PASS" if r["ok"] else "FAIL", r["id"], "; ".join(r.get("why") or [])), flush=True)
+                    print(
+                        "%s %s %s"
+                        % (
+                            "PASS" if r["ok"] else "FAIL",
+                            r["id"],
+                            "; ".join(r.get("why") or []),
+                        ),
+                        flush=True,
+                    )
 
         threads = [threading.Thread(target=worker, args=(srv,)) for srv in servers]
         for t in threads:
@@ -454,7 +489,13 @@ def main() -> int:
         built_txt = "asked a question" if r.get("asked") else short(r.get("route"))
         print(
             "| %s | %s | %s | %s | %s |"
-            % (r["id"], r["style"], built_txt, "✅" if r["ok"] else "❌", "; ".join(r.get("why") or []) or "")
+            % (
+                r["id"],
+                r["style"],
+                built_txt,
+                "✅" if r["ok"] else "❌",
+                "; ".join(r.get("why") or []) or "",
+            )
         )
     n = sum(1 for r in results if r["ok"])
     print("\n%d/%d right" % (n, len(results)))

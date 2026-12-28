@@ -85,7 +85,8 @@ def test_since_and_the_one_count():
     )
     assert words.count_line({}) == "Nothing needs you"
     by_rows = words.groups_of_rows([c["row"] for c in _ROWS])
-    assert by_rows["check"] == 2 and by_rows["yours"] == 0
+    # ready, verify-you, and one asleep with work to check (judge 9, finding 3)
+    assert by_rows["check"] == 3 and by_rows["yours"] == 0
     assert by_rows["waiting"] == 4  # three that ask, one paused at a halt point
 
 

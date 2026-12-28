@@ -2,7 +2,7 @@
  *
  * Colour lives only in the dots, segments and stop circles (SPEC §4.3):
  * done --done · the current stop in its state colour (--attn needs you,
- * --danger failed, --text while it works) · to come --border · skipped
+ * --danger failed, --text while it works) · to come --route-future · skipped
  * --muted. Every stop is SOLID: no hollow, outlined or bold dot anywhere,
  * and no bird. The fixed sizes below are the spec's own numbers. */
 
@@ -41,8 +41,13 @@
   --pl-c: var(--muted);
   --pl-ink: var(--bg);
 }
+/* To come: a dot or a strip segment is a mark of its own, so it takes
+ * --route-future (an icon's 3:1, judge 9 finding 9: --border could not be
+ * seen); a full line's stop circle keeps the quiet --border fill, its icon
+ * in --muted being the mark there. */
 .pl-t-future {
   --pl-c: var(--border);
+  --pl-mark: var(--route-future);
   --pl-ink: var(--muted);
 }
 
@@ -63,7 +68,7 @@
   width: var(--pl-dot);
   height: var(--pl-dot);
   border-radius: 50%;
-  background: var(--pl-c);
+  background: var(--pl-mark, var(--pl-c));
   flex: none;
 }
 .pl-more {
@@ -92,7 +97,7 @@
   width: var(--pl-seg-w);
   height: var(--pl-seg-h);
   border-radius: calc(var(--r4) / 2);
-  background: var(--pl-c);
+  background: var(--pl-mark, var(--pl-c));
 }
 .pl-chip {
   flex: none;

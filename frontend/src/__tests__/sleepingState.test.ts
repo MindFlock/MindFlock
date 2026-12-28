@@ -161,6 +161,49 @@ describe("the rail row", () => {
     expect(c[3]).not.toContain("Restart");
   });
 
+  // Judge 9, finding 3: asleep with work to check, the row says what Needs
+  // you says ("Ready to review"), "asleep" second, and keeps its Wake.
+  it("asleep with work to check: the review icon, 'Ready to review · asleep' on line 2, Wake kept", () => {
+    const html = render(row({ title: "zz", activity: "offline", sleeping: asleep, ready_to_check: { card: "c1", since: 1 } } as Partial<Instance>));
+    expect(html).toMatch(/class="row-status" aria-label="Review it · asleep"[^>]*>\s*<svg[^>]*data-icon="st-review"/);
+    expect(html).toContain('<span class="lineage row-ask">Ready to review · asleep</span>');
+    expect(chip(html)![2]).toContain("chip-wake");
+    expect(chip(html)![3]).toContain("Wake");
+  });
+
+  it("asleep with a Needs you card: the card's word leads the row, 'asleep' second", async () => {
+    const { rowStatus } = await import("../components/sidebar/rowStatus");
+    const inst = row({ title: "zz", activity: "offline", sleeping: asleep });
+    const ss = deriveSessionState(inst, { activity: "offline", focused: null, now: NOW });
+    expect(rowStatus(inst, ss, null, { state: "review", word: "Ready to review" })).toMatchObject({
+      state: "review",
+      icon: "st-review",
+      needsYou: true,
+      line: "Ready to review · asleep",
+    });
+    expect(rowStatus(inst, ss, null, { state: "failed", word: "PR didn't open" }).line).toBe("PR didn't open · asleep");
+    // a landed card is a receipt: the row stays Asleep
+    expect(rowStatus(inst, ss, null, { state: "landed", word: "Landed" }).state).toBe("asleep");
+    expect(rowStatus(inst, ss, null, null).state).toBe("asleep");
+  });
+
+  it("its pane: 'Ready to review · asleep' on the line, and the body keeps Wake it now", async () => {
+    const { tileStatus } = await import("../lib/tileState");
+    const { PaneStatusBody } = await import("../components/grid/PaneStatus");
+    const inst = row({ title: "zz", activity: "offline", sleeping: asleep, ready_to_check: { card: "c1", since: 1 } } as Partial<Instance>);
+    const ss = deriveSessionState(inst, { activity: "offline", focused: null, now: NOW });
+    const t = tileStatus(inst, ss, { now: NOW });
+    expect(t).toMatchObject({ icon: "st-review", sentence: "Ready to review · asleep. Wakes on your next message", body: "asleep" });
+    const body = renderToStaticMarkup(createElement(PaneStatusBody, { title: "zz", status: t }));
+    expect(body).toContain("Ready to review");
+    expect(body).toContain("Asleep: wakes on your next message");
+    expect(body).toContain("Wake it now");
+    // with nothing to check it is the plain Asleep body
+    const plain = tileStatus(row({ title: "zz", activity: "offline", sleeping: asleep }), ss, { now: NOW });
+    expect(plain.sentence).toBe("Asleep. Wakes on your next message");
+    expect(renderToStaticMarkup(createElement(PaneStatusBody, { title: "zz", status: plain }))).toContain(">Asleep<");
+  });
+
   it("a remote device's sleeping row is read-only here: no Wake button", () => {
     const html = render(row({ title: "rig::zz", device: "rig", activity: "offline", sleeping: asleep } as Partial<Instance>));
     expect(html).not.toContain("chip-wake");

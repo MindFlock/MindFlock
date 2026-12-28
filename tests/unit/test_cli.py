@@ -2829,3 +2829,16 @@ class TestTemplateCommands:
     def test_templates_json(self, server, capsys):
         assert cli.main(["templates", "--json"]) == 0
         assert json.loads(capsys.readouterr().out)["runs_on"] == "mac-mini"
+
+
+def test_allow_pr_only_says_it_is_not_needed(capsys, monkeypatch):
+    """0.24.1's command: 1.0 answers it, allows nothing, asks no server."""
+    from backend import cli, client
+
+    def _no(*_a, **_k):
+        raise AssertionError("allow-pr reached for the server")
+
+    monkeypatch.setattr(client, "discover", _no)
+    for args in (["acme/api#7"], ["acme/api#7", "--author"], []):
+        assert cli.main(["allow-pr", *args]) == 0
+        assert "Needs you" in capsys.readouterr().out

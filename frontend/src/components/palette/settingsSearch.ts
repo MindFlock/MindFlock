@@ -127,6 +127,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "thiscomputer",
+    label: "Health → Run sessions in",
+    sub: "tmux or herdr",
+    terms: ["herdr", "tmux", "multiplexer", "terminal multiplexer", "run sessions in"],
+    anchor: "#general-multiplexer",
+  },
+  {
+    key: "thiscomputer",
     label: "Health → Keep this computer awake",
     sub: "Stop the computer sleeping while agents work",
     terms: ["awake", "keep awake", "stay awake", "don't sleep", "dont sleep", "lid", "caffeinate", "screen off", "power"],

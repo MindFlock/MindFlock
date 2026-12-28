@@ -139,7 +139,7 @@ describe("the Learn more folds are InfoTips now", () => {
   });
 
   it.each([
-    ["components/settings/screens/General.tsx", 8],
+    ["components/settings/screens/General.tsx", 9],
     ["components/settings/screens/Workspace.tsx", 4],
     ["components/settings/screens/Appearance.tsx", 1],
   ])("%s carries its tips beside the row's label", (path, n) => {

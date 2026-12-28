@@ -23,6 +23,7 @@
 import type { SessionState } from "../../lib/sessionState";
 import { railChipWords, waitHead } from "../../lib/railChip";
 import { STATE_WORDS, chipOf, type StateTone } from "../../lib/stateWords";
+import { workSays, type WorkRef } from "../../lib/workOpen";
 
 export interface HeadChip {
   /** The chip's word. */
@@ -36,7 +37,15 @@ export interface HeadChip {
 
 type ChipState = Pick<SessionState, "state" | "reason" | "label" | "tone" | "end"> & { hint?: string };
 
-export function headChip(ss: ChipState, inst?: { asking?: { kind?: unknown } | null } | null): HeadChip {
+export function headChip(ss: ChipState, inst?: { asking?: { kind?: unknown } | null; work?: WorkRef | null; pr_merged?: boolean | null } | null): HeadChip {
+  // Its work (lib/workOpen workSays, the one rule the rail, the tile and the
+  // phone read): an idle session whose work is merged and not done says the
+  // server's line ("Waiting for the deploy"), Failed's tone when the live
+  // check found something wrong. A question, a stop or a running agent
+  // still say themselves.
+  const work = workSays(inst);
+  if (work && work.line && ss.state !== "needs_you" && ss.state !== "working" && ss.state !== "offline" && ss.state !== "starting")
+    return { label: work.line, tone: work.state === "failed" ? "failed" : "quiet", title: [work.line, ss.hint || ""].filter(Boolean).join("\n") };
   const c = chipOf(ss, inst);
   // A wait keeps its why in a lane head, which has the room the rail has
   // not: "Waits · account limit", never a bare "Waits" (judge finding 4).

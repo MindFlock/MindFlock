@@ -73,7 +73,7 @@ START_TIMEOUT_S = 120.0
 #: flight_status stays about this small (JSON characters).
 STATUS_BUDGET = 2000
 #: describe_flight with the whole cookbook stays under this (JSON characters).
-DESCRIBE_BUDGET = 12000
+DESCRIBE_BUDGET = 12500
 HISTORY_LINES = 10
 MAX_STEPS = 40
 

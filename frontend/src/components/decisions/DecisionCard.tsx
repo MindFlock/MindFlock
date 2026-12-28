@@ -58,12 +58,16 @@ import { FarChip } from "./FarChip";
 import { rowGlyph } from "./GroupedList";
 import { ReviewBlock } from "./ReviewBlock";
 import { PlanBlock } from "./PlanCard";
+import { LiveCheckBlock, ProductionForm } from "./WorkCards";
+import { onProductionForm, takeProductionForm, wantProductionForm } from "../../lib/workOpen";
 import { planFirstLine } from "../../lib/planPrompt";
 import { openStop } from "../../lib/stopOpen";
 import { copyText } from "../../lib/clipboard";
 import { toast } from "../../lib/toast";
+import { markRead, READ_FIRST_LINE, wasRead } from "../../lib/approvalRead";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
+import { useUi } from "../../state/store";
 import "./DecisionCard.css";
 
 export type CardSize = "full" | "compact";
@@ -211,8 +215,13 @@ function MoreButton({ items, onPress, who, yes }: { items: FaceButton[]; onPress
 
 /** The card's own note form and confirm step, for a parent that leaves them
  * to it (no `steering` prop). */
-function useOwnForms(p: DecisionCardProps) {
+function useOwnForms(p: DecisionCardProps, compact = false) {
   const own = p.steering === undefined;
+  // "Where does it run?" (wave 1.28): "It runs here..." opens its form in
+  // the full card; on a compact card it opens Needs you at the card, form
+  // shown (lib/workOpen wantProductionForm).
+  const prod = p.card.served?.production || null;
+  const [prodForm, setProdForm] = useState(() => !!prod && takeProductionForm(p.card.key));
   const [noteFor, setNoteFor] = useState<FaceButton | null>(null);
   const [text, setText] = useState("");
   const [confirmFor, setConfirmFor] = useState<FaceButton | null>(null);
@@ -221,7 +230,17 @@ function useOwnForms(p: DecisionCardProps) {
     setNoteFor(null);
     setText("");
     setConfirmFor(null);
+    setProdForm(!!p.card.served?.production && takeProductionForm(p.card.key));
   }, [p.card.key]);
+  useEffect(
+    () =>
+      onProductionForm((key) => {
+        if (key !== p.card.key || !p.card.served?.production || compact) return;
+        takeProductionForm(key);
+        setProdForm(true);
+      }),
+    [p.card.key, compact]
+  );
   const closeNote = () => {
     setNoteFor(null);
     setText("");
@@ -229,6 +248,11 @@ function useOwnForms(p: DecisionCardProps) {
   const press = (b: FaceButton | FaceRow) => {
     // A failed stop's own dialog: the card opens it (lib/stopOpen).
     if (b.run.do === "stop") return openStop(p.card.title, p.card.flight?.step_id || "", b.run.edit);
+    if (prod && b.run.do === "approve") {
+      if (!compact) return setProdForm(true);
+      wantProductionForm(p.card.key);
+      return useUi.getState().openDecisions({ target: p.card.key });
+    }
     // Copy the request (a failed queued start): here, and the card stays.
     const copy = copyOf(b);
     if (copy !== null) return void copyText(copy).then((ok) => toast(ok ? "Copied" : "Couldn't copy it", ok ? {} : { error: true }));
@@ -238,6 +262,8 @@ function useOwnForms(p: DecisionCardProps) {
   };
   return {
     press,
+    prodForm: !!prod && prodForm,
+    closeProdForm: () => setProdForm(false),
     steering: own ? !!noteFor : !!p.steering,
     note: own ? noteFor : p.note || null,
     text: own ? text : p.steerText || "",
@@ -278,12 +304,16 @@ export type CardKeyAct =
   | { act: "none" };
 export function cardKeyAct(
   e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean },
-  card: Pick<Card, "hasDiff">,
+  card: Pick<Card, "hasDiff"> & { key?: string },
   face: CardFace,
   state: { confirming?: boolean; canOpen?: boolean } = {}
 ): CardKeyAct | null {
   const c = deckKey(e, false);
   if (!c) return null;
+  // A card about code MindFlock held back takes no answer key until it was
+  // read (lib/approvalRead): its text opened, or the card clicked.
+  if (face.no?.readFirst && !wasRead(card.key || "") && (c.cmd === "approve" || c.cmd === "reject" || c.cmd === "pick"))
+    return { act: "say", line: READ_FIRST_LINE };
   switch (c.cmd) {
     case "approve":
       // A key never answers "are you sure"; plain Y never sends work out,
@@ -427,6 +457,12 @@ function FullCard(p: DecisionCardProps) {
   // not again in a fold.
   const folds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
   const isOpen = (id: string) => f.details || fold === id;
+  // Its exact text on screen is the reading a key then may answer
+  // (lib/approvalRead).
+  const textOpen = !!card.served?.trust && folds.some((x) => x.id === "text" && isOpen(x.id));
+  useEffect(() => {
+    if (textOpen) markRead(card.key);
+  }, [textOpen, card.key]);
   // A budget's Yes ▾ (its other raises): beside the Yes, not in ⋯ too.
   const yesMore = yesMenu(card, face);
   const moreItems = face.extras.filter((b) => !yesMore.includes(b));
@@ -469,6 +505,8 @@ function FullCard(p: DecisionCardProps) {
       data-focus-home=""
       tabIndex={p.keys === false ? undefined : -1}
       onKeyDown={onKey}
+      // A click on the card is going to it on purpose (lib/approvalRead).
+      onPointerDown={card.served?.trust ? () => markRead(card.key) : undefined}
       aria-label={(card.title ? windowName(card.title) + ": " : "") + face.headline}
     >
       <header className="dc-head-row">
@@ -530,6 +568,7 @@ function FullCard(p: DecisionCardProps) {
       )}
 
       {face.review && <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />}
+      {card.served?.liveCheck && <LiveCheckBlock facts={card.served.liveCheck} />}
 
       <div className="dc-folds" role="group" aria-label="More about it">
         {folds.map((x) => (
@@ -556,7 +595,21 @@ function FullCard(p: DecisionCardProps) {
           {said || p.line}
         </p>
       )}
-      {f.steering ? (
+      {f.prodForm && card.served?.production && face.yes ? (
+        <ProductionForm
+          slug={card.served.production.slug}
+          project={card.served.production.project}
+          suggest={card.served.production.suggest}
+          onCancel={f.closeProdForm}
+          onSave={(a) => {
+            const yes = face.yes!;
+            f.closeProdForm();
+            p.onPress({ ...yes, run: { do: "op", op: { op: "extra", act: "production", id: card.served!.id, slug: a.slug, kind: "runs", answer: a } } });
+          }}
+        />
+      ) : card.served?.production && !f.steering && !f.confirming ? (
+        <ProductionChoices card={card} face={face} press={f.press} />
+      ) : f.steering ? (
         <CardNote card={card} f={f} compact={false} />
       ) : f.confirming ? (
         <ConfirmStep f={f} compact={false} />
@@ -616,12 +669,37 @@ function FullCard(p: DecisionCardProps) {
   );
 }
 
+/** "Where does it run?": its three answers side by side, each with what it
+ * does under it: It runs here... (Y, opens the form), Nothing to deploy (N)
+ * and Not now. */
+function ProductionChoices({ card, face, press }: { card: Card; face: CardFace; press(b: FaceButton): void }) {
+  const later = face.extras.find((b) => b.label === card.extras?.[0]?.label);
+  const one = (b: FaceButton | null | undefined, tier: "primary" | "secondary" | "ghost", icon: "check" | "x" | "schedule") =>
+    b && (
+      <button type="button" className={btnClass(tier) + " dc-btn"} title={b.effect} data-key={b.key || undefined} onClick={() => press(b)}>
+        <span className="dc-btn-top">
+          <Icon name={icon} size={14} className="dc-btn-icon" />
+          <span className="dc-btn-label">{b.label}</span>
+          {b.key && <kbd>{b.key}</kbd>}
+        </span>
+        <span className="dc-btn-effect">{b.effect}</span>
+      </button>
+    );
+  return (
+    <div className="dc-actions wc-choices" role="group" aria-label={"Answers about " + (card.served?.production?.project || "this project")}>
+      {one(later, "ghost", "schedule")}
+      {one(face.no, "secondary", "x")}
+      {one(face.yes, "primary", "check")}
+    </div>
+  );
+}
+
 /** The compact card: two lines for a tile, the route line, Routes › Running
  * and phone lists (SPEC §6.7). */
 function CompactCard(p: DecisionCardProps) {
   const { card, face } = p;
   const primary = p.primary !== false;
-  const f = useOwnForms(p);
+  const f = useOwnForms(p, true);
   const [said, setSaid] = useState("");
   const onKey = useCardKeys(p, f, setSaid);
   useEffect(() => setSaid(""), [card.key]);
@@ -630,6 +708,15 @@ function CompactCard(p: DecisionCardProps) {
   // A plan: its first line, and the plan itself one click away.
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => setPlanOpen(false), [card.key]);
+  // Code MindFlock held back: its exact text one click away, whole, in a box
+  // that scrolls (a tile is narrow). Opening it is reading it
+  // (lib/approvalRead).
+  const exact = card.served?.trust ? (card.served.folds || []).find((x) => x.exact) || null : null;
+  const [textOpen, setTextOpen] = useState(false);
+  useEffect(() => setTextOpen(false), [card.key]);
+  useEffect(() => {
+    if (textOpen) markRead(card.key);
+  }, [textOpen, card.key]);
   const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
   // A tile is narrow: the plan's name first, not "Wants to start on this
   // plan: …" cut right before it (newcomer judge 8, finding 10).
@@ -654,6 +741,7 @@ function CompactCard(p: DecisionCardProps) {
         data-open={f.steering || f.confirming ? "true" : undefined}
         tabIndex={p.keys === false ? undefined : 0}
         onKeyDown={onKey}
+        onPointerDown={card.served?.trust ? () => markRead(card.key) : undefined}
         aria-label={(card.title ? windowName(card.title) + ": " : "") + face.headline}
       >
         {p.head && (
@@ -675,10 +763,27 @@ function CompactCard(p: DecisionCardProps) {
         <span className="dcc-more">
           <MoreButton items={more} onPress={f.press} who={who} />
         </span>
-        {look && !(card.kind === "plan_prompt") && (
+        {look && !(card.kind === "plan_prompt") && !exact && (
           <span className="dcc-look" title={look}>
             {look}
           </span>
+        )}
+        {exact && (
+          <span className="dcc-look dcc-look-exact">
+            {look && (
+              <span className="dcc-look-text" title={look}>
+                {look}
+              </span>
+            )}
+            <button type="button" className="dcc-plan-toggle linklike" aria-expanded={textOpen} onClick={() => setTextOpen((v) => !v)}>
+              <Icon name={textOpen ? "chev-d" : "chev-r"} size={12} /> {exact.title}
+            </button>
+          </span>
+        )}
+        {exact && textOpen && (
+          <pre className="dc-exact dcc-exact" tabIndex={0} aria-label={exact.title}>
+            {exact.body}
+          </pre>
         )}
         {card.kind === "plan_prompt" && (
           <button type="button" className="dcc-look dcc-plan-toggle linklike" aria-expanded={planOpen} title={look || "Read the plan"} onClick={() => setPlanOpen((v) => !v)}>
@@ -845,6 +950,22 @@ function cardFolds(card: Card, face: CardFace): Fold[] {
             </li>
           ))}
         </ol>
+      ),
+    });
+  // The server's own folds (a card about held-back code: "What would run",
+  // the exact text, whole, in a box that scrolls; its Details). Text only:
+  // the server escaped its control characters, and nothing here reads it as
+  // markup.
+  for (const sf of card.served?.folds || [])
+    folds.push({
+      id: sf.id,
+      title: sf.title,
+      body: sf.exact ? (
+        <pre className="dc-exact" tabIndex={0} aria-label={sf.title}>
+          {sf.body}
+        </pre>
+      ) : (
+        <p className="dc-fold-text">{sf.body}</p>
       ),
     });
   // A served card drawn from its copy has no details of its own: the fold

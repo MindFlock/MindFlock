@@ -14,6 +14,7 @@
  *   queued in the launch gate      st-waiting   Waits its turn · 2 ahead   (the same: lib/waitWhy waitChip)
  *   at its limit, waiting          st-waiting   Waits · 3:40 pm    "Waits for Personal to reset at 3:40 pm"
  *   asleep                         st-waiting   Asleep             "Asleep. Wakes on your next message"
+ *   asleep, with work to check     st-review    Review it          "Ready to review · asleep. Wakes on your next message"
  *   idle                           st-idle      Idle               "Idle. Ready for your next message"
  *   landed                         st-landed    Landed             "Landed: PR #312 merged"
  *
@@ -33,12 +34,14 @@
 import type { Instance } from "../api/types";
 import { STATE_WORD, type StateIconName } from "../icons/names";
 import { haltedWhy } from "./flights";
-import { HELD_WORKER_LABEL, SIGN_IN_LABEL, type SessionState } from "./sessionState";
+import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, HELD_WORKER_LABEL, READY_TO_CHECK_HINT, SIGN_IN_LABEL, readyToCheckOf, type SessionState } from "./sessionState";
 import { agentName } from "./agentNames";
 import { shipOutcomeOf } from "./shipOutcome";
+import { workSays, type WorkSays } from "./workOpen";
 import { liveStep } from "./stage";
 import { STATE_WORDS, askWordKey } from "./stateWords";
 import { stateWord, waitWord } from "../words";
+import { SENT_PREFIX, sentLine } from "./tileSent";
 
 const IDLE = stateWord("idle");
 
@@ -71,47 +74,9 @@ export interface TileStatusOpts {
 }
 
 // --- "You sent: …" -------------------------------------------------------------
-
-/** How long a send shows before the session's state has caught up with it
- * (the row still reads idle for a poll or two after the click). */
-export const SENT_GRACE_MS = 6000;
-
-const sent = new Map<string, { text: string; at: number }>();
-
-/** Dispatch or the work box just sent `text` to `title`: its tile says "You
- * sent: <first words>" until the agent replies. */
-export function noteSent(title: string, text: string, now: number = Date.now()): void {
-  const t = String(text || "").replace(/\s+/g, " ").trim();
-  if (title && t) sent.set(title, { text: t, at: now });
-}
-
-/** Forget a send (tests; a closed session). */
-export function dropSent(title?: string): void {
-  if (title) sent.delete(title);
-  else sent.clear();
-}
-
-/** The first words of what was sent, while the agent has not replied: the
- * grace after the click, then for as long as the agent works on it. Once
- * the session reads anything but working after the grace, the reply is in
- * and the memory goes. */
-export function sentLine(title: string, ss: Pick<SessionState, "state">, now: number = Date.now()): string | null {
-  const s = sent.get(title);
-  if (!s) return null;
-  if (now - s.at < SENT_GRACE_MS) return firstWords(s.text);
-  if (ss.state === "working" || ss.state === "starting") return firstWords(s.text);
-  sent.delete(title);
-  return null;
-}
-
-/** The first few words of a send, cut at a word with an ellipsis. */
-export function firstWords(text: string, max = 48): string {
-  const t = String(text || "").replace(/\s+/g, " ").trim();
-  if (t.length <= max) return t;
-  const cut = t.slice(0, max);
-  const sp = cut.lastIndexOf(" ");
-  return (sp > max / 2 ? cut.slice(0, sp) : cut).replace(/[\s,.;:]+$/, "") + "…";
-}
+// The memory lives in lib/tileSent (Move it… reads it too); re-exported here
+// for the callers that always imported it from this file.
+export { SENT_GRACE_MS, dropSent, firstWords, noteSent, sentLine } from "./tileSent";
 
 // --- Words ---------------------------------------------------------------------
 
@@ -200,6 +165,14 @@ const make = (
 
 // --- The status ----------------------------------------------------------------
 
+/** The icon and word of a row's work (lib/workOpen `workSays`). */
+function workIcon(w: WorkSays): StateIconName {
+  return w.state === "landed" ? "st-landed" : w.state === "failed" ? "st-failed" : "st-waiting";
+}
+function workWord(w: WorkSays): string {
+  return stateWord(w.state);
+}
+
 /** A tile's status line, read from its row and its derived state (the same
  * `deriveSessionState` the rail reads, so the two never name one session two
  * ways). */
@@ -216,6 +189,15 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
     const from = clean(inst.handoff.from) || "another computer";
     return make("st-waiting", "Moving here from " + from + "…", { word: "Moving", body: "moving" });
   }
+  // Asleep with work to check (judge 9, finding 3; SPEC: Needs you and the
+  // row agree): the review leads, "asleep" second. The body keeps Wake.
+  if (inst.sleeping && readyToCheckOf(inst))
+    return make("st-review", ASLEEP_REVIEW_LINE + ". Wakes on your next message", { word: stateWord("review"), tip: READY_TO_CHECK_HINT, body: "asleep" });
+  // Its work is not done (lib/workOpen workSays, the one rule): asleep, the
+  // line still says what the work waits for.
+  const work = workSays(inst);
+  if (inst.sleeping && work && work.state !== "landed" && work.line)
+    return make(workIcon(work), work.line + ". Asleep, wakes on your next message", { word: workWord(work), tip: ss.hint || "", body: "asleep" });
   if (inst.sleeping)
     return make("st-waiting", "Asleep. Wakes on your next message", { word: "Asleep", tip: ss.hint || "", body: "asleep" });
 
@@ -244,6 +226,10 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
       }
       case "verify_confirm":
         return make("st-review", "Check its work: " + (clean(ss.label) || "confirm it is verified"), { needsYou: true, tip: ss.hint });
+      case "approval":
+        // MindFlock held something back here (backend core/setup_trust):
+        // the word is the one state's, the line what it waits to do.
+        return make("st-asks", (ss.hint || APPROVAL_LABEL).split(" — ")[0], { word: APPROVAL_LABEL, needsYou: true, tip: ss.hint || "" });
       default: {
         // Pre-commit, checks, setup or a verify that failed or is blocked.
         const step = stepLine(inst);
@@ -284,24 +270,29 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
     if (ss.label === STATE_WORDS.trying_again.label)
       return make("st-waiting", "Couldn't start yet. Trying again", { word: ss.label, tip: ss.hint || "" });
     if (ss.label === HELD_WORKER_LABEL) return make("st-waiting", HELD_WORKER_LABEL, { word: HELD_WORKER_LABEL, tip: ss.hint || "" });
-    if (you) return make("st-working", "You sent: " + you, { tip: ss.hint || "" });
+    if (you) return make("st-working", SENT_PREFIX + you, { tip: ss.hint || "" });
     const step = stepLine(inst);
     return make("st-working", step?.sentence || "Starting the agent…", { tip: step?.tip || ss.hint || "" });
   }
 
   if (ss.state === "working") {
-    if (you) return make("st-working", "You sent: " + you, { tip: aboutLine(inst) });
+    if (you) return make("st-working", SENT_PREFIX + you, { tip: aboutLine(inst) });
     const step = stepLine(inst);
     if (step) return make("st-working", step.sentence, { tip: step.tip });
     const about = aboutLine(inst);
+    // At work while its work is checked live: the line says so.
+    if (work && work.state === "waiting" && work.line) return make("st-working", work.line, { tip: about });
     return make("st-working", about || "Working", { tip: about.length > 60 ? about : "" });
   }
 
   // Idle: your turn, unless MindFlock is busy with it or something landed.
-  if (you) return make("st-working", "You sent: " + you, { tip: aboutLine(inst) });
+  if (you) return make("st-working", SENT_PREFIX + you, { tip: aboutLine(inst) });
   // What came of its last ship, until its next change of state (judge 8,
   // finding 4): "Pushed · PR not opened: <why>" waits on you (its card has
   // Try again); "PR #12 opened" says what was done.
+  // Its work (lib/workOpen workSays): merged is not done. Landed only once
+  // the stage is done; until then the server's line, as it is.
+  if (work && work.line) return make(workIcon(work), work.line, { word: workWord(work), tip: aboutLine(inst) });
   const shipped = inst.pr_merged ? null : shipOutcomeOf(inst);
   if (shipped)
     return shipped.ok
@@ -309,7 +300,7 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
       : make("st-review", shipped.line, { needsYou: true, tip: shipped.tip });
   const step = stepLine(inst);
   if (step) return make(step.blocked ? "st-failed" : "st-working", step.sentence, { tip: step.tip, word: step.blocked ? "Failed" : undefined });
-  if (inst.pr_merged) {
+  if (inst.pr_merged && (!work || work.state === "landed")) {
     const n = prNumber(inst.pr_url);
     return make("st-landed", n ? "Landed: PR " + n + " merged" : "Landed: its pull request is merged");
   }

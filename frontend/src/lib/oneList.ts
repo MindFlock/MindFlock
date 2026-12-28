@@ -60,7 +60,7 @@ export interface ServerCard {
   ref: string;
   /** Its Yes: `outward` (sends work out: never plain Y) and `careful` (no
    * key at all) are the server's, never guessed here (lib/outwardKeys). */
-  yes?: { label: string; effect: string; op: string; outward?: boolean; careful?: boolean } | null;
+  yes?: { label: string; effect: string; op: string; outward?: boolean; careful?: boolean; note_optional?: boolean } | null;
   no?: { label: string; effect: string; op: string; note_required?: boolean } | null;
   look_at?: { text: string; kind?: "command" | "file" } | null;
   extras?: Array<{ label: string; op: string; key?: string; outward?: boolean; text?: string }>;
@@ -81,6 +81,23 @@ export interface ServerCard {
    * "Landed", "Ready for a PR". The sidebar and the phone's list say it, so
    * a line is never calmer than its card. */
   line?: CardLine | null;
+  /** Code MindFlock held back (backend core/setup_trust): the request, the
+   * hash of the text the card shows (sent back with every answer), and when
+   * there is nothing to approve, why. */
+  trust?: ServerTrust | null;
+  /** The folds the server built ("What would run": the exact text). */
+  folds?: Array<{ id: string; title: string; body: string; exact?: boolean }>;
+}
+
+/** A served card's `trust` (backend core/decision_kinds `trust_card`). */
+export interface ServerTrust {
+  id: string;
+  hash: string;
+  kind: string;
+  /** Said over a card whose text changed while it was shown. */
+  changed_line?: string;
+  /** No Approve: why (its folder couldn't be read). */
+  no_approve?: string;
 }
 
 /** A session's line as its card decided it. `state` is a state id of the

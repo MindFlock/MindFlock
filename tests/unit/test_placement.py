@@ -1209,3 +1209,16 @@ class TestPlaceCreate:
             A.place_create({"place": "auto", "parent": "lead", "prompt": "x"})
         )
         assert resp is None and d is None and calls == []
+
+
+def test_a_sandboxed_computer_never_reads_the_laptops_battery(monkeypatch):
+    """Two-computer runs went red whenever the laptop they ran on was
+    unplugged: neither "computer" took an automatic start."""
+    from backend.web.core import placement_caps as caps
+
+    def _no(*_a, **_k):
+        raise AssertionError("read the real power supply")
+
+    monkeypatch.setattr(caps.os, "listdir", _no)
+    monkeypatch.setenv("MINDFLOCK_POWER", "ac")
+    assert caps.probe_power()["on_battery"] is False

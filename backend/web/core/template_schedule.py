@@ -972,6 +972,10 @@ async def precheck_skip(sched: Optional[dict], cwd: str) -> str:
     res = await asyncio.to_thread(_sched.run_precheck, pre, cwd)
     if res.get("ok"):
         return ""
+    if res.get("approval") is not None:
+        # Held back until a person answers its card (core.setup_trust): the
+        # row says it waits for them, not that the check said no.
+        return str(res.get("detail") or "")
     return "its precheck said no (%s)" % (res.get("detail") or "it failed")
 
 
@@ -1427,6 +1431,58 @@ def _placed_hold(
             ),
         )
     return busy, ""
+
+
+def placed_run(session: str, rec: dict) -> Optional[dict]:
+    """Where the run whose session is ``session`` is now, when it was placed
+    on another computer → ``{label, where, row?, title?, status?}``, None for
+    any other run. ``where``: ``there`` (``row`` its session in that
+    computer's list), ``gone`` (it was there, and is not listed now),
+    ``here`` (settled back here: ``title`` its session here, ``status`` the
+    create's), ``waiting`` (no answer yet whether it started) or ``unread``.
+    ``rec`` is the run record. From what is already known: no network.
+    Never raises."""
+    try:
+        from backend.web.core import placement_apply as _pa
+        from backend.web.core import remote as _remote
+
+        if not session or not _pa.placed_out(session):
+            return None
+        mine = session == str(rec.get("last_session") or "")
+        device, _sep, name = session.partition(_remote.NS)
+        prec = _pa.placed_record(
+            session, str(rec.get("last_place_id") or "") if mine else ""
+        )
+        out: dict = {"label": _placed_label(device, prec)}
+        state = str((prec or {}).get("state") or "")
+        if state == "here":
+            return dict(
+                out,
+                where="here" if prec.get("started") else "waiting",
+                title=str(prec.get("local_title") or ""),
+                status=_num(prec.get("status")),
+            )
+        if state in ("sending", "unknown"):
+            return dict(out, where="waiting")
+        if state == "there":
+            name = str(prec.get("name") or name)
+        dev = _remote._DEVICES.get(device)
+        if dev is None or not _remote._connected(dev) or not dev.get("instances_ok"):
+            return dict(out, where="unread")
+        started = _num(rec.get("last_run_at")) if mine else 0.0
+        row, _taken = _placed_row(
+            dev.get("instances"),
+            name,
+            str(rec.get("placed_lineage") or "") if mine else "",
+            started,
+            _num((prec or {}).get("settled_at")) if state == "there" else 0,
+        )
+        if row is not None:
+            return dict(out, where="there", row=row)
+        fresh = time.time() - started < PLACED_LIST_LAG_S
+        return dict(out, where="unread" if fresh else "gone")
+    except Exception:  # noqa: BLE001 — said as "can't be read", never guessed
+        return {"label": "another computer", "where": "unread"}
 
 
 def _local_busy(title: str, route: bool) -> str:

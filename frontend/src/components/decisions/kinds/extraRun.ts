@@ -4,7 +4,6 @@
 
 import type { DecisionCard } from "../../../lib/decisions";
 import { api, instApi } from "../../../api/client";
-import { sendAnswer } from "../../../lib/ask";
 import { rebaseRemoteAndPush } from "../../../lib/sessionActions";
 import { fixChecks } from "../../../lib/prChecks";
 import { budgetSelf } from "../../../lib/selfMemory";
@@ -14,18 +13,12 @@ import { allowanceMb, type ExtraOp } from "./extra";
 import { refreshAnswers } from "../../../lib/oneList";
 import { askSignIn } from "../../setup/AgentBlocked";
 import { copyText } from "../../../lib/clipboard";
+import { defaultAnswer, saveProduction } from "../../../lib/workOpen";
 
 /** Carry one out (lib/decisionsRun `runDecision`). `text`: the note's words. */
-export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp, text: string): Promise<boolean> {
+export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp, text: string, onDone?: (d: { line?: string }) => void): Promise<boolean> {
   const title = card.title;
   switch (op.act) {
-    case "setup_approve":
-      await api("/api/setup-trust/approve", { json: { id: op.id, hash: op.hash } });
-      return true;
-    case "setup_decline":
-      await api("/api/setup-trust/decline", { json: { id: op.id } });
-      if (text && title) await sendAnswer(title, text).catch(() => undefined);
-      return true;
     case "raise":
       await instApi(title, "/budget/raise", { json: { limit: op.limit, hours: op.hours } });
       return true;
@@ -39,8 +32,14 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       await fixChecks(title);
       return true;
     case "card": {
-      // The server carries it out (and says no when the card is gone).
-      await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: text ? { note: text } : {} });
+      // The server carries it out (and says no when the card is gone). A
+      // card about held-back code names the hash of the text it showed
+      // (backend routes/decisions `shown_text`): a changed text is refused.
+      const json: Record<string, string> = text ? { note: text } : {};
+      if (op.hash) json.hash = op.hash;
+      // What happens now, and for Don't run how to be asked again: the
+      // effect the button said, as the server carried it out.
+      await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json }).then((out) => saidNow(op.hash, out, onDone));
       // Your answers takes the row the server just wrote down.
       refreshAnswers();
       return true;
@@ -55,6 +54,14 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       return true;
     case "copy":
       return copyText(op.text);
+    case "production": {
+      // "It runs here..." goes with the form's answer; the card's form asks
+      // for it first (DecisionCard), so none here is a press from nowhere.
+      if (op.kind === "runs" && !op.answer) throw new Error("Say where it runs first");
+      await saveProduction(op.answer || defaultAnswer(op.slug, op.kind));
+      refreshAnswers();
+      return true;
+    }
     case "helper_budget": {
       const mb = allowanceMb(text);
       if (!mb) return false;
@@ -63,3 +70,9 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
   }
 }
 
+/** After an answer to a card about held-back code, what happens now (and
+ * for Don't run how to be asked again): the server's effect line. */
+function saidNow(hash: string | undefined, out: unknown, onDone?: (d: { line?: string }) => void): void {
+  const effect = (out as { effect?: unknown } | null)?.effect;
+  if (hash && typeof effect === "string" && effect) onDone?.({ line: effect });
+}

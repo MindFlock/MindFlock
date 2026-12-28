@@ -38,6 +38,7 @@ import type { StateTone } from "../../../lib/stateWords";
 import { deviceOfTitle } from "../../../lib/needsYou";
 import type { OneList, ServerCard } from "../../../lib/oneList";
 import { BUTTON_WORDS, EXTRA_WORDS } from "../../../lib/buttonWords";
+import type { ProductionAnswer, ProductionKind } from "../../../lib/workOpen";
 
 // --- The kinds --------------------------------------------------------------------
 
@@ -97,8 +98,6 @@ export const EXTRA_TONE: Readonly<Record<ExtraKind, FaceTone>> = {
 
 /** An answer of one of these cards (lib/decisions `DecisionOp`). */
 export type ExtraOp =
-  | { op: "extra"; act: "setup_approve"; id: string; hash: string }
-  | { op: "extra"; act: "setup_decline"; id: string; what: string }
   | { op: "extra"; act: "raise"; limit: number; hours: number }
   | { op: "extra"; act: "allow_file"; path: string }
   | { op: "extra"; act: "rebase_push" }
@@ -106,7 +105,7 @@ export type ExtraOp =
   | { op: "extra"; act: "helper_budget"; id: string; label: string }
   /** An answer of a card the server built (POST /api/decisions/{id}/{answer},
    * with the note's words when its No asks why). */
-  | { op: "extra"; act: "card"; id: string; answer: string }
+  | { op: "extra"; act: "card"; id: string; answer: string; hash?: string }
   /** A card to check: an agent checks every claim on a clean copy of the
    * branch (POST /api/todo/review/{id}/check). The card stays. */
   | { op: "extra"; act: "agent_check"; id: string }
@@ -120,7 +119,11 @@ export type ExtraOp =
   | { op: "extra"; act: "sign_in"; title: string; agent: string; sessions: string[]; exited: boolean }
   /** Copy words to the clipboard, here: the card stays (a failed queued
    * start's request, backend core.decisions_start). */
-  | { op: "extra"; act: "copy"; text: string };
+  | { op: "extra"; act: "copy"; text: string }
+  /** "Where does <project> run once it's merged?" (wave 1.28): the answer
+   * goes to PUT /api/projects/production (lib/workOpen saveProduction).
+   * "runs" without an `answer` opens the card's own form first. */
+  | { op: "extra"; act: "production"; id: string; slug: string; kind: ProductionKind; answer?: ProductionAnswer };
 
 /** "2 GB", "1500", "1.5gb", "800 MB" → megabytes (0: not a size). */
 export function allowanceMb(text: string): number {
@@ -156,13 +159,6 @@ export const BUDGET_RAISES: ReadonlyArray<{ hours: number; label: string }> = [
   { hours: 0, label: "Raise for good" },
 ];
 
-const SETUP_WANTS: Readonly<Record<string, string>> = {
-  setup: "Wants to run this project's setup",
-  check: "Wants to run this project's checks",
-  script: "Wants to run this project's pre-commit script",
-};
-const SETUP_WHAT: Readonly<Record<string, string>> = { setup: "its setup", check: "its checks", script: "its pre-commit script" };
-
 function words(title: string, placeholder: string): DecisionSteer {
   return { label: "Tell it something", op: { op: "send" }, why: "Type a line — it goes to the agent as guidance", placeholder };
 }
@@ -179,26 +175,6 @@ function base(inst: Instance, kind: ExtraKind, key: string, chip: { label: strin
     hasDiff: false,
     since: since || inst.activity_since || 0,
     steer: words(inst.title, "Tell it what to do…"),
-  };
-}
-
-/** A project's commands waiting for approval. */
-export function setupCard(inst: Instance): DecisionCard | null {
-  const st = inst.setup?.state === "approval" && inst.setup.approval ? inst.setup : inst.check?.state === "approval" ? (inst.check as typeof inst.setup) : null;
-  const req = st?.approval;
-  if (!req || !req.id) return null;
-  const kind = req.kind || "setup";
-  const what = SETUP_WHAT[kind] || "its commands";
-  const lines = String(req.text || "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return {
-    ...base(inst, "setup", "setup:" + req.id + "@" + req.hash, { label: "Setup", tone: "attention" }, SETUP_WANTS[kind] || SETUP_WANTS.setup, req.first_seen || 0),
-    reason: req.repo ? "From " + req.repo + "’s own settings. Nothing of it has run." : "Nothing of it has run.",
-    prep: { command: lines.join("\n") || undefined },
-    approve: { label: "Approve and run", op: { op: "extra", act: "setup_approve", id: req.id, hash: req.hash }, why: "Runs " + what + " now; this exact text never asks again in " + (req.repo || "this project") },
-    reject: { label: "Don't run", op: { op: "extra", act: "setup_decline", id: req.id, what }, why: "Nothing of it runs; the session goes on without " + what },
   };
 }
 
@@ -355,7 +331,7 @@ export function withOverlap(card: Pick<DecisionCard, "kind">, face: CardFace, ot
   return { ...face, lookAt: { text: lead + (face.lookAt?.text ? " · " + face.lookAt.text : ""), code: false } };
 }
 
-const BUILDERS: Array<(inst: Instance, dismissed?: ReadonlySet<string> | null) => DecisionCard | null> = [setupCard, budgetCard, scopeCard, branchMovedCard, prChecksCard];
+const BUILDERS: Array<(inst: Instance, dismissed?: ReadonlySet<string> | null) => DecisionCard | null> = [budgetCard, scopeCard, branchMovedCard, prChecksCard];
 
 /** The one card of these kinds a session raises (the first of setup,
  * budget, scope, the branch moved, the PR's checks), or null. A session on
@@ -382,13 +358,8 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
   const yes = (effect = card.approve.why || ""): FaceButton => ({ label: card.approve.label, effect, key: "Y", run: { do: "approve" } });
   const leave = (label = card.reject.label): FaceButton => ({ label, effect: card.reject.why || "", key: "N", run: { do: "reject" } });
   face.tone = EXTRA_TONE[card.kind];
-  if (card.reason && card.kind !== "setup") face.lookAt = null;
+  if (card.reason) face.lookAt = null;
   switch (card.kind) {
-    case "setup":
-      if (card.prep.command) face.lookAt = { text: card.prep.command, code: true };
-      face.yes = yes();
-      face.no = { ...leave("Don't run…"), note: { ask: "Why not? " + name + " reads this and goes on without it.", send: "Don't run" } };
-      break;
     case "budget":
       face.yes = yes();
       face.no = leave();
@@ -430,12 +401,22 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
       face.tone = s?.band === "trouble" ? "failed" : s?.band === "to_check" ? "done" : "attention";
       face.yes = card.approve.op ? { ...yes(), outward: !!s?.outward, careful: !!s?.careful } : null;
       if (face.yes && (face.yes.outward || face.yes.careful)) face.yes.key = "";
+      // A Yes that may carry a note (a failed live check's Send it back):
+      // one press sends it as it is; the note is a second way, never asked.
+      const withNote: FaceButton[] =
+        face.yes && s?.noteOptional
+          ? [{ label: face.yes.label.replace(/(…|\.\.\.)$/, "") + " with a note...", effect: face.yes.effect, key: "", run: face.yes.run, note: { ask: "Your note goes to " + name + (s.liveCheck ? " with what the check saw." : "."), send: face.yes.label.replace(/(…|\.\.\.)$/, "") } }]
+          : [];
       face.no = card.reject.op
         ? s?.noteRequired
           ? { ...leave(), note: { ask: "Why? " + (card.title ? name + " reads this." : "Say it in a few words."), send: card.reject.label.replace(/…$/, "") || "Send" } }
           : leave()
         : null;
+      // Code MindFlock held back (backend core/setup_trust): no key answers
+      // it until it was read (lib/approvalRead); its Yes never has one.
+      if (s?.trust && face.no) face.no = { ...face.no, readFirst: true };
       face.rows = (s?.rows || []).map((r, i) => ({ key: String(i + 1), label: r.label, desc: "", run: { do: "op", op: { op: "extra", act: "card", id: s!.id, answer: r.op } } }));
+      face.extras.push(...withNote);
       face.extras.push(...(card.extras || []).filter((x) => x.op).map((x): FaceButton => ({ label: x.label, effect: x.why || "", key: "", run: { do: "op", op: x.op! } })));
       // Its only door is its session, when it has one: no words to send here.
       face.extras.push(...more.filter((b) => b.run.do === "open"));

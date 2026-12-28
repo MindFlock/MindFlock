@@ -224,12 +224,10 @@ def test_an_answer_only_phone_gets_no_button_that_would_403():
             assert pg.answer_only_card_op(kind, op), (kind, op)
         assert bool(f["computer"]) == bool(f["hidden"]), kind
     by = dict(faces)
-    assert (
-        by["setup"]["yes"] is None and by["setup"]["no"]["label"] == "Don't run\u2026"
-    )
+    assert by["setup"]["yes"] is None and by["setup"]["no"]["label"] == "Don't run"
     assert (
         by["setup"]["computer"]
-        == "Answer \u201cApprove and run\u201d on your computer: it runs commands."
+        == "Answer \u201cApprove and run\u201d on your computer: it runs code that may not be yours."
     )
     assert (
         by["budget"]["computer"]
@@ -1042,3 +1040,62 @@ def test_a_choice_draws_every_answer_alike_with_its_explanation():
     ]
     src = STACK.read_text()
     assert 'btn(i === 0 ? "v1s-yes"' not in src
+
+
+# --------------------------------------------------------------------------- #
+# Held-back code (core/decision_kinds trust_card) on the phone
+# --------------------------------------------------------------------------- #
+def _trust_card(**kw):
+    c = {
+        "id": "c1",
+        "kind": "setup",
+        "headline": "acme/api wants to run its setup commands",
+        "yes": {
+            "label": "Approve and run",
+            "effect": "Runs it now",
+            "op": "yes",
+            "careful": True,
+        },
+        "no": {"label": "Don't run", "effect": "Nothing of it runs", "op": "no"},
+        "extras": [],
+        "trust": {"id": "r1", "hash": "a" * 64, "kind": "setup"},
+        "folds": [
+            {"id": "text", "title": "What would run", "body": "npm ci", "exact": True}
+        ],
+    }
+    c.update(kw)
+    return c
+
+
+def test_a_held_back_answer_names_the_hash_of_the_text_shown():
+    card = json.dumps(_trust_card())
+    assert stack(f"S.seenBody({card}, 'yes')") == {"hash": "a" * 64}
+    assert stack(f"S.seenBody({card}, 'no')") == {"hash": "a" * 64}
+    assert stack(f"S.seenBody({card}, 'open')") == {}
+
+
+def test_a_held_back_card_is_answered_by_a_tap_never_a_swipe():
+    card = json.dumps(_trust_card())
+    f = stack(f"S.face({card}, false)")
+    assert f["exact"] is True and f["careful"] is True
+    for d in ("right", "left"):
+        assert stack(f"S.act(S.face({card}, false), {json.dumps(d)})") == {
+            "act": "none"
+        }
+    assert "What would run" in stack(f"S.hint(S.face({card}, false))")
+
+
+def test_a_held_back_request_with_no_text_has_no_approve():
+    card = json.dumps(
+        _trust_card(yes=None, trust={"id": "", "hash": "", "kind": "command"})
+    )
+    f = stack(f"S.face({card}, false)")
+    assert f["yes"] is None and f["no"]["label"] == "Don't run"
+
+
+def test_the_exact_text_scrolls_inside_the_card_on_the_phone():
+    css = (STACK.parent / "mobile.css").read_text()
+    rule = css[css.index("html.v1 .v1s-exact {") :].split("}", 1)[0]
+    assert "overflow: auto" in rule and "max-width: 100%" in rule
+    assert "white-space: pre" in rule
+    assert '.v1s-card[data-kind="setup"] .v1s-fold { min-height: 44px; }' in css

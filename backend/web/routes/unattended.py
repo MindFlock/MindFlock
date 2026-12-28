@@ -36,7 +36,8 @@ itself"): everything that works or starts without the person.
   can reach; every working agent pauses at the end of its turn;
   ``computers`` names the ones it could not reach.
 
-A guest link gets 403. Routes only translate HTTP into core calls.
+A guest link gets 403. An anonymous caller of a computer that asks for no
+sign-in sees and acts on that computer alone (403 for another one's row). Routes only translate HTTP into core calls.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.web.core import auth as _auth
 from backend.web.core import guests as _guests
 from backend.web.core import unattended as _un
 
@@ -59,6 +61,16 @@ def _refuse_guest(request: Request) -> Optional[JSONResponse]:
             {"error": "not for a guest link", "code": "guest"}, status_code=403
         )
     return None
+
+
+async def _may_ask_others(request: Request) -> bool:
+    """Whether this caller may reach the other computers through this one's
+    key: not an anonymous caller of a computer that asks for no sign-in."""
+    from backend.web.core import remote
+
+    if await remote.may_lend_credential(request.scope):
+        return True
+    return await _auth.may_configure(request.scope)
 
 
 @router.get("/api/unattended")
@@ -80,7 +92,9 @@ async def running_list(request: Request) -> JSONResponse:
     if refused is not None:
         return refused
     computers: list = []
-    if request.query_params.get("mine") in ("1", "true"):
+    if request.query_params.get("mine") in ("1", "true") or not (
+        await _may_ask_others(request)
+    ):
         rows = await asyncio.to_thread(_un.running_rows)
     else:
         rows, computers = await _un.running_answer()
@@ -109,7 +123,9 @@ async def running_stop_all(request: Request) -> JSONResponse:
         return refused
     out = await _un.stop_all()
     out["computers"] = []
-    if request.query_params.get("mine") not in ("1", "true"):
+    if request.query_params.get("mine") not in ("1", "true") and (
+        await _may_ask_others(request)
+    ):
         try:
             asked, unreachable = _un.your_computers()
         except Exception:  # noqa: BLE001
@@ -147,6 +163,8 @@ async def _running_act(rid: str, verb: str, request: Request) -> JSONResponse:
     from urllib.parse import quote
 
     device, own = _un.split_row_id(rid)
+    if device and not await _may_ask_others(request):
+        return _auth.configure_refused()
     if device:
         status, body = await _un.relay(
             device, "/api/unattended/running/%s/%s" % (quote(own, safe=":"), verb)
@@ -191,7 +209,7 @@ async def unattended_dismiss(key: str, request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
-    item = await _un.dismiss(key)
+    item = await _un.dismiss(key, relay=await _may_ask_others(request))
     if item is None:
         return JSONResponse({"error": "nothing open called %s" % key}, status_code=404)
     return JSONResponse({"item": item})

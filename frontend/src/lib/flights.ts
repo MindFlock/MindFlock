@@ -644,6 +644,18 @@ export function waitingAuto(
   return status.issues_enabled === true;
 }
 
+/** A built-in route seeded on a timer as an example (Nightly chores): still
+ * switched off and with no folder, so the person never made it theirs.
+ * It is offered as an example, never counted or warned about as something
+ * on a timer (judge 9, finding 2: a fresh install showed "Scheduled 1" and
+ * an orange "needs a folder" for a schedule nobody made). Once it has a
+ * folder or is switched on it is the person's, like any route; a route of
+ * their own without a folder keeps its warning. */
+export function isExampleRoute(f: Pick<FlightPlan, "builtin" | "trigger" | "session"> | null | undefined): boolean {
+  if (!f || !f.builtin || f.trigger?.kind !== "schedule" || !f.trigger.paused) return false;
+  return !(f.session?.repo_path || "").trim();
+}
+
 /** The built-in saved stop a kind's flights use when its source names none. The
  * contract has no issue built-in: an issue is worked like a ticket. */
 export function builtinPlanFor(kind: WaitingKind | TriggerKind, plans?: readonly Pick<FlightPlan, "id">[] | null): string {

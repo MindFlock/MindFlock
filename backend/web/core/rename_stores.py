@@ -143,9 +143,13 @@ def _prompt_queue(old: str, new: str) -> None:
 
 
 def _setup_trust(old: str, new: str) -> None:
-    """A pending approval remembers the sessions waiting on it by title."""
+    """A pending approval remembers the sessions waiting on it by title, and
+    the mark of someone else's pull request is kept under its session's."""
     from backend.web.core import setup_trust as m
 
+    if m.untrusted_why(old):
+        with m._edit() as d:
+            move_key(d["untrusted"], old, new)
     if not any(old in (p.get("sessions") or {}) for p in m.pending_list()):
         return
     with m._edit() as d:
@@ -350,6 +354,14 @@ def _couldnt_do(old: str, new: str) -> None:
     """The "Couldn't do" list: an item's session and its tries name the
     session by its new title (core.couldnt_do)."""
     from backend.web.core import couldnt_do as m
+
+    m.rename_session(old, new)
+
+
+def _work_open(old: str, new: str) -> None:
+    """Open work a new session carries on stays that session's
+    (core.work_open ``carried_to``)."""
+    from backend.web.core import work_open as m
 
     m.rename_session(old, new)
 
@@ -780,6 +792,7 @@ def install() -> None:
     register("sent back", _rework, files=("rework.jsonl",))
     register("limit holds", _limit_holds, files=("limit_holds.json",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
+    register("open work", _work_open, files=("work_open.json",))
     register("ideas", _ideas, files=("ideas.json",))
     register(
         "running by itself", _unattended_stopped, files=("unattended_stopped.json",)

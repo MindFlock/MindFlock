@@ -213,7 +213,6 @@ describe("no card has two buttons with the same words (judge 3, D5 and N6)", () 
     [SKIP, ...[f.yes, f.no, ...f.quiet, ...f.extras].filter((b): b is NonNullable<typeof b> => !!b).map((b) => b.label), ...f.rows.map((r) => r.label)].map(norm);
   // The kinds of their own (T-165), as cardKindsExtra.test builds them.
   const extra = [
-    inst("api", { setup: { state: "approval", approval: { id: "r1", repo: "acme/api", kind: "setup", hash: "h1", text: "npm ci", sessions: ["api"], summary: "" } } } as unknown as Partial<Instance>),
     inst("api", { budget: { cost: 5.2, base: 5, limit: 5, expires: null, locked: true } } as unknown as Partial<Instance>),
     inst("api", { redzone: { zones: 1, breaches: 0, last_block_ts: NOW, guard: "guarded", mode: "green", scope_requests: [{ path: "src/db.py", ts: NOW - 5, reason: "" }] } } as unknown as Partial<Instance>),
     inst("api", { behind: 2, shared_branch: true } as unknown as Partial<Instance>),

@@ -74,6 +74,10 @@ describe("railChipWords", () => {
     ];
     for (const l of labels) expect(railChipWords(l).chip.length, l).toBeLessThanOrEqual(17);
   });
+
+  it("Waits for your approval: Waits on the chip, the whole word on the line", () => {
+    expect(railChipWords("Waits for your approval")).toEqual({ chip: "Waits", detail: "Waits for your approval", line: true });
+  });
 });
 
 describe("desktop and phone say the same words", () => {

@@ -499,6 +499,7 @@ def test_an_older_mindflock_refuses_it_and_it_stays_here(pair):
 def test_an_older_mindflock_is_skipped(pair):
     pair.mini_report = rep("mac-mini", starts=None)
     payload = route_payload()
+    payload.pop("title", None)  # a route's start has none yet
     got, why = run(A.place_held_why(payload, kind="flight"))
     assert got is None
     assert (
@@ -506,7 +507,9 @@ def test_an_older_mindflock_is_skipped(pair):
         == "mac-mini runs an older MindFlock that can't take a start with its route yet"
     )
     assert pair.mini.bodies() == []  # nothing was sent
-    assert "older MindFlock" in Path(os.environ["MINDFLOCK_PLACEMENT_LOG"]).read_text()
+    log = Path(os.environ["MINDFLOCK_PLACEMENT_LOG"]).read_text().splitlines()
+    (row,) = [json.loads(ln) for ln in log if "older MindFlock" in ln]
+    assert row["session"]  # which start it was about, though it has no name yet
 
 
 # --------------------------------------------------------------------------- #
@@ -655,7 +658,7 @@ def test_a_ticket_with_an_effort_skips_an_older_mindflock(pair):
     got = run(A.place_ticket(ticket_ask(effort="high")))
     assert got == {
         "placed": False,
-        "reason": "mac-mini runs an older MindFlock that can't take a ticket's "
+        "reason": "mac-mini runs an older MindFlock that can't take a start's "
         "effort level and launch flags yet",
     }
     assert pair.mini.bodies() == []

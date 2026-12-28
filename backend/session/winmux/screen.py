@@ -35,9 +35,10 @@ import pyte
 from pyte import modes as _mo
 from pyte.screens import Char, Cursor, StaticDefaultDict
 
+from backend.session.winmux.proto import DEFAULT_HISTORY
+
 __all__ = ["Term", "DEFAULT_HISTORY"]
 
-DEFAULT_HISTORY = 2000
 
 #: What the host answers for the child's terminal queries — tmux's answers,
 #: so an agent sees the same terminal it sees under tmux.
@@ -355,6 +356,9 @@ class Term:
 
     def resize(self, rows: int, cols: int) -> None:
         self.screen.resize(lines=max(1, rows), columns=max(1, cols))
+
+    def clear_history(self) -> None:
+        self.screen.history.clear()
 
     def set_history_limit(self, n: int) -> None:
         n = max(0, int(n))

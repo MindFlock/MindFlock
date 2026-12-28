@@ -99,6 +99,7 @@ RELAY_KIND: Dict[str, str] = {
     "verify_stop": "k-review",
     "verify": "k-review",
     "followup": "k-followup",
+    "live_check": "k-review",  # does merged work work live (core.work_open_cards)
     # MindFlock's own questions (one-click answers, no note).
     "account_switch": "k-account",  # continue on another account at a limit
     "share_history": "k-account",  # share an account's history
@@ -117,6 +118,10 @@ NOT_PUSHED: Dict[str, str] = {
     "overlap": (
         "two sessions in one file: the answer is which goes first, one of two "
         "orders, not a Yes and a No"
+    ),
+    "project_production": (
+        "where a project runs is a form to fill in (where, how a deploy is "
+        "seen), asked once per project; a phone push cannot hold it"
     ),
 }
 
@@ -197,6 +202,10 @@ def plain_op(card: dict, answer: str) -> Optional[str]:
     (a session, a view) instead of acting."""
     btn = card.get(answer) if answer in ("yes", "no") else None
     if not isinstance(btn, dict) or not btn.get("op"):
+        return None
+    if answer == "yes" and card.get("kind") == "setup":
+        # Code MindFlock held back (core.setup_trust) is approved where the
+        # exact text can be read first, never from a notification.
         return None
     op = str(btn["op"])
     calls = (card.get("_acts") or {}).get(op)
@@ -292,6 +301,11 @@ async def answer(
                 409, "kind", "That card is another kind of card now. Nothing was done."
             )
         yes = card.get("yes") or {}
+        trust = card.get("trust") if isinstance(card.get("trust"), dict) else {}
+        if trust.get("hash"):
+            # The answer id matched, and the card's id names the hash of its
+            # text: this is the text the notification was about.
+            payload["hash"] = trust["hash"]
         if said == "yes" and card.get("kind") == "review":
             # A check card's Yes says how far it was shown to go (core.carry
             # check_seen refuses another). The answer id matched, so this is

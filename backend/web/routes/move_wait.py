@@ -29,9 +29,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
+from backend.web.core import auth as _auth
 from backend.web.core import move_wait as _move_wait
 from backend.web.core.send_session import Refusal
 from backend.web.routes import placement_moves as _moves
@@ -64,7 +65,7 @@ def _answer(fn, *args, status: int = 200, **kw) -> JSONResponse:
 
 @router.post("/api/instances/{title}/move-to")
 async def post_move(title: str, request: Request) -> JSONResponse:
-    refused = _moves._refusal(request)
+    refused = await _moves._start_refusal(request)
     if refused is not None:
         return refused
     body = await _moves._body(request)
@@ -126,10 +127,14 @@ async def get_come_back() -> JSONResponse:
 
 
 @router.put("/api/placement/come-back")
-async def put_come_back(request: Request) -> JSONResponse:
+async def put_come_back(
+    request: Request, allowed: bool = Depends(_auth.configure_allowed)
+) -> JSONResponse:
     refused = _moves._refusal(request)
     if refused is not None:
         return refused
+    if not allowed:
+        return _auth.configure_refused()
     body = await _moves._body(request)
     try:
         await asyncio.to_thread(_move_wait.set_come_back, str(body.get("mode") or ""))

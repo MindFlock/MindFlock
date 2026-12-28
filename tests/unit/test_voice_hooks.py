@@ -321,10 +321,10 @@ def test_codex_install_files_replies_but_never_prints(dirs):
 def test_voice_lines_keep_the_command_shell_safe_and_tagged(dirs, tool_hook):
     cmd = am.hook_command("working", tool_hook=tool_hook)
     parts = shlex.split(cmd.split(" || true ")[0])
-    assert parts[0] == "python3" and parts[1] == "-c"
-    compile(parts[2], "<hook>", "exec")  # the embedded script parses
+    assert parts[:3] == ["python3", "-I", "-c"]
+    compile(parts[3], "<hook>", "exec")  # the embedded script parses
     assert am._HOOK_TAG in cmd
-    assert json.dumps(am.VOICE_INSTRUCTION) in parts[2]  # a literal, quoting-safe
+    assert json.dumps(am.VOICE_INSTRUCTION) in parts[3]  # a literal, quoting-safe
     if tool_hook:
         assert am.TOOL_HOOK_TAG in cmd
         assert cmd.index("_mf_tool_hook") < cmd.index("SystemExit")

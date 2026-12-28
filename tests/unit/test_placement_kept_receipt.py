@@ -1,7 +1,7 @@
 """A computer that restarts while a placed session is still starting never
 says "started" for a session it lost (docs/placement.md "One start, never
 twice"): the create is answered at once, the session is saved only when its
-start ends, so the receipt counts only from then (spawn_intent.place_kept).
+start ends, so the receipt counts only from then (spawn_intent.place_saved).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def _answered(title="sc-104", kept=False):
     assert SI.receipt_begin("spawn", rid, meta={"title": title}) is None
     SI.place_made(title)
     if kept:
-        SI.place_kept(title)
+        SI.place_saved([title])
     SI.receipt_finish("spawn", rid, 202, {"title": title})
     return rid
 
@@ -48,7 +48,7 @@ def test_still_starting_is_in_progress_until_it_is_saved():
     assert _state(rid, here={"sc-104"}) == "in_progress"
     got = P.received_cancel(rid, exists=lambda t: True)[1]
     assert got["state"] == "in_progress"  # nor may it be cancelled
-    SI.place_kept("sc-104")
+    SI.place_saved(["sc-104"])
     assert _state(rid, here={"sc-104"}) == "started"
 
 
@@ -57,10 +57,24 @@ def test_a_start_that_failed_or_was_closed_keeps_its_answer():
     assert _state(rid, here=set()) == "started"
 
 
-def test_in_progress_has_an_end(monkeypatch):
+@pytest.mark.parametrize("end", ["saved", "gone"])
+def test_in_progress_ends_with_the_start_not_with_a_clock(monkeypatch, end):
     rid = _answered()
-    monkeypatch.setattr(SI, "RECEIPT_STALE_S", 0.0)
-    assert _state(rid, here={"sc-104"}) == "started"
+    data = SI._place_load()
+    data[rid]["at"] -= 3600  # a slow first clone
+    SI._place_save(data)
+    assert _state(rid, here={"sc-104"}) == "in_progress"
+    if end == "saved":
+        SI.place_saved(["sc-104"])
+    assert _state(rid, here={"sc-104"} if end == "saved" else set()) == "started"
+
+
+def test_the_persons_own_session_of_that_name_does_not_vouch(monkeypatch):
+    rid = _answered()
+    _restart(monkeypatch)
+    SI.place_saved(["sc-104"])  # made since, saved since
+    assert _state(rid, here={"sc-104"}) == "in_progress"
+    assert _state(rid, here=set()) == "never_seen"
 
 
 def test_a_start_waiting_in_the_queue_is_started():
@@ -108,16 +122,22 @@ def test_a_restart_before_the_session_was_saved_lost_it(monkeypatch):
     assert SI.receipt_begin("spawn", rid)[0] == "cancelled"
 
 
-def test_a_repeat_after_that_restart_creates_it(monkeypatch):
+def test_a_repeat_after_that_restart_waits_for_the_sender_to_settle_it(monkeypatch):
+    # Its agent may still run in tmux: only a cancel, which ends that agent
+    # first, lets the start go on, and it goes on where it was sent from.
     rid = _answered()
     _restart(monkeypatch)
     monkeypatch.setattr(SI, "_exists_here", lambda t: False)
-    assert SI.receipt_begin("spawn", rid, meta={"title": "sc-104"}) is None
+    assert SI.receipt_begin("spawn", rid, meta={"title": "sc-104"})[0] == "running"
+    monkeypatch.setattr(P, "_lost_agent_ended", lambda rec: True)
+    got = P.received_cancel(rid, exists=lambda t: False)[1]
+    assert got["state"] == "cancelled"
 
 
 def test_a_session_that_came_back_is_started_for_good(monkeypatch):
     rid = _answered()
     _restart(monkeypatch)
+    SI.place_saved(["sc-104"], loaded=True)  # Engine's own load
     assert _state(rid, here={"sc-104"}) == "started"
     # Closed later: still the one start it was.
     assert _state(rid, here=set()) == "started"
@@ -129,7 +149,7 @@ def test_a_saved_session_stays_started_after_it_is_closed(
 ):
     rid = _answered(kept=before_the_answer)
     if not before_the_answer:
-        SI.place_kept("sc-104")
+        SI.place_saved(["sc-104"])
     _restart(monkeypatch)
     assert _state(rid, here=set()) == "started"
     assert P.received_cancel(rid, exists=lambda t: False)[1]["state"] == "started"
@@ -138,14 +158,15 @@ def test_a_saved_session_stays_started_after_it_is_closed(
 def test_a_receipt_from_before_this_was_kept_stands(monkeypatch):
     rid = _answered()
     data = SI._place_load()
-    del data[rid]["kept"]
+    del data[rid]["saved"]
     SI._place_save(data)
     _restart(monkeypatch)
     assert _state(rid, here=set()) == "started"
 
 
-def test_the_create_marks_it_right_after_its_save():
+def test_a_failed_start_marks_its_own_request():
+    # (A save marks what it wrote: test_wave5_backend, with the real engine.)
     src = inspect.getsource(SC)
     start = src[src.index("async def _bg_start()") :]
-    assert start.index("ENGINE.save") < start.index("place_kept, title")
-    assert start.index("place_kept, title") < start.index("except Exception")
+    failed = start.index("except Exception")
+    assert failed < start.index("_spawn_intent.place_saved, (), ")

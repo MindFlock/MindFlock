@@ -50,6 +50,7 @@ import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
 import { Dialog, ModalFocus, trapTab } from "../ui/Dialog";
+import { openFolderPicker } from "../../lib/folderPicker";
 import { Picker } from "../ui/Picker";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
@@ -165,6 +166,8 @@ import {
   agentMissingReason,
   agentPickNote,
   agentSignedOutLine,
+  agentSwapLine,
+  readyAgentFor,
   hasTypedDraft,
   newSessionResume,
   openingMode,
@@ -499,6 +502,13 @@ export function NewSessionDialog() {
   const loadDone = useRef(false);
   /** Agents installed here but known NOT signed in (GET /api/setup). */
   const [signedOut, setSignedOut] = useState<Record<string, boolean>>({});
+  /** Agents known signed in (the same read): what New may switch to. */
+  const [signedIn, setSignedIn] = useState<Record<string, boolean>>({});
+  /** The person picked the agent this opening: New never changes it. */
+  const agentChosen = useRef(false);
+  /** New moved off an agent that isn't signed in (judge 9, finding 5):
+   * from and to, for the one line that says why. */
+  const [agentSwap, setAgentSwap] = useState<{ from: string; to: string } | null>(null);
   /** The agent whose sign-in window is open over the dialog ("" = none). */
   const [signInFor, setSignInFor] = useState("");
   // The Folder field and the browser's visibility travel together: see
@@ -609,8 +619,11 @@ export function NewSessionDialog() {
       .then((st) => {
         if (!here()) return;
         const out: Record<string, boolean> = {};
+        const yes: Record<string, boolean> = {};
         for (const l of st.logins || []) if (l.logged_in === false) out[l.name] = true;
+        else if (l.logged_in === true) yes[l.name] = true;
         setSignedOut(out);
+        setSignedIn(yes);
       })
       .catch(() => {});
     deviceApi("")<{ providers?: Array<{ name: string; installed?: boolean }> }>("/api/providers/status")
@@ -662,10 +675,16 @@ export function NewSessionDialog() {
           const st = await dapi<{ logins?: Array<{ name: string; logged_in: boolean | null }> }>("/api/setup");
           if (!here()) return;
           const out: Record<string, boolean> = {};
+          const yes: Record<string, boolean> = {};
           for (const l of st.logins || []) if (l.logged_in === false) out[l.name] = true;
+          else if (l.logged_in === true) yes[l.name] = true;
           setSignedOut(out);
+          setSignedIn(yes);
         } catch {
-          if (here()) setSignedOut({});
+          if (here()) {
+            setSignedOut({});
+            setSignedIn({});
+          }
         }
       })();
     (async () => {
@@ -751,6 +770,8 @@ export function NewSessionDialog() {
       const fa = formAgent.current;
       formAgent.current = null;
       if (fa && !dev && fa.program && provs.some((p) => p.name === fa.program)) {
+        // Asked for by name (Try again): it stands, like a pick.
+        agentChosen.current = true;
         setAgent(fa.program);
         if (fa.model) setProfileModel(fa.model);
       }
@@ -778,6 +799,8 @@ export function NewSessionDialog() {
     // Back to the default route on every fresh open (the route effect
     // below fills it in once the config and the routes have landed).
     routeTouched.current = false;
+    agentChosen.current = false;
+    setAgentSwap(null);
     setBoxMatch(null);
     setKeeping(false);
     setTitle("");
@@ -1100,6 +1123,16 @@ export function NewSessionDialog() {
     // outlived the agent it was made for is a pin nobody chose.
     setProfileModel("");
   }, []);
+  /** The person's own pick of an agent (the chip's menu, the Agent field):
+   * it stands — New never moves it off again this opening. */
+  const chooseAgent = useCallback(
+    (value: string) => {
+      agentChosen.current = true;
+      setAgentSwap(null);
+      setAgent(value);
+    },
+    [setAgent]
+  );
 
   /** The canonical provider name behind whatever is in the Agent field —
    * mirrors the backend's resolve(): basename of the executable token,
@@ -1481,6 +1514,17 @@ export function NewSessionDialog() {
     setTicketBrief(null);
   }, [open]);
 
+  // The agent New preselected (the last used, the default) isn't signed in
+  // and another here is: New starts on the ready one and says why (judge 9,
+  // finding 5). Never over the person's own pick, never for another device.
+  useEffect(() => {
+    if (!open || device || agentChosen.current) return;
+    const cur = canonAgent(program);
+    const to = readyAgentFor(cur, providers.map((p) => p.name), installed, signedOut, signedIn, canonAgent(config?.default_program || ""));
+    if (!to) return;
+    setAgent(to);
+    setAgentSwap({ from: cur, to });
+  }, [open, device, program, providers, installed, signedOut, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
 
   const folderPath = repoPath.trim();
@@ -1563,6 +1607,13 @@ export function NewSessionDialog() {
   const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
   /** Installed but known not signed in: it would stop at its sign-in. */
   const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
+  /** The one line under the agent while New's own swap stands. */
+  const agentSwapped = !device && agentSwap && canonAgent(program) === agentSwap.to ? agentSwap : null;
+  const swapNote = agentSwapped ? (
+    <p className="nf-git-nudge nf-agent-swap" id="new-agent-swap" role="status">
+      {agentSwapLine(agentSwapped.from, agentSwapped.to)}
+    </p>
+  ) : null;
   /** More options' summary line: what in it is NOT the default. */
   const moreBits: string[] = [];
   if (title.trim()) moreBits.push("named " + title.trim());
@@ -2219,7 +2270,7 @@ export function NewSessionDialog() {
       label: agentName(p.name),
       checked: canonAgent(program) === p.name,
       detail: agentPickNote(p.name, installed, device ? null : signedOut) || undefined,
-      onSelect: () => setAgent(p.name),
+      onSelect: () => chooseAgent(p.name),
     }));
     return rows.length ? rows : [{ label: "No agent found", disabled: "install one in Setup" }];
   })();
@@ -2240,6 +2291,17 @@ export function NewSessionDialog() {
           return { label, entries, title };
         })()
       : null;
+  /** "Another folder…": the floating folder picker, started where the chip
+   * is; its pick sets the folder chip, nothing else changes. */
+  const anotherFolder = () => {
+    openFolderPicker({
+      title: "Where should it start?",
+      device: device || "",
+      start: (!general && folderPath) || homePath || "",
+      anchor: typeof document !== "undefined" ? document.getElementById("new-folder-chip") : null,
+      onPick: (path) => pickPlace({ kind: "repo", path, label: leafName(path), why: "", guessed: false }),
+    });
+  };
   const folderChip = {
     general,
     label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
@@ -2266,10 +2328,10 @@ export function NewSessionDialog() {
         id: "other",
         label: "Another folder…",
         icon: "folder" as const,
-        onSelect: () => {
-          setUpMyself();
-          focusFolderNext.current = true;
-        },
+        // The folder picker over the same box (judge 9, finding 4: it used to
+        // open the long form, with other words): pick one and New stays as
+        // it was, the chip on the folder picked.
+        onSelect: () => anotherFolder(),
       },
     ] as MenuEntry[],
   };
@@ -2618,7 +2680,7 @@ export function NewSessionDialog() {
             account={accountChip}
             folder={folderChip}
             computer={computerChip}
-            note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow || plainNote}
+            note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : swapNote || missingRow || plainNote}
             purpose={plainFolder && !general && !initRepo ? NEW_PURPOSE_PLAIN : undefined}
             route={route}
             onRoute={(id) => setRoute(id)}
@@ -2775,7 +2837,7 @@ export function NewSessionDialog() {
                   providers={providers}
                   installed={installed}
                   signedOut={device ? null : signedOut}
-                  setAgent={setAgent}
+                  setAgent={chooseAgent}
                   device={device}
                   authProfiles={authProfiles}
                   profileId={profileId}
@@ -2787,6 +2849,7 @@ export function NewSessionDialog() {
               </div>
               {agentMissing && missingNote}
               {agentSignedOut && signedOutNote}
+              {!agentMissing && !agentSignedOut && swapNote}
 
               {!general && (
               <FolderAids

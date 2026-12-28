@@ -180,6 +180,16 @@ InfoLog: Optional[_Logger] = None
 ErrorLog: Optional[_Logger] = None
 
 
+def _owner_only() -> None:
+    """The log and its backup, whoever made them readable to all (every
+    version before 1.0 did): to their owner only. Best effort."""
+    for path in (logFileName, logFileName + ".1"):
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
 def _rotate() -> Optional[TextIO]:
     """Close the current log, move it to ``<file>.1`` (keeping one backup) and
     open a fresh file. Repoints all three level loggers at the new handle.
@@ -197,7 +207,8 @@ def _rotate() -> Optional[TextIO]:
     except OSError:
         pass  # couldn't rotate — reopen and keep appending rather than lose logs
     try:
-        fd = os.open(logFileName, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o666)
+        fd = os.open(logFileName, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
+        _owner_only()
         f = os.fdopen(fd, "a", encoding="utf-8")
     except OSError:
         globalLogFile = None
@@ -214,7 +225,7 @@ def _rotate() -> Optional[TextIO]:
 def Initialize(daemon: bool) -> None:
     """Set up logging.
 
-    Opens the log file (``O_CREATE|O_WRONLY|O_APPEND``, mode 0666) and creates
+    Opens the log file (``O_CREATE|O_WRONLY|O_APPEND``, mode 0600) and creates
     the three level loggers. ``Close()`` should follow (deferred in Go). If the
     file cannot be opened a ``RuntimeError`` is raised (Go panics).
     """
@@ -224,8 +235,9 @@ def Initialize(daemon: bool) -> None:
         fd = os.open(
             logFileName,
             os.O_CREAT | os.O_WRONLY | os.O_APPEND,
-            0o666,
+            0o600,
         )
+        _owner_only()
         f = os.fdopen(fd, "a", encoding="utf-8")
     except OSError as err:
         raise RuntimeError("could not open log file: {}".format(err))

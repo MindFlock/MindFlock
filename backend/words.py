@@ -200,6 +200,12 @@ _TABLE_JSON = r"""
       "why": "sign-in",
       "word": "Waits for sign-in",
       "means": "its agent isn't signed in on this computer; it can't start or go on until you sign in, so it is a card in Needs you (Stopped)"
+    },
+    {
+      "id": "approval",
+      "why": "your approval",
+      "word": "Waits for your approval",
+      "means": "MindFlock held back a command, an install or an agent in a folder whose code may not be yours; it goes on when you answer its card in Needs you (Waiting on you)"
     }
   ],
   "pressure": [
@@ -991,6 +997,10 @@ _REASON_LINE = {
 }
 
 
+#: A sleeping session's line while it has work to check.
+ASLEEP_REVIEW_LINE = "Ready to review · asleep"
+
+
 def row_status(inst: dict) -> dict:
     """``{state, needs_you, line}`` of one row: the state id of the sidebar's
     status icon, whether it waits on you, and line 2 while it does (the
@@ -1011,6 +1021,10 @@ def row_status(inst: dict) -> dict:
     if ss.get("held"):
         return out("offline", True)
     if inst.get("sleeping"):
+        # Asleep with work to check: what Needs you says leads, "asleep"
+        # second (judge 9, finding 3; the web's rowStatus the same).
+        if _d(inst.get("ready_to_check")).get("card"):
+            return out("review", True, ASLEEP_REVIEW_LINE)
         return out("asleep")
     reason = ss["reason"]
     if ss["state"] == "needs_you":
@@ -1049,7 +1063,18 @@ def row_status(inst: dict) -> dict:
         return out("moving") if ss.get("moving") else out("waiting")
     if ss["state"] == "working":
         return out("working")
-    if inst.get("pr_merged"):
+    work = _d(inst.get("work"))
+    if inst.get("pr_merged") or work.get("merged"):
+        # Merged is not done (wave 1.28, core.work_open): work still waiting
+        # for its deploy or its live check says so, a failed live check is
+        # failed, and only done work has landed. Merged is read from the
+        # work item too (a local merge, a PR merged after the row last
+        # looked): merged work is never "Ready to review".
+        stage = str(work.get("stage") or "")
+        if stage == "failed":
+            return out("failed", False, str(work.get("line") or ""))
+        if stage and stage != "done":
+            return out("waiting", False, str(work.get("line") or ""))
         return out("landed")
     if ss.get("ready_to_check"):
         return out("review", True, "Ready to review")

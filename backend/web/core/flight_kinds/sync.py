@@ -102,14 +102,20 @@ def _title(config: dict) -> str:
     return "%s %s" % (verb, config.get("with") or "main")
 
 
-def _script(cfg: dict, target: str, ref: str, origin: bool) -> str:
+def _script(cfg: dict, target: str, ref: str, origin: bool, hooks: bool = True) -> str:
+    """``hooks`` False (a tree nobody here vouched for, someone else's pull
+    request: :func:`backend.providers.tree_guard.untrusted`): the fetch and the
+    merge / rebase run with git hooks off, so a relative ``core.hooksPath`` can't
+    run the tree's own scripts (reference-transaction, post-merge,
+    post-checkout, post-rewrite)."""
+    git = "git" if hooks else "git -c core.hooksPath=%s" % shlex.quote(os.devnull)
     lines = ["set -e"]
     if cfg["fetch"] and origin:
-        lines.append("git fetch origin %s" % shlex.quote(target))
+        lines.append("%s fetch origin %s" % (git, shlex.quote(target)))
     if cfg["how"] == "merge":
-        lines.append("git merge --no-edit %s" % shlex.quote(ref))
+        lines.append("%s merge --no-edit %s" % (git, shlex.quote(ref)))
     else:
-        lines.append("git rebase %s" % shlex.quote(ref))
+        lines.append("%s rebase %s" % (git, shlex.quote(ref)))
     return "\n".join(lines)
 
 
@@ -144,13 +150,25 @@ def _start(flight: dict, step: dict) -> dict:
         raise _kinds.StepFailed(
             "the worktree has uncommitted changes: commit them first, then sync"
         )
+    from backend.providers import tree_guard as _tg
+
+    # Hooks also stay off when it brings in anything but a base branch: that
+    # commit is only known once the script has fetched it.
+    hooks = target in {
+        default_branch(folder),
+        *(r.partition("refs/remotes/origin/")[2] for r in _tg.base_refs(folder)),
+    } and not _tg.untrusted(
+        title=str(flight.get("session") or ""), workdir=folder, fresh=True
+    )
     _driver.run_shell(
         flight,
         step,
-        _script(cfg, target, ref, origin),
+        _script(cfg, target, ref, origin, hooks),
         300.0,
         folder,
         env_extra=_ENV,
+        # MindFlock's own git script (hooks off in a tree that isn't yours).
+        ask=False,
     )
     return detail
 

@@ -230,6 +230,116 @@ export function cornerPlace(bottom: Box, top: Box, avoid: readonly Box[], pane?:
   return "off";
 }
 
+/** Where the card is and whether it is folded to one line. */
+export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean };
+
+/** The card's place with what it must not cover: the whole card at a free
+ * corner; with no free corner, folded to one line (the head, the session,
+ * "asks you", the headline cut) where that line covers nothing, else where it
+ * is clear of what is being edited; off only when even the line would sit on
+ * that (judge 9, finding 8: it sat over a pane's answer choices and over
+ * Routes' "What it does"). `cover` is the page's controls and the text being
+ * read (`readBoxes`), `edit` the panels being edited. Pure. */
+export function cornerSpot(
+  whole: { bottom: Box; top: Box },
+  line: { bottom: Box; top: Box },
+  edit: readonly Box[],
+  cover: readonly Box[],
+  pane?: Box | null
+): CornerSpot {
+  const all = [...edit, ...cover];
+  const full = cornerPlace(whole.bottom, whole.top, all, pane);
+  if (full !== "off") return { place: full, fold: false };
+  const thin = cornerPlace(line.bottom, line.top, all, pane);
+  if (thin !== "off") return { place: thin, fold: true };
+  const anyhow = cornerPlace(line.bottom, line.top, edit, pane);
+  return { place: anyhow, fold: anyhow !== "off" };
+}
+
+/** How far apart the points are that look under either corner for text. */
+export const READ_STEP_X = 40;
+export const READ_STEP_Y = 16;
+
+/** What is under the corners that the person reads or presses: the box of
+ * each text or control found at a grid of points over `places` (`probe`
+ * answers for one point). A terminal's lines count where they hold text,
+ * not where they are blank. Pure but for `probe`. */
+export function readBoxes(places: readonly Box[], probe: (x: number, y: number) => Box | null): Box[] {
+  const out: Box[] = [];
+  const seen = new Set<string>();
+  for (const p of places) {
+    for (let y = p.top + READ_STEP_Y / 2; y < p.bottom; y += READ_STEP_Y) {
+      for (let x = p.left + READ_STEP_X / 2; x < p.right; x += READ_STEP_X) {
+        if (out.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)) continue;
+        const b = probe(x, y);
+        if (!b) continue;
+        const k = [b.top, b.bottom, b.left, b.right].map(Math.round).join(",");
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(b);
+      }
+    }
+  }
+  return out;
+}
+
+/** Not the page's: the card itself and the panels that share its corner. */
+const NOT_THE_PAGE = ".corner-card, .corner-stack, .ui-toasts, .xterm-helpers";
+
+/** The text or control at one point of the page, under the card: the
+ * line of text the point is on (a non-blank run), or the control. */
+export function textAt(doc: Document = document): (x: number, y: number) => Box | null {
+  const box = (r: DOMRect | ClientRect) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  return (x, y) => {
+    const under = doc.elementsFromPoint(x, y).find((el) => !el.closest(NOT_THE_PAGE)) as HTMLElement | undefined;
+    if (!under) return null;
+    // A terminal's lines take no pointer: read the line at this height, as
+    // far as its last letter.
+    const term = under.closest(".xterm");
+    if (term) return termTextAt(doc, term, x, y);
+    const control = under.closest(PAGE_CONTROL);
+    if (control && !control.closest(".xterm")) return box(control.getBoundingClientRect());
+    for (const n of Array.from(under.childNodes)) {
+      if (n.nodeType !== 3 || !(n.textContent || "").trim()) continue;
+      const range = doc.createRange();
+      range.selectNodeContents(n);
+      for (const r of Array.from(range.getClientRects())) {
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return box(r);
+      }
+    }
+    return null;
+  };
+}
+
+/** The text of a terminal's line at (x, y), from its start to its last
+ * letter (the blanks after it are not text). */
+function termTextAt(doc: Document, term: Element, x: number, y: number): Box | null {
+  for (const row of Array.from(term.querySelectorAll<HTMLElement>(".xterm-rows > div"))) {
+    const r = row.getBoundingClientRect();
+    if (y < r.top || y > r.bottom) continue;
+    const walker = doc.createTreeWalker(row, 4);
+    let last: Text | null = null;
+    let at = 0;
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+      const i = (n.data || "").search(/\S\s*$/);
+      if (i >= 0) {
+        last = n;
+        at = i;
+      }
+    }
+    if (!last) return null;
+    const range = doc.createRange();
+    range.setStart(row, 0);
+    range.setEnd(last, at + 1);
+    const end = range.getBoundingClientRect().right;
+    return x <= end ? { top: r.top, bottom: r.bottom, left: r.left, right: end } : null;
+  }
+  return null;
+}
+
+/** The height of the card folded to one line. */
+export const CORNER_LINE_PX = 40;
+
 /** Whether the corner shows nothing at all now. */
 export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean; narrow: boolean }): boolean {
   return !ctx.on || ctx.view === "decisions" || ctx.overlay || ctx.narrow;
@@ -380,9 +490,12 @@ export function CornerCard() {
   const [armed, setArmed] = useState(false);
   const [line, setLine] = useState("");
   const [busy, setBusy] = useState(false);
-  const [place, setPlace] = useState<"bottom" | "top" | "off">("bottom");
-  // Where the card's foot was when last drawn at the bottom.
+  const [spot, setSpot] = useState<CornerSpot>({ place: "bottom", fold: false });
+  const place = spot.place;
+  // Where the card's foot was when last drawn at the bottom; its height
+  // when last drawn whole (a folded card still places the whole one).
   const bottomAt = useRef(0);
+  const wholeH = useRef(0);
   const toursSeen = useUi((s) => s.toursSeen);
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -463,18 +576,35 @@ export function CornerCard() {
     // drawn there (over the bottom bar, the memory strip when it shows),
     // the top one under the two top bars (CornerCard.css).
     const r = el.getBoundingClientRect();
-    const h = r.height;
+    const folded = el.dataset.fold === "true";
+    if (!folded) wholeH.current = r.height;
+    const h = wholeH.current || r.height;
     if (place === "bottom") bottomAt.current = r.bottom;
     const low = bottomAt.current || window.innerHeight - 42;
     const css = getComputedStyle(document.documentElement);
     const bar = (name: string, or: number) => parseFloat(css.getPropertyValue(name)) || or;
     const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;
-    const bottomBox = { top: low - h, bottom: low, left: r.left, right: r.right };
-    const topBox = { top: high, bottom: high + h, left: r.left, right: r.right };
-    const avoid = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...controlBoxes([bottomBox, topBox])];
+    // A folded card keeps the whole one's width (CornerCard.css).
+    const { left, right } = r;
+    const bottomBox = { top: low - h, bottom: low, left, right };
+    const topBox = { top: high, bottom: high + h, left, right };
+    const edit = editedBoxes().map((b) => b.getBoundingClientRect());
     const pane = keyboardPane()?.getBoundingClientRect() || null;
-    if (!avoid.length && !pane) return setPlace("bottom");
-    setPlace(cornerPlace(bottomBox, topBox, avoid, pane));
+    const probe = textAt();
+    // The bottom right first: free there, the top is not looked under.
+    const clearLow = !edit.some((b) => overlaps(b, bottomBox)) && !(pane && overlaps(pane, bottomBox));
+    if (clearLow && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) {
+      return setSpot((was) => (was.place === "bottom" && !was.fold ? was : { place: "bottom", fold: false }));
+    }
+    // The page's controls and the text being read under either corner, the
+    // terminals' lines included (judge 9, finding 8).
+    const cover = [...controlBoxes([bottomBox, topBox]), ...readBoxes([bottomBox, topBox], probe)];
+    const line = {
+      bottom: { top: low - CORNER_LINE_PX, bottom: low, left, right },
+      top: { top: high, bottom: high + CORNER_LINE_PX, left, right },
+    };
+    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane);
+    setSpot((was) => (was.place === next.place && was.fold === next.fold ? was : next));
   });
   // The hint line shows on one card, once per person: only once this page
   // has the synced list, so a hint seen on another page never shows again.
@@ -487,14 +617,16 @@ export function CornerCard() {
     };
   }, []);
   const hint = pulled && !!card && !small && cornerHint(toursSeen, hintCard, card.id);
+  // A folded card shows no hint: it is not used up there.
+  const folded = spot.fold && !armed;
   useEffect(() => {
-    if (!hint || !id || off) return;
+    if (!hint || !id || off || folded) return;
     const t = setTimeout(() => {
       hintCard = id;
       markHintSeen();
     }, CORNER_HINT_MS);
     return () => clearTimeout(t);
-  }, [hint, id, off]);
+  }, [hint, id, off, folded]);
   // Going to the card, answering it or putting it away reads it too.
   const readHint = () => {
     if (!hint || !id) return;
@@ -534,7 +666,8 @@ export function CornerCard() {
     noteAnswered(refs);
     if (armed) disarm(true);
     try {
-      const out = await api<{ ok?: boolean; effect?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: {} });
+      // A card about held-back code names the hash of the text it showed.
+      const out = await api<{ ok?: boolean; effect?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
       toast(btn.label.replace(/…$/, "") + " — " + title + (out?.effect ? ". " + out.effect : ""));
       // Your answers takes the row the server just wrote down.
       refreshAnswers();
@@ -564,7 +697,10 @@ export function CornerCard() {
     setLater(new Set(putOff));
     if (armed) disarm(true);
   };
-  const sf = small ? smallFace(card) : null;
+  // Code MindFlock held back (its `trust`) is approved where its exact text
+  // can be read: here its Yes is Read it, which opens the card on Needs you.
+  const sf = small ? smallFace(card) : card.trust?.hash ? { look: lookLine(card.look_at), read: true } : null;
+  if (sf && card.trust?.hash) sf.read = true;
   const openCard = () => {
     if (armed) disarm(false);
     useUi.getState().openDecisions({ target: title });
@@ -582,12 +718,16 @@ export function CornerCard() {
   };
 
   const look = sf ? sf.look : lookLine(card.look_at);
+  // Folded to one line while no corner is free, until the person goes to it
+  // (a click or Alt+A unfolds it where it is: SPEC §6.6.1, no key before).
+  const fold = folded;
   return (
     <aside
       ref={root}
       className="corner-card"
       data-armed={armed ? "true" : "false"}
       data-place={place}
+      data-fold={fold ? "true" : undefined}
       data-size={small ? "small" : undefined}
       aria-hidden={place === "off" || undefined}
       role="group"
@@ -605,56 +745,64 @@ export function CornerCard() {
       <div className="corner-head">
         <AgentLogo agent={card.session?.agent || ""} size={16} decorative />
         <b className="corner-title">{title}</b>
-        <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        {fold ? (
+          <span className="corner-fold-line" title={card.headline}>
+            asks you: {card.headline}
+          </span>
+        ) : (
+          <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        )}
         <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
           <Icon name="x" size={12} />
         </button>
       </div>
-      <div className="corner-headline">{card.headline}</div>
-      {look && <div className="corner-look">{look}</div>}
-      {card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
-      <div className="corner-buttons">
-        {!yes && !no ? (
-          <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>
-            {CORNER_OPEN}
-          </button>
-        ) : (
-          <>
-            {no && (
-              <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
-                {no.label}
-                {armed && <Kbd>N</Kbd>}
-              </button>
-            )}
-            {yes && sf?.read && (
-              <button type="button" className={btnClass("primary", "sm") + " corner-read"} title="Opens this card on Needs you" onClick={openCard}>
-                {CORNER_READ}
-                {armed && <Kbd>Y</Kbd>}
-              </button>
-            )}
-            {yes && !sf?.read && (
-              <button
-                type="button"
-                className={btnClass("primary", "sm") + " corner-yes"}
-                title={yes.effect}
-                disabled={busy}
-                data-outward={yes.outward ? "true" : undefined}
-                data-careful={yes.careful ? "true" : undefined}
-                onClick={() => void answer("yes")}
-              >
-                {yes.label}
-                {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
-              </button>
-            )}
-          </>
-        )}
-      </div>
-      {line && (
+      {!fold && <div className="corner-headline">{card.headline}</div>}
+      {!fold && look && <div className="corner-look">{look}</div>}
+      {!fold && card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
+      {!fold && (
+        <div className="corner-buttons">
+          {!yes && !no ? (
+            <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>
+              {CORNER_OPEN}
+            </button>
+          ) : (
+            <>
+              {no && (
+                <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
+                  {no.label}
+                  {armed && <Kbd>N</Kbd>}
+                </button>
+              )}
+              {yes && sf?.read && (
+                <button type="button" className={btnClass("primary", "sm") + " corner-read"} title="Opens this card on Needs you" onClick={openCard}>
+                  {CORNER_READ}
+                  {armed && <Kbd>Y</Kbd>}
+                </button>
+              )}
+              {yes && !sf?.read && (
+                <button
+                  type="button"
+                  className={btnClass("primary", "sm") + " corner-yes"}
+                  title={yes.effect}
+                  disabled={busy}
+                  data-outward={yes.outward ? "true" : undefined}
+                  data-careful={yes.careful ? "true" : undefined}
+                  onClick={() => void answer("yes")}
+                >
+                  {yes.label}
+                  {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {!fold && line && (
         <p className="corner-line" role="status">
           {line}
         </p>
       )}
-      {(armed || (hint && !small) || more) && (
+      {!fold && (armed || (hint && !small) || more) && (
         <div className="corner-foot">
           {armed ? <span title={sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}>{sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}</span> : hint && !small ? <span title={CORNER_FOOT}>{CORNER_FOOT}</span> : <span />}
           {more && (

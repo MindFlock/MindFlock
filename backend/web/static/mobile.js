@@ -150,6 +150,9 @@
   // layoutOf). The rules that decide what is on screen and where typing goes
   // are window.MindFlockFlock's, so node checks the same code (verify/).
   var FL = window.MindFlockFlock || null;
+  // Merged work is past review (mobile-flock.js pastReview): no "Ready to
+  // review", check card word or "Ready for a PR" for it.
+  function pastReviewOf(inst) { return !!(FL && FL.pastReview && FL.pastReview(inst)); }
   var flock = { on: false, v1: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
   // The session list's reachability. `listLoaded` flips on the first good
   // answer from /api/instances (until then the header says "Loading
@@ -1254,6 +1257,8 @@
     verify_confirm: "Confirm verified",
     verify_failed: "Verify failed",
     verify_blocked: "Verify blocked",
+    // MindFlock held something back here and asks (lib/sessionState.ts the same).
+    approval: "Waits for your approval" /*w:wait.approval*/,
   };
   // Idle this long on uncommitted changes and the row says so — calmly, out
   // of the bell (sessionState.ts UNCOMMITTED_IDLE_S).
@@ -1458,12 +1463,24 @@
         return st("offline", { label: "Couldn't start", restartable: !inst.remote_peer, restartLabel: "Try again", hint: ashint });
       return st("starting", { label: "Trying again", tone: "muted", hint: ashint });
     }
+    // Asleep with work to check: the review first, "asleep" second (judge 9,
+    // finding 3; the desktop's lib/tileState the same).
+    if (inst.sleeping && inst.ready_to_check && inst.ready_to_check.card && !(typeof pastReviewOf === "function" && pastReviewOf(inst)))
+      return st("idle", { label: "Ready to review · asleep", tone: "neutral",
+                          hint: "Finished: its work waits in Needs you › To check — opening it or sending it anything wakes it" });
     if (inst.sleeping)
       return st("idle", { label: "Asleep" /*w:state.asleep*/, tone: "muted",
                           hint: (inst.sleeping.reason === "shutdown"
                                   ? "Asleep since the computer was turned off"
                                   : "Asleep to free memory") +
                                 " — opening it or sending it anything wakes it" });
+    // Held back until its card in Needs you is answered (backend
+    // core/setup_trust; lib/sessionState.ts approvalOf the same).
+    var asked = (inst.approval && inst.approval.id) ||
+      (inst.setup && inst.setup.state === "approval") ||
+      (inst.check && inst.check.state === "approval");
+    if (asked)
+      return needsYou("approval", "Read what would run and answer it in Needs you");
     if (inst.setup && inst.setup.state === "running")
       return st("starting", { hint: "Worktree setup running" });
     if (inst.setup && inst.setup.state === "failed")
@@ -1621,7 +1638,10 @@
     var lane = inst.lane && inst.lane.target ? inst.lane.target : inst.autopilot && inst.autopilot.depth;
     // Not one whose PR already merged by squash (`pr_merged`: the branch is
     // exactly the commit that PR merged) — ordering.ts attentionItems.
-    if (inst.stage === "pushed" && lane !== "push" && !inst.pr_merged) return "ready";
+    // Past review once the server follows the work past the merge
+    // (mobile-flock.js pastReview: the desktop's lib/pastReview).
+    var pastMerge = !!(inst.work && inst.work.id && inst.work.stage && inst.work.stage !== "building");
+    if (inst.stage === "pushed" && lane !== "push" && !inst.pr_merged && !pastMerge) return "ready";
     return "";
   }
   // A verify checker (`hidden_by: "verify"`; a row without the flag goes by
@@ -17017,6 +17037,12 @@
   function flockToCheck() {
     var R = window.MindFlockHomeReview, out = {};
     if (R && R.sessions) R.sessions().forEach(function (t) { out[t] = true; });
+    // Merged work is never to review: drop what the server follows past the
+    // merge (the desktop's readyToCheckOf the same).
+    Object.keys(out).forEach(function (t) {
+      var i = typeof instByTitle === "function" ? instByTitle(t) : null;
+      if (i && typeof pastReviewOf === "function" && pastReviewOf(i)) delete out[t];
+    });
     return out;
   }
   // The verb for what a session needs, the same on its card and its header.
@@ -17713,12 +17739,21 @@
     // "PR didn't open", "Landed" — never calmer than the card.
     var Home = window.MindFlockHome;
     var card = FL.cardLineOf && Home && Home.decisions ? FL.cardLineOf(Home.decisions(), inst.title) : null;
+    // Its piece of work (wave 1.28, mobile-flock.js workSays: the desktop's
+    // one rule): merged is not done; its line is the server's, as it is.
+    var work = FL.workSays ? FL.workSays(inst) : null;
     var state = FL.stateOf({
       needs: r.needs, reason: r.ss.reason || "", state: r.state, offline: r.offline,
       asleep: !!inst.sleeping, landed: !!inst.pr_merged || inst.stage === "merged",
-      checkable: !!flockToCheck()[inst.title], card: card,
+      checkable: !!flockToCheck()[inst.title], card: card, work: work,
     });
-    var cardSaid = card && state === card.state;
+    var workSaid = !!(work && work.line && state === work.state && !r.needs);
+    var cardSaid = card && state === card.state && !workSaid;
+    // Asleep with work to check (judge 9, finding 3): what Needs you says
+    // leads, "asleep" the quieter second word; its Wake stays.
+    var asleepSaid = !!inst.sleeping && state !== "asleep" && (cardSaid || state === "review");
+    var cardWord = asleepSaid ? (cardSaid ? card.word : "Ready to review") + " · asleep" : cardSaid ? card.word : "";
+    if (asleepSaid) cardSaid = true;
     var step = fl && fl.step && fl.step.title ? String(fl.step.title).trim() : "";
     // The desktop bottom bar's rule (mobile-flock.js homeGroup / bucket):
     // Working is what that bar counts as working; a queued or held start,
@@ -17736,10 +17771,10 @@
       quiet: quiet,
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
-      detail: cardSaid ? flockClip(card.word, 90) : r.needs ? flockClip(flockLine(r), 90) : "",
+      detail: workSaid ? flockClip(work.line, 90) : cardSaid ? flockClip(cardWord, 90) : r.needs ? flockClip(flockLine(r), 90) : "",
       // The card's words take the task line's place, as on the desktop's
       // row (rowStatus `line`): what it waits on comes first.
-      line: quiet ? FL.heardLine(inst) : cardSaid ? flockClip(card.word, 90) : flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
+      line: quiet ? FL.heardLine(inst) : workSaid ? flockClip(work.line + (inst.sleeping ? " · asleep" : ""), 90) : cardSaid ? flockClip(cardWord, 90) : flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
       // A move or Bring back that failed: the row wraps its whole reason.
       moveFailed: moveFailed,
       dots: FL.dots(fl),

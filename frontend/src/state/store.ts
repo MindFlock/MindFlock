@@ -50,11 +50,11 @@ export type MainView = "grid" | "routes" | "sky" | "decisions" | "reports";
 
 /** Your list's views by the dialog target each had (lib/couldntDo,
  * tidy/tidyModel — the strings, so the store imports neither). */
-const TAB_TARGET = { todo: "todo:list", couldnt: "couldnt-do", leftovers: "leftovers", history: "todo:history" } as const;
+const TAB_TARGET = { todo: "todo:list", couldnt: "couldnt-do", leftovers: "leftovers", history: "todo:history", notdone: "todo:notdone" } as const;
 /** The view an old To-do dialog target names, or null (a row or session:
  * what needs you, started there). */
-export function tabForTarget(target: string | null | undefined): "todo" | "couldnt" | "leftovers" | "history" | null {
-  for (const [k, v] of Object.entries(TAB_TARGET)) if (v === target) return k as "todo" | "couldnt" | "leftovers" | "history";
+export function tabForTarget(target: string | null | undefined): "todo" | "couldnt" | "leftovers" | "history" | "notdone" | null {
+  for (const [k, v] of Object.entries(TAB_TARGET)) if (v === target) return k as "todo" | "couldnt" | "leftovers" | "history" | "notdone";
   return null;
 }
 /** The saved view, read back: anything this build doesn't know (a view a
@@ -279,7 +279,7 @@ interface UiState {
   deckStart: {
     target: string;
     n: number;
-    tab?: "todo" | "couldnt" | "leftovers" | "history";
+    tab?: "todo" | "couldnt" | "leftovers" | "history" | "notdone";
     /** A plain door (no target named, no tab: the top bar's Needs you,
      * Alt+J, the View row): where Decisions was left, to go back to when the
      * session you are on has nothing waiting (lib/decisionsPick doorStart). */
@@ -533,8 +533,9 @@ interface UiState {
   openDecisions(opts?: {
     target?: string | null;
     scope?: { device?: string; repo?: string } | null;
-    /** Open on one of your list's views instead of what needs you. */
-    tab?: "todo" | "couldnt" | "leftovers" | "history";
+    /** Open on one of your list's views (or Not done yet) instead of what
+     * needs you. */
+    tab?: "todo" | "couldnt" | "leftovers" | "history" | "notdone";
   }): void;
   setDeckScope(scope: { device?: string; repo?: string } | null): void;
   setGridRows(rows: string[][]): void;

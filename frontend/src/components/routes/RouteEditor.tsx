@@ -381,6 +381,23 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"" | "saving" | "saved">("");
   const [catalogAt, setCatalogAt] = useState<number | null>(null);
+  /** The stop just added: focus goes to its row once the catalog has closed
+   * (judge 9, finding 7: focus went back to Add a stop, so a stray space
+   * opened the catalog again, letters became its search and Enter added a
+   * stop nobody chose). */
+  const [focusStep, setFocusStep] = useState<string | null>(null);
+  const editorRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!focusStep) return;
+    // After the catalog's own focus-back (its unmount), so this one wins.
+    const t = setTimeout(() => {
+      const row = editorRef.current?.querySelector<HTMLElement>('.re-row[data-step="' + CSS.escape(focusStep) + '"] .re-row-main');
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView?.({ block: "nearest" });
+      setFocusStep(null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [focusStep]);
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
   const latest = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -455,10 +472,15 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
       const steps = insertSteps(latest.current.steps, at, [step]);
       setSteps(steps);
       setOpen(steps[at]?.id ?? null);
+      setFocusStep(steps[at]?.id ?? null);
       return;
     }
     const src = plans.find((p) => p.id === drop.planId);
-    if (src) setSteps(insertSteps(latest.current.steps, at, src.steps));
+    if (src) {
+      const steps = insertSteps(latest.current.steps, at, src.steps);
+      setSteps(steps);
+      setFocusStep(steps[at]?.id ?? null);
+    }
   };
 
   const toggleStar = async (on: boolean) => {
@@ -506,7 +528,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
     );
 
   return (
-    <section className="re-editor" aria-label={"Route: " + draft.name} data-route={plan.id}>
+    <section ref={editorRef} className="re-editor" aria-label={"Route: " + draft.name} data-route={plan.id}>
       <header className="re-head">
         {fixed ? (
           <h1 className="re-title">{draft.name}</h1>
