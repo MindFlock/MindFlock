@@ -55,7 +55,8 @@ describe("the upper bar is what you do; the lower bar is where you are (SPEC §5
     const lower = code("components/LowerBar.tsx");
     expect(lower).toContain('incoming: () => openDialogFor("intake"),');
     expect(lower).toContain('kbd: s.key("intake"),');
-    expect(lower).toContain('const incomingOpen = useUi((s) => s.openDialog === "intake");');
+    // Open, or under a dialog opened over it (judge 7 newcomer 6).
+    expect(lower).toContain('const incomingOpen = useUi((s) => pageShown(s)?.name === "intake");');
   });
 
   it("the Needs you tab counts what needs you — the server's one count (lib/oneList), else lib/needsYou, else the work to check", () => {

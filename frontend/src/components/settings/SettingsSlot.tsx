@@ -5,10 +5,10 @@
 
 import { useEffect, useState } from "react";
 import { usePagesChunk } from "../../lib/pagesChunk";
-import { useUi } from "../../state/store";
+import { pageShown, useUi } from "../../state/store";
 
 export function SettingsSlot(props: { onOpenSysLogsPane?: () => void }) {
-  const open = useUi((s) => s.openDialog === "settings");
+  const open = useUi((s) => pageShown(s)?.name === "settings");
   const [ever, setEver] = useState(open);
   useEffect(() => {
     if (open) setEver(true);
