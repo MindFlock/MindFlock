@@ -871,7 +871,7 @@ function DeviceBlock({ device, dropped = "", onDone, target = false, targetRef }
 							type: "checkbox",
 							checked: force,
 							onChange: (e) => setForce(e.target.checked)
-						}), " Even if it is mid-turn"]
+						}), " Even if it is in the middle of a task"]
 					}), err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "sky-device-err",
 						children: err
@@ -8693,9 +8693,18 @@ var REACH_BUTTON = "Let your phone reach this computer";
 var REACH_TITLE = "Let your phone reach this computer?";
 var REACH_TEXT = "Right now MindFlock answers only this computer. After this, your phone and your other computers on Tailscale can open it too, with this computer's access token or a sign-in of their own. MindFlock restarts once: your sessions keep running, and this window stays signed in.";
 var REACH_VERB = "Allow and restart";
-var REACH_LABEL = "Your phone can reach this computer";
 var REACH_NOT_YET = "Not yet: MindFlock answers only this computer";
 var REACH_OK = "Yes, over Tailscale";
+var NEEDS_TAILSCALE = "Your phone needs Tailscale, a free app, signed in to the same account as this computer.";
+var STEP_COMPUTER = "1. Tailscale on this computer";
+var STEP_PHONE = "2. Tailscale on your phone";
+var STEP_REACH = "3. Your phone can reach this computer";
+var STEP_SCAN = "4. Scan MindFlock's code";
+function openLine(qrShown, iphonePaired) {
+	if (!qrShown) return "Do steps 1 to 3 below. Then MindFlock's code shows in step 4.";
+	return iphonePaired ? "Scan MindFlock's code in step 4 with the phone's camera, or in the MindFlock app" : "Scan MindFlock's code in step 4 with the phone's camera";
+}
+var SCAN_WAITING = "MindFlock's code shows here once steps 1 to 3 are done.";
 var SECURITY_PAGE = "Settings › Access & security";
 var SCAN_LINE = "Scan this with your iPhone's camera or in the MindFlock app.";
 var SCAN_LINE_BROWSER = "Scan this with your phone's camera. MindFlock opens in the phone's browser.";
@@ -8721,7 +8730,7 @@ function lastSeenText(lastSeen, nowS) {
 	return unit(Math.floor(s / 86400), "day");
 }
 function pairingStatusText(st) {
-	if (!st.enabled) return "Off: every phone uses this computer's access token.";
+	if (!st.enabled) return "Off: all your phones share this computer's one access token.";
 	if (!st.auth_enabled) return "On, but sign-in is off on this computer (" + SECURITY_PAGE + "), so phones need no sign-in at all. It takes effect when sign-in is on.";
 	const n = st.phones;
 	return "On. " + (n === 0 ? "No phone has paired yet." : n === 1 ? "1 phone paired." : n + " phones paired.");
@@ -9224,14 +9233,15 @@ function WslOptions() {
 		})]
 	});
 }
-function TailscaleCardView({ health, login, busy, onSignIn }) {
+function TailscaleCardView({ health, login, busy, onSignIn, untitled }) {
+	const heading = untitled ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+		className: "set-section-title",
+		children: "Tailscale on this computer"
+	});
 	if (!health) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "ts-card",
 		id: "tailscale-card",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Tailscale on this computer"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		children: [heading, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint",
 			children: "Checking Tailscale…"
 		})]
@@ -9249,11 +9259,8 @@ function TailscaleCardView({ health, login, busy, onSignIn }) {
 		"data-state": h.backend_state || "",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ts-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-					className: "set-section-title",
-					children: "Tailscale on this computer"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ts-head" + (untitled ? " is-untitled" : ""),
+				children: [heading, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "ts-state" + (h.running ? " ts-ok" : ""),
 					children: label
 				})]
@@ -9322,7 +9329,7 @@ function TailscaleCardView({ health, login, busy, onSignIn }) {
 function runningFlippedOn(prev, next) {
 	return !!prev && !prev.running && !!next?.running;
 }
-function TailscaleCard({ active = true, onHealth }) {
+function TailscaleCard({ active = true, onHealth, untitled }) {
 	const [health, setHealth] = (0, import_react.useState)(null);
 	const [login, setLogin] = (0, import_react.useState)(null);
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -9372,7 +9379,8 @@ function TailscaleCard({ active = true, onHealth }) {
 		health,
 		login,
 		busy,
-		onSignIn: signIn
+		onSignIn: signIn,
+		untitled
 	});
 }
 //#endregion
@@ -9517,60 +9525,29 @@ function Mobile(p) {
 	});
 	const three = reachableRow(data, { caps });
 	const ready = one.state === "ok" && three === "ok";
+	const qrShown = ready && !!data?.qr_svg;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 			id: "mobile-get-app",
 			title: "On your phone",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint mobile-needs",
+				id: "mobile-needs-tailscale",
+				children: NEEDS_TAILSCALE
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 				id: "mobile-iphone-app",
 				label: "Open MindFlock in your phone's browser",
-				help: iphone ? "Scan the code below with the phone's camera, or in the MindFlock app" : "Scan the code below with the phone's camera",
+				help: openLine(qrShown, iphone),
 				children: null
-			})
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-			id: "mobile-pair",
-			title: "Pair a phone",
-			sub: "Your phone reaches this computer over Tailscale, a private network",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				id: "mobile-body",
-				className: "mobile-body",
-				"data-phone-step": "mindflock",
-				children: !ready || !data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-hint",
-					id: "mobile-waiting",
-					children: "The QR appears here once the steps below are done."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [data.qr_svg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					id: "mobile-qr",
-					dangerouslySetInnerHTML: { __html: data.qr_svg }
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mobile-qr-text",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							id: "mobile-scan-line",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: scanLine(iphone) })
-						}),
-						data.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "set-hint",
-							children: data.note
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "set-hint",
-							id: "mobile-sign-in-hint",
-							children: signInHint(data)
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UrlList, { urls: phoneUrls(data.urls) })
-					]
-				})] })
-			})
+			})]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 			id: "mobile-steps",
-			title: ready ? "Ready" : "Before you scan",
+			title: ready ? "Ready" : "Steps",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 					id: "mobile-step-computer",
-					label: "Tailscale on this computer",
+					label: STEP_COMPUTER,
 					help: one.line,
 					chips: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepGlyph, { state: one.state }, "s")],
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -9582,18 +9559,20 @@ function Mobile(p) {
 				one.fix && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyBox, { text: one.fix }),
 				one.state !== "ok" && (one.card ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TailscaleCard, {
 					active: p.active,
+					untitled: true,
 					onHealth: () => void load()
 				}) : one.state === "fail" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 					className: "mobile-ts-details",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "More about Tailscale on this computer" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TailscaleCard, {
 						active: p.active,
+						untitled: true,
 						onHealth: () => void load()
 					})]
 				}) : null),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneAppRow, { app: data?.phone_app }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
 					id: "mobile-step-reachable",
-					label: REACH_LABEL,
+					label: STEP_REACH,
 					help: three === "fail" ? REACH_NOT_YET : three === "ok" ? REACH_OK : error ? error : caps ? "Checking…" : "Waits for Tailscale on this computer",
 					chips: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepGlyph, { state: three }, "s")],
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -9631,6 +9610,42 @@ function Mobile(p) {
 				})
 			]
 		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			id: "mobile-pair",
+			title: STEP_SCAN,
+			sub: "Your phone reaches this computer over Tailscale, a private network",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				id: "mobile-body",
+				className: "mobile-body",
+				"data-phone-step": "mindflock",
+				children: !ready || !data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					id: "mobile-waiting",
+					children: SCAN_WAITING
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [data.qr_svg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					id: "mobile-qr",
+					dangerouslySetInnerHTML: { __html: data.qr_svg }
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mobile-qr-text",
+					children: [
+						qrShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							id: "mobile-scan-line",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: scanLine(iphone) })
+						}),
+						data.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "set-hint",
+							children: data.note
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "set-hint",
+							id: "mobile-sign-in-hint",
+							children: signInHint(data)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UrlList, { urls: phoneUrls(data.urls) })
+					]
+				})] })
+			})
+		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhonePairing, {
 			active: p.active,
 			onChange: load
@@ -9658,7 +9673,7 @@ function PhoneAppRow({ app }) {
 	const url = app?.url || "https://tailscale.com/download";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
 		id: "mobile-step-tailscale",
-		label: "Tailscale on your phone",
+		label: STEP_PHONE,
 		help: app?.login ? "Install the Tailscale app and sign in as " + app.login : "Install the Tailscale app and sign in with this computer's account",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			"data-phone-step": "tailscale",
@@ -17953,11 +17968,11 @@ function AgentMcpRows() {
 		className: "agent-mcp-row",
 		chips: envOff ? [ENV_CHIP] : void 0,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Allow workers", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-			"Launches each ",
+			"Gives each ",
 			clis,
-			" session with MindFlock's MCP server attached (agent-to-agent messaging and orchestration), so its agent can see the other sessions, message them, and start and steer worker sessions of its own. Applies on each session's next launch — running agents keep what they started with."
+			" session MindFlock's tools, so its agent can see the other sessions, message them, and start and steer worker sessions of its own. Applies on each session's next start; running agents keep what they started with. For scripts: this is MindFlock's MCP server, general.agent_mcp."
 		] })] }),
-		help: envOff ? "Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on." : "A lead can start, message and steer helpers for parts of its task",
+		help: envOff ? AGENT_TOOLS_OFF : "A lead can start, message and steer helpers for parts of its task",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 			checked: on && !envOff,
 			disabled: envOff,
@@ -17965,6 +17980,7 @@ function AgentMcpRows() {
 		})
 	});
 }
+var AGENT_TOOLS_OFF = "Off for now: this run of MindFlock was started with workers turned off. Start it again normally to turn this on. For scripts: MINDFLOCK_AGENT_MCP=0.";
 function AgentMcpScopeRow() {
 	const s = useSettings();
 	const raw = s.get("general", "agent_mcp_scope");
@@ -28755,6 +28771,17 @@ var SECTIONS = [
 		}]
 	},
 	{
+		id: "connections",
+		group: "work",
+		label: "Connections",
+		icon: "pr",
+		lede: "GitHub, your ticket tracker and your agents: what MindFlock talks to.",
+		parts: [{
+			screen: "connections",
+			bare: true
+		}]
+	},
+	{
 		id: "cleanup",
 		group: "work",
 		label: "Disk cleanup",
@@ -28836,13 +28863,8 @@ var SECTIONS = [
 		group: "mindflock",
 		label: "Health",
 		icon: "ci",
-		lede: "What MindFlock talks to, and how this computer copes.",
+		lede: "The tools MindFlock needs, and how this computer copes.",
 		parts: [
-			{
-				screen: "connections",
-				title: "Connections",
-				bare: true
-			},
 			{
 				screen: "doctor",
 				title: "Tools on this computer",
@@ -28908,6 +28930,7 @@ var SECTION_ALIASES = {
 	"your-computers": "computers",
 	incoming: "new-work"
 };
+var MOVED_SCREENS = /* @__PURE__ */ new Set(["connections"]);
 function liveSections(dev = isDevShell()) {
 	return SECTIONS.map((s) => {
 		const parts = "parts" in s ? s.parts.filter((p) => dev || !p.dev) : void 0;
@@ -28941,6 +28964,14 @@ function resolvePlace(target, sections) {
 	if (section) {
 		const sub = rest ? resolveScreenKey(rest, screens) : "";
 		const part = (section.parts || []).find((p) => p.screen === sub);
+		if (sub && !part && MOVED_SCREENS.has(sub)) {
+			const home = sections.find((s) => (s.parts || []).some((p) => p.screen === sub));
+			if (home) return {
+				kind: "section",
+				section: home.id,
+				sub: home.parts?.[0]?.screen === sub ? "" : sub
+			};
+		}
 		return {
 			kind: "section",
 			section: section.id,
@@ -45668,6 +45699,15 @@ var SAFE_CHIPS = [
 	"Find and fix a failing test",
 	"Improve the README"
 ];
+var EMPTY_CHIPS = [
+	"Set up a starter app",
+	"Add a README that says what this is for",
+	"Ask me what to build, then plan it"
+];
+var EMPTY_PLACEHOLDER = "e.g. a small web page that keeps a to-do list";
+function chipsFor(project) {
+	return project?.kind === "empty" ? EMPTY_CHIPS : SAFE_CHIPS;
+}
 var ASKS_WORDS = "asks before it acts";
 var NO_ASK_WORDS = "doesn't ask";
 var ASKS_TIP = "It asks before running commands or editing outside its task. Click to change.";
@@ -45936,7 +45976,7 @@ function StepTaskBody(p) {
 					rows,
 					value: p.task,
 					"aria-label": "Your first task",
-					placeholder: TASK_PLACEHOLDER,
+					placeholder: p.project?.kind === "empty" ? EMPTY_PLACEHOLDER : TASK_PLACEHOLDER,
 					onChange: (e) => p.onTask(e.target.value),
 					onKeyDown: boxKeys
 				})
@@ -45945,7 +45985,7 @@ function StepTaskBody(p) {
 				className: "fr-task-chips",
 				role: "group",
 				"aria-label": "Or start with one of these",
-				children: SAFE_CHIPS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+				children: chipsFor(p.project).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
 					selected: p.task === t,
 					onClick: () => p.onTask(p.task === t ? "" : t),
 					children: t

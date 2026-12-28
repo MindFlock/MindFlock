@@ -27492,6 +27492,16 @@ function installPopoutLink(h = {}) {
 	return off;
 }
 //#endregion
+//#region src/lib/menuReason.ts
+var REASON_MAX = 32;
+function shortReason$1(why) {
+	const first = why.split(/[.;:—]\s/)[0].trim();
+	if (!first) return "not now";
+	if (first.length <= REASON_MAX) return first;
+	const cut = first.slice(0, REASON_MAX);
+	return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : REASON_MAX) + "…";
+}
+//#endregion
 //#region src/lib/paneHeader.ts
 var VERIFY_KEYS = [
 	"verify",
@@ -27844,6 +27854,7 @@ function row(item, x, label, detail) {
 	const out = {
 		id: item.key,
 		label: label ?? item.label,
+		sub: item.sub,
 		icon: item.checked === void 0 ? item.icon ?? (item.external ? "external" : ICON_OF[item.key]) : void 0,
 		shortcut: item.keys,
 		detail: note && note.length <= DETAIL_MAX$1 ? note : void 0,
@@ -27851,8 +27862,9 @@ function row(item, x, label, detail) {
 		checked: item.checked
 	};
 	if (item.disabled) {
-		out.disabled = (item.note || item.title || "not now").slice(0, 60);
+		out.disabled = shortReason$1(item.note || item.title || "");
 		out.detail = void 0;
+		out.sub = void 0;
 		return out;
 	}
 	out.onSelect = item.confirm ? () => x.onConfirm({
@@ -28133,6 +28145,7 @@ function tileMenuEntries(model, x) {
 	if (close) push({
 		id: "close",
 		label: "Close session…",
+		sub: close.sub,
 		icon: "x",
 		shortcut: close.keys,
 		danger: true,
@@ -28468,7 +28481,7 @@ function gateCover(w) {
 		body: waitClears(why) + "."
 	};
 }
-var SESSIONS_AT_ONCE_HINT = "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless max_live_agents is set under [general] in config.toml.";
+var SESSIONS_AT_ONCE_HINT = "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless you set a number here. For scripts: max_live_agents under [general] in config.toml.";
 function holdHead(why) {
 	switch (why) {
 		case "memory": return pressureWord("memory") + " — new agents wait";
@@ -29464,6 +29477,7 @@ function tipBlocker(p, c) {
 	if (c.now - c.loadedAt < QUIET_AFTER_LOAD_MS) return "just loaded";
 	if (p.last && c.now - p.last < TIP_GAP_MS) return "too soon";
 	if (c.overlay) return "dialog";
+	if (c.editing) return "editing";
 	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
 	return "";
 }
@@ -29472,7 +29486,7 @@ function nextTip(p, c) {
 	return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor)) || null;
 }
 function tipShouldHide(tip, shownAt, c, hovered = false) {
-	if (!c.enabled || c.overlay || c.hidden) return true;
+	if (!c.enabled || c.overlay || c.hidden || c.editing) return true;
 	if (c.lastTypedAt > shownAt) return true;
 	if (!c.anchorShown(tip.anchor)) return true;
 	return !hovered && c.now - shownAt >= TIP_VISIBLE_MS;
@@ -36507,9 +36521,9 @@ async function branchSession(title) {
 function openMoveSession(title) {
 	if (title) useUi.getState().openDialogFor("move", title);
 }
-var MOVE_MID_TURN = "The agent is mid-turn — tick the box to move anyway";
+var MOVE_MID_TURN = "The agent is in the middle of a task — tick the box to move anyway";
 var MOVE_REFUSALS = {
-	working: "The agent is mid-turn — tick the box to move anyway.",
+	working: "The agent is in the middle of a task — tick the box to move anyway.",
 	exists: "Something is already at that path — pick a folder that doesn't exist yet.",
 	in_flight: "Its route is running — pause it first, or tick the box to move anyway.",
 	remote: "That session lives on another computer — move it from there.",
@@ -38636,8 +38650,9 @@ function clearMoving(title) {
 		moving: void 0
 	} : r) : rows);
 }
-function movedToastText(name, to) {
-	return to ? `Moved “${name}” to ${to}` : `Moved “${name}”`;
+function movedToastText(name, to, repo = "") {
+	const where = (repo || to).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+	return where ? `Moved “${name}” to ${where}` : `Moved “${name}”`;
 }
 function movedTitle(env) {
 	return String(env?.session || (env?.data)?.title || "");
@@ -38647,7 +38662,7 @@ function onSessionMoved(env, replay = false) {
 	if (!title) return;
 	clearMoving(title);
 	refreshInstances();
-	if (!replay) toast(movedToastText(windowName(title), String(env.data?.to || "")), { duration: 5e3 });
+	if (!replay) toast(movedToastText(windowName(title), String(env.data?.to || ""), String(env.data?.repo || "")), { duration: 5e3 });
 }
 function onSessionMoveFailed(env, replay = false) {
 	const title = movedTitle(env);
@@ -44444,8 +44459,8 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "connections",
-		label: "Health → Install everything missing",
-		sub: "One button on Health's summary installs the tools this computer lacks",
+		label: "Connections → Install everything missing",
+		sub: "One button on the Connections summary installs the tools this computer lacks",
 		terms: [
 			"install everything",
 			"install missing",
@@ -44458,7 +44473,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "connections",
-		label: "Health → Other agents on this computer",
+		label: "Connections → Other agents on this computer",
 		sub: "Agent CLIs found here besides your default, with Test",
 		terms: [
 			"other agents",
@@ -44471,7 +44486,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "connections",
-		label: "Health → More connections",
+		label: "Connections → More connections",
 		sub: "Computers and people, agent orchestration, databases, phone push, extensions",
 		terms: [
 			"mcp",
@@ -68062,7 +68077,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+N / Alt+N",
-			"New — one line starts a session, several lines several sessions, @name sends to one that is running"
+			"New — each line starts its own session, @name sends to one that is running"
 		],
 		run: () => newSession()
 	},
@@ -81413,13 +81428,15 @@ function namesLine(names) {
 	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 }
 function whyLine$1(item) {
-	return [{
+	const by = {
 		name: "You named it",
 		model: "Picked by a small model",
 		words: "Matched on its task's words",
 		picked: "You picked it",
 		corrected: "You picked it after a wrong one"
-	}[item.how] || "", item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : ""].filter(Boolean).join(" — ");
+	};
+	const reason = item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : "";
+	return [item.how === "name" && /^Closest to /.test(reason) ? "" : by[item.how] || "", reason].filter(Boolean).join(" — ");
 }
 function statusWord(item) {
 	if (item.wrong) return "wrong one";
@@ -102162,7 +102179,7 @@ var DIRECT_LINE = "The agent will change the files in this folder directly.";
 var SEND_TITLE = "Send to a session";
 var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 var SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
-var BOX_HINT = "Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+var BOX_HINT = "Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
 var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
 var ROUTE_SAYS = routeDefinition();
 function routeDefinition() {
@@ -107654,7 +107671,7 @@ function NextUp({ onAll, sourceName = (id) => id, autoOn = true }) {
 //#endregion
 //#region src/lib/failureText.ts
 var CHIP_BUDGET = 58;
-function shortReason$1(reason, budget = CHIP_BUDGET) {
+function shortReason(reason, budget = CHIP_BUDGET) {
 	const text = String(reason || "").split(/\s+/).join(" ").trim();
 	if (text.length <= budget) return {
 		short: text,
@@ -108608,7 +108625,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 						className: "pr-open-chip" + (eligibleOn ? " ok" : ""),
 						children: eligibleLabel
 					}) : (reasons || []).map((reason) => {
-						const { short, clipped } = shortReason$1(reason);
+						const { short, clipped } = shortReason(reason);
 						if (!clipped) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "pr-open-chip",
 							title: reason,
@@ -118332,7 +118349,7 @@ var FAR_FALLBACK = {
 	pr: "commit, push, open PR",
 	merge: "commit, push, open PR, merge when green"
 };
-var FAR_LEAD = "Yes goes as far as:";
+var FAR_LEAD = "Yes also does:";
 function ruleDoorLabel(review) {
 	return "Change " + (review.project_name ? review.project_name + "'s" : "the project's") + " rule…";
 }
@@ -123788,11 +123805,10 @@ function unknownNameRows(at, sessions, go) {
 			key: "unknown:" + at.name,
 			kind: "lead",
 			label: noSessionCalled(at.name),
-			sub: picks.length ? "Pick the session it is for" : "No session is running",
+			sub: !picks.length ? "No session is running" : go.opened ? "Choose one with ↓ or a click. Enter alone sends nothing" : "Pick the session it is for",
 			icon: "st-asks",
 			keepOpen: true,
-			moves: true,
-			run: go.down
+			run: go.open
 		},
 		...picks.map((r) => ({
 			key: "pick:" + r.title,
@@ -124040,6 +124056,12 @@ function TopBox({ host }) {
 		wb.data
 	]);
 	const atWaiting = !!unknownAt && !wb.data;
+	const [unknownOpen, setUnknownOpen] = (0, import_react.useState)(false);
+	const unknownKey = unknownAt && !atWaiting ? unknownAt.name : "";
+	(0, import_react.useEffect)(() => {
+		setUnknownOpen(false);
+		if (unknownKey) setCursor(0);
+	}, [unknownKey]);
 	const wbNow = (0, import_react.useRef)(wb);
 	wbNow.current = wb;
 	const newDetail = wb.viewProps.rows[DEST_ORDER.indexOf("new")]?.detail;
@@ -124297,7 +124319,8 @@ function TopBox({ host }) {
 			rows: unknownNameRows(unknownAt, sessions, {
 				send: (title) => void sendPicked(text, title),
 				startNew: () => wbNow.current.viewProps.onDo(DEST_ORDER.indexOf("new")),
-				down: () => setCursor((c) => c + 1),
+				open: () => setUnknownOpen(true),
+				opened: unknownOpen,
 				newDetail
 			})
 		});
@@ -124413,6 +124436,7 @@ function TopBox({ host }) {
 		closed,
 		stopAsk,
 		unknownAt,
+		unknownOpen,
 		atWaiting,
 		sendPicked,
 		newDetail,
@@ -125398,6 +125422,11 @@ function watchOf() {
 		settingsScreen: lastSettingsScreen()
 	};
 }
+function fieldFocused(el = typeof document !== "undefined" ? document.activeElement : null) {
+	if (!el || typeof el.closest !== "function") return false;
+	if (el.closest(".xterm, .ftip")) return false;
+	return isTypingTarget(el);
+}
 function anchorEl(selector) {
 	if (typeof document === "undefined") return null;
 	let el = null;
@@ -125442,6 +125471,7 @@ function FeatureTips() {
 			save(markUsed(progress.current, watchOf()));
 			const cur = upRef.current;
 			if (cur && progress.current.used.includes(cur.tip.id)) setUp(null);
+			else if (cur && useUi.getState().openDialog) setUp(null);
 		};
 		check();
 		return useUi.subscribe(check);
@@ -125453,8 +125483,15 @@ function FeatureTips() {
 			lastTyped.current = Date.now();
 			if (upRef.current && !cardRef.current?.contains(e.target)) setUp(null);
 		};
+		const onFocus = (e) => {
+			if (upRef.current && fieldFocused(e.target)) setUp(null);
+		};
 		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
+		window.addEventListener("focusin", onFocus, true);
+		return () => {
+			window.removeEventListener("keydown", onKey, true);
+			window.removeEventListener("focusin", onFocus, true);
+		};
 	}, [popout]);
 	(0, import_react.useEffect)(() => {
 		if (popout) return;
@@ -125470,6 +125507,7 @@ function FeatureTips() {
 				guest: !!config?.guest,
 				overlay: overlayOpen() || !!ui.coachTour || ui.tourOpen,
 				lastTypedAt: lastTyped.current,
+				editing: fieldFocused(),
 				hidden: typeof document !== "undefined" && document.visibilityState === "hidden",
 				anchorShown: (sel) => !!anchorEl(sel)
 			};
@@ -127499,7 +127537,7 @@ function useMemoryWaitBar() {
 //#endregion
 //#region src/components/sidebar/RailNotices.tsx
 var TIP_ID = "customize";
-var TIP_WORDS = "The sidebar can show more, such as your saved prompts: Customize, at its foot.";
+var TIP_WORDS = "The sidebar can show more, such as your saved prompts: click the gear at its bottom (Customize).";
 function noticesLine(n) {
 	return n === 1 ? "1 notice" : n + " notices";
 }
@@ -129494,14 +129532,6 @@ function withEnding(model, kind) {
 	};
 }
 var DETAIL_MAX = 24;
-var REASON_MAX = 32;
-function shortReason(why) {
-	const first = why.split(/[.;:—]\s/)[0].trim();
-	if (!first) return "not now";
-	if (first.length <= REASON_MAX) return first;
-	const cut = first.slice(0, REASON_MAX);
-	return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : REASON_MAX) + "…";
-}
 function confirmDelete(item, name, onYes) {
 	if (typeof document === "undefined") return;
 	const host = document.createElement("div");
@@ -129551,8 +129581,9 @@ function toEntry(it, run) {
 		icon: it.icon ?? (it.external ? "external" : void 0),
 		checked: it.checked,
 		detail: it.disabled ? void 0 : note,
+		sub: it.disabled ? void 0 : it.sub,
 		shortcut: it.keys,
-		disabled: it.disabled ? shortReason(it.note || it.title || "") : void 0,
+		disabled: it.disabled ? shortReason$1(it.note || it.title || "") : void 0,
 		danger: it.danger,
 		submenu: it.submenu && !it.disabled ? it.submenu : void 0,
 		onSelect: () => run(it)
@@ -130257,6 +130288,15 @@ function openChecklist(branch) {
 }
 //#endregion
 //#region src/lib/sessionMenu.ts
+var STOP_LINES = {
+	pause: "Stops the agent. Stays in the sidebar; Resume starts it again",
+	sleep: "Stops the agent to free memory. Opening it wakes it, same chat",
+	close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
+	delete: "Deletes its folder and branch, unsaved work too. No way back",
+	deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
+	workers: "Helper sessions this one starts, each on its own branch",
+	couldntDo: "Puts it on a list of work to try again later"
+};
 function hasOtherDevice() {
 	return startableDevices(queryClient.getQueryData(["devices"])).length > 0;
 }
@@ -130430,10 +130470,17 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
 		fromTable("resume", { note: actionNote("resume", ctx) }),
 		fromTable("wake", { note: actionNote("wake", ctx) }),
-		fromTable("pause", { note: actionNote("pause", ctx) }),
-		fromTable("sleep", { note: actionNote("sleep", ctx) }),
+		fromTable("pause", {
+			note: actionNote("pause", ctx),
+			sub: STOP_LINES.pause
+		}),
+		fromTable("sleep", {
+			note: actionNote("sleep", ctx),
+			sub: STOP_LINES.sleep
+		}),
 		fromTable("workers", {
 			note: inst.flock ? "on every prompt" : void 0,
+			sub: STOP_LINES.workers,
 			title: "Sessions this one starts: let the agent split this now, ask for workers once, or on every prompt"
 		}),
 		isAutoClosable(inst) && {
@@ -130452,7 +130499,10 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			title: inst.favorite ? "In Favorites. Click to remove it (the session itself is not touched)" : "Keep coming back to this session: list it under Favorites, open or closed, and never close it by itself",
 			run: () => void setFavorite(title, !inst.favorite)
 		},
-		fromTable("couldntDo", { note: actionNote("couldntDo", ctx) })
+		fromTable("couldntDo", {
+			note: actionNote("couldntDo", ctx),
+			sub: STOP_LINES.couldntDo
+		})
 	]);
 	const group = remote ? null : detachableGroup(inst);
 	const folder = inst.folder || inst.path || "";
@@ -130560,12 +130610,14 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		icon: "x",
 		keys: sessionAction("close").keys,
 		note: actionNote("close", ctx),
+		sub: STOP_LINES.close,
 		title: "Stops the agent and moves the session to Recently closed; reopen it from there (Ctrl+Shift+T)",
 		run: () => sessionAction("close").run(title)
 	}, sessionAction("delete").enabled(ctx) && {
 		key: "delete",
 		label: sessionAction("delete").short,
 		danger: true,
+		sub: inst.in_place ? STOP_LINES.deleteInPlace : STOP_LINES.delete,
 		confirm: deleteConfirmText(inst),
 		title: deleteMenuTitle(inst),
 		run: () => deleteSession(title, true)
@@ -144970,7 +145022,7 @@ function roomPickFor(resp, agent) {
 	return p;
 }
 function roomLabel(p) {
-	return "Next with room (" + (p.label || p.profile_id) + ")";
+	return "The account with room: " + (p.label || p.profile_id);
 }
 function roomWhy(p) {
 	const to = p.label || p.profile_id;
@@ -144994,7 +145046,7 @@ function accountFace(profs, defaultId, picked, pick) {
 		nowOn: room.label || room.profile_id
 	};
 	return {
-		label: "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room"),
+		label: "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "The account with room"),
 		title: ACCOUNT_TITLE,
 		nowOn: def ? def.label || def.id : ""
 	};
@@ -154596,8 +154648,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					className: "muted",
 					children: "The first provisioned run clones the base repo — this can take a while."
 				})] }) : inst.in_place ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Starting the session…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-					"Creating worktree",
-					inst.branch ? " on " + inst.branch : "",
+					"Making its own copy of the project",
+					inst.branch ? " on branch " + inst.branch : "",
 					"…"
 				] })]
 			})
@@ -162600,7 +162652,7 @@ function AskDialog() {
 	(0, import_react.useEffect)(() => {
 		if (!open) askArm.set(true);
 		const a = stackAsk.get();
-		if (!open && a) stackAsk.end(a.title, "later");
+		if (!open && a) stackAsk.end(a.title, "closed");
 	}, [open]);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
@@ -162663,12 +162715,12 @@ function AskDialog() {
 		id: "ask-dialog",
 		className: "ask-modal",
 		title: windowName(current.title) + " is asking",
-		purpose: "Answer here, or put it off with Later: the bell keeps it.",
+		purpose: "Answer here, or put it off with Later: the bell keeps it. Esc just closes this.",
 		keepFocus: !armed,
 		panelProps: { "data-armed": armed ? "1" : "0" },
 		dirty: true,
 		onEscape: () => askMic()?.cancel() === true,
-		onCancel: () => laterRef.current?.(),
+		onCancel: () => closeAsk(current.title),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskPanel, {
 			item: current,
 			index: overStack ? 0 : Math.max(0, at),
@@ -162697,6 +162749,14 @@ function flowItem(title) {
 	};
 }
 var laterRef = { current: null };
+function closeAsk(title) {
+	stackAsk.end(title, "closed");
+	useUi.getState().closeDialog();
+}
+function laterKey(e, typing) {
+	if (typing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+	return e.key === "j" || e.key === "J";
+}
 function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const { title } = item;
 	const { slot, name } = slotName(title);
@@ -162980,6 +163040,18 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 		act,
 		byHand
 	]);
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (!armedRef.current || whyNotRef.current || e.defaultPrevented) return;
+			const el = document.activeElement;
+			if (!laterKey(e, !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT"))) return;
+			e.preventDefault();
+			e.stopPropagation();
+			laterRef.current?.();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [laterRef]);
 	const primaryBtn = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		if (armed && d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
@@ -163064,10 +163136,10 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-head",
 				children: [
-					slot && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					slot && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "ask-slot",
-						title: "Row " + slot + " on the rail",
-						children: slot
+						title: "Its row in the sidebar, counting from the top",
+						children: ["Row ", slot]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-kind",
@@ -163284,7 +163356,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-keys",
-						children: d && isSelect(d) ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim()) ? "1–9 ticks · Enter submits · Esc later" : SELECT_KEYS[selectStage(d)] : d?.parsed ? "1–9 or Y / N / A · Enter · Esc later" : !isDialog ? "Enter sends · Shift+Enter new line · Esc later" : "Esc later"
+						children: d && isSelect(d) ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim()) ? "1–9 ticks · Enter submits · J later · Esc closes" : SELECT_KEYS[selectStage(d)] : d?.parsed ? "1–9 or Y / N / A · Enter · J later · Esc closes" : !isDialog ? "Enter sends · Shift+Enter new line · Esc closes" : "J later · Esc closes"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						className: "btn btn-ghost",
@@ -163296,13 +163368,13 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 							size: 12
 						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						className: "btn btn-secondary",
 						type: "button",
 						id: "ask-later",
 						onClick: later,
-						title: "Put it off — the bell keeps it",
-						children: "Later"
+						title: "Put it off and show the next ask. The bell keeps it (J)",
+						children: ["Later ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "J" })]
 					}),
 					!isDialog && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						className: "btn btn-primary",
@@ -163318,9 +163390,9 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	});
 }
 var SELECT_KEYS = {
-	single: "1–9 picks · Esc later",
-	multi: "1–9 ticks · Enter next · Esc later",
-	review: "Enter submits · Esc later"
+	single: "1–9 picks · J later · Esc closes",
+	multi: "1–9 ticks · Enter next · J later · Esc closes",
+	review: "Enter submits · J later · Esc closes"
 };
 function navLabel(button) {
 	const b = String(button || "").trim() || "Next";
@@ -163552,7 +163624,7 @@ function AskMicRow({ title }) {
 }
 //#endregion
 //#region src/components/decisions/CornerCard.tsx
-var CORNER_FOOT = "Your typing stays where it was. Click this card or press Alt+A to answer with keys.";
+var CORNER_FOOT = "What you were typing is kept. Click this card, or press Alt+A, to answer from the keyboard.";
 var CORNER_FOOT_ARMED = "Y and N answer now. Esc goes back to your work.";
 var CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your work.";
 var CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";
@@ -164455,7 +164527,7 @@ function MoveForm({ title, folder, onClose }) {
 						setForce(e.target.checked);
 						setMidTurn(false);
 					}
-				}), "Even if it is mid-turn"]
+				}), "Even if it is in the middle of a task"]
 			}),
 			midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "move-midturn",
@@ -164470,6 +164542,13 @@ function MoveForm({ title, folder, onClose }) {
 var CARRIES = /* @__PURE__ */ new Set(["claude", "codex"]);
 function moveRepoChatLine(provider) {
 	return CARRIES.has(provider) ? "The agent stops, gets a new branch in that repo, and carries on in the same conversation." : "The agent stops and starts again in a new branch of that repo, with a summary of the chat so far as its first prompt (this agent can’t resume a conversation in another folder).";
+}
+function moveRepoChips(guess, here) {
+	const norm = (p) => p.replace(/[\\/]+$/, "");
+	const last = (p) => norm(p).split(/[\\/]/).pop() || "";
+	const at = norm(here || "");
+	const isHere = (c) => !!at && (norm(c.path) === at || last(c.path) === last(at) || c.label === last(at));
+	return placeChips(guess, 4).filter((c) => c.kind === "repo" && !isHere(c)).slice(0, 3);
 }
 function moveRepoBlockReason(repo) {
 	return repo.trim() ? "" : "Pick the repository to move it into";
@@ -164495,21 +164574,26 @@ function MoveRepoForm({ title, inst, onClose }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [typed, setTyped] = (0, import_react.useState)(false);
 	const task = inst?.task || "";
+	const here = inst?.general ? "" : inst?.repo || "";
 	(0, import_react.useEffect)(() => {
 		let live = true;
 		api("/api/repo-guess", { json: { prompt: task || title.replace(/[-_]+/g, " ") } }).then((g) => {
 			if (!live) return;
 			setGuess(g);
-			const first = placeChips(g).find((c) => c.kind === "repo");
+			const first = moveRepoChips(g, here)[0];
 			if (first) setRepo((cur) => cur || first.path);
 		}).catch(() => void 0);
 		return () => {
 			live = false;
 		};
-	}, [task, title]);
+	}, [
+		task,
+		title,
+		here
+	]);
 	const name = windowName(title);
 	const why = moveRepoBlockReason(repo);
-	const repos = placeChips(guess).filter((c) => c.kind === "repo");
+	const repos = moveRepoChips(guess, here);
 	const submit = async () => {
 		if (why || busy) return;
 		setBusy(true);
@@ -164588,7 +164672,7 @@ function MoveRepoForm({ title, inst, onClose }) {
 						setForce(e.target.checked);
 						setMidTurn(false);
 					}
-				}), "Even if it is mid-turn"]
+				}), "Even if it is in the middle of a task"]
 			}),
 			midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "move-midturn",
@@ -165425,100 +165509,6 @@ function RecentDialog() {
 		onCancel: closeDialog,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "recent-bar",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						id: "recent-total",
-						className: "muted",
-						title: hidden?.protected_names?.length ? "Not listed (protected, the engine needs them): " + hidden.protected_names.join(", ") : "",
-						children: [
-							query ? `${shown.length} of ${all.length}` : all.length,
-							" item",
-							(query ? all.length : shown.length) === 1 ? "" : "s",
-							totalBytes ? ` · ${humanSize$1(totalBytes)}` : "",
-							hiddenNote ? ` · ${hiddenNote}` : ""
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						className: "btn btn-ghost btn-sm btn-broken",
-						type: "button",
-						id: "recent-prune",
-						"data-caps": "git",
-						title: `Delete every worktree no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
-						disabled: busy,
-						onClick: pruneUnused,
-						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						id: "recent-note",
-						className: "muted",
-						role: "status",
-						"aria-live": "polite",
-						children: note
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-secondary btn-sm",
-						type: "button",
-						id: "recent-refresh",
-						disabled: refreshing,
-						onClick: () => void refresh(),
-						children: "Refresh"
-					})
-				]
-			}),
-			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "recent-ask",
-				className: "dlg-bulk",
-				role: "alertdialog",
-				"aria-label": "Confirm",
-				style: { alignItems: "flex-start" },
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "recent-ask-text",
-					style: {
-						whiteSpace: "pre-wrap",
-						flex: 1,
-						minWidth: 0,
-						maxHeight: "32vh",
-						overflowY: "auto",
-						fontSize: 12
-					},
-					children: ask.text
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "dlg-bulk-acts",
-					children: [
-						ask.alt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-secondary btn-sm",
-							disabled: busy,
-							onClick: () => {
-								const run = ask.alt.run;
-								setAsk(null);
-								run();
-							},
-							children: ask.alt.label
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
-							autoFocus: true,
-							onClick: () => setAsk(null),
-							children: ask.run ? "Cancel" : ask.okLabel
-						}),
-						ask.run && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm",
-							disabled: busy,
-							onClick: () => {
-								const run = ask.run;
-								setAsk(null);
-								run();
-							},
-							children: ask.okLabel
-						})
-					]
-				})]
-			}, ask.seq),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dlg-filter-row",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelectAllCheck, {
@@ -165557,7 +165547,7 @@ function RecentDialog() {
 					children: "Remove from the list"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "btn btn-ghost btn-sm btn-broken",
+					className: "btn btn-ghost btn-sm",
 					title: "Permanently delete the selected directories",
 					disabled: busy,
 					onClick: deleteSelected,
@@ -165697,7 +165687,7 @@ function RecentDialog() {
 										children: CONTINUE_LABEL + "…"
 									}),
 									deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-ghost btn-sm btn-broken recent-wipe",
+										className: "btn btn-ghost btn-sm recent-wipe",
 										disabled: busy,
 										title: e.worktree ? "Permanently delete this worktree directory (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
 										onClick: () => setAsk({
@@ -165740,6 +165730,100 @@ function RecentDialog() {
 					}, e.id);
 				})
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "recent-bar",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						id: "recent-total",
+						className: "muted",
+						title: hidden?.protected_names?.length ? "Not listed (protected, the engine needs them): " + hidden.protected_names.join(", ") : "",
+						children: [
+							query ? `${shown.length} of ${all.length}` : all.length,
+							" item",
+							(query ? all.length : shown.length) === 1 ? "" : "s",
+							totalBytes ? ` · ${humanSize$1(totalBytes)}` : "",
+							hiddenNote ? ` · ${hiddenNote}` : ""
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						className: "btn btn-ghost btn-sm",
+						type: "button",
+						id: "recent-prune",
+						"data-caps": "git",
+						title: `Delete every worktree no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
+						disabled: busy,
+						onClick: pruneUnused,
+						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						id: "recent-note",
+						className: "muted",
+						role: "status",
+						"aria-live": "polite",
+						children: note
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-secondary btn-sm",
+						type: "button",
+						id: "recent-refresh",
+						disabled: refreshing,
+						onClick: () => void refresh(),
+						children: "Refresh"
+					})
+				]
+			}),
+			ask && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "recent-ask",
+				className: "dlg-bulk",
+				role: "alertdialog",
+				"aria-label": "Confirm",
+				style: { alignItems: "flex-start" },
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "recent-ask-text",
+					style: {
+						whiteSpace: "pre-wrap",
+						flex: 1,
+						minWidth: 0,
+						maxHeight: "32vh",
+						overflowY: "auto",
+						fontSize: 12
+					},
+					children: ask.text
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dlg-bulk-acts",
+					children: [
+						ask.alt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-secondary btn-sm",
+							disabled: busy,
+							onClick: () => {
+								const run = ask.alt.run;
+								setAsk(null);
+								run();
+							},
+							children: ask.alt.label
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm",
+							autoFocus: true,
+							onClick: () => setAsk(null),
+							children: ask.run ? "Cancel" : ask.okLabel
+						}),
+						ask.run && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm",
+							disabled: busy,
+							onClick: () => {
+								const run = ask.run;
+								setAsk(null);
+								run();
+							},
+							children: ask.okLabel
+						})
+					]
+				})]
+			}, ask.seq),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				id: "recent-error",
 				className: "error",
@@ -178632,7 +178716,7 @@ var SETTINGS_PAGE = {
 	mobile: "Your phone",
 	peer: "People",
 	security: "Access & security",
-	connections: "Health › Connections",
+	connections: "Connections",
 	doctor: "Health › Tools on this computer",
 	thiscomputer: "Health › This computer",
 	logs: "Health › System logs",

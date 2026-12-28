@@ -37,6 +37,7 @@
  * Also here: `fitDecision`, the words → icons switch (inactive tabs drop
  * their word first), and the tile ⋯ menu's shape. Pure. */
 
+import { shortReason } from "./menuReason";
 import type { IconName } from "../icons";
 import type { MenuEntry, MenuItem as UiMenuItem } from "../components/ui/Menu";
 import type { MenuItem as SessionItem, SessionMenuModel } from "./sessionMenu";
@@ -547,7 +548,7 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
     checked: item.checked,
   };
   if (item.disabled) {
-    out.disabled = (item.note || item.title || "not now").slice(0, 60);
+    out.disabled = shortReason(item.note || item.title || "");
     out.detail = undefined;
     // Its reason says enough; a second line beside it wraps a word per line.
     out.sub = undefined;

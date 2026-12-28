@@ -38918,6 +38918,8 @@ button.ct-chip:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 #recent-total {
   flex: 1;
@@ -50075,9 +50077,13 @@ span.acct-grip {
 .ui-card > .mobile-ts-details,
 .ui-card > .sl-snippet,
 .ui-card > .mobile-app-qr,
+.ui-card > .mobile-needs,
 .ui-card > .phone-list > .devices-card-note {
   margin: 0;
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.ui-card > .mobile-needs {
+  border-bottom: 1px solid var(--border);
 }
 .devices-member > :not(.ui-row) {
   margin: 0;

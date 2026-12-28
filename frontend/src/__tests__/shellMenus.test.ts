@@ -249,4 +249,7 @@ describe("a dimmed row's reason fits beside its label", () => {
     expect(shortReason("needs a running agent that has finished its turn first")).toBe("needs a running agent that has…");
     expect(shortReason("")).toBe("not now");
   });
+  it("the tile's ⋯ menu shortens it too: the long one pushed the label out", () => {
+    expect(code("lib/paneHeader.ts")).toContain("out.disabled = shortReason(");
+  });
 });

@@ -8,6 +8,7 @@
  * Delete come last behind a hairline. Delete asks first in a ui/Confirm,
  * mounted on its own so it outlives the menu that opened it. */
 
+import { shortReason } from "../../lib/menuReason";
 import { useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import type { MenuItem as SessionItem, SessionMenuModel } from "../../lib/sessionMenu";
@@ -46,22 +47,12 @@ export interface SessionMenuProps {
   name?: string;
 }
 
+export { shortReason };
+
 /** A note short enough to sit on the row's right as its muted detail
  * ("on every prompt", "moving…"). Longer notes explain the verb; a menu row
  * has room for a word or two, not a sentence. */
 const DETAIL_MAX = 24;
-
-/** A dimmed row's reason sits in the same detail column, so a sentence
- * ("Not while it is on screen. Sleep is for a session you are not looking at")
- * would push the label out: its first clause, if that is short enough. */
-const REASON_MAX = DETAIL_MAX + 8;
-export function shortReason(why: string): string {
-  const first = why.split(/[.;:—]\s/)[0].trim();
-  if (!first) return "not now";
-  if (first.length <= REASON_MAX) return first;
-  const cut = first.slice(0, REASON_MAX);
-  return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : REASON_MAX) + "…";
-}
 
 /** Ask before Delete: a ui/Confirm in a root of its own, so it stays up
  * after the menu that opened it has closed. */
