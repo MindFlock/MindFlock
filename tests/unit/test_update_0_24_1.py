@@ -20,7 +20,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend.config import settings as config_settings
 from backend.ticket_ingestion import claude_runner
 from backend.ticket_ingestion.providers import shortcut
-from backend.web.core import auth, fleet, mobile_access, remote, tailnet_trust
+from backend.web.core import auth, feedback, fleet, mobile_access, remote, tailnet_trust
 from tests.unit.test_configure_guard import (  # noqa: F401 — fixtures
     LOOPBACK,
     TAILNET,
@@ -538,3 +538,100 @@ def test_an_older_versions_log_becomes_its_owners(engine_log):
         assert _mode(p) == 0o600
         with open(p) as f:
             assert f.read().startswith("kept\n")
+
+
+# --------------------------------------------------------------------------- #
+# What a problem report leaves out
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "line,secret",
+    [
+        ('{"password": "%s"}', "hunter2pw"),
+        ('{"password": "%s"}', "hun ter2 pw"),
+        ('{\\"password\\": \\"%s\\"}', "hunter2"),
+        ("{'api_key': '%s'}", "abcd1234efgh5678"),
+        ('{"client_secret": "%s"}', "abcdefghijkl"),
+        ("Cookie: mf_auth=%s", "abc123" + "def456"),
+        ("GET /m?token=%s", "ab-12"),
+        ("aws %s", "ASIA" + "ABCDEFGH12345678"),
+        ("npm %s", "npm_" + "a1B2" * 9),
+        ("stripe %s", "sk_live_" + "a1B2" * 6),
+        ("linear %s", "lin_api_" + "a1B2" * 10),
+        ("code MF-%s", "K7QD-9X2M-PPLE"),
+        ("push %s", "tk_" + "abcdefghij" * 3),
+        ("POST https://ntfy.sh/%s 200", "mindflock-a8f3k2m9x1"),
+        ("POST /api/hooks/flyway/%s", "a9f271d0" * 4),
+        ("key %s loaded", "6c74e16d" * 8),
+    ],
+)
+def test_a_report_leaves_the_key_out(line, secret):
+    out, n = feedback.scrub(line % secret)
+    assert secret not in out and n >= 1, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "at commit " + "0daddbbf2a" * 4,
+        "max_tokens=4096",
+        "the token is refused",
+        "GET /api/instances?all=1&sizes=1",
+    ],
+)
+def test_a_report_keeps_what_is_no_key(line):
+    assert feedback.scrub(line) == (line, 0)
+
+
+@pytest.mark.parametrize("known_from", ["cache", "list"])
+def test_an_unknown_callers_refusal_is_not_no_claim(monkeypatch, known_from):
+    """A ticket running on another device stays taken when that device refused
+    the question because it was asked without the credential."""
+    from backend.web.core import fleet_claims
+
+    dev = {"key": "other", "host": "other", "instances": []}
+    answers = [(200, {"claims": {"sc-1": {"kind": "session"}}})]
+
+    async def get_json(d, path, **kw):
+        return answers.pop() if answers else (401, {"error": "unauthorized"})
+
+    fleet_claims.clear_cache()
+    monkeypatch.setattr(remote, "get_json", get_json)
+    monkeypatch.setattr(fleet_claims, "_claim_peers", lambda: [dev])
+    if known_from == "cache":
+        assert asyncio.run(fleet_claims.holder("sc-1", fresh=True))
+    else:
+        answers.clear()
+        monkeypatch.setattr(
+            fleet_claims, "_claims_from_instances", lambda d: {"sc-1": {"kind": "s"}}
+        )
+    monkeypatch.setattr(auth, "asked_by_unknown", lambda: True)
+    assert asyncio.run(fleet_claims.holder("sc-1", fresh=True))["device"] == "other"
+    fleet_claims.clear_cache()
+
+
+def test_a_quoted_cookie_header_is_removed():
+    assert "abc123" not in feedback.scrub('{"Cookie": "mf_auth=abc123"}')
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        "x-key-",
+        "x-",
+        "-",
+        "key",
+        "a.",
+        "sk-",
+        "MF-AAAA-",
+        "password",
+        "&key=",
+        '\\"',
+        "AIza",
+    ]
+    + ["cookie", "authorization: ", "token ", "eyJa.", "://a:", "a=", "' ", "SG.", "/"],
+)
+def test_a_long_report_is_cleaned_at_once(seed):
+    text = (seed * 20000)[:20000]
+    began = time.process_time()
+    feedback.scrub(text)
+    assert time.process_time() - began < 2
