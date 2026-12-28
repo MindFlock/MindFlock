@@ -7201,8 +7201,12 @@ Opened from the **Recently closed** link under the session list, which
 shows only while there is something to list (it shares the `recently-closed`
 query Verify uses, and refreshes when a session is deleted) or from the
 palette's **Recently closed…**; `Ctrl+Shift+T` / `Ctrl+Z` reopen the last one
-without it. **Reopen** here says *Reopened <name>*, as `Ctrl+Shift+T` does. Rows come from `GET /api/recent`. Forget, Delete, **Delete unused worktrees** and its
-follow-up confirm in a bar under the header, and failures show in a
+without it. **Reopen** here says *Reopened <name>*, as `Ctrl+Shift+T` does. Rows come from `GET /api/recent`.
+The page leads with the filter and the list, each row's **Reopen** first; the
+count and sizes, the sweep and **Refresh** sit in a quiet bar under the list,
+and no button is red until you press it: only the question it asks has a red
+**Delete**. Forget, Delete, the sweep and its
+follow-up confirm in a bar beside those buttons, and failures show in a
 bottom-right card — never a browser `confirm()` or `alert()`, which the desktop
 app does not implement.
 

@@ -426,11 +426,14 @@
   flex: none;
 }
 
-/* How many rows (and their size), then the sweep and Refresh. */
+/* Under the list: how many rows (and their size), then the sweep and
+   Refresh, quiet (the list and its Reopen come first). */
 .recent-bar {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 #recent-total {
