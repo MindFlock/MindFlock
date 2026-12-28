@@ -224,6 +224,40 @@ describe("Close", () => {
   });
 });
 
+describe("Close on a session that waits for a slot (judge 6 daily 5)", () => {
+  it("removes it, says it never started, and its Undo puts it back in the queue", async () => {
+    instApi.mockResolvedValueOnce({ ok: true, title: "a", wiped: false, children: [], waiting: true });
+    server = [row("b"), row("c")];
+    await closeSession("a");
+    expect(titles()).toEqual(["b", "c"]);
+    expect(retractToast).toHaveBeenCalledWith("Closed “a”");
+    expect(errorPop).not.toHaveBeenCalled();
+    const last = toast.mock.calls[toast.mock.calls.length - 1];
+    expect(last[0]).toBe("Closed a before it started");
+    expect(last[1].action.label).toBe("Undo");
+    api.mockResolvedValueOnce({ title: "a", position: 1 });
+    last[1].action.onClick();
+    await tick();
+    expect(api).toHaveBeenCalledWith("/api/launch-gate/a/put-back", { method: "POST" });
+    // Not on the Ctrl+Shift+T stack: nothing of it is in Recently closed.
+    api.mockResolvedValueOnce([]);
+    await undoLastClose();
+    expect(toast).toHaveBeenLastCalledWith("Nothing to reopen", { icon: "st-idle" });
+  });
+
+  it("the bulk end says which ones were waiting", async () => {
+    api.mockResolvedValueOnce({ ok: true, ended: [{ title: "a", wiped: false, children: [], waiting: true }, { title: "b", wiped: false, children: [] }], in_use: {}, failed: {} });
+    const res = await endMany("close", ["a", "b"]);
+    expect(res).toEqual({ done: ["a", "b"], kept: 0, inUse: [], failed: [], waited: ["a"] });
+  });
+
+  it("the selection bar's Undo puts a waiting one back and reopens the rest", () => {
+    expect(BULK).toContain("waited = new Set(res.waited || []);");
+    expect(BULK).toContain("reopenClosed(closed.filter((t) => !waited.has(t)));");
+    expect(BULK).toContain("for (const t of closed) if (waited.has(t)) void putBackWaiting(t);");
+  });
+});
+
 describe("the ending filter", () => {
   it("keeps a row being made under an ended name (a reopen)", () => {
     const since = new Map([["a", 1000]]);
@@ -389,7 +423,7 @@ describe("the bulk end", () => {
     expect(BULK).toContain("const request = send(list);");
     // beginEnd comes before the request is awaited.
     expect(BULK.indexOf("beginEnd(list)")).toBeLessThan(BULK.indexOf("await request"));
-    expect(BULK).toContain("request.then(() => reopenClosed(closed))");
+    expect(BULK).toContain("void request.then(() => {\n            // One that was waiting for a slot goes back in the queue.\n            reopenClosed(closed.filter((t) => !waited.has(t)));");
     // …and the rows the server refused come back.
     expect(BULK).toContain("endRefused(refused)");
     // One request, not one per session.

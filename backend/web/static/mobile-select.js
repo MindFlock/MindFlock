@@ -496,13 +496,21 @@ var MindFlockSelect = (function () {
     var said = bulkEndText("Closed", titles.length, titles.length, "");
     var closed = titles.slice();
     var request;
-    var undo = function () { request.then(function () { reopen(closed); }); };
+    var waited = [];
+    // One that was waiting for a slot had not started (judge 6 daily 5): its
+    // Undo puts it back in the queue; the others come back from Recently closed.
+    var undo = function () {
+      request.then(function () {
+        reopen(closed.filter(function (t) { return waited.indexOf(t) < 0; }));
+        putBack(closed.filter(function (t) { return waited.indexOf(t) >= 0; }));
+      });
+    };
     toast(said, undo, UNDO_MS);
     clear();
     var done = [], failed = [], kept = 0;
     var work = remote.map(function (t) {
       return call("POST", "/api/instances/" + enc(t) + "/close", {}).then(function (res) {
-        if (res.status >= 200 && res.status < 300) { done.push(t); kept += (res.j.children || []).length; }
+        if (res.status >= 200 && res.status < 300) { done.push(t); kept += (res.j.children || []).length; if (res.j.waiting) waited.push(t); }
         else failed.push({ title: t, why: errOf(res) });
       });
     });
@@ -511,13 +519,13 @@ var MindFlockSelect = (function () {
         if (res.status === 404 || res.status === 405) {
           return Promise.all(local.map(function (t) {
             return call("POST", "/api/instances/" + enc(t) + "/close", {}).then(function (r2) {
-              if (r2.status >= 200 && r2.status < 300) { done.push(t); kept += (r2.j.children || []).length; }
+              if (r2.status >= 200 && r2.status < 300) { done.push(t); kept += (r2.j.children || []).length; if (r2.j.waiting) waited.push(t); }
               else failed.push({ title: t, why: errOf(r2) });
             });
           }));
         }
         if (res.status < 200 || res.status >= 300) { local.forEach(function (t) { failed.push({ title: t, why: errOf(res) }); }); return; }
-        (res.j.ended || []).forEach(function (e) { if (e && e.title) { done.push(e.title); kept += (e.children || []).length; } });
+        (res.j.ended || []).forEach(function (e) { if (e && e.title) { done.push(e.title); kept += (e.children || []).length; if (e.waiting) waited.push(e.title); } });
         Object.keys(res.j.in_use || {}).forEach(function (t) { failed.push({ title: t, why: "its folder is in use" }); });
         Object.keys(res.j.failed || {}).forEach(function (t) { failed.push({ title: t, why: str(res.j.failed[t]) }); });
         local.forEach(function (t) {
@@ -535,6 +543,18 @@ var MindFlockSelect = (function () {
         if (failed.length) buzz("warning");
         toast(text, done.length ? undo : null, UNDO_MS);
       }
+    });
+  }
+  // Undo for one that was waiting for a slot: it waits again where it stood.
+  function putBack(titles) {
+    if (!titles.length) return;
+    var bad = 0;
+    Promise.all(titles.map(function (t) {
+      return call("POST", "/api/launch-gate/" + enc(t) + "/put-back", {}).then(function (r) { if (r.status < 200 || r.status >= 300) bad += 1; });
+    })).then(function () {
+      var ok = titles.length - bad;
+      toast((ok === 1 ? "1 session waits for a slot again" : ok + " sessions wait for a slot again") + (bad ? " \u00b7 " + bad + " could not be put back" : ""), null, 5000);
+      hook("poll")();
     });
   }
   // Undo: each closed one back from Recently closed, newest entry per name.

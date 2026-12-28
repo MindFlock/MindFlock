@@ -873,23 +873,40 @@ var MindFlockFlock = (function () {
   // bars/items/fleet/fleetItemModel fleetCounts; judge finding 3: the phone
   // said "3 working" with a queued session among them while the desktop
   // said "2 working · 1 queued"). Over the raw /api/instances rows:
-  //   queued   an automatic start waiting in the launch gate (waiting_for_memory)
+  //   queued   an automatic start waiting in the launch gate (waiting_for_memory,
+  //            a row still being made included; and a gate item with no row)
   //   held     a worker its lead holds until its turn (order.state "held")
   //   working  its agent is at work (activity "working")
   //   asleep   put to sleep (shown in no count)
   // Sessions shared to you from someone else's computer (peer_share) and a
-  // row still being made (pending) are not counted; your other computers' are.
+  // row still being made (pending) that does not wait in the gate are not
+  // counted; your other computers' are (judge 6 daily 6: the phone said
+  // "1 queued" while the desktop and the API said 3).
   function bucket(inst) {
-    if (!inst || inst.peer_share || inst.pending) return "";
+    if (!inst || inst.peer_share) return "";
     if (inst.waiting_for_memory) return "queued";
+    if (inst.pending) return "";
     if (inst.order && inst.order.state === "held") return "held";
     if (inst.activity === "working") return "working";
     if (inst.sleeping) return "asleep";
     return "";
   }
-  function fleetCounts(insts) {
+  // gate: the launch gate's queue (GET /api/system/memory gate.queued), when
+  // the page has it: a start with no row yet is queued too, once per title.
+  function fleetCounts(insts, gate) {
     var out = { working: 0, queued: 0, held: 0, asleep: 0 };
-    (insts || []).forEach(function (i) { var b = bucket(i); if (b) out[b] += 1; });
+    var seen = {};
+    (insts || []).forEach(function (i) {
+      var b = bucket(i);
+      if (i && !i.peer_share && (b || !i.pending)) seen[i.title] = 1;
+      if (b) out[b] += 1;
+    });
+    (gate || []).forEach(function (w) {
+      var t = w && w.title ? String(w.title) : "";
+      if (!t || seen[t]) return;
+      seen[t] = 1;
+      out.queued += 1;
+    });
     return out;
   }
   // "2 working · 1 queued · 1 held", a 0 left out; null with none of them

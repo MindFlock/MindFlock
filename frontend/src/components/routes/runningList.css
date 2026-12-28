@@ -91,3 +91,28 @@
   min-width: 0;
   cursor: auto;
 }
+
+/* Narrow (a phone-width window, or a narrow pane): the strip gets its own
+   line under the name, so the route's chip never sits on Stop and the page
+   never scrolls sideways (judge 6 daily 8). A container query, so the list
+   follows its own width, not the window's. */
+.rl-rows {
+  container: rl-rows / inline-size;
+}
+@container rl-rows (max-width: 560px) {
+  .rl-head {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto auto 12px;
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rl-head > .rl-line {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    overflow: hidden;
+  }
+  .rl-head > .rl-when {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

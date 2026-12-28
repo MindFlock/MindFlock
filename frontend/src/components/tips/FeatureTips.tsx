@@ -37,7 +37,7 @@ import { placeCard } from "../onboarding/CoachTour";
 // When the page loaded and what counts as typing: lib/quietMoment's one rule.
 import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
-import { onMac, platformKeys, shownKey } from "../../lib/platform";
+import { onMac, platformKeys, shownKey, topBoxKey } from "../../lib/platform";
 import "./FeatureTips.css";
 
 /** How often the card looks for a tip, or checks the one up. */
@@ -270,6 +270,9 @@ export function FeatureTips() {
   if (popout || !up || typeof document === "undefined") return null;
   const { tip } = up;
   const keys = tip.keys ? usableShortcuts(tip.keys) : [];
+  // The top box's tip names the key the box itself shows (⌘K on a Mac, not
+  // ⌘P: judge 6 daily, taste); every other tip its first usable shortcut.
+  const chip = tip.keys === "palette" ? topBoxKey(onMac()) : keys.length ? shownKey(keys[0]) : "";
 
   const dismiss = () => {
     save(markDismissed(progress.current, tip.id));
@@ -314,10 +317,10 @@ export function FeatureTips() {
         {/* This computer's keys, in the sentence and on the chip: ⌘P on a
             Mac, never "Ctrl+P" (daily judge, the slips seen twice). */}
         {platformKeys(tip.text, onMac())}
-        {keys.length > 0 && (
+        {chip && (
           <>
             {" "}
-            <kbd className="ftip-key">{shownKey(keys[0])}</kbd>
+            <kbd className="ftip-key">{chip}</kbd>
           </>
         )}
       </p>

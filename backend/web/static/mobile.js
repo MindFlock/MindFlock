@@ -17659,7 +17659,7 @@
       incoming: null, needsSig: needsSig,
       // The head's counts and its usage read every row, by the desktop's
       // rules (mobile-flock.js fleetCounts, usageTop).
-      counts: FL.fleetCounts(instances), insts: instances,
+      counts: FL.fleetCounts(instances, window.MindFlockComputers && window.MindFlockComputers.gateNow ? window.MindFlockComputers.gateNow() : null), insts: instances,
     });
   }
   // The Needs you list, until the stack (T-091): 0.24's cards, each with its
@@ -18648,6 +18648,14 @@
       // The iPhone app's bridge and the install basics (mobile-bridge.js,
       // T-154): the "Open in the app" banner, and text shared to the page
       // (the manifest's share_target, or the app's share sheet) in Dispatch.
+      // Dispatch's "close add-health" question: the rows with their names,
+      // and its button opens the session (judge 6 daily 2).
+      if (window.MindFlockDispatch && window.MindFlockDispatch.hooks) {
+        window.MindFlockDispatch.hooks({
+          rows: function () { return instances.map(function (i) { return { title: i.title, name: nameOf(i.title) }; }); },
+          open: function (t) { if (instByTitle(t)) select(t); },
+        });
+      }
       if (window.MindFlockBridge) {
         window.MindFlockBridge.mount();
         window.MindFlockBridge.shared(function (text, note) {

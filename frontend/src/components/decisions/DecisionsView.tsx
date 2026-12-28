@@ -1265,11 +1265,19 @@ function keysOpenAtStart(): boolean {
 }
 
 /** The one line of keys under the head: the keys the card on top answers
- * to (lib/cardFace `keyHints`); on a card whose Yes sends work out, Y says
- * it is off there (SPEC §6.3). Pure. */
+ * to (lib/cardFace `keyHints`). On a card whose Yes sends work out (SPEC
+ * §6.3) the line says why plain Y does nothing and what does instead, in one
+ * piece (judge 6 daily 9: "Y yes (off here: click) · ⇧Y yes" read as two
+ * answers): "⇧Y yes (plain Y is off: this sends work out)", or on a careful
+ * card, which has no key, "Y is off: click Yes, this sends work out". Pure. */
+export const SHIFT_Y_WORD = "yes (plain Y is off: this sends work out)";
+export const CLICK_YES_WORD = "is off: click Yes, this sends work out";
 export function keysLine(face: CardFace): Array<{ key: string; word: string }> {
   const out = keyHints(face);
-  if (face.yes?.outward && !out.some((k) => k.key === "Y")) out.unshift({ key: "Y", word: "yes (off here: click)" });
+  if (!face.yes?.outward || out.some((k) => k.key === "Y")) return out;
+  const shift = out.find((k) => k.key === "⇧Y");
+  if (shift) shift.word = SHIFT_Y_WORD;
+  else out.unshift({ key: "Y", word: CLICK_YES_WORD });
   return out;
 }
 

@@ -2,7 +2,7 @@
  * the sidebar's Sleep idle sessions, so the two put the same agents to sleep
  * by the same rule (the server's `sleep_now`, backend core/sleep.offer). */
 
-import { queryClient, refreshInstances } from "../../state/queries";
+import { markSlept, queryClient, refreshInstances } from "../../state/queries";
 import { memoryConfirmDeps, sleptLine, type SleepIdleAnswer } from "../../lib/memoryConfirm";
 import { toast } from "../../lib/toast";
 import { releaseTerms } from "../../lib/terminals";
@@ -37,7 +37,11 @@ export async function pressSleep(
  * memory and the sessions again. */
 export function pressSleepAndSay(release: readonly string[]): Promise<void> {
   return pressSleep(release)
-    .then((a) => void toast(sleptLine(a, displayName)))
+    .then((a) => {
+      // The sidebar says Sleeping at once, not a poll later (judge 6 daily 11).
+      markSlept(a.slept);
+      toast(sleptLine(a, displayName));
+    })
     .catch((err) => void toast("Couldn't put them to sleep: " + (err as Error).message, { error: true }))
     .finally(() => {
       void queryClient.invalidateQueries({ queryKey: ["system-memory"] });

@@ -281,3 +281,52 @@ Promise.all([D.expandedBody(body), D.expandedBody({{ text }})]).then((r) =>
     ]
     assert body["text"] == "Match /files/shot.png. Update the docs"
     assert plain == {"text": "Match /files/shot.png. Update the docs"}
+
+
+VERB_CASES = ROOT / "frontend" / "src" / "__tests__" / "verbOnNameCases.json"
+
+
+@needs_node
+def test_a_command_word_and_part_of_a_name_asks_instead_of_starting_an_agent():
+    """judge 6 daily 2: the top box's cases, run against the phone's copy of
+    the rule. "close add-health" is a command on that session (the phone asks
+    "Close add-health-endpoint-returns?" with a button to it); "close the file
+    handle in export.py" is work and is sent."""
+    data = json.loads(VERB_CASES.read_text())
+    cases = data["cases"]
+    assert len(cases) >= 20
+    got = run(
+        f"{json.dumps(cases)}.map(c => {{"
+        f" const a = D.verbOnName(c.text, {json.dumps(data['sessions'])}, {json.dumps(data['computers'])});"
+        " return a ? {verb: a.verb, hits: a.hits.map(h => h.name), tie: a.tie, computer: a.computer} : null; })"
+    )
+    for case, answer in zip(cases, got):
+        assert answer == case["want"], case["text"]
+
+
+@needs_node
+def test_the_phone_asks_close_which_one_and_names_the_session():
+    sessions = json.dumps(json.loads(VERB_CASES.read_text())["sessions"])
+    got = run(
+        "["
+        f"D.verbQuestion(D.verbOnName('close add-health', {sessions})),"
+        f"D.verbQuestion(D.verbOnName('close add', {sessions})),"
+        f"D.verbQuestion(D.verbOnName('sleep billing', {sessions})),"
+        f"D.verbQuestion(D.verbOnName('move flaky-ci', {sessions}))"
+        "]"
+    )
+    assert got == [
+        "Close add-health-endpoint-returns?",
+        "Close which one?",
+        "Put billing-export to sleep?",
+        "Move flaky-ci to another computer?",
+    ]
+
+
+def test_send_asks_instead_of_dispatching_a_command_on_a_session():
+    src = DISPATCH.read_text()
+    assert "if (verbAskNow(text)) { paintPlan(); return; }" in src
+    assert 'button("dsp-act", "Send it anyway"' in src
+    assert 'button("dsp-act is-primary", "Open " + r.name' in src
+    mobile = (STATIC / "mobile.js").read_text()
+    assert "window.MindFlockDispatch.hooks({" in mobile

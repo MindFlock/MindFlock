@@ -156,6 +156,39 @@ describe("one count of working, queued and held", () => {
   }
 });
 
+describe("the queued count is the gate's, everywhere (judge 6 daily 6)", () => {
+  // The day's moment: two at work, one waiting relaunch, two waiting new
+  // sessions (rows still being made), one gate item with no row yet. The
+  // phone said "2 working · 1 queued", the bar "2 working · 3 queued".
+  const wait = (title: string, position: number) => ({ title, position, why: "cap", reason: "1 at a time is the limit" });
+  const rows = [
+    { title: "api-auth", activity: "working" },
+    { title: "flaky-ci", activity: "working" },
+    { title: "billing-export", activity: "idle", waiting_for_memory: wait("billing-export", 1) },
+    { title: "nightly-deps", pending: true, waiting_for_memory: wait("nightly-deps", 2) },
+    { title: "add-health", pending: true, waiting_for_memory: wait("add-health", 3) },
+    { title: "starting-now", pending: true },
+    { title: "theirs", peer_share: "p1", waiting_for_memory: wait("theirs", 9) },
+  ] as unknown as FleetRow[];
+  const gate = [wait("billing-export", 1), wait("nightly-deps", 2), wait("add-health", 3), wait("worker-7", 4)];
+
+  it("the bar, the phone and the API's queue say the same number", () => {
+    const web = fleetCounts(rows, gate);
+    const phone = FL.fleetCounts(rows, gate);
+    expect({ working: web.working, queued: web.queued, held: web.held, asleep: web.asleep }).toEqual({ working: 2, queued: 4, held: 0, asleep: 0 });
+    expect(phone).toEqual({ working: 2, queued: 4, held: 0, asleep: 0 });
+    expect(web.queued).toBe(gate.length);
+    expect(fleetItemText(web)).toBe("2 working · 4 queued");
+    expect(FL.statusLine({ counts: phone, usage: null })).toBe(fleetItemText(web));
+  });
+
+  it("without the gate read yet, the rows alone still agree", () => {
+    const web = fleetCounts(rows);
+    expect(FL.fleetCounts(rows)).toEqual({ working: web.working, queued: web.queued, held: web.held, asleep: web.asleep });
+    expect(web.queued).toBe(3);
+  });
+});
+
 describe("one usage figure", () => {
   for (const u of FIXTURE.usage) {
     it(u.name, () => {
