@@ -2,8 +2,8 @@
  * ui/Row: what an agent may do with the rest of the flock through the
  * MindFlock MCP, and how far it may fan out.
  *
- *   Workers       Allow workers (the MCP switch) · Workers per lead · In
- *                 total · Close finished workers by themselves (+ the
+ *   Workers       Allow workers (the MCP switch) · Workers per session ·
+ *                 Workers in all · Close workers when they're done (+ the
  *                 minutes they stay open); More options: Let the agent place
  *                 each prompt · Workers request · Workers model · Switch to
  *                 the next model when one runs out · How deep workers can nest
@@ -69,8 +69,8 @@ export function AgentOrchestration(_: ScreenProps) {
         }}
       >
         <AgentMcpRows />
-        <CapRow cap="max_children" field="agent_max_children" label="Workers per lead" hint="Most workers one session may have running" />
-        <CapRow cap="max_spawned" field="agent_max_spawned" label="In total" hint="Workers alive at once, across every lead" />
+        <CapRow cap="max_children" field="agent_max_children" label="Workers per session" hint="Most workers one session may have running" />
+        <CapRow cap="max_spawned" field="agent_max_spawned" label="Workers in all" hint="Most workers running at the same time, all sessions together" />
         <AutoCloseRows />
       </Card>
       <Card
@@ -170,7 +170,7 @@ function WorkersRows() {
 }
 
 /** The switch's words (exported for tests). */
-export const AUTO_CLOSE_LABEL = "Close finished workers by themselves";
+export const AUTO_CLOSE_LABEL = "Close workers when they're done";
 export const AUTO_CLOSE_NOTE =
   "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged, or pushed or in an open PR (its parent session then carries the PR). It stays in Recently closed.";
 

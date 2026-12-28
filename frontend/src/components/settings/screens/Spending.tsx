@@ -32,8 +32,8 @@ export function Spending(_: ScreenProps) {
         field="window_budget_usd"
         unit="USD"
         default={0}
-        label="Plan-window budget"
-        help="Powers the “% left” in the sidebar's Usage bar; 0 is off"
+        label="Usage window, in dollars"
+        help="Your plan's allowance per window, in API dollars, for the sidebar's Usage bar"
       />
       {/* Auto-resume after a usage limit: nudge a session that ran out
           mid-task to carry on once the window reopens. Unset reads as on

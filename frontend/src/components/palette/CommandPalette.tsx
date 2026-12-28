@@ -226,7 +226,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // Verify lives on the route now (docs/behaviors.md §4): both rows fly the
   // Sky; the words people learned still find them.
   acts.push({
-    label: "Go to the next Verify that needs you",
+    label: "Go to the next Verify stop that needs you",
     hint: "Alt+V",
     top: TOP.verify,
     keywords: "verify behaviors check checklist test plan pushed changes work",

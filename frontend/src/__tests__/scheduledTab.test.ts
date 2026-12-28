@@ -183,8 +183,8 @@ describe("each row", () => {
     expect(S.perRunWords(usage())).toBe("About 3% of a 5-hour window per run");
     // Another agent's job (no window): its tokens.
     expect(S.perRunWords(usage({ avg_session_pct: null }))).toBe("About 120k tokens per run");
-    expect(S.perRunWords(usage({ runs: 0 }))).toBe("Cost shows after its first run");
-    expect(S.perRunWords(null)).toBe("Cost shows after its first run");
+    expect(S.perRunWords(usage({ runs: 0 }))).toBe("Its cost shows here once it has run");
+    expect(S.perRunWords(null)).toBe("Its cost shows here once it has run");
     const html = view({ jobUsage: { "template:nightly": usage() } });
     expect(html).toMatch(/class="scd-cost"[^>]*>About 3% of a 5-hour window per run</);
   });

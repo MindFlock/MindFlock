@@ -1223,8 +1223,8 @@ _PLACED: Dict[str, _Place] = {
     "general.window_budget_usd": _p(
         "accounts",
         "Spending",
-        "Plan-window budget",
-        "Powers the “% left” in the sidebar's Usage bar; 0 is off",
+        "Usage window, in dollars",
+        "Your plan's allowance per window, in API dollars, for the sidebar's Usage bar",
         "plan budget",
         "window",
         "allowance",
@@ -1236,7 +1236,7 @@ _PLACED: Dict[str, _Place] = {
         "security",
         "Access",
         "Require an access token",
-        "Auto asks for it only when MindFlock can be reached from other machines",
+        "Always asks every browser for it, this one too; a scanned phone stays signed in",
         "auth",
         "token",
         "password",
@@ -1342,7 +1342,7 @@ _PLACED: Dict[str, _Place] = {
     "general.revive_on_start": _p(
         "general",
         "Sessions",
-        "Bring agents back after a crash",
+        "Restart agents when MindFlock starts again",
         "Restart agents by themselves when MindFlock starts again",
         "crash",
         "reboot",
@@ -1408,7 +1408,7 @@ _PLACED: Dict[str, _Place] = {
     "general.auto_close_children": _p(
         "agent-teams",
         "Workers",
-        "Close finished workers",
+        "Close workers when they're done",
         "A worker that reported and has nothing left closes by itself",
         "auto close",
         "children",
@@ -1591,7 +1591,7 @@ _PLACED: Dict[str, _Place] = {
     "general.agent_max_children": _p(
         "agent-teams",
         "Workers",
-        "Workers per lead",
+        "Workers per session",
         "Most workers one session may have running · Default: 8",
         "children",
         "max workers",
@@ -1613,8 +1613,8 @@ _PLACED: Dict[str, _Place] = {
     "general.agent_max_spawned": _p(
         "agent-teams",
         "Workers",
-        "Workers in total",
-        "Most agent-started sessions alive at once · Default: 24",
+        "Workers in all",
+        "Most workers running at the same time, all sessions together · Default: 24",
         "total workers",
         "spawned",
         default=24,

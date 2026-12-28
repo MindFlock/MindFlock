@@ -567,16 +567,16 @@ describe("removals, key conflicts and the token rotation", () => {
 
   it("the rotate toast says the phone must scan again and where the new device key went", () => {
     expect(rotatedToast({})).toBe(
-      "Access token regenerated — scan the QR again on your phone; other browsers sign in again"
+      "New access token made — scan the QR again on your phone; other browsers sign in again"
     );
     expect(rotatedToast({ rekeyed: ["mini"], missed: ["rig"] })).toBe(
-      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new key sent to mini · rig gets the new key when back online"
+      "New access token made — scan the QR again on your phone; other browsers sign in again · new key sent to mini · rig gets the new key when back online"
     );
     expect(rotatedToast({ fleet: { rekeyed: ["mini"], missed: [] } })).toMatch(/new key sent to mini$/);
     // Each member's own access token too: where it was replaced, and where
     // it's still to do by hand (refused, or offline).
     expect(rotatedToast({ rekeyed: ["mini", "nas"], missed: ["rig"], rotated: ["mini"], rotate_failed: ["nas"] })).toBe(
-      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new key sent to mini, nas · rig gets the new key when back online · access token replaced on mini · regenerate the access token on nas, rig too (Security there) — theirs still work"
+      "New access token made — scan the QR again on your phone; other browsers sign in again · new key sent to mini, nas · rig gets the new key when back online · access token replaced on mini · make a new access token on nas, rig too (Access & security there) — theirs still work"
     );
     expect(rotatedToast({ rekeyed: ["mini"], missed: [], rotated: ["mini"], rotate_failed: [] })).toMatch(
       /access token replaced on mini$/

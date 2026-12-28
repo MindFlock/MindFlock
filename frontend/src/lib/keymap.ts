@@ -793,7 +793,7 @@ export const KEYMAP: KeymapEntry[] = [
     // flies the Sky to the next behaviors that need you, else the next failed,
     // else the Behaviors board.
     id: "verify",
-    help: ["Navigation", "Alt+V", "Go to the next Verify that needs you"],
+    help: ["Navigation", "Alt+V", "Go to the next Verify stop that needs you"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => openBehaviors({ next: true }),
   },
