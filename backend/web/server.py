@@ -6226,6 +6226,9 @@ async def instance_send_to_device(
             {"error": "send a session from the device it runs on", "code": "remote"},
             status_code=400,
         )
+    # It starts an agent there with this device's credential.
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if not git_available():
         return _no_git_response()
     inst, err = _inst_or_404(title)
@@ -6340,6 +6343,8 @@ async def instance_send_files(
             },
             status_code=400,
         )
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
@@ -6738,6 +6743,8 @@ async def instance_remote_control(
             },
             status_code=400,
         )
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if title not in ENGINE.instances:
         return JSONResponse(
             {"error": "instance not found: %s" % title}, status_code=404

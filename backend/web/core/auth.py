@@ -71,6 +71,7 @@ LAN addresses).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import hmac
 import ipaddress
@@ -635,6 +636,31 @@ CONFIGURE_REFUSED = (
     "devices, or sign in with the access token shown there (Settings → "
     "Security)"
 )
+
+
+#: Until when (monotonic) this context works for an unknown caller; 0 = it
+#: doesn't.
+_UNKNOWN_UNTIL: "contextvars.ContextVar[float]" = contextvars.ContextVar(
+    "mf_unknown_until", default=0.0
+)
+#: How long work such a request started stays theirs. It outlives the request
+#: (a start goes on after its 202), but a loop that happens to begin inside
+#: one must not work without the devices' key for good.
+_UNKNOWN_S = 600.0
+
+
+def asked_by_unknown() -> bool:
+    """Whether the running code answers someone this device does not know: an
+    anonymous caller from elsewhere, on a device that asks for no sign-in.
+    Such work goes to other devices without this one's credential
+    (``remote._headers_for``), so their own gates decide."""
+    return time.monotonic() < _UNKNOWN_UNTIL.get()
+
+
+def caller_vouched() -> None:
+    """The route itself proved who asks (a device named by the link): the
+    rest of this request is not an unknown caller's."""
+    _UNKNOWN_UNTIL.set(0.0)
 
 
 async def may_configure(scope) -> bool:
@@ -1367,7 +1393,11 @@ class AuthMiddleware:
                 return
 
         if not auth_enabled() and not tunneled(scope):
-            await self._serve_open(scope, receive, send, headers)
+            if public or member_route:
+                # Each of these checks what it is asked with by itself.
+                await self.app(scope, receive, send)
+            else:
+                await self._serve_open(scope, receive, send, headers)
             return
         if public or member_route:
             await self.app(scope, receive, send)
@@ -1465,8 +1495,9 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
 
     async def _serve_open(self, scope, receive, send, headers: list) -> None:
-        """This device asks for no sign-in: serve the request. A websocket
-        without one ends once the person turns the sign-in on."""
+        """This device asks for no sign-in: serve the request, marked when
+        its caller is unknown (:func:`asked_by_unknown`). A websocket without
+        a sign-in ends once the person turns the sign-in on."""
         cookies = _cookies_from(headers)
         creds = cookies + [_bearer_from(headers)]
         creds += _query_tokens(scope.get("query_string") or b"")
@@ -1480,7 +1511,20 @@ class AuthMiddleware:
                 return True
             return await _tailnet_trust.request_trusted(scope)
 
-        await self._serve_while(_known, scope, receive, send)
+        if (
+            scope["type"] == "websocket"
+            # presented_token: another of the owner's devices signs what it
+            # relays with the shared key.
+            or presented_token(scope)
+            or await may_configure(scope)
+        ):
+            await self._serve_while(_known, scope, receive, send)
+            return
+        mark = _UNKNOWN_UNTIL.set(time.monotonic() + _UNKNOWN_S)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _UNKNOWN_UNTIL.reset(mark)
 
     async def _reject_unauthenticated_http(
         self, scope, receive, send, path: str, headers: list, qtoks: List[str]

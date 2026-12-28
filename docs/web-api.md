@@ -1073,7 +1073,7 @@ restart.
 | POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
 | POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
 | GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
-| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
+| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10. Owner only (403, `auth.may_configure`) |
 
 Every change emits `ideas.changed` on the event bus (`data.what`: `added`,
 `edited`, `deleted`, `reordered`, `started`, `done`, `settings`). Every route
@@ -3994,7 +3994,13 @@ caller already signed in — or the caller is `privileged()`: this machine
 the fleet-key cookie, a trusted Tailscale account. An anonymous caller of a
 gate-off device is forwarded **without** a credential, so the target's own
 gate decides (a gated target answers 401); otherwise holding the fleet key
-would let a gate-off member launder strangers into gated ones.
+would let a gate-off member launder strangers into gated ones. The same
+caller's request carries no credential anywhere else either
+(`auth.asked_by_unknown`, `remote._headers_for`), also in work that goes on
+after the answer, for 10 minutes. It gets **403** from the routes that act on
+another device for it — send a session or files, `remote-control`, start,
+accept or undo a move. A gate-off device still gives whoever reaches it a
+terminal: turn the sign-in on wherever anyone but you can reach it.
 
 | Method | Path | Behavior |
 |---|---|---|

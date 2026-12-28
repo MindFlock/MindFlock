@@ -4,6 +4,7 @@ a log keeps to its owner."""
 
 from __future__ import annotations
 
+import asyncio
 import http.server
 import threading
 import time
@@ -16,7 +17,15 @@ from starlette.websockets import WebSocketDisconnect
 from backend.config import settings as config_settings
 from backend.ticket_ingestion import claude_runner
 from backend.ticket_ingestion.providers import shortcut
-from backend.web.core import auth, fleet, mobile_access, tailnet_trust
+from backend.web.core import auth, fleet, mobile_access, remote, tailnet_trust
+from tests.unit.test_configure_guard import (  # noqa: F401 — fixtures
+    LOOPBACK,
+    TAILNET,
+    TOKEN,
+    _client,
+    app,
+    untrusted,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -283,3 +292,155 @@ async def test_an_open_sockets_address_is_looked_up_once(monkeypatch):
     assert await tailnet_trust.request_trusted(ws)
     assert await tailnet_trust.request_trusted(ws)
     assert len(asked) == 1
+
+
+# --------------------------------------------------------------------------- #
+# A device that asks for no sign-in, linked with ones that do
+# --------------------------------------------------------------------------- #
+OWNER_ONLY = [
+    ("PUT", "/api/ideas/settings", {"auto": True}),
+    ("POST", "/api/instances/alpha/send-to-device", {"device": "other"}),
+    ("POST", "/api/instances/alpha/send-files", {"device": "other", "paths": ["a"]}),
+    (
+        "POST",
+        "/api/instances/alpha/remote-control",
+        {"target": "other::b", "action": "status"},
+    ),
+    ("POST", "/api/instances/alpha/handoff", {"device": "other"}),
+    ("POST", "/api/placement/moves/m1/undo", {}),
+    ("POST", "/api/placement/proposals/p1/accept", {}),
+]
+
+
+@pytest.fixture()
+def alpha(app, tmp_path, monkeypatch):  # noqa: F811
+    """``app`` with a session called alpha and its ideas in a scratch file."""
+    from backend.web import server
+    from backend.web.core import idea_backlog
+
+    inst = SimpleNamespace(Title="alpha", Path=str(tmp_path), Program="claude")
+    monkeypatch.setitem(server.ENGINE.instances, "alpha", inst)
+    monkeypatch.setattr(idea_backlog, "put_settings", lambda p: {"auto": True})
+    return app
+
+
+@pytest.mark.parametrize("method,path,body", OWNER_ONLY)
+def test_acting_on_other_devices_takes_the_owner(alpha, method, path, body):
+    r = _client(alpha, TAILNET).request(method, path, json=body)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"] == auth.CONFIGURE_REFUSED
+
+
+@pytest.mark.parametrize("who", ["here", "token", "fleet", "tailscale"])
+@pytest.mark.parametrize("method,path,body", OWNER_ONLY)
+def test_the_owner_gets_past_that_check(alpha, monkeypatch, who, method, path, body):
+    """The person at this device, a signed-in phone or another of their
+    devices with the shared key, and a trusted Tailscale account."""
+    from backend.web import server
+    from backend.web.core import placement_handoff
+
+    # What comes after the check stops here, before any session is touched.
+    stop = server.JSONResponse({"error": "past the check"}, status_code=418)
+    monkeypatch.setattr(server, "git_available", lambda: False)
+    monkeypatch.setattr(server, "_no_git_response", lambda: stop)
+    monkeypatch.setattr(server, "_inst_or_404", lambda t: (None, stop))
+    monkeypatch.setattr(server, "_closed_send_refusal", lambda t: None)
+    monkeypatch.setattr(placement_handoff, "_row", lambda t: {"title": t})
+
+    def _checks(*a, **k):
+        raise placement_handoff.Refusal(418, "stop", "past the check")
+
+    monkeypatch.setattr(placement_handoff, "checks", _checks)
+    kw, peer = {}, TAILNET
+    if who == "here":
+        peer = LOOPBACK
+    elif who == "token":
+        kw["cookies"] = {"mf_auth": TOKEN}
+    elif who == "fleet":
+        monkeypatch.setattr(fleet, "key_valid", lambda c: c == "FLEETKEY")
+        kw["headers"] = {"Authorization": "Bearer FLEETKEY"}
+    else:
+
+        async def _yes(_scope):
+            return True
+
+        monkeypatch.setattr(tailnet_trust, "request_trusted", _yes)
+    r = _client(alpha, peer, **kw).request(method, path, json=body)
+    assert auth.CONFIGURE_REFUSED not in r.text, r.text
+    assert r.status_code != 403
+
+
+@pytest.fixture()
+def probe(app, monkeypatch):  # noqa: F811
+    """A route that notes the credential a request to another device would
+    carry: at once, in a thread, and in work that goes on by itself."""
+    seen: list = []
+    monkeypatch.setattr(remote, "_fleet_key_for", lambda d: "FLEETKEY")
+
+    def _note():
+        seen.append(remote._headers_for("other").get("Authorization"))
+
+    async def _probe():
+        async def later():
+            await asyncio.sleep(0)
+            _note()
+
+        _note()
+        await asyncio.to_thread(_note)
+        await asyncio.create_task(later())
+        return {"ok": True}
+
+    async def _vouched():
+        getattr(auth, "caller_vouched", lambda: None)()
+        _note()
+        return {"ok": True}
+
+    paths = {"/api/mf-probe": _probe, "/api/mf-vouched": _vouched}
+    paths["/api/hooks/flyway/" + "ab" * 16] = _probe
+    paths["/api/notify/act/" + "ab" * 16] = _probe
+    for path, fn in paths.items():
+        app.add_api_route(path, fn, methods=["GET", "POST"])
+        app.router.routes.insert(0, app.router.routes.pop())
+    yield SimpleNamespace(app=app, seen=seen)
+    del app.router.routes[: len(paths)]
+
+
+def test_an_unknown_callers_request_carries_no_credential(probe):
+    assert _client(probe.app, TAILNET).get("/api/mf-probe").status_code == 200
+    assert probe.seen == [None] * 3
+    assert not getattr(auth, "asked_by_unknown", lambda: True)()
+
+
+def test_the_owners_requests_still_carry_it(probe, monkeypatch):
+    here = _client(probe.app, LOOPBACK)
+    phone = _client(probe.app, TAILNET, cookies={"mf_auth": TOKEN})
+    monkeypatch.setattr(fleet, "key_valid", lambda c: c == "FLEETKEY")
+    linked = _client(
+        probe.app,
+        TAILNET,
+        headers={"Authorization": "Bearer FLEETKEY", "X-MindFlock-Remote": "box"},
+    )
+    for c in (here, phone, linked):
+        probe.seen.clear()
+        assert c.get("/api/mf-probe").status_code == 200
+        assert probe.seen == ["Bearer FLEETKEY"] * 3
+
+
+@pytest.mark.parametrize("path", ["/api/hooks/flyway/", "/api/notify/act/"])
+def test_a_routes_hook_and_a_push_button_are_the_owners_work(probe, path):
+    r = _client(probe.app, TAILNET).post(path + "ab" * 16)
+    assert r.status_code == 200
+    assert probe.seen == ["Bearer FLEETKEY"] * 3
+
+
+def test_a_device_the_route_recognised_is_not_unknown(probe):
+    assert _client(probe.app, TAILNET).get("/api/mf-vouched").status_code == 200
+    assert probe.seen == ["Bearer FLEETKEY"]
+
+
+async def test_an_unknown_callers_refresh_leaves_the_owners_lists(monkeypatch):
+    monkeypatch.setattr(auth, "asked_by_unknown", lambda: True, raising=False)
+    monkeypatch.setattr(remote, "_http_session", None)  # would raise if used
+    dev = {"key": "other", "base_url": "http://x.invalid", "instances": [1]}
+    await remote._fetch_instances(dev)
+    assert dev["instances"] == [1]

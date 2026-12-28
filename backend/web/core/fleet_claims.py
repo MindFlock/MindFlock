@@ -171,6 +171,7 @@ def _claims_from_instances(dev: dict) -> Dict[str, dict]:
 
 
 async def _device_claims(dev: dict, fresh: bool) -> Dict[str, dict]:
+    from backend.web.core import auth as _auth
     from backend.web.core import remote as _remote
 
     key = dev["key"]
@@ -192,9 +193,14 @@ async def _device_claims(dev: dict, fresh: bool) -> Dict[str, dict]:
         }
     elif status == 404:
         claims = _claims_from_instances(dev)
+    elif _auth.asked_by_unknown():
+        # Asked without the credential: a refusal says nothing of the claims,
+        # so what this device last knew stands.
+        claims = hit[1] if hit else _claims_from_instances(dev)
     else:
         claims = {}  # unreachable / refused: holds nothing
-    _cache[key] = (time.monotonic(), claims)
+    if not _auth.asked_by_unknown():
+        _cache[key] = (time.monotonic(), claims)
     return claims
 
 
