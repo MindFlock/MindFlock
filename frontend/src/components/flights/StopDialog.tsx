@@ -41,6 +41,7 @@ import { Confirm } from "../ui/Confirm";
 import { Dialog, type DialogVerb } from "../ui/Dialog";
 import { DialogIsland } from "./DialogIsland";
 import { StopIcon } from "./Bird";
+import { kindOfIcon } from "../../icons";
 import { FlField, PromptBox, TextField, Toggle } from "./controls";
 import { StopForm, formFieldNames, kindName } from "./StopParts";
 import { VerifyStopLive } from "./VerifyStopFields";
@@ -313,7 +314,7 @@ function StepDialog(p: StopDialogProps) {
     setDraft((d) => (d || n.step ? f(d || copyStep(n.step!)) : d));
   };
   const perch = (p.def?.actor || (n.step?.kind === "you" ? "you" : "robot")) === "you";
-  const kind = n.step?.kind || n.icon;
+  const kind = n.step?.kind || kindOfIcon(n.icon);
   const title = (editable ? "Edit the stop “" : "The stop “") + (n.step?.title || n.title) + "”";
   const state = STOP_STATE_WORD[n.state];
   // Saved here on a stop that can run again: Run it again leads, under
@@ -454,7 +455,7 @@ function StepDialog(p: StopDialogProps) {
     >
       <div className={"stop-dialog-kind" + (perch ? " stop-dialog-perch" : "")}>
         <span className="fl-box-icon">
-          <StopIcon kind={perch ? "perch" : kind} />
+          <StopIcon kind={perch ? "perch" : n.icon || kind} />
         </span>
         <span className="stop-dialog-kind-words">
           <strong>{kindName(p.def, kind)}</strong>

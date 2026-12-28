@@ -52,7 +52,7 @@ import { deriveSessionState, fmtClock, isPausedRouteChip, type SessionState } fr
 import { windowName } from "./windowName";
 import { riskOf, type RiskTag } from "./stopRisk";
 import { stopSentence } from "./stopEditing";
-import { stepIconKind } from "../icons/names";
+import { kindOfIcon, stepIconKind } from "../icons/names";
 import { stopAskOf, type StopAsk } from "./stopAsks";
 import {
   defaultOnFail,
@@ -1161,7 +1161,7 @@ function markHeld(line: DiagramNode[], ss: SessionState, full?: Flight): void {
     if (n.kind !== "stop" || n.state !== "current") continue;
     const note = full && n.step ? full.step_states?.[n.step.id]?.note : undefined;
     // A stop's kind is its icon (the row-only line has no step).
-    const held = heldMark(ss, { state: n.state, step: { kind: n.step?.kind || n.icon } }, note);
+    const held = heldMark(ss, { state: n.state, step: { kind: n.step?.kind || kindOfIcon(n.icon) } }, note);
     if (!held) continue;
     n.held = held;
     n.sub = held.label;

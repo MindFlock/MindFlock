@@ -206,7 +206,9 @@ describe("a session is a frame", () => {
     expect(html).toContain('class="skl-bar skl-label skl-frame-bar" data-tour="sky-line-bar"');
     // The name, whole in its tooltip (judge 2 D11: a long one gives way in the middle).
     expect(html).toContain('<span class="skl-name" title="me">me</span>');
-    expect(html).toContain('<span class="skl-branch" title="Branch feature/me">feature/me</span>');
+    // A branch that only says the name again ("feature/me" on me) is left
+    // off, so a narrow box keeps the name (judge 8 finding 10).
+    expect(html).not.toContain('class="skl-branch"');
     expect(html).toMatch(/class="skl-state-chip mf-chip mf-chip-sm mf-tone-working"[^>]*>Working</);
     expect(html).toContain('aria-label="Actions for me"');
     // The agent heads the chain: its name, what it is doing, its chip.

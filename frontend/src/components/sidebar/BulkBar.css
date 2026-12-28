@@ -180,12 +180,28 @@
   flex: none;
   font-weight: var(--fw-semibold);
 }
+/* Two lines before anything is cut; the count after it keeps its room. */
 .rn-fold-what {
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.rn-fold-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--chip, var(--panel-2));
+  color: var(--text);
+  font-size: var(--fs-xs, 11px);
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  text-align: center;
 }
 .rn-tip {
   display: flex;

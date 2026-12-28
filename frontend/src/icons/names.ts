@@ -161,6 +161,11 @@ export function stepIconKind(step: { kind: string; config?: Record<string, unkno
   return LANE_ICON[lane] ? "ship:" + lane : "ship";
 }
 
+/** The step kind behind an icon kind: "ship:push" → "ship". */
+export function kindOfIcon(icon: string): string {
+  return icon.startsWith("ship:") ? "ship" : icon;
+}
+
 export function stopIconName(kind: string): IconName {
   if (kind === "you" || kind === "perch") return "stop-you";
   if (kind.startsWith("ship:") && LANE_ICON[kind.slice(5)]) return LANE_ICON[kind.slice(5)];
