@@ -103,7 +103,7 @@ import { serverKeysFor } from "../../lib/outwardKeys";
 import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
-import { answerToastId, tellItAction } from "../../lib/answerToast";
+import { answerToastId } from "../../lib/answerToast";
 import { openStop } from "../../lib/stopOpen";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
