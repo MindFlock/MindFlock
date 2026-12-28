@@ -1,24 +1,28 @@
 /** The one corner stack (first-time judge, finding 7): every panel that
  * floats at the bottom right — what waits for you, then warnings, then undo
- * and news — in one column with a fixed order, at most two showing, and
- * never over a card, its Not now line, a list row's buttons or a dialog.
+ * and news — in one column with a fixed order, ONE showing at a time (judge
+ * 6 newcomer 3: never more than one thing over the panes) — an Undo
+ * excepted, which always gets a place so it stays reachable — and never
+ * over a card, its Not now line, a list row's buttons or a dialog.
  *
  *   order (nearest the corner first)
  *     the corner card       a question from a session you can't see
  *                           (components/decisions/CornerCard: it places
  *                           itself; here it is a box to keep clear of, and
- *                           it takes one of the two places)
+ *                           it takes the one place)
  *     warnings              the connection, memory, a long command
  *     undo and news         the toasts (an Undo first), the welcome card
  *
  * A panel that has no place, or no room, waits: it is not drawn and its
- * timer does not run (an Undo stays up for its full time once it shows).
+ * timer does not run (an Undo stays up for its full time once it shows); a
+ * toast with no Undo that waits goes to the bell (ui/Toast).
  * Pure: components/corner/CornerStack measures and applies it. */
 
 import { ROOM, touches, type Box } from "../components/ui/toastRoom";
 
-/** At most this many panels show at once, the corner card included. */
-export const CORNER_MAX = 2;
+/** At most this many panels show at once, the corner card included; a
+ * toast with an Undo may be one more (`CornerWant.undo`). */
+export const CORNER_MAX = 1;
 
 /** The slots, nearest the corner first: the fixed order. */
 export const CORNER_ORDER = ["connection", "memory", "long-command", "toasts", "welcome"] as const;
@@ -40,6 +44,9 @@ export interface CornerWant {
   /** Its height and width as drawn, px. */
   h: number;
   w: number;
+  /** It holds an Undo (the toasts with one): it gets a place beyond
+   * CORNER_MAX, so it stays reachable beside the corner card. */
+  undo?: boolean;
 }
 
 export interface CornerView {
@@ -80,16 +87,16 @@ export function cornerFoot(h: number, w: number, keep: readonly Box[], v: Corner
 }
 
 /** Which panels show and where (pure). In the fixed order, each joins while
- * there is a place (CORNER_MAX less the taken ones) and the column still
- * fits somewhere clear; one that does not fit waits, and the next may still
- * join. */
+ * there is a place (CORNER_MAX less the taken ones, one more for an Undo)
+ * and the column still fits somewhere clear; one that does not fit waits,
+ * and the next may still join. */
 export function cornerPlan(wants: readonly CornerWant[], keep: readonly Box[], v: CornerView): CornerPlan {
   const order = (id: CornerSlotId) => CORNER_ORDER.indexOf(id);
   const sorted = wants.filter((w) => w.h > 0).sort((a, b) => order(a.id) - order(b.id));
   const shown: CornerWant[] = [];
   let bottom = v.base;
   for (const want of sorted) {
-    if (shown.length + v.taken >= CORNER_MAX) break;
+    if (shown.length + v.taken >= CORNER_MAX + (want.undo ? 1 : 0)) continue;
     const next = [...shown, want];
     const h = next.reduce((s, x) => s + x.h, 0) + v.gap * (next.length - 1);
     const w = Math.max(...next.map((x) => x.w));

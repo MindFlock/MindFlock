@@ -1,6 +1,6 @@
 /** The one corner stack (first-time judge, finding 7): one column at the
  * bottom right in a fixed order (what waits for you, then warnings, then
- * undo and news), at most two showing, never over a card, its Not now line,
+ * undo and news), one showing (an Undo gets one more; judge 6 newcomer 3), never over a card, its Not now line,
  * a list row's buttons or a dialog; an Undo stays up its full time. */
 
 import { describe, expect, it } from "vitest";
@@ -15,18 +15,26 @@ const v = { vw: 1440, vh: 900, right: 12, base: 48, gap: 8, taken: 0 };
 const want = (id: CornerWant["id"], h: number, w = 340): CornerWant => ({ id, h, w });
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
 
-describe("the order and the two places", () => {
-  it("nearest the corner first: the connection, memory, a long command, the toasts, the welcome card", () => {
+describe("the order and the one place (an Undo gets one more)", () => {
+  it("nearest the corner first: the connection, memory, a long command, the toasts, the welcome card; one shows", () => {
     expect(CORNER_ORDER).toEqual(["connection", "memory", "long-command", "toasts", "welcome"]);
-    expect(CORNER_MAX).toBe(2);
+    // Judge 6 newcomer 3: never more than one thing over the panes.
+    expect(CORNER_MAX).toBe(1);
     const p = cornerPlan([want("welcome", 120), want("toasts", 56), want("memory", 200)], [], v);
-    expect(p.shown).toEqual(["memory", "toasts"]);
-    expect(p.bottom).toBe(48);
-  });
-  it("the corner card takes one of the two places, and the stack sits above it", () => {
-    const corner = box(1048, 640, 1428, 852); // the corner card, bottom right
-    const p = cornerPlan([want("memory", 200), want("toasts", 56)], [corner], { ...v, taken: 1 });
     expect(p.shown).toEqual(["memory"]);
+    expect(p.bottom).toBe(48);
+    // With nothing ahead of them, the toasts take the place before the welcome card.
+    expect(cornerPlan([want("welcome", 120), want("toasts", 56)], [], v).shown).toEqual(["toasts"]);
+  });
+  it("an Undo always gets a place, beside a warning", () => {
+    const p = cornerPlan([want("welcome", 120), { ...want("toasts", 56), undo: true }, want("memory", 200)], [], v);
+    expect(p.shown).toEqual(["memory", "toasts"]);
+  });
+  it("the corner card takes the one place: only an Undo joins it, above it", () => {
+    const corner = box(1048, 640, 1428, 852); // the corner card, bottom right
+    expect(cornerPlan([want("memory", 200), want("toasts", 56)], [corner], { ...v, taken: 1 }).shown).toEqual([]);
+    const p = cornerPlan([want("memory", 200), { ...want("toasts", 56), undo: true }], [corner], { ...v, taken: 1 });
+    expect(p.shown).toEqual(["toasts"]);
     expect(p.bottom).toBe(900 - 640 + 8);
   });
   it("a panel with nothing to say wants no room", () => {

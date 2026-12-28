@@ -17,6 +17,7 @@ import "./items/devices/DevicesItem";
 import "./items/memory/MemoryItem";
 import "./items/optional/OptionalBarItems";
 import "./items/usage/UsageItem";
+import "./items/notice/NoticeItem";
 
 /** Today's main views in the bars' words: the grid is Terminals, the Routes
  * page and its Canvas (the sky) are Routes, the deck is Needs you. */

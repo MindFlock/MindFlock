@@ -1,7 +1,8 @@
 /** The one corner stack (lib/cornerStack; first-time judge, finding 7): the
  * warnings (connection, memory, a long command), the toasts and the welcome
  * card in one column at the bottom right, nearest the corner first, at most
- * two showing (the corner card counts), never over a card, its Not now line,
+ * one showing (the corner card counts; an Undo always gets a place), never
+ * over a card, its Not now line,
  * Routes' row buttons or a dialog (the stack sits under the dialog layer).
  *
  * Each panel decides by itself whether it has something to say; its slot
@@ -55,7 +56,9 @@ export function CornerStack({ slots }: { slots: Partial<Record<CornerSlotId, Rea
         // A slot whose panel drew nothing, or only an empty box (the toast
         // stack with no toast), wants no room.
         const h = panel && panel.childElementCount + (panel.textContent || "").trim().length > 0 ? el.offsetHeight : 0;
-        return { id: el.dataset.slot as CornerSlotId, h, w: el.offsetWidth };
+        // A toast with an Undo always gets a place (lib/cornerStack).
+        const undo = !!panel?.querySelector(".ui-toast.has-action");
+        return { id: el.dataset.slot as CornerSlotId, h, w: el.offsetWidth, undo };
       });
       const css = getComputedStyle(host);
       const keep = Array.from(document.querySelectorAll<HTMLElement>(CORNER_KEEP_CLEAR))
