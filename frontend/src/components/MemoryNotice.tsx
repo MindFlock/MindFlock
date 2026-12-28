@@ -164,7 +164,7 @@ export function MemoryNotice() {
           Hide
         </button>
       </span>
-      {popHere && seeRef.current && <MemoryPopAt anchor={seeRef.current} className="mem-pop-over-notice" onClose={() => setPopHere(false)} />}
+      {popHere && seeRef.current && <MemoryPopAt anchor={seeRef.current} className="mem-pop-over-notice" rise onClose={() => setPopHere(false)} />}
     </div>,
     document.body
   );

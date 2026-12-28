@@ -16,6 +16,11 @@
  *  - At most 3 on screen. One more does not push an older one off (an Undo
  *    must stay pressable): it folds straight into the bell. The bell listens
  *    with `store.onFold`.
+ *  - Only the newest failure is full size (judge 5 daily 4: three red
+ *    toasts covered half a column). A new one folds the older failures into
+ *    the bell, and the stack ends in one line, "2 more · see them", which
+ *    opens the bell. So failures never cover more than one toast's height
+ *    plus that line.
  *
  * The store is plain (no React, no Zustand) so code outside components can
  * call it; `ToastStack` draws it. This is the look; deduping which events
@@ -79,6 +84,12 @@ export function placeToast(
   return { shown: [...shown], folded: item };
 }
 
+/** The line under the stack while toasts wait in the bell: "2 more · see
+ * them" ("" with none). */
+export function moreLine(folded: number): string {
+  return folded > 0 ? folded + " more · see them" : "";
+}
+
 /** How long a toast stays up. */
 export function toastDuration(item: Pick<ToastItem, "duration" | "action">): number {
   return item.duration ?? (item.action ? TOAST_ACTION_MS : TOAST_MS);
@@ -114,11 +125,15 @@ export function createToastStore(max = TOAST_MAX): ToastStore {
         emit();
         return item.id;
       }
+      // A new failure folds the older ones into the bell: only the newest
+      // is full size (foldOlderFailures).
+      const older = item.stays ? shown.filter((t) => t.stays) : [];
+      if (older.length) shown = shown.filter((t) => !t.stays);
       const next = placeToast(shown, item, max);
       shown = next.shown;
-      if (next.folded) {
-        folded = [...folded, next.folded];
-        foldListeners.forEach((fn) => fn(next.folded!));
+      for (const t of [...older, ...(next.folded ? [next.folded] : [])]) {
+        folded = [...folded, t];
+        foldListeners.forEach((fn) => fn(t));
       }
       emit();
       return item.id;
@@ -307,14 +322,28 @@ function useToastRoom(ref: { current: HTMLDivElement | null }, count: number, of
  * `inCorner`: drawn in the one corner stack (components/corner), which
  * places it; otherwise it keeps itself off the cards' answers. */
 export function ToastStack({ store = toastStore, inCorner = false }: { store?: ToastStore; inCorner?: boolean }) {
-  const { shown } = useToasts(store);
+  const { shown, folded } = useToasts(store);
   const ref = useRef<HTMLDivElement | null>(null);
-  useToastRoom(ref, inCorner ? 0 : shown.length, inCorner);
+  useToastRoom(ref, inCorner ? 0 : shown.length + (folded.length ? 1 : 0), inCorner);
+  const more = moreLine(folded.length);
   return (
     <div ref={ref} className="ui-toasts" role="region" aria-label="Notices">
       {shown.map((t) => (
         <Toast key={t.id} item={t} onDismiss={() => store.dismiss(t.id)} />
       ))}
+      {more ? (
+        <button
+          type="button"
+          className="ui-toast-more"
+          title="The other notices are in the bell, with their buttons"
+          onClick={() => {
+            store.clearFolded();
+            document.dispatchEvent(new CustomEvent("mf-open-bell"));
+          }}
+        >
+          {more}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -481,6 +481,12 @@ export function skyFlightsNote(q: { isError?: boolean }): string {
   return q.isError ? SKY_FLIGHTS_UNREACHABLE : "";
 }
 
+/** The automatic spots, kept past the view (judge 5 daily 7): switching to
+ * Terminals to start a session and coming back used to place every box
+ * again, the new one first, so every card moved. For this visit; Tidy,
+ * Fit and Arrange still place them again. */
+let keptAuto: Record<string, Pos> = {};
+
 export function SkyView() {
   const instQ = useInstances();
   const flightsQ = useFlights();
@@ -505,7 +511,12 @@ export function SkyView() {
   const [measured, setMeasured] = useState<Record<string, { w: number; h: number }>>({});
   // The spots lines were given when they first appeared (`assignSpots`): kept
   // however a line grows, freed when its session goes, cleared by Tidy.
-  const [autoPos, setAutoPos] = useState<Record<string, Pos>>({});
+  const [autoPos, setAutoPos] = useState<Record<string, Pos>>(() => keptAuto);
+  useEffect(() => {
+    keptAuto = autoPos;
+  }, [autoPos]);
+  // Opened on spots kept from before: the opening keeps them as they are.
+  const keptAtOpen = useRef(Object.keys(keptAuto).length > 0);
   // A renamed session keeps its line where it was: lib/renameSession moved
   // the stored layout, this moves the copies in hand.
   useEffect(
@@ -1016,8 +1027,8 @@ export function SkyView() {
     setFitShortZ(short ? c.z : null);
     shortFitCam.current = short ? c : null;
     goTo(c, instant);
-    // The camera is at the fit until the owner moves it: a session coming
-    // or going fits again (the flow on come and go, below).
+    // The camera is at the fit until the owner moves it (a box growing
+    // into its neighbour flows them, and the fit follows).
     if (mode !== "one") autoFit.current = true;
   }, [everyRect, mode, vp.w, vp.h, goTo, autoPos, armFit]);
   /** Show all: everything in the room, under the legible floor if it must
@@ -2757,7 +2768,7 @@ export function SkyView() {
   // it opens and the camera is still the fit's, a change of the layout's
   // shape flows the boxes again and the fit follows, as on come or go.
   useEffect(() => {
-    if (!opening.current || mode === "one" || !autoFit.current) return;
+    if (!opening.current || mode === "one" || !autoFit.current || keptAtOpen.current) return;
     // A flow under way, or its fit armed: the bounds are moving on purpose.
     if (flowDue || tidyFit.current) return;
     if (performance.now() > opening.current) {
@@ -2780,22 +2791,10 @@ export function SkyView() {
     crowdFlowed.current = key;
     setFlowDue(true);
   }, [lines, posOf, layout, mode]);
-  // Sessions come or go: every box on an automatic spot flows again, as on
-  // a Fit, gliding, and when the camera is still where a fit put it the fit
-  // follows. Never under a drag, a pan, a marquee or an open menu: the flow
-  // waits (looked at twice a second) until nothing is under way. Keyed on
-  // the sessions and grounded routes, not on what a view or the find field
-  // shows: filtering moves nothing.
-  const comeGo = useMemo(() => [...rows.filter(inSky).map((r) => r.title)].sort().join("\n") + "\u0000" + [...groundedIds].sort().join("\n"), [rows, groundedIds]);
-  const comeGoWas = useRef("");
-  useEffect(() => {
-    if (instQ.data === undefined) return;
-    const was = comeGoWas.current;
-    comeGoWas.current = comeGo;
-    // Before the first picture there is nothing to keep still: the Canvas
-    // is placing everything anyway.
-    if (was && was !== comeGo && fitted.current) setFlowDue(true);
-  }, [comeGo, instQ.data]);
+  // Sessions come or go: the boxes already there stay where they are (judge
+  // 5 daily 7: one new session moved every card). A newcomer takes free
+  // space clear of them (`assignSpots`), a closed one leaves its room; Fit
+  // and Tidy are the ways to pack them again.
   useEffect(() => {
     if (!flowDue) return;
     if (mode === "one") {

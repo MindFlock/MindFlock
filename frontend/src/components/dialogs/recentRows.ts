@@ -99,11 +99,13 @@ export interface PruneResult {
  * The saved name (the rename alias, keyed by title) outranks everything:
  * renames deliberately OUTLIVE the session (see clearStaleAlias) precisely so
  * closed work keeps the name the user gave it, and "rapisynth" is how they know
- * the session — "untitled" is only how the server does. The branch comes next
- * because it carries the descriptive tail; then the session title; then the
- * directory's own name, which is all a row that was never a session has. */
+ * the session — "untitled" is only how the server does. The session's name
+ * comes next (judge 5 daily 11: a row led with the cut-off branch, and the
+ * name is what you know the session by), then the branch, which the row
+ * shows under it; then the directory's own name, which is all a row that was
+ * never a session has. */
 export function entryLabel(e: RecentRow, alias = ""): string {
-  return alias || e.branch || e.title || e.name || "(untitled)";
+  return alias || e.title || e.branch || e.name || "(untitled)";
 }
 
 /** Sort key for one column. Dates are epoch seconds, so "newest first" over

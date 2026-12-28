@@ -648,6 +648,13 @@ let _focusSeq = 0;
 // v0.19.0 key that can't tell a default from a choice goes (lib/deckMode).
 dropOldDeckMode();
 
+/** The row a ⌘- or Shift-click adds before its own: the focused row, when
+ * nothing is picked yet and it is another row on the rail; else "". Pure. */
+export function firstPick(picked: ReadonlySet<string>, focused: string | null | undefined, title: string, railOrder: readonly string[]): string {
+  if (picked.size || !focused || focused === title || focused.startsWith("\u0000")) return "";
+  return railOrder.includes(focused) ? focused : "";
+}
+
 export const useUi = create<UiState>((set, get) => ({
   focused: null,
   prevFocused: null,
@@ -914,7 +921,16 @@ export const useUi = create<UiState>((set, get) => ({
     set({ bulkSelected: next, bulkAnchor: title, bulkMode: true });
   },
   pickRow: (title, range) => {
-    const { bulkAnchor, railOrder, bulkSelected } = get();
+    const { railOrder, bulkSelected, focused } = get();
+    // Nothing picked yet: the row a plain click chose (the focused one)
+    // counts as the first pick, so ⌘-click or Shift-click after it takes it
+    // too, as in a file list (judge 5 daily 9).
+    const first = firstPick(bulkSelected, focused, title, railOrder);
+    if (first && !range) {
+      set({ bulkSelected: new Set([first, title]), bulkAnchor: title, bulkMode: true });
+      return;
+    }
+    const bulkAnchor = first || get().bulkAnchor;
     const from = range && bulkAnchor ? railOrder.indexOf(bulkAnchor) : -1;
     const to = railOrder.indexOf(title);
     if (from < 0 || to < 0) {

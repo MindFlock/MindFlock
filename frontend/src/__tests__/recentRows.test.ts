@@ -50,11 +50,11 @@ const result = (over: Partial<PruneResult> = {}): PruneResult => ({
 });
 
 describe("entryLabel", () => {
-  it("prefers the saved name, then the branch, then the title", () => {
+  it("prefers the saved name, then the session's name, then the branch (judge 5 daily 11)", () => {
     const e = row({ branch: "feature/big-thing", title: "shortcut-21018" });
     expect(entryLabel(e, "rapisynth")).toBe("rapisynth");
-    expect(entryLabel(e)).toBe("feature/big-thing");
-    expect(entryLabel(row({ title: "shortcut-21018" }))).toBe("shortcut-21018");
+    expect(entryLabel(e)).toBe("shortcut-21018");
+    expect(entryLabel(row({ title: null, branch: "feature/big-thing" }))).toBe("feature/big-thing");
   });
 
   it("falls back to the directory name for a row that was never a session", () => {

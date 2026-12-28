@@ -178,6 +178,8 @@ export function SettingField(props: {
   options?: Array<{ value: string; label: string }>;
   /** Lowest number a `type="number"` field takes (default 0). */
   min?: number;
+  /** The options' find row, named for what it finds ("Find a voice…"). */
+  searchPlaceholder?: string;
 }) {
   const s = useSettings();
   // Named by the ui/Row it sits in, as every ui/ control is (SPEC §15.1): a
@@ -214,6 +216,7 @@ export function SettingField(props: {
           value={display}
           onChange={(v) => void s.saveField(props.group, props.field, v)}
           items={props.options.map((o) => ({ id: o.value, label: o.label }))}
+          searchPlaceholder={props.searchPlaceholder}
         />
       </span>
     );

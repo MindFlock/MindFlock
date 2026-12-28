@@ -37,6 +37,8 @@ import { sleepSession, wakeSession } from "../../../../lib/wake";
 import { openSettings } from "../../../../lib/openSettings";
 import { toast } from "../../../../lib/toast";
 import { errMsg } from "../../../../lib/format";
+import { noteRefusal } from "../../../../lib/moveRefusals";
+import { computerMark } from "../../../devices/MoveToMenu";
 import { selfName } from "../devices/devicesItemModel";
 import {
   FOOTER_OTHER,
@@ -113,6 +115,8 @@ export async function moveTo(title: string, device: string): Promise<void> {
       return;
     }
     toast("Couldn't move it: " + errMsg(e), { error: true });
+    // Not suggested again until it changes (lib/moveRefusals).
+    noteRefusal(device, computerMark(device));
   }
 }
 

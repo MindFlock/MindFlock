@@ -2,13 +2,14 @@
  * can sleep; one on this computer, not pinned and awake can move) and the
  * first of your computers with room. */
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { applyRefusals, heldRefusals, useRefusals } from "../../lib/moveRefusals";
 import { useInstances, useMemory } from "../../state/queries";
 import { parkedTitles } from "../../lib/terminals";
 import { isRemote } from "../../lib/playbooks";
 import { memoryReading } from "../../lib/sessionMemory";
 import { sleepableHere } from "../sidebar/DeviceGroups";
-import { cachedComputers, isPinned, moveTargets, useMoveData } from "../devices/MoveToMenu";
+import { cachedComputers, computerMark, isPinned, moveTargets, useMoveData } from "../devices/MoveToMenu";
 import { nothingToSleepWhy, pressTitles, roomyComputer, type ActSession, type RoomyComputer } from "./memoryActs";
 import { pressSleepAndSay } from "./sleepPress";
 import { sleepSession } from "../../lib/wake";
@@ -36,8 +37,16 @@ export function useActSessions(): ActSession[] {
  * computers while the view is open). */
 export function useRoomyComputer(on: boolean): RoomyComputer | null {
   useMoveData(on);
-  if (!on) return null;
-  return roomyComputer(moveTargets({ computers: cachedComputers() }));
+  // A computer that refused or failed a move is left out until it changes
+  // (lib/moveRefusals, judge 5 daily 3): the next one with room is offered.
+  const by = useRefusals((s) => s.by);
+  const held = on ? heldRefusals(by, computerMark) : null;
+  const changes = held?.changes.length ? held.changes : null;
+  useEffect(() => {
+    if (changes) applyRefusals(changes);
+  }, [changes]);
+  if (!on || !held) return null;
+  return roomyComputer(moveTargets({ computers: cachedComputers() }), held.keys);
 }
 
 /** The sidebar's Sleep idle sessions (this computer's ⋯): who a press puts

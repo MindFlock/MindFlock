@@ -77,6 +77,7 @@ import {
   orderedKeys,
   deviceLineage,
   keepFamiliesTogether,
+  holdOrder,
   placeNewRunMembers,
   placeNewWorkers,
   railNesting,
@@ -388,7 +389,11 @@ export function Sidebar({ onOpenChat }: Props) {
   const [keysInList, setKeysInList] = useState(false);
   // The list holds still while the pointer or the keyboard is in it or a row
   // is dragged, and LIST_HOLD_MS after: a row aimed at is where it was seen.
-  const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);
+  // …and while rows are being picked (judge 5 daily 9: a session started
+  // mid-⌘-click, the list moved, the click hit the wrong row); it catches up
+  // once the selection ends.
+  const selecting = useUi((s) => s.bulkSelected.size > 0);
+  const listHeld = useHeldFlag(overList || keysInList || !!dragging || selecting, LIST_HOLD_MS);
   const legacyKeys = useRailSort({
     mode: ui.railSort === "needs_you" ? "needs_you" : "manual",
     keys: manualKeys,
@@ -431,8 +436,13 @@ export function Sidebar({ onOpenChat }: Props) {
     const projectOf = (k: string) => repoName(instByTitle.get(k));
     return namedOrder(manualKeys, (k) => parentOf.get(k), nameOf, ui.railSort === "project" ? projectOf : undefined);
   }, [ui.railSort, ui.aliases, manualKeys, instByTitle, parentOf]);
-  const railKeys =
+  const liveKeys =
     ui.railSort === "fleet" ? fleet.keys : ui.railSort === "name" || ui.railSort === "project" ? namedKeys : legacyKeys;
+  // While rows are picked the order itself holds too: a session that starts
+  // meanwhile goes to the end instead of pushing the rows down (holdOrder).
+  const heldKeys = useRef<string[] | null>(null);
+  heldKeys.current = selecting ? holdOrder(heldKeys.current, liveKeys) : null;
+  const railKeys = heldKeys.current ?? liveKeys;
   // Each row's place, for its since when (./Since), and this computer's
   // order by urgency, for Auto's panes (grid/layout).
   useEffect(() => {

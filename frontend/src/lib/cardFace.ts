@@ -253,6 +253,16 @@ export function faceFailure(card: DecisionCard, face: CardFace): DecisionCard["f
   return f;
 }
 
+/** A failed stop's title without its error, when the card shows that error
+ * below it (its Look at line or What happened): "“Run the tests” failed:
+ * exited 1: FAIL …" → "“Run the tests” failed"; "Scheduled run of “Weekly
+ * digest” failed at “Check the links”: exited 1: …" → up to the stop. A title
+ * with no error after it is kept. Pure. */
+export function errorOnce(headline: string): string {
+  const m = /^(.*?\bfailed(?: at “[^”]*”)?): \S/s.exec(headline);
+  return m ? m[1] : headline;
+}
+
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
 const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its terminal", key: "O", run: { do: "open" } };
@@ -395,7 +405,15 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return servedEffects(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), server);
+  return servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server);
+}
+
+/** A failed stop says its error once: under the title (its Look at line or
+ * What happened), not also in the title the server served (judge 5 daily 6:
+ * "“Run the tests” failed: exited 1: FAIL …" over "exited 1: FAIL …"). */
+function failedOnce(face: CardFace, card: DecisionCard): CardFace {
+  if (card.kind === "halted" && (card.reason || card.failure)) face.headline = errorOnce(face.headline);
+  return face;
 }
 
 /** The presses a served card's Yes or No can stand for: the card's own

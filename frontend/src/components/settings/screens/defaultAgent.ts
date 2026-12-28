@@ -7,6 +7,7 @@
  * Pure: the screens pass the live values in. */
 
 import { agentName } from "../../../lib/agentNames";
+import type { AgentTile } from "../../firstrun/StepAgent";
 
 /** What a provider row needs to be matched by its saved name. */
 export interface NamedProvider {
@@ -67,4 +68,12 @@ export function initialDefault(
   if (match) return match;
   if (saved) return installed[0]?.name || "";
   return installed.find((p) => p.is_default)?.name || matchProvider(setupDefault, installed);
+}
+
+/** Said on the spot, under the tiles, when the default agent is installed
+ * but not signed in (judge 5 daily 11: one click made Codex the default
+ * while it showed "Needs attention", and nothing said so). "" otherwise. */
+export function defaultSignInLine(t: Pick<AgentTile, "label" | "state"> | null | undefined): string {
+  if (!t || t.state !== "sign-in") return "";
+  return t.label + " is the default now, but it isn't signed in: new sessions with it stop at its sign-in. Sign in below.";
 }

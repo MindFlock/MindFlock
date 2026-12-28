@@ -532,12 +532,7 @@ p.set-hint {
 }
 
 .tailnet-trust-logins {
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  display: contents;
 }
 
 /* Security → access-token reveal row */

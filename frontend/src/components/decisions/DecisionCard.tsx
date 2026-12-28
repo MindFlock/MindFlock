@@ -6,9 +6,10 @@
  *             name, no verb, no kind glyph, no state dot. Then the headline
  *             (once), Look at (+ Open), the folds (all closed, counts on the
  *             fold), and No (left) / Yes (right) each with its effect line.
- *             A failed stop's Run it again and Skip this stop sit as quiet
- *             buttons at the left of that row (`face.quiet`, from the
- *             contract's `show_on_full`) [OD-51].
+ *             A failed stop's Run it again, Skip this stop and Edit the
+ *             stop… sit as a small row of quiet buttons above that pair
+ *             (`face.quiet`, from the contract's `show_on_full`) [OD-51];
+ *             the pair itself is the same as on every other card.
  *   compact   tiles, above the route line, Routes › Running, phone lists.
  *             Two lines, 52 px: glyph 16 · headline · ⋯ / Look at … · [No]
  *             [Yes]. The effect line is the Yes button's tooltip, and from
@@ -575,18 +576,26 @@ function FullCard(p: DecisionCardProps) {
           </button>
         </div>
       ) : (
-        <div className="dc-actions">
-          {face.quiet.map((b, i) => (
-            <button key={i} type="button" className={btnClass("ghost") + " dc-quiet"} disabled={!!b.off} title={b.effect} data-key={b.key || undefined} onClick={() => f.press(b)}>
-              {b.label}
-              {b.key && <kbd>{b.key}</kbd>}
-            </button>
-          ))}
-          {face.quiet.length > 0 && <span className="dc-sp" />}
-          {face.no && button(face.no, false)}
-          {face.yes && button(face.yes, true)}
-          {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
-        </div>
+        <>
+          {/* A failed stop's Run it again, Skip and Edit: a small row of their
+              own above the pair, so No and Yes sit side by side at the same
+              size as on every other card (judge 5 daily 6). */}
+          {face.quiet.length > 0 && (
+            <div className="dc-quiet-row">
+              {face.quiet.map((b, i) => (
+                <button key={i} type="button" className={btnClass("ghost") + " dc-quiet"} disabled={!!b.off} title={b.effect} data-key={b.key || undefined} onClick={() => f.press(b)}>
+                  {b.label}
+                  {b.key && <kbd>{b.key}</kbd>}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="dc-actions">
+            {face.no && button(face.no, false)}
+            {face.yes && button(face.yes, true)}
+            {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
+          </div>
+        </>
       )}
       {face.review && face.yes && !f.steering && !f.confirming && <FarChip review={face.review} cardId={face.servedId || ""} onError={setSaid} />}
       {face.alt && !f.steering && !f.confirming && (

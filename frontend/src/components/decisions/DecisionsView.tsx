@@ -102,6 +102,7 @@ import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
 import { answerToastId } from "../../lib/answerToast";
+import { openStop } from "../../lib/stopOpen";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
@@ -843,6 +844,9 @@ function Deck({
     // that to-do picked, no session's tag left over (judge 1.0, first time).
     if (card.todo) return onTodo("todo:" + card.todo.id);
     if (!card.title) return toast("This one is about a whole team run — open it from the bell");
+    // A failed stop: its own dialog, and closing it comes back to this card
+    // (lib/stopOpen, judge 5 daily 5).
+    if (card.kind === "halted" && !card.device && card.flight?.step_id) return openStop(card.title, card.flight.step_id, false);
     openSession(card.title, card.kind === "plan" ? "map" : undefined);
     if (!windowed) setView("grid");
   };

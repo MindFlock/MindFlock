@@ -594,3 +594,60 @@ def test_clock_is_written_like_a_person():
 
     assert usage_api.clock(at) == "3:40 pm"
     assert usage_api.clock(at - 15 * 3600) == "12:40 am"
+
+
+# Judge 5 daily 2: "Add a CSV header row test for the invoices export" went
+# into billing-export, which was waiting on a permission, on shared words.
+BUSY_ROWS = [
+    {"title": "billing-export", "task_headline": "Export invoices as CSV"},
+    {"title": "docs-refresh", "task_headline": "Rewrite the guide"},
+]
+
+
+@pytest.mark.parametrize(
+    "state, busy",
+    [
+        ({"asking": {"kind": "permission"}}, "waiting on you"),
+        ({"activity": "clarify"}, "waiting on you"),
+        ({"dialog": True}, "waiting on you"),
+        ({"activity": "working"}, "in the middle of a turn"),
+    ],
+)
+def test_shared_words_never_send_into_a_session_that_waits_or_works(state, busy):
+    rows = [dict(BUSY_ROWS[0], **state), BUSY_ROWS[1]]
+    text = "Add a CSV header row test for the invoices export"
+    out = pr.route(text, rows, ask=no_model)
+    # A new session, and the busy one is offered, never the default.
+    assert out["new"] is True
+    assert out["confidence"] == "low"
+    assert out["target"] == "billing-export"
+    assert out["busy"] == busy
+    assert out["reason"].startswith(
+        "billing-export is %s, so this starts a new session (shares: " % busy
+    )
+    assert pr.busy_words(rows[0]) == busy
+
+
+def test_an_idle_session_still_takes_shared_words_and_a_name_still_reaches_a_busy_one():
+    text = "Add a CSV header row test for the invoices export"
+    out = pr.route(text, BUSY_ROWS, ask=no_model)
+    assert (out["target"], out["confidence"], out["new"]) == (
+        "billing-export",
+        "high",
+        False,
+    )
+    assert pr.busy_words(BUSY_ROWS[0]) == ""
+    busy = [dict(BUSY_ROWS[0], activity="working"), BUSY_ROWS[1]]
+    named = pr.route("@billing-export add a CSV header row", busy, ask=no_model)
+    assert (named["target"], named["confidence"]) == ("billing-export", "high")
+
+
+def test_the_busy_reason_says_the_shared_words_as_typed():
+    rows = [dict(BUSY_ROWS[0], activity="working"), BUSY_ROWS[1]]
+    out = pr.route(
+        "Add a CSV header row test for the invoices export", rows, ask=no_model
+    )
+    assert out["reason"] == (
+        "billing-export is in the middle of a turn, so this starts a new "
+        "session (shares: csv, invoices, export)."
+    )

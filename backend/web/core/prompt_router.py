@@ -25,7 +25,10 @@ words taken off). Three steps, the first that answers wins:
    JSON; anything else falls through.
 3. **Word overlap**, deterministic: the prompt's content words
    (``repo_guess.words``) against each session's title, repo, branch and
-   headline, rarer words worth more.
+   headline, rarer words worth more. Shared words alone never pick a
+   session that waits on you or is mid-turn (:func:`busy_words`): the text
+   reads as new work (``new: true``, ``busy`` says why) and that session is
+   the ``target`` offered as a choice, never the default.
 
 ``new: true`` means the prompt reads like new work no session is on — the
 top box then starts a new session for it. Everything above but the model call is pure; tests pass
@@ -431,6 +434,47 @@ def _telling(text: str, row: dict) -> List[str]:
     return [w for w in _shared(text, row) if w not in COMMON_WORDS]
 
 
+#: Activities of a session that is waiting on the person (a question, a
+#: permission, a dialog on its screen).
+WAITING_ACTIVITIES = frozenset({"asking", "clarify", "dialog"})
+
+
+def busy_words(row: dict) -> str:
+    """Why shared words alone may not hand ``row`` new work (judge 5 daily
+    2), or "": it is waiting on you (a question, a permission, a dialog) or
+    in the middle of a turn. New work that only shares words with such a
+    session starts a new one, and the session is offered as a choice. Its
+    name, an @name or a pick by hand still sends to it."""
+    if not isinstance(row, dict):
+        return ""
+    act = str(row.get("activity") or "")
+    if row.get("asking") or row.get("dialog") or act in WAITING_ACTIVITIES:
+        return "waiting on you"
+    if act == "working":
+        return "in the middle of a turn"
+    return ""
+
+
+def _as_written(text: str, stems: List[str]) -> List[str]:
+    """The words of ``text`` as typed whose stems are ``stems`` ("invoices",
+    not "invoic"), in the text's order."""
+    want, out = set(stems), []
+    for raw in _repo_guess._WORD_RE.findall(str(text or "")):
+        w = raw.lower()
+        if _repo_guess._stem(w) in want and w not in out:
+            out.append(w)
+    return out
+
+
+def _busy_reason(text: str, row: dict, busy: str) -> str:
+    shared = ", ".join(_as_written(text, _shared(text, row))[:3])
+    return "%s is %s, so this starts a new session%s." % (
+        _name(row),
+        busy,
+        " (shares: %s)" % shared if shared else "",
+    )
+
+
 def _by_words(text: str, rows: List[dict]) -> dict:
     ranked = overlap(text, rows)
     # A word most sessions share (their common repo's name) names none, and
@@ -453,6 +497,18 @@ def _by_words(text: str, rows: List[dict]) -> dict:
     # second.
     # Common words (write, api) never count towards a sure pick.
     sure = top >= 2.0 and top >= 2 * second and len(_telling(text, row)) >= WORDS_SURE
+    busy = busy_words(row)
+    if busy:
+        # Shared words alone never put new work into a session that waits on
+        # you or is mid-turn: a new session, the match offered as a choice.
+        return {
+            "target": _name(row),
+            "new": True,
+            "confidence": "low",
+            "busy": busy,
+            "reason": _busy_reason(text, row, busy),
+            "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
+        }
     return {
         "target": _name(row),
         "new": False,
@@ -1481,14 +1537,19 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             "words",
         )
     if target and pick.get("how") == "words":
-        # A weak word match is not enough to hand a task to a running agent:
-        # it starts a new session, and the match is the second place.
+        # A weak word match is not enough to hand a task to a running agent,
+        # nor is any word match to one that waits on you or is mid-turn: it
+        # starts a new session, and the match is the second place.
         shared = _shared(said, by_title.get(target) or {})
         why = (
-            "Only “%s” matches %s's task, so it starts a new session."
-            % (", ".join(shared), target)
-            if shared
-            else "No session is sure to be on this, so it starts a new one."
+            pick.get("reason")
+            if pick.get("busy")
+            else (
+                "Only “%s” matches %s's task, so it starts a new session."
+                % (", ".join(shared), target)
+                if shared
+                else "No session is sure to be on this, so it starts a new one."
+            )
         )
         return _piece(
             text,

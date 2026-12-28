@@ -51,7 +51,7 @@ import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
 import { SettingNumberRow, SwitchRow } from "../rows";
 import { openSettingRow } from "../../../lib/settingsSearch";
-import { defaultAgentName, initialDefault, matchProvider, planModeHelp } from "./defaultAgent";
+import { defaultAgentName, initialDefault, matchProvider, planModeHelp, defaultSignInLine } from "./defaultAgent";
 import { notifyConnectionsChanged } from "./Connections";
 import "./agents.css";
 
@@ -380,6 +380,7 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
   const tiles = agentTiles(setup.data);
   const shown = showAll ? tiles : featuredTiles(tiles, current, otherProvider);
   const focus = otherProvider && otherProvider !== current ? otherProvider : current;
+  const signInLine = defaultSignInLine(tiles.find((t) => t.name === current));
   const pickTile = (t: AgentTile) => {
     const installed = t.state !== "missing" && t.state !== "installing" && t.state !== "failed";
     if (installed) pickProvider(t.name);
@@ -405,6 +406,11 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
             ))}
           </div>
         )}
+        {signInLine ? (
+          <p className="set-agents-note set-agents-signin" role="status" id="default-agent-signin">
+            {signInLine}
+          </p>
+        ) : null}
         {tiles.length > FEATURED_AGENTS.length ? (
           <Button size="sm" variant="quiet" className="set-agents-more" icon={showAll ? "chev-u" : "chev-r"} onClick={() => setShowAll(!showAll)}>
             {showAll ? "Show fewer" : showAllLabel(tiles.length)}

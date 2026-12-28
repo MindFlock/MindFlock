@@ -44,8 +44,10 @@ const SYSLOGS = src("components/settings/screens/SystemLogs.tsx");
 describe("settings screens", () => {
   it("every screen leads with a section-title heading", () => {
     // 14 since ticketing / PR review / git issues became Intake tabs, where the
-    // tab strip is the heading.
-    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(14);
+    // tab strip is the heading; 13 since Your computers' last two sections
+    // (Other ways to trust a computer, You) became ui/Cards, whose title is
+    // the heading (judge 5 daily 10).
+    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(13);
   });
 
   it("a switch flips only on the switch, not the whole row", () => {

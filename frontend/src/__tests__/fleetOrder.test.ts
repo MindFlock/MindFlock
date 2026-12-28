@@ -471,8 +471,9 @@ describe("the Sidebar, by default, is the fleet view", () => {
 
   it("freezes on hover, a drag, keyboard focus and typing; Auto's panes read the urgent order", () => {
     const SB = normCode("components/sidebar/Sidebar.tsx");
-    // …and a moment after the pointer or the keyboard leaves (LIST_HOLD_MS).
-    expect(has(SB, "const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);")).toBe(true);
+    // …and a moment after the pointer or the keyboard leaves (LIST_HOLD_MS);
+    // while rows are picked too (judge 5 daily 9).
+    expect(has(SB, "const listHeld = useHeldFlag(overList || keysInList || !!dragging || selecting, LIST_HOLD_MS);")).toBe(true);
     expect(has(SB, "frozen: listHeld || typing")).toBe(true);
     expect(LIST_HOLD_MS).toBeGreaterThanOrEqual(1000);
     expect(has(SB, "useUi.getState().setUrgentOrder(JSON.parse(urgentSig));")).toBe(true);

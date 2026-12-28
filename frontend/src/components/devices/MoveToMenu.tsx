@@ -51,6 +51,7 @@ import { displayName } from "../../state/store";
 import { otherComputers, type OtherComputer, type Targets } from "../bars/items/memory/thisComputerModel";
 import { selfName } from "../bars/items/devices/devicesItemModel";
 import { actionWord, stateWord } from "../../words";
+import { noteRefusal, type ComputerMark } from "../../lib/moveRefusals";
 import "./MoveToMenu.css";
 
 /** "Bring back" (the words table's action word). */
@@ -434,6 +435,8 @@ export function moveFailedToast(d: { title: string; device: string; label?: stri
 /** Say a failed move (one toast per failure: its id is the session's). */
 export function sayMoveFailed(d: { title: string; device: string; label?: string; error?: string }): void {
   if (!d.title || !d.device) return;
+  // Not suggested again until it changes (lib/moveRefusals).
+  noteRefusal(d.device, computerMark(d.device));
   const w = moveFailedToast(d);
   say(w.title, {
     id: "move-failed:" + d.title,
@@ -741,6 +744,16 @@ export function cachedComputers(): OtherComputer[] {
   const targets = queryClient.getQueryData<{ targets?: Targets }>(["placement-takes"])?.targets ?? null;
   const devices = queryClient.getQueryData<DevicesResponse>(["devices"]) ?? null;
   return otherComputers(placement, targets, devices);
+}
+
+/** A computer as it is now, for a refusal's "until it changes": its
+ * MindFlock's version (GET /api/devices, "" unknown) and whether it is
+ * connected. Undefined when nothing is known of it. */
+export function computerMark(key: string): ComputerMark | undefined {
+  const dev = (queryClient.getQueryData<DevicesResponse>(["devices"])?.devices || []).find((d) => d.device === key);
+  const comp = cachedComputers().find((c) => c.key === key);
+  if (!dev && !comp) return undefined;
+  return { version: dev?.version || "", connected: comp ? comp.connected : !!dev?.connected };
 }
 
 function cachedTargets(inst: Partial<Instance>): MoveTarget[] {

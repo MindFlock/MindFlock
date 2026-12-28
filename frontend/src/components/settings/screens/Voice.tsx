@@ -798,7 +798,7 @@ function EngineFields({ kind, model, view, onClearKey }: { kind: VoiceKind; mode
       {f.voice && (
         <Row id="voice.tts_voice" label="Voice name" help="Which of the engine's voices reads aloud">
           {backend === "system" && voices.length ? (
-            <SettingField group="voice" field="tts_voice" options={systemVoiceOptions(voices, model.get("voice", "tts_voice"))} />
+            <SettingField group="voice" field="tts_voice" options={systemVoiceOptions(voices, model.get("voice", "tts_voice"))} searchPlaceholder={FIND_A_VOICE} />
           ) : (
             <SettingField
               group="voice"
@@ -820,11 +820,15 @@ function EngineFields({ kind, model, view, onClearKey }: { kind: VoiceKind; mode
   );
 }
 
-/** The built-in voices as select options: the system default first, and a
- * saved name this computer doesn't have kept (said so) rather than silently
- * shown as another. */
+/** The voice picker's find row: the list is long (macOS has over 150). */
+export const FIND_A_VOICE = "Find a voice…";
+
+/** The built-in voices as select options: the system default first, each
+ * voice once (macOS lists "Aman (English (India))" twice, its Siri voice
+ * under the same name: judge 5 daily 11), and a saved name this computer
+ * doesn't have kept (said so) rather than silently shown as another. */
 export function systemVoiceOptions(voices: string[], saved: unknown): Array<{ value: string; label: string }> {
-  const out = [{ value: "", label: "The system's default" }, ...voices.map((v) => ({ value: v, label: v }))];
+  const out = [{ value: "", label: "The system's default" }, ...[...new Set(voices)].map((v) => ({ value: v, label: v }))];
   const s = saved == null ? "" : String(saved);
   if (s && !voices.includes(s)) out.push({ value: s, label: s + " (not on this computer)" });
   return out;
@@ -1332,7 +1336,7 @@ function AssistantCard({ model, view }: { model: SettingsModel; view: VoiceView 
         help={sample ? sample.text : ready ? "Built in, on this computer" : "Not installed yet: until it is, the assistant uses the regular voice"}
         chips={sample ? [<StatusGlyph key="s" ok={sample.ok} />] : undefined}
       >
-        <SettingField group="voice" field="assistant_voice" options={assistantVoiceOptions(voices?.voices, saved)} />
+        <SettingField group="voice" field="assistant_voice" options={assistantVoiceOptions(voices?.voices, saved)} searchPlaceholder={FIND_A_VOICE} />
         <Button
           size="sm"
           variant="quiet"

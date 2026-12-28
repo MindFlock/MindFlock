@@ -109,6 +109,41 @@ export function NewWorkHead({ title, purpose, onClose, titleId, help }: { title:
   );
 }
 
+/** Where a pick leaves the focus on its chip: the chip row and the route row. */
+export const PICK_ROWS = "#new-chips, #new-route-row";
+
+/** After a route, agent, folder, account or computer is picked, the focus
+ * goes back to the text, so Enter starts (judge 5 daily 8: it stayed on the
+ * route chip, and Enter opened the picker again). Once the menu has closed
+ * and handed the focus back to its chip; never when the pick opened
+ * something else that holds the focus now (a dialog, the folder browser). */
+export function backToText(box: HTMLTextAreaElement | null | undefined, doc: Document = document): void {
+  setTimeout(() => {
+    if (!box || !box.isConnected) return;
+    const a = doc.activeElement;
+    if (a && a !== doc.body && !a.closest(PICK_ROWS)) return;
+    box.focus({ preventScroll: true });
+  }, 0);
+}
+
+/** A chip's menu entries whose picks go back to the text (`backToText`); a
+ * row that stays open (a toggle) and a submenu's own row leave it be. */
+export function entriesBackToText(entries: MenuEntry[], box: () => HTMLTextAreaElement | null | undefined): MenuEntry[] {
+  return entries.map((e) => {
+    if (e.kind === "group") return e;
+    if (e.submenu) return { ...e, submenu: entriesBackToText(e.submenu, box) };
+    if (!e.onSelect || e.keepOpen) return e;
+    const pick = e.onSelect;
+    return {
+      ...e,
+      onSelect: () => {
+        pick();
+        backToText(box());
+      },
+    };
+  });
+}
+
 /** A chip that opens a ui/Menu: `[icon] label ▾`. */
 export function ChipMenu({
   id,
@@ -242,6 +277,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
   const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
   const localBox = useRef<HTMLTextAreaElement | null>(null);
   const boxRef = p.boxRef ?? localBox;
+  const box = () => boxRef.current;
   // The fields follow the task's words ("tonight", "every Friday at 8")
   // until they are set by hand; "Back to Start" puts those words aside.
   const touched = useRef(false);
@@ -377,19 +413,19 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
                 icon="agent"
                 title={p.agent.title}
                 menuLabel="Agent"
-                entries={p.agent.entries}
+                entries={entriesBackToText(p.agent.entries, box)}
               />
-              {p.account && <ChipMenu id="new-account-chip" label={p.account.label} icon="account" title={p.account.title} menuLabel="Account" entries={p.account.entries} />}
+              {p.account && <ChipMenu id="new-account-chip" label={p.account.label} icon="account" title={p.account.title} menuLabel="Account" entries={entriesBackToText(p.account.entries, box)} />}
               {p.setups}
               <span className="nw-grow" />
-              <ChipMenu id="new-folder-chip" label={p.folder.label} icon={p.folder.general ? "terminal" : "branch"} title={p.folder.title} menuLabel="Project folder" entries={p.folder.entries} />
+              <ChipMenu id="new-folder-chip" label={p.folder.label} icon={p.folder.general ? "terminal" : "branch"} title={p.folder.title} menuLabel="Project folder" entries={entriesBackToText(p.folder.entries, box)} />
               {p.computer?.short ? (
                 <Button id="new-computer-chip" className="nw-chip nw-chip-short" icon="device" title={SHORT_HERE_TITLE} onClick={p.computer.short.onHere}>
                   <span className="nw-chip-label">{p.computer.label}</span>
                   <span className="nw-chip-why">· {p.computer.short.why}</span>
                 </Button>
               ) : (
-                p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={p.computer.entries} />
+                p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={entriesBackToText(p.computer.entries, box)} />
               )}
             </div>
             {p.note}
@@ -406,7 +442,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
                   ) : null}
                 </span>
               </div>
-              <RoutePickerView value={p.route} onChange={p.onRoute} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />
+              <RoutePickerView value={p.route} onChange={(id) => (p.onRoute(id), backToText(boxRef.current))} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />
             </div>
           </>
         )}
