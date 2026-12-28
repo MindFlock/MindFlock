@@ -1343,7 +1343,7 @@ _PLACED: Dict[str, _Place] = {
         "general",
         "Sessions",
         "Restart agents when MindFlock starts again",
-        "Restart agents by themselves when MindFlock starts again",
+        "After a crash or a restart, agents that were running come back",
         "crash",
         "reboot",
         "shutdown",

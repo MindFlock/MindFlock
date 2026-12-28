@@ -532,12 +532,12 @@ def test_start_attach_and_create(srv, monkeypatch):
     )
     assert tf["subject"]["kind"] == "ticket" and tf["subject"]["id"] == "1"
 
-    created = []
+    created, names = [], []
     import backend.web.core.session_create as sc
 
     async def fake_create(payload, **kw):
         created.append(payload)
-        return 202, {"title": "new-1"}
+        return 202, {"title": "new-%d" % (len(names) + 1)}
 
     monkeypatch.setattr(sc, "create_result", fake_create)
     g = run(
@@ -558,6 +558,17 @@ def test_start_attach_and_create(srv, monkeypatch):
     ]
     assert g["session"] == "new-1" and g["step_states"]["s1"]["state"] == "running"
     assert g["step_states"]["s1"]["detail"] == {"seeded": True}
+    # A task of its own names the session, and so does a ticket: five tasks on
+    # one route must not all be called after the route.
+    for more in (
+        {"prompt": "Fix the login timeout"},
+        {"subject": {"kind": "ticket", "source": "jira", "id": "7", "title": "T"}},
+        {"subject": {"kind": "pr", "id": "9", "title": "Bump deps"}},
+    ):
+        created.clear()
+        names.append(1)
+        run(D.start({"plan_id": plan["id"], **more}))
+        assert "name_from" not in created[0], more
 
     async def refuse(payload, **kw):
         return 409, {"error": "title taken"}

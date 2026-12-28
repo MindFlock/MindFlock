@@ -3832,6 +3832,7 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
         first_agent = steps[0]["kind"] == "agent" and not start_at and not ready
         draft = {"subject": subject, "plan_name": plan["name"], "branch": ""}
         prompt = "" if ready else str(body.get("prompt") or "").strip()
+        own_task = bool(prompt)
         if first_agent and not prompt:
             prompt = _flights.fill_prompt(steps[0]["config"].get("prompt") or "", draft)
         repo = str(body.get("repo_path") or "").strip() or plan["session"]["repo_path"]
@@ -3840,9 +3841,12 @@ async def start(body: dict, absorbed: Optional[list] = None) -> dict:
                 "no_repo", 400, "pick a folder for the new session"
             )
         new_payload = _session_payload(plan["session"], repo, prompt)
-        # A saved route's run is named for the route ("nightly-chores"), not
-        # its task or "worker" (judge 8 finding 3); an ad-hoc one by its task.
-        if plan_id:
+        # A saved route run without a task of its own is named for the route
+        # ("nightly-chores"), never "worker" (judge 8 finding 3). A task given
+        # with the start names it, and so does its ticket or pull request, or
+        # five tasks on one route read alike.
+        about = str((subject or {}).get("kind") or "")
+        if plan_id and not own_task and about not in ("ticket", "issue", "pr"):
             new_payload["name_from"] = str(plan.get("name") or "")
         # session.started's ``from`` (core.session_create): a person's start
         # from Routes is New's; a timer's is Scheduled's; a trigger's, the
