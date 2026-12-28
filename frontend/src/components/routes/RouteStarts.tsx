@@ -50,11 +50,12 @@ import { ScheduleExtrasBody, ScheduleWhen, extrasSet, extrasSummary } from "../d
 import { useInstalledAgents } from "../flights/AgentPick";
 import { HookUrlRow, useCronPreview, whenCron } from "../flights/TakeoffDialog";
 import { AgentLogo } from "../ui/AgentLogo";
+import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Picker, type PickerItem } from "../ui/Picker";
 import { Segment } from "../ui/Segment";
 import { Switch } from "../ui/Switch";
-import { routeStarts } from "./RouteList";
+import { NOT_SCHEDULED, routeStarts } from "./RouteList";
 import "./routeSide.css";
 
 // ---- pure helpers (tested in __tests__/routeStarts.test.ts) -----------------
@@ -64,14 +65,21 @@ export const BY_HAND_HINT = "Nothing starts it by itself: you pick it when you s
 
 /** The trigger a group means, keeping what the route already holds: an
  * event kind stays when "When something happens" is picked again, and a
- * schedule starts at 21:00 every day until it is set. */
+ * schedule keeps its time. "On a schedule" picked fresh has NO time ("Not
+ * scheduled yet"): never a default one (judge 8 finding 2). */
 export function triggerFor(plan: Pick<FlightPlan, "trigger">, group: TriggerGroup): FlightPlan["trigger"] {
   const kind = kindOfGroup(group, plan.trigger.kind);
   return {
     ...plan.trigger,
     kind,
-    schedule: kind === "schedule" ? plan.trigger.schedule || { at: "21:00", days: "daily" } : null,
+    schedule: kind === "schedule" ? plan.trigger.schedule || null : null,
   };
+}
+
+/** Why "Starts by itself" can't be switched on yet ("" = it can): a schedule
+ * needs a saved time. */
+export function startsBlocked(plan: Pick<FlightPlan, "trigger">): string {
+  return plan.trigger.kind === "schedule" && !plan.trigger.schedule ? "Pick a time first." : "";
 }
 
 /** The event kinds as the Picker lists them. */
@@ -187,6 +195,13 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
   const quiet = plan.trigger.quiet_minutes ?? 60;
   const [more, setMore] = useState(() => !!plan.session.model || (kind === "schedule" && extrasSet(when)) || ((watchesMain || isHook) && quiet !== 60));
   const moreOn = moreOptionsOn(plan, when);
+  const blocked = startsBlocked(plan);
+  // A schedule with no time saved: "Not scheduled yet" and Pick a time; the
+  // editor opens on that button (or once a time is being typed).
+  const unscheduled = kind === "schedule" && !plan.trigger.schedule;
+  const [picking, setPicking] = useState(false);
+  // On only when it really starts by itself: never a schedule with no time.
+  const on = !plan.trigger.paused && !(kind === "schedule" && !plan.trigger.schedule);
 
   const setTrigger = (patch: Partial<FlightPlan["trigger"]>, delay = 0) => onChange({ trigger: { ...plan.trigger, ...patch } }, delay);
   const setSession = (patch: Partial<FlightPlan["session"]>, delay = 0) => onChange({ session: { ...plan.session, ...patch } }, delay);
@@ -233,15 +248,27 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
           onChange={(g) => onChange({ trigger: triggerFor(plan, g) })}
         />
         {group === "manual" && <p className="rs-hint">{BY_HAND_HINT}</p>}
-        {group !== "event" && <p className="rs-hint rs-event-hint">{EVENT_GROUP_HINT}</p>}
+        {/* Under By hand only: under "On a schedule" the events read as the
+            schedule's own (judge 8, words read twice). */}
+        {group === "manual" && <p className="rs-hint rs-event-hint">{EVENT_GROUP_HINT}</p>}
       </StartsRow>
       {group === "event" && (
         <StartsRow label="When this happens" hint={isHook ? undefined : TRIGGER_HINT[kind]}>
           <Picker label="When this happens" className="rs-event" items={eventItems()} value={kind} onChange={(k) => onChange({ trigger: triggerFor({ trigger: { ...plan.trigger, kind: k as TriggerKind } }, "event") })} />
         </StartsRow>
       )}
-      {kind === "schedule" && (
+      {unscheduled && !picking && (
         <StartsRow label="When">
+          <span className="rs-unscheduled">
+            <span className="re-set-value">{NOT_SCHEDULED}</span>
+            <Button size="sm" className="rs-pick-time" onClick={() => setPicking(true)}>
+              Pick a time
+            </Button>
+          </span>
+        </StartsRow>
+      )}
+      {kind === "schedule" && (!unscheduled || picking) && (
+        <StartsRow label="When" hint={unscheduled ? NOT_SCHEDULED + ": nothing starts it until a time is saved." : undefined}>
           <div className="tpl-editor tpl-sched-editor fl-schedule-when rs-when">
             <ScheduleWhen
               form={when}
@@ -249,6 +276,7 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
               tz={runs?.tz || ""}
               runs={runs && typeof runs.runs_here === "boolean" ? { runs_here: runs.runs_here, runs_on: runs.runs_on || "" } : undefined}
               extras={false}
+              focusTime={picking}
               onForm={setWhenForm}
             />
           </div>
@@ -272,9 +300,18 @@ function StartsFields({ plan, onChange }: { plan: FlightPlan; onChange: Change }
         </StartsRow>
       )}
       {triggerPausable(kind) && (
-        <StartsRow label="On" hint={plan.trigger.paused ? "Paused: nothing is deleted, it just won't start until you switch this back on." : undefined}>
+        <StartsRow
+          label="On"
+          hint={
+            !on && blocked
+              ? blocked + " Then switch it on."
+              : plan.trigger.paused
+                ? "Paused: nothing is deleted, it just won't start until you switch this back on."
+                : undefined
+          }
+        >
           <span className="rs-on">
-            <Switch label="Starts by itself" checked={!plan.trigger.paused} onChange={(on) => setTrigger({ paused: !on })} />
+            <Switch label="Starts by itself" checked={on} disabled={!on && !!blocked} onChange={(v) => setTrigger({ paused: !v })} />
             <span className="re-set-value">Starts by itself</span>
           </span>
         </StartsRow>

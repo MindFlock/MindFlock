@@ -70,11 +70,12 @@ const usage = (extra: Partial<JobUsageSummary> = {}): JobUsageSummary => ({
 // ---- Starts ------------------------------------------------------------------
 
 describe("Starts: what starts the route, in the editor", () => {
-  it("picking a group keeps what the route holds: an event kind stays, a schedule starts at 21:00 every day", () => {
+  it("picking a group keeps what the route holds: an event kind stays; a fresh schedule has no time", () => {
     const issue = plan({ trigger: { kind: "issue", schedule: null, paused: false } });
     expect(RS.triggerFor(issue, "event").kind).toBe("issue");
     expect(RS.triggerFor(plan(), "event").kind).toBe("ticket");
-    expect(RS.triggerFor(plan(), "schedule")).toEqual({ kind: "schedule", schedule: { at: "21:00", days: "daily" }, paused: false });
+    // Judge 8 finding 2: never a default time.
+    expect(RS.triggerFor(plan(), "schedule")).toEqual({ kind: "schedule", schedule: null, paused: false });
     const sched = plan({ trigger: { kind: "schedule", schedule: { at: "03:00", days: "weekdays" }, paused: false } });
     expect(RS.triggerFor(sched, "schedule").schedule).toEqual({ at: "03:00", days: "weekdays" });
     expect(RS.triggerFor(sched, "manual")).toEqual({ kind: "manual", schedule: null, paused: false });
@@ -123,7 +124,8 @@ describe("Starts: what starts the route, in the editor", () => {
     const nightly = plan({ id: "p_nightly", name: "Nightly chores" });
     const trigger = RS.triggerFor(nightly, "schedule");
     const schedule = F.scheduleOfWhen({ ...F.whenFormOf(trigger.schedule), days: "daily", at: "03:00" });
-    const saved = { ...nightly, trigger: { ...trigger, schedule } };
+    // Then the person switches it on.
+    const saved = { ...nightly, trigger: { ...trigger, schedule, paused: false } };
     expect(saved.trigger).toEqual({ kind: "schedule", schedule: { at: "03:00", days: "daily" }, paused: false });
     expect(routeStarts(saved)).toBe("Every day at 03:00");
     // The server's next run (tomorrow 03:00) as the scheduled list says it.

@@ -397,12 +397,14 @@ describe("Schedule lists the scheduled chains", () => {
     expect(del && "disabled" in del && del.disabled).toBe("built in: Pause stops it");
   });
 
-  it("a saved stop on a schedule with no time set is Not scheduled, with Schedule…", () => {
+  it("a saved stop on a schedule with no time set is Not scheduled yet, with Pick a time", () => {
     const unset = plan({ id: "p_unset", name: "No time yet", trigger: { kind: "schedule", schedule: null, paused: false } });
     const html = view([FLYWAYS[0], unset]);
     const saved = html.slice(html.indexOf('id="schedule-saved"'));
     expect(saved).toContain('data-plan="p_unset"');
-    expect(saved).toContain(">Schedule…</button>");
+    expect(saved).toContain(">Pick a time</button>");
+    expect(saved).toContain("Not scheduled yet");
+    expect(saved).not.toContain("On a schedule");
     expect(view([FLYWAYS[0]])).not.toContain("data-plan=");
   });
 

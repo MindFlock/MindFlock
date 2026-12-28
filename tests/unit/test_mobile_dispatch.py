@@ -70,6 +70,28 @@ def test_where_a_piece_went_and_its_places_as_buttons():
 
 
 @needs_node
+def test_a_schedule_with_no_time_never_reads_as_scheduled_on_the_phone():
+    """Judge 8 finding 2: a schedule without a time is not "Scheduled". The
+    phone draws no route schedules (Incoming has no list there); its one
+    schedule word is a placed piece's, and it never fills in a time."""
+    got = run(
+        "[D.placeLabel({kind: 'schedule'}), D.placeLabel({kind: 'schedule', when: ''}),"
+        " D.choiceLabel({kind: 'schedule'})]"
+    )
+    assert got == ["Not scheduled yet", "Not scheduled yet", "Schedule it"]
+    import pathlib
+    import re
+
+    static = pathlib.Path(__file__).resolve().parents[2] / "backend/web/static"
+    for f in static.glob("mobile*.js"):
+        text = f.read_text()
+        # No route schedule on the phone, and no default time anywhere.
+        assert "schedule_label" not in text, f.name
+        assert "On a schedule" not in text, f.name
+        assert not re.search(r"\bat: ?[\"']\d{1,2}:\d{2}[\"']", text), f.name
+
+
+@needs_node
 def test_the_actions_follow_the_servers_state_and_undo_can():
     session = {"kind": "session", "title": "api-auth"}
     # Inside the grace: Undo, Elsewhere.

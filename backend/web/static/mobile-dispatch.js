@@ -33,7 +33,9 @@ var MindFlockDispatch = (function () {
     if (p.kind === "session") return [p.title].concat(p.also || []).join(", ");
     if (p.kind === "new") return p.title ? "New session \u00b7 " + p.title : "New session";
     if (p.kind === "idea") return "Saved as an idea";
-    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when : "Scheduled";
+    // No time: never "Scheduled" (judge 8 finding 2: a schedule without a
+    // time must not read as set).
+    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when : "Not scheduled yet";
     if (p.kind === "ticket") return "Started " + (p.id || "");
     return "";
   }

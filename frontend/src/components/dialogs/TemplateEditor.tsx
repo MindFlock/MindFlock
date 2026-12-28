@@ -424,7 +424,7 @@ export function ScheduleWhen({
               aria-label="Time (24-hour)"
               autoComplete="off"
               maxLength={5}
-              placeholder="21:00"
+              placeholder="hh:mm"
               autoFocus={focusTime === true}
               value={form.at}
               onChange={(e) => onForm({ at: e.target.value })}

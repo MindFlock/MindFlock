@@ -815,8 +815,8 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
       <span className="scd-t">{f.name}</span>
       <span className="scd-m">{stopCount(f.steps.length) + " · " + routeStarts(f)}</span>
       <span className="scd-a">
-        <Button size="sm" variant="quiet" className="scd-sched" onClick={() => p.onEditPlan?.(f)} title="Give it a time in its Starts row, and it starts by itself">
-          Schedule…
+        <Button size="sm" variant="quiet" className="scd-sched" onClick={() => p.onEditPlan?.(f)} title="Give it a time in its Starts row, then switch it on">
+          {f.trigger?.kind === "schedule" ? "Pick a time" : "Schedule…"}
         </Button>
       </span>
     </div>

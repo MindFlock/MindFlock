@@ -122,6 +122,16 @@ describe("Starts: the three triggers' fields", () => {
     // Paused: the switch is OFF, and a line says what that means.
     expect(html).toMatch(/role="switch" aria-checked="false"/);
     expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
+    // The same with a folder for its session.
+    const withFolder = render(
+      createElement(RouteStarts, {
+        plan: { ...plan({ kind: "main_red", schedule: null, paused: true, repo: "/r", quiet_minutes: 15 }), session: { repo_path: "/r", program: "", model: "", in_place: false } },
+        onChange() {},
+      })
+    );
+    expect(withFolder).toMatch(/role="switch" aria-checked="false"[^>]*aria-label/);
+    expect(withFolder).not.toContain('disabled=""');
+    expect(withFolder).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
     // A quiet time other than the default opens More options and names it.
     expect(html).toMatch(/class="re-more-toggle rs-more-toggle" aria-expanded="true"/);
     expect(html).toContain('aria-label="Quiet minutes"');
@@ -151,7 +161,7 @@ describe("Starts: the three triggers' fields", () => {
     const src = code("components/routes/RouteStarts.tsx");
     expect(src).toContain("onChange={(v) => setTrigger({ repo: v }, 600)}");
     expect(src).toContain('setTrigger({ quiet_minutes: v === "" ? 0 : Math.max(0, Math.round(Number(v) || 0)) }, 600)');
-    expect(src).toContain("onChange={(on) => setTrigger({ paused: !on })}");
+    expect(src).toContain("onChange={(v) => setTrigger({ paused: !v })}");
     expect(src).toContain("const sessionRows = triggerMakesSession(kind) && kind !== \"manual\";");
     const door = code("components/flights/TakeoffDialog.tsx");
     expect(door).toContain("navigator.clipboard.writeText(url)");
