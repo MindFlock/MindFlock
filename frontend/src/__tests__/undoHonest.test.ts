@@ -90,6 +90,6 @@ describe("an answer's toast never pretends (judge 7 newcomer 2b)", () => {
     expect(pane).toContain("const tellIt = tellItOpts(card, op, text);\n  toast(line, tellIt);");
     expect(pane).toContain("} else if (o?.line) toast(o.line, tellIt);");
     // It opens the top box addressed to that session.
-    expect(code("lib/answerToast.ts")).toContain('m.openTopBox("@" + session + " ")');
+    expect(code("lib/answerToast.ts")).toContain('onClick: () => openTopBox("@" + session + " "),');
   });
 });

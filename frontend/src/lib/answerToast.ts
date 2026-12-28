@@ -1,4 +1,5 @@
 import { EXTRA_WORDS } from "./buttonWords";
+import { openTopBox } from "./topBoxOpen";
 
 /** The one toast of an answer about `session` (SPEC §6.3): the press, the
  * server's reply and each step of what it really did (pushed, the PR
@@ -19,6 +20,6 @@ export function tellItAction(session: string): { label: string; ariaLabel: strin
   return {
     label: EXTRA_WORDS.tellIt,
     ariaLabel: "Tell " + session + " something",
-    onClick: () => void import("../components/omnibox/TopBox").then((m) => m.openTopBox("@" + session + " ")),
+    onClick: () => openTopBox("@" + session + " "),
   };
 }
