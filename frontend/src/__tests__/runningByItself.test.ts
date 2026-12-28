@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
+import { code } from "./sourceText";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -123,8 +124,11 @@ describe("your other computers (judge 3, newcomer finding 2)", () => {
 describe("Stop all asks in short lines (judge 4, newcomer finding 5)", () => {
   it("the counts, one line for what it can't reach, and that nothing is lost", () => {
     const lines = ["4 routes stop where they are.", "1 helper closes."];
-    const not_reached = "Not reached: mac-mini, work-pc.";
+    const not_reached = "Stop all can't reach mac-mini or work-pc, so anything running by itself there keeps running.";
     expect(RB.stopAllLines({ line: "old", lines, not_reached })).toEqual([...lines, not_reached, "Every row stays here with Start again."]);
+  });
+  it("its cancel says Cancel, not Keep it (judge 6 newcomer, words read twice)", () => {
+    expect(code("components/routes/RunningByItself.tsx")).toMatch(/verb=\{"Stop all " \+ parts\.total\}[\s\S]{0,200}keepLabel="Cancel"/);
   });
   it("an older server's one sentence still says everything", () => {
     expect(RB.stopAllLines({ line: "Stops 2." })).toEqual(["Stops 2.", "Every row stays here with Start again."]);

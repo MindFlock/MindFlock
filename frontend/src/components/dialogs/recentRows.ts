@@ -139,7 +139,7 @@ export function rowSearchFields(e: RecentRow, alias = ""): Array<string | null |
     e.kind,
     e.in_place ? "in-place" : "",
     e.provisioned ? "provisioned" : "",
-    e.exists ? "" : "worktree gone",
+    e.exists ? "" : "copy of the repo gone",
     e.stale ? "unused" : "",
     e.source === "disk" ? "on disk" : "closed",
   ];
@@ -220,6 +220,11 @@ export function whenTitle(e: RecentRow): string {
 
 const plural = (n: number, one: string, many = one + "s") => (n === 1 ? one : many);
 
+/** "copy of a repo" / "copies of repos": what git calls a worktree, in the
+ * words a person reads (judge 6 newcomer: "worktree" was jargon met in
+ * Recently closed). */
+const copies = (n: number) => plural(n, "copy of a repo", "copies of repos");
+
 /** Why a sweep found nothing — a bare "nothing to remove" is indistinguishable
  * from a broken button when there are forty directories on screen. */
 export function nothingMessage(r: PruneResult): string {
@@ -234,17 +239,17 @@ export function nothingMessage(r: PruneResult): string {
   if (k.recent) parts.push(`${k.recent} used within the last ${days} days`);
   if (k.not_worktree)
     parts.push(
-      `${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a worktree — ` +
+      `${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a copy git made — ` +
         `a repository or a clone, which this never removes`
     );
   if (outside)
     parts.push(
-      `${outside} outside MindFlock's own worktrees folder (one you made yourself — ` +
+      `${outside} outside MindFlock's own folder of copies (one you made yourself — ` +
         `never removed from here)`
     );
   if (k.protected) parts.push(`${k.protected} protected base ${plural(k.protected, "clone")}`);
   return (
-    `No unused worktrees to remove.\n\n` +
+    `No unused copies of repos to remove.\n\n` +
     (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`)
   );
 }
@@ -256,12 +261,12 @@ export function pruneMessage(r: PruneResult): string {
   const size = r.total_bytes ? ` (${humanSize(r.total_bytes)})` : "";
   const dirty = r.dirty_count || 0;
   return (
-    `Delete ${n} unused ${plural(n, "worktree")}${size}?\n\n` +
+    `Delete ${n} unused ${copies(n)}${size}?\n\n` +
     previewList(r.candidates.map((c) => c.name)) +
-    `\n\nOnly worktrees git generated are ever removed — never a repository, a ` +
+    `\n\nOnly copies git made from a repo are ever removed — never a repository, a ` +
     `clone, or a folder git did not make. Left alone: anything a session is ` +
     `using, and anything touched in the last ${days} days.\n\n` +
-    `Each branch and its commits stay in the repository the worktree came ` +
+    `Each branch and its commits stay in the repository the copy came ` +
     `from, so it is the checkout that goes, not the work. Files git ignores ` +
     `(build output, a local database, the .env copied in at setup) go with it.` +
     (dirty
@@ -281,7 +286,7 @@ export function dirtyMessage(r: PruneResult): string {
   const clean = r.candidates.length - dirty.length;
   if (!clean) {
     return (
-      `All ${dirty.length} unused ${plural(dirty.length, "worktree")} ` +
+      `All ${dirty.length} unused ${copies(dirty.length)} ` +
       `${plural(dirty.length, "has", "have")} uncommitted changes. Delete ` +
       `${plural(dirty.length, "it", "them")} anyway?\n\n` +
       previewList(dirty.map((c) => c.name)) +
@@ -290,7 +295,7 @@ export function dirtyMessage(r: PruneResult): string {
     );
   }
   return (
-    `Include the ${dirty.length} ${plural(dirty.length, "worktree")} with ` +
+    `Include the ${dirty.length} ${copies(dirty.length)} with ` +
     `uncommitted changes?\n\n` +
     previewList(dirty.map((c) => c.name)) +
     `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ` +
@@ -311,7 +316,7 @@ export function dirtyChoices(r: PruneResult): { all: string; clean: string | nul
 export function prunedMessage(r: PruneResult): string {
   const n = r.removed_count || 0;
   const bits = [
-    n ? `Removed ${n} ${plural(n, "worktree")}` : "Removed nothing",
+    n ? `Removed ${n} ${copies(n)}` : "Removed nothing",
     r.freed_bytes ? humanSize(r.freed_bytes) + " freed" : "",
     r.kept_dirty && r.kept_dirty.length
       ? `kept ${r.kept_dirty.length} with uncommitted work`

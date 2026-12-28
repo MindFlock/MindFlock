@@ -479,7 +479,8 @@ def test_run_without_a_command_or_worktree_fails(tmp_path, monkeypatch):
     assert out["action"] == "fail" and out["reason"].startswith("no test command")
     monkeypatch.setattr(D, "worktree_of", lambda flight: "")
     out = asyncio.run(D._perform(f, {"action": "run", "note": ""}, NOW))
-    assert out["action"] == "fail" and "no worktree" in out["reason"]
+    # A person reads the reason: "copy of the repo", not "worktree" (judge 6).
+    assert out["action"] == "fail" and "no copy of the repo" in out["reason"]
 
 
 def test_a_real_run_is_observed_and_judged(tmp_path, monkeypatch):

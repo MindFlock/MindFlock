@@ -255,7 +255,7 @@ export function PastSessionDialog() {
           {handoff && (
             <span className="muted past-count">
               {prompt.length.toLocaleString()} characters
-              {src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh worktree" : ""}
+              {src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh copy of the repo" : ""}
             </span>
           )}
           <button

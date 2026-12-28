@@ -467,6 +467,9 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
             </span>
           ))}
           verb={"Stop all " + parts.total}
+          // "Cancel", not "Keep it": it keeps several things running, and
+          // "it" read as one (judge 6 newcomer, words read twice).
+          keepLabel="Cancel"
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
