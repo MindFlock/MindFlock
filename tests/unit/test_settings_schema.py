@@ -339,3 +339,21 @@ def test_saved_accounts_and_ticket_sources_are_written_with_their_secrets_masked
     assert source["provider"] == "shortcut"
     assert source["api_token"] == "\u2022\u2022\u2022set"
     assert _row(p, "auth_profiles.profiles")["changed"] is True
+
+
+def test_routes_and_checks_has_no_two_rows_of_one_name():
+    """Judge 6 newcomer 4: "Check work after it ships" was two rows of
+    Settings › Routes & checks, a list of repos and an on/off switch. Each
+    has its own plain name now; search still finds both by the old words."""
+    from collections import Counter
+
+    from backend.config import settings_schema as ss
+
+    labels = Counter(d.label for d in ss.registry() if d.section == "routes")
+    assert [k for k, n in labels.items() if n > 1] == []
+    repos = ss.get_def("repository.verify_repos")
+    switch = ss.get_def("repository.verify_enabled")
+    assert repos.label == "Repos checked after they ship"
+    assert switch.label == "Run checks after shipping"
+    for d in (repos, switch):
+        assert "check work after it ships" in d.aliases

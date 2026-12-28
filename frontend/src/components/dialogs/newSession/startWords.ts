@@ -37,12 +37,32 @@ export const SEVERAL_LINES_NEW = "each line starts its own session";
  * hint card and Settings › Keyboard alike. */
 export const SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
 export const BOX_HINT = "Enter: " + SEVERAL_LINES_NEW + ". Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+/** The Enter/@name rule shows under the box only once it matters: two
+ * lines, or an "@" (judge 6 newcomer 7: it was one of five things read
+ * before typing anything). Screen readers always hear it (the box's
+ * aria-describedby). */
+export function boxHintShown(text: string): boolean {
+  return text.includes("\n") || text.includes("@");
+}
 export const BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
 /** The Route row's label: what a route is, the first time it is met. One
  * definition everywhere (first-time judge, finding 8): the words table's,
  * the one About this page says on Routes, after its "Route" label ("A list
  * of stops a session goes through by itself: write the code, …"). */
 export const ROUTE_SAYS = routeDefinition();
+
+/** Where New remembers it has said what a route is (this browser). */
+export const ROUTE_SAID_KEY = "mf.new.route-said";
+
+/** What a route is shows once, and only while the person has no route of
+ * their own (judge 6 newcomer 7). `plans` null: not known yet, so not. */
+export function routeSaysShown(o: { ownRoute: boolean | null; saidBefore: boolean }): boolean {
+  return o.ownRoute === false && !o.saidBefore;
+}
+
+/** The Route row's second sentence with no default route set: said with
+ * the definition, and not again once that has gone. */
+export const NO_DEFAULT_ROUTE = "You have no default route, so a new session starts with Just the agent.";
 
 export function routeDefinition(): string {
   const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
@@ -77,7 +97,7 @@ export function routeWhose(
 ): string {
   // A project's page picked it (Settings › Projects): the project's, not yours.
   if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default.";
-  if (!defaultId || defaultId === JUST_THE_AGENT) return "You have no default route, so a new session starts with Just the agent.";
+  if (!defaultId || defaultId === JUST_THE_AGENT) return NO_DEFAULT_ROUTE;
   return routeName(defaultId, plans) + " is your default for new sessions.";
 }
 

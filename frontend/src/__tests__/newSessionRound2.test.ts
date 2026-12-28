@@ -39,6 +39,11 @@ describe("a session is named from its task", () => {
     ["", ""],
     ["x".repeat(50), "x".repeat(32)],
     ["refactor authentication middleware session handling cleanup tests", "refactor-authentication"],
+    ["Make a small web page that keeps a to-do list", "make-small-web-page-keeps-to-do"],
+    ["Write tests for adding and removing to-dos", "write-tests-adding-removing"],
+    ["Fix the typo in the README", "fix-typo-readme"],
+    ["fix the bug with", "fix-bug"],
+    ["Write the follow-up note about", "write-follow-up-note"],
   ])("%j → %j", (prompt, title) => {
     expect(titleFromPrompt(prompt)).toBe(title);
   });

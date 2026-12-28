@@ -140,7 +140,8 @@ export function savedTextEntries(saved: readonly Preset[], onInsert: (p: Preset)
   return [...out, ...BUILTIN_PRESETS.map((p) => row(p, "b:"))];
 }
 
-/** The two small buttons at the box's right end. `insert` puts words in at
+/** The two small buttons at the box's right end, each with its words
+ * (judge 6 newcomer 7: two unlabelled icons). `insert` puts words in at
  * the caret (or after what is there). */
 export function BoxTools({
   boxRef,
@@ -188,9 +189,13 @@ export function BoxTools({
     : [{ id: "none", label: hub.data ? "Nothing in Shared files yet" : "Reading Shared files…", disabled: hub.data ? "empty" : "a moment" }];
   return (
     <span className="ss-tools">
-      <Button size="sm" variant="quiet" icon="edit" id="new-saved-text" aria-label="Insert saved text" title="Insert saved text at the caret" {...savedMenu.triggerProps} />
+      <Button size="sm" variant="quiet" icon="edit" id="new-saved-text" aria-label="Insert saved text" title="Insert saved text at the caret" {...savedMenu.triggerProps}>
+        Saved text
+      </Button>
       {savedMenu.open && <Menu {...savedMenu.menuProps} label="Insert saved text" align="end" width={340} entries={savedTextEntries(saved, (p) => insert(p.prompt))} />}
-      <Button size="sm" variant="quiet" icon="shared" id="new-shared-files" aria-label="Attach from Shared files" title="Attach from Shared files: the agent gets its path" {...filesMenu.triggerProps} />
+      <Button size="sm" variant="quiet" icon="shared" id="new-shared-files" aria-label="Attach from Shared files" title="Attach from Shared files: the agent gets its path" {...filesMenu.triggerProps}>
+        Shared files
+      </Button>
       {filesMenu.open && <Menu {...filesMenu.menuProps} label="Attach from Shared files" align="end" width={300} entries={fileEntries} />}
       {err ? (
         <span className="ss-err" role="alert">

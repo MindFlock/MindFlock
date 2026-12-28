@@ -186,25 +186,33 @@ describe("ui/Confirm", () => {
 describe("ui/Toast", () => {
   const item = (n: number, extra: Partial<ToastItem> = {}): ToastItem => ({ id: "t" + n, title: "Toast " + n, ...extra });
 
-  it("four in a row: three show, the fourth goes to the bell", () => {
-    expect(TOAST_MAX).toBe(3);
+  it("one at a time (judge 6 newcomer 3): an Undo shows, the reports after it go to the bell", () => {
+    expect(TOAST_MAX).toBe(1);
     const store = createToastStore();
     const bell: ToastItem[] = [];
     store.onFold((t) => bell.push(t));
-    for (let i = 1; i <= 4; i++) store.show({ title: "Toast " + i });
-    expect(store.shown().map((t) => t.title)).toEqual(["Toast 1", "Toast 2", "Toast 3"]);
-    expect(store.folded().map((t) => t.title)).toEqual(["Toast 4"]);
-    expect(bell.map((t) => t.title)).toEqual(["Toast 4"]);
+    store.show({ title: "Toast 1", action: { label: "Undo", onRun: noop } });
+    for (let i = 2; i <= 4; i++) store.show({ title: "Toast " + i });
+    expect(store.shown().map((t) => t.title)).toEqual(["Toast 1"]);
+    expect(store.folded().map((t) => t.title)).toEqual(["Toast 2", "Toast 3", "Toast 4"]);
+    expect(bell.map((t) => t.title)).toEqual(["Toast 2", "Toast 3", "Toast 4"]);
     store.clearFolded();
     expect(store.folded()).toEqual([]);
   });
 
-  it("a full stack never pushes an older toast (an Undo) off", () => {
-    const shown = [item(1, { action: { label: "Undo", onRun: noop } }), item(2), item(3)];
-    const r = placeToast(shown, item(4));
+  it("a full stack never lets a report push an Undo off; a newer Undo takes the place of the oldest", () => {
+    const shown = [item(1, { action: { label: "Undo", onRun: noop } }), item(2, { stays: true }), item(3, { action: { label: "Undo", onRun: noop } })];
+    const r = placeToast(shown, item(4), 3);
     expect(r.shown).toEqual(shown);
     expect(r.folded?.id).toBe("t4");
-    expect(placeToast([item(1)], item(2))).toEqual({ shown: [item(1), item(2)], folded: null });
+    expect(r.out).toBeNull();
+    // A report on screen gives way to a newer anything, and just leaves.
+    expect(placeToast([item(1)], item(2))).toEqual({ shown: [item(2)], folded: null, out: item(1) });
+    expect(placeToast([], item(2))).toEqual({ shown: [item(2)], folded: null, out: null });
+    // A newer Undo takes an older Undo's place (the store puts that one in the bell).
+    const u = placeToast([item(1, { action: { label: "Undo", onRun: noop } })], item(5, { action: { label: "Undo", onRun: noop } }));
+    expect(u.shown.map((t) => t.id)).toEqual(["t5"]);
+    expect(u.out?.id).toBe("t1");
   });
 
   it("dismiss frees a place; the same id again replaces that toast", () => {
@@ -253,10 +261,17 @@ describe("ui/Toast", () => {
 
   it("the stack draws what the store shows, at 340 px bottom-right", () => {
     const store = createToastStore();
-    for (let i = 1; i <= 4; i++) store.show({ title: "Toast " + i });
+    store.show({ title: "Toast 1", action: { label: "Undo", onRun: noop } });
+    for (let i = 2; i <= 4; i++) store.show({ title: "Toast " + i });
     const out = html(createElement(ToastStack, { store }));
-    expect(out.match(/class="ui-toast"/g)?.length).toBe(3);
+    // One toast, and the line that says the rest are in the bell.
+    expect(out.match(/class="ui-toast has-action"/g)?.length).toBe(1);
     expect(out).not.toContain("Toast 4");
+    expect(out).toContain(">3 more · see them</button>");
+    // With no toast up the line goes too: the bell's badge says it.
+    const none = createToastStore();
+    none.toBell({ title: "Scheduled" }, "card");
+    expect(html(createElement(ToastStack, { store: none }))).not.toContain("see them");
     const sheet = css("components/ui/dialog.css");
     expect(sheet).toMatch(/\.ui-toast \{[^}]*width: 340px;/);
     expect(sheet).toMatch(/\.ui-toasts \{[^}]*right: var\(--s3\);[^}]*bottom:/);

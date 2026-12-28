@@ -64,7 +64,7 @@ import { Switch } from "../ui/Switch";
 import { ProgressLine } from "./ProgressLine";
 import { MAX_CHIPS, routePreview, starredRoutes } from "./RoutePicker";
 import { ImportRoutesDialog, RouteMoreButton } from "./RouteFileIO";
-import { RouteListView, isFixedRoute } from "./RouteList";
+import { RouteListView, firstShownRoute, isFixedRoute } from "./RouteList";
 import { RouteSide } from "./RouteSide";
 import { RouteStarts } from "./RouteStarts";
 import "./routeEditor.css";
@@ -697,7 +697,9 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
   const [describing, setDescribing] = useState(false);
   const [importing, setImporting] = useState(false);
   const list = plans || [];
-  const plan = list.find((p) => p.id === picked) || list[0] || null;
+  // None picked: the first route the list shows (for a newcomer, Commit,
+  // not a folded 10-stop route; judge 6 newcomer 6).
+  const plan = list.find((p) => p.id === picked) || firstShownRoute(list);
   const running = useMemo(() => {
     const m = new Map<string, number>();
     for (const i of instances || []) {

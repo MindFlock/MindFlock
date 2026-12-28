@@ -164,6 +164,71 @@ export function stopRequest<T extends { name: string; title: string }>(text: str
   return hit ? { kind: "one", action: ONE_VERBS[m[1]], title: hit.title, name: hit.name } : null;
 }
 
+/** Words a stop typed in a hurry is made of ("stop allstop everything"). */
+const STOP_TYPO_WORDS = new Set(["stop", "pause", "halt", "freeze", "all", "everything", "every", "each", "agent", "agents", "session", "sessions", "the", "my", "of", "them", "it", "work", "routes", "now", "and"]);
+
+/** A stop request with a slip in it (judge 6 newcomer 1): two stops run
+ * together ("stop allstop everything"), a word doubled ("stop stop all").
+ * Every word is one a stop is made of and one of them is a verb. It is
+ * not sure enough to refuse a send: Stop all… leads and "Send it" comes
+ * second. The exact forms are stopRequest's. */
+export function looseStop(text: string): boolean {
+  const t = commandWords(text);
+  if (!t || t.length > 80 || t.includes("\n")) return false;
+  const words = t.replace(/([a-z])(stop|pause|halt|freeze)/g, "$1 $2").split(" ").filter(Boolean);
+  return words.some((w) => /^(?:stop|pause|halt|freeze)$/.test(w)) && words.every((w) => STOP_TYPO_WORDS.has(w));
+}
+
+// --------------------------------------------------------------------------- //
+// A question about MindFlock (judge 6 newcomer 1)
+// --------------------------------------------------------------------------- //
+
+/** How a question starts: "how do I", "where is", "what does", "can I"…
+ * Not "can you" or "could we": those ask an agent to do something. */
+const QUESTION_START =
+  /^(?:how(?: do| can| could| should| would| does| to)?|where(?:'s| is| are| do| does| can)?|what(?:'s| is| are| does| do)?|whats|which|can i|could i|is (?:there|it)|are there|do i|does (?:it|this|mindflock)|why (?:can't|cant|won't|doesn't|does|do|is|are) (?:i|my|it|this|mindflock|the (?:session|route|phone|top box|sidebar)))\b/;
+
+/** MindFlock's own words: a question that holds one is about the app. A
+ * question about the person's code ("how does the login flow work in
+ * acme-api", "why does the test fail") holds none and stays a send. */
+const MINDFLOCK_WORDS =
+  /\b(?:mindflock|this app|the app|use this|phones?|mobile|iphone|android|sessions?|routes?|settings?|preferences|accounts?|needs you|top box|sidebar|panes?|terminals?|canvas|incoming|intake|scheduled?|schedules?|bell|notifications?|ntfy|tailscale|themes?|light mode|shortcuts?|hotkeys?|tour|agents?|flock|dispatch|recently closed|recently sent|to-?dos?|stop all|stop everything|my computers?|another computer|worktrees?|copy of the repo|new session|new route|usage limits?)\b/;
+
+/** A word that reads as code: a file, a path, a dotted or snake name, camel
+ * case, `backticks` ("login.ts", "src/auth", "useAuth"). A hyphenated name
+ * ("acme-api") is the person's when it is one of theirs: `names`. */
+const CODE_PATH = /`|\b[a-z][a-z0-9]*(?:[._/][a-z0-9]+)+\b/;
+const CODE_CAMEL = /\b[a-z]+[A-Z][a-zA-Z]*\b/;
+/** Product names cased like code that are not. */
+const CODE_WORD_OK = /\b(?:iphone|ipad|macos|ios)\b/gi;
+
+/** Whether `text` is a question about MindFlock itself (judge 6 newcomer 1):
+ * it reads as a question ("how do I…", "where is…", "what does … mean",
+ * "can I…", or it ends in "?"), it is one line, and it holds one of
+ * MindFlock's own words — and no word that reads as code, nor the name of
+ * one of `names` (a repo or a session: the person's own work). Then "Ask
+ * how something works: …" leads the top box's list and "Send it" comes
+ * second. A question about the person's code stays a send. */
+export function asksAboutMindFlock(text: string, names: readonly string[] = []): boolean {
+  const raw = String(text || "").trim();
+  if (!raw || raw.includes("\n") || raw.length > 200 || raw.startsWith("@")) return false;
+  const plain = raw.replace(CODE_WORD_OK, " ");
+  if (CODE_PATH.test(plain.toLowerCase()) || CODE_CAMEL.test(plain)) return false;
+  const t = raw.toLowerCase().replace(/\s+/g, " ");
+  // "Can you…?", "could we…?", "please…": a request to an agent.
+  if (/^(?:(?:can|could|would|will) (?:you|we)|please|let's|lets)\b/.test(t)) return false;
+  if (!QUESTION_START.test(t) && !t.endsWith("?")) return false;
+  const padded = " " + t.replace(/[^a-z0-9-]+/g, " ") + " ";
+  if (names.some((n) => n && n.length >= 3 && padded.includes(" " + n.toLowerCase() + " "))) return false;
+  return MINDFLOCK_WORDS.test(t);
+}
+
+/** The words the help row says: "Ask how something works: <question>". */
+export function askRowLabel(text: string): string {
+  const t = String(text || "").trim().replace(/\s+/g, " ");
+  return "Ask how something works: " + (t.length > 70 ? t.slice(0, 69).trimEnd() + "…" : t);
+}
+
 // --------------------------------------------------------------------------- //
 // "What do the dots mean?" (newcomer judge, task 6)
 // --------------------------------------------------------------------------- //

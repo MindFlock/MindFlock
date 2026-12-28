@@ -94,7 +94,7 @@ describe("the row uses it", () => {
     // Pass-1 M5: the yellow status subtitle that repeated the chip is gone;
     // the 1.0 row's line 2 is the card's short line or the task (SPEC §5.2).
     expect(row).not.toContain("chip-line");
-    expect(row).toContain("<TaskLine inst={inst} />");
+    expect(row).toContain("<TaskLine inst={inst} name={shown} />");
     expect(row).toContain('className="lineage row-ask"');
   });
 });

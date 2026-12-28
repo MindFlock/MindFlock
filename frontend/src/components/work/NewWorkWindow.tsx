@@ -46,6 +46,7 @@ import { Kbd } from "../ui/Kbd";
 import { onMac, platformKeys } from "../../lib/platform";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { RoutePickerView } from "../routes/RoutePicker";
+import { hasOwnRoute } from "../routes/RouteList";
 import { ScheduleWhen } from "./WorkBox";
 import { defaultSchedule, scheduleFromText, scheduleProblem, scheduleWords, type ScheduleFields } from "./quickSchedule";
 import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type LinePlace, type ManyLinesState } from "./ManyLines";
@@ -53,6 +54,10 @@ import { looksLike, startItIn, type LinePick } from "../../lib/linePlaces";
 import {
   BOX_HINT,
   BOX_PLACEHOLDER,
+  NO_DEFAULT_ROUTE,
+  ROUTE_SAID_KEY,
+  boxHintShown,
+  routeSaysShown,
   NEW_PURPOSE,
   NEW_TITLE,
   ROUTE_SAYS,
@@ -321,6 +326,15 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
     } else if (canGo) p.onStart();
   };
 
+  // What a route is: said the first time New opens while the person has
+  // no route of their own; after that the Route label's tooltip says it.
+  const [saidBefore] = useState(routeSaidBefore);
+  const ownRoute = Array.isArray(p.plans) ? hasOwnRoute(p.plans) : null;
+  const routeSays = routeSaysShown({ ownRoute, saidBefore });
+  useEffect(() => {
+    if (routeSays) markRouteSaid();
+  }, [routeSays]);
+  const whoseShown = p.routeWhose && (routeSays || p.routeWhose !== NO_DEFAULT_ROUTE) ? p.routeWhose : "";
   const sendTargets = p.sendTo ? [{ title: p.sendTo, agent: p.sendToAgent || "" }, ...(p.sendAlso || [])] : [];
   const startLabel = sending ? (sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo) : several ? manyStartLabel(n) : "Start";
   const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
@@ -341,9 +355,10 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           onChange={(e) => p.setText(e.target.value)}
           onPaste={p.many?.onPaste}
           onKeyDown={onKey}
+          aria-describedby="new-box-hint"
         />
         <div className="nw-boxfoot">
-          <p className="nw-boxhint" id="new-box-hint">
+          <p className={"nw-boxhint" + (boxHintShown(p.text) ? "" : " mf-sr-only")} id="new-box-hint">
             {platformKeys(BOX_HINT, onMac())}
           </p>
           {!sending && p.boxTools}
@@ -431,16 +446,18 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             {p.note}
             <div className="nw-route" id="new-route-row">
               <div className="nw-route-label">
-                <b>Route</b>
-                <span className="muted nw-route-says">
-                  {ROUTE_SAYS}
-                  {p.routeWhose ? (
-                    <>
-                      {" "}
-                      <span id="new-route-whose">{p.routeWhose}</span>
-                    </>
-                  ) : null}
-                </span>
+                <b title={routeSays ? undefined : ROUTE_SAYS + (p.routeWhose ? " " + p.routeWhose : "")}>Route</b>
+                {routeSays || whoseShown ? (
+                  <span className="muted nw-route-says">
+                    {routeSays ? ROUTE_SAYS : null}
+                    {whoseShown ? (
+                      <>
+                        {routeSays ? " " : null}
+                        <span id="new-route-whose">{whoseShown}</span>
+                      </>
+                    ) : null}
+                  </span>
+                ) : null}
               </div>
               <RoutePickerView value={p.route} onChange={(id) => (p.onRoute(id), backToText(boxRef.current))} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />
             </div>
@@ -530,4 +547,21 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
       </div>
     </>
   );
+}
+
+/** New has said what a route is before, in this browser. */
+function routeSaidBefore(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(ROUTE_SAID_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markRouteSaid(): void {
+  try {
+    localStorage.setItem(ROUTE_SAID_KEY, "1");
+  } catch {
+    /* storage unavailable */
+  }
 }

@@ -3729,28 +3729,45 @@ def computer_line(c: dict, now: Optional[float] = None) -> str:
     return line
 
 
+def _either(names: Sequence[str]) -> str:
+    """Names joined with "or": a · a or b · a, b or c."""
+    names = list(names)
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " or " + names[-1]
+
+
+def _both(names: Sequence[str]) -> str:
+    """Names joined with "and": a · a and b · a, b and c."""
+    names = list(names)
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def not_reached_line(computers: Sequence[dict]) -> str:
-    """ONE line for every computer Stop all can't reach, and what that means:
-    "Not reached: mac-mini, work-pc. What runs by itself there isn't listed
-    here and keeps running." Then, short, the agents last seen working
-    there: "Last seen working there: docs-search (mac-mini)." "" when every
-    computer answered."""
+    """ONE plain sentence for every computer Stop all can't reach, and what
+    that means, with the agents last seen working there: "Stop all can't
+    reach mac-mini or work-pc, so anything running by itself there keeps
+    running, including docs-search on mac-mini." (judge 6 newcomer read
+    "Not reached: …. What runs by itself there isn't listed here …" twice.)
+    "" when every computer answered."""
     names = [str(c.get("name") or c.get("key") or "") for c in computers]
     names = [n for n in names if n]
     if not names:
         return ""
     line = (
-        "Not reached: %s. What runs by itself there isn't listed here and keeps running."
-        % ", ".join(names)
+        "Stop all can't reach %s, so anything running by itself there keeps running"
+        % _either(names)
     )
     seen = []
     for c in computers:
         w = _working_short(c.get("working") or [])
         if w:
-            seen.append("%s (%s)" % (w, c.get("name") or c.get("key")))
+            seen.append("%s on %s" % (w, c.get("name") or c.get("key")))
     if seen:
-        line += " Last seen working there: %s." % "; ".join(seen)
-    return line
+        line += ", including %s" % _both(seen)
+    return line + "."
 
 
 async def running_answer(

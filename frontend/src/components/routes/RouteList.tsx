@@ -11,6 +11,13 @@
  * when it is the route New starts on. The four built-in lane routes say
  * "built in": they are fixed (RouteEditor shows them read-only).
  *
+ * While the person has no route of their own (judge 6 newcomer 6: 18
+ * built-in routes overwhelmed someone who had none), Built-in routes shows
+ * the few they will use first (FIRST_ROUTES: Commit, Push, Open a PR, Work
+ * then open a PR) and folds the rest under "More built-in routes (N)";
+ * opening it is remembered (MORE_KEY). A search lists every match, and the
+ * pickers (RoutePicker) list every route as before.
+ *
  * The list only picks; RouteEditor edits. `RouteListView` takes everything
  * as props (SSR tests); the Saved tab wires it (RoutesPage). */
 
@@ -26,6 +33,60 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { importEntry } from "./RouteFileIO";
 import { starredRoutes } from "./RoutePicker";
 import "./routeEditor.css";
+
+/** The built-in routes a newcomer uses first, in this order: the three
+ * one-stop lanes and "Work, then open a PR". */
+export const FIRST_ROUTES = ["builtin:lane-commit", "builtin:lane-push", "builtin:lane-pr", "builtin:schedule"] as const;
+
+/** Where "More built-in routes" being open is remembered (this browser). */
+export const MORE_KEY = "mf.routes.more-open";
+
+function moreOpenStored(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(MORE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function storeMoreOpen(open: boolean): void {
+  try {
+    localStorage.setItem(MORE_KEY, open ? "1" : "0");
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** The person has a route of their own (not built in). */
+export function hasOwnRoute(plans: readonly FlightPlan[]): boolean {
+  return plans.some((p) => !p.builtin && !isFixedRoute(p));
+}
+
+/** Built-in routes split for someone with no route of their own: the
+ * first few (FIRST_ROUTES order) and the rest, folded. With a route of
+ * their own, or a search, nothing is folded. */
+export function foldBuiltIns(
+  more: readonly FlightPlan[],
+  o: { own: boolean; query: string }
+): { first: FlightPlan[]; folded: FlightPlan[] } {
+  if (o.own || o.query.trim()) return { first: [...more], folded: [] };
+  const rank = (p: FlightPlan) => (FIRST_ROUTES as readonly string[]).indexOf(p.id);
+  const first = more.filter((p) => rank(p) >= 0).sort((a, b) => rank(a) - rank(b));
+  if (!first.length) return { first: [...more], folded: [] };
+  return { first, folded: more.filter((p) => rank(p) < 0) };
+}
+
+/** The route the Saved tab opens on when none is picked: the server's first
+ * — except for someone with no route of their own, the first route the
+ * folded list shows (a starred one, else Commit), never a folded 10-stop
+ * route (judge 6 newcomer 6). */
+export function firstShownRoute(plans: readonly FlightPlan[]): FlightPlan | null {
+  if (hasOwnRoute(plans)) return plans[0] || null;
+  const g = routeListGroups(plans, "");
+  if (g.picker.length) return g.picker[0];
+  const f = foldBuiltIns(g.more, { own: false, query: "" });
+  return f.first[0] || plans[0] || null;
+}
 
 /** A row of stop glyphs is this many px per stop (SPEC §7.2: "at a fixed
  * pitch"); the editor's full line uses the 96 px pitch (routeLine PITCH). */
@@ -125,12 +186,19 @@ export type RouteListViewProps = {
   onImport?(): void;
   /** The search, for a test to draw a filtered list. */
   initialQuery?: string;
+  /** "More built-in routes" open, for a test (else as remembered). */
+  initialMoreOpen?: boolean;
 };
 
 export function RouteListView(props: RouteListViewProps) {
   const { plans, kinds, picked, onPick, running, defaultRoute } = props;
   const [query, setQuery] = useState(props.initialQuery ?? "");
   const groups = useMemo(() => routeListGroups(plans, query), [plans, query]);
+  const own = useMemo(() => hasOwnRoute(plans), [plans]);
+  const fold = useMemo(() => foldBuiltIns(groups.more, { own, query }), [groups.more, own, query]);
+  const [moreOpen, setMoreOpen] = useState(() => props.initialMoreOpen ?? moreOpenStored());
+  // The picked route is never hidden in the fold.
+  const showFolded = moreOpen || fold.folded.some((p) => p.id === picked);
   const item = (p: FlightPlan) => {
     const on = p.id === picked;
     return (
@@ -172,7 +240,22 @@ export function RouteListView(props: RouteListViewProps) {
       {groups.more.length > 0 && (
         <>
           <h2 className="re-group">Built-in routes</h2>
-          {groups.more.map(item)}
+          {fold.first.map(item)}
+          {fold.folded.length > 0 && (
+            <button
+              type="button"
+              className="re-list-more"
+              aria-expanded={showFolded}
+              onClick={() => {
+                setMoreOpen(!showFolded);
+                storeMoreOpen(!showFolded);
+              }}
+            >
+              <Icon name={showFolded ? "chev-d" : "chev-r"} size={12} />
+              {"More built-in routes (" + fold.folded.length + ")"}
+            </button>
+          )}
+          {showFolded && fold.folded.map(item)}
         </>
       )}
       {none && <p className="re-none">No route matches “{query.trim()}”.</p>}

@@ -814,13 +814,10 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       }}
     >
       <div className="ask-head">
-        {slot && (
-          // "Row 3", not a bare 3 a newcomer read twice (judge 5).
-          <span className="ask-slot" title={"Its row in the sidebar, counting from the top"}>
-            Row {slot}
-          </span>
-        )}
-        <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")}>
+        {/* No "Row 3" chip: the number changed card to card and meant
+            nothing (judge 5 read a bare 3 twice, judge 6 "Row 3"); the title
+            names the session, and its row in the sidebar is on hover. */}
+        <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")} title={slot ? name + " is row " + slot + " in the sidebar" : undefined}>
           {kind}
         </span>
         {count > 1 && (

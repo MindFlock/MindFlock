@@ -864,25 +864,37 @@ const TITLE_FILLER = new Set(
     "you we i my our your this that it is be some"
   ).split(" ")
 );
+/** Small words a name never ends on — the server's _TITLE_DANGLING. */
+const TITLE_DANGLING = new Set([
+  ...TITLE_FILLER,
+  ...(
+    "about after before so if when then than as but not up via per vs also " +
+    "just only which who how why what more very while until without " +
+    "through over under"
+  ).split(" "),
+]);
 export const TITLE_FROM_PROMPT_MAX = 32;
 
 /** The name a session with an empty Name gets from its task: the mirror of
  * the server's session_create.title_from_prompt ("Add a README section about
- * setup" → "add-readme-section-about-setup"). "" when the task has no
- * letters or digits — the server then calls it "untitled". */
+ * setup" → "add-readme-section-about-setup"). A hyphenated word stays whole
+ * ("to-do", never "do") and a name never ends on a small word ("about").
+ * "" when the task has no letters or digits — the server then calls it
+ * "untitled". */
 export function titleFromPrompt(prompt: string): string {
   const first = (prompt || "").split(/\r?\n/).find((l) => l.trim()) || "";
-  const words = first.toLowerCase().match(/[a-z0-9]+/g) || [];
+  const words = first.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
   const kept = words.filter((w) => !TITLE_FILLER.has(w));
-  const use = kept.length ? kept : words;
-  let out = "";
+  const filtered = kept.length > 0;
+  const use = filtered ? kept : words;
+  const out: string[] = [];
   for (const w of use.slice(0, 6)) {
-    const next = out ? out + "-" + w : w;
-    if (next.length > TITLE_FROM_PROMPT_MAX) break;
-    out = next;
+    if ([...out, w].join("-").length > TITLE_FROM_PROMPT_MAX) break;
+    out.push(w);
   }
-  if (!out && use.length) out = use[0].slice(0, TITLE_FROM_PROMPT_MAX);
-  return out;
+  while (filtered && out.length > 1 && TITLE_DANGLING.has(out[out.length - 1])) out.pop();
+  if (!out.length && use.length) return use[0].slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
+  return out.join("-");
 }
 
 /** The name a session with an empty Name and no task gets from WHERE it

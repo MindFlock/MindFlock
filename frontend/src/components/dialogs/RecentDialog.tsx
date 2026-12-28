@@ -345,8 +345,8 @@ export function RecentDialog() {
           `running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n`
         : "") +
       (targets.every((e) => e.worktree)
-        ? "\nA worktree's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n"
-        : "\nSome of these are clones, not worktrees — for those, everything goes with the directory, committed or not.\n") +
+        ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n"
+        : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") +
       "\nThis cannot be undone.";
     setAsk({
       text: msg,
@@ -582,7 +582,7 @@ export function RecentDialog() {
                     )}
                     {e.in_place && <span className="ws-badge kind">in-place</span>}
                     {e.provisioned && <span className="ws-badge kind">provisioned</span>}
-                    {gone && <span className="ws-badge gone">worktree gone</span>}
+                    {gone && <span className="ws-badge gone">copy of the repo gone</span>}
                     {/* Only ever a CLOSED row: the server withholds the disk
                         rows a live session is using. It means a still-running
                         session shares this directory, which is why there is no
@@ -666,7 +666,7 @@ export function RecentDialog() {
                       disabled={busy}
                       title={
                         e.worktree
-                          ? "Permanently delete this worktree directory (its branch and commits stay in the repository it came from)"
+                          ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)"
                           : "Permanently delete this directory"
                       }
                       onClick={() =>
@@ -748,7 +748,7 @@ export function RecentDialog() {
           id="recent-prune"
           data-caps="git"
           title={
-            "Delete every worktree no session is using and nothing has touched in " +
+            "Delete every copy of a repo no session is using and nothing has touched in " +
             `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
           }
           disabled={busy}

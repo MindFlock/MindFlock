@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { css } from "./sourceText";
+import { code, css, cssRule } from "./sourceText";
 
 const { FolderBrowser } = await import("../components/dialogs/newSession/FolderBrowser");
 
@@ -30,5 +30,19 @@ describe("FolderBrowser before the first listing", () => {
 
   it("is styled as a muted line", () => {
     expect(css("components/dialogs/NewSessionDialog.css")).toMatch(/\.rb-loading\s*\{[^}]*color:\s*var\(--muted\)/);
+  });
+});
+
+// Judge 6 newcomer, words read twice: "use this folder — home" in italics in
+// a dashed box looked like a placeholder, not a button.
+describe("Use this folder reads as a button", () => {
+  it("sentence case with its folder, an icon, a solid outline, no italics", () => {
+    const src = code("components/dialogs/newSession/FolderBrowser.tsx");
+    expect(src).toContain('(data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)');
+    expect(src).not.toContain('"use this folder — "');
+    const rule = cssRule(css("components/dialogs/NewSessionDialog.css"), ".rb-use");
+    expect(rule).toContain("border: 1px solid var(--border)");
+    expect(rule).not.toContain("italic");
+    expect(rule).not.toContain("dashed");
   });
 });

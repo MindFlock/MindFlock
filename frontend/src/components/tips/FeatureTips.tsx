@@ -21,6 +21,7 @@ import { lastSettingsScreen } from "../../lib/settingsLastScreen";
 import { openSettings } from "../../lib/openSettings";
 import { isPopoutWindow } from "../../lib/popout";
 import {
+  boxesTouch,
   loadTipsProgress,
   markDismissed,
   markShown,
@@ -29,6 +30,7 @@ import {
   saveTipsProgress,
   tipShouldHide,
   type FeatureTip,
+  type TipBox,
   type TipWatch,
 } from "../../lib/featureTips";
 import { placeCard } from "../onboarding/CoachTour";
@@ -76,6 +78,54 @@ function anchorEl(selector: string): HTMLElement | null {
   if (r.width < 4 || r.height < 4) return null;
   if (r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return null;
   return el;
+}
+
+/** How long the pointer's place and the last press count as "in use". */
+const IN_USE_MS = 4_000;
+/** The card's width and a guess at its height, before it is drawn. */
+const CARD_W = 300;
+const CARD_H = 110;
+/** What counts as a control: the thing under the pointer or pressed. */
+const CONTROL = "button, a, input, textarea, select, [role=button], [role=tab], [contenteditable], [tabindex], h1, h2, h3, label";
+
+/** The control `el` is part of, as a box; null for none, or one so big it
+ * is a whole area (a pane, a list) rather than a control. */
+export function controlBox(el: Element | null, vw: number, vh: number): TipBox | null {
+  if (!el || typeof (el as HTMLElement).closest !== "function") return null;
+  const c = (el as HTMLElement).closest(CONTROL) || el;
+  if (c === document.body || c === document.documentElement || c.closest(".ftip")) return null;
+  const r = c.getBoundingClientRect();
+  if (!r.width || !r.height || r.width * r.height > vw * vh * 0.25) return null;
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+}
+
+/** Where the person is working now: the pointer and the last press (for a
+ * few seconds), the focus. Read by the tick before a tip opens. */
+const inUse = { x: -1, y: -1, movedAt: 0, pressed: null as Element | null, pressedAt: 0 };
+
+/** The boxes of the controls in use now. */
+function inUseBoxes(now: number): TipBox[] {
+  if (typeof document === "undefined" || typeof window === "undefined") return [];
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const out: (TipBox | null)[] = [];
+  if (now - inUse.movedAt < IN_USE_MS && inUse.x >= 0) out.push(controlBox(document.elementFromPoint?.(inUse.x, inUse.y) ?? null, vw, vh));
+  if (now - inUse.pressedAt < IN_USE_MS) out.push(controlBox(inUse.pressed, vw, vh));
+  const f = document.activeElement;
+  if (f && f !== document.body && !(f as HTMLElement).closest?.(".xterm")) out.push(controlBox(f, vw, vh));
+  return out.filter((b): b is TipBox => !!b);
+}
+
+/** Whether a tip beside the anchor `selector` would cover a control in use. */
+function tipCoversInUse(selector: string, now: number): boolean {
+  const el = anchorEl(selector);
+  if (!el) return false;
+  const boxes = inUseBoxes(now);
+  if (!boxes.length) return false;
+  const r = el.getBoundingClientRect();
+  const at = placeCard({ x: r.left, y: r.top, w: r.width, h: r.height }, window.innerWidth, window.innerHeight, CARD_H);
+  const card: TipBox = { left: at.left, top: at.top, right: at.left + Math.min(CARD_W, window.innerWidth - 16), bottom: at.top + CARD_H };
+  return boxes.some((b) => boxesTouch(card, b));
 }
 
 /** The card's one button: what clicking the control would do, except where
@@ -136,11 +186,26 @@ export function FeatureTips() {
     const onFocus = (e: FocusEvent) => {
       if (upRef.current && fieldFocused(e.target as Element | null)) setUp(null);
     };
+    // Where the pointer is and what was pressed: a tip never opens over
+    // the control in use (tipCoversInUse).
+    const onMove = (e: PointerEvent) => {
+      inUse.x = e.clientX;
+      inUse.y = e.clientY;
+      inUse.movedAt = Date.now();
+    };
+    const onDown = (e: PointerEvent) => {
+      inUse.pressed = e.target instanceof Element ? e.target : null;
+      inUse.pressedAt = Date.now();
+    };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("focusin", onFocus, true);
+    window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+    window.addEventListener("pointerdown", onDown, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerdown", onDown, true);
     };
   }, [popout]);
 
@@ -162,6 +227,7 @@ export function FeatureTips() {
         editing: fieldFocused(),
         hidden: typeof document !== "undefined" && document.visibilityState === "hidden",
         anchorShown: (sel: string) => !!anchorEl(sel),
+        coversInUse: (sel: string) => tipCoversInUse(sel, now),
       };
       const cur = upRef.current;
       if (cur) {

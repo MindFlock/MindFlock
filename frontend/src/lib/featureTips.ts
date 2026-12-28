@@ -245,6 +245,24 @@ export interface TipContext {
   hidden?: boolean;
   /** The anchor is on screen. */
   anchorShown(selector: string): boolean;
+  /** The tip, placed beside this anchor, would cover the control the
+   * person is using: under the pointer, just pressed, or with the focus
+   * (judge 6 newcomer 3: a tip opened over a route's title as it was
+   * about to be renamed). Then that tip waits. */
+  coversInUse?(selector: string): boolean;
+}
+
+/** A box on screen, px. */
+export interface TipBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Whether two boxes touch, `pad` px of room around them counted. */
+export function boxesTouch(a: TipBox, b: TipBox, pad = 8): boolean {
+  return a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
 }
 
 /** Why no tip may show right now ("" = one may). */
@@ -265,7 +283,7 @@ export function tipBlocker(p: TipsProgress, c: TipContext): string {
  * retired and whose anchor is on screen. */
 export function nextTip(p: TipsProgress, c: TipContext): FeatureTip | null {
   if (tipBlocker(p, c)) return null;
-  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor)) || null;
+  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && !c.coversInUse?.(t.anchor)) || null;
 }
 
 /** A tip already on screen goes away (not a dismissal) when a dialog opens

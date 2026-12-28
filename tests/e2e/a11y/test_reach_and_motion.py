@@ -507,13 +507,22 @@ def test_the_corner_card_and_toasts_leave_a_200_percent_window_readable(kb):
     """1280 x 800 at 200 % is a 640 x 400 window: the corner card is at most
     300 px wide and fits between the bars, a toast at most 270 px, and the
     two cover under a quarter of the window (they covered a third), never
-    the card's own Yes or No."""
+    the card's own Yes or No. While the card is up a toast with no Undo goes
+    to the bell (judge 6 newcomer 3: never more than one thing over the
+    panes); one with an Undo still shows beside it."""
     page = kb("", w=640, h=400, scale=2)
     page.wait_for_timeout(500)
     card = page.locator(".corner-card")
     expect(card).to_have_count(1, timeout=10_000)
-    page.evaluate("() => window.mindflock.toast('Closed “api-docs”', {})")
+    page.evaluate("() => window.mindflock.toast('Scheduled “nightly-deps”', {})")
     page.wait_for_timeout(500)
+    expect(page.locator(".ui-toast", has_text="Scheduled")).to_have_count(0)
+    page.evaluate(
+        "() => window.mindflock.toast('Closed “api-docs”',"
+        " {action: {label: 'Undo', onClick() {}}})"
+    )
+    page.wait_for_timeout(500)
+    expect(page.locator(".ui-toast", has_text="Closed")).to_be_visible()
     box = card.bounding_box()
     toast = page.locator(".ui-toast").last.bounding_box()
     assert box["width"] <= 300, box
