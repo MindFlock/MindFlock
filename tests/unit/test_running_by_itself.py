@@ -187,9 +187,10 @@ def test_ten_things_running_by_themselves_are_ten_rows(templates, switches):
     assert U.stop_all_lines({"working": 1, "total": 1}) == [
         "1 agent working with no route pauses."
     ]
-    # Each row says the button that stops it.
+    # Each row says the button that stops it; a route's is End route, never
+    # a card's "Stop" (SPEC §7.2; judge 8, a working day, finding 2).
     assert {r["group"]: r["stop"] for r in rows} == {
-        "route": "Stop",
+        "route": "End route",
         "working": "Pause",
         "starts": "Stop",
         "helpers": "Close",
@@ -438,6 +439,58 @@ def test_end_route_keeps_the_session_and_start_again_puts_it_back_at_the_same_st
     asyncio.run(U.start_row("route:api-auth"))
     # Flown again on the same session at the first stop it had not finished.
     assert flown == [(f["id"], {"title": "api-auth", "at": F.RESUME})]
+    assert "route:api-auth" not in U.load_stops()
+
+
+def test_undo_puts_it_back_at_the_same_stop_once_and_starts_nothing_twice(
+    templates, switches, monkeypatch
+):
+    """End route, then Undo (the toast's, within 10 s): the session is back on
+    its route at the stop it was on. Undo pressed twice, in a row or at the
+    same moment, flies the route once; the second is refused, so nothing
+    starts twice (an Agent stop's sent prompt is never typed again either:
+    test_flights_resume.test_fix5_again_never_types_a_sent_prompt_twice)."""
+    ship = F.save_plan({"name": "Ship it", "steps": [dict(s) for s in SHIP_IT]})
+    f = _flight("api-auth", ship, at=1)
+    sessions = [_sess("api-auth")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    flown = []
+
+    async def again(fid, body):
+        await asyncio.sleep(0.01)  # a real take-off awaits; let a twin run in
+        flown.append((fid, body))
+        return {"flight": None}
+
+    monkeypatch.setattr(D, "again", again)
+    monkeypatch.setattr(
+        D,
+        "operate",
+        lambda fid, op: F.mutate(fid, lambda x: x.update(state="cancelled")),
+    )
+    row = next(
+        r for r in U.running_rows(NOW, sessions=sessions) if r["id"] == "route:api-auth"
+    )
+    assert row["stop"] == "End route"
+    out = asyncio.run(U.stop_row("route:api-auth", NOW))
+    assert out["undo"] is True
+
+    async def two_undos():
+        return await asyncio.gather(
+            U.start_row("route:api-auth"),
+            U.start_row("route:api-auth"),
+            return_exceptions=True,
+        )
+
+    first, second = asyncio.run(two_undos())
+    # Back on the same route, at the first stop it had not finished, once.
+    assert flown == [(f["id"], {"title": "api-auth", "at": F.RESUME})]
+    assert isinstance(first, dict)
+    assert isinstance(second, U.RunError) and second.error == "not_stopped"
+    # A third press later is refused the same way and flies nothing.
+    with pytest.raises(U.RunError) as err:
+        asyncio.run(U.start_row("route:api-auth"))
+    assert err.value.error == "not_stopped"
+    assert len(flown) == 1
     assert "route:api-auth" not in U.load_stops()
 
 

@@ -128,7 +128,7 @@ the Yes and No words on cards; these action names never change.
 | `move` | Move to › | — | "Continues on {computer} at its next pause" | `mindflock send NAME COMPUTER` (alias move) |
 | `bring-back` | Bring back | — | "Returns it to this computer" | `mindflock send NAME --back` |
 | `route` | Put on a route › | 0–9 in the picker | "Starts {route} at its first stop, at once" | `mindflock route NAME ROUTE` |
-| `stop-route` | Stop | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` (on Running by itself too) |
+| `stop-route` | Stop | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` (on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)) |
 | `run-again` | Run it again | R | "Runs the stop again as it is" | `mindflock route NAME --again` |
 | `skip` | Skip this stop | — | "Moves on; the stop is marked skipped, not done" | `mindflock route NAME --skip` |
 | `restart` | Restart it | — | "Starts the agent again in the same session, with its history" | `mindflock restart NAME` |

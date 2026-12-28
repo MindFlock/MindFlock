@@ -87,8 +87,9 @@ as**, or autopilot.)
 - **Routes › Running by itself.** One page lists every session on a route, on
   all your computers, and everything else that works without you. Each row says where the route is and what it does
   next. The next stop is shown in amber when it sends work out without asking.
-  **Stop** ends one route; **Stop all** ends everything that runs by itself.
-  The session, its work and its branch stay.
+  **End route** ends one route where it is, with **Undo** for 10 s (the session
+  goes back on the same stop; pressing Undo twice flies it once); **Stop all**
+  ends everything that runs by itself. The session, its work and its branch stay.
 - **Routes › Canvas.** Every session is drawn with its route as a line of
   stops. See [On the Canvas](#on-the-canvas).
 - **On the phone.** The phone's home page says how many sessions are on routes.

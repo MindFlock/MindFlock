@@ -79,7 +79,7 @@ export type UnattendedRow = {
    * (core.job_usage); "" (older servers: absent) when nothing was measured,
    * and then nothing is shown. */
   cost?: string;
-  /** The button's word: Stop · Pause · Close. */
+  /** The button's word: End route · Pause · Stop · Close. */
   stop: string;
   can_start: boolean;
   why?: string;
@@ -131,7 +131,7 @@ export function stopAllLines(data: Pick<RunningAnswer, "line" | "lines" | "not_r
 
 /** The head's line (SPEC §7.2). */
 export const HEAD_LINE =
-  "Everything that works or starts without you, on all your computers. Stop or Pause ends one thing; the work, the branches and the schedules are kept.";
+  "Everything that works or starts without you, on all your computers. End route, Pause or Stop ends one thing; the work, the branches and the schedules are kept.";
 
 /** The rows in their groups, the server's order kept. */
 export function groupRows(rows: readonly UnattendedRow[]): Record<RunGroupId, UnattendedRow[]> {
@@ -294,7 +294,17 @@ function Where({ row }: { row: UnattendedRow }) {
   return row.device ? <span className="rl-device"> · on {row.device_name || row.device}</span> : null;
 }
 
-/** Stop · Pause · Close, or Start again on a stopped row. */
+/** A route row's button (SPEC §7.2): never "Stop", which a card's "Stop
+ * here…" on the same row would be confused with (judge 8, a working day,
+ * finding 2). */
+export const END_ROUTE = "End route";
+
+/** A row's button word: End route on a route, else the server's. */
+export function rowStopWord(row: Pick<UnattendedRow, "group" | "stop">): string {
+  return row.group === "route" ? END_ROUTE : row.stop;
+}
+
+/** End route · Pause · Stop · Close, or Start again on a stopped row. */
 function RowButton({ row }: { row: UnattendedRow }) {
   if (row.state === "stopped") {
     return row.can_start ? (
@@ -305,7 +315,7 @@ function RowButton({ row }: { row: UnattendedRow }) {
   }
   return (
     <Button size="sm" variant="quiet" onClick={() => void stopOne(row)}>
-      {row.stop}
+      {rowStopWord(row)}
     </Button>
   );
 }

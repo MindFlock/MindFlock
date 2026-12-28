@@ -244,7 +244,10 @@ timer. It has two tabs:
 - **Saved:** your routes and the built-in ones, each as a list of stops you
   can edit.
 - **Running by itself:** everything that works or starts without you, on all
-  your computers, with a **Stop** (or **Pause**, or **Close**) on each and **Stop all**.
+  your computers, with **End route** on a session's route (never "Stop", so it
+  is not mistaken for a card's **Stop here…** on the same row; a toast offers
+  **Undo** for 10 s), **Pause**, **Stop** or **Close** on the other rows, and
+  **Stop all**.
 - **Canvas:** every session drawn with its route.
 
 [flights.md](flights.md) is the guide: put a session on a route, answer a
