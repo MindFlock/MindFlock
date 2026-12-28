@@ -6,7 +6,7 @@
  * What is pinned: a guess from the box's words never moves the folder chip
  * (page 1 asks no guess for the chip; the form's guess, which its Where row
  * says, goes back at the next opening); each line is guessed by itself and
- * says another project on that line ("Looks like acme-api · Start it in
+ * says another project on that line ("Looks like acme-api · Use
  * acme-api"); a picked line reads "in acme-api · Undo" and goes to the batch
  * start as {task, repo_path}, the others as they were, so three tasks in two
  * repositories are one Start. The vitest environment is node: components
@@ -17,7 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ManyLines, lineCount, lineTasks, type ManyLinesState } from "../components/work/ManyLines";
 import { NewWorkWindow, type NewWorkWindowProps } from "../components/work/NewWorkWindow";
-import { batchTasks, inPlace, looksLike, otherPlace, startItIn } from "../lib/linePlaces";
+import { batchTasks, inPlace, looksLike, otherPlace, placeWords } from "../lib/linePlaces";
 import { code } from "./sourceText";
 
 const WEB = "/work/acme-web";
@@ -41,7 +41,7 @@ describe("a line's other project", () => {
 
   it("speaks the top box's words for a place", () => {
     expect(looksLike("acme-api")).toBe("Looks like acme-api");
-    expect(startItIn("acme-api")).toBe("Start it in acme-api");
+    expect(placeWords("acme-api")).toBe("Use acme-api");
     expect(inPlace("acme-api")).toBe("in acme-api");
   });
 });
@@ -78,7 +78,7 @@ describe("the rows say a line's project on that line", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).not.toContain("ml-place");
     expect(rows[1]).toContain("Looks like acme-api");
-    expect(rows[1]).toMatch(/<button[^>]*ml-place-pick[^>]*>Start it in acme-api</);
+    expect(rows[1]).toMatch(/<button[^>]*ml-place-pick[^>]*>Use acme-api</);
   });
 
   it("a picked line reads where it starts, with Undo", () => {
@@ -132,7 +132,7 @@ describe("one line", () => {
     const html = renderToStaticMarkup(h(NewWorkWindow, base({ many: state("Add rate limiting to the public API"), onePlace: { name: "acme-api", onPick: () => {} } })));
     expect(html).toContain('id="new-line-place"');
     expect(html).toContain("Looks like acme-api");
-    expect(html).toMatch(/id="new-line-place-pick"[^>]*>Start it in acme-api</);
+    expect(html).toMatch(/id="new-line-place-pick"[^>]*>Use acme-api</);
     expect(html).toContain("acme-web");
   });
 });
@@ -159,5 +159,15 @@ describe("the dialog's wiring", () => {
   it("guesses each line by itself, never from the whole box", () => {
     expect(src).toMatch(/useLineGuesses\(boxLines,/);
     expect(src).toMatch(/otherPlace\(lineGuesses\[t\], folderPath, general\)/);
+  });
+});
+
+describe("Use acme-api only moves the line (judge 7 newcomer 9)", () => {
+  it("never says Start: it starts nothing, and Enter starts it there", async () => {
+    const { code } = await import("./sourceText");
+    const lp = code("lib/linePlaces.ts");
+    expect(lp).not.toMatch(/"Start it in "/);
+    const nsd = code("components/dialogs/NewSessionDialog.tsx");
+    expect(nsd).toMatch(/pickPlace\(\{ kind: "repo", path: o\.path, label: o\.name, why: "", guessed: false \}\);\n\s*describeRef\.current\?\.focus\(\);/);
   });
 });

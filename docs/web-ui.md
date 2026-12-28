@@ -5367,10 +5367,11 @@ On New's first page the guess never moves the folder chip: the chip is yours.
 Each line of the box is guessed by itself (`lib/linePlaces.ts`, the same
 `POST /api/repo-guess` the top box places a new session with). A line whose
 words point at another repository says so on that line, *Looks like acme-api ·
-Start it in acme-api*; picked, the row reads *in acme-api · Undo* and that one
+Use acme-api*; picked, the row reads *in acme-api · Undo* and that one
 session starts there, while the other lines keep the chip's folder, all in one
 Start (`POST /api/instances/batch` with `{task, repo_path}`). With one line,
-*Start it in acme-api* moves the chip.
+*Use acme-api* moves the chip and puts the caret back in the box; it starts
+nothing, and Enter then starts the session there.
 
 In the Terminals view a General session's header has a quiet **General** tag. It has no
 Diff or Map tab, no guided step and no ⏩. Its menu leaves out Commit, Push,

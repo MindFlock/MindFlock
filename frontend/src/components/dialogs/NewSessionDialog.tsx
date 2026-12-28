@@ -2032,8 +2032,9 @@ export function NewSessionDialog() {
       return next;
     });
   };
-  /** One line: its other project, said under the box; picking it moves
-   * the chip (the line is the whole start). */
+  /** One line: its other project, said under the box; "Use acme-api" moves
+   * the chip (the line is the whole start) and puts the caret back in the
+   * box, so Enter starts it there. It starts nothing itself. */
   const onePlace =
     !many.shown && !sendTo && !badName && linePlaces[0]?.other
       ? {
@@ -2041,6 +2042,7 @@ export function NewSessionDialog() {
           onPick: () => {
             const o = linePlaces[0].other!;
             pickPlace({ kind: "repo", path: o.path, label: o.name, why: "", guessed: false });
+            describeRef.current?.focus();
           },
         }
       : null;
