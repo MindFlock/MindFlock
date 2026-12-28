@@ -499,8 +499,9 @@ export interface StackAsk {
 }
 
 /** How the stack's pop-up ended: answered (the stack moves on), put off with
- * Later or Esc, or taken to the session's pane (the card stays). */
-export type StackAskEnd = "answered" | "later" | "pane";
+ * Later, closed with Esc or the × (nothing is put off), or taken to the
+ * session's pane (the card stays in each but the first). */
+export type StackAskEnd = "answered" | "later" | "closed" | "pane";
 
 let stackAskNow: StackAsk | null = null;
 const stackAskSubs = new Set<() => void>();

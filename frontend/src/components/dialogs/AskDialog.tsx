@@ -27,8 +27,10 @@
  *    nothing it can safely press;
  *  - a question in plain words: an answer box (Enter sends with /send
  *    {text, dialog_safe: true}; Shift+Enter is a new line) and "Open the pane ↗".
- * "Later" (Esc) puts it off: a question is dismissed on the server, a dialog
- * snoozed here until its id changes. Once the server took an answer it
+ * Esc (and the ×) closes the pop-up and nothing else: the ask stays as it
+ * was, nothing opens next (newcomer judge 5, finding 4). "Later" (its button,
+ * or J) puts it off and goes on to the next ask: a question is dismissed on
+ * the server, a dialog snoozed here until its id changes. Once the server took an answer it
  * steps to the next one still asking, or closes — at once, not when the
  * session's row catches up: a dialog's press or a typed reply as soon as the
  * POST succeeds; Claude's question prompt once its LAST answer went through
@@ -53,6 +55,7 @@ import { Dialog as UiDialog } from "../ui/Dialog";
 import { MicGlyph, talkHotkey } from "../TopBarMic";
 import { optionLabel, pairWords, primaryIndex, questionText, retryWords, useAnswerStrip, yesNoPair } from "../AnswerStrip";
 import { btnClass } from "../ui/Button";
+import { Kbd } from "../ui/Kbd";
 import { useCardWordSet } from "../../lib/cardWords";
 
 const cleanLabel = (label: string) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
@@ -180,8 +183,8 @@ export function narrate(lastHand: number | undefined, now: number): boolean {
 }
 
 /** Keys that are no act on the card: moving focus, a lone modifier, a
- * shortcut (the Talk hotkey), and Escape (it is "Later" — the pop-up moving
- * on stops the read-out anyway). */
+ * shortcut (the Talk hotkey), and Escape (it closes the pop-up, which stops
+ * the read-out anyway). */
 export function handKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   return !["Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "Escape"].includes(e.key);
@@ -278,7 +281,7 @@ export function AskDialog() {
     // Closed some other way (another door, another dialog): the stack's
     // pop-up is over, its card stays.
     const a = stackAsk.get();
-    if (!open && a) stackAsk.end(a.title, "later");
+    if (!open && a) stackAsk.end(a.title, "closed");
   }, [open]);
   // Alt+A arms the pop-up that is up (SPEC §14.2: Alt+A goes to the corner
   // card, which takes the key itself). With neither, it opens nothing: the
@@ -356,14 +359,15 @@ export function AskDialog() {
       id="ask-dialog"
       className="ask-modal"
       title={windowName(current.title) + " is asking"}
-      purpose="Answer here, or put it off with Later: the bell keeps it."
+      purpose="Answer here, or put it off with Later: the bell keeps it. Esc just closes this."
       // Opened by itself: focus stays where the person is typing.
       keepFocus={!armed}
       panelProps={{ "data-armed": armed ? "1" : "0" }}
       // A stray press beside the card never puts a question off.
       dirty
       onEscape={() => askMic()?.cancel() === true}
-      onCancel={() => laterRef.current?.()}
+      // Esc and the × close it: the ask is not put off, nothing opens next.
+      onCancel={() => closeAsk(current.title)}
     >
       <AskPanel
         key={current.title + "|" + current.key}
@@ -390,8 +394,23 @@ function flowItem(title: string): AskItem {
   return { title, kind: "dialog", text: f?.dialog.question || "", ts: 0, dialogId: f?.dialog.id || null, key: "sel:" + title, parsed: true };
 }
 
-/** The panel's Later, for the modal's Escape. */
+/** The panel's Later, for its J key. */
 const laterRef: { current: (() => void) | null } = { current: null };
+
+/** Esc or the ×: the pop-up closes and that is all. The ask is not marked
+ * put off (no Later, no dismiss on the server) and no next ask opens; over
+ * Needs you its card stays where it was. */
+export function closeAsk(title: string): void {
+  stackAsk.end(title, "closed");
+  useUi.getState().closeDialog();
+}
+
+/** J (no modifier, not while typing in a field) is Later: put it off and go
+ * on to the next ask. Never Esc, which only closes. */
+export function laterKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, typing: boolean): boolean {
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  return e.key === "j" || e.key === "J";
+}
 
 interface PanelProps {
   item: AskItem;
@@ -696,6 +715,22 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
     return () => window.removeEventListener("keydown", onKey, true);
   }, [d, title, act, byHand]);
 
+  // J is Later (Esc only closes): put it off and show the next ask. Only
+  // once armed, never while typing in a field or the "Why not?" box.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!armedRef.current || whyNotRef.current || e.defaultPrevented) return;
+      const el = document.activeElement;
+      const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+      if (!laterKey(e, typing)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      laterRef.current?.();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [laterRef]);
+
   // The keyboard lands on the highlighted option (never "Always"), or the
   // answer box.
   // Never while not armed: the keyboard stays where the person is typing.
@@ -963,19 +998,19 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
         <span className="ask-keys">
           {d && isSelect(d)
             ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim())
-              ? "1–9 ticks · Enter submits · Esc later"
+              ? "1–9 ticks · Enter submits · J later · Esc closes"
               : SELECT_KEYS[selectStage(d)]
             : d?.parsed
-              ? "1–9 or Y / N / A · Enter · Esc later"
+              ? "1–9 or Y / N / A · Enter · J later · Esc closes"
               : !isDialog
-                ? "Enter sends · Shift+Enter new line · Esc later"
-                : "Esc later"}
+                ? "Enter sends · Shift+Enter new line · Esc closes"
+                : "J later · Esc closes"}
         </span>
         <button className="btn btn-ghost" type="button" id="ask-open" onClick={openPane}>
           Open the pane <Icon name="external" size={12} />
         </button>
-        <button className="btn btn-secondary" type="button" id="ask-later" onClick={later} title="Put it off — the bell keeps it">
-          Later
+        <button className="btn btn-secondary" type="button" id="ask-later" onClick={later} title="Put it off and show the next ask. The bell keeps it (J)">
+          Later <Kbd>J</Kbd>
         </button>
         {!isDialog && (
           <button className="btn btn-primary" type="submit" id="ask-send" disabled={!hasText || sending} onClick={() => void send(false)}>
@@ -989,9 +1024,9 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
 
 /** The keys line under Claude's question prompt, by stage. */
 export const SELECT_KEYS: Record<ReturnType<typeof selectStage>, string> = {
-  single: "1–9 picks · Esc later",
-  multi: "1–9 ticks · Enter next · Esc later",
-  review: "Enter submits · Esc later",
+  single: "1–9 picks · J later · Esc closes",
+  multi: "1–9 ticks · Enter next · J later · Esc closes",
+  review: "Enter submits · J later · Esc closes",
 };
 
 export interface SelectViewProps {

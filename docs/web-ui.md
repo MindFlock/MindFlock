@@ -4427,7 +4427,7 @@ notification, and their **Reply** opens the card on it. Then:
   `/send {text, dialog_safe: true}`). The **review** step reads as a
   confirmation: the answers listed, then **one** primary **Submit answers**
   beside a plain **Cancel** in the dialog-button row — no digit badges there
-  (1 / 2 still press them; Enter is Submit answers, Esc is Later). The step
+  (1 / 2 still press them; Enter is Submit answers, J is Later). The step
   buttons sit in that same row: **‹ Back** on the left, the step's one
   primary on the right — **Next ›** on a multi-select, labelled from the
   prompt's own `button` (**Submit**, no arrow, on the last question). Every post carries the
@@ -4447,7 +4447,10 @@ notification, and their **Reply** opens the card on it. Then:
   new line — and **Open the pane ↗**. If a dialog came up meanwhile the send is
   refused and the pop-up shows the dialog.
 
-**Later** (**Esc**) puts it off: a question is dismissed on the server
+**Esc** (and the ×) closes the card and does nothing else: the ask is not
+put off and no other ask opens; over Needs you its card stays where it was.
+**Later** (its button, or **J** when you are not typing in a field) puts it
+off and shows the next ask: a question is dismissed on the server
 (`POST …/asking/dismiss`), a dialog is snoozed until its prompt changes; the
 bell keeps either. Once the server takes an answer the card steps to the next
 session still asking, or closes — right away, not when the session's row
