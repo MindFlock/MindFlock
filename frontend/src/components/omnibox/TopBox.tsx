@@ -56,6 +56,8 @@ import { PastSessionDialog } from "./PastSessionDialog";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import {
+  asksAboutMindFlock,
+  askRowLabel,
   asksForLegend,
   boxMode,
   clearClosed,
@@ -65,6 +67,7 @@ import {
   findClosed,
   isKeyHint,
   LEGEND_KEYWORDS,
+  looseStop,
   reopenRowWords,
   stopRequest,
   type ClosedRow,
@@ -79,6 +82,7 @@ import {
 } from "./omniModel";
 import { askStopAll } from "../../lib/routesPick";
 import { openRoutes } from "../routes/RoutesPage";
+import { openAskHelp } from "../../lib/helpAsk";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
 import { noSessionCalled, placeByCue, sendAllWords, placeWords, splitThoughts, unknownAtName, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
@@ -689,8 +693,27 @@ export function TopBox({ host }: { host: KeymapHost }) {
       label: "Open " + r.name,
       icon: "chev-r",
     }));
+    // A question about MindFlock itself ("how do I use this from my
+    // phone", "where is Needs you") or a stop with a slip in it ("stop
+    // allstop everything"): Ask how something works (or Stop all…) is the
+    // Enter row and "Send it" comes second (judge 6 newcomer 1). A session's
+    // name in the text still sends it there; a question about the person's
+    // code holds no MindFlock word and stays a send.
+    const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length;
+    const named1 = plain ? placeByCue(text.trim(), names) : null;
+    const askFirst = plain && named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]);
     if (cmd) lead = commandRow(cmd, actions, themeLight);
     else if (openRows.length) lead = null;
+    else if (plain && looseStop(text)) lead = { ...stopRows({ kind: "all" }, null)[0], key: "stop:loose" };
+    else if (askFirst)
+      lead = {
+        key: "ask",
+        kind: "lead",
+        label: askRowLabel(text),
+        sub: "an answer from MindFlock's docs, and where it is · Send it is next",
+        icon: "help",
+        run: () => openAskHelp(text.trim()),
+      };
     else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
     else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
@@ -800,7 +823,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight, names, wb.data]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

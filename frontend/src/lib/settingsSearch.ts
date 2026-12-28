@@ -196,8 +196,10 @@ function placeHit(e: SettingsSearchEntry, q: string): SearchHit | null {
   const label = matchQuality(title, q);
   const help = q.length >= 3 ? matchQuality(e.sub, q) : -1;
   const alias = best(e.terms, q);
-  // Last: one of its words inside a longer query ("how many sessions").
-  const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose : -1;
+  // Last: one of its words inside a longer query ("how many sessions"); a
+  // whole screen before one control on another ("how do I use this from my
+  // phone": Your phone before Notifications › Phone alerts).
+  const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose + (isScreenEntry(e) ? 0 : 1) : -1;
   const tierOfLabel = isScreenEntry(e) ? TIER.section : TIER.label;
   const score = label >= 0 ? tierOfLabel + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : loose;
   if (score < 0) return null;
@@ -233,8 +235,10 @@ export function searchIndex(
   const sections = opts.sections ?? (schema?.sections || []).filter((s) => !SECTION_HOME[s.id]);
   const order: Array<{ hit: SearchHit; rank: number; i: number }> = [];
   let i = 0;
+  const sectionHit = new Set<string>();
   for (const s of sections) {
     const m = matchQuality(s.label, q);
+    if (m >= 0) sectionHit.add(norm(s.label));
     if (m >= 0)
       order.push({
         hit: { key: "section:" + s.id, kind: "section", title: s.label, path: s.label, sub: "Section", open: s.id, chips: [], score: TIER.section + m, mark: markOf(s.label, q) },
@@ -244,8 +248,10 @@ export function searchIndex(
   }
   for (const e of SETTINGS_SEARCH) {
     const h = placeHit(e, q);
-    // A screen entry named as a section is that section.
-    if (h && !(isScreenEntry(e) && sections.some((s) => norm(s.label) === norm(e.label)))) order.push({ hit: h, rank: 1, i: i++ });
+    // A screen entry named as a section is that section: left out when the
+    // section itself was found, kept when only its words were ("phone" in a
+    // longer question finds Your phone).
+    if (h && !(isScreenEntry(e) && sectionHit.has(norm(e.label)))) order.push({ hit: h, rank: 1, i: i++ });
   }
   if (schema)
     for (const d of schema.settings) {
