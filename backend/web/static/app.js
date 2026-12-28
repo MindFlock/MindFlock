@@ -24573,7 +24573,7 @@ var words_default = {
 			"key": null,
 			"consequence": "Ends the route where it is; the session, its work and its branch stay",
 			"cli": "mindflock route NAME --stop",
-			"note": "on Running by itself too"
+			"note": "on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)"
 		},
 		{
 			"id": "run-again",
@@ -29489,6 +29489,9 @@ function listenForTyping() {
 		lastActedAt = Date.now();
 	}, true);
 }
+function lastActed() {
+	return lastActedAt;
+}
 function notQuietWhy(c, news) {
 	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
 	if (news && c.now - c.loadedAt < FIRST_MINUTES_MS) return "first minutes";
@@ -29524,6 +29527,10 @@ function movedMoment(now = Date.now()) {
 }
 //#endregion
 //#region src/lib/featureTips.ts
+var TIP_VIEWS = ["grid"];
+function tipBelongs(tip, view) {
+	return view === void 0 || (tip.views || TIP_VIEWS).includes(view);
+}
 var FEATURE_TIPS = [
 	{
 		id: "palette",
@@ -29715,14 +29722,17 @@ function tipBlocker(p, c) {
 	if (c.overlay) return "dialog";
 	if (c.editing) return "editing";
 	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+	if (c.view === "decisions") return "answering";
+	if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
 	return "";
 }
 function nextTip(p, c) {
 	if (tipBlocker(p, c)) return null;
-	return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && c.placeable?.(t.anchor) !== false && !c.coversInUse?.(t.anchor)) || null;
+	return FEATURE_TIPS.find((t) => !retired(p, t.id) && tipBelongs(t, c.view) && c.anchorShown(t.anchor) && c.placeable?.(t.anchor) !== false && !c.coversInUse?.(t.anchor)) || null;
 }
 function tipShouldHide(tip, shownAt, c, hovered = false) {
 	if (!c.enabled || c.overlay || c.hidden || c.editing) return true;
+	if (!tipBelongs(tip, c.view)) return true;
 	if (c.lastTypedAt > shownAt) return true;
 	if (!c.anchorShown(tip.anchor)) return true;
 	return !hovered && c.now - shownAt >= TIP_VISIBLE_MS;
@@ -125795,7 +125805,7 @@ function stopAllLines(data) {
 		"Every row stays here with Start again."
 	].filter(Boolean);
 }
-var HEAD_LINE = "Everything that works or starts without you, on all your computers. Stop or Pause ends one thing; the work, the branches and the schedules are kept.";
+var HEAD_LINE = "Everything that works or starts without you, on all your computers. End route, Pause or Stop ends one thing; the work, the branches and the schedules are kept.";
 function groupRows(rows) {
 	const out = {
 		route: [],
@@ -125920,6 +125930,10 @@ function Where({ row }) {
 		children: [" · on ", row.device_name || row.device]
 	}) : null;
 }
+var END_ROUTE = "End route";
+function rowStopWord(row) {
+	return row.group === "route" ? END_ROUTE : row.stop;
+}
 function RowButton({ row }) {
 	if (row.state === "stopped") return row.can_start ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 		size: "sm",
@@ -125931,7 +125945,7 @@ function RowButton({ row }) {
 		size: "sm",
 		variant: "quiet",
 		onClick: () => void stopOne(row),
-		children: row.stop
+		children: rowStopWord(row)
 	});
 }
 function NextLine({ row }) {
@@ -128754,9 +128768,12 @@ function FeatureTips() {
 			const ui = useUi.getState();
 			save(markUsed(progress.current, watchOf()));
 			const now = Date.now();
+			listenForTyping();
 			const ctx = {
 				now,
 				loadedAt: PAGE_LOADED_AT,
+				view: ui.view,
+				lastActedAt: lastActed(),
 				enabled: enabled && !narrow,
 				sessions,
 				guest: !!config?.guest,
