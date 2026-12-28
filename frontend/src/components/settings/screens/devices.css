@@ -620,9 +620,16 @@
 .ui-card > .mobile-ts-details,
 .ui-card > .sl-snippet,
 .ui-card > .mobile-app-qr,
+.ui-card > .mobile-needs,
 .ui-card > .phone-list > .devices-card-note {
   margin: 0;
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+/* Your phone's first line, "Your phone needs Tailscale…": a row's inset and
+ * a rule under it, like the rows below it (newcomer judge 5). */
+.ui-card > .mobile-needs {
+  border-bottom: 1px solid var(--border);
 }
 
 /* A member: its readiness line sits under its row, at the row's inset. */

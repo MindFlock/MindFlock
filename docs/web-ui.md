@@ -11190,15 +11190,23 @@ labels above the inputs.
   `sandbox-exec` on macOS) and can install `cloudflared`. Shared folders run
   on Linux and macOS. Design and protocol in [peer-link.md](peer-link.md).
 - **Your phone** (screen key `mobile`; was Mobile) — getting this MindFlock
-  onto your phone, as four rows, each with its own live ✓/✗: **1 Tailscale on
+  onto your phone. The first card says, before anything else, *Your phone
+  needs Tailscale, a free app, signed in to the same account as this
+  computer.* and then what to do: *Do steps 1 to 3 below. Then MindFlock's
+  code shows in step 4.*, or, once that code is on the screen, *Scan
+  MindFlock's code in step 4 with the phone's camera*. No line says to scan
+  a code while MindFlock's own code is not there. Then the steps, numbered
+  in the order you do them, each with its own live ✓/✗: **1. Tailscale on
   this computer** (`GET /api/tailscale/health`: ✓ when running; installed but
   stopped says *Tailscale is installed but not running. Start it:* with the
   one command in a Copy box; not installed or signed out shows the Tailscale
-  card with its install guidance and **Sign in**), **2 Tailscale on your
-  phone** (*as <login>* when known, with *This QR gets the app*), **3 Your
-  phone can reach this computer** (✗ while MindFlock answers only this
-  computer, with **Let your phone reach this computer**), and **4 Scan to open
-  MindFlock** — the QR and the `/m` URLs (`GET /api/mobile`; under a list
+  card with its install guidance and **Sign in**; under the row the card
+  has no heading of its own, so the title is said once), **2. Tailscale on
+  your phone** (*as <login>* when known, with *This QR gets the Tailscale
+  app, not MindFlock*), **3. Your phone can reach this computer** (✗ while
+  MindFlock answers only this computer, with **Let your phone reach this
+  computer**), and, as its own card under them, **4. Scan MindFlock's
+  code** — the QR and the `/m` URLs (`GET /api/mobile`; under a list
   with a plain `http://` link: *Voice needs an https link: a phone browser
   gives an http:// page no microphone* — neither recognizer can hear on
   it, and the phone page says so itself), drawn ONLY once
@@ -11245,8 +11253,8 @@ labels above the inputs.
 
   **The iPhone app is not out**, so until an iPhone has paired from it (a
   phone of `kind: "app"` in `GET /api/mobile/phones`) nothing on the page
-  speaks of it: the first card says *Open MindFlock in your phone's browser ·
-  Scan the code below with the phone's camera*, the sentence under the QR is
+  speaks of it: the first card says *Open MindFlock in your phone's browser*
+  with the line above, the sentence under the QR is
   *Scan this with your phone's camera. MindFlock opens in the phone's
   browser.*, and the **Notifications to the app** card is not drawn. With one
   paired, the app's sentence (*Scan this with your iPhone's camera or in the

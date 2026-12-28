@@ -20,6 +20,28 @@ export const REACH_LABEL = "Your phone can reach this computer";
 export const REACH_NOT_YET = "Not yet: MindFlock answers only this computer";
 export const REACH_OK = "Yes, over Tailscale";
 
+/** The one sentence before any scan (SPEC §11.2): nobody meets Tailscale as
+ * a surprise. */
+export const NEEDS_TAILSCALE = "Your phone needs Tailscale, a free app, signed in to the same account as this computer.";
+
+/** The steps, numbered in the order you do them, Tailscale first (newcomer
+ * judge 5, finding 1: the page said "Scan the code below" while the only
+ * code on it was Tailscale's). */
+export const STEP_COMPUTER = "1. Tailscale on this computer";
+export const STEP_PHONE = "2. Tailscale on your phone";
+export const STEP_REACH = "3. " + REACH_LABEL;
+export const STEP_SCAN = "4. Scan MindFlock's code";
+
+/** What the first card tells you to do: scan only once MindFlock's code is
+ * on the screen; until then, the steps. */
+export function openLine(qrShown: boolean, iphonePaired: boolean): string {
+  if (!qrShown) return "Do steps 1 to 3 below. Then MindFlock's code shows in step 4.";
+  return iphonePaired ? "Scan MindFlock's code in step 4 with the phone's camera, or in the MindFlock app" : "Scan MindFlock's code in step 4 with the phone's camera";
+}
+
+/** Step 4 before steps 1 to 3 are done. */
+export const SCAN_WAITING = "MindFlock's code shows here once steps 1 to 3 are done.";
+
 /** The page the access token and sign-in live on, as Settings lists it. */
 export const SECURITY_PAGE = "Settings › Access & security";
 

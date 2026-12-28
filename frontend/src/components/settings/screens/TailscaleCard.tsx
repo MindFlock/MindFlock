@@ -173,16 +173,22 @@ export function TailscaleCardView({
   login,
   busy,
   onSignIn,
+  untitled,
 }: {
   health: TailscaleHealth | null;
   login?: LoginResult | null;
   busy?: boolean;
   onSignIn?: () => void;
+  /** Under a row that already says "Tailscale on this computer" (Your
+   * phone's step 1): the card says its title once, there, not again in
+   * capitals (newcomer judge 5, finding 1). */
+  untitled?: boolean;
 }) {
+  const heading = untitled ? null : <h3 className="set-section-title">Tailscale on this computer</h3>;
   if (!health) {
     return (
       <section className="ts-card" id="tailscale-card">
-        <h3 className="set-section-title">Tailscale on this computer</h3>
+        {heading}
         <p className="set-hint">Checking Tailscale…</p>
       </section>
     );
@@ -196,8 +202,8 @@ export function TailscaleCardView({
   const label = stateLabel(h);
   return (
     <section className="ts-card" id="tailscale-card" data-state={h.backend_state || ""}>
-      <div className="ts-head">
-        <h3 className="set-section-title">Tailscale on this computer</h3>
+      <div className={"ts-head" + (untitled ? " is-untitled" : "")}>
+        {heading}
         <span className={"ts-state" + (h.running ? " ts-ok" : "")}>{label}</span>
       </div>
       {h.installed && h.running && (
@@ -284,9 +290,12 @@ export function runningFlippedOn(prev: TailscaleHealth | null, next: TailscaleHe
 export function TailscaleCard({
   active = true,
   onHealth,
+  untitled,
 }: {
   active?: boolean;
   onHealth?: (health: TailscaleHealth) => void;
+  /** No heading of its own: the row above it says it (TailscaleCardView). */
+  untitled?: boolean;
 }) {
   const [health, setHealth] = useState<TailscaleHealth | null>(null);
   const [login, setLogin] = useState<LoginResult | null>(null);
@@ -335,5 +344,5 @@ export function TailscaleCard({
     }
   };
 
-  return <TailscaleCardView health={health} login={login} busy={busy} onSignIn={signIn} />;
+  return <TailscaleCardView health={health} login={login} busy={busy} onSignIn={signIn} untitled={untitled} />;
 }
