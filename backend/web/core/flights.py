@@ -5627,6 +5627,10 @@ def _resolve_fail(flight: dict, step: dict, ss: dict, action: dict, sess: dict) 
             then = "halt"
         elif action.get("no_fix"):
             then = "halt"
+        elif _gap_of(step, reason):
+            # No agent can add your remote or sign you in (judge 7 daily 2):
+            # it halts for you, and the card says what to do.
+            then = "halt"
         elif ss["rounds"] >= fix_round_limit(step):
             then = "halt"
             reason = "%s (after %d fix rounds)" % (reason, ss["rounds"])
@@ -6486,19 +6490,25 @@ def apply(flight: dict, action: dict, now: float) -> dict:
     return flight
 
 
+def _gap_of(step: dict, reason: str) -> Optional[dict]:
+    """The remote gap (core.remote_gap) a push or PR stop's failure names,
+    else None. Never raises."""
+    if step.get("kind") not in ("ship", "ticket"):
+        return None
+    try:
+        from backend.web.core import remote_gap as _gap
+
+        return _gap.of_failure(reason)
+    except Exception:  # noqa: BLE001 — a word on a card, never a failure
+        return None
+
+
 def _note_gap(step: dict, ss: dict, reason: str) -> None:
     """A push or PR stop that failed for want of a remote or a sign-in
     (core.remote_gap, judge 7 daily 2): its detail says so (``gap``: ``{kind,
     why, how}``), so no surface offers the agent fix for it — no agent can
     add your remote or sign you in."""
-    if step.get("kind") not in ("ship", "ticket"):
-        return
-    try:
-        from backend.web.core import remote_gap as _gap
-
-        gap = _gap.of_failure(reason)
-    except Exception:  # noqa: BLE001 — a word on a card, never a failure
-        gap = None
+    gap = _gap_of(step, reason)
     if gap and isinstance(ss.get("detail"), dict):
         ss["detail"]["gap"] = {k: gap[k] for k in ("kind", "why", "how")}
 

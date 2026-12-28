@@ -274,3 +274,26 @@ def test_the_rows_route_step_carries_the_gap_of_a_failed_push():
     assert flights._row_step(f, step_of(f, 2))["gap"]["kind"] == G.NO_SIGN_IN
     f = _flight("halted", reason="! [rejected] feat/x -> feat/x (non-fast-forward)")
     assert "gap" not in flights._row_step(f, step_of(f, 2))
+
+
+def test_a_push_set_to_go_to_the_agent_halts_for_you_when_no_agent_can_fix_it():
+    """on_fail "agent" is "Please fix it" without asking: a push that failed
+    for want of a remote or a sign-in halts for the person instead (the card
+    says what to do); another failure still goes to the agent."""
+    from backend.web.core import flights as F
+
+    flight = {"session": "search-index"}
+    step = {"id": "s3", "kind": "ship", "on_fail": "agent", "config": {}}
+    ss = {"rounds": 0}
+    sess = {"present": True}
+    for reason, then in (
+        ("ship failed: no origin remote", "halt"),
+        ("git push: Authentication failed for 'https://github.com/a/b.git'", "halt"),
+        ("ship failed: the tests failed on push", "agent"),
+    ):
+        out = F._resolve_fail(flight, step, ss, {"reason": reason}, sess)
+        assert out["then"] == then, reason
+    # A command stop's failure is never a remote gap.
+    cmd = dict(step, kind="command")
+    out = F._resolve_fail(flight, cmd, ss, {"reason": "no origin remote"}, sess)
+    assert out["then"] == "agent"
