@@ -89,7 +89,8 @@ import {
   type RevivalState,
 } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
-import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
+import { notYet } from "../../lib/askGuard";
+import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
@@ -1028,6 +1029,7 @@ function Deck({
         e.preventDefault();
         e.stopPropagation();
         if (more === "enter") {
+          if (Date.now() - topChange.current.at < ENTER_SETTLE_MS) return void notYet(topCardEl(), topChange.current.at);
           // A choice card: Enter is "Choose…", the pop-up with every answer
           // (SPEC §6.5); 1–n still pick on the card. Its prompt gone with
           // the agent there is no pop-up to show: the first answer goes

@@ -75399,6 +75399,7 @@ function keyHints(face) {
 //#endregion
 //#region src/lib/deckHold.ts
 var TOP_SETTLE_MS = ANSWER_GUARD_MS;
+var ENTER_SETTLE_MS = 1500;
 var PROMPT_KINDS$1 = /* @__PURE__ */ new Set([
 	"permission",
 	"choice",
@@ -120931,6 +120932,7 @@ function FullCard(p) {
 		"data-presence": presence,
 		"data-key": card.key,
 		"data-size": "full",
+		"data-focus-home": "",
 		tabIndex: p.keys === false ? void 0 : -1,
 		onKeyDown: onKey,
 		"aria-label": (card.title ? windowName(card.title) + ": " : "") + face.headline,
@@ -171688,8 +171690,15 @@ function shown(el) {
 	const r = el.getBoundingClientRect();
 	return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
 }
+var FOCUS_HOME = "[data-focus-home]";
 function focusIn(box) {
 	if (!(box instanceof HTMLElement)) return false;
+	const own = Array.from(box.querySelectorAll(FOCUS_HOME)).find(shown);
+	if (own) {
+		if (!own.hasAttribute("tabindex")) own.tabIndex = -1;
+		own.focus({ preventScroll: true });
+		return document.activeElement === own;
+	}
 	const first = tabStops(box).find(shown);
 	if (first) {
 		first.focus({ preventScroll: false });
@@ -175137,6 +175146,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 				e.preventDefault();
 				e.stopPropagation();
 				if (more === "enter") {
+					if (Date.now() - topChange.current.at < ENTER_SETTLE_MS) return void notYet(topCardEl(), topChange.current.at);
 					if (face && !face.yes && face.rows.length) return press(!top.presence || top.presence === "up" ? CHOOSE_PRESS : face.rows[0]);
 					return run({ cmd: isAnyway(face?.yes) ? "reject" : "approve" });
 				}

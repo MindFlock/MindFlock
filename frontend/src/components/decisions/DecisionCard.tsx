@@ -461,6 +461,7 @@ function FullCard(p: DecisionCardProps) {
       data-presence={presence}
       data-key={card.key}
       data-size="full"
+      data-focus-home=""
       tabIndex={p.keys === false ? undefined : -1}
       onKeyDown={onKey}
       aria-label={(card.title ? windowName(card.title) + ": " : "") + face.headline}
