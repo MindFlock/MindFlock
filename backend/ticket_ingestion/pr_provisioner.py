@@ -55,18 +55,34 @@ class PRProvisioningError(Exception):
     """Raised when cloning, fetching or checking out a PR's workspace fails."""
 
 
+class PRMoved(Exception):
+    """The PR's head is no longer the commit that was allowed (``exact``):
+    nothing of the new one is checked out."""
+
+    def __init__(self, number) -> None:
+        super().__init__(
+            f"PR #{number} was pushed to since it was allowed; start it again "
+            "to see what is asked now"
+        )
+
+
 class PRProvisioner:
     def __init__(self, config: PipelineConfig) -> None:
         self.config = config
 
     async def provision(
-        self, pr: PullRequest, launch_cursor: bool = True, run_setup: bool = True
+        self,
+        pr: PullRequest,
+        launch_cursor: bool = True,
+        run_setup: bool = True,
+        exact: bool = False,
     ) -> ProvisionedPRWorkspace:
         """Clone (or refresh) ``pr``'s own workspace at its head.
 
         ``run_setup=False`` stops after the git work: the caller hands the
         directory to a provisioned engine session, whose ``Setup`` runs the
-        setup commands and cache seeds itself (once, not twice).
+        setup commands and cache seeds itself (once, not twice). ``exact``:
+        only ``pr.head_sha`` is ever checked out (:class:`PRMoved` otherwise).
         """
         # Absolute path: the workspace is handed to MindFlock, whose tmux
         # session runs the launcher via `-c <dir>` and execs the workspace
@@ -86,7 +102,7 @@ class PRProvisioner:
         if directory.exists() and (directory / ".git").exists():
             try:
                 with _step(pr.number, "git refresh"):
-                    await self._refresh(pr, directory)
+                    await self._refresh(pr, directory, exact)
             except PRProvisioningError as e:
                 # A prior run may have left a corrupt/partial clone (e.g. an
                 # interrupted or concurrent clone). Don't fail forever on it —
@@ -98,12 +114,12 @@ class PRProvisioner:
                 )
                 shutil.rmtree(directory, ignore_errors=True)
                 with _step(pr.number, "git clone"):
-                    await self._clone(pr, directory)
+                    await self._clone(pr, directory, exact)
         else:
             if directory.exists():
                 shutil.rmtree(directory)
             with _step(pr.number, "git clone"):
-                await self._clone(pr, directory)
+                await self._clone(pr, directory, exact)
 
         stale_lock = directory / ".pr-edit-lock"
         if stale_lock.exists():
@@ -150,7 +166,9 @@ class PRProvisioner:
                 err,
             )
 
-    async def _clone(self, pr: PullRequest, directory: Path) -> None:
+    async def _clone(
+        self, pr: PullRequest, directory: Path, exact: bool = False
+    ) -> None:
         directory.parent.mkdir(parents=True, exist_ok=True)
         # Clone the PR's own repo (multi-repo review). The monitor already
         # picked the transport when it recorded clone_url; apply_transport only
@@ -194,12 +212,16 @@ class PRProvisioner:
                 f"{stderr.decode(errors='replace').strip()} "
                 f"[{clone_failure_hint(clone_url)}]"
             )
-        await self._checkout_pr_head(pr, directory)
+        await self._checkout_pr_head(pr, directory, exact)
 
-    async def _refresh(self, pr: PullRequest, directory: Path) -> None:
-        await self._checkout_pr_head(pr, directory)
+    async def _refresh(
+        self, pr: PullRequest, directory: Path, exact: bool = False
+    ) -> None:
+        await self._checkout_pr_head(pr, directory, exact)
 
-    async def _checkout_pr_head(self, pr: PullRequest, directory: Path) -> None:
+    async def _checkout_pr_head(
+        self, pr: PullRequest, directory: Path, exact: bool = False
+    ) -> None:
         # Fetch the PR head via refs/pull/<n>/head, which GitHub exposes for both
         # same-repo and fork PRs. This avoids depending on origin/<head_ref>, which
         # does not exist when the branch lives on a fork.
@@ -221,6 +243,16 @@ class PRProvisioner:
         # fetched tip (FETCH_HEAD) if the PR was force-pushed since we polled and the
         # SHA is no longer reachable.
         target = pr.head_sha
+        if exact:
+            rc, out, _ = await _run(
+                "git",
+                "rev-parse",
+                "--verify",
+                "FETCH_HEAD^{commit}",
+                cwd=str(directory),
+            )
+            if rc != 0 or out.decode().strip() != target:
+                raise PRMoved(pr.number)
         rc, _, stderr = await _run(
             "git", "checkout", "-B", pr.head_ref, target, cwd=str(directory)
         )
@@ -314,6 +346,7 @@ def prepare_pr_worktree(
     *,
     repo_url: str = "",
     is_live: Callable[[str], bool] | None = None,
+    exact: bool = False,
 ) -> PRWorktree:
     """Make ``pr``'s head a local branch of the repo's shared base clone.
 
@@ -341,6 +374,9 @@ def prepare_pr_worktree(
     branch with commits that are in neither the PR's new head nor the head an
     earlier review fetched (a paused session's branch, whose worktree is gone
     while it sleeps) is never moved: that raises too.
+
+    ``exact``: only from ``pr.head_sha``; :class:`PRMoved` when the PR's head
+    is another commit by now, before any branch points at it.
 
     Blocking (git subprocesses) — run it off the event loop. Raises
     :class:`PRWorktreeUnavailable` whenever the caller should fall back to the
@@ -430,6 +466,10 @@ def prepare_pr_worktree(
             target = _out(recorded)
     if not target:
         raise PRWorktreeUnavailable(f"pull/{pr.number}/head did not resolve")
+
+    tip = _out(_git(base, "rev-parse", "--verify", "--quiet", ref + "^{commit}"))
+    if exact and not (tip == target == pr.head_sha):
+        raise PRMoved(pr.number)
 
     known = [target] + ([previous] if previous else [])
 

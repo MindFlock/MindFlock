@@ -239,7 +239,7 @@ def _patch_prepare(monkeypatch, comments, fast=True):
     )
     calls = types.SimpleNamespace(clone=[], fast=[])
 
-    def _fast(pr, *, repo_url="", is_live=None):
+    def _fast(pr, *, repo_url="", is_live=None, exact=False):
         calls.fast.append(repo_url)
         if not fast:
             raise pr_provisioner.PRWorktreeUnavailable("held by a live session")
@@ -254,7 +254,7 @@ def _patch_prepare(monkeypatch, comments, fast=True):
         def __init__(self, cfg):
             pass
 
-        async def provision(self, pr, launch_cursor=False, run_setup=True):
+        async def provision(self, pr, launch_cursor=False, run_setup=True, exact=False):
             calls.clone.append(run_setup)
             return types.SimpleNamespace(directory=Path("/ws/pr-app-7"))
 

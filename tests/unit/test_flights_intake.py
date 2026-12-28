@@ -138,16 +138,25 @@ def _stub_pr(monkeypatch, title="pr-repo-7"):
         title="My PR",
         url="https://github.com/o/r/pull/7",
         head_ref="feature/x",
+        head_sha="",
+        author="me",
         repo="o/r",
     )
     pr_review = server._pr_review
+
+    async def _me():
+        return "me"
+
+    from backend.web.core import flight_driver
+
+    monkeypatch.setattr(flight_driver, "_own_login", _me)
 
     async def _find(repo, number):
         if number != 7:
             raise LookupError("No open PR #%s in %s" % (number, repo))
         return pr
 
-    async def _prepare(p):
+    async def _prepare(p, exact=False):
         return pr_review.PreparedReview(
             prompt="review the PR", n_comments=2, strategy="worktree"
         )

@@ -891,6 +891,16 @@ command keeps its first name, `hub` (scripts call it). `REF` is an item's code, 
 * `mindflock hub rm REF…` — remove (Undo in the app for 10 minutes).
 * `mindflock hub pin REF [--off]` — keep it past the expiry (or stop).
 
+### `mindflock allow-pr OWNER/REPO#NUMBER [--author]`
+
+Let MindFlock open someone else's pull request (`POST
+/api/github/prs/allow`). Opening one lets its code run on this computer, so
+MindFlock opens only your own by itself. The command shows the title, the
+author and the commit, and asks; yes allows that commit, and a later push asks
+again. `--author` allows every pull request its author opens in that
+repository. It needs a terminal to ask in. Then start it again. See
+[configuration.md](configuration.md).
+
 ### `mindflock send-files DEVICE PATH… [--from TITLE] [--note TEXT] [--to-session NAME] [--include-secrets] [--include-ignored]`
 
 Sends files or folders from a session's worktree to another of your devices

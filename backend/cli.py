@@ -475,6 +475,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "becomes the new repository's root)",
     )
 
+    allow_ = sub.add_parser(
+        "allow-pr",
+        parents=[server_opts],
+        help="let MindFlock open someone else's pull request",
+        description="Opening a pull request lets its code run on this computer, "
+        "so MindFlock opens someone else's only after you say so. This allows "
+        "it at the commit it is at now; a later push asks again. Then start "
+        "it again.",
+    )
+    allow_.add_argument("pr", metavar="OWNER/REPO#NUMBER", help="or the PR's URL")
+    allow_.add_argument(
+        "--author",
+        action="store_true",
+        help="allow every pull request its author opens in that repository",
+    )
+
     sendf_ = sub.add_parser(
         "send-files",
         parents=[server_opts],
@@ -2422,6 +2438,49 @@ def _cmd_search(args: argparse.Namespace) -> int:
                 "    resume: cd %s && %s" % (how.get("folder") or ".", how["command"])
             )
     print("hand-off prompt: mindflock search --handoff KEY [--full]")
+    return 0
+
+
+def _cmd_allow_pr(args: argparse.Namespace) -> int:
+    """``allow-pr OWNER/REPO#N``: ``POST /api/github/prs/allow``."""
+    m = re.match(
+        r"^(?:https?://(?:www\.)?github\.com/)?([^/\s#]+/[^/\s#]+?)"
+        r"(?:#|/pulls?/)(\d+)(?:[/?#].*)?$",
+        str(args.pr or "").strip(),
+    )
+    if not m:
+        print("name the pull request as owner/repo#7 or by its URL", file=sys.stderr)
+        return 2
+    if not sys.stdin.isatty():
+        # An agent told "allow it first" runs commands without a terminal.
+        print("allow-pr asks a person: run it yourself in a terminal", file=sys.stderr)
+        return 2
+    base = client.discover(args.host, args.port)
+    ask = {"repo": m.group(1), "number": int(m.group(2)), "author": bool(args.author)}
+    pr = client.post(base, "/api/github/prs/allow", ask, timeout=60.0) or {}
+
+    def plain(text) -> str:  # theirs to write: no codes that redraw the question
+        return "".join(c for c in str(text or "") if c.isprintable())
+
+    author = plain(pr.get("author")) or "unknown"
+    print(
+        "#%s %s\nby %s, at %s"
+        % (m.group(2), plain(pr.get("title")), author, str(pr.get("sha") or "")[:12])
+    )
+    what = "every pull request by %s in %s" % (author, m.group(1))
+    try:
+        answer = input(
+            "Its code can run on this computer once MindFlock opens it. Allow %s? [y/N] "
+            % (what if args.author else "it")
+        )
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        print("Not allowed.")
+        return 1
+    ask["sha"] = str(pr.get("sha") or "")
+    client.post(base, "/api/github/prs/allow", ask, timeout=60.0)
+    print("Allowed. Start it again now.")
     return 0
 
 
@@ -5150,6 +5209,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "wake": _cmd_sleep_wake,
     "rename": _cmd_rename,
     "send": _cmd_send,
+    "allow-pr": _cmd_allow_pr,
     "send-files": _cmd_send_files,
     "hub": lambda args: _cli_hub_mod().cmd_hub(args),
     "reopen": _cmd_reopen,

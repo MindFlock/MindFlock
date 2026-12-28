@@ -906,6 +906,8 @@ class FlightTools:
         hint = ERROR_HINTS.get(err.message)
         if hint:
             msg += ". " + hint
+        if body.get("code") == "allow_pr":
+            msg += " Tell your user; this is theirs to decide, not yours."
         return ToolError(msg)
 
     def _choices(

@@ -13229,6 +13229,54 @@ async def github_force_review(payload: dict) -> JSONResponse:
     return JSONResponse(body, status_code=202)
 
 
+@app.post("/api/github/prs/allow")
+async def github_allow_pr(request: Request, payload: dict = None) -> JSONResponse:
+    """The person's yes to opening someone else's pull request (core.pr_allow):
+    ``{repo, number, sha, author?}``. ``sha`` is the commit the person was
+    shown; without it nothing is allowed and the answer says what there is to
+    allow (``allowed: ""``), 409 when it was pushed to since. ``author`` true:
+    every one by its author in that repository. 403 unless the person at this device."""
+    from backend.web.core import pr_allow as _pr_allow
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can allow someone else's pull request"},
+            status_code=403,
+        )
+    body = payload if isinstance(payload, dict) else {}
+    repo = str(body.get("repo") or "").strip()
+    if not re.match(r"^[^\s/]+/[^\s/]+$", repo):
+        return JSONResponse({"error": "repo must be owner/name"}, status_code=400)
+    try:
+        number = int(body.get("number"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "number must be an integer"}, status_code=400)
+    try:
+        pr = await _pr_review.find_pr(repo, number)
+    except LookupError as err:
+        return JSONResponse({"error": str(err)}, status_code=404)
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=502)
+    seen = str(body.get("sha") or "").strip().lower()
+    about = {"title": pr.title, "author": pr.author, "sha": pr.head_sha}
+    if not seen:
+        return JSONResponse({"ok": True, "allowed": "", **about})
+    if seen != str(pr.head_sha or "").lower():
+        return JSONResponse(
+            {"error": "#%d was pushed to since: look again" % number, **about},
+            status_code=409,
+        )
+    try:
+        what = await asyncio.to_thread(
+            lambda: _pr_allow.allow(
+                repo, number, pr.head_sha, pr.author, every=body.get("author") is True
+            )
+        )
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=502)
+    return JSONResponse({"ok": True, "allowed": what, **about})
+
+
 # --- Ticket force-start (Intake → Tickets) --------------------------------
 # The ticket twin of the PR force-review endpoints above: list every ticket
 # assigned to you on the configured sources with the reason auto ingestion has

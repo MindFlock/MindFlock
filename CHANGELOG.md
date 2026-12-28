@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Someone else's pull request opens only after you allow it.** Opening one
+  lets its code run on this computer, so a review of a pull request that isn't
+  yours now stops with a message and the command that allows it: `mindflock
+  allow-pr owner/repo#7` for that pull request at its current commit, or with
+  `--author` for every pull request its author opens in that repository. Your
+  own pull requests and automatic reviews (they only ever take yours) work as
+  before, and so do reviews an earlier version opened, reopening them included.
+
 ### Fixed
 
 - **`mindflock slot` no longer runs a job when its wait runs out.** Before,

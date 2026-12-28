@@ -1464,11 +1464,11 @@ class TestPRProvisionerProvision:
         self._stub_workspace_setup(monkeypatch)
         cloned, refreshed = [], []
 
-        async def fake_clone(pr, directory):
+        async def fake_clone(pr, directory, exact=False):
             cloned.append(directory)
             directory.mkdir(parents=True, exist_ok=True)
 
-        async def fake_refresh(pr, directory):
+        async def fake_refresh(pr, directory, exact=False):
             refreshed.append(directory)
 
         monkeypatch.setattr(prov, "_clone", fake_clone)
@@ -1488,10 +1488,10 @@ class TestPRProvisionerProvision:
         (directory / ".pr-edit-lock").touch()
         refreshed = []
 
-        async def fake_refresh(pr, d):
+        async def fake_refresh(pr, d, exact=False):
             refreshed.append(d)
 
-        async def fake_clone(pr, d):
+        async def fake_clone(pr, d, exact=False):
             raise AssertionError("should refresh, not clone")
 
         monkeypatch.setattr(prov, "_refresh", fake_refresh)
@@ -1509,10 +1509,10 @@ class TestPRProvisionerProvision:
         (directory / ".git").mkdir(parents=True)
         cloned = []
 
-        async def failing_refresh(pr, d):
+        async def failing_refresh(pr, d, exact=False):
             raise PRProvisioningError("corrupt checkout")
 
-        async def fake_clone(pr, d):
+        async def fake_clone(pr, d, exact=False):
             cloned.append(d)
             d.mkdir(parents=True, exist_ok=True)
 

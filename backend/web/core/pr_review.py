@@ -313,6 +313,7 @@ class PreparedReview:
     workspace_path: str = ""
     base_branch: str = ""
     fallback_reason: str = ""
+    head_sha: str = ""  # the commit the workspace really is at
 
 
 #: Stand-in for the workspace path in prompts built before the worktree exists
@@ -346,9 +347,10 @@ def _is_live_worktree(path: str) -> bool:
     return _worktree_in_use_by_other(path, "")
 
 
-async def _provision(pr, cfg, repo_url: str) -> PreparedReview:
+async def _provision(pr, cfg, repo_url: str, exact: bool = False) -> PreparedReview:
     """The workspace half of :func:`prepare_review` (``prompt`` left empty)."""
     from backend.ticket_ingestion.pr_provisioner import (
+        PRMoved,
         PRProvisioner,
         prepare_pr_worktree,
     )
@@ -360,7 +362,11 @@ async def _provision(pr, cfg, repo_url: str) -> PreparedReview:
     else:
         try:
             wt = await asyncio.to_thread(
-                prepare_pr_worktree, pr, repo_url=repo_url, is_live=_is_live_worktree
+                prepare_pr_worktree,
+                pr,
+                repo_url=repo_url,
+                is_live=_is_live_worktree,
+                exact=exact,
             )
             return PreparedReview(
                 prompt="",
@@ -368,7 +374,10 @@ async def _provision(pr, cfg, repo_url: str) -> PreparedReview:
                 strategy="worktree",
                 repo_url=repo_url,
                 base_branch=wt.base_branch,
+                head_sha=wt.head_sha,
             )
+        except PRMoved:
+            raise
         except Exception as err:  # noqa: BLE001 — the clone below is the backstop
             reason = str(err) or type(err).__name__
     _logger.info(
@@ -378,7 +387,7 @@ async def _provision(pr, cfg, repo_url: str) -> PreparedReview:
     )
     # Setup commands and cache seeds run in the session's own Setup, once.
     workspace = await PRProvisioner(cfg).provision(
-        pr, launch_cursor=False, run_setup=False
+        pr, launch_cursor=False, run_setup=False, exact=exact
     )
     return PreparedReview(
         prompt="",
@@ -388,10 +397,18 @@ async def _provision(pr, cfg, repo_url: str) -> PreparedReview:
         workspace_path=str(workspace.directory),
         base_branch=str(getattr(pr, "base_ref", "") or ""),
         fallback_reason=reason,
+        head_sha=await asyncio.to_thread(_head_of, str(workspace.directory)),
     )
 
 
-async def prepare_review(pr) -> PreparedReview:
+def _head_of(directory: str) -> str:
+    from backend.session import provisioned as _prov
+
+    cp = _prov._run("git", "-C", directory, "rev-parse", "HEAD", timeout=30)
+    return (cp.stdout or b"").decode("utf-8", "replace").strip()
+
+
+async def prepare_review(pr, exact: bool = False) -> PreparedReview:
     """Ready the PR's workspace and build its session prompt.
 
     The workspace is a branch of the repo's shared base clone, which the
@@ -399,7 +416,8 @@ async def prepare_review(pr) -> PreparedReview:
     incremental fetch instead of a clone. It falls back to the PR's own clone
     when the head branch is a live session's, no base clone can be made, or
     workspaces are configured ``mode = "clone"``. The reviewer comments are
-    fetched at the same time. Run it off the request path.
+    fetched at the same time. Run it off the request path. ``exact``: only from
+    the commit ``pr`` names (:class:`pr_provisioner.PRMoved` otherwise).
     """
     from backend.ticket_ingestion.pr_comments import fetch_actionable_comments
     from backend.ticket_ingestion.pr_runner import build_consolidated_pr_prompt
@@ -408,7 +426,7 @@ async def prepare_review(pr) -> PreparedReview:
     repo_url = review_repo_url(pr, cfg)
     comments, prepared = await asyncio.gather(
         fetch_actionable_comments(pr, cfg.github),
-        _provision(pr, cfg, repo_url),
+        _provision(pr, cfg, repo_url, exact),
         return_exceptions=True,
     )
     for result in (prepared, comments):
@@ -504,7 +522,8 @@ async def launch(
     * ``depth`` / ``effort``: per-start overrides (``""`` = the repo's).
     * ``plan``: the flight plan to fly; ``""`` = ``server._intake_plan``.
 
-    Raises :class:`LaunchError` (404 no such open PR, 409 a session for it
+    Raises :class:`LaunchError` (403 someone else's PR the person hasn't allowed,
+    :mod:`backend.web.core.pr_allow`; 404 no such open PR, 409 a session for it
     already exists, 502 GitHub failed).
     """
     srv = _server()
@@ -540,6 +559,22 @@ async def launch(
     except Exception as err:  # noqa: BLE001
         srv._pending_drop(early)
         raise LaunchError(502, {"error": str(err)}) from None
+
+    # Someone else's pull request opens only once the person allowed it: from
+    # here on its files are on this computer and its code may run.
+    from backend.web.core import pr_allow as _allow
+
+    try:
+        refused, exact = await _allow.decide(repo, pr)
+    except Exception as err:  # noqa: BLE001 — can't tell = not opened
+        exact = True
+        refused = "MindFlock couldn't check whose pull request #%s is: %s" % (
+            number,
+            err,
+        )
+    if refused:
+        srv._pending_drop(early)
+        raise LaunchError(403, {"error": refused, "code": "allow_pr"})
 
     title = session_title(pr)
     if title != early:
@@ -585,7 +620,11 @@ async def launch(
         # shows up in the grid without a reload.
         inst = None
         try:
-            prepared = await prepare_review(pr)
+            prepared = await prepare_review(pr, exact=exact)
+            if exact and prepared.head_sha != pr.head_sha:
+                raise RuntimeError(
+                    "pull request #%s was pushed to since it was allowed" % number
+                )
             prompt, n_comments = prepared.prompt, prepared.n_comments
             # The route's pick (its own, this repo's card, Intake → Pull
             # requests' Agent CLI), else the same chain without a pick.

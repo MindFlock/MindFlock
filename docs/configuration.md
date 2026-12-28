@@ -122,6 +122,23 @@ relayed by another MindFlock, never a guest link), and no MCP tool reaches
 them. `GET /api/setup-trust` lists what waits and what is approved. The store
 is `~/.mindflock/setup_trust.json` (`MINDFLOCK_SETUP_TRUST_FILE` overrides).
 
+**Someone else's pull request.** Opening one lets its code run on this
+computer (its install, its setup commands, its agent settings), so MindFlock
+opens only your own by itself: the author must be the GitHub login MindFlock
+acts as. For any other the start answers 403, nothing is fetched, and the
+message names the command that allows it: `mindflock allow-pr owner/repo#7`
+(that pull request at its current commit; a later push asks again), or with
+`--author` every pull request its author opens in that repository. A push
+that lands while it opens is never checked out. Approvals of setup or check
+commands never count here. Once allowed, its code can run as your own would. The question is asked
+where a review opens the pull request: not for a session you start yourself on
+a branch of your own repository, and not again on another device you send an
+allowed review to.
+The command asks its question in a terminal, so an agent can't answer it in
+passing; a program that holds this computer's access token still could. The answers are kept in the same
+store under the kind `pull_request`; `/forget` withdraws them
+(`backend/web/core/pr_allow.py`).
+
 Needs no approval: the commands in **your own** `repository.worktree_setup`
 block (and `config.toml`'s `[workspace]`), and the automatic preparation (pin
 files, a lockfile's install — MindFlock's own fixed recipe; the package
