@@ -558,7 +558,9 @@ Shortcut search ──► dedup ──► validate ──┬─ valid ──► 
      (`title sc-<id>`, provisioned workspace, branch
      `feature/sc-<id>/<slug>`, ticket text as the seed prompt). The session
      shows up in the web grid as `mindflock_sc-<id>` within seconds. Attachments
-     are downloaded into the live worktree's `.ticket_attachments/`.
+     are downloaded into the live worktree's `.ticket_attachments/`. The
+     tracker's token goes only to the tracker's own host, and stays
+     behind when a download is redirected to another host.
      The bridge is **in-process** (`session_runner` imports `backend.session`
      and calls `Instance.Start` directly): no HTTP, no host/port, nothing that
      can be "unreachable", so it works headless too. Instances are written to
