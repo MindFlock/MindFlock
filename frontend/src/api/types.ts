@@ -188,6 +188,10 @@ export interface AutopilotRun {
   /** The PR this run opened, so the client can bring it up exactly once. */
   url?: string;
   skipped?: string[];
+  /** When the record last changed (epoch s): a run that halted or finished
+   * says so on the session until its agent's state changes after this
+   * (lib/shipOutcome). Absent on an older server. */
+  at?: number;
 }
 
 /** Whether a branch's PR can actually be merged, and what is stopping it.

@@ -12,6 +12,7 @@ import type { StateIconName } from "../../icons/names";
 import { askWordKey } from "../../lib/stateWords";
 import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
+import { shipOutcomeOf } from "../../lib/shipOutcome";
 import { fmtClock, SIGN_IN_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
@@ -167,6 +168,11 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   if (ss.state === "working") return out("working");
   // Idle: landed beats ready to check (a merged PR's card is a receipt).
   if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
+  // What came of its last ship, until its next change of state (judge 8,
+  // finding 4; the pane says the same, lib/tileState): a PR that wasn't
+  // opened waits on you — its Needs you card has Try again.
+  const shipped = shipOutcomeOf(inst);
+  if (shipped) return shipped.ok ? out("idle", undefined, lower(shipped.line), false, shipped.line) : out("review", undefined, lower(shipped.line), true, shipped.line);
   if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
   if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
   // Honest end states: an end the agent never reported is not a plain idle.

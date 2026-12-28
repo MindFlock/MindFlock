@@ -56,6 +56,13 @@ export function tellItOpts(
   return action ? { action } : {};
 }
 
+/** The session an answer's outcome toast is about, as its muted line: in
+ * the bell its row is then headed by the session's name, never only
+ * "Didn't work" (judge 8, finding 4). Nothing for a card about no session. */
+export function named(title: string | null | undefined): { message?: string } {
+  return title ? { message: title } : {};
+}
+
 /** What Z says when there is nothing it can take back (judge 3, N5), in two
  * short sentences (judge 7 newcomer 2b): an answer an agent already has
  * stays with it, and the way to change it. What Z does take back is in the
