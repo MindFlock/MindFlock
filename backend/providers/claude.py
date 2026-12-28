@@ -190,7 +190,8 @@ class ClaudeProvider(BaseProvider):
         No ``--dangerously-skip-permissions``: in print mode there is nobody to
         answer a permission prompt, so tool calls are refused rather than
         silently approved. That is exactly the property a question about the
-        user's worktree should have.
+        user's worktree should have. ``--tools ""`` makes it hold also where the
+        user's own settings allow tools without asking.
 
         MCP servers are stripped (the same empty ``--mcp-config`` +
         ``--strict-mcp-config`` pair :meth:`minimal_launch_command` uses). Not an
@@ -198,15 +199,28 @@ class ClaudeProvider(BaseProvider):
         the user's configured MCP servers, one of which wrote its logfile into the
         working directory, and the commit that followed staged everything. A
         question about the tree must not add a file to it.
+
+        ``--setting-sources user``: no project or local settings file. In
+        print mode Claude Code asks nothing and ran a tree's project hooks
+        and ``.mcp.json`` servers (SEEN on 2.1.358) — and the Verify plan
+        writer asks its question with the cwd in the session's tree, which
+        may be someone else's pull request. A question needs none of them;
+        the person's user settings still load.
         """
         from .config import resolve_provider_binary
 
         return oneshot_command(
             resolve_provider_binary(self.name),
             (
+                "--setting-sources",
+                "user",
                 "--strict-mcp-config",
                 "--mcp-config",
                 '{"mcpServers":{}}',
+                # No tools: the person's own settings may allow some without
+                # asking, and the prompt often quotes someone else's text.
+                "--tools",
+                "",
                 "-p",
                 ONESHOT_PROMPT_TOKEN,
             ),

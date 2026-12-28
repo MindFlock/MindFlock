@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-28
+
+### Fixed
+
+- **Background questions to Claude Code get no tools.** MindFlock asks Claude
+  Code short questions in the background, for a session's label, a commit
+  message or a Verify checklist, and the question often quotes a ticket or a
+  pull request. Where your own Claude Code settings allow tools without asking,
+  such a question could use them. Now it has none, and it ignores the settings
+  and hooks of the project it is asked about.
+
 ## [0.24.1] - 2026-12-28
 
 ### Changed
@@ -10080,7 +10091,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.2...HEAD
+[0.24.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.2
 [0.24.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.1
 [0.24.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.0
 [0.23.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.1
