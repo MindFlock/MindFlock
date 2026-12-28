@@ -8,6 +8,7 @@ vi.stubGlobal("document", {
   addEventListener: (type: string, fn: (e: Event) => void, capture: boolean) => {
     if (type === "pointerdown" && capture) onPointer = fn;
   },
+  removeEventListener: () => {},
 });
 const pressOn = (inRow: boolean) =>
   onPointer!({ target: { closest: (sel: string) => (inRow && sel.startsWith("li.inst") ? {} : null) } } as unknown as Event);

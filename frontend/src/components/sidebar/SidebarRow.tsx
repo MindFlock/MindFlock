@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -65,7 +66,7 @@ import { tearOffPlacement } from "../grid/tearOff";
 import { nameTakenBy } from "../../lib/windowName";
 import { renameSession } from "../../lib/renameSession";
 import { focusTerm, peekTerm, subscribeTermStates } from "../../lib/terminals";
-import { noteRowHandoff, useRowHandoffAsk } from "../../lib/rowHandoff";
+import { noteRowHandoff, replayRenameKeys, takeRenameKeys, useRowHandoffAsk } from "../../lib/rowHandoff";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
 import { zoneChipFocus } from "../../lib/mapEntry";
 import {
@@ -224,6 +225,13 @@ export function rollChipWords(text: string): string {
 /** The row ✕'s double-click guard: after a ✕, the next row slides up under
  * the pointer, so a second ✕ within this window is ignored. */
 export const CLOSE_GUARD_MS = 400;
+
+/** The name's tooltip. F2 renames the row that has the keyboard, or right
+ * after a click on it; in a terminal you clicked into, F2 is the agent's
+ * (SPEC §15.2; lib/rowHandoff). "Double-click to rename (F2)" sent a
+ * person who pressed F2 in the terminal typing the new name into the agent
+ * (judge 8 daily, finding 7). */
+export const RENAME_HINT = "Double-click to rename, or click the row and press F2";
 let lastCloseClick = 0;
 /** True (ignore it) when a ✕ lands within CLOSE_GUARD_MS of the last one. */
 export function closeGuarded(now: number): boolean {
@@ -793,12 +801,13 @@ export const SidebarRow = memo(function SidebarRow({
   // not clickable until they are back (lib/peerSessions).
   const theirs = isPeerRow(inst);
   const offlinePeer = isOfflinePeerRow(inst);
-  const startRename = (fromTerm = false) => {
-    if (pending || picking || theirs) return;
+  const startRename = (fromTerm = false): boolean => {
+    if (pending || picking || theirs) return false;
     editFromTerm.current = fromTerm;
     cancelled.current = false;
     setRenameTaken("");
     setEditing(true);
+    return true;
   };
 
   /** Select this session — again, if it already is: its terminal takes the
@@ -813,9 +822,34 @@ export const SidebarRow = memo(function SidebarRow({
     if (!handoffAsk || handoffAsk === handoffSeen.current) return;
     handoffSeen.current = handoffAsk;
     if (useRowHandoffAsk.getState().what === "menu") openAtKebab(true);
-    else startRename(true);
+    // A row that can't be renamed lets the kept keys go (lib/rowHandoff).
+    else if (!startRename(true)) takeRenameKeys(title);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handoffAsk]);
+
+  // The name box, as it appears after an F2 from the terminal: the keys
+  // typed since the F2 are its own (lib/rowHandoff catchRenameKeys), in the
+  // order they were pressed, before any other key can arrive; Enter in them
+  // saves and Esc cancels, the way the box's own keys do (back to the
+  // terminal, whose focus ends the edit).
+  const editBox = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const keys = takeRenameKeys(title);
+    const box = editBox.current;
+    if (!keys.length || !box) return;
+    const r = replayRenameKeys(box.value, keys);
+    box.value = r.value;
+    if (!r.end) return;
+    if (r.end === "cancel") cancelled.current = true;
+    editFromTerm.current = false;
+    focusTerm(title);
+    if (document.activeElement === box) {
+      if (r.end === "save") commitRename(r.value);
+      else commitRename("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
 
   const reselect = () => {
     // On Routes the pick shows the session's run, or its terminal
@@ -1324,6 +1358,7 @@ export const SidebarRow = memo(function SidebarRow({
           <span className="meta">
             {editing ? (
               <input
+                ref={editBox}
                 className="title title-edit"
                 type="text"
                 maxLength={MAX_TITLE_LEN}
@@ -1398,7 +1433,7 @@ export const SidebarRow = memo(function SidebarRow({
                   wline ? wline.title : lineage ? lineage.title : "",
                   // Checks a Verify stop left for the end, while the route flies.
                   owedNoteOf(inst.flight) ? "Route: " + owedNoteOf(inst.flight) + "\n" + owedTip(owedGroups(inst.flight?.owed)) : "",
-                  !picking && !pending ? "Double-click to rename (F2)" : "",
+                  !picking && !pending ? RENAME_HINT : "",
                   picking ? "" : "Ctrl+click or Shift+click to select several",
                 ]
                   .filter(Boolean)
