@@ -2774,7 +2774,10 @@ shown") and offers **Show all**. (`firstFit` — the width at no less than
 **The boxes fill the window.** Every Fit (the button, `0`, Shift+1, the zoom
 menu, the fit after Tidy) first flows each route on an automatic spot again,
 at its size now, then fits once they all have their spots; the Canvas does
-the same when it opens and when sessions come or go. See "As built: the
+the same when it first opens. A session coming or going moves no other box:
+a new one takes free space clear of them, a closed one leaves its room, and
+coming back from another view finds every box where it was (judge 5 daily
+7: one new session moved every card). See "As built: the
 Canvas fills the window" below. A pinned route stays where it was put. Where
 the route is ("at Run the tests · exited 1…") fills the room its card
 already has, never widening it (judge finding 5: 14 sessions at 1440 × 900).
@@ -8935,9 +8938,8 @@ does now:
    scroll down, never off to the right as well.
 3. **A spot was kept from when its route first came**, at the size it had
    then, and re-flowed only when Fit would fall under the floor. Now the
-   automatic spots flow again on every Fit, when the Canvas opens, and when
-   sessions come or go (keyed on the sessions and grounded routes, so the
-   find field and the views move nothing) — never while the person drags,
+   automatic spots flow again on every Fit and when the Canvas first opens
+   (a session coming or going no longer flows them: judge 5 daily 7) — never while the person drags,
    pans, draws a marquee or has a stop's menu, card or a dialog open: the
    flow waits, looked at twice a second, until nothing is under way. When
    the camera is still where a fit put it, the fit follows.
