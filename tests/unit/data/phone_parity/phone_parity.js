@@ -333,7 +333,8 @@ const overflow = (page) => page.evaluate(() => {
     await waitFor(page, () => document.getElementById("app").getAttribute("data-screen") === "home");
     await openHomeMore(page);
     await tapText(page, "#home-sheet-list", "Open sessions on the Reader");
-    await openSession(page, "docs-site");
+    // One at work: docs-site needs you, so it is under Go through them, not a row.
+    await openSession(page, "api-auth");
     check("PH6 Open sessions on the Reader: a session opens on Reader", await page.evaluate(() => (document.querySelector("#tabs .tab.active") || {}).textContent) === "Reader");
     await page.click("#back-btn");
     await sleep(300);

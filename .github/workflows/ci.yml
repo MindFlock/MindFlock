@@ -351,7 +351,9 @@ jobs:
             uv run pytest -q -rs -p no:cacheprovider \
             tests/unit/test_mobile_review.py \
             tests/unit/test_mobile_sweep_targets.py \
-            tests/unit/test_mobile_voice_browser.py
+            tests/unit/test_mobile_voice_browser.py \
+            tests/unit/test_phone_parity_taps.py \
+            tests/unit/test_phone_session_name_words.py
 
   cold-install:
     name: cold install + quickstart (bare container)
