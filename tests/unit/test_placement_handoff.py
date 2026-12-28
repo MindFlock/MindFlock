@@ -2751,3 +2751,11 @@ class TestRoutes4:
 
 async def _aw(v):
     return v
+
+
+def test_a_folder_shared_with_another_person_stays_here(tmp_path, monkeypatch):
+    w = _World(tmp_path, monkeypatch)
+    w.srv.ENGINE.instances["build"].PeerShare = "a" * 20
+    r = w.move(reason="moved by hand", unchecked_ok=True)
+    assert r["state"] == "refused" and r.get("code") == "peer_share", r
+    assert not w.created and not w.closed_here

@@ -4202,7 +4202,8 @@ The capability report, scoring, Auto and live handoff are covered in
   another device. The 202 then carries `placement: {device, label, reason,
   here, fell_back?}`, and a forwarded one is named `<device>::<title>`.
 - `POST /api/instances/{title}/handoff` `{device | "auto"}` moves a running
-  session. A copy arriving here carries `handoff: {receiving: true, from,
+  session; a folder shared with another person stays (409 `peer_share`). A
+  copy arriving here carries `handoff: {receiving: true, from,
   since, closing}` on its row (`null` otherwise); while `closing` is true its
   sender's abort is closing it and `POST /api/instances/{title}/handoff/cancel`
   answers 409 `{code: "closing", error}`.
