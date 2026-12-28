@@ -392,6 +392,23 @@ describe("the rows a sleep put to sleep say so at once (judge 6 daily 11)", () =
     expect(rows[2].sleeping?.reason).toBe("manual");
   });
 
+  it("the confirm's sleep tells the list by an event, and the list marks the rows on it", () => {
+    // These tests run without a document: a stand-in carries the event.
+    const doc = new EventTarget();
+    const heard: unknown[] = [];
+    doc.addEventListener(mc.SLEPT_EVENT, (e) => heard.push((e as CustomEvent).detail));
+    vi.stubGlobal("document", doc);
+    try {
+      mc.memoryConfirmDeps.marked({ slept: ["y"], freed_mb: 0 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(heard).toEqual([["y"]]);
+    expect(code("state/queries.ts")).toContain(
+      "document.addEventListener(SLEPT_EVENT, (e) => markSlept(((e as CustomEvent<string[]>).detail || []).filter((t) => typeof t === \"string\")));"
+    );
+  });
+
   it("both presses mark them: the memory notice's and the confirm's", () => {
     expect(code("components/usage/sleepPress.ts")).toContain("markSlept(a.slept);");
     expect(code("lib/memoryConfirm.ts")).toContain("memoryConfirmDeps.marked(a);");

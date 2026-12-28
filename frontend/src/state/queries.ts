@@ -11,6 +11,7 @@ import { api } from "../api/client";
 import { splitLockedRows } from "../lib/guest";
 import { nudgeUsage } from "../lib/usageRefresh";
 import { toast } from "../lib/toast";
+import { SLEPT_EVENT } from "../lib/memoryConfirm";
 import { rowsAnswered, rowsAsking } from "../lib/askPush";
 import { forceActivity } from "../lib/sessionState";
 import { errorPop } from "../lib/errorPop";
@@ -1106,6 +1107,11 @@ export function markSlept(titles: readonly string[]) {
   queryClient.setQueryData<Instance[]>(["instances"], (rows) =>
     rows?.map((r) => (set.has(r.title) && !r.sleeping ? { ...r, sleeping: { since, reason: "memory", freed_mb: 0 } as NonNullable<Instance["sleeping"]> } : r))
   );
+}
+// "Put idle agents to sleep first" from a start's memory question
+// (lib/memoryConfirm, which can't import this module) says so this way.
+if (typeof document !== "undefined") {
+  document.addEventListener(SLEPT_EVENT, (e) => markSlept(((e as CustomEvent<string[]>).detail || []).filter((t) => typeof t === "string")));
 }
 
 /* --------------------------------------------------------------------------

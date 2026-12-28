@@ -144,15 +144,22 @@ export interface SleepIdleAnswer {
   stays?: Record<string, string>;
 }
 
+/** The event that says which sessions were just put to sleep (detail: their
+ * titles). */
+export const SLEPT_EVENT = "mindflock:slept";
+
 /** Hooks the wrapper uses, swappable in tests. */
 export const memoryConfirmDeps = {
   ask: askMemoryConfirm,
   sleepIdle: () => api<SleepIdleAnswer>("/api/server/sleep-idle", { json: {} }),
   /** Where the slept line goes when the caller passes no `onSlept`. */
   say: (line: string) => toast(line),
-  /** The rows the server put to sleep say Sleeping at once (set by
-   * state/queries, which this module cannot import). */
-  marked: (a: SleepIdleAnswer) => void import("../state/queries").then((q) => q.markSlept(a.slept || [])),
+  /** The rows the server put to sleep say Sleeping at once: an event that
+   * state/queries hears (`markSlept`); this module can't import it, as
+   * state/queries already reaches this one. */
+  marked: (a: SleepIdleAnswer) => {
+    if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent(SLEPT_EVENT, { detail: a.slept || [] }));
+  },
 };
 
 /** Thrown by `withMemoryConfirm` when the person chose Cancel. Callers that
