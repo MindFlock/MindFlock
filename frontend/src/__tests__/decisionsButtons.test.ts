@@ -315,7 +315,7 @@ describe("the head: one aligned row that never clips", () => {
       expect(html).not.toContain('id="dc-mode"');
       expect(html).not.toContain('id="dc-tabs"');
       expect(html).toContain('id="dc-keys-tog"');
-      expect(html).toContain("Keys: Y yes · N no, with your why");
+      expect(html).toContain("Keys: Y yes · ⇧Y yes when it sends work out of this computer · N no, with your why");
     }
   });
 });
