@@ -189,7 +189,7 @@ def _waiting_word(table: dict) -> str:
 
 
 #: The views that have an About this page card (SPEC §5.1, §10.3; T-181).
-PAGE_IDS = ("terminals", "incoming", "routes", "needs-you", "your-list", "reports")
+PAGE_IDS = ("terminals", "incoming", "routes", "canvas", "needs-you", "your-list", "reports")
 #: A route dot's tones (frontend/src/lib/routeLine.ts StopTone).
 STOP_TONES = {"done", "working", "attn", "danger", "skipped", "future"}
 
