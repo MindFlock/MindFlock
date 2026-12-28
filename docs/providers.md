@@ -758,7 +758,7 @@ delete or move (`backend/config/red_zones.py`). It is enforced by a per-tool
 hook MindFlock installs into the same hooks config as the activity markers, on
 the events named by `tool_hook_events` (event → phase, one of `pre` / `post` /
 `fail`). The hook's whole body is `backend/providers/_tool_hook_src.py`, baked
-into the `python3 -c` command as a literal so it stays stdlib-only and needs no
+into the `python3 -I -c` command as a literal so it stays stdlib-only and needs no
 `backend` import at fire time. On a `pre` event it reads a **guard file** —
 one per worktree root, keyed `sha1(realpath(root))`, resolved from
 `MINDFLOCK_RED_ZONE_DIR` at fire time — and prints a PreToolUse `deny` for an

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **MindFlock's agent hooks never load a module from the project folder.** The
+  hook lines now run Python in isolated mode (`python3 -I`). Hooks written by
+  an older version are replaced on the session's next start.
 - **`mindflock slot` no longer runs a job when its wait runs out.** Before,
   a job that waited past `--timeout`, or past 10 minutes of low memory, ran
   anyway. On 2026-12-21 four post-commit code-graph re-indexes that had

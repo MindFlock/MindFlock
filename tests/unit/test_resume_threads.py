@@ -151,14 +151,14 @@ def test_claude_hook_persists_session_id(tmp_path, monkeypatch):
     from backend.providers.activity_markers import hook_command as _hook_command
 
     cmd = _hook_command("working", str(tmp_path / "activity"))
-    # Extract the `python3 -c <code>` payload from the hook command line.
+    # Extract the `python3 -I -c <code>` payload from the hook command line.
     parts = shlex.split(cmd.split(" || ")[0])
-    assert parts[:2] == ["python3", "-c"]
+    assert parts[:3] == ["python3", "-I", "-c"]
     payload = json.dumps(
         {"session_id": "dead-beef-0001", "hook_event_name": "PreToolUse"}
     )
     subprocess.run(
-        ["python3", "-c", parts[2]],
+        ["python3", "-I", "-c", parts[3]],
         input=payload,
         text=True,
         timeout=10,

@@ -161,7 +161,7 @@ def test_windows_hook_command_shape(win, make):
     )
     cmd = make()
     exe = "C:/Users/someone-long/AppData/Roaming/uv/tools/mindflock/Scripts/python.exe"
-    assert cmd.startswith(exe + ' -c "exec(')
+    assert cmd.startswith(exe + ' -I -c "exec(')
     assert "python3" not in cmd.split("#", 1)[0]
     # Git Bash cuts a longer quoted argument (measured ~8,190 chars).
     assert len(cmd) <= am.WINDOWS_HOOK_MAX
@@ -187,7 +187,7 @@ def test_windows_tool_hook_loads_the_guard_from_its_file(win):
 
 def test_windows_exe_with_spaces_is_double_quoted(win):
     win.setattr(sys, "executable", r"C:\Program Files\Py\python.exe")
-    assert am.hook_command("idle").startswith('"C:/Program Files/Py/python.exe" -c ')
+    assert am.hook_command("idle").startswith('"C:/Program Files/Py/python.exe" -I -c ')
 
 
 def test_windows_pythonw_is_swapped_for_python(win, tmp_path):
@@ -199,7 +199,7 @@ def test_windows_pythonw_is_swapped_for_python(win, tmp_path):
 
 @posix_harness
 def test_posix_hook_command_unchanged():
-    assert am.hook_command("working").startswith("python3 -c '")
+    assert am.hook_command("working").startswith("python3 -I -c '")
     assert " || true # mindflock-activity" in am.hook_command("working")
 
 
