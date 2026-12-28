@@ -2333,8 +2333,14 @@ what you type and their new output until memory recovers*, and that putting
 idle agents to sleep or closing sessions frees memory fastest (the wording
 lives in `lib/memorySlow.ts`). **See what's using it** opens the sidebar's
 Memory list (biggest sessions first; with that bar hidden, the same list opens
-above the notice). **Hide** lasts until the level worsens or clears and
-returns.
+above the notice). From the notice the list rises from the button itself: its
+foot on the button, its left edge at the button's, at most 60% of the window
+high and scrolling past that. **Move to <computer>…** names a computer with
+room. A computer that refused or failed a move ("mac-mini's MindFlock cannot
+receive files yet") is left out of the notice and the list's Move buttons
+until it changes: its MindFlock's version is another, or it went away and
+came back. The next computer with room is offered instead, or none.
+**Hide** lasts until the level worsens or clears and returns.
 
 **A slow server is not a lost one.** Under memory pressure the server itself
 can stall for seconds to minutes (every process waits on the disk), long

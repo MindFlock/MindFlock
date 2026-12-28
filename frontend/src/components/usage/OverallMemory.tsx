@@ -303,7 +303,7 @@ function MemorySpark({ spark }: { spark: NonNullable<ReturnType<typeof useMemory
 
 /** The Memory popover anchored at the low-memory notice's "See what's
  * using it". */
-export function MemoryPopAt({ anchor, className, onClose }: { anchor: HTMLElement; className?: string; onClose: () => void }) {
+export function MemoryPopAt({ anchor, className, onClose, rise }: { anchor: HTMLElement; className?: string; onClose: () => void; rise?: boolean }) {
   const { model, spark, reading } = useMemoryPopData(true, true);
   const { data: slots } = useSlots(true);
   // Sleep beside each idle session, Move to where a computer has room
@@ -313,7 +313,7 @@ export function MemoryPopAt({ anchor, className, onClose }: { anchor: HTMLElemen
   const byTitle = useMemo(() => new Map(sessions.map((s) => [s.title, s])), [sessions]);
   if (!model) return null;
   return (
-    <UsagePopover anchor={anchor} className={className} onClose={onClose}>
+    <UsagePopover anchor={anchor} className={className} onClose={onClose} rise={rise}>
       <MemoryPopBody
         model={model}
         spark={spark}
