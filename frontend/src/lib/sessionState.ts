@@ -1123,17 +1123,38 @@ export interface AgentBlock {
  * agent is not working. A first-run Claude Code then sits at its theme
  * picker or login questions, which read as Idle or a Question — neither is
  * true, and the session can never start on its task until it is signed in. */
+/** Has the session's agent completed a turn (its latest turn's words, a
+ * report, or tokens spent)? A session at its login screen has none. The
+ * backend's core/agent_block has_done_a_turn, the same rule. */
+export function hasDoneATurn(inst: Partial<Instance>): boolean {
+  return !!String(inst.last_turn || "").trim() || !!inst.last_report || Number(inst.tokens || 0) > 0;
+}
+
+/** Is the person trying to go on with the session: a prompt waits in its
+ * queue, or a start of its agent was tried? (backend agent_block goes_on) */
+export function goesOn(inst: Partial<Instance>): boolean {
+  return Number(inst.queue?.pending || 0) > 0 || !!inst.agent_start;
+}
+
+/** Why the session waits for its agent, or null. A session that has done a
+ * turn is never blocked by the Setup probe alone (judge 8 review): only by
+ * the CLI's own auth failure, its sign-in screen up now (`atSignIn`: the
+ * server reads it with the provider's own patterns; a browser can't), or
+ * its agent gone while the person tries to go on. The shared cases:
+ * __tests__/fixtures/agentBlock.json. */
 export function agentBlocked(
   inst: Partial<Instance>,
   logins: AgentInstallRow[] | null | undefined,
-  activity: string = effectiveActivity(inst)
+  activity: string = effectiveActivity(inst),
+  atSignIn = false
 ): AgentBlock | null {
   // The server read it (backend core/agent_block, from the same Setup
   // probe): its reading is the one, so every view says the same. Only a row
   // from an older server, without the field, is read here.
   if (inst.agent_block !== undefined) return rowBlock(inst);
+  const done = hasDoneATurn(inst);
   const missing = agentMissing(inst, logins, activity);
-  if (missing) return { name: missing, why: "missing", exited: activity === "offline" };
+  if (missing && (!done || goesOn(inst))) return { name: missing, why: "missing", exited: activity === "offline" };
   // The CLI's own word: its last turn failed on its login (Claude's
   // StopFailure `authentication_failed` …). It needs no Setup probe and holds
   // for a session on an account profile too — the session's own login failed.
@@ -1142,11 +1163,15 @@ export function agentBlocked(
     const who = String(inst.provider || inst.program || "").trim();
     if (who) return { name: who, why: "signed_out", exited: false, reported: failed.error || "auth" };
   }
-  if (!logins || !logins.length || inst.device || inst.pending) return null;
+  if (inst.device || inst.pending) return null;
   if (activity === "working" || activity === "limit") return null;
-  if (inst.profile_effective) return null;
   const name = String(inst.provider || inst.program || "").trim();
   if (!name) return null;
+  // What can really be seen: its sign-in screen is up now.
+  if (atSignIn) return { name, why: "signed_out", exited: false };
+  if (!logins || !logins.length || inst.profile_effective) return null;
+  // The Setup probe alone: only a session that has not completed a turn.
+  if (done) return null;
   const row = logins.find((l) => l.name === name);
   if (!row || !row.installed || row.logged_in !== false) return null;
   return { name, why: "signed_out", exited: activity === "offline" };
