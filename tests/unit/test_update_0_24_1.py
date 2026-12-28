@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import asyncio
 import http.server
+import os
 import sqlite3
+import stat
 import threading
 import time
 from types import SimpleNamespace
@@ -490,3 +492,49 @@ def test_a_writable_sqlite_connection_may_still_attach(tmp_path):
         assert conn.execute("SELECT count(*) FROM o.t").fetchall() == [(0,)]
     finally:
         conn.close()
+
+
+# --------------------------------------------------------------------------- #
+# The engine log
+# --------------------------------------------------------------------------- #
+@pytest.fixture()
+def engine_log(tmp_path, monkeypatch):
+    from backend import log
+
+    monkeypatch.setattr(log, "logFileName", str(tmp_path / "mf.log"))
+    for attr in ("globalLogFile", "InfoLog", "WarningLog", "ErrorLog"):
+        monkeypatch.setattr(log, attr, None)
+    monkeypatch.setattr(log, "_bytes_written", 0)
+    old = os.umask(0o022)
+    yield log
+    os.umask(old)
+    if log.globalLogFile is not None:
+        log.globalLogFile.close()
+
+
+def _mode(path):
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_a_new_log_is_its_owners(engine_log):
+    engine_log.Initialize(False)
+    assert _mode(engine_log.logFileName) == 0o600
+    with engine_log._LOCK:
+        engine_log._rotate()
+    assert _mode(engine_log.logFileName) == 0o600
+    assert _mode(engine_log.logFileName + ".1") == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_an_older_versions_log_becomes_its_owners(engine_log):
+    names = (engine_log.logFileName, engine_log.logFileName + ".1")
+    for p in names:
+        with open(p, "w") as f:
+            f.write("kept\n")
+        os.chmod(p, 0o644)
+    engine_log.Initialize(False)
+    for p in names:
+        assert _mode(p) == 0o600
+        with open(p) as f:
+            assert f.read().startswith("kept\n")
