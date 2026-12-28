@@ -77,10 +77,10 @@ export function Security(p: ScreenProps) {
       // A caller that isn't this machine (or doesn't hold the old token) is
       // not handed the new one: re-read it on the next Show.
       authTokenCache = r?.token || null;
-      if (shown) setTokenText(authTokenCache || "(regenerated — open Security on this computer to see it)");
+      if (shown) setTokenText(authTokenCache || "(a new token was made — open Access & security on this computer to see it)");
       toast(rotatedToast(r), { duration: 10000 });
     } catch (e) {
-      toast("Couldn't regenerate the token: " + (e as Error).message);
+      toast("Couldn't make a new token: " + (e as Error).message);
     } finally {
       setRotating(false);
       setConfirmRotate(false);
@@ -92,8 +92,17 @@ export function Security(p: ScreenProps) {
       <Card title="Access" sub="Kept on this computer">
         <Row
           id="general.auth_mode"
-          label="Require an access token"
-          help="Auto asks for it only when MindFlock can be reached from other machines"
+          label={
+            <>
+              Require an access token
+              <InfoTip>
+                Auto: only when other computers can reach MindFlock. Always: every browser signs in with the token
+                below, this one too, so copy it first. A phone that scanned the QR stays signed in. Off: anyone who can
+                reach MindFlock can use it (asked first).
+              </InfoTip>
+            </>
+          }
+          help="Always asks every browser for it, this one too; a scanned phone stays signed in"
         >
           <span id="auth-mode-select" data-group="general" data-field="auth_mode">
             <Segment
@@ -132,13 +141,13 @@ export function Security(p: ScreenProps) {
                 This computer's token
                 <InfoTip>
                   Enter it at the browser sign-in page when the token gate is on. Another MindFlock can use it to
-                  control this one (Your computers › Pair by pasted token). After Regenerate, every signed-in browser
+                  control this one (Your computers › Pair by pasted token). After Make a new token, every signed-in browser
                   and token-paired computer must sign in with the new token, your phone must scan the QR again, and your
                   computers move to a new shared key.
                 </InfoTip>
               </>
             }
-            help="Regenerate it if it may have leaked"
+            help="After a new one, scan the QR on your phone"
           >
             <code id="auth-token-value" className="set-token-value">
               {shown ? tokenText : AUTH_TOKEN_MASK}
@@ -187,13 +196,13 @@ export function Security(p: ScreenProps) {
               Copy
             </Button>
             <Button size="sm" variant="quiet" id="auth-token-rotate" disabled={confirmRotate} onClick={() => setConfirmRotate(true)}>
-              Regenerate
+              Make a new token…
             </Button>
           </Row>
           {confirmRotate && (
             <Confirm
               id="auth-token-rotate-confirm"
-              title="Regenerate the access token?"
+              title="Make a new access token?"
               body={
                 "Every other signed-in browser and token-paired MindFlock stops working until it " +
                 "signs in with the new token, and your phone must scan the QR again. If this " +
@@ -201,7 +210,7 @@ export function Security(p: ScreenProps) {
                 "get the new one on their own (one that's offline, when it's back). This browser " +
                 "stays signed in."
               }
-              verb={rotating ? "Regenerating…" : "Regenerate"}
+              verb={rotating ? "Making a new token…" : "Make a new token"}
               busy={rotating}
               onConfirm={() => void rotate()}
               onCancel={() => setConfirmRotate(false)}

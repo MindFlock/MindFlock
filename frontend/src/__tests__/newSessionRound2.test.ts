@@ -214,7 +214,7 @@ describe("Templates vs Prompts: one line each", () => {
     expect(SCHEDULED_TAB).toContain("Everything here starts a new session by itself on a timer");
     // Prompts is not on screen here (newcomer judge, read twice): the top box is.
     expect(SCHEDULED_TAB).toContain("To tell a session that is already running, write @ and its name in the top box.");
-    expect(PROMPTS_DIALOG).toContain("Saved text you send to a running session.");
+    expect(PROMPTS_DIALOG).toContain("Saved prompts you send to a running session.");
     // The contradictions the judges quoted are gone.
     for (const src of [TEMPLATES_DIALOG, SCHEDULED_TAB]) {
       expect(src).not.toContain("is also what the Prompts bar pastes");

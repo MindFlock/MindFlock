@@ -37,7 +37,7 @@ export const PLAN_ROLE_WORDS: Readonly<Record<DialogPlanChoice["role"], readonly
  * the screen (the server's MISSING, CUT, FROM_SCREEN). */
 export const PLAN_MISSING = "MindFlock could not read the plan. Open the session to read it before you answer.";
 export const PLAN_CUT = "This is the start of the plan. Open the session to read all of it.";
-export const PLAN_FROM_SCREEN = "Read from the agent's screen.";
+export const PLAN_FROM_SCREEN = "MindFlock copied this plan from the agent's terminal.";
 
 /** The headline: "Wants to start on this plan", with the plan's own title. */
 export function planHeadline(plan: Pick<DialogPlan, "title"> | null | undefined): string {

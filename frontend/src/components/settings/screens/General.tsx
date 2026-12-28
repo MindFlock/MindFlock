@@ -4,7 +4,7 @@
  *                 Show hints · Show feature tips (no tour list: SPEC §10.3)
  *   Card buttons  Plain · Friendly · Casual, the words on Needs you cards
  *                 (OD-44: Friendly by default, and the switch ships)
- *   Sessions      Bring agents back after a crash · Keep earlier output
+ *   Sessions      Restart agents when MindFlock starts again · Keep earlier output
  *                 after a restart · Long-command alert after · Search past
  *                 sessions
  *   Start-up      Default folder for new sessions
@@ -104,7 +104,7 @@ export function General(_: ScreenProps) {
 }
 
 /** The switch's words (exported for tests). */
-export const REVIVE_LABEL = "Bring agents back after a crash";
+export const REVIVE_LABEL = "Restart agents when MindFlock starts again";
 export const REVIVE_NOTE =
   "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
 

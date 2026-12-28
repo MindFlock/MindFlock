@@ -193,6 +193,20 @@ def test_two_untitled_creates_with_one_task_get_two_names(env):
     assert [i["title"] for i in gate.items()] == ["fix-login-bug", "fix-login-bug-2"]
 
 
+def test_a_waiting_route_run_is_named_for_its_route_never_worker(env):
+    """Judge 8 finding 3: Run now on a route with no task queued a session
+    called just "worker". A route's run is named for the route (name_from),
+    else its folder; never "worker"."""
+    s1, b1 = _gated(
+        _spawn(prompt="", name_from="Run the tests, commit, push, then open a PR"),
+        kind="flight",
+    )
+    assert s1 == 202 and b1["title"].startswith("run-tests-commit-push")
+    s2, b2 = _gated(_spawn(prompt=""), kind="flight")
+    assert s2 == 202 and b2["title"] != "worker"
+    assert b2["title"].startswith("mf-create-queue")
+
+
 def test_free_title_skips_names_waiting_to_be_created(env):
     pending.add("job", "spawn")
     gate.enqueue("job-2", lambda: None, kind="spawn", creates=True)

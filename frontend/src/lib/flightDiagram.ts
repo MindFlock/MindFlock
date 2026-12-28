@@ -52,6 +52,7 @@ import { deriveSessionState, fmtClock, isPausedRouteChip, type SessionState } fr
 import { windowName } from "./windowName";
 import { riskOf, type RiskTag } from "./stopRisk";
 import { stopSentence } from "./stopEditing";
+import { kindOfIcon, stepIconKind } from "../icons/names";
 import { stopAskOf, type StopAsk } from "./stopAsks";
 import {
   defaultOnFail,
@@ -828,7 +829,7 @@ export function flywayDiagram(steps: readonly FlightStep[], kinds?: readonly Ste
     sub: stopSub(stopTitle(s, kinds), stopSummary(s)),
     ...(stopOptionsLine(s, kinds) ? { summary: stopOptionsLine(s, kinds) } : {}),
     state: "edit",
-    icon: s.kind,
+    icon: stepIconKind(s),
     perch: stepActor(s, kinds) === "you",
     step: s,
     index: i,
@@ -906,7 +907,7 @@ export function flightStops(f: Flight, kinds?: readonly StepKindDef[] | null): D
       sub: fix?.active && state === "current" ? fixFace(fix) : looping ? loopLine(s, rec) : note || summary,
       ...(tip ? { summary: tip } : {}),
       state,
-      icon: task ? TASK_ICON : s.kind,
+      icon: task ? TASK_ICON : stepIconKind(s),
       perch: stepActor(s, kinds) === "you",
       step: s,
       index: i,
@@ -1160,7 +1161,7 @@ function markHeld(line: DiagramNode[], ss: SessionState, full?: Flight): void {
     if (n.kind !== "stop" || n.state !== "current") continue;
     const note = full && n.step ? full.step_states?.[n.step.id]?.note : undefined;
     // A stop's kind is its icon (the row-only line has no step).
-    const held = heldMark(ss, { state: n.state, step: { kind: n.step?.kind || n.icon } }, note);
+    const held = heldMark(ss, { state: n.state, step: { kind: n.step?.kind || kindOfIcon(n.icon) } }, note);
     if (!held) continue;
     n.held = held;
     n.sub = held.label;
@@ -1252,7 +1253,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
           title: LANE_LABEL[r.lane],
           sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip(row.autopilot.note, 24) : ""),
           state: r.state,
-          icon: "ship",
+          icon: "ship:" + r.lane,
           reason: r.state === "halted" ? reason : "",
         });
     }

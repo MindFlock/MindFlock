@@ -159,10 +159,14 @@
   padding: var(--s5) var(--s4);
   box-sizing: border-box;
 }
+/* A long name keeps its line: the fixed things after it (Saved, Show in
+   New, ⋯) wrap under it before the name is cut (judge 8 finding 10: "Run
+   the tests, commit, push, then oper"). */
 .re-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2) var(--s3);
   min-width: 0;
 }
 .re-title {
@@ -189,7 +193,9 @@
   border-color: var(--border);
   box-shadow: var(--focus-ring);
 }
-/* The name with its pencil: it reads as something to rename. */
+/* The name with its pencil: it reads as something to rename. Its basis is
+   the name's width, so the row breaks after it before it shrinks; only a
+   name wider than the whole row is cut. */
 .re-title-edit {
   flex: 1 1 auto;
   min-width: 0;

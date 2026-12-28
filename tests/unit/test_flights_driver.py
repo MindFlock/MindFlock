@@ -550,6 +550,8 @@ def test_start_attach_and_create(srv, monkeypatch):
             "repo_path": "/r",
             "prompt": "do nightly",
             "profile_model": "opus",
+            # Named for the saved route, not its task (judge 8 finding 3).
+            "name_from": "P",
             # session.started's from: a start by a person (by "user").
             "from": "new",
         }

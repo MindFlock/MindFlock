@@ -452,6 +452,8 @@ def test_fire_flight_keeps_the_schedule_subject_by_default(repos, monkeypatch):
     status, body = asyncio.run(ts.fire_flight(p, "schedule", now=1.0))
     assert status == 202 and body["flight"]["subject"]["kind"] == "schedule"
     assert body["flight"]["by"] == "schedule"
+    # Its session is named for the route, never just "worker" (judge 8 #3).
+    assert made[0]["name_from"] == p["name"]
     status, body = asyncio.run(
         ts.fire_flight(
             p, "manual", now=2.0, subject={"kind": "manual", "title": "by hand"}
@@ -605,6 +607,8 @@ def test_hook_route_fires_the_plan_by_token(bare):
         {
             "repo_path": "/repo",
             "prompt": "Look: hook: Grafana: CPU high",
+            # Named for the route, not its task (judge 8 finding 3).
+            "name_from": "On call",
             # session.started's from: a trigger's start is the route's own.
             "from": "route",
         }

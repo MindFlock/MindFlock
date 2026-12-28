@@ -3292,8 +3292,10 @@ def _cmd_flight(args: argparse.Namespace) -> int:
             runs = p.get("runs") or {}
             when = ""
             if kind == "schedule":
-                when = str(runs.get("schedule_label") or "no schedule set")
-                if trig.get("paused") or runs.get("paused"):
+                when = str(runs.get("schedule_label") or "Not scheduled yet")
+                if not trig.get("schedule"):
+                    pass  # no time: never "(paused)" or "next …"
+                elif trig.get("paused") or runs.get("paused"):
                     when += " (paused)"
                 elif runs.get("next_at"):
                     when += " — next " + _fmt_when(runs["next_at"])

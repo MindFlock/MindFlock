@@ -180,6 +180,16 @@ export type LineDelete = (node: string) => boolean;
  * them from Recently closed, newest first (`undoLastClose`, the Ctrl+Shift+T
  * road). closeSession's own toast keeps its own Undo; once every one of them
  * is open again (that toast pressed, Ctrl+Shift+T) the entry lapses. */
+/** Whether a branch only says the session's name again ("you/write-tests-list"
+ * on write-tests-list): the bar leaves it off, so a narrow box keeps the
+ * name and the state instead of a stub ("write-tests-list c", judge 8
+ * finding 10). Pure. */
+export function branchSaysName(branch: string, name: string): boolean {
+  const last = branch.split("/").pop() || "";
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  return !!last && norm(last) === norm(name);
+}
+
 export function pushCloseUndo(titles: readonly string[]) {
   if (!titles.length) return;
   pushUndo({
@@ -1010,7 +1020,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             state chip and where over that room at a size that reads. The
             card's size never changes with the zoom (SkyChain.css "Glance"). */}
         <span className="skl-bar-mid">
-        {row?.branch && (
+        {row?.branch && !branchSaysName(row.branch, name) && (
           <span className="skl-branch" title={"Branch " + row.branch}>
             {row.branch}
           </span>

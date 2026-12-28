@@ -48,7 +48,7 @@ describe("what a route is", () => {
 describe("the box's two buttons", () => {
   it("carry words, a tooltip and an accessible name holding those words", () => {
     const tools = code("components/work/SavedSetups.tsx");
-    expect(tools).toMatch(/id="new-saved-text" aria-label="Insert saved text" title="[^"]+" \{\.\.\.savedMenu\.triggerProps\}>\s*Saved text\s*<\/Button>/);
+    expect(tools).toMatch(/id="new-saved-text" aria-label="Insert a saved prompt" title="[^"]+" \{\.\.\.savedMenu\.triggerProps\}>\s*Saved prompts\s*<\/Button>/);
     expect(tools).toMatch(/id="new-shared-files" aria-label="Attach from Shared files" title="[^"]+" \{\.\.\.filesMenu\.triggerProps\}>\s*Shared files\s*<\/Button>/);
   });
 });

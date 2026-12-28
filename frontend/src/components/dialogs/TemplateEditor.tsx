@@ -424,7 +424,7 @@ export function ScheduleWhen({
               aria-label="Time (24-hour)"
               autoComplete="off"
               maxLength={5}
-              placeholder="21:00"
+              placeholder="hh:mm"
               autoFocus={focusTime === true}
               value={form.at}
               onChange={(e) => onForm({ at: e.target.value })}
@@ -445,7 +445,7 @@ export function ScheduleWhen({
       </p>
       <p className="tpl-cron-preview tpl-sched-note muted">
         {elsewhere ? "Starts on " + status.runs_on + " — the computer that runs schedules. " : ""}
-        Skipped while the last run is still working or needs you{form.precheck.trim() ? ", or when the check says no" : ""}.
+        It doesn't start while the last run is still working or needs you{form.precheck.trim() ? ", or when the check says no" : ""}.
       </p>
       {extras && <ScheduleExtrasFields form={form} onForm={onForm} />}
     </>

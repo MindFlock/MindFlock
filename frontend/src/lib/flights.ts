@@ -1010,8 +1010,12 @@ export function extrasOf(f: Pick<WhenForm, "days" | "precheck" | "precheckTimeou
   return out;
 }
 
+/** The form for a stored schedule. None stored: an EMPTY form — no time, no
+ * cron. A form never fills in a default time (it saved at once and read as
+ * set: "Every day at 21:00 · next today 21:00" on a route with no schedule,
+ * judge 8 finding 2). */
 export function whenFormOf(s: FlightSchedule | null | undefined): WhenForm {
-  const base: WhenForm = { days: "daily", at: "21:00", date: "", cron: "0 21 * * 1-5", seeded: "", ...extrasFormOf(s) };
+  const base: WhenForm = { days: "daily", at: "", date: "", cron: "", seeded: "", ...extrasFormOf(s) };
   if (!s) return base;
   if ("once" in s && s.once) return { ...base, days: "once", at: s.once.slice(11, 16), date: s.once.slice(0, 10) };
   if ("cron" in s && s.cron) return { ...base, days: "cron", cron: s.cron };

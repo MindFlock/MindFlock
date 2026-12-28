@@ -28,7 +28,7 @@
 import { pageWords } from "../../words";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { api } from "../../api/client";
-import { Icon, stopIconName } from "../../icons";
+import { Icon, stepIconKind, stopIconName } from "../../icons";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import {
@@ -598,7 +598,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
                   </span>
                   <span className="re-row-text">
                     <span className="re-row-title">{s.title}</span>
-                    <span className="re-row-help">{stopDoes(s) || def?.summary || kindName(def, s.kind)}</span>
+                    <span className="re-row-help">{stopDoes(s, steps.slice(0, i)) || def?.summary || kindName(def, s.kind)}</span>
                   </span>
                   {you && (
                     <span className="re-row-you">
@@ -641,7 +641,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
 }
 
 function glyphOf(s: FlightStep) {
-  return stopIconName(s.kind);
+  return stopIconName(stepIconKind(s));
 }
 
 // ---- Describe it --------------------------------------------------------------
