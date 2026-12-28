@@ -108,6 +108,16 @@ def test_create_result_reports_a_refusal_as_status_and_error(reg, monkeypatch):
             "refactor authentication middleware session handling cleanup tests",
             "refactor-authentication",
         ),
+        # A hyphenated word stays whole ("to-do" never becomes "do"), and a
+        # name never ends on a small word (judge 6 newcomer 2).
+        (
+            "Make a small web page that keeps a to-do list",
+            "make-small-web-page-keeps-to-do",
+        ),
+        ("Write tests for adding and removing to-dos", "write-tests-adding-removing"),
+        ("Fix the typo in the README", "fix-typo-readme"),
+        ("fix the bug with", "fix-bug"),
+        ("Write the follow-up note about", "write-follow-up-note"),
     ],
 )
 def test_title_from_prompt(prompt, title):

@@ -150,7 +150,7 @@ describe("the pane header", () => {
     expect(code("components/sidebar/TaskLine.tsx")).toContain(
       "inst.task_headline || inst.last_prompt || firstLine(inst.task)",
     );
-    expect(code("components/sidebar/SidebarRow.tsx")).toContain("<TaskLine inst={inst} />");
+    expect(code("components/sidebar/SidebarRow.tsx")).toContain("<TaskLine inst={inst} name={shown} />");
     expect(firstLine("\n  add a README section\nwith details")).toBe("add a README section");
     expect(firstLine(null)).toBe("");
   });

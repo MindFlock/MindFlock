@@ -988,18 +988,23 @@ def test_mobile_names_a_start_from_its_task_by_the_servers_rule(tmp_path):
         "!!!",
         "",
         "Supercalifragilisticexpialidocious-and-more-words-than-fit",
+        "Make a small web page that keeps a to-do list",
+        "Write tests for adding and removing to-dos",
+        "fix the bug with",
     ]
     folders = ["/home/me/Allure/sitecheck-bot7", "/r/acme-api/", "", "C:\\code\\My App"]
     got = _run_lifted(
         tmp_path,
         ["titleFromPrompt", "titleFromFolder"],
-        ["TITLE_FILLER", "TITLE_FROM_PROMPT_MAX"],
+        ["TITLE_FILLER", "TITLE_DANGLING", "TITLE_FROM_PROMPT_MAX"],
         "process.stdout.write(JSON.stringify({t: %s.map(titleFromPrompt), f: %s.map(titleFromFolder)}));"
         % (__import__("json").dumps(tasks), __import__("json").dumps(folders)),
     )
     assert got["t"] == [sc.title_from_prompt(t) for t in tasks]
     assert got["f"] == [sc.title_from_place(f) for f in folders]
     assert got["t"][0] == "add-version-endpoint"
+    assert got["t"][8] == "make-small-web-page-keeps-to-do"
+    assert got["t"][10] == "fix-bug"
     # A hand-picked folder leaves the Name empty (the server names it from the
     # task and numbers it), with the derived name as the field's placeholder.
     js = _js()

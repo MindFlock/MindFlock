@@ -20,7 +20,9 @@ describe("a long name in the rail", () => {
     expect(code("components/sidebar/SidebarRow.tsx")).toContain("<MidName text={shown} />");
     const html = renderToStaticMarkup(createElement(MidName, { text: "write-1-5-changelog-merged-prs" }));
     expect(html).toContain('class="mid-head"');
-    expect(html).toContain('<span class="mid-tail">rged-prs</span>');
+    // The tail is the name's last whole words, never part of one (judge 6
+    // newcomer 2: "write-tests-ad…ving-dos").
+    expect(html).toContain('<span class="mid-tail">merged-prs</span>');
     expect(renderToStaticMarkup(createElement(MidName, { text: "api-docs" }))).toBe("api-docs");
   });
 });

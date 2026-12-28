@@ -107,8 +107,32 @@ describe("TaskLine", () => {
 
   it("is what the rail row draws", () => {
     const row = normCode("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain("<TaskLine inst={inst} />");
+    expect(row).toContain("<TaskLine inst={inst} name={shown} />");
     // The old inline span (prompt text, no headline) is gone.
     expect(row).not.toContain("title={String(inst.last_prompt_full");
+  });
+});
+
+// Judge 6 newcomer 2: the second line never says the name again in other words.
+import { sameAsName, taskLineUnder } from "../components/sidebar/TaskLine";
+
+describe("the second line under the name", () => {
+  const name = "make-small-web-page-keeps-to-do";
+  it("a headline that only restates the name is the name again", () => {
+    expect(sameAsName("Make small web page", name)).toBe(true);
+    expect(sameAsName("Make the small web pages", name)).toBe(true);
+    expect(sameAsName("Fix the login redirect", name)).toBe(false);
+    expect(sameAsName("", name)).toBe(false);
+  });
+  it("then the task as written shows, when it says more", () => {
+    const inst = { task_headline: "Make small web page", task_headline_prompt: "Make a small web page that keeps a to-do list" };
+    expect(taskLineUnder(inst, name).text).toBe("Make a small web page that keeps a to-do list");
+  });
+  it("and nothing when the task says no more than the name", () => {
+    expect(taskLineUnder({ task_headline: "Fix typo", task: "Fix the typo in the README" }, "fix-typo-readme").text).toBe("");
+  });
+  it("a line that says something else is left as it is", () => {
+    const inst = { purpose: "Adds refunds to the CSV export", purpose_source: "model" as const };
+    expect(taskLineUnder(inst, "csv-export").text).toBe("Adds refunds to the CSV export");
   });
 });
