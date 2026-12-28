@@ -250,6 +250,9 @@ export interface TipContext {
    * (judge 6 newcomer 3: a tip opened over a route's title as it was
    * about to be renamed). Then that tip waits. */
   coversInUse?(selector: string): boolean;
+  /** A place beside this anchor where the card covers no bar, tab row or
+   * strip (placeTip finds one). false = none now: that tip waits. */
+  placeable?(selector: string): boolean;
 }
 
 /** A box on screen, px. */
@@ -263,6 +266,43 @@ export interface TipBox {
 /** Whether two boxes touch, `pad` px of room around them counted. */
 export function boxesTouch(a: TipBox, b: TipBox, pad = 8): boolean {
   return a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
+}
+
+/** Where a card `card` px big goes beside the anchor box `a` in a `vw` x
+ * `vh` window without covering any `clear` box — the top bar, the tab row
+ * (the lower bar), the bottom bar, the strip above a list (judge 8 finding
+ * 7: "The top box sends…" sat on the Reports tab and the While you were
+ * away strip, and the click on Reports did nothing). Below the anchor
+ * first, pushed down past every bar it would touch; then above, pushed up;
+ * then to its right and left. null when no place is clear: the tip waits. */
+export function placeTip(a: TipBox, vw: number, vh: number, card: { w: number; h: number }, clear: readonly TipBox[], gap = 8): { left: number; top: number } | null {
+  const w = Math.min(card.w, vw - 16);
+  const h = card.h;
+  const clampX = (x: number) => Math.max(8, Math.min(x, vw - w - 8));
+  const box = (left: number, top: number): TipBox => ({ left, top, right: left + w, bottom: top + h });
+  const hit = (b: TipBox) => clear.find((c) => boxesTouch(b, c, 2));
+  const fits = (b: TipBox) => b.top >= 8 && b.bottom <= vh - 8 && b.left >= 8 && b.right <= vw - 8 && !boxesTouch(b, a, 2);
+  // Slide a box down (dir 1) or up (dir -1) past whatever it touches.
+  const slide = (left: number, top: number, dir: 1 | -1): TipBox | null => {
+    let b = box(left, top);
+    for (let i = 0; i < 8; i++) {
+      const c = hit(b);
+      if (!c) return fits(b) ? b : null;
+      b = box(left, dir > 0 ? c.bottom + gap : c.top - gap - h);
+    }
+    return null;
+  };
+  const tries: Array<() => TipBox | null> = [
+    () => slide(clampX(a.left), a.bottom + gap, 1),
+    () => slide(clampX(a.left), a.top - gap - h, -1),
+    () => slide(a.right + gap, Math.max(8, a.top), 1),
+    () => slide(a.left - gap - w, Math.max(8, a.top), 1),
+  ];
+  for (const t of tries) {
+    const b = t();
+    if (b) return { left: b.left, top: b.top };
+  }
+  return null;
 }
 
 /** Why no tip may show right now ("" = one may). */
@@ -283,7 +323,7 @@ export function tipBlocker(p: TipsProgress, c: TipContext): string {
  * retired and whose anchor is on screen. */
 export function nextTip(p: TipsProgress, c: TipContext): FeatureTip | null {
   if (tipBlocker(p, c)) return null;
-  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && !c.coversInUse?.(t.anchor)) || null;
+  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && c.placeable?.(t.anchor) !== false && !c.coversInUse?.(t.anchor)) || null;
 }
 
 /** A tip already on screen goes away (not a dismissal) when a dialog opens

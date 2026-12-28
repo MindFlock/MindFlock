@@ -27,13 +27,13 @@ import {
   markShown,
   markUsed,
   nextTip,
+  placeTip,
   saveTipsProgress,
   tipShouldHide,
   type FeatureTip,
   type TipBox,
   type TipWatch,
 } from "../../lib/featureTips";
-import { placeCard } from "../onboarding/CoachTour";
 // When the page loaded and what counts as typing: lib/quietMoment's one rule.
 import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
@@ -116,14 +116,34 @@ function inUseBoxes(now: number): TipBox[] {
   return out.filter((b): b is TipBox => !!b);
 }
 
+/** What a tip never covers: the top bar, the tab row (the lower bar), the
+ * bottom bar, any row of tabs, and the strips above a list (While you were
+ * away, the sidebar's notices). Judge 8 finding 7. */
+export const KEEP_CLEAR = "#topbar, .mf-lower-bar, .mf-bar--bottom, [role=tablist], #away-strip, .rail-notices";
+
+function keepClearBoxes(): TipBox[] {
+  if (typeof document === "undefined") return [];
+  return [...document.querySelectorAll(KEEP_CLEAR)]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }));
+}
+
+/** Where the card goes beside the anchor `selector` (lib/featureTips
+ * placeTip), or null: no place clear of the bars and strips. */
+function tipPlace(selector: string, cardH = CARD_H): { left: number; top: number } | null {
+  const el = anchorEl(selector);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return placeTip({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }, window.innerWidth, window.innerHeight, { w: CARD_W, h: cardH }, keepClearBoxes());
+}
+
 /** Whether a tip beside the anchor `selector` would cover a control in use. */
 function tipCoversInUse(selector: string, now: number): boolean {
-  const el = anchorEl(selector);
-  if (!el) return false;
   const boxes = inUseBoxes(now);
   if (!boxes.length) return false;
-  const r = el.getBoundingClientRect();
-  const at = placeCard({ x: r.left, y: r.top, w: r.width, h: r.height }, window.innerWidth, window.innerHeight, CARD_H);
+  const at = tipPlace(selector);
+  if (!at) return false;
   const card: TipBox = { left: at.left, top: at.top, right: at.left + Math.min(CARD_W, window.innerWidth - 16), bottom: at.top + CARD_H };
   return boxes.some((b) => boxesTouch(card, b));
 }
@@ -228,6 +248,7 @@ export function FeatureTips() {
         hidden: typeof document !== "undefined" && document.visibilityState === "hidden",
         anchorShown: (sel: string) => !!anchorEl(sel),
         coversInUse: (sel: string) => tipCoversInUse(sel, now),
+        placeable: (sel: string) => !!tipPlace(sel),
       };
       const cur = upRef.current;
       if (cur) {
@@ -252,11 +273,14 @@ export function FeatureTips() {
       return;
     }
     const place = () => {
-      const el = anchorEl(up.tip.anchor);
-      if (!el) return;
-      const r = el.getBoundingClientRect();
       const h = cardRef.current?.offsetHeight || 96;
-      setPos(placeCard({ x: r.left, y: r.top, w: r.width, h: r.height }, window.innerWidth, window.innerHeight, h));
+      const at = tipPlace(up.tip.anchor, h);
+      // No place clear of the bars and strips any more (a resize): it goes.
+      if (!at) {
+        if (anchorEl(up.tip.anchor)) setUp(null);
+        return;
+      }
+      setPos(at);
     };
     place();
     window.addEventListener("resize", place);

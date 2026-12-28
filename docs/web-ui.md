@@ -7033,7 +7033,11 @@ yet, in one sentence (`lib/featureTips.ts` holds the list and every rule;
 `components/tips/FeatureTips.tsx` draws it). The card has a button that does
 the thing (**Open To-do**, **Show the Overview**, **Open it** …), **Got it**, and **No more
 tips**, plus the feature's shortcut where it has one. `Esc` dismisses it; hover
-or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
+or focus keeps it up. It never covers the top bar, the tab row (the lower bar),
+the bottom bar, a row of tabs or the strip above a list (While you were away,
+the sidebar's notices): `placeTip` puts it below its control, pushed past those,
+else above or beside it, and a tip with no such place waits (judge 8, finding 7;
+`tests/e2e/round8/test_r8_0b_tips_clear_the_bars.py`). It is a note (`role="note"`), not a dialog, and it never
 takes focus.
 
 The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
