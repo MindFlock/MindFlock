@@ -46,8 +46,9 @@ describe("settings screens", () => {
     // 14 since ticketing / PR review / git issues became Intake tabs, where the
     // tab strip is the heading; 13 since Your computers' last two sections
     // (Other ways to trust a computer, You) became ui/Cards, whose title is
-    // the heading (judge 5 daily 10).
-    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(13);
+    // the heading (judge 5 daily 10); 12 since Your phone's Tailscale box
+    // became the card of numbered steps (newcomer judge 5, finding 1).
+    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(12);
   });
 
   it("a switch flips only on the switch, not the whole row", () => {
