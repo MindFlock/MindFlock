@@ -29618,11 +29618,11 @@ function loadView(v) {
 	return v === "routes" || v === "sky" || v === "decisions" || v === "reports" ? v : "grid";
 }
 var loadSkyMode = () => {
-	const m = load$2("mf_sky_view", "one", false);
+	const m = load$3("mf_sky_view", "one", false);
 	return m === "all" || m === "mine" || m === "perched" ? m : "one";
 };
 function loadRailSort() {
-	const v = load$2("mf_rail_sort", null, false);
+	const v = load$3("mf_rail_sort", null, false);
 	return v === "name" || v === "project" || v === "manual" || v === "needs_you" ? v : "fleet";
 }
 var SIDEBAR_MIN_W = 260;
@@ -29632,7 +29632,7 @@ function clampSidebarWidth(px) {
 	if (!isFinite(px)) return SIDEBAR_DEFAULT_W;
 	return Math.round(Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, px)));
 }
-function load$2(key, fallback, parse = true) {
+function load$3(key, fallback, parse = true) {
 	try {
 		const raw = localStorage.getItem(key);
 		if (raw === null) return fallback;
@@ -29642,7 +29642,7 @@ function load$2(key, fallback, parse = true) {
 	}
 }
 function loadToursSeen() {
-	const v = load$2("mf_tours_seen", []);
+	const v = load$3("mf_tours_seen", []);
 	return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 }
 function firstRun(key) {
@@ -29652,7 +29652,7 @@ function firstRun(key) {
 		return false;
 	}
 }
-function save$1(key, value, stringify = true) {
+function save$2(key, value, stringify = true) {
 	if (!popoutMayWrite(key)) return;
 	try {
 		localStorage.setItem(key, stringify ? JSON.stringify(value) : String(value));
@@ -29676,68 +29676,72 @@ function setSessionSelector(fn) {
 var _threadSeq = 0;
 var _focusSeq = 0;
 dropOldDeckMode();
+function firstPick(picked, focused, title, railOrder) {
+	if (picked.size || !focused || focused === title || focused.startsWith("\0")) return "";
+	return railOrder.includes(focused) ? focused : "";
+}
 var useUi = create((set, get) => ({
 	focused: null,
 	prevFocused: null,
 	railPulse: null,
-	viewMode: load$2("cs_viewmode", "auto", false),
-	view: popoutView() === "sky" ? "sky" : loadView(load$2("mf_view", "grid", false)),
+	viewMode: load$3("cs_viewmode", "auto", false),
+	view: popoutView() === "sky" ? "sky" : loadView(load$3("mf_view", "grid", false)),
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	deckStart: null,
 	deckReturn: null,
 	setDeckReturn: (r) => set({ deckReturn: r }),
 	deckScope: null,
-	gridRows: load$2("cs_gridrows", []),
-	sidebarHidden: load$2("cs_sidebar", "", false) === "hidden",
-	sidebarWidth: clampSidebarWidth(load$2("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
-	order: load$2("cs_order", []),
+	gridRows: load$3("cs_gridrows", []),
+	sidebarHidden: load$3("cs_sidebar", "", false) === "hidden",
+	sidebarWidth: clampSidebarWidth(load$3("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
+	order: load$3("cs_order", []),
 	railSort: loadRailSort(),
 	urgentOrder: [],
 	railOrder: [],
-	mru: load$2("cs_mru", []),
+	mru: load$3("cs_mru", []),
 	filter: "",
 	ending: {},
-	hidden: new Set(load$2("mf_hidden", [])),
+	hidden: new Set(load$3("mf_hidden", [])),
 	verifyPanes: [],
 	extPanes: [],
 	specialOpen: [],
 	bulkMode: false,
 	bulkSelected: /* @__PURE__ */ new Set(),
 	bulkAnchor: null,
-	aliases: load$2("mf_aliases", {}),
-	collapsedDevices: new Set(load$2("cs_devcollapse", [])),
-	collapsedRuns: new Set(load$2("mf_runcollapse", [])),
+	aliases: load$3("mf_aliases", {}),
+	collapsedDevices: new Set(load$3("cs_devcollapse", [])),
+	collapsedRuns: new Set(load$3("mf_runcollapse", [])),
 	barsExplicit: !firstRun("mf_hiddenbars"),
 	narrow: false,
-	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$2("mf_hiddenbars", [])),
-	barOrder: load$2("mf_barorder", []),
-	paneHeader: asPaneHeaderPref(load$2("mf_paneheader", null)),
-	customizePage: load$2("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
-	showFilter: load$2("mf_show_filter", true),
-	reduceMotion: load$2("mf_reduce_motion", false),
-	skyBirds: load$2("mf_sky_flock", false) === true,
-	breakReminder: load$2("mf_break_on", false),
-	breakEveryMin: clampBreakMinutes(load$2("mf_break_every", BREAK_DEFAULT_MINUTES)),
-	idleFlock: load$2("mf_idle_flock", true),
-	idleFlockAfterMin: clampIdleMinutes(load$2("mf_idle_after", IDLE_DEFAULT_MINUTES)),
-	hintsEnabled: load$2("mf_hints", true),
-	dismissedHints: new Set(load$2("mf_hints_seen", [])),
-	tipsEnabled: load$2("mf_feature_tips_on", load$2("mf_hints", true)) !== false,
+	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$3("mf_hiddenbars", [])),
+	barOrder: load$3("mf_barorder", []),
+	paneHeader: asPaneHeaderPref(load$3("mf_paneheader", null)),
+	customizePage: load$3("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
+	showFilter: load$3("mf_show_filter", true),
+	reduceMotion: load$3("mf_reduce_motion", false),
+	skyBirds: load$3("mf_sky_flock", false) === true,
+	breakReminder: load$3("mf_break_on", false),
+	breakEveryMin: clampBreakMinutes(load$3("mf_break_every", BREAK_DEFAULT_MINUTES)),
+	idleFlock: load$3("mf_idle_flock", true),
+	idleFlockAfterMin: clampIdleMinutes(load$3("mf_idle_after", IDLE_DEFAULT_MINUTES)),
+	hintsEnabled: load$3("mf_hints", true),
+	dismissedHints: new Set(load$3("mf_hints_seen", [])),
+	tipsEnabled: load$3("mf_feature_tips_on", load$3("mf_hints", true)) !== false,
 	tourOpen: false,
-	mapTourSeen: load$2("mf_map_tour", false) === true,
-	welcomeTourSeen: load$2("mf_welcome_tour", false) === true,
+	mapTourSeen: load$3("mf_map_tour", false) === true,
+	welcomeTourSeen: load$3("mf_welcome_tour", false) === true,
 	coachTour: null,
 	toursSeen: loadToursSeen(),
 	themeLight: typeof document !== "undefined" && document.documentElement.classList.contains("light"),
-	lastTab: openableTabs(load$2("cs_lasttab", {})),
+	lastTab: openableTabs(load$3("cs_lasttab", {})),
 	openDialog: null,
 	dialogTarget: null,
-	prBaseByRepo: load$2("mf_prbase", {}),
+	prBaseByRepo: load$3("mf_prbase", {}),
 	threadComposeTarget: null,
 	mapFocus: null,
 	diffFocus: null,
-	threadLastSeen: load$2("mf_thread_seen", {}),
+	threadLastSeen: load$3("mf_thread_seen", {}),
 	newPrefill: "",
 	newPrefillBatch: false,
 	newPrefillForm: null,
@@ -29756,15 +29760,15 @@ var useUi = create((set, get) => ({
 	} }),
 	touchMru: (title) => {
 		const mru = [title, ...get().mru.filter((t) => t !== title)].slice(0, 50);
-		save$1("cs_mru", mru);
+		save$2("cs_mru", mru);
 		set({ mru });
 	},
 	setOrderlessMru: (mru) => {
-		save$1("cs_mru", mru);
+		save$2("cs_mru", mru);
 		set({ mru });
 	},
 	setViewMode: (v) => {
-		save$1("cs_viewmode", v, false);
+		save$2("cs_viewmode", v, false);
 		set({ viewMode: v });
 	},
 	setView: (v) => {
@@ -29777,7 +29781,7 @@ var useUi = create((set, get) => ({
 			});
 			focusViewPopout("sky");
 			if (get().view === "sky") {
-				save$1("mf_view", "grid", false);
+				save$2("mf_view", "grid", false);
 				set({ view: "grid" });
 			}
 			return;
@@ -29792,13 +29796,13 @@ var useUi = create((set, get) => ({
 			return;
 		}
 		if (v === get().view) return;
-		save$1("mf_view", v, false);
+		save$2("mf_view", v, false);
 		set({ view: v });
 		const f = get().focused;
 		if (v === "grid" && f && _selectSession) _selectSession(f, { noKeyboard: true });
 	},
 	setSkyMode: (m) => {
-		save$1("mf_sky_view", m, false);
+		save$2("mf_sky_view", m, false);
 		set({ skyMode: m });
 	},
 	showSky: (focus = "") => {
@@ -29847,26 +29851,26 @@ var useUi = create((set, get) => ({
 	},
 	setDeckScope: (scope) => set({ deckScope: scope }),
 	setGridRows: (rows) => {
-		save$1("cs_gridrows", rows);
+		save$2("cs_gridrows", rows);
 		set({ gridRows: rows });
 	},
 	toggleSidebar: () => {
 		const hidden = !get().sidebarHidden;
-		if (!get().narrow) save$1("cs_sidebar", hidden ? "hidden" : "", false);
+		if (!get().narrow) save$2("cs_sidebar", hidden ? "hidden" : "", false);
 		set({ sidebarHidden: hidden });
 	},
 	setSidebarWidth: (px) => {
 		const w = clampSidebarWidth(px);
 		if (w === get().sidebarWidth) return;
-		save$1("mf_sidebar_w", w);
+		save$2("mf_sidebar_w", w);
 		set({ sidebarWidth: w });
 	},
 	setOrder: (order) => {
-		save$1("cs_order", order);
+		save$2("cs_order", order);
 		set({ order });
 	},
 	setRailSort: (mode) => {
-		save$1("mf_rail_sort", mode, false);
+		save$2("mf_rail_sort", mode, false);
 		set({ railSort: mode });
 	},
 	setUrgentOrder: (keys) => {
@@ -29883,7 +29887,7 @@ var useUi = create((set, get) => ({
 		const order = get().order.filter((t) => t !== title);
 		const i = before === null ? order.length : order.indexOf(before);
 		order.splice(i < 0 ? order.length : i, 0, title);
-		save$1("cs_order", order);
+		save$2("cs_order", order);
 		set({ order });
 	},
 	setFilter: (filter) => set({ filter: filter.trim() ? filter : "" }),
@@ -29898,7 +29902,7 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().hidden);
 		if (hidden) next.add(title);
 		else next.delete(title);
-		save$1("mf_hidden", [...next]);
+		save$2("mf_hidden", [...next]);
 		set({ hidden: next });
 	},
 	openVerifyPane: (title) => {
@@ -29951,7 +29955,17 @@ var useUi = create((set, get) => ({
 		});
 	},
 	pickRow: (title, range) => {
-		const { bulkAnchor, railOrder, bulkSelected } = get();
+		const { railOrder, bulkSelected, focused } = get();
+		const first = firstPick(bulkSelected, focused, title, railOrder);
+		if (first && !range) {
+			set({
+				bulkSelected: /* @__PURE__ */ new Set([first, title]),
+				bulkAnchor: title,
+				bulkMode: true
+			});
+			return;
+		}
+		const bulkAnchor = first || get().bulkAnchor;
 		const from = range && bulkAnchor ? railOrder.indexOf(bulkAnchor) : -1;
 		const to = railOrder.indexOf(title);
 		if (from < 0 || to < 0) {
@@ -29978,7 +29992,7 @@ var useUi = create((set, get) => ({
 		bulkAnchor: null
 	}),
 	setShowFilter: (on) => {
-		save$1("mf_show_filter", on);
+		save$2("mf_show_filter", on);
 		set({ showFilter: on });
 	},
 	setAlias: (title, alias) => {
@@ -29987,7 +30001,7 @@ var useUi = create((set, get) => ({
 			const aliases = { ...get().aliases };
 			if (value) aliases[title] = value;
 			else delete aliases[title];
-			save$1("mf_aliases", aliases);
+			save$2("mf_aliases", aliases);
 			set({ aliases });
 		};
 		write(alias);
@@ -30004,21 +30018,21 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().collapsedDevices);
 		if (next.has(device)) next.delete(device);
 		else next.add(device);
-		save$1("cs_devcollapse", [...next]);
+		save$2("cs_devcollapse", [...next]);
 		set({ collapsedDevices: next });
 	},
 	toggleRunCollapsed: (runId) => {
 		const next = new Set(get().collapsedRuns);
 		if (next.has(runId)) next.delete(runId);
 		else next.add(runId);
-		save$1("mf_runcollapse", [...next]);
+		save$2("mf_runcollapse", [...next]);
 		set({ collapsedRuns: next });
 	},
 	toggleBarHidden: (key) => {
 		const next = new Set(get().hiddenBars);
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
-		save$1("mf_hiddenbars", [...next]);
+		save$2("mf_hiddenbars", [...next]);
 		set({
 			hiddenBars: next,
 			barsExplicit: true
@@ -30039,17 +30053,17 @@ var useUi = create((set, get) => ({
 		});
 		else set({
 			narrow: false,
-			sidebarHidden: load$2("cs_sidebar", "", false) === "hidden"
+			sidebarHidden: load$3("cs_sidebar", "", false) === "hidden"
 		});
 	},
 	setBarOrder: (order) => {
-		save$1("mf_barorder", order);
+		save$2("mf_barorder", order);
 		set({ barOrder: order });
 	},
 	resetSidebarBars: () => {
 		drop("mf_hiddenbars");
 		drop("mf_barorder");
-		save$1("mf_show_filter", true);
+		save$2("mf_show_filter", true);
 		set({
 			hiddenBars: new Set(defaultHiddenBars()),
 			barsExplicit: false,
@@ -30058,44 +30072,44 @@ var useUi = create((set, get) => ({
 		});
 	},
 	setPaneHeader: (pref) => {
-		if (pref) save$1("mf_paneheader", pref);
+		if (pref) save$2("mf_paneheader", pref);
 		else drop("mf_paneheader");
 		set({ paneHeader: pref });
 	},
 	setCustomizePage: (page) => {
-		save$1("mf_customize_page", page);
+		save$2("mf_customize_page", page);
 		set({ customizePage: page });
 	},
 	setReduceMotion: (on) => {
-		save$1("mf_reduce_motion", on);
+		save$2("mf_reduce_motion", on);
 		set({ reduceMotion: on });
 	},
 	setSkyBirds: (on) => {
-		save$1("mf_sky_flock", on);
+		save$2("mf_sky_flock", on);
 		set({ skyBirds: on });
 	},
 	setBreakReminder: (on) => {
-		save$1("mf_break_on", on);
+		save$2("mf_break_on", on);
 		set({ breakReminder: on });
 	},
 	setBreakEveryMin: (min) => {
 		const every = clampBreakMinutes(min);
-		save$1("mf_break_every", every);
+		save$2("mf_break_every", every);
 		set({ breakEveryMin: every });
 	},
 	setIdleFlock: (on) => {
-		save$1("mf_idle_flock", on);
+		save$2("mf_idle_flock", on);
 		set({ idleFlock: on });
 	},
 	setIdleFlockAfterMin: (min) => {
 		const after = clampIdleMinutes(min);
-		save$1("mf_idle_after", after);
+		save$2("mf_idle_after", after);
 		set({ idleFlockAfterMin: after });
 	},
 	setHintsEnabled: (on) => {
-		save$1("mf_hints", on);
+		save$2("mf_hints", on);
 		if (on) {
-			save$1("mf_hints_seen", []);
+			save$2("mf_hints_seen", []);
 			set({
 				hintsEnabled: true,
 				dismissedHints: /* @__PURE__ */ new Set()
@@ -30103,24 +30117,24 @@ var useUi = create((set, get) => ({
 		} else set({ hintsEnabled: false });
 	},
 	setTipsEnabled: (on) => {
-		save$1("mf_feature_tips_on", on);
+		save$2("mf_feature_tips_on", on);
 		if (on) saveTipsProgress(rearm(loadTipsProgress()));
 		set({ tipsEnabled: on });
 	},
 	dismissHint: (key) => {
 		const next = new Set(get().dismissedHints);
 		next.add(key);
-		save$1("mf_hints_seen", [...next]);
+		save$2("mf_hints_seen", [...next]);
 		set({ dismissedHints: next });
 	},
 	markMapTourSeen: () => {
 		if (get().mapTourSeen) return;
-		save$1("mf_map_tour", true);
+		save$2("mf_map_tour", true);
 		set({ mapTourSeen: true });
 	},
 	markWelcomeTourSeen: () => {
 		if (get().welcomeTourSeen) return;
-		save$1("mf_welcome_tour", true);
+		save$2("mf_welcome_tour", true);
 		set({ welcomeTourSeen: true });
 	},
 	openCoachTour: (id) => set({ coachTour: {
@@ -30141,7 +30155,7 @@ var useUi = create((set, get) => ({
 		if (seen.includes(t.id)) set({ coachTour: null });
 		else {
 			const next = [...seen, t.id];
-			save$1("mf_tours_seen", next);
+			save$2("mf_tours_seen", next);
 			set({
 				coachTour: null,
 				toursSeen: next
@@ -30155,7 +30169,7 @@ var useUi = create((set, get) => ({
 			...get().lastTab,
 			[title]: tab
 		};
-		save$1("cs_lasttab", lastTab);
+		save$2("cs_lasttab", lastTab);
 		set({ lastTab });
 	},
 	openDialogFor: (name, target = null) => {
@@ -30197,7 +30211,7 @@ var useUi = create((set, get) => ({
 		const next = { ...get().prBaseByRepo };
 		if (base) next[repo] = base;
 		else delete next[repo];
-		save$1("mf_prbase", next);
+		save$2("mf_prbase", next);
 		set({ prBaseByRepo: next });
 	},
 	threadOpen: (title, opts) => {
@@ -30261,7 +30275,7 @@ var useUi = create((set, get) => ({
 			...get().threadLastSeen,
 			[title]: ts ?? Date.now()
 		};
-		save$1("mf_thread_seen", threadLastSeen);
+		save$2("mf_thread_seen", threadLastSeen);
 		set({ threadLastSeen });
 	},
 	openNewWith: (text, opts) => set({
@@ -30973,6 +30987,13 @@ function orderedKeys(keys, order) {
 		seen.add(k);
 	}
 	return out;
+}
+function holdOrder(held, now) {
+	if (!held) return [...now];
+	const present = new Set(now);
+	const kept = held.filter((k) => present.has(k));
+	const had = new Set(kept);
+	return [...kept, ...now.filter((k) => !had.has(k))];
 }
 function orderedInstances(instances, order) {
 	if (!instances.length) return {
@@ -41016,7 +41037,8 @@ function SettingField(props) {
 			items: props.options.map((o) => ({
 				id: o.value,
 				label: o.label
-			}))
+			})),
+			searchPlaceholder: props.searchPlaceholder
 		})
 	});
 	const input = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -46918,6 +46940,17 @@ function escapeRefocus(active, pop, anchor) {
 	if (pop && pop.contains(active)) return true;
 	return active.tagName === "BODY";
 }
+var RISE_MAX = .6;
+function risePop(r, h, w, vh, vw, gap = 4, margin = 8) {
+	const cap = Math.max(0, Math.min(r.top - gap - margin, Math.round(vh * RISE_MAX)));
+	const shown = Math.min(h, cap);
+	const left = Math.max(margin, Math.min(r.left, vw - w - margin));
+	return {
+		top: r.top - gap - shown,
+		left,
+		maxHeight: h > cap ? cap : 0
+	};
+}
 function scrollIsInside(target, pop) {
 	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
 	return pop.contains(target);
@@ -46942,7 +46975,7 @@ function placePop(r, h, vh, gap = 4, margin = 8) {
 		maxHeight: Math.max(0, below)
 	};
 }
-function UsagePopover({ anchor, onClose, children, className }) {
+function UsagePopover({ anchor, onClose, children, className, rise }) {
 	const popRef = (0, import_react.useRef)(null);
 	const onCloseRef = (0, import_react.useRef)(onClose);
 	onCloseRef.current = onClose;
@@ -46963,6 +46996,13 @@ function UsagePopover({ anchor, onClose, children, className }) {
 		if (!pop) return;
 		const r = anchor.getBoundingClientRect();
 		pop.style.maxHeight = "";
+		if (rise) {
+			const at = risePop(r, pop.scrollHeight, pop.offsetWidth, window.innerHeight, window.innerWidth);
+			pop.style.top = at.top + "px";
+			pop.style.left = at.left + "px";
+			pop.style.maxHeight = at.maxHeight ? at.maxHeight + "px" : "";
+			return;
+		}
 		const place = placePop(r, pop.scrollHeight, window.innerHeight);
 		pop.style.top = place.top + "px";
 		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
@@ -47748,6 +47788,9 @@ function placeToast(shown, item, max = TOAST_MAX) {
 		folded: item
 	};
 }
+function moreLine(folded) {
+	return folded > 0 ? folded + " more · see them" : "";
+}
 function toastDuration(item) {
 	return item.duration ?? (item.action ? TOAST_ACTION_MS : TOAST_MS);
 }
@@ -47769,11 +47812,13 @@ function createToastStore(max = TOAST_MAX) {
 				emit();
 				return item.id;
 			}
+			const older = item.stays ? shown.filter((t) => t.stays) : [];
+			if (older.length) shown = shown.filter((t) => !t.stays);
 			const next = placeToast(shown, item, max);
 			shown = next.shown;
-			if (next.folded) {
-				folded = [...folded, next.folded];
-				foldListeners.forEach((fn) => fn(next.folded));
+			for (const t of [...older, ...next.folded ? [next.folded] : []]) {
+				folded = [...folded, t];
+				foldListeners.forEach((fn) => fn(t));
 			}
 			emit();
 			return item.id;
@@ -47957,18 +48002,28 @@ function useToastRoom(ref, count, off = false) {
 	});
 }
 function ToastStack({ store = toastStore, inCorner = false }) {
-	const { shown } = useToasts(store);
+	const { shown, folded } = useToasts(store);
 	const ref = (0, import_react.useRef)(null);
-	useToastRoom(ref, inCorner ? 0 : shown.length, inCorner);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+	useToastRoom(ref, inCorner ? 0 : shown.length + (folded.length ? 1 : 0), inCorner);
+	const more = moreLine(folded.length);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref,
 		className: "ui-toasts",
 		role: "region",
 		"aria-label": "Notices",
-		children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toast, {
+		children: [shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toast, {
 			item: t,
 			onDismiss: () => store.dismiss(t.id)
-		}, t.id))
+		}, t.id)), more ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "ui-toast-more",
+			title: "The other notices are in the bell, with their buttons",
+			onClick: () => {
+				store.clearFolded();
+				document.dispatchEvent(new CustomEvent("mf-open-bell"));
+			},
+			children: more
+		}) : null]
 	});
 }
 //#endregion
@@ -49505,6 +49560,71 @@ function AddComputer({ onClose, inline }) {
 	});
 }
 //#endregion
+//#region src/lib/moveRefusals.ts
+var STORE_KEY = "mf_move_refusals";
+function load$2() {
+	try {
+		const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+		return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+	} catch {
+		return {};
+	}
+}
+function save$1(by) {
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify(by));
+	} catch {}
+	return by;
+}
+var useRefusals = create((set) => ({
+	by: load$2(),
+	put: (key, r) => set((s) => ({ by: save$1({
+		...s.by,
+		[key]: r
+	}) })),
+	forget: (key) => set((s) => {
+		if (!s.by[key]) return s;
+		const by = { ...s.by };
+		delete by[key];
+		return { by: save$1(by) };
+	})
+}));
+function refusalNow(r, now) {
+	if (!now) return r;
+	if (r.version && now.version && now.version !== r.version) return null;
+	if (!now.connected) return r.away ? r : {
+		...r,
+		away: true
+	};
+	if (r.away) return null;
+	return r;
+}
+function noteRefusal(key, now) {
+	if (!key) return;
+	useRefusals.getState().put(key, {
+		version: now?.version || "",
+		connected: now ? now.connected : true
+	});
+}
+function heldRefusals(by, markOf) {
+	const keys = /* @__PURE__ */ new Set();
+	const changes = [];
+	for (const [key, r] of Object.entries(by)) {
+		const next = refusalNow(r, markOf(key));
+		if (next !== r) changes.push([key, next]);
+		if (next) keys.add(key);
+	}
+	return {
+		keys,
+		changes
+	};
+}
+function applyRefusals(changes) {
+	const st = useRefusals.getState();
+	for (const [key, r] of changes) if (r) st.put(key, r);
+	else st.forget(key);
+}
+//#endregion
 //#region src/components/devices/MoveToMenu.tsx
 var BRING_BACK = actionWord("bring-back");
 var MOVE_TO = actionWord("move").replace(/\s*›$/, "");
@@ -49740,6 +49860,7 @@ function moveFailedToast(d) {
 }
 function sayMoveFailed(d) {
 	if (!d.title || !d.device) return;
+	noteRefusal(d.device, computerMark(d.device));
 	const w = moveFailedToast(d);
 	say(w.title, {
 		id: "move-failed:" + d.title,
@@ -49973,6 +50094,15 @@ function useMoveRecords(on) {
 }
 function cachedComputers() {
 	return otherComputers(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
+}
+function computerMark(key) {
+	const dev = (queryClient.getQueryData(["devices"])?.devices || []).find((d) => d.device === key);
+	const comp = cachedComputers().find((c) => c.key === key);
+	if (!dev && !comp) return void 0;
+	return {
+		version: dev?.version || "",
+		connected: comp ? comp.connected : !!dev?.connected
+	};
 }
 function cachedTargets(inst) {
 	const decision = queryClient.getQueryData([DECIDE_KEY, inst.title || ""]) ?? null;
@@ -50226,8 +50356,8 @@ function sleepOfferWords(o) {
 		frees: o.mb >= WORTH_SAYING_MB ? "frees about " + fmtMb(o.mb) : ""
 	};
 }
-function roomyComputer(targets) {
-	const t = targets.find((x) => !x.why);
+function roomyComputer(targets, refused = /* @__PURE__ */ new Set()) {
+	const t = targets.find((x) => !x.why && !refused.has(x.key));
 	return t ? {
 		key: t.key,
 		name: t.name,
@@ -54265,8 +54395,14 @@ function useActSessions() {
 }
 function useRoomyComputer(on) {
 	useMoveData(on);
-	if (!on) return null;
-	return roomyComputer(moveTargets({ computers: cachedComputers() }));
+	const by = useRefusals((s) => s.by);
+	const held = on ? heldRefusals(by, computerMark) : null;
+	const changes = held?.changes.length ? held.changes : null;
+	(0, import_react.useEffect)(() => {
+		if (changes) applyRefusals(changes);
+	}, [changes]);
+	if (!on || !held) return null;
+	return roomyComputer(moveTargets({ computers: cachedComputers() }), held.keys);
 }
 function useSleepMenu(rows) {
 	const now = useMemory().data?.sleep_now;
@@ -54551,7 +54687,7 @@ function MemorySpark({ spark }) {
 		})]
 	});
 }
-function MemoryPopAt({ anchor, className, onClose }) {
+function MemoryPopAt({ anchor, className, onClose, rise }) {
 	const { model, spark, reading } = useMemoryPopData(true, true);
 	const { data: slots } = useSlots(true);
 	const sessions = useActSessions();
@@ -54562,6 +54698,7 @@ function MemoryPopAt({ anchor, className, onClose }) {
 		anchor,
 		className,
 		onClose,
+		rise,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
 			model,
 			spark,
@@ -54625,6 +54762,7 @@ async function moveTo(title, device) {
 			return;
 		}
 		toast("Couldn't move it: " + errMsg(e), { error: true });
+		noteRefusal(device, computerMark(device));
 	}
 }
 async function dontMove(id) {
@@ -73887,6 +74025,10 @@ function faceFailure(card, face) {
 	}
 	return f;
 }
+function errorOnce(headline) {
+	const m = /^(.*?\bfailed(?: at “[^”]*”)?): \S/s.exec(headline);
+	return m ? m[1] : headline;
+}
 var LEAVE_IT = "Leave it";
 var OPEN = {
 	label: EXTRA_WORDS.openSession,
@@ -74033,7 +74175,11 @@ function shiftYes(face) {
 	return y && y.outward && !y.careful && !y.off ? y : null;
 }
 function cardFace(card, set = "friendly", server = null) {
-	return servedEffects(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), server);
+	return servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server);
+}
+function failedOnce(face, card) {
+	if (card.kind === "halted" && (card.reason || card.failure)) face.headline = errorOnce(face.headline);
+	return face;
 }
 var ANSWERS$1 = /* @__PURE__ */ new Set([
 	"approve",
@@ -78044,6 +78190,30 @@ var STAGE_WORDS = {
 	interrupt: REASON_LABEL$1.precommit_failed,
 	precommit: "running pre-commit hooks"
 };
+function foldedToastRow(t, ts) {
+	const acts = [];
+	if (t.action) acts.push({
+		label: t.action.label,
+		title: t.action.label,
+		run: () => t.action.onRun()
+	});
+	if (t.link) acts.push({
+		label: t.link.label,
+		title: t.link.label,
+		run: () => t.link.onRun()
+	});
+	return {
+		seq: 0,
+		ts,
+		session: "",
+		name: "Notices",
+		text: t.title + (t.message ? " — " + t.message : ""),
+		cls: t.stays ? "n-fail" : "n-info",
+		dedupe: "toast:" + t.id + ":" + t.title,
+		actions: acts.length ? acts : null,
+		need: !!t.stays
+	};
+}
 function longCommandActions(title, pid, slowed) {
 	if (!title || !pid) return [];
 	return [
@@ -78430,6 +78600,10 @@ function NotificationsBell() {
 			});
 		});
 	}, []);
+	(0, import_react.useEffect)(() => toastStore.onFold((t) => {
+		const row = foldedToastRow(t, Date.now() / 1e3);
+		setNotifs((prev) => prev.some((x) => x.dedupe === row.dedupe) ? prev : [...prev, row]);
+	}), []);
 	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
 	const needs = useNeedsYou();
 	const attn = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
@@ -78445,6 +78619,7 @@ function NotificationsBell() {
 			localStorage.setItem(NOTIF_SEEN_KEY, String(newest));
 		} catch {}
 		setOpen(true);
+		toastStore.clearFolded();
 	};
 	const openRef = (0, import_react.useRef)(openPanel);
 	openRef.current = openPanel;
@@ -94136,7 +94311,7 @@ function notifyOnce(session, state, msg, opts) {
 	notifyAt.set(key, now);
 	say(msg, {
 		...opts,
-		id: "ev:" + key
+		id: opts?.id || "ev:" + key
 	});
 }
 function landedToast(name, url, base) {
@@ -94404,7 +94579,8 @@ function MainWindowToasts() {
 			}, { live: true });
 			if (String(env.new || "") === "halted") notifyOnce(env.session, "ftstop", shipFailedToast(namedSlot(env.session), String(d.reason || ""), !!d.note), {
 				onClick: () => openSession(env.session),
-				error: true
+				error: true,
+				id: answerToastId(env.session)
 			});
 		}));
 		unsubs.push(ev.subscribe("session.stage_changed", (env) => {
@@ -97446,6 +97622,22 @@ function placeFromPick(thought, pick) {
 		why: "",
 		choices: []
 	};
+	if (target && pick.new) return {
+		quote,
+		text,
+		to: {
+			...newPlace,
+			why: pick.reason || newPlace.why
+		},
+		why: "",
+		choices: [{
+			kind: "session",
+			title: target,
+			how: "picked",
+			why: "You picked it",
+			confidence: ""
+		}]
+	};
 	const choices = [...target ? [target] : [], ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 2).map((t) => ({
 		kind: "session",
 		title: t,
@@ -97597,6 +97789,35 @@ function looksLikeFind(text) {
 	const t = String(text || "").trim();
 	if (!t || /[.!?]$/.test(t) || t.includes("\n")) return false;
 	return t.split(/\s+/).length <= FIND_WORDS;
+}
+var OPEN_ROWS_MAX = 5;
+function nameWordScore(name, word) {
+	if (name.startsWith(word)) return 0;
+	const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
+	if (words.includes(word)) return 1;
+	if (words.some((w) => w.startsWith(word))) return 2;
+	if (word.length >= 3 && name.includes(word)) return 3;
+	return -1;
+}
+function nameMatches(text, rows) {
+	if (!looksLikeFind(text)) return [];
+	const words = String(text).trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const out = [];
+	rows.forEach((r, i) => {
+		const names = [r.name, r.title.split("::").pop() || r.title].map((n) => n.toLowerCase()).filter(Boolean);
+		let s = 0;
+		for (const w of words) {
+			const best = Math.min(...names.map((n) => nameWordScore(n, w)).map((x) => x < 0 ? Infinity : x));
+			if (best === Infinity) return;
+			s += best;
+		}
+		out.push({
+			r,
+			s,
+			i
+		});
+	});
+	return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
 }
 function commandHolds(query, label) {
 	const s = fuzzyScore(query.trim(), label);
@@ -119125,16 +119346,21 @@ function subscribeStopAsk(fn) {
 }
 function openStop(title, step, edit = false) {
 	if (!title || !step) return;
+	const back = useUi.getState().view === "decisions" ? title : "";
 	pending$2 = {
 		title,
 		step,
 		edit,
-		at: Date.now()
+		at: Date.now(),
+		...back ? { back } : {}
 	};
 	selectSession(title, { open: true });
 	useUi.getState().setLastTab(title, "flight");
 	useUi.getState().closeDialog();
 	subs.forEach((f) => f());
+}
+function backToCard(back) {
+	if (back) useUi.getState().openDecisions({ target: back });
 }
 //#endregion
 //#region src/components/sidebar/rowStatus.ts
@@ -119843,19 +120069,20 @@ function FullCard(p) {
 						})]
 					})]
 				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [face.quiet.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "dc-quiet-row",
+				children: face.quiet.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: btnClass("ghost") + " dc-quiet",
+					disabled: !!b.off,
+					title: b.effect,
+					"data-key": b.key || void 0,
+					onClick: () => f.press(b),
+					children: [b.label, b.key && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key })]
+				}, i))
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-actions",
 				children: [
-					face.quiet.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: btnClass("ghost") + " dc-quiet",
-						disabled: !!b.off,
-						title: b.effect,
-						"data-key": b.key || void 0,
-						onClick: () => f.press(b),
-						children: [b.label, b.key && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key })]
-					}, i)),
-					face.quiet.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
 					face.no && button(face.no, false),
 					face.yes && button(face.yes, true),
 					face.yes && yesMore.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreButton, {
@@ -119865,7 +120092,7 @@ function FullCard(p) {
 						yes: true
 					})
 				]
-			}),
+			})] }),
 			face.review && face.yes && !f.steering && !f.confirming && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FarChip, {
 				review: face.review,
 				cardId: face.servedId || "",
@@ -124256,7 +124483,16 @@ function TopBox({ host }) {
 			computers: computers || [],
 			actions
 		}) : null;
+		const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
+		const openRows = named.map((r, i) => ({
+			...sessionRow(r, i, manyDevices),
+			key: "open:" + r.title,
+			kind: "open",
+			label: "Open " + r.name,
+			icon: "chev-r"
+		}));
 		if (cmd) lead = commandRow(cmd, actions, themeLight);
+		else if (openRows.length) lead = null;
 		else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = {
 			...fromAction(LEGEND_ACTION, "lead", 0),
 			icon: "help"
@@ -124308,6 +124544,11 @@ function TopBox({ host }) {
 			label: "Closed session",
 			rows: [reopenRow(closedHit)]
 		});
+		else if (openRows.length) out.push({
+			id: "open",
+			label: "Open a session",
+			rows: openRows
+		});
 		else if (lead) out.push({
 			id: "lead",
 			label: "Best match",
@@ -124350,7 +124591,7 @@ function TopBox({ host }) {
 			});
 		}
 		if (onePlace) return out;
-		const sessionRows = foundSessions.filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":"))).slice(0, SESSIONS_MAX).map((r, i) => sessionRow(r, i, manyDevices));
+		const sessionRows = foundSessions.filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":"))).filter((r) => !named.includes(r)).slice(0, SESSIONS_MAX).map((r, i) => sessionRow(r, i, manyDevices));
 		if (sessionRows.length) out.push({
 			id: "sessions",
 			label: "Sessions",
@@ -127254,6 +127495,7 @@ function MemoryNotice() {
 			popHere && seeRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopAt, {
 				anchor: seeRef.current,
 				className: "mem-pop-over-notice",
+				rise: true,
 				onClose: () => setPopHere(false)
 			})
 		]
@@ -128932,6 +129174,10 @@ function initialDefault(saved, provs, setupDefault = "") {
 	if (saved) return installed[0]?.name || "";
 	return installed.find((p) => p.is_default)?.name || matchProvider(setupDefault, installed);
 }
+function defaultSignInLine(t) {
+	if (!t || t.state !== "sign-in") return "";
+	return t.label + " is the default now, but it isn't signed in: new sessions with it stop at its sign-in. Sign in below.";
+}
 //#endregion
 //#region src/components/settings/screens/CodingCli.tsx
 var FLAG_EXAMPLES = {
@@ -129119,6 +129365,7 @@ function DefaultAgent({ gotoScreen }) {
 	const tiles = agentTiles(setup.data);
 	const shown = showAll ? tiles : featuredTiles(tiles, current, otherProvider);
 	const focus = otherProvider && otherProvider !== current ? otherProvider : current;
+	const signInLine = defaultSignInLine(tiles.find((t) => t.name === current));
 	const pickTile = (t) => {
 		if (t.state !== "missing" && t.state !== "installing" && t.state !== "failed") pickProvider(t.name);
 		else setOtherProvider(t.name);
@@ -129130,28 +129377,37 @@ function DefaultAgent({ gotoScreen }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-agents-tiles-wrap",
-				children: [!setup.data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-agents-note",
-					role: "status",
-					children: setup.isError ? "Couldn't look for coding agents." : "Looking for coding agents…"
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "fr-agents set-agents-tiles" + (showAll ? " fr-agents-all" : ""),
-					role: "radiogroup",
-					"aria-label": "Default agent",
-					"data-tour": "settings-default-agent",
-					children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentTileButton, {
-						tile: t,
-						on: t.name === current,
-						onPick: () => pickTile(t)
-					}, t.name))
-				}), tiles.length > FEATURED_AGENTS.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					className: "set-agents-more",
-					icon: showAll ? "chev-u" : "chev-r",
-					onClick: () => setShowAll(!showAll),
-					children: showAll ? "Show fewer" : showAllLabel(tiles.length)
-				}) : null]
+				children: [
+					!setup.data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "set-agents-note",
+						role: "status",
+						children: setup.isError ? "Couldn't look for coding agents." : "Looking for coding agents…"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fr-agents set-agents-tiles" + (showAll ? " fr-agents-all" : ""),
+						role: "radiogroup",
+						"aria-label": "Default agent",
+						"data-tour": "settings-default-agent",
+						children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentTileButton, {
+							tile: t,
+							on: t.name === current,
+							onPick: () => pickTile(t)
+						}, t.name))
+					}),
+					signInLine ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "set-agents-note set-agents-signin",
+						role: "status",
+						id: "default-agent-signin",
+						children: signInLine
+					}) : null,
+					tiles.length > FEATURED_AGENTS.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "quiet",
+						className: "set-agents-more",
+						icon: showAll ? "chev-u" : "chev-r",
+						onClick: () => setShowAll(!showAll),
+						children: showAll ? "Show fewer" : showAllLabel(tiles.length)
+					}) : null
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "hidden",
@@ -138393,7 +138649,8 @@ function Sidebar({ onOpenChat }) {
 	const instByTitle = (0, import_react.useMemo)(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
 	const [overList, setOverList] = (0, import_react.useState)(false);
 	const [keysInList, setKeysInList] = (0, import_react.useState)(false);
-	const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);
+	const selecting = useUi((s) => s.bulkSelected.size > 0);
+	const listHeld = useHeldFlag(overList || keysInList || !!dragging || selecting, LIST_HOLD_MS);
 	const legacyKeys = useRailSort({
 		mode: ui.railSort === "needs_you" ? "needs_you" : "manual",
 		keys: manualKeys,
@@ -138439,7 +138696,10 @@ function Sidebar({ onOpenChat }) {
 		instByTitle,
 		parentOf
 	]);
-	const railKeys = ui.railSort === "fleet" ? fleet.keys : ui.railSort === "name" || ui.railSort === "project" ? namedKeys : legacyKeys;
+	const liveKeys = ui.railSort === "fleet" ? fleet.keys : ui.railSort === "name" || ui.railSort === "project" ? namedKeys : legacyKeys;
+	const heldKeys = (0, import_react.useRef)(null);
+	heldKeys.current = selecting ? holdOrder(heldKeys.current, liveKeys) : null;
+	const railKeys = heldKeys.current ?? liveKeys;
 	(0, import_react.useEffect)(() => {
 		const st = useRowPlaces.getState();
 		if (!samePlaces(st.places, places)) st.set(places);
@@ -151362,6 +151622,7 @@ function useSessionLine(title, src, opts) {
 	const own = (n) => find(n.id) || n;
 	const open = dialog ? find(dialog.id) : null;
 	const [stopAsked, setStopAsked] = (0, import_react.useState)(0);
+	const cardBack = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => subscribeStopAsk(() => setStopAsked((n) => n + 1)), []);
 	(0, import_react.useEffect)(() => {
 		if (!line.nodes.length) return;
@@ -151374,12 +151635,24 @@ function useSessionLine(title, src, opts) {
 				id: box.id,
 				settings: ask.edit
 			});
+			cardBack.current = ask.back ? {
+				id: box.id,
+				back: ask.back
+			} : null;
 		}
 	}, [
 		stopAsked,
 		title,
 		line
 	]);
+	(0, import_react.useEffect)(() => {
+		const b = cardBack.current;
+		if (!b) return;
+		if (dialog?.id === b.id) return void (b.open = true);
+		if (!b.open) return;
+		cardBack.current = null;
+		backToCard(b.back);
+	}, [dialog]);
 	(0, import_react.useEffect)(() => {
 		if (selectIndex === null) return;
 		const n = stopToOpen(stops, selectIndex);
@@ -156385,6 +156658,33 @@ function NewWorkHead({ title, purpose, onClose, titleId, help }) {
 		]
 	});
 }
+var PICK_ROWS = "#new-chips, #new-route-row";
+function backToText(box, doc = document) {
+	setTimeout(() => {
+		if (!box || !box.isConnected) return;
+		const a = doc.activeElement;
+		if (a && a !== doc.body && !a.closest(PICK_ROWS)) return;
+		box.focus({ preventScroll: true });
+	}, 0);
+}
+function entriesBackToText(entries, box) {
+	return entries.map((e) => {
+		if (e.kind === "group") return e;
+		if (e.submenu) return {
+			...e,
+			submenu: entriesBackToText(e.submenu, box)
+		};
+		if (!e.onSelect || e.keepOpen) return e;
+		const pick = e.onSelect;
+		return {
+			...e,
+			onSelect: () => {
+				pick();
+				backToText(box());
+			}
+		};
+	});
+}
 function ChipMenu({ id, label, icon, lead, title, menuLabel, entries }) {
 	const m = useMenuTrigger();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
@@ -156423,6 +156723,7 @@ function NewWorkWindow(p) {
 	const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
 	const localBox = (0, import_react.useRef)(null);
 	const boxRef = p.boxRef ?? localBox;
+	const box = () => boxRef.current;
 	const touched = (0, import_react.useRef)(false);
 	const setSched = (s) => {
 		touched.current = !!s;
@@ -156615,7 +156916,7 @@ function NewWorkWindow(p) {
 								icon: "agent",
 								title: p.agent.title,
 								menuLabel: "Agent",
-								entries: p.agent.entries
+								entries: entriesBackToText(p.agent.entries, box)
 							}),
 							p.account && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
 								id: "new-account-chip",
@@ -156623,7 +156924,7 @@ function NewWorkWindow(p) {
 								icon: "account",
 								title: p.account.title,
 								menuLabel: "Account",
-								entries: p.account.entries
+								entries: entriesBackToText(p.account.entries, box)
 							}),
 							p.setups,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
@@ -156633,7 +156934,7 @@ function NewWorkWindow(p) {
 								icon: p.folder.general ? "terminal" : "branch",
 								title: p.folder.title,
 								menuLabel: "Project folder",
-								entries: p.folder.entries
+								entries: entriesBackToText(p.folder.entries, box)
 							}),
 							p.computer?.short ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
 								id: "new-computer-chip",
@@ -156654,7 +156955,7 @@ function NewWorkWindow(p) {
 								icon: "device",
 								title: p.computer.title,
 								menuLabel: "Computer",
-								entries: p.computer.entries
+								entries: entriesBackToText(p.computer.entries, box)
 							})
 						]
 					}),
@@ -156673,7 +156974,7 @@ function NewWorkWindow(p) {
 							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
 							value: p.route,
-							onChange: p.onRoute,
+							onChange: (id) => (p.onRoute(id), backToText(boxRef.current)),
 							plans: p.plans,
 							kinds: p.kinds,
 							why: p.routeWhy,
@@ -165109,7 +165410,7 @@ function SortPicker({ id, options, pref, onKey, onFlip }) {
 //#endregion
 //#region src/components/dialogs/recentRows.ts
 function entryLabel(e, alias = "") {
-	return alias || e.branch || e.title || e.name || "(untitled)";
+	return alias || e.title || e.branch || e.name || "(untitled)";
 }
 function rowSortValue(e, key, alias = "") {
 	if (key === "name") return entryLabel(e, alias);
@@ -165591,11 +165892,11 @@ function RecentDialog() {
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 										className: "recent-sub",
 										children: [
-											a && e.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											e.branch && e.branch !== label(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "recent-slug muted",
 												children: e.branch
 											}),
-											e.title && (a || e.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											a && e.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "recent-slug muted",
 												children: e.title
 											}),
@@ -173400,6 +173701,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	const openCard = (card) => {
 		if (card.todo) return onTodo("todo:" + card.todo.id);
 		if (!card.title) return toast("This one is about a whole team run — open it from the bell");
+		if (card.kind === "halted" && !card.device && card.flight?.step_id) return openStop(card.title, card.flight.step_id, false);
 		openSession$1(card.title, card.kind === "plan" ? "map" : void 0);
 		if (!windowed) setView("grid");
 	};

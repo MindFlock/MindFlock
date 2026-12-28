@@ -5029,6 +5029,7 @@ var SKY_FLIGHTS_UNREACHABLE = "Can't reach the server — routes may be out of d
 function skyFlightsNote(q) {
 	return q.isError ? SKY_FLIGHTS_UNREACHABLE : "";
 }
+var keptAuto = {};
 function SkyView() {
 	const instQ = useInstances();
 	const flightsQ = useFlights();
@@ -5051,7 +5052,11 @@ function SkyView() {
 	const [query, setQuery] = (0, import_react.useState)("");
 	const [layout, setLayout] = (0, import_react.useState)(() => loadSkyLayout());
 	const [measured, setMeasured] = (0, import_react.useState)({});
-	const [autoPos, setAutoPos] = (0, import_react.useState)({});
+	const [autoPos, setAutoPos] = (0, import_react.useState)(() => keptAuto);
+	(0, import_react.useEffect)(() => {
+		keptAuto = autoPos;
+	}, [autoPos]);
+	const keptAtOpen = (0, import_react.useRef)(Object.keys(keptAuto).length > 0);
 	(0, import_react.useEffect)(() => onSessionRenamed((from, to) => {
 		setLayout((l) => renameSkyLine(l, from, to));
 		setAutoPos((a) => {
@@ -7383,7 +7388,7 @@ function SkyView() {
 	const crowdFlowed = (0, import_react.useRef)("");
 	const [flowDue, setFlowDue] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
-		if (!opening.current || mode === "one" || !autoFit.current) return;
+		if (!opening.current || mode === "one" || !autoFit.current || keptAtOpen.current) return;
 		if (flowDue || tidyFit.current) return;
 		if (performance.now() > opening.current) {
 			opening.current = 0;
@@ -7420,14 +7425,6 @@ function SkyView() {
 		layout,
 		mode
 	]);
-	const comeGo = (0, import_react.useMemo)(() => [...rows.filter(inSky).map((r) => r.title)].sort().join("\n") + "\0" + [...groundedIds].sort().join("\n"), [rows, groundedIds]);
-	const comeGoWas = (0, import_react.useRef)("");
-	(0, import_react.useEffect)(() => {
-		if (instQ.data === void 0) return;
-		const was = comeGoWas.current;
-		comeGoWas.current = comeGo;
-		if (was && was !== comeGo && fitted.current) setFlowDue(true);
-	}, [comeGo, instQ.data]);
 	(0, import_react.useEffect)(() => {
 		if (!flowDue) return;
 		if (mode === "one") {
@@ -10469,7 +10466,8 @@ function EngineFields({ kind, model, view, onClearKey }) {
 			children: backend === "system" && voices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
 				group: "voice",
 				field: "tts_voice",
-				options: systemVoiceOptions(voices, model.get("voice", "tts_voice"))
+				options: systemVoiceOptions(voices, model.get("voice", "tts_voice")),
+				searchPlaceholder: FIND_A_VOICE
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
 				group: "voice",
 				field: "tts_voice",
@@ -10478,11 +10476,12 @@ function EngineFields({ kind, model, view, onClearKey }) {
 		})
 	] });
 }
+var FIND_A_VOICE = "Find a voice…";
 function systemVoiceOptions(voices, saved) {
 	const out = [{
 		value: "",
 		label: "The system's default"
-	}, ...voices.map((v) => ({
+	}, ...[...new Set(voices)].map((v) => ({
 		value: v,
 		label: v
 	}))];
@@ -10942,7 +10941,8 @@ function AssistantCard({ model, view }) {
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
 					group: "voice",
 					field: "assistant_voice",
-					options: assistantVoiceOptions(voices?.voices, saved)
+					options: assistantVoiceOptions(voices?.voices, saved),
+					searchPlaceholder: FIND_A_VOICE
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					variant: "quiet",
@@ -20150,113 +20150,88 @@ function draftProblem(d) {
 	return "";
 }
 function PersonCardView({ person, draft, busy, error, onChange, onSave, onCopyId }) {
-	if (!person) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+	if (!person) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 		className: "person-card",
 		id: "person-card",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "You"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint",
-			children: error || "Loading…"
-		})]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "You",
+			sub: error || "Loading…"
+		})
 	});
 	const problem = draftProblem(draft);
 	const dirty = Object.keys(patchOf(person, draft)).length > 0;
-	const set = (k) => (e) => onChange?.({
+	const set = (k) => (v) => onChange?.({
 		...draft,
-		[k]: e.target.value
+		[k]: v
 	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 		className: "person-card",
 		id: "person-card",
 		"data-person": person.id,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-				className: "set-section-title",
-				children: "You"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "You",
+			sub: PERSON_SUB,
+			action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("secondary", "sm"),
+				id: "person-save",
+				disabled: busy || !dirty || !!problem,
+				onClick: onSave,
+				children: busy ? "Saving…" : "Save"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-hint",
-				children: "One person across all of your computers — sessions, claims and MindFlock's own commits are stamped with it. It identifies you; it never signs anything in."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Name"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "text",
-					value: draft.name,
-					placeholder: "Your name",
-					onChange: set("name")
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-label",
-					children: "Git author name"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "text",
-					value: draft.git_name,
-					placeholder: "Ada Lovelace",
-					onChange: set("git_name")
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "set-row",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-label",
-						children: "Git author email"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "text",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+					label: "Name",
+					help: "Shown on your sessions and claims",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+						value: draft.name,
+						placeholder: "Your name",
+						onChange: set("name")
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+					label: "Git author name",
+					help: GIT_AUTHOR_HELP,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+						value: draft.git_name,
+						placeholder: "Ada Lovelace",
+						onChange: set("git_name")
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+					label: "Git author email",
+					help: "Blank: the repo's git config decides. Your agents' commits never change",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
 						value: draft.git_email,
 						placeholder: "ada@example.com",
 						onChange: set("git_email")
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						children: "Who the commits MindFlock makes for you are authored as — when a session is set to commit or open a PR by itself, team-run merges, peer exports. Blank: the repo's git config decides. Your agents' commits are never changed."
 					})
-				]
-			}),
-			(problem || error) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-hint person-error",
-				role: "alert",
-				children: problem || error
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "set-row person-actions",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-secondary",
-					id: "person-save",
-					disabled: busy || !dirty || !!problem,
-					onClick: onSave,
-					children: busy ? "Saving…" : "Save"
+				}),
+				(problem || error) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "ui-row-help person-error",
+					role: "alert",
+					children: problem || error
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+					label: "Person id",
+					help: "The same on every computer you paired",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "person-id",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: person.id || "not made yet" }), person.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-secondary btn-sm",
+							id: "person-copy-id",
+							onClick: onCopyId,
+							children: "Copy"
+						})]
+					})
 				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "set-hint person-id",
-				children: [
-					"Person id ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: person.id || "not made yet" }),
-					" ",
-					person.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-secondary",
-						id: "person-copy-id",
-						onClick: onCopyId,
-						children: "Copy"
-					})
-				]
-			})
-		]
+			]
+		})
 	});
 }
+var PERSON_SUB = "One person on all your computers. It names you; it never signs you in";
+var GIT_AUTHOR_HELP = "MindFlock's own commits, when a session is set to commit or open a PR by itself";
 function PersonCard() {
 	const [person, setPerson] = (0, import_react.useState)(null);
 	const [draft, setDraft] = (0, import_react.useState)(draftOf(null));
@@ -20324,92 +20299,64 @@ function TailnetTrustRows() {
 		else next.delete(login);
 		s.saveField("general", "tailnet_trusted_logins", [...next]);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row",
+	const help = info && !info.shared_link_supported ? TAILNET_HELP + ". This OS: this computer's own address only" : TAILNET_HELP;
+	if (info === null || !choices.length) {
+		const why = info === null ? "Checking Tailscale…" : info.available ? "No Tailscale account owns a device here yet" : "Tailscale isn't running on this computer";
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			id: "tailnet-trust-row",
+			setting: "general.tailnet_trusted_logins",
+			label: "Trusted Tailscale accounts",
+			help: TAILNET_HELP,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				id: info === null ? void 0 : "tailnet-trust-unavailable",
+				children: why
+			})
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		id: "tailnet-trust-row",
 		"data-control": "trusted-accounts",
-		title: "Requests from these Tailscale accounts' own (untagged) devices need no access token.",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Trusted Tailscale accounts"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint devices-when",
-				children: "Still useful for a phone or laptop that doesn't run MindFlock: signed in to Tailscale as a ticked account, its browser opens this computer without the access token."
-			}),
-			info === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: "Checking Tailscale…"
-			}) : !info.available && !choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				id: "tailnet-trust-unavailable",
-				children: "Tailscale isn't running on this computer."
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tailnet-trust-logins",
-				children: choices.map((login) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "check",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							"data-login": login,
-							checked: trusted.includes(login),
-							onChange: (e) => toggle(login, e.target.checked)
-						}),
-						login,
-						login === info.self_login ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "muted",
-							children: " (this computer's owner)"
-						}) : null
-					]
-				}, login))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint",
-				id: "tailnet-trust-hint",
-				children: ["Tagged devices and devices shared in from other accounts still need the token.", info && !info.shared_link_supported ? " On this OS that only covers this computer's own address — requests through the shared phone link still ask for the token." : ""]
+		className: "tailnet-trust-logins",
+		children: choices.map((login) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			setting: "general.tailnet_trusted_logins",
+			label: "Trust " + login + (login === info.self_login ? " (this computer's owner)" : ""),
+			help,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-login": login,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+					checked: trusted.includes(login),
+					onChange: (on) => toggle(login, on)
+				})
 			})
-		]
+		}, login))
 	});
 }
+var TAILNET_HELP = "Its own devices' browsers open this computer without the token";
 function RemoteControlRow() {
 	const s = useSettings();
 	const remote = String(s.get("general", "remote_control") ?? "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		id: "remote-control-row",
-		title: "Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can.",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Allow remote control"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint devices-when",
-				children: "Still useful for a MindFlock too old to join your computers, or one you don't own: with this on, a MindFlock that holds this computer's access token (Settings → Security) shows its sessions in its sidebar and drives them."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"data-group": "general",
-				"data-field": "remote_control",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-					label: "Allow remote control",
-					value: remote,
-					onChange: (v) => s.saveField("general", "remote_control", v),
-					items: [{
-						id: "",
-						label: "Off (default) — only your computers can control this one"
-					}, {
-						id: "on",
-						label: "On — computers paired by token can control it too"
-					}]
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				id: "remote-control-hint",
-				children: "To cut off one of your own computers, remove it from the roster above instead."
+		setting: "general.remote_control",
+		label: "Allow remote control",
+		help: "By a MindFlock you paired by token. Your own computers always can",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-group": "general",
+			"data-field": "remote_control",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+				label: "Allow remote control",
+				value: remote,
+				onChange: (v) => s.saveField("general", "remote_control", v),
+				items: [{
+					id: "",
+					label: "Off (default) — only your computers can control this one"
+				}, {
+					id: "on",
+					label: "On — computers paired by token can control it too"
+				}]
 			})
-		]
+		})
 	});
 }
 function PairByToken({ focusDevice }) {
@@ -20440,26 +20387,15 @@ function PairByToken({ focusDevice }) {
 		}
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-		className: "set-row",
 		id: "pair-by-token",
 		onSubmit: (e) => {
 			e.preventDefault();
 			submit();
 		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Pair by pasted token"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint devices-when",
-				children: [
-					"Still useful for someone else's MindFlock on your tailnet, or one too old to join: paste its access token (Settings → Security there, or ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock token" }),
-					") to see and drive its sessions. It needs Allow remote control on. Your own computers join above instead — no token to paste."
-				]
-			}),
-			rows.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			label: "Pair by pasted token",
+			help: "Someone else's MindFlock, or one too old to join: paste its token",
+			children: rows.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "devices-actions",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
@@ -20473,19 +20409,20 @@ function PairByToken({ focusDevice }) {
 							label: d.host || d.device
 						}))
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
 						type: "password",
 						id: "device-token-input",
 						autoComplete: "off",
 						spellCheck: false,
+						label: "Access token",
 						placeholder: "Paste the access token",
 						value: token,
 						disabled: busy,
-						onChange: (e) => setToken(e.target.value)
+						onChange: setToken
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "submit",
-						className: "btn btn-secondary",
+						className: btnClass("secondary", "sm"),
 						id: "pair-by-token-connect",
 						disabled: busy || !token.trim(),
 						children: busy ? "Connecting…" : "Connect"
@@ -20494,14 +20431,14 @@ function PairByToken({ focusDevice }) {
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
 				id: "pair-by-token-none",
-				children: "No MindFlock on your tailnet is asking for a token right now."
-			}),
-			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				id: "device-dialog-err",
-				className: "dialog-err",
-				children: err
+				children: "None on your tailnet is asking right now"
 			})
-		]
+		}), err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			id: "device-dialog-err",
+			className: "dialog-err",
+			role: "alert",
+			children: err
+		})]
 	});
 }
 function DevicesAdvanced({ focusDevice }) {
@@ -20512,24 +20449,22 @@ function DevicesAdvanced({ focusDevice }) {
 		if (legacy) setOpen(true);
 	}, [legacy]);
 	if (!useExperiment("trust") && !legacy) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-		className: "devices-advanced",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
 		id: "devices-advanced",
-		open,
-		onToggle: (e) => setOpen(e.currentTarget.open),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
-				className: "set-section-title",
-				children: "Advanced — other ways to trust a machine"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-hint set-block-hint",
-				children: "Pairing by code (above) covers your own computers. These remain for what it doesn't."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TailnetTrustRows, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteControlRow, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PairByToken, { focusDevice: legacy ? focusDevice : void 0 })
-		]
+		className: "devices-advanced",
+		title: "Other ways to trust a computer",
+		sub: "For what pairing by code doesn't cover",
+		moreOpen: open,
+		onMoreOpenChange: setOpen,
+		more: {
+			summary: "Trusted Tailscale accounts, remote control, pair by token",
+			count: 3,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TailnetTrustRows, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteControlRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PairByToken, { focusDevice: legacy ? focusDevice : void 0 })
+			] })
+		}
 	});
 }
 //#endregion

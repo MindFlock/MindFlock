@@ -1706,6 +1706,34 @@ body:has(.mf-bottom-bar) #machine-notices {
   box-shadow: var(--focus-ring);
   border-radius: var(--r4);
 }
+.ui-toast-more {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  min-height: 28px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--float);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.ui-toast-more:hover {
+  color: var(--text);
+}
+.ui-toast-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (max-width: 720px) {
+  .ui-toast-more {
+    width: 260px;
+  }
+}
 .addc-body {
   display: grid;
   gap: var(--s3);
@@ -11121,6 +11149,12 @@ p.dc-muted {
   flex: none;
   color: var(--muted);
 }
+.dc-card .dc-quiet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0 -10px;
+}
 .dc-quiet {
   align-self: center;
   display: inline-flex;
@@ -14074,6 +14108,9 @@ body:has(#topbar):has(.mf-lower-bar) {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+.set-agents-note.set-agents-signin {
+  color: var(--text);
 }
 .set-agent-name {
   display: inline-flex;
@@ -25905,12 +25942,7 @@ p.set-hint {
   overflow-wrap: anywhere;
 }
 .tailnet-trust-logins {
-  font-size: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  display: contents;
 }
 .token-reveal {
   display: flex;
@@ -49923,22 +49955,20 @@ span.acct-grip {
 .devices-warn > .devices-restart {
   align-self: flex-start;
 }
-.devices-advanced {
-  margin-top: 0;
-}
-.devices-advanced > summary {
-  cursor: pointer;
-  list-style: revert;
-}
-.devices-advanced .devices-when {
-  display: block;
-  margin: 2px 0 6px;
-}
 .devices-advanced #pair-by-token .devices-actions {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
 }
-.devices-advanced #pair-by-token input {
-  min-width: 240px;
+.devices-advanced #device-token-input {
+  min-width: 200px;
+}
+.person-card .person-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .devices-far-code {
   font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
