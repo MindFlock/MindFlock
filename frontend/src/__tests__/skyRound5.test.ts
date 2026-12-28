@@ -151,7 +151,7 @@ describe("4. a shelf click adds to the route being built", () => {
     const v = code("components/flights/SkyView.tsx");
     const place = v.slice(v.indexOf("const placeGrounded = async"), v.indexOf("const editPlan = async"));
     expect(place).toContain("buildingRoute(groundFocus, flights)");
-    expect(place).toContain("tackOn(into.id, newStep(def, into.steps.map((st) => st.id)))");
+    expect(place).toContain("tackOn(into.id, newStep(def, into.steps.map((st) => st.id), set))");
     expect(place).toContain("if (!plan) setGroundFocus(groundedKey(f.id));");
     expect(v).toContain("const dropGrounded = async");
   });
