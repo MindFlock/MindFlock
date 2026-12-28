@@ -20,12 +20,13 @@ const resp = (over: Partial<AuthProfilesResponse & { next_with_room: Record<stri
 });
 
 describe("New's account chip: next with room", () => {
-  it("preselects the server's pick: 'The account with room: Work', why in its tooltip", () => {
+  it("preselects the server's pick: 'Work · has room', why in its tooltip", () => {
     const pick = roomPickFor(resp(), "claude");
     expect(pick).toEqual(WORK);
     const face = accountFace(PROFS, "personal", "", pick);
-    // Was "Next with room (Work)", read twice by newcomer judge 5.
-    expect(face.label).toBe("The account with room: Work");
+    // Was "Next with room (Work)", read twice by newcomer judge 5, then
+    // "The account with room: Pers…", cut (judge 7): the name comes first.
+    expect(face.label).toBe("Work · has room");
     expect(face.title).toBe(roomWhy(WORK));
     expect(face.title).toBe("Personal is at its limit, so it starts on Work.");
     expect(face.nowOn).toBe("Work");

@@ -29,10 +29,12 @@ export function roomPickFor(resp: (AuthProfilesResponse & { next_with_room?: Rec
   return p;
 }
 
-/** The chip's words: "The account with room: Work" (was "Next with room
- * (Work)", read twice by newcomer judge 5). */
+/** The chip's words: "Work · has room", the account's name first so a
+ * narrow chip never cuts it (judge 7 newcomer saw "The account with room:
+ * Pers…"; before that "Next with room (Work)" was read twice by judge 5).
+ * Why it was picked is the tooltip. */
 export function roomLabel(p: RoomPick): string {
-  return "The account with room: " + (p.label || p.profile_id);
+  return (p.label || p.profile_id) + " · has room";
 }
 
 /** The chip's tooltip: why this account, in words. */
