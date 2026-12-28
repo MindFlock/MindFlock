@@ -591,7 +591,10 @@ def test_hook_route_fires_the_plan_by_token(bare):
     tok = p["trigger"]["token"]
     r = client.post("/api/hooks/flyway/" + tok, json={"title": "Grafana: CPU high"})
     assert r.status_code == 202, r.text
-    f = r.json()["flight"]
+    told = r.json()
+    f = F.get(told["flight"]["id"])
+    # Which flight, and how it stands: nothing of the route itself.
+    assert told == {"ok": True, "flight": {"id": f["id"], "state": "running"}}
     assert f["by"] == "hook" and f["subject"] == {
         "kind": "manual",
         "source": "",
@@ -649,7 +652,8 @@ def test_hook_body_is_capped(bare):
     big = b"y" * (T.HOOK_BODY_MAX + 10)
     r = client.post("/api/hooks/flyway/" + p["trigger"]["token"], content=big)
     assert r.status_code == 202
-    assert r.json()["flight"]["subject"]["title"] == "hook: " + "y" * 80
+    f = F.get(r.json()["flight"]["id"])
+    assert f["subject"]["title"] == "hook: " + "y" * 80
 
 
 # --------------------------------------------------------------------------- #

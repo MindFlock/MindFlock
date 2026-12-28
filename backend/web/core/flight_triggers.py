@@ -551,11 +551,15 @@ def hook_title(raw: Any) -> str:
     return "hook: " + text if text else "hook"
 
 
+#: What a hook's 202 says of the flight it started.
+_HOOK_TELLS = ("id", "state")
+
+
 async def hook_fire(
     token: str, body: Any, now: Optional[float] = None, start=None
 ) -> Tuple[int, dict]:
     """``POST /api/hooks/flyway/{token}``: ``(status, body)`` — 202 with the
-    flight; 404 ``unknown_token``; 409 ``paused``; 429 ``quiet`` (with
+    flight's id and state; 404 ``unknown_token``; 409 ``paused``; 429 ``quiet`` (with
     ``retry_after`` seconds) inside the plan's quiet minutes; 409 ``busy``
     while its previous flight is still in the air."""
     now = time.time() if now is None else now
@@ -586,6 +590,11 @@ async def hook_fire(
         row["fired_at"] = now
         row["last_status"] = status
         await asyncio.to_thread(_update_state, {pid: row})
+        # The caller holds an address that starts this route, no more: which
+        # flight it started and how that stands, not the flight itself.
+        flight = out.get("flight") if isinstance(out, dict) else None
+        flight = flight if isinstance(flight, dict) else {}
+        out = {"ok": True, "flight": {k: str(flight.get(k) or "") for k in _HOOK_TELLS}}
     return status, out
 
 
