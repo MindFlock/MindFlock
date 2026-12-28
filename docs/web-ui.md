@@ -3016,7 +3016,13 @@ takes to read (at least 1.4 s, 6 s with a button) and is a polite live
 region. A toast that says something failed or was not done (*… failed*,
 *Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
 as they need and it stays until you dismiss it (its ×); a newer toast never
-pushes it off. It says its reason (*Shipping failed on release-notes: failed
+pushes it off. Only the newest failure is full size: a new one moves the
+older ones into the bell, and one line under it says **2 more · see them**,
+which opens the bell, where each is a row with its own button. So failures
+never cover more than one toast's height plus that line. One failure is one
+toast: a push that stopped half way says it once (*Committed and pushed. Not
+done: open the PR (…)*), not again as *Shipping failed on …*. It says its
+reason (*Shipping failed on release-notes: failed
 to open a pull request: gh: not available*), and its **Open** puts the session
 it is about in front, even from Needs you (`EventToasts` `openSession`).
 

@@ -21,3 +21,34 @@
   box-shadow: var(--focus-ring);
   border-radius: var(--r4);
 }
+
+/* "2 more · see them": the older notices wait in the bell (judge 5 daily 4).
+   One quiet line under the newest toast, as wide as a toast. */
+.ui-toast-more {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  min-height: 28px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--float);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.ui-toast-more:hover {
+  color: var(--text);
+}
+.ui-toast-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (max-width: 720px) {
+  .ui-toast-more {
+    width: 260px;
+  }
+}

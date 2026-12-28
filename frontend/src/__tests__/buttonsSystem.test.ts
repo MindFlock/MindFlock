@@ -61,6 +61,7 @@ const ALLOWED: Record<string, string> = {
   "rt-x": "icon ×: takes a row out of a list",
   "ui-dlg-x": "icon ×: ui/Dialog's close, the one close of every dialog (SPEC §4.7)",
   "ui-toast-x": "icon ×: dismisses a ui/Toast",
+  "ui-toast-more": "the line under the toasts, \"2 more · see them\": opens the bell on the folded ones",
   "ui-sheet-grab": "ui/Sheet's grab handle: tap or drag down to close the phone sheet",
   "yl-grip": "an idea's grip on Your list (work/IdeasTab): drag it, or ↑ ↓ on it, to reorder",
   "ui-chip-x": "icon × on a ui/Chip: takes it out",

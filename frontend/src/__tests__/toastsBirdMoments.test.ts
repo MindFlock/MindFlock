@@ -96,7 +96,7 @@ describe("one toast look: lib/toast calls become ui/Toast items", () => {
     expect(EVENT_TOASTS_SRC).not.toContain("<ToastStack");
     // The dedupe is kept: 30 s per session+state, the same key replacing its toast.
     expect(EVENT_TOASTS_SRC).toContain("if (now - (notifyAt.get(key) || 0) < 30000) return;");
-    expect(EVENT_TOASTS_SRC).toContain('say(msg, { ...opts, id: "ev:" + key });');
+    expect(EVENT_TOASTS_SRC).toContain('say(msg, { ...opts, id: opts?.id || "ev:" + key });');
     expect(EVENT_TOASTS_SRC).not.toMatch(/\btoast\(/);
   });
 });

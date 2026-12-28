@@ -66,13 +66,14 @@ import { quietBellRow, type QuietRow } from "../lib/quietNews";
 import { btnClass } from "./ui/Button";
 import { MenuRowContent, menuRowClass, type MenuItem } from "./ui/Menu";
 import { Popover } from "./ui/Popover";
+import { toastStore, type ToastItem } from "./ui/Toast";
 import { prFailedLine } from "../lib/decisions";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
 export const NOTIF_CLEARED_KEY = "mf_notif_cleared_ts";
 
-interface Notif {
+export interface Notif {
   seq: number;
   ts: number;
   session: string;
@@ -167,6 +168,26 @@ export interface NotifAction {
   label: string;
   title: string;
   run(): unknown;
+}
+
+/** A toast that folded into the bell, as its row: "Notices", its words, its
+ * button and its link; a failure is listed first, with those that need you.
+ * Pure. */
+export function foldedToastRow(t: ToastItem, ts: number): Notif {
+  const acts: NotifAction[] = [];
+  if (t.action) acts.push({ label: t.action.label, title: t.action.label, run: () => t.action!.onRun() });
+  if (t.link) acts.push({ label: t.link.label, title: t.link.label, run: () => t.link!.onRun() });
+  return {
+    seq: 0,
+    ts,
+    session: "",
+    name: "Notices",
+    text: t.title + (t.message ? " — " + t.message : ""),
+    cls: t.stays ? "n-fail" : "n-info",
+    dedupe: "toast:" + t.id + ":" + t.title,
+    actions: acts.length ? acts : null,
+    need: !!t.stays,
+  };
 }
 
 /** A long command's row buttons, the same three as the rail mark's menu and
@@ -581,6 +602,18 @@ export function NotificationsBell() {
     });
   }, []);
 
+  // A toast that folded into the bell (ui/Toast: an older failure, or one
+  // past the stack's three) is a row here, with its button (judge 5 daily 4:
+  // "2 more · see them" opens the bell on them).
+  useEffect(
+    () =>
+      toastStore.onFold((t) => {
+        const row = foldedToastRow(t, Date.now() / 1000);
+        setNotifs((prev) => (prev.some((x) => x.dedupe === row.dedupe) ? prev : [...prev, row]));
+      }),
+    []
+  );
+
   const byTitle = useMemo(() => new Map(instances.map((i) => [i.title, i])), [instances]);
   // What blocks an agent (THE one Needs-you list, lib/needsYou — its length
   // is the need-you count): To-do's first group. The bell only points there.
@@ -608,6 +641,8 @@ export function NotificationsBell() {
       /* storage unavailable */
     }
     setOpen(true);
+    // The toasts waiting here are seen: "N more · see them" goes.
+    toastStore.clearFolded();
   };
   // The DOM-event listeners below are registered once; they reach the
   // current render's state through these refs.
