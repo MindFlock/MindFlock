@@ -120,7 +120,7 @@ describe("Incoming › Scheduled rows", () => {
     expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*>Run now</);
     // Not only a hover title: a line on the card, with the way to fix it.
     expect(html.match(/class="tpl-needs"/g)?.length).toBe(1);
-    expect(html).toContain("Run now and schedules need a folder.");
+    expect(html).toContain("This one needs a folder of its own to run.");
     expect(html).toContain(">Add one<");
   });
   it("every row reaches its schedule — Edit schedule… on a timer, Schedule… when it has none", () => {

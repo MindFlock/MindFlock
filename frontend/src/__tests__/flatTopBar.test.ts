@@ -406,10 +406,10 @@ describe("Schedule lists the scheduled chains", () => {
     expect(view([FLYWAYS[0]])).not.toContain("data-plan=");
   });
 
-  it("a saved stop with no repository says Run now needs a folder, and its folder row offers the picker", () => {
+  it("a saved stop with no repository says it needs a folder of its own, and its folder row offers the picker", () => {
     const bare = plan({ id: "p_bare", name: "Bare", session: { repo_path: "", program: "", model: "", in_place: false }, runs: { next_at: at(21) } });
     const html = view([bare]);
-    expect(html).toContain("Run now and schedules need a folder.");
+    expect(html).toContain("This one needs a folder of its own to run.");
     expect(html).toContain(">Pick one</button>");
     const open = renderToStaticMarkup(
       createElement(ScheduledTabView, {
@@ -431,7 +431,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(open).toContain('value="/home/me/app"');
     expect(open).toContain("Browse…");
     expect(open).toContain("Keep it for its scheduled runs too");
-    expect(open).not.toContain("Run now and schedules need a folder.");
+    expect(open).not.toContain("This one needs a folder of its own to run.");
   });
 
   it("Skip next / Pause write the plan's own trigger; a changed cadence drops a skip", () => {

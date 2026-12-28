@@ -5779,7 +5779,7 @@ toast is its own sentence — *Couldn't start pr-bot: codex isn't installed* —
 never *Started…*, nothing is focused, and the card turns red with *Last run
 failed: codex isn't installed*. A template with no folder can't start a
 session on its own: saving one says *Saved — add a folder to run it*, Run now
-is visibly disabled and the card says *Run now and schedules need a folder.*
+is visibly disabled and the card says *This one needs a folder of its own to run.*
 **Add one** (opens Edit with the caret in Folder and the field ringed); the
 palette leaves it out. **Schedule…** (or a scheduled card's **Change
 schedule**) opens a compact row inside the card — just the schedule, **Save**
