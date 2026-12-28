@@ -15,6 +15,9 @@
  * (`changedSettings` over the one schema query, this browser's own values
  * included). */
 
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../../api/client";
+import { agentName } from "../../../lib/agentNames";
 import type { SettingDef, SettingsSchema } from "../../../lib/settingsSchema";
 import { changedSettings } from "../../../lib/settingsSchema";
 import { openSettingRow } from "../../../lib/settingsSearch";
@@ -35,11 +38,48 @@ export function changedTitle(n: number | null): string {
   return n === null ? "Changed from default" : "Changed from default · " + n;
 }
 
+/** The names a person saw for values saved as ids: the assistant's voices
+ * as its picker lists them (GET /api/voice/voices). */
+export interface ValueNames {
+  voices?: Readonly<Record<string, string>>;
+}
+
+/** A built-in voice's name from its id, by the rule its list follows (the
+ * first letter the accent, a US, b UK; the second f/m): "af_bella" →
+ * "Bella (US, female)". Null for an id it doesn't follow. */
+export function voiceName(id: string): string | null {
+  const m = /^([ab])([fm])_([a-z]+)$/.exec(id);
+  if (!m) return null;
+  return m[3].charAt(0).toUpperCase() + m[3].slice(1) + " (" + (m[1] === "a" ? "US" : "UK") + ", " + (m[2] === "f" ? "female" : "male") + ")";
+}
+
+/** "1 shortcut", "3 shortcuts": the keys and chords changed in a saved
+ * keymap ({keys, chords}; the Keyboard page's own count). */
+export function shortcutsSaid(value: unknown): string {
+  const v = (value && typeof value === "object" ? value : {}) as { keys?: object; chords?: object };
+  const n = Object.keys(v.keys || {}).length + Object.keys(v.chords || {}).length;
+  return n ? n + (n === 1 ? " shortcut" : " shortcuts") : "None";
+}
+
+const AGENT_SETTINGS = new Set(["coding_cli.default_provider", "coding_cli.assistant_provider"]);
+
+/** A value saved as an id, by the name the person saw for it (judge 7 daily
+ * 7: "Now: af_bella", "Now: 2 set" for one shortcut); null for the rest. */
+export function namedValue(def: SettingDef, value: unknown, names: ValueNames = {}): string | null {
+  if (def.id === "prefs.keymap") return shortcutsSaid(value);
+  if (typeof value !== "string" || !value) return null;
+  if (def.id === "voice.assistant_voice") return names.voices?.[value] || voiceName(value) || value;
+  if (AGENT_SETTINGS.has(def.id)) return agentName(value);
+  return null;
+}
+
 /** A value in a few words: a choice by its words (a blank one is the app
  * choosing: "Automatic"), an empty list or map "None", a secret only as
- * set. */
-export function said(def: SettingDef, value: unknown): string {
+ * set, an id by the name the person saw (`namedValue`). */
+export function said(def: SettingDef, value: unknown, names: ValueNames = {}): string {
   if (def.secret) return valueWords(def, value);
+  const named = namedValue(def, value, names);
+  if (named !== null) return named;
   if (def.control === "select" && typeof value === "string") return value ? optionLabel(value) : "Automatic";
   if (Array.isArray(value) && !value.length) return "None";
   if (value && typeof value === "object" && !Object.keys(value as object).length) return "None";
@@ -48,9 +88,22 @@ export function said(def: SettingDef, value: unknown): string {
 
 /** "Now: 60 % · Default: 80 %": a row's second line. A secret says only
  * that it is set. */
-export function nowLine(def: SettingDef): string {
+export function nowLine(def: SettingDef, names: ValueNames = {}): string {
   if (def.secret) return "Set · Default: not set";
-  return "Now: " + said(def, def.value) + " · Default: " + said(def, def.default);
+  return "Now: " + said(def, def.value, names) + " · Default: " + said(def, def.default, names);
+}
+
+/** The voices' names, read only while the assistant's voice is listed. */
+function useVoiceNames(on: boolean): ValueNames {
+  const q = useQuery({
+    queryKey: ["voice", "kokoro-voices"],
+    queryFn: () => api<{ voices?: Array<{ id: string; label?: string }> }>("/api/voice/voices?engine=kokoro"),
+    enabled: on,
+    staleTime: 5 * 60_000,
+  });
+  const voices: Record<string, string> = {};
+  for (const v of q.data?.voices || []) if (v.id && v.label) voices[v.id] = v.label;
+  return { voices };
 }
 
 export interface ChangedGroup {
@@ -114,10 +167,10 @@ export async function resetWithUndo(defs: SettingDef[], what: string, reload: ()
   });
 }
 
-function ChangedRow({ schema, def, open, reload }: { schema: SettingsSchema; def: SettingDef; open?: () => void; reload(): Promise<void> | void }) {
+function ChangedRow({ schema, def, open, reload, names }: { schema: SettingsSchema; def: SettingDef; open?: () => void; reload(): Promise<void> | void; names: ValueNames }) {
   const chips = rowChips(schema, def, { list: true });
   return (
-    <Row id={"changed-" + def.id} label={def.label} help={nowLine(def)} chips={chips.length ? chips : undefined}>
+    <Row id={"changed-" + def.id} label={def.label} help={nowLine(def, names)} chips={chips.length ? chips : undefined}>
       {open ? (
         <Button size="sm" variant="quiet" data-changed-open={def.id} onClick={open}>
           Open
@@ -144,6 +197,7 @@ export function ChangedScreen({
   const s = useSettings();
   const reload = () => s.reload();
   const groups = changedGroups(schema);
+  const names = useVoiceNames(groups.some((g) => g.rows.some((d) => d.id === "voice.assistant_voice")));
   if (!groups.length)
     return (
       <Card title="Settings">
@@ -175,6 +229,7 @@ export function ChangedScreen({
                 schema={schema}
                 def={d}
                 reload={reload}
+                names={names}
                 open={live ? () => openSettingRow(g.section as SettingsScreen, d.id) : undefined}
               />
             ))}
