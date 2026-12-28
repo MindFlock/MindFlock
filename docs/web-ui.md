@@ -8147,6 +8147,9 @@ in ⋯ under its own words, with "A standing rule: it won't ask for this
 again" under it; so are **Type an answer…**, **Skip
 this stop**, **Open the diff** and **Open the session**. A failed stop shows
 **Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
+Its **Open** (O) and **Edit the stop…** open that stop's dialog on the
+session's Route tab; closing the dialog (Esc, ×, or after Save or Run it
+again) brings you back to Needs you, on the same card.
 A question with answers to choose from shows them as numbered rows (1–5,
 then **More…**), the first one filled; the reply box is in ⋯.
 
