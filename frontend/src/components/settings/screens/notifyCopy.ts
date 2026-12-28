@@ -213,6 +213,26 @@ export function channelOffWhy(channel: Channel, computerState: string, phoneOn: 
   return computerState === "on" ? "" : "Alerts on this computer are off. Set them up to use this column.";
 }
 
+/** A switch in a column that can't be used yet (This computer or Phone while
+ * off): drawn off, whatever was chosen for it, and saying why and how to
+ * turn it on (judge 7 daily 6: drawn on and silent, they looked broken). */
+export function lockedCellLabel(group: string, column: string, why: string): string {
+  return group + " on " + column + ": off for now. " + why;
+}
+
+/** The line under the column heads while a column is off: why its switches
+ * are drawn off, how to turn it on, and that nothing chosen is lost. */
+export function lockedNote(columns: readonly string[]): string {
+  if (!columns.length) return "";
+  const one = columns.length === 1;
+  const names = one ? columns[0] : columns.slice(0, -1).join(", ") + " and " + columns[columns.length - 1];
+  return (
+    names +
+    (one ? " is off, so its switches are drawn off. Set up… at the top of its column turns it on" : " are off, so their switches are drawn off. Set up… at the top of a column turns it on") +
+    "; what you chose here is kept for then."
+  );
+}
+
 /* --------------------------------------------------------------------------
  * The ask card (notifications.ask_popup, saved through the ntfy view like
  * the fields there): a session's permission or choice prompt shows a card

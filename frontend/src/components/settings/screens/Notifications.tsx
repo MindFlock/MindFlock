@@ -64,6 +64,8 @@ import {
   PROSE_QUESTIONS_SHORT,
   agentWordsHint,
   cellLabel,
+  lockedCellLabel,
+  lockedNote,
   cellState,
   channelOffWhy,
   groupRules,
@@ -377,23 +379,33 @@ export function ColumnHead({
   onSetUp(ch: Channel): void;
   channels?: ReadonlyArray<ChannelCol>;
 }) {
+  // While a column is off, one line says why its switches are drawn off and
+  // how to turn it on (judge 7 daily 6).
+  const note = lockedNote(channels.filter((c) => locked(c.id, whyOff)).map((c) => c.label));
   return (
-    <div className={"notif-mx-head" + appCols(channels)} role="presentation">
-      <span className="notif-mx-first">{first}</span>
-      {channels.map((c) => {
-        const why = whyOff(c.id);
-        return (
-          <span key={c.id} className={"notif-mx-col" + (why ? " is-off" : "")} data-channel={c.id} title={why || undefined}>
-            <span>{c.label}</span>
-            {why ? (
-              <Button size="sm" variant="quiet" className="notif-mx-setup" data-setup={c.id} onClick={() => onSetUp(c.id)}>
-                Set up…
-              </Button>
-            ) : null}
-          </span>
-        );
-      })}
-    </div>
+    <>
+      <div className={"notif-mx-head" + appCols(channels)} role="presentation">
+        <span className="notif-mx-first">{first}</span>
+        {channels.map((c) => {
+          const why = whyOff(c.id);
+          return (
+            <span key={c.id} className={"notif-mx-col" + (why ? " is-off" : "")} data-channel={c.id} title={why || undefined}>
+              <span>{c.label}</span>
+              {why ? (
+                <Button size="sm" variant="quiet" className="notif-mx-setup" data-setup={c.id} onClick={() => onSetUp(c.id)}>
+                  Set up…
+                </Button>
+              ) : null}
+            </span>
+          );
+        })}
+      </div>
+      {note ? (
+        <p className="notif-mx-note" data-locked-note="">
+          {note}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -425,13 +437,16 @@ export function GroupRow({
     >
       {channels.map((c) => {
         const cell = cellState(group.rules, c.id);
+        // A column that can't be used yet: drawn off, with why and how on
+        // the cell; what was chosen stays saved (data-state) for when it is.
+        const off = locked(c.id, whyOff);
         return (
-          <span key={c.id} className="notif-mx-cell" data-channel={c.id} data-state={cell.state}>
+          <span key={c.id} className={"notif-mx-cell" + (off ? " is-locked" : "")} data-channel={c.id} data-state={cell.state} title={off ? whyOff(c.id) : undefined}>
             <Switch
-              checked={cell.state === "on"}
-              className={cell.state === "partial" ? "notif-mixed" : undefined}
-              disabled={locked(c.id, whyOff) || busy === c.id}
-              label={cellLabel(group.title, c.id, cell)}
+              checked={!off && cell.state === "on"}
+              className={!off && cell.state === "partial" ? "notif-mixed" : undefined}
+              disabled={off || busy === c.id}
+              label={off ? lockedCellLabel(group.title, c.label, whyOff(c.id)) : cellLabel(group.title, c.id, cell)}
               onChange={async () => {
                 const want = nextCellValue(cell);
                 const row = document.getElementById("notifications.group." + group.id);
@@ -445,7 +460,7 @@ export function GroupRow({
                 setBusy("");
               }}
             />
-            {cell.state === "partial" ? <span className="notif-mx-part">{partialWords(cell)}</span> : null}
+            {!off && cell.state === "partial" ? <span className="notif-mx-part">{partialWords(cell)}</span> : null}
           </span>
         );
       })}
@@ -512,12 +527,13 @@ function RuleRow({ rule, whyOff, channels }: { rule: RuleLike; whyOff(ch: Channe
     >
       {channels.map((c) => {
         const on = ruleOnFor(rule, c.id);
+        const off = locked(c.id, whyOff);
         return (
-          <span key={c.id} className="notif-mx-cell" data-channel={c.id} data-rule={rule.id}>
+          <span key={c.id} className={"notif-mx-cell" + (off ? " is-locked" : "")} data-channel={c.id} data-rule={rule.id} title={off ? whyOff(c.id) : undefined}>
             <Switch
-              checked={on}
-              disabled={locked(c.id, whyOff)}
-              label={label + " on " + c.label}
+              checked={!off && on}
+              disabled={off}
+              label={off ? lockedCellLabel(label, c.label, whyOff(c.id)) : label + " on " + c.label}
               onChange={(want) => {
                 const row = document.getElementById(rowId);
                 void saveRules(`/api/notify/rules/${encodeURIComponent(rule.id)}`, { enabled: want, channel: c.id }, row, (want ? "On: " : "Off: ") + label + " on " + c.label);

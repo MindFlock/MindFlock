@@ -115,9 +115,23 @@ describe("the matrix", () => {
     expect(head).toMatch(/class="notif-mx-col is-off" data-channel="computer"[^>]*>[\s\S]*data-setup="computer"[^>]*>Set up…</);
     expect(head).not.toContain('data-setup="phone"');
     // Every This computer switch is disabled; no Phone switch is.
-    const cells = [...html.matchAll(/data-channel="(computer|phone)" data-state="[a-z]+"><button([^>]*)>/g)];
+    const cells = [...html.matchAll(/data-channel="(computer|phone)" data-state="([a-z]+)"( title="[^"]*")?><button([^>]*)>/g)];
     expect(cells.length).toBe(16);
-    for (const m of cells) expect(m[2].includes('disabled=""'), m[0]).toBe(m[1] === "computer");
+    for (const m of cells) expect(m[4].includes('disabled=""'), m[0]).toBe(m[1] === "computer");
+    // Judge 7 daily 6: a switch that can't be pressed is drawn OFF, whatever
+    // was chosen (kept in data-state), and says why and how on the cell.
+    const why = channelOffWhy("computer", "unsupported", true);
+    for (const m of cells.filter((c) => c[1] === "computer")) {
+      expect(m[4]).toContain('aria-checked="false"');
+      expect(m[3]).toBe(' title="' + why + '"');
+      expect(m[4]).toContain("off for now. " + why);
+    }
+    expect(cells.filter((c) => c[1] === "computer" && c[2] === "on").length).toBeGreaterThan(0);
+    // No "5 of 6" beside a switch that is drawn off.
+    const sessions = html.split('id="notifications.group.sessions"')[1].split('id="notifications.group.routes"')[0];
+    expect(sessions.split('data-channel="computer"')[1].split('data-channel="phone"')[0]).not.toContain("notif-mx-part");
+    // One line under the heads says how to turn it on, and that nothing is lost.
+    expect(html).toContain("This computer is off, so its switches are drawn off. Set up… at the top of its column turns it on; what you chose here is kept for then.");
   });
 });
 
@@ -130,8 +144,10 @@ describe("an off Phone column", () => {
     expect(head).not.toContain('data-setup="computer"');
     const group = groupRules(config().rules)[1];
     const row = render(createElement(GroupRow, { group, whyOff, onOpen: () => {} }));
-    expect(row).toMatch(/data-channel="phone" data-state="on"><button[^>]*disabled=""[^>]*>/);
+    expect(row).toMatch(/data-channel="phone" data-state="on" title="Phone alerts are off\. Set them up to use this column\."><button[^>]*aria-checked="false"[^>]*disabled=""[^>]*>/);
+    expect(row).toMatch(/data-channel="computer" data-state="on"><button[^>]*aria-checked="true"[^>]*>/);
     expect(row).not.toMatch(/data-channel="computer" data-state="on"><button[^>]*disabled=""[^>]*>/);
+    expect(head).toContain("Phone is off, so its switches are drawn off.");
   });
 });
 
