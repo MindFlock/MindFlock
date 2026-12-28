@@ -1842,6 +1842,54 @@ def cancel(title: str) -> bool:
     return True
 
 
+#: Launches a Close took out of the queue (judge 6 daily 5), kept a while so
+#: the Close's Undo can put each back where it stood: ``{title: {"item",
+#: "position", "at"}}``. The launch callable stays in memory with it.
+_CLOSED: Dict[str, dict] = {}
+#: How long a closed launch can still be put back.
+CLOSE_UNDO_SECONDS = 120.0
+
+
+def take_for_close(title: str) -> Optional[dict]:
+    """A Close on a session that waits for a slot: take its launch out of
+    the queue (it never starts by itself) and keep it for :func:`put_back`
+    → its public record, or None when nothing by that name waits."""
+    with _LOCK:
+        for i, it in enumerate(_QUEUE):
+            if it["title"] == title:
+                pub = _public(it, i + 1)
+                _QUEUE.pop(i)
+                _CLOSED[title] = {"item": it, "position": i, "at": time.time()}
+                break
+        else:
+            return None
+    _save()
+    _log("%s no longer waits (closed)", title)
+    _changed()
+    return pub
+
+
+def put_back(title: str, now: Optional[float] = None) -> Optional[dict]:
+    """The Close's Undo: put a launch :func:`take_for_close` took back at
+    its old place → its public record, or None (none kept, kept too long,
+    or the title waits again already)."""
+    now = time.time() if now is None else now
+    with _LOCK:
+        for t in [t for t, k in _CLOSED.items() if now - k["at"] > CLOSE_UNDO_SECONDS]:
+            _CLOSED.pop(t, None)
+        kept = _CLOSED.pop(title, None)
+        if kept is None or any(it["title"] == title for it in _QUEUE):
+            return None
+        pos = min(int(kept["position"]), len(_QUEUE))
+        _QUEUE.insert(pos, kept["item"])
+        pub = _public(kept["item"], pos + 1)
+    _save()
+    _log("%s waits again (the close was undone)", title)
+    _ensure_drainer()
+    _changed()
+    return pub
+
+
 def _moved_out(title: str) -> bool:
     """Whether ``title``'s input is held for a move between devices
     (core.input_hold) — the ONE predicate the gate uses on both sides:
@@ -2695,6 +2743,7 @@ def _reset_for_tests() -> None:
         _DONE.clear()
         _ADMITTED.clear()
         _UNDO.clear()
+        _CLOSED.clear()
         _HANDLED.clear()
         _CLAIMED.clear()
         _REFUSED.clear()
