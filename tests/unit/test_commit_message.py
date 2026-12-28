@@ -193,12 +193,18 @@ def test_oneshot_command_none_when_unsupported(args, prompt):
         (
             "claude",
             # MCP servers stripped: one of the user's wrote its logfile into the
-            # worktree, and the commit that followed staged it.
+            # worktree, and the commit that followed staged it. No project or
+            # local settings: a tree's hooks would run in print mode. No tools:
+            # the person's own settings may allow them without asking.
             [
                 "claude",
+                "--setting-sources",
+                "user",
                 "--strict-mcp-config",
                 "--mcp-config",
                 '{"mcpServers":{}}',
+                "--tools",
+                "",
                 "-p",
                 "P",
             ],

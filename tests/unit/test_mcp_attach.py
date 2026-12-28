@@ -482,9 +482,15 @@ def test_minimal_and_oneshot_launches_are_unchanged():
     )
     argv = prov.oneshot_argv("q")
     assert argv[1:] == [
+        # No project or local settings file: a question run with its cwd in
+        # someone else's tree must not run that tree's hooks or MCP servers.
+        "--setting-sources",
+        "user",
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers":{}}',
+        "--tools",
+        "",
         "-p",
         "q",
     ]
