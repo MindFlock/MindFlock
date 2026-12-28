@@ -473,11 +473,17 @@ def _as_written(text: str, stems: List[str]) -> List[str]:
     return out
 
 
+#: What :func:`_busy_reason` says comes of it; a row that offers the busy
+#: session itself leaves it out (routes/work.py).
+SO_NEW = ", so this starts a new session"
+
+
 def _busy_reason(text: str, row: dict, busy: str) -> str:
     shared = ", ".join(_as_written(text, _shared(text, row))[:3])
-    return "%s is %s, so this starts a new session%s." % (
+    return "%s is %s%s%s." % (
         _name(row),
         busy,
+        SO_NEW,
         " (shares: %s)" % shared if shared else "",
     )
 
