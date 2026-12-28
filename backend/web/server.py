@@ -4106,6 +4106,17 @@ async def post_launch_gate_cancel(title: str, request: Request) -> JSONResponse:
     return JSONResponse({"title": title, "cancelled": True})
 
 
+@app.post("/api/launch-gate/{title}/try-again")
+async def post_launch_gate_try_again(title: str, request: Request) -> JSONResponse:
+    """A queued start that failed, made again from the request held with its
+    row (core.session_create ``try_again``): exactly once — a second press
+    is **409** ``{"held": false}``. → the create's own answer."""
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    status, body = await _session_create.try_again(title)
+    return JSONResponse(body, status_code=status)
+
+
 @app.post("/api/launch-gate/{title}/put-back")
 async def post_launch_gate_put_back(title: str, request: Request) -> JSONResponse:
     """The Undo of a Close on a session that waited for a slot

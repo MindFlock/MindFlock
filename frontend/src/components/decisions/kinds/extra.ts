@@ -117,7 +117,10 @@ export type ExtraOp =
    * card): what the sidebar's "Sign in" does — open the session (its
    * terminal shows the sign-in), or the sign-in window when the agent quit,
    * then start each named session again. */
-  | { op: "extra"; act: "sign_in"; title: string; agent: string; sessions: string[]; exited: boolean };
+  | { op: "extra"; act: "sign_in"; title: string; agent: string; sessions: string[]; exited: boolean }
+  /** Copy words to the clipboard, here: the card stays (a failed queued
+   * start's request, backend core.decisions_start). */
+  | { op: "extra"; act: "copy"; text: string };
 
 /** "2 GB", "1500", "1.5gb", "800 MB" → megabytes (0: not a size). */
 export function allowanceMb(text: string): number {

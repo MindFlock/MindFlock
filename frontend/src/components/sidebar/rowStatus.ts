@@ -14,7 +14,7 @@ import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
 import { shipOutcomeOf } from "../../lib/shipOutcome";
 import type { CardLine } from "../../lib/oneList";
-import { fmtClock, SIGN_IN_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
+import { fmtClock, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
   /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
@@ -125,7 +125,10 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // Line 2 says it too: the row never shows the state word on line 1, and a
   // queued start has no task line worth more than where it is in line.
   if (ss.waiting) return out("waiting", ss.label || undefined, "", false, ss.label || "");
-  if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
+  // A start that waited and then failed says so on line 2 ("Couldn't start"),
+  // never a blank task line; a queued one has its card (backend
+  // core.decisions_start), so the icon opens it there.
+  if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"), !!card, card?.word || START_FAILED_LABEL);
   if (ss.held) return out("offline", undefined, "after a crash", true);
   if (inst.sleeping) return out("asleep", undefined, "wakes on your next message");
 

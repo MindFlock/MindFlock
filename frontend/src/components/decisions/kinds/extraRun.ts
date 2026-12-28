@@ -13,6 +13,7 @@ import { raiseBudget, runAction, runPath } from "../../../lib/runsApi";
 import { allowanceMb, type ExtraOp } from "./extra";
 import { refreshAnswers } from "../../../lib/oneList";
 import { askSignIn } from "../../setup/AgentBlocked";
+import { copyText } from "../../../lib/clipboard";
 
 /** Carry one out (lib/decisionsRun `runDecision`). `text`: the note's words. */
 export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp, text: string): Promise<boolean> {
@@ -52,6 +53,8 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
     case "sign_in":
       askSignIn(op.title, op.sessions, op.exited);
       return true;
+    case "copy":
+      return copyText(op.text);
     case "helper_budget": {
       const mb = allowanceMb(text);
       if (!mb) return false;

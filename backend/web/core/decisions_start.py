@@ -13,6 +13,14 @@ which said "Nothing needs you").
   refused to start and the start guard gave up (the row's ``agent_start``
   state ``gave_up``). The reason, **Try again** and **Leave it**.
 
+* ``couldnt_start`` too: a start that waited in the launch gate's queue and
+  then failed (core.pending's placeholder row with ``start_failed``: there
+  is no session behind it). The reason and the words of the request, with
+  **Copy the request**. While this server still holds the request
+  (``start_failed.held``), **Try again** starts it again exactly once
+  (``POST /api/launch-gate/<title>/try-again``) and **Dismiss** takes the
+  row away; otherwise **Dismiss** is the only answer.
+
 A start that is only queued, still loading or being retried makes no card.
 Each card goes by itself once its session runs: the block or the give-up is
 gone from the row. The cards sit in the group for things that stopped
@@ -203,6 +211,72 @@ def _gave_up_card(ctx, row: dict) -> dict:
     )
 
 
+#: What Dismiss on a failed queued start does.
+#: The line of a session whose queued start failed: the desktop's own word
+#: for it (frontend lib/sessionState START_FAILED_LABEL).
+START_FAILED_WORD = "Couldn't start"
+DISMISS_EFFECT = "Takes it off the list; nothing starts"
+
+
+def _queued_failed_card(ctx, row: dict) -> dict:
+    """A queued start that failed: no session, only its placeholder row."""
+    title = str(row.get("title") or "")
+    failed = (
+        row.get("start_failed") if isinstance(row.get("start_failed"), dict) else {}
+    )
+    at = D._num(failed.get("at")) or ctx.now
+    reason = D._one_line(failed.get("error") or "", 200).rstrip(".")
+    words = str(failed.get("words") or failed.get("prompt_preview") or "").strip()
+    held = failed.get("held") is True
+    enc = D._enc(title)
+    dismiss = [D._post("/api/launch-gate/%s/cancel" % enc)]
+    copy = [{"label": "Copy the request", "op": "copy", "text": words}] if words else []
+    common = dict(
+        look_at={"text": words} if words else None,
+        extras=copy,
+        words=words,
+        held=held,
+        # The session's line says what the card says (decisions
+        # session_line): "Couldn't start", never "Waits" or "Starting".
+        line=D.session_line("failed", START_FAILED_WORD),
+    )
+    headline = D._first(
+        reason and "It couldn't start: %s" % reason, "It couldn't start"
+    )
+    key = "queued:%s@%s" % (title, int(at))
+    if held:
+        return D._card(
+            ctx,
+            "couldnt_start",
+            key,
+            title,
+            at,
+            headline,
+            "trouble",
+            yes=D._yes("Try again", "Starts it again, once, with the same request"),
+            no=D._no("Dismiss", DISMISS_EFFECT),
+            acts={
+                "yes": [D._post("/api/launch-gate/%s/try-again" % enc)],
+                "no": dismiss,
+                "copy": [D._local("copy")],
+            },
+            **common,
+        )
+    return D._card(
+        ctx,
+        "couldnt_start",
+        key,
+        title,
+        at,
+        headline,
+        "trouble",
+        yes=D._yes("Dismiss", DISMISS_EFFECT + "; copy its words first"),
+        no=None,
+        acts={"yes": dismiss, "copy": [D._local("copy")]},
+        **common,
+    )
+
+
 def cards(ctx, rows: Iterable[dict]) -> Tuple[List[dict], Set[str]]:
     """The cards, and the titles they speak for (every other card of those
     sessions is held back while they wait). Rows of another computer and
@@ -220,6 +294,24 @@ def cards(ctx, rows: Iterable[dict]) -> Tuple[List[dict], Set[str]]:
         and not r.get("pending")
     ]
     live.sort(key=lambda r: (_since(r), str(r.get("title"))))
+    # A queued start that failed: its placeholder row (core.pending) is
+    # the only thing left of it. A start only queued or loading has no
+    # ``start_failed`` and no card.
+    for r in rows:
+        if not (
+            isinstance(r, dict)
+            and r.get("pending")
+            and not r.get("device")
+            and r.get("title")
+            and isinstance(r.get("start_failed"), dict)
+            and r["start_failed"].get("error")
+        ):
+            continue
+        try:
+            out.append(_queued_failed_card(ctx, r))
+            titles.add(str(r.get("title")))
+        except Exception:  # noqa: BLE001 — one odd row, not the list
+            continue
     for r in live:
         title = str(r.get("title"))
         b = block_of(r)

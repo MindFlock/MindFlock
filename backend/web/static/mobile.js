@@ -1417,6 +1417,13 @@
       return st("idle", { label: "Paused", tone: "muted", hint: "Session paused" });
     // Its automatic start waits in the launch gate's queue (backend
     // core/launch_gate.py): it starts by itself once memory allows.
+    // A queued start that failed (core.pending `start_failed`): no session,
+    // a Needs you card (Try again / Dismiss). Never "Starting": the
+    // desktop's word (sessionState.ts START_FAILED_LABEL), in Needs you.
+    if (inst.pending && inst.start_failed && inst.start_failed.error)
+      return st("needs_you", { label: "Couldn't start", inBell: true,
+                               hint: "Couldn't start: " + String(inst.start_failed.error) +
+                                 ". Needs you has its card: Try again or Dismiss." });
     if (inst.waiting_for_memory) {
       var wchip = waitChip(inst.waiting_for_memory);
       return st("starting", { label: wchip, tone: "muted",

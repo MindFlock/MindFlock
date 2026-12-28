@@ -108,12 +108,18 @@ export function servedCard(raw: ServerCard): DecisionCard {
     prep: {},
     approve: c.yes?.op ? { label: c.yes.label, op: servedYes(c), why: c.yes.effect } : none,
     reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op), why: c.no.effect } : none,
-    extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: cardOp(c.id, x.op), why: "", key: x.key || "" })),
+    extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: servedExtraOp(c.id, x), why: "", key: x.key || "" })),
     steer: { label: "", op: null, placeholder: "" },
     hasDiff: false,
     since: Number(c.since) || 0,
     served,
   };
+}
+
+/** A served extra's op: "copy" copies its words here (the card stays);
+ * any other is answered through the server. */
+export function servedExtraOp(id: string, x: { op: string; text?: string }): ExtraOp {
+  return x.op === "copy" ? { op: "extra", act: "copy", text: String(x.text || "") } : cardOp(id, x.op);
 }
 
 /** The kinds one prompt on an agent's screen can be. A session has one

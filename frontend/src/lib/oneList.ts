@@ -63,7 +63,7 @@ export interface ServerCard {
   yes?: { label: string; effect: string; op: string; outward?: boolean; careful?: boolean } | null;
   no?: { label: string; effect: string; op: string; note_required?: boolean } | null;
   look_at?: { text: string; kind?: "command" | "file" } | null;
-  extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
+  extras?: Array<{ label: string; op: string; key?: string; outward?: boolean; text?: string }>;
   /** A card to check: the whole review (SPEC §6.1.1, backend core.carry). */
   review?: ServerReview | null;
   /** A plan waiting for a go: the plan itself (backend core.plan_card). */

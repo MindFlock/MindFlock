@@ -2652,6 +2652,20 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         gap("sessions")
     rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
     try:
+        # A queued start that failed is only a placeholder row (core.pending),
+        # not in the published sessions: its card (core.decisions_start)
+        # reads it from there.
+        from backend.web.core import pending as _pending
+
+        titles = {str(r.get("title") or "") for r in rows}
+        rows += [
+            r
+            for r in _pending.rows()
+            if r.get("start_failed") and str(r.get("title") or "") not in titles
+        ]
+    except Exception:  # noqa: BLE001 — the list never fails on one source
+        gap("sessions")
+    try:
         rows = read_prompts(rows)
     except Exception:  # noqa: BLE001 — the cards say a prompt was not read
         pass

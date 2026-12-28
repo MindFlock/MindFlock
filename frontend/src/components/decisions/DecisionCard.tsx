@@ -60,6 +60,8 @@ import { ReviewBlock } from "./ReviewBlock";
 import { PlanBlock } from "./PlanCard";
 import { planFirstLine } from "../../lib/planPrompt";
 import { openStop } from "../../lib/stopOpen";
+import { copyText } from "../../lib/clipboard";
+import { toast } from "../../lib/toast";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
@@ -227,6 +229,9 @@ function useOwnForms(p: DecisionCardProps) {
   const press = (b: FaceButton | FaceRow) => {
     // A failed stop's own dialog: the card opens it (lib/stopOpen).
     if (b.run.do === "stop") return openStop(p.card.title, p.card.flight?.step_id || "", b.run.edit);
+    // Copy the request (a failed queued start): here, and the card stays.
+    const copy = copyOf(b);
+    if (copy !== null) return void copyText(copy).then((ok) => toast(ok ? "Copied" : "Couldn't copy it", ok ? {} : { error: true }));
     if (own && "note" in b && b.note) return setNoteFor(b);
     if (own && "confirm" in b && b.confirm) return setConfirmFor(b);
     p.onPress(b);
@@ -736,6 +741,13 @@ function CompactCard(p: DecisionCardProps) {
       </article>
     </div>
   );
+}
+
+/** The words a press copies here (an extra `copy`: a failed queued start's
+ * request), or null for a press that is an answer. */
+export function copyOf(b: FaceButton | FaceRow): string | null {
+  const op = b.run.do === "op" ? (b.run.op as { op?: string; act?: string; text?: string }) : null;
+  return op && op.op === "extra" && op.act === "copy" ? String(op.text || "") : null;
 }
 
 /** The folds of a full card, in the contract's order: What it did (✓/✗

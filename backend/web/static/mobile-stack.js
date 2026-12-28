@@ -258,6 +258,9 @@ var MindFlockStack = (function () {
       if (!x || !x.op) return;
       // "open" is the page's own: it opens the session here, nothing is posted.
       if (x.op === "open") { if (card.session && card.session.title) extras.push(x); return; }
+      // "copy" is the page's own too: it copies its words (a failed queued
+      // start's request) here, nothing is posted and the card stays.
+      if (x.op === "copy") { if (str(x.text)) extras.push(x); return; }
       if (!ok(x)) { hidden.push(str(x.label)); return; }
       if (kind === "failed_stop" && (x.op === "run_again" || x.op === "skip")) quiet.push(x);
       else extras.push(x);
@@ -1236,6 +1239,17 @@ var MindFlockStack = (function () {
   }
 
   // ⋯: the card's other answers (what this phone may press), and Open session.
+  // Copy words to the clipboard and say so (the card stays where it is).
+  function copyWords(text) {
+    var done = function (ok) { toast(ok ? "Copied" : "Couldn't copy it", ok ? "" : "Select the words on the card instead"); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+        return;
+      }
+    } catch (e) { /* falls through */ }
+    done(false);
+  }
   function extrasSheet(c) {
     var f = face(c, S.answerOnly);
     var sh = openSheet(c.id, "more", "More for " + nameOf(c));
@@ -1243,7 +1257,11 @@ var MindFlockStack = (function () {
     f.extras.forEach(function (x) {
       var b = el("button", "v1s-sh-row-btn", str(x.label));
       b.type = "button";
-      b.addEventListener("click", function () { closeSheet(true); press(c, x.op, str(x.label)); });
+      b.addEventListener("click", function () {
+        if (x.op === "copy") { closeSheet(); copyWords(str(x.text)); return; }
+        closeSheet(true);
+        press(c, x.op, str(x.label));
+      });
       sh.appendChild(b);
     });
     if (f.computer) sh.appendChild(el("p", "v1s-computer", f.computer));

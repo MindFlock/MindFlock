@@ -27,6 +27,12 @@ dropped: :func:`fail` keeps its row with ``start_failed: {"error", "at",
 retry it. A failed row is no longer in flight: :func:`has`,
 :func:`snapshot` and :func:`provisioning_kinds` leave it out, and a new
 :func:`add` for its title (the retry) clears it.
+
+A failed row also keeps the words of its request (``words``), so they can
+be copied, and, while this server still holds the request itself
+(:func:`hold`: in memory, for the row's life), ``held: true``: its Needs you
+card then offers Try again, which :func:`take` hands over exactly once
+(core.decisions_start; core.session_create ``try_again``).
 """
 
 from __future__ import annotations
@@ -43,12 +49,17 @@ from backend.web.core.engine import get_engine
 
 # title -> {"kind": "pr"|"iss"|"tix", "since": epoch, **display meta}
 _PENDING: Dict[str, dict] = {}
+# title -> the request a failed start can be made again from (:func:`hold`):
+# {"payload", "person", "kind"}. Never served; dropped with its row.
+_HELD: Dict[str, dict] = {}
 _LOCK = threading.Lock()
 
 #: How long a failed start's row stays (the create-failure note's TTL).
 FAILED_TTL_S = 600.0
 #: How much of the lost task a failed row keeps, so a person can retry it.
 PROMPT_PREVIEW_CHARS = 200
+#: How much of the request's words a failed row keeps, to copy them.
+WORDS_CHARS = 4000
 
 
 def _prune_failed(now: float) -> None:
@@ -60,6 +71,8 @@ def _prune_failed(now: float) -> None:
         and now - float((m.get("start_failed") or {}).get("at") or 0) > FAILED_TTL_S
     ]:
         _PENDING.pop(t, None)
+    for t in [t for t in _HELD if not (_PENDING.get(t) or {}).get("start_failed")]:
+        _HELD.pop(t, None)
 
 
 def add(title: str, kind: str, **meta) -> None:
@@ -77,6 +90,7 @@ def add(title: str, kind: str, **meta) -> None:
         prev = _PENDING.get(title) or {}
         if prev.get("start_failed"):
             prev = {}
+            _HELD.pop(title, None)
         _PENDING[title] = {
             "kind": kind,
             "since": prev.get("since") or time.time(),
@@ -103,6 +117,7 @@ def fail(
         "error": str(error or "the session could not be started"),
         "at": now,
         "prompt_preview": str(prompt or "")[:PROMPT_PREVIEW_CHARS],
+        "words": str(prompt or "")[:WORDS_CHARS],
         "kind": str(kind or ""),
     }
     if not title:
@@ -151,8 +166,50 @@ def dismiss(title: str) -> bool:
     with _LOCK:
         if (_PENDING.get(title) or {}).get("start_failed"):
             _PENDING.pop(title, None)
+            _HELD.pop(title, None)
             return True
     return False
+
+
+def hold(title: str, request: dict) -> bool:
+    """Keep the request a FAILED start can be made again from (``{"payload",
+    "person", "kind"}``) while its row stays. False when ``title`` has no
+    failed row (nothing to hold it for)."""
+    if (
+        not title
+        or not isinstance(request, dict)
+        or not isinstance(request.get("payload"), dict)
+    ):
+        return False
+    with _LOCK:
+        _prune_failed(time.time())
+        if not (_PENDING.get(title) or {}).get("start_failed"):
+            return False
+        _HELD[title] = {
+            "payload": dict(request["payload"]),
+            "person": str(request.get("person") or ""),
+            "kind": str(request.get("kind") or "spawn"),
+        }
+        return True
+
+
+def held(title: str) -> bool:
+    """Whether a failed start's request is still held here (Try again)."""
+    if not title:
+        return False
+    with _LOCK:
+        _prune_failed(time.time())
+        return title in _HELD
+
+
+def take(title: str) -> Optional[dict]:
+    """Hand over a failed start's held request, exactly once: the first
+    caller gets it, every later one None (a second press starts nothing)."""
+    if not title:
+        return None
+    with _LOCK:
+        _prune_failed(time.time())
+        return _HELD.pop(title, None)
 
 
 def drop(title: str) -> None:
@@ -162,6 +219,7 @@ def drop(title: str) -> None:
         return
     with _LOCK:
         _PENDING.pop(title, None)
+        _HELD.pop(title, None)
 
 
 def has(title: str) -> bool:
@@ -273,6 +331,8 @@ def rows(engine=None) -> list:
     program = engine.default_program()
     provider = providers.resolve(program).name
     out = []
+    with _LOCK:
+        held_now = set(_HELD)
     for title, meta in snapshot(failed=True).items():
         # The instance exists now: the real snapshot entry is the truth.
         if title in engine.instances:
@@ -375,8 +435,12 @@ def rows(engine=None) -> list:
                 "check": None,
                 "ports": None,
                 "pending": True,
+                # A failed start: its record, and whether its request is
+                # still held here (Try again) — never the request itself.
                 "start_failed": (
-                    dict(meta["start_failed"]) if meta.get("start_failed") else None
+                    dict(meta["start_failed"], held=title in held_now)
+                    if meta.get("start_failed")
+                    else None
                 ),
             }
         )
