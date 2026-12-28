@@ -284,6 +284,10 @@ export const SECTIONS = [
       { screen: "ide", title: "Editor" },
     ],
   },
+  // Its own page, where a newcomer looks for "Connect GitHub" (newcomer
+  // judge 5, finding 7: nobody looked under Health). Old links to
+  // health/connections land here (resolvePlace).
+  { id: "connections", group: "work", label: "Connections", icon: "pr", lede: "GitHub, your ticket tracker and your agents: what MindFlock talks to.", parts: [{ screen: "connections", bare: true }] },
   { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup", bare: true }] },
   {
     id: "computers",
@@ -310,9 +314,8 @@ export const SECTIONS = [
     group: "mindflock",
     label: "Health",
     icon: "ci",
-    lede: "What MindFlock talks to, and how this computer copes.",
+    lede: "The tools MindFlock needs, and how this computer copes.",
     parts: [
-      { screen: "connections", title: "Connections", bare: true },
       { screen: "doctor", title: "Tools on this computer", bare: true },
       { screen: "thiscomputer", title: "This computer", bare: true },
       { screen: "logs", title: "System logs", drill: true },
@@ -351,6 +354,10 @@ export const SECTION_ALIASES: Readonly<Record<string, SettingsSectionId>> = {
   "your-computers": "computers",
   incoming: "new-work",
 };
+
+/** Screens that left the section an old link names for one of their own:
+ * `<old section>/<screen>` lands where they are now. */
+const MOVED_SCREENS: ReadonlySet<string> = new Set(["connections"]);
 
 /** The sections this build shows, each with only its live parts (Site
  * traffic only in a dev shell). */
@@ -392,6 +399,13 @@ export function resolvePlace(target: string | null | undefined, sections: readon
   if (section) {
     const sub = rest ? resolveScreenKey(rest, screens) : "";
     const part = (section.parts || []).find((p) => p.screen === sub);
+    // A screen that moved to another section (health/connections, from
+    // before Connections had its own page): where it is now. Any other sub
+    // the section does not hold is just the section.
+    if (sub && !part && MOVED_SCREENS.has(sub)) {
+      const home = sections.find((s) => (s.parts || []).some((p) => p.screen === sub));
+      if (home) return { kind: "section", section: home.id, sub: home.parts?.[0]?.screen === sub ? "" : sub };
+    }
     return { kind: "section", section: section.id, sub: part && part !== section.parts?.[0] ? part.screen : "" };
   }
   // One of today's screen keys: the section that holds it now.

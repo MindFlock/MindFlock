@@ -590,10 +590,36 @@ describe("keys and words", () => {
 
   it("the keys line, by stage", () => {
     expect(SELECT_KEYS).toEqual({
-      single: "1–9 picks · Esc later",
-      multi: "1–9 ticks · Enter next · Esc later",
-      review: "Enter submits · Esc later",
+      single: "1–9 picks · J later · Esc closes",
+      multi: "1–9 ticks · Enter next · J later · Esc closes",
+      review: "Enter submits · J later · Esc closes",
     });
+  });
+
+  it("Esc closes the pop-up and puts nothing off; J is Later (newcomer judge 5, finding 4)", async () => {
+    const { closeAsk, laterKey } = await import("../components/dialogs/AskDialog");
+    const { stackAsk, openAskFromStack } = await import("../lib/ask");
+    const { useUi } = await import("../state/store");
+    // Over Needs you: Esc ends the stack's pop-up as "closed", never "later".
+    const heard: string[] = [];
+    const off = stackAsk.onEnd((_a, how) => heard.push(how));
+    openAskFromStack("orchestrator", "ask:orchestrator#4");
+    closeAsk("orchestrator");
+    expect(heard).toEqual(["closed"]);
+    expect(useUi.getState().openDialog).toBeNull();
+    off();
+    // J, plain, outside a field: Later. Not while typing, not with a modifier.
+    const k = (key: string, mods: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+    expect(laterKey(k("j"), false)).toBe(true);
+    expect(laterKey(k("j"), true)).toBe(false);
+    expect(laterKey(k("j", { metaKey: true }), false)).toBe(false);
+    expect(laterKey(k("Escape"), false)).toBe(false);
+    // The dialog's Esc and × close it; nothing there calls Later or opens the next ask.
+    const c = code("components/dialogs/AskDialog.tsx");
+    expect(c).toContain("onCancel={() => closeAsk(current.title)}");
+    expect(c).not.toContain("onCancel={() => laterRef.current?.()}");
+    expect(c).not.toContain("Esc later");
+    expect(c).toContain("Later <Kbd>J</Kbd>");
   });
 });
 

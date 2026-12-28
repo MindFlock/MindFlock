@@ -49,11 +49,22 @@ describe("a toast that says something failed or was not done", () => {
   });
 
   it("a newer toast never pushes it off: the newest folds into the bell instead", () => {
+    // Only the newest failure is full size (judge 5 daily 4): the older
+    // ones wait in the bell, never dropped.
     const store = createToastStore();
     for (let i = 0; i < TOAST_MAX; i++) showToast(toastInput("Couldn't send it " + i), store);
+    expect(store.shown().map((t) => t.title)).toEqual(["Couldn't send it 2"]);
+    expect(store.folded().map((t) => t.title)).toEqual(["Couldn't send it 0", "Couldn't send it 1"]);
     showToast(toastInput("Started api-auth"), store);
-    expect(store.shown().map((t) => t.title)).toEqual(["Couldn't send it 0", "Couldn't send it 1", "Couldn't send it 2"]);
-    expect(store.folded().map((t) => t.title)).toEqual(["Started api-auth"]);
+    expect(store.shown().map((t) => t.title)).toEqual(["Couldn't send it 2", "Started api-auth"]);
+    // A full stack of a failure and two Undos: the newest folds into the bell.
+    const full = createToastStore();
+    showToast(toastInput("Couldn't send it"), full);
+    showToast(toastInput("Closed a", { action: { label: "Undo", onClick: () => {} } }), full);
+    showToast(toastInput("Closed b", { action: { label: "Undo", onClick: () => {} } }), full);
+    showToast(toastInput("Started api-auth"), full);
+    expect(full.shown().map((t) => t.title)).toEqual(["Couldn't send it", "Closed a", "Closed b"]);
+    expect(full.folded().map((t) => t.title)).toEqual(["Started api-auth"]);
     // A plain toast still steps aside for a newer one.
     const two = createToastStore();
     showToast(toastInput("Couldn't send it"), two);
@@ -83,7 +94,7 @@ describe("a failure toast says why and opens the session", () => {
       expect(src.slice(at, at + 200), kind).toContain("onClick: () => openSession(env.session)");
     }
     expect(src).toContain('onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : openSession(env.session))');
-    expect(src).toContain("{ onClick: () => openSession(env.session), error: true }");
+    expect(src).toContain("{ onClick: () => openSession(env.session), error: true, id: answerToastId(env.session) }");
     expect(src).toContain("say(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => openSession(t) });");
   });
 });

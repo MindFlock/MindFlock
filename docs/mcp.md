@@ -3401,7 +3401,7 @@ else.
 
 **`ship_session` returns a `handoff`.** Neither the `gh` CLI nor a GitHub token
 is available, so the PR (or the merge) is one click on GitHub instead. Add a
-token with Settings → Health → Connections → GitHub → **Connect**, or install `gh`, to
+token with Settings → Connections → GitHub → **Connect**, or install `gh`, to
 let it finish on its own.
 
 **`spawn_ticket_session` can't find the ticket.** It matches against the

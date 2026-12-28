@@ -890,7 +890,7 @@ function PaneImpl({
             ) : inst.in_place ? (
               <p>Starting the session…</p>
             ) : (
-              <p>Creating worktree{inst.branch ? " on " + inst.branch : ""}…</p>
+              <p>Making its own copy of the project{inst.branch ? " on branch " + inst.branch : ""}…</p>
             )}
           </div>
         </div>

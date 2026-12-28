@@ -75,10 +75,18 @@ def test_ids_are_unique():
 # --------------------------------------------------------------------------- #
 
 
-def test_the_tree_is_twenty_sections_plus_projects():
+def test_the_tree_is_twenty_one_sections_plus_projects():
     groups = {g for g, _ in R.SECTION_GROUPS}
     assert all(s.group in groups for s in R.SECTIONS)
-    assert len([s for s in R.SECTIONS if s.id != "projects"]) == 20
+    # Twenty, and Connections on its own page since newcomer judge 5
+    # (finding 7: nobody looked for Connect GitHub under Health).
+    assert len([s for s in R.SECTIONS if s.id != "projects"]) == 21
+    conn = next(s for s in R.SECTIONS if s.id == "connections")
+    assert (conn.group, conn.label) == ("work", "Connections")
+    assert {d.id for d in R.registry() if d.section == "connections"} == {
+        "github.token",
+        "github.oauth_client_id",
+    }
     assert all(s.norm in R.SCOPES for s in R.SECTIONS)
     assert len({s.id for s in R.SECTIONS}) == len(R.SECTIONS)
 

@@ -185,7 +185,13 @@ def destinations(
         match = dict(
             session_fields(by_title[target]),
             how=how,
-            why=WHY.get(how, ""),
+            # A session that waits on you or is mid-turn is offered, never
+            # pre-selected, and the line says why (prompt_router.busy_words).
+            why=(
+                str(routed.get("reason") or "")
+                if routed.get("busy")
+                else WHY.get(how, "")
+            ),
             confidence=str(routed.get("confidence") or "low"),
         )
     first: List[str] = [str(c) for c in routed.get("choices") or [] if c in by_title]

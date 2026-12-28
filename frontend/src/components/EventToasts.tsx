@@ -23,6 +23,7 @@ import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
 import { say, installToastLook, shipFailedToast, type LookOpts } from "../lib/toastLook";
+import { answerToastId } from "../lib/answerToast";
 import { quietToastFor } from "../lib/quietNews";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
@@ -114,7 +115,7 @@ function notifyOnce(session: string, state: string, msg: string, opts?: LookOpts
   const now = Date.now();
   if (now - (notifyAt.get(key) || 0) < 30000) return;
   notifyAt.set(key, now);
-  say(msg, { ...opts, id: "ev:" + key });
+  say(msg, { ...opts, id: opts?.id || "ev:" + key });
 }
 
 /** A merged PR's toast: "<session> landed" over "PR #312 merged into main",
@@ -485,7 +486,10 @@ function MainWindowToasts() {
             "ftstop",
             // "halted" is a retired word (words table: Halted → Failed; judge 2 N9).
             shipFailedToast(namedSlot(env.session), String(d.reason || ""), !!d.note),
-            { onClick: () => openSession(env.session), error: true }
+            // The answer's own toast ("Committed and pushed. Not done: …")
+            // is this same failure: one toast, updated in place (judge 5
+            // daily 4: it showed as two).
+            { onClick: () => openSession(env.session), error: true, id: answerToastId(env.session) }
           );
       })
     );

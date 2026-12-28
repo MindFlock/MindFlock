@@ -296,3 +296,17 @@ def test_with_nothing_in_focus_a_plainly_general_task_stays_general(placed):
     assert body["repo"]["kind"] == "general"
     # A schedule still needs a folder: your only project.
     assert body["schedule"]["repo"]["path"] == "/w/todo-app"
+
+
+def test_shared_words_offer_a_working_session_but_start_a_new_one(client):
+    # Judge 5 daily 2: api-auth is mid-turn, so its shared words only offer
+    # it; Enter starts a new session, and the line under it says why.
+    body = client.post(
+        "/api/work/destinations", json={"text": "password reset tokens expire too soon"}
+    ).json()
+    assert body["match"]["title"] == "api-auth"
+    assert body["match"]["confidence"] == "low"
+    assert body["preselect"] == "new"
+    assert body["match"]["why"].startswith(
+        "api-auth is in the middle of a turn, so this starts a new session"
+    )

@@ -222,7 +222,8 @@ def test_no_welcome_hint_and_the_customize_hint_points_at_prompts():
     # The tip rides the rail's one notices line (first-time judge, finding 7).
     assert "<RailNotices tip={!calm} />" in side
     notices = _code("components/sidebar/RailNotices.tsx")
-    assert "such as your saved prompts: Customize, at its foot." in notices
+    # The foot shows a gear, not the word (newcomer judge 5).
+    assert "saved prompts: click the gear at its bottom (Customize)." in notices
     assert "Outbox" not in side
     footer = _code("components/sidebar/FooterCustomize.tsx")
     assert '<Icon name="gear" size={14} />' in footer

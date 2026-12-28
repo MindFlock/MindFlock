@@ -152,6 +152,9 @@ starts a session on its own branch.
   says why in its tooltip).
 - The **Route** row picks what happens after the agent is done. **Just the
   agent** means nothing happens after it. See [Routes](flights.md).
+- After a route, agent, account, folder or computer is picked (by keyboard or
+  mouse), the focus goes back to the text, so Enter starts. A pick that opens
+  something else (the folder browser, a sign-in) keeps its own focus.
 - **More options** opens the full form: the model, the name, the base branch,
   launch flags, Plan first, workers.
 
@@ -164,6 +167,13 @@ schedule. In the docs and in Settings this is called **Dispatch**.
 Ctrl+Shift+Space opens Dispatch as a panel at the side, with everything you
 have sent.
 
+- **Finding a session:** one or two words that are part of a running
+  session's name ("migration" for db-migration, "schema", "migr") list
+  **Open db-migration** first, and Enter opens it; **Send it** comes after.
+  A word counts when it is a word of the name, the start of one, or a piece
+  of three letters or more. Several sessions match: each gets its own Open
+  row, the best first, and Enter never sends. A sentence of three words or
+  more, or a word no name holds, is sent as before.
 - **Stopping:** "stop", "stop all", "stop everything", "pause all" or "halt"
   lists **Stop all…** first: Enter opens Routes › Running by itself with its
   own confirm. "pause api-auth" or "close api-auth" lists that session's
@@ -179,12 +189,17 @@ have sent.
 - **Where new work runs:** in the project the text names, else in the project
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
-  is offered second.
+  is offered second. Shared words alone never send new work into a session
+  that is waiting on you or in the middle of a turn, on the desktop or the
+  phone: it starts a new session, the line says why, and that session is
+  offered. Its name or @name still sends to it.
 - **@name** at the front sends the text to that session; a near miss
   ("@dark-mood" for dark-mode) still finds it. A name that is no session
   says **No session called zebra** and lists the running sessions to send it
-  to, closest name first; Enter starts nothing then. **Start a new session
-  instead** is the last row. Dispatch holds such a line the same way.
+  to, closest name first. Enter there sends nothing and chooses nothing,
+  however often you press it: an arrow key, a click or more typing chooses
+  a session. **Start a new session instead** is the last row. Dispatch holds
+  such a line the same way.
 - **Schedule it…** runs in the same project. With none (or several equally
   likely) it asks "Which folder should it run in?" right there, with your
   projects and Other folder…. Clicking the highlighted row does what Enter
@@ -272,7 +287,7 @@ pages) and an **Accent**. The phone page is always dark.
 
 **GitHub** lets MindFlock open and merge pull requests and watch their
 checks. Open **Finish setting up** at the foot of the sidebar and click
-**Connect GitHub**, or go to Settings › Health › Connections. Click **Sign in
+**Connect GitHub**, or go to Settings › Connections. Click **Sign in
 with GitHub** and type the code it shows on GitHub's page. If that button is
 not there, make a token on GitHub (the dialog's first step opens the page,
 already filled in), paste it and click **Save & test**. You can push without
@@ -2323,8 +2338,14 @@ what you type and their new output until memory recovers*, and that putting
 idle agents to sleep or closing sessions frees memory fastest (the wording
 lives in `lib/memorySlow.ts`). **See what's using it** opens the sidebar's
 Memory list (biggest sessions first; with that bar hidden, the same list opens
-above the notice). **Hide** lasts until the level worsens or clears and
-returns.
+above the notice). From the notice the list rises from the button itself: its
+foot on the button, its left edge at the button's, at most 60% of the window
+high and scrolling past that. **Move to <computer>…** names a computer with
+room. A computer that refused or failed a move ("mac-mini's MindFlock cannot
+receive files yet") is left out of the notice and the list's Move buttons
+until it changes: its MindFlock's version is another, or it went away and
+came back. The next computer with room is offered instead, or none.
+**Hide** lasts until the level worsens or clears and returns.
 
 **A slow server is not a lost one.** Under memory pressure the server itself
 can stall for seconds to minutes (every process waits on the disk), long
@@ -2874,7 +2895,9 @@ window closes it. The items, in groups:
 **Move to repo…** (the Session group; `dialogs/MoveToRepoDialog.tsx`) gives a
 General session, or one that started in the wrong place, a new branch in
 another repo. The field is seeded with the repo guessed from the session's
-task, and the guess's other repos are chips under it. The dialog says what
+task, and the guess's other repos are chips under it; the repo the session
+is in already is never one of them. When the move lands, the toast names the
+repo (*Moved “fix-login” to acme-web*), never the new folder's path. The dialog says what
 happens to the chat before you press **Move**: Claude Code and Codex carry on
 in the same conversation, and other agents start fresh with a summary of it
 as their first prompt. A worktree with uncommitted or unshipped work is refused
@@ -2916,6 +2939,16 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   setup ▸** on the tile's ⋯) · **Copy folder path** · on a pane's ⋯ only, **Customize
   header…** (Customize opened on its Pane header page)
 - then the two ways to leave a session: **✕ Close** and **Delete…**.
+
+Each way to stop a session carries a muted short line under it saying how it
+differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** *Stops the
+agent. Stays in the sidebar; Resume starts it again* · **Sleep** *Stops the
+agent to free memory. Opening it wakes it, same chat* · **Close** *Stops it
+and leaves the sidebar. Reopen it from Recently closed* · **Delete…**
+*Deletes its folder and branch, unsaved work too. No way back* (a session
+working in place: *Removes it from MindFlock. Its folder and branch stay*).
+**Workers…** says *Helper sessions this one starts, each on its own branch*
+and **Couldn’t do this…** *Puts it on a list of work to try again later*.
 
 Every verb's label, shortcut and when-it-applies rule comes from one table
 (`lib/sessionActionTable.ts`) that this menu, the command palette and the
@@ -3000,7 +3033,13 @@ takes to read (at least 1.4 s, 6 s with a button) and is a polite live
 region. A toast that says something failed or was not done (*… failed*,
 *Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
 as they need and it stays until you dismiss it (its ×); a newer toast never
-pushes it off. It says its reason (*Shipping failed on release-notes: failed
+pushes it off. Only the newest failure is full size: a new one moves the
+older ones into the bell, and one line under it says **2 more · see them**,
+which opens the bell, where each is a row with its own button. So failures
+never cover more than one toast's height plus that line. One failure is one
+toast: a push that stopped half way says it once (*Committed and pushed. Not
+done: open the PR (…)*), not again as *Shipping failed on …*. It says its
+reason (*Shipping failed on release-notes: failed
 to open a pull request: gh: not available*), and its **Open** puts the session
 it is about in front, even from Needs you (`EventToasts` `openSession`).
 
@@ -4425,7 +4464,7 @@ notification, and their **Reply** opens the card on it. Then:
   `/send {text, dialog_safe: true}`). The **review** step reads as a
   confirmation: the answers listed, then **one** primary **Submit answers**
   beside a plain **Cancel** in the dialog-button row — no digit badges there
-  (1 / 2 still press them; Enter is Submit answers, Esc is Later). The step
+  (1 / 2 still press them; Enter is Submit answers, J is Later). The step
   buttons sit in that same row: **‹ Back** on the left, the step's one
   primary on the right — **Next ›** on a multi-select, labelled from the
   prompt's own `button` (**Submit**, no arrow, on the last question). Every post carries the
@@ -4445,7 +4484,10 @@ notification, and their **Reply** opens the card on it. Then:
   new line — and **Open the pane ↗**. If a dialog came up meanwhile the send is
   refused and the pop-up shows the dialog.
 
-**Later** (**Esc**) puts it off: a question is dismissed on the server
+**Esc** (and the ×) closes the card and does nothing else: the ask is not
+put off and no other ask opens; over Needs you its card stays where it was.
+**Later** (its button, or **J** when you are not typing in a field) puts it
+off and shows the next ask: a question is dismissed on the server
 (`POST …/asking/dismiss`), a dialog is snoozed until its prompt changes; the
 bell keeps either. Once the server takes an answer the card steps to the next
 session still asking, or closes — right away, not when the session's row
@@ -4998,13 +5040,17 @@ the same.)
 ## Bulk session actions
 
 Select sessions right on the rail: **Ctrl/⌘-click** a row to pick it,
-**Shift-click** to pick the range from the last pick, **Space** on a focused
+**Shift-click** to pick the range from the last pick (with nothing picked yet,
+the row a plain click chose counts as the first pick, so ⌘-click or
+Shift-click after it takes it too), **Space** on a focused
 row to add or drop it, **Shift+↑/↓** to grow the pick, or the head's
 **Select ▾** to pick every session in a state (*All waiting on you*, *All
 stopped or failing*, *All finished*, *All sleeping*, *All working*, *All idle
 or not started*, *Every session*; each with its count). Picked rows are tinted
 with a ✓ where their slot number was, and the sidebar head says *N selected*
-with **Select ▾** and **✕**.
+with **Select ▾** and **✕**. While rows are picked the rail holds its order:
+no re-sort, and a session that starts meanwhile goes to the end of the list
+instead of pushing the rows down; it catches up when the selection ends.
 
 While anything is selected, the **selection bar** sits in the middle of the
 lower bar (with nothing selected it is not in the DOM, and no pane moves
@@ -5091,11 +5137,11 @@ Authentication section. If the token leaks, regenerate it from Settings →
   where it is; `Tab` completes folders and **Browse…** picks one, exactly as
   New's folder field — the line *MindFlock pauses the agent, moves the
   folder, and resumes it there. Linked worktrees are repaired.*, a box
-  **Even if it is mid-turn** (`force`), and Cancel / **Move** (greyed until
+  **Even if it is in the middle of a task** (`force`), and Cancel / **Move** (greyed until
   the path names a new folder). Move sends `POST /api/instances/{title}/move
   {dest, force}`; the 202 closes the dialog, toasts *Moving "name"…* and the
   row carries `moving: true` (a client-only mark that survives polls) until
-  `session.moved` — a toast *Moved "name" to /new/path* and a refetch — or
+  `session.moved` — a toast *Moved "name" to path* (the folder by name; after Move to repo, the repo) and a refetch — or
   `session.move_failed` — an error card *Moving "name" failed* with the
   reason — or a minute passes. A 409 `working` without the box ticked is
   answered inside the dialog (*The agent is mid-turn — tick the box to move
@@ -6766,7 +6812,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
     the step shows a skeleton of the install row, then the setup payload's own
     doctor result, never an empty card. **Re-check**. ② **Sign in to your
     agent** (the default agent's **agent card** — the same card Settings →
-    Health → Connections, Agents and Custom agents show, with its one next action:
+    Connections, Agents and Custom agents show, with its one next action:
     **Install** → **Sign in** → **Test**; *Using Claude Code · change*; *Using
     an API key instead? Add an API key* — opens Settings → Accounts & limits with its
     add form on **API key** for the default agent, via the one-shot intent in
@@ -6914,6 +6960,13 @@ first-run hint left in the sidebar points at Customize.
 
 ### Tours
 
+The first-run card's last step, *What should it do first?*, offers three
+first tasks as chips (`firstrun/StepTask.tsx`): *Explain how this project
+fits together*, *Find and fix a failing test*, *Improve the README*; for an
+empty new project, which has no code yet, *Set up a starter app*, *Add a
+README that says what this is for* and *Ask me what to build, then plan it*
+(`EMPTY_CHIPS`, the CLI's `init_wizard.EMPTY_CHIPS` too).
+
 **There is one tour** (SPEC §10.3, decision 83: nothing opens by itself over
 your work). After the first-run card's **Start**, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
@@ -6993,10 +7046,14 @@ The rules:
 - Nothing in the first three minutes after the page loads (`lib/quietMoment`,
   the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
-- Never over a dialog, a popover or a tour, never while a terminal or a text
-  box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
-  window, a guest view or a narrow window. A tip whose control isn't on screen
-  waits.
+- Never over a dialog, a popover or a tour, never while a text field outside
+  a terminal has the focus (a rename in place, a form, the top box), never
+  while a terminal or a text box had keys in the last 8 seconds, and never in
+  a hidden tab, a pop-out window, a guest view or a narrow window. A tip whose
+  control isn't on screen waits. One already up goes the moment a dialog
+  opens or a field takes the focus, not at the next 4-second check (newcomer
+  judge 5 saw one cover a route's title being renamed, and one left behind
+  Recently closed).
 - Got it, No more tips, `Esc` or the button retire it. One left alone fades
   after 40 seconds and is retired after its third appearance.
 - **Settings → General → Help → Show feature tips** turns them all off.
@@ -7079,7 +7136,7 @@ wants to use your confidential information* prompt no longer appears for
 github.com at each clone or push, and **Check I can push** exercises the
 same helper a session's push will. Every one of these routes is for the
 person at this computer (`privileged()`), never a relayed or anonymous caller.
-Settings → Health → Connections' GitHub card links its **Docs** here.
+Settings → Connections' GitHub card links its **Docs** here.
 
 ## Make-PR dialog
 
@@ -7184,13 +7241,18 @@ Opened from the **Recently closed** link under the session list, which
 shows only while there is something to list (it shares the `recently-closed`
 query Verify uses, and refreshes when a session is deleted) or from the
 palette's **Recently closed…**; `Ctrl+Shift+T` / `Ctrl+Z` reopen the last one
-without it. **Reopen** here says *Reopened <name>*, as `Ctrl+Shift+T` does. Rows come from `GET /api/recent`. Forget, Delete, **Delete unused worktrees** and its
-follow-up confirm in a bar under the header, and failures show in a
+without it. **Reopen** here says *Reopened <name>*, as `Ctrl+Shift+T` does. Rows come from `GET /api/recent`.
+The page leads with the filter and the list, each row's **Reopen** first; the
+count and sizes, the sweep and **Refresh** sit in a quiet bar under the list,
+and no button is red until you press it: only the question it asks has a red
+**Delete**. Forget, Delete, the sweep and its
+follow-up confirm in a bar beside those buttons, and failures show in a
 bottom-right card — never a browser `confirm()` or `alert()`, which the desktop
 app does not implement.
 
-Each row carries both identities — the saved name / branch / session title, then
-badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
+Each row carries both identities — the saved name or else the session's name
+first, its branch under it (judge 5 daily 11: the cut-off branch led the row),
+then badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
 `provisioned`, `worktree gone`, `in use: <session>`), when it was last used
 ("closed 3d ago" for a session, "used 5d ago" for a leftover directory), and its
 size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
@@ -7662,9 +7724,11 @@ they report (`onMeasure`), so wide lines and open boxes get room.
 **Placing and Tidy.** Lines you haven't moved are packed (`placeLines`):
 newest first, each at the top-most then left-most free spot, wrapping at the
 width whose Fit shows them largest, never on top of another line. They flow
-again on every Fit, when the Canvas opens and when sessions come or go — not
-while you drag, pan or have a menu open (docs/flights.md "As built: the
-Canvas fills the window"). Drag a line by its bar and it stays where you drop it
+again on every Fit and when the Canvas first opens — not while you drag, pan
+or have a menu open (docs/flights.md "As built: the Canvas fills the
+window"). A session coming or going moves no other line: a new one goes into
+free space, a closed one leaves its room, and back from Terminals every line
+is where it was (kept for this visit); Fit or Tidy packs them again. Drag a line by its bar and it stays where you drop it
 (pinned). **Tidy** in the toolbar (or `T`) forgets every pin and the lines
 slide back to their organized spots; a line's ⋯ **Tidy this line** does it for
 one. All of it — spot, pin, size, open box — is remembered on this device
@@ -8124,7 +8188,15 @@ now? A merge can't be undone from here." — **Keep it** / **Merge**).
 in ⋯ under its own words, with "A standing rule: it won't ask for this
 again" under it; so are **Type an answer…**, **Skip
 this stop**, **Open the diff** and **Open the session**. A failed stop shows
-**Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
+**Run it again** (R), **Skip this stop** and **Edit the stop…** as a small
+row of quiet buttons above the two, and the two themselves are the pair
+every card has: No and Yes side by side, the same size and place, on the
+desktop and the phone. Its title says the error once: "“Run the tests”
+failed" or "Scheduled run of “Weekly digest” failed at “Check the links”",
+with the error under it (its Look at line, or What happened).
+Its **Open** (O) and **Edit the stop…** open that stop's dialog on the
+session's Route tab; closing the dialog (Esc, ×, or after Save or Run it
+again) brings you back to Needs you, on the same card.
 A question with answers to choose from shows them as numbered rows (1–5,
 then **More…**), the first one filled; the reply box is in ⋯.
 
@@ -8524,7 +8596,7 @@ when it is deep-linked one — so every old link keeps working, including the
 values) and the welcome tour's setup slides. A target may also name a source
 after a colon — `tickets:jira`, `prs:acme/api` (`parseIntakeTarget`) — and the
 tab then opens that source's heading with its editor open, scrolled into view:
-this is what a ticket source's **Open in Incoming work** on Settings → Health → Connections does
+this is what a ticket source's **Open in Incoming work** on Settings → Connections does
 (the row's `source_id`), instead of landing on the top of the tab.
 
 **Running on another of your computers.** With [Your computers](#settings-)
@@ -8882,7 +8954,7 @@ a day and nothing Test fills in is missing), **Needs attention** (with why:
 fill in (run Test)*, *last tested over a day ago — retest*) or **Off** (*no
 credentials yet*) — read from the verdict stored on the source
 (`last_test`), never from whether a token happens to be saved; Settings →
-Health → Connections reads the same rule. Required fields wear a red **\***, and a
+Connections reads the same rule. Required fields wear a red **\***, and a
 field Test fills in says *filled by Test*. A save is checked against the
 provider catalog (required fields, URL / email / key / gid shapes, *Anyone's*
 needing an ingest state); what it refuses shows inline under each field, the
@@ -8900,7 +8972,7 @@ is looked up by Test from the token — one workspace fills it in, several offer
 section*, **Move to section on start** and **Comment when moved**. A GitHub
 Issues source has no token field; one saved before the single GitHub credential
 still carries its own and says *This source still has its own token — move it
-to Settings → Health → Connections → GitHub → Connect (read as a fallback this release,
+to Settings → Connections → GitHub → Connect (read as a fallback this release,
 ignored from the next)*.
 
 A ticket source's and a repository's **Fast-track to** offer **Off** plus the
@@ -10350,16 +10422,23 @@ A few screens got quieter:
   Advanced fold. The **Default agent** tiles mark the default from the
   start: with nothing saved (a new install), the agent the server starts
   sessions with (`is_default` on `/api/providers/status`) is marked, shown
-  and not saved (`defaultAgent.initialDefault`). Turning on a skip-permissions flag shows *⚠ Skip permission
+  and not saved (`defaultAgent.initialDefault`). A default that is installed
+  but not signed in says so at once, under the tiles: *Codex is the default
+  now, but it isn't signed in: new sessions with it stop at its sign-in. Sign
+  in below.* (`defaultAgent.defaultSignInLine`). Turning on a skip-permissions flag shows *⚠ Skip permission
   prompts: the agent runs commands and edits files without asking you*
   (`SKIP_PERMISSIONS_LABEL` / `SKIP_PERMISSIONS_TIP`, exported for the flag
   chips). Its flags field suggests a
   harmless per-agent example (never a permission-skipping flag), and
-  **Sessions running at once** says it plainly: no limit on sessions you
+  **Sessions running at once** says it plainly (its tip ends *unless you set
+  a number here*, with the config key only in a *For scripts:* line): no limit on sessions you
   start, a **Set in Incoming work ›** row for auto-started ticket sessions
   (`engine.max_sessions` is set only in Incoming work › Auto-start), and a link to Agent
   orchestration's spawn limits for sessions an agent starts.
-- **Connections** leads with **What you use** — the default agent, GitHub
+- **Connections** (its own page in the Work group, after Projects & git:
+  a newcomer looks for **Connect GitHub** there, not under Health;
+  `#settings/connections` and the old `#settings/health/connections` land
+  on it) leads with **What you use** — the default agent, GitHub
   and the ticket tracker — and its header count covers exactly those rows in
   both modes. Every other agent CLI installed on the machine is folded under
   **Other agents on this computer (N)** with neutral pills (**Not set up**,
@@ -10731,7 +10810,9 @@ labels above the inputs.
   attached (see [Agent teams](#agent-teams-mindflock-mcp)). Applies on each
   session's next launch; a running agent keeps what it started with. When the
   server runs with `MINDFLOCK_AGENT_MCP=0` the switch is drawn off and locked,
-  **Locked** on it and the reason as its line (judge 2 N10); a worker limit an
+  **Locked** on it and the reason as its line in plain words (*this run of
+  MindFlock was started with workers turned off*), the variable's name only
+  in its *For scripts:* tail (judge 2 N10, newcomer judge 5); a worker limit an
   environment variable sets shows that value, locked, the same way. Under Shared tools › More options, **Sessions an agent may manage** (`general.agent_mcp_scope`, was Agent MCP scope):
   *Default (children)*, *Children* (manage only the sessions it spawned),
   *Read-only* (look and check its inbox, no messaging) or *All* (manage any
@@ -10887,9 +10968,11 @@ labels above the inputs.
   that pre-fill the New-session dialog are set on **Agents** (*Extra flags
   for new sessions*).
 - **Your computers** (screen key `devices`; was Devices) is the one place for
-  your own machines. The **You** card (*You — the same on every computer you
-  pair.*: name, git author name and email for MindFlock's own commits, the
-  person id with Copy — `GET/POST /api/person`, see [people.md](people.md))
+  your own machines. The **You** card (*One person on all your computers*:
+  rows for the name, the git author name and email for MindFlock's own
+  commits, and the person id with Copy, **Save** at the card's head, the
+  same card and rows as the rest of the page — `GET/POST /api/person`, see
+  [people.md](people.md))
   comes LAST, after **Add a computer** and Settings sync — you come here to add a
   computer, not to fill in a form. **Add a computer** (here, the bottom bar's
   devices item, Move to's last row, Finish setting up and When this computer
@@ -11016,15 +11099,17 @@ labels above the inputs.
   sync is holding a synced default agent back because its CLI isn't installed
   here (*Not applied here*), an **Install …** button runs the doctor's install
   terminal for it, then syncs so the setting applies.
-- **Your computers → Advanced — other ways to trust a machine** — a fold at
-  the bottom holding the older routes, each with one line on when you'd still
-  use it: **Trusted Tailscale accounts** (moved from Security — for a phone or
+- **Your computers → Other ways to trust a computer** — a card like the rest
+  of the page (judge 5 daily 10: it was an upper-case fold over full-width
+  inputs), its rows in its **More options** fold, each with one line on when
+  you'd still use it: **Trusted Tailscale accounts** (moved from Security — for a phone or
   laptop that doesn't run MindFlock), **Allow remote control** (moved from
   Security — for a MindFlock too old to join your computers, or one you don't
   own) and **Pair by pasted token** (the sidebar's old Connect… dialog, now an
   inline form — for someone else's MindFlock on your tailnet, or one too old
-  to join). The sidebar's **Connect…** opens Your computers with this fold open
-  and that computer preselected.
+  to join). Each trusted Tailscale account is a row with a switch. The
+  sidebar's **Connect…** opens Your computers with this fold open and that
+  computer preselected.
 - **Your computers → Settings sync** (`GET/POST /api/settings/sync`,
   `backend/web/core/settings_sync.py`; it used to sit under Security) —
   keeps the settings that belong to *you* the same on every one of your
@@ -11185,15 +11270,23 @@ labels above the inputs.
   `sandbox-exec` on macOS) and can install `cloudflared`. Shared folders run
   on Linux and macOS. Design and protocol in [peer-link.md](peer-link.md).
 - **Your phone** (screen key `mobile`; was Mobile) — getting this MindFlock
-  onto your phone, as four rows, each with its own live ✓/✗: **1 Tailscale on
+  onto your phone. The first card says, before anything else, *Your phone
+  needs Tailscale, a free app, signed in to the same account as this
+  computer.* and then what to do: *Do steps 1 to 3 below. Then MindFlock's
+  code shows in step 4.*, or, once that code is on the screen, *Scan
+  MindFlock's code in step 4 with the phone's camera*. No line says to scan
+  a code while MindFlock's own code is not there. Then the steps, numbered
+  in the order you do them, each with its own live ✓/✗: **1. Tailscale on
   this computer** (`GET /api/tailscale/health`: ✓ when running; installed but
   stopped says *Tailscale is installed but not running. Start it:* with the
   one command in a Copy box; not installed or signed out shows the Tailscale
-  card with its install guidance and **Sign in**), **2 Tailscale on your
-  phone** (*as <login>* when known, with *This QR gets the app*), **3 Your
-  phone can reach this computer** (✗ while MindFlock answers only this
-  computer, with **Let your phone reach this computer**), and **4 Scan to open
-  MindFlock** — the QR and the `/m` URLs (`GET /api/mobile`; under a list
+  card with its install guidance and **Sign in**; under the row the card
+  has no heading of its own, so the title is said once), **2. Tailscale on
+  your phone** (*as <login>* when known, with *This QR gets the Tailscale
+  app, not MindFlock*), **3. Your phone can reach this computer** (✗ while
+  MindFlock answers only this computer, with **Let your phone reach this
+  computer**), and, as its own card under them, **4. Scan MindFlock's
+  code** — the QR and the `/m` URLs (`GET /api/mobile`; under a list
   with a plain `http://` link: *Voice needs an https link: a phone browser
   gives an http:// page no microphone* — neither recognizer can hear on
   it, and the phone page says so itself), drawn ONLY once
@@ -11240,8 +11333,8 @@ labels above the inputs.
 
   **The iPhone app is not out**, so until an iPhone has paired from it (a
   phone of `kind: "app"` in `GET /api/mobile/phones`) nothing on the page
-  speaks of it: the first card says *Open MindFlock in your phone's browser ·
-  Scan the code below with the phone's camera*, the sentence under the QR is
+  speaks of it: the first card says *Open MindFlock in your phone's browser*
+  with the line above, the sentence under the QR is
   *Scan this with your phone's camera. MindFlock opens in the phone's
   browser.*, and the **Notifications to the app** card is not drawn. With one
   paired, the app's sentence (*Scan this with your iPhone's camera or in the
@@ -11282,8 +11375,9 @@ labels above the inputs.
     Model / Voice name fields swap models; a saved `""` shows whichever engine the server
     resolved it to, the built-in one wherever it exists. The built-in engine
     needs nothing filled in except, for the voice, **Voice name** — a select
-    of the system's voices (`system.voices`, the system default first; free
-    text when it lists none). A host adds **URL** and **API key** (masked
+    of the system's voices (`system.voices`, the system default first, each
+    voice once though macOS lists some twice, with a **Find a voice…** row;
+    free text when it lists none). A host adds **URL** and **API key** (masked
     once saved, blank keeps it, **Clear** forgets it through
     `POST /api/voice/clear-key`) and **Model**; local models add a whisper
     size for recognition and a piper voice name. Under each block a
@@ -12280,7 +12374,11 @@ the session · "6 min ago" · ⋯ for the card's other answers), the headline,
 Look at, a card to check's checks and overlap lines, the folds (closed;
 Files lists the changed files and a file opens its diff in place), and two
 thumb buttons at the bottom, No left and Yes right, each with its effect
-line. "2 of 7" is the card's place in the server's list, of its count.
+line. "2 of 7" is the card's place in the server's list, of its count. A
+question with several answers (a choice) draws its answers as rows instead,
+all alike (none filled or ticked before you tap one), each with its one-line
+explanation under it when the agent gave one ("SQLite · one file, no
+server"), as on the desktop; **More…** opens the session for the rest.
 
 - **Swipe →** sends the Yes and the toast says what came of it. A Yes that
   sends work out of this computer (`yes.outward`: a push, a PR, a merge, a
@@ -12327,6 +12425,14 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   stop and the count) on a phone that may only answer or for a session on
   another computer. Under the line come the tabs (below); the box says
   "Tell it something…".
+- **Dispatch** (the "Tell your agents anything…" bar at the foot of Home)
+  opens full screen. While you type, the line above **Send** says where each
+  thought will go and why ("→ New session · add-csv-header-row-test ·
+  billing-export is waiting on you, so this starts a new session"), as the
+  desktop shows it. **Change** on that line picks another place: its other
+  place first, then your sessions, a new session or an idea. Send sends
+  each thought where the line said (`POST /api/dispatch/preview`, then
+  `POST /api/dispatch` with that split).
 - **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
   one task, several (one line each), or `@name task` to send it to a
   session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for

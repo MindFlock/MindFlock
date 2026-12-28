@@ -177,14 +177,31 @@ function taskkillArgs (pid) {
   return ['/T', '/F', '/PID', String(pid)]
 }
 
-// PowerShell that ends every MindFlock server on this machine — `pkill -f
-// 'mindflock serve'` + `pkill -f backend/web/run.py` (main.js KILL_SERVER).
-// The session host (backend.session.winmux) is not matched: sessions outlive
-// the server, as they outlive tmux's clients.
-function killServerScript () {
-  return "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "
-    + "'mindflock(\\.exe)?\"?\\s+serve|backend[\\\\/]web[\\\\/]run\\.py' } | "
-    + 'ForEach-Object { taskkill /T /F /PID $_.ProcessId 2>$null | Out-Null }'
+// Restart stops ONE server: the MindFlock that listens on `port`, this
+// window's. Another copy on the same machine (a second checkout, 1.0 beside
+// 0.24) is another port's and keeps running. Whatever else holds the port is
+// not MindFlock and is left alone too, and so is the session host: sessions
+// outlive the server. lsof on macOS, ss (or fuser) on Linux.
+const SERVER_CMD = 'mindflock["\']? +serve|backend\\.cli +serve|backend/web/run\\.py|backend\\.web\\.run'
+function stopServerScript (port) {
+  const p = Number(port)
+  if (!Number.isInteger(p) || p < 1 || p > 65535) return 'true'
+  return 'PIDS="$( { lsof -nP -t -iTCP:' + p + ' -sTCP:LISTEN 2>/dev/null'
+    + "; ss -ltnpH 'sport = :" + p + "' 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2"
+    + '; fuser ' + p + '/tcp 2>/dev/null; } )";'
+    + ' for pid in $PIDS; do'
+    + " if ps -o args= -p \"$pid\" 2>/dev/null | grep -qE '" + SERVER_CMD.replace(/'/g, "'\\''") + "';"
+    + ' then kill "$pid" 2>/dev/null || true; fi; done'
+}
+
+function stopServerScriptPs (port) {
+  const p = Number(port)
+  if (!Number.isInteger(p) || p < 1 || p > 65535) return ''
+  return 'Get-NetTCPConnection -State Listen -LocalPort ' + p + ' -ErrorAction SilentlyContinue | '
+    + 'Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { '
+    + '$c = (Get-CimInstance Win32_Process -Filter "ProcessId=$_").CommandLine; '
+    + "if ($c -match 'mindflock(\\.exe)?\"?\\s+serve|backend\\.cli\\s+serve|backend[\\\\/]web[\\\\/]run\\.py|backend\\.web\\.run') "
+    + '{ taskkill /T /F /PID $_ 2>$null | Out-Null } }'
 }
 
 // powershell.exe's arguments to run a script file (install.ps1) unattended.
@@ -219,7 +236,8 @@ module.exports = {
   engineHealthVerdict,
   nativeServerEnv,
   taskkillArgs,
-  killServerScript,
+  stopServerScript,
+  stopServerScriptPs,
   powershellFileArgs,
   powershellEncodedArgs,
   installCommandPs,

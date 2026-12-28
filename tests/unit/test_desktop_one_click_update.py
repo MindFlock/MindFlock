@@ -122,11 +122,11 @@ def test_one_click_order_engine_then_stop_server_then_app():
     run = _fn(_MAIN_JS, "async function updateEverything")
     engine = run.index("await installEngineForUpdate(plan.ref)")
     # The stop waits for the port to be released (stopEngineServer wraps the
-    # KILL_SERVER shell) before the app swaps itself.
+    # STOP_SERVER shell) before the app swaps itself.
     stop = run.index("await stopEngineServer()")
     swap = run.index("autoUpdater.quitAndInstall(true, true)")
     assert engine < stop < swap
-    assert "spawnEngineShell(KILL_SERVER)" in _fn(
+    assert "spawnEngineShell(STOP_SERVER)" in _fn(
         _MAIN_JS, "async function stopEngineServer"
     )
     # A failed engine update stops before touching the app (the message

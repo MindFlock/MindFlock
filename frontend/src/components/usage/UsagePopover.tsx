@@ -68,6 +68,32 @@ export interface UsagePopoverProps {
   children: ReactNode;
   /** An extra class on the pop (one opened over a notice rides above it). */
   className?: string;
+  /** Rise from the anchor (a button in a strip at the window's foot): the
+   * pop's foot sits on the button, its left edge at the button's, at most
+   * RISE_MAX of the window high (risePop). */
+  rise?: boolean;
+}
+
+/** A rising pop is at most this share of the window high. */
+export const RISE_MAX = 0.6;
+
+/** Where a pop opened from a button at the window's foot goes (judge 5
+ * daily 3: "See what's using it" opened at the far top-left): right above
+ * the button, starting at its left edge, at most RISE_MAX of the window
+ * high and scrolling inside past that. */
+export function risePop(
+  r: { top: number; left: number },
+  h: number,
+  w: number,
+  vh: number,
+  vw: number,
+  gap = 4,
+  margin = 8,
+): { top: number; left: number; maxHeight: number } {
+  const cap = Math.max(0, Math.min(r.top - gap - margin, Math.round(vh * RISE_MAX)));
+  const shown = Math.min(h, cap);
+  const left = Math.max(margin, Math.min(r.left, vw - w - margin));
+  return { top: r.top - gap - shown, left, maxHeight: h > cap ? cap : 0 };
 }
 
 /** Whether a scroll event came from inside the popover (its own list). */
@@ -98,7 +124,7 @@ export function placePop(
   return { top: r.bottom + gap, maxHeight: Math.max(0, below) };
 }
 
-export function UsagePopover({ anchor, onClose, children, className }: UsagePopoverProps) {
+export function UsagePopover({ anchor, onClose, children, className, rise }: UsagePopoverProps) {
   const popRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -126,6 +152,13 @@ export function UsagePopover({ anchor, onClose, children, className }: UsagePopo
     if (!pop) return;
     const r = anchor.getBoundingClientRect();
     pop.style.maxHeight = "";
+    if (rise) {
+      const at = risePop(r, pop.scrollHeight, pop.offsetWidth, window.innerHeight, window.innerWidth);
+      pop.style.top = at.top + "px";
+      pop.style.left = at.left + "px";
+      pop.style.maxHeight = at.maxHeight ? at.maxHeight + "px" : "";
+      return;
+    }
     const place = placePop(r, pop.scrollHeight, window.innerHeight);
     pop.style.top = place.top + "px";
     pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";

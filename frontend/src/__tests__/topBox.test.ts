@@ -152,6 +152,13 @@ describe("the router's answer as a place", () => {
     expect(T.sendAllWords(held.length)).toBe("Send all 6 thoughts");
   });
 
+  it("shared words with a session that waits on you: a new session, that one offered (judge 5 daily 2)", () => {
+    const reason = "billing-export is waiting on you, so this starts a new session (shares: csv, export).";
+    const p = T.placeFromPick(t, pick({ target: "billing-export", new: true, confidence: "low", how: "words", reason }));
+    expect(p.to).toMatchObject({ kind: "new", why: reason });
+    expect(p.choices.map(T.choiceWords)).toEqual(["Send to billing-export"]);
+  });
+
   it("a thought still without an answer at Enter is held, never guessed", () => {
     const p = T.heldAsIs(T.waitingPiece("fix it"));
     expect(p.to).toBeNull();
@@ -492,7 +499,7 @@ describe("each thought's place, before Send", () => {
 
   it("New, the top box and Settings › Keyboard say the same about several lines", async () => {
     const W = await import("../components/dialogs/newSession/startWords");
-    expect(W.BOX_HINT).toBe("Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
+    expect(W.BOX_HINT).toBe("Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
     const keymap = code("lib/keymap.ts");
     expect(keymap).toContain(W.SEVERAL_LINES_NEW);
     expect(keymap).toContain(W.SEVERAL_LINES_TOP);
@@ -532,7 +539,7 @@ describe("an @name that matches nothing", () => {
     const rows = unknownNameRows({ name: "zebra", body: "Fix the header" }, sessions, {
       send: (t) => did.push("send " + t),
       startNew: () => did.push("new"),
-      down: () => did.push("down"),
+      open: () => did.push("open"),
       newDetail: "Claude Code in acme-web · Just the agent · this computer",
     });
     expect(rows.map((r) => r.label)).toEqual([
@@ -544,18 +551,25 @@ describe("an @name that matches nothing", () => {
     ]);
     expect(rows[0].sub).toBe("Pick the session it is for");
     expect(rows[1].sub).toBe("“Fix the header”");
-    // Enter is on the first row: it goes down to the sessions, nothing else.
+    // Enter is on the first row: it opens the list and chooses nothing,
+    // however often it is pressed (newcomer judge 5, finding 3). The row
+    // does not move the cursor, so the box puts it back on this row.
     rows[0].run!();
-    expect(did).toEqual(["down"]);
-    expect(rows[0].moves).toBe(true);
+    rows[0].run!();
+    rows[0].run!();
+    expect(did).toEqual(["open", "open", "open"]);
+    expect(rows[0].moves).toBeFalsy();
+    expect(rows[0].keepOpen).toBe(true);
+    const opened = unknownNameRows({ name: "zebra", body: "Fix the header" }, sessions, { send: () => {}, startNew: () => {}, open: () => {}, opened: true });
+    expect(opened[0].sub).toBe("Choose one with ↓ or a click. Enter alone sends nothing");
     rows[1].run!();
     rows[4].run!();
-    expect(did).toEqual(["down", "send zebra-stripes", "new"]);
+    expect(did).toEqual(["open", "open", "open", "send zebra-stripes", "new"]);
     // Closest name first, then the finder's order, at most four.
     const many = Array.from({ length: 6 }, (_, i) => ({ title: "s" + i, name: "s" + i }));
     expect(pickOrder("zebra", many).map((s) => s.name)).toEqual(["s0", "s1", "s2", "s3"]);
     // No session at all: it says so, and a new session is the one way on.
-    const none = unknownNameRows({ name: "zebra", body: "Fix it" }, [], { send: () => {}, startNew: () => {}, down: () => {} });
+    const none = unknownNameRows({ name: "zebra", body: "Fix it" }, [], { send: () => {}, startNew: () => {}, open: () => {} });
     expect(none.map((r) => r.label)).toEqual(["No session called zebra", "Start a new session instead"]);
     expect(none[0].sub).toBe("No session is running");
   });
@@ -577,9 +591,120 @@ describe("an @name that matches nothing", () => {
   it("the box draws those rows in place of Send it, and Enter waits for the server's answer", () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain("if (unknownAt && !atWaiting && !hit && !closedHit) {");
+    // Enter never walks down to a session: the first row only opens the
+    // list, and the rows appear with the cursor on it.
+    expect(box).not.toContain("setCursor((c) => c + 1)");
+    expect(box).toContain("open: () => setUnknownOpen(true),");
+    expect(box).toMatch(/setUnknownOpen\(false\);\s*if \(unknownKey\) setCursor\(0\);/);
     expect(box).toContain("} else if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
     expect(box).toMatch(/if \(r\.kind === "dispatch"\) \{\s*(\/\/[^\n]*\s*)?if \(atWaiting\) return;/);
     // The picked session gets the line as written, picked by hand.
     expect(box).toContain('pieces: [{ quote: t, to: { kind: "session", title }, picked: true }]');
+  });
+});
+
+// --------------------------------------------------------------------------- //
+
+describe("a word from a session's name opens it (judge 5 daily 1)", () => {
+  // The v1-fleet scenario's sessions, in the rail's order.
+  const FLEET = [
+    "orchestrator",
+    "billing-export",
+    "worker-schema",
+    "release-notes",
+    "search-index",
+    "docs-refresh",
+    "flaky-ci",
+    "db-migration",
+    "nightly-deps",
+    "usage-report",
+    "api-docs",
+    "worker-api",
+    "theme-toggle",
+    "export-throttle",
+  ].map((n) => ({ name: n, title: n }));
+  const first = (q: string) => M.nameMatches(q, FLEET)[0]?.name ?? null;
+
+  it("twenty name searches each open the session they name, the best first", () => {
+    const searches: [string, string][] = [
+      ["migration", "db-migration"],
+      ["schema", "worker-schema"],
+      ["throttle", "export-throttle"],
+      ["billing", "billing-export"],
+      ["migr", "db-migration"],
+      ["db", "db-migration"],
+      ["flaky", "flaky-ci"],
+      ["ci", "flaky-ci"],
+      ["notes", "release-notes"],
+      ["release", "release-notes"],
+      ["index", "search-index"],
+      ["refresh", "docs-refresh"],
+      ["nightly", "nightly-deps"],
+      ["deps", "nightly-deps"],
+      ["usage", "usage-report"],
+      ["toggle", "theme-toggle"],
+      ["theme", "theme-toggle"],
+      ["orch", "orchestrator"],
+      ["worker api", "worker-api"],
+      ["Docs Refresh", "docs-refresh"],
+    ];
+    expect(searches).toHaveLength(20);
+    for (const [q, want] of searches) expect([q, first(q)]).toEqual([q, want]);
+  });
+
+  it("several matches are all Open rows, the best first", () => {
+    expect(M.nameMatches("worker", FLEET).map((r) => r.name)).toEqual(["worker-schema", "worker-api"]);
+    expect(M.nameMatches("export", FLEET).map((r) => r.name)).toEqual(["export-throttle", "billing-export"]);
+    expect(M.nameMatches("docs", FLEET).map((r) => r.name)).toEqual(["docs-refresh", "api-docs"]);
+    // A whole word beats a piece inside one.
+    expect(M.nameMatches("api", FLEET).map((r) => r.name)).toEqual(["api-docs", "worker-api"]);
+  });
+
+  it("thirty task sentences, short ones too, still send", () => {
+    const tasks = [
+      "refactor",
+      "deploy",
+      "lint",
+      "benchmark",
+      "upgrade",
+      "cleanup",
+      "fix ci",
+      "add tests",
+      "bump versions",
+      "write docs",
+      "fix the flaky test",
+      "make the csv export handle refunds",
+      "add a /health endpoint to acme-api",
+      "migrate the schema to v2",
+      "update the release notes for 1.4",
+      "why does the billing export round wrong?",
+      "rename the theme toggle.",
+      "every friday morning, update the dependencies",
+      "look at why the date picker flakes in safari",
+      "the docs search is slow on big pages",
+      "add dark mode to the invoice pdf",
+      "tell api-auth to make the reset tokens last 15 minutes",
+      "speed up the search index build",
+      "throttle the export when the queue is long",
+      "check the usage report numbers against stripe",
+      "write a migration for the new column",
+      "split the worker into two jobs",
+      "the orchestrator should retry failed workers",
+      "make the nightly deps job skip weekends",
+      "help",
+    ];
+    expect(tasks).toHaveLength(30);
+    for (const t of tasks) expect([t, M.nameMatches(t, FLEET).length]).toEqual([t, 0]);
+  });
+
+  it("the box draws them as Open rows ahead of Send it; a command keeps its place", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];');
+    expect(box).toContain('label: "Open " + r.name,');
+    // The Open rows come before the Dispatch section, so Enter opens.
+    const at = box.indexOf('out.push({ id: "open", label: "Open a session", rows: openRows });');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
+    expect(box).toContain("if (cmd) lead = commandRow(cmd, actions, themeLight);\n    else if (openRows.length) lead = null;");
   });
 });

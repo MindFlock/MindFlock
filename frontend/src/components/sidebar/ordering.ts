@@ -33,6 +33,18 @@ export function orderedKeys(keys: string[], order: string[]): string[] {
   return out;
 }
 
+/** The rail's order while rows are being picked (judge 5 daily 9): the
+ * order held from when the picking began, the rows that left taken out and
+ * the ones that came since at the end, so no row moves under a ⌘-click.
+ * `held` null: picking just began, `now` is the order held. Pure. */
+export function holdOrder(held: readonly string[] | null, now: readonly string[]): string[] {
+  if (!held) return [...now];
+  const present = new Set(now);
+  const kept = held.filter((k) => present.has(k));
+  const had = new Set(kept);
+  return [...kept, ...now.filter((k) => !had.has(k))];
+}
+
 /** Stable user order first (drag order), then unlisted instances in server
  * order. Returns the reconciled order for persistence alongside the rows.
  * A transient empty list must not rewrite the saved order. */

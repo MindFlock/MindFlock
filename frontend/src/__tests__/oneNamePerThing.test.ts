@@ -19,8 +19,9 @@ describe("one name per thing", () => {
   });
 
   it("the card a Connections link lands on is called Connections", () => {
-    const health = SECTIONS.find((s) => s.id === "health");
-    expect(health && "parts" in health ? health.parts?.[0] : null).toMatchObject({ screen: "connections", title: "Connections" });
+    const page = SECTIONS.find((s) => s.id === "connections");
+    expect(page?.label).toBe("Connections");
+    expect(page && "parts" in page ? page.parts?.[0] : null).toMatchObject({ screen: "connections" });
     expect(code("components/settings/screens/Connections.tsx")).toContain('title="Connections"');
   });
 

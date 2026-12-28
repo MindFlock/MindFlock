@@ -130,6 +130,13 @@
       "lede": "Folders, branches, your editor and commits."
     },
     {
+      "id": "connections",
+      "group": "work",
+      "label": "Connections",
+      "norm": "computer",
+      "lede": "GitHub, your ticket tracker and your agents: what MindFlock talks to."
+    },
+    {
       "id": "cleanup",
       "group": "work",
       "label": "Disk cleanup",
@@ -169,7 +176,7 @@
       "group": "mindflock",
       "label": "Health",
       "norm": "computer",
-      "lede": "What MindFlock talks to, and how this computer copes."
+      "lede": "The tools MindFlock needs, and how this computer copes."
     },
     {
       "id": "updates",
@@ -5293,6 +5300,64 @@
       "storage_format": ""
     },
     {
+      "id": "github.token",
+      "section": "connections",
+      "card": "Connections",
+      "label": "GitHub token",
+      "help": "A token for GitHub when you are not signed in with gh",
+      "control": "secret",
+      "default": "",
+      "scope": "synced",
+      "aliases": [
+        "github",
+        "gh",
+        "pat",
+        "personal access token",
+        "credential"
+      ],
+      "fold": false,
+      "editor_surface": "settings",
+      "env_override": null,
+      "options": null,
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": true,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
+      "id": "github.oauth_client_id",
+      "section": "connections",
+      "card": "Connections",
+      "label": "GitHub sign-in app",
+      "help": "Your own GitHub OAuth app's client id, for Sign in with GitHub",
+      "control": "text",
+      "default": "",
+      "scope": "synced",
+      "aliases": [
+        "oauth",
+        "client id",
+        "github app"
+      ],
+      "fold": true,
+      "editor_surface": "settings",
+      "env_override": null,
+      "options": null,
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "cleanup.mode",
       "section": "cleanup",
       "card": "Cleanup",
@@ -6152,64 +6217,6 @@
       "storage_format": ""
     },
     {
-      "id": "github.token",
-      "section": "health",
-      "card": "Connections",
-      "label": "GitHub token",
-      "help": "A token for GitHub when you are not signed in with gh",
-      "control": "secret",
-      "default": "",
-      "scope": "synced",
-      "aliases": [
-        "github",
-        "gh",
-        "pat",
-        "personal access token",
-        "credential"
-      ],
-      "fold": false,
-      "editor_surface": "settings",
-      "env_override": null,
-      "options": null,
-      "min": null,
-      "max": null,
-      "unit": "",
-      "secret": true,
-      "file_only": false,
-      "storage": "settings.json",
-      "storage_key": "",
-      "storage_field": "",
-      "storage_format": ""
-    },
-    {
-      "id": "github.oauth_client_id",
-      "section": "health",
-      "card": "Connections",
-      "label": "GitHub sign-in app",
-      "help": "Your own GitHub OAuth app's client id, for Sign in with GitHub",
-      "control": "text",
-      "default": "",
-      "scope": "synced",
-      "aliases": [
-        "oauth",
-        "client id",
-        "github app"
-      ],
-      "fold": true,
-      "editor_surface": "settings",
-      "env_override": null,
-      "options": null,
-      "min": null,
-      "max": null,
-      "unit": "",
-      "secret": false,
-      "file_only": false,
-      "storage": "settings.json",
-      "storage_key": "",
-      "storage_field": "",
-      "storage_format": ""
-    },
-    {
       "id": "general.keep_awake",
       "section": "health",
       "card": "This computer",
@@ -6630,8 +6637,8 @@
       "id": "general.remote_control",
       "section": "experimental",
       "card": "Trust",
-      "label": "Remote control",
-      "help": "Let your other computers on the tailnet control this one",
+      "label": "Allow remote control",
+      "help": "By a MindFlock you paired by token. Your own computers always can",
       "control": "select",
       "default": "off",
       "scope": "computer",

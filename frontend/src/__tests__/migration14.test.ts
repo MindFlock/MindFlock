@@ -157,7 +157,8 @@ describe("§14.1: every 0.24 address lands in 1.0", () => {
     expect(useUi.getState().dialogTarget).toBe("connections");
     r.off();
     // The Settings page resolves the old screen to its 1.0 section (§9.3).
-    expect(resolvePlace("connections", SECTIONS)).toEqual({ kind: "section", section: "health", sub: "" });
+    expect(resolvePlace("connections", SECTIONS)).toEqual({ kind: "section", section: "connections", sub: "" });
+    expect(resolvePlace("health/connections", SECTIONS)).toEqual({ kind: "section", section: "connections", sub: "" });
     // Access & security: §14.1's `#settings/access`, and the old key too.
     expect(resolvePlace("security", SECTIONS)).toEqual({ kind: "section", section: "security", sub: "" });
     expect(resolvePlace("access", SECTIONS)).toEqual({ kind: "section", section: "security", sub: "" });

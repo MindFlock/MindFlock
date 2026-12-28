@@ -314,7 +314,7 @@ var MindFlockStack = (function () {
     if (f.no) sw.push("\u2190 " + word(f.no.label));
     sw.push("\u2191 next");
     var line = "Swipe " + sw.join(" \u00b7 ");
-    return f.yes && f.outward ? "Yes is a tap here, never a swipe \u00b7 " + line : line;
+    return f.yes && f.outward ? "Yes needs a tap here, not a swipe \u00b7 " + line : line;
   }
   function lowerFirst(s) { s = str(s); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
   // A card to check: "All 2 checks passed" / "1 of 2 checks failed: amounts
@@ -862,13 +862,22 @@ var MindFlockStack = (function () {
       });
   }
 
+  // A choice's answers as buttons: each with its one-line explanation when
+  // the prompt has one, and all drawn alike, none filled or ticked before
+  // it is pressed (newcomer judge 5, finding 10; the desktop's choice rows).
+  function answerRows(f) {
+    return f.rows.map(function (o) {
+      return { cls: "v1s-answer", glyph: "", label: str(o.label), effect: str(o.desc) };
+    });
+  }
+
   // The two thumb buttons (No left, Yes right), or a choice's answers.
   function thumbs(btns, c, f) {
     function btn(cls, glyph, label, effect, fn) {
       var b = el("button", "v1s-btn " + cls);
       b.type = "button";
       b.disabled = !!S.busy;
-      b.appendChild(icon(glyph, 16));
+      if (glyph) b.appendChild(icon(glyph, 16));
       b.appendChild(el("b", "", label));
       if (effect) b.appendChild(el("span", "v1s-eff", effect));
       b.addEventListener("click", fn);
@@ -878,8 +887,9 @@ var MindFlockStack = (function () {
     btns.className = "v1s-btns";
     if (f.rows.length) {
       btns.classList.add("v1s-rows");
-      f.rows.forEach(function (o, i) {
-        btn(i === 0 ? "v1s-yes" : "", i === 0 ? "check" : "chev-r", str(o.label), "", function () { press(c, o.op, str(o.label)); });
+      answerRows(f).forEach(function (r, i) {
+        var o = f.rows[i];
+        btn(r.cls, r.glyph, r.label, r.effect, function () { press(c, o.op, str(o.label)); });
       });
       if (f.more && c.session && c.session.title) btn("", "more", "More\u2026", "Every answer, in the session", function () { openSession(c); });
       return;
@@ -1339,7 +1349,7 @@ var MindFlockStack = (function () {
     mount: mount, open: open, close: close,
     isOpen: function () { return S.isOpen; },
     // the pure rules, for the tests
-    face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
+    face: face, answerRows: answerRows, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
     headline: headline, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, lookLabel: lookLabel, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,

@@ -394,7 +394,7 @@ poll_interval_seconds = 60       # default 60
 enabled = true                   # default true
 skip_authors = []                # review comments by these authors are ignored
 token = ""                       # DEPRECATED, last in the chain (see "GitHub credential" below);
-                                 # use Settings → Health → Connections → GitHub → Connect instead
+                                 # use Settings → Connections → GitHub → Connect instead
 # With several of "Your computers", PR review and issue handling run on ONE of
 # them: settings.json's synced `github.automation_device` (Settings → Your computers →
 # PR review and issue handling → Run here) — see "Where PR review and issue
@@ -449,7 +449,7 @@ these fields and a "Test connection" button that auto-fills `member_id`.
 
 | Provider | Required keys | Notes |
 |---|---|---|
-| `github_issues` | **none** | The zero-config on-ramp, and the catalog's first entry. The credential is the one GitHub connection (see "GitHub credential" below) — the card offers no Token field; an `api_token` a previous release stored on the source is still read as the last fallback this release, with a notice in Settings → Health → Connections, and ignored from the next. `project` falls back to the source's `repo_url`, then `[repository].url`, then this checkout's `origin`. No workflow states. |
+| `github_issues` | **none** | The zero-config on-ramp, and the catalog's first entry. The credential is the one GitHub connection (see "GitHub credential" below) — the card offers no Token field; an `api_token` a previous release stored on the source is still read as the last fallback this release, with a notice in Settings → Connections, and ignored from the next. `project` falls back to the source's `repo_url`, then `[repository].url`, then this checkout's `origin`. No workflow states. |
 | `shortcut` | `api_token`, `member_id` | `workflow_state` optional (workflow-state id; integer `workflow_state_id` also works), `ingest_labels` optional (see below), `start_state` optional. Archived stories, and stories under an archived epic, are always excluded — see below. |
 | `jira` | `base_url`, `email`, `api_token` | Jira Cloud, `assignee = currentUser()`. `member_id` (accountId) optional. `workflow_state` optional (status id → `status = <id>`), `start_state` optional. |
 | `linear` | `api_token` | GraphQL `viewer.assignedIssues`. `workflow_state` optional (state id), `start_state` optional. |
@@ -1472,7 +1472,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   agent and GitHub steps wait for it, and Tailscale becomes a step.
 - **GitHub credential** (`github.token`; synced, a secret): THE one place
   the GitHub token lives, written by **Connect GitHub** (Setup's step, and
-  the same dialog from Settings → Health → Connections → GitHub → **Connect**, or the
+  the same dialog from Settings → Connections → GitHub → **Connect**, or the
   **Connect GitHub** button on Incoming work's Pull requests / Issues tabs). Every
   consumer — Open PR / Merge, PR review, issue handling, GitHub Issues
   sources, the repo access test — resolves the token through one chain

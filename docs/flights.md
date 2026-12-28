@@ -1265,7 +1265,7 @@ workers), is each card under the Overview drawer's *Landed*.
 
 - **Ticket to merge** (`builtin:ticket`, trigger ticket): Agent works the ticket → Commit → Push → Verify (this branch · agent only · right away) → Open PR → Reviews settle (10 min) → Checks → Perch: Approve the merge (step title "Approve the merge") → Merge → Ticket: comment (step title "Ticket: comment"; it posts "Merged by MindFlock" and moves the ticket nowhere — set the step's `state` to move it).
 - **Pull request** (`builtin:pr`, trigger pr): Agent addresses the review comments → Commit → Push → Reviews settle → Checks.
-- **Scheduled task** (`builtin:schedule`, trigger schedule): Agent → Commit → Push → Open PR.
+- **Work, then open a PR** (`builtin:schedule`, trigger schedule; called *Scheduled task* before 1.0, which read oddly under *Not scheduled*): Agent → Commit → Push → Open PR. The id did not change.
 - **Verify on live** (`builtin:verify`, trigger manual): "Verify on live · agent, then you · once on the live branch" (`where: live`, `ready: on_branch`, `who: both`).
 
 Every built-in's agent step keeps `join` on (the default), so a ticket agent
@@ -2774,7 +2774,10 @@ shown") and offers **Show all**. (`firstFit` — the width at no less than
 **The boxes fill the window.** Every Fit (the button, `0`, Shift+1, the zoom
 menu, the fit after Tidy) first flows each route on an automatic spot again,
 at its size now, then fits once they all have their spots; the Canvas does
-the same when it opens and when sessions come or go. See "As built: the
+the same when it first opens. A session coming or going moves no other box:
+a new one takes free space clear of them, a closed one leaves its room, and
+coming back from another view finds every box where it was (judge 5 daily
+7: one new session moved every card). See "As built: the
 Canvas fills the window" below. A pinned route stays where it was put. Where
 the route is ("at Run the tests · exited 1…") fills the room its card
 already has, never widening it (judge finding 5: 14 sessions at 1440 × 900).
@@ -4358,7 +4361,7 @@ interface StopCatalogProps {
   overwrites the typing. *Now in* the row's `path` (else `folder`); **New
   folder** is a `PathField` (Tab completion through `/api/browse`, Browse…)
   seeded with the folder's parent + `/` (`moveDestSeed`); the sentence;
-  **Even if it is mid-turn** (→ `force`); Cancel / **Move**, greyed with a
+  **Even if it is in the middle of a task** (→ `force`); Cancel / **Move**, greyed with a
   reason (`moveBlockReason`) for an empty path, the folder itself, or the
   bare parent. No `confirm`/`prompt`/`alert`.
 - **The action** — `lib/sessionActions.ts` `moveSession(title, dest, force)`:
@@ -6490,7 +6493,7 @@ the People screen's toast, `answerDrop(key)`. Esc cancels every open ask.
 **Device blocks** (`DeviceBlock`, key `device:<name>`, from `useDevices()`
 minus `self`): the host name, the connected dot, "os · N sessions". A line
 dropped asks inline: "Move “name” to mac-mini? Its agent pauses while it
-moves.", the "Even if it is mid-turn" tick (`force`), Move / Cancel; a
+moves.", the "Even if it is in the middle of a task" tick (`force`), Move / Cancel; a
 device not connected refuses with the reason. Move →
 `moveSessionToDevice(title, device, force)` = the existing `POST
 /api/instances/{title}/move {device, force}`; a refusal shows the route's
@@ -8935,9 +8938,8 @@ does now:
    scroll down, never off to the right as well.
 3. **A spot was kept from when its route first came**, at the size it had
    then, and re-flowed only when Fit would fall under the floor. Now the
-   automatic spots flow again on every Fit, when the Canvas opens, and when
-   sessions come or go (keyed on the sessions and grounded routes, so the
-   find field and the views move nothing) — never while the person drags,
+   automatic spots flow again on every Fit and when the Canvas first opens
+   (a session coming or going no longer flows them: judge 5 daily 7) — never while the person drags,
    pans, draws a marquee or has a stop's menu, card or a dialog open: the
    flow waits, looked at twice a second, until nothing is under way. When
    the camera is still where a fit put it, the fit follows.

@@ -29,9 +29,10 @@ export function roomPickFor(resp: (AuthProfilesResponse & { next_with_room?: Rec
   return p;
 }
 
-/** The chip's words: "Next with room (Work)". */
+/** The chip's words: "The account with room: Work" (was "Next with room
+ * (Work)", read twice by newcomer judge 5). */
 export function roomLabel(p: RoomPick): string {
-  return "Next with room (" + (p.label || p.profile_id) + ")";
+  return "The account with room: " + (p.label || p.profile_id);
 }
 
 /** The chip's tooltip: why this account, in words. */
@@ -69,7 +70,7 @@ export function accountFace(
   const mine = profs.find((p) => p.id === picked);
   const room = !picked && pick ? pick : null;
   if (room) return { label: roomLabel(room), title: roomWhy(room), nowOn: room.label || room.profile_id };
-  const label = "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room");
+  const label = "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "The account with room");
   return { label, title: ACCOUNT_TITLE, nowOn: def ? def.label || def.id : "" };
 }
 

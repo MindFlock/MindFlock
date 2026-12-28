@@ -116,7 +116,7 @@ test('an engine-only update stops the server, waits for the port, then starts an
   assert.match(run, /await waitForEngine\(target, 90 \* 1000\)/)
   assert.match(run, /message: 'Engine ' \+ v \+ ' is running\.'/)
   const stopFn = fn('async function stopEngineServer')
-  assert.match(stopFn, /spawnEngineShell\(KILL_SERVER\)/)
+  assert.match(stopFn, /spawnEngineShell\(STOP_SERVER\)/)
   assert.match(stopFn, /await portFree\(PORT\)/)
   const restartFn = fn('async function restartServer')
   assert.match(restartFn, /await stopEngineServer\(\)/)

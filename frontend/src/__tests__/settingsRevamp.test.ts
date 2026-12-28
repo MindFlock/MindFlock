@@ -44,8 +44,11 @@ const SYSLOGS = src("components/settings/screens/SystemLogs.tsx");
 describe("settings screens", () => {
   it("every screen leads with a section-title heading", () => {
     // 14 since ticketing / PR review / git issues became Intake tabs, where the
-    // tab strip is the heading.
-    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(14);
+    // tab strip is the heading; 13 since Your computers' last two sections
+    // (Other ways to trust a computer, You) became ui/Cards, whose title is
+    // the heading (judge 5 daily 10); 12 since Your phone's Tailscale box
+    // became the card of numbered steps (newcomer judge 5, finding 1).
+    expect(count(ALL_CODE, "set-section-title")).toBeGreaterThanOrEqual(12);
   });
 
   it("a switch flips only on the switch, not the whole row", () => {
@@ -104,9 +107,9 @@ describe("settings screens", () => {
     const expectGroups: Record<string, string[]> = {
       you: ["general", "appearance", "notifications", "voice"],
       agents: ["coding", "accounts", "spending", "providers", "localmodel", "orchestration"],
-      work: ["workspace", "ide", "cleanup"],
+      work: ["workspace", "ide", "connections", "cleanup"],
       devices: ["devices", "mobile", "peer", "security"],
-      mindflock: ["connections", "doctor", "logs", "thiscomputer", "advanced", "extensions"],
+      mindflock: ["doctor", "logs", "thiscomputer", "advanced", "extensions"],
     };
     for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(groupOf(k), k).toBe(g);
     // The screens carry no group of their own any more: the section does.

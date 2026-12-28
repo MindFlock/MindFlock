@@ -64,9 +64,9 @@ def test_quitting_kills_only_the_server_this_app_started():
 def test_stopping_the_engine_has_a_native_twin_of_kill_server():
     shell = _fn(_MAIN, "function spawnEngineShell")
     assert shell.index("if (WIN_NATIVE)") < shell.index("if (WIN_WSL)")
-    assert "if (scriptText === KILL_SERVER) killNativeServer()" in shell
+    assert "if (scriptText === STOP_SERVER) killNativeServer()" in shell
     kill = _fn(_MAIN, "function killNativeServer")
-    assert "eng.killServerScript()" in kill and "eng.taskkillArgs(" in kill
+    assert "eng.stopServerScriptPs(PORT)" in kill and "eng.taskkillArgs(" in kill
 
 
 def test_first_launch_install_runs_install_ps1_natively():

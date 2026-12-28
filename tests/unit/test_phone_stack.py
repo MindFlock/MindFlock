@@ -313,7 +313,7 @@ def test_the_hint_line_says_what_the_swipes_do():
     )
     assert got == [
         "Swipe \u2192 Sure, just this once \u00b7 \u2190 No thanks \u00b7 \u2191 next",
-        "Yes is a tap here, never a swipe \u00b7 Swipe \u2190 No thanks \u00b7 \u2191 next",
+        "Yes needs a tap here, not a swipe \u00b7 Swipe \u2190 No thanks \u00b7 \u2191 next",
         "Tap an answer \u00b7 Swipe \u2191 next",
     ]
 
@@ -612,7 +612,7 @@ def test_a_right_swipe_on_an_outward_card_sends_nothing_and_lights_the_button():
         got["say"]
         == "\u201cCarry on\u201d sends work out of this computer. Tap the button to do it."
     )
-    assert got["hint"].startswith("Yes is a tap here, never a swipe")
+    assert got["hint"].startswith("Yes needs a tap here, not a swipe")
     # The tap on the lit button is what sends it.
     assert got["after"] == [{"url": "/api/decisions/o1/yes", "body": {}}]
 
@@ -951,3 +951,49 @@ def test_a_card_the_person_moved_to_holds_a_tap_quietly_and_a_link_card_too():
     assert got["next"] == "permission-bbb"
     assert got["moved"] == [] and got["movedSay"] == ""
     assert got["later"] == [{"url": "/api/decisions/permission-bbb/yes", "body": {}}]
+
+
+def test_a_choice_draws_every_answer_alike_with_its_explanation():
+    """Newcomer judge 5, finding 10: the phone dropped the explanations and
+    drew the first answer filled with a tick, the others with ">"."""
+    card = _card(
+        kind="choice",
+        yes=None,
+        no=None,
+        choice={
+            "options": [
+                {
+                    "key": "1",
+                    "label": "Postgres",
+                    "desc": "what the API already uses",
+                    "op": "pick_1",
+                },
+                {
+                    "key": "2",
+                    "label": "SQLite",
+                    "desc": "one file, no server",
+                    "op": "pick_2",
+                },
+                {"key": "3", "label": "Redis", "op": "pick_3"},
+            ],
+            "more": True,
+        },
+    )
+    got = stack(f"S.answerRows(S.face({json.dumps(card)}))")
+    assert got == [
+        {
+            "cls": "v1s-answer",
+            "glyph": "",
+            "label": "Postgres",
+            "effect": "what the API already uses",
+        },
+        {
+            "cls": "v1s-answer",
+            "glyph": "",
+            "label": "SQLite",
+            "effect": "one file, no server",
+        },
+        {"cls": "v1s-answer", "glyph": "", "label": "Redis", "effect": ""},
+    ]
+    src = STACK.read_text()
+    assert 'btn(i === 0 ? "v1s-yes"' not in src

@@ -133,7 +133,8 @@ These are the moves people ask about:
 | General › budgets, Resume when usage comes back | **Accounts & limits** › Spending |
 | General › keep awake, fair CPU share, sleep after | **Health** › This computer |
 | Agent orchestration | **Agent teams** |
-| Connections, Doctor | **Health** (What MindFlock talks to · Tools on this computer) |
+| Connections | **Connections**, its own page under Work |
+| Doctor | **Health** › Tools on this computer |
 | Workspace, Editor | **Projects & git** |
 | Workspace › Goes as far as | **Routes & checks** |
 | Your devices | **Your computers** |

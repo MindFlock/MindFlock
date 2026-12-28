@@ -68,8 +68,9 @@ describe("Help names Settings pages as they are called now (newcomer judge N4)",
       expect(p.how, p.id).toContain(p.label.slice("Settings › ".length));
     }
   });
-  it("the link the newcomer followed says Health, where it lands", () => {
-    expect(placeById("settings.connections.github")!.label).toBe("Settings › Health › Connections › GitHub");
+  it("the link the newcomer followed says where it lands", () => {
+    // Connections has its own page (newcomer judge 5, finding 7).
+    expect(placeById("settings.connections.github")!.label).toBe("Settings › Connections › GitHub");
     expect(placeById("settings.doctor")!.label).toBe("Settings › Health › Tools on this computer");
     expect(placeById("settings.workspace")!.label).toBe("Settings › Projects & git › Folders and branches");
   });

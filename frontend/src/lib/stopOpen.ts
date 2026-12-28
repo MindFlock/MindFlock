@@ -21,6 +21,9 @@ export interface StopAsk {
   /** Its settings unfolded ("Edit the stop…"), else its output first. */
   edit: boolean;
   at: number;
+  /** Asked from a Needs you card: the session whose card closing the
+   * dialog goes back to (judge 5 daily 5), else "". */
+  back?: string;
 }
 
 /** How long a request waits for the Route tab to take it. */
@@ -47,12 +50,21 @@ export function subscribeStopAsk(fn: () => void): () => void {
   return () => void subs.delete(fn);
 }
 
-/** Open `title` on its Route tab with stop `step`'s dialog. */
+/** Open `title` on its Route tab with stop `step`'s dialog. Asked from
+ * Needs you, closing the dialog brings you back to the same card
+ * (backToCard). */
 export function openStop(title: string, step: string, edit = false): void {
   if (!title || !step) return;
-  pending = { title, step, edit, at: Date.now() };
+  const back = useUi.getState().view === "decisions" ? title : "";
+  pending = { title, step, edit, at: Date.now(), ...(back ? { back } : {}) };
   selectSession(title, { open: true });
   useUi.getState().setLastTab(title, "flight");
   useUi.getState().closeDialog();
   subs.forEach((f) => f());
+}
+
+/** The stop's dialog that a Needs you card opened has closed: back to Needs
+ * you, on that session's card ("Needs you brings you back here"). */
+export function backToCard(back: string | undefined): void {
+  if (back) useUi.getState().openDecisions({ target: back });
 }

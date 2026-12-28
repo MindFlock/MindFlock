@@ -358,6 +358,10 @@ interface UiState {
   bulkSelected: Set<string>;
   /** The last row picked: where a Shift-click range starts. */
   bulkAnchor: string | null;
+  /** The row last plainly clicked on the rail. While it is still the focused
+   * one it counts as the first pick; a session MindFlock focused by itself
+   * never does, or Close would take one nobody picked. */
+  railClicked: string | null;
   /** Display aliases: title -> custom label. */
   aliases: Record<string, string>;
   /** Collapsed device groups in the sidebar. */
@@ -648,6 +652,13 @@ let _focusSeq = 0;
 // v0.19.0 key that can't tell a default from a choice goes (lib/deckMode).
 dropOldDeckMode();
 
+/** The row a ⌘- or Shift-click adds before its own: the focused row, when
+ * nothing is picked yet and it is another row on the rail; else "". Pure. */
+export function firstPick(picked: ReadonlySet<string>, focused: string | null | undefined, title: string, railOrder: readonly string[]): string {
+  if (picked.size || !focused || focused === title || focused.startsWith("\u0000")) return "";
+  return railOrder.includes(focused) ? focused : "";
+}
+
 export const useUi = create<UiState>((set, get) => ({
   focused: null,
   prevFocused: null,
@@ -679,6 +690,7 @@ export const useUi = create<UiState>((set, get) => ({
   bulkMode: false,
   bulkSelected: new Set<string>(),
   bulkAnchor: null,
+  railClicked: null,
   aliases: load<Record<string, string>>("mf_aliases", {}),
   collapsedDevices: new Set(load<string[]>("cs_devcollapse", [])),
   collapsedRuns: new Set(load<string[]>("mf_runcollapse", [])),
@@ -914,7 +926,15 @@ export const useUi = create<UiState>((set, get) => ({
     set({ bulkSelected: next, bulkAnchor: title, bulkMode: true });
   },
   pickRow: (title, range) => {
-    const { bulkAnchor, railOrder, bulkSelected } = get();
+    const { railOrder, bulkSelected, focused, railClicked } = get();
+    // Nothing picked yet: the row a plain click chose (still focused) counts as the first pick, so ⌘-click or Shift-click after it takes it
+    // too, as in a file list (judge 5 daily 9).
+    const first = firstPick(bulkSelected, focused === railClicked ? focused : null, title, railOrder);
+    if (first && !range) {
+      set({ bulkSelected: new Set([first, title]), bulkAnchor: title, bulkMode: true });
+      return;
+    }
+    const bulkAnchor = first || get().bulkAnchor;
     const from = range && bulkAnchor ? railOrder.indexOf(bulkAnchor) : -1;
     const to = railOrder.indexOf(title);
     if (from < 0 || to < 0) {

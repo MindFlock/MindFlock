@@ -50,6 +50,7 @@ const SECTION_ORDER = [
   "new-work",
   "routes",
   "projects-git",
+  "connections",
   "cleanup",
   "computers",
   "phone",
@@ -96,8 +97,8 @@ describe("the page's nav: every section, always (SPEC §9.1)", () => {
     expect(items).toEqual(SECTION_ORDER);
     expect(headings).toEqual(GROUP_HEADINGS);
     // A plain open lands on the default screen's section: Connections, the
-    // status page (r5-settings #4), is Health's first card now.
-    expect(active).toBe("health");
+    // status page (r5-settings #4), its own page since newcomer judge 5.
+    expect(active).toBe("connections");
     expect(nav).not.toContain("settings-advanced-toggle");
     expect(nav).not.toContain("Show all settings");
     // Back first, then Search, then the list; Changed from default at the foot.
@@ -134,7 +135,7 @@ describe("deep links land on the section that holds the screen", () => {
     ["devices", "computers", "devices"],
     ["localmodel", "agents", "localmodel"],
     ["doctor", "health", "doctor"],
-    ["connections", "health", "connections"],
+    ["connections", "connections", "connections"],
     ["providers", "agents", "providers"],
     ["security", "security", "security"],
     ["access", "security", "security"],

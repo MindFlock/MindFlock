@@ -90,7 +90,7 @@ import { verifyOf } from "../../lib/sessionState";
 import { useBehaviorsTile } from "./SkyChain";
 import { askOffers, askRetries, askTextOf, canSendSaid, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "./PerchAsks";
-import { subscribeStopAsk, takeStopAsk } from "../../lib/stopOpen";
+import { backToCard, subscribeStopAsk, takeStopAsk } from "../../lib/stopOpen";
 
 export interface LineSource {
   rows: readonly Instance[];
@@ -472,6 +472,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
   // stop's Open ↗ and Edit the stop…): its dialog opens, its settings
   // unfolded for an edit.
   const [stopAsked, setStopAsked] = useState(0);
+  const cardBack = useRef<{ id: string; back: string; open?: boolean } | null>(null);
   useEffect(() => subscribeStopAsk(() => setStopAsked((n) => n + 1)), []);
   useEffect(() => {
     // The line comes a moment after the tab: the request waits for it.
@@ -482,8 +483,20 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
     if (box) {
       setSelected(box.id);
       setDialog({ id: box.id, settings: ask.edit });
+      cardBack.current = ask.back ? { id: box.id, back: ask.back } : null;
     }
   }, [stopAsked, title, line]);
+  // Asked from a Needs you card: closing that dialog goes back to the card
+  // (judge 5 daily 5: Esc left you on Terminals).
+  useEffect(() => {
+    const b = cardBack.current;
+    if (!b) return;
+    // Not before it has opened: it opens a render after the ask is taken.
+    if (dialog?.id === b.id) return void (b.open = true);
+    if (!b.open) return;
+    cardBack.current = null;
+    backToCard(b.back);
+  }, [dialog]);
 
   // A stop just tacked on from the palette opens in its dialog once the
   // flight has it.

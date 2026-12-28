@@ -58,8 +58,10 @@ describe("the toast stack and the answers", () => {
   it("the stack measures in its own corner and moves before the frame is painted, and looks again as cards come and go", () => {
     const t = code("components/ui/Toast.tsx");
     // Outside the corner stack (a sheet's own stack); in it, the corner
-    // stack places the toasts with everything else (lib/cornerStack).
-    expect(t).toContain("useToastRoom(ref, inCorner ? 0 : shown.length, inCorner);");
+    // stack places the toasts with everything else (lib/cornerStack). The
+    // "2 more · see them" line under folded toasts takes a place too (judge 5
+    // daily 4).
+    expect(t).toContain("useToastRoom(ref, inCorner ? 0 : shown.length + (folded.length ? 1 : 0), inCorner);");
     expect(t).toContain("const at = toastRoom(toasts, Array.from(answers).map((b) => b.getBoundingClientRect()), window.innerHeight);");
     expect(t).toContain("window.setInterval(place, ROOM_LOOK_MS)");
     expect(t).toContain("const seen = new MutationObserver(place);");

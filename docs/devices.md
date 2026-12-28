@@ -59,10 +59,11 @@ asks once per computer), and only if Settings › Your computers › **When this
 computer runs short** › ③ is not **Never**. See
 [placement.md](placement.md).
 
-## Advanced (Your computers → Advanced): when you'd still use the older routes
+## Other ways to trust a computer (Your computers): when you'd still use the older routes
 
-This block shows only when Settings › Experimental › **Other ways to trust a
-computer** is on, or when one of these is already in use.
+This card (its rows in its More options fold) shows only when Settings ›
+Experimental › **Other ways to trust a computer** is on, or when one of these
+is already in use.
 
 - **Trusted Tailscale accounts** — a phone or laptop that doesn't run
   MindFlock at all: signed in to Tailscale as a ticked account, its browser

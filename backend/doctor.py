@@ -615,8 +615,8 @@ def check_gh() -> Check:
         "gh",
         "GitHub CLI (gh)",
         "warn",
-        "installed but not signed in (optional — only Open PR / Merge use it; "
-        "Connect GitHub in the app works too, and pushing uses plain git)",
+        "installed, not signed in (optional: only Open PR and Merge use it, "
+        "Connect GitHub in the app does the same, and pushing uses plain git)",
         "run `gh auth login`",
         docs=_DOCS["gh"],
         cmd="gh auth login",

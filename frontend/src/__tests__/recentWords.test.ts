@@ -28,3 +28,30 @@ describe("the buttons say what they do to what", () => {
     expect(RECENT).not.toMatch(/>\s*Delete\s*</);
   });
 });
+
+describe("the list and Reopen first (newcomer judge 5, finding 6)", () => {
+  const at = (needle: string) => {
+    const i = RECENT.indexOf(needle);
+    expect(i, needle).toBeGreaterThan(0);
+    return i;
+  };
+  it("the sizes, the clean-up and Refresh come after the list", () => {
+    const list = at('<div id="recent-list">');
+    expect(at('id="recent-total"')).toBeGreaterThan(list);
+    expect(at('id="recent-prune"')).toBeGreaterThan(list);
+    expect(at('id="recent-refresh"')).toBeGreaterThan(list);
+    // The question a delete asks sits beside the buttons that ask it.
+    expect(at('id="recent-ask"')).toBeGreaterThan(at('id="recent-prune"'));
+    // The filter is the first thing under the title.
+    expect(at('id="recent-filter"')).toBeLessThan(list);
+    // Reopen is a row's first button.
+    const actions = RECENT.slice(at('<div className="recent-actions">'));
+    expect(actions.indexOf("recent-reopen")).toBeLessThan(actions.indexOf("recent-wipe"));
+  });
+  it("nothing is red until you press it: only the question's Delete is", () => {
+    const prune = RECENT.slice(RECENT.lastIndexOf("<button", at('id="recent-prune"')), at('id="recent-prune"'));
+    expect(prune).not.toContain("btn-broken");
+    expect(RECENT).not.toContain("btn-broken");
+    expect(RECENT).toContain('className={ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm"}');
+  });
+});

@@ -263,14 +263,33 @@ def test_ask_if_working_holds_a_piece_for_a_working_session():
     rows = [
         dict(r, activity="working") if r["title"] == "flaky-ci" else r for r in ROWS
     ]
+    text = "Look at why the date picker test flakes in Safari too."
+    # The model picks the working session: the setting holds it for a pick.
+    # (Shared words alone never pick a working session at all, judge 5
+    # daily 2: that starts a new session with flaky-ci offered.)
+    picked = model_says(
+        json.dumps(
+            {
+                "pieces": [
+                    {
+                        "text": text,
+                        "place": "flaky-ci",
+                        "confidence": "high",
+                        "why": "same date picker tests",
+                    }
+                ]
+            }
+        )
+    )
     pieces = pr.split(
-        "Look at why the date picker test flakes in Safari too.",
-        rows,
-        ask=no_model,
-        settings={"ask_if_working": True},
-        guess=guess,
+        text, rows, ask=picked, settings={"ask_if_working": True}, guess=guess
     )
     assert pieces[0]["to"] is None
+    assert pieces[0]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
+    pieces = pr.split(
+        text, rows, ask=no_model, settings={"ask_if_working": True}, guess=guess
+    )
+    assert pieces[0]["to"]["kind"] == "new"
     assert pieces[0]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
 
 
@@ -862,7 +881,9 @@ def test_picking_the_ticket_starts_it_and_undo_stops_it(client):
     assert client.tickets == ["SC-1443"]
     assert r.json()["piece"]["result"]["session"] == "sc-1443-dark-mode"
     assert r.json()["piece"]["result"]["lineage_id"] == "lin-ticket-1"
-    assert r.json()["batch"]["head"] == "6 thoughts · 6 sent"
+    # All of them went: said plainly, not "6 thoughts · 6 sent" (newcomer
+    # judge 5 read "1 thought · 1 sent" twice).
+    assert r.json()["batch"]["head"] == "All 6 sent"
     r = client.post("/api/dispatch/%s/%s/undo" % (b["id"], held["id"]))
     assert r.status_code == 200 and client.removed == ["sc-1443-dark-mode"]
     # Send it again: the same place.
@@ -1570,3 +1591,89 @@ def test_a_picked_place_that_cannot_be_sends_nothing(client):
     many[13]["to"] = {"kind": "idea"}
     r = client.post("/api/dispatch", json={"text": "x", "pieces": many})
     assert r.status_code == 400 and "11 thoughts at a time" in r.text
+
+
+def test_a_batch_that_all_went_says_so_plainly():
+    """Newcomer judge 5 read "1 thought · 1 sent" twice."""
+    assert pr.batch_head({"pieces": [{"state": "sent"}]}) == "Sent"
+    assert pr.batch_head({"pieces": [{"state": "queued"}] * 3}) == "All 3 sent"
+    # Anything held or failed keeps the counts.
+    held = {"pieces": [{"state": "sent"}, {"state": "held"}]}
+    assert pr.batch_head(held) == "2 thoughts · 1 sent · 1 needs you"
+
+
+def test_a_near_name_is_not_you_named_it():
+    """Newcomer judge 5 typed @add-dark-mod-tog and read "You named
+    add-dark-mode-toggle.": a match on what was typed says so."""
+    exact = pr._by_name("@flaky-ci fix the picker test", ROWS)
+    assert exact["why"] == "You named flaky-ci."
+    same = pr._by_name("@FLAKY-CI fix the picker test", ROWS)
+    assert same["why"] == "You named flaky-ci."
+    near = pr._by_name("@flaky fix the picker test", ROWS)
+    assert near is not None and near["to"]["title"] == "flaky-ci"
+    assert near["why"] == "Closest to “flaky”: flaky-ci."
+
+
+# --------------------------------------------------------------------------- #
+# Judge 5 daily 2: shared words never send into a session that waits on you
+# or is mid-turn; the phone sees where each thought goes before Send.
+# --------------------------------------------------------------------------- #
+JUDGE5 = "Add a CSV header row test for the invoices export"
+
+
+def _waiting_rows():
+    return [
+        dict(r, asking={"kind": "permission"}) if r["title"] == "billing-export" else r
+        for r in ROWS
+        if r["title"] != "csv-export"
+    ]
+
+
+def test_a_task_sharing_words_with_a_waiting_session_starts_a_new_one():
+    rows = _waiting_rows()
+    # Idle, the words send it there (as before).
+    idle = [dict(r, asking=None) for r in rows]
+    [p] = pr.split(JUDGE5, idle, ask=no_model, settings={"model": "words"}, guess=guess)
+    assert p["to"] == {"kind": "session", "title": "billing-export"}
+    # Waiting on a permission: a new session, billing-export offered.
+    [p] = pr.split(JUDGE5, rows, ask=no_model, settings={"model": "words"}, guess=guess)
+    assert p["to"]["kind"] == "new"
+    assert {"kind": "session", "title": "billing-export"} in p["choices"]
+    assert p["why"].startswith(
+        "billing-export is waiting on you, so this starts a new session"
+    )
+    # Mid-turn, the same.
+    working = [
+        dict(r, activity="working") if r["title"] == "billing-export" else r
+        for r in idle
+    ]
+    [p] = pr.split(
+        JUDGE5, working, ask=no_model, settings={"model": "words"}, guess=guess
+    )
+    assert p["to"]["kind"] == "new"
+    assert "in the middle of a turn" in p["why"]
+
+
+def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
+    c = client
+    monkeypatch.setattr(c.rt, "_session_rows", lambda request: _waiting_rows())
+
+    asked = []
+
+    def model(prompt):
+        asked.append(prompt)
+        raise RuntimeError("no model")
+
+    c.state["ask"] = model
+    before = len(c.get("/api/dispatch").json()["batches"])
+    r = c.post("/api/dispatch/preview", json={"text": JUDGE5})
+    assert r.status_code == 200, r.text
+    [p] = r.json()["pieces"]
+    assert p["to"]["kind"] == "new"
+    assert {"kind": "session", "title": "billing-export"} in p["choices"]
+    assert "waiting on you" in p["why"]
+    assert c.sent == [] and c.created == [] and c.armed == []
+    assert len(c.get("/api/dispatch").json()["batches"]) == before
+    assert c.post("/api/dispatch/preview", json={"text": "  "}).status_code == 400
+    # Asked at every pause in typing: it never starts an agent to decide.
+    assert asked == []

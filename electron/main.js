@@ -538,15 +538,16 @@ function startNativeServer() {
   }
 }
 
-// Stop native servers: the one we own (its whole tree), then any other
-// `mindflock serve` — KILL_SERVER's pkill, by command line. The session host
-// is left running, so sessions survive (as they survive tmux's clients).
+// Stop this window's native server: the one we own (its whole tree), then
+// whichever MindFlock still listens on PORT. Another copy's server, on another
+// port, keeps running; so does the session host, so sessions survive (as they
+// survive tmux's clients).
 function killNativeServer() {
   if (ownedServer && ownedServer.pid) {
     try { spawnSync('taskkill', eng.taskkillArgs(ownedServer.pid), { windowsHide: true, timeout: 10000 }) } catch (e) {}
   }
   try {
-    spawn('powershell.exe', eng.powershellEncodedArgs(eng.killServerScript()),
+    spawn('powershell.exe', eng.powershellEncodedArgs(eng.stopServerScriptPs(PORT)),
       { windowsHide: true, stdio: 'ignore' })
   } catch (e) {
     console.log('[mindflock] could not stop the native server:', e && e.message)
@@ -1345,11 +1346,14 @@ function cardAgents() {
 // ---------------------------------------------------------------------------
 // Engine lifecycle: restart-to-finish-an-update, and uninstall.
 //
-// Both stop the running server the same way. Quitting the app does NOT stop
+// Quitting the app does NOT stop
 // the server (the WSL keepalive / a detached native process outlives the
 // window), so "pick up the new engine" and "remove the engine" both have to
 // kill the serve process explicitly. Killing the keepalive too is safe: on
 // Windows our OWN wsl.exe session (or the next launcher) holds the distro.
+// STOP_SERVER (restart) ends only the server on this window's port;
+// KILL_SERVER (uninstall) ends every one, since their program is removed.
+const STOP_SERVER = eng.stopServerScript(PORT)
 const KILL_SERVER =
   "pkill -f 'mindflock serve' 2>/dev/null || true;"
   + " pkill -f 'backend/web/run.py' 2>/dev/null || true;"
@@ -1362,8 +1366,8 @@ const KILL_SERVER =
 function spawnEngineShell(scriptText) {
   if (WIN_NATIVE) {
     // No bash between us and a native engine: the one engine shell anything
-    // asks for is KILL_SERVER, which has its own native twin.
-    if (scriptText === KILL_SERVER) killNativeServer()
+    // asks for is STOP_SERVER, which has its own native twin.
+    if (scriptText === STOP_SERVER) killNativeServer()
     else console.log('[mindflock] no engine shell on native Windows; skipped')
     return
   }
@@ -1541,7 +1545,7 @@ function portFree(port) {
   })
 }
 
-// How long the old server gets to let go of the port after KILL_SERVER.
+// How long the old server gets to let go of the port after STOP_SERVER.
 const STOP_WAIT_MS = 15000
 
 // Stop the running engine server and WAIT until the port is released — the
@@ -1552,14 +1556,14 @@ const STOP_WAIT_MS = 15000
 // the port is free, false if the old server outlived the wait (one more kill
 // is sent; the launcher's own probe is the last word).
 async function stopEngineServer() {
-  spawnEngineShell(KILL_SERVER)
+  spawnEngineShell(STOP_SERVER)
   const deadline = Date.now() + STOP_WAIT_MS
   while (Date.now() < deadline) {
     if (await portFree(PORT)) return true
     await sleep(300)
   }
   console.log('[mindflock] the old server still holds port', PORT, 'after', STOP_WAIT_MS, 'ms')
-  spawnEngineShell(KILL_SERVER)
+  spawnEngineShell(STOP_SERVER)
   await sleep(1000)
   return portFree(PORT)
 }
@@ -4026,7 +4030,10 @@ function openDeepLink(raw) {
 
 // An unpackaged `electron <app dir>` run (the dev launcher) is registered the
 // way it was started, or the OS would open a bare Electron.
+// A named dev profile (a second copy beside the everyday one) never takes the
+// links over: they belong to the copy that has them.
 function registerProtocol() {
+  if (DEV && lnch.devAumidSuffix(DEV_PROFILE)) return
   try {
     const ok = process.defaultApp && process.argv.length >= 2
       ? app.setAsDefaultProtocolClient(PROTOCOL, process.execPath,

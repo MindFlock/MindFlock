@@ -238,6 +238,9 @@ export interface TipContext {
   overlay: boolean;
   /** Epoch ms of the last key in a terminal or text box (0 = none). */
   lastTypedAt: number;
+  /** A text field outside a terminal has focus: a rename, a form, the top
+   * box (newcomer judge 5: a tip covered a route's title being renamed). */
+  editing?: boolean;
   /** The page is hidden (another tab, minimized). */
   hidden?: boolean;
   /** The anchor is on screen. */
@@ -253,6 +256,7 @@ export function tipBlocker(p: TipsProgress, c: TipContext): string {
   if (c.now - c.loadedAt < QUIET_AFTER_LOAD_MS) return "just loaded";
   if (p.last && c.now - p.last < TIP_GAP_MS) return "too soon";
   if (c.overlay) return "dialog";
+  if (c.editing) return "editing";
   if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
   return "";
 }
@@ -265,15 +269,15 @@ export function nextTip(p: TipsProgress, c: TipContext): FeatureTip | null {
 }
 
 /** A tip already on screen goes away (not a dismissal) when a dialog opens
- * over it, the person types, its anchor leaves, or it has been up long
- * enough. */
+ * over it, a text field takes the focus, the person types, its anchor
+ * leaves, or it has been up long enough. */
 export function tipShouldHide(
   tip: FeatureTip,
   shownAt: number,
-  c: Pick<TipContext, "now" | "overlay" | "lastTypedAt" | "enabled" | "anchorShown" | "hidden">,
+  c: Pick<TipContext, "now" | "overlay" | "lastTypedAt" | "enabled" | "anchorShown" | "hidden" | "editing">,
   hovered = false
 ): boolean {
-  if (!c.enabled || c.overlay || c.hidden) return true;
+  if (!c.enabled || c.overlay || c.hidden || c.editing) return true;
   if (c.lastTypedAt > shownAt) return true;
   if (!c.anchorShown(tip.anchor)) return true;
   return !hovered && c.now - shownAt >= TIP_VISIBLE_MS;

@@ -1,4 +1,5 @@
-/** Settings › Health › What MindFlock talks to (SPEC §9.3; the screen key
+/** Settings › Connections: what MindFlock talks to (its own page since
+ * newcomer judge 5, finding 7; SPEC §9.3 had it under Health; the screen key
  * stays "connections"): every outside thing MindFlock talks to — agents,
  * GitHub, ticket trackers, your devices / phone / people, the MCP,
  * databases, ntfy, extensions. One row each, three states (connected / needs

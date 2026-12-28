@@ -36,6 +36,9 @@ describe("the pane's cover over a waiting terminal", () => {
 describe("Settings › Agents › Sessions running at once", () => {
   it("no longer says there is no limit", () => {
     expect(SESSIONS_AT_ONCE_HINT).not.toMatch(/have no limit/);
+    // Plain words; the config key only in the "for scripts" line (newcomer judge 5, finding 7).
+    expect(SESSIONS_AT_ONCE_HINT).toContain("unless you set a number here.");
+    expect(SESSIONS_AT_ONCE_HINT.indexOf("max_live_agents")).toBeGreaterThan(SESSIONS_AT_ONCE_HINT.indexOf("For scripts:"));
     expect(SESSIONS_AT_ONCE_HINT).toContain("the agent limit is reached");
     expect(SESSIONS_AT_ONCE_HINT).toContain("max_live_agents");
     expect(code("components/settings/screens/CodingCli.tsx")).toContain("{SESSIONS_AT_ONCE_HINT}");

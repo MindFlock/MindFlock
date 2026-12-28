@@ -94,8 +94,48 @@ var MindFlockDispatch = (function () {
     return out;
   }
 
+  // Where a thought will go, before Send (judge 5 daily 2), as the desktop
+  // shows it while you type: {where, why, held, picked}. pick: a place the
+  // person chose for it with Change.
+  function planLine(p, pick) {
+    if (pick) return { where: "\u2192 " + placeLabel(pick), why: "You picked it", held: false, picked: true };
+    if (!p || !p.to) return { where: "Not sure where this goes", why: (p && p.why) || "Pick a place, or Send holds it for you", held: true, picked: false };
+    return { where: "\u2192 " + placeLabel(p.to), why: p.why || "", held: false, picked: false };
+  }
+  // The places Change offers for one thought: its own other places first,
+  // then the sessions, a new session and an idea; never where it goes now.
+  function changePlaces(p, pick, sessions) {
+    var now = pick || (p && p.to) || null;
+    var same = function (a, b) { return !!a && !!b && a.kind === b.kind && (a.kind !== "session" || a.title === b.title); };
+    var out = [];
+    var add = function (to) { if (!same(to, now) && !out.some(function (o) { return same(o, to); })) out.push(to); };
+    ((p && p.choices) || []).forEach(add);
+    (sessions || []).slice(0, 8).forEach(function (t) { add({ kind: "session", title: t }); });
+    add({ kind: "new" });
+    add({ kind: "idea" });
+    return out;
+  }
+  // What Send posts: the text alone, or, when the preview is of this very
+  // text, each thought with the place it showed (or the one picked), so it
+  // goes where you saw it go.
+  function sendBody(text, preview, picks) {
+    if (!preview || preview.text !== text || !Array.isArray(preview.pieces) || !preview.pieces.length) return { text: text };
+    return {
+      text: text,
+      pieces: preview.pieces.map(function (p, i) {
+        var pick = picks && picks[i];
+        var to = pick || p.to || null;
+        var one = { quote: p.quote };
+        if (to) { one.to = to; if (pick) one.picked = true; }
+        return one;
+      }),
+    };
+  }
+
   // ---- state -----------------------------------------------------------------
-  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null };
+  var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null, preview: null, looking: false, picks: {}, planMenu: -1 };
+  var PREVIEW_MS = 600;
+  var SEND_WAIT_MS = 1500;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -213,22 +253,163 @@ var MindFlockDispatch = (function () {
       .then(function (j) { return j && typeof j.text === "string" ? j.text : text; }, function () { return text; });
   }
 
+  // The body with its shared-file references written out, thought by
+  // thought: each keeps the place it showed, or the one picked for it.
+  function expandedBody(body) {
+    if (!body.pieces) return expanded(body.text).then(function (t) { return { text: t }; });
+    return Promise.all([expanded(body.text)].concat(body.pieces.map(function (p) { return expanded(p.quote); }))).then(function (texts) {
+      return {
+        text: texts[0],
+        pieces: body.pieces.map(function (p, i) {
+          var one = { quote: texts[i + 1] };
+          if (p.to) one.to = p.to;
+          if (p.picked) one.picked = true;
+          return one;
+        }),
+      };
+    });
+  }
+
   function send() {
     var f = D.els && D.els.field;
     var text = f ? f.value.trim() : "";
     if (!text || D.sending || D.attaching) return;
+    // Send pressed while the line still looks up where it goes: wait for
+    // that answer, so it goes where it says, but not for long.
+    if (D.looking && !D.waited) {
+      if (D.sendSoon) return;
+      D.sendSoon = setTimeout(sendNow, SEND_WAIT_MS);
+      if (D.planAsk) D.planAsk(); // no need to wait for a pause in typing
+      paint();
+      return;
+    }
+    D.waited = false;
     D.sending = true;
     D.error = "";
     paint();
-    expanded(text).then(function (typed) { return call("POST", "/api/dispatch", { text: typed }); }).then(function (j) {
+    expandedBody(sendBody(text, D.preview, D.picks)).then(function (body) { return call("POST", "/api/dispatch", body); }).then(function (j) {
       D.sending = false;
       f.value = "";
+      D.preview = null;
+      D.picks = {};
+      D.planMenu = -1;
       put(j.batch);
       scrollEnd();
     }).catch(function (err) {
       D.sending = false;
       D.error = err.message;
       paint();
+    });
+  }
+
+  // The wait is over (the answer came, or it took too long): send.
+  function sendNow() {
+    if (!D.sendSoon) return;
+    clearTimeout(D.sendSoon);
+    D.sendSoon = 0;
+    D.waited = true;
+    send();
+    D.waited = false;
+  }
+
+  // ---- where it goes, while you type ----------------------------------------
+  function planSoon() {
+    clearTimeout(D.planTimer);
+    var f = D.els && D.els.field;
+    var text = f ? f.value.trim() : "";
+    // Asked once per text: a repaint (the trail ticks every 500 ms) never
+    // starts the wait again.
+    if (text === (D.planFor || "")) return;
+    D.planFor = text;
+    // Typed on after pressing Send: that press no longer counts.
+    if (D.sendSoon) { clearTimeout(D.sendSoon); D.sendSoon = 0; }
+    if (!text) { D.preview = null; D.picks = {}; D.planMenu = -1; D.looking = false; paintPlan(); return; }
+    if (D.preview && D.preview.text === text) { D.looking = false; paintPlan(); return; }
+    D.looking = true;
+    paintPlan();
+    D.planAsk = function () {
+      clearTimeout(D.planTimer);
+      D.planAsk = null;
+      var seq = (D.planSeq = (D.planSeq || 0) + 1);
+      call("POST", "/api/dispatch/preview", { text: text }).then(function (j) {
+        if (seq !== D.planSeq) return;
+        var now = D.els.field.value.trim();
+        if (now !== text) return;
+        var pieces = Array.isArray(j.pieces) ? j.pieces : [];
+        // A pick stays on a thought that reads the same.
+        var old = D.preview ? D.preview.pieces : [];
+        var kept = {};
+        pieces.forEach(function (p, i) {
+          old.forEach(function (o, k) { if (D.picks[k] && o.quote === p.quote) kept[i] = D.picks[k]; });
+        });
+        D.picks = kept;
+        D.planMenu = -1;
+        D.preview = { text: text, pieces: pieces };
+        D.looking = false;
+        paintPlan();
+        sendNow();
+      }).catch(function () {
+        if (seq !== D.planSeq) return;
+        D.looking = false;
+        D.preview = null;
+        paintPlan();
+        sendNow();
+      });
+    };
+    D.planTimer = setTimeout(D.planAsk, PREVIEW_MS);
+  }
+  function needSessions() {
+    if (D.sessions !== null) return;
+    call("GET", "/api/instances").then(function (j) {
+      var list = Array.isArray(j) ? j : (j && j.instances) || [];
+      D.sessions = list.map(function (i) { return i && i.title; }).filter(Boolean);
+      paint();
+      paintPlan();
+    }).catch(function () { D.sessions = []; paint(); paintPlan(); });
+  }
+  function paintPlan() {
+    var box = D.els && D.els.plan;
+    if (!box) return;
+    box.textContent = "";
+    var pv = D.preview;
+    var text = D.els.field.value.trim();
+    if (!text) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    if (!pv || pv.text !== text) {
+      box.appendChild(el("div", "dsp-plan-why", D.looking ? "Looking where it goes\u2026" : ""));
+      return;
+    }
+    pv.pieces.forEach(function (p, i) {
+      var line = planLine(p, D.picks[i]);
+      var row = el("div", "dsp-plan-row" + (line.held ? " is-held" : ""));
+      var words = el("div", "dsp-plan-words");
+      if (pv.pieces.length > 1) words.appendChild(el("div", "dsp-plan-q", "\u201c" + (p.quote || "") + "\u201d"));
+      words.appendChild(el("b", line.held ? "dsp-warn" : "", line.where));
+      if (line.why) words.appendChild(el("div", "dsp-plan-why", line.why));
+      row.appendChild(words);
+      var ch = button("dsp-act dsp-plan-change", "Change", function () {
+        D.planMenu = D.planMenu === i ? -1 : i;
+        if (D.planMenu >= 0) needSessions();
+        paintPlan();
+      });
+      ch.setAttribute("aria-expanded", D.planMenu === i ? "true" : "false");
+      ch.setAttribute("aria-label", "Change where this goes");
+      row.appendChild(ch);
+      box.appendChild(row);
+      if (D.planMenu === i) {
+        var m = el("div", "dsp-menu");
+        m.setAttribute("role", "group");
+        m.setAttribute("aria-label", "Where this goes");
+        changePlaces(p, D.picks[i], D.sessions).forEach(function (to) {
+          m.appendChild(button("dsp-menu-row", choiceLabel(to), function () {
+            D.picks[i] = to;
+            D.planMenu = -1;
+            paintPlan();
+            D.els.field.focus();
+          }));
+        });
+        box.appendChild(m);
+      }
     });
   }
 
@@ -354,6 +535,10 @@ var MindFlockDispatch = (function () {
     field.setAttribute("aria-label", "Tell your agents anything");
     field.addEventListener("input", paintCount);
     form.appendChild(field);
+    // Where it goes, above Send, as you type (judge 5 daily 2).
+    var plan = el("div", "dsp-plan hidden");
+    plan.setAttribute("aria-live", "polite");
+    form.appendChild(plan);
     var row = el("div", "dsp-row");
     var file = el("input", "hidden");
     file.type = "file";
@@ -383,7 +568,7 @@ var MindFlockDispatch = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip };
+    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip, plan: plan };
   }
   function show(withVoice) {
     if (!D.ok) return;
@@ -408,7 +593,8 @@ var MindFlockDispatch = (function () {
   function paintCount() {
     if (!D.els) return;
     var v = D.els.field.value;
-    D.els.count.textContent = D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
+    planSoon();
+    D.els.count.textContent = D.sendSoon ? "Sending\u2026" : D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
     D.els.go.disabled = !v.trim() || D.sending || !!D.attaching;
   }
   function paint() {
@@ -551,6 +737,10 @@ var MindFlockDispatch = (function () {
     ".dsp-box { flex: 0 0 auto; display: grid; gap: var(--s2); padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) calc(var(--s3) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--hair); }",
     ".dsp-field { width: 100%; box-sizing: border-box; resize: none; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }",
     ".dsp-field:focus { outline: none; border-color: var(--accent); }",
+    ".dsp-plan { display: grid; gap: var(--s1); font-size: var(--fs-md); } .dsp-plan.hidden { display: none; }",
+    ".dsp-plan-row { display: flex; align-items: center; gap: var(--s2); } .dsp-plan-words { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }",
+    ".dsp-plan-words b { font-weight: var(--fw-medium); overflow-wrap: anywhere; } .dsp-plan-q { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    ".dsp-plan-why { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; } .dsp-plan-change { flex: 0 0 auto; }",
     ".dsp-row { display: flex; align-items: center; gap: var(--s2); } .dsp-count { flex: 1 1 auto; color: var(--muted); font-size: var(--fs-sm); }",
     ".dsp-send { min-height: 40px; padding: 0 var(--s5); border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 15px; font-weight: var(--fw-medium); } .dsp-send:disabled { opacity: 0.5; }",
     ".dsp-listen, .dsp-err { font-size: var(--fs-sm); } .dsp-listen { color: var(--attn-text); } .dsp-err { color: var(--attn-text); } .dsp-listen.hidden, .dsp-err.hidden { display: none; }",
@@ -577,6 +767,7 @@ var MindFlockDispatch = (function () {
     mount: mount, show: show, hide: hide, prefill: prefill,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
     readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
+    planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,
   };
 })();
 

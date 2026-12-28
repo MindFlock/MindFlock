@@ -37,6 +37,7 @@
  * Also here: `fitDecision`, the words → icons switch (inactive tabs drop
  * their word first), and the tile ⋯ menu's shape. Pure. */
 
+import { shortReason } from "./menuReason";
 import type { IconName } from "../icons";
 import type { MenuEntry, MenuItem as UiMenuItem } from "../components/ui/Menu";
 import type { MenuItem as SessionItem, SessionMenuModel } from "./sessionMenu";
@@ -535,6 +536,9 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
   const out: UiMenuItem = {
     id: item.key,
     label: label ?? item.label,
+    // The muted line under a way to stop (Close, Delete…), as in the row
+    // menu (newcomer judge 5).
+    sub: item.sub,
     // An item that leaves the app (Merge or Open PR without GitHub access
     // opens the browser) wears the "opens elsewhere" mark, as in the row menu.
     icon: item.checked === undefined ? (item.icon ?? (item.external ? "external" : ICON_OF[item.key])) : undefined,
@@ -544,8 +548,10 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
     checked: item.checked,
   };
   if (item.disabled) {
-    out.disabled = (item.note || item.title || "not now").slice(0, 60);
+    out.disabled = shortReason(item.note || item.title || "");
     out.detail = undefined;
+    // Its reason says enough; a second line beside it wraps a word per line.
+    out.sub = undefined;
     return out;
   }
   out.onSelect = item.confirm
@@ -766,6 +772,7 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
     push({
       id: "close",
       label: "Close session…",
+      sub: close.sub,
       icon: "x",
       shortcut: close.keys,
       danger: true,

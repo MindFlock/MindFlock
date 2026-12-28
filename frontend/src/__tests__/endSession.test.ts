@@ -302,6 +302,41 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(menuSrc).toContain("const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;");
   });
 
+  it("Pause, Sleep, Close and Delete each say under them how they differ (newcomer judge 5, finding 5)", async () => {
+    const { STOP_LINES } = await import("../lib/sessionMenu");
+    const { sessionMenuEntries } = await import("../components/sidebar/SessionMenu");
+    const inst = { title: "s", status: "ready", branch: "b", started: true } as Instance;
+    const m = model({ started: true });
+    const all = [...m.groups.flatMap((g) => g.items), ...m.more];
+    const sub = (key: string) => all.find((i) => i.key === key)?.sub;
+    expect(sub("pause")).toBe(STOP_LINES.pause);
+    expect(sub("close")).toBe(STOP_LINES.close);
+    expect(sub("delete")).toBe(STOP_LINES.delete);
+    expect(sub("couldntDo")).toBe(STOP_LINES.couldntDo);
+    // What stops, what stays, how to get it back.
+    expect(STOP_LINES.pause).toMatch(/Stops the agent.*Resume/);
+    expect(STOP_LINES.sleep).toMatch(/free memory.*wakes/);
+    expect(STOP_LINES.close).toMatch(/Recently closed/);
+    expect(STOP_LINES.delete).toMatch(/folder and branch.*No way back/);
+    // A session working in place keeps its folder: Delete never says otherwise.
+    expect(danger({ in_place: true })[1].sub).toBe(STOP_LINES.deleteInPlace);
+    // Short enough for the menu's width; drawn as the row's second line.
+    for (const line of Object.values(STOP_LINES)) expect(line.length).toBeLessThanOrEqual(64);
+    const entries = sessionMenuEntries({ model: sessionMenu(inst, actionCtx("s", { inst, caps })), name: "s" } as never);
+    const close = entries.find((e) => "id" in e && e.id === "close") as { sub?: string };
+    expect(close.sub).toBe(STOP_LINES.close);
+    for (const key of ["sleep", "workers"]) expect(read("lib/sessionMenu.ts")).toContain("sub: STOP_LINES." + key);
+    // The pane's ⋯ draws the same lines (seen missing in the scratch app).
+    const { tileMenuEntries } = await import("../lib/paneHeader");
+    const tile = tileMenuEntries(sessionMenu(inst, actionCtx("s", { inst, caps })), { onConfirm: () => {} } as never);
+    const tileClose = tile.find((e) => "id" in e && e.id === "close") as { sub?: string };
+    expect(tileClose.sub).toBe(STOP_LINES.close);
+    // A disabled row (Sleep while on screen) keeps only its reason: the line
+    // beside a long reason wrapped a word per line in the scratch app.
+    expect(read("lib/paneHeader.ts")).toMatch(/out\.detail = undefined;\s*\/\/[^\n]*\n\s*out\.sub = undefined;/);
+    expect(read("components/sidebar/SessionMenu.tsx")).toContain("sub: it.disabled ? undefined : it.sub,");
+  });
+
   it("Delete… asks in a ui/Confirm with Keep it / Delete session — no confirm()", () => {
     expect(SESSION_ACTIONS.delete.short).toBe("Delete…");
     const del = danger()[1];

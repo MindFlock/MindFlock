@@ -95,8 +95,12 @@ export function sleepOfferWords(o: SleepOffer): { label: string; frees: string }
 
 /** The first computer that can take sessions now: connected, room, not on
  * battery (Move to's own reasons, `why` empty). */
-export function roomyComputer(targets: readonly { key: string; name: string; room: string; why: string }[]): RoomyComputer | null {
-  const t = targets.find((x) => !x.why);
+export function roomyComputer(
+  targets: readonly { key: string; name: string; room: string; why: string }[],
+  refused: ReadonlySet<string> = new Set()
+): RoomyComputer | null {
+  // One that refused or failed a move is skipped until it changes.
+  const t = targets.find((x) => !x.why && !refused.has(x.key));
   return t ? { key: t.key, name: t.name, room: t.room } : null;
 }
 

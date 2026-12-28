@@ -36,6 +36,12 @@
   font-size: var(--fs-sm);
 }
 
+/* The default isn't signed in: said under the tiles, in the text colour
+   (judge 5 daily 11). */
+.set-agents-note.set-agents-signin {
+  color: var(--text);
+}
+
 .set-agent-name {
   display: inline-flex;
   align-items: center;

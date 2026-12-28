@@ -6,7 +6,8 @@
  *   - the work box (WorkBox's own task box; its one destination here is
  *     Start a new session, so it has no destination rows): Enter starts,
  *     Shift+Enter is a new line; Start stays disabled until there is a task;
- *   - three safe chips, each a whole first task;
+ *   - three safe chips, each a whole first task (an empty project's own:
+ *     there is no code to explain or test yet);
  *   - the summary line, each part a button: the agent (back to step 1), the
  *     folder (back to step 2), the branch (name it), and how much it asks (a
  *     click turns it to "doesn't ask", the agent's own flag). The route is
@@ -51,6 +52,17 @@ export const TASK_PLACEHOLDER = "e.g. add a /health endpoint that returns the bu
 
 /** The safe first tasks, safest first. */
 export const SAFE_CHIPS = ["Explain how this project fits together", "Find and fix a failing test", "Improve the README"] as const;
+
+/** A new, empty project has no code to explain or test yet: its first
+ * tasks start something (newcomer judge 5, finding 11). The CLI's
+ * init_wizard.EMPTY_CHIPS says the same. */
+export const EMPTY_CHIPS = ["Set up a starter app", "Add a README that says what this is for", "Ask me what to build, then plan it"] as const;
+export const EMPTY_PLACEHOLDER = "e.g. a small web page that keeps a to-do list";
+
+/** The chips for the project picked: an empty one gets its own. */
+export function chipsFor(project: Pick<ProjectPick, "kind"> | null | undefined): readonly string[] {
+  return project?.kind === "empty" ? EMPTY_CHIPS : SAFE_CHIPS;
+}
 
 export const ASKS_WORDS = "asks before it acts";
 export const NO_ASK_WORDS = "doesn't ask";
@@ -342,13 +354,13 @@ export function StepTaskBody(p: StepTaskViewProps) {
           rows={rows}
           value={p.task}
           aria-label="Your first task"
-          placeholder={TASK_PLACEHOLDER}
+          placeholder={p.project?.kind === "empty" ? EMPTY_PLACEHOLDER : TASK_PLACEHOLDER}
           onChange={(e) => p.onTask(e.target.value)}
           onKeyDown={boxKeys}
         />
       </div>
       <div className="fr-task-chips" role="group" aria-label="Or start with one of these">
-        {SAFE_CHIPS.map((t) => (
+        {chipsFor(p.project).map((t) => (
           <Chip key={t} selected={p.task === t} onClick={() => p.onTask(p.task === t ? "" : t)}>
             {t}
           </Chip>

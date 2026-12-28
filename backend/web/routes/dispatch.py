@@ -21,6 +21,9 @@
   idea (Your list), a schedule (a template with a timer) or a ticket's start.
   A held piece waits for a pick. ``tickets``: the Incoming items a piece may
   start (the caller already has them).
+* ``POST /api/dispatch/preview`` ``{text, tickets?, here?}`` → ``{"pieces":
+  [{quote, text, to, confidence, why, how, choices}]}``: the same split,
+  nothing sent (the phone shows where each thought goes above Send).
 * ``GET /api/dispatch`` → ``{"batches": [oldest … newest], "settings"}``;
   ``GET /api/dispatch/{batch}`` → ``{"batch"}``.
 * ``POST /api/dispatch/{batch}/{piece}/undo`` → ``{"batch", "piece"}``.
@@ -944,6 +947,38 @@ async def _repeated(batch_id: str) -> JSONResponse:
     except _pr.DispatchError:
         batch = None
     return JSONResponse({"batch": batch, "batch_id": batch_id, "replayed": True})
+
+
+@router.post("/api/dispatch/preview")
+async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
+    """Where each thought would go, nothing sent (the phone's line above
+    Send, judge 5 daily 2): the same split and places as ``POST
+    /api/dispatch``. Sending the pieces back with their ``to`` keeps them
+    where they showed. It is asked at every pause in typing, so it goes by
+    names, cues and shared words, never by the model (an agent CLI started
+    each time)."""
+    refused = _refused(request)
+    if refused is not None:
+        return refused
+    payload = payload if isinstance(payload, dict) else {}
+    text = str(payload.get("text") or "").strip()[: _pr.TEXT_MAX]
+    if not text:
+        return _bad("empty message")
+    tickets = _tickets(payload.get("tickets"))
+    if tickets is None:
+        return _bad("tickets must be a list of {source, id, title}")
+    settings = await asyncio.to_thread(_pr.dispatch_settings)
+    settings = dict(settings, model="words")
+    rows = await asyncio.to_thread(_session_rows, request)
+    here = _work_place.project_of(str(payload.get("here") or ""), rows)
+    if here:
+        extra = {"here": here}
+    else:
+        likely = await asyncio.to_thread(_likely, rows)
+        extra = {"likely": likely} if likely else {}
+    pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
+    keep = ("quote", "text", "to", "confidence", "why", "how", "choices")
+    return JSONResponse({"pieces": [{k: p.get(k) for k in keep} for p in pieces]})
 
 
 @router.post("/api/dispatch")

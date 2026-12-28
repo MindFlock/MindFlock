@@ -454,113 +454,6 @@ export function RecentDialog() {
       purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it to get the space back."
       onCancel={closeDialog}
     >
-      <div className="recent-bar">
-        <span
-          id="recent-total"
-          className="muted"
-          title={
-            hidden?.protected_names?.length
-              ? "Not listed (protected, the engine needs them): " +
-                hidden.protected_names.join(", ")
-              : ""
-          }
-        >
-          {query ? `${shown.length} of ${all.length}` : all.length} item
-          {(query ? all.length : shown.length) === 1 ? "" : "s"}
-          {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
-          {hiddenNote ? ` · ${hiddenNote}` : ""}
-        </span>
-        <button
-          className="btn btn-ghost btn-sm btn-broken"
-          type="button"
-          id="recent-prune"
-          data-caps="git"
-          title={
-            "Delete every worktree no session is using and nothing has touched in " +
-            `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
-          }
-          disabled={busy}
-          onClick={pruneUnused}
-        >
-          {pruneLabel(data?.stale_days ?? 7)}
-          {staleCount ? ` (${staleCount})` : ""}
-        </button>
-        <span id="recent-note" className="muted" role="status" aria-live="polite">
-          {note}
-        </span>
-        <button className="btn btn-secondary btn-sm" type="button" id="recent-refresh" disabled={refreshing} onClick={() => void refresh()}>
-          Refresh
-        </button>
-      </div>
-      {ask && (
-        // The bulk bar's look (.dlg-bulk / .dlg-bulk-acts), so the dialog keeps
-        // one kind of strip; the inline styles only let a long question wrap
-        // and scroll instead of stretching the panel.
-        <div
-          id="recent-ask"
-          key={ask.seq}
-          className="dlg-bulk"
-          role="alertdialog"
-          aria-label="Confirm"
-          style={{ alignItems: "flex-start" }}
-        >
-          <span
-            className="recent-ask-text"
-            style={{
-              whiteSpace: "pre-wrap",
-              flex: 1,
-              minWidth: 0,
-              maxHeight: "32vh",
-              overflowY: "auto",
-              fontSize: 12,
-            }}
-          >
-            {ask.text}
-          </span>
-          {/* The other answer, then Cancel, then the go-ahead at the far
-              right (every footer's order). */}
-          <div className="dlg-bulk-acts">
-            {ask.alt && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={busy}
-                onClick={() => {
-                  const run = ask.alt!.run;
-                  setAsk(null);
-                  void run();
-                }}
-              >
-                {ask.alt.label}
-              </button>
-            )}
-            {/* Focus lands on the harmless answer: Enter never deletes. */}
-            <button
-              type="button"
-              className={ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
-              autoFocus
-              onClick={() => setAsk(null)}
-            >
-              {ask.run ? "Cancel" : ask.okLabel}
-            </button>
-            {ask.run && (
-              <button
-                type="button"
-                className={ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm"}
-                disabled={busy}
-                onClick={() => {
-                  const run = ask.run!;
-                  // Cleared first, so a run that asks a follow-up wins.
-                  setAsk(null);
-                  void run();
-                }}
-              >
-                {ask.okLabel}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
       <div className="dlg-filter-row">
         <SelectAllCheck
           state={sel.allState}
@@ -601,7 +494,7 @@ export function RecentDialog() {
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-sm btn-broken"
+            className="btn btn-ghost btn-sm"
             title="Permanently delete the selected directories"
             disabled={busy}
             onClick={deleteSelected}
@@ -638,12 +531,11 @@ export function RecentDialog() {
                   {/* The saved name (rename alias) is the headline when there is
                       one — it is the name the user gave this work, and it survives
                       the session on purpose (see clearStaleAlias). Otherwise the
-                      BRANCH: it carries the descriptive tail
-                      ("…/path-expansion-never-routes-cloudflare") that says what
-                      the session was for. Then the title, then the directory's own
+                      session's name, then its branch under it (judge 5 daily 11:
+                      the cut-off branch led the row); then the directory's own
                       name, which is all a row that was never a session has.
-                      Deliberately NOT run through displayBranch() — that strips the
-                      prefix, and here the whole name is the point. */}
+                      The branch is NOT run through displayBranch() — that strips
+                      the prefix, and here the whole name is the point. */}
                   <span
                     className="recent-name"
                     title={[
@@ -662,10 +554,10 @@ export function RecentDialog() {
                     {/* Keep the identities the headline displaced visible: the
                         branch says what the work was, the title is what Reopen
                         acts on and what a delete confirmation names. */}
-                    {a && e.branch && (
+                    {e.branch && e.branch !== label(e) && (
                       <span className="recent-slug muted">{e.branch}</span>
                     )}
-                    {e.title && (a || e.branch) && (
+                    {a && e.title && (
                       <span className="recent-slug muted">{e.title}</span>
                     )}
                     {/* Which directory — an in-place session's branch is
@@ -770,7 +662,7 @@ export function RecentDialog() {
                   )}
                   {deletable(e) && (
                     <button
-                      className="btn btn-ghost btn-sm btn-broken recent-wipe"
+                      className="btn btn-ghost btn-sm recent-wipe"
                       disabled={busy}
                       title={
                         e.worktree
@@ -830,6 +722,117 @@ export function RecentDialog() {
           })
         )}
       </div>
+      {/* The sizes and the clean-up come after the list, quiet: the list
+          and its Reopen are what you came for (newcomer judge 5, finding
+          6). The sweep turns red only on its question (the ask strip's
+          Delete). */}
+      <div className="recent-bar">
+        <span
+          id="recent-total"
+          className="muted"
+          title={
+            hidden?.protected_names?.length
+              ? "Not listed (protected, the engine needs them): " +
+                hidden.protected_names.join(", ")
+              : ""
+          }
+        >
+          {query ? `${shown.length} of ${all.length}` : all.length} item
+          {(query ? all.length : shown.length) === 1 ? "" : "s"}
+          {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
+          {hiddenNote ? ` · ${hiddenNote}` : ""}
+        </span>
+        <button
+          className="btn btn-ghost btn-sm"
+          type="button"
+          id="recent-prune"
+          data-caps="git"
+          title={
+            "Delete every worktree no session is using and nothing has touched in " +
+            `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
+          }
+          disabled={busy}
+          onClick={pruneUnused}
+        >
+          {pruneLabel(data?.stale_days ?? 7)}
+          {staleCount ? ` (${staleCount})` : ""}
+        </button>
+        <span id="recent-note" className="muted" role="status" aria-live="polite">
+          {note}
+        </span>
+        <button className="btn btn-secondary btn-sm" type="button" id="recent-refresh" disabled={refreshing} onClick={() => void refresh()}>
+          Refresh
+        </button>
+      </div>
+      {ask && (
+        // The bulk bar's look (.dlg-bulk / .dlg-bulk-acts), so the dialog keeps
+        // one kind of strip; the inline styles only let a long question wrap
+        // and scroll instead of stretching the panel.
+        <div
+          id="recent-ask"
+          key={ask.seq}
+          className="dlg-bulk"
+          role="alertdialog"
+          aria-label="Confirm"
+          style={{ alignItems: "flex-start" }}
+        >
+          <span
+            className="recent-ask-text"
+            style={{
+              whiteSpace: "pre-wrap",
+              flex: 1,
+              minWidth: 0,
+              maxHeight: "32vh",
+              overflowY: "auto",
+              fontSize: 12,
+            }}
+          >
+            {ask.text}
+          </span>
+          {/* The other answer, then Cancel, then the go-ahead at the far
+              right (every footer's order). */}
+          <div className="dlg-bulk-acts">
+            {ask.alt && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => {
+                  const run = ask.alt!.run;
+                  setAsk(null);
+                  void run();
+                }}
+              >
+                {ask.alt.label}
+              </button>
+            )}
+            {/* Focus lands on the harmless answer: Enter never deletes. */}
+            <button
+              type="button"
+              className={ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
+              autoFocus
+              onClick={() => setAsk(null)}
+            >
+              {ask.run ? "Cancel" : ask.okLabel}
+            </button>
+            {ask.run && (
+              <button
+                type="button"
+                className={ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm"}
+                disabled={busy}
+                onClick={() => {
+                  const run = ask.run!;
+                  // Cleared first, so a run that asks a follow-up wins.
+                  setAsk(null);
+                  void run();
+                }}
+              >
+                {ask.okLabel}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <p id="recent-error" className="error">{error}</p>
     </Dialog>
   );

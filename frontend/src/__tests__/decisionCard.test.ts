@@ -117,13 +117,18 @@ describe("the full card", () => {
     expect(h).toMatch(/class="btn btn-secondary dc-btn dc-yes dc-approve dc-yes-outline"/);
   });
 
-  it("a failed stop: Run it again · Skip this stop quiet at the left, then Stop here… and Please fix it, in one row", () => {
+  it("a failed stop: Run it again · Skip this stop as a small row above, then Stop here… and Please fix it as the pair every card has (judge 5 daily 6)", () => {
     const h = html(failedStop());
-    const row = h.slice(h.indexOf('<div class="dc-actions">'));
-    const order = ["Run it again", "Skip this stop", "Stop here…", "Please fix it"].map((w) => row.indexOf(w));
-    expect(order.every((i) => i >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(row).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
+    // The quiet row comes first, a row of its own.
+    const quiet = h.slice(h.indexOf('<div class="dc-quiet-row">'), h.indexOf('<div class="dc-actions">'));
+    expect(h.indexOf('<div class="dc-quiet-row">')).toBeGreaterThan(-1);
+    expect(quiet).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
+    expect(quiet).toContain("Skip this stop");
+    // The pair holds only No and Yes, side by side, as on a review card.
+    const pair = h.slice(h.indexOf('<div class="dc-actions">'));
+    expect(pair).not.toContain("dc-quiet");
+    expect(pair).not.toContain("dc-sp");
+    expect(pair).toMatch(/^<div class="dc-actions"><button type="button" class="btn btn-secondary dc-btn dc-no[^"]*"[\s\S]*?Stop here…[\s\S]*?<\/button><button type="button" class="btn btn-primary dc-btn dc-yes dc-approve"[\s\S]*?Please fix it/);
     // They are not also in ⋯.
     expect(head(h)).not.toContain("Run it again");
   });
