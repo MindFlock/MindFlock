@@ -340,7 +340,11 @@ describe("every tip shows this computer's keys (the daily judge's slip: Ctrl+P o
     expect(shownKey("Ctrl+P", true)).toBe("⌘P");
     const tipsSrc = code("components/tips/FeatureTips.tsx");
     expect(tipsSrc).toContain("{platformKeys(tip.text, onMac())}");
-    expect(tipsSrc).toContain('<kbd className="ftip-key">{shownKey(keys[0])}</kbd>');
+    expect(tipsSrc).toContain('const chip = tip.keys === "palette" ? topBoxKey(onMac()) : keys.length ? shownKey(keys[0]) : "";');
+    expect(tipsSrc).toContain('<kbd className="ftip-key">{chip}</kbd>');
+    // The top box's tip says the key the box shows: ⌘K on a Mac, never ⌘P.
+    const { topBoxKey } = await import("../lib/platform");
+    expect(topBoxKey(true)).toBe("⌘K");
     expect(code("components/work/NewWorkWindow.tsx")).toContain("{platformKeys(BOX_HINT, onMac())}");
     expect(code("components/work/WorkBox.tsx")).toContain('platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())');
     expect(code("components/omnibox/TopBox.tsx")).toContain('{platformKey("Shift+Enter", onMac())} adds a line.');
