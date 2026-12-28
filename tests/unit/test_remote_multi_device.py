@@ -578,3 +578,39 @@ def test_a_good_fetch_resets_the_dropped_fetch_count(monkeypatch):
         _run(remote._fetch_instances(dev))
     assert dev["fetch_misses"] == 1
     assert dev["instances_ok"] is True
+
+
+def test_rows_of_a_computer_that_missed_its_last_ask_say_so_and_when_heard(
+    monkeypatch,
+):
+    """Judge 8 daily, finding 4: through the blip grace a computer that does
+    not answer keeps its rows listed; each row then carries
+    ``device_quiet`` and when that computer last sent its list, so no page
+    shows it as Working as if that were known."""
+    answers = [[{"title": "work", "activity": "working"}], OSError("reset")]
+
+    def _next(m, u, **kw):
+        a = answers.pop(0)
+        return (
+            _FakeResp(raise_on_enter=a)
+            if isinstance(a, Exception)
+            else _FakeResp(200, a)
+        )
+
+    _install_session(monkeypatch, _next)
+    remote._DEVICES["otherbox"] = dev = _fake_device()
+    monkeypatch.setattr(remote.time, "time", lambda: 1000.0)
+    _run(remote._fetch_instances(dev))
+    (row,) = remote.merged_instances()
+    assert row["device_heard"] == 1000.0 and row["device_quiet"] is False
+    monkeypatch.setattr(remote.time, "time", lambda: 1060.0)
+    _run(remote._fetch_instances(dev))
+    (row,) = remote.merged_instances()
+    assert row["activity"] == "working"  # what it said when last heard …
+    assert row["device_quiet"] is True  # … and that it is not known now
+    assert row["device_heard"] == 1000.0
+    # A missed hello inside the probe grace is quiet too.
+    dev.update(fetch_misses=0, misses=1)
+    assert remote.quiet(dev) is True
+    dev.update(misses=0)
+    assert remote.quiet(dev) is False

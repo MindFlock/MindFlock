@@ -26,7 +26,7 @@ import { waitChip, waitWhyOf } from "../../../../lib/waitWhy";
 
 /** The fields of a row these counts read. */
 export type FleetRow = Pick<Instance, "title"> &
-  Partial<Pick<Instance, "activity" | "waiting_for_memory" | "order" | "sleeping" | "peer_share" | "pending">>;
+  Partial<Pick<Instance, "activity" | "waiting_for_memory" | "order" | "sleeping" | "peer_share" | "pending" | "device" | "device_quiet">>;
 
 /** The launch gate's queue (GET /api/system/memory `gate.queued`). */
 export type GateQueue = readonly Partial<LaunchWait>[] | null | undefined;
@@ -68,6 +68,9 @@ export function heldReason(order: FleetRow["order"]): string {
 export type FleetBucket = "working" | "queued" | "held" | "asleep" | "";
 export function fleetBucket(r: FleetRow | null | undefined): FleetBucket {
   if (!r || r.peer_share) return "";
+  // Another computer's session whose computer did not answer its last ask:
+  // what it does now is not known (lib/deviceHeard), so it is in no count.
+  if (r.device && r.device_quiet) return "";
   if (r.waiting_for_memory) return "queued";
   // A start still being made counts only while it waits in the gate (a
   // queued create's row carries the gate's record): queued, like the API.

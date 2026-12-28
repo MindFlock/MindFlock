@@ -239,10 +239,15 @@ def fleet_bucket(row: dict) -> str:
     ``queued``, ``held``, ``asleep`` or ``""``. The one rule for "working",
     step for step the web's ``fleetBucket`` (bars/items/fleet/fleetItemModel)
     and the phone's ``bucket`` (mobile-flock.js): a session shared to you
-    from someone else's computer is theirs; a start waiting in the launch
+    from someone else's computer is theirs; one on your other computer that
+    did not answer its last ask is not known; a start waiting in the launch
     gate is queued; a row still being made otherwise is nothing yet; a
     worker its lead holds is held; then the agent's own activity."""
     if not isinstance(row, dict) or row.get("peer_share"):
+        return ""
+    # Another computer's session whose computer did not answer its last ask
+    # (core.remote merged_instances): what it does now is not known.
+    if row.get("device") and row.get("device_quiet"):
         return ""
     if row.get("waiting_for_memory"):
         return "queued"

@@ -260,6 +260,9 @@ def test_a_working_session_with_a_route_waiting_or_none_counts_the_same():
         row("held", "offline", order={"state": "held"}),
         row("asleep", "idle", sleeping={"since": 1}),
     ]
+    # Another computer's session whose computer missed its last ask
+    # (core.remote device_quiet): not known to be working, in no count.
+    rows.append(row("mini::quiet", "working", device="mini", device_quiet=True))
     cards = [card("c1", "to_check", T0 + H, "no-route")]
     s = A.summary(cards, rows, now=T0 + 18 * H, landed=[], away=AWAY)
     assert [r["session"] for r in s["running"]["rows"]] == ["no-route", "on-route"]

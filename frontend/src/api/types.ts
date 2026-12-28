@@ -580,6 +580,12 @@ export interface Instance {
   device?: string;
   /** That device's hostname (falls back to `device`), for showing WHERE. */
   device_label?: string;
+  /** When that device last sent its session list (epoch s; core/remote
+   * merged_instances). */
+  device_heard?: number;
+  /** That device's last ask went unanswered: the row is what it said when
+   * last heard, not what it does now (lib/deviceHeard). */
+  device_quiet?: boolean;
   /** True for a force-started PR/issue/ticket the server has accepted but
    * whose session does not exist yet (it is still cloning). The row shows as
    * provisioning; there is nothing to act on until it becomes real. */
