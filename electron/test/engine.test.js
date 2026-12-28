@@ -107,9 +107,9 @@ test("the server's environment: tool bin first, HOME, UTF-8 — the caller's kep
   assert.equal(kept.HOME, 'H:\\')
 })
 
-test('killing the server: the tree, forcibly; and the pkill twin by command line', () => {
+test('killing the server: the tree, forcibly; and which command lines are a server', () => {
   assert.deepEqual(eng.taskkillArgs(4242), ['/T', '/F', '/PID', '4242'])
-  const ps = eng.killServerScript()
+  const ps = eng.stopServerScriptPs(8765)
   const re = new RegExp(/-match '([^']+)'/.exec(ps)[1])
   assert.ok(re.test('"C:\\Users\\me\\.local\\bin\\mindflock.exe" serve'))
   assert.ok(re.test('C:\\py\\python.exe C:\\tools\\mindflock\\Scripts\\mindflock serve'))
@@ -144,4 +144,43 @@ test('engine health verdict: the 2026-11-13 venv reads broken, a timeout never d
   assert.equal(eng.engineHealthVerdict(1, ''), 'it exited with code 1')
   assert.equal(eng.engineHealthVerdict(0, 'mindflock 0.14.15'), '')
   assert.equal(eng.engineHealthVerdict(null, 'killed'), '')
+})
+
+test('restart stops only the MindFlock on its own port', { skip: process.platform === 'win32' }, async () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path')
+  const { spawn, spawnSync } = require('child_process')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-stop-'))
+  const listen = "const s = require('net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))"
+  // Two MindFlocks (by their command line) and something that is not one.
+  const start = (rel) => new Promise((resolve) => {
+    const file = path.join(root, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, listen)
+    const child = spawn(process.execPath, [file], { stdio: ['ignore', 'pipe', 'inherit'] })
+    child.gone = new Promise((done) => child.on('exit', () => done(true)))
+    child.stdout.once('data', (d) => resolve({ child, port: Number(String(d)) }))
+  })
+  const soon = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(false), ms))])
+  const mine = await start('a/backend/web/run.py')
+  const other = await start('b/backend/web/run.py')
+  const stranger = await start('c/other.js')
+  try {
+    for (const s of [mine, stranger]) {
+      assert.equal(spawnSync('/bin/bash', ['-c', eng.stopServerScript(s.port)]).status, 0)
+    }
+    assert.equal(await soon(mine.child.gone, 5000), true, 'its own server stops')
+    assert.equal(await soon(other.child.gone, 700), false, 'another copy keeps running')
+    assert.equal(stranger.child.exitCode, null, 'what is not MindFlock is left alone')
+  } finally {
+    for (const s of [mine, other, stranger]) s.child.kill('SIGKILL')
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('restart on native Windows asks for the one port; a bad port stops nothing', () => {
+  const ps = eng.stopServerScriptPs(8790)
+  assert.match(ps, /-LocalPort 8790 /)
+  assert.match(ps, /taskkill \/T \/F \/PID \$_/)
+  assert.equal(eng.stopServerScriptPs('x; rm'), '')
+  assert.equal(eng.stopServerScript('8790; rm -rf /'), 'true')
 })
