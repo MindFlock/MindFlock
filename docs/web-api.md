@@ -1217,7 +1217,19 @@ idea; "every Friday", "each weekday at 8", "on Mondays" → schedule), checked
 before word overlap. Word overlap sends a piece only when a session's name
 stands in it ("the csv export" ↔ `csv-export`), or when it shares at least two
 words with one session's task. A project's name ("acme-api") never picks a
-session. A one-word match is held.
+session. A one-word match is held. Shared words alone never send into a
+session that is waiting on the person (a question, a permission, a dialog)
+or in the middle of a turn: the piece starts a new session, its `why` says
+so, and that session is its other place (`prompt_router.busy_words`;
+`POST /api/router/route` answers `new: true`, `busy` and that session as
+`target` with `confidence: "low"`).
+
+**`POST /api/dispatch/preview`** `{text, tickets?, here?}` → `{"pieces":
+[{quote, text, to, confidence, why, how, choices}]}`: the same split and
+places as `POST /api/dispatch`, nothing sent and no batch kept. The phone
+shows it above Send while you type; sending the pieces back with their `to`
+(`POST /api/dispatch` `pieces`) keeps each where it showed. 403 for a guest
+link or an answer-only phone, 400 for an empty text.
 
 The fallback keeps together what belongs together: a fenced block (three
 backticks), indented lines, lines that read as code, a command, a log or a

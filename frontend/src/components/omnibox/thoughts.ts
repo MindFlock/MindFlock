@@ -187,6 +187,10 @@ export function placeFromPick(thought: string, pick: RoutePick): Piece {
     return { quote, text, to: { kind: "session", title: target, ...(also.length ? { also } : {}), how: pick.how, why, confidence: "high" }, why: "", choices: [] };
   }
   if (!target && pick.new) return { quote, text, to: newPlace, why: "", choices: [] };
+  // Shared words with a session that waits on you or is mid-turn (judge 5
+  // daily 2): a new session, that session offered as the other place.
+  if (target && pick.new)
+    return { quote, text, to: { ...newPlace, why: pick.reason || newPlace.why }, why: "", choices: [{ kind: "session", title: target, how: "picked", why: "You picked it", confidence: "" }] };
   const sessions = [...(target ? [target] : []), ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i);
   const choices: Place[] = sessions
     .slice(0, 2)

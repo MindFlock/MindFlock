@@ -152,6 +152,13 @@ describe("the router's answer as a place", () => {
     expect(T.sendAllWords(held.length)).toBe("Send all 6 thoughts");
   });
 
+  it("shared words with a session that waits on you: a new session, that one offered (judge 5 daily 2)", () => {
+    const reason = "billing-export is waiting on you, so this starts a new session (shares: csv, export).";
+    const p = T.placeFromPick(t, pick({ target: "billing-export", new: true, confidence: "low", how: "words", reason }));
+    expect(p.to).toMatchObject({ kind: "new", why: reason });
+    expect(p.choices.map(T.choiceWords)).toEqual(["Send to billing-export"]);
+  });
+
   it("a thought still without an answer at Enter is held, never guessed", () => {
     const p = T.heldAsIs(T.waitingPiece("fix it"));
     expect(p.to).toBeNull();

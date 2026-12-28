@@ -173,3 +173,72 @@ def test_every_phone_may_load_the_script_but_an_answer_only_phone_cannot_dispatc
         ("POST", "/api/dispatch/b1/p1/undo"),
     ):
         assert not phone_gate.answer_only_allowed("http", method, path), path
+
+
+@needs_node
+def test_where_each_thought_goes_shows_before_send_with_a_change():
+    """Judge 5 daily 2: the phone showed the place only after Send. Now the
+    line above Send says where each thought goes and why, and Change picks
+    another place; Send then posts the split it showed."""
+    new = {"kind": "new", "title": "add-csv-header-row-test"}
+    busy = {"kind": "session", "title": "billing-export"}
+    why = "billing-export is waiting on you, so this starts a new session (shares: csv, export)."
+    piece = {
+        "quote": "Add a CSV header row test",
+        "to": new,
+        "why": why,
+        "choices": [busy],
+    }
+    got = run(
+        "["
+        f"D.planLine({json.dumps(piece)}),"
+        f"D.planLine({json.dumps(piece)}, {json.dumps(busy)}),"
+        "D.planLine({quote: 'x', to: null, why: 'Not sure'}),"
+        f"D.changePlaces({json.dumps(piece)}, null, ['billing-export', 'docs-refresh']),"
+        "]"
+    )
+    assert got[0] == {
+        "where": "→ New session · add-csv-header-row-test",
+        "why": why,
+        "held": False,
+        "picked": False,
+    }
+    assert got[1] == {
+        "where": "→ billing-export",
+        "why": "You picked it",
+        "held": False,
+        "picked": True,
+    }
+    assert got[2]["held"] is True and got[2]["where"] == "Not sure where this goes"
+    # The busy session first (its own other place), never where it goes now.
+    assert got[3] == [
+        busy,
+        {"kind": "session", "title": "docs-refresh"},
+        {"kind": "idea"},
+    ]
+    # Send posts the split it showed: the place shown, or the one picked.
+    preview = {"text": "Add a CSV header row test", "pieces": [piece]}
+    body = run(f"D.sendBody('Add a CSV header row test', {json.dumps(preview)}, {{}})")
+    assert body == {
+        "text": "Add a CSV header row test",
+        "pieces": [{"quote": piece["quote"], "to": new}],
+    }
+    body = run(
+        f"D.sendBody('Add a CSV header row test', {json.dumps(preview)}, {{0: {json.dumps(busy)}}})"
+    )
+    assert body["pieces"] == [{"quote": piece["quote"], "to": busy, "picked": True}]
+    # A preview of other words is never sent: the text alone.
+    assert run(f"D.sendBody('something else', {json.dumps(preview)}, {{}})") == {
+        "text": "something else"
+    }
+
+
+def test_the_line_sits_above_send_and_asks_the_preview_once_per_text():
+    src = DISPATCH.read_text(encoding="utf-8")
+    assert 'call("POST", "/api/dispatch/preview", { text: text })' in src
+    # Built after the field and before the row that holds Send.
+    assert src.index('var plan = el("div", "dsp-plan hidden");') < src.index(
+        'var row = el("div", "dsp-row");'
+    )
+    assert 'if (text === (D.planFor || "")) return;' in src
+    assert "var body = hasRef(text) ? null : sendBody(text, D.preview, D.picks);" in src

@@ -186,7 +186,10 @@ have sent.
 - **Where new work runs:** in the project the text names, else in the project
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
-  is offered second.
+  is offered second. Shared words alone never send new work into a session
+  that is waiting on you or in the middle of a turn, on the desktop or the
+  phone: it starts a new session, the line says why, and that session is
+  offered. Its name or @name still sends to it.
 - **@name** at the front sends the text to that session; a near miss
   ("@dark-mood" for dark-mode) still finds it. A name that is no session
   says **No session called zebra** and lists the running sessions to send it
@@ -12334,6 +12337,14 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   stop and the count) on a phone that may only answer or for a session on
   another computer. Under the line come the tabs (below); the box says
   "Tell it something…".
+- **Dispatch** (the "Tell your agents anything…" bar at the foot of Home)
+  opens full screen. While you type, the line above **Send** says where each
+  thought will go and why ("→ New session · add-csv-header-row-test ·
+  billing-export is waiting on you, so this starts a new session"), as the
+  desktop shows it. **Change** on that line picks another place: its other
+  place first, then your sessions, a new session or an idea. Send sends
+  each thought where the line said (`POST /api/dispatch/preview`, then
+  `POST /api/dispatch` with that split).
 - **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
   one task, several (one line each), or `@name task` to send it to a
   session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for
