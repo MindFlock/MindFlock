@@ -37,7 +37,7 @@ import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib
 import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../../lib/deckHold";
-import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
+import { NOT_SENT, notSentToast, tellItOpts, UNDO_MS } from "../../lib/deckSend";
 import { actionOf, cardSubject, decisionCards, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { fetchDialog } from "../../lib/flockActions";
@@ -110,7 +110,9 @@ function decide(card: Card, cmd: "approve" | "reject" | "steer", text: string, x
         : label + " — " + name;
   if (!keep) x.hide(card.key);
   x.returned(card.key, "");
-  toast(line);
+  // Words to an agent can't be taken back: "Tell it something…" (lib/deckSend).
+  const tellIt = tellItOpts(card, op, text);
+  toast(line, tellIt);
   let why = "";
   let outcome: { line?: string; undo?: () => Promise<void> } | null = null;
   const failed = () => {
@@ -147,7 +149,7 @@ function decide(card: Card, cmd: "approve" | "reject" | "steer", text: string, x
               ),
           },
         });
-      } else if (o?.line) toast(o.line);
+      } else if (o?.line) toast(o.line, tellIt);
     },
     (e) => {
       why = errMsg(e);

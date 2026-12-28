@@ -13,7 +13,7 @@ import { code } from "./sourceText";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} });
 
-const { undoKind, NOTHING_TO_UNDO } = await import("../lib/deckSend");
+const { undoKind, NOTHING_TO_UNDO, tellItOpts } = await import("../lib/deckSend");
 const { DECK_KEYS_HELP } = await import("../lib/cardFace");
 const { cardRows } = await import("../components/palette/ShortcutsSheet");
 const { KEYMAP } = await import("../lib/keymap");
@@ -48,13 +48,48 @@ describe("the help says that list, and how to take back the rest", () => {
     expect(altJ?.help?.[2]).not.toContain("Z undo");
   });
   it("Z with nothing to take back says so, and what it does take back; Ctrl+Z stays the keymap's", () => {
-    expect(NOTHING_TO_UNDO).toMatch(/^Nothing to take back\. Z takes back Not now, Leave it, or a Looks good that shipped nothing\./);
-    expect(NOTHING_TO_UNDO).toContain("tell it something (S)");
+    // Two short sentences at most (judge 7 newcomer 2b); what Z does take
+    // back is the keys sheet's row above.
+    expect(NOTHING_TO_UNDO).toBe("Nothing to take back. To change an answer, tell the agent something (S).");
+    expect(NOTHING_TO_UNDO.split(/(?<=\.) /).length).toBeLessThanOrEqual(2);
     const view = code("components/decisions/DecisionsView.tsx");
     expect(view).toMatch(/c\.cmd === "undo" && !undoStack\.current\.length\) \{\s*if \(e\.ctrlKey \|\| e\.metaKey\) return;[\s\S]{0,120}toast\(NOTHING_TO_UNDO\)/);
   });
   it("a local Leave it gets the toast's Undo, which puts the card back on the list", () => {
     const view = code("components/decisions/DecisionsView.tsx");
     expect(view).toMatch(/undoKind\(card, op, text\) === "local"[\s\S]{0,400}filter\(\(k\) => k !== card\.key\)[\s\S]{0,300}action: \{ label: "Undo"/);
+  });
+});
+
+describe("an answer's toast never pretends (judge 7 newcomer 2b)", () => {
+  it("an answer that can't be taken back offers Tell it something…, never Undo", () => {
+    for (const [op, text] of [
+      [{ op: "answer", key: "1" }, ""],
+      [{ op: "send" }, "use port 8080"],
+      [{ op: "flight", verb: "done" }, ""],
+      [{ op: "dismiss" }, "Leave src/db.py alone"],
+    ] as const) {
+      const o = tellItOpts({ review: undefined, title: "api-auth" }, op as never, text);
+      expect(o.action?.label).toBe("Tell it something…");
+      expect(o.action?.ariaLabel).toBe("Tell api-auth something");
+    }
+  });
+  it("one that can be taken back gets no Tell it something… (its Undo comes with the server's reply)", () => {
+    expect(tellItOpts({ review: "c1", title: "api-auth" }, { op: "verdict", verdict: "looks_good" } as never)).toEqual({});
+    expect(tellItOpts({ review: undefined, title: "api-auth" }, { op: "dismiss" })).toEqual({});
+  });
+  it("no session to tell: a team run's card, a new session started with the words", () => {
+    expect(tellItOpts({ review: undefined, title: "" }, { op: "send" }, "hi")).toEqual({});
+    expect(tellItOpts({ review: undefined, title: "api-auth" }, { op: "fresh" })).toEqual({});
+  });
+  it("the press toast and the outcome toast both carry it, in the deck and in a pane", () => {
+    const view = code("components/decisions/DecisionsView.tsx");
+    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });");
+    expect(view).toContain("} else if (o?.line) toast(o.line, { id: tid, ...tellItOpts(card, op, text) });");
+    const pane = code("components/grid/PaneDecision.tsx");
+    expect(pane).toContain("const tellIt = tellItOpts(card, op, text);\n  toast(line, tellIt);");
+    expect(pane).toContain("} else if (o?.line) toast(o.line, tellIt);");
+    // It opens the top box addressed to that session.
+    expect(code("lib/answerToast.ts")).toContain('m.openTopBox("@" + session + " ")');
   });
 });

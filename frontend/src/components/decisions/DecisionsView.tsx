@@ -74,6 +74,7 @@ import { openScheduledRun } from "../work/ScheduledTab";
 import {
   NOT_SENT,
   NOTHING_TO_UNDO,
+  tellItOpts,
   notSentToast,
   returnedLine,
   REVIVAL_FAILED_MS,
@@ -102,7 +103,7 @@ import { serverKeysFor } from "../../lib/outwardKeys";
 import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
-import { answerToastId } from "../../lib/answerToast";
+import { answerToastId, tellItAction } from "../../lib/answerToast";
 import { openStop } from "../../lib/stopOpen";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
@@ -686,7 +687,7 @@ function Deck({
                 }),
             });
             toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line) toast(o.line, { id: tid });
+          } else if (o?.line) toast(o.line, { id: tid, ...tellItOpts(card, op, text) });
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -786,7 +787,7 @@ function Deck({
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
-      toast(line, { id: answerToastId(card.title || card.key) });
+      toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up
