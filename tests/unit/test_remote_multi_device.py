@@ -606,11 +606,14 @@ def test_rows_of_a_computer_that_missed_its_last_ask_say_so_and_when_heard(
     monkeypatch.setattr(remote.time, "time", lambda: 1060.0)
     _run(remote._fetch_instances(dev))
     (row,) = remote.merged_instances()
+    assert row["device_quiet"] is False  # one miss is a blip, not a silence
+    _run(remote._fetch_instances(dev))
+    (row,) = remote.merged_instances()
     assert row["activity"] == "working"  # what it said when last heard …
     assert row["device_quiet"] is True  # … and that it is not known now
     assert row["device_heard"] == 1000.0
-    # A missed hello inside the probe grace is quiet too.
-    dev.update(fetch_misses=0, misses=1)
+    # Two missed hellos inside the probe grace are quiet too.
+    dev.update(fetch_misses=0, misses=2)
     assert remote.quiet(dev) is True
     dev.update(misses=0)
     assert remote.quiet(dev) is False

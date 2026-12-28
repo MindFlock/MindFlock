@@ -1463,17 +1463,18 @@ def without_arriving_copies(rows: List[dict], here) -> List[dict]:
 # API payloads
 # --------------------------------------------------------------------------- #
 def quiet(dev: dict) -> bool:
-    """Its last ask went unanswered: the last session list or the last hello
-    missed, inside the grace that keeps its rows listed through a blip. Its
-    rows are then what it said when last heard, not what it does now."""
-    return bool(int(dev.get("fetch_misses") or 0) or int(dev.get("misses") or 0))
+    """Its last two asks went unanswered (session list or hello), inside the
+    grace that keeps its rows listed. Its rows are then what it said when last
+    heard, not what it does now. One miss is a blip: rows that flipped from
+    Working and back on each would only flicker."""
+    return max(int(dev.get("fetch_misses") or 0), int(dev.get("misses") or 0)) >= 2
 
 
 def merged_instances() -> List[dict]:
     """Connected devices' sessions, title-namespaced for the merged snapshot.
 
     Each row carries ``device_heard`` (when its computer last sent its
-    session list, epoch s) and, while that computer's last ask went
+    session list, epoch s) and, while that computer's last two asks went
     unanswered (:func:`quiet`), ``device_quiet: true``: the row is then
     what it said when last heard, so no page shows it as Working as if that
     were known (judge 8 daily, finding 4)."""

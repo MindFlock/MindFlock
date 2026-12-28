@@ -34378,6 +34378,69 @@ function onPointerDown(e) {
 	const t = e.target;
 	if (t && typeof t.closest === "function" && t.closest("li.inst[data-title]")) return;
 	handedTo = "";
+	stopCatch();
+}
+var CATCH_MS = 3e3;
+var catching = null;
+function renameKey(e) {
+	if (e.ctrlKey || e.metaKey || e.altKey) return false;
+	return e.key.length === 1 || e.key === "Backspace" || e.key === "Enter" || e.key === "Escape";
+}
+function stopCatch() {
+	catching = null;
+	if (typeof document !== "undefined") document.removeEventListener("keydown", onCatchKey, true);
+}
+function onCatchKey(e) {
+	if (!catching) return;
+	if (Date.now() > catching.until) return stopCatch();
+	const t = e.target;
+	if (t && t.classList && t.classList.contains("title-edit")) return stopCatch();
+	if (!renameKey(e)) return;
+	catching.keys.push(e.key);
+	e.preventDefault();
+	e.stopPropagation();
+	e.stopImmediatePropagation();
+}
+function catchRenameKeys(title, now = Date.now()) {
+	stopCatch();
+	catching = {
+		title,
+		keys: [],
+		until: now + CATCH_MS
+	};
+	if (typeof document !== "undefined") document.addEventListener("keydown", onCatchKey, true);
+}
+function takeRenameKeys(title) {
+	if (!catching || catching.title !== title) return [];
+	const keys = catching.keys;
+	stopCatch();
+	return keys;
+}
+function replayRenameKeys(value, keys) {
+	let v = value;
+	let selected = true;
+	for (const k of keys) {
+		if (k === "Enter") return {
+			value: v,
+			end: "save"
+		};
+		if (k === "Escape") return {
+			value: v,
+			end: "cancel"
+		};
+		if (k === "Backspace") v = selected ? "" : v.slice(0, -1);
+		else v = (selected ? "" : v) + k;
+		selected = false;
+	}
+	return {
+		value: v,
+		end: null
+	};
+}
+function rowOnScreen(title) {
+	if (typeof document === "undefined" || !title) return false;
+	const esc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(title) : title.replace(/["\\]/g, "\\$&");
+	return !!document.querySelector("li.inst[data-title=\"" + esc + "\"]");
 }
 function noteRowHandoff(title) {
 	handedTo = title;
@@ -34385,6 +34448,9 @@ function noteRowHandoff(title) {
 		listening = true;
 		document.addEventListener("pointerdown", onPointerDown, true);
 	}
+}
+function rowHandedTo() {
+	return handedTo;
 }
 function rowHandoffKey(e, session) {
 	if (!handedTo) return null;
@@ -34396,6 +34462,7 @@ function rowHandoffKey(e, session) {
 }
 function askRow(what) {
 	if (!handedTo) return;
+	if (what === "rename") catchRenameKeys(handedTo);
 	useRowHandoffAsk.setState((s) => ({
 		title: handedTo,
 		what,
@@ -35227,7 +35294,8 @@ function attachCopyOnSelect(host, term, opts) {
 		pasteClipboard(term, session, opts.canSend);
 	});
 	term.attachCustomKeyEventHandler((ev) => {
-		const forRow = rowHandoffKey(ev, session);
+		const handed = rowHandoffKey(ev, session);
+		const forRow = handed === "rename" && !rowOnScreen(session || rowHandedTo()) ? null : handed;
 		if (forRow) {
 			ev.preventDefault();
 			if (ev.type === "keydown") askRow(forRow);
@@ -64820,6 +64888,19 @@ function heldReason(order) {
 	if (after.length) return "Waits for " + after.join(", ");
 	return "Waits for its turn";
 }
+function fleetBucket(r) {
+	if (!r || r.peer_share) return "";
+	if (r.device && r.device_quiet) return "";
+	if (r.waiting_for_memory) return "queued";
+	if (r.pending) return "";
+	if (r.order?.state === "held") return "held";
+	if (r.activity === "working") return "working";
+	if (r.sleeping) return "asleep";
+	return "";
+}
+function workingRows(rows) {
+	return (rows || []).filter((r) => fleetBucket(r) === "working");
+}
 function fleetCounts(rows, gate) {
 	const out = {
 		working: 0,
@@ -64833,8 +64914,9 @@ function fleetCounts(rows, gate) {
 		if (!r || r.peer_share) continue;
 		if (r.pending && !r.waiting_for_memory) continue;
 		seen.add(r.title);
+		const b = fleetBucket(r);
 		const w = r.waiting_for_memory;
-		if (w) {
+		if (b === "queued" && w) {
 			out.queued += 1;
 			out.waiting.push({
 				title: r.title,
@@ -64842,7 +64924,7 @@ function fleetCounts(rows, gate) {
 				kind: "queued",
 				reason: waitChip(waitWhyOf(w), Number(w.position) || 1)
 			});
-		} else if (r.order?.state === "held") {
+		} else if (b === "held") {
 			out.held += 1;
 			out.waiting.push({
 				title: r.title,
@@ -64850,8 +64932,8 @@ function fleetCounts(rows, gate) {
 				kind: "held",
 				reason: heldReason(r.order)
 			});
-		} else if (r.activity === "working") out.working += 1;
-		else if (r.sleeping) out.asleep += 1;
+		} else if (b === "working") out.working += 1;
+		else if (b === "asleep") out.asleep += 1;
 	}
 	for (const w of gate || []) {
 		const title = String(w?.title || "");
@@ -75556,7 +75638,7 @@ function asRows(face, card, rows, extras) {
 	face.extras = extras;
 	return face;
 }
-function agoWords$2(since, nowMs = Date.now()) {
+function agoWords$3(since, nowMs = Date.now()) {
 	if (!since || !Number.isFinite(since)) return "";
 	const s = Math.max(0, Math.round(nowMs / 1e3 - since));
 	if (s < 60) return "just now";
@@ -79116,7 +79198,7 @@ function viewerIsOwner$1() {
 function askWord(title) {
 	return STATE_WORDS[askWordKey((queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title))].label;
 }
-function quietRow(env) {
+function quietRow$1(env) {
 	const q = quietBellRow(env);
 	return q ? {
 		...q,
@@ -79397,7 +79479,7 @@ function notifFromEvent(env) {
 			if (whatsNewCovers(RELEASES, n.version, String(d.from_version || ""))) row.whatsNew = true;
 			return row;
 		}
-		default: return quietRow(env);
+		default: return quietRow$1(env);
 	}
 }
 function bellLabel(needCount) {
@@ -82491,7 +82573,7 @@ function statusWord(item) {
 	if (item.status === "failed") return "didn't send: " + (item.error || "error");
 	return "";
 }
-function agoWords$1(atSec, nowMs = Date.now()) {
+function agoWords$2(atSec, nowMs = Date.now()) {
 	if (!atSec) return "";
 	const s = Math.max(0, Math.round(nowMs / 1e3 - atSec));
 	if (s < 60) return "just now";
@@ -83036,7 +83118,7 @@ function fmtTokensShort(n) {
 	if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + "k";
 	return String(n);
 }
-function agoWords(epoch, now) {
+function agoWords$1(epoch, now) {
 	const s = Math.max(0, now - epoch);
 	if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
 	if (s < 86400) return Math.round(s / 3600) + " h ago";
@@ -83318,7 +83400,7 @@ function checksCell(r) {
 }
 function lastMergeCell(r, now) {
 	if (!r.last_merge) return "—";
-	return agoWords(r.last_merge.at, now) + (r.last_merge.number ? " · #" + r.last_merge.number : "");
+	return agoWords$1(r.last_merge.at, now) + (r.last_merge.number ? " · #" + r.last_merge.number : "");
 }
 function sentBackCell(r) {
 	const { rejected, judged } = r.sent_back;
@@ -103685,7 +103767,8 @@ var DIRECT_LINE = "The agent will change the files in this folder directly.";
 var SEND_TITLE = "Send to a session";
 var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 var SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
-var BOX_HINT = "Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+var BOX_HINT_LINES = "Shift+Enter adds a line: each line starts its own session.";
+var BOX_HINT_NAME = "@name at the front sends it to a session that is already running.";
 function boxHintShown(text) {
 	return text.includes("\n") || text.includes("@");
 }
@@ -120138,7 +120221,7 @@ function partsWords(n) {
 	return GROUPS.filter((g) => n[g] > 0).map((g) => n[g] + " " + GROUP_SHORT[g]).join(" · ");
 }
 function queueAge(since, nowMs) {
-	return agoWords$2(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
+	return agoWords$3(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
 }
 function queueGroups(cards, decided) {
 	const live = new Set(cards.map((c) => c.key));
@@ -120846,6 +120929,24 @@ function backToCard(back) {
 	else if (back) useUi.getState().openDecisions({ target: back });
 }
 //#endregion
+//#region src/lib/deviceHeard.ts
+function quietRow(r) {
+	return !!(r && r.device && r.device_quiet);
+}
+function agoWords(seconds) {
+	const s = Math.max(0, Math.floor(seconds));
+	if (s < 60) return s + " s";
+	if (s < 3600) return Math.floor(s / 60) + " min";
+	if (s < 86400) return Math.floor(s / 3600) + " h";
+	return Math.floor(s / 86400) + " d";
+}
+function heardLine(r, nowSec = Date.now() / 1e3) {
+	const where = String(r.device_label || r.device || "that computer");
+	const heard = Number(r.device_heard) || 0;
+	if (heard <= 0) return "Not heard from " + where + " yet";
+	return "Last heard from " + where + " " + agoWords(nowSec - heard) + " ago";
+}
+//#endregion
 //#region src/components/sidebar/rowStatus.ts
 function statusTip(word, detail) {
 	if (!detail) return word;
@@ -120936,6 +121037,10 @@ function rowStatus(inst, ss, noAgent) {
 		case "verify_failed": return out("failed", void 0, lower(ss.label), true, ss.label);
 		case "verify_confirm": return out("review", void 0, lower(ss.label), true, ss.label);
 		default: return out("asks", void 0, lower(ss.label), true, ss.label);
+	}
+	if (quietRow(inst)) {
+		const heard = heardLine(inst);
+		return out("idle", heard, "", false, heard);
 	}
 	if (ss.state === "offline") return out("offline", void 0, "", true);
 	if (ss.state === "limit") {
@@ -121321,7 +121426,7 @@ function FullCard(p) {
 		return () => clearTimeout(t);
 	}, [p.shake]);
 	const presence = card.presence || "up";
-	const ago = agoWords$2(card.since, p.now ?? Date.now());
+	const ago = agoWords$3(card.since, p.now ?? Date.now());
 	const agent = cardAgent(card, p.instances);
 	const lead = leadOf(card, p.instances);
 	const asked = (card.prep.question || "").trim();
@@ -121614,7 +121719,7 @@ function CompactCard(p) {
 	const more = face.quiet.concat(face.extras);
 	const yes = face.yes;
 	const no = face.no;
-	const ago = p.head ? agoWords$2(card.since, p.now ?? Date.now()) : "";
+	const ago = p.head ? agoWords$3(card.since, p.now ?? Date.now()) : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "dcc-box",
 		"data-size": "compact",
@@ -124551,7 +124656,7 @@ function otherSessions(without) {
 	}));
 }
 function rowMeta(item, nowMs = Date.now()) {
-	return [agoWords$1(item.at, nowMs), statusWord(item)].filter(Boolean);
+	return [agoWords$2(item.at, nowMs), statusWord(item)].filter(Boolean);
 }
 function RecentlySent({ onAgain, onOpen }) {
 	const [items, setItems] = (0, import_react.useState)(null);
@@ -135193,6 +135298,7 @@ function rollChipWords(text) {
 	return text.replace(/\bhalted$/, "failed");
 }
 var CLOSE_GUARD_MS = 400;
+var RENAME_HINT = "Double-click to rename, or click the row and press F2";
 var lastCloseClick = 0;
 function closeGuarded(now) {
 	if (now - lastCloseClick < CLOSE_GUARD_MS) return true;
@@ -135527,11 +135633,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const theirs = isPeerRow(inst);
 	const offlinePeer = isOfflinePeerRow(inst);
 	const startRename = (fromTerm = false) => {
-		if (pending || picking || theirs) return;
+		if (pending || picking || theirs) return false;
 		editFromTerm.current = fromTerm;
 		cancelled.current = false;
 		setRenameTaken("");
 		setEditing(true);
+		return true;
 	};
 	const handoffSeen = (0, import_react.useRef)(useRowHandoffAsk.getState().n);
 	const handoffAsk = useRowHandoffAsk((s) => s.title === title ? s.n : 0);
@@ -135539,8 +135646,25 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		if (!handoffAsk || handoffAsk === handoffSeen.current) return;
 		handoffSeen.current = handoffAsk;
 		if (useRowHandoffAsk.getState().what === "menu") openAtKebab(true);
-		else startRename(true);
+		else if (!startRename(true)) takeRenameKeys(title);
 	}, [handoffAsk]);
+	const editBox = (0, import_react.useRef)(null);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!editing) return;
+		const keys = takeRenameKeys(title);
+		const box = editBox.current;
+		if (!keys.length || !box) return;
+		const r = replayRenameKeys(box.value, keys);
+		box.value = r.value;
+		if (!r.end) return;
+		if (r.end === "cancel") cancelled.current = true;
+		editFromTerm.current = false;
+		focusTerm(title);
+		if (document.activeElement === box) {
+			if (r.end === "save") commitRename(r.value);
+			else commitRename("");
+		}
+	}, [editing]);
 	const reselect = () => {
 		railPick(title);
 		const ui = useUi.getState();
@@ -135926,6 +136050,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "meta",
 						children: editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							ref: editBox,
 							className: "title title-edit",
 							type: "text",
 							maxLength: MAX_TITLE_LEN,
@@ -135982,7 +136107,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								inst.branch ? `branch: ${inst.branch}` : "",
 								wline ? wline.title : lineage ? lineage.title : "",
 								owedNoteOf(inst.flight) ? "Route: " + owedNoteOf(inst.flight) + "\n" + owedTip(owedGroups(inst.flight?.owed)) : "",
-								!picking && !pending ? "Double-click to rename (F2)" : "",
+								!picking && !pending ? RENAME_HINT : "",
 								picking ? "" : "Ctrl+click or Shift+click to select several"
 							].filter(Boolean).join("\n"),
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MidName, { text: shown })
@@ -158505,10 +158630,17 @@ function NewWorkWindow(p) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nw-boxfoot",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "nw-boxhint" + (boxHintShown(p.text) ? "" : " mf-sr-only"),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "nw-boxhint",
 						id: "new-box-hint",
-						children: platformKeys(BOX_HINT, onMac())
+						children: [
+							platformKeys(BOX_HINT_LINES, onMac()),
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: boxHintShown(p.text) ? void 0 : "mf-sr-only",
+								children: BOX_HINT_NAME
+							})
+						]
 					}), !sending && p.boxTools]
 				}),
 				!sending && p.kept,
@@ -166089,7 +166221,7 @@ function CornerCard() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "corner-when",
-						children: ["asks you · ", agoWords$2(card.since)]
+						children: ["asks you · ", agoWords$3(card.since)]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -171443,11 +171575,25 @@ function parseAway(body) {
 		running: rowsOf(b.running)
 	};
 }
-function awayRows(a, f) {
-	return f === "finished" ? a.finished : f === "stopped" ? a.stopped : f === "running" ? a.running : [];
+function runningRowsOf(rows) {
+	return workingRows(rows).map((r) => ({
+		card: "",
+		session: r.title,
+		subject: r.title,
+		short: stateWord$1("working"),
+		glyph: "st-working",
+		at: 0
+	}));
 }
-function awayCount(a, f, need) {
-	return f === "need" ? typeof need === "number" ? need : a.need.count : awayRows(a, f).length;
+function awayRows(a, f, running) {
+	return f === "finished" ? a.finished : f === "stopped" ? a.stopped : f === "running" ? running || a.running : [];
+}
+function awayCount(a, f, need, running) {
+	return f === "need" ? typeof need === "number" ? need : a.need.count : awayRows(a, f, running).length;
+}
+function useRunningRows() {
+	const { data } = useInstances();
+	return data ? runningRowsOf(data) : null;
 }
 function spanWords(seconds) {
 	const m = Math.max(0, Math.floor(seconds / 60));
@@ -171640,8 +171786,8 @@ var SHORT_WORDS = {
 	need: "need you",
 	running: "running"
 };
-function NumberButton({ f, a, need, on, line, short }) {
-	const n = awayCount(a, f, need);
+function NumberButton({ f, a, need, running, on, line, short }) {
+	const n = awayCount(a, f, need, running);
 	const words = short ? SHORT_WORDS[f] : filterWords(f, a);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
@@ -171662,6 +171808,7 @@ function AwayStrip() {
 	const a = useAway();
 	const f = useAwayFilter();
 	const one = useOneCount();
+	const running = useRunningRows();
 	(0, import_react.useEffect)(() => {
 		if (a) shownOnNeedsYou = a.id;
 	}, [a]);
@@ -171685,6 +171832,7 @@ function AwayStrip() {
 					f: k,
 					a,
 					need,
+					running,
 					on: (f || "need") === k
 				}, k))
 			}),
@@ -171711,7 +171859,7 @@ function AwayList({ filter: f }) {
 	const a = useAway();
 	const { data: instances } = useInstances();
 	if (!a || f === "need") return null;
-	const rows = awayRows(a, f);
+	const rows = awayRows(a, f, instances ? runningRowsOf(instances) : null);
 	const agentOf = (t) => {
 		const inst = (instances || []).find((i) => i.title === t);
 		return inst?.provider || inst?.program || "";
@@ -171777,6 +171925,7 @@ function AwayLine({ folded }) {
 	const short = folded === "short";
 	const a = useAway();
 	const one = useOneCount();
+	const running = useRunningRows();
 	const selecting = useUi((s) => s.bulkSelected.size > 0);
 	if (!a || selecting) return null;
 	const need = one ? one.count : null;
@@ -171795,6 +171944,7 @@ function AwayLine({ folded }) {
 				f: k,
 				a,
 				need,
+				running,
 				on: false,
 				line: true,
 				short
