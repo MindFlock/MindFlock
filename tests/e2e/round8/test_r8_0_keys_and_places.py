@@ -669,6 +669,9 @@ def test_no_two_words_of_a_bar_are_drawn_over_each_other(fleet, surface):
         for width in (1440, 1366, 1280, 1152, 1024, 1280):
             page.set_viewport_size({"width": width, "height": 800})
             page.wait_for_timeout(400)
+            if state == "plain":
+                # Shorter words in a narrow window, never no line.
+                expect(page.locator("#away-line #away-line-finished")).to_be_visible()
             got = page.evaluate(OVERLAPS)
             if got:
                 bad["%s %d" % (state, width)] = got

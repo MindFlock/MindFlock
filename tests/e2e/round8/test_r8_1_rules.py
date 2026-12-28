@@ -319,7 +319,8 @@ def test_d_the_selection_bar_carries_every_verb_and_moves_nothing(fleet, surface
         ("#selbar-wake", "Wake"),
         ("#selbar-pause", "Pause"),
         (".mf-selbar-move button", "Move to"),
-        ("#selbar-route", "route"),
+        # "Put on a route", or "Route" in a narrow window.
+        ("#selbar-route", re.compile("route", re.I)),
         ("#selbar-close", "Close"),
     ]:
         expect(bar.locator(sel).first).to_contain_text(word)

@@ -345,9 +345,12 @@ installAwayInput();
 
 // ---- the strip ------------------------------------------------------------------------
 
-function NumberButton({ f, a, need, on, line }: { f: AwayFilter; a: AwayNumbers; need: number | null; on: boolean; line?: boolean }) {
+/** The numbers' words on a narrow lower bar: one or two each. */
+const SHORT_WORDS: Record<AwayFilter, string> = { finished: "finished", stopped: "stopped", need: "need you", running: "running" };
+
+function NumberButton({ f, a, need, on, line, short }: { f: AwayFilter; a: AwayNumbers; need: number | null; on: boolean; line?: boolean; short?: boolean }) {
   const n = awayCount(a, f, need);
-  const words = filterWords(f, a);
+  const words = short ? SHORT_WORDS[f] : filterWords(f, a);
   return (
     <button
       type="button"
@@ -441,8 +444,10 @@ export function AwayList({ filter: f }: { filter: AwayFilter }) {
 // ---- the line on Terminals' lower bar ----------------------------------------------------
 
 /** The same numbers as one line in the middle of the lower bar on Terminals:
- * the middle is empty there, so nothing moves. */
-export function AwayLine(_: BarItemProps) {
+ * the middle is empty there, so nothing moves. A bar too narrow for it gets
+ * its short words, never no line at all. */
+export function AwayLine({ folded }: BarItemProps) {
+  const short = folded === "short";
   const a = useAway();
   const one = useOneCount();
   const selecting = useUi((s) => s.bulkSelected.size > 0);
@@ -450,10 +455,10 @@ export function AwayLine(_: BarItemProps) {
   const need = one ? one.count : null;
   return (
     <span className="mf-away-line" id="away-line" role="group" aria-label="While you were away">
-      <b>While you were away</b>
+      <b>{short ? "Away" : "While you were away"}</b>
       <span className="mf-away-when">{spanWords(a.end - a.start)}</span>
       {AWAY_FILTERS.map((k) => (
-        <NumberButton key={k} f={k} a={a} need={need} on={false} line />
+        <NumberButton key={k} f={k} a={a} need={need} on={false} line short={short} />
       ))}
       <Tooltip label="Hide this until you have been away again">
         <Button variant="quiet" size="sm" icon="x" id="away-line-x" className="mf-away-x" aria-label="Hide" onClick={() => putAwayNow(a.id)} />
@@ -470,5 +475,5 @@ registerBarItem({
   label: "While you were away",
   view: "terminals",
   render: AwayLine,
-  foldAs: { step: FOLD.lowerMiddle, to: "hide" },
+  foldAs: { step: FOLD.lowerMiddle, to: "short" },
 });

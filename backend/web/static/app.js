@@ -171634,9 +171634,15 @@ function installAwayInput(doc = typeof document === "undefined" ? void 0 : docum
 	});
 }
 installAwayInput();
-function NumberButton({ f, a, need, on, line }) {
+var SHORT_WORDS = {
+	finished: "finished",
+	stopped: "stopped",
+	need: "need you",
+	running: "running"
+};
+function NumberButton({ f, a, need, on, line, short }) {
 	const n = awayCount(a, f, need);
-	const words = filterWords(f, a);
+	const words = short ? SHORT_WORDS[f] : filterWords(f, a);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
 		className: btnClass("secondary", line ? "sm" : "md") + " mf-away-n" + (on ? " is-on" : ""),
@@ -171767,7 +171773,8 @@ function AwayList({ filter: f }) {
 		})]
 	});
 }
-function AwayLine(_) {
+function AwayLine({ folded }) {
+	const short = folded === "short";
 	const a = useAway();
 	const one = useOneCount();
 	const selecting = useUi((s) => s.bulkSelected.size > 0);
@@ -171779,7 +171786,7 @@ function AwayLine(_) {
 		role: "group",
 		"aria-label": "While you were away",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "While you were away" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: short ? "Away" : "While you were away" }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "mf-away-when",
 				children: spanWords(a.end - a.start)
@@ -171789,7 +171796,8 @@ function AwayLine(_) {
 				a,
 				need,
 				on: false,
-				line: true
+				line: true,
+				short
 			}, k)),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
 				label: "Hide this until you have been away again",
@@ -171816,7 +171824,7 @@ registerBarItem({
 	render: AwayLine,
 	foldAs: {
 		step: FOLD.lowerMiddle,
-		to: "hide"
+		to: "short"
 	}
 });
 //#endregion
