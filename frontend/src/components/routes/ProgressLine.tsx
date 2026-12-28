@@ -142,7 +142,7 @@ function Segments({ line }: { line: RouteLine }) {
   );
 }
 
-type Open = { key: string; x: number; y: number } | null;
+type Open = { key: string; x: number; y: number; top: number } | null;
 
 function Full(props: ProgressLineProps & { line: RouteLine; steps: readonly FlightStep[] | null; cls: string; card: ReactNode }) {
   const { line, steps, cls, card, chip, onOpenCanvas } = props;
@@ -168,7 +168,7 @@ function Full(props: ProgressLineProps & { line: RouteLine; steps: readonly Flig
     if (open?.key === s.key) return close(false);
     const r = btn.getBoundingClientRect();
     opener.current = btn;
-    setOpen({ key: s.key, x: r.left + r.width / 2, y: r.bottom });
+    setOpen({ key: s.key, x: r.left + r.width / 2, y: r.bottom, top: r.top });
   };
   const stop = open ? line.stops.find((s) => s.key === open.key) : undefined;
 
@@ -251,9 +251,45 @@ function travelled(s: RouteStop): boolean {
   return s.tone !== "future";
 }
 
-export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { x: number; y: number }; onClose: (refocus: boolean) => void }) {
+/** Where a stop's popover goes, so all of it is in the window (judge 6
+ * daily 11: on a route low in the page it hung off the bottom). Below the
+ * stop when it fits; above it when there is more room there; else pinned to
+ * the window's edge, scrolling inside (`maxH`). Left: centred on the stop,
+ * kept 8 px inside both sides. Pure. */
+export const POP_MARGIN = 8;
+export function popPlace(
+  at: { x: number; y: number; top?: number },
+  size: { w: number; h: number },
+  view: { w: number; h: number }
+): { left: number; top: number; maxH: number } {
+  const m = POP_MARGIN;
+  const left = Math.max(m, Math.min(at.x - size.w / 2, view.w - size.w - m));
+  const anchorTop = at.top ?? at.y;
+  const below = view.h - (at.y + m) - m;
+  const above = anchorTop - m - m;
+  if (size.h <= below) return { left, top: at.y + m, maxH: below };
+  if (size.h <= above) return { left, top: anchorTop - m - size.h, maxH: above };
+  if (above > below) return { left, top: m, maxH: above };
+  return { left, top: at.y + m, maxH: below };
+}
+
+export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { x: number; y: number; top?: number }; onClose: (refocus: boolean) => void }) {
   const { stop, at, onClose, onRunAgain, onSkip, onJump, onRunAgainFrom, sessionOnly } = props;
   const box = useRef<HTMLDivElement>(null);
+  // Placed once it can be measured; hidden until then, so it never flashes
+  // where it doesn't fit.
+  const [place, setPlace] = useState<{ left: number; top: number; maxH: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof window === "undefined") return;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      setPlace(popPlace(at, { w: r.width || 280, h: el.scrollHeight || r.height }, { w: window.innerWidth, h: window.innerHeight }));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [at.x, at.y, at.top, stop.key]);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -286,7 +322,7 @@ export function StopPopover(props: ProgressLineProps & { stop: RouteStop; at: { 
       role="dialog"
       aria-label={stop.title}
       tabIndex={-1}
-      style={{ left: Math.max(8, at.x - 140), top: at.y + 8 }}
+      style={place ? { left: place.left, top: place.top, maxHeight: place.maxH } : { left: Math.max(POP_MARGIN, at.x - 140), top: at.y + POP_MARGIN, visibility: "hidden" }}
     >
       <div className="pl-pop-head">
         <Icon name={stop.glyph} size={16} />

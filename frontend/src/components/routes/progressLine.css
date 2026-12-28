@@ -282,6 +282,11 @@
   box-shadow: var(--shadow-float);
   font-size: var(--fs-sm);
   outline: none;
+  /* Never wider than the window; taller than the room it has scrolls
+     (ProgressLine popPlace sets max-height). */
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pl-pop-head {
   display: flex;
