@@ -183,8 +183,10 @@ have sent.
 - **@name** at the front sends the text to that session; a near miss
   ("@dark-mood" for dark-mode) still finds it. A name that is no session
   says **No session called zebra** and lists the running sessions to send it
-  to, closest name first; Enter starts nothing then. **Start a new session
-  instead** is the last row. Dispatch holds such a line the same way.
+  to, closest name first. Enter there sends nothing and chooses nothing,
+  however often you press it: an arrow key, a click or more typing chooses
+  a session. **Start a new session instead** is the last row. Dispatch holds
+  such a line the same way.
 - **Schedule it…** runs in the same project. With none (or several equally
   likely) it asks "Which folder should it run in?" right there, with your
   projects and Other folder…. Clicking the highlighted row does what Enter
