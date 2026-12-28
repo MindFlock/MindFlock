@@ -101,7 +101,7 @@ describe("withMemoryConfirm", () => {
     };
     await expect(mc.withMemoryConfirm("s1", send, (a) => heard.push(mc.sleptLine(a)))).resolves.toBe("started");
     expect(sleepIdle).toHaveBeenCalledTimes(1);
-    expect(heard).toEqual(["Put 2 idle agents to sleep (freed ~1.3 GB)."]);
+    expect(heard).toEqual(["Put 2 idle agents to sleep: a, b (freed ~1.3 GB)."]);
     // Still low after the sleep: the second ask offers no sleep, and a
     // second "sleep" answer is a cancel, never a silent Start anyway.
     n = 0;
@@ -134,8 +134,11 @@ describe("withMemoryConfirm", () => {
     expect(mc.sleptLine({ slept: [], freed_mb: 0, stays: { a: "dialog on screen", b: "prompts queued", c: "x" } })).toBe(
       "Couldn't put an agent to sleep: a is asking something, and 2 more stay awake."
     );
-    expect(mc.sleptLine({ slept: ["a"], freed_mb: 0 })).toBe("Put 1 idle agent to sleep.");
-    expect(mc.sleptLine({ slept: ["a"], freed_mb: 400 })).toBe("Put 1 idle agent to sleep (freed ~400 MB).");
+    // It names what it put to sleep (judge 6 daily 11).
+    expect(mc.sleptLine({ slept: ["a"], freed_mb: 0 })).toBe("Put a to sleep.");
+    expect(mc.sleptLine({ slept: ["a"], freed_mb: 400 })).toBe("Put a to sleep (freed ~400 MB).");
+    expect(mc.sleptLine({ slept: ["mac-mini::a", "b", "c"], freed_mb: 1300 })).toBe("Put 3 idle agents to sleep: a, b, c (freed ~1.3 GB).");
+    expect(mc.sleptLine({ slept: ["a", "b", "c", "d", "e"], freed_mb: 0 }, (t) => t.toUpperCase())).toBe("Put 5 idle agents to sleep: A, B, C and 2 more.");
   });
 });
 
@@ -360,7 +363,7 @@ describe("Put idle agents to sleep first always says what it did", () => {
       return "started";
     };
     await expect(mc.withMemoryConfirm("a new agent", send)).resolves.toBe("started");
-    expect(said).toEqual(["Put 1 idle agent to sleep (freed ~2.0 GB)."]);
+    expect(said).toEqual(["Put a to sleep (freed ~2.0 GB)."]);
     ask.mockRestore();
     sleepIdle.mockRestore();
     say.mockRestore();
@@ -374,5 +377,23 @@ describe("Put idle agents to sleep first always says what it did", () => {
     expect(line).toBe(
       "Started 1 agent; 1 waiting for memory — it starts by itself once there is room; 1 not started: memory is low"
     );
+  });
+});
+
+describe("the rows a sleep put to sleep say so at once (judge 6 daily 11)", () => {
+  it("markSlept marks them Sleeping in the list without a read", async () => {
+    const { queryClient, markSlept } = await import("../state/queries");
+    queryClient.setQueryData(["instances"], [{ title: "a" }, { title: "b" }, { title: "c", sleeping: { since: 1, reason: "manual", freed_mb: 0 } }]);
+    markSlept(["a", "c"]);
+    const rows = queryClient.getQueryData<{ title: string; sleeping?: { reason: string } | null }[]>(["instances"])!;
+    expect(rows[0].sleeping?.reason).toBe("memory");
+    expect(rows[1].sleeping).toBeUndefined();
+    // One that slept already keeps its own record.
+    expect(rows[2].sleeping?.reason).toBe("manual");
+  });
+
+  it("both presses mark them: the memory notice's and the confirm's", () => {
+    expect(code("components/usage/sleepPress.ts")).toContain("markSlept(a.slept);");
+    expect(code("lib/memoryConfirm.ts")).toContain("memoryConfirmDeps.marked(a);");
   });
 });

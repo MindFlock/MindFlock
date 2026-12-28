@@ -150,6 +150,9 @@ export const memoryConfirmDeps = {
   sleepIdle: () => api<SleepIdleAnswer>("/api/server/sleep-idle", { json: {} }),
   /** Where the slept line goes when the caller passes no `onSlept`. */
   say: (line: string) => toast(line),
+  /** The rows the server put to sleep say Sleeping at once (set by
+   * state/queries, which this module cannot import). */
+  marked: (a: SleepIdleAnswer) => void import("../state/queries").then((q) => q.markSlept(a.slept || [])),
 };
 
 /** Thrown by `withMemoryConfirm` when the person chose Cancel. Callers that
@@ -187,6 +190,7 @@ export async function withMemoryConfirm<T>(
       slept = true;
       const a = await memoryConfirmDeps.sleepIdle();
       try {
+        memoryConfirmDeps.marked(a);
         if (onSlept) onSlept(a);
         else memoryConfirmDeps.say(sleptLine(a));
       } catch {
@@ -234,13 +238,21 @@ export function staysLine(stays: Record<string, string> | undefined, name: (t: s
   return stayWords(name(title), veto) + (more ? ", and " + more + " more " + (more === 1 ? "stays" : "stay") + " awake" : "");
 }
 
-/** "Put 3 idle agents to sleep (freed ~1.2 GB)." / "Couldn't put an agent to
- * sleep: flaky-ci is open in a terminal." The second is a failure in words
- * (lib/toast looksLikeError), so whoever toasts it shows it as one, never
- * with a success tick (judge 2, D3). */
-export function sleptLine(a: SleepIdleAnswer, name?: (t: string) => string): string {
+/** A title as a toast names it when the caller gives no name: without its
+ * computer's prefix. */
+const plainName = (t: string) => t.split("::").pop() || t;
+
+/** "Put flaky-ci to sleep (freed ~400 MB)." / "Put 3 idle agents to sleep:
+ * a, b, c." (judge 6 daily 11: "Put 1 idle agent to sleep." named none) /
+ * "Couldn't put an agent to sleep: flaky-ci is open in a terminal." The last
+ * is a failure in words (lib/toast looksLikeError), so whoever toasts it
+ * shows it as one, never with a success tick (judge 2, D3). */
+export function sleptLine(a: SleepIdleAnswer, name: (t: string) => string = plainName): string {
   const n = a.slept.length;
   if (!n) return "Couldn't put an agent to sleep: " + (staysLine(a.stays, name) || "none is idle") + ".";
   const freed = a.freed_mb >= 1024 ? (a.freed_mb / 1024).toFixed(1) + " GB" : a.freed_mb + " MB";
-  return "Put " + n + " idle agent" + (n === 1 ? "" : "s") + " to sleep" + (a.freed_mb > 0 ? " (freed ~" + freed + ")" : "") + ".";
+  const names = a.slept.slice(0, 3).map(name);
+  const who = n === 1 ? names[0] : n + " idle agents";
+  const list = n === 1 ? "" : ": " + names.join(", ") + (n > 3 ? " and " + (n - 3) + " more" : "");
+  return "Put " + who + " to sleep" + list + (a.freed_mb > 0 ? " (freed ~" + freed + ")" : "") + ".";
 }

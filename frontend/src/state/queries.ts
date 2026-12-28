@@ -1096,6 +1096,18 @@ export function patchInstance(title: string, patch: Partial<Instance>) {
   );
 }
 
+/** The rows a "Put idle agents to sleep" put to sleep say Sleeping now
+ * (judge 6 daily 11: the sidebar caught up seconds after the toast). The
+ * server's own record replaces this on the next read. */
+export function markSlept(titles: readonly string[]) {
+  if (!titles.length) return;
+  const since = Math.floor(Date.now() / 1000);
+  const set = new Set(titles);
+  queryClient.setQueryData<Instance[]>(["instances"], (rows) =>
+    rows?.map((r) => (set.has(r.title) && !r.sleeping ? { ...r, sleeping: { since, reason: "memory", freed_mb: 0 } as NonNullable<Instance["sleeping"]> } : r))
+  );
+}
+
 /* --------------------------------------------------------------------------
  * Intake panels: assigned tickets, open PRs, open issues.
  *
