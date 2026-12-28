@@ -164,6 +164,13 @@ schedule. In the docs and in Settings this is called **Dispatch**.
 Ctrl+Shift+Space opens Dispatch as a panel at the side, with everything you
 have sent.
 
+- **Finding a session:** one or two words that are part of a running
+  session's name ("migration" for db-migration, "schema", "migr") list
+  **Open db-migration** first, and Enter opens it; **Send it** comes after.
+  A word counts when it is a word of the name, the start of one, or a piece
+  of three letters or more. Several sessions match: each gets its own Open
+  row, the best first, and Enter never sends. A sentence of three words or
+  more, or a word no name holds, is sent as before.
 - **Stopping:** "stop", "stop all", "stop everything", "pause all" or "halt"
   lists **Stop all…** first: Enter opens Routes › Running by itself with its
   own confirm. "pause api-auth" or "close api-auth" lists that session's

@@ -583,3 +583,109 @@ describe("an @name that matches nothing", () => {
     expect(box).toContain('pieces: [{ quote: t, to: { kind: "session", title }, picked: true }]');
   });
 });
+
+// --------------------------------------------------------------------------- //
+
+describe("a word from a session's name opens it (judge 5 daily 1)", () => {
+  // The v1-fleet scenario's sessions, in the rail's order.
+  const FLEET = [
+    "orchestrator",
+    "billing-export",
+    "worker-schema",
+    "release-notes",
+    "search-index",
+    "docs-refresh",
+    "flaky-ci",
+    "db-migration",
+    "nightly-deps",
+    "usage-report",
+    "api-docs",
+    "worker-api",
+    "theme-toggle",
+    "export-throttle",
+  ].map((n) => ({ name: n, title: n }));
+  const first = (q: string) => M.nameMatches(q, FLEET)[0]?.name ?? null;
+
+  it("twenty name searches each open the session they name, the best first", () => {
+    const searches: [string, string][] = [
+      ["migration", "db-migration"],
+      ["schema", "worker-schema"],
+      ["throttle", "export-throttle"],
+      ["billing", "billing-export"],
+      ["migr", "db-migration"],
+      ["db", "db-migration"],
+      ["flaky", "flaky-ci"],
+      ["ci", "flaky-ci"],
+      ["notes", "release-notes"],
+      ["release", "release-notes"],
+      ["index", "search-index"],
+      ["refresh", "docs-refresh"],
+      ["nightly", "nightly-deps"],
+      ["deps", "nightly-deps"],
+      ["usage", "usage-report"],
+      ["toggle", "theme-toggle"],
+      ["theme", "theme-toggle"],
+      ["orch", "orchestrator"],
+      ["worker api", "worker-api"],
+      ["Docs Refresh", "docs-refresh"],
+    ];
+    expect(searches).toHaveLength(20);
+    for (const [q, want] of searches) expect([q, first(q)]).toEqual([q, want]);
+  });
+
+  it("several matches are all Open rows, the best first", () => {
+    expect(M.nameMatches("worker", FLEET).map((r) => r.name)).toEqual(["worker-schema", "worker-api"]);
+    expect(M.nameMatches("export", FLEET).map((r) => r.name)).toEqual(["export-throttle", "billing-export"]);
+    expect(M.nameMatches("docs", FLEET).map((r) => r.name)).toEqual(["docs-refresh", "api-docs"]);
+    // A whole word beats a piece inside one.
+    expect(M.nameMatches("api", FLEET).map((r) => r.name)).toEqual(["api-docs", "worker-api"]);
+  });
+
+  it("thirty task sentences, short ones too, still send", () => {
+    const tasks = [
+      "refactor",
+      "deploy",
+      "lint",
+      "benchmark",
+      "upgrade",
+      "cleanup",
+      "fix ci",
+      "add tests",
+      "bump versions",
+      "write docs",
+      "fix the flaky test",
+      "make the csv export handle refunds",
+      "add a /health endpoint to acme-api",
+      "migrate the schema to v2",
+      "update the release notes for 1.4",
+      "why does the billing export round wrong?",
+      "rename the theme toggle.",
+      "every friday morning, update the dependencies",
+      "look at why the date picker flakes in safari",
+      "the docs search is slow on big pages",
+      "add dark mode to the invoice pdf",
+      "tell api-auth to make the reset tokens last 15 minutes",
+      "speed up the search index build",
+      "throttle the export when the queue is long",
+      "check the usage report numbers against stripe",
+      "write a migration for the new column",
+      "split the worker into two jobs",
+      "the orchestrator should retry failed workers",
+      "make the nightly deps job skip weekends",
+      "help",
+    ];
+    expect(tasks).toHaveLength(30);
+    for (const t of tasks) expect([t, M.nameMatches(t, FLEET).length]).toEqual([t, 0]);
+  });
+
+  it("the box draws them as Open rows ahead of Send it; a command keeps its place", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];');
+    expect(box).toContain('label: "Open " + r.name,');
+    // The Open rows come before the Dispatch section, so Enter opens.
+    const at = box.indexOf('out.push({ id: "open", label: "Open a session", rows: openRows });');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
+    expect(box).toContain("if (cmd) lead = commandRow(cmd, actions, themeLight);\n    else if (openRows.length) lead = null;");
+  });
+});

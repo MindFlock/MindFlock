@@ -73,6 +73,8 @@ import {
   fieldRows,
   footerWords,
   looksLikeFind,
+  nameMatches,
+  OPEN_ROWS_MAX,
   settingsRowLabel,
 } from "./omniModel";
 import { askStopAll } from "../../lib/routesPick";
@@ -667,7 +669,19 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // light", "move billing-export to mac-mini"): that is the Enter row,
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
     const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
+    // One or two words that are part of open sessions' names (judge 5
+    // daily 1): "Open <session>" rows lead, the best first; "Send it" comes
+    // after them, so a name search never starts an agent.
+    const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
+    const openRows: Row[] = named.map((r, i) => ({
+      ...sessionRow(r, i, manyDevices),
+      key: "open:" + r.title,
+      kind: "open",
+      label: "Open " + r.name,
+      icon: "chev-r",
+    }));
     if (cmd) lead = commandRow(cmd, actions, themeLight);
+    else if (openRows.length) lead = null;
     else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
     else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
@@ -693,6 +707,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       });
     } else if (closedHit) {
       out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });
+    } else if (openRows.length) {
+      out.push({ id: "open", label: "Open a session", rows: openRows });
     } else if (lead) {
       out.push({ id: "lead", label: "Best match", rows: [lead] });
     }
@@ -719,6 +735,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (onePlace) return out;
     const sessionRows = foundSessions
       .filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":")))
+      .filter((r) => !named.includes(r))
       .slice(0, SESSIONS_MAX)
       .map((r, i) => sessionRow(r, i, manyDevices));
     if (sessionRows.length) out.push({ id: "sessions", label: "Sessions", rows: sessionRows });

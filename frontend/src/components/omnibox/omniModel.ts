@@ -8,7 +8,10 @@
  *          nothing is sent
  *   one    one thought: "Dispatch · Send it" first, then the work box's four
  *          destinations (Tab), Sessions, Commands with the Settings › rows,
- *          Routes ›. A short search ("budget", "api") that a command, a
+ *          Routes ›. One or two words that are part of open sessions'
+ *          names ("migration", "worker api") lead with an "Open <session>"
+ *          row for each, the best first (nameMatches). A short search
+ *          ("budget", "api") that a command, a
  *          setting or a session's name holds leads with that match instead,
  *          so finding never sends a word to an agent
  *   many   two or more thoughts: "Send all N thoughts" and one line per
@@ -211,6 +214,46 @@ export function looksLikeFind(text: string): boolean {
   const t = String(text || "").trim();
   if (!t || /[.!?]$/.test(t) || t.includes("\n")) return false;
   return t.split(/\s+/).length <= FIND_WORDS;
+}
+
+/** At most this many "Open <session>" rows lead the list. */
+export const OPEN_ROWS_MAX = 5;
+
+/** How well one typed word fits a session's name, lower is better, -1 none:
+ * the name starts with it (0), it is one of the name's words (1), a word of
+ * the name starts with it (2), or a piece of 3+ letters inside the name (3).
+ * One or two letters count only as a whole word or a start ("db"). */
+function nameWordScore(name: string, word: string): number {
+  if (name.startsWith(word)) return 0;
+  const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
+  if (words.includes(word)) return 1;
+  if (words.some((w) => w.startsWith(word))) return 2;
+  if (word.length >= 3 && name.includes(word)) return 3;
+  return -1;
+}
+
+/** The open sessions a short search names (judge 5 daily 1): one or two
+ * words, each part of the session's name (any word in it, the start of one,
+ * or a piece of 3+ letters), best first; ties keep the rail's order. Then
+ * "Open <session>" is the Enter row and "Send it" comes second. A task
+ * sentence (3+ words, a sentence end, or a word no name holds) finds none,
+ * so it still sends. The name is the one the row shows; the title (the key,
+ * without a device prefix) counts too. */
+export function nameMatches<T extends { name: string; title: string }>(text: string, rows: readonly T[]): T[] {
+  if (!looksLikeFind(text)) return [];
+  const words = String(text).trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const out: { r: T; s: number; i: number }[] = [];
+  rows.forEach((r, i) => {
+    const names = [r.name, r.title.split("::").pop() || r.title].map((n) => n.toLowerCase()).filter(Boolean);
+    let s = 0;
+    for (const w of words) {
+      const best = Math.min(...names.map((n) => nameWordScore(n, w)).map((x) => (x < 0 ? Infinity : x)));
+      if (best === Infinity) return;
+      s += best;
+    }
+    out.push({ r, s, i });
+  });
+  return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
 }
 
 /** A command's label holds the query as one piece ("budget" in "… budget"):
