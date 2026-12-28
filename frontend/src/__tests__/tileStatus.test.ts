@@ -123,7 +123,8 @@ describe("the SPEC §5.3 sentences, one per state", () => {
     expect(status({ activity: "idle" })).toMatchObject({ icon: "st-idle", word: "Idle", sentence: "Idle. Ready for your next message" });
     expect(status({ activity: "idle", stopped_by_you: 5 } as Partial<Instance>).sentence).toMatch(/^Idle\. /);
     const review = status({ activity: "idle", ready_to_check: { card: "rv_1", since: 1 } } as Partial<Instance>);
-    expect(review).toMatchObject({ icon: "st-review", word: "Review it" });
+    // Its compact card has the two answers (SPEC §6.7, judge 7 daily 3).
+    expect(review).toMatchObject({ icon: "st-review", word: "Review it", needsYou: true });
     const landed = status({ activity: "idle", pr_merged: true, pr_url: "https://github.com/acme/acme-web/pull/312" });
     expect(landed).toMatchObject({ icon: "st-landed", word: "Landed", sentence: "Landed: PR #312 merged" });
     expect(STATE_TONE[landed.icon]).toBe("done");

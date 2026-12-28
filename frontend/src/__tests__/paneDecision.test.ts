@@ -134,6 +134,29 @@ describe("the compact card on a tile", () => {
   });
 });
 
+describe("a Ready to review tile (SPEC §6.7, judge 7 daily 3)", async () => {
+  const { tileStatus } = await import("../lib/tileState");
+  const { deriveSessionState } = await import("../lib/sessionState");
+  const ready = inst("release-notes", { ready_to_check: { card: "c-release-notes", since: NOW - 60 }, autopilot: { depth: "pr" } } as Partial<Instance>);
+  const review = { id: "c-release-notes", session: "release-notes", title: "Draft the 1.4 release notes", branch: "feature/release-notes", finished_at: NOW - 60, claims: [], steps: [], diff: { files: 1, added: 2, removed: 0 }, verdict: null };
+  const card = () => tileCard(decisionCards({ instances: [ready], reviews: [review as never] }), "release-notes", new Set())!;
+
+  it("needs you, so its compact card takes the line", () => {
+    expect(tileStatus(ready, deriveSessionState(ready)).needsYou).toBe(true);
+    expect(card().kind).toBe("ready_to_check");
+  });
+
+  it("carries its two answers in the big card's words; the outward Yes is click-only", () => {
+    const html = draw(card(), true);
+    expect(html).toContain("Not quite…");
+    expect(html).toContain("Looks great: commit, push, open PR");
+    expect(html).toContain('data-outward="true"');
+    expect(html).not.toMatch(/dcc-yes"[^>]*data-key="Y"/);
+    // The same words as the big card.
+    expect(cardFace(card()).yes?.label).toBe("Looks great: commit, push, open PR");
+  });
+});
+
 describe("the full card on a tile alone", () => {
   it("a failed stop shows all four actions on the card: Please fix it · Stop here… and the quiet Run it again · Skip this stop", () => {
     const h = draw(failedStop(), true, true);

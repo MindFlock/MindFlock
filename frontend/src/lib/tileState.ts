@@ -6,7 +6,7 @@
  *   working                        st-working   Working            "Writing tests for the reset token"
  *   asks you (permission)          st-asks      Asks you           "Wants to run: uv add redis"
  *   asks you (question / choice)   st-asks      Asks you           "Which database should it use? (3 options)"
- *   ready to review                st-review    Review it          "Done. Look over its work"
+ *   ready to review                st-review    Review it          "Done. Look over its work" (needs you: the compact review card)
  *   paused at your stop            st-paused    Paused             "Paused before Push, as you asked"
  *   waits for you at a stop        st-asks      Asks you           "Waiting for you at Look over the guide"
  *   failed                         st-failed    Failed             "Failed: npm test, 2 of 43 tests"
@@ -300,7 +300,10 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
     const n = prNumber(inst.pr_url);
     return make("st-landed", n ? "Landed: PR " + n + " merged" : "Landed: its pull request is merged");
   }
-  if (ss.readyToCheck) return make("st-review", "Done. Look over its work", { tip: aboutLine(inst) });
+  // Ready to review: the compact review card takes the line, with its two
+  // answers in the big card's words (SPEC §6.7, judge 7 daily 3); the line
+  // stays while the card is not built yet.
+  if (ss.readyToCheck) return make("st-review", "Done. Look over its work", { tip: aboutLine(inst), needsYou: true });
   // Idle says the state's own word first, as the rail, the Canvas and the
   // legend do (judge N9: "Done. Your turn" against "Idle"; SPEC §17.4
   // retires "Your turn").
