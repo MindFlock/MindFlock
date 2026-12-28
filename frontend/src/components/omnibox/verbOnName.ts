@@ -11,12 +11,18 @@
  * "rename the User model to Account" are tasks and stay a send. A move may
  * end in "to <one of your computers>"; any other "to …" is a task.
  *
+ * judge 7 daily 1: "reopen release-notes" (or "bring back …", "restart …")
+ * looks in Recently closed as well as the open sessions, and "rename
+ * usage-report to usage-sql" carries the new name (one word after "to"), so
+ * the top box renames it at once. "restart the worker when it crashes" and
+ * "reopen the file handle after a fork" are still tasks.
+ *
  * Pure: the phone's Dispatch has the same rule (mobile-dispatch.js
  * verbOnName), and both run the cases in __tests__/verbOnNameCases.json. */
 
 /** What each command word does to the session. "stop" pauses, as it does
  * for a full name (omniModel stopRequest). */
-export type NameVerb = "close" | "rename" | "move" | "sleep" | "wake" | "open" | "pause";
+export type NameVerb = "close" | "rename" | "move" | "sleep" | "wake" | "open" | "pause" | "reopen";
 
 export const NAME_VERBS: Readonly<Record<string, NameVerb>> = {
   close: "close",
@@ -27,6 +33,8 @@ export const NAME_VERBS: Readonly<Record<string, NameVerb>> = {
   open: "open",
   stop: "pause",
   pause: "pause",
+  reopen: "reopen",
+  restart: "reopen",
 };
 
 /** At most this many sessions are offered for one command. */
@@ -72,23 +80,38 @@ export interface NameAsk<T> {
   tie: boolean;
   /** "move … to mac-mini": that computer's key; null when none was said. */
   computer: string | null;
+  /** Per hit: it is a closed session (Recently closed), not an open one.
+   * Only "reopen" looks there. */
+  closed: boolean[];
+  /** "rename usage-report to usage-sql": the new name as typed; null when
+   * none was said (then the top box asks for it). */
+  to: string | null;
 }
 
-/** The command `text` asks for on a session, or null (then it is sent). */
-export function verbOnName<T extends { name: string; title: string }>(
+/** A new name said after "to": one word of letters, digits, "-", "_", ".". */
+const NEW_NAME = /^[A-Za-z0-9][\w.-]{0,59}$/;
+
+/** The command `text` asks for on a session, or null (then it is sent).
+ * `closed` are the Recently closed sessions, which only "reopen" names. */
+export function verbOnName<T extends { name: string; title: string }, C extends { name: string; title: string } = T>(
   text: string,
   sessions: readonly T[],
-  computers: readonly { device: string; host?: string }[] = []
-): NameAsk<T> | null {
+  computers: readonly { device: string; host?: string }[] = [],
+  closed: readonly C[] = []
+): NameAsk<T | C> | null {
   let t = String(text || "").trim();
   if (!t || t.includes("\n") || t.length > 80) return null;
+  // The words as typed, for a new name's own capitals.
+  const said = t.replace(/[.!?…]+$/, "").replace(/[,\s]+please$/i, "").trim();
   t = t
     .toLowerCase()
     .replace(/[.!?…]+$/, "")
     .replace(POLITE, "")
     .replace(/[,\s]+please$/, "")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/^bring back /, "reopen ")
+    .replace(/^bring (.+) back$/, "reopen $1");
   const m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
   if (!m || !(m[1] in NAME_VERBS)) return null;
   const verb = NAME_VERBS[m[1]];
@@ -103,6 +126,15 @@ export function verbOnName<T extends { name: string; title: string }>(
       rest = to[1];
     }
   }
+  let to: string | null = null;
+  if (verb === "rename") {
+    const named = /^(.+?) to (\S+)$/.exec(rest);
+    const asTyped = /\sto\s+(\S+)$/i.exec(said);
+    if (named && asTyped && NEW_NAME.test(asTyped[1])) {
+      to = asTyped[1];
+      rest = named[1];
+    }
+  }
   rest = rest
     .replace(/^@/, "")
     .replace(/^(?:the|my|this|that) /, "")
@@ -110,9 +142,13 @@ export function verbOnName<T extends { name: string; title: string }>(
     .trim();
   const words = rest.split(" ").filter(Boolean);
   if (!words.length || words.length > 2) return null;
-  const nameOf = (r: T) => [r.name, r.title.split("::").pop() || r.title].map((n) => String(n || "").toLowerCase()).filter(Boolean);
-  const scored: { r: T; s: number; i: number }[] = [];
-  sessions.forEach((r, i) => {
+  const nameOf = (r: T | C) => [r.name, r.title.split("::").pop() || r.title].map((n) => String(n || "").toLowerCase()).filter(Boolean);
+  const scored: { r: T | C; s: number; i: number }[] = [];
+  // Reopen: a closed session first (that is what the word asks for), then
+  // the open ones (one whose agent is down restarts).
+  const pool: (T | C)[] = verb === "reopen" ? [...closed, ...sessions] : [...sessions];
+  const shut = new Set<T | C>(verb === "reopen" ? closed : []);
+  pool.forEach((r, i) => {
     const names = nameOf(r);
     // Its whole name beats any part of a name.
     if (names.includes(rest)) return void scored.push({ r, s: -1, i });
@@ -128,5 +164,6 @@ export function verbOnName<T extends { name: string; title: string }>(
   if (!scored.length) return null;
   scored.sort((a, b) => a.s - b.s || a.i - b.i);
   const tie = scored.length > 1 && scored[0].s === scored[1].s;
-  return { verb, query: rest, hits: scored.slice(0, VERB_ROWS_MAX).map((x) => x.r), tie, computer };
+  const hits = scored.slice(0, VERB_ROWS_MAX).map((x) => x.r);
+  return { verb, query: rest, hits, tie, computer, closed: hits.map((h) => shut.has(h)), to };
 }

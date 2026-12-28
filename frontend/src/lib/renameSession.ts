@@ -232,8 +232,11 @@ export interface RenameAnswer {
  * rename (alias) is showing just drops the alias. A blank or unchanged name
  * does nothing. A refusal (400 invalid name, 404 gone, 409 taken / not
  * yours to rename) is the server's own sentence, in a toast. Resolves to the
- * session's title afterwards ("" when nothing was renamed). */
-export async function renameSession(title: string, name: string, opts: { plain?: string } = {}): Promise<string> {
+ * session's title afterwards ("" when nothing was renamed).
+ *
+ * `undo`: the toast carries Undo, which renames it back (the top box's
+ * "rename usage-report to usage-sql" renames at once, judge 7 daily 1). */
+export async function renameSession(title: string, name: string, opts: { plain?: string; undo?: boolean } = {}): Promise<string> {
   const next = String(name || "").trim();
   if (!title || !next) return "";
   const ui = useUi.getState();
@@ -280,7 +283,11 @@ export async function renameSession(title: string, name: string, opts: { plain?:
     // The row, pane and line remount under the new title: the keyboard
     // follows instead of falling to the page (lib/renameFocus).
     keepFocusAcrossRename(spot, now);
-    toast(`Renamed to “${now}”`);
+    if (opts.undo)
+      toast(`Renamed to “${now}”`, {
+        action: { label: "Undo", onClick: () => void renameSession(now, title), ariaLabel: `Undo renaming “${title}” to “${now}”` },
+      });
+    else toast(`Renamed to “${now}”`);
     void refreshInstances();
     return now;
   } catch (err) {

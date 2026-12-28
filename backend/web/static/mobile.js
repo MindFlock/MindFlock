@@ -18649,11 +18649,21 @@
       // T-154): the "Open in the app" banner, and text shared to the page
       // (the manifest's share_target, or the app's share sheet) in Dispatch.
       // Dispatch's "close add-health" question: the rows with their names,
-      // and its button opens the session (judge 6 daily 2).
+      // and its button opens the session (judge 6 daily 2). "restart
+      // flaky-ci" restarts a downed agent (`offer`: Restart, Start, Wake),
+      // and a session "reopen …" brought back is selected once listed
+      // (judge 7 daily 1).
       if (window.MindFlockDispatch && window.MindFlockDispatch.hooks) {
         window.MindFlockDispatch.hooks({
-          rows: function () { return instances.map(function (i) { return { title: i.title, name: nameOf(i.title) }; }); },
+          rows: function () {
+            return instances.map(function (i) {
+              var ro = restartOffer(i);
+              return { title: i.title, name: nameOf(i.title), offer: ro && !ro.busy ? ro.label : "" };
+            });
+          },
           open: function (t) { if (instByTitle(t)) select(t); },
+          restart: function (t) { var ro = restartOffer(instByTitle(t)); if (ro && !ro.busy) restartSession(t, ro.how); },
+          reopened: function (t) { pendingNew = t; pendingNewUntil = Date.now() + PENDING_NEW_MS; poll(); },
         });
       }
       if (window.MindFlockBridge) {

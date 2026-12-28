@@ -297,8 +297,8 @@ def test_a_command_word_and_part_of_a_name_asks_instead_of_starting_an_agent():
     assert len(cases) >= 20
     got = run(
         f"{json.dumps(cases)}.map(c => {{"
-        f" const a = D.verbOnName(c.text, {json.dumps(data['sessions'])}, {json.dumps(data['computers'])});"
-        " return a ? {verb: a.verb, hits: a.hits.map(h => h.name), tie: a.tie, computer: a.computer} : null; })"
+        f" const a = D.verbOnName(c.text, {json.dumps(data['sessions'])}, {json.dumps(data['computers'])}, {json.dumps(data['closed'])});"
+        " return a ? Object.assign({verb: a.verb, hits: a.hits.map((h, i) => (a.closed[i] ? 'closed:' : '') + h.name), tie: a.tie, computer: a.computer}, a.to ? {to: a.to} : {}) : null; })"
     )
     for case, answer in zip(cases, got):
         assert answer == case["want"], case["text"]
@@ -321,6 +321,46 @@ def test_the_phone_asks_close_which_one_and_names_the_session():
         "Put billing-export to sleep?",
         "Move flaky-ci to another computer?",
     ]
+
+
+@needs_node
+def test_the_phone_asks_reopen_restart_and_rename_to_in_plain_words():
+    """judge 7 daily 1: a closed session is reopened, a downed agent's row
+    offers its restart, a running one is only opened, and "rename … to …"
+    names the new name."""
+    data = json.loads(VERB_CASES.read_text())
+    sessions = json.dumps(
+        [dict(s, offer="Restart" if s["name"] == "flaky-ci" else "") for s in data["sessions"]]
+    )
+    closed = json.dumps(data["closed"])
+    got = run(
+        "["
+        f"D.verbQuestion(D.verbOnName('reopen release-notes', {sessions}, [], {closed})),"
+        f"D.verbQuestion(D.verbOnName('restart flaky-ci', {sessions}, [], {closed})),"
+        f"D.verbQuestion(D.verbOnName('reopen theme', {sessions}, [], {closed})),"
+        f"D.verbQuestion(D.verbOnName('rename usage-report to usage-sql', {sessions}, [], {closed})),"
+        f"D.verbQuestion(D.verbOnName('rename usage-report', {sessions}, [], {closed}))"
+        "]"
+    )
+    assert got == [
+        "Reopen release-notes?",
+        "Restart flaky-ci?",
+        "theme-toggle is open and running. Open it?",
+        "Rename usage-report to usage-sql?",
+        "Rename usage-report?",
+    ]
+
+
+def test_the_phone_buttons_rename_reopen_and_restart_on_the_session():
+    src = DISPATCH.read_text()
+    assert 'button("dsp-act is-primary", "Rename " + r.name + " to " + to' in src
+    assert '"/api/instances/" + encodeURIComponent(title) + "/rename", { to: to }' in src
+    assert 'button("dsp-act is-primary", "Reopen " + r.name' in src
+    assert '"/api/recently-closed/" + encodeURIComponent(r.id) + "/reopen"' in src
+    assert 'button("dsp-act is-primary", r.offer + " " + r.name' in src
+    assert 'button("dsp-act", "Undo"' in src
+    mobile = (STATIC / "mobile.js").read_text()
+    assert "restart: function (t) { var ro = restartOffer(instByTitle(t)); if (ro && !ro.busy) restartSession(t, ro.how); }," in mobile
 
 
 def test_send_asks_instead_of_dispatching_a_command_on_a_session():
