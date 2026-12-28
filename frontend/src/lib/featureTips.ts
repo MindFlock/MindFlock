@@ -10,6 +10,11 @@
  *    the Get set up checklist's — onboarding/WelcomeTour, setup/).
  *  - Never over a dialog, a popover or a coach tour; never while a terminal
  *    or a text box has had keys in the last TYPING_QUIET_MS.
+ *  - Only on the page it belongs to (`views`, Terminals for every tip so
+ *    far), never on Needs you while you answer cards; and only in a quiet
+ *    moment there: no click or key for ACT_QUIET_MS (judge 8, a working day,
+ *    finding 9: "Routes shows every session's route…" opened over the Needs
+ *    you list while cards were being answered; SPEC §6.6.1).
  *  - A tip whose feature was USED is never shown again (`used`, read from the
  *    store as the person works — whether tips are on or not). Dismissing one
  *    retires it too; one left alone fades after TIP_VISIBLE_MS and is retired
@@ -26,7 +31,7 @@
  *  - `mf_feature_tips_on` — the switch; unset = the Show hints switch's value
  *    (`mf_hints`), so someone who turned hints off isn't handed tips instead. */
 
-import { FIRST_MINUTES_MS, TYPING_QUIET_MS } from "./quietMoment";
+import { ACT_QUIET_MS, FIRST_MINUTES_MS, TYPING_QUIET_MS } from "./quietMoment";
 
 /** What a tip's `used` rule reads: a slice of the UI store, plus the
  * Settings screen last open (lib/settingsLastScreen). */
@@ -54,6 +59,17 @@ export interface FeatureTip {
   tryLabel: string;
   /** The person has used the feature: the tip never shows again. */
   used(w: TipWatch): boolean;
+  /** The pages (store `view`s) it may show on; absent = TIP_VIEWS. */
+  views?: readonly string[];
+}
+
+/** Where a tip shows when it names no page: Terminals, where the work is
+ * watched, never Needs you (cards being answered), Routes or Reports. */
+export const TIP_VIEWS: readonly string[] = ["grid"];
+
+/** Whether `tip` may show on the page `view`. */
+export function tipBelongs(tip: Pick<FeatureTip, "views">, view: string | undefined): boolean {
+  return view === undefined || (tip.views || TIP_VIEWS).includes(view);
 }
 
 export const FEATURE_TIPS: readonly FeatureTip[] = [
@@ -243,6 +259,11 @@ export interface TipContext {
   editing?: boolean;
   /** The page is hidden (another tab, minimized). */
   hidden?: boolean;
+  /** The page open (the store's `view`): a tip shows only on its own. */
+  view?: string;
+  /** Epoch ms of the last click or key anywhere (0 = none since the load):
+   * answering cards by J/K/Y/N or a click is no quiet moment. */
+  lastActedAt?: number;
   /** The anchor is on screen. */
   anchorShown(selector: string): boolean;
   /** The tip, placed beside this anchor, would cover the control the
@@ -316,26 +337,33 @@ export function tipBlocker(p: TipsProgress, c: TipContext): string {
   if (c.overlay) return "dialog";
   if (c.editing) return "editing";
   if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+  if (c.view === "decisions") return "answering";
+  if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
   return "";
 }
+
+/** No click or key this long before a tip may show (lib/quietMoment's). */
+export { ACT_QUIET_MS };
 
 /** The tip to show now, or null: the first in registry order that isn't
  * retired and whose anchor is on screen. */
 export function nextTip(p: TipsProgress, c: TipContext): FeatureTip | null {
   if (tipBlocker(p, c)) return null;
-  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && c.placeable?.(t.anchor) !== false && !c.coversInUse?.(t.anchor)) || null;
+  return FEATURE_TIPS.find((t) => !retired(p, t.id) && tipBelongs(t, c.view) && c.anchorShown(t.anchor) && c.placeable?.(t.anchor) !== false && !c.coversInUse?.(t.anchor)) || null;
 }
 
 /** A tip already on screen goes away (not a dismissal) when a dialog opens
- * over it, a text field takes the focus, the person types, its anchor
- * leaves, or it has been up long enough. */
+ * over it, a text field takes the focus, the person types, the page
+ * changes to one it doesn't belong to, its anchor leaves, or it has been up
+ * long enough. */
 export function tipShouldHide(
   tip: FeatureTip,
   shownAt: number,
-  c: Pick<TipContext, "now" | "overlay" | "lastTypedAt" | "enabled" | "anchorShown" | "hidden" | "editing">,
+  c: Pick<TipContext, "now" | "overlay" | "lastTypedAt" | "enabled" | "anchorShown" | "hidden" | "editing" | "view">,
   hovered = false
 ): boolean {
   if (!c.enabled || c.overlay || c.hidden || c.editing) return true;
+  if (!tipBelongs(tip, c.view)) return true;
   if (c.lastTypedAt > shownAt) return true;
   if (!c.anchorShown(tip.anchor)) return true;
   return !hovered && c.now - shownAt >= TIP_VISIBLE_MS;

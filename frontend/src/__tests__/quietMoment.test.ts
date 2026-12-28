@@ -64,6 +64,8 @@ describe("who reads it", () => {
   it("the feature tips keep the same first minutes and typing pause", () => {
     expect(QUIET_AFTER_LOAD_MS).toBe(FIRST_MINUTES_MS);
     expect(TIP_TYPING).toBe(TYPING_QUIET_MS);
-    expect(TIPS_SRC).toContain('import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";');
+    expect(TIPS_SRC).toContain('import { PAGE_LOADED_AT, isTypingTarget, lastActed, listenForTyping } from "../../lib/quietMoment";');
+    // …and the same pause after a click or key as What moved (ACT_QUIET_MS).
+    expect(TIPS_SRC).toContain("lastActedAt: lastActed(),");
   });
 });

@@ -7062,6 +7062,11 @@ The rules:
   opens or a field takes the focus, not at the next 4-second check (newcomer
   judge 5 saw one cover a route's title being renamed, and one left behind
   Recently closed).
+- Only on the page a tip belongs to (Terminals, for every tip so far), never
+  on Needs you while you answer cards, and only in a quiet moment there: no
+  click or key for 30 seconds (`ACT_QUIET_MS`, the pause What moved waits
+  for). One up goes when you move to another page (judge 8, a working day,
+  finding 9; `tests/e2e/round8/test_r8_0d_tips_wait_on_needs_you.py`).
 - Got it, No more tips, `Esc` or the button retire it. One left alone fades
   after 40 seconds and is retired after its third appearance.
 - **Settings → General → Help → Show feature tips** turns them all off.
