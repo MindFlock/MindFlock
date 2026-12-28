@@ -1073,7 +1073,7 @@ restart.
 | POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
 | POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
 | GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
-| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
+| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10. Owner only (403, `auth.may_configure`) |
 
 Every change emits `ideas.changed` on the event bus (`data.what`: `added`,
 `edited`, `deleted`, `reordered`, `started`, `done`, `settings`). Every route
@@ -1156,6 +1156,7 @@ read). Stored in `~/.mindflock/pr_watch.json` (`$MINDFLOCK_PR_WATCH_FILE`).
 | POST | `/api/tickets/compose` | Body `{source, text}` — draft a ticket from one sentence and **file it on the tracker**, returning the link (**New → Ticket**). → `{source, source_label, provider, id, slug, name, url, description, criteria[]}`. The model writes a title, a description and acceptance criteria; the description is normalized to paragraphs + one `## Acceptance Criteria` heading + `-` bullets, which is the grammar `parse_acceptance_criteria` mines back out on ingestion and the only grammar Jira's ADF translator understands. The ticket is filed into the state the source already ingests from and assigned to its configured member, so it lands where the board (and the poller) is looking. **There is deliberately no route that takes ticket fields**: the tracker already has a form, and describing the work is the only thing MindFlock can do here that it cannot. Needs an adapter with `TicketProvider.can_create` (all five: GitHub Issues, Shortcut, Jira, Linear, Asana). 400 no source, an empty sentence, or one that is only an answer-format instruction; 404 no such source; 502 the source is blocked, the CLI could not draft, or the tracker refused — a 502 raised **after** the model turn carries `draft` (`{name, description, criteria}`) so a retry costs a button press rather than another ~25 s |
 | GET | `/api/github/prs` | Open PRs on the watched repos, each annotated with why auto-review did / didn't pick it up. **Every** open non-draft PR is listed, whatever it targets: a PR into a branch its repo isn't watching comes back with the skip reason `targets X, not the watched base (Y)` instead of being filtered out server-side, so the row is visible and still force-reviewable (the auto monitor, which asks GitHub only for the watched base, would never see it). The watched base is per repo — `github.repo_settings[repo].base_branch`, else the tab-wide `github.base_branch` |
 | POST | `/api/github/prs/review` | Body `{repo, number, agent?, depth?, effort?, plan?}` — force-start a review session for one open PR (**Begin review** in Incoming work → Pull requests), bypassing the auto filters, a non-matching base included. The body of the launch is `core.pr_review.launch` (shared with `POST /api/flights/start`). `plan` (a flight plan id, optional) picks the flight the started session flies; without it the server resolves one — a per-start `depth`, then the source's `plan` setting, then the built-in cut at the source's depth, else none (docs/ingestion-pipeline.md *Which flight a started item flies*) — and arms it on the session title before the session exists, in place of the autopilot depth (kept only for a plan without ship steps); a failed launch cancels it. 400 an unknown `plan` (checked before anything is claimed). The repo's setting is `github.repo_settings[repo].plan`. `agent` is this launch's coding CLI and outranks the repo card's; blank falls through to the same chain the monitor uses (`github.repo_settings[repo].agent` → `github.agent` → `[mindflock].agent` → the app default). 400 bad `owner/name`/number or an unknown `agent`, 404 no such open PR, 409 a session for it already exists |
+| POST | `/api/github/prs/allow` | Body `{repo, number, sha?, author?}` — allow opening someone else's open PR. Without `sha` nothing is allowed: the answer says what there is to allow (`{ok, allowed: "", title, author, sha}`). With the `sha` the person was shown: that commit, or with `author: true` every PR its author opens in that repository; 409 when it was pushed to since. 403 unless the caller is the owner. Until then `/api/github/prs/review`, `/api/pr-review` and a `pr` subject on `/api/flights/start` answer 403 `{error, code: "allow_pr"}` for a PR that isn't yours (`core.pr_allow`) |
 | GET | `/api/github/issues` | Open issues on the issue-handling repos (`github.issue_repos`), each annotated with auto-handling eligibility (`eligible`, `reasons`, `has_session`). PRs filtered out. Powers Incoming work → **Issues** |
 | POST | `/api/github/issues/start` | Body `{repo, number, agent?, depth?, effort?, plan?}` — force-start a coding session for one open issue on a fresh branch, bypassing the age / already-handled filters. The body of the launch is `core.issue_start.launch` (shared with `POST /api/flights/start`). `plan` (a flight plan id, optional) picks the flight the started session flies; without it the server resolves one — a per-start `depth`, then the source's `plan` setting, then the built-in cut at the source's depth, else none (docs/ingestion-pipeline.md *Which flight a started item flies*) — and arms it on the session title before the session exists, in place of the autopilot depth (kept only for a plan without ship steps); a failed launch cancels it. 400 an unknown `plan` (checked before anything is claimed). The repo's setting is `github.issue_repo_settings[repo].plan`; an issue's built-in is `builtin:ticket`. `agent` is this launch's coding CLI, outranking the repo card's (`github.issue_repo_settings[repo].agent` → `github.issue_agent` → `[mindflock].agent` → the app default). 400 bad `owner/name` or number or an unknown `agent`, 404 issue gone, 409 a session for it already exists |
 | POST | `/api/intake/reopen` | Body `{kind}` — `tickets` \| `prs` \| `issues` — plus the same item identity that kind's start route takes (`{source, id}` for a ticket, `{repo, number}` for a PR or issue). Puts a session back on the workspace an earlier run of that item left on this machine instead of starting it over (**Reopen window**). The **server** re-resolves the workspace from the row in the panel's cached listing — never a path the client sends — so a tab left open for an hour cannot name a directory that has since been deleted: `backend/web/core/reopen.py` tries a recently-closed session for the item, then its provisioned clone directory, then a worktree still holding its branch, each gated on a real `.git`. A closed session is restored in full through the undo store (branch, program, prompt, provisioning flags); a workspace whose session was lost to a restart gets a fresh **in-place** session on the directory, in-place because the directory is not MindFlock's to delete. **200** carries the restored session's row, **202** the freshly opened one. 400 unknown `kind` or a payload that doesn't identify an item, 409 the session is already open (or the panel's list no longer holds the row — Refresh it), 410 no workspace for this item is left on this machine |
@@ -3487,7 +3488,10 @@ Protocol (shared by all terminal sockets, implemented in
   spawn failure — clients stop reconnecting on 4404/4409/4423/4424,
   otherwise retry ~2.5 s
 - auth close codes (any websocket, from the middleware): **4401**
-  unauthenticated — the SPA/mobile head reload to the login page; **4403**
+  unauthenticated — the SPA/mobile head reload to the login page — also on
+  an open socket, within 2 s of what it signed in with ending (a new access
+  token, a new key for your devices, a phone signed out, a Tailscale account
+  no longer trusted, the sign-in turned on); **4403**
   cross-origin refusal — a hard refusal, not a login prompt (don't retry or
   re-prompt)
 
@@ -3990,7 +3994,13 @@ caller already signed in — or the caller is `privileged()`: this machine
 the fleet-key cookie, a trusted Tailscale account. An anonymous caller of a
 gate-off device is forwarded **without** a credential, so the target's own
 gate decides (a gated target answers 401); otherwise holding the fleet key
-would let a gate-off member launder strangers into gated ones.
+would let a gate-off member launder strangers into gated ones. The same
+caller's request carries no credential anywhere else either
+(`auth.asked_by_unknown`, `remote._headers_for`), also in work that goes on
+after the answer, for 10 minutes. It gets **403** from the routes that act on
+another device for it — send a session or files, `remote-control`, start,
+accept or undo a move. A gate-off device still gives whoever reaches it a
+terminal: turn the sign-in on wherever anyone but you can reach it.
 
 | Method | Path | Behavior |
 |---|---|---|
@@ -4192,7 +4202,8 @@ The capability report, scoring, Auto and live handoff are covered in
   another device. The 202 then carries `placement: {device, label, reason,
   here, fell_back?}`, and a forwarded one is named `<device>::<title>`.
 - `POST /api/instances/{title}/handoff` `{device | "auto"}` moves a running
-  session. A copy arriving here carries `handoff: {receiving: true, from,
+  session; a folder shared with another person stays (409 `peer_share`). A
+  copy arriving here carries `handoff: {receiving: true, from,
   since, closing}` on its row (`null` otherwise); while `closing` is true its
   sender's abort is closing it and `POST /api/instances/{title}/handoff/cancel`
   answers 409 `{code: "closing", error}`.

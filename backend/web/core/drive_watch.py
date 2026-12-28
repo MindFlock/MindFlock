@@ -7,13 +7,20 @@ A drive that is broken and could not be repaired gets ONE needs-you To-do
 by itself once the drive answers again. The repair helper not being installed
 is said there too, with the one command that installs it.
 
+The helper itself is watched as well (:func:`check_helper`): while it is
+missing, older than the bundled one, unsafe, or sudo asks for a password to
+run it, ONE needs-you To-do (key ``wsl-drive:helper``) says so, with the
+command to run in a terminal. It is raised when the server starts and closed
+by itself once the helper is ready, so nobody first hears of it on the day
+the drive breaks.
+
 Off WSL :func:`run_loop` returns at once.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import List
+from typing import List, Optional
 
 from backend import log, wsl_drvfs
 
@@ -28,6 +35,10 @@ TODO_KEY = "wsl-drive:"
 _BAD: dict = {}
 #: letters with an open To-do of ours.
 _OPEN: set = set()
+HELPER_KEY = TODO_KEY + "helper"
+#: What :func:`check_helper` last found (``wsl_drvfs.helper_problem``); None
+#: before the first check of this server run.
+_HELPER_SAID: Optional[str] = None
 
 
 def _info(fmt: str, *args) -> None:
@@ -82,6 +93,64 @@ def _close_todo(letter: str) -> None:
     _OPEN.discard(letter)
 
 
+def helper_todo_item(problem: str) -> dict:
+    """The needs-you To-do for a repair helper that is not ready."""
+    title = {
+        wsl_drvfs.MISSING: "Install MindFlock's Windows drive repair (WSL)",
+        wsl_drvfs.OUTDATED: "Update MindFlock's Windows drive repair (WSL)",
+    }.get(problem, "Fix MindFlock's Windows drive repair (WSL)")
+    parts = [
+        wsl_drvfs.helper_sentence(problem),
+        wsl_drvfs.install_ask(),
+        "This closes by itself once that is done.",
+    ]
+    return {
+        "text": title,
+        "details": "\n\n".join(p for p in parts if p),
+        "kind": "needs_you",
+        "source": "restore",
+        "key": HELPER_KEY,
+    }
+
+
+def check_helper() -> str:
+    """Keep the helper's To-do in step with the helper → the problem found
+    (``""``: ready, or not WSL). It is raised once per problem per server
+    run, so one a person closed by hand comes back only when the server
+    restarts or the problem changes. Blocking (``sudo -n -l``). Never
+    raises."""
+    global _HELPER_SAID
+    if not wsl_drvfs.applies():
+        return ""
+    try:
+        # Once a problem is known, ask sudo again each time: the person may
+        # have run the install a moment ago.
+        problem = wsl_drvfs.helper_problem(fresh=bool(_HELPER_SAID))
+    except Exception as err:  # noqa: BLE001
+        _info("drive watch: could not check the repair helper: %v", err)
+        return ""
+    if problem == _HELPER_SAID:
+        return problem
+    try:
+        from backend.web.addons.todo import store as _todos
+
+        if problem:
+            _todos.add_items([helper_todo_item(problem)])
+            _info("drive watch: the repair helper is not ready: %s", problem)
+        else:
+            for item in _todos.list_items():
+                if (
+                    isinstance(item, dict)
+                    and not item.get("done")
+                    and item.get("key") == HELPER_KEY
+                ):
+                    _todos.patch_item(item["id"], {"done": True})
+        _HELPER_SAID = problem
+    except Exception as err:  # noqa: BLE001
+        _info("drive watch: could not update the repair helper To-do: %v", err)
+    return problem
+
+
 def tick() -> List["wsl_drvfs.Drive"]:
     """One check: probe, repair, and keep the To-dos in step. Blocking (a
     ``stat`` per drive, plus a remount when one is needed). Never raises."""
@@ -124,6 +193,7 @@ async def run_loop() -> None:
         return
     while True:
         try:
+            await asyncio.to_thread(check_helper)
             await asyncio.to_thread(tick)
         except asyncio.CancelledError:
             raise

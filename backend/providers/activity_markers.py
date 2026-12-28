@@ -516,10 +516,15 @@ WINDOWS_HOOK_MAX = 7000
 
 def _python_hook(code: str, tag: str) -> str:
     """The hook command that runs ``code`` (a Python script) and carries
-    ``tag``: ``python3 -c '<code>' || true <tag>`` on Linux/macOS; on Windows
-    the form described above."""
+    ``tag``: ``python3 -I -c '<code>' || true <tag>`` on Linux/macOS; on
+    Windows the form described above.
+
+    ``-I`` (isolated mode): the hook runs in the agent's folder, and a plain
+    ``-c`` looks there first for every import, so a ``json.py`` in the folder
+    would be loaded instead of Python's own. It also ignores ``PYTHON*``
+    variables and the user's site folder; the hook is stdlib only."""
     if not compat.IS_WINDOWS:
-        return "python3 -c %s || true %s" % (shlex.quote(code), tag)
+        return "python3 -I -c %s || true %s" % (shlex.quote(code), tag)
     import textwrap
 
     code = code.replace(
@@ -528,10 +533,13 @@ def _python_hook(code: str, tag: str) -> str:
     )
     body = "try:\n%sexcept Exception:\n    pass\n" % textwrap.indent(code, "    ")
     packed = zlib.compress(body.encode("utf-8"), 9).hex()
-    return "%s -c \"exec(__import__('zlib').decompress(bytes.fromhex('%s')))\" %s" % (
-        _exe_word(hook_python()),
-        packed,
-        tag,
+    return (
+        "%s -I -c \"exec(__import__('zlib').decompress(bytes.fromhex('%s')))\" %s"
+        % (
+            _exe_word(hook_python()),
+            packed,
+            tag,
+        )
     )
 
 

@@ -5790,8 +5790,9 @@ whitespace squashed, the first 80 chars → `"hook: <text>"` (`"hook"` for
 nothing). `hook_fire` answers 404 `unknown_token` (no `hook` plan holds it),
 409 `paused`, 429 `quiet` with `retry_after` seconds and a sentence, 409
 `busy` while the previous flight is in the air (via `fire_or_skip`, which
-records the skip — a POST cannot wait), else 202 `{flight}` and `fired_at` in
-the state row. `fire_or_skip` is the busy-checking wrapper the hook uses;
+records the skip — a POST cannot wait), else 202 `{ok: true, flight: {id, state}}` (not
+the whole flight: the caller holds only an address that starts it) and
+`fired_at` in the state row. `fire_or_skip` is the busy-checking wrapper the hook uses;
 `tick_flights` keeps its own inline copy of the same rule.
 
 **Frontend.** `TriggerKind` + `TRIGGER_LABEL` ("When main moves", "When main

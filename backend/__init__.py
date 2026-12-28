@@ -60,3 +60,8 @@ try:
     __version__ = _checkout_version() or version("mindflock")
 except PackageNotFoundError:  # source tree without an installed dist
     __version__ = "0+unknown"
+
+# MindFlock's own background git never runs a checked-out branch's hooks.
+from backend import git_quiet as _git_quiet  # noqa: E402
+
+_git_quiet.install()

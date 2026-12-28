@@ -388,3 +388,19 @@ def test_re_review_after_a_force_push_reclaims_the_old_worktree(world):
     assert not Path(kept.worktreePath).exists()
     again = _session(world, _pr(7, "feature/x", rewritten))
     assert _git(again.worktreePath, "rev-parse", "HEAD") == rewritten
+
+
+def test_exact_never_points_a_branch_at_a_later_push(world):
+    """Someone else's PR allowed at one commit (core.pr_allow): pushed to
+    since, no branch is made or moved."""
+    from backend.ticket_ingestion.pr_provisioner import PRMoved
+
+    sha = _open_pr(world, 7, "feature/x")
+    prepare_pr_worktree(_pr(7, "feature/x", sha), exact=True)
+    _git(world.dev, "checkout", "-q", "pr-7")
+    newer = _commit(world.dev, "later.txt", "later\n")
+    _git(world.dev, "push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
+    with pytest.raises(PRMoved):
+        prepare_pr_worktree(_pr(7, "feature/x", sha), exact=True)
+    base = provisioned.resolve_base_repo_dir(world.settings)
+    assert _git(base, "rev-parse", "refs/heads/feature/x") == sha != newer

@@ -530,6 +530,12 @@ async def _http_session() -> "aiohttp.ClientSession":
     return _HTTP
 
 
+def _asked_by_unknown() -> bool:
+    from backend.web.core import auth as _auth
+
+    return _auth.asked_by_unknown()
+
+
 def _headers_for(
     device: str, *, auth: bool = True, bearer: Optional[str] = None
 ) -> dict:
@@ -541,10 +547,12 @@ def _headers_for(
     MagicDNS name that says it is in this fleet), else the pasted token for
     it. ``auth=False`` sends no credential at all (the public join routes: a
     device that isn't a member yet must not spray its pasted token at an
-    endpoint that doesn't need it)."""
+    endpoint that doesn't need it). Nor does work done for a caller this
+    device does not know (``auth.asked_by_unknown``), whichever route it came
+    by."""
     headers = _marker_headers()
     tok = bearer
-    if tok is None and auth:
+    if tok is None and auth and not _asked_by_unknown():
         tok = _fleet_key_for(device) or token_for(device)
     if tok:
         headers["Authorization"] = "Bearer " + tok
@@ -1175,12 +1183,14 @@ async def refresh_device(key: str) -> Optional[dict]:
 
 async def discover_now() -> None:
     """One tailnet sweep right now (Settings → Your devices' Refresh button)."""
-    if aiohttp is None:
-        return
+    if aiohttp is None or _asked_by_unknown():
+        return  # asked without the credential, the answers are not the owner's
     await _discover_once()
 
 
 async def _fetch_instances(dev: dict) -> None:
+    if _asked_by_unknown():
+        return  # asked without the credential, the answer is not the owner's
     session = await _http_session()
     try:
         async with session.get(

@@ -78211,6 +78211,24 @@ function VerifyStartForm({ title, repo, onClose }) {
 	});
 }
 //#endregion
+//#region src/lib/refusalPop.ts
+function commandIn(detail) {
+	return /`(mindflock [^`\n]+)`/.exec(detail)?.[1] || "";
+}
+function refusalPop(title, detail) {
+	const cmd = commandIn(detail);
+	if (!cmd) {
+		errorPop(title, detail);
+		return;
+	}
+	errorPop(title, detail, [{
+		label: "Copy command",
+		primary: true,
+		title: cmd,
+		run: () => void copyText(cmd).then((ok) => toast(ok ? "Copied. Run it in a terminal, then start this again" : "Couldn't copy: " + cmd))
+	}]);
+}
+//#endregion
 //#region src/lib/prReview.ts
 function prReviewBody(req) {
 	const body = {};
@@ -78286,13 +78304,14 @@ async function startPrReview(req, opts = {}) {
 			unsupported$1 = true;
 			for (const fn of listeners$4) fn();
 		}
-		const where = req.session || "this PR";
-		const toSettings = err instanceof ApiError && err.status === 400 ? [{
+		const title = "Couldn't run the PR review on " + (req.session || "this PR");
+		const why = prReviewErrorText(err);
+		if (err instanceof ApiError && err.status === 400) errorPop(title, why, [{
 			label: "Choose a route",
 			primary: true,
 			run: () => openSettings("workspace")
-		}] : void 0;
-		errorPop("Couldn't run the PR review on " + where, prReviewErrorText(err), toSettings);
+		}]);
+		else refusalPop(title, why);
 		return null;
 	}
 }
@@ -134768,7 +134787,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 								setStartedTitle(newTitle);
 								setState("started");
 							} catch (err) {
-								errorPop(failPrefix + " — " + reference, err.message || "error");
+								refusalPop(failPrefix + " — " + reference, err.message || "error");
 								setState("idle");
 							}
 						},

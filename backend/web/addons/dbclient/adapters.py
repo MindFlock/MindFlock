@@ -200,6 +200,10 @@ class Adapter:
 # --------------------------------------------------------------------------- #
 
 
+def _sqlite_no_attach(action, *_names) -> int:
+    return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_ATTACH else sqlite3.SQLITE_OK
+
+
 class SqliteAdapter(Adapter):
     engine = "sqlite"
     hierarchy = ()
@@ -238,6 +242,9 @@ class SqliteAdapter(Adapter):
         except sqlite3.Error:
             conn.close()
             raise
+        if mode == "ro":
+            # mode=ro covers this file only; ATTACH and VACUUM INTO open others.
+            conn.set_authorizer(_sqlite_no_attach)
         return conn
 
     def is_alive(self, conn: Any) -> bool:

@@ -288,6 +288,32 @@ def _rollback(previous: Optional[dict]) -> str:
     )
 
 
+def _wsl_drive_notice() -> None:
+    """WSL only: after an update, say when the Windows drive repair helper is
+    missing or older than the one just installed (it needs the person's
+    password once, in a terminal). Asked of the NEW engine in a fresh
+    process, since this one still holds the old code. Prints nothing off
+    WSL; never raises."""
+    try:
+        from backend import osenv
+
+        if osenv.os_kind() != "wsl":
+            return
+        proc = subprocess.run(
+            [sys.executable, "-m", "backend.wsl_drvfs", "notice"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            text=True,
+            errors="replace",
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            print(proc.stdout.rstrip("\n"))
+    except Exception:  # noqa: BLE001 — a notice never fails an update
+        pass
+
+
 def _restart_running_server(
     args: argparse.Namespace,
     ref: str,
@@ -310,6 +336,7 @@ def _restart_running_server(
                 "(the MindFlock at %s runs from another install and was left alone)"
                 % other
             )
+        _wsl_drive_notice()
         return 0
     try:
         client.post(base, "/api/server/restart", {"keep_mode": True}, timeout=10.0)
@@ -335,6 +362,7 @@ def _restart_running_server(
         )
         return 1
     print("updated — MindFlock %s is running" % _build(hello))
+    _wsl_drive_notice()
     return 0
 
 

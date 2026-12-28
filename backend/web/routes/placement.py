@@ -98,7 +98,8 @@ async def get_devices() -> JSONResponse:
 
 @router.post("/api/placement/refresh")
 async def post_refresh() -> JSONResponse:
-    await _exchange.refresh_all()
+    if not _auth.asked_by_unknown():  # they would be asked without the credential
+        await _exchange.refresh_all()
     return JSONResponse(await asyncio.to_thread(_devices_body))
 
 

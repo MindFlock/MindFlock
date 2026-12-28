@@ -394,16 +394,22 @@ up a long time: every path returns an I/O error, and Claude Code refuses to
 start ("Unable to read managed policy settings … EIO"). Remounting the drive
 fixes it without touching running sessions.
 
-* `status` (the default): whether the repair is installed, and whether each
-  mounted Windows drive answers.
+* `status` (the default): whether the repair is installed and current, and
+  whether each mounted Windows drive answers. An installed script older than
+  the one this MindFlock comes with is said as "NOT READY", with both version
+  numbers and the command to run.
 * `install`: installs a root-owned script,
   `/usr/local/sbin/mindflock-drvfs-remount`, and one sudoers rule,
   `/etc/sudoers.d/mindflock-drvfs-remount`, that lets your user run that
-  script without a password. It asks for your password once. From then on
+  script without a password. It asks for your password once, so run it in
+  a real terminal on that computer: with no terminal to type the password in
+  (and no passwordless sudo) it changes nothing, prints where to run it and
+  exits 1. From then on
   MindFlock remounts a broken drive by itself: before each agent launch and
   once a minute while the server runs. `mindflock doctor --fix` offers the
-  same install (the **Windows drive repair** row). Run it again after an
-  update to refresh the script.
+  same install (the **Windows drive repair** row). Run it again when an
+  update brings a newer script: the install and `mindflock update` say so on
+  a WSL machine, and so does a To-do in the app until it is done.
 * `repair`: check now, and remount a drive that answers with an I/O error.
 * `remove`: deletes both files (asks for your password).
 
@@ -890,6 +896,16 @@ command keeps its first name, `hub` (scripts call it). `REF` is an item's code, 
   over an existing file without `--replace`.
 * `mindflock hub rm REF…` — remove (Undo in the app for 10 minutes).
 * `mindflock hub pin REF [--off]` — keep it past the expiry (or stop).
+
+### `mindflock allow-pr OWNER/REPO#NUMBER [--author]`
+
+Let MindFlock open someone else's pull request (`POST
+/api/github/prs/allow`). Opening one lets its code run on this computer, so
+MindFlock opens only your own by itself. The command shows the title, the
+author and the commit, and asks; yes allows that commit, and a later push asks
+again. `--author` allows every pull request its author opens in that
+repository. It needs a terminal to ask in. Then start it again. See
+[configuration.md](configuration.md).
 
 ### `mindflock send-files DEVICE PATH… [--from TITLE] [--note TEXT] [--to-session NAME] [--include-secrets] [--include-ignored]`
 

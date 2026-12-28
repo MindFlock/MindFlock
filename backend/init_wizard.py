@@ -633,6 +633,16 @@ def print_steps(door: str = "install", stream: Optional[TextIO] = None) -> int:
         print("\n".join(lines), file=out)
     except Exception:  # noqa: BLE001 — an installer's last lines must not crash
         print("Next: run mindflock init", file=out)
+    try:
+        # WSL only: the Windows drive repair needs the person's password
+        # once, so an install says so (nothing is printed anywhere else).
+        from backend import wsl_drvfs
+
+        notice = wsl_drvfs.notice_lines()
+        if notice:
+            print("\n".join([""] + notice), file=out)
+    except Exception:  # noqa: BLE001
+        pass
     return 0
 
 

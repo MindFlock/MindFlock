@@ -281,6 +281,8 @@ class _FakeContent:
 class _FakeResp:
     """Stand-in for an aiohttp response used as an async context manager."""
 
+    headers: dict = {}
+
     def __init__(self, status: int = 200, chunks: list[bytes] | None = None) -> None:
         self.status = status
         self.content = _FakeContent(chunks or [b"payload"])

@@ -17,6 +17,7 @@ itself has not been Claude-specific since agent selection landed.
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -25,6 +26,7 @@ import time
 from pathlib import Path
 
 import aiohttp
+from yarl import URL
 
 from backend import compat
 from backend import untrusted_text
@@ -61,6 +63,7 @@ def default_agent() -> str:
 _ATTACHMENT_DIR_NAME = ".ticket_attachments"
 _ATTACHMENT_DOWNLOAD_TIMEOUT = 60.0
 _MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024  # 100 MiB per file
+_MAX_REDIRECTS = 10
 
 
 def _tmux_session_name(story) -> str:
@@ -353,9 +356,7 @@ class AgentCliRunner:
                 filename = _safe_filename(att.name, idx)
                 dest = target_dir / filename
                 try:
-                    async with session.get(
-                        att.url, headers=headers, allow_redirects=True
-                    ) as resp:
+                    async with _get_attachment(session, att.url, headers) as resp:
                         if resp.status != 200:
                             logger.warning(
                                 # %s for the id (string for Jira/Linear/Asana),
@@ -384,7 +385,12 @@ class AgentCliRunner:
                             else:
                                 results.append((att, dest))
                                 continue
-                except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+                except (
+                    aiohttp.ClientError,
+                    asyncio.TimeoutError,
+                    OSError,
+                    ValueError,  # a link that is no address
+                ) as e:
                     logger.warning(
                         "Attachment download error for story %s (%s): %s",
                         story.id,
@@ -489,6 +495,29 @@ ClaudeCodeRunner = AgentCliRunner
 
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+@contextlib.asynccontextmanager
+async def _get_attachment(session, url: str, headers: dict[str, str]):
+    """GET ``url``, following redirects by hand: the provider's sign-in
+    (``headers``) goes only to the address it was given for."""
+    first = at = URL(url)
+    for _hop in range(_MAX_REDIRECTS + 1):
+        same = at.origin() == first.origin() or (
+            # http to https on one host is the usual step up.
+            at.host == first.host
+            and (first.scheme, first.port) == ("http", 80)
+            and (at.scheme, at.port) == ("https", 443)
+        )
+        async with session.get(
+            at, headers=headers if same else {}, allow_redirects=False
+        ) as resp:
+            to = resp.headers.get("Location")
+            if resp.status not in (301, 302, 303, 307, 308) or not to:
+                yield resp
+                return
+            at = at.join(URL(to))
+    raise OSError("too many redirects")
 
 
 def _safe_filename(name: str, index: int) -> str:

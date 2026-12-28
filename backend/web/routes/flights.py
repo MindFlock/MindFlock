@@ -261,7 +261,7 @@ async def flights_hook(token: str, request: Request) -> JSONResponse:
     """An outside system fires the flyway whose ``hook`` trigger minted
     ``token`` (public: auth._PUBLIC_FLYWAY_HOOK). The body — JSON with a
     ``title`` / ``text``, or any text — names the flight's subject. 202 with
-    the flight; 404 for a token no plan holds, 429 inside the plan's quiet
+    the flight's id and state; 404 for a token no plan holds, 429 inside the plan's quiet
     minutes, 409 while its previous flight is still in the air."""
     raw = await request.body()
     status, body = await _triggers.hook_fire(token, raw[: _triggers.HOOK_BODY_MAX])

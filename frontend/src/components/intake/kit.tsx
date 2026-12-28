@@ -44,6 +44,7 @@ import { selectSession } from "../../lib/sessionActions";
 import { toast } from "../../lib/toast";
 import { relTime } from "../../lib/format";
 import { errorPop } from "../../lib/errorPop";
+import { refusalPop } from "../../lib/refusalPop";
 import { shortReason } from "../../lib/failureText";
 import { LANE_LABEL, SESSION_DEPTHS, laneLabel } from "../../lib/autopilot";
 import { searchTokens } from "../../lib/rowSearch";
@@ -1629,7 +1630,7 @@ export function WorkItemRow({
                 setStartedTitle(newTitle);
                 setState("started");
               } catch (err) {
-                errorPop(
+                refusalPop(
                   failPrefix + " — " + reference,
                   (err as Error).message || "error"
                 );

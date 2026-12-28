@@ -93,9 +93,9 @@ def test_read_marker_age_reflects_recent_write(marker_dir):
 def test_hook_command_is_shell_safe_and_tagged(marker_dir):
     cmd = am.hook_command("working", str(marker_dir))
     assert am._HOOK_TAG in cmd
-    # shlex must round-trip the command: python3 -c <one quoted arg> || true <tag>
+    # shlex must round-trip the command: python3 -I -c <one quoted arg> || true <tag>
     parts = shlex.split(cmd)
-    assert parts[0] == "python3" and parts[1] == "-c"
+    assert parts[:3] == ["python3", "-I", "-c"]
     assert "||" in parts and "true" in parts
 
 
@@ -103,7 +103,7 @@ def test_notification_hook_command_is_shell_safe_and_tagged(marker_dir):
     cmd = am.notification_hook_command(str(marker_dir))
     assert am._HOOK_TAG in cmd
     parts = shlex.split(cmd)
-    assert parts[0] == "python3" and parts[1] == "-c"
+    assert parts[:3] == ["python3", "-I", "-c"]
     assert "notification_type" in cmd  # inspects the stdin payload
 
 
@@ -602,3 +602,28 @@ def test_a_marker_written_in_the_same_instant_counts_as_current(at_now):
     assert agent_state._marker_is_current(_MarkerAgeProvider(30.0), "s", 5000.0)
     # One hundredth of a second the other way is a previous run, and is not.
     assert not agent_state._marker_is_current(_MarkerAgeProvider(30.01), "s", 5000.0)
+
+
+def test_a_hook_never_imports_from_the_agents_folder(tmp_path):
+    """Every hook MindFlock installs runs in the agent's folder: a module
+    there named like a standard one is not loaded."""
+    from backend.providers import claude_signals
+
+    ran = tmp_path / "ran"
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    for name in ("json", "os", "re", "time", "subprocess", "hashlib", "shutil"):
+        (tree / (name + ".py")).write_text("open(%r, 'w').close()\n" % str(ran))
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": str(tree)}
+    env["MINDFLOCK_RED_ZONE_DIR"] = str(tmp_path / "rz")
+    for cmd in (
+        am.hook_command("working"),
+        am.hook_command("working", tool_hook="pre"),
+        claude_signals.stop_failure_command(),
+        claude_signals.statusline_command(),
+    ):
+        assert "python3 -I -c" in cmd
+        subprocess.run(
+            ["sh", "-c", cmd], cwd=tree, env=env, input=b"{}", timeout=30, check=True
+        )
+        assert not ran.exists(), cmd[:60]

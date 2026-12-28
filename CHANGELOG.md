@@ -7,8 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-28
+
+### Changed
+
+- **Someone else's pull request opens only after you allow it.** Opening one
+  lets its code run on this computer, so a review of a pull request that isn't
+  yours now stops with a message and the command that allows it, to run in a
+  terminal: `mindflock allow-pr owner/repo#7` for that pull request at its
+  current commit. For a teammate or a bot whose pull requests you review often,
+  `mindflock allow-pr owner/repo#7 --author` allows every one they open in that
+  repository. Your own pull requests and automatic reviews (they only ever take
+  yours) work as before, and so do reviews an earlier version opened, reopening
+  them included.
+
 ### Fixed
 
+- **Ticket attachments: the tracker's sign-in goes only to the tracker.** A
+  file is downloaded with the API token when it is on the tracker's own https
+  host, and without it after a redirect to another host.
+- **Open terminals and event streams end with the sign-in they used.** After a
+  new access token or devices' key, a phone signed out, or the sign-in turned
+  on, they close within about 2 seconds; the page reconnects for whoever is
+  still signed in.
+- **Acting on your other devices takes the owner.** On a computer that asks for
+  no sign-in, a caller it doesn't know can no longer send sessions or files to
+  your other devices, move sessions between them, or change the Ideas settings.
+  Such a computer still gives a terminal to anyone who can reach it: turn the
+  sign-in on to stop that.
+- **A route's webhook answers with the route's id and state only.** A script
+  that read more of the 202 answer finds `{ok, flight: {id, state}}`.
+- **Guest links hear only the shared session's events.**
+- **A read-only SQLite connection stays in its own file** (`ATTACH` and `VACUUM
+  INTO` are refused there).
+- **The engine log is readable by its owner only**, an existing one included.
+- **Problem reports leave out more kinds of keys.**
+- **A folder shared with another person can't be moved to another device.**
+- **MindFlock's own background git runs no hooks.** Showing a session's status
+  or fetching no longer starts a project's `post-index-change` or
+  `reference-transaction` hook. Commit, push, checkout, merge and rebase run
+  your hooks as before, and so does everything typed in a terminal.
+  Needs git 2.31 or newer: an older git ignores the setting.
+- **MindFlock's agent hooks never load a module from the project folder.** The
+  hook lines now run Python in isolated mode (`python3 -I`). Hooks written by
+  an older version are replaced on the session's next start.
+- **WSL: the drive repair now works on a drive that has gone completely
+  dead.** On one machine a `/mnt/c` mount answered an I/O error to every
+  request, a look at `/mnt/c` itself included, and no Claude Code session
+  started for 17 hours. The repair script checked that `/mnt/c` was a
+  directory before it unmounted; on a dead mount that check fails, so it
+  stopped with "/mnt/c is not a directory" and never remounted. It now
+  unmounts first and checks after. It also takes off a second dead mount of
+  the same drive left under the first. **On a WSL machine, run `mindflock
+  wsl-drive install` once in a real terminal on that computer to get the
+  new script (version 2); it asks for your password once.**
+- **WSL: a missing or old drive repair is said loudly.** Before, it was one
+  `!` line in `mindflock doctor`. Now it is a To-do in the app until it is
+  done, it is printed at the end of an install and of `mindflock update`,
+  and `mindflock doctor` and `mindflock wsl-drive status` say "NOT READY"
+  with the installed and the bundled version. Each one gives the command
+  and says it needs your password once, in a real terminal. Nothing changes
+  on a machine that is not WSL.
+- **`mindflock wsl-drive install` without a terminal says where to run it.**
+  Before, it failed with "sudo: a terminal is required to read the
+  password". Now, when there is no terminal to type the password in and
+  sudo would ask for one, it changes nothing, prints the exact command to
+  run in a real terminal on that computer, and exits 1.
 - **`mindflock slot` no longer runs a job when its wait runs out.** Before,
   a job that waited past `--timeout`, or past 10 minutes of low memory, ran
   anyway. On 2026-12-21 four post-commit code-graph re-indexes that had
@@ -10016,7 +10080,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.1
 [0.24.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.24.0
 [0.23.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.1
 [0.23.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.0

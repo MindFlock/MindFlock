@@ -21,6 +21,7 @@ import type { PrReviewRequestBody, PrReviewResult, PrReviewStop } from "../api/t
 import { refreshInstances } from "../state/queries";
 import { useUi } from "../state/store";
 import { errorPop } from "./errorPop";
+import { refusalPop } from "./refusalPop";
 import { fetchFlights, refreshFlights } from "./flightsApi";
 import type { Flight } from "./flights";
 import { errMsg } from "./format";
@@ -155,11 +156,13 @@ export async function startPrReview(req: PrReviewRequest, opts: { open?: boolean
       for (const fn of listeners) fn();
     }
     const where = req.session || "this PR";
-    const toSettings =
-      err instanceof ApiError && err.status === 400
-        ? [{ label: "Choose a route", primary: true, run: () => openSettings("workspace") }]
-        : undefined;
-    errorPop("Couldn't run the PR review on " + where, prReviewErrorText(err), toSettings);
+    const title = "Couldn't run the PR review on " + where;
+    const why = prReviewErrorText(err);
+    if (err instanceof ApiError && err.status === 400) {
+      errorPop(title, why, [{ label: "Choose a route", primary: true, run: () => openSettings("workspace") }]);
+    } else {
+      refusalPop(title, why);
+    }
     return null;
   }
 }

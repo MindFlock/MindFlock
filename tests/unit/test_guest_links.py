@@ -180,6 +180,35 @@ def test_event_allowed(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "event",
+    [
+        "system.sessions_slept",
+        "run.unattended_failed",
+        "flight.changed",
+        "template.run_started",
+        "something.added_later",
+    ],
+)
+def test_events_about_the_owners_computer_stay_with_the_owner(monkeypatch, event):
+    """They name other sessions and devices in their data."""
+    monkeypatch.setattr(guests, "_live_instances", lambda: {})
+    assert not guests.event_allowed({"event": event, "session": ""}, G)
+    assert guests.event_allowed({"event": "hello", "session": ""}, G)
+
+
+def test_a_message_reaches_a_guest_without_its_sender_and_words():
+    env = {
+        "event": "session.message",
+        "session": "alpha",
+        "data": {"id": "m1", "from": "beta", "text": "x", "kind": "result"},
+    }
+    assert guests.event_view(env)["data"] == {"id": "m1", "kind": "result"}
+    assert env["data"]["from"] == "beta"  # the owner's stays whole
+    other = {"event": "session.created", "session": "alpha", "data": {"text": "x"}}
+    assert guests.event_view(other) is other
+
+
+@pytest.mark.parametrize(
     "event", ["placement.decision", "placement.moved", "placement.move_proposed"]
 )
 @pytest.mark.parametrize("session", ["", "alpha"])

@@ -104,17 +104,32 @@ _DASH_P_RE = re.compile(
     r"(?i)\b((?:mysql|mysqldump|mysqladmin|mariadb|sshpass)\b[^\n]*?\s-p\s*)"
     r"(['\"]?)[^\s'\"]+\2"
 )
-#: ``password=…`` / ``secret: …`` — any length: a short password is still
-#: one.
+#: ``password=…`` / ``secret: …`` / ``"password": "…"`` — any length: a short
+#: password is still one, and a quoted one may hold spaces.
 _PASSWORD_VALUE_RE = re.compile(
     r"(?i)\b([A-Z0-9_]*(?:secret|password|passwd)[A-Z0-9_]*)"
-    r"(\s*[=:]\s*)(['\"]?)(?!\[removed\])[^\s'\"]+\3"
+    r"(\\?['\"]?\s*[=:]\s*)(?!\\?['\"]?\[removed\])"
+    r"(?:\\?\"[^\"\n]+\"|\\?'[^'\n]+'|[^\s'\"]+)"
 )
 #: ``API_KEY=…`` / ``token: …`` — 8 characters at least (``max_tokens=4096``
 #: is a setting, not a secret).
 _NAMED_KEY_RE = re.compile(
     r"(?i)\b([A-Z0-9_]*(?:api[_-]?key|token)[A-Z0-9_]*)"
-    r"(\s*[=:]\s*)(['\"]?)(?!\[removed\])[^\s'\"]{8,}\3"
+    r"(\\?['\"]?\s*[=:]\s*)(?!\\?['\"]?\[removed\])"
+    r"(?:\\?\"[^\"\n]{8,}\"|\\?'[^'\n]{8,}'|[^\s'\"]{8,})"
+)
+#: ``Cookie: …`` / ``Set-Cookie: …`` / ``X-Api-Key: …``: the header stays,
+#: everything after it goes. The name's length is bounded: the text is
+#: anyone's, and an open-ended one takes minutes on a long run of dashes.
+_HEADER_RE = re.compile(
+    r"(?i)(?<![a-z\-])((?:set-)?cookie['\"]?:\s*|"
+    r"x-[a-z\-]{0,40}?(?:key|token|auth)[a-z\-]{0,40}['\"]?:\s*)[^\r\n]+"
+)
+#: A key in a query string: ``?token=…``, ``&access_token=…``, ``&sig=…``.
+_QUERY_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|id_token|key|api_key|apikey|"
+    r"code|auth|sig|signature|secret|password|pair|ticket)=)"
+    r"(?!\[removed\])[^&\s#\"']+"
 )
 #: Shapes of credentials, in order. Each match becomes ``[removed]`` — the
 #: named ones keep their name (see :func:`scrub`).
@@ -126,7 +141,25 @@ _SECRET_RES = (
     re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"),
+    re.compile(r"\bASIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bhf_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b"),
+    re.compile(r"\bxapp-[A-Za-z0-9\-]{10,}\b"),
+    re.compile(r"\bya29\.[A-Za-z0-9_\-]{20,}"),
+    re.compile(r"\bshp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}\b"),
+    re.compile(r"\blin_(?:api|oauth)_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bgl(?:sa|c)_[A-Za-z0-9_\-]{30,}\b"),
+    re.compile(r"\bdop_v1_[a-f0-9]{64}\b"),
+    re.compile(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}"),
+    # MindFlock's own: a pairing code, a phone-push address (its topic is the
+    # only key it has) and its access token, and a bare hex key or webhook
+    # token. A 40-character commit hash stays.
+    re.compile(r"\bMF-[A-Z0-9]{3,5}(?:-[A-Z0-9]{3,5})+\b"),
+    re.compile(r"\btk_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"(?i)(?<=ntfy\.sh/)[a-z0-9_\-]{6,}"),
+    re.compile(r"(?i)(?<![0-9a-f])(?:[0-9a-f]{64}|[0-9a-f]{32})(?![0-9a-f])"),
     re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b"),
     _AUTH_HEADER_RE,
     _BEARER_RE,
@@ -138,6 +171,8 @@ _SECRET_RES = (
     _DASH_P_RE,
     _PASSWORD_VALUE_RE,
     _NAMED_KEY_RE,
+    _HEADER_RE,
+    _QUERY_RE,
 )
 #: A user's folder in a path: the name after it is a person's login name.
 _USER_DIR_RE = re.compile(r"(?i)(/home/|/Users/|[A-Z]:\\Users\\)([^/\\\s:'\"]+)")
@@ -169,7 +204,7 @@ def scrub(text: str, *, paths: bool = True) -> Tuple[str, int]:
             return "%s %s" % (m.group(1), REMOVED)
         if m.re is _URL_USERINFO_RE:
             return "%s%s@" % (m.group(1), REMOVED)
-        if m.re in (_AUTH_HEADER_RE, _FLAG_RE, _DASH_P_RE):
+        if m.re in (_AUTH_HEADER_RE, _FLAG_RE, _DASH_P_RE, _HEADER_RE, _QUERY_RE):
             return "%s%s" % (m.group(1), REMOVED)
         return REMOVED
 

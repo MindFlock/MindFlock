@@ -59,6 +59,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from backend import gitutil
 from backend.web.core import input_hold as _input_hold
+from backend.web.core import peer_guard as _peer_guard
 from backend.web.core.send_session import Refusal
 
 PATCH_NAME = "handoff.patch"
@@ -1637,6 +1638,14 @@ def checks(
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
         raise Refusal(404, "unknown_session", "no session %s here" % title)
+    if _peer_guard.is_peer_session(inst):
+        # Its agent runs under this device's sandbox, which doesn't travel.
+        raise Refusal(
+            409,
+            "peer_share",
+            "%s is a folder shared with another person: it stays on this device"
+            % title,
+        )
     with _LOCK:
         cur = _MOVES.get(title)
         if cur and cur.get("state") in ("running",):
