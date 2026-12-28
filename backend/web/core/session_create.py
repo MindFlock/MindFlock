@@ -1464,6 +1464,11 @@ async def _create(
                     kind=kind or "spawn",
                     prompt=str(payload.get("prompt") or ""),
                     spawned=spawned if spawned else None,
+                    request={
+                        "payload": dict(payload, title=title),
+                        "person": person,
+                        "kind": kind or "spawn",
+                    },
                 )
                 return
             srv._note_create_failure(title, str(err))
@@ -2209,6 +2214,7 @@ def note_start_failed(
     kind: str = "spawn",
     prompt: str = "",
     spawned: Optional[bool] = None,
+    request: Optional[dict] = None,
 ) -> dict:
     """A start that WAITED (the launch gate's queue) and then could not start,
     made visible on every channel instead of a row that just vanishes: its
@@ -2217,6 +2223,10 @@ def note_start_failed(
     and ``kind``) for ten minutes or until dismissed; the create-failure note
     (``GET /api/create_failures``); a ``session.create_failed`` event with
     ``{title, parent, error, kind}``; and one line to ``parent``'s mailbox.
+    ``request`` (``{"payload", "person", "kind"}``): the request itself,
+    held with the row (core.pending ``hold``) so its Needs you card can
+    offer Try again (:func:`try_again`).
+
     → the ``start_failed`` record. Never raises."""
     error = str(error or "").strip() or "the session could not be started"
     meta: dict = {}
@@ -2225,6 +2235,8 @@ def note_start_failed(
     if spawned is not None:
         meta["spawned"] = bool(spawned)
     rec = _pending.fail(title, error, kind=kind, prompt=prompt, **meta)
+    if request:
+        _pending.hold(title, dict(request, kind=request.get("kind") or kind))
     try:
         srv = _server()
         srv._note_create_failure(title, error)
@@ -2237,6 +2249,57 @@ def note_start_failed(
         pass
     _tell_parent(parent, title, error)
     return rec
+
+
+async def try_again(title: str) -> Tuple[int, dict]:
+    """Its Needs you card's Try again: make a failed start again from the
+    request held with its row (core.pending ``take``), exactly once — a
+    second press finds nothing held and starts nothing (409). It asks the
+    launch gate as an automatic start does (:func:`_create_gated`): it may
+    wait in the queue again, or go now. A refusal before anything started
+    holds the request again, with its new reason on the row.
+
+    → ``(status, body)``: the create's own answer (202 queued, 201/200
+    made, 4xx refused); 409 ``{"error", "held": false}`` with nothing
+    held."""
+    rec = _pending.take(title)
+    if rec is None:
+        return 409, {
+            "error": "%s's request is no longer held here: dismiss it and start "
+            "it again from its words" % title,
+            "held": False,
+        }
+    payload = dict(rec["payload"], title=title)
+    person = str(rec.get("person") or "")
+    kind = str(rec.get("kind") or "spawn")
+    # Its failed row goes: the start is under way again (or queued, which
+    # puts its own row back).
+    _pending.dismiss(title)
+    try:
+        held, key = await _create_gated(dict(payload), person=person, kind=kind)
+        if held is not None:
+            status, body = _json_result(held)
+        else:
+            try:
+                resp = await create(
+                    dict(payload), person=person, gated=True, admitted=key, kind=kind
+                )
+            finally:
+                _unclaim(title)
+            status, body = _json_result(resp)
+    except Exception as err:  # noqa: BLE001 — said on the row, like any failure
+        status, body = 500, {"error": str(err) or err.__class__.__name__}
+    if status >= 400:
+        note_start_failed(
+            title,
+            str(body.get("error") or "it could not be started (%d)" % status),
+            parent=str(payload.get("parent") or ""),
+            kind=kind,
+            prompt=str(payload.get("prompt") or ""),
+            spawned=bool(payload.get("spawned")) or None,
+            request={"payload": payload, "person": person, "kind": kind},
+        )
+    return status, body
 
 
 def queued_launch(
@@ -2281,6 +2344,7 @@ def queued_launch(
             kind=kind,
             prompt=str(payload.get("prompt") or ""),
             spawned=bool(payload.get("spawned")),
+            request={"payload": payload, "person": person, "kind": kind},
         )
         return err
 

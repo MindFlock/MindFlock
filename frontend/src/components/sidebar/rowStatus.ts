@@ -12,8 +12,10 @@ import type { StateIconName } from "../../icons/names";
 import { askWordKey } from "../../lib/stateWords";
 import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
-import { fmtClock, type AgentBlock, type SessionState } from "../../lib/sessionState";
 import { heardLine, quietRow } from "../../lib/deviceHeard";
+import { shipOutcomeOf } from "../../lib/shipOutcome";
+import type { CardLine } from "../../lib/oneList";
+import { fmtClock, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
   /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
@@ -73,7 +75,7 @@ function askWords(inst: AskRow): { detail: string; line: string } {
     // card says it — never the plan's first lines read as a question.
     if (d?.plan && typeof d.plan === "object") {
       const title = oneLine(d.plan.title);
-      return { detail: "wants to start on its plan", line: "Wants to start on its plan" + (title ? ": " + title : "") };
+      return { detail: "wants to start on its plan", line: title ? "Plan: " + title : "Wants to start on its plan" };
     }
     if (cmd) return { detail: "wants to run " + cmd, line: "Allow " + cmd + "?" };
     // No command to name: the parsed dialog's question when it has one (its
@@ -93,7 +95,7 @@ type FlightLite = { state?: string; reason?: string; step?: { title?: string; st
 
 /** The row's status. `noAgent` is the agent-blocked reading (not installed
  * here, not signed in), which wins over everything: nothing starts. */
-export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null): RowStatus {
+export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null, card?: CardLine | null): RowStatus {
   // The icon and the word are the state's, from the table; a word passed in
   // only adds to it ("Waits its turn · 2 ahead", "Waits · 3:40 pm").
   const out = (state: StateId, word: string = stateWord(state), detail = "", needsYou = false, line = ""): RowStatus => ({
@@ -108,7 +110,15 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   const fl = (inst.flight || null) as FlightLite | null;
   const step = oneLine(fl?.step?.title);
 
-  if (noAgent) return out("asks", undefined, lower(oneLine(ss.hint) || ss.label), false, ss.label);
+  // Its agent isn't installed here or isn't signed in: a card in Needs you
+  // (backend core/decisions_start), so the icon opens it there. The words
+  // are the one state's: "Waits for sign-in" (backend/words.py the same).
+  const blocked = noAgent || ss.block;
+  if (blocked) {
+    const why = lower(oneLine(ss.hint).split("\n")[0] || ss.label);
+    if (blocked.why === "missing") return out("failed", undefined, why, true, ss.label);
+    return out("waiting", SIGN_IN_LABEL, why, true, SIGN_IN_LABEL);
+  }
   if (inst.workspace_missing) return out("failed", undefined, "its folder is gone");
   // A start the launch gate holds: the gate's own chip, the same words the
   // tile, the Canvas and the phone say ("Waits its turn · 2 ahead", "Waits ·
@@ -116,7 +126,10 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // Line 2 says it too: the row never shows the state word on line 1, and a
   // queued start has no task line worth more than where it is in line.
   if (ss.waiting) return out("waiting", ss.label || undefined, "", false, ss.label || "");
-  if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
+  // A start that waited and then failed says so on line 2 ("Couldn't start"),
+  // never a blank task line; a queued one has its card (backend
+  // core.decisions_start), so the icon opens it there.
+  if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"), !!card, card?.word || START_FAILED_LABEL);
   if (ss.held) return out("offline", undefined, "after a crash", true);
   if (inst.sleeping) return out("asleep", undefined, "wakes on your next message");
 
@@ -165,8 +178,23 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // Starting is a wait like any other (it starts by itself): "Waits · starting".
   if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", undefined, "starting");
   if (ss.state === "working") return out("working");
+  // What came of its last ship, until its next change of state (judge 8,
+  // finding 4; the pane says the same, lib/tileState).
+  const shipped = shipOutcomeOf(inst);
+  // Idle with a card in Needs you: the line says what the card decided
+  // (judge 8 daily 5; backend core.decisions `session_line`), never calmer:
+  // "PR didn't open" (Failed), "Landed", "Ready for a PR". The card's state
+  // and the ship's own words when both tell of the same failure.
+  if (card) {
+    const said = card.state === "failed" && shipped && !shipped.ok ? shipped.line : card.word;
+    if (card.state === "landed") return out("landed", undefined, inst.pr_merged ? mergedWords(inst) : "", false, said);
+    return out(card.state, undefined, card.state === "failed" ? lower(said) : "", true, said);
+  }
   // Idle: landed beats ready to check (a merged PR's card is a receipt).
   if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
+  // A PR that wasn't opened waits on you, as Failed: its Needs you card
+  // says so too, with Try again.
+  if (shipped) return shipped.ok ? out("idle", undefined, lower(shipped.line), false, shipped.line) : out("failed", undefined, lower(shipped.line), true, shipped.line);
   if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
   if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
   // Honest end states: an end the agent never reported is not a plain idle.

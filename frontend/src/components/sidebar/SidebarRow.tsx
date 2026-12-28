@@ -88,7 +88,7 @@ import type { RunDTO } from "../../api/types";
 import { SessionMenu, endingLabel } from "./SessionMenu";
 import { RowMenu, type RowMenuOpen } from "./RowMenu";
 import { MidName } from "./MidName";
-import { useOneList } from "../../lib/oneList";
+import { cardLineOf, useOneList } from "../../lib/oneList";
 import { overlapsOf, overlapWords } from "../decisions/kinds/extra";
 import { TaskLine } from "./TaskLine";
 import { Since, sinceAria, useRowPlace } from "./Since";
@@ -714,7 +714,9 @@ export const SidebarRow = memo(function SidebarRow({
   );
   const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
   // The status icon and its words (./rowStatus, SPEC §5.2–5.3).
-  const status = rowStatus(inst, ss, noAgent);
+  // What its Needs you card decided its line says (judge 8 daily 5).
+  const oneList = useOneList();
+  const status = rowStatus(inst, ss, noAgent, cardLineOf(oneList, title));
   const statusTipText = disconnected ? status.tip + " · terminal reconnecting" : status.tip;
   // The agent, named in the row's tooltip and aria label (no logo in the row).
   const agent = agentName(inst.provider || inst.program || "");
@@ -723,7 +725,6 @@ export const SidebarRow = memo(function SidebarRow({
   const moved = (inst as { moved?: { label?: string } | null }).moved || null;
   // Another live session changed a file this one changed (T-178): the
   // server's overlap card names both; the row carries the mark.
-  const oneList = useOneList();
   const overlapWith = useMemo(() => overlapsOf(oneList).get(inst.title) || [], [oneList, inst.title]);
   const overlapTip = overlapWith.length ? overlapWords(overlapWith) + ". Whichever is merged second has to be redone on top of the first" : "";
   // On a route: the dots at line 1's right end, from the row's brief.

@@ -637,6 +637,11 @@
             <label class="new-label" for="new-model">Model</label>
             <select id="new-model" aria-label="Model this session starts on"></select>
           </div>
+          <!-- The agent that will launch (the target device's default) when
+               that device's setup check knows it isn't signed in: "Codex ·
+               needs sign-in". It still starts; it then waits for the sign-in
+               as a card in Needs you. Hidden otherwise. -->
+          <div id="new-agent-note" class="new-muted new-warn hidden"></div>
           <label class="new-label" for="new-prompt">First prompt</label>
           <textarea id="new-prompt" rows="3"
                     autocomplete="off" autocapitalize="sentences" spellcheck="true"

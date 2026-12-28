@@ -314,6 +314,7 @@ from backend.web.core import window_refresh as _window_refresh
 from backend.web.core import worktree_setup as _wt_setup
 from backend.web.core.proc import run_capped as _run_capped
 from backend.web.core import agent_state as _agent_state
+from backend.web.core import agent_block as _agent_block
 from backend.web.core import task_headlines as _task_headlines
 from backend.web.core import session_purpose as _session_purpose
 from backend.web.core.agent_state import (
@@ -2597,6 +2598,9 @@ def _session_snapshot(i, queues: dict) -> dict:
     pb = _ports.get(i.Title)
     d["ports"] = {"base": pb, "count": _ports.BLOCK_SIZE} if pb else None
     d["listening"] = _session_ports.row(i.Title)  # detected ports (cached)
+    # Its agent isn't installed here or isn't signed in (core.agent_block):
+    # the one reading every surface and Needs you share.
+    d["agent_block"] = _agent_block.row_block(d)
     return d
 
 
@@ -3211,6 +3215,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["draft"] = _session_draft(inst, activity)
         row["handoff"] = _placement_handoff_row(title)
         row["move"] = _move_wait_row(title)
+        row["agent_block"] = _agent_block.row_block(row)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)
@@ -4099,6 +4104,17 @@ async def post_launch_gate_cancel(title: str, request: Request) -> JSONResponse:
     if title in ENGINE.instances:
         _republish_session(title)
     return JSONResponse({"title": title, "cancelled": True})
+
+
+@app.post("/api/launch-gate/{title}/try-again")
+async def post_launch_gate_try_again(title: str, request: Request) -> JSONResponse:
+    """A queued start that failed, made again from the request held with its
+    row (core.session_create ``try_again``): exactly once — a second press
+    is **409** ``{"held": false}``. → the create's own answer."""
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    status, body = await _session_create.try_again(title)
+    return JSONResponse(body, status_code=status)
 
 
 @app.post("/api/launch-gate/{title}/put-back")

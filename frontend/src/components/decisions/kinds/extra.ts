@@ -112,7 +112,15 @@ export type ExtraOp =
   | { op: "extra"; act: "agent_check"; id: string }
   /** A team run paused at its budget: resume it with a new one (POST
    * /api/runs/{id}/resume {budget_usd}; 0 = resume as it is). */
-  | { op: "extra"; act: "raise_run"; id: string; name: string; usd: number };
+  | { op: "extra"; act: "raise_run"; id: string; name: string; usd: number }
+  /** A session that waits for its agent's sign-in (the server's `sign_in`
+   * card): what the sidebar's "Sign in" does — open the session (its
+   * terminal shows the sign-in), or the sign-in window when the agent quit,
+   * then start each named session again. */
+  | { op: "extra"; act: "sign_in"; title: string; agent: string; sessions: string[]; exited: boolean }
+  /** Copy words to the clipboard, here: the card stays (a failed queued
+   * start's request, backend core.decisions_start). */
+  | { op: "extra"; act: "copy"; text: string };
 
 /** "2 GB", "1500", "1.5gb", "800 MB" → megabytes (0: not a size). */
 export function allowanceMb(text: string): number {

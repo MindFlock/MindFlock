@@ -32,7 +32,7 @@ import type { Instance, TestPlan } from "../../api/types";
 import type { BehaviorsMark, BirdPerch, Diagram, DiagramEdge, DiagramNode } from "../../lib/flightDiagram";
 import { atHaltPoint, leftWord, loopIdlePill, loopPill, loopPillTitle, reasonAfterTitle, sessionDiagram, withBehaviors } from "../../lib/flightDiagram";
 import { isLive, youItems, type Flight, type StepKindDef } from "../../lib/flights";
-import { verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
+import { SIGN_IN_LABEL, verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
 import { STATE_WORDS, toneOf } from "../../lib/stateWords";
 import { railChipWords } from "../../lib/railChip";
 import { waitChip, waitWhyOf } from "../../lib/waitWhy";
@@ -188,6 +188,9 @@ export function agentStep(
     case "offline":
       return STATE_WORDS.offline.label;
     default:
+      // "Idle" under a head that says it waits for sign-in (judge 8): the
+      // agent can't work until you sign in.
+      if (chip === SIGN_IN_LABEL) return chip;
       return agentPassed(main) ? AGENT_DONE : STATE_WORDS.idle.label;
   }
 }

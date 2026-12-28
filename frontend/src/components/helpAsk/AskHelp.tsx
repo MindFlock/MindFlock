@@ -30,7 +30,7 @@ import { openFeedback } from "../../lib/feedback";
 import { CoachTour } from "../onboarding/CoachTour";
 import { useAskHelp } from "../../lib/helpAsk";
 import { askHelp, STARTERS, takeAskSlot, goToPlace, type HelpAnswer } from "./askApi";
-import { isWhereQuestion, type HelpPlace } from "../../lib/helpPlaces";
+import { leadsWithPlace, type HelpPlace } from "../../lib/helpPlaces";
 import { onMac, platformKeys } from "../../lib/platform";
 import "./AskHelp.css";
 import { Icon } from "../../icons";
@@ -174,7 +174,9 @@ export function AskHelp() {
       const answer = await askHelp(text, ctl.signal);
       if (ctl.signal.aborted) return;
       setPhase({ kind: "answer", answer });
-      if (isWhereQuestion(text) && answer.places.length) void showPlace(answer.places[0]);
+      // "Where is X?" or "How do I stop everything?": its first pointer is
+      // shown at once (the second opens Routes › Running by itself).
+      if (leadsWithPlace(text) && answer.places.length) void showPlace(answer.places[0]);
     } catch (err) {
       if ((err as Error)?.name === "AbortError" || ctl.signal.aborted) return;
       setPhase({ kind: "error", text: (err as Error)?.message || "Couldn't ask. Try again." });
@@ -225,7 +227,7 @@ export function AskHelp() {
   // "Where is X?" without a model: the place's own way there leads (the
   // registry knows where things are; the docs' nearest passage may not be
   // about it), and the passage is offered below as "Also in the docs".
-  const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? platformKeys(answer.places[0].how, onMac()) : "";
+  const lead = answer && !answer.model && answer.places.length && leadsWithPlace(answer.question) ? platformKeys(answer.places[0].how, onMac()) : "";
   const box = (
     <div
       id="ask-help"

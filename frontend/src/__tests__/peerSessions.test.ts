@@ -264,7 +264,7 @@ describe("the joiner's rail: the group header and the row's name", () => {
   it("an offline row is greyed and its click does nothing; rename and the IDE are never theirs", () => {
     expect(ROW).toContain('(offlinePeer ? " peer-gone" : "")');
     expect(ROW).toMatch(/if \(offlinePeer\) return;/);
-    expect(ROW).toMatch(/if \(pending \|\| picking \|\| theirs\) return;/);
+    expect(ROW).toMatch(/if \(pending \|\| picking \|\| theirs\) return false;/);
     expect(ROW).toContain("!theirs) ideSession(");
     expect(SIDEBAR).toContain("peerGroupWords(g)");
     expect(SIDEBAR).toContain("peerOffline={words.offline}");

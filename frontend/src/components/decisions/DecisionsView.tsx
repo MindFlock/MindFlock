@@ -75,6 +75,7 @@ import {
   NOT_SENT,
   NOTHING_TO_UNDO,
   tellItOpts,
+  named,
   notSentToast,
   returnedLine,
   REVIVAL_FAILED_MS,
@@ -708,7 +709,11 @@ function Deck({
                 }),
             });
             toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line) toast(o.line, { id: tid, ...tellItOpts(card, op, text) });
+          } else if (o?.line)
+            // What really happened ("Committed and pushed. Not done: open the
+            // PR …"), with the session it happened to: in the bell its row is
+            // headed by that name (judge 8, finding 4).
+            toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });
           return;
         }
         // Refused: back in the deck now, saying why — and with the words

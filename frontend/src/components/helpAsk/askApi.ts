@@ -10,6 +10,7 @@ import { useUi } from "../../state/store";
 import { openSettings } from "../../lib/openSettings";
 import { setView } from "../../lib/viewMode";
 import { useHubUi } from "../../lib/hub";
+import { openRoutes } from "../routes/RoutesPage";
 import { revealTarget } from "../onboarding/CoachTour";
 import { placesForModel, pointersFor, type HelpPlace } from "../../lib/helpPlaces";
 
@@ -90,7 +91,8 @@ export function toAnswer(question: string, raw: unknown): HelpAnswer {
 
 /** Open what `place` needs before it can be seen: the sidebar, a Settings
  * section (there is no basic mode to switch: every row is reachable), a
- * dialog on a tab, a view, the Shared files drawer. */
+ * dialog on a tab, a view, the Shared files drawer, Routes › Running by
+ * itself. */
 export function reachPlace(place: HelpPlace): void {
   const ui = useUi.getState();
   const r = place.reach;
@@ -104,6 +106,8 @@ export function reachPlace(place: HelpPlace): void {
     if (ui.view !== r.view) setView(r.view);
   } else if (r.kind === "hub") {
     useHubUi.getState().setOpen(true);
+  } else if (r.kind === "running") {
+    openRoutes("running");
   }
 }
 

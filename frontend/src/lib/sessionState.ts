@@ -84,6 +84,7 @@ import { haltedWhy, perchedOnYou } from "./flights";
 import { heldHint, isHeldOffline } from "./heldOffline";
 import { waitChip, waitHint, waitWhyOf } from "./waitWhy";
 import { STATE_WORDS, askWordKey } from "./stateWords";
+import { waitWord } from "../words";
 
 /** Whether a session's worktree setup holds its queued prompts right now:
  * running or failed, and not the automatic kind (`hold: false` — the
@@ -220,6 +221,10 @@ export interface SessionState {
   /** Finished, with an open check card (`ready_to_check` on the row): the
    * chip says "Review it". */
   readyToCheck?: boolean;
+  /** Its agent isn't installed here or isn't signed in (`agentBlocked`):
+   * every surface says "Waits for sign-in" (or that it isn't installed) and
+   * offers the one action that helps. */
+  block?: AgentBlock;
   /** Idle a while on changes nobody committed (`idleUncommittedOf`): a calm
    * fact the row and the Sky say with Commit… and Carry on — never a request,
    * so out of the bell and never the Sky's amber frame. */
@@ -800,6 +805,12 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   if (inst.agent_start) return agentStartState(inst, inst.agent_start);
   if (inst.pending || inst.status === "loading")
     return { state: "starting", label: STATE_LABEL.starting, tone: "muted", inBell: false, restartable: false, hint: "Provisioning workspace" };
+  // Its agent isn't installed here or isn't signed in (the row's
+  // `agent_block`, backend core/agent_block): never Idle, a Question over its
+  // sign-in screen or "Agent closed". The server's one reading, so the rail,
+  // the pane, the Canvas and the phone all say the same.
+  const blocked = rowBlock(inst);
+  if (blocked) return agentBlockedState(blocked);
   // Held offline after a crash (backend core/held.py): no agent, no memory,
   // and nothing starts it but a person's Start. Out of the bell — after a
   // crash that would be every session at once; the rail's one notice says it.
@@ -1117,6 +1128,10 @@ export function agentBlocked(
   logins: AgentInstallRow[] | null | undefined,
   activity: string = effectiveActivity(inst)
 ): AgentBlock | null {
+  // The server read it (backend core/agent_block, from the same Setup
+  // probe): its reading is the one, so every view says the same. Only a row
+  // from an older server, without the field, is read here.
+  if (inst.agent_block !== undefined) return rowBlock(inst);
   const missing = agentMissing(inst, logins, activity);
   if (missing) return { name: missing, why: "missing", exited: activity === "offline" };
   // The CLI's own word: its last turn failed on its login (Claude's
@@ -1137,16 +1152,30 @@ export function agentBlocked(
   return { name, why: "signed_out", exited: activity === "offline" };
 }
 
+/** The row's own `agent_block` (the server's reading), or null. */
+export function rowBlock(inst: Partial<Instance>): AgentBlock | null {
+  const b = inst.agent_block;
+  if (!b || typeof b !== "object" || !b.name || (b.why !== "missing" && b.why !== "signed_out")) return null;
+  if (inst.device) return null;
+  const out: AgentBlock = { name: String(b.name), why: b.why, exited: !!b.exited };
+  if (b.reported) out.reported = String(b.reported);
+  return out;
+}
+
+/** The one word of a session that waits for its agent's sign-in. */
+export const SIGN_IN_LABEL = waitWord("signin");
+
 /** The state a blocked session shows instead of Idle / Question / Offline. */
 export function agentBlockedState(b: AgentBlock): SessionState {
-  if (b.why === "missing") return agentMissingState(b.name);
+  if (b.why === "missing") return { ...agentMissingState(b.name), block: b };
   const who = agentName(b.name);
   return {
     state: "needs_you",
-    label: "Not signed in",
+    label: SIGN_IN_LABEL,
     tone: "attention",
     inBell: true,
     restartable: false,
+    block: b,
     hint: b.exited
       ? who + " isn't signed in, so its agent stopped — sign in, then it restarts"
       : b.reported
@@ -1157,5 +1186,5 @@ export function agentBlockedState(b: AgentBlock): SessionState {
 
 /** The row's sub-line for a blocked session. */
 export function agentBlockedLine(b: AgentBlock): string {
-  return b.why === "missing" ? "Failed: " + b.name + " isn't installed" : "Not signed in";
+  return b.why === "missing" ? "Failed: " + b.name + " isn't installed" : SIGN_IN_LABEL;
 }

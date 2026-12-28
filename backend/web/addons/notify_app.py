@@ -188,6 +188,8 @@ RULE_OF: Dict[str, Optional[str]] = {
     "followup": "followup_needs_you",
     # Stopped.
     "agent_closed": "session_offline",
+    "sign_in": "session_offline",  # its agent can't go on until you sign in
+    "couldnt_start": "session_offline",  # its agent couldn't start
     "memory": "helper_restarted",  # restart a helper that holds too much
     # No rule announces these moments.
     "setup": None,  # a repository's commands wait for approval

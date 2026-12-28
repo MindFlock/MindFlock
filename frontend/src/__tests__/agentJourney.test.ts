@@ -1,7 +1,7 @@
 /** Round 4 — getting an agent installed, signed in and actually working, and
  * telling the truth about it everywhere: the one agent card (Install → Sign
  * in → Test), the sign-in window's real steps, and a session whose agent
- * isn't signed in reading "Not signed in", never Idle / Question. */
+ * isn't signed in reading "Waits for sign-in", never Idle / Question. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -209,14 +209,14 @@ describe("a session whose agent isn't signed in says so", () => {
     { name: "aider", installed: false },
   ];
 
-  it("reads Not signed in instead of Idle or Question", () => {
+  it("reads Waits for sign-in instead of Idle, Question or Not signed in", () => {
     const b = agentBlocked({ title: "a", provider: "claude" }, logins, "idle");
     expect(b).toEqual({ name: "claude", why: "signed_out", exited: false });
     expect(agentBlocked({ title: "a", provider: "claude" }, logins, "clarify")?.why).toBe("signed_out");
     const ss = agentBlockedState(b!);
-    expect(ss.label).toBe("Not signed in");
+    expect(ss.label).toBe("Waits for sign-in");
     expect(ss.state).toBe("needs_you");
-    expect(agentBlockedLine(b!)).toBe("Not signed in");
+    expect(agentBlockedLine(b!)).toBe("Waits for sign-in");
     expect(blockedAction(b!)).toBe("Sign in");
     expect(blockedSentence(b!)).toContain("Answer its questions in the terminal below");
   });

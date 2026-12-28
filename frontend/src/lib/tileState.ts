@@ -33,7 +33,9 @@
 import type { Instance } from "../api/types";
 import { STATE_WORD, type StateIconName } from "../icons/names";
 import { haltedWhy } from "./flights";
-import { HELD_WORKER_LABEL, type SessionState } from "./sessionState";
+import { HELD_WORKER_LABEL, SIGN_IN_LABEL, type SessionState } from "./sessionState";
+import { agentName } from "./agentNames";
+import { shipOutcomeOf } from "./shipOutcome";
 import { liveStep } from "./stage";
 import { STATE_WORDS, askWordKey } from "./stateWords";
 import { stateWord, waitWord } from "../words";
@@ -217,6 +219,9 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   if (inst.sleeping)
     return make("st-waiting", "Asleep. Wakes on your next message", { word: "Asleep", tip: ss.hint || "", body: "asleep" });
 
+  // Its agent isn't signed in: it waits for you, never a red "Failed".
+  if (ss.block?.why === "signed_out")
+    return make("st-asks", SIGN_IN_LABEL + " to " + agentName(ss.block.name), { word: SIGN_IN_LABEL, needsYou: true, tip: ss.hint || "" });
   if (ss.state === "needs_you") {
     switch (ss.reason) {
       case "question":
@@ -294,6 +299,14 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
 
   // Idle: your turn, unless MindFlock is busy with it or something landed.
   if (you) return make("st-working", "You sent: " + you, { tip: aboutLine(inst) });
+  // What came of its last ship, until its next change of state (judge 8,
+  // finding 4): "Pushed · PR not opened: <why>" waits on you (its card has
+  // Try again); "PR #12 opened" says what was done.
+  const shipped = inst.pr_merged ? null : shipOutcomeOf(inst);
+  if (shipped)
+    return shipped.ok
+      ? make("st-idle", shipped.line, { word: stateWord("idle"), tip: shipped.tip })
+      : make("st-review", shipped.line, { needsYou: true, tip: shipped.tip });
   const step = stepLine(inst);
   if (step) return make(step.blocked ? "st-failed" : "st-working", step.sentence, { tip: step.tip, word: step.blocked ? "Failed" : undefined });
   if (inst.pr_merged) {

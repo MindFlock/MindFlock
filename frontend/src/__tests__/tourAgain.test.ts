@@ -11,7 +11,7 @@ import WELCOME_SRC from "../components/onboarding/WelcomeTour.tsx?raw";
 import HELP_SRC from "../components/help/HelpMenu.tsx?raw";
 
 const noop = () => {};
-const acts = { ask: noop, shortcuts: noop, docs: noop, tour: vi.fn(), whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
+const acts = { ask: noop, stopAll: noop, shortcuts: noop, docs: noop, tour: vi.fn(), whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
 const state = { version: "0.24.0", update: { kind: "current" as const }, page: null, drafts: 0, guest: false };
 
 describe("Help › Show me around", () => {

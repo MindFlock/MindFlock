@@ -2,6 +2,10 @@
   "about": "Session rows (GET /api/instances) in every state, with the state id the sidebar's status icon must show (vitest: __tests__/wordsTable.test.ts, over rowStatus) and mindflock ls must print (pytest: tests/unit/test_words_table.py, over backend/words.py). Both read this file, so the two cannot drift apart.",
   "rows": [
     { "expect": "working", "row": { "title": "s-working", "activity": "working" } },
+    { "expect": "waiting", "line": "Waits for sign-in", "row": { "title": "s-signin", "activity": "idle", "provider": "codex", "agent_block": { "name": "codex", "why": "signed_out", "exited": false } } },
+    { "expect": "waiting", "line": "Waits for sign-in", "row": { "title": "s-signin-quit", "activity": "offline", "provider": "codex", "agent_block": { "name": "codex", "why": "signed_out", "exited": true } } },
+    { "expect": "waiting", "line": "Waits for sign-in", "row": { "title": "s-signin-screen", "activity": "clarify", "provider": "codex", "asking": { "kind": "dialog", "dialog": { "question": "Choose how to sign in" } }, "agent_block": { "name": "codex", "why": "signed_out", "exited": false } } },
+    { "expect": "failed", "line": "Failed: codex isn't installed", "row": { "title": "s-not-installed", "activity": "offline", "provider": "codex", "agent_block": { "name": "codex", "why": "missing", "exited": true } } },
     { "expect": "working", "row": { "title": "s-verifying", "activity": "idle", "verify": { "state": "verifying", "steps": { "total": 3, "done": 1 } } } },
     { "expect": "asks", "line": "Allow uv add redis?", "row": { "title": "s-permission", "activity": "clarify", "asking": { "kind": "dialog", "dialog": { "command": "uv add redis", "question": "Do you want to proceed?" } } } },
     { "expect": "asks", "line": "Which database should I use?", "row": { "title": "s-question", "activity": "idle", "asking": { "kind": "question", "text": "Which database should I use?" } } },

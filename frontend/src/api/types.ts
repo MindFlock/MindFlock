@@ -188,6 +188,10 @@ export interface AutopilotRun {
   /** The PR this run opened, so the client can bring it up exactly once. */
   url?: string;
   skipped?: string[];
+  /** When the record last changed (epoch s): a run that halted or finished
+   * says so on the session until its agent's state changes after this
+   * (lib/shipOutcome). Absent on an older server. */
+  at?: number;
 }
 
 /** Whether a branch's PR can actually be merged, and what is stopping it.
@@ -371,6 +375,13 @@ export interface Instance {
    * To-do was raised, and Start (POST /revive) is the Try again. Its first
    * prompt is kept until an agent does start. Absent otherwise. */
   agent_start?: AgentStart | null;
+  /** Its agent isn't installed here, or isn't signed in (backend
+   * core/agent_block.py): the one reading the rail, the pane, the Canvas,
+   * the phone and Needs you share. `exited`: the agent quit, so the fix is
+   * to sign in, then start it again; `reported`: the CLI itself said its
+   * login failed. Null when nothing blocks it; absent on an older server
+   * (the web then reads the Setup payload's logins itself). */
+  agent_block?: { name: string; why: "missing" | "signed_out"; exited?: boolean; reported?: string } | null;
   /** Held offline (backend core/held.py): its agent DIED (a crash, the
    * server restarting, the OOM killer) and nothing starts it by itself —
    * no tmux, no agent, no memory — until a person presses Start (POST

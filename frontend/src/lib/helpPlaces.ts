@@ -34,7 +34,9 @@ export type PlaceReach =
   | { kind: "settings"; screen: SettingsScreen }
   | { kind: "dialog"; dialog: DialogName; tab?: string }
   | { kind: "view"; view: "grid" | "sky" }
-  | { kind: "hub" };
+  | { kind: "hub" }
+  /** Routes › Running by itself (components/routes/RoutesPage `openRoutes`). */
+  | { kind: "running" };
 
 export interface HelpPlace {
   /** Stable, lower-case: `[a-z0-9._:-]` (the server drops anything else). */
@@ -353,6 +355,18 @@ const UI_PLACES: HelpPlace[] = [
     how: "Open Routes › Canvas (Alt+R) and look along a session's route.",
   },
   {
+    // "How do I stop everything?" (judge 8, finding 5): the answer was the
+    // concurrency limits, never Stop all. A stop question leads with this
+    // place and goes there at once (`asksToStopAll`, `leadsWithPlace`).
+    id: "routes.stopall",
+    label: "Stop all (Routes › Running by itself)",
+    caption: "Everything running by itself, and Stop all at the top: it asks first, with the numbers, before it stops anything.",
+    keywords: ["stop all", "stop everything", "stop every agent", "stop all agents", "stop agents", "halt", "pause all", "kill all", "emergency stop", "running by itself", "turn everything off"],
+    target: ".rbi-top",
+    reach: { kind: "running" },
+    how: "Open Routes › Running by itself: Stop all is at the top. Or type stop in the top box, or pick Help › Stop all….",
+  },
+  {
     id: "hub.panel",
     label: "Shared files",
     caption: "Files, pictures and snippets every session can use; drop one in and send it to a session.",
@@ -487,15 +501,34 @@ export function isWhereQuestion(question: string): boolean {
   return /^\s*(where('s| is| are| do i| can i| would i)?\b|show me\b|how do i (find|get to|open)\b|which button\b)/i.test(question);
 }
 
+/** A question about stopping everything at once ("How do I stop all agents
+ * at once?", "stop everything", "how to halt every session"): not about
+ * the limits on how many run. */
+export function asksToStopAll(question: string): boolean {
+  const q = " " + String(question || "").toLowerCase().replace(/[^a-z]+/g, " ") + " ";
+  if (!/ (stop|stopping|halt|kill|pause|end|turn off|shut down|shut off) /.test(q)) return false;
+  return / (all|everything|every|at once|agents|sessions|routes) /.test(q);
+}
+
+/** A question whose first pointer is shown at once: where something is,
+ * or how to stop everything (it opens Running by itself). */
+export function leadsWithPlace(question: string): boolean {
+  return isWhereQuestion(question) || asksToStopAll(question);
+}
+
 /** The pointers for an answer: the model's ids (registry ones only) when it
- * named any, else the words' own matches. */
+ * named any, else the words' own matches. A question about stopping
+ * everything leads with Stop all, whatever else was named. */
 export function pointersFor(question: string, modelIds: readonly unknown[] | undefined | null, n = 3): HelpPlace[] {
   const fromModel: HelpPlace[] = [];
   for (const id of modelIds || []) {
     const p = placeById(id);
     if (p && !fromModel.includes(p)) fromModel.push(p);
   }
-  return (fromModel.length ? fromModel : matchPlaces(question, n)).slice(0, n);
+  const found = fromModel.length ? fromModel : matchPlaces(question, n);
+  if (!asksToStopAll(question)) return found.slice(0, n);
+  const stop = placeById("routes.stopall")!;
+  return [stop, ...found.filter((p) => p !== stop)].slice(0, n);
 }
 
 /** The hooks a selector list relies on — `#id`, `.class`, `[attr="value"]`

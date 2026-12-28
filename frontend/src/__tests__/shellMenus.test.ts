@@ -112,7 +112,7 @@ describe("the row's menu", () => {
 });
 
 describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
-  const helpActs = { ask: noop, shortcuts: noop, docs: noop, tour: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
+  const helpActs = { ask: noop, stopAll: noop, shortcuts: noop, docs: noop, tour: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
   const helpState = { version: "1.0.0", update: { kind: "current" as const }, sheetKey: "Ctrl+/", page: "routes" as const, drafts: 0, guest: false };
 
   it("Help: SPEC §5.7's rows in order, the sheet's key in the key column, the version and its state in the footer", () => {
@@ -120,6 +120,7 @@ describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
     expect(arrangeMenu(es).map((s) => s.items.map((i) => [i.label, i.shortcut ?? i.detail ?? i.disabled ?? ""]))).toEqual([
       [
         ["Ask how something works…", ""],
+        ["Stop all…", ""],
         ["Keyboard shortcuts", "Ctrl+/"],
         ["Docs", ""],
         ["Show me around (1 min)", ""],
@@ -218,7 +219,7 @@ describe("one look", () => {
         label: "Help",
         anchor: { point: { x: 0, y: 0 } },
         onClose: noop,
-        entries: helpEntries(helpLook, { ask: noop, shortcuts: noop, docs: noop, tour: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop }),
+        entries: helpEntries(helpLook, { ask: noop, stopAll: noop, shortcuts: noop, docs: noop, tour: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop }),
       }),
     );
     expect(html).toContain('class="mf-float mf-menu"');

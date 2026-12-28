@@ -79,7 +79,7 @@ describe("honest end states", () => {
     const st = (o: Partial<Instance>) => rowStatus(inst(o) as Instance, ss(o));
     expect(st({ activity: "idle", stopped_by_you: 5 }).tip).toBe("Idle · stopped by you");
     expect(st({ activity: "idle", end_unconfirmed: "no_report" }).tip).toBe("Idle · can't confirm it finished");
-    expect(ROW).toContain("rowStatus(inst, ss, noAgent)");
+    expect(ROW).toContain("rowStatus(inst, ss, noAgent, cardLineOf(oneList, title))");
   });
 });
 

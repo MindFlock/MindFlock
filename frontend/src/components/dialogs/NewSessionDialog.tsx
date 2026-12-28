@@ -163,6 +163,7 @@ import {
   rememberedProfileVerdict,
   worktreeClampReason,
   agentMissingReason,
+  agentPickNote,
   agentSignedOutLine,
   hasTypedDraft,
   newSessionResume,
@@ -2217,7 +2218,7 @@ export function NewSessionDialog() {
       id: p.name,
       label: agentName(p.name),
       checked: canonAgent(program) === p.name,
-      detail: installed && installed[p.name] === false ? "not installed" : undefined,
+      detail: agentPickNote(p.name, installed, device ? null : signedOut) || undefined,
       onSelect: () => setAgent(p.name),
     }));
     return rows.length ? rows : [{ label: "No agent found", disabled: "install one in Setup" }];
@@ -2773,6 +2774,7 @@ export function NewSessionDialog() {
                   program={program}
                   providers={providers}
                   installed={installed}
+                  signedOut={device ? null : signedOut}
                   setAgent={setAgent}
                   device={device}
                   authProfiles={authProfiles}
