@@ -20,6 +20,9 @@ export interface ProjectRoute {
   route: string;
   /** The project's short name, said when `route` is set ("acme-api"). */
   project: string;
+  /** It has no remote (backend core.remote_gap): a route that pushes stops
+   * at commit, and New's route line says so before Start (judge 7 daily 2). */
+  gap?: { kind: string; says: string } | null;
 }
 
 const NONE: ProjectRoute = { route: "", project: "" };
@@ -36,10 +39,11 @@ export function useProjectRoute(open: boolean, repoPath: string, fetcher: Fetch)
     let live = true;
     const h = setTimeout(async () => {
       try {
-        const r = await fetcher<{ repo?: string; route?: string }>("/api/repos/project?path=" + encodeURIComponent(path));
+        const r = await fetcher<{ repo?: string; route?: string; gap?: { kind?: unknown; says?: unknown } | null }>("/api/repos/project?path=" + encodeURIComponent(path));
         const route = typeof r?.route === "string" ? r.route : "";
         const repo = typeof r?.repo === "string" ? r.repo : "";
-        if (live) setFound(route ? { route, project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo } : NONE);
+        const gap = r?.gap && typeof r.gap.says === "string" ? { kind: String(r.gap.kind || ""), says: r.gap.says } : null;
+        if (live) setFound({ ...(route ? { route, project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo } : NONE), gap });
       } catch {
         if (live) setFound(NONE);
       }

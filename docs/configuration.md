@@ -810,8 +810,9 @@ Notes on individual keys:
   keyed like `repo_branches` (`owner/name`, or the checkout's path for a repo
   with no forge remote): `{"acme/beacon": "<route id>"}` (`"none"` = Just the
   agent). Absent = your default; written only when set. New asks
-  `GET /api/repos/project?path=<folder>` → `{"repo", "route"}` for the folder
-  in its Folder field.
+  `GET /api/repos/project?path=<folder>` → `{"repo", "route", "gap"}` for the
+  folder in its Folder field (`gap`: the repository has no remote, so its
+  route stops at commit; New says so before Start).
 - `repository.repo_branches` (settings store; Settings → Projects & git →
   **Per-repo branches**, and each project's page) — per-repo overrides of the flock-wide
   `repository.base_branch` / `repository.pr_base_branch`, keyed by `owner/name`

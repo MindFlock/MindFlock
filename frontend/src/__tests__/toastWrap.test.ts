@@ -7,6 +7,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { css, code } from "./sourceText";
 import { Toast, toastText } from "../components/ui/Toast";
+import { foldedToastRow } from "../components/NotificationsBell";
 
 describe("a toast's words", () => {
   const sheet = css("components/ui/dialog.css");
@@ -22,7 +23,8 @@ describe("a toast's words", () => {
     expect(src).toContain('else if (cutNow.current && fold.current) fold.current("expired");');
     expect(toastText({ title: "Marked reviewed", message: "Committing it on csv-polish" })).toBe("Marked reviewed — Committing it on csv-polish");
     // The bell's row is the same whole text.
-    expect(code("components/NotificationsBell.tsx")).toContain('text: t.title + (t.message ? " — " + t.message : ""),');
+    const row = foldedToastRow({ id: "t", title: "Marked reviewed", message: "Committing it on csv-polish" }, 0);
+    expect(row.text).toBe("Marked reviewed — Committing it on csv-polish");
   });
   it("a short toast is not marked cut and carries no title", () => {
     const html = renderToStaticMarkup(h(Toast, { item: { id: "t", title: "Started api-auth" }, onDismiss: () => {} }));

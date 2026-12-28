@@ -405,7 +405,44 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server);
+  return withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server);
+}
+
+/** The kinds whose Yes the server rewords when the work can't leave this
+ * computer (backend decisions: the paused card, the failed stop, the ship
+ * you asked to see first). */
+const GAP_KINDS: ReadonlySet<string> = new Set(["route_paused", "halted", "ship"]);
+
+/** Work that can't leave this computer (judge 7 daily 2, backend
+ * core.remote_gap): the repository has no remote, or nobody is signed in to
+ * push. The server's card then says what can be done, and this face says
+ * the same and does the same: its Yes is the server's (Skip this stop; Run
+ * it again, once signed in; Commit), pressed as the server's own Yes, and
+ * the how ("add a remote: git remote add origin …") is the line to look
+ * at. "Please fix it", "Carry on: run “Push”" and "pushes it" are gone from
+ * it: no agent can add your remote or sign you in. Pure. */
+export function withGap(face: CardFace, card: DecisionCard, server: ServerKeys | null): CardFace {
+  const sc = server?.served;
+  const gap = sc?.gap;
+  if (!sc || !gap || !sc.yes || !GAP_KINDS.has(card.kind)) return face;
+  const outward = !!sc.yes.outward;
+  face.yes = {
+    label: sc.yes.label,
+    effect: sc.yes.effect,
+    key: outward || sc.yes.careful ? "" : "Y",
+    run: { do: "op", op: { op: "extra", act: "card", id: sc.id, answer: sc.yes.op || "yes" } as DecisionOp },
+    outward,
+    careful: !!sc.yes.careful,
+  };
+  face.lookAt = { text: sc.look_at?.text || gap.how, code: false };
+  // The presses the server took off the card (the agent fix, and the Skip or
+  // Run it again that is the Yes now) go from the quiet row and ⋯ too.
+  const kept = new Set((sc.extras || []).map((x) => x.op));
+  const same = (b: FaceButton) =>
+    b.run.do === "route" && (b.run.verb === "fix" || (b.run.verb === "retry" && !kept.has("run_again")) || ((b.run.verb === "skip" || b.run.verb === "skip_paused") && !kept.has("skip")));
+  face.quiet = face.quiet.filter((b) => !same(b));
+  face.extras = face.extras.filter((b) => !same(b));
+  return face;
 }
 
 /** A failed stop says its error once: under the title (its Look at line or

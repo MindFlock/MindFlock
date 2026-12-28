@@ -1832,7 +1832,10 @@ made by shedding idle agents (above) instead.
 **Automatic starts wait in a FIFO queue.** That means an agent-spawned
 create, a queued prompt relaunching or waking its agent, a mailbox wake, a
 revive sweep's rest, and auto-revive after a kill. A newcomer never jumps the
-queue. The queue drains by itself, one launch at a time, at least 20 s apart
+queue, but for what a person asked for that waits its turn (the rest of New's
+lines, a paced Start all): it goes ahead of every automatic start, after the
+others a person asked for, and the live-agent cap, which is for automatic
+starts, does not hold it (`spawn_intent.asked`). The queue drains by itself, one launch at a time, at least 20 s apart
 (`MINDFLOCK_AUTO_LAUNCH_SPACING`), as the gate allows. Past 32 waiting
 (`MINDFLOCK_LAUNCH_QUEUE_MAX`) a new one is refused. A waiting session's row
 carries `waiting_for_memory` (`{id, title, kind, source, parent, since,

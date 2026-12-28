@@ -8,7 +8,13 @@
 
 import type { IconName } from "../../icons";
 import { actionCtx, actionLabel, actionNote, sessionAction, type SessionActionId } from "../../lib/sessionActionTable";
-import { selectSession } from "../../lib/sessionActions";
+import { instances, reopenFromList, resumeSession, selectSession } from "../../lib/sessionActions";
+import { renameSession } from "../../lib/renameSession";
+import { reviveSession, startSession } from "../../lib/revive";
+import { deriveSessionState } from "../../lib/sessionState";
+import { wakeSession } from "../../lib/wake";
+import { useUi } from "../../state/store";
+import { reopenRowWords, type ClosedRow } from "./omniModel";
 import { openSettings } from "../../lib/openSettings";
 import { requestMove } from "../devices/MoveToMenu";
 import type { NameAsk, NameVerb } from "./verbOnName";
@@ -26,7 +32,7 @@ export interface VerbRow {
 }
 
 /** The session action each command word runs. */
-const ACTION: Record<Exclude<NameVerb, "open" | "move">, SessionActionId> = {
+const ACTION: Record<Exclude<NameVerb, "open" | "move" | "reopen">, SessionActionId> = {
   close: "close",
   rename: "rename",
   sleep: "sleep",
@@ -42,6 +48,7 @@ const ICON: Record<NameVerb, IconName> = {
   wake: "restart",
   open: "chev-r",
   pause: "pause",
+  reopen: "restart",
 };
 
 /** "can't be closed now", "can't sleep now": the words for a command that
@@ -54,7 +61,42 @@ const CANT: Record<NameVerb, string> = {
   wake: "isn't asleep",
   open: "can't be opened",
   pause: "can't be paused now",
+  reopen: "can't be reopened",
 };
+
+/** "reopen release-notes", "restart flaky-ci" on one session (judge 7 daily
+ * 1): closed, it comes back from Recently closed; its agent down, it starts
+ * again; paused or asleep, it resumes or wakes; running, the row opens it
+ * and says so. */
+function reopenRow(r: { title: string; name: string }, closed: boolean, why: string, base: Omit<VerbRow, "label">): VerbRow {
+  if (closed) {
+    const c = r as ClosedRow;
+    const w = reopenRowWords(c);
+    return {
+      ...base,
+      key: base.key + ":closed",
+      label: w.label,
+      sub: why + w.sub,
+      run: () => (c.exists ? void reopenFromList({ id: c.id, title: c.title }) : useUi.getState().openDialogFor("recent")),
+    };
+  }
+  const inst = instances().find((i) => i.title === r.title);
+  const ss = inst ? deriveSessionState(inst) : null;
+  if (inst?.status === "paused")
+    return { ...base, label: "Resume " + r.name, sub: why + "Paused · Enter starts the agent again in the same worktree", run: () => void resumeSession(r.title) };
+  if (inst?.sleeping)
+    return { ...base, label: "Wake " + r.name, sub: why + "Asleep · Enter starts the agent again, with its conversation", run: () => void wakeSession(r.title) };
+  if (ss?.state === "offline" && ss.held)
+    return { ...base, label: "Start " + r.name, sub: why + "Held after a crash · Enter starts its agent", run: () => void startSession(r.title) };
+  if (ss?.state === "offline" && ss.restartable)
+    return {
+      ...base,
+      label: (ss.restartLabel || "Restart") + " " + r.name,
+      sub: why + "Its agent is down · Enter starts it again, with its conversation",
+      run: () => void reviveSession(r.title),
+    };
+  return { ...base, label: "Open " + r.name, sub: why + "It is open and its agent is running · Enter opens it", icon: "chev-r", run: () => selectSession(r.title, { open: true }) };
+}
 
 /** The rows for `ask`. `computers` are your other computers (a move without
  * one named offers each); `choose` puts the cursor on the first session row. */
@@ -69,6 +111,7 @@ export function verbRows(
     const base = { key: "verb:" + ask.verb + ":" + r.title, kind: "command" as const, icon: ICON[ask.verb] };
     if (ask.verb === "open")
       return [{ ...base, label: "Open " + r.name, sub: why(r) + "Enter opens it", run: () => selectSession(r.title, { open: true }) }];
+    if (ask.verb === "reopen") return [reopenRow(r, !!ask.closed[i], why(r), base)];
     const c = actionCtx(r.title);
     if (ask.verb === "move") {
       const a = sessionAction("moveToDevice");
@@ -87,6 +130,19 @@ export function verbRows(
     const id = ACTION[ask.verb];
     const a = sessionAction(id);
     if (!a.enabled(c)) return [cant(r, base, a.why?.(c) || "")];
+    // "rename usage-report to usage-sql": the new name was said, so Enter
+    // renames it, with Undo in the toast (judge 7 daily 1).
+    const to = ask.to;
+    if (id === "rename" && to)
+      return [
+        {
+          ...base,
+          key: base.key + ":to",
+          label: "Rename " + r.name + " to " + to,
+          sub: why(r) + "Enter renames it · Undo in the toast",
+          run: () => void renameSession(r.title, to, { undo: true }),
+        },
+      ];
     return [{ ...base, label: actionLabel(id, c) + " — " + r.name, sub: why(r) + actionNote(id, c), run: () => a.run(r.title) }];
   };
   const cant = (r: { title: string; name: string }, base: Omit<VerbRow, "label">, said = ""): VerbRow => ({

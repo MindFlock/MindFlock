@@ -14,7 +14,7 @@ def test_a_turn_start_that_fails_takes_its_admission_back(monkeypatch):
     monkeypatch.setattr(W, "_agent_live", lambda srv, title: False)
     monkeypatch.setattr(W, "start_refusal", lambda title, inst: None)
     monkeypatch.setattr(W, "start_agent", lambda title, inst=None: "workspace missing")
-    monkeypatch.setattr(gate, "decide", lambda kind: {"decision": "go"})
+    monkeypatch.setattr(gate, "decide", lambda kind, **_k: {"decision": "go"})
     note = W.start_on_turn(SimpleNamespace(), "w1", object(), parent="orch")
     assert note == "its agent did not start: workspace missing"
     assert gate._ADMITTED == {} and gate._LAST_AUTO["at"] == 0.0
@@ -24,6 +24,6 @@ def test_a_turn_start_that_works_keeps_its_admission(monkeypatch):
     monkeypatch.setattr(W, "_agent_live", lambda srv, title: False)
     monkeypatch.setattr(W, "start_refusal", lambda title, inst: None)
     monkeypatch.setattr(W, "start_agent", lambda title, inst=None: None)
-    monkeypatch.setattr(gate, "decide", lambda kind: {"decision": "go"})
+    monkeypatch.setattr(gate, "decide", lambda kind, **_k: {"decision": "go"})
     assert W.start_on_turn(SimpleNamespace(), "w1", object(), parent="orch") == ""
     assert gate._ADMITTED and gate._LAST_AUTO["at"] > 0

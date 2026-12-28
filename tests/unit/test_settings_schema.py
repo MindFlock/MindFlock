@@ -213,6 +213,23 @@ def test_a_saved_value_is_changed_and_a_value_equal_to_default_is_not(home):
     assert p["changed"] == 1
 
 
+def test_the_default_agent_the_app_would_pick_anyway_is_not_a_change(home, monkeypatch):
+    """Judge 7 daily 7: picking Claude Code again on Agents saved "claude"
+    against a blank default, and "Default agent" stayed listed as changed.
+    A saved agent equal to what blank picks is not a change; another is."""
+    from backend.config import program
+
+    monkeypatch.setattr(program, "installed_fallback", lambda default: "claude")
+    S.update_settings(coding_cli={"default_provider": "claude"})
+    assert _row(R.schema_payload(), "coding_cli.default_provider")["changed"] is False
+    S.update_settings(coding_cli={"default_provider": "codex"})
+    assert _row(R.schema_payload(), "coding_cli.default_provider")["changed"] is True
+    # On a computer where blank picks another agent, "claude" is a choice.
+    monkeypatch.setattr(program, "installed_fallback", lambda default: "copilot")
+    S.update_settings(coding_cli={"default_provider": "claude"})
+    assert _row(R.schema_payload(), "coding_cli.default_provider")["changed"] is True
+
+
 def test_secrets_are_masked(home):
     S.update_settings(github={"token": "gh_secret_value"})
     p = R.schema_payload()

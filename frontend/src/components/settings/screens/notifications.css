@@ -185,3 +185,23 @@
     justify-self: end;
   }
 }
+
+/* A column that can't be used yet (judge 7 daily 6): its switches are drawn
+   off and dimmed, and the cell's title says why; a plain arrow, since the
+   switch can't be pressed. The line under the heads says how to turn it on. */
+.notif-mx-cell.is-locked {
+  cursor: help;
+}
+
+.notif-mx-cell.is-locked .ui-switch {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.notif-mx-note {
+  max-width: none;
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

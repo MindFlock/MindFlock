@@ -1876,6 +1876,16 @@
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       var failed = fl.failure && fl.failure.text ? fl.failure : null;
       if (failed && failed.retry) RETRY.hint = failed.retry;
+      // A push that failed for want of a remote or a sign-in (the row's
+      // flight.step.gap, judge 7 daily 2): no agent can fix that, so the
+      // agent fix is not offered and the sheet says what a person can do.
+      var gap = fl.step && fl.step.gap ? fl.step.gap : null;
+      if (gap)
+        return {
+          head: route + " · " + haltedWords(inst), detail: gap.why + ". " + gap.how + ".",
+          steps: [], stepsLabel: "",
+          acts: gap.kind === "no_remote" ? [SKIP, RETRY] : [RETRY, SKIP],
+        };
       return {
         head: route + " · " + haltedWords(inst), detail: (failed ? why : haltedWhy(at, why)) || "The stop failed.",
         steps: [], stepsLabel: "",
@@ -3883,6 +3893,34 @@
       .catch(function () { /* no picker: Default, as before */ });
   }
 
+  // The project's name, as the folder picker and the desktop say it
+  // ("acme-web"): the folder's last part. A trailing slash or a Windows
+  // separator is no part of it.
+  function folderNameOf(path) {
+    var full = String(path || "").replace(/[\\/]+$/, "");
+    var parts = full.split(/[\\/]/);
+    return parts[parts.length - 1] || full;
+  }
+
+  // The confirm sheet's folder: the project's name, the path small under it
+  // (judge 7 daily 8: the raw path filled the sheet). textContent only:
+  // directory names are the person's.
+  function paintFolderName(el, path, shown) {
+    var name = folderNameOf(path || shown);
+    var small = String(shown || path || "");
+    var n = document.createElement("span");
+    n.className = "new-folder-proj";
+    n.textContent = name;
+    el.textContent = "";
+    el.appendChild(n);
+    if (small && small !== name) {
+      var s = document.createElement("span");
+      s.className = "new-folder-path";
+      s.textContent = small;
+      el.appendChild(s);
+    }
+  }
+
   function showPlan(p) {
     newPlan = p;
     newFolderLabel.textContent = p.device ? "Folder on " + deviceLabel(p.device) : "Folder";
@@ -3890,7 +3928,7 @@
     newTitleEl.value = p.title || "";
     newPromptEl.value = p.prompt || "";
     newTitleEl.placeholder = namePlaceholder();
-    newFolderNameEl.textContent = p.folder_display || p.repo_path || "";
+    paintFolderName(newFolderNameEl, p.repo_path, p.folder_display);
     // What the PERSON asked for (the tick, or a sentence that asked to work in
     // the folder itself), kept apart from in_place: a folder with no git
     // forces in_place, and that must not follow them to the next folder
@@ -17233,7 +17271,8 @@
       needs: r.needs, reason: ss.reason || "", offline: r.offline,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
       unread: routeUnread(fl),
-      canFix: !!(fl && fl.step && !remoteRoute(inst)),
+      canFix: !!(fl && fl.step && !fl.step.gap && !remoteRoute(inst)),
+      gap: fl && fl.step && fl.step.gap ? String(fl.step.gap.kind || "") : "",
       restart: ro ? ro.label : "",
       ship: st ? st.label : "", shipAct: st ? st.act : "",
     }, set);
@@ -17282,7 +17321,7 @@
     var inst = instByTitle(title);
     if (!inst || btn.disabled) return;
     var name = nameOf(title);
-    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix",
+    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix", skip: "route_skip",
                 verify_yes: "verify_yes", verify_no: "verify_no", verify_fix: "verify_fix" };
     if (KEY[b.act]) {
       waitAct(title, KEY[b.act]);
@@ -18656,11 +18695,21 @@
       // T-154): the "Open in the app" banner, and text shared to the page
       // (the manifest's share_target, or the app's share sheet) in Dispatch.
       // Dispatch's "close add-health" question: the rows with their names,
-      // and its button opens the session (judge 6 daily 2).
+      // and its button opens the session (judge 6 daily 2). "restart
+      // flaky-ci" restarts a downed agent (`offer`: Restart, Start, Wake),
+      // and a session "reopen …" brought back is selected once listed
+      // (judge 7 daily 1).
       if (window.MindFlockDispatch && window.MindFlockDispatch.hooks) {
         window.MindFlockDispatch.hooks({
-          rows: function () { return instances.map(function (i) { return { title: i.title, name: nameOf(i.title) }; }); },
+          rows: function () {
+            return instances.map(function (i) {
+              var ro = restartOffer(i);
+              return { title: i.title, name: nameOf(i.title), offer: ro && !ro.busy ? ro.label : "" };
+            });
+          },
           open: function (t) { if (instByTitle(t)) select(t); },
+          restart: function (t) { var ro = restartOffer(instByTitle(t)); if (ro && !ro.busy) restartSession(t, ro.how); },
+          reopened: function (t) { pendingNew = t; pendingNewUntil = Date.now() + PENDING_NEW_MS; poll(); },
         });
       }
       if (window.MindFlockBridge) {

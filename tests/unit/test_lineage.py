@@ -1594,7 +1594,9 @@ def test_a_queued_placed_create_carries_its_link(create, monkeypatch):
         "link_of",
         lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
     )
-    monkeypatch.setattr(launch_gate, "admit", lambda key: (False, "memory", "low"))
+    monkeypatch.setattr(
+        launch_gate, "admit", lambda key, intent="": (False, "memory", "low")
+    )
     got = {}
 
     def gate_auto(title, launch, **kw):

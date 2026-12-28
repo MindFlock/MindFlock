@@ -343,7 +343,9 @@ def test_the_queue_drain_keeps_its_prompts_parked(booted, monkeypatch):
     # Memory is short: a drain that asked the gate would queue the session
     # there and its row would read "Waiting for memory" — it must not ask.
     monkeypatch.setattr(
-        launch_gate, "_admit_locked", lambda key: (False, "memory is low", "memory")
+        launch_gate,
+        "_admit_locked",
+        lambda key, intent="": (False, "memory is low", "memory"),
     )
     monkeypatch.setattr(launch_gate, "_save", lambda: None)
     monkeypatch.setattr(launch_gate, "_ensure_drainer", lambda: None)
@@ -411,7 +413,9 @@ def test_a_wake_saved_by_another_run_never_wakes_a_boot_sleeper(booted):
 # --------------------------------------------------------------------------- #
 def test_a_terminal_wake_waits_in_the_gate_and_the_socket_says_so(booted, monkeypatch):
     monkeypatch.setattr(
-        launch_gate, "_admit_locked", lambda key: (False, "memory is low", "memory")
+        launch_gate,
+        "_admit_locked",
+        lambda key, intent="": (False, "memory is low", "memory"),
     )
     monkeypatch.setattr(launch_gate, "_save", lambda: None)
     monkeypatch.setattr(launch_gate, "_ensure_drainer", lambda: None)

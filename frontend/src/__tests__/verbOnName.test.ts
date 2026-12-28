@@ -9,24 +9,39 @@ vi.mock("../api/client", () => ({
 }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const closed = vi.hoisted(() => [] as string[]);
+const did = vi.hoisted(() => [] as string[]);
 vi.mock("../lib/sessionActions", async (orig) => ({
   ...(await orig<typeof import("../lib/sessionActions")>()),
   closeSession: (t: string) => void closed.push(t),
+  reopenFromList: (e: { id: string }) => void did.push("reopen " + e.id),
+}));
+vi.mock("../lib/renameSession", async (orig) => ({
+  ...(await orig<typeof import("../lib/renameSession")>()),
+  renameSession: (t: string, to: string, o?: { undo?: boolean }) => void did.push("rename " + t + " " + to + (o?.undo ? " with undo" : "")),
+}));
+vi.mock("../lib/revive", () => ({
+  reviveSession: (t: string) => void did.push("restart " + t),
+  startSession: (t: string) => void did.push("start " + t),
 }));
 
-type Want = { verb: string; hits: string[]; tie: boolean; computer: string | null } | null;
+type Want = { verb: string; hits: string[]; tie: boolean; computer: string | null; to?: string } | null;
 
 describe("a command word and part of a session's name (judge 6 daily 2)", () => {
   it("has at least 20 cases, commands and sends both", () => {
     expect(CASES.cases.length).toBeGreaterThanOrEqual(20);
+    // judge 7 daily 1: reopen / bring back / restart and rename … to …,
+    // with real tasks that start with those words.
+    expect(CASES.cases.filter((c) => /^(?:please )?(?:reopen|restart|bring|rename)\b/i.test(c.text)).length).toBeGreaterThanOrEqual(14);
     expect(CASES.cases.filter((c) => c.want === null).length).toBeGreaterThanOrEqual(10);
     expect(CASES.cases.filter((c) => c.want !== null).length).toBeGreaterThanOrEqual(10);
   });
 
   for (const c of CASES.cases) {
     it(JSON.stringify(c.text) + (c.want ? " → " + c.want.verb + " " + c.want.hits.join(", ") : " is sent"), () => {
-      const got = verbOnName(c.text, CASES.sessions, CASES.computers);
-      const shown: Want = got ? { verb: got.verb, hits: got.hits.map((h) => h.name), tie: got.tie, computer: got.computer } : null;
+      const got = verbOnName(c.text, CASES.sessions, CASES.computers, CASES.closed);
+      const shown: Want = got
+        ? { verb: got.verb, hits: got.hits.map((h, i) => (got.closed[i] ? "closed:" : "") + h.name), tie: got.tie, computer: got.computer, ...(got.to ? { to: got.to } : {}) }
+        : null;
       expect(shown).toEqual(c.want as Want);
     });
   }
@@ -53,9 +68,40 @@ describe("the top box's rows for it", async () => {
   const { code } = await import("./sourceText");
   queryClient.setQueryData(
     ["instances"],
-    CASES.sessions.map((s) => ({ title: s.title, status: "running", path: "/w/" + s.name, branch: s.name }))
+    CASES.sessions.map((s) => ({ title: s.title, status: "running", path: "/w/" + s.name, branch: s.name, ...(s.name === "flaky-ci" ? { activity: "offline" } : {}) }))
   );
-  const ask = (text: string) => verbOnName(text, CASES.sessions, CASES.computers)!;
+  const shut = CASES.closed.map((c, i) => ({ ...c, id: "c" + i, exists: true, closedAt: 0 }));
+  const ask = (text: string) => verbOnName(text, CASES.sessions, CASES.computers, shut)!;
+
+  it("rename usage-report to usage-sql: Enter renames it at once, with Undo in the toast (judge 7 daily 1)", () => {
+    const rows = verbRows(ask("rename usage-report to usage-sql"), CASES.computers, () => {});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "lead", label: "Rename usage-report to usage-sql", sub: "Enter renames it · Undo in the toast" });
+    rows[0].run!();
+    expect(did.pop()).toBe("rename usage-report usage-sql with undo");
+    // No new name: the row asks for one, as it did.
+    expect(verbRows(ask("rename usage-report"), CASES.computers, () => {})[0].label).toBe("Rename… — usage-report");
+  });
+
+  it("reopen release-notes: a closed session comes back from Recently closed", () => {
+    const rows = verbRows(ask("reopen release-notes"), CASES.computers, () => {});
+    expect(rows[0]).toMatchObject({ kind: "lead", label: "Reopen release-notes", sub: "Closed · Enter brings it back where it was" });
+    rows[0].run!();
+    expect(did.pop()).toBe("reopen c0");
+  });
+
+  it("restart flaky-ci: its agent is down, so Enter starts it again", () => {
+    const rows = verbRows(ask("restart flaky-ci"), CASES.computers, () => {});
+    expect(rows[0]).toMatchObject({ kind: "lead", label: "Restart flaky-ci" });
+    expect(rows[0].sub).toContain("Its agent is down");
+    rows[0].run!();
+    expect(did.pop()).toBe("restart flaky-ci");
+  });
+
+  it("reopen theme-toggle while it runs: the row only opens it, and says so", () => {
+    const rows = verbRows(ask("reopen theme-toggle"), CASES.computers, () => {});
+    expect(rows[0]).toMatchObject({ kind: "lead", label: "Open theme-toggle", sub: "It is open and its agent is running · Enter opens it" });
+  });
 
   it("close add-health: Close session on that session leads, and Enter closes it (with Close's own Undo)", () => {
     const rows = verbRows(ask("close add-health"), CASES.computers, () => {});
@@ -84,7 +130,7 @@ describe("the top box's rows for it", async () => {
 
   it("the box puts these rows above Send it, and only for one thought", () => {
     const box = code("components/omnibox/TopBox.tsx");
-    expect(box).toContain('const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;');
+    expect(box).toContain('const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;');
     expect(box).toContain('out.push({ id: "verb", label: verbAsk.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(verbAsk, computers || [], () => setCursor(1)) });');
     expect(box.indexOf('id: "verb"')).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
   });

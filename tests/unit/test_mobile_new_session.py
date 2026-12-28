@@ -1102,3 +1102,49 @@ def test_mobile_the_choice_and_the_warning_are_on_the_review():
     skip = js.split("  function skipPlan() {")[1].split("\n  }\n")[0]
     assert 'loadFolders("", 1);' in skip
     assert ".new-muted.new-warn" in _css()
+
+
+def test_the_confirm_sheet_names_the_project_with_the_path_small(tmp_path):
+    """Judge 7 daily 8: the phone's confirm sheet showed "/private/var/
+    folders/…/repos/acme-web" in a long block; the desktop and the phone's
+    own folder picker say "acme-web". The name reads first, the path small
+    under it."""
+    body = r"""
+    function el() {
+      return { kids: [], textContent: "", className: "",
+               appendChild: function (c) { this.kids.push(c); } };
+    }
+    var document = { createElement: function () { return el(); } };
+    function paint(path, shown) {
+      var box = el();
+      paintFolderName(box, path, shown);
+      return box.kids.map(function (k) { return [k.className, k.textContent]; });
+    }
+    process.stdout.write(JSON.stringify({
+      tmp: paint("/private/var/folders/6p/T/mfpv-x/repos/acme-web", "/private/var/folders/6p/T/mfpv-x/repos/acme-web"),
+      home: paint("/home/me/code/acme-api", "~/code/acme-api"),
+      slash: paint("/r/acme-api/", ""),
+      win: paint("C:\\code\\My App", ""),
+      bare: paint("", "acme-web"),
+    }));
+    """
+    got = _run_lifted(tmp_path, ["folderNameOf", "paintFolderName"], [], body)
+    assert got["tmp"] == [
+        ["new-folder-proj", "acme-web"],
+        ["new-folder-path", "/private/var/folders/6p/T/mfpv-x/repos/acme-web"],
+    ]
+    assert got["home"] == [
+        ["new-folder-proj", "acme-api"],
+        ["new-folder-path", "~/code/acme-api"],
+    ]
+    assert got["slash"][0] == ["new-folder-proj", "acme-api"]
+    assert got["win"][0] == ["new-folder-proj", "My App"]
+    # Nothing to put small when the name is all there is.
+    assert got["bare"] == [["new-folder-proj", "acme-web"]]
+    js = _js()
+    assert "paintFolderName(newFolderNameEl, p.repo_path, p.folder_display);" in js
+    css = _css()
+    assert (
+        "#new-folder-name .new-folder-path { color: var(--muted); font-size: 11px; }"
+        in css
+    )

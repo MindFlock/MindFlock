@@ -165,7 +165,9 @@ budget, not the stagger, is what holds the line.
 
 The launch gate queues automatic starts in order of arrival and never lets
 one jump the queue (`launch_gate.gate_auto`, FIFO). A person's own start is
-never queued. Among heavy *running* sessions the scheduler keeps the same
+never queued. The rest of New's lines, which do wait their turn, go ahead of
+every automatic start, in their own order, and the live-agent cap does not
+hold them (`spawn_intent.asked`). Among heavy *running* sessions the scheduler keeps the same
 order: **the heavy session that started first keeps weight 50, later heavy
 ones get 20**, so the oldest batch job finishes first.
 

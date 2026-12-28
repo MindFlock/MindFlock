@@ -38,7 +38,6 @@ import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../../lib/deckHold";
 import { useFromPaint } from "../../lib/fromPaint";
-import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
 import { NOT_SENT, notSentToast, tellItOpts, UNDO_MS } from "../../lib/deckSend";
 import { actionOf, cardSubject, decisionCards, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";

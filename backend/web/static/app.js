@@ -24966,7 +24966,15 @@ var words_default = {
 			"docs": "flights.md",
 			"for": "A route is a list of stops a session goes through by itself: write the code, run the tests, open a pull request, and so on.",
 			"rule": "A stop that needs you holds the route and puts a card in Needs you; the route goes on once you answer.",
-			"numbers": "The count on the tab is the sessions on a route now. Running by itself counts everything that works or starts without you, not only sessions."
+			"numbers": "The number on the Routes tab is the sessions on a route now. Saved counts your saved routes; Running by itself counts everything that works or starts without you, not only sessions."
+		},
+		{
+			"id": "canvas",
+			"name": "Canvas",
+			"docs": "flights.md",
+			"for": "The Canvas draws every session's route on one board: each line is a session, each dot a stop, and the bird flies over the stop it is on now.",
+			"rule": "Picking a route here starts it at once, with Undo in the toast. A stop you add here is for that session only; to change a saved route, edit it on Saved.",
+			"numbers": "It has no counts: a line is as long as its route, so a longer line has more stops, and the solid part is how far it has come."
 		},
 		{
 			"id": "needs-you",
@@ -25462,18 +25470,39 @@ function stopsBefore(steps, step) {
 	return out;
 }
 var STOP_MIME = "application/x-mindflock-stop";
-function newStep(def, taken) {
+function newStep(def, taken, set) {
 	const config = {};
 	for (const f of def.fields) if (f.default !== void 0) config[f.name] = f.default;
+	if (set) Object.assign(config, set);
 	let n = taken.length + 1;
 	while (taken.includes("s" + n)) n++;
+	const title = def.default_title || def.label;
 	return {
 		id: "s" + n,
 		kind: def.kind,
-		title: def.default_title || def.label,
+		title: def.kind === "ship" && set?.lane ? shipTitle(set.lane, title) : title,
 		config,
 		on_fail: defaultOnFail(def)
 	};
+}
+var SHIP_LANE_TITLES = {
+	commit: "Commit",
+	push: "Push",
+	pr: "Open PR",
+	merge: "Merge when green"
+};
+function shipTitle(lane, fallback = "Push") {
+	return SHIP_LANE_TITLES[String(lane || "push")] || fallback;
+}
+function withConfig(step, config) {
+	if (step.kind !== "ship") return { config };
+	const named = (step.title || "").trim();
+	const auto = !named || Object.values(SHIP_LANE_TITLES).includes(named);
+	const title = shipTitle(config.lane, named || "Push");
+	return auto && title !== named ? {
+		config,
+		title
+	} : { config };
 }
 function defaultOnFail(def) {
 	const v = def?.default_on_fail;
@@ -25821,8 +25850,14 @@ function canFixStep(flight) {
 	const step = flight.steps[flight.cursor];
 	const ss = step ? flight.step_states?.[step.id] : void 0;
 	if (!ss) return false;
+	if (stepGap(flight)) return false;
 	if (ss.state === "failed") return !ss.detail?.moved_on;
 	return ss.state === "waiting_you" && !!ss.detail?.failed_reason;
+}
+function stepGap(flight) {
+	const step = flight?.steps[flight.cursor];
+	const g = step ? (flight?.step_states?.[step.id]?.detail)?.gap : void 0;
+	return g && typeof g === "object" && typeof g.kind === "string" ? g : null;
 }
 var FIX_LEADS = /* @__PURE__ */ new Set([
 	"test",
@@ -25834,6 +25869,8 @@ function retryWorksGone(kind, kinds) {
 	return !!def && def.needs_session === false;
 }
 function haltedRemedies(o) {
+	if (!o.gone && o.gap === "no_remote") return ["skip", "retry"];
+	if (!o.gone && o.gap) return ["retry", "skip"];
 	if (o.gone) {
 		const out = [];
 		if (o.state === "halted") out.push("again");
@@ -29813,9 +29850,25 @@ function setSessionSelector(fn) {
 var _threadSeq = 0;
 var _focusSeq = 0;
 dropOldDeckMode();
-function firstPick(picked, focused, title, railOrder) {
+function firstPick$1(picked, focused, title, railOrder) {
 	if (picked.size || !focused || focused === title || focused.startsWith("\0")) return "";
 	return railOrder.includes(focused) ? focused : "";
+}
+var PAGE_DIALOGS = /* @__PURE__ */ new Set(["intake", "settings"]);
+function pageUnderFor(s, name) {
+	if (PAGE_DIALOGS.has(name) || name === "palette") return null;
+	if (s.openDialog && PAGE_DIALOGS.has(s.openDialog)) return {
+		name: s.openDialog,
+		target: s.dialogTarget
+	};
+	return s.openDialog ? s.pageUnder : null;
+}
+function pageShown(s) {
+	if (s.openDialog && PAGE_DIALOGS.has(s.openDialog)) return {
+		name: s.openDialog,
+		target: s.dialogTarget
+	};
+	return s.openDialog ? s.pageUnder : null;
 }
 var useUi = create((set, get) => ({
 	focused: null,
@@ -29875,6 +29928,7 @@ var useUi = create((set, get) => ({
 	lastTab: openableTabs(load$3("cs_lasttab", {})),
 	openDialog: null,
 	dialogTarget: null,
+	pageUnder: null,
 	prBaseByRepo: load$3("mf_prbase", {}),
 	threadComposeTarget: null,
 	mapFocus: null,
@@ -29946,7 +30000,8 @@ var useUi = create((set, get) => ({
 	showSky: (focus = "") => {
 		if (get().openDialog) set({
 			openDialog: null,
-			dialogTarget: null
+			dialogTarget: null,
+			pageUnder: null
 		});
 		if (focus) {
 			if (_selectSession) _selectSession(focus, { noKeyboard: true });
@@ -29985,7 +30040,11 @@ var useUi = create((set, get) => ({
 			deckStart,
 			deckScope: opts.scope ?? null
 		});
-		if (get().openDialog) get().closeDialog();
+		if (get().openDialog) set({
+			openDialog: null,
+			dialogTarget: null,
+			pageUnder: null
+		});
 		if (!isPopoutWindow()) get().setView("decisions");
 	},
 	setDeckScope: (scope) => set({ deckScope: scope }),
@@ -30095,7 +30154,7 @@ var useUi = create((set, get) => ({
 	},
 	pickRow: (title, range) => {
 		const { railOrder, bulkSelected, focused, railClicked } = get();
-		const first = firstPick(bulkSelected, focused === railClicked ? focused : null, title, railOrder);
+		const first = firstPick$1(bulkSelected, focused === railClicked ? focused : null, title, railOrder);
 		if (first && !range) {
 			set({
 				bulkSelected: /* @__PURE__ */ new Set([first, title]),
@@ -30323,14 +30382,16 @@ var useUi = create((set, get) => ({
 		if (name === "schedule" || name === "templates") {
 			set({
 				openDialog: "intake",
-				dialogTarget: target ? "scheduled:" + target : "scheduled"
+				dialogTarget: target ? "scheduled:" + target : "scheduled",
+				pageUnder: null
 			});
 			return;
 		}
 		if (name !== "flights") {
 			set({
 				openDialog: name,
-				dialogTarget: target
+				dialogTarget: target,
+				pageUnder: pageUnderFor(get(), name)
 			});
 			return;
 		}
@@ -30341,10 +30402,19 @@ var useUi = create((set, get) => ({
 		} else if (r.to === "flyways") get().showFlyways(r.plan);
 		else get().openDialogFor(r.to, r.target);
 	},
-	closeDialog: () => set({
-		openDialog: null,
-		dialogTarget: null
-	}),
+	closeDialog: () => {
+		const under = get().pageUnder;
+		if (under && get().openDialog !== under.name) set({
+			openDialog: under.name,
+			dialogTarget: under.target,
+			pageUnder: null
+		});
+		else set({
+			openDialog: null,
+			dialogTarget: null,
+			pageUnder: null
+		});
+	},
 	setPrBase: (repo, base) => {
 		if (!repo) return;
 		const next = { ...get().prBaseByRepo };
@@ -30422,7 +30492,8 @@ var useUi = create((set, get) => ({
 		newPrefillBatch: opts?.batch !== false,
 		newPrefillForm: opts?.form ?? null,
 		openDialog: "new-session",
-		dialogTarget: null
+		dialogTarget: null,
+		pageUnder: pageUnderFor(get(), "new-session")
 	}),
 	takeNewPrefillForm: () => {
 		const f = get().newPrefillForm;
@@ -31817,9 +31888,158 @@ function focusIndex(actions) {
 	return actions.findIndex((a) => a.primary);
 }
 //#endregion
+//#region src/lib/buttonWords.ts
+var WORD_SETS = [
+	"plain",
+	"friendly",
+	"casual"
+];
+var DEFAULT_WORD_SET = "friendly";
+var BUTTON_WORDS = {
+	review: {
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Ship it", "Nah, fix it…"]
+	},
+	permission: {
+		plain: ["Allow once", "Don't allow…"],
+		friendly: ["Sure, just this once", "No thanks…"],
+		casual: ["Sure, once", "Nah…"]
+	},
+	failed_stop: {
+		plain: ["Let the agent fix it", "Stop the route…"],
+		friendly: ["Please fix it", "Stop here…"],
+		casual: ["Intern, please fix", "Stop, I'll look…"]
+	},
+	paused: {
+		plain: ["Carry on", "Hold it…"],
+		friendly: ["Carry on", "Wait a bit…"],
+		casual: ["Carry on", "Hold up…"]
+	},
+	stop: {
+		plain: ["Done", "Not right…"],
+		friendly: ["All good", "Not quite…"],
+		casual: ["Nice", "Nah, redo it…"]
+	},
+	plan: {
+		plain: ["Go", "Change the plan…"],
+		friendly: ["Sounds good", "Let's change it…"],
+		casual: ["Go for it", "Nah, re-plan…"]
+	},
+	scheduled_failure: {
+		plain: ["Run it again", "Leave it"],
+		friendly: ["Try again", "Leave it"],
+		casual: ["Run it again", "Leave it"]
+	}
+};
+var REVIEW_NOTHING_SHIPS = {
+	plain: "Looks good",
+	friendly: "Looks great",
+	casual: "Nice"
+};
+var FAR_WORDS = {
+	"": "mark it reviewed",
+	commit: "commit",
+	push: "commit, push",
+	pr: "commit, push, open PR",
+	merge: "commit, push, open PR, merge when green"
+};
+var DO_IT_ANYWAY = "Do it anyway";
+var ONE_WORDING = {
+	question: {
+		yes: "Yes",
+		no: "No…"
+	},
+	verify: {
+		yes: "Verified",
+		no: "Not verified…"
+	},
+	ship: { no: "Not yet…" },
+	ready_for_pr: {
+		yes: "Open the PR",
+		no: "Not yet…"
+	},
+	team: { no: "Not this…" },
+	agent_closed: {
+		yes: "Restart it",
+		no: "Leave it closed"
+	},
+	approval: { no: "Not needed…" },
+	followup: {
+		yes: "It worked",
+		no: "Didn't work…"
+	}
+};
+var EXTRA_WORDS = {
+	runAgain: "Run it again",
+	skipStop: "Skip this stop",
+	tellIt: "Tell it something…",
+	allowAlways: "Allow always",
+	openSession: "Open the session",
+	openDiff: "Open the diff",
+	agentReview: "Have an agent review it"
+};
+function buttonWords(kind, set = DEFAULT_WORD_SET) {
+	const sets = BUTTON_WORDS[kind];
+	return sets[set] || sets[DEFAULT_WORD_SET];
+}
+function reviewYes(set, far, failedCheck = false) {
+	const how = far in FAR_WORDS ? far : "";
+	return (how ? failedCheck ? DO_IT_ANYWAY : buttonWords("review", set)[0] : REVIEW_NOTHING_SHIPS[set] || REVIEW_NOTHING_SHIPS[DEFAULT_WORD_SET]) + ": " + FAR_WORDS[how];
+}
+var WORD_SET_LABELS = {
+	plain: "Plain (Looks good / Send back…)",
+	friendly: "Friendly (Looks great / Not quite…)",
+	casual: "Casual (Ship it / Nah, fix it…)"
+};
+var WORDS_KEY = "mf-card-words";
+function cardWordSet() {
+	try {
+		const v = localStorage.getItem(WORDS_KEY);
+		return v === "plain" || v === "casual" || v === "friendly" ? v : DEFAULT_WORD_SET;
+	} catch {
+		return DEFAULT_WORD_SET;
+	}
+}
+var wordListeners = /* @__PURE__ */ new Set();
+function setCardWordSet(set) {
+	try {
+		localStorage.setItem(WORDS_KEY, set);
+	} catch {}
+	for (const fn of [...wordListeners]) fn();
+}
+function askFix() {
+	return buttonWords("failed_stop", cardWordSet())[0];
+}
+function subscribeCardWords(fn) {
+	wordListeners.add(fn);
+	return () => void wordListeners.delete(fn);
+}
+//#endregion
+//#region src/lib/topBoxOpen.ts
+var topBoxText = { text: null };
+function openTopBox(text) {
+	const ui = useUi.getState();
+	if (text !== void 0) topBoxText.text = text;
+	if (ui.openDialog !== "palette") ui.openDialogFor("palette");
+}
+function toggleTopBox() {
+	const ui = useUi.getState();
+	if (ui.openDialog === "palette") ui.closeDialog();
+	else ui.openDialogFor("palette");
+}
+//#endregion
 //#region src/lib/answerToast.ts
 function answerToastId(session) {
 	return "answer:" + session;
+}
+function tellItAction(session) {
+	if (!session) return void 0;
+	return {
+		label: EXTRA_WORDS.tellIt,
+		ariaLabel: "Tell " + session + " something",
+		onClick: () => openTopBox("@" + session + " ")
+	};
 }
 //#endregion
 //#region src/lib/runs.ts
@@ -40379,10 +40599,14 @@ function place(anchor, size, vp, opts = {}) {
 	const vertical = side === "bottom" || side === "top";
 	const need = vertical ? size.height : size.width;
 	let maxHeight;
+	let slid = false;
 	if (room(anchor, vp, side, gap, margin) < need) {
 		const other = OPPOSITE[side];
 		if (room(anchor, vp, other, gap, margin) >= need) side = other;
-		else {
+		else if (opts.slide && vertical && size.height <= vp.height - 2 * margin) {
+			if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
+			slid = true;
+		} else {
 			if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
 			if (vertical) maxHeight = Math.max(0, room(anchor, vp, side, gap, margin));
 		}
@@ -40392,6 +40616,7 @@ function place(anchor, size, vp, opts = {}) {
 	const h = maxHeight !== void 0 ? Math.min(size.height, maxHeight) : size.height;
 	if (vertical) {
 		y = side === "bottom" ? anchor.y + anchor.height + gap : anchor.y - gap - h;
+		if (slid) y = clamp(y, margin, vp.height - margin - size.height);
 		const lo = margin;
 		const hi = vp.width - margin - size.width;
 		const at = (al) => (al === "start" ? anchor.x : al === "end" ? anchor.x + anchor.width - size.width : anchor.x + (anchor.width - size.width) / 2) + offset;
@@ -42544,6 +42769,9 @@ function swallowSpaceUp() {
 	document.addEventListener("keyup", up, true);
 	setTimeout(() => document.removeEventListener("keyup", up, true), 1e3);
 }
+function menuHidesBelow(el) {
+	return el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+}
 var SUBMENU_DELAY = 120;
 var TYPEAHEAD_RESET = 500;
 function MenuSurface(props) {
@@ -42565,8 +42793,25 @@ function MenuSurface(props) {
 		side: props.side ?? (level ? "right" : "bottom"),
 		align: props.align ?? "start",
 		gap: props.gap ?? (level ? 2 : 4),
-		offset: props.offset
+		offset: props.offset,
+		...level ? {} : { slide: true }
 	});
+	const pinAt = props.pinFrom ? sections.findIndex((s) => s.items.some((it) => (it.id ?? it.label) === props.pinFrom)) : -1;
+	const footRef = (0, import_react.useRef)(null);
+	const [below, setBelow] = (0, import_react.useState)(false);
+	const lookBelow = (0, import_react.useCallback)(() => {
+		const el = surfaceRef.current;
+		if (!el) return;
+		setBelow(menuHidesBelow(el));
+		const foot = footRef.current;
+		el.style.scrollPaddingBottom = foot ? foot.offsetHeight + "px" : "";
+	}, []);
+	useIsoLayoutEffect(lookBelow, [
+		placement?.maxHeight,
+		placement?.y,
+		entries.length,
+		lookBelow
+	]);
 	const focusRow = (0, import_react.useCallback)((i) => {
 		setActive(i);
 		const row = rowRefs.current[i];
@@ -42677,6 +42922,46 @@ function MenuSurface(props) {
 	};
 	const subItem = sub ? items[sub.index] : void 0;
 	let k = 0;
+	const groups = sections.map((s, si) => {
+		const labelId = s.label ? `${id}-g${si}` : void 0;
+		const rows = s.items.map((item) => {
+			const i = k++;
+			const role = item.checked !== void 0 ? "menuitemcheckbox" : "menuitem";
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				ref: (el) => {
+					rowRefs.current[i] = el;
+				},
+				role,
+				tabIndex: active === i || active < 0 && i === 0 ? 0 : -1,
+				className: menuRowClass(item, active === i),
+				"aria-label": menuItemName(item),
+				title: item.title,
+				"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : void 0,
+				"aria-disabled": item.disabled ? true : void 0,
+				"aria-checked": item.checked !== void 0 ? item.checked : void 0,
+				"aria-haspopup": item.submenu ? "menu" : void 0,
+				"aria-expanded": item.submenu ? sub?.index === i : void 0,
+				"data-danger": item.danger ? "" : void 0,
+				onPointerMove: onRowPointer(i),
+				onClick: onRowClick(i),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuRowContent, { item })
+			}, item.id ?? item.label);
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [s.sep ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			role: "separator",
+			className: "mf-msep"
+		}) : null, s.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mf-mlabel" + (s.wrap ? " is-note" : ""),
+			id: labelId,
+			"aria-hidden": "true",
+			children: s.label
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			role: "group",
+			"aria-labelledby": labelId,
+			children: rows
+		})] }) : rows] }, si);
+	});
+	const pinned = level === 0 && pinAt > 0;
 	const surface = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: surfaceRef,
 		id,
@@ -42693,45 +42978,29 @@ function MenuSurface(props) {
 		},
 		onKeyDown,
 		onPointerEnter: props.onHover,
-		children: [head ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuHeadView, { head }) : null, sections.map((s, si) => {
-			const labelId = s.label ? `${id}-g${si}` : void 0;
-			const rows = s.items.map((item) => {
-				const i = k++;
-				const role = item.checked !== void 0 ? "menuitemcheckbox" : "menuitem";
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					ref: (el) => {
-						rowRefs.current[i] = el;
-					},
-					role,
-					tabIndex: active === i || active < 0 && i === 0 ? 0 : -1,
-					className: menuRowClass(item, active === i),
-					"aria-label": menuItemName(item),
-					title: item.title,
-					"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : void 0,
-					"aria-disabled": item.disabled ? true : void 0,
-					"aria-checked": item.checked !== void 0 ? item.checked : void 0,
-					"aria-haspopup": item.submenu ? "menu" : void 0,
-					"aria-expanded": item.submenu ? sub?.index === i : void 0,
-					"data-danger": item.danger ? "" : void 0,
-					onPointerMove: onRowPointer(i),
-					onClick: onRowClick(i),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuRowContent, { item })
-				}, item.id ?? item.label);
-			});
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [s.sep ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				role: "separator",
-				className: "mf-msep"
-			}) : null, s.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mf-mlabel" + (s.wrap ? " is-note" : ""),
-				id: labelId,
-				"aria-hidden": "true",
-				children: s.label
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				role: "group",
-				"aria-labelledby": labelId,
-				children: rows
-			})] }) : rows] }, si);
-		})]
+		onScroll: level ? void 0 : lookBelow,
+		children: [
+			head ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuHeadView, { head }) : null,
+			pinned ? groups.slice(0, pinAt) : groups,
+			level === 0 && (pinned || below) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				ref: footRef,
+				role: "none",
+				className: "mf-mfoot" + (pinned ? " is-pinned" : ""),
+				children: [below ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-mmore",
+					"aria-hidden": "true",
+					title: "More below: scroll, or press ↓",
+					onClick: () => surfaceRef.current?.scrollBy({
+						top: surfaceRef.current.clientHeight * .6,
+						behavior: "smooth"
+					}),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "chev-d",
+						size: 14
+					})
+				}) : null, pinned ? groups.slice(pinAt) : null]
+			}) : null
+		]
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [level === 0 ? inLayer(surface) : surface, sub && subItem?.submenu ? inLayer(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuSurface, {
 		label: subItem.label,
@@ -46706,8 +46975,9 @@ function pageOverOpen() {
 }
 function shownPage() {
 	const s = useUi.getState();
-	if (s.openDialog === "intake") return "incoming";
-	if (s.openDialog === "settings") return "settings";
+	const page = pageShown(s)?.name;
+	if (page === "intake") return "incoming";
+	if (page === "settings") return "settings";
 	return s.view;
 }
 function leavePageOver() {
@@ -48411,6 +48681,13 @@ function useToasts(store = toastStore) {
 		folded: (0, import_react.useSyncExternalStore)(store.subscribe, store.folded, store.folded)
 	};
 }
+function toastText(item) {
+	return item.title + (item.message ? " — " + item.message : "");
+}
+function wordsCut(el) {
+	return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+}
+var useBeforePaint$1 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
 function Toast({ item, onDismiss, onFold }) {
 	const onScreen = useCornerShown();
 	const ms = toastDuration(item);
@@ -48426,8 +48703,13 @@ function Toast({ item, onDismiss, onFold }) {
 	dismiss.current = onDismiss;
 	const fold = (0, import_react.useRef)(onFold);
 	fold.current = onFold;
+	const words = (0, import_react.useRef)(null);
+	const [cut, setCut] = (0, import_react.useState)(false);
+	const cutNow = (0, import_react.useRef)(false);
+	cutNow.current = cut;
 	const timeUp = () => {
 		if (item.stays && fold.current) fold.current("expired");
+		else if (cutNow.current && fold.current) fold.current("expired");
 		else dismiss.current();
 	};
 	const stop = () => {
@@ -48448,6 +48730,10 @@ function Toast({ item, onDismiss, onFold }) {
 			stop();
 		} else if (!now && was) start();
 	};
+	useBeforePaint$1(() => {
+		const el = words.current;
+		setCut(!!el && Array.from(el.querySelectorAll(".ui-toast-title, .ui-toast-msg")).some(wordsCut));
+	}, [item.title, item.message]);
 	(0, import_react.useEffect)(() => {
 		left.current = ms;
 		if (!held.current.wait) start();
@@ -48461,8 +48747,10 @@ function Toast({ item, onDismiss, onFold }) {
 	}, [onScreen]);
 	const alert = item.icon === "st-failed" || item.icon === "st-offline";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : ""),
+		ref: words,
+		className: "ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : "") + (cut ? " is-cut" : ""),
 		role: alert ? "alert" : "status",
+		title: cut ? toastText(item) : void 0,
 		onPointerEnter: () => hold("pointer", true),
 		onPointerLeave: () => hold("pointer", false),
 		onFocus: () => hold("focus", true),
@@ -48523,7 +48811,6 @@ function Toast({ item, onDismiss, onFold }) {
 	});
 }
 var ROOM_LOOK_MS = 100;
-var useBeforePaint$1 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
 function useToastRoom(ref, count, off = false) {
 	useBeforePaint$1(() => {
 		const el = ref.current;
@@ -57642,134 +57929,6 @@ function VerifyConfirm({ verify, session, hideSteps }) {
 	});
 }
 //#endregion
-//#region src/lib/buttonWords.ts
-var WORD_SETS = [
-	"plain",
-	"friendly",
-	"casual"
-];
-var DEFAULT_WORD_SET = "friendly";
-var BUTTON_WORDS = {
-	review: {
-		plain: ["Looks good", "Send back…"],
-		friendly: ["Looks great", "Not quite…"],
-		casual: ["Ship it", "Nah, fix it…"]
-	},
-	permission: {
-		plain: ["Allow once", "Don't allow…"],
-		friendly: ["Sure, just this once", "No thanks…"],
-		casual: ["Sure, once", "Nah…"]
-	},
-	failed_stop: {
-		plain: ["Let the agent fix it", "Stop the route…"],
-		friendly: ["Please fix it", "Stop here…"],
-		casual: ["Intern, please fix", "Stop, I'll look…"]
-	},
-	paused: {
-		plain: ["Carry on", "Hold it…"],
-		friendly: ["Carry on", "Wait a bit…"],
-		casual: ["Carry on", "Hold up…"]
-	},
-	stop: {
-		plain: ["Done", "Not right…"],
-		friendly: ["All good", "Not quite…"],
-		casual: ["Nice", "Nah, redo it…"]
-	},
-	plan: {
-		plain: ["Go", "Change the plan…"],
-		friendly: ["Sounds good", "Let's change it…"],
-		casual: ["Go for it", "Nah, re-plan…"]
-	},
-	scheduled_failure: {
-		plain: ["Run it again", "Leave it"],
-		friendly: ["Try again", "Leave it"],
-		casual: ["Run it again", "Leave it"]
-	}
-};
-var REVIEW_NOTHING_SHIPS = {
-	plain: "Looks good",
-	friendly: "Looks great",
-	casual: "Nice"
-};
-var FAR_WORDS = {
-	"": "mark it reviewed",
-	commit: "commit",
-	push: "commit, push",
-	pr: "commit, push, open PR",
-	merge: "commit, push, open PR, merge when green"
-};
-var DO_IT_ANYWAY = "Do it anyway";
-var ONE_WORDING = {
-	question: {
-		yes: "Yes",
-		no: "No…"
-	},
-	verify: {
-		yes: "Verified",
-		no: "Not verified…"
-	},
-	ship: { no: "Not yet…" },
-	ready_for_pr: {
-		yes: "Open the PR",
-		no: "Not yet…"
-	},
-	team: { no: "Not this…" },
-	agent_closed: {
-		yes: "Restart it",
-		no: "Leave it closed"
-	},
-	approval: { no: "Not needed…" },
-	followup: {
-		yes: "It worked",
-		no: "Didn't work…"
-	}
-};
-var EXTRA_WORDS = {
-	runAgain: "Run it again",
-	skipStop: "Skip this stop",
-	tellIt: "Tell it something…",
-	allowAlways: "Allow always",
-	openSession: "Open the session",
-	openDiff: "Open the diff",
-	agentReview: "Have an agent review it"
-};
-function buttonWords(kind, set = DEFAULT_WORD_SET) {
-	const sets = BUTTON_WORDS[kind];
-	return sets[set] || sets[DEFAULT_WORD_SET];
-}
-function reviewYes(set, far, failedCheck = false) {
-	const how = far in FAR_WORDS ? far : "";
-	return (how ? failedCheck ? DO_IT_ANYWAY : buttonWords("review", set)[0] : REVIEW_NOTHING_SHIPS[set] || REVIEW_NOTHING_SHIPS[DEFAULT_WORD_SET]) + ": " + FAR_WORDS[how];
-}
-var WORD_SET_LABELS = {
-	plain: "Plain (Looks good / Send back…)",
-	friendly: "Friendly (Looks great / Not quite…)",
-	casual: "Casual (Ship it / Nah, fix it…)"
-};
-var WORDS_KEY = "mf-card-words";
-function cardWordSet() {
-	try {
-		const v = localStorage.getItem(WORDS_KEY);
-		return v === "plain" || v === "casual" || v === "friendly" ? v : DEFAULT_WORD_SET;
-	} catch {
-		return DEFAULT_WORD_SET;
-	}
-}
-var wordListeners = /* @__PURE__ */ new Set();
-function setCardWordSet(set) {
-	try {
-		localStorage.setItem(WORDS_KEY, set);
-	} catch {}
-	for (const fn of [...wordListeners]) fn();
-}
-function askFix() {
-	return buttonWords("failed_stop", cardWordSet())[0];
-}
-function subscribeCardWords(fn) {
-	wordListeners.add(fn);
-	return () => void wordListeners.delete(fn);
-}
-//#endregion
 //#region src/components/behaviors/BehaviorsCard.tsx
 function defaultFixInSession(plan, _stepIds) {
 	return fixInSession(plan.id, plan.title || plan.id);
@@ -63569,7 +63728,8 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 		state: flight.state,
 		canFix: fix,
 		gone,
-		retryWorks: retryWorksGone(step.kind, kinds)
+		retryWorks: retryWorksGone(step.kind, kinds),
+		gap: stepGap(flight)?.kind
 	});
 	const text = handed ? /^failed\b/i.test(failedReason) ? failedReason : "Failed: " + failedReason : ask === "owed" ? askSentence(rec, youText(flight)) : youText(flight);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -68871,7 +69031,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+V",
-			"Verify — the next that needs you"
+			"Go to the next Verify that needs you"
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => openBehaviors({ next: true })
@@ -70087,7 +70247,12 @@ async function renameSession(title, name, opts = {}) {
 		spot = spot || focusSpot(title) || focusSpot(now) || (sel === title || sel === now ? PANE_TERMINAL : null);
 		moveSessionTitle(title, now);
 		keepFocusAcrossRename(spot, now);
-		toast(`Renamed to “${now}”`);
+		if (opts.undo) toast(`Renamed to “${now}”`, { action: {
+			label: "Undo",
+			onClick: () => void renameSession(now, title),
+			ariaLabel: `Undo renaming “${title}” to “${now}”`
+		} });
+		else toast(`Renamed to “${now}”`);
 		refreshInstances();
 		return now;
 	} catch (err) {
@@ -74756,7 +74921,43 @@ function shiftYes(face) {
 	return y && y.outward && !y.careful && !y.off ? y : null;
 }
 function cardFace(card, set = "friendly", server = null) {
-	return servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server);
+	return withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server);
+}
+var GAP_KINDS = /* @__PURE__ */ new Set([
+	"route_paused",
+	"halted",
+	"ship"
+]);
+function withGap(face, card, server) {
+	const sc = server?.served;
+	const gap = sc?.gap;
+	if (!sc || !gap || !sc.yes || !GAP_KINDS.has(card.kind)) return face;
+	const outward = !!sc.yes.outward;
+	face.yes = {
+		label: sc.yes.label,
+		effect: sc.yes.effect,
+		key: outward || sc.yes.careful ? "" : "Y",
+		run: {
+			do: "op",
+			op: {
+				op: "extra",
+				act: "card",
+				id: sc.id,
+				answer: sc.yes.op || "yes"
+			}
+		},
+		outward,
+		careful: !!sc.yes.careful
+	};
+	face.lookAt = {
+		text: sc.look_at?.text || gap.how,
+		code: false
+	};
+	const kept = new Set((sc.extras || []).map((x) => x.op));
+	const same = (b) => b.run.do === "route" && (b.run.verb === "fix" || b.run.verb === "retry" && !kept.has("run_again") || (b.run.verb === "skip" || b.run.verb === "skip_paused") && !kept.has("skip"));
+	face.quiet = face.quiet.filter((b) => !same(b));
+	face.extras = face.extras.filter((b) => !same(b));
+	return face;
 }
 function failedOnce(face, card) {
 	if (card.kind === "halted" && (card.reason || card.failure)) face.headline = errorOnce(face.headline);
@@ -76797,14 +76998,16 @@ function FlightHaltedRow({ w, row, shown }) {
 	const at = fl?.step?.title || "";
 	const chip = STATE_WORDS.halted.label + (at ? " at " + at : "");
 	const kind = fl?.step?.kind || (full ? full.steps[full.cursor]?.kind : "") || "";
+	const gap = stepGap(full) || row?.flight?.step?.gap || null;
 	const remedies = haltedRemedies({
 		kind,
 		state: full?.state || "halted",
-		canFix: !!full && !gone && canFixStep(full),
+		canFix: !!full && !gone && !gap && canFixStep(full),
 		gone,
-		retryWorks: retryWorksGone(kind, kinds)
+		retryWorks: retryWorksGone(kind, kinds),
+		gap: gap?.kind
 	});
-	const why = haltedWhy(at, w.reason);
+	const why = gap ? gap.why + ". " + gap.how : haltedWhy(at, w.reason);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "pr-open-item ob-item ob-flight_halted",
 		"data-outbox-row": w.title || w.key,
@@ -78801,7 +79004,51 @@ var STAGE_WORDS = {
 	interrupt: REASON_LABEL$1.precommit_failed,
 	precommit: "running pre-commit hooks"
 };
-function foldedToastRow(t, ts) {
+var FOLD_KINDS = {
+	"st-failed": "Didn't work",
+	route: "Routes",
+	bell: "Notifications",
+	plus: "Started",
+	trash: "Removed",
+	gear: "Settings",
+	agent: "Agents",
+	device: "Computers",
+	send: "Sent",
+	undo: "Undone",
+	"st-landed": "Shipped",
+	idea: "Ideas",
+	terminal: "Sessions",
+	session: "Sessions",
+	edit: "Changed",
+	check: "Done"
+};
+function foldedHeading(t, sessions = []) {
+	const names = new Set(sessions);
+	const msg = (t.message || "").trim();
+	if (msg && names.has(msg)) return {
+		name: msg,
+		text: t.title
+	};
+	const colon = /^([^:\s]+): (.+)$/.exec(t.title);
+	if (colon && names.has(colon[1])) return {
+		name: colon[1],
+		text: colon[2] + (msg ? " — " + msg : "")
+	};
+	const text = t.title + (msg ? " — " + msg : "");
+	if (t.stays) return {
+		name: "Didn't work",
+		text
+	};
+	if (/^Route\b/.test(t.title)) return {
+		name: "Routes",
+		text
+	};
+	return {
+		name: FOLD_KINDS[t.icon || "check"] || "Note",
+		text
+	};
+}
+function foldedToastRow(t, ts, sessions = []) {
 	const acts = [];
 	if (t.action) acts.push({
 		label: t.action.label,
@@ -78813,12 +79060,13 @@ function foldedToastRow(t, ts) {
 		title: t.link.label,
 		run: () => t.link.onRun()
 	});
+	const { name, text } = foldedHeading(t, sessions);
 	return {
 		seq: 0,
 		ts,
 		session: "",
-		name: "Notices",
-		text: t.title + (t.message ? " — " + t.message : ""),
+		name,
+		text,
 		cls: t.stays ? "n-fail" : "n-info",
 		dedupe: "toast:" + t.id + ":" + t.title,
 		actions: acts.length ? acts : null,
@@ -79212,7 +79460,8 @@ function NotificationsBell() {
 		});
 	}, []);
 	(0, import_react.useEffect)(() => toastStore.onFold((t) => {
-		const row = foldedToastRow(t, Date.now() / 1e3);
+		const sessions = (queryClient.getQueryData(["instances"]) || []).map((i) => i.title);
+		const row = foldedToastRow(t, Date.now() / 1e3, sessions);
 		setNotifs((prev) => prev.some((x) => x.dedupe === row.dedupe) ? prev : [...prev, row]);
 	}), []);
 	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
@@ -82135,7 +82384,10 @@ function tileStatus(inst, ss, opts = {}) {
 		const n = prNumber(inst.pr_url);
 		return make("st-landed", n ? "Landed: PR " + n + " merged" : "Landed: its pull request is merged");
 	}
-	if (ss.readyToCheck) return make("st-review", "Done. Look over its work", { tip: aboutLine(inst) });
+	if (ss.readyToCheck) return make("st-review", "Done. Look over its work", {
+		tip: aboutLine(inst),
+		needsYou: true
+	});
 	if (ss.end === "stopped") return make("st-idle", IDLE + ". You stopped it", { tip: ss.hint || "" });
 	if (ss.end === "unconfirmed") return make("st-idle", IDLE + ". It stopped without saying it finished", { tip: ss.hint || "" });
 	if (ss.uncommitted) {
@@ -83448,7 +83700,7 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => useHubUi.getState().setOpen(true)
 	});
 	acts.push({
-		label: "Verify — next that needs you",
+		label: "Go to the next Verify that needs you",
 		hint: "Alt+V",
 		top: TOP.verify,
 		keywords: "verify behaviors check checklist test plan pushed changes work",
@@ -95935,7 +96187,9 @@ var NAME_VERBS = {
 	wake: "wake",
 	open: "open",
 	stop: "pause",
-	pause: "pause"
+	pause: "pause",
+	reopen: "reopen",
+	restart: "reopen"
 };
 var VERB_ROWS_MAX = 3;
 var NOT_NAMES = new Set("a an the this that these those it its it's them all everything every each my our your his her their of in on at by for to into onto from with without and or but not no as is are be up down out over off now then so me us".split(" "));
@@ -95956,10 +96210,12 @@ function wordScore(name, word) {
 	if (name.includes(word)) return 3;
 	return -1;
 }
-function verbOnName(text, sessions, computers = []) {
+var NEW_NAME = /^[A-Za-z0-9][\w.-]{0,59}$/;
+function verbOnName(text, sessions, computers = [], closed = []) {
 	let t = String(text || "").trim();
 	if (!t || t.includes("\n") || t.length > 80) return null;
-	t = t.toLowerCase().replace(/[.!?…]+$/, "").replace(POLITE, "").replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+	const said = t.replace(/[.!?…]+$/, "").replace(/[,\s]+please$/i, "").trim();
+	t = t.toLowerCase().replace(/[.!?…]+$/, "").replace(POLITE, "").replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim().replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
 	const m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
 	if (!m || !(m[1] in NAME_VERBS)) return null;
 	const verb = NAME_VERBS[m[1]];
@@ -95974,12 +96230,23 @@ function verbOnName(text, sessions, computers = []) {
 			rest = to[1];
 		}
 	}
+	let to = null;
+	if (verb === "rename") {
+		const named = /^(.+?) to (\S+)$/.exec(rest);
+		const asTyped = /\sto\s+(\S+)$/i.exec(said);
+		if (named && asTyped && NEW_NAME.test(asTyped[1])) {
+			to = asTyped[1];
+			rest = named[1];
+		}
+	}
 	rest = rest.replace(/^@/, "").replace(/^(?:the|my|this|that) /, "").replace(/ (?:session|agent|one)$/, "").trim();
 	const words = rest.split(" ").filter(Boolean);
 	if (!words.length || words.length > 2) return null;
 	const nameOf = (r) => [r.name, r.title.split("::").pop() || r.title].map((n) => String(n || "").toLowerCase()).filter(Boolean);
 	const scored = [];
-	sessions.forEach((r, i) => {
+	const pool = verb === "reopen" ? [...closed, ...sessions] : [...sessions];
+	const shut = new Set(verb === "reopen" ? closed : []);
+	pool.forEach((r, i) => {
 		const names = nameOf(r);
 		if (names.includes(rest)) return void scored.push({
 			r,
@@ -96002,13 +96269,704 @@ function verbOnName(text, sessions, computers = []) {
 	if (!scored.length) return null;
 	scored.sort((a, b) => a.s - b.s || a.i - b.i);
 	const tie = scored.length > 1 && scored[0].s === scored[1].s;
+	const hits = scored.slice(0, VERB_ROWS_MAX).map((x) => x.r);
 	return {
 		verb,
 		query: rest,
-		hits: scored.slice(0, VERB_ROWS_MAX).map((x) => x.r),
+		hits,
 		tie,
-		computer
+		computer,
+		closed: hits.map((h) => shut.has(h)),
+		to
 	};
+}
+//#endregion
+//#region src/components/work/quickSchedule.ts
+var DAY_NAMES = [
+	"sunday",
+	"monday",
+	"tuesday",
+	"wednesday",
+	"thursday",
+	"friday",
+	"saturday"
+];
+var clockOverride = null;
+function personH12() {
+	if (clockOverride !== null) return clockOverride;
+	try {
+		const o = new Intl.DateTimeFormat(void 0, { hour: "numeric" }).resolvedOptions();
+		if (typeof o.hour12 === "boolean") return o.hour12;
+		return o.hourCycle === "h11" || o.hourCycle === "h12";
+	} catch {
+		return false;
+	}
+}
+var pad2 = (n) => String(n).padStart(2, "0");
+function clockOf(at, h12 = personH12()) {
+	const m = /^(\d{1,2}):(\d{2})$/.exec(String(at || "").trim());
+	if (!m || Number(m[1]) > 23) return String(at || "").trim();
+	const h = Number(m[1]);
+	if (!h12) return pad2(h) + ":" + m[2];
+	return (h % 12 || 12) + ":" + m[2] + (h < 12 ? " AM" : " PM");
+}
+function dayOf(d) {
+	return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+function addDays(d, n) {
+	const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+	x.setDate(x.getDate() + n);
+	return x;
+}
+function onceAt(s) {
+	const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.date || "");
+	const t = /^(\d{1,2}):(\d{2})$/.exec(s.at || "");
+	if (!d || !t) return null;
+	return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+}
+function nextAt(h, m, now) {
+	const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m).getTime() > now.getTime() ? now : addDays(now, 1);
+	return {
+		days: "once",
+		at: pad2(h) + ":" + pad2(m),
+		date: dayOf(day)
+	};
+}
+function defaultSchedule(now = /* @__PURE__ */ new Date()) {
+	if (now.getHours() < 21) return {
+		days: "once",
+		at: "21:00",
+		date: dayOf(now)
+	};
+	const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0);
+	return {
+		days: "once",
+		at: pad2(next.getHours()) + ":00",
+		date: dayOf(next)
+	};
+}
+function withDays(s, days, now = /* @__PURE__ */ new Date()) {
+	if (days === "once") {
+		const t = /^(\d{1,2}):(\d{2})$/.exec(s.at);
+		return t ? nextAt(Number(t[1]), Number(t[2]), now) : defaultSchedule(now);
+	}
+	return {
+		days,
+		at: s.at,
+		...days === "weekly" ? { weekday: s.weekday ?? 1 } : {}
+	};
+}
+function dayWord(date, at, now) {
+	if (date === dayOf(now)) return Number(at.split(":")[0]) >= 17 ? "tonight" : "today";
+	if (date === dayOf(addDays(now, 1))) return "tomorrow";
+	const d = onceAt({
+		days: "once",
+		date,
+		at: "00:00"
+	});
+	if (!d) return "on " + date;
+	const wd = d.toLocaleDateString("en-US", { weekday: "short" });
+	const mon = d.toLocaleDateString("en-US", { month: "short" });
+	return "on " + wd + " " + d.getDate() + " " + mon + (d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear());
+}
+function scheduleWords(s, o = {}) {
+	const now = o.now ?? /* @__PURE__ */ new Date();
+	const at = clockOf(s.at, o.h12 ?? personH12());
+	if (s.days === "once") return "Once " + dayWord(s.date || dayOf(now), s.at, now) + " at " + at;
+	if (s.days === "weekly") {
+		const day = DAY_NAMES[s.weekday ?? 1] || "monday";
+		return day[0].toUpperCase() + day.slice(1) + "s at " + at;
+	}
+	return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + at;
+}
+function scheduledLine(s, o = {}) {
+	const w = scheduleWords(s, o).replace(/^Once /, "");
+	return "Scheduled: " + w[0].toLowerCase() + w.slice(1);
+}
+function weeklyLabel(weekday) {
+	const day = DAY_NAMES[weekday ?? 1] || "monday";
+	return "Every " + day[0].toUpperCase() + day.slice(1);
+}
+function scheduleBody$1(s) {
+	const [h, m] = (s.at || "0:0").split(":").map(Number);
+	if (s.days === "once") return { once: (s.date || "") + "T" + pad2(h) + ":" + pad2(m) };
+	if (s.days === "weekly") return { cron: `${m} ${h} * * ${s.weekday ?? 1}` };
+	return {
+		at: pad2(h) + ":" + pad2(m),
+		days: s.days === "weekdays" ? "weekdays" : "daily"
+	};
+}
+function scheduleProblem(s, now = /* @__PURE__ */ new Date()) {
+	if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(s.at || "")) return "Pick a time.";
+	if (s.days !== "once") return "";
+	const at = onceAt(s);
+	if (!at) return "Pick a day.";
+	return at.getTime() <= now.getTime() ? "Pick a day and time that are still ahead." : "";
+}
+var DAYS_RE = DAY_NAMES.join("|");
+var REPEAT_RE = new RegExp(`\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${DAYS_RE})s?|on\\s+(${DAYS_RE})s)\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?`, "i");
+var ONCE_RE = /* @__PURE__ */ new RegExp("\\b(tonight|tomorrow|this\\s+(?:morning|afternoon|evening)|today(?=\\s+at\\s+\\d))\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?", "i");
+var TIME_RES = [
+	/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s*$|\s*[.,;!?)]|\s+(?:tonight|today|tomorrow|this|every|each|on)\b)/i,
+	/\bat\s+(\d{1,2}):(\d{2})\s*(am|pm)?\b/i,
+	/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i
+];
+var PART_AT = {
+	morning: 9,
+	afternoon: 14,
+	evening: 18,
+	night: 21,
+	tonight: 21
+};
+function hourFor(h, ap, part) {
+	if (ap === "pm" && h < 12) return h + 12;
+	if (ap === "am") return h === 12 ? 0 : h;
+	if (h < 12 && (part === "evening" || part === "night" || part === "tonight" || part === "afternoon" && h <= 7)) return h + 12;
+	return h;
+}
+function clockFrom(hs, ms, ap, part) {
+	if (!hs) return null;
+	const h = hourFor(Number(hs), (ap || "").toLowerCase(), part);
+	const m = Number(ms || "0");
+	return h <= 23 && m <= 59 ? {
+		h,
+		m
+	} : null;
+}
+function tidy(s) {
+	const t = s.replace(/\s{2,}/g, " ").replace(/\s+([.,;!?])/g, "$1").replace(/^[\s,;:\u2014-]+|[\s,;:\u2014-]+$/g, "").trim();
+	return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+function scheduleFromText(text, now = /* @__PURE__ */ new Date()) {
+	let rest = String(text || "");
+	if (!rest.trim()) return null;
+	const cut = (m) => {
+		rest = rest.slice(0, m.index) + " " + rest.slice(m.index + m[0].length);
+	};
+	const timeAlone = (part) => {
+		for (const re of TIME_RES) {
+			const t = re.exec(rest);
+			if (t) {
+				cut(t);
+				return clockFrom(t[1], t[2], t[3], part);
+			}
+		}
+		return null;
+	};
+	const r = REPEAT_RE.exec(rest);
+	if (r) {
+		const unit = (r[1] ?? r[2]).toLowerCase();
+		const part = (r[3] || (unit in PART_AT ? unit : "")).toLowerCase();
+		cut(r);
+		const clock = clockFrom(r[4], r[5], r[6], part) ?? timeAlone(part) ?? {
+			h: PART_AT[part] ?? 9,
+			m: 0
+		};
+		const at = pad2(clock.h) + ":" + pad2(clock.m);
+		const day = DAY_NAMES.indexOf(unit);
+		return {
+			kind: "repeat",
+			fields: day >= 0 ? {
+				days: "weekly",
+				at,
+				weekday: day
+			} : unit === "week" ? {
+				days: "weekly",
+				at,
+				weekday: 1
+			} : unit === "weekday" ? {
+				days: "weekdays",
+				at
+			} : {
+				days: "daily",
+				at
+			},
+			prompt: tidy(rest) || tidy(text)
+		};
+	}
+	const o = ONCE_RE.exec(rest);
+	if (o) {
+		const word = o[1].toLowerCase().replace(/\s+/g, " ");
+		const part = (o[2] || (word === "tonight" ? "tonight" : word.startsWith("this ") ? word.slice(5) : word === "today" ? "afternoon" : "")).toLowerCase();
+		cut(o);
+		const clock = clockFrom(o[3], o[4], o[5], part) ?? timeAlone(part) ?? {
+			h: PART_AT[part] ?? 9,
+			m: 0
+		};
+		const tomorrow = word === "tomorrow";
+		const day = tomorrow ? addDays(now, 1) : now;
+		let fields = {
+			days: "once",
+			at: pad2(clock.h) + ":" + pad2(clock.m),
+			date: dayOf(day)
+		};
+		if (!tomorrow && (onceAt(fields)?.getTime() ?? 0) <= now.getTime()) fields = nextAt(clock.h, clock.m, now);
+		return {
+			kind: "once",
+			fields,
+			prompt: tidy(rest) || tidy(text)
+		};
+	}
+	const t = timeAlone("");
+	if (t) return {
+		kind: "time",
+		fields: nextAt(t.h, t.m, now),
+		prompt: tidy(rest) || tidy(text)
+	};
+	return null;
+}
+//#endregion
+//#region src/components/omnibox/thoughts.ts
+function splitThoughts(text) {
+	return String(text || "").split(/(?<=[.!?])\s+|\n+/).map((t) => t.trim().replace(/^(?:and|also|plus)\s+/i, "")).map((t) => t.trim()).filter((t) => /[A-Za-z0-9]/.test(t));
+}
+function tidyThought(t) {
+	const s = t.trim();
+	return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function namedSession(thought, names) {
+	const t = thought.trim();
+	for (const name of [...names].filter(Boolean).sort((a, b) => b.length - a.length)) {
+		const n = esc(name);
+		if (!new RegExp("(^|[^A-Za-z0-9_-])@?" + n + "(?![A-Za-z0-9_-])", "i").test(t)) continue;
+		const lead = new RegExp("^(?:(?:please\\s+)?(?:tell|ask|have)\\s+@?" + n + "\\s+(?:to\\s+)?|@?" + n + "\\s*[:,]\\s*)", "i");
+		const body = t.replace(lead, "").trim();
+		return {
+			title: name,
+			text: body ? tidyThought(body) : t
+		};
+	}
+	return null;
+}
+function leadingNames(thought, names) {
+	const lower = new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n]));
+	const titles = [];
+	let rest = thought.trim();
+	for (let m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest); m; m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest)) {
+		const hit = lower.get(m[1].toLowerCase());
+		if (!hit) return null;
+		if (!titles.includes(hit)) titles.push(hit);
+		rest = rest.slice(m[0].length);
+	}
+	if (titles.length < 2 || !rest.trim()) return null;
+	return {
+		titles,
+		text: tidyThought(rest)
+	};
+}
+function atName(thought) {
+	const m = /^@([^\s:,]+)[\s:,]+(\S[\s\S]*)$/.exec(String(thought || "").trim());
+	return m ? {
+		name: m[1],
+		body: tidyThought(m[2])
+	} : null;
+}
+function unknownAtName(thought, names, matchedBy) {
+	const at = atName(thought);
+	if (!at) return null;
+	if (matchedBy === "name") return null;
+	const lower = at.name.toLowerCase();
+	if (names.some((n) => n.toLowerCase() === lower)) return null;
+	if (leadingNames(thought, names) || namedSession(thought, names)) return null;
+	return at;
+}
+function heldForName(thought, at, session) {
+	const choices = [...session ? [{
+		kind: "session",
+		title: session,
+		how: "picked",
+		why: "You picked it",
+		confidence: ""
+	}] : [], {
+		kind: "new",
+		why: "You picked it"
+	}];
+	return {
+		quote: tidyThought(thought),
+		text: at.body,
+		to: null,
+		why: noSessionCalled(at.name),
+		choices
+	};
+}
+function noSessionCalled(name) {
+	return "No session called " + name;
+}
+function isIdeaCue(thought) {
+	return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
+}
+function scheduleCue(thought, now = /* @__PURE__ */ new Date()) {
+	const cue = scheduleFromText(thought, now);
+	if (!cue || cue.kind === "time") return null;
+	return {
+		when: scheduleWords(cue.fields, { now }),
+		schedule: scheduleBody$1(cue.fields),
+		prompt: cue.prompt,
+		fields: cue.fields
+	};
+}
+function placeByCue(thought, names) {
+	const quote = tidyThought(thought);
+	const several = leadingNames(thought, names);
+	if (several) {
+		const [title, ...also] = several.titles;
+		return {
+			quote,
+			text: several.text,
+			to: {
+				kind: "session",
+				title,
+				also,
+				how: "name",
+				why: "You named them",
+				confidence: "high"
+			},
+			why: "",
+			choices: []
+		};
+	}
+	const named = namedSession(thought, names);
+	if (named) return {
+		quote,
+		text: named.text,
+		to: {
+			kind: "session",
+			title: named.title,
+			how: "name",
+			why: "You named it",
+			confidence: "high"
+		},
+		why: "",
+		choices: []
+	};
+	const sched = scheduleCue(thought);
+	if (sched) return {
+		quote,
+		text: sched.prompt,
+		to: {
+			kind: "schedule",
+			when: sched.when,
+			schedule: sched.schedule,
+			prompt: sched.prompt,
+			why: "It says when"
+		},
+		why: "",
+		choices: []
+	};
+	if (isIdeaCue(thought)) return {
+		quote,
+		text: quote,
+		to: {
+			kind: "idea",
+			why: "It reads like an idea for later"
+		},
+		why: "",
+		choices: []
+	};
+	return null;
+}
+function placeFromPick(thought, pick) {
+	const quote = tidyThought(thought);
+	const text = pick.text && pick.text !== thought ? tidyThought(pick.text) : quote;
+	const newPlace = {
+		kind: "new",
+		repoPath: pick.repo?.path || void 0,
+		repoName: pick.repo?.name || void 0,
+		why: "No session is on this"
+	};
+	const why = whyLine$1({
+		how: pick.how,
+		reason: pick.reason
+	}) || pick.reason;
+	const target = pick.target || (pick.targets.length ? pick.targets[0] : null);
+	if (target && pick.confidence === "high") {
+		const also = pick.targets.filter((t) => t !== target);
+		return {
+			quote,
+			text,
+			to: {
+				kind: "session",
+				title: target,
+				...also.length ? { also } : {},
+				how: pick.how,
+				why,
+				confidence: "high"
+			},
+			why: "",
+			choices: []
+		};
+	}
+	if (!target && pick.new) return {
+		quote,
+		text,
+		to: newPlace,
+		why: "",
+		choices: []
+	};
+	if (target && pick.new) return {
+		quote,
+		text,
+		to: {
+			...newPlace,
+			why: pick.reason || newPlace.why
+		},
+		why: "",
+		choices: [{
+			kind: "session",
+			title: target,
+			how: "picked",
+			why: "You picked it",
+			confidence: ""
+		}]
+	};
+	const choices = [...target ? [target] : [], ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 2).map((t) => ({
+		kind: "session",
+		title: t,
+		how: "picked",
+		why: "You picked it",
+		confidence: ""
+	}));
+	if (choices.length < 2) choices.push(newPlace);
+	if (choices.length < 2) choices.push({
+		kind: "idea",
+		why: "You picked it"
+	});
+	return {
+		quote,
+		text,
+		to: null,
+		why: pick.reason || "Not sure where this goes",
+		choices
+	};
+}
+function waitingPiece(thought) {
+	const quote = tidyThought(thought);
+	return {
+		quote,
+		text: quote,
+		to: null,
+		why: "Looking for its place…",
+		choices: []
+	};
+}
+function placeWords$2(p) {
+	if (p.kind === "session") return namesLine([p.title, ...p.also || []]);
+	if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
+	if (p.kind === "idea") return "Saved as an idea";
+	return "Scheduled · " + p.when;
+}
+function sendAllWords(n) {
+	return n <= 1 ? "Send it" : `Send all ${n} thoughts`;
+}
+//#endregion
+//#region src/components/omnibox/omniModel.ts
+function exactName(text, rows) {
+	const t = String(text || "").trim().toLowerCase();
+	if (!t) return null;
+	return rows.find((r) => r.name.toLowerCase() === t || r.title.toLowerCase() === t) ?? null;
+}
+function boxMode(text, names, closed = []) {
+	if (!String(text || "").trim()) return "empty";
+	if (exactName(text, names)) return "name";
+	if (exactName(text, closed)) return "closed";
+	return splitThoughts(text).length >= 2 ? "many" : "one";
+}
+function closedRows(list, open, nameOf = (t) => t) {
+	if (!Array.isArray(list)) return [];
+	const openTitles = new Set(open.map((o) => o.title));
+	const when = (v) => {
+		const n = typeof v === "number" ? v : Date.parse(String(v ?? ""));
+		return isNaN(n) ? 0 : n;
+	};
+	const best = /* @__PURE__ */ new Map();
+	for (const e of list) {
+		const title = typeof e?.title === "string" ? e.title : "";
+		if (!title || openTitles.has(title) || typeof e.id !== "string") continue;
+		const row = {
+			id: e.id,
+			title,
+			name: nameOf(title) || title,
+			exists: e.exists !== false,
+			closedAt: when(e.closed_at)
+		};
+		const had = best.get(title);
+		if (!had || row.closedAt > had.closedAt) best.set(title, row);
+	}
+	return [...best.values()].sort((a, b) => b.closedAt - a.closedAt);
+}
+function findClosed(text, rows) {
+	const q = String(text || "").trim().toLowerCase();
+	if (!q) return [];
+	const holds = (r) => r.name.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+	const starts = (r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q);
+	const hits = rows.filter(holds);
+	return [...hits.filter(starts), ...hits.filter((r) => !starts(r))];
+}
+function clearClosed(text, rows, openNames) {
+	const q = String(text || "").trim().toLowerCase();
+	if (!q) return null;
+	const exact = exactName(text, rows);
+	if (exact) return exact;
+	if (openNames.some((o) => o.name.toLowerCase().startsWith(q) || o.title.toLowerCase().startsWith(q))) return null;
+	const starts = rows.filter((r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q));
+	return starts.length === 1 ? starts[0] : null;
+}
+function reopenRowWords(r) {
+	return r.exists ? {
+		label: "Reopen " + r.name,
+		sub: "Closed · Enter brings it back where it was"
+	} : {
+		label: "Reopen " + r.name + "…",
+		sub: "Closed, and its folder is gone · opens Recently closed"
+	};
+}
+var ONE_VERBS = {
+	stop: "pause",
+	pause: "pause",
+	halt: "pause",
+	freeze: "pause",
+	close: "close",
+	end: "close",
+	quit: "close"
+};
+var STOP_ALL_RE = /* @__PURE__ */ new RegExp("^(?:stop|pause|halt|freeze|kill|abort)(?: (?:all|everything|everyone|everybody|it all|all of it|all of them|them all|(?:every|each) (?:agent|session|thing)s?|(?:all )?(?:of )?(?:the |my )?(?:agents|sessions|work|routes)|all work))?(?: now)?$");
+function commandWords(text) {
+	return String(text || "").trim().toLowerCase().replace(/[.!]+$/, "").replace(/^(?:please|ok|okay|hey)[ ,]+/, "").replace(/[ ,]+please$/, "").replace(/\s+/g, " ").trim();
+}
+function stopRequest(text, sessions) {
+	const t = commandWords(text);
+	if (!t || t.length > 80) return null;
+	if (STOP_ALL_RE.test(t)) return { kind: "all" };
+	const m = /^(\w+) (?:the )?(.+?)(?: session)?$/.exec(t);
+	if (!m || !(m[1] in ONE_VERBS)) return null;
+	const hit = exactName(m[2], sessions);
+	return hit ? {
+		kind: "one",
+		action: ONE_VERBS[m[1]],
+		title: hit.title,
+		name: hit.name
+	} : null;
+}
+var STOP_TYPO_WORDS = /* @__PURE__ */ new Set([
+	"stop",
+	"pause",
+	"halt",
+	"freeze",
+	"all",
+	"everything",
+	"every",
+	"each",
+	"agent",
+	"agents",
+	"session",
+	"sessions",
+	"the",
+	"my",
+	"of",
+	"them",
+	"it",
+	"work",
+	"routes",
+	"now",
+	"and"
+]);
+function looseStop(text) {
+	const t = commandWords(text);
+	if (!t || t.length > 80 || t.includes("\n")) return false;
+	const words = t.replace(/([a-z])(stop|pause|halt|freeze)/g, "$1 $2").split(" ").filter(Boolean);
+	return words.some((w) => /^(?:stop|pause|halt|freeze)$/.test(w)) && words.every((w) => STOP_TYPO_WORDS.has(w));
+}
+var QUESTION_START = /^(?:how(?: do| can| could| should| would| does| to)?|where(?:'s| is| are| do| does| can)?|what(?:'s| is| are| does| do)?|whats|which|can i|could i|is (?:there|it)|are there|do i|does (?:it|this|mindflock)|why (?:can't|cant|won't|doesn't|does|do|is|are) (?:i|my|it|this|mindflock|the (?:session|route|phone|top box|sidebar)))\b/;
+var MINDFLOCK_WORDS = /\b(?:mindflock|this app|the app|use this|phones?|mobile|iphone|android|sessions?|routes?|settings?|preferences|accounts?|needs you|top box|sidebar|panes?|terminals?|canvas|incoming|intake|scheduled?|schedules?|bell|notifications?|ntfy|tailscale|themes?|light mode|shortcuts?|hotkeys?|tour|agents?|flock|dispatch|recently closed|recently sent|to-?dos?|stop all|stop everything|my computers?|another computer|worktrees?|copy of the repo|new session|new route|usage limits?)\b/;
+var CODE_PATH = /`|\b[a-z][a-z0-9]*(?:[._/][a-z0-9]+)+\b/;
+var CODE_CAMEL = /\b[a-z]+[A-Z][a-zA-Z]*\b/;
+var CODE_WORD_OK = /\b(?:iphone|ipad|macos|ios)\b/gi;
+function asksAboutMindFlock(text, names = []) {
+	const raw = String(text || "").trim();
+	if (!raw || raw.includes("\n") || raw.length > 200 || raw.startsWith("@")) return false;
+	const plain = raw.replace(CODE_WORD_OK, " ");
+	if (CODE_PATH.test(plain.toLowerCase()) || CODE_CAMEL.test(plain)) return false;
+	const t = raw.toLowerCase().replace(/\s+/g, " ");
+	if (/^(?:(?:can|could|would|will) (?:you|we)|please|let's|lets)\b/.test(t)) return false;
+	if (!QUESTION_START.test(t) && !t.endsWith("?")) return false;
+	const padded = " " + t.replace(/[^a-z0-9-]+/g, " ") + " ";
+	if (names.some((n) => n && n.length >= 3 && padded.includes(" " + n.toLowerCase() + " "))) return false;
+	return MINDFLOCK_WORDS.test(t);
+}
+function askRowLabel(text) {
+	const t = String(text || "").trim().replace(/\s+/g, " ");
+	return "Ask how something works: " + (t.length > 70 ? t.slice(0, 69).trimEnd() + "…" : t);
+}
+var LEGEND_RE = /\b(colou?rs?|icons?|legend|dots?|symbols?|signs?|shapes?|marks?|key to the)\b/;
+var LEGEND_KEYWORDS = "colours colors icons legend dots signs symbols shapes marks states what do the dots mean what does this icon mean key";
+function asksForLegend(text) {
+	const t = String(text || "").trim().toLowerCase();
+	if (!t || t.includes("\n") || !LEGEND_RE.test(t)) return false;
+	const words = t.split(/\s+/).length;
+	if (words <= FIND_WORDS) return true;
+	return words <= 8 && (/^(what|which|how|where)\b/.test(t) || t.endsWith("?"));
+}
+var KEY_TOKEN = /^(?:ctrl|alt|shift|meta|cmd|option|enter|return|esc|tab|space|backspace|delete|del|up|down|left|right|home|end|pgup|pgdn|f\d{1,2}|\S)$/i;
+function isKeyHint(hint) {
+	const t = String(hint || "").trim();
+	if (!t) return false;
+	return t.split(/\s+/).every((tok) => {
+		const keys = tok.split("+").filter(Boolean);
+		return keys.length > 0 && keys.every((k) => KEY_TOKEN.test(k));
+	});
+}
+var FIND_WORDS = 2;
+function looksLikeFind(text) {
+	const t = String(text || "").trim();
+	if (!t || /[.!?]$/.test(t) || t.includes("\n")) return false;
+	return t.split(/\s+/).length <= FIND_WORDS;
+}
+var OPEN_ROWS_MAX = 5;
+function nameWordScore(name, word) {
+	if (name.startsWith(word)) return 0;
+	const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
+	if (words.includes(word)) return 1;
+	if (words.some((w) => w.startsWith(word))) return 2;
+	if (word.length >= 3 && name.includes(word)) return 3;
+	return -1;
+}
+function nameMatches(text, rows) {
+	if (!looksLikeFind(text)) return [];
+	const words = String(text).trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const out = [];
+	rows.forEach((r, i) => {
+		const names = [r.name, r.title.split("::").pop() || r.title].map((n) => n.toLowerCase()).filter(Boolean);
+		let s = 0;
+		for (const w of words) {
+			const best = Math.min(...names.map((n) => nameWordScore(n, w)).map((x) => x < 0 ? Infinity : x));
+			if (best === Infinity) return;
+			s += best;
+		}
+		out.push({
+			r,
+			s,
+			i
+		});
+	});
+	return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
+}
+function commandHolds(query, label) {
+	const s = fuzzyScore(query.trim(), label);
+	return s >= 0 && s < 1e3;
+}
+function settingsRowLabel(entryLabel) {
+	const [screen, ...rest] = String(entryLabel || "").split(" → ");
+	return "Settings › " + screen + (rest.length ? " · " + rest.join(" · ") : "");
+}
+function footerWords(state, mac) {
+	return platformKeys(state === "sent" ? "Esc closes · each session's tile shows “You sent: …”" : state === "many" ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close" : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close", mac);
+}
+var EXAMPLE_TEXT = "the csv export should also handle refunds, the amounts were off in its test. tell api-auth to make the reset tokens last 15 minutes, not 30. can someone look at why the date picker test flakes in safari too. we should add a /health endpoint to acme-api that returns the build version. and eventually dark mode for the invoice pdf. every friday morning, update the dependencies";
+var MAX_LINES = 5;
+function fieldRows(text, cols = 70) {
+	const lines = String(text || "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / cols)), 0);
+	return Math.min(MAX_LINES, Math.max(1, lines));
 }
 //#endregion
 //#region src/components/omnibox/verbRows.ts
@@ -96026,7 +96984,8 @@ var ICON = {
 	sleep: "moon",
 	wake: "restart",
 	open: "chev-r",
-	pause: "pause"
+	pause: "pause",
+	reopen: "restart"
 };
 var CANT = {
 	close: "can't be closed now",
@@ -96035,8 +96994,58 @@ var CANT = {
 	sleep: "can't sleep now",
 	wake: "isn't asleep",
 	open: "can't be opened",
-	pause: "can't be paused now"
+	pause: "can't be paused now",
+	reopen: "can't be reopened"
 };
+function reopenRow$1(r, closed, why, base) {
+	if (closed) {
+		const c = r;
+		const w = reopenRowWords(c);
+		return {
+			...base,
+			key: base.key + ":closed",
+			label: w.label,
+			sub: why + w.sub,
+			run: () => c.exists ? void reopenFromList({
+				id: c.id,
+				title: c.title
+			}) : useUi.getState().openDialogFor("recent")
+		};
+	}
+	const inst = instances$2().find((i) => i.title === r.title);
+	const ss = inst ? deriveSessionState(inst) : null;
+	if (inst?.status === "paused") return {
+		...base,
+		label: "Resume " + r.name,
+		sub: why + "Paused · Enter starts the agent again in the same worktree",
+		run: () => void resumeSession(r.title)
+	};
+	if (inst?.sleeping) return {
+		...base,
+		label: "Wake " + r.name,
+		sub: why + "Asleep · Enter starts the agent again, with its conversation",
+		run: () => void wakeSession(r.title)
+	};
+	if (ss?.state === "offline" && ss.held) return {
+		...base,
+		label: "Start " + r.name,
+		sub: why + "Held after a crash · Enter starts its agent",
+		run: () => void startSession(r.title)
+	};
+	if (ss?.state === "offline" && ss.restartable) return {
+		...base,
+		label: (ss.restartLabel || "Restart") + " " + r.name,
+		sub: why + "Its agent is down · Enter starts it again, with its conversation",
+		run: () => void reviveSession(r.title)
+	};
+	return {
+		...base,
+		label: "Open " + r.name,
+		sub: why + "It is open and its agent is running · Enter opens it",
+		icon: "chev-r",
+		run: () => selectSession(r.title, { open: true })
+	};
+}
 function verbRows(ask, computers, choose) {
 	const sure = (r) => r.name.toLowerCase() === ask.query || r.title.toLowerCase() === ask.query;
 	const why = (r) => sure(r) ? "" : "“" + ask.query + "” is part of its name · ";
@@ -96052,6 +97061,7 @@ function verbRows(ask, computers, choose) {
 			sub: why(r) + "Enter opens it",
 			run: () => selectSession(r.title, { open: true })
 		}];
+		if (ask.verb === "reopen") return [reopenRow$1(r, !!ask.closed[i], why(r), base)];
 		const c = actionCtx(r.title);
 		if (ask.verb === "move") {
 			if (!sessionAction("moveToDevice").enabled(c)) return [cant(r, base)];
@@ -96073,6 +97083,14 @@ function verbRows(ask, computers, choose) {
 		const id = ACTION[ask.verb];
 		const a = sessionAction(id);
 		if (!a.enabled(c)) return [cant(r, base, a.why?.(c) || "")];
+		const to = ask.to;
+		if (id === "rename" && to) return [{
+			...base,
+			key: base.key + ":to",
+			label: "Rename " + r.name + " to " + to,
+			sub: why(r) + "Enter renames it · Undo in the toast",
+			run: () => void renameSession(r.title, to, { undo: true })
+		}];
 		return [{
 			...base,
 			label: actionLabel(id, c) + " — " + r.name,
@@ -97095,235 +98113,23 @@ function savePickerRect(r) {
 	} catch {}
 }
 //#endregion
-//#region src/components/work/quickSchedule.ts
-var DAY_NAMES = [
-	"sunday",
-	"monday",
-	"tuesday",
-	"wednesday",
-	"thursday",
-	"friday",
-	"saturday"
-];
-var clockOverride = null;
-function personH12() {
-	if (clockOverride !== null) return clockOverride;
-	try {
-		const o = new Intl.DateTimeFormat(void 0, { hour: "numeric" }).resolvedOptions();
-		if (typeof o.hour12 === "boolean") return o.hour12;
-		return o.hourCycle === "h11" || o.hourCycle === "h12";
-	} catch {
-		return false;
-	}
-}
-var pad2 = (n) => String(n).padStart(2, "0");
-function clockOf(at, h12 = personH12()) {
-	const m = /^(\d{1,2}):(\d{2})$/.exec(String(at || "").trim());
-	if (!m || Number(m[1]) > 23) return String(at || "").trim();
-	const h = Number(m[1]);
-	if (!h12) return pad2(h) + ":" + m[2];
-	return (h % 12 || 12) + ":" + m[2] + (h < 12 ? " AM" : " PM");
-}
-function dayOf(d) {
-	return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-}
-function addDays(d, n) {
-	const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-	x.setDate(x.getDate() + n);
-	return x;
-}
-function onceAt(s) {
-	const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.date || "");
-	const t = /^(\d{1,2}):(\d{2})$/.exec(s.at || "");
-	if (!d || !t) return null;
-	return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
-}
-function nextAt(h, m, now) {
-	const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m).getTime() > now.getTime() ? now : addDays(now, 1);
+//#region src/components/work/scheduledToast.ts
+function scheduledActions(saved, dapi, here) {
+	const names = saved.filter(Boolean);
 	return {
-		days: "once",
-		at: pad2(h) + ":" + pad2(m),
-		date: dayOf(day)
-	};
-}
-function defaultSchedule(now = /* @__PURE__ */ new Date()) {
-	if (now.getHours() < 21) return {
-		days: "once",
-		at: "21:00",
-		date: dayOf(now)
-	};
-	const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0);
-	return {
-		days: "once",
-		at: pad2(next.getHours()) + ":00",
-		date: dayOf(next)
-	};
-}
-function withDays(s, days, now = /* @__PURE__ */ new Date()) {
-	if (days === "once") {
-		const t = /^(\d{1,2}):(\d{2})$/.exec(s.at);
-		return t ? nextAt(Number(t[1]), Number(t[2]), now) : defaultSchedule(now);
-	}
-	return {
-		days,
-		at: s.at,
-		...days === "weekly" ? { weekday: s.weekday ?? 1 } : {}
-	};
-}
-function dayWord(date, at, now) {
-	if (date === dayOf(now)) return Number(at.split(":")[0]) >= 17 ? "tonight" : "today";
-	if (date === dayOf(addDays(now, 1))) return "tomorrow";
-	const d = onceAt({
-		days: "once",
-		date,
-		at: "00:00"
-	});
-	if (!d) return "on " + date;
-	const wd = d.toLocaleDateString("en-US", { weekday: "short" });
-	const mon = d.toLocaleDateString("en-US", { month: "short" });
-	return "on " + wd + " " + d.getDate() + " " + mon + (d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear());
-}
-function scheduleWords(s, o = {}) {
-	const now = o.now ?? /* @__PURE__ */ new Date();
-	const at = clockOf(s.at, o.h12 ?? personH12());
-	if (s.days === "once") return "Once " + dayWord(s.date || dayOf(now), s.at, now) + " at " + at;
-	if (s.days === "weekly") {
-		const day = DAY_NAMES[s.weekday ?? 1] || "monday";
-		return day[0].toUpperCase() + day.slice(1) + "s at " + at;
-	}
-	return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + at;
-}
-function weeklyLabel(weekday) {
-	const day = DAY_NAMES[weekday ?? 1] || "monday";
-	return "Every " + day[0].toUpperCase() + day.slice(1);
-}
-function scheduleBody$1(s) {
-	const [h, m] = (s.at || "0:0").split(":").map(Number);
-	if (s.days === "once") return { once: (s.date || "") + "T" + pad2(h) + ":" + pad2(m) };
-	if (s.days === "weekly") return { cron: `${m} ${h} * * ${s.weekday ?? 1}` };
-	return {
-		at: pad2(h) + ":" + pad2(m),
-		days: s.days === "weekdays" ? "weekdays" : "daily"
-	};
-}
-function scheduleProblem(s, now = /* @__PURE__ */ new Date()) {
-	if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(s.at || "")) return "Pick a time.";
-	if (s.days !== "once") return "";
-	const at = onceAt(s);
-	if (!at) return "Pick a day.";
-	return at.getTime() <= now.getTime() ? "Pick a day and time that are still ahead." : "";
-}
-var DAYS_RE = DAY_NAMES.join("|");
-var REPEAT_RE = new RegExp(`\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${DAYS_RE})s?|on\\s+(${DAYS_RE})s)\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?`, "i");
-var ONCE_RE = /* @__PURE__ */ new RegExp("\\b(tonight|tomorrow|this\\s+(?:morning|afternoon|evening)|today(?=\\s+at\\s+\\d))\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?", "i");
-var TIME_RES = [
-	/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s*$|\s*[.,;!?)]|\s+(?:tonight|today|tomorrow|this|every|each|on)\b)/i,
-	/\bat\s+(\d{1,2}):(\d{2})\s*(am|pm)?\b/i,
-	/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i
-];
-var PART_AT = {
-	morning: 9,
-	afternoon: 14,
-	evening: 18,
-	night: 21,
-	tonight: 21
-};
-function hourFor(h, ap, part) {
-	if (ap === "pm" && h < 12) return h + 12;
-	if (ap === "am") return h === 12 ? 0 : h;
-	if (h < 12 && (part === "evening" || part === "night" || part === "tonight" || part === "afternoon" && h <= 7)) return h + 12;
-	return h;
-}
-function clockFrom(hs, ms, ap, part) {
-	if (!hs) return null;
-	const h = hourFor(Number(hs), (ap || "").toLowerCase(), part);
-	const m = Number(ms || "0");
-	return h <= 23 && m <= 59 ? {
-		h,
-		m
-	} : null;
-}
-function tidy(s) {
-	const t = s.replace(/\s{2,}/g, " ").replace(/\s+([.,;!?])/g, "$1").replace(/^[\s,;:\u2014-]+|[\s,;:\u2014-]+$/g, "").trim();
-	return t ? t[0].toUpperCase() + t.slice(1) : t;
-}
-function scheduleFromText(text, now = /* @__PURE__ */ new Date()) {
-	let rest = String(text || "");
-	if (!rest.trim()) return null;
-	const cut = (m) => {
-		rest = rest.slice(0, m.index) + " " + rest.slice(m.index + m[0].length);
-	};
-	const timeAlone = (part) => {
-		for (const re of TIME_RES) {
-			const t = re.exec(rest);
-			if (t) {
-				cut(t);
-				return clockFrom(t[1], t[2], t[3], part);
-			}
+		action: names.length ? {
+			label: "Undo",
+			ariaLabel: "Undo: take the schedule back",
+			onClick: () => void Promise.all(names.map((n) => dapi("/api/templates/" + encodeURIComponent(n), { method: "DELETE" }))).then(() => {
+				if (here) ensureTemplates(true);
+				toast(names.length > 1 ? "Not scheduled. The " + names.length + " tasks are off Scheduled" : "Not scheduled. It is off Scheduled");
+			}, (e) => toast("Couldn't take it back: " + errMsg(e), { error: true }))
+		} : void 0,
+		link: {
+			label: "Open",
+			onClick: () => useUi.getState().openDialogFor("intake", "scheduled")
 		}
-		return null;
 	};
-	const r = REPEAT_RE.exec(rest);
-	if (r) {
-		const unit = (r[1] ?? r[2]).toLowerCase();
-		const part = (r[3] || (unit in PART_AT ? unit : "")).toLowerCase();
-		cut(r);
-		const clock = clockFrom(r[4], r[5], r[6], part) ?? timeAlone(part) ?? {
-			h: PART_AT[part] ?? 9,
-			m: 0
-		};
-		const at = pad2(clock.h) + ":" + pad2(clock.m);
-		const day = DAY_NAMES.indexOf(unit);
-		return {
-			kind: "repeat",
-			fields: day >= 0 ? {
-				days: "weekly",
-				at,
-				weekday: day
-			} : unit === "week" ? {
-				days: "weekly",
-				at,
-				weekday: 1
-			} : unit === "weekday" ? {
-				days: "weekdays",
-				at
-			} : {
-				days: "daily",
-				at
-			},
-			prompt: tidy(rest) || tidy(text)
-		};
-	}
-	const o = ONCE_RE.exec(rest);
-	if (o) {
-		const word = o[1].toLowerCase().replace(/\s+/g, " ");
-		const part = (o[2] || (word === "tonight" ? "tonight" : word.startsWith("this ") ? word.slice(5) : word === "today" ? "afternoon" : "")).toLowerCase();
-		cut(o);
-		const clock = clockFrom(o[3], o[4], o[5], part) ?? timeAlone(part) ?? {
-			h: PART_AT[part] ?? 9,
-			m: 0
-		};
-		const tomorrow = word === "tomorrow";
-		const day = tomorrow ? addDays(now, 1) : now;
-		let fields = {
-			days: "once",
-			at: pad2(clock.h) + ":" + pad2(clock.m),
-			date: dayOf(day)
-		};
-		if (!tomorrow && (onceAt(fields)?.getTime() ?? 0) <= now.getTime()) fields = nextAt(clock.h, clock.m, now);
-		return {
-			kind: "once",
-			fields,
-			prompt: tidy(rest) || tidy(text)
-		};
-	}
-	const t = timeAlone("");
-	if (t) return {
-		kind: "time",
-		fields: nextAt(t.h, t.m, now),
-		prompt: tidy(rest) || tidy(text)
-	};
-	return null;
 }
 //#endregion
 //#region src/components/work/WorkBox.tsx
@@ -97904,7 +98710,10 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 				repo_path: folderNow.path,
 				schedule: scheduleBody$1(schedule)
 			} }))?.template?.name || asked;
-			toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
+			toast(scheduledLine(schedule), {
+				message: name + " · in " + folderNow.name,
+				...scheduledActions([name], api, true)
+			});
 			finish({
 				dest: "schedule",
 				title: name
@@ -98277,459 +99086,6 @@ function PastSessionDialog() {
 			})
 		]
 	});
-}
-//#endregion
-//#region src/components/omnibox/thoughts.ts
-function splitThoughts(text) {
-	return String(text || "").split(/(?<=[.!?])\s+|\n+/).map((t) => t.trim().replace(/^(?:and|also|plus)\s+/i, "")).map((t) => t.trim()).filter((t) => /[A-Za-z0-9]/.test(t));
-}
-function tidyThought(t) {
-	const s = t.trim();
-	return s ? s[0].toUpperCase() + s.slice(1) : s;
-}
-var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function namedSession(thought, names) {
-	const t = thought.trim();
-	for (const name of [...names].filter(Boolean).sort((a, b) => b.length - a.length)) {
-		const n = esc(name);
-		if (!new RegExp("(^|[^A-Za-z0-9_-])@?" + n + "(?![A-Za-z0-9_-])", "i").test(t)) continue;
-		const lead = new RegExp("^(?:(?:please\\s+)?(?:tell|ask|have)\\s+@?" + n + "\\s+(?:to\\s+)?|@?" + n + "\\s*[:,]\\s*)", "i");
-		const body = t.replace(lead, "").trim();
-		return {
-			title: name,
-			text: body ? tidyThought(body) : t
-		};
-	}
-	return null;
-}
-function leadingNames(thought, names) {
-	const lower = new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n]));
-	const titles = [];
-	let rest = thought.trim();
-	for (let m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest); m; m = /^@([A-Za-z0-9_.-]+)[\s,]*/.exec(rest)) {
-		const hit = lower.get(m[1].toLowerCase());
-		if (!hit) return null;
-		if (!titles.includes(hit)) titles.push(hit);
-		rest = rest.slice(m[0].length);
-	}
-	if (titles.length < 2 || !rest.trim()) return null;
-	return {
-		titles,
-		text: tidyThought(rest)
-	};
-}
-function atName(thought) {
-	const m = /^@([^\s:,]+)[\s:,]+(\S[\s\S]*)$/.exec(String(thought || "").trim());
-	return m ? {
-		name: m[1],
-		body: tidyThought(m[2])
-	} : null;
-}
-function unknownAtName(thought, names, matchedBy) {
-	const at = atName(thought);
-	if (!at) return null;
-	if (matchedBy === "name") return null;
-	const lower = at.name.toLowerCase();
-	if (names.some((n) => n.toLowerCase() === lower)) return null;
-	if (leadingNames(thought, names) || namedSession(thought, names)) return null;
-	return at;
-}
-function heldForName(thought, at, session) {
-	const choices = [...session ? [{
-		kind: "session",
-		title: session,
-		how: "picked",
-		why: "You picked it",
-		confidence: ""
-	}] : [], {
-		kind: "new",
-		why: "You picked it"
-	}];
-	return {
-		quote: tidyThought(thought),
-		text: at.body,
-		to: null,
-		why: noSessionCalled(at.name),
-		choices
-	};
-}
-function noSessionCalled(name) {
-	return "No session called " + name;
-}
-function isIdeaCue(thought) {
-	return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
-}
-function scheduleCue(thought, now = /* @__PURE__ */ new Date()) {
-	const cue = scheduleFromText(thought, now);
-	if (!cue || cue.kind === "time") return null;
-	return {
-		when: scheduleWords(cue.fields, { now }),
-		schedule: scheduleBody$1(cue.fields),
-		prompt: cue.prompt,
-		fields: cue.fields
-	};
-}
-function placeByCue(thought, names) {
-	const quote = tidyThought(thought);
-	const several = leadingNames(thought, names);
-	if (several) {
-		const [title, ...also] = several.titles;
-		return {
-			quote,
-			text: several.text,
-			to: {
-				kind: "session",
-				title,
-				also,
-				how: "name",
-				why: "You named them",
-				confidence: "high"
-			},
-			why: "",
-			choices: []
-		};
-	}
-	const named = namedSession(thought, names);
-	if (named) return {
-		quote,
-		text: named.text,
-		to: {
-			kind: "session",
-			title: named.title,
-			how: "name",
-			why: "You named it",
-			confidence: "high"
-		},
-		why: "",
-		choices: []
-	};
-	const sched = scheduleCue(thought);
-	if (sched) return {
-		quote,
-		text: sched.prompt,
-		to: {
-			kind: "schedule",
-			when: sched.when,
-			schedule: sched.schedule,
-			prompt: sched.prompt,
-			why: "It says when"
-		},
-		why: "",
-		choices: []
-	};
-	if (isIdeaCue(thought)) return {
-		quote,
-		text: quote,
-		to: {
-			kind: "idea",
-			why: "It reads like an idea for later"
-		},
-		why: "",
-		choices: []
-	};
-	return null;
-}
-function placeFromPick(thought, pick) {
-	const quote = tidyThought(thought);
-	const text = pick.text && pick.text !== thought ? tidyThought(pick.text) : quote;
-	const newPlace = {
-		kind: "new",
-		repoPath: pick.repo?.path || void 0,
-		repoName: pick.repo?.name || void 0,
-		why: "No session is on this"
-	};
-	const why = whyLine$1({
-		how: pick.how,
-		reason: pick.reason
-	}) || pick.reason;
-	const target = pick.target || (pick.targets.length ? pick.targets[0] : null);
-	if (target && pick.confidence === "high") {
-		const also = pick.targets.filter((t) => t !== target);
-		return {
-			quote,
-			text,
-			to: {
-				kind: "session",
-				title: target,
-				...also.length ? { also } : {},
-				how: pick.how,
-				why,
-				confidence: "high"
-			},
-			why: "",
-			choices: []
-		};
-	}
-	if (!target && pick.new) return {
-		quote,
-		text,
-		to: newPlace,
-		why: "",
-		choices: []
-	};
-	if (target && pick.new) return {
-		quote,
-		text,
-		to: {
-			...newPlace,
-			why: pick.reason || newPlace.why
-		},
-		why: "",
-		choices: [{
-			kind: "session",
-			title: target,
-			how: "picked",
-			why: "You picked it",
-			confidence: ""
-		}]
-	};
-	const choices = [...target ? [target] : [], ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 2).map((t) => ({
-		kind: "session",
-		title: t,
-		how: "picked",
-		why: "You picked it",
-		confidence: ""
-	}));
-	if (choices.length < 2) choices.push(newPlace);
-	if (choices.length < 2) choices.push({
-		kind: "idea",
-		why: "You picked it"
-	});
-	return {
-		quote,
-		text,
-		to: null,
-		why: pick.reason || "Not sure where this goes",
-		choices
-	};
-}
-function waitingPiece(thought) {
-	const quote = tidyThought(thought);
-	return {
-		quote,
-		text: quote,
-		to: null,
-		why: "Looking for its place…",
-		choices: []
-	};
-}
-function placeWords$1(p) {
-	if (p.kind === "session") return namesLine([p.title, ...p.also || []]);
-	if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
-	if (p.kind === "idea") return "Saved as an idea";
-	return "Scheduled · " + p.when;
-}
-function sendAllWords(n) {
-	return n <= 1 ? "Send it" : `Send all ${n} thoughts`;
-}
-//#endregion
-//#region src/components/omnibox/omniModel.ts
-function exactName(text, rows) {
-	const t = String(text || "").trim().toLowerCase();
-	if (!t) return null;
-	return rows.find((r) => r.name.toLowerCase() === t || r.title.toLowerCase() === t) ?? null;
-}
-function boxMode(text, names, closed = []) {
-	if (!String(text || "").trim()) return "empty";
-	if (exactName(text, names)) return "name";
-	if (exactName(text, closed)) return "closed";
-	return splitThoughts(text).length >= 2 ? "many" : "one";
-}
-function closedRows(list, open, nameOf = (t) => t) {
-	if (!Array.isArray(list)) return [];
-	const openTitles = new Set(open.map((o) => o.title));
-	const when = (v) => {
-		const n = typeof v === "number" ? v : Date.parse(String(v ?? ""));
-		return isNaN(n) ? 0 : n;
-	};
-	const best = /* @__PURE__ */ new Map();
-	for (const e of list) {
-		const title = typeof e?.title === "string" ? e.title : "";
-		if (!title || openTitles.has(title) || typeof e.id !== "string") continue;
-		const row = {
-			id: e.id,
-			title,
-			name: nameOf(title) || title,
-			exists: e.exists !== false,
-			closedAt: when(e.closed_at)
-		};
-		const had = best.get(title);
-		if (!had || row.closedAt > had.closedAt) best.set(title, row);
-	}
-	return [...best.values()].sort((a, b) => b.closedAt - a.closedAt);
-}
-function findClosed(text, rows) {
-	const q = String(text || "").trim().toLowerCase();
-	if (!q) return [];
-	const holds = (r) => r.name.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
-	const starts = (r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q);
-	const hits = rows.filter(holds);
-	return [...hits.filter(starts), ...hits.filter((r) => !starts(r))];
-}
-function clearClosed(text, rows, openNames) {
-	const q = String(text || "").trim().toLowerCase();
-	if (!q) return null;
-	const exact = exactName(text, rows);
-	if (exact) return exact;
-	if (openNames.some((o) => o.name.toLowerCase().startsWith(q) || o.title.toLowerCase().startsWith(q))) return null;
-	const starts = rows.filter((r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q));
-	return starts.length === 1 ? starts[0] : null;
-}
-function reopenRowWords(r) {
-	return r.exists ? {
-		label: "Reopen " + r.name,
-		sub: "Closed · Enter brings it back where it was"
-	} : {
-		label: "Reopen " + r.name + "…",
-		sub: "Closed, and its folder is gone · opens Recently closed"
-	};
-}
-var ONE_VERBS = {
-	stop: "pause",
-	pause: "pause",
-	halt: "pause",
-	freeze: "pause",
-	close: "close",
-	end: "close",
-	quit: "close"
-};
-var STOP_ALL_RE = /* @__PURE__ */ new RegExp("^(?:stop|pause|halt|freeze|kill|abort)(?: (?:all|everything|everyone|everybody|it all|all of it|all of them|them all|(?:every|each) (?:agent|session|thing)s?|(?:all )?(?:of )?(?:the |my )?(?:agents|sessions|work|routes)|all work))?(?: now)?$");
-function commandWords(text) {
-	return String(text || "").trim().toLowerCase().replace(/[.!]+$/, "").replace(/^(?:please|ok|okay|hey)[ ,]+/, "").replace(/[ ,]+please$/, "").replace(/\s+/g, " ").trim();
-}
-function stopRequest(text, sessions) {
-	const t = commandWords(text);
-	if (!t || t.length > 80) return null;
-	if (STOP_ALL_RE.test(t)) return { kind: "all" };
-	const m = /^(\w+) (?:the )?(.+?)(?: session)?$/.exec(t);
-	if (!m || !(m[1] in ONE_VERBS)) return null;
-	const hit = exactName(m[2], sessions);
-	return hit ? {
-		kind: "one",
-		action: ONE_VERBS[m[1]],
-		title: hit.title,
-		name: hit.name
-	} : null;
-}
-var STOP_TYPO_WORDS = /* @__PURE__ */ new Set([
-	"stop",
-	"pause",
-	"halt",
-	"freeze",
-	"all",
-	"everything",
-	"every",
-	"each",
-	"agent",
-	"agents",
-	"session",
-	"sessions",
-	"the",
-	"my",
-	"of",
-	"them",
-	"it",
-	"work",
-	"routes",
-	"now",
-	"and"
-]);
-function looseStop(text) {
-	const t = commandWords(text);
-	if (!t || t.length > 80 || t.includes("\n")) return false;
-	const words = t.replace(/([a-z])(stop|pause|halt|freeze)/g, "$1 $2").split(" ").filter(Boolean);
-	return words.some((w) => /^(?:stop|pause|halt|freeze)$/.test(w)) && words.every((w) => STOP_TYPO_WORDS.has(w));
-}
-var QUESTION_START = /^(?:how(?: do| can| could| should| would| does| to)?|where(?:'s| is| are| do| does| can)?|what(?:'s| is| are| does| do)?|whats|which|can i|could i|is (?:there|it)|are there|do i|does (?:it|this|mindflock)|why (?:can't|cant|won't|doesn't|does|do|is|are) (?:i|my|it|this|mindflock|the (?:session|route|phone|top box|sidebar)))\b/;
-var MINDFLOCK_WORDS = /\b(?:mindflock|this app|the app|use this|phones?|mobile|iphone|android|sessions?|routes?|settings?|preferences|accounts?|needs you|top box|sidebar|panes?|terminals?|canvas|incoming|intake|scheduled?|schedules?|bell|notifications?|ntfy|tailscale|themes?|light mode|shortcuts?|hotkeys?|tour|agents?|flock|dispatch|recently closed|recently sent|to-?dos?|stop all|stop everything|my computers?|another computer|worktrees?|copy of the repo|new session|new route|usage limits?)\b/;
-var CODE_PATH = /`|\b[a-z][a-z0-9]*(?:[._/][a-z0-9]+)+\b/;
-var CODE_CAMEL = /\b[a-z]+[A-Z][a-zA-Z]*\b/;
-var CODE_WORD_OK = /\b(?:iphone|ipad|macos|ios)\b/gi;
-function asksAboutMindFlock(text, names = []) {
-	const raw = String(text || "").trim();
-	if (!raw || raw.includes("\n") || raw.length > 200 || raw.startsWith("@")) return false;
-	const plain = raw.replace(CODE_WORD_OK, " ");
-	if (CODE_PATH.test(plain.toLowerCase()) || CODE_CAMEL.test(plain)) return false;
-	const t = raw.toLowerCase().replace(/\s+/g, " ");
-	if (/^(?:(?:can|could|would|will) (?:you|we)|please|let's|lets)\b/.test(t)) return false;
-	if (!QUESTION_START.test(t) && !t.endsWith("?")) return false;
-	const padded = " " + t.replace(/[^a-z0-9-]+/g, " ") + " ";
-	if (names.some((n) => n && n.length >= 3 && padded.includes(" " + n.toLowerCase() + " "))) return false;
-	return MINDFLOCK_WORDS.test(t);
-}
-function askRowLabel(text) {
-	const t = String(text || "").trim().replace(/\s+/g, " ");
-	return "Ask how something works: " + (t.length > 70 ? t.slice(0, 69).trimEnd() + "…" : t);
-}
-var LEGEND_RE = /\b(colou?rs?|icons?|legend|dots?|symbols?|signs?|shapes?|marks?|key to the)\b/;
-var LEGEND_KEYWORDS = "colours colors icons legend dots signs symbols shapes marks states what do the dots mean what does this icon mean key";
-function asksForLegend(text) {
-	const t = String(text || "").trim().toLowerCase();
-	if (!t || t.includes("\n") || !LEGEND_RE.test(t)) return false;
-	const words = t.split(/\s+/).length;
-	if (words <= FIND_WORDS) return true;
-	return words <= 8 && (/^(what|which|how|where)\b/.test(t) || t.endsWith("?"));
-}
-var KEY_TOKEN = /^(?:ctrl|alt|shift|meta|cmd|option|enter|return|esc|tab|space|backspace|delete|del|up|down|left|right|home|end|pgup|pgdn|f\d{1,2}|\S)$/i;
-function isKeyHint(hint) {
-	const t = String(hint || "").trim();
-	if (!t) return false;
-	return t.split(/\s+/).every((tok) => {
-		const keys = tok.split("+").filter(Boolean);
-		return keys.length > 0 && keys.every((k) => KEY_TOKEN.test(k));
-	});
-}
-var FIND_WORDS = 2;
-function looksLikeFind(text) {
-	const t = String(text || "").trim();
-	if (!t || /[.!?]$/.test(t) || t.includes("\n")) return false;
-	return t.split(/\s+/).length <= FIND_WORDS;
-}
-var OPEN_ROWS_MAX = 5;
-function nameWordScore(name, word) {
-	if (name.startsWith(word)) return 0;
-	const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
-	if (words.includes(word)) return 1;
-	if (words.some((w) => w.startsWith(word))) return 2;
-	if (word.length >= 3 && name.includes(word)) return 3;
-	return -1;
-}
-function nameMatches(text, rows) {
-	if (!looksLikeFind(text)) return [];
-	const words = String(text).trim().toLowerCase().split(/\s+/).filter(Boolean);
-	const out = [];
-	rows.forEach((r, i) => {
-		const names = [r.name, r.title.split("::").pop() || r.title].map((n) => n.toLowerCase()).filter(Boolean);
-		let s = 0;
-		for (const w of words) {
-			const best = Math.min(...names.map((n) => nameWordScore(n, w)).map((x) => x < 0 ? Infinity : x));
-			if (best === Infinity) return;
-			s += best;
-		}
-		out.push({
-			r,
-			s,
-			i
-		});
-	});
-	return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
-}
-function commandHolds(query, label) {
-	const s = fuzzyScore(query.trim(), label);
-	return s >= 0 && s < 1e3;
-}
-function settingsRowLabel(entryLabel) {
-	const [screen, ...rest] = String(entryLabel || "").split(" → ");
-	return "Settings › " + screen + (rest.length ? " · " + rest.join(" · ") : "");
-}
-function footerWords(state, mac) {
-	return platformKeys(state === "sent" ? "Esc closes · each session's tile shows “You sent: …”" : state === "many" ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close" : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close", mac);
-}
-var EXAMPLE_TEXT = "the csv export should also handle refunds, the amounts were off in its test. tell api-auth to make the reset tokens last 15 minutes, not 30. can someone look at why the date picker test flakes in safari too. we should add a /health endpoint to acme-api that returns the build version. and eventually dark mode for the invoice pdf. every friday morning, update the dependencies";
-var MAX_LINES = 5;
-function fieldRows(text, cols = 70) {
-	const lines = String(text || "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / cols)), 0);
-	return Math.min(MAX_LINES, Math.max(1, lines));
 }
 //#endregion
 //#region src/lib/routesPick.ts
@@ -99630,8 +99986,8 @@ function groundedDiagram(f, kinds) {
 function needsSession(plan) {
 	return plan.lane ? plan.name + " carries a session's work — drag it onto a session's line" : "";
 }
-function defaultStepFor(def) {
-	return newStep(def, []);
+function defaultStepFor(def, set) {
+	return newStep(def, [], set);
 }
 function sourcePlanId(steps, plans) {
 	if (!steps.length) return "";
@@ -99907,7 +100263,16 @@ function catalogMatch(query, ...texts) {
 	return words.every((w) => hay.includes(w));
 }
 function filterKinds(kinds, query) {
-	return kinds.filter((k) => catalogMatch(query, k.default_title || "", kindName(k), k.label, k.kind, k.summary));
+	return kinds.filter((k) => catalogMatch(query, k.default_title || "", kindName(k), k.label, k.kind, k.summary, k.kind === "ship" ? SHIP_LANE_WORDS : ""));
+}
+var SHIP_LANE_WORDS = Object.values(SHIP_LANE_TITLES).join("\n") + "\npull request\nopen a PR";
+function laneOfQuery(query) {
+	const words = query.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+	const starts = (word) => words.some((w) => w.length >= 3 && word.startsWith(w));
+	if (starts("merge")) return "merge";
+	if (words.some((w) => w === "pr" || w === "prs") || starts("pull")) return "pr";
+	if (starts("commit")) return "commit";
+	return null;
 }
 function stopCardName(def) {
 	const title = (def.default_title || "").trim();
@@ -100008,16 +100373,28 @@ function familyGroups(kinds, grouped = hasFamilies(kinds)) {
 }
 function catalogCards(kinds, plans, query) {
 	const grouped = hasFamilies(kinds);
+	const lane = laneOfQuery(query);
+	const card = (def) => def.kind === "ship" && lane ? {
+		section: "blocks",
+		key: "kind:" + def.kind,
+		drop: {
+			kind: def.kind,
+			config: { lane }
+		},
+		name: SHIP_LANE_TITLES[lane],
+		perch: false,
+		def
+	} : {
+		section: "blocks",
+		key: "kind:" + def.kind,
+		drop: { kind: def.kind },
+		name: stopCardName(def),
+		perch: def.actor === "you",
+		def
+	};
 	const groups = familyGroups(filterKinds(catalogKinds(kinds), query), grouped).map((g) => ({
 		...g,
-		items: g.items.map((def) => ({
-			section: "blocks",
-			key: "kind:" + def.kind,
-			drop: { kind: def.kind },
-			name: stopCardName(def),
-			perch: def.actor === "you",
-			def
-		}))
+		items: g.items.map(card)
 	}));
 	const blocks = groups.flatMap((g) => g.items);
 	const multi = filterPlans(plans, query).map((plan) => ({
@@ -100036,6 +100413,9 @@ function catalogCards(kinds, plans, query) {
 		multi,
 		all: [...blocks, ...multi]
 	};
+}
+function firstPick(all, query) {
+	return laneOfQuery(query) ? Math.max(0, all.findIndex((c) => c.key === "kind:ship")) : 0;
 }
 function gridMove(at, key, sizes, cols) {
 	const n = sizes.reduce((a, b) => a + b, 0);
@@ -101196,10 +101576,10 @@ function StopForm({ step, def, onChange, readOnly, lineSteps, errors }) {
 	}) : void 0;
 	const fallback = defaultOnFail(def);
 	const onFail = step.on_fail || fallback;
-	const setField = (name, v) => onChange({ config: {
+	const setField = (name, v) => onChange(withConfig(step, {
 		...step.config,
 		[name]: v
-	} });
+	}));
 	const verify = isVerifyEditor(step.kind, def);
 	const field = (f) => {
 		const extra = fieldState(step, f);
@@ -103359,7 +103739,9 @@ function startNote(id, plans, o = {}) {
 		if (s.kind !== "ship") continue;
 		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
 	}
-	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+	if (most < 0) return "";
+	if (o.gap?.says) return `${plan.name}: ${o.gap.says}`;
+	return `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
 }
 function newRouteWhy(id, plans, o) {
 	const lane = (plans ?? []).find((p) => p.id === id)?.lane;
@@ -105875,7 +106257,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		value: query,
 		onChange: (e) => {
 			setQuery(e.target.value);
-			setActive(0);
+			setActive(firstPick(catalogCards(kinds, plans, e.target.value).all, e.target.value));
 		},
 		onKeyDown: onFilterKey
 	});
@@ -107103,10 +107485,10 @@ function StopSettings({ step, def, steps, onChange }) {
 	const [more, setMore] = (0, import_react.useState)(false);
 	const { main, more: moreFields } = splitFields(step, def);
 	const onFail = step.on_fail || defaultOnFail(def);
-	const setField = (f, v) => onChange({ config: {
+	const setField = (f, v) => onChange(withConfig(step, {
 		...step.config,
 		[f.name]: v
-	} }, typeof v === "string" && f.type !== "select" ? 600 : 0);
+	}), typeof v === "string" && f.type !== "select" ? 600 : 0);
 	const field = (f) => {
 		const v = step.config?.[f.name] === void 0 ? f.default : step.config?.[f.name];
 		if (f.type === "select" && !f.dynamic && fieldOptions(f).length > 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -107315,7 +107697,7 @@ function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }) {
 		if ("kind" in drop) {
 			const def = kinds?.find((k) => k.kind === drop.kind);
 			if (!def) return;
-			const step = newStep(def, latest.current.steps.map((s) => s.id));
+			const step = newStep(def, latest.current.steps.map((s) => s.id), drop.config);
 			const steps = insertSteps(latest.current.steps, at, [step]);
 			setSteps(steps);
 			setOpen(steps[at]?.id ?? null);
@@ -117196,13 +117578,17 @@ function incomingTabOf(target) {
 function openIncoming(tab = "arrived") {
 	useUi.getState().openDialogFor("intake", INCOMING_TABS.find((t) => t.key === tab)?.target ?? null);
 }
+function incomingTarget(s) {
+	const p = pageShown(s);
+	return p?.name === "intake" ? p.target : null;
+}
 function useScheduledCount() {
 	const { templates, status } = useScheduledTemplates();
 	const timed = (useFlightPlans().data || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule).length;
 	return scheduledRows(templates, status).length + timed;
 }
 function IncomingTabsItem(_) {
-	const on = incomingTabOf(useUi((s) => s.dialogTarget));
+	const on = incomingTabOf(useUi(incomingTarget));
 	const counts = {
 		arrived: useArrivedCount(),
 		scheduled: useScheduledCount()
@@ -117277,14 +117663,15 @@ function IncomingHead({ pill, line, actions }) {
 	});
 }
 function IncomingPage() {
-	const open = useUi((s) => s.openDialog === "intake");
-	const target = useUi((s) => s.dialogTarget);
+	const open = useUi((s) => pageShown(s)?.name === "intake");
+	const under = useUi((s) => s.openDialog !== "intake");
+	const target = useUi(incomingTarget);
 	const close = useUi((s) => s.closeDialog);
 	if (!open) return null;
 	const tab = incomingTabOf(target);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "incoming-page",
-		className: "inc-page",
+		className: "inc-page" + (under ? " is-under" : ""),
 		role: "region",
 		"aria-label": "Incoming",
 		closeOnBackdrop: false,
@@ -118077,7 +118464,7 @@ function ScheduledTabView(p) {
 						noFolder && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "tpl-needs",
 							children: [
-								"Run now and schedules need a folder.",
+								"This one needs a folder of its own to run.",
 								" ",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
@@ -118259,7 +118646,7 @@ function ScheduledTabView(p) {
 						runProblem(t) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "tpl-needs",
 							children: [
-								"Run now and schedules need a folder.",
+								"This one needs a folder of its own to run.",
 								" ",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
@@ -119122,7 +119509,12 @@ function undoKind(card, op, text = "") {
 	if (op.op === "verdict" && op.verdict === "looks_good") return "server";
 	return "none";
 }
-var NOTHING_TO_UNDO = "Nothing to take back. Z takes back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S).";
+function tellItOpts(card, op, text = "") {
+	if (undoKind(card, op, text) !== "none" || op.op === "fresh" || op.op === "make_pr") return {};
+	const action = tellItAction(card.title || "");
+	return action ? { action } : {};
+}
+var NOTHING_TO_UNDO = "Nothing to take back. To change an answer, tell the agent something (S).";
 var NOT_SENT = "That did not go through, so nothing changed. The card is back.";
 var RETURNED_MS = 9e4;
 function returnedLine(list, card, now = Date.now()) {
@@ -119607,7 +119999,7 @@ var FAR_FALLBACK = {
 	pr: "commit, push, open PR",
 	merge: "commit, push, open PR, merge when green"
 };
-var FAR_LEAD = "Yes also does:";
+var FAR_LEAD = "After Yes:";
 function ruleDoorLabel(review) {
 	return "Change " + (review.project_name ? review.project_name + "'s" : "the project's") + " rule…";
 }
@@ -122196,7 +122588,7 @@ function holdLine(l) {
 	if (!line.startsWith("Waiting:")) return "";
 	return line;
 }
-function placeWords(index, l) {
+function placeWords$1(index, l) {
 	if (!l?.settings?.auto || index < 0) return "";
 	if (index === 0 && l.ready) return "starts next";
 	return index + 1 + " in line";
@@ -122560,7 +122952,7 @@ function IdeasSection() {
 				children: [started.map((idea) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartedRow, { idea }, idea.id)), waiting.map((idea, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow, {
 					idea,
 					waitingIds,
-					place: placeWords(i, data),
+					place: placeWords$1(i, data),
 					routeName: routeWords(idea.route, plans),
 					onReorder: reorder,
 					onSchedule: () => setScheduling(idea)
@@ -124978,17 +125370,6 @@ function PanelBody() {
 }
 //#endregion
 //#region src/components/omnibox/TopBox.tsx
-function openTopBox(text) {
-	const ui = useUi.getState();
-	if (text !== void 0) useTopBoxText.text = text;
-	if (ui.openDialog !== "palette") ui.openDialogFor("palette");
-}
-function toggleTopBox() {
-	const ui = useUi.getState();
-	if (ui.openDialog === "palette") ui.closeDialog();
-	else ui.openDialogFor("palette");
-}
-var useTopBoxText = { text: null };
 var TOP_BOX_PLACEHOLDER = "Tell your agents anything, or find a session…";
 var TOP_BOX_PLACEHOLDER_SHORT = "Tell your agents, or search";
 var TOP_BOX_PLACEHOLDER_GUEST = "Find a session or a command…";
@@ -125208,8 +125589,8 @@ function TopBox({ host }) {
 	(0, import_react.useEffect)(() => {
 		if (open) {
 			backTo.current = document.activeElement;
-			const handed = useTopBoxText.text;
-			useTopBoxText.text = null;
+			const handed = topBoxText.text;
+			topBoxText.text = null;
 			setText(handed ?? "");
 			setCursor(0);
 			setOnePlace(false);
@@ -125563,7 +125944,7 @@ function TopBox({ host }) {
 			hint: void 0
 		}));
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-		const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+		const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
 		const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, {
 			sessions,
 			computers: computers || [],
@@ -126066,7 +126447,7 @@ function TopBox({ host }) {
 	})] });
 }
 function placeLabel(p) {
-	return p.kind === "session" ? namesLine([p.title, ...p.also || []].map(windowName)) : placeWords$1(p);
+	return p.kind === "session" ? namesLine([p.title, ...p.also || []].map(windowName)) : placeWords$2(p);
 }
 function placeIcon(p) {
 	return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : "schedule";
@@ -127187,8 +127568,9 @@ function BottomBar() {
 //#region src/components/help/AboutPage.tsx
 var ABOUT_ITEM_ID = "lower.about";
 var ABOUT_LABEL = "About this page";
-function pageOf$1(view, needsYouPage) {
+function pageOf$1(view, needsYouPage, canvas = false) {
 	if (view === "needs-you") return needsYouPage === "yours" ? "your-list" : "needs-you";
+	if (view === "routes" && canvas) return "canvas";
 	if (view === "terminals" || view === "incoming" || view === "routes" || view === "reports") return view;
 	return null;
 }
@@ -127205,6 +127587,7 @@ function goTo$1(page) {
 	if (ui.openDialog === "intake") ui.closeDialog();
 	if (page === "terminals") setView("grid");
 	else if (page === "routes") openRoutesView();
+	else if (page === "canvas") useUi.getState().showSky();
 	else if (page === "reports") openReports();
 	else if (page === "needs-you") ui.openDecisions({ target: "" });
 	else if (page === "your-list") ui.openDecisions({ tab: "todo" });
@@ -127219,7 +127602,7 @@ function aboutFromAddress(hash, fromLink) {
 		replace: null,
 		back: ""
 	};
-	const back = "#" + (p === "your-list" ? "needs-you" : p);
+	const back = "#" + (p === "your-list" ? "needs-you" : p === "canvas" ? "routes/canvas" : p);
 	return fromLink ? {
 		open: p,
 		replace: null,
@@ -127293,7 +127676,8 @@ function AboutBody({ page }) {
 }
 function AboutItem({ ctx, folded }) {
 	const needsYouPage = useNeedsYouPage();
-	const page = pageOf$1(ctx.view, needsYouPage);
+	const canvas = useUi((s) => s.view === "sky");
+	const page = pageOf$1(ctx.view, needsYouPage, canvas);
 	const open = useHelpUi((s) => s.about);
 	const ref = (0, import_react.useRef)(null);
 	const before = (0, import_react.useRef)("");
@@ -127516,7 +127900,7 @@ function HelpMenu() {
 	const view = useUi((s) => s.view);
 	const incoming = useUi((s) => s.openDialog === "intake");
 	const needsYouPage = useNeedsYouPage();
-	const page = pageOf$1(incoming ? "incoming" : barViewOf(view), needsYouPage);
+	const page = pageOf$1(incoming ? "incoming" : barViewOf(view), needsYouPage, view === "sky");
 	const menuAsk = useHelpUi((s) => s.menuAsk);
 	(0, import_react.useEffect)(() => {
 		if (menuAsk) m.triggerProps.onClick();
@@ -128214,8 +128598,8 @@ function tabKeyTarget(key, at, n) {
 }
 function LoopTabs({ ctx, folded }) {
 	useKeymapVersion();
-	const incomingOpen = useUi((s) => s.openDialog === "intake");
-	const settingsOpen = useUi((s) => s.openDialog === "settings");
+	const incomingOpen = useUi((s) => pageShown(s)?.name === "intake");
+	const settingsOpen = useUi((s) => pageShown(s)?.name === "settings");
 	const leave = (go) => () => {
 		leavePageOver();
 		go();
@@ -128436,10 +128820,10 @@ registerBarItem({
 function LowerBar() {
 	const view = useUi((s) => s.view);
 	const session = useUi((s) => s.focused);
-	const incoming = useUi((s) => s.openDialog === "intake");
+	const page = useUi((s) => pageShown(s)?.name ?? null);
 	const overlay = useUi((s) => s.openDialog !== null && s.openDialog !== "intake");
 	const ctx = {
-		view: incoming ? "incoming" : barViewOf(view),
+		view: page === "intake" ? "incoming" : page === "settings" ? "settings" : barViewOf(view),
 		session,
 		overlay
 	};
@@ -128983,7 +129367,7 @@ function useMemoryWaitBar() {
 //#endregion
 //#region src/components/sidebar/RailNotices.tsx
 var TIP_ID = "customize";
-var TIP_WORDS = "The sidebar can show more, such as your saved prompts: click the gear at its bottom (Customize).";
+var TIP_WORDS = "Add saved prompts and more: the gear below.";
 function noticesLine(n) {
 	return n === 1 ? "1 notice" : n + " notices";
 }
@@ -131191,6 +131575,7 @@ function RowMenu(props) {
 				...sm,
 				onDone: void 0
 			}),
+			pinFrom: "close",
 			onClose: (r) => onClose(refocusOn(r))
 		});
 	}
@@ -146342,7 +146727,8 @@ function PaneMoreMenu({ build, head, name, closeBody, onCloseSession, btnRef }) 
 				label: "Session",
 				head,
 				entries: build(ask),
-				align: "end"
+				align: "end",
+				pinFrom: "close"
 			}),
 			asking?.kind === "close" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: "Close " + name + "?",
@@ -146580,7 +146966,7 @@ function roomPickFor(resp, agent) {
 	return p;
 }
 function roomLabel(p) {
-	return "The account with room: " + (p.label || p.profile_id);
+	return (p.label || p.profile_id) + " · has room";
 }
 function roomWhy(p) {
 	const to = p.label || p.profile_id;
@@ -146933,7 +147319,7 @@ function otherPlace(guess, folderPath, general) {
 	};
 }
 var looksLike = (name) => "Looks like " + name;
-var startItIn = (name) => "Start it in " + name;
+var placeWords = (name) => "Use " + name;
 var inPlace = (name) => "in " + name;
 var UNDO_PLACE = "Undo";
 function batchTasks(tasks, picks) {
@@ -147135,7 +147521,7 @@ function RowPlace({ place, onPlace }) {
 			className: "linklike ml-place-pick",
 			title: other.path,
 			onClick: () => onPlace(other),
-			children: startItIn(other.name)
+			children: placeWords(other.name)
 		})]
 	});
 }
@@ -148387,7 +148773,8 @@ function decide(card, cmd, text, x, opOverride, word, keep = false) {
 	const line = op.op === "revive_send" || revive ? revivingLine(name, how === "Reopen" ? "reopened" : how === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : label + " — " + name;
 	if (!keep) x.hide(card.key);
 	x.returned(card.key, "");
-	toast(line);
+	const tellIt = tellItOpts(card, op, text);
+	toast(line, tellIt);
 	let why = "";
 	let outcome = null;
 	const failed = () => {
@@ -148425,7 +148812,7 @@ function decide(card, cmd, text, x, opOverride, word, keep = false) {
 					}, (e) => toast("Couldn't undo it: " + errMsg(e), { error: true }))
 				}
 			});
-		} else if (o?.line) toast(o.line);
+		} else if (o?.line) toast(o.line, tellIt);
 	}, (e) => {
 		why = errMsg(e);
 		failed();
@@ -157264,7 +157651,7 @@ function VerifyBody({ desc, headDrag }) {
 				className: "actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					className: "act verify-pane-back",
-					title: "Back to this Verify on the route, on the Canvas (Alt+V: the next that needs you)",
+					title: "Back to this Verify on the route, on the Canvas (Alt+V: the next Verify that needs you)",
 					onClick: (e) => {
 						e.stopPropagation();
 						openBehaviors(planId ? { planId } : { next: true });
@@ -157887,10 +158274,17 @@ function useProjectRoute(open, repoPath, fetcher) {
 				const r = await fetcher("/api/repos/project?path=" + encodeURIComponent(path));
 				const route = typeof r?.route === "string" ? r.route : "";
 				const repo = typeof r?.repo === "string" ? r.repo : "";
-				if (live) setFound(route ? {
-					route,
-					project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo
-				} : NONE);
+				const gap = r?.gap && typeof r.gap.says === "string" ? {
+					kind: String(r.gap.kind || ""),
+					says: r.gap.says
+				} : null;
+				if (live) setFound({
+					...route ? {
+						route,
+						project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo
+					} : NONE,
+					gap
+				});
 			} catch {
 				if (live) setFound(NONE);
 			}
@@ -158168,7 +158562,7 @@ function NewWorkWindow(p) {
 							size: "sm",
 							id: "new-line-place-pick",
 							onClick: p.onePlace.onPick,
-							children: startItIn(p.onePlace.name)
+							children: placeWords(p.onePlace.name)
 						})
 					]
 				}) : p.hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -160521,7 +160915,7 @@ function NewSessionDialog() {
 	const splitLimit = teamRunCaps(config?.caps).maxPieces;
 	const plans = useFlightPlans();
 	const kinds = useFlightKinds();
-	const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);
+	const { route: projectRoute, project: routeProject, gap: repoGap } = useProjectRoute(open, repoPath, dapi);
 	const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 	const draft = useRunDraft({
 		open,
@@ -160980,6 +161374,7 @@ function NewSessionDialog() {
 		closeDialog: () => {
 			draftSpent.current = true;
 			closeDialog();
+			leavePageOver();
 		}
 	});
 	const openGeneral = () => {
@@ -161183,6 +161578,7 @@ function NewSessionDialog() {
 				why: "",
 				guessed: false
 			});
+			describeRef.current?.focus();
 		}
 	} : null;
 	const startNow = () => {
@@ -161321,8 +161717,17 @@ function NewSessionDialog() {
 		setKeeping(true);
 		setError("");
 		try {
-			for (const body of bodies) await dapi("/api/templates", { json: body });
-			toast(`Scheduled: ${name} · ${scheduleWords(sched)}`);
+			const saved = [];
+			const asked = [...used];
+			for (const [i, body] of bodies.entries()) {
+				const r = await dapi("/api/templates", { json: body });
+				saved.push(String(r?.template?.name || asked[i] || ""));
+			}
+			if (!device) ensureTemplates(true);
+			toast(scheduledLine(sched), {
+				message: name,
+				...scheduledActions(saved, dapi, !device)
+			});
 			draftSpent.current = true;
 			closeDialog();
 		} catch (err) {
@@ -161758,7 +162163,10 @@ function NewSessionDialog() {
 					kinds: kinds.data,
 					routeWhy,
 					routeWhose: routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : ""),
-					startNote: startNote(route, plans.data, { askFirst: draft.askFirst }),
+					startNote: startNote(route, plans.data, {
+						askFirst: draft.askFirst,
+						gap: general ? null : repoGap
+					}),
 					recent,
 					onRecent: (r) => {
 						setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));
@@ -162216,7 +162624,7 @@ function NewHead({ onClose, help, plain }) {
 //#endregion
 //#region src/components/settings/SettingsSlot.tsx
 function SettingsSlot(props) {
-	const open = useUi((s) => s.openDialog === "settings");
+	const open = useUi((s) => pageShown(s)?.name === "settings");
 	const [ever, setEver] = (0, import_react.useState)(open);
 	(0, import_react.useEffect)(() => {
 		if (open) setEver(true);
@@ -172445,7 +172853,8 @@ function RouteActions({ it, inst, open, openLead }) {
 			state: full?.state || "halted",
 			canFix: !!full && !gone && canFixStep(full),
 			gone,
-			retryWorks: retryWorksGone(kind, kinds)
+			retryWorks: retryWorksGone(kind, kinds),
+			gap: stepGap(full)?.kind
 		}).filter((r) => !device || r === "retry" || r === "skip");
 		const lead = remedies[0];
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -174907,7 +175316,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 								onClick: () => void undo()
 							}
 						});
-					} else if (o?.line) toast(o.line, { id: tid });
+					} else if (o?.line) toast(o.line, {
+						id: tid,
+						...tellItOpts(card, op, text)
+					});
 					return;
 				}
 				state.failed = true;
@@ -174992,7 +175404,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
 		if (!keep) noteAnswered(refsOf(card), card.key);
 		const { state } = send(card, op, text, revive, line, word);
-		toast(line, { id: answerToastId(card.title || card.key) });
+		toast(line, {
+			id: answerToastId(card.title || card.key),
+			...tellItOpts(card, op, text)
+		});
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
 			if (state.failed) return;
 			setHeld(null);
@@ -182091,4 +182506,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { optimistic as $, openWhatsNew as $a, fetchVerifyRepos as $c, linkedDevices as $d, refreshInstances as $f, loadVoicePrefs as $i, GATE_ON_NOTE as $l, catalogMatch as $n, useNeedsYou as $o, inShell as $p, buildSheet as $r, SKY_GAP as $s, joinTokens as $t, FAR_CONFIRM_TITLE as $u, planScope as A, OVERVIEW_EMPTY_DETAIL as Aa, objectFrame as Ac, listenText as Ad, SECRET_MASK as Af, needsPersonText as Ai, InstallMissing as Al, useWaiting as An, overlayOpen as Ao, useHubUi as Ap, sourcePlanId as Ar, INTAKE_MIN_H as As, SKY_TOOLS as At, memberUpdateChips as Au, SkyLine as B, readinessLine as Ba, skyIsNarrow as Bc, syncedText as Bd, Segment as Bf, whyLine as Bi, closeLoginTerminal as Bl, HOME_NOT_GIT_LINE as Bn, addsText as Bo, openSettings as Bp, openSettingRow as Br, NEW_SESSION_MIME as Bs, pruneSelection as Bt, rolloutLine as Bu, isTestPath as C, showWelcome as Ca, lerpCamera as Cc, inviteOpensText as Cd, ChoiceControl as Cf, groupItems as Ci, tackOnParallel as Cl, require_jsx_runtime as Cm, setCapped as Cn, comboLabel as Co, popOutView as Cp, needsSession as Cr, CAM_EASE_MS as Cs, useShelfPick as Ct, joinableCandidates as Cu, nextStepText as D, FIRST_RUN_WELCOME_LINE as Da, lodFor as Dc, joinedText as Dd, SettingTextRow as Df, ledgerRowFacts as Di, GuestLinks as Dl, RepoEditor as Dn, hasOverrides as Do, humanSize as Dp, runChip as Dr, INTAKE_KEY as Ds, undoAction as Dt, liveInvite as Du, nextStep as E, FIRST_RUN_WELCOME as Ea, loadSkyLayout as Ec, joinPeerCode as Ed, SettingSwitchRow as Ef, kindLabel$1 as Ei, ungroupStops as El, AddRepoFlow as En, getKeyOverride as Eo, useWsTerm as Ep, readRouteEdits as Er, GROUNDED_HIDDEN_LINE as Es, pushUndo as Et, leftLines as Eu, zoneAddTell as F, VISION_BREATH as Fa, renameSkyLine as Fc, rememberSas as Fd, flashSaved as Ff, sizeText as Fi, isRequiredCheck as Fl, useCardWordSet as Fn, sameCombo as Fo, planName as Fp, chainGraph as Fr, LANDING_KEY as Fs, isStopNode as Ft, readmittedLines as Fu, lineShown as G, canShare as Ga, withLiveFlights as Gc, weekOf as Gd, Card as Gf, wakeStatus as Gi, signInLink as Gl, homeOrAbove as Gn, openDoor as Go, findPlan as Gp, changedSettings as Gr, PALETTE_H as Gs, select as Gt, syncLabel as Gu, atFit as H, headChip as Ha, spotNear as Hc, fiveHourOf as Hd, Row$1 as Hf, talkHotkey as Hi, loginClosePath as Hl, MAKE_PROJECT as Hn, doorLine as Ho, displayName as Hp, searchIndex as Hr, NOTE_MAX as Hs, removableBox as Ht, rotatedToast as Hu, zoneDoc as I, VISION_PARTS as Ia, rightColumn as Ic, roleText as Id, noteTouched as If, splitDismissed as Ii, SETUP_KEY as Il, StopCatalogBody as In, setChordKey as Io, useNotifyConfig as Ip, JUST_THE_AGENT as Ir, LANDING_MAX as Is, loadSkyTool as It, removalLines as Iu, NEW_ROUTE_STARTS_ON as J, mineLine as Ja, BehaviorsCard as Jc, registerSkyHost as Jd, fetchSettingsDoc as Jf, lastSettingsScreen as Ji, useAccountLoginWatch as Jl, useClickOrDouble as Jn, DEFAULT_WORKERS_MODEL as Jo, deriveSessionState as Jp, withBrowserValues as Jr, PALETTE_W as Js, stopSelection as Jt, updateAllLine as Ju, shortNote as K, fetchPeerSessions as Ka, zoomAt as Kc, openRoutesView as Kd, Icon as Kf, wakeSwitchHint as Ki, signInSteps as Kl, titleFromPrompt as Kn, opensInReports as Ko, openBehaviors as Kp, fetchSettingsSchema as Kr, PALETTE_MAX as Ks, selectLines as Kt, thisDeviceLine as Ku, MessageThread as L, clampStep as La, sameCamera as Lc, sasChanged as Ld, Picker as Lf, summaryLine as Li, useSetup as Ll, TakeoffDialog as Ln, setKeyCombos as Lo, useOutbox as Lp, StateChip$1 as Lr, LANDING_MIN as Ls, mergeTargetAt as Lt, removeConfirmText as Lu, scopeRequests as M, SKY_LINE as Ma, patchSkyLine as Mc, newOpId as Md, SettingsCtx as Mf, removedText as Mi, notifyConnectionsChanged as Ml, HeadAction as Mn, resetChordOverride as Mo, nextNeedingYou as Mp, BIRD_LANE as Mr, INTAKE_OPEN_W as Ms, clickSelect as Mt, phoneLinkLine as Mu, sessionsOnWorktree as N, STOP_TEST as Na, pickThisSession as Nc, openProposals as Nd, useSettings as Nf, scanNote as Ni, runTest as Nl, WorkGroup as Nn, resetKeyOverride as No, orphanPlans as Np, NODE_H as Nr, INTAKE_W as Ns, deleteFor as Nt, pinChoices as Nu, peeksOf as O, GRID_LINE as Oa, menuSpot as Oc, jointPath as Od, savedAt as Of, logLine as Oi, errText$4 as Ol, IntakeLane as On, keyOverridesSnapshot as Oo, refreshHub as Op, savedStopOrder as Or, INTAKE_MAX_H as Os, MARQUEE_MIN as Ot, matchText as Ou, snapStale as P, VIEWS_LINE as Pa, pinnedPositions as Pc, reconnectKind as Pd, useSettingsModel as Pf, sessionLabel as Pi, checkLabel as Pl, useAutosave as Pn, restoreKeyOverrides as Po, planForSession as Pp, PITCH_X as Pr, LANDING_H as Ps, gestureFor as Pt, plausibleCode as Pu, StopDialog as Q, withdrawPeerSession as Qa, askBehaviorsForBranch as Qc, otherComputers as Qd, refreshExtensions as Qf, dictHint as Qi, openConnectGitHub as Ql, TextField as Qn, needsYouTitles as Qo, useExperiments as Qp, browserOrder as Qr, SKY_DRAWER_KEY as Qs, registerLandingHost as Qt, FAR_ADD_LABEL as Qu, SkySelectionBar as R, hasSyncedAgentStep as Ra, screenBoxCovers as Rc, shareClosed as Rd, Kbd as Rf, uncheckedConfirm as Ri, SignInWindow as Rl, DIRECT_LINE as Rn, setRebindCapturing as Ro, copyText as Rp, DRILL_EVENT as Rr, LANDING_W as Rs, nodeById as Rt, removedToast$1 as Ru, isGreenDeny as S, SHOW_WELCOME_AGAIN as Sa, intakeSize as Sc, inviteMessage as Sd, setExperiment as Sf, groupFreesText as Si, tackOnNew as Sl, useQueryClient as Sm, IDEAS_PATH as Sn, chordShadowedBy as So, moveRefusal as Sp, lastRunWords as Sr, BLOCK_W as Ss, sessionDragData as St, joinSettingsNote as Su, liveAllowState as T, FIRST_RUN_STEPS as Ta, linePerched as Tc, isoSeconds as Td, SettingNumberRow as Tf, isUnchecked as Ti, tackOnSteps as Tl, require_react as Tm, LEGACY_SCREEN_TABS as Tn, defaultCombosFor as To, windowName as Tp, planToSave as Tr, FULL_DETAIL_LODS as Ts, popUndo as Tt, keyConflicts as Tu, atGlance as U, pinFairShare as Ua, tidySkyLayout as Uc, poolsOf as Ud, RowExtrasContext as Uf, useVoiceWords as Ui, loginTerminalPath as Ul, NOT_GIT_LINE as Un, doorName as Uo, effectiveViewMode as Up, SCHEMA_KEY as Ur, NOTE_MIN as Us, saveSkyTool as Ut, routeCode as Uu, FIT_MIN_Z as V, flightChip as Va, skyLineTitles as Vc, USAGE_HOT as Vd, Field as Vf, micDiagnostics as Vi, identityLine as Vl, MADE_PROJECT_LINE as Vn, doorIcon as Vo, showSettingsPlace as Vp, openTarget as Vr, NOTE_H as Vs, rectFrom as Vt, rolloutRowText as Vu, legibleFit as W, MODE_CHOICES as Wa, toPlane as Wc, resetWord as Wd, Chip as Wf, onWakeStatus as Wi, sameAccountText as Wl, PICK_ANOTHER as Wn, inDoorOrder as Wo, useUi as Wp, SEARCH_LIMIT as Wr, NOTE_W as Ws, screenToPlane as Wt, syncDeviceLine as Wu, orderedPlans as X, shareableSessions as Xa, WORD_SET_LABELS as Xc, watchMotion as Xd, refreshAuthProfiles as Xf, DEFAULT_VOICE_CFG as Xi, hostVersion as Xl, kindName as Xn, FLOCK_KEYS as Xo, experimentOn as Xp, searchStatusText as Xr, QUICK_ADD_SIZE as Xs, undoAt as Xt, ANYWHERE_LABEL as Xu, inspectorDef as Y, sharePeerSession as Ya, WORD_SETS as Yc, motionReduced as Yd, queryClient as Yf, rememberSettingsScreen as Yi, extActivationError as Yl, StopPalette as Yn, DEFAULT_WORKERS_TEMPLATE as Yo, viewPopoutSupported as Yp, searchStatus as Yr, PLACE_GAP as Ys, toggleLine as Yt, ANYWHERE_HINT as Yu, shelfPlanFor as Z, theirsLine as Za, setCardWordSet as Zc, useNow as Zd, refreshConfig as Zf, REPLIES_CHOICES as Zi, subscribeHost as Zl, ChipRow as Zn, Appearance as Zo, useExperiment as Zp, setSearchEnabled as Zr, ROUTE_FIT_MIN as Zs, armLanding as Zt, FAR_ADD_HINT as Zu, exemptSet as _, startWavRecording as _a, fitSelection as _c, defaultMirrorBranch as _d, Tooltip as _f, canRemove as _i, stepDone as _l, relTime as _m, CoachTour as _n, onSessionRenamed as _o, useTestPlans as _p, handoffLinks as _r, sessionDiagram as _s, TileIcon as _t, candidateBlocker as _u, birdSprite as a, PRONOUNCE_MAX_CHARS as aa, boundsOf as ac, anywherePollMs as ad, peerHeadline as af, fetchSnapshot as ai, dropStop as al, api as am, takeAccountsIntent as an, runFailText as ao, useConfig as ap, buildingRoute as ar, SPRITE_W$1 as as, SkyWires as at, joinPeerInvite as au, guardPill as b, SkyGuide as ba, inSky as bc, exportErrorText as bd, Button as bf, confirmText as bi, stepSkip as bl, QueryClientContext as bm, openRoutes as bn, CHORDS as bo, instances$2 as bp, isGroundedKey as br, flightAsk as bs, SaveRouteAsk as bt, formatCode as bu, KIND_GLYPH as c, PHRASE_KINDS as ca, clampZoom as cc, farConfirmLabel as cd, AgentLogo as cf, removeZone as ci, patchStop as cl, toast as cm, useComeBack as cn, updateModeOf as co, useExtensions as cp, defaultStepFor as cr, startSavedRoute as cs, runWireIntent as ct, takePendingPeerJoin as cu, blastFrom as d, phraseError as da, crowded as dc, CONTRACT_TEMPLATE as dd, Popover as df, waiveZone as di, savePlan as dl, canFixStep as dm, MANAGE_KEY as dn, ONE_LIST_KEY as do, useFlights as dp, editorTitle as dr, collapseGroups as ds, useNodeMoves as dt, ROTATE_TOKENS_LABEL as du, localVoice as ea, SKY_MARGIN as ec, FAR_REACHABLE_HINT as ed, capsHeadline as ef, addZone as ei, DEFAULT_SESSION as el, isDevShell as em, tokenize as en, clearUpdateRestart as eo, refreshProviders as ep, onShelf as er, liveBoxParts as es, optimisticDelete as et, turnGateOn as eu, blastRows as f, quoted as fa, easeOut as fc, PEER_LIVE_EVENTS as fd, Dialog as ff, CLEANUP_MODES as fi, saveStop as fl, isShown$1 as fm, defaultAgentName as fn, saveAskPopup as fo, useGithubConnected as fp, groundedDiagram as fr, drawnCanvas as fs, useSkyWiring as ft, SYNC_RESUME as fu, effectiveTests as g, MIC_CONSTRAINTS as ga, fitRoute as gc, contractLineDiff as gd, useModalFocus as gf, atRiskLine as gi, startGrounded as gl, errMsg as gm, loadAgentRows as gn, viewTearProps as go, useSettingsDoc as gp, groundedShown as gr, loopStepTo as gs, stopTileBoxes as gt, automationLine as gu, currentBreaches as h, wordsFrom as ha, fitCamera as hc, connectedText as hd, trapTab as hf, agoText as hi, startFlightOn as hl, stateWord$1 as hm, agentRowFor as hn, useProseQuestions as ho, usePeerLinks as hp, groundedKey as hr, loopSlotAfter as hs, SkyChain as ht, admitToast as hu, Flock as i, PRONOUNCE_MAX as ia, assignSpots as ic, anywhereLine as id, moveWithAsk as if, fetchLive as ii, dropGroup as il, ApiError as im, CheckRow as in, restartLanded as io, useAuthProfiles as ip, addedToRouteText as ir, SPRITE_H$1 as is, ChainPanels as it, DEVICES_FOCUS_EVENT as iu, reverseIndex as j, OVERVIEW_EMPTY_LEAD as ja, paletteFrame as jc, mirrorStatusText as jd, SettingField as jf, nextPassText as ji, Connections as jl, AutomationSwitch as jn, resetAllOverrides as jo, behaviorSummary as jp, triggerHeadFor as jr, INTAKE_MIN_W as js, addSelection as jt, pasteJoinBody as ju, planProgress as k, OVERVIEW_EMPTY_ACTION as ka, nearLines as kc, jointPhase as kd, storedOn as kf, needsConfirm as ki, useAct as kl, openDefaultEditor as kn, keymapVersion as ko, useHub as kp, savedWords as kr, INTAKE_MAX_W as ks, NO_SELECTION as kt, memberStatus as ku, anchoredZonePath as l, applyVoiceView as la, clearRightColumn as lc, farInviteLine as ld, agentPickerItem as lf, searchCode as li, patchStopGroup as ll, PICKED_STARTS_ON as lm, AgentFlagsField as ln, updateStateLine as lo, useFlightKinds as lp, editedPlanOf as lr, atHaltPoint as ls, useChainEntry as lt, FAR_SUMMARY as lu, classifyPath as m, wakeName as ma, fillWidth as mc, carrierText as md, enterRunsVerb as mf, STATE_LABEL as mi, setIntakeDefault as ml, toneClass as mm, AgentCard as mn, useAskPopup as mo, useInstances as mp, groundedIdOf as mr, firstStepOf as ms, groupByDevice as mt, admitLine as mu, SkyDrawer as n, saveVoicePrefs as na, ZOOM_MAX as nc, FAR_TURN_ON_BODY as nd, gpuLine as nf, askPlan as ni, controlFlight as nl, isMemoryCancel as nm, FinishSetupCount as nn, UPDATE_MODES as no, refreshUsage as np, toggleShelf as nr, Bird as ns, withSteps as nt, openAddComputer as nu, tinted as o, normalizePronounce as oa, catalogFrame as oc, anywhereWarn as od, placementApi as of, goPlan as oi, getIntakeDefault as ol, apiRaw as om, JointCheck as on, updateAvailable as oo, useDevices as op, chainRunFor as or, StopIcon as os, handoffWires as ot, takePendingDevicesFocus as ou, changedUnder as p, wakeError as pa, estimateLine as pc, baseName$2 as pd, ModalPortal as pf, KIND_ONE as pi, setHalt as pl, newStep as pm, StepAgent as pn, saveProseQuestions as po, useGithubStatus as pp, groundedFlights as pr, findNode as ps, useTourHooks as pt, addPairedNote as pu, shownCount as q, isPeerRow as qa, OverflowMenu as qc, reducedMotion$2 as qd, InfoTip as qf, wakeSwitchLabel as qi, termStateText as ql, PathField as qn, ASK_WORKERS_KEYS as qo, useBehaviorsFocus as qp, scopeChip as qr, PALETTE_MIN as qs, selectionEmpty as qt, unpinReplaces as qu, FolderBrowser as r, voiceAudioCtx as ra, ZOOM_MIN as rc, FAR_TURN_ON_TITLE as rd, logLine$1 as rf, fetchFileView as ri, deleteFlight as rl, withMemoryConfirm as rm, FinishSetupRow as rn, installPath as ro, reprobeDoctor as rp, ROUTE_EDITS_KEY as rr, HINGE$1 as rs, withoutSteps as rt, useAddComputerOpen as ru, JoinFlock as s, BUILTIN_VOICE_WORDS as sa, centerOn as sc, farConfirmBody as sd, powerLine as sf, previewZone as si, moveStop as sl, instApi as sm, COME_BACK_KEY as sn, updateButtonLabel as so, useDoctor as sp, defaultChanged as sr, prefersReducedMotion as ss, HEAD as st, PEER_JOIN_EVENT as su, DrawerBandTab as t, onVoicePrefs as ta, SKY_MODES$1 as tc, FAR_REACHABLE_LABEL as td, credChips as tf, allowPath as ti, attachGrounded as tl, create as tm, CodeTreeRow as tn, expectUpdateRestart as to, refreshTraffic as tp, savedChainLabel as tr, useCancelAsk as ts, stopToOpen as tt, Confirm as tu, autoMode as u, normPhrase as ua, closeSkyWindows as uc, farSafetyLine as ud, revealInSettings as uf, setExempt as ui, renameFlight as ul, STOP_MIME as um, CodingCli as un, vLabel as uo, useFlightPlans as up, editorLabel as ur, birdPerch as us, useChainRegistry as ut, MAKE_REACHABLE_TEXT as uu, feedState as v, loadSent as va, groundedLanding as vc, disableConfirmText as vd, Menu as vf, cleanupModeOf as vi, stepFix as vl, agentName as vm, TOUR_REVEAL as vn, markCodemapSeen as vo, useTraffic as vp, isDefaultEditor as vr, askOffers as vs, pillAimer as vt, candidateNote as vu, keepOutWarn as w, FIRST_RUN_QUESTIONS as wa, lineLayout as wc, isCutOffInvite as wd, SettingChoiceRow as wf, humanBytes as wi, tackOnPlan as wl, require_react_dom as wm, Modal as wn, comboProblem as wo, selectSession as wp, perchWhy as wr, FLYWAY_MIME as ws, popRedo as wt, joinedToast as wu, isGreen as x, SkyGuideButton as xa, intakeFrame as xc, inviteExpiryText as xd, btnClass as xf, failSentence as xi, tackOn as xl, QueryClientProvider as xm, IDEAS_KEY as xn, chordKeyFor as xo, moveErrorText as xp, isRemoveKey as xr, BLOCK_H as xs, StopShelf as xt, joinLine as xu, findPattern as y, setAskFirst as ya, grownOver as yc, exportDoneText as yd, useMenuTrigger as yf, collectedText as yi, stepRetry as yl, useQuery as ym, findTarget as yn, serverNow as yo, useUsage as yp, isFreeRun as yr, askRetries as ys, useChainMenu as yt, fmtCountdown as yu, moveSelectedStops as z, needsIdentity as za, skyDrawerOpen as zc, shareErrorText as zd, Switch as zf, usedAgo as zi, agentDisplayName as zl, GO_ON_ANYWAY as zn, subscribeKeymap as zo, DEFAULT_SETTINGS_SCREEN as zp, landOnHit as zr, LINES_LEFT as zs, planeToScreen as zt, requestNote as zu };
+export { optimistic as $, openWhatsNew as $a, controlFlight as $c, gpuLine as $d, refreshUsage as $f, loadVoicePrefs as $i, openAddComputer as $l, catalogMatch as $n, useNeedsYou as $o, useExperiments as $p, buildSheet as $r, SKY_GAP as $s, joinTokens as $t, FAR_TURN_ON_BODY as $u, planScope as A, OVERVIEW_EMPTY_DETAIL as Aa, objectFrame as Ac, openProposals as Ad, useSettings as Af, needsPersonText as Ai, runTest as Al, useWaiting as An, overlayOpen as Ao, orphanPlans as Ap, sourcePlanId as Ar, INTAKE_MIN_H as As, SKY_TOOLS as At, pinChoices as Au, SkyLine as B, readinessLine as Ba, skyIsNarrow as Bc, poolsOf as Bd, RowExtrasContext as Bf, whyLine as Bi, loginTerminalPath as Bl, HOME_NOT_GIT_LINE as Bn, addsText as Bo, openSettings as Bp, openSettingRow as Br, NEW_SESSION_MIME as Bs, pruneSelection as Bt, routeCode as Bu, isTestPath as C, showWelcome as Ca, lerpCamera as Cc, joinPeerCode as Cd, SettingSwitchRow as Cf, groupItems as Ci, ungroupStops as Cl, useQueryClient as Cm, setCapped as Cn, comboLabel as Co, useWsTerm as Cp, needsSession as Cr, CAM_EASE_MS as Cs, useShelfPick as Ct, leftLines as Cu, nextStepText as D, FIRST_RUN_WELCOME_LINE as Da, lodFor as Dc, listenText as Dd, SECRET_MASK as Df, ledgerRowFacts as Di, InstallMissing as Dl, RepoEditor as Dn, hasOverrides as Do, useHubUi as Dp, runChip as Dr, INTAKE_KEY as Ds, undoAction as Dt, memberUpdateChips as Du, nextStep as E, FIRST_RUN_WELCOME as Ea, loadSkyLayout as Ec, jointPhase as Ed, storedOn as Ef, kindLabel$1 as Ei, useAct as El, require_react as Em, AddRepoFlow as En, getKeyOverride as Eo, useHub as Ep, readRouteEdits as Er, GROUNDED_HIDDEN_LINE as Es, pushUndo as Et, memberStatus as Eu, zoneAddTell as F, VISION_BREATH as Fa, renameSkyLine as Fc, shareClosed as Fd, Kbd as Ff, sizeText as Fi, SignInWindow as Fl, useCardWordSet as Fn, sameCombo as Fo, WORD_SETS as Fp, chainGraph as Fr, LANDING_KEY as Fs, isStopNode as Ft, removedToast$1 as Fu, lineShown as G, canShare as Ga, withLiveFlights as Gc, registerSkyHost as Gd, fetchSettingsDoc as Gf, wakeStatus as Gi, useAccountLoginWatch as Gl, homeOrAbove as Gn, openDoor as Go, useUi as Gp, changedSettings as Gr, PALETTE_H as Gs, select as Gt, updateAllLine as Gu, atFit as H, headChip as Ha, spotNear as Hc, weekOf as Hd, Card as Hf, talkHotkey as Hi, signInLink as Hl, MAKE_PROJECT as Hn, doorLine as Ho, displayName as Hp, searchIndex as Hr, NOTE_MAX as Hs, removableBox as Ht, syncLabel as Hu, zoneDoc as I, VISION_PARTS as Ia, rightColumn as Ic, shareErrorText as Id, Switch as If, splitDismissed as Ii, agentDisplayName as Il, StopCatalogBody as In, setChordKey as Io, WORD_SET_LABELS as Ip, JUST_THE_AGENT as Ir, LANDING_MAX as Is, loadSkyTool as It, requestNote as Iu, NEW_ROUTE_STARTS_ON as J, mineLine as Ja, BehaviorsCard as Jc, useNow as Jd, refreshConfig as Jf, lastSettingsScreen as Ji, subscribeHost as Jl, useClickOrDouble as Jn, DEFAULT_WORKERS_MODEL as Jo, useBehaviorsFocus as Jp, withBrowserValues as Jr, PALETTE_W as Js, stopSelection as Jt, FAR_ADD_HINT as Ju, shortNote as K, fetchPeerSessions as Ka, zoomAt as Kc, motionReduced as Kd, queryClient as Kf, wakeSwitchHint as Ki, extActivationError as Kl, titleFromPrompt as Kn, opensInReports as Ko, findPlan as Kp, fetchSettingsSchema as Kr, PALETTE_MAX as Ks, selectLines as Kt, ANYWHERE_HINT as Ku, MessageThread as L, clampStep as La, sameCamera as Lc, syncedText as Ld, Segment as Lf, summaryLine as Li, closeLoginTerminal as Ll, TakeoffDialog as Ln, setKeyCombos as Lo, setCardWordSet as Lp, StateChip$1 as Lr, LANDING_MIN as Ls, mergeTargetAt as Lt, rolloutLine as Lu, scopeRequests as M, SKY_LINE as Ma, patchSkyLine as Mc, rememberSas as Md, flashSaved as Mf, removedText as Mi, isRequiredCheck as Ml, HeadAction as Mn, resetChordOverride as Mo, planName as Mp, BIRD_LANE as Mr, INTAKE_OPEN_W as Ms, clickSelect as Mt, readmittedLines as Mu, sessionsOnWorktree as N, STOP_TEST as Na, pickThisSession as Nc, roleText as Nd, noteTouched as Nf, scanNote as Ni, SETUP_KEY as Nl, WorkGroup as Nn, resetKeyOverride as No, useNotifyConfig as Np, NODE_H as Nr, INTAKE_W as Ns, deleteFor as Nt, removalLines as Nu, peeksOf as O, GRID_LINE as Oa, menuSpot as Oc, mirrorStatusText as Od, SettingField as Of, logLine as Oi, Connections as Ol, IntakeLane as On, keyOverridesSnapshot as Oo, behaviorSummary as Op, savedStopOrder as Or, INTAKE_MAX_H as Os, MARQUEE_MIN as Ot, pasteJoinBody as Ou, snapStale as P, VIEWS_LINE as Pa, pinnedPositions as Pc, sasChanged as Pd, Picker as Pf, sessionLabel as Pi, useSetup as Pl, useAutosave as Pn, restoreKeyOverrides as Po, useOutbox as Pp, PITCH_X as Pr, LANDING_H as Ps, gestureFor as Pt, removeConfirmText as Pu, StopDialog as Q, withdrawPeerSession as Qa, attachGrounded as Qc, credChips as Qd, refreshTraffic as Qf, dictHint as Qi, Confirm as Ql, TextField as Qn, needsYouTitles as Qo, useExperiment as Qp, browserOrder as Qr, SKY_DRAWER_KEY as Qs, registerLandingHost as Qt, FAR_REACHABLE_LABEL as Qu, SkySelectionBar as R, hasSyncedAgentStep as Ra, screenBoxCovers as Rc, USAGE_HOT as Rd, Field as Rf, uncheckedConfirm as Ri, identityLine as Rl, DIRECT_LINE as Rn, setRebindCapturing as Ro, copyText as Rp, DRILL_EVENT as Rr, LANDING_W as Rs, nodeById as Rt, rolloutRowText as Ru, isGreenDeny as S, SHOW_WELCOME_AGAIN as Sa, intakeSize as Sc, isoSeconds as Sd, SettingNumberRow as Sf, groupFreesText as Si, tackOnSteps as Sl, QueryClientProvider as Sm, IDEAS_PATH as Sn, chordShadowedBy as So, windowName as Sp, lastRunWords as Sr, BLOCK_W as Ss, sessionDragData as St, keyConflicts as Su, liveAllowState as T, FIRST_RUN_STEPS as Ta, linePerched as Tc, jointPath as Td, savedAt as Tf, isUnchecked as Ti, errText$4 as Tl, require_react_dom as Tm, LEGACY_SCREEN_TABS as Tn, defaultCombosFor as To, refreshHub as Tp, planToSave as Tr, FULL_DETAIL_LODS as Ts, popUndo as Tt, matchText as Tu, atGlance as U, pinFairShare as Ua, tidySkyLayout as Uc, openRoutesView as Ud, Icon as Uf, useVoiceWords as Ui, signInSteps as Ul, NOT_GIT_LINE as Un, doorName as Uo, effectiveViewMode as Up, SCHEMA_KEY as Ur, NOTE_MIN as Us, saveSkyTool as Ut, thisDeviceLine as Uu, FIT_MIN_Z as V, flightChip as Va, skyLineTitles as Vc, resetWord as Vd, Chip as Vf, micDiagnostics as Vi, sameAccountText as Vl, MADE_PROJECT_LINE as Vn, doorIcon as Vo, showSettingsPlace as Vp, openTarget as Vr, NOTE_H as Vs, rectFrom as Vt, syncDeviceLine as Vu, legibleFit as W, MODE_CHOICES as Wa, toPlane as Wc, reducedMotion$2 as Wd, InfoTip as Wf, onWakeStatus as Wi, termStateText as Wl, PICK_ANOTHER as Wn, inDoorOrder as Wo, pageShown as Wp, SEARCH_LIMIT as Wr, NOTE_W as Ws, screenToPlane as Wt, unpinReplaces as Wu, orderedPlans as X, shareableSessions as Xa, fetchVerifyRepos as Xc, linkedDevices as Xd, refreshInstances as Xf, DEFAULT_VOICE_CFG as Xi, GATE_ON_NOTE as Xl, kindName as Xn, FLOCK_KEYS as Xo, viewPopoutSupported as Xp, searchStatusText as Xr, QUICK_ADD_SIZE as Xs, undoAt as Xt, FAR_CONFIRM_TITLE as Xu, inspectorDef as Y, sharePeerSession as Ya, askBehaviorsForBranch as Yc, otherComputers as Yd, refreshExtensions as Yf, rememberSettingsScreen as Yi, openConnectGitHub as Yl, StopPalette as Yn, DEFAULT_WORKERS_TEMPLATE as Yo, deriveSessionState as Yp, searchStatus as Yr, PLACE_GAP as Ys, toggleLine as Yt, FAR_ADD_LABEL as Yu, shelfPlanFor as Z, theirsLine as Za, DEFAULT_SESSION as Zc, capsHeadline as Zd, refreshProviders as Zf, REPLIES_CHOICES as Zi, turnGateOn as Zl, ChipRow as Zn, Appearance as Zo, experimentOn as Zp, setSearchEnabled as Zr, ROUTE_FIT_MIN as Zs, armLanding as Zt, FAR_REACHABLE_HINT as Zu, exemptSet as _, startWavRecording as _a, fitSelection as _c, exportErrorText as _d, Button as _f, canRemove as _i, stepSkip as _l, errMsg as _m, CoachTour as _n, onSessionRenamed as _o, instances$2 as _p, handoffLinks as _r, sessionDiagram as _s, TileIcon as _t, formatCode as _u, birdSprite as a, PRONOUNCE_MAX_CHARS as aa, boundsOf as ac, farConfirmLabel as ad, AgentLogo as af, fetchSnapshot as ai, patchStop as al, ApiError as am, takeAccountsIntent as an, runFailText as ao, useExtensions as ap, buildingRoute as ar, SPRITE_W$1 as as, SkyWires as at, takePendingPeerJoin as au, guardPill as b, SkyGuide as ba, inSky as bc, inviteOpensText as bd, ChoiceControl as bf, confirmText as bi, tackOnParallel as bl, useQuery as bm, openRoutes as bn, CHORDS as bo, popOutView as bp, isGroundedKey as br, flightAsk as bs, SaveRouteAsk as bt, joinableCandidates as bu, KIND_GLYPH as c, PHRASE_KINDS as ca, clampZoom as cc, CONTRACT_TEMPLATE as cd, Popover as cf, removeZone as ci, savePlan as cl, instApi as cm, useComeBack as cn, updateModeOf as co, useFlights as cp, defaultStepFor as cr, startSavedRoute as cs, runWireIntent as ct, ROTATE_TOKENS_LABEL as cu, blastFrom as d, phraseError as da, crowded as dc, carrierText as dd, enterRunsVerb as df, waiveZone as di, setIntakeDefault as dl, STOP_MIME as dm, MANAGE_KEY as dn, ONE_LIST_KEY as do, useInstances as dp, editorTitle as dr, collapseGroups as ds, useNodeMoves as dt, admitLine as du, localVoice as ea, SKY_MARGIN as ec, FAR_TURN_ON_TITLE as ed, logLine$1 as ef, addZone as ei, deleteFlight as el, inShell as em, tokenize as en, clearUpdateRestart as eo, reprobeDoctor as ep, onShelf as er, liveBoxParts as es, optimisticDelete as et, useAddComputerOpen as eu, blastRows as f, quoted as fa, easeOut as fc, connectedText as fd, trapTab as ff, CLEANUP_MODES as fi, startFlightOn as fl, canFixStep as fm, defaultAgentName as fn, saveAskPopup as fo, usePeerLinks as fp, groundedDiagram as fr, drawnCanvas as fs, useSkyWiring as ft, admitToast as fu, effectiveTests as g, MIC_CONSTRAINTS as ga, fitRoute as gc, exportDoneText as gd, useMenuTrigger as gf, atRiskLine as gi, stepRetry as gl, stateWord$1 as gm, loadAgentRows as gn, viewTearProps as go, useUsage as gp, groundedShown as gr, loopStepTo as gs, stopTileBoxes as gt, fmtCountdown as gu, currentBreaches as h, wordsFrom as ha, fitCamera as hc, disableConfirmText as hd, Menu as hf, agoText as hi, stepFix as hl, toneClass as hm, agentRowFor as hn, useProseQuestions as ho, useTraffic as hp, groundedKey as hr, loopSlotAfter as hs, SkyChain as ht, candidateNote as hu, Flock as i, PRONOUNCE_MAX as ia, assignSpots as ic, farConfirmBody as id, powerLine as if, fetchLive as ii, moveStop as il, withMemoryConfirm as im, CheckRow as in, restartLanded as io, useDoctor as ip, addedToRouteText as ir, SPRITE_H$1 as is, ChainPanels as it, PEER_JOIN_EVENT as iu, reverseIndex as j, OVERVIEW_EMPTY_LEAD as ja, paletteFrame as jc, reconnectKind as jd, useSettingsModel as jf, nextPassText as ji, checkLabel as jl, AutomationSwitch as jn, resetAllOverrides as jo, planForSession as jp, triggerHeadFor as jr, INTAKE_MIN_W as js, addSelection as jt, plausibleCode as ju, planProgress as k, OVERVIEW_EMPTY_ACTION as ka, nearLines as kc, newOpId as kd, SettingsCtx as kf, needsConfirm as ki, notifyConnectionsChanged as kl, openDefaultEditor as kn, keymapVersion as ko, nextNeedingYou as kp, savedWords as kr, INTAKE_MAX_W as ks, NO_SELECTION as kt, phoneLinkLine as ku, anchoredZonePath as l, applyVoiceView as la, clearRightColumn as lc, PEER_LIVE_EVENTS as ld, Dialog as lf, searchCode as li, saveStop as ll, toast as lm, AgentFlagsField as ln, updateStateLine as lo, useGithubConnected as lp, editedPlanOf as lr, atHaltPoint as ls, useChainEntry as lt, SYNC_RESUME as lu, classifyPath as m, wakeName as ma, fillWidth as mc, defaultMirrorBranch as md, Tooltip as mf, STATE_LABEL as mi, stepDone as ml, newStep as mm, AgentCard as mn, useAskPopup as mo, useTestPlans as mp, groundedIdOf as mr, firstStepOf as ms, groupByDevice as mt, candidateBlocker as mu, SkyDrawer as n, saveVoicePrefs as na, ZOOM_MAX as nc, anywherePollMs as nd, peerHeadline as nf, askPlan as ni, dropStop as nl, create as nm, FinishSetupCount as nn, UPDATE_MODES as no, useConfig as np, toggleShelf as nr, Bird as ns, withSteps as nt, joinPeerInvite as nu, tinted as o, normalizePronounce as oa, catalogFrame as oc, farInviteLine as od, agentPickerItem as of, goPlan as oi, patchStopGroup as ol, api as om, JointCheck as on, updateAvailable as oo, useFlightKinds as op, chainRunFor as or, StopIcon as os, handoffWires as ot, FAR_SUMMARY as ou, changedUnder as p, wakeError as pa, estimateLine as pc, contractLineDiff as pd, useModalFocus as pf, KIND_ONE as pi, startGrounded as pl, isShown$1 as pm, StepAgent as pn, saveProseQuestions as po, useSettingsDoc as pp, groundedFlights as pr, findNode as ps, useTourHooks as pt, automationLine as pu, shownCount as q, isPeerRow as qa, OverflowMenu as qc, watchMotion as qd, refreshAuthProfiles as qf, wakeSwitchLabel as qi, hostVersion as ql, PathField as qn, ASK_WORKERS_KEYS as qo, openBehaviors as qp, scopeChip as qr, PALETTE_MIN as qs, selectionEmpty as qt, ANYWHERE_LABEL as qu, FolderBrowser as r, voiceAudioCtx as ra, ZOOM_MIN as rc, anywhereWarn as rd, placementApi as rf, fetchFileView as ri, getIntakeDefault as rl, isMemoryCancel as rm, FinishSetupRow as rn, installPath as ro, useDevices as rp, ROUTE_EDITS_KEY as rr, HINGE$1 as rs, withoutSteps as rt, takePendingDevicesFocus as ru, JoinFlock as s, BUILTIN_VOICE_WORDS as sa, centerOn as sc, farSafetyLine as sd, revealInSettings as sf, previewZone as si, renameFlight as sl, apiRaw as sm, COME_BACK_KEY as sn, updateButtonLabel as so, useFlightPlans as sp, defaultChanged as sr, prefersReducedMotion as ss, HEAD as st, MAKE_REACHABLE_TEXT as su, DrawerBandTab as t, onVoicePrefs as ta, SKY_MODES$1 as tc, anywhereLine as td, moveWithAsk as tf, allowPath as ti, dropGroup as tl, isDevShell as tm, CodeTreeRow as tn, expectUpdateRestart as to, useAuthProfiles as tp, savedChainLabel as tr, useCancelAsk as ts, stopToOpen as tt, DEVICES_FOCUS_EVENT as tu, autoMode as u, normPhrase as ua, closeSkyWindows as uc, baseName$2 as ud, ModalPortal as uf, setExempt as ui, setHalt as ul, PICKED_STARTS_ON as um, CodingCli as un, vLabel as uo, useGithubStatus as up, editorLabel as ur, birdPerch as us, useChainRegistry as ut, addPairedNote as uu, feedState as v, loadSent as va, groundedLanding as vc, inviteExpiryText as vd, btnClass as vf, cleanupModeOf as vi, tackOn as vl, relTime as vm, TOUR_REVEAL as vn, markCodemapSeen as vo, moveErrorText as vp, isDefaultEditor as vr, askOffers as vs, pillAimer as vt, joinLine as vu, keepOutWarn as w, FIRST_RUN_QUESTIONS as wa, lineLayout as wc, joinedText as wd, SettingTextRow as wf, humanBytes as wi, GuestLinks as wl, require_jsx_runtime as wm, Modal as wn, comboProblem as wo, humanSize as wp, perchWhy as wr, FLYWAY_MIME as ws, popRedo as wt, liveInvite as wu, isGreen as x, SkyGuideButton as xa, intakeFrame as xc, isCutOffInvite as xd, SettingChoiceRow as xf, failSentence as xi, tackOnPlan as xl, QueryClientContext as xm, IDEAS_KEY as xn, chordKeyFor as xo, selectSession as xp, isRemoveKey as xr, BLOCK_H as xs, StopShelf as xt, joinedToast as xu, findPattern as y, setAskFirst as ya, grownOver as yc, inviteMessage as yd, setExperiment as yf, collectedText as yi, tackOnNew as yl, agentName as ym, findTarget as yn, serverNow as yo, moveRefusal as yp, isFreeRun as yr, askRetries as ys, useChainMenu as yt, joinSettingsNote as yu, moveSelectedStops as z, needsIdentity as za, skyDrawerOpen as zc, fiveHourOf as zd, Row$1 as zf, usedAgo as zi, loginClosePath as zl, GO_ON_ANYWAY as zn, subscribeKeymap as zo, DEFAULT_SETTINGS_SCREEN as zp, landOnHit as zr, LINES_LEFT as zs, planeToScreen as zt, rotatedToast as zu };

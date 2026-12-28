@@ -673,7 +673,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
     // A command word and part of a name ("close add-health", "move flaky-ci
     // to mac-mini"): that command on that session leads (judge 6 daily 2).
-    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
     const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
     // One or two words that are part of open sessions' names (judge 5
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes

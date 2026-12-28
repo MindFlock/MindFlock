@@ -71,6 +71,23 @@ export interface ServerCard {
   /** A prompt MindFlock could not read yet: no Yes / No, the answer is in
    * the session. Read a moment later, it is the same question. */
   unreadable?: boolean;
+  /** The work can't leave this computer (backend core.remote_gap, judge 7
+   * daily 2): the repository has no remote, or nobody is signed in to push.
+   * The card's Yes is then what can be done (Skip this stop, Run it again
+   * once signed in, Commit), never "Please fix it" or "pushes it". */
+  gap?: ServerGap | null;
+}
+
+/** Why work can't leave this computer, as the server says it. */
+export interface ServerGap {
+  kind: "no_remote" | "no_sign_in" | string;
+  name: string;
+  /** "acme-api has no remote". */
+  why: string;
+  /** "acme-api has no remote, so it stops at commit". */
+  says: string;
+  /** What a person can do about it. */
+  how: string;
 }
 
 /** One check that ran for the work: passed, failed, or not known / still

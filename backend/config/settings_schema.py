@@ -3035,6 +3035,26 @@ def _safe_copy(v: Any) -> Any:
     return str(v)
 
 
+def _automatic_agent() -> str:
+    """What a blank ``coding_cli.default_provider`` starts sessions with
+    (:func:`backend.config.program.installed_fallback` of the registry's
+    default). "" when it can't be told."""
+    try:
+        from backend import providers
+        from backend.config import program
+
+        return program.installed_fallback(providers.DEFAULT_PROVIDER)
+    except Exception:  # noqa: BLE001 — a hint for the changed list only
+        return ""
+
+
+#: Settings whose blank default means a value the app works out: one saved
+#: equal to it is not "changed from default" (judge 7 daily 7: picking
+#: Claude Code again on Agents left "Default agent" listed, though nothing
+#: had changed).
+_DEFAULT_MEANS = {"coding_cli.default_provider": _automatic_agent}
+
+
 def is_changed(
     d: SettingDef, s: Optional[settings_store.Settings] = None
 ) -> Optional[bool]:
@@ -3051,6 +3071,9 @@ def is_changed(
     group, _, fld = d.id.partition(".")
     raw = getattr(s._groups()[group], fld)
     if _unset(raw):
+        return False
+    means = _DEFAULT_MEANS.get(d.id)
+    if means is not None and d.default == "" and str(raw).strip() == means():
         return False
     return raw != d.default
 

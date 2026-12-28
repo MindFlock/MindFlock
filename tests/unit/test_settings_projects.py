@@ -117,13 +117,37 @@ def test_the_endpoint_answers_the_route_of_the_folder(home, monkeypatch):
     full = os.path.realpath(str(repo))
     monkeypatch.setattr(server, "_branches_path_allowed", lambda p: True)
     with TestClient(server.app) as c:
-        assert c.get("/api/repos/project", params={"path": str(repo)}).json() == {
-            "repo": full,
-            "route": "",
-        }
+        body = c.get("/api/repos/project", params={"path": str(repo)}).json()
+        # It has no remote: New's route line says a route that pushes stops
+        # at commit (core.remote_gap, judge 7 daily 2).
+        gap = body.pop("gap")
+        assert gap["kind"] == "no_remote"
+        assert gap["says"] == "acme-api has no remote, so it stops at commit"
+        assert body == {"repo": full, "route": ""}
         S.update_settings(repository={"repo_routes": {full: "p_ship"}})
         body = c.get("/api/repos/project", params={"path": str(repo)}).json()
-        assert body == {"repo": full, "route": "p_ship"}
+        assert body["gap"]["kind"] == "no_remote"
+        assert {k: body[k] for k in ("repo", "route")} == {
+            "repo": full,
+            "route": "p_ship",
+        }
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "remote",
+                "add",
+                "origin",
+                "https://example.invalid/x.git",
+            ],
+            check=True,
+        )
+        from backend.web.core import carry
+
+        carry._REMOTE_CACHE.clear()
+        body = c.get("/api/repos/project", params={"path": str(repo)}).json()
+        assert body["gap"] is None
         assert c.get("/api/repos/project").json() == {"repo": "", "route": ""}
 
 

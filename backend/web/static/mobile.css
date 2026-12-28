@@ -568,7 +568,9 @@ html, body {
 /* The folder list's "New folder…" row: a dashed outline, so it reads as the
    way to make something rather than one more folder that is already there. */
 .new-mkdir-row { border-style: dashed; color: var(--accent); }
-#new-folder-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+#new-folder-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }
+/* The project's name reads first; its path, small, under it (judge 7 daily 8). */
+#new-folder-name .new-folder-path { color: var(--muted); font-size: 11px; }
 .new-row-hint { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
 /* Folder-list rows stack name over path: a phone has no room for both on one
    line, and truncating the path is exactly the information the row is for. */
