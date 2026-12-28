@@ -18,6 +18,6 @@ describe("after an answer, the next card is not answered by the same key", () =>
 
   it("Enter is ignored longer than Y and N on a card that just came up", () => {
     expect(ENTER_SETTLE_MS).toBeGreaterThan(ANSWER_GUARD_MS);
-    expect(code("components/decisions/DecisionsView.tsx")).toMatch(/if \(more === "enter"\) \{\s*if \(Date\.now\(\) - topChange\.current\.at < ENTER_SETTLE_MS\) return/);
+    expect(code("components/decisions/DecisionsView.tsx")).toMatch(/if \(more === "enter"\) \{\s*if \(pressedAt\(\) - topChange\.current\.at < ENTER_SETTLE_MS\) return/);
   });
 });

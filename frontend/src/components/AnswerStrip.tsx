@@ -55,6 +55,7 @@ import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
 import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../lib/deckHold";
+import { useFromPaint } from "../lib/fromPaint";
 import { Icon } from "../icons";
 
 /** Where a strip is drawn. "rail" is retired (the row's state icon and its
@@ -635,6 +636,7 @@ export function useAnswerStrip(
   const showing = useRef<Showing>(NOTHING_SHOWN);
   const answeredHere = useRef<Set<string>>(new Set());
   showing.current = nextShowing(showing.current, dialogFace(title, state.dialog), { acted: (k) => answeredHere.current.has(k) });
+  useFromPaint(showing);
 
   const pick = (key: string): boolean => {
     const s = live.current;

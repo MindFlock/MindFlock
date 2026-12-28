@@ -13374,6 +13374,8 @@ body:has(.dsp-dock) #root > main {
 }
 .mf-notice-item {
   max-width: min(420px, 36vw);
+}
+.mf-notice-item.is-failed {
   color: var(--danger, var(--fg));
 }
 .mf-notice-item .mf-bar-label {

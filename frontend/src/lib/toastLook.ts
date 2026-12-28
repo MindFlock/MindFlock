@@ -64,6 +64,9 @@ export function toastInput(msg: string, o: LookOpts = {}): ToastInput {
       : undefined;
   return {
     ...(o.id ? { id: o.id } : {}),
+    // The answer to something done here: never lost in the bell unseen
+    // (components/bars/items/notice).
+    said: true,
     icon: o.icon ?? (err ? "st-failed" : "check"),
     ...parts,
     ...(action ? { action } : {}),
@@ -82,7 +85,7 @@ export function cornerCardUp(): boolean {
 
 /** Put a toast up. While the corner card is up, a toast with no Undo goes
  * straight to the bell (judge 6 newcomer 3: never more than one thing over
- * the panes; a failure also shows as one line in the bottom bar,
+ * the panes; it also shows as one line in the bottom bar,
  * components/bars/items/notice). Otherwise the same words already on screen
  * are replaced in place (one copy, its timer restarted); with the stack
  * full, a toast with nothing to press steps aside so the newest is seen —
