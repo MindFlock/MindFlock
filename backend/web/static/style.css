@@ -9478,6 +9478,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 .plan-block[data-all="true"] .plan-body {
   max-height: none;
+  overflow-y: visible;
 }
 .plan-body:focus-visible {
   outline: 2px solid var(--accent);

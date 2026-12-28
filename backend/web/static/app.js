@@ -119331,6 +119331,7 @@ function PlanBlock({ plan, size = "full", onOpen }) {
 }
 //#endregion
 //#region src/lib/stopOpen.ts
+var VIEW_MARK = "\0";
 var STOP_ASK_MS = 1e4;
 var pending$2 = null;
 var subs = /* @__PURE__ */ new Set();
@@ -119348,7 +119349,9 @@ function subscribeStopAsk(fn) {
 }
 function openStop(title, step, edit = false) {
 	if (!title || !step) return;
-	const back = useUi.getState().view === "decisions" ? title : "";
+	const view = useUi.getState().view;
+	const away = view !== "decisions" && view !== "grid" && !isPopoutWindow();
+	const back = view === "decisions" ? title : away ? VIEW_MARK + view : "";
 	pending$2 = {
 		title,
 		step,
@@ -119356,13 +119359,15 @@ function openStop(title, step, edit = false) {
 		at: Date.now(),
 		...back ? { back } : {}
 	};
+	if (away) useUi.getState().setView("grid");
 	selectSession(title, { open: true });
 	useUi.getState().setLastTab(title, "flight");
 	useUi.getState().closeDialog();
 	subs.forEach((f) => f());
 }
 function backToCard(back) {
-	if (back) useUi.getState().openDecisions({ target: back });
+	if (back?.startsWith(VIEW_MARK)) useUi.getState().setView(back.slice(1));
+	else if (back) useUi.getState().openDecisions({ target: back });
 }
 //#endregion
 //#region src/components/sidebar/rowStatus.ts
