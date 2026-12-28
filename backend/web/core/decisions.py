@@ -610,6 +610,9 @@ class _Ctx:
         #: core.carry's snapshot: the rules, the chips, each session's
         #: project and changed files (None: 0.24's reading, nothing set).
         self.carry = carry
+        #: Each check card's session's latest route, finished ones too
+        #: (:func:`route_checks` reads its checks off it).
+        self.routes: Dict[str, dict] = {}
 
 
 def _card(
@@ -1482,12 +1485,112 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
     )
 
 
-def _review_checks(c: dict) -> List[dict]:
-    """Every check that ran for this work (SPEC §6.1.1): the agent's own
-    claims (pass, fail, or NO_PROOF), and an agent's review that is still
-    running. ``passed``: True, False, or None (not run, or still running:
+#: The stops whose result is a check of the work (SPEC §6.1.1 "its tests, a
+#: route's stops"): a command (the project's tests), CI checks, Verify.
+CHECK_STOP_KINDS = ("command", "checks", "verify")
+
+
+def route_checks(flight: Optional[dict]) -> List[dict]:
+    """The checks a route ran for the work (judge 6 daily 10: a card read
+    "the agent says so; not checked" though the route had run the tests):
+    each command, CI checks and Verify stop that passed, failed or is
+    running, in route order, with its receipt or why it failed. A skipped or
+    not-yet-reached stop ran nothing and is left out. Pure."""
+    if not isinstance(flight, dict):
+        return []
+    states = (
+        flight.get("step_states") if isinstance(flight.get("step_states"), dict) else {}
+    )
+    out = []
+    for st in flight.get("steps") or []:
+        if not isinstance(st, dict) or st.get("kind") not in CHECK_STOP_KINDS:
+            continue
+        ss = (
+            states.get(st.get("id"))
+            if isinstance(states.get(st.get("id")), dict)
+            else {}
+        )
+        state = str(ss.get("state") or "")
+        if state not in ("done", "failed", "running"):
+            continue
+        d = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+        name = (
+            str(st.get("title") or "").strip()
+            or {
+                "command": "Its command",
+                "checks": "CI checks",
+                "verify": "Verify",
+            }[st["kind"]]
+        )
+        why = d.get("receipt") or ss.get("note") or ""
+        if state == "running":
+            out.append(
+                {
+                    "name": name,
+                    "detail": "still running",
+                    "passed": None,
+                    "running": True,
+                }
+            )
+        else:
+            out.append(
+                {
+                    "name": name,
+                    "detail": _one_line(why, 160)
+                    or ("passed" if state == "done" else "failed"),
+                    "passed": state == "done",
+                }
+            )
+    return out
+
+
+def verify_check(row: dict) -> Optional[dict]:
+    """The session's own Verify as a check, once it has an answer (passed
+    or failed); None while it runs, waits on a person, or never ran. Pure."""
+    v = row.get("verify") if isinstance(row.get("verify"), dict) else {}
+    state = v.get("state")
+    if state not in ("passed", "failed"):
+        return None
+    steps = v.get("steps") if isinstance(v.get("steps"), dict) else {}
+    failed = [f for f in v.get("failed_steps") or [] if isinstance(f, dict)]
+    if state == "failed" and failed:
+        detail = str(failed[0].get("text") or "") + (
+            ": " + str(failed[0].get("note")) if failed[0].get("note") else ""
+        )
+    elif steps.get("total"):
+        detail = "%d of %d steps checked" % (
+            int(steps.get("agent_done") or 0),
+            int(steps["total"]),
+        )
+    else:
+        detail = str(v.get("detail") or state)
+    return {
+        "name": "Its Verify",
+        "detail": _one_line(detail, 160),
+        "passed": state == "passed",
+    }
+
+
+def _review_checks(c: dict, ctx: Optional["_Ctx"] = None) -> List[dict]:
+    """Every check that ran for this work (SPEC §6.1.1): its route's
+    command, CI checks and Verify stops (:func:`route_checks`), else the
+    session's own Verify (:func:`verify_check`); the agent's own claims
+    (pass, fail, or NO_PROOF); and an agent's review that is still running.
+    ``passed``: True, False, or None (not run, or still running:
     ``running``)."""
-    checks = []
+    checks: List[dict] = []
+    title = str(c.get("session") or "")
+    if ctx is not None and title:
+        route = ctx.routes.get(title) or {}
+        checks.extend(route_checks(route))
+        # A route with a Verify stop says it there; else the session's own.
+        has_verify = any(
+            isinstance(st, dict) and st.get("kind") == "verify"
+            for st in route.get("steps") or []
+        )
+        v = None if has_verify else verify_check(ctx.by_title.get(title) or {})
+        if v:
+            checks.append(v)
     for x in c.get("claims") or []:
         if not (isinstance(x, dict) and x.get("text")):
             continue
@@ -1542,7 +1645,7 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
     key = _carry.card_key(cid, c.get("finished_at"))
     verdict = c.get("verdict") if isinstance(c.get("verdict"), dict) else {}
     half = verdict.get("half") if isinstance(verdict.get("half"), dict) else None
-    failed = any(k["passed"] is False for k in _review_checks(c))
+    failed = any(k["passed"] is False for k in _review_checks(c, ctx))
     yes_w, _no_w = _words("review", ctx.words)
     base = str(c.get("base") or rec.get("base") or "")
     branch = str(c.get("branch") or "")
@@ -1611,7 +1714,27 @@ def review_now(card: dict) -> dict:
         time.time(),
         carry=_carry.snapshot([by_title[title]] if title in by_title else []),
     )
+    # The route the card read its checks from, so a failed one makes the
+    # press careful just as it made the card (:func:`route_checks`).
+    ctx.routes = _latest_routes({title})
     return _review_reach(ctx, card)
+
+
+def _latest_routes(titles) -> Dict[str, dict]:
+    """The latest route of each of ``titles``, finished ones too. Never
+    raises."""
+    routes: Dict[str, dict] = {}
+    wanted = {str(t) for t in titles if t}
+    if not wanted:
+        return routes
+    try:
+        from backend.web.core import flights as _flights
+
+        for f in _flights.list_where(lambda f: f.get("session") in wanted):
+            routes.setdefault(str(f.get("session") or ""), f)
+    except Exception:  # noqa: BLE001
+        return {}
+    return routes
 
 
 def _review_card(ctx: _Ctx, c: dict) -> dict:
@@ -1621,7 +1744,7 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
     live = bool(c.get("live", bool(row)))
     claims = [x for x in c.get("claims") or [] if isinstance(x, dict) and x.get("text")]
     steps = [x for x in c.get("steps") or [] if isinstance(x, dict) and x.get("text")]
-    checks = _review_checks(c)
+    checks = _review_checks(c, ctx)
     failed = [k for k in checks if k["passed"] is False]
     ok = sum(1 for k in checks if k["passed"] is True)
     d = c.get("diff") if isinstance(c.get("diff"), dict) else {}
@@ -1683,7 +1806,12 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
     folds.append(_details(row, [("Branch", c.get("branch") or "")] if not row else []))
     look = None
     if failed:
-        look = {"text": "%s — its own check of this failed" % failed[0]["name"]}
+        bad = failed[0]
+        if bad["name"] in {str(x["text"]) for x in claims}:
+            look = {"text": "%s — its own check of this failed" % bad["name"]}
+        else:
+            # A route's stop or its Verify: what failed, in its own words.
+            look = {"text": "%s failed: %s" % (bad["name"], bad["detail"])}
     elif steps:
         s = steps[0]
         look = {"text": s["text"] + (" " + s["expect"] if s.get("expect") else "")}
@@ -1937,6 +2065,7 @@ def build(
     plans: Iterable[dict] = (),
     gaps: Optional[List[str]] = None,
     carry: Optional[dict] = None,
+    routes: Optional[Dict[str, dict]] = None,
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -1960,7 +2089,9 @@ def build(
     of every part whose cards could not be built is added to it (the list
     then lacks cards it would show).
     ``carry``: core.carry's snapshot (how far each check card's Yes goes,
-    its changed files); None reads as an updating home with nothing set."""
+    its changed files); None reads as an updating home with nothing set.
+    ``routes``: each check card's session's latest route, finished ones
+    too: the checks it ran go on the card (:func:`route_checks`)."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -1973,6 +2104,7 @@ def build(
         if isinstance(f, dict) and f.get("id")
     }
     ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now, carry=carry)
+    ctx.routes = dict(routes or {})
     cards: List[dict] = []
 
     def add(card: Optional[dict]) -> None:
@@ -2396,6 +2528,9 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("reviews")
         reviews = []
+    # The latest route of each session with work to check, finished ones
+    # too: the checks it ran go on the card (judge 6 daily 10).
+    routes = _latest_routes(c.get("session") for c in reviews if isinstance(c, dict))
     try:
         from backend.web.addons.followup import store as _fstore
 
@@ -2478,6 +2613,7 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         cards_in=device_asks,
         plans=plans,
         gaps=gaps,
+        routes=routes,
         carry=carry,
     )
     if overlaps:

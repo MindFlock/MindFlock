@@ -3908,6 +3908,12 @@ Card:
 }
 ```
 
+- **review.checks** is every check that ran for the work: the session's
+  latest route's command, CI checks and Verify stops that passed, failed or
+  are running (a skipped stop ran nothing), else the session's own Verify
+  once it passed or failed ("Its Verify"), then the agent's claims, then an
+  agent's review still running. A failed one makes Yes careful ("Do it
+  anyway: …"), and a failed stop's `look_at` says "<stop> failed: <why>".
 - **headline** is what happened, never a generic word: the agent's report
   summary, the dialog's purpose ("Wants to run a command: npm test"), the
   stop's "what to do", the failure's one-line reason — in that order. A
