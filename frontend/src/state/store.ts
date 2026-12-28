@@ -284,6 +284,9 @@ interface UiState {
      * Alt+J, the View row): where Decisions was left, to go back to when the
      * session you are on has nothing waiting (lib/decisionsPick doorStart). */
     back?: DeckReturn | null;
+    /** The door named what to show (a link, a notification): when that has
+     * nothing waiting any more, the view says so (decisionsPick goneLine). */
+    named?: boolean;
   } | null;
   /** Where Decisions was when it was last left — its tab and the session in
    * front (DecisionsView writes it as it closes). Transient. */
@@ -811,6 +814,7 @@ export const useUi = create<UiState>((set, get) => ({
       target: target || "",
       n: (get().deckStart?.n || 0) + 1,
       ...(opts.tab ? { tab: opts.tab } : {}),
+      ...(opts.target && !opts.tab ? { named: true } : {}),
       ...(plain && get().deckReturn ? { back: get().deckReturn } : {}),
     };
     // Decisions in a window of its own (lib/popout "todo"): that window

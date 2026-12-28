@@ -29970,6 +29970,7 @@ var useUi = create((set, get) => ({
 			target: target || "",
 			n: (get().deckStart?.n || 0) + 1,
 			...opts.tab ? { tab: opts.tab } : {},
+			...opts.target && !opts.tab ? { named: true } : {},
 			...plain && get().deckReturn ? { back: get().deckReturn } : {}
 		};
 		if (!isPopoutWindow() && isViewPoppedOut("todo")) {
@@ -31366,6 +31367,10 @@ function doorStart(door, hasWaiting) {
 		tab: "waiting",
 		target: door.target
 	};
+}
+var GONE_AFTER_MS = 1500;
+function goneLine(name) {
+	return name ? name + " isn’t waiting on you now" : "That one is no longer waiting on you";
 }
 var picker$1 = null;
 function setDecisionsPicker(fn) {
@@ -174542,6 +174547,26 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			};
 		}
 	}, [cards, nonce]);
+	const instancesRef = (0, import_react.useRef)(instances);
+	instancesRef.current = instances;
+	(0, import_react.useEffect)(() => {
+		const d = useUi.getState().deckStart;
+		if (!start || !d?.named || d.target !== start) return;
+		const t = window.setTimeout(() => {
+			if (asked.current.target !== start) return;
+			const known = instancesRef.current.some((i) => i.title === start);
+			toast(goneLine(known ? windowName(start) : ""), {
+				id: "needs-gone",
+				icon: "st-idle",
+				...known ? { action: {
+					label: "Open it",
+					ariaLabel: "Open " + windowName(start),
+					onClick: () => selectSession(start)
+				} } : {}
+			});
+		}, GONE_AFTER_MS);
+		return () => window.clearTimeout(t);
+	}, [start, nonce]);
 	const [decided, setDecided] = (0, import_react.useState)([]);
 	const [reviving, setReviving] = (0, import_react.useState)([]);
 	const [now, setNow] = (0, import_react.useState)(() => Date.now());

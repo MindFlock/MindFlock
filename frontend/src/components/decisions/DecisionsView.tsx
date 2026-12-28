@@ -117,7 +117,8 @@ import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { needYouWords, pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, YOUR_LIST } from "../../lib/todoHub";
 import { DeviceFilter, deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided, type Group } from "./Queue";
-import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
+import { DECISIONS_PICK_HELP, decisionsPick, doorStart, GONE_AFTER_MS, goneLine, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
+import { selectSession } from "../../lib/sessionActions";
 import { useCouldntDo } from "../../lib/couldntDo";
 import { useLeftovers } from "../tidy/useLeftovers";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
@@ -396,6 +397,24 @@ function Deck({
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
+  // A link or notification that named something no longer waiting says so,
+  // once: the card on top is another session's.
+  const instancesRef = useRef(instances);
+  instancesRef.current = instances;
+  useEffect(() => {
+    const d = useUi.getState().deckStart;
+    if (!start || !d?.named || d.target !== start) return;
+    const t = window.setTimeout(() => {
+      if (asked.current.target !== start) return;
+      const known = instancesRef.current.some((i) => i.title === start);
+      toast(goneLine(known ? windowName(start) : ""), {
+        id: "needs-gone",
+        icon: "st-idle",
+        ...(known ? { action: { label: "Open it", ariaLabel: "Open " + windowName(start), onClick: () => selectSession(start) } } : {}),
+      });
+    }, GONE_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [start, nonce]);
   // What you decided in this visit: struck through in the queue where it
   // was, until you leave the view (SPEC §6.4). Every answer is also written
   // down (lib/answerLog) for Your answers.
