@@ -358,6 +358,10 @@ interface UiState {
   bulkSelected: Set<string>;
   /** The last row picked: where a Shift-click range starts. */
   bulkAnchor: string | null;
+  /** The row last plainly clicked on the rail. While it is still the focused
+   * one it counts as the first pick; a session MindFlock focused by itself
+   * never does, or Close would take one nobody picked. */
+  railClicked: string | null;
   /** Display aliases: title -> custom label. */
   aliases: Record<string, string>;
   /** Collapsed device groups in the sidebar. */
@@ -686,6 +690,7 @@ export const useUi = create<UiState>((set, get) => ({
   bulkMode: false,
   bulkSelected: new Set<string>(),
   bulkAnchor: null,
+  railClicked: null,
   aliases: load<Record<string, string>>("mf_aliases", {}),
   collapsedDevices: new Set(load<string[]>("cs_devcollapse", [])),
   collapsedRuns: new Set(load<string[]>("mf_runcollapse", [])),
@@ -921,11 +926,10 @@ export const useUi = create<UiState>((set, get) => ({
     set({ bulkSelected: next, bulkAnchor: title, bulkMode: true });
   },
   pickRow: (title, range) => {
-    const { railOrder, bulkSelected, focused } = get();
-    // Nothing picked yet: the row a plain click chose (the focused one)
-    // counts as the first pick, so ⌘-click or Shift-click after it takes it
+    const { railOrder, bulkSelected, focused, railClicked } = get();
+    // Nothing picked yet: the row a plain click chose (still focused) counts as the first pick, so ⌘-click or Shift-click after it takes it
     // too, as in a file list (judge 5 daily 9).
-    const first = firstPick(bulkSelected, focused, title, railOrder);
+    const first = firstPick(bulkSelected, focused === railClicked ? focused : null, title, railOrder);
     if (first && !range) {
       set({ bulkSelected: new Set([first, title]), bulkAnchor: title, bulkMode: true });
       return;

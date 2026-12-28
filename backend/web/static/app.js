@@ -29709,6 +29709,7 @@ var useUi = create((set, get) => ({
 	bulkMode: false,
 	bulkSelected: /* @__PURE__ */ new Set(),
 	bulkAnchor: null,
+	railClicked: null,
 	aliases: load$3("mf_aliases", {}),
 	collapsedDevices: new Set(load$3("cs_devcollapse", [])),
 	collapsedRuns: new Set(load$3("mf_runcollapse", [])),
@@ -29955,8 +29956,8 @@ var useUi = create((set, get) => ({
 		});
 	},
 	pickRow: (title, range) => {
-		const { railOrder, bulkSelected, focused } = get();
-		const first = firstPick(bulkSelected, focused, title, railOrder);
+		const { railOrder, bulkSelected, focused, railClicked } = get();
+		const first = firstPick(bulkSelected, focused === railClicked ? focused : null, title, railOrder);
 		if (first && !range) {
 			set({
 				bulkSelected: /* @__PURE__ */ new Set([first, title]),
@@ -69422,6 +69423,7 @@ function moveSessionTitle(from, to) {
 	useFamilyOpen.getState().rename(from, to);
 	if (s.bulkSelected.has(from)) patch.bulkSelected = new Set(swap([...s.bulkSelected]));
 	if (s.bulkAnchor === from) patch.bulkAnchor = to;
+	if (s.railClicked === from) patch.railClicked = to;
 	if (from in s.aliases || to in s.aliases) {
 		const aliases = { ...s.aliases };
 		delete aliases[from];
@@ -135419,9 +135421,19 @@ function selectTarget(list, target, e) {
 	if (!li || !list.contains(li) || !li.matches(SELECTABLE_ROW)) return null;
 	return li.getAttribute("data-title") || null;
 }
+function notePlainClick(list, target, e) {
+	if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+	const el = target;
+	if (!el || typeof el.closest !== "function" || !list.contains(el)) return;
+	const title = el.closest("li.inst[data-title]")?.getAttribute("data-title");
+	if (title) useUi.setState({ railClicked: title });
+}
 function selectionClickCapture(e) {
 	const title = selectTarget(e.currentTarget, e.target, e);
-	if (!title) return;
+	if (!title) {
+		notePlainClick(e.currentTarget, e.target, e);
+		return;
+	}
 	e.preventDefault();
 	e.stopPropagation();
 	useUi.getState().pickRow(title, e.shiftKey);

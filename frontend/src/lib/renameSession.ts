@@ -56,6 +56,7 @@ export const TITLE_KEYED_STATE = [
   "verifyPanes",
   "bulkSelected",
   "bulkAnchor",
+  "railClicked",
   "dialogTarget",
   "threadComposeTarget",
   "mapFocus",
@@ -157,6 +158,7 @@ export function moveSessionTitle(from: string, to: string): void {
   useFamilyOpen.getState().rename(from, to);
   if (s.bulkSelected.has(from)) patch.bulkSelected = new Set(swap([...s.bulkSelected]));
   if (s.bulkAnchor === from) patch.bulkAnchor = to;
+  if (s.railClicked === from) patch.railClicked = to;
 
   // The old rename was a label over the title; the title IS the name now.
   // A label still kept for the new title is one from a dead session.

@@ -770,10 +770,10 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     # (A card that showed for a moment while the panes changed has not used
     # it up: CornerCard CORNER_HINT_MS.)
     if seen:
-        expect(corner).not_to_contain_text("Your typing stays where it was")
+        expect(corner).not_to_contain_text("What you were typing is kept")
     else:
         expect(corner.locator(".corner-foot")).to_contain_text(
-            "Your typing stays where it was"
+            "What you were typing is kept"
         )
     # Put every corner card away (Later), so the next one comes up while
     # the keyboard is in the pane: a new ask, worker-api's.
@@ -798,7 +798,7 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
         expect(corner).to_be_visible(timeout=20_000)
         expect(corner).to_have_attribute("data-armed", "false")
         # Seen once already: never again.
-        expect(corner).not_to_contain_text("Your typing stays where it was")
+        expect(corner).not_to_contain_text("What you were typing is kept")
         time.sleep(0.6)  # past the card's guard: a key now would answer it
         assert not page.evaluate(
             "() => !!document.activeElement.closest('aside.corner-card')"

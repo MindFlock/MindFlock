@@ -52,11 +52,24 @@ export function selectTarget(list: Element, target: EventTarget | null, e: ModKe
   return li.getAttribute("data-title") || null;
 }
 
+/** A plain click on a row: remembered, so a ⌘- or Shift-click after it takes
+ * that row too (the store's pickRow). */
+export function notePlainClick(list: Element, target: EventTarget | null, e: ModKeys): void {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const el = target as Element | null;
+  if (!el || typeof el.closest !== "function" || !list.contains(el)) return;
+  const title = el.closest("li.inst[data-title]")?.getAttribute("data-title");
+  if (title) useUi.setState({ railClicked: title });
+}
+
 /** `#instance-list`'s onClickCapture: a modifier-click on any part of a row
  * selects the row, and nothing under the pointer sees the click. */
 export function selectionClickCapture(e: ReactMouseEvent<HTMLElement>): void {
   const title = selectTarget(e.currentTarget, e.target, e);
-  if (!title) return;
+  if (!title) {
+    notePlainClick(e.currentTarget, e.target, e);
+    return;
+  }
   e.preventDefault();
   e.stopPropagation();
   useUi.getState().pickRow(title, e.shiftKey);

@@ -14,11 +14,11 @@ const picked = () => [...useUi.getState().bulkSelected].sort();
 describe("a plain click, then ⌘- or Shift-click", () => {
   beforeEach(() => {
     useUi.getState().setBulkMode(false);
-    useUi.setState({ railOrder: ["a", "\u0000verify:x", "b", "c", "d"], focused: null });
+    useUi.setState({ railOrder: ["a", "\u0000verify:x", "b", "c", "d"], focused: null, railClicked: null });
   });
 
   it("⌘-click after a plain click on another row picks both", () => {
-    useUi.setState({ focused: "a" });
+    useUi.setState({ focused: "a", railClicked: "a" });
     useUi.getState().pickRow("c", false);
     expect(picked()).toEqual(["a", "c"]);
     expect(useUi.getState().bulkMode).toBe(true);
@@ -28,19 +28,28 @@ describe("a plain click, then ⌘- or Shift-click", () => {
   });
 
   it("Shift-click after a plain click takes the range from that row", () => {
-    useUi.setState({ focused: "b" });
+    useUi.setState({ focused: "b", railClicked: "b" });
     useUi.getState().pickRow("d", true);
     expect(picked()).toEqual(["b", "c", "d"]);
   });
 
   it("⌘-click on the plainly clicked row itself picks just it; with nothing focused, just the row", () => {
-    useUi.setState({ focused: "b" });
+    useUi.setState({ focused: "b", railClicked: "b" });
     useUi.getState().pickRow("b", false);
     expect(picked()).toEqual(["b"]);
     useUi.getState().setBulkMode(false);
     useUi.setState({ focused: null });
     useUi.getState().pickRow("c", false);
     expect(picked()).toEqual(["c"]);
+  });
+
+  it("a session MindFlock focused by itself is not a pick: three ⌘-clicks pick three", () => {
+    for (const railClicked of [null, "d"]) {
+      useUi.getState().setBulkMode(false);
+      useUi.setState({ focused: "a", railClicked });
+      for (const t of ["b", "c"]) useUi.getState().pickRow(t, false);
+      expect(picked()).toEqual(["b", "c"]);
+    }
   });
 
   it("firstPick: only when nothing is picked yet, and only a session on the rail", () => {
