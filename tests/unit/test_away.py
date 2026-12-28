@@ -118,7 +118,9 @@ def test_two_finished_and_one_failed_while_away_and_each_number_is_its_rows():
         )
     ]
     rows += [row("busy-1", "working"), row("busy-2", "working")]
-    rows += [row("far", "working", device="mini")]  # another computer's
+    # Another computer's session counts, as on the lower bar (judge 8 daily,
+    # finding 1: leaving it out made the strip say less than the bar).
+    rows += [row("mini::far", "working", device="mini")]
     s = A.summary(cards, rows, now=T0 + 18 * H, landed=[], away=AWAY)
     assert s["away"] is True and s["id"] == str(int(T0))
     assert s["finished"]["count"] == 2 == len(s["finished"]["rows"])
@@ -127,8 +129,12 @@ def test_two_finished_and_one_failed_while_away_and_each_number_is_its_rows():
     assert s["stopped"]["rows"][0]["card"] == "c4"
     # Need you: the whole list, the one count, its oldest wait.
     assert s["need"] == {"count": 7, "oldest": T0 - 2 * H}
-    assert s["running"]["count"] == 2 == len(s["running"]["rows"])
-    assert {r["session"] for r in s["running"]["rows"]} == {"busy-1", "busy-2"}
+    assert s["running"]["count"] == 3 == len(s["running"]["rows"])
+    assert {r["session"] for r in s["running"]["rows"]} == {
+        "busy-1",
+        "busy-2",
+        "mini::far",
+    }
     # Nothing a session said goes out of here.
     assert "secret" not in json.dumps(s)
 
@@ -213,3 +219,66 @@ def test_here_and_the_numbers_over_http(client, monkeypatch):
     assert r["ended"] == {"start": T0, "end": T0 + 2 * H + 5}
     got = client.get("/api/away").json()
     assert got["back"] is True and got["stopped"]["rows"][0]["card"] == "c4"
+
+
+# --------------------------------------------------------------------------- #
+# Still running is the lower bar's "N working" (judge 8 daily, finding 1)
+# --------------------------------------------------------------------------- #
+def test_still_running_counts_by_the_lower_bars_rule_on_the_shared_fixture():
+    """The same rows the web bar and the phone are checked on
+    (frontend/src/words/parity.fixture.json, whose ``counts`` are the bar's):
+    the server's buckets give the same numbers, and still running lists the
+    bar's working rows, another computer's included."""
+    from pathlib import Path
+
+    fx = json.loads(
+        (
+            Path(__file__).resolve().parents[2]
+            / "frontend/src/words/parity.fixture.json"
+        ).read_text()
+    )
+    got = {"working": 0, "queued": 0, "held": 0, "asleep": 0}
+    for r in fx["sessions"]:
+        b = A.fleet_bucket(r)
+        if b:
+            got[b] += 1
+    assert got == {k: fx["counts"][k] for k in got}
+    cards = [card("c1", "to_check", T0 + H, "release-notes")]
+    s = A.summary(cards, fx["sessions"], now=T0 + 18 * H, landed=[], away=AWAY)
+    names = [r["session"] for r in s["running"]["rows"]]
+    assert s["running"]["count"] == fx["counts"]["working"] == len(names)
+    assert "mac-mini::docs-search" in names and "orchestrator" in names
+    # Theirs (shared to you) and a start still being made are not yours yet.
+    assert "theirs" not in names and "being-made" not in names
+
+
+def test_a_working_session_with_a_route_waiting_or_none_counts_the_same():
+    rows = [
+        row("no-route", "working"),
+        row("on-route", "working", flight={"id": "f1", "state": "running"}),
+        row("queued", "offline", waiting_for_memory={"position": 1}),
+        row("held", "offline", order={"state": "held"}),
+        row("asleep", "idle", sleeping={"since": 1}),
+    ]
+    cards = [card("c1", "to_check", T0 + H, "no-route")]
+    s = A.summary(cards, rows, now=T0 + 18 * H, landed=[], away=AWAY)
+    assert [r["session"] for r in s["running"]["rows"]] == ["no-route", "on-route"]
+
+
+def test_current_reads_this_computers_rows_and_the_other_computers(monkeypatch):
+    from backend.web.core import decisions as D
+    from backend.web.core import events as E
+    from backend.web.core import remote as R
+
+    monkeypatch.setattr(E, "sessions_snapshot", lambda: [row("here", "working")])
+    monkeypatch.setattr(
+        R,
+        "merged_instances",
+        lambda: [row("mini::far", "working", device="mini")],
+    )
+    monkeypatch.setattr(
+        D, "decisions", lambda: [card("c1", "to_check", T0 + H, "here")]
+    )
+    monkeypatch.setattr(A, "absence", lambda now=None: dict(AWAY))
+    s = A.current(now=T0 + 18 * H)
+    assert [r["session"] for r in s["running"]["rows"]] == ["here", "mini::far"]
