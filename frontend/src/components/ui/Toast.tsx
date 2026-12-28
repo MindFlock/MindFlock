@@ -10,11 +10,14 @@
  *    timer line along its foot: the time left to press it. Pointer or focus
  *    on the toast holds the timer. A `link` is a quiet second way on, under
  *    the words ("mac-mini in Settings").
- *  - A toast that says something failed or was not done (`stays`) wraps
- *    its words over as many lines as they need (newcomer judge 4, finding
- *    8) and stays longer than the others; when its time is up it goes to
- *    the bell, where it stays (judge 6 newcomer 3: it stayed up for
- *    minutes over the panes).
+ *  - Its words wrap to three lines at most (judge 7 newcomer 3: one line
+ *    cut "Nothing to take back. Z takes back N…"); words that still do not
+ *    fit show whole on hover (the toast's title) and the toast goes to the
+ *    bell when its time is up, where every word is.
+ *  - A toast that says something failed or was not done (`stays`) stays
+ *    longer than the others; when its time is up it goes to the bell, where
+ *    it stays (judge 6 newcomer 3: it stayed up for minutes over the
+ *    panes).
  *  - One on screen at a time (judge 6 newcomer 3: never more than one
  *    thing over the panes). A newer Undo or failure takes the place, and
  *    the one it replaces goes to the bell with its button; a newer report
@@ -38,7 +41,7 @@
  *   <ToastStack />   // once, at the app root
  */
 
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon, type IconName } from "../../icons";
 import { Button } from "./Button";
 import { ANSWER_BUTTONS, toastRoom } from "./toastRoom";
@@ -220,6 +223,18 @@ export function useToasts(store: ToastStore = toastStore) {
   return { shown, folded };
 }
 
+/** The toast's words in full: the bold line, then the muted one. */
+export function toastText(item: Pick<ToastItem, "title" | "message">): string {
+  return item.title + (item.message ? " — " + item.message : "");
+}
+
+/** Whether a line-clamped block hides words (its text runs past its box). */
+function wordsCut(el: HTMLElement): boolean {
+  return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+}
+
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 /** One toast. Its timer runs while nothing holds it (pointer, focus). A
  * failure's time ends in the bell (`onFold`, else it is dismissed), and a
  * toast with no Undo whose place in the corner waits goes there too. */
@@ -236,8 +251,15 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
   dismiss.current = onDismiss;
   const fold = useRef(onFold);
   fold.current = onFold;
+  // Words past the third line: the whole text is the toast's title, and
+  // the bell keeps it once its time is up.
+  const words = useRef<HTMLDivElement | null>(null);
+  const [cut, setCut] = useState(false);
+  const cutNow = useRef(false);
+  cutNow.current = cut;
   const timeUp = () => {
     if (item.stays && fold.current) fold.current("expired");
+    else if (cutNow.current && fold.current) fold.current("expired");
     else dismiss.current();
   };
 
@@ -259,6 +281,11 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
       stop();
     } else if (!now && was) start();
   };
+
+  useBeforePaint(() => {
+    const el = words.current;
+    setCut(!!el && Array.from(el.querySelectorAll<HTMLElement>(".ui-toast-title, .ui-toast-msg")).some(wordsCut));
+  }, [item.title, item.message]);
 
   useEffect(() => {
     left.current = ms;
@@ -282,8 +309,10 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
   const alert = item.icon === "st-failed" || item.icon === "st-offline";
   return (
     <div
-      className={"ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : "")}
+      ref={words}
+      className={"ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : "") + (cut ? " is-cut" : "")}
       role={alert ? "alert" : "status"}
+      title={cut ? toastText(item) : undefined}
       onPointerEnter={() => hold("pointer", true)}
       onPointerLeave={() => hold("pointer", false)}
       onFocus={() => hold("focus", true)}
@@ -335,8 +364,6 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
 /** How often the stack looks again for a card's Yes or No under it, for a
  * move no DOM change shows (a transition, a scroll). */
 const ROOM_LOOK_MS = 100;
-
-const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Keeps the stack off every card's Yes and No (ui/toastRoom): measured in
  * its own corner, then moved, in one step before the frame is painted —
