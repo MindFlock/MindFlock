@@ -6931,6 +6931,13 @@ first-run hint left in the sidebar points at Customize.
 
 ### Tours
 
+The first-run card's last step, *What should it do first?*, offers three
+first tasks as chips (`firstrun/StepTask.tsx`): *Explain how this project
+fits together*, *Find and fix a failing test*, *Improve the README*; for an
+empty new project, which has no code yet, *Set up a starter app*, *Add a
+README that says what this is for* and *Ask me what to build, then plan it*
+(`EMPTY_CHIPS`, the CLI's `init_wizard.EMPTY_CHIPS` too).
+
 **There is one tour** (SPEC §10.3, decision 83: nothing opens by itself over
 your work). After the first-run card's **Start**, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
