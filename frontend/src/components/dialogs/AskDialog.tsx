@@ -815,8 +815,9 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
     >
       <div className="ask-head">
         {slot && (
-          <span className="ask-slot" title={"Row " + slot + " on the rail"}>
-            {slot}
+          // "Row 3", not a bare 3 a newcomer read twice (judge 5).
+          <span className="ask-slot" title={"Its row in the sidebar, counting from the top"}>
+            Row {slot}
           </span>
         )}
         <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")}>

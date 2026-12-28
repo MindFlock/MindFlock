@@ -42,7 +42,7 @@ export const FAR_FALLBACK: Readonly<Record<string, string>> = {
 /** The line's lead: how far the card's Yes carries the work ("How far it
  * goes" read as a riddle to a newcomer, judge 3). mobile-stack.js and
  * cli_plain.py say the same. */
-export const FAR_LEAD = "Yes goes as far as:";
+export const FAR_LEAD = "Yes also does:";
 
 /** "Change acme-api's rule…", or the project's own words when it has no
  * short name. */

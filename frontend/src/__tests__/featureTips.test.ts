@@ -195,6 +195,21 @@ describe("when a tip may show", () => {
     expect(T.tipBlocker(T.EMPTY_PROGRESS, ctx({ lastTypedAt: NOW - T.TYPING_QUIET_MS - 1 }))).toBe("");
   });
 
+  it("never over a rename field or a form, and gone the moment a dialog or a field opens (newcomer judge 5)", () => {
+    expect(T.tipBlocker(T.EMPTY_PROGRESS, ctx({ editing: true }))).toBe("editing");
+    const tip = T.FEATURE_TIPS[0];
+    const up = { now: NOW, overlay: false, lastTypedAt: 0, enabled: true, anchorShown: () => true, hidden: false };
+    expect(T.tipShouldHide(tip, NOW - 1000, up)).toBe(false);
+    expect(T.tipShouldHide(tip, NOW - 1000, { ...up, editing: true })).toBe(true);
+    // The card reads the focus each tick, hides on focusin, and on a dialog
+    // opening without waiting for the tick.
+    expect(TIPS_SRC).toContain("editing: fieldFocused(),");
+    expect(TIPS_SRC).toMatch(/addEventListener\("focusin", onFocus, true\)/);
+    expect(TIPS_SRC).toMatch(/else if \(cur && useUi\.getState\(\)\.openDialog\) setUp\(null\);/);
+    // A focused terminal does not count, or no tip would ever show.
+    expect(TIPS_SRC).toMatch(/closest\("\.xterm, \.ftip"\)\) return false;/);
+  });
+
   it("skips a retired tip and one whose control isn't on screen", () => {
     const first = T.FEATURE_TIPS[0];
     const second = T.FEATURE_TIPS[1];

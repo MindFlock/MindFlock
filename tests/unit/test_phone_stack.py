@@ -313,7 +313,7 @@ def test_the_hint_line_says_what_the_swipes_do():
     )
     assert got == [
         "Swipe \u2192 Sure, just this once \u00b7 \u2190 No thanks \u00b7 \u2191 next",
-        "Yes is a tap here, never a swipe \u00b7 Swipe \u2190 No thanks \u00b7 \u2191 next",
+        "Yes needs a tap here, not a swipe \u00b7 Swipe \u2190 No thanks \u00b7 \u2191 next",
         "Tap an answer \u00b7 Swipe \u2191 next",
     ]
 
@@ -612,7 +612,7 @@ def test_a_right_swipe_on_an_outward_card_sends_nothing_and_lights_the_button():
         got["say"]
         == "\u201cCarry on\u201d sends work out of this computer. Tap the button to do it."
     )
-    assert got["hint"].startswith("Yes is a tap here, never a swipe")
+    assert got["hint"].startswith("Yes needs a tap here, not a swipe")
     # The tap on the lit button is what sends it.
     assert got["after"] == [{"url": "/api/decisions/o1/yes", "body": {}}]
 

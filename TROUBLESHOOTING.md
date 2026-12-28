@@ -121,7 +121,7 @@ when `gh` is absent.
 Want the one-click path anyway? Install: <https://cli.github.com>, then
 `gh auth login`.
 
-### `GitHub CLI (gh)` — `installed but not signed in (optional — only Open PR / Merge use it; …)`
+### `GitHub CLI (gh)` — `installed, not signed in (optional: only Open PR and Merge use it, …)`
 
 A warning, not a failure. Run `gh auth login` and follow the prompts — or
 skip it: **Connect GitHub** in the app (a token) does the same job, and with a

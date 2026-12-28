@@ -172,7 +172,7 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
             setMidTurn(false);
           }}
         />
-        Even if it is mid-turn
+        Even if it is in the middle of a task
       </label>
       {midTurn && (
         <p className="move-midturn" role="alert">

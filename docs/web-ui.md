@@ -5108,7 +5108,7 @@ Authentication section. If the token leaks, regenerate it from Settings →
   where it is; `Tab` completes folders and **Browse…** picks one, exactly as
   New's folder field — the line *MindFlock pauses the agent, moves the
   folder, and resumes it there. Linked worktrees are repaired.*, a box
-  **Even if it is mid-turn** (`force`), and Cancel / **Move** (greyed until
+  **Even if it is in the middle of a task** (`force`), and Cancel / **Move** (greyed until
   the path names a new folder). Move sends `POST /api/instances/{title}/move
   {dest, force}`; the 202 closes the dialog, toasts *Moving "name"…* and the
   row carries `moving: true` (a client-only mark that survives polls) until
@@ -7017,10 +7017,14 @@ The rules:
 - Nothing in the first three minutes after the page loads (`lib/quietMoment`,
   the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
-- Never over a dialog, a popover or a tour, never while a terminal or a text
-  box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
-  window, a guest view or a narrow window. A tip whose control isn't on screen
-  waits.
+- Never over a dialog, a popover or a tour, never while a text field outside
+  a terminal has the focus (a rename in place, a form, the top box), never
+  while a terminal or a text box had keys in the last 8 seconds, and never in
+  a hidden tab, a pop-out window, a guest view or a narrow window. A tip whose
+  control isn't on screen waits. One already up goes the moment a dialog
+  opens or a field takes the focus, not at the next 4-second check (newcomer
+  judge 5 saw one cover a route's title being renamed, and one left behind
+  Recently closed).
 - Got it, No more tips, `Esc` or the button retire it. One left alone fades
   after 40 seconds and is retired after its third appearance.
 - **Settings → General → Help → Show feature tips** turns them all off.

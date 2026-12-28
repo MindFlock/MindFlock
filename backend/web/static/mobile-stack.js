@@ -314,7 +314,7 @@ var MindFlockStack = (function () {
     if (f.no) sw.push("\u2190 " + word(f.no.label));
     sw.push("\u2191 next");
     var line = "Swipe " + sw.join(" \u00b7 ");
-    return f.yes && f.outward ? "Yes is a tap here, never a swipe \u00b7 " + line : line;
+    return f.yes && f.outward ? "Yes needs a tap here, not a swipe \u00b7 " + line : line;
   }
   function lowerFirst(s) { s = str(s); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
   // A card to check: "All 2 checks passed" / "1 of 2 checks failed: amounts

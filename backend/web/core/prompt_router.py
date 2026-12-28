@@ -1342,11 +1342,20 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     if got is not None:
         if got["row"] is not None:
             title = _name(got["row"])
+            typed = str(got.get("name") or "")
+            # A near match is not "You named it": say what was typed
+            # (newcomer judge 5: "You named add-dark-mode-toggle." for
+            # @add-dark-mod-tog).
+            why = (
+                "You named %s." % title
+                if not typed or typed.lower() == title.lower()
+                else "Closest to “%s”: %s." % (typed, title)
+            )
             return _piece(
                 got["body"],
                 place_session(title),
                 "high",
-                "You named %s." % title,
+                why,
                 "name",
                 quote=text,
             )
@@ -2191,6 +2200,10 @@ def batch_head(b: dict) -> str:
     )
     held = sum(1 for p in ps if p.get("state") == "held")
     failed = sum(1 for p in ps if p.get("state") == "failed")
+    if sent == len(ps) and not held and not failed:
+        # Everything went: say so, not "1 thought · 1 sent" (newcomer
+        # judge 5 read that twice).
+        return "Sent" if sent == 1 else "All %d sent" % sent
     head = "%d thought%s · %d sent" % (len(ps), "" if len(ps) == 1 else "s", sent)
     if held:
         head += " · %d needs you" % held if held == 1 else " · %d need you" % held

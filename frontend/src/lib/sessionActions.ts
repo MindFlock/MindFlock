@@ -1316,7 +1316,7 @@ export function openMoveSession(title: string) {
 export type MoveRefusal = "working" | "exists" | "in_flight" | "remote" | "bad_dest" | "unknown_session";
 
 /** The dialog's own line for a 409 `working` (its checkbox is the remedy). */
-export const MOVE_MID_TURN = "The agent is mid-turn — tick the box to move anyway";
+export const MOVE_MID_TURN = "The agent is in the middle of a task — tick the box to move anyway";
 
 const MOVE_REFUSALS: Record<MoveRefusal, string> = {
   working: MOVE_MID_TURN + ".",

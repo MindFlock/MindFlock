@@ -20,11 +20,12 @@ const resp = (over: Partial<AuthProfilesResponse & { next_with_room: Record<stri
 });
 
 describe("New's account chip: next with room", () => {
-  it("preselects the server's pick: 'Next with room (Work)', why in its tooltip", () => {
+  it("preselects the server's pick: 'The account with room: Work', why in its tooltip", () => {
     const pick = roomPickFor(resp(), "claude");
     expect(pick).toEqual(WORK);
     const face = accountFace(PROFS, "personal", "", pick);
-    expect(face.label).toBe("Next with room (Work)");
+    // Was "Next with room (Work)", read twice by newcomer judge 5.
+    expect(face.label).toBe("The account with room: Work");
     expect(face.title).toBe(roomWhy(WORK));
     expect(face.title).toBe("Personal is at its limit, so it starts on Work.");
     expect(face.nowOn).toBe("Work");
@@ -58,7 +59,7 @@ describe("New's account chip: next with room", () => {
     // One account: never a pick, even if one were named.
     expect(roomPickFor(resp({ profiles: [PROFS[0]] }), "claude")).toBeNull();
     expect(accountFace(PROFS, "personal", "", null)).toEqual(today);
-    expect(accountFace(PROFS, undefined, "", null).label).toBe("@Next with room");
+    expect(accountFace(PROFS, undefined, "", null).label).toBe("@The account with room");
     expect(shownProfile("", null)).toBe("");
     expect(batchProfile("", "")).toBe("");
   });

@@ -32,7 +32,7 @@ export const SEND_PURPOSE = "The name at the front says who gets it. No new sess
  * `@name` (T-176) extend it when they land. */
 /** What several lines do, in New and in Settings › Keyboard (lib/keymap's
  * New line says the same words; daily judge D4). */
-export const SEVERAL_LINES_NEW = "one line starts a session, several lines several sessions";
+export const SEVERAL_LINES_NEW = "each line starts its own session";
 /** What several lines (or sentences) do in the top box, in its footer, its
  * hint card and Settings › Keyboard alike. */
 export const SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";

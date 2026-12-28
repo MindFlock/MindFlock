@@ -492,7 +492,7 @@ describe("each thought's place, before Send", () => {
 
   it("New, the top box and Settings › Keyboard say the same about several lines", async () => {
     const W = await import("../components/dialogs/newSession/startWords");
-    expect(W.BOX_HINT).toBe("Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
+    expect(W.BOX_HINT).toBe("Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
     const keymap = code("lib/keymap.ts");
     expect(keymap).toContain(W.SEVERAL_LINES_NEW);
     expect(keymap).toContain(W.SEVERAL_LINES_TOP);

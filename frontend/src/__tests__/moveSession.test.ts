@@ -296,7 +296,7 @@ describe("MoveSessionDialog", () => {
     expect(html).toMatch(/<input[^>]*id="move-dest"[^>]*value="\/w\/repo\/"/);
     expect(html).toContain('id="move-dest-browse"');
     expect(html).toContain("MindFlock pauses the agent, moves the folder, and resumes it there. Linked worktrees are repaired.");
-    expect(html).toMatch(/<input type="checkbox" id="move-force"[^>]*\/>Even if it is mid-turn/);
+    expect(html).toMatch(/<input type="checkbox" id="move-force"[^>]*\/>Even if it is in the middle of a task/);
     expect(html).toMatch(/id="move-cancel"[^>]*>Cancel</);
     // Seeded with the parent alone, Move waits for a name.
     expect(html).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb" id="move-submit" title="Add the new folder&#x27;s name" disabled=""[^>]*>Move</);

@@ -1051,7 +1051,7 @@ Answers:
 ```
 - `--far review|commit|push|pr|merge` says yes and carries the review's work
   that far (`review`: mark it reviewed, nothing ships). It is the card's
-  "Yes goes as far as" chip: it changes how far for this card only
+  "Yes also does" chip (was "Yes goes as far as"): it changes how far for this card only
   (`POST /api/carry/cards/{id}`), prints the card's new line, asks as above
   when the work would leave this computer, then presses the one button. The
   project's rule and other cards stay as they were. A card whose chip can't
