@@ -2662,7 +2662,12 @@ async def _create_gated(
             if refusal is not None:
                 return refusal, ""
         key = title or "%s-%d" % (kind, time.time_ns())
-        go, _reason, _why = await asyncio.to_thread(_launch_gate.admit, key)
+        # The rest of New's lines (kind "new", intent ``list``) wait only
+        # behind other starts a person asked for, never behind an automatic
+        # one the live-agent cap holds (judge 7 daily 4).
+        go, _reason, _why = await asyncio.to_thread(
+            _launch_gate.admit, key, _spawn_intent.of(kind, kind)
+        )
         if go:
             _claim(title)
             return None, key

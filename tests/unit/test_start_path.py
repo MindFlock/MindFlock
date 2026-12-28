@@ -283,7 +283,7 @@ def test_a_queued_create_hears_a_bad_route_before_it_waits(env):
     ],
 )
 def test_session_started_says_where_it_came_from(env, monkeypatch, payload, auto, want):
-    monkeypatch.setattr(SC._launch_gate, "admit", lambda key: (True, "", ""))
+    monkeypatch.setattr(SC._launch_gate, "admit", lambda key, intent="": (True, "", ""))
     status, body = _create(dict(BASE, title="src", **payload), auto=auto)
     assert status == 202, body
     (ev,) = _started(env)
@@ -400,7 +400,7 @@ def test_an_automatic_start_asks_as_automatic(env, monkeypatch):
         "pool_account",
         lambda program, automatic=False: asked.append(automatic) or None,
     )
-    monkeypatch.setattr(SC._launch_gate, "admit", lambda key: (True, "", ""))
+    monkeypatch.setattr(SC._launch_gate, "admit", lambda key, intent="": (True, "", ""))
     _create(dict(BASE, title="auto"), auto="schedule")
     assert asked == [True]
 
