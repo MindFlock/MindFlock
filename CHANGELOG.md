@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **MindFlock's own background git runs no hooks.** Showing a session's status
+  or fetching no longer starts a project's `post-index-change` or
+  `reference-transaction` hook. Commit, push, checkout, merge and rebase run
+  your hooks as before, and so does everything typed in a terminal.
 - **MindFlock's agent hooks never load a module from the project folder.** The
   hook lines now run Python in isolated mode (`python3 -I`). Hooks written by
   an older version are replaced on the session's next start.
