@@ -840,6 +840,15 @@ def test_session_close_keeps_unshipped_work(client, work):
     assert card["closed"] is None
 
 
+def test_a_session_moved_away_takes_its_card_with_it(client, work):
+    """Its unshipped work went to the other computer: the card here closes
+    (a plain close keeps it, above), saying where the session went."""
+    _report(client)
+    R.on_moved(LIVE, "mac-mini")
+    assert _cards(client) == []
+    assert _cards(client, all_=True)[0]["closed"] == "moved to mac-mini"
+
+
 def test_session_close_with_nothing_unshipped_closes(client, work):
     R.on_turn_end(LIVE)
     with R._LOCK:

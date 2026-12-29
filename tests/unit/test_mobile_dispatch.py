@@ -94,15 +94,15 @@ def test_a_schedule_with_no_time_never_reads_as_scheduled_on_the_phone():
 @needs_node
 def test_the_actions_follow_the_servers_state_and_undo_can():
     session = {"kind": "session", "title": "api-auth"}
-    # Inside the grace: Undo, Elsewhere.
+    # Inside the grace: Undo, Move it.
     assert labels({"state": "waiting", "to": session, "undo": {"can": True}}) == [
         "Undo",
-        "Elsewhere…",
+        "Move it…",
     ]
     # Typed into an agent: it cannot be taken back.
     assert labels({"state": "sent", "to": session, "undo": {"can": False}}) == [
         "Send a correction…",
-        "Elsewhere…",
+        "Move it…",
     ]
     # A new session still starting: no action until the server says more.
     assert (
@@ -400,3 +400,58 @@ def test_send_asks_instead_of_dispatching_a_command_on_a_session():
     assert 'button("dsp-act is-primary", "Open " + r.name' in src
     mobile = (STATIC / "mobile.js").read_text()
     assert "window.MindFlockDispatch.hooks({" in mobile
+
+
+#: What the scratch app's POST /api/dispatch/preview answered for v1-fleet
+#: (the desktop's vitest reads the same file).
+PREVIEWS = json.loads(
+    (ROOT / "frontend/src/__tests__/fixtures/v1FleetPreviews.json").read_text("utf-8")
+)
+
+
+@needs_node
+def test_the_phone_line_says_what_is_sent_for_the_real_previews():
+    """judge 10 newcomer 1-2, daily 3: the line names the place Send uses,
+    a reply's kind and the project; a held line is sent held."""
+    texts = [
+        "use postgres for the dashboard stats",
+        "no, don't add redis, use the cache we already have",
+        "update the README in acme-web",
+        "tomorrow morning, bump the dependencies in acme-web",
+        "later: bump the node version in CI",
+        "fix the typo in the README footer",
+    ]
+    pieces = [PREVIEWS[t]["pieces"][0] for t in texts]
+    got = run(
+        "[" + ",".join(f"D.planLine({json.dumps(p)}).where" for p in pieces) + "]"
+    )
+    assert got == [
+        "→ worker-schema · as its answer: Postgres",
+        "→ billing-export · answers No, with your words",
+        "→ New session · update-readme-acme-web · in acme-web",
+        "→ Scheduled · Once tomorrow at 9:00 · in acme-web",
+        "→ Saved as an idea",
+        "Not sure where this goes",
+    ]
+    held = pieces[-1]
+    assert run(
+        "[" + ",".join(f"D.choiceLabel({json.dumps(c)})" for c in held["choices"]) + "]"
+    ) == ["New session in acme-web", "New session in acme-api"]
+    preview = {"text": texts[-1], "pieces": [held]}
+    body = run(f"D.sendBody({json.dumps(texts[-1])}, {json.dumps(preview)}, {{}})")
+    assert body["pieces"] == [{"quote": held["quote"], "held": True}]
+
+
+@needs_node
+def test_move_it_stays_on_what_you_sent_and_keeps_it_as_an_idea():
+    """Judge 10 D3: a session a piece wrongly started is still moved once its
+    Undo has passed, and the move offers Keep it as an idea beside the
+    sessions. Held pieces are sent elsewhere, not moved."""
+    started = {"state": "sent", "to": {"kind": "new", "title": "fix-footer"}}
+    assert labels(dict(started, undo={"can": False})) == ["Move it…"]
+    got = run(
+        "[D.moveRowLabel({state: 'sent'}, false, {kind: 'idea'}),"
+        " D.moveRowLabel({state: 'sent'}, false, {kind: 'session', title: 'api-auth'}),"
+        " D.moveRowLabel({state: 'held'}, true, {kind: 'idea'})]"
+    )
+    assert got == ["Keep it as an idea", "Send to api-auth", "Save as an idea"]

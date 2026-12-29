@@ -36,7 +36,7 @@ import { isMovingRow, queryClient, refreshInstances } from "../state/queries";
 import type { DevicesResponse } from "../api/types";
 import { startableDevices } from "./devices";
 import { displayName, useUi } from "../state/store";
-import { PR_FALLBACK_HINT, cleanupMissing, deleteConfirmText, deleteMenuTitle, deleteSession, openMoveSession, selectSession, showSetupLog } from "./sessionActions";
+import { PR_FALLBACK_HINT, cleanupMissing, deleteConfirmText, deleteMenuTitle, deleteSession, openMoveSession, selectSession, showSetupLog, type DeleteHow } from "./sessionActions";
 import { api } from "../api/client";
 import { CONNECT_GITHUB_FOR_PRS, NOTHING_TO_PUSH } from "./vocab";
 import { actionLabel, actionNote, sessionAction, type ActionCtx, type SessionActionId } from "./sessionActionTable";
@@ -91,7 +91,11 @@ export interface MenuItem {
   danger?: boolean;
   /** Asks on an inline strip first; the text is the question's one line. */
   confirm?: string;
-  run(): void | Promise<unknown>;
+  /** Delete's answer carries the branch box (components/sidebar/
+   * DeleteConfirm): `how.deleteBranch` when it was ticked. */
+  run(how?: DeleteHow): void | Promise<unknown>;
+  /** Delete's session, for its question (the branch's check). */
+  row?: { title: string; branch?: string; in_place?: boolean };
 }
 
 export type MenuGroupId = "work" | "ship" | "session" | "danger";
@@ -107,7 +111,7 @@ export const STOP_LINES = {
   pause: "Stops the agent. Stays in the sidebar; Resume starts it again",
   sleep: "Stops the agent to free memory. Opening it wakes it, same chat",
   close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
-  delete: "Deletes its folder and branch, unsaved work too. No way back",
+  delete: "Deletes its folder, unsaved work too. Unmerged commits stay",
   deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
   workers: "Helper sessions this one starts, each on its own branch",
   couldntDo: "Puts it on a list of work to try again later",
@@ -556,10 +560,11 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       danger: true,
       sub: inst.in_place ? STOP_LINES.deleteInPlace : STOP_LINES.delete,
       confirm: deleteConfirmText(inst),
+      row: { title, branch: inst.branch, in_place: inst.in_place },
       title: deleteMenuTitle(inst),
       // Already asked (the strip): the answer may name the sessions holding
       // its folder, which the menu shows under the row.
-      run: () => deleteSession(title, true),
+      run: (how?: DeleteHow) => deleteSession(title, true, how),
     },
   ]);
 

@@ -64,6 +64,7 @@ from fastapi.responses import JSONResponse
 from backend.web.core import auth as _auth
 from backend.web.core import guests as _guests
 from backend.web.core import phone_gate as _phone_gate
+from backend.web.core import message_kind as _mk
 from backend.web.core import prompt_router as _pr
 from backend.web.core import work_place as _work_place
 from backend.web.routes import _server
@@ -144,6 +145,28 @@ def _likely(rows: list) -> Optional[dict]:
     return _work_place.likely_place(rows)
 
 
+def _projects() -> list:
+    """The git projects MindFlock knows (``core.work_place``)."""
+    return _work_place.known_projects()
+
+
+async def _where(payload: dict, rows: list) -> dict:
+    """Where new work the words name no project for runs, as ``_split``'s
+    keywords: ``here``, the project of the session in focus; else (the
+    phone and the Dispatch panel send no here) the likely project, your only
+    one or clearly the last, instead of General; else, with several
+    projects, ``projects``: such work is held, asking which (judge 10 daily
+    3: "fix the typo in the README footer" started in General)."""
+    here = _work_place.project_of(str(payload.get("here") or ""), rows)
+    if here:
+        return {"here": here}
+    likely = await asyncio.to_thread(_likely, rows)
+    if likely:
+        return {"likely": likely}
+    projects = await asyncio.to_thread(_projects)
+    return {"projects": projects} if len(projects) >= 2 else {}
+
+
 def _guess_for(here: Optional[dict] = None, likely: Optional[dict] = None):
     """Where a new session runs: ``here``, the project you are in, unless the
     text names one; ``likely``: with no ``here``, the project that takes work
@@ -165,10 +188,14 @@ def _split(
     settings: dict,
     here: Optional[dict] = None,
     likely: Optional[dict] = None,
+    projects: Optional[list] = None,
 ) -> list:
     """:func:`core.prompt_router.split` with the real model."""
     guess = _guess_for(here, likely)
-    return _pr.split(text, rows, tickets=tickets, settings=settings, guess=guess)
+    pieces = _pr.split(
+        text, rows, tickets=tickets, settings=settings, guess=guess, projects=projects
+    )
+    return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
 
 
 def _split_given(
@@ -177,10 +204,14 @@ def _split_given(
     settings: dict,
     here: Optional[dict] = None,
     likely: Optional[dict] = None,
+    projects: Optional[list] = None,
 ) -> list:
     """:func:`core.prompt_router.split_as_given`: the person's own split."""
     guess = _guess_for(here, likely)
-    return _pr.split_as_given(lines, rows, settings=settings, guess=guess)
+    pieces = _pr.split_as_given(
+        lines, rows, settings=settings, guess=guess, projects=projects
+    )
+    return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
 
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
@@ -211,6 +242,11 @@ async def _queue_to(title: str, text: str) -> Tuple[int, dict]:
 async def _answer_choice(title: str, choice: str, request) -> Tuple[int, dict]:
     """The pick on ``title``'s question menu (router routes)."""
     return await _router_routes._answer_choice(title, choice, request)
+
+
+async def _answer_no(title: str, note: str, request) -> Tuple[int, dict]:
+    """No on ``title``'s permission, ``note`` as its why (router routes)."""
+    return await _router_routes._answer_no(title, note, request)
 
 
 async def _start_new(
@@ -289,6 +325,25 @@ def _add_idea(text: str, repo: str) -> dict:
     from backend.web.core import idea_backlog as _ib
 
     return _ib.add(text, repo=repo)
+
+
+def _add_reminder(text: str, due: str) -> dict:
+    """ "remind me …": an item on the person's own list (Your list), with
+    its date when the words gave one; never an agent run."""
+    from backend.web.addons.todo import store as _todo
+
+    entry = {"text": text}
+    if due:
+        entry["due"] = due
+    added, updated = _todo.add_items([_todo.clean_new(entry)])
+    return (added or updated or [{}])[0]
+
+
+def _remove_reminder(todo_id: str) -> Optional[str]:
+    """Take a reminder off Your list → None, or why not."""
+    from backend.web.addons.todo import store as _todo
+
+    return None if _todo.delete_item(str(todo_id)) else None
 
 
 def _remove_idea(idea_id: str) -> Optional[str]:
@@ -398,6 +453,18 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
         answered: List[str] = []
         for title in titles:
             first = title == to.get("title")
+            if first and to.get("deny") and _is_live(title):
+                # A "no, …" to its permission: its No pressed, the words
+                # left as the why on its queue. A prompt that changed
+                # meanwhile fails, said; nothing else is pressed.
+                note = text if to.get("note") else ""
+                status, body = await _answer_no(title, note, request)
+                if status >= 300:
+                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    continue
+                answered.append(title)
+                _record(piece, title, False, "answered")
+                continue
             if first and to.get("choice") and _is_live(title):
                 # A reply to its question-tool menu: the option it names is
                 # picked, as the answer buttons pick it. Nothing else is
@@ -498,6 +565,14 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
         if not ok:
             return "failed", {"error": str(body.get("error") or "not saved")}
         return "sent", {"result": body}
+    if kind == "remind":
+        try:
+            item = await asyncio.to_thread(
+                _add_reminder, str(to.get("text") or text), str(to.get("due") or "")
+            )
+        except Exception as err:  # noqa: BLE001 — a full list says so
+            return "failed", {"error": str(err)}
+        return "sent", {"result": {"todo": item.get("id"), "due": item.get("due", "")}}
     return "failed", {"error": "no place to go"}
 
 
@@ -720,6 +795,8 @@ async def _reverse(piece: dict, request) -> Tuple[Optional[str], List[str]]:
         return STOPPING, []
     if kind == "idea" and res.get("idea"):
         return await asyncio.to_thread(_remove_idea, res["idea"]), []
+    if kind == "remind" and res.get("todo"):
+        return await asyncio.to_thread(_remove_reminder, res["todo"]), []
     if kind == "schedule" and res.get("template"):
         return await _remove_schedule(res["template"], request), []
     return None, []
@@ -859,13 +936,17 @@ def _tickets(raw) -> Optional[list]:
 GIVEN_MAX = 200
 
 
+#: A line the person saw held ("Not sure where this goes"): it stays held.
+HELD = "held"
+
+
 def _given_pieces(raw) -> Tuple[list, list, str]:
     """``pieces`` as the top box sends them → ``(lines, places, "")``, each
     place ``(to, picked)`` or None, or ``([], [], why)`` for a malformed
     list. A place on a line past what one message carries
     (:data:`core.prompt_router.PIECES_MAX`) is refused: it would be folded
     into the held rest and the person's pick lost."""
-    bad = "pieces must be a list of {quote, to?, picked?}"
+    bad = "pieces must be a list of {quote, to?, picked?, held?}"
     if not isinstance(raw, list) or not raw or len(raw) > GIVEN_MAX:
         return [], [], bad
     lines, places = [], []
@@ -877,8 +958,13 @@ def _given_pieces(raw) -> Tuple[list, list, str]:
         if not quote or (to is not None and not isinstance(to, dict)):
             return [], [], bad
         lines.append(quote)
+        if to is None and item.get("held") is True:
+            places.append(HELD)
+            continue
         places.append((to, bool(item.get("picked"))) if to is not None else None)
-    if len(lines) > _pr.PIECES_MAX and any(places[_pr.PIECES_MAX - 1 :]):
+    if len(lines) > _pr.PIECES_MAX and any(
+        p not in (None, HELD) for p in places[_pr.PIECES_MAX - 1 :]
+    ):
         return (
             [],
             [],
@@ -895,6 +981,9 @@ def _same_spot(a: Optional[dict], b: Optional[dict]) -> bool:
     spot: same kind, and the same session for a session."""
     if not a or not b or a.get("kind") != b.get("kind"):
         return False
+    if a.get("kind") in ("new", "schedule") and a.get("repo_path"):
+        # The project the line showed is the project (judge 10 newcomer 2).
+        return a.get("repo_path") == b.get("repo_path")
     return a.get("kind") != "session" or a.get("title") == b.get("title")
 
 
@@ -908,6 +997,19 @@ def _with_places(pieces: list, places: list, rows: list) -> Tuple[list, str]:
     for i, piece in enumerate(pieces):
         given = places[i] if i < len(places) else None
         if given is None:
+            out.append(piece)
+            continue
+        if given == HELD:
+            # Shown held, it is never sent on a place it didn't show (what
+            # changed since Enter was pressed is no reason to guess).
+            if piece.get("to") is not None:
+                piece = _pr._held(
+                    piece["text"],
+                    "Not sure where this goes.",
+                    piece.get("how") or "words",
+                    _pr._two([piece["to"]], list(piece.get("choices") or [])),
+                    quote=piece.get("quote"),
+                )
             out.append(piece)
             continue
         to, picked = given
@@ -955,15 +1057,35 @@ def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
         place = _pr.place_new(text, _guess(text))
         if raw.get("repo_path"):
             place["repo_path"] = str(raw["repo_path"])
+            place["repo_name"] = str(raw.get("repo_name") or "") or os.path.basename(
+                place["repo_path"].rstrip("/\\")
+            )
         return place, ""
     if kind == "idea":
         return _pr.place_idea(), ""
+    if kind == "remind":
+        due = str(raw.get("due") or "")
+        return (
+            _pr.place_remind(
+                str(raw.get("text") or text), due, str(raw.get("when") or "")
+            ),
+            "",
+        )
     if kind == "ticket":
         if not raw.get("source") or not raw.get("id"):
             return None, "a ticket needs its source and id"
         return _pr.place_ticket(raw), ""
-    # A schedule: its words say when ("every Friday at 9").
-    cue = _pr.schedule_cue(str(raw.get("when") or "")) or _pr.schedule_cue(text)
+    # A schedule: as the line showed it (its schedule and words), else its
+    # words say when ("every Friday at 9", "friday at 3pm", "next week").
+    shown = raw.get("schedule")
+    cue = None
+    if isinstance(shown, dict) and any(k in shown for k in ("once", "cron", "at")):
+        cue = {"when": str(raw.get("when") or ""), "schedule": dict(shown)}
+    cue = cue or _pr.schedule_cue(str(raw.get("when") or "")) or _pr.schedule_cue(text)
+    if cue is None:
+        got = _mk.when(text)
+        if got and not got.get("unclear"):
+            cue = got
     if cue is None:
         return None, "Say when it runs, e.g. “every Friday at 9:00”."
     prompt = str(raw.get("prompt") or "") or (
@@ -1073,12 +1195,7 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     settings = await asyncio.to_thread(_pr.dispatch_settings)
     settings = dict(settings, model="words")
     rows = await asyncio.to_thread(_session_rows, request)
-    here = _work_place.project_of(str(payload.get("here") or ""), rows)
-    if here:
-        extra = {"here": here}
-    else:
-        likely = await asyncio.to_thread(_likely, rows)
-        extra = {"likely": likely} if likely else {}
+    extra = await _where(payload, rows)
     pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices")
     return JSONResponse({"pieces": [{k: p.get(k) for k in keep} for p in pieces]})
@@ -1106,14 +1223,7 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         return await _repeated(before)
     settings = await asyncio.to_thread(_pr.dispatch_settings)
     rows = await asyncio.to_thread(_session_rows, request)
-    here = _work_place.project_of(str(payload.get("here") or ""), rows)
-    if here:
-        extra = {"here": here}
-    else:
-        # The phone and the Dispatch panel send no here: the likely project
-        # (your only one, or clearly the last) instead of General.
-        likely = await asyncio.to_thread(_likely, rows)
-        extra = {"likely": likely} if likely else {}
+    extra = await _where(payload, rows)
     if payload.get("pieces") is not None:
         # The split the person saw, as it is (a line's place changed by hand).
         lines, places, why = _given_pieces(payload.get("pieces"))

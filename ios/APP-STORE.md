@@ -40,25 +40,15 @@ into the app.
 that the description says the app needs a computer, that every blank is
 listed below, the manifest against the code, and the screenshots' sizes.
 
-## The name (decision 75, open)
+## The name (decision 75)
 
-OD-75 recommends **"MindFlock"**, "to check before anything else". It is
-**taken**: Apple's public search (`itunes.apple.com/search?term=MindFlock&entity=software`,
-US and GB storefronts, 2026-12-26) lists an app named exactly "MindFlock" by
-another seller, live since November 2026. No app's name starts with
-"MindFlock" otherwise. Names must be unique (Guideline 2.3.7), so the listing
-needs another. Candidates (from `notes/iphone-spikes.md`, both under the 30
-characters allowed):
+The store name is **MindFlock: Coding Agents** (24 of 30 characters), chosen
+by the owner on 28 December 2026. "MindFlock" alone is taken: another seller
+has listed an app with exactly that name since November 2026, and names must
+be unique (Guideline 2.3.7).
 
-| Candidate | Length | Note |
-|---|---|---|
-| MindFlock: Coding Agents | 24 | says what it is in search results |
-| MindFlock Agents | 16 | shorter |
-
-Whether a name is free is known only when the app record is made in App Store
-Connect. `fastlane/metadata/en-US/name.txt` holds the blank with these
-candidates. The name under the icon (`MF_DISPLAY_NAME`, now "MindFlock") may
-stay shorter than the store name.
+Whether it is free is known only when the app record is made in App Store
+Connect. The name under the icon (`MF_DISPLAY_NAME`) stays "MindFlock".
 
 ## The listing
 
@@ -235,7 +225,6 @@ Each is marked `[OWNER: …]` in its file. Nothing was invented for them.
 
 | File | What goes there |
 |---|---|
-| `fastlane/metadata/en-US/name.txt` | the store name (decision 75, candidates above) |
 | `fastlane/metadata/en-US/support_url.txt` | a support page, https, with a way to contact you |
 | `fastlane/metadata/en-US/marketing_url.txt` | optional: a marketing page, or empty the file |
 | `fastlane/metadata/en-US/privacy_url.txt` | the privacy policy's address |

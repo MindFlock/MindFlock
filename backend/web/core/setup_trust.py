@@ -2470,6 +2470,32 @@ def known_worktrees(srv) -> List[tuple]:
     return rows
 
 
+#: What an approval of a "wants to run" request is called after the
+#: project's name, for the line said after it ("acme-api setup is running").
+_APPROVED_NAMES = {KIND_SETUP: "setup", KIND_CHECK: "check", KIND_SCRIPT: "script"}
+
+
+def approved_said(req: dict, resumed: List[str]) -> str:
+    """The line said after the person approved ``req`` (the toast, the phone,
+    Your answers): what happened, with the project's name, not the button's
+    small print again. Running only when :func:`resume` started something,
+    else only that it is approved (short: a toast shows two lines). "" for
+    a kind this does not word (the caller keeps the button's effect). Pure."""
+    name = _APPROVED_NAMES.get(str(req.get("kind") or ""))
+    if not name:
+        return ""
+    # The repository's own name: the last part of its label (a forge's
+    # "owner/acme-api", or the main checkout's path).
+    label = str(req.get("repo_label") or "") or re.sub(
+        r"^(?:origin|path):", "", str(req.get("repo") or "")
+    )
+    repo = os.path.basename(label.rstrip("/\\"))
+    what = ("%s %s" % (repo, name)) if repo else "The " + name
+    if resumed:
+        return "%s is running" % what
+    return "%s is approved" % what
+
+
 def resume(srv, req: dict) -> List[str]:
     """Run what waited on an approved request, in every worktree that waited
     (still waiting, still there). Returns the sessions resumed. Blocking:

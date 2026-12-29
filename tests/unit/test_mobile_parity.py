@@ -259,7 +259,9 @@ def test_actions_sheet_markup_and_entry_points():
 def test_actions_hit_the_rails_routes():
     js = _js()
     assert 'postFor(title, "close", {})' in js
-    assert 'postFor(title, "cleanup", {})' in js
+    # Delete carries delete_branch only when its box was ticked (judge 10
+    # daily 5): without it the server keeps a branch with unmerged commits.
+    assert 'postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})' in js
     # No Pause on the phone either (owner: "drop the pause button entirely");
     # the palette, the CLI and the API still pause.
     assert 'sessionCall(title, "pause",' not in js

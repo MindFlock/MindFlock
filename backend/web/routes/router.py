@@ -19,9 +19,10 @@ links call them); the window they once served is gone (T-056).
   A send that fails is recorded with its error and answered with the
   instance route's own status.
 * ``POST /api/router/move`` ``{from, text, to: {"kind": "session", "title"}
-  | {"kind": "new", "repo_path"?}, sent_at?, anyway?}`` → ``{"plan",
-  "words", "to", "result"}``: what was sent to ``from`` goes to ``to``
-  instead ("Move it…" on a tile's "You sent: …" line, wave 1.28). Still in
+  | {"kind": "new", "repo_path"?} | {"kind": "idea"}, sent_at?, anyway?}``
+  → ``{"plan", "words", "to", "result"}``: what was sent to ``from`` goes
+  to ``to`` instead ("Move it…" on a tile, wave 1.28; "Keep it as an idea"
+  saves it in Your list, ``to`` empty). Still in
   ``from``'s queue: taken out, it never reached it (``plan: "unqueued"``).
   Typed in and its agent still on it: ``from`` is told to disregard it
   (``"tell"``). Its agent already finished with it: 409 ``{"acted": true,
@@ -196,6 +197,44 @@ async def _answer_choice(title: str, choice: str, request: Request):
     return resp.status_code, body if isinstance(body, dict) else {}
 
 
+async def _answer_no(title: str, note: str, request: Request):
+    """Answer No on the permission ``title`` is showing, then leave ``note``
+    (the person's why) on its prompt queue, as the card's "No…" does
+    (``core.decisions``: press its No, then the note) → ``(status, body)``.
+    Nothing is pressed unless the prompt up now has exactly one No: a menu,
+    a plan or a prompt that went away is 409."""
+    srv = _server()
+    resp = await srv.instance_dialog(title)
+    try:
+        dialog = json.loads(resp.body) if resp.body else {}
+    except Exception:  # noqa: BLE001
+        dialog = {}
+    if resp.status_code != 200 or not isinstance(dialog, dict) or not dialog.get("id"):
+        return 409, {"error": "%s is not asking any more" % title}
+    nos = [
+        o
+        for o in dialog.get("options") or []
+        if isinstance(o, dict) and o.get("kind") == "no"
+    ]
+    if dialog.get("kind") == "select" or len(nos) != 1:
+        return 409, {"error": "%s has no plain No to press now" % title}
+    keys = [str(k) for k in nos[0].get("keys") or [nos[0].get("key")] if k]
+    resp = await srv.instance_answer(
+        title, request, {"keys": keys, "dialog_id": dialog["id"], "by": "user"}
+    )
+    try:
+        body = json.loads(resp.body) if resp.body else {}
+    except Exception:  # noqa: BLE001
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    if resp.status_code >= 300 or not note.strip():
+        return resp.status_code, body
+    status, queued = await asyncio.to_thread(_queue_to, title, note)
+    if status >= 300:
+        return status, queued
+    return 200, dict(body, queued=True, id=queued.get("id") or "")
+
+
 async def _start_new(text: str, repo_path: str, start_anyway: bool, request: Request):
     """``POST /api/instances`` in process → ``(status, body)``: a session
     named from the task, in ``repo_path`` (else the guess the New dialog
@@ -291,6 +330,17 @@ async def _revive_send(title: str, text: str, request: Request):
     return resp.status_code, body if isinstance(body, dict) else {}
 
 
+def _keep_idea(text: str) -> Tuple[int, dict]:
+    """``text`` saved as an idea in Your list (Move it… › Keep it as an
+    idea): ``(200, {"idea"})``, or the refusal as a status."""
+    from backend.web.core import idea_backlog as _ib
+
+    try:
+        return 200, {"idea": _ib.add(text)}
+    except Exception as err:  # noqa: BLE001 — said, and the move undone
+        return 500, {"error": "Couldn't keep it as an idea: %s" % err}
+
+
 def _queued_items(title: str) -> list:
     """``title``'s prompt queue (``[{id, text}]``); [] when it has none."""
     from backend.web.core import prompt_queue as _pq
@@ -312,9 +362,11 @@ def _unqueue_item(title: str, item_id: str) -> None:
 
 
 def _move_to(raw) -> Optional[dict]:
-    """The ``to`` of a move: a session by title, or a new session."""
+    """The ``to`` of a move: a session by title, a new session, or an idea."""
     if not isinstance(raw, dict):
         return None
+    if raw.get("kind") == "idea":
+        return {"kind": "idea"}
     if raw.get("kind") == "session" and str(raw.get("title") or "").strip():
         return {"kind": "session", "title": str(raw["title"]).strip()}
     if raw.get("kind") == "new":
@@ -334,7 +386,7 @@ async def router_move(payload: dict, request: Request) -> JSONResponse:
     if not text or not frm:
         return _bad("give from and text")
     if to is None:
-        return _bad("give to: a session or a new session")
+        return _bad("give to: a session, a new session or an idea")
     if to["kind"] == "session" and to["title"] == frm:
         return _bad("it is already there")
     try:
@@ -343,7 +395,11 @@ async def router_move(payload: dict, request: Request) -> JSONResponse:
         sent_at = 0.0
     rows = await asyncio.to_thread(_session_rows, request)
     by_title = {str(r.get("title") or ""): r for r in rows if isinstance(r, dict)}
-    to_words = to["title"] if to["kind"] == "session" else "a new session"
+    to_words = (
+        to["title"]
+        if to["kind"] == "session"
+        else "Your list" if to["kind"] == "idea" else "a new session"
+    )
     # 1. Not typed in yet: it leaves the queue and never reaches from.
     plan = ""
     want = " ".join(text.split())
@@ -364,7 +420,10 @@ async def router_move(payload: dict, request: Request) -> JSONResponse:
                 status_code=409,
             )
     # 2. It goes to its new place.
-    if to["kind"] == "new":
+    if to["kind"] == "idea":
+        status, body = await asyncio.to_thread(_keep_idea, text)
+        landed = ""
+    elif to["kind"] == "new":
         status, body = await _start_new(
             text, to["repo_path"], payload.get("start_anyway") is True, request
         )
@@ -398,20 +457,23 @@ async def router_move(payload: dict, request: Request) -> JSONResponse:
             # Refused, or typed but never seen in its box (core.send_outcome):
             # never claimed as told.
             plan = "tell_failed"
-    entry = {
-        "text": text,
-        "target": landed,
-        "new": to["kind"] == "new",
-        "how": "moved",
-        "reason": "Moved from %s." % frm,
-        "status": (
-            "started"
-            if to["kind"] == "new"
-            else ("queued" if body.get("queued") else "sent")
-        ),
-    }
-    await asyncio.to_thread(_router.record, entry)
-    words = _router.moved_words(frm, plan if plan != "tell_failed" else "", landed)
+    if to["kind"] != "idea":  # the Router's log is of sends
+        entry = {
+            "text": text,
+            "target": landed,
+            "new": to["kind"] == "new",
+            "how": "moved",
+            "reason": "Moved from %s." % frm,
+            "status": (
+                "started"
+                if to["kind"] == "new"
+                else ("queued" if body.get("queued") else "sent")
+            ),
+        }
+        await asyncio.to_thread(_router.record, entry)
+    words = _router.moved_words(
+        frm, plan if plan != "tell_failed" else "", landed or to_words
+    )
     if plan == "tell_failed":
         words += (
             " %s may not have seen the note to disregard it: check it, and "

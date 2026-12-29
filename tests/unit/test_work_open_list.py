@@ -369,8 +369,12 @@ def test_a_claim_left_by_a_crash_is_taken_over_after_two_minutes():
     assert wo.claim_note("L1", now + wo.CLAIM_S + 1) is not None
 
 
-def test_a_note_that_cant_go_is_retried_at_1_5_15_minutes_then_a_card(monkeypatch):
+def test_a_note_that_cant_go_is_retried_at_1_5_15_minutes_then_a_card(
+    monkeypatch, tmp_path
+):
     _noted()
+    # Its repository is here: trying again can work.
+    wo.mutate(lambda d: d["items"]["L1"].update(repo_root=str(tmp_path)))
 
     async def fails(item):
         return {"told": "", "reason": "its agent is paused"}
@@ -668,6 +672,26 @@ def test_being_fixed_once_its_agent_works_then_you_when_it_answers_without_a_fix
     assert card["headline"] == "webhook-retry answered without a fix"
     assert card["yes"]["label"] == "Send it back" and card["yes"]["note_optional"]
     assert card["_acts"]["yes"][0]["path"] == "/api/work-open/F/send_back"
+
+
+def test_a_fix_committed_between_two_passes_is_not_answered_without_a_fix():
+    """Walking the live round: the agent worked on the note, committed its
+    fix and stopped. Until the next pass read its head, the row alone said
+    "answered without a fix" (needs you, a card), and a quick turn read
+    "Sent back" again after "Being fixed". Only the driver, with the head
+    read fresh, says it finished without a fix."""
+    _failed(answer={"op": "wrong", "note": "it retries once", "at": NOW, "sent": False})
+    wo.note_handed("F", {"told": "sent"}, NOW + 5)
+    wo.mutate(lambda d: d["items"]["F"]["answer"].__setitem__("worked_at", NOW + 30))
+    item = wo.get("F")
+    got = wo.decide(item, {"kind": "runs"}, _live_row("idle", NOW + 200), NOW + 210)
+    assert (got["stage"], got["line"]) == ("building", "Being fixed: it retries once")
+    got = wo.decide(item, {"kind": "runs"}, _live_row("idle", NOW + 8), NOW + 12)
+    assert got["line"] == "Being fixed: it retries once"
+    # The driver read the head: the same one, so no fix.
+    wo.mutate(lambda d: d["items"]["F"]["answer"].__setitem__("finished_at", NOW + 220))
+    got = wo.decide(wo.get("F"), {"kind": "runs"}, _live_row("idle", NOW + 200))
+    assert (got["stage"], got["code"]) == ("you", "no_fix")
 
 
 def test_a_note_queued_behind_an_older_question_is_sent_back_not_you():

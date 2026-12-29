@@ -13,9 +13,10 @@ starting the live check, reading its answer) are
 
     {"items": [{id, title, task, repo, project, branch, device, pr_url,
                 stage, since, line, why, session_open, evidence, check_id,
-                actions}],
+                card_id, actions}],
      "counts": {building, you, deploy, checking, failed},
-     "ask_project": [{slug, project}]}
+     "ask_project": [{slug, project}],
+     "set_aside": [item + set_aside_at]}
 
 THE STORE. 0600, written atomically under its own lock, read again on every
 call (two servers on one home agree), and survives restarts. A file that
@@ -101,6 +102,11 @@ LINE_NO_FIX = "%s answered without a fix"
 ANSWER_SETTLE_S = 20.0
 #: How long the driver watches a delivered note for its agent to start.
 WATCH_NOTE_S = 600.0
+#: A note typed into an open session's agent, then a change of its state,
+#: then this long idle with no new commit: it answered without a fix, also
+#: when its turn was too short for a pass to see it working (judge 10,
+#: daily 8: "Being fixed" / "Sent back" stayed while its agent sat idle).
+ANSWER_IDLE_S = 60.0
 LINE_PR_CLOSED = "Pull request closed without merging"
 LINE_DEPLOY_LATE = "The deploy hasn't shown up"
 LINE_CHECK_LATE = "The live check hasn't answered"
@@ -108,6 +114,9 @@ LINE_NO_CHECK = "No live check ran: "
 LINE_DELETED = "You deleted it"
 LINE_DIRTY_CLOSED = "Closed with changes not committed"
 LINE_NOTE_STUCK = "Couldn't give your note to it"
+#: Pushed, and the PR the Yes asked for did not open (decisions
+#: ``PR_FAILED_WORD``).
+LINE_PR_FAILED = "PR didn't open"
 #: Not merged, closed and older than this: "old" (folded into one line on
 #: the screen once there are more than :data:`OLD_FOLD_MIN` of them).
 OLD_AFTER_S = 7 * 24 * 3600
@@ -604,6 +613,7 @@ def decide(
     answer = item.get("answer") or {}
     deploy = item.get("deploy") or {}
     op = str(answer.get("op") or "")
+    row = row_for(item, row)
 
     def out(stage: str, line: str, why: str = "", code: str = "") -> dict:
         return {"stage": stage, "line": line, "why": why, "code": code}
@@ -624,6 +634,12 @@ def decide(
                 "Set it aside, or open its session to send it again",
                 "pr_closed",
             )
+        pr_failed = _pr_not_opened(item, row)
+        if pr_failed:
+            # Its card says "Pushed, but couldn't open the PR" (Try again):
+            # the list and the phone say so, never "Ready to review" (judge
+            # 10, daily 8).
+            return out("you", LINE_PR_FAILED, pr_failed)
         if _row_needs_you(row):
             return out("you", _row_line(row) or LINE_YOU, "Waiting for your answer")
         if working:
@@ -797,10 +813,16 @@ def _sent_back(item: dict, answer: dict, row: dict, working: bool, out) -> dict:
             LINE_FIXING + note,
             where or "Its fix is committed; it goes on once it is merged",
         )
+    # Its agent was seen working on the note: only the driver, which reads
+    # the session's head fresh, says it finished without a fix
+    # (``finished_at``). From the row alone, the head here can be a pass
+    # old: a fix committed a moment ago read "answered without a fix", with
+    # a card, until the next pass (the live round, tests/e2e/liveround).
+    worked = bool(_f(answer.get("worked_at")))
     finished = bool(_f(answer.get("finished_at"))) or bool(
-        row and sent_at and since >= sent_at + ANSWER_SETTLE_S
+        row and sent_at and since >= sent_at + ANSWER_SETTLE_S and not worked
     )
-    if not row and not item.get("session_open") and _f(answer.get("worked_at")):
+    if not row and not item.get("session_open") and worked:
         finished = True
     if finished:
         title = str(carried or item.get("title") or "It")
@@ -811,7 +833,57 @@ def _sent_back(item: dict, answer: dict, row: dict, working: bool, out) -> dict:
             "in its session",
             "no_fix",
         )
+    if worked:
+        # Once "Being fixed", never "Sent back" again while it is read.
+        return out(
+            "building",
+            LINE_FIXING + note,
+            where or "Its agent stopped; MindFlock is looking at what it did",
+        )
     return out("building", LINE_SENT + note, where or "Its agent has your note")
+
+
+def row_for(item: dict, row: Optional[dict]) -> dict:
+    """``row`` as this work reads it: without a review from before its merge,
+    and without its Verify state when that is
+    this work's own live check (``check.plan``, or an earlier round's:
+    :func:`is_held_verify`), which this module already decides from. Else a failed live check run in the session made its row
+    "Verify failed" (needs you) and its re-run "working", and work sent back
+    read "you" or "Being fixed" for a check, not for its agent (judge 10,
+    daily 1 and 8)."""
+    if not row:
+        return {}
+    r = row
+    if _f(item.get("merged_at")) and row.get("ready_to_check"):
+        # Merged work's review from before the merge: Needs you drops that
+        # card (work_open_cards.one_card_per_work), so it is not the work's
+        # either. Else work sent back read "you · Ready to review" with no
+        # card at all (seen in the scratch app).
+        r = dict(r)
+        r.pop("ready_to_check", None)
+    verify = r.get("verify")
+    if not isinstance(verify, dict) or not is_held_verify(
+        item, str(verify.get("plan") or ""), _f(verify.get("at"))
+    ):
+        return r
+    r = dict(r)
+    r.pop("verify", None)
+    return r
+
+
+def _pr_not_opened(item: dict, row: dict) -> str:
+    """Why the Yes that went to a PR stopped after its push, while no PR
+    is open ("" = it didn't): the row's Fast-track run
+    (``decisions.pr_failed``)."""
+    if not row or item.get("pr_url") or row.get("pr_url"):
+        return ""
+    if str(row.get("stage") or "") != "pushed":
+        return ""
+    rec = row.get("autopilot") if isinstance(row.get("autopilot"), dict) else {}
+    if rec.get("state") != "halted" or rec.get("depth") not in ("pr", "merge"):
+        return ""
+    why = " ".join(str(rec.get("reason") or "").split())[:200]
+    return "Pushed, but couldn't open the PR" + (": " + why if why else "")
 
 
 def _row_working(row: dict) -> bool:
@@ -855,6 +927,38 @@ def _without_work(row: dict) -> dict:
     return r
 
 
+def said_line(action: str, item: dict, note: str = "") -> str:
+    """What an action did, with the work's name (judge 10, newcomer 11: a
+    toast says what happened, never the button's small print): "Set aside:
+    rate-limits", "Checking rate-limits live now". The card's answer and
+    the list's buttons print it."""
+    title = str(item.get("title") or "")
+    name = title.split("::", 1)[-1] or str(item.get("branch") or "") or "the work"
+    n = (note or "").strip()
+    return {
+        "works": "%s is done: you said it works" % name,
+        "set_aside": "Set aside: %s" % name,
+        "reopen": "Reopened: %s" % name,
+        "send_back": (
+            "Sent back to %s: %s" % (name, n)
+            if n
+            else "Sent back to %s with what the check saw" % name
+        ),
+        "wrong": "Your note goes to %s" % name,
+        "check_now": "Checking %s live now" % name,
+        "keep_waiting": "Gave %s more time" % name,
+        "resend": "Trying again to give %s your note" % name,
+        "open": "Opening %s" % name,
+    }.get(action, "")
+
+
+def repo_gone(item: dict) -> bool:
+    """Its repository is not on this computer any more (a deleted clone):
+    no new session can start there (``work_open_driver.start_fix_session``)."""
+    root = str(item.get("repo_root") or "")
+    return not root or not os.path.isdir(root)
+
+
 def actions_for(item: dict, stage: str, code: str = "") -> List[str]:
     """What the person can do from here, in the order the UI offers them."""
     acts: List[str] = []
@@ -871,7 +975,9 @@ def actions_for(item: dict, stage: str, code: str = "") -> List[str]:
     elif code == "no_check":
         acts += ["check_now", "works", "wrong"]
     elif code == "note_stuck":
-        acts += ["resend", "works"]
+        # Its session can't be reopened and its repository is gone: trying
+        # again can only fail, setting it aside is the way out.
+        acts += ["set_aside", "works"] if repo_gone(item) else ["resend", "works"]
     elif code == "no_fix":
         acts += ["send_back", "works", "wrong"]
     elif stage == "failed" and merged:
@@ -1023,6 +1129,7 @@ def listing(
     items = data.get("items") or {}
     going = workers_going(items)
     old_ids: List[str] = []
+    set_aside: List[dict] = []
     for item in items.values():
         if not visible(item, items):
             continue
@@ -1033,6 +1140,17 @@ def listing(
         v = view(item, prods[slug], row, now, going.get(item["id"], 0))
         if item.get("stage") != v["stage"] or _f(item.get("since")) != v["since"]:
             changed[item["id"]] = (v["stage"], v["since"])
+        if (
+            v["stage"] == "done"
+            and _f(item.get("set_aside_at"))
+            and not item.get("deleted")
+            and not item.get("remote")
+            and not item.get("frozen")
+        ):
+            # Set aside, kept its days: it can come back after its Undo is
+            # gone (judge 10, newcomer 5), from a quiet fold at the end.
+            v["set_aside_at"] = _f(item.get("set_aside_at"))
+            set_aside.append(v)
         if v["stage"] == "done" and not with_done:
             continue
         if _is_old(item, v, now):
@@ -1043,16 +1161,32 @@ def listing(
     fold = set(old_ids) if len(old_ids) > OLD_FOLD_MIN else set()
     rank = {s: i for i, s in enumerate(STAGES)}
     items_out.sort(key=lambda v: (rank.get(v["stage"], 9), -v["since"]))
+    # Each item's own card in Needs you, by its id: "Open card" opens THAT
+    # card, also when its session is closed or gone (judge 10, newcomer 4).
+    card_of: Dict[str, str] = {}
+    try:
+        from backend.web.core import work_open_cards as _cards
+
+        for c in _cards.cards(now, rows=rows):
+            wid = str((c.get("work") or {}).get("id") or "")
+            if wid and c.get("id"):
+                card_of.setdefault(wid, str(c["id"]))
+    except Exception:  # noqa: BLE001 — the list never fails over its cards
+        card_of = {}
     counts = {s: 0 for s in OPEN_STAGES}
     for v in items_out:
+        v["card_id"] = card_of.get(v["id"], "")
         v["old"] = v["id"] in fold
         if v["stage"] in counts and not v["old"]:
             counts[v["stage"]] += 1
     counts["old"] = len(fold)
+    set_aside.sort(key=lambda v: -v["set_aside_at"])
     return {
         "items": items_out,
         "counts": counts,
         "ask_project": ask_projects(data, settings),
+        # Set aside by the person (not deleted), newest first: Reopen.
+        "set_aside": set_aside,
     }
 
 
@@ -1228,11 +1362,41 @@ def close_round(data: dict, item: dict, now: float) -> Optional[dict]:
         item[key] = 0.0
     for key in ("merge_sha", "merged_head", "pr_state"):
         item[key] = ""
+    # The live check's checklist stays this work's: its last run (a live
+    # check, maybe failed and already sent back) is not the new round's
+    # Verify. Else the fix's commit turned the row "Verify failed" and put
+    # a Verify card in Needs you for a failure the person had just sent
+    # back (seen walking the live round, tests/e2e/liveround).
+    pid = str((item.get("check") or {}).get("plan") or "")
+    if pid:
+        item["held_check"] = {"plan": pid, "until": now}
     for key in ("deploy", "check", "answer"):
         item[key] = {}
     item["stage"] = ""
     item["since"] = now
     return kept
+
+
+def held_check(item: dict) -> dict:
+    """The checklist of an earlier round's live check (``{"plan", "until"}``,
+    or ``{}``): a Verify result of that plan from before ``until`` is that
+    round's live check, never this round's Verify."""
+    held = item.get("held_check")
+    if not isinstance(held, dict) or not held.get("plan"):
+        return {}
+    return {"plan": str(held["plan"]), "until": _f(held.get("until"))}
+
+
+def is_held_verify(item: dict, plan: str, at: float) -> bool:
+    """Whether a Verify result of ``plan`` finished at ``at`` is this work's
+    live check: the current round's (``check.plan``) or an earlier round's
+    that came before the new round began (:func:`held_check`)."""
+    if not plan:
+        return False
+    if str((item.get("check") or {}).get("plan") or "") == plan:
+        return True
+    held = held_check(item)
+    return bool(held) and held["plan"] == plan and 0 < at <= held["until"]
 
 
 # --------------------------------------------------------------------------- #
@@ -1269,7 +1433,7 @@ def overlay(rows: List[dict]) -> List[dict]:
                 continue
             slug = item.get("slug") or ""
             if slug not in prods:
-                prods[slug] = production(slug, settings)
+                prods[slug] = production_with_usual(slug, data, settings)
             d = decide(item, prods[slug], r)
             r["work"] = {
                 "id": item["id"],
@@ -1277,6 +1441,11 @@ def overlay(rows: List[dict]) -> List[dict]:
                 "line": d["line"],
                 "merged": bool(_f(item.get("merged_at"))),
             }
+            if row_for(item, r) is not r:
+                # Its Verify is this work's live check: marked, so the row's
+                # words take the work's state ("Live check failed: ...",
+                # "Sent back: ..."), never "Verify failed" (judge 10, daily 1).
+                r["verify"] = dict(r["verify"], live=True)
     except Exception:  # noqa: BLE001 — a row is never lost over this
         pass
     return rows
@@ -1480,6 +1649,11 @@ def note_handed(item_id: str, result: dict, now: Optional[float] = None) -> dict
                 sent_head="" if result.get("carried_to") else item.get("head_sha", ""),
                 worked_at=0.0,
                 finished_at=0.0,
+                # How it went in: typed into its agent ("sent"), queued
+                # behind its turn, into a session reopened for it, or a new
+                # one (core.work_open_driver ``_watch_answer`` reads it).
+                told=str(result.get("told") or ""),
+                reopened=bool(result.get("reopened")),
             )
             if result.get("carried_to"):
                 item["carried_to"] = str(result["carried_to"])

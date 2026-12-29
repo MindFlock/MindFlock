@@ -13,10 +13,10 @@ import { allowanceMb, type ExtraOp } from "./extra";
 import { refreshAnswers } from "../../../lib/oneList";
 import { askSignIn } from "../../setup/AgentBlocked";
 import { copyText } from "../../../lib/clipboard";
-import { defaultAnswer, saveProduction } from "../../../lib/workOpen";
+import { defaultAnswer, productionSaid, saveProduction } from "../../../lib/workOpen";
 
 /** Carry one out (lib/decisionsRun `runDecision`). `text`: the note's words. */
-export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp, text: string, onDone?: (d: { line?: string }) => void): Promise<boolean> {
+export async function runExtraOp(card: Pick<DecisionCard, "title"> & Partial<Pick<DecisionCard, "served">>, op: ExtraOp, text: string, onDone?: (d: { line?: string }) => void): Promise<boolean> {
   const title = card.title;
   switch (op.act) {
     case "raise":
@@ -58,8 +58,12 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       // "It runs here..." goes with the form's answer; the card's form asks
       // for it first (DecisionCard), so none here is a press from nowhere.
       if (op.kind === "runs" && !op.answer) throw new Error("Say where it runs first");
-      await saveProduction(op.answer || defaultAnswer(op.slug, op.kind));
+      const answer = op.answer || defaultAnswer(op.slug, op.kind);
+      await saveProduction(answer);
       refreshAnswers();
+      // What was saved, with the project's name: never the button's words
+      // ("It runs here...") again (judge 10, newcomer 11).
+      onDone?.({ line: productionSaid(card.served?.production?.project || op.slug, answer) });
       return true;
     }
     case "helper_budget": {
@@ -70,9 +74,12 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
   }
 }
 
-/** After an answer to a card about held-back code, what happens now (and
- * for Don't run how to be asked again): the server's effect line. */
-function saidNow(hash: string | undefined, out: unknown, onDone?: (d: { line?: string }) => void): void {
-  const effect = (out as { effect?: unknown } | null)?.effect;
-  if (hash && typeof effect === "string" && effect) onDone?.({ line: effect });
+/** After an answer, what it did when the server says so ("Skipped Push;
+ * the route finished": its `said`), else for a card about held-back code
+ * what happens now (and for Don't run how to be asked again): the server's
+ * effect line. */
+export function saidNow(hash: string | undefined, out: unknown, onDone?: (d: { line?: string }) => void): void {
+  const { said, effect } = (out || {}) as { said?: unknown; effect?: unknown };
+  if (typeof said === "string" && said.trim()) onDone?.({ line: said.trim() });
+  else if (hash && typeof effect === "string" && effect) onDone?.({ line: effect });
 }

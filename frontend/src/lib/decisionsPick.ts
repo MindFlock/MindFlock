@@ -84,18 +84,26 @@ export function decisionsPick(title: string, s: PickSources): PickOutcome {
 export interface DeckReturn {
   tab: DecisionsTab;
   target: string;
+  /** The card on top of Needs you when it was left (its key): the tab and
+   * Alt+J come back to it while it still waits (judge 10 daily, finding 10). */
+  card?: string;
 }
 
 /** Where a door opens Decisions. A door that names a tab, or a target with
  * something waiting, opens there; a plain door (no tab, `back` set) whose
- * target has nothing waiting goes back to where Decisions was left;
+ * target has nothing waiting goes back to where Decisions was left; the
+ * Needs you tab (`resume`) goes back to the card that was on top;
  * otherwise Needs you at the target (the deck then starts at the most
  * urgent). */
 export function doorStart(
-  door: { target: string; tab?: Exclude<DecisionsTab, "waiting">; back?: DeckReturn | null },
+  door: { target: string; tab?: Exclude<DecisionsTab, "waiting">; back?: DeckReturn | null; resume?: boolean },
   hasWaiting: (target: string) => boolean
 ): DeckReturn {
   if (door.tab) return { tab: door.tab, target: "" };
+  // The lower bar's Needs you and Alt+J: back on the card you were on. If it
+  // no longer waits the deck finds nothing to start at, and opens at its
+  // first card, as it would have.
+  if (door.resume && door.back?.card) return { tab: "waiting", target: door.back.card };
   if (door.target && hasWaiting(door.target)) return { tab: "waiting", target: door.target };
   if (door.back) return { tab: door.back.tab, target: door.back.target };
   return { tab: "waiting", target: door.target };

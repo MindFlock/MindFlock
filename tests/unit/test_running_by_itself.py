@@ -179,13 +179,13 @@ def test_ten_things_running_by_themselves_are_ten_rows(templates, switches):
     # Short lines, one per kind (newcomer judge 4, finding 5).
     assert U.stop_all_lines(parts) == [
         "4 routes stop where they are. An agent at work on one pauses at the end of its turn.",
-        "2 agents working with no route pause.",
+        "2 agents working with no route stop when their turns end.",
         "2 schedules and 1 source stop starting work.",
         "1 helper closes.",
     ]
     assert U.stop_all_line(parts) == " ".join(U.stop_all_lines(parts))
     assert U.stop_all_lines({"working": 1, "total": 1}) == [
-        "1 agent working with no route pauses."
+        "1 agent working with no route stops when its turn ends."
     ]
     # Each row says the button that stops it; a route's is End route, never
     # a card's "Stop" (SPEC §7.2; judge 8, a working day, finding 2).
@@ -509,7 +509,9 @@ def test_pause_waits_for_the_end_of_the_turn(templates, switches, monkeypatch):
     row = next(
         r for r in U.running_rows(NOW, sessions=sessions) if r["id"] == "agent:worker-1"
     )
-    assert row["state"] == U.STOPPED and row["what"] == "Pauses at the end of its turn"
+    # Still in its turn: said as it is, and still counted (newcomer judge 10, 3).
+    assert row["state"] == U.STOPPED and row["finishing"] is True
+    assert row["what"] == "Stops when its turn ends (it is still working)"
     assert asyncio.run(U.settle_pauses(NOW)) == []
     sessions[0]["activity"] = "idle"  # the turn ended
     assert asyncio.run(U.settle_pauses(NOW)) == ["worker-1"]
@@ -613,6 +615,120 @@ def test_stop_all_stops_every_row_and_leaves_no_agent_working(
     # Every row stayed on the page, stopped, with Start again (a closed
     # helper is gone: its session is in Recently closed).
     assert all(r["state"] == U.STOPPED for r in rows)
+
+
+# ---- Stop all says what is true (newcomer judge 10, findings 3 and 10) -------------
+
+
+def test_stop_all_with_one_working_agent_says_it_stops_when_its_turn_ends(
+    templates, switches, monkeypatch
+):
+    """The judge's case: one agent working with no route. Stop all marks
+    it; it is still in its turn — the answer names it as still working, the
+    page counts it (never 0 over its row), and Stop it now pauses it at once."""
+    sessions = [_sess("api-auth", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    monkeypatch.setattr(U, "watch_pauses", lambda: None)
+    paused = []
+
+    async def pause(title):
+        paused.append(title)
+        return True
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    before = U.running_rows(NOW, sessions=sessions)
+    lines = U.stop_all_lines(U.stop_all_parts(before), U.working_names(before))
+    assert lines[0] == (
+        "1 agent working with no route: "
+        "api-auth stops when its turn ends (it is still working)."
+    )
+    out = asyncio.run(U.stop_all(NOW))
+    assert paused == []  # its turn goes on
+    assert out["finishing"] == [{"id": "agent:api-auth", "title": "api-auth"}]
+    assert out["lines"][0].endswith(
+        ": api-auth stops when its turn ends (it is still working)."
+    )
+    rows = U.running_rows(NOW, sessions=sessions)
+    assert U.count_running(rows) == 1
+    assert U.stop_all_parts(rows)["working"] == 0  # nothing left for Stop all
+    assert U.stops_at_turn_end("api-auth") is True
+    # Stop it now: paused at once, mid-turn; no longer counted or marked.
+    got = asyncio.run(U.stop_now("agent:api-auth", NOW))
+    assert paused == ["api-auth"]
+    assert U.load_stops(NOW)["agent:api-auth"]["pending"] is False
+    assert U.stops_at_turn_end("api-auth") is False
+    sessions[0]["activity"] = "idle"
+    rows = U.running_rows(NOW, sessions=sessions)
+    assert U.count_running(rows) == 0 and got["row"]["id"] == "agent:api-auth"
+
+
+def test_stop_now_is_for_an_agent_only(templates, switches, monkeypatch):
+    sessions = [_sess("api-auth", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    with pytest.raises(U.RunError) as err:
+        asyncio.run(U.stop_now("template:nightly deps", NOW))
+    assert err.value.status == 409
+    with pytest.raises(U.RunError) as err:
+        asyncio.run(U.stop_now("agent:gone", NOW))
+    assert err.value.status == 404
+
+
+def test_the_confirm_names_up_to_three_agents_then_counts():
+    parts = {"working": 2, "total": 2}
+    assert U.stop_all_lines(parts, ["api-auth", "docs"]) == [
+        "2 agents working with no route: "
+        "api-auth and docs stop when their turns end (they are still working)."
+    ]
+    four = ["a", "b", "c", "d"]
+    assert U.stop_all_lines({"working": 4, "total": 4}, four) == [
+        "4 agents working with no route stop when their turns end."
+    ]
+    # No names (an older caller): the count, still never "pause" alone.
+    assert U.stop_all_lines({"working": 1, "total": 1}) == [
+        "1 agent working with no route stops when its turn ends."
+    ]
+
+
+def test_the_routes_serve_stop_it_now(templates, switches, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.web.routes import unattended as R
+
+    sessions = [_sess("api-auth", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    monkeypatch.setattr(U, "watch_pauses", lambda: None)
+
+    async def pause(title):
+        return True
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    app = FastAPI()
+    app.include_router(R.router)
+    c = TestClient(app)
+    out = c.post("/api/unattended/running/stop-all?mine=1").json()
+    assert out["finishing"] == [{"id": "agent:api-auth", "title": "api-auth"}]
+    body = c.get("/api/unattended/running?mine=1").json()
+    assert body["parts"]["working"] == 0
+    row = next(r for r in body["rows"] if r["id"] == "agent:api-auth")
+    assert body["count"] == 1 + body["parts"]["total"]
+    assert row["finishing"] is True and row["what"].startswith("Stops when its turn")
+    r = c.post("/api/unattended/running/agent:api-auth/now")
+    assert r.status_code == 200
+    assert c.post("/api/unattended/running/intake/now").status_code == 409
+
+
+def test_a_session_row_carries_its_turn_end_mark(monkeypatch):
+    """The phone and the sidebar read the mark off /api/instances."""
+    assert U.stops_at_turn_end("api-auth") is False
+    U.mark_stopped(
+        "agent:api-auth", {"kind": "agent", "title": "api-auth", "pending": True}
+    )
+    assert U.stops_at_turn_end("api-auth") is True
+    from pathlib import Path
+
+    snap = Path(U.__file__).with_name("snapshot.py").read_text()
+    assert '"stops_at_turn_end": _unattended.stops_at_turn_end(inst.Title),' in snap
 
 
 def test_a_stopped_row_follows_a_renamed_session():

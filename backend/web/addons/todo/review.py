@@ -1045,9 +1045,25 @@ def ship_block(card: dict, live: bool) -> dict:
     }
 
 
-def _on_its_way(depth: str, card: dict) -> str:
+def _on_its_way(depth: str, card: dict, committed: bool = False) -> str:
     """The verdict's ``detail`` the moment a Looks good starts a ship; the
-    outcome lines (:func:`outcome_line`) follow as each step lands."""
+    outcome lines (:func:`outcome_line`) follow as each step lands.
+    ``committed``: the agent had committed the work itself, so nothing is
+    committed again (judge 10, daily 4)."""
+    if committed:
+        if depth == "commit":
+            return "Marked reviewed. Already committed on %s" % _on_branch(card)
+        if depth == "push":
+            return "Marked reviewed. Already committed; pushing %s" % _on_branch(card)
+        if depth == "pr":
+            return (
+                "Marked reviewed. Already committed; pushing it and opening a PR "
+                "into %s" % _into(card)
+            )
+        return (
+            "Marked reviewed. Already committed; pushing it and opening a PR into "
+            "%s; it merges when checks pass" % _into(card)
+        )
     if depth == "commit":
         return "Marked reviewed. Committing it on %s" % _on_branch(card)
     if depth == "push":
@@ -1089,6 +1105,8 @@ def outcome_line(card: dict, data: dict) -> Tuple[str, bool]:
         return "Pushed %s to origin" % _on_branch(card), done
     if done:
         # Finished at the commit rung (or with nothing left to do there).
+        if verdict.get("committed_before"):
+            return "Already committed on %s" % _on_branch(card), True
         return "Committed on %s" % _on_branch(card), True
     return "", False
 
@@ -1294,6 +1312,7 @@ async def _looks_good(cid: str, far, words, note: str = "") -> dict:
     except _carry.CarryError as err:
         raise ReviewError(err.status, err.code, err.message, **err.extra)
     depth = str(now.get("far") or "")
+    committed = bool(now.get("committed")) and not now.get("half")
     shipping = ""
     if depth:
         ok, err = await _carry.ship(title, depth)
@@ -1304,16 +1323,24 @@ async def _looks_good(cid: str, far, words, note: str = "") -> dict:
                 "Nothing was sent: couldn't %s (%s)" % (_carry.FAR_WORDS[depth], err),
             )
         shipping = depth
-        detail = _on_its_way(depth, card)
+        detail = _on_its_way(depth, card, committed)
         if now.get("half"):
             detail = "Doing the rest: %s" % _carry.rest_words(now["half"]["rest"])
     else:
         detail = NOTHING_SHIPS
-    return await _decide(cid, card, "looks_good", note, shipping, detail)
+    return await _decide(
+        cid, card, "looks_good", note, shipping, detail, committed=committed
+    )
 
 
 async def _decide(
-    cid: str, card: dict, state: str, note: str, shipping: str, detail: str = ""
+    cid: str,
+    card: dict,
+    state: str,
+    note: str,
+    shipping: str,
+    detail: str = "",
+    committed: bool = False,
 ) -> dict:
     """Record a verdict (and do what Send back does)."""
     title = str(card.get("session") or "")
@@ -1355,6 +1382,9 @@ async def _decide(
             # A PR that was open already is "open into", not "opened into".
             "pr_before": str((stored.get("pr") or {}).get("url") or ""),
         }
+        if committed and shipping:
+            # The agent committed it itself: the commit counts as done.
+            stored["verdict"]["committed_before"] = True
         prev = (
             stored.get("_carried") if isinstance(stored.get("_carried"), dict) else {}
         )
@@ -1544,6 +1574,14 @@ def on_turn_end(title: str, at: Optional[float] = None, why: str = "turn") -> No
     file_card(p, why, None, at)
 
 
+def on_moved(title: str, where: str) -> None:
+    """``title`` moved to the computer ``where``: its work, and the checking
+    of it, went with it. Its open cards here close (its unshipped work is
+    there now), so "Ready to review" is not left on a computer that no
+    longer has the session."""
+    _close_session(title, "moved to %s" % (where or "another computer"))
+
+
 def on_deleted(title: str) -> None:
     """A session closed: its cards with nothing unshipped close; a checker
     that never reported leaves its card's check ``stopped``."""
@@ -1646,6 +1684,8 @@ def on_autopilot(title: str, data: dict) -> None:
                     dict(rec, **{k: v for k, v in data.items() if v}),
                     str(verdict.get("pr_before") or ""),
                 )
+                if verdict.get("committed_before") and "commit" not in done:
+                    done.insert(0, "commit")
                 rest = _carry.rest_of(far, done)
                 reason = _one_line(data.get("reason") or rec.get("reason"), 200)
                 line = _carry.half_line(done, rest, reason)

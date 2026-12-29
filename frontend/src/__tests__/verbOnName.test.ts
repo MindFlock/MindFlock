@@ -128,6 +128,26 @@ describe("the top box's rows for it", async () => {
     expect(verbRows(ask("move flaky-ci to mac-mini"), CASES.computers, () => {}).map((r) => r.label)).toEqual(["Move flaky-ci to mac-mini"]);
   });
 
+  it("a computer's name is found however it is spaced or cased; any other 'to …' is still a task", () => {
+    for (const said of ["mac mini", "Mac-Mini", "macmini", "ethans mac mini"]) expect(verbOnName("move flaky-ci to " + said, CASES.sessions, CASES.computers)?.computer).toBe("mac-mini");
+    expect(verbOnName("move flaky-ci to the cloud", CASES.sessions, CASES.computers)).toBeNull();
+    expect(verbOnName("move flaky-ci to pc", CASES.sessions, CASES.computers)).toBeNull();
+  });
+
+  it("bring back a session that moved away: Bring back from there, never a reopen of the original left here", () => {
+    const away = [...CASES.sessions, { name: "ledger-sync", title: "mac-mini::ledger-sync", device_label: "mac-mini" }];
+    const closedToo = [...shut, { name: "ledger-sync", title: "ledger-sync", id: "c9", exists: true, closedAt: 0 }];
+    const got = verbOnName("bring back ledger-sync", away, CASES.computers, closedToo)!;
+    expect(got.bringBack).toBe(true);
+    expect(got.tie).toBe(false);
+    expect(got.hits.map((h) => h.title)).toEqual(["mac-mini::ledger-sync"]);
+    expect(got.closed).toEqual([false]);
+    const rows = verbRows(got, CASES.computers, () => {});
+    expect(rows.map((r) => [r.label, r.sub])).toEqual([["Bring back ledger-sync to this computer", "From mac-mini, at its next pause, with its branch and changes"]]);
+    // "reopen" says what it says: the closed one, as before.
+    expect(verbOnName("reopen ledger-sync", away, CASES.computers, closedToo)!.bringBack).toBeUndefined();
+  });
+
   it("the box puts these rows above Send it, and only for one thought", () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain('const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;');

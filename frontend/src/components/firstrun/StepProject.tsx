@@ -244,7 +244,7 @@ type Panel = "" | "folder" | "clone" | "empty";
 
 // --- The step -------------------------------------------------------------------
 
-export default function StepProject({ setReady, setLead }: FirstRunStepProps) {
+export default function StepProject({ setReady, setLead, next }: FirstRunStepProps) {
   const { data, isError, refetch } = useRecentRepos();
   const [pick, setPickState] = useState<ProjectPick | null>(() => firstRunProject.get());
   // A folder chosen or cloned here; a stored pick from before a reload
@@ -331,6 +331,10 @@ export default function StepProject({ setReady, setLead }: FirstRunStepProps) {
       }}
       parent={parent}
       onAdd={addRepo}
+      // One click in Choose another folder… picks it: Continue lights, the
+      // browser stays open (newcomer judge 10, finding 6).
+      onChoose={(r) => setPick(pickOf(r))}
+      onNext={next}
       onEmpty={(p, ok) => {
         setEmptyOk(ok);
         setPick(p);
@@ -361,6 +365,10 @@ export interface StepProjectViewProps {
   parent: string;
   onAdd(r: RecentRepo): void;
   onEmpty(p: ProjectPick | null, ok: boolean): void;
+  /** A folder clicked in Choose another folder…: the pick, the panel open. */
+  onChoose?(r: RecentRepo): void;
+  /** Continue, as Enter on the picked folder's row says it. */
+  onNext?(): void;
   /** The answer about a folder that is not a git project. */
   onFolderAnswer?(a: "another" | "make" | "direct"): void;
   /** The clock for "changed …" (epoch seconds; default now). */
@@ -449,7 +457,9 @@ export function StepProjectBody(props: StepProjectViewProps) {
       <FolderAsk pick={pick} home={home} git={props.git} onAnswer={(a) => props.onFolderAnswer?.(a)} />
       {panel ? (
         <div className="fr-panel" onKeyDown={panelKeys}>
-          {panel === "folder" ? <ChooseFolder home={home} onAdd={props.onAdd} /> : null}
+          {panel === "folder" ? (
+            <ChooseFolder home={home} onAdd={props.onAdd} onChoose={props.onChoose} onNext={props.onNext} picked={pick?.kind === "repo" ? pick.path : ""} />
+          ) : null}
           {panel === "clone" ? <CloneUrl parent={props.parent} home={home} git={props.git} onAdd={props.onAdd} /> : null}
           {panel === "empty" ? (
             <EmptyProject parent={props.parent} home={home} pick={pick} onEmpty={props.onEmpty} git={props.git} />
@@ -517,27 +527,78 @@ export function FolderAsk({
 
 // --- Choose another folder… ---------------------------------------------------
 
-function ChooseFolder({ home, onAdd }: { home: string; onAdd(r: RecentRepo): void }) {
+/** Enter on a folder's row in Choose another folder…: the picked one goes
+ * on (Continue), any other is picked first. Pure. */
+export function folderEnter(path: string, picked: string, canGoOn: boolean): "next" | "choose" {
+  return canGoOn && !!path && path === picked ? "next" : "choose";
+}
+
+/** Choose another folder…, the way New's picker works: one click picks the
+ * folder (Continue lights, the browser stays open to look further), Enter
+ * on the picked row goes on, Enter on another row picks that one, and
+ * "Use this folder" (or a double-click into an empty one) picks and closes
+ * (newcomer judge 10, finding 6: a click only highlighted, Continue stayed
+ * grey, Enter did nothing). */
+function ChooseFolder({
+  home,
+  onAdd,
+  onChoose,
+  onNext,
+  picked = "",
+}: {
+  home: string;
+  onAdd(r: RecentRepo): void;
+  onChoose?(r: RecentRepo): void;
+  onNext?(): void;
+  picked?: string;
+}) {
   const [sel, setSel] = useState(home);
   const [error, setError] = useState("");
-  const use = async (path: string) => {
+  // The last folder asked about: a slow answer for an older click is dropped.
+  const asked = useRef("");
+  const check = async (path: string): Promise<RecentRepo | null> => {
     setError("");
+    asked.current = path;
     try {
       const c = await api<{ path: string; exists: boolean; is_dir: boolean; is_git: boolean }>(
         "/api/repos/check?path=" + encodeURIComponent(path)
       );
+      if (asked.current !== path) return null;
       if (!c.exists || !c.is_dir) {
         setError("That folder isn't there any more.");
-        return;
+        return null;
       }
-      onAdd({ path: c.path || path, name: leaf(c.path || path), is_git: !!c.is_git, source: "chosen", branch: "", changed_at: 0, github: false });
+      return { path: c.path || path, name: leaf(c.path || path), is_git: !!c.is_git, source: "chosen", branch: "", changed_at: 0, github: false };
     } catch (e) {
       setError((e as Error).message || "Couldn't open that folder.");
+      return null;
     }
   };
+  const use = async (path: string) => {
+    const r = await check(path);
+    if (r) onAdd(r);
+  };
+  const choose = async (path: string) => {
+    setSel(path);
+    if (!onChoose) return;
+    const r = await check(path);
+    if (r) onChoose(r);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
+    const t = e.target as HTMLElement;
+    if (t.closest(".rb-new")) return; // the new-folder name box has its own Enter
+    const row = t.closest<HTMLElement>(".rb-item:not(.rb-use)");
+    const path = row?.dataset.path;
+    if (!path) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (folderEnter(path, picked, !!onNext) === "next") onNext?.();
+    else void choose(path);
+  };
   return (
-    <div className="fr-browse">
-      <FolderBrowser initialPath={home} selected={sel} onSelect={setSel} onPick={(p) => void use(p)} />
+    <div className="fr-browse" onKeyDown={onKeyDown}>
+      <FolderBrowser initialPath={home} selected={sel} onSelect={(p) => void choose(p)} onPick={(p) => void use(p)} />
       {error ? (
         <p className="fr-panel-error" role="alert">
           {error}

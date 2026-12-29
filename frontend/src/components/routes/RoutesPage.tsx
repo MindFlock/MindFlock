@@ -61,7 +61,9 @@ export const ROUTES_TAB_LABEL: Record<RoutesTab, string> = {
 
 const ROUTES_TAB_TIP: Record<RoutesTab, string> = {
   saved: "The routes you saved, and the one you are editing",
-  running: "Everything that works or starts without you, on a route or not, with Stop on each row",
+  // Its number counts every row still going, so it can be more than the
+  // Routes door's (newcomer judge 10, finding 10).
+  running: "Everything that works or starts without you, on a route or not, with Stop on each row. Its number counts all of them; Routes counts the sessions on a route",
   canvas: "Every session's route on one board, with the birds",
 };
 

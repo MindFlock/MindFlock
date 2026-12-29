@@ -75,6 +75,9 @@ export interface Returned {
   title: string;
   why: string;
   at: number;
+  /** The prompt changed under the press: the session's card as it is now
+   * (a new key) carries the line. Any other refusal stays on its own card. */
+  follows?: boolean;
 }
 
 /** What a card says when its answer did not go through and nothing said
@@ -85,26 +88,29 @@ export const NOT_SENT = "That did not go through, so nothing changed. The card i
 export const RETURNED_MS = 90_000;
 
 /** The line a card carries because its last answer was refused, or "".
- * Matched by the card's key, or by its session: a prompt that changed is a
- * new card (another key) for the same session, and it is the one that has
- * to say why the answer was not sent. */
+ * Matched by the card's key. Only a refusal because the prompt changed
+ * follows the session (`follows`): that prompt is a new card (another key)
+ * for the same session, and it is the one that has to say why the answer
+ * was not sent. An error never moves onto another card of the session
+ * (judge 10 daily 2: a route's "Not sent" sat on its review card). */
 export function returnedLine(list: readonly Returned[], card: Pick<DecisionCard, "key" | "title">, now = Date.now()): string {
   for (let i = list.length - 1; i >= 0; i--) {
     const r = list[i];
     if (now - r.at > RETURNED_MS) continue;
-    if (r.key === card.key || (!!r.title && r.title === card.title)) return r.why;
+    if (r.key === card.key || (!!r.follows && !!r.title && r.title === card.title)) return r.why;
   }
   return "";
 }
 
-/** `list` with `r` added (one line per session or key, the newest). */
+/** `list` with `r` added (one line per key; a line that follows its
+ * session replaces that session's other following line). */
 export function withReturned(list: readonly Returned[], r: Returned): Returned[] {
-  return [...list.filter((x) => x.key !== r.key && (!r.title || x.title !== r.title)), r];
+  return [...list.filter((x) => x.key !== r.key && !(r.follows && x.follows && !!r.title && x.title === r.title)), r];
 }
 
-/** `list` without the lines of `card` (it was answered again). */
+/** `list` without the lines `card` carries (it was answered again). */
 export function withoutReturned(list: readonly Returned[], card: Pick<DecisionCard, "key" | "title">): Returned[] {
-  const next = list.filter((x) => x.key !== card.key && (!card.title || x.title !== card.title));
+  const next = list.filter((x) => x.key !== card.key && !(x.follows && !!card.title && x.title === card.title));
   return next.length === list.length ? (list as Returned[]) : next;
 }
 

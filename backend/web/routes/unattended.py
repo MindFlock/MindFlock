@@ -29,12 +29,17 @@ itself"): everything that works or starts without the person.
 * ``POST /api/unattended/running/{id}/stop`` → ``{"row", "undo"?}``: End
   route / Pause / Stop / Close on one row; a row on another computer is
   relayed to it.
+* ``POST /api/unattended/running/{id}/now`` → ``{"row"}``: Stop it now —
+  an agent told to stop at the end of its turn pauses at once (409 for a
+  row that is no agent).
 * ``POST /api/unattended/running/{id}/start`` → ``{"row"}``: Start again
   (and the 10 s Undo of a route's Stop).
 * ``POST /api/unattended/running/stop-all`` → ``{"parts", "line",
-  "failed", "computers"}``: every row here and on each linked computer it
-  can reach; every working agent pauses at the end of its turn;
-  ``computers`` names the ones it could not reach.
+  "failed", "finishing", "computers"}``: every row here and on each linked
+  computer it can reach; every working agent pauses at the end of its turn;
+  ``finishing`` lists ``{id, title}`` of each still in its turn (a row with
+  ``finishing: true``, counted as going until it pauses); ``computers``
+  names the ones it could not reach.
 
 A guest link gets 403. An anonymous caller of a computer that asks for no
 sign-in sees and acts on that computer alone (403 for another one's row). Routes only translate HTTP into core calls.
@@ -99,15 +104,16 @@ async def running_list(request: Request) -> JSONResponse:
     else:
         rows, computers = await _un.running_answer()
     parts = _un.stop_all_parts(rows)
+    names = _un.working_names(rows)
     return JSONResponse(
         {
             "rows": rows,
             "count": _un.count_running(rows),
             "parts": parts,
-            "line": _un.stop_all_line(parts),
+            "line": _un.stop_all_line(parts, names),
             # The confirm's counts, one short line each, and ONE line for the
             # computers it can't reach (newcomer judge 4, finding 5).
-            "lines": _un.stop_all_lines(parts),
+            "lines": _un.stop_all_lines(parts, names),
             "not_reached": _un.not_reached_line(computers),
             "device": _un.this_device(),
             # Each of your computers whose rows aren't here, and why.
@@ -123,6 +129,7 @@ async def running_stop_all(request: Request) -> JSONResponse:
         return refused
     out = await _un.stop_all()
     out["computers"] = []
+    out.setdefault("finishing", [])
     if request.query_params.get("mine") not in ("1", "true") and (
         await _may_ask_others(request)
     ):
@@ -154,6 +161,12 @@ async def running_stop_all(request: Request) -> JSONResponse:
                 for f in body.get("failed") or []
                 if isinstance(f, dict)
             ]
+            # Its agents still in a turn, with ids Stop it now can relay.
+            out["finishing"] += [
+                dict(f, id="%s::%s" % (dev, f.get("id") or ""))
+                for f in body.get("finishing") or []
+                if isinstance(f, dict)
+            ]
         out["line"] = _un.stop_all_line(out["parts"])
     out["not_reached"] = _un.not_reached_line(out["computers"])
     return JSONResponse(out)
@@ -175,6 +188,8 @@ async def _running_act(rid: str, verb: str, request: Request) -> JSONResponse:
     try:
         if verb == "stop":
             out = await _un.stop_row(rid)
+        elif verb == "now":
+            out = await _un.stop_now(rid)
         else:
             from backend.web import server as srv
 
@@ -194,6 +209,16 @@ async def running_stop(rid: str, request: Request) -> JSONResponse:
     if refused is not None:
         return refused
     return await _running_act(rid, "stop", request)
+
+
+@router.post("/api/unattended/running/{rid:path}/now")
+async def running_stop_now(rid: str, request: Request) -> JSONResponse:
+    """Stop it now: an agent told to stop at the end of its turn pauses at
+    once, mid-turn; its work and branch stay (newcomer judge 10, finding 3)."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    return await _running_act(rid, "now", request)
 
 
 @router.post("/api/unattended/running/{rid:path}/start")

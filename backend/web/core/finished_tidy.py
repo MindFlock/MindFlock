@@ -1,0 +1,1017 @@
+"""Finished work leaves no folder behind, and nothing is ever lost.
+
+Why: on the owner's Mac on 2026-12-28, ``~/.mindflock/worktrees`` held 197
+folders (144 GB). 176 of them belonged to sessions closed hours before and
+were kept only so Recently closed could reopen them; 173 of those were clean
+with every commit on a branch. Each held about 1 GB of ``.venv`` /
+``node_modules`` for 14 days so that a Reopen would find its folder.
+
+A Reopen doesn't need the folder kept: it needs the folder BACK, at the same
+path (an agent's conversation is filed under its working directory, so the
+same path finds it again). So a finished session's folder goes, and Reopen
+puts it back.
+
+**When** (:func:`due`): a closed session an agent started (``spawned``),
+:data:`WAIT_S` after its close — minutes, so an Undo is instant — and a
+closed session the person started a day after (:data:`PERSON_WAIT_S`).
+Work closed before this version first ran is the **backlog**
+(:func:`backlog`): it never goes by itself unless the person chose
+``cleanup.mode = auto``; the app asks once (``worktree_gc_driver``).
+``cleanup.mode = off`` turns all of it off.
+
+**What must hold** (:func:`check`, every rule a reason to keep, said in
+plain words; when unsure, keep):
+
+* the session is closed, not in place, not a General folder, and was not
+  wiped; nothing live uses the folder (another session, a route, a team run,
+  a queued prompt or launch, a live process — :class:`worktree_gc.Usage`);
+* MindFlock made the folder: strictly under the worktrees root, a linked
+  worktree (``.git`` is a file) that its repository still lists, not locked;
+* no uncommitted change and no untracked file (``git status``);
+* HEAD is on a branch, or a detached HEAD whose commit some branch or remote
+  already has (a detached HEAD with commits of its own stays);
+* no stash made on its branch or at its HEAD;
+* no other git checkout inside it (git deletes ignored folders with the
+  worktree);
+* its gitignored files that exist nowhere else (``.env``, notes) are few and
+  small enough to keep aside (:data:`KEEP_MAX_BYTES`) and could all be read.
+  Rebuildable folders (``.venv``, ``node_modules``, caches) never count.
+
+**The tidy** (:func:`tidy`), re-checked right before: the kept-aside files
+are copied to ``<config>/kept-work/tidied/<id>/``, a hidden ref
+``refs/mindflock/tidied/<id>`` pins its HEAD (so even a branch deleted later
+loses nothing), the Recently closed entry is marked ``tidied`` — all BEFORE
+anything is removed, so a crash at any point leaves either the folder or
+everything needed to rebuild it — then plain ``git worktree remove`` (never
+``--force``: git itself refuses a tree with changes). The BRANCH is never
+deleted, nor the conversation, nor the Recently closed entry.
+
+**The way back** (:func:`bring_back`), called by the one reopen every door
+uses (``server._reopen_closed_entry``: Recently closed, Undo, a follow-up to
+a closed session, Not done yet, sent-back work, the CLI, MCP, the phone):
+``git worktree add`` at the SAME path from the branch (or, when the branch
+was deleted meanwhile, a new branch of that name at the pinned commit), the
+kept-aside files put back (never over a file that is there), the worktree's
+preparation (dependencies) started again, and the reopen goes on as before.
+A path taken by something else, a missing repository or a full disk refuse
+with the reason and change nothing; a half-made folder is taken back out.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import os
+import re
+import shutil
+import threading
+import time
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+from backend.web.core import worktree_gc as gc
+
+#: An agent's session: its folder goes this long after the close (an Undo
+#: inside it finds the folder untouched).
+WAIT_S = 10 * 60.0
+#: A session the person started: a day after the close.
+PERSON_WAIT_S = 24 * 3600.0
+#: Gitignored files kept aside per folder at most; more keeps the folder.
+KEEP_MAX_BYTES = 20 * 1024**2
+#: A folder is put back only with at least this much free disk.
+MIN_FREE_BYTES = 256 * 1024**2
+#: Folders tidied per pass at most (the next pass goes on).
+MAX_PER_PASS = 40
+#: Between passes of the background loop.
+INTERVAL_S = 120.0
+
+KEPT_SUBDIR = "tidied"
+REF_PREFIX = "refs/mindflock/tidied/"
+#: The entry key, ``{"at", "head", "branch", "repo", "kept", "ref", "state"}``;
+#: ``state`` is ``going`` until ``git worktree remove`` returned, then ``gone``.
+MARK = "tidied"
+
+#: Plain-words reasons a folder stays (``check`` returns one).
+K_IN_PLACE = "it works in a folder of your own, not one MindFlock made"
+K_GENERAL = "it is a General folder"
+K_WIPED = "it was deleted already"
+K_MISSING = "its folder is not there"
+K_NOT_OURS = "MindFlock didn't make this folder"
+K_NOT_WORKTREE = "it isn't a git worktree MindFlock can rebuild"
+K_UNREGISTERED = "its repository no longer lists it"
+K_LOCKED = "git has it locked"
+K_IN_USE = "it is in use: %s"
+K_UNCOMMITTED = "it has changes nobody committed"
+K_UNTRACKED = "it has new files git doesn't track yet"
+K_STATUS = "git couldn't say whether it has changes"
+K_DETACHED = "it is on a detached commit no branch has"
+K_STASH = "a stash was made on its branch"
+K_NESTED = "it has another git checkout inside it"
+K_IGNORED_BIG = (
+    "its ignored files that exist nowhere else are too large to keep aside (%s)"
+)
+K_IGNORED_UNREAD = "its ignored files couldn't all be checked"
+K_HEAD = "its commit couldn't be read"
+
+_lock = threading.Lock()
+#: Folders just put back by a Reopen → when: the pass leaves them alone
+#: for :data:`RESTORED_HOLD_S` (the reopen is still booting its agent).
+_restored: Dict[str, float] = {}
+RESTORED_HOLD_S = 30 * 60.0
+#: Plain-words reasons the pass itself adds.
+K_REOPENED = "it was reopened"
+K_JUST_BACK = "it was just reopened"
+
+
+# ------------------------------------------------------------------ entries
+
+
+def folder_of(entry: dict) -> str:
+    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+    wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+    return str(wt.get("worktree_path") or entry.get("folder") or "")
+
+
+def repo_of(entry: dict) -> str:
+    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+    wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+    return str(wt.get("repo_path") or "")
+
+
+def closed_ts(entry: dict) -> float:
+    try:
+        return _dt.datetime.fromisoformat(str(entry.get("closed_at") or "")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def started_by_agent(entry: dict) -> bool:
+    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+    return bool(data.get("spawned"))
+
+
+def tidied(entry: dict) -> Optional[dict]:
+    m = entry.get(MARK)
+    return m if isinstance(m, dict) and m.get("head") else None
+
+
+def due(entry: dict, now: Optional[float] = None) -> bool:
+    """Whether ``entry``'s wait is over (agent: minutes, person: a day)."""
+    now = time.time() if now is None else now
+    ts = closed_ts(entry)
+    if not ts:
+        return False
+    wait = WAIT_S if started_by_agent(entry) else PERSON_WAIT_S
+    return now - ts >= wait
+
+
+def backlog(entry: dict, since: float) -> bool:
+    """Closed before this version first ran: it waits for the person."""
+    ts = closed_ts(entry)
+    return bool(since) and ts < since
+
+
+def restorable(entry: dict) -> bool:
+    """A Reopen can bring it back: its folder is there, or it was tidied and
+    its repository is there to rebuild it from."""
+    f = folder_of(entry)
+    if f and os.path.isdir(f):
+        return True
+    m = tidied(entry)
+    return bool(m) and os.path.isdir(str(m.get("repo") or ""))
+
+
+# ------------------------------------------------------------------ the check
+
+
+def _worktree_listed(repo: str, path: str) -> Tuple[bool, bool]:
+    """``(listed, locked)`` for ``path`` in ``git worktree list`` of ``repo``."""
+    cp = gc._git(repo, "worktree", "list", "--porcelain")
+    if cp.returncode != 0:
+        return False, False
+    want = gc.norm(path)
+    cur, locked = "", False
+    for line in (cp.stdout or "").splitlines() + [""]:
+        if line.startswith("worktree "):
+            cur, locked = gc.norm(line[len("worktree ") :]), False
+        elif line.startswith("locked"):
+            locked = True
+        elif not line.strip():
+            if cur == want:
+                return True, locked
+            cur, locked = "", False
+    return False, False
+
+
+def _head(path: str) -> Tuple[str, str]:
+    """``(branch, sha)`` of ``path``'s HEAD; branch "" when detached."""
+    sha = gc._out(path, "rev-parse", "--verify", "HEAD") or ""
+    ref = gc._git(path, "symbolic-ref", "-q", "HEAD")
+    branch = ""
+    if ref.returncode == 0:
+        r = (ref.stdout or "").strip()
+        branch = r[len("refs/heads/") :] if r.startswith("refs/heads/") else ""
+    return branch, sha
+
+
+def _held_elsewhere(repo: str, sha: str) -> bool:
+    """Some branch or remote-tracking ref already has ``sha``."""
+    cp = gc._git(
+        repo,
+        "for-each-ref",
+        "--count=1",
+        "--contains",
+        sha,
+        "--format=%(refname)",
+        "refs/heads",
+        "refs/remotes",
+    )
+    return cp.returncode == 0 and bool((cp.stdout or "").strip())
+
+
+def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
+    """Whether ``entry``'s folder may go → ``{"ok", "why", "path", "repo",
+    "branch", "head", "keep": [files to keep aside], "keep_bytes"}``. ``why``
+    is the plain-words reason it stays ("" when ok). Read-only."""
+    path = folder_of(entry)
+    out: dict = {"ok": False, "why": "", "path": path, "repo": "", "branch": ""}
+    out.update({"head": "", "keep": [], "keep_bytes": 0})
+
+    def keep(why: str) -> dict:
+        out["why"] = why
+        return out
+
+    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+    if entry.get("in_place") or data.get("in_place"):
+        return keep(K_IN_PLACE)
+    if data.get("general"):
+        return keep(K_GENERAL)
+    if entry.get("wiped"):
+        return keep(K_WIPED)
+    if not path or not os.path.isdir(path):
+        return keep(K_MISSING)
+    if os.path.islink(path) or not gc.strictly_under(path, gc.worktrees_root()):
+        return keep(K_NOT_OURS)
+    repo = gc.main_repo_of(path)
+    if not repo or not os.path.isdir(repo):
+        return keep(K_NOT_WORKTREE)
+    out["repo"] = repo
+    listed, locked = _worktree_listed(repo, path)
+    if not listed:
+        return keep(K_UNREGISTERED)
+    if locked:
+        return keep(K_LOCKED)
+    if usage is not None:
+        why = usage.using(path)
+        if why:
+            return keep(K_IN_USE % why)
+    counts = gc.status_counts(path)
+    if counts is None:
+        return keep(K_STATUS)
+    if counts["tracked"]:
+        return keep(K_UNCOMMITTED)
+    if counts["untracked"]:
+        return keep(K_UNTRACKED)
+    branch, sha = _head(path)
+    if not sha:
+        return keep(K_HEAD)
+    out["branch"], out["head"] = branch, sha
+    if not branch and not _held_elsewhere(repo, sha):
+        return keep(K_DETACHED)
+    stashes = gc.stash_made_on(repo, branch, sha)
+    if stashes is None or stashes:
+        return keep(K_STASH)
+    if gc.nested_checkout(path):
+        return keep(K_NESTED)
+    risk = gc.at_risk_ignored(path, repo, full=True)
+    if not risk["complete"]:
+        return keep(K_IGNORED_UNREAD)
+    files = list(risk["files"])
+    total = 0
+    for rel in files:
+        try:
+            total += os.path.getsize(os.path.join(path, rel))
+        except OSError:
+            return keep(K_IGNORED_UNREAD)
+    if total > KEEP_MAX_BYTES:
+        return keep(K_IGNORED_BIG % gc._human_bytes(total))
+    out["keep"], out["keep_bytes"] = files, total
+    out["ok"] = True
+    return out
+
+
+# ------------------------------------------------------------------ the tidy
+
+
+def kept_dir(path: str) -> str:
+    return os.path.join(gc.kept_root(), KEPT_SUBDIR, gc.item_id(path))
+
+
+def _mark_all(path: str, mark: Optional[dict], srv=None) -> None:
+    """Set (or, with None, clear) the tidy mark on every Recently closed entry
+    whose folder is ``path``: two closed sessions sharing a folder both come
+    back from it."""
+    from backend.web.core import recently_closed as rc
+
+    want = gc.norm(path)
+
+    def fn(items: list):
+        changed = False
+        for e in items:
+            if isinstance(e, dict) and gc.norm(folder_of(e)) == want:
+                if mark is None:
+                    changed = e.pop(MARK, None) is not None or changed
+                else:
+                    e[MARK] = dict(mark)
+                    changed = True
+        return items if changed else None
+
+    rc.update(fn, srv)
+
+
+def _keep_aside(path: str, files: Iterable[str]) -> str:
+    """Copy ``files`` (relative to ``path``) to a fresh kept folder → its
+    path ("" when there was nothing). Raises OSError when any copy failed."""
+    files = list(files)
+    dest = kept_dir(path)
+    if os.path.lexists(dest):
+        shutil.rmtree(dest)
+    if not files:
+        return ""
+    target = os.path.join(dest, "ignored")
+    for rel in files:
+        src = os.path.join(path, rel)
+        dst = os.path.join(target, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    with open(os.path.join(dest, "README.txt"), "w", encoding="utf-8") as f:
+        f.write(
+            "Gitignored files that existed only in %s, kept here when its "
+            "session's folder was tidied away. Reopening the session puts "
+            "them back.\n%s\n" % (path, "\n".join(files))
+        )
+    return dest
+
+
+#: Test seam: called between the mark and the removal (a crash half way).
+_before_remove: Optional[Callable[[str], None]] = None
+
+
+def tidy(entry: dict, usage: Optional[gc.Usage] = None, srv=None) -> dict:
+    """Take ``entry``'s folder away when :func:`check` allows it, re-checked
+    right before → ``{"ok", "why", "path", "bytes"}``. Never raises."""
+    path = folder_of(entry)
+    try:
+        with _lock:
+            return _tidy_locked(entry, usage, srv)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "why": "couldn't tidy it: %s" % exc, "path": path}
+
+
+def _current(entry: dict, srv=None) -> Optional[dict]:
+    """``entry`` as the Recently closed store has it now (None when it is no
+    longer there: reopened or forgotten). An entry with no id is taken as
+    given."""
+    eid = str(entry.get("id") or "")
+    if not eid:
+        return entry
+    from backend.web.core import recently_closed as rc
+
+    load, _save = rc._io(srv)
+    for e in load():
+        if isinstance(e, dict) and str(e.get("id") or "") == eid:
+            return e
+    return None
+
+
+def _live_user(path: str, srv) -> str:
+    """A session of this server working in ``path`` now ("" = none): a
+    Reopen in flight is in the engine before its entry leaves the store."""
+    engine = getattr(srv, "ENGINE", None) if srv is not None else None
+    want = gc.norm(path)
+    for title, inst in list(getattr(engine, "instances", {}).items()):
+        try:
+            if gc.norm(inst.GetWorktreePath() or "") == want:
+                return "session '%s'" % title
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+def _held(path: str, srv) -> str:
+    """Why the folder must stay right now, beyond :func:`check`."""
+    at = _restored.get(gc.norm(path), 0.0)
+    if at and time.time() - at < RESTORED_HOLD_S:
+        return K_JUST_BACK
+    live = _live_user(path, srv)
+    return K_IN_USE % live if live else ""
+
+
+#: A process list older than this is read again before it decides a folder
+#: (Clear it may run for minutes: a terminal opened meanwhile must be seen).
+PROCS_FRESH_S = 20.0
+
+
+def fresh(usage: Optional[gc.Usage]) -> None:
+    """Read ``usage``'s processes again when they are older than
+    :data:`PROCS_FRESH_S`. A usage made with a ``refresh_procs`` (a
+    function returning a fresh ``disk_ledger.Procs``) and ``procs_at`` (its
+    ``time.monotonic()``) is refreshed; any other is used as given."""
+    again = getattr(usage, "refresh_procs", None)
+    if usage is None or again is None:
+        return
+    if time.monotonic() - float(getattr(usage, "procs_at", 0.0) or 0.0) < PROCS_FRESH_S:
+        return
+    try:
+        procs = again()
+    except Exception:  # noqa: BLE001 — unknown: keep the older list
+        return
+    usage.proc_index = procs
+    usage.procs = procs.using
+    usage.procs_at = time.monotonic()
+
+
+def _tidy_locked(entry: dict, usage, srv) -> dict:
+    now_entry = _current(entry, srv)
+    if now_entry is None:
+        return {"ok": False, "why": K_REOPENED, "path": folder_of(entry)}
+    entry = now_entry
+    held = _held(folder_of(entry), srv)
+    if held:
+        return {"ok": False, "why": held, "path": folder_of(entry)}
+    fresh(usage)
+    res = check(entry, usage)
+    path = res["path"]
+    if not res["ok"]:
+        return {"ok": False, "why": res["why"], "path": path}
+    repo, head = res["repo"], res["head"]
+    kept = _keep_aside(path, res["keep"])
+    ref = REF_PREFIX + gc.item_id(path)
+    cp = gc._git(repo, "update-ref", ref, head)
+    if cp.returncode != 0:
+        if kept:
+            shutil.rmtree(kept, ignore_errors=True)
+        return {"ok": False, "why": "git couldn't pin its commit", "path": path}
+    mark = {
+        "at": time.time(),
+        "head": head,
+        "branch": res["branch"],
+        "repo": repo,
+        "kept": kept,
+        "ref": ref,
+        "state": "going",
+    }
+    _mark_all(path, mark, srv)
+    if _before_remove is not None:
+        _before_remove(path)
+    # Right before: nothing changed in the folder and nothing started in it.
+    again = gc.status_counts(path)
+    fresh(usage)
+    late = (usage.using(path) if usage is not None else "") or ""
+    why_late = (K_IN_USE % late) if late else _held(path, srv)
+    if not why_late and _current(entry, srv) is None:
+        why_late = K_REOPENED
+    if again is None or again["tracked"] or again["untracked"] or why_late:
+        _undo(path, repo, ref, kept, srv)
+        return {"ok": False, "why": why_late or K_UNCOMMITTED, "path": path}
+    size = _freed(path)
+    err = gc._remove_worktree(repo, path)
+    if err:
+        _undo(path, repo, ref, kept, srv)
+        return {"ok": False, "why": "git didn't remove it: %s" % err, "path": path}
+    mark["state"] = "gone"
+    _mark_all(path, mark, srv)
+    _drop_empty_parents(path)
+    return {"ok": True, "why": "", "path": path, "bytes": size}
+
+
+def _freed(path: str) -> int:
+    """Bytes removing ``path`` gives back (files nothing else hard-links;
+    :func:`worktree_gc.walk_sizes`), 0 when it can't be measured."""
+    try:
+        m = gc.walk_sizes(path) or {}
+        return int(m.get("free") if m.get("free") is not None else m.get("size") or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _undo(path: str, repo: str, ref: str, kept: str, srv) -> None:
+    """The folder stays after all: drop the mark, the pin and the copies."""
+    _mark_all(path, None, srv)
+    gc._git(repo, "update-ref", "-d", ref)
+    if kept:
+        shutil.rmtree(kept, ignore_errors=True)
+
+
+def _drop_empty_parents(path: str) -> None:
+    """Remove the now-empty folders above ``path`` up to the worktrees root
+    (an owner's folder with nothing left in it). ``rmdir`` only: a folder
+    with anything in it stays."""
+    root = gc.norm(gc.worktrees_root())
+    parent = os.path.dirname(gc.norm(path))
+    while parent and parent != root and gc.strictly_under(parent, root):
+        try:
+            os.rmdir(parent)
+        except OSError:
+            return
+        parent = os.path.dirname(parent)
+
+
+# ------------------------------------------------------------------ the way back
+
+
+class BringBackError(Exception):
+    """A tidied folder couldn't be put back: ``status`` is the HTTP status
+    the reopen answers with, the message says why in plain words."""
+
+    def __init__(self, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+#: Test seam: free bytes on the disk that holds ``path``.
+_free_bytes: Callable[[str], int] = lambda p: shutil.disk_usage(p).free
+
+
+def _existing_parent(path: str) -> str:
+    p = os.path.dirname(path)
+    while p and not os.path.isdir(p):
+        nxt = os.path.dirname(p)
+        if nxt == p:
+            break
+        p = nxt
+    return p or "/"
+
+
+def bring_back(entry: dict, srv=None, *, prepare: bool = True) -> bool:
+    """Put a tidied folder back at its own path before a reopen → True when
+    it was rebuilt, False when there was nothing to do (the folder is there,
+    or it was never tidied: the reopen goes on as before). Raises
+    :class:`BringBackError` when it can't be put back; nothing is changed
+    then, and a half-made folder is taken back out."""
+    path = folder_of(entry)
+    mark = tidied(entry)
+    if not path:
+        return False
+    if not mark:
+        with _lock:  # a tidy of this very folder may be under way: wait
+            mark = tidied(_current(entry, srv) or entry)
+        if not mark:
+            if os.path.isdir(path):
+                _restored[gc.norm(path)] = time.time()
+            return False
+    with _lock:
+        # The pass may have tidied it since the caller read the entry.
+        mark = tidied(_current(entry, srv) or entry) or mark
+        left = _left_behind(path, mark)
+        if left == "there":
+            # Never removed (a crash before the removal), or cut short and
+            # mended: what a cut removal took of the kept files goes back.
+            if mark.get("state") == "going":
+                _finish_there(path, mark)
+            _restored[gc.norm(path)] = time.time()
+            _mark_all(path, None, srv)
+            return False
+        if left == "half":
+            _set_aside(path, mark)
+        built = _bring_back_locked(path, mark, entry)
+        _restored[gc.norm(path)] = time.time()
+    _mark_all(path, None, srv)
+    if prepare:
+        try:
+            from backend.web.core import worktree_setup as _wts
+
+            _wts.start_setup(str(entry.get("title") or ""), mark["repo"], path)
+        except Exception:  # noqa: BLE001 — the agent can still start
+            pass
+    return built
+
+
+#: Where the remains of a removal cut half way are moved, under the kept
+#: root: never deleted by MindFlock, the person may look through them.
+LEFT_SUBDIR = "left-behind"
+
+
+def _left_behind(path: str, mark: dict) -> str:
+    """What is at ``path`` before a reopen puts it back:
+
+    * ``"gone"`` — nothing (an empty folder is taken away so git can use it);
+    * ``"there"`` — a worktree (a ``.git`` file): the removal never ran, or
+      someone put it back. A ``git worktree remove`` cut half way (killed,
+      power) while the mark said "going" leaves it with tracked files
+      missing and nothing else changed: those files are written back from
+      git, only where nothing is, and it is used as it is;
+    * ``"half"`` — our own folder, cut half way after its ``.git`` went
+      (mark "going", under the worktrees root): :func:`_set_aside`;
+    * ``"other"`` — anything else: the reopen refuses (nothing is changed).
+    """
+    if not os.path.lexists(path):
+        return "gone"
+    if os.path.islink(path) or not os.path.isdir(path):
+        return "other"
+    if os.path.isfile(os.path.join(path, ".git")):
+        if mark.get("state") == "going":
+            _write_back_missing(path)
+        return "there"
+    try:
+        os.rmdir(path)  # only when empty
+        return "gone"
+    except OSError:
+        pass
+    if mark.get("state") == "going" and gc.strictly_under(path, gc.worktrees_root()):
+        return "half"
+    return "other"
+
+
+def _write_back_missing(path: str) -> None:
+    """Write back the tracked files a cut-short removal deleted, when that
+    is all that changed (every change is a deletion in the work tree):
+    ``git checkout`` of exactly those paths, so no file that is there is
+    ever written over. Anything else is left as it is."""
+    cp = gc._git(path, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if cp.returncode != 0 or not cp.stdout:
+        return
+    gone = []
+    for rec in cp.stdout.split("\0"):
+        if not rec:
+            continue
+        if rec[:2] != " D":
+            return  # an edit, a new file, a staged change: not ours to touch
+        gone.append(rec[3:])
+    if gone:
+        gc._git(path, "checkout", "--", *gone)
+
+
+def _finish_there(path: str, mark: dict) -> None:
+    """The folder stayed (or was mended): put back any kept file it lacks,
+    then drop the pin and the copies as a rebuild does. Never raises."""
+    try:
+        _put_back_files(str(mark.get("kept") or ""), path)
+    except OSError:
+        return  # the copies stay with the mark's pin: nothing is dropped
+    repo, ref = str(mark.get("repo") or ""), str(mark.get("ref") or "")
+    if repo and ref and os.path.isdir(repo):
+        gc._git(repo, "update-ref", "-d", ref)
+    kept = str(mark.get("kept") or "")
+    if kept and gc.strictly_under(kept, gc.kept_root()):
+        shutil.rmtree(kept, ignore_errors=True)
+
+
+def _set_aside(path: str, mark: dict) -> str:
+    """Move the remains of our own half-removed folder (no ``.git`` left) to
+    ``<kept root>/left-behind/`` so the folder can be rebuilt at its path →
+    where they went. Raises :class:`BringBackError` when they can't be moved
+    (nothing is changed then)."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    base = os.path.join(
+        gc.kept_root(), LEFT_SUBDIR, "%s_%s" % (stamp, gc.item_id(path))
+    )
+    dest, n = base, 1
+    while os.path.lexists(dest):
+        n += 1
+        dest = "%s-%d" % (base, n)
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.move(path, dest)
+        with open(os.path.join(dest, "README.txt"), "a", encoding="utf-8") as f:
+            f.write(
+                "MindFlock was taking the folder %s away (its work is saved on "
+                "branch %s) and was stopped half way. This is what was left of "
+                "it; the folder was put back from git. Nothing here is needed "
+                "by MindFlock: delete it when you have looked.\n"
+                % (path, mark.get("branch") or "(none)")
+            )
+    except OSError as exc:
+        raise BringBackError(
+            "Part of its old folder is still at %s and couldn't be moved aside "
+            "(%s). Move it somewhere else and reopen again." % (path, exc)
+        ) from exc
+    return dest
+
+
+def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
+    repo = str(mark.get("repo") or "")
+    head = str(mark.get("head") or "")
+    branch = str(mark.get("branch") or "")
+    ref = str(mark.get("ref") or "")
+    if not repo or not os.path.isdir(repo):
+        raise BringBackError(
+            "Its folder was tidied away and its repository %s is gone, so it "
+            "can't be rebuilt." % (repo or "(unknown)"),
+            410,
+        )
+    if os.path.lexists(path):
+        raise BringBackError(
+            "Its folder %s can't be put back: something else is there now. "
+            "Nothing was changed." % path
+        )
+    if _free_bytes(_existing_parent(path)) < MIN_FREE_BYTES:
+        raise BringBackError(
+            "The disk is full, so its folder %s can't be put back yet. Free "
+            "some space and reopen it again." % path,
+            507,
+        )
+    # A stale registration of this very path (the folder went without git
+    # being told) would make git refuse the add; prune drops only those.
+    gc._git(repo, "worktree", "prune")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if branch and gitutil_ref(repo, "refs/heads/" + branch):
+        args = ["worktree", "add", path, branch]
+    elif branch:
+        start = ref if ref and gitutil_ref(repo, ref) else head
+        args = ["worktree", "add", "-b", branch, path, start]
+    else:
+        args = ["worktree", "add", "--detach", path, ref or head]
+    cp = gc._git(repo, *args, timeout=600)
+    if cp.returncode != 0:
+        _take_back(repo, path)
+        msg = (cp.stderr or cp.stdout or "").strip().splitlines()
+        raise BringBackError(
+            "Its folder %s couldn't be put back: %s"
+            % (path, msg[-1] if msg else "git worktree add failed")
+        )
+    try:
+        _put_back_files(str(mark.get("kept") or ""), path)
+    except OSError as exc:
+        _take_back(repo, path)
+        raise BringBackError(
+            "Its folder %s couldn't be put back: %s" % (path, exc), 507
+        ) from exc
+    try:
+        from backend.session.git.created import record_created
+
+        record_created(
+            path,
+            repo,
+            branch,
+            title=str(entry.get("title") or ""),
+            existing_branch=True,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    if ref:
+        gc._git(repo, "update-ref", "-d", ref)
+    kept = str(mark.get("kept") or "")
+    if kept and gc.strictly_under(kept, gc.kept_root()):
+        shutil.rmtree(kept, ignore_errors=True)
+    return True
+
+
+def gitutil_ref(repo: str, ref: str) -> bool:
+    from backend import gitutil
+
+    return gitutil.ref_exists(repo, ref, timeout=gc.GIT_TIMEOUT)
+
+
+def _put_back_files(kept: str, path: str) -> List[str]:
+    """Copy the kept-aside files into ``path``, never over a file that is
+    there → the files put back."""
+    src_root = os.path.join(kept, "ignored") if kept else ""
+    if not src_root or not os.path.isdir(src_root):
+        return []
+    done = []
+    for dirpath, _dirs, files in os.walk(src_root):
+        for fn in files:
+            src = os.path.join(dirpath, fn)
+            rel = os.path.relpath(src, src_root)
+            dst = os.path.join(path, rel)
+            if os.path.lexists(dst):
+                continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+            done.append(rel)
+    return done
+
+
+def _take_back(repo: str, path: str) -> None:
+    """Undo a half-made ``git worktree add`` of ``path``: it holds only what
+    git just checked out (the path was empty before), so it may go whole."""
+    if os.path.isdir(path):
+        gc._remove_worktree(repo, path, force=True)
+    if os.path.isdir(path) and gc.strictly_under(path, gc.worktrees_root()):
+        shutil.rmtree(path, ignore_errors=True)
+    gc._git(repo, "worktree", "prune")
+
+
+def forget(entry: dict) -> None:
+    """A tidied entry was forgotten for good: drop its pin and kept files
+    once no other entry needs them. Never raises."""
+    try:
+        mark = tidied(entry)
+        if not mark:
+            return
+        repo, ref, kept = mark.get("repo"), mark.get("ref"), mark.get("kept")
+        if repo and ref and os.path.isdir(repo):
+            gc._git(repo, "update-ref", "-d", ref)
+        if kept and gc.strictly_under(kept, gc.kept_root()):
+            shutil.rmtree(kept, ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# ------------------------------------------------------------------ the pass
+
+
+def candidates(
+    entries: List[dict],
+    *,
+    now: Optional[float] = None,
+    since: float = 0.0,
+    include_backlog: bool = False,
+) -> List[dict]:
+    """The entries whose folder may be looked at now, oldest close first."""
+    now = time.time() if now is None else now
+    out = []
+    seen = set()
+    for e in entries:
+        if not isinstance(e, dict) or tidied(e) or e.get("wiped"):
+            continue
+        f = folder_of(e)
+        if not f or not os.path.isdir(f) or gc.norm(f) in seen:
+            continue
+        if not include_backlog and backlog(e, since):
+            continue
+        if not due(e, now):
+            continue
+        seen.add(gc.norm(f))
+        out.append(e)
+    out.sort(key=closed_ts)
+    return out
+
+
+def pass_once(
+    entries: List[dict],
+    usage: Optional[gc.Usage],
+    *,
+    srv=None,
+    now: Optional[float] = None,
+    since: float = 0.0,
+    include_backlog: bool = False,
+    limit: int = MAX_PER_PASS,
+    progress: Optional[Callable[[int, int, int], None]] = None,
+) -> dict:
+    """Tidy what is due → ``{"tidied": [paths], "kept": {path: why},
+    "bytes"}``. Never raises."""
+    todo = candidates(entries, now=now, since=since, include_backlog=include_backlog)
+    if limit:
+        todo = todo[:limit]
+    done: List[str] = []
+    kept: Dict[str, str] = {}
+    total = 0
+    for i, e in enumerate(todo):
+        r = tidy(e, usage, srv)
+        if r.get("ok"):
+            done.append(r["path"])
+            total += int(r.get("bytes") or 0)
+        else:
+            kept[r.get("path") or folder_of(e)] = r.get("why") or ""
+        if progress is not None:
+            try:
+                progress(i + 1, len(todo), total)
+            except Exception:  # noqa: BLE001
+                pass
+    return {"tidied": done, "kept": kept, "bytes": total}
+
+
+# ------------------------------------------------------------------ strays
+#
+# The same rule for what holds no work at all: a ``*.clone-tmp`` a crashed
+# clone left (every byte came from a remote; the clone that made it renames
+# it on success and deletes it on failure), an empty folder under the
+# worktrees root, and a ``git worktree list`` entry whose folder is gone.
+
+#: A ``*.clone-tmp`` untouched this long, with no process in it, may go.
+CLONE_TMP_IDLE_S = 3600.0
+
+
+def _newest_mtime(path: str, limit: int = 5000) -> float:
+    newest = 0.0
+    seen = 0
+    for root, dirs, files in os.walk(path):
+        for n in dirs + files:
+            seen += 1
+            if seen > limit:
+                return time.time()  # too big to tell: treat as fresh
+            try:
+                newest = max(newest, os.lstat(os.path.join(root, n)).st_mtime)
+            except OSError:
+                continue
+    try:
+        newest = max(newest, os.lstat(path).st_mtime)
+    except OSError:
+        pass
+    return newest
+
+
+#: An empty folder under the worktrees root untouched this long may go (a
+#: worktree being made is an empty folder for a moment first).
+EMPTY_IDLE_S = 3600.0
+#: Branch-slug levels looked at under the worktrees root (``a/b/c_<hex>``).
+EMPTY_DEPTH = 3
+#: A folder named like a worktree (``<slug>_<hex stamp>``): its insides are
+#: the worktree's own, never looked into.
+_STAMPED = re.compile(r"_[0-9a-f]{12,}$")
+
+
+def _sweep_empty(root: str, named: set, now: float) -> List[str]:
+    """Remove the empty folders of the worktrees root's own levels → the
+    paths removed. One ``scandir`` per folder looked at, and only the
+    root's branch-slug levels are looked at: never below a folder that holds
+    a ``.git``, that is named like a worktree, or that a session, a closed
+    entry or a creation record names (``named``). A folder goes only when it
+    is empty and untouched for :data:`EMPTY_IDLE_S`."""
+    gone: List[str] = []
+
+    def look(d: str, level: int) -> None:
+        try:
+            with os.scandir(d) as it:
+                kids = [e for e in it]
+        except OSError:
+            return
+        for e in kids:
+            try:
+                if not e.is_dir(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            p = gc.norm(e.path)
+            if p in named:
+                continue
+            try:
+                with os.scandir(p) as it2:
+                    inner = [x.name for x in it2]
+            except OSError:
+                continue
+            if not inner:
+                try:
+                    idle = now - os.lstat(p).st_mtime >= EMPTY_IDLE_S
+                except OSError:
+                    idle = False
+                if idle:
+                    try:
+                        os.rmdir(p)  # empty only
+                        gone.append(p)
+                    except OSError:
+                        pass
+                continue
+            if ".git" in inner or _STAMPED.search(e.name) or level >= EMPTY_DEPTH:
+                continue  # a worktree (or one being made): its insides are its own
+            look(p, level + 1)
+
+    look(root, 1)
+    return gone
+
+
+def sweep_strays(
+    roots: Iterable[str],
+    repos: Iterable[str],
+    usage: Optional[gc.Usage] = None,
+    now: Optional[float] = None,
+    keep: Iterable[str] = (),
+) -> dict:
+    """Clear what holds no work under MindFlock's own ``roots`` (the
+    worktrees root and the provisioning workspace dirs) → ``{"clone_tmp":
+    [paths], "empty": [paths], "pruned": [repos]}``. ``keep``: the folders a
+    session, a closed entry or a creation record names (never removed or
+    looked into). Never raises."""
+    now = time.time() if now is None else now
+    out: dict = {"clone_tmp": [], "empty": [], "pruned": []}
+    roots = [gc.norm(r) for r in roots if r and os.path.isdir(r)]
+    wt_root = gc.norm(gc.worktrees_root())
+    for root in roots:
+        try:
+            for e in os.scandir(root):
+                if not e.name.endswith(".clone-tmp"):
+                    continue
+                if not e.is_dir(follow_symlinks=False):
+                    continue
+                p = gc.norm(e.path)
+                if usage is not None and usage.using(p):
+                    continue
+                if now - _newest_mtime(p) < CLONE_TMP_IDLE_S:
+                    continue
+                if not gc._delete_tree(p):
+                    out["clone_tmp"].append(p)
+        except OSError:
+            continue
+    if os.path.isdir(wt_root):
+        named = {gc.norm(p) for p in (keep or ()) if p}
+        with _lock:  # never between a reopen's mkdir and its worktree add
+            out["empty"] = _sweep_empty(wt_root, named, now)
+    for repo in {gc.norm(r) for r in repos if r and os.path.isdir(r)}:
+        cp = gc._git(repo, "worktree", "list", "--porcelain")
+        if cp.returncode != 0:
+            continue
+        prunable, cur = [], ""
+        for line in (cp.stdout or "").splitlines():
+            if line.startswith("worktree "):
+                cur = line[len("worktree ") :]
+            elif line.startswith("prunable"):
+                prunable.append(cur)
+        # Prune drops every stale entry of the repository at once: only when
+        # each one is a folder of MindFlock's own that is gone.
+        if prunable and all(
+            any(gc.strictly_under(p, r) for r in roots) and not os.path.exists(p)
+            for p in prunable
+        ):
+            if gc._git(repo, "worktree", "prune").returncode == 0:
+                out["pruned"].append(repo)
+    return out

@@ -56,6 +56,7 @@ import { clearLoopReset, clearStep, markLoopReset, markStep } from "./stage";
 import { focusTermAfterJump, releaseTerms } from "./terminals";
 import { confirmPop, errorPop } from "./errorPop";
 import { windowName } from "./windowName";
+import { keptBranchText, riskLine, type BranchRisk } from "./deleteCheck";
 
 function caps() {
   return queryClient.getQueryData<Config>(["config"])?.caps ?? {
@@ -701,13 +702,13 @@ interface EndManyAnswer {
 
 /** One title through its own route (a session on another device, or a
  * server without the bulk route). */
-async function endOne(kind: EndKind, title: string, out: EndManyResult) {
+async function endOne(kind: EndKind, title: string, out: EndManyResult, deleteBranch = false) {
   try {
     const r =
       kind === "close"
         ? await instApi<EndResult>(title, "/close", { method: "POST" })
         : kind === "delete"
-          ? await instApi<EndResult>(title, "/cleanup", { method: "POST" })
+          ? await instApi<EndResult>(title, "/cleanup", deleteBranch ? { method: "POST", json: { delete_branch: true } } : { method: "POST" })
           : await instApi<EndResult>(title, "", { method: "DELETE" });
     out.done.push(title);
     out.kept += r?.children?.length || 0;
@@ -723,22 +724,24 @@ async function endOne(kind: EndKind, title: string, out: EndManyResult) {
  * on other devices (`device::title`) go through their own route, as does
  * everything when the server has no bulk route. Never throws: what could not
  * be ended is in `failed`. */
-export async function endMany(kind: EndKind, titles: string[]): Promise<EndManyResult> {
+export async function endMany(kind: EndKind, titles: string[], deleteBranch = false): Promise<EndManyResult> {
   const out: EndManyResult = { done: [], kept: 0, inUse: [], failed: [] };
   const local = titles.filter((t) => !t.includes("::"));
   const remote = titles.filter((t) => t.includes("::"));
-  const work: Promise<void>[] = remote.map((t) => endOne(kind, t, out));
+  const work: Promise<void>[] = remote.map((t) => endOne(kind, t, out, deleteBranch));
   if (local.length)
     work.push(
       (async () => {
         let r: EndManyAnswer;
         try {
           r = await api<EndManyAnswer>("/api/instances/end", {
-            json: { titles: local, wipe: kind !== "close", scrub: kind === "delete" },
+            // A branch with commits that are nowhere else stays unless the
+            // box was ticked (the server keeps it without the word too).
+            json: { titles: local, wipe: kind !== "close", scrub: kind === "delete", ...(deleteBranch && kind === "delete" ? { delete_branch: true } : {}) },
           });
         } catch (err) {
           if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-            await Promise.all(local.map((t) => endOne(kind, t, out)));
+            await Promise.all(local.map((t) => endOne(kind, t, out, deleteBranch)));
             return;
           }
           for (const t of local) out.failed.push({ title: t, why: errMsg(err) });
@@ -787,11 +790,21 @@ export const CLOSED_UNDO_HINT = "Reopen it — click to Undo (Ctrl+Shift+T)";
 
 /** Delete's question, wherever it is asked (the menu's inline strip, the
  * corner card): what goes, that uncommitted work goes with it, and that Close
- * is the keeping alternative. */
-export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } | undefined): string {
+ * is the keeping alternative. `risk` (components/sidebar/DeleteConfirm, from
+ * `GET /api/delete-check`): the branch's commits that are nowhere else — it
+ * stays unless the box is ticked (judge 10 daily 5); null: nothing on the
+ * branch is lost; "checking": not known yet. */
+export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } | undefined, risk?: BranchRisk | null | "checking"): string {
   if (inst?.in_place)
     return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
   const branch = inst?.branch ? " “" + inst.branch + "”" : "";
+  if (risk === "checking")
+    return (
+      "Deletes the folder, including uncommitted changes. Its branch" +
+      branch +
+      " goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it."
+    );
+  if (risk) return "Deletes the folder, including uncommitted changes. " + riskLine([risk]) + " This can't be undone — use Close to keep it.";
   return (
     "Deletes the folder and branch" +
     branch +
@@ -804,22 +817,28 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
 export function deleteMenuTitle(inst: { in_place?: boolean } | undefined): string {
   return inst?.in_place
     ? "Removes it from MindFlock; its folder and branch stay (asks first)"
-    : "Deletes its folder and branch, uncommitted changes included (asks first)";
+    : "Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
 }
 
 /** The bulk bar's Delete question for several sessions: the single-row
  * wording (deleteConfirmText) said for all of them, including that sessions
- * working in place keep their folder and branch. */
-export function deleteManyConfirmText(insts: Array<{ branch?: string; in_place?: boolean }>): string {
-  if (insts.length <= 1) return deleteConfirmText(insts[0]);
+ * working in place keep their folder and branch. `risks`: as
+ * deleteConfirmText's, for all of them (an empty list: nothing is lost). */
+export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in_place?: boolean }>, risks?: readonly BranchRisk[] | "checking"): string {
+  if (insts.length <= 1) return deleteConfirmText(insts[0], risks === "checking" ? "checking" : risks ? risks[0] || null : undefined);
   const inPlace = insts.filter((i) => i.in_place).length;
   if (inPlace === insts.length)
     return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
-  return (
-    "Deletes their folders and branches, including uncommitted changes" +
-    (inPlace ? " (the " + inPlace + " working in place keep theirs)" : "") +
-    ". This can't be undone — use Close to keep them."
-  );
+  const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
+  if (risks === "checking")
+    return (
+      "Deletes their folders, including uncommitted changes" +
+      where +
+      ". Their branches go too, unless they have commits that are not merged or pushed. This can't be undone — use Close to keep them."
+    );
+  if (risks && risks.length)
+    return "Deletes their folders, including uncommitted changes" + where + ". " + riskLine(risks, true) + " This can't be undone — use Close to keep them.";
+  return "Deletes their folders and branches, including uncommitted changes" + where + ". This can't be undone — use Close to keep them.";
 }
 
 /** Delete: remove the worktree and the branch. Asks first unless `confirmed`
@@ -829,47 +848,75 @@ export function deleteManyConfirmText(insts: Array<{ branch?: string; in_place?:
  * Resolves to the sessions holding the folder on a 409 (the caller draws
  * "Folder in use by …" where its button is), `"done"` after a delete, and
  * `null` for anything else (already reported on a card, or not confirmed). */
+/** How a confirmed Delete goes: `deleteBranch` (the box "Also delete its
+ * branch" was ticked) and `risks` (the branches the question said stay:
+ * components/sidebar/DeleteConfirm). Without the tick such a branch stays. */
+export interface DeleteHow {
+  deleteBranch?: boolean;
+  risks?: BranchRisk[];
+}
+
+/** The Delete question with the branch's number and its box: the one
+ * components/sidebar/DeleteConfirm draws, registered when that module loads
+ * (a lib never imports a component; the main bundle always has it). */
+export type AskDelete = (
+  titles: readonly string[],
+  rows: ReadonlyArray<{ title?: string; branch?: string; in_place?: boolean }>,
+  heading: string,
+  verb: string,
+  onYes: (deleteBranch: boolean, risks: BranchRisk[]) => void
+) => void;
+let askDeleteNow: AskDelete | null = null;
+export function setAskDelete(ask: AskDelete | null): void {
+  askDeleteNow = ask;
+}
+
 export async function deleteSession(
   title: string,
-  confirmed = false
+  confirmed = false,
+  how: DeleteHow = {}
 ): Promise<"done" | { inUse: string[] } | null> {
   if (!title) return null;
   if (!confirmed) {
-    confirmPop(
-      "Delete " + displayName(title) + "?",
-      deleteConfirmText(instances().find((i) => i.title === title)),
-      [
-        {
-          label: "Delete",
-          primary: true,
-          danger: true,
-          run: () =>
-            void deleteSession(title, true).then((r) => {
-              const refused = refusedDelete(displayName(title), r);
-              if (refused) errorPop(...refused);
-            }),
-        },
-      ]
-    );
+    const done = (r: Awaited<ReturnType<typeof deleteSession>>) => {
+      const refused = refusedDelete(displayName(title), r);
+      if (refused) errorPop(...refused);
+    };
+    // The question with the branch's number and its box (judge 10 daily 5).
+    const row = instances().find((i) => i.title === title);
+    if (askDeleteNow)
+      askDeleteNow([title], [row || { title }], "Delete " + displayName(title) + "?", "Delete session", (deleteBranch, risks) =>
+        void deleteSession(title, true, { deleteBranch, risks }).then(done)
+      );
+    else
+      // Not loaded (a test, a page without the sidebar): the plain question,
+      // which says a branch with unmerged commits stays — the server keeps it.
+      confirmPop("Delete " + displayName(title) + "?", deleteConfirmText(row, "checking"), [
+        { label: "Delete", primary: true, danger: true, run: () => void deleteSession(title, true).then(done) },
+      ]);
     return null;
   }
-  return (await whileEnding(title, "deleting", () => deleteNow(title))) ?? null;
+  return (await whileEnding(title, "deleting", () => deleteNow(title, how))) ?? null;
 }
 
-async function deleteNow(title: string): Promise<"done" | { inUse: string[] } | null> {
+async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | { inUse: string[] } | null> {
   const name = displayName(title);
   // Read before the delete: the row is gone afterwards.
   const inPlace = !!instances().find((i) => i.title === title)?.in_place;
   // The question was asked and answered; from here it is the same as Close:
   // the row and its pane go at the click. The server checks the folder is
   // not in use, records the session and answers; the folder and branch are
-  // removed behind the answer (a failure there raises its own card).
+  // removed behind the answer (a failure there raises its own card). A
+  // branch with commits that are nowhere else stays unless the box was
+  // ticked (the server keeps it without the word too).
   const before = beginEnd([title]);
-  const said = deletedToastText(name, inPlace);
+  const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch));
   toast(said);
   let r: EndResult | null = null;
   try {
-    r = await trackEnd(instApi<EndResult>(title, "/cleanup", { method: "POST" }));
+    r = await trackEnd(
+      instApi<EndResult>(title, "/cleanup", how.deleteBranch ? { method: "POST", json: { delete_branch: true } } : { method: "POST" })
+    );
   } catch (err) {
     retractToast(said);
     await endRefused(before);
@@ -888,12 +935,13 @@ async function deleteNow(title: string): Promise<"done" | { inUse: string[] } | 
 
 /** The Delete toast's words, said at the click. A session working in place
  * keeps its folder and branch (deleteConfirmText says so before), so it must
- * not say they went. */
-export function deletedToastText(name: string, inPlace: boolean, kept?: string | null): string {
+ * not say they went; nor a branch that stays because its commits are
+ * nowhere else (`branchKept`, lib/deleteCheck keptBranchText). */
+export function deletedToastText(name: string, inPlace: boolean, kept?: string | null, branchKept?: string): string {
   return (
     "Deleted " +
     name +
-    (inPlace ? " — its folder and branch were kept" : " — removing its worktree and branch") +
+    (inPlace ? " — its folder and branch were kept" : branchKept ? " — " + branchKept : " — removing its worktree and branch") +
     (kept ? " · " + kept : "")
   );
 }

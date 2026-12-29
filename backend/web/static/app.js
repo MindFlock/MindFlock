@@ -28741,8 +28741,9 @@ function stopWaitingToast(name, creates) {
 //#region src/lib/pastReview.ts
 function pastReview(inst) {
 	if (!inst) return false;
-	if (inst.pr_merged) return true;
 	const w = inst.work;
+	if (w && w.id && w.stage && typeof w.merged === "boolean") return w.merged;
+	if (inst.pr_merged) return true;
 	if (!w || !w.id || !w.stage) return false;
 	if (w.stage === "you" && w.merged === false) return false;
 	return w.stage !== "building";
@@ -29142,6 +29143,7 @@ function verifyLine(v) {
 	return "";
 }
 function verifyNeedsYou(v) {
+	if (v.live) return null;
 	if (v.state === "needs_you") return needsYou("verify_confirm", verifyHint(v));
 	if (v.state === "failed") return {
 		...needsYou("verify_failed", verifyHint(v)),
@@ -30164,7 +30166,11 @@ var useUi = create((set, get) => ({
 			n: (get().deckStart?.n || 0) + 1,
 			...opts.tab ? { tab: opts.tab } : {},
 			...opts.target && !opts.tab ? { named: true } : {},
-			...plain && get().deckReturn ? { back: get().deckReturn } : {}
+			...plain && get().deckReturn ? { back: get().deckReturn } : {},
+			...opts.resume && !opts.tab && get().view !== "decisions" && get().deckReturn?.card ? {
+				back: get().deckReturn,
+				resume: true
+			} : {}
 		};
 		if (!isPopoutWindow() && isViewPoppedOut("todo")) {
 			postLink({
@@ -31564,6 +31570,10 @@ function doorStart(door, hasWaiting) {
 		tab: door.tab,
 		target: ""
 	};
+	if (door.resume && door.back?.card) return {
+		tab: "waiting",
+		target: door.back.card
+	};
 	if (door.target && hasWaiting(door.target)) return {
 		tab: "waiting",
 		target: door.target
@@ -32320,42 +32330,42 @@ var LEAD_ASKS = {
 	stray: "changes no worker owns in the lead's folder — commit or discard them yourself"
 };
 var num$14 = (v) => Number(v) || 0;
-var str$6 = (v) => v == null ? "" : String(v);
+var str$7 = (v) => v == null ? "" : String(v);
 function runNote(event, data, info = {}) {
 	const d = data || {};
-	const run = str$6(d.run);
-	const name = str$6(d.name) || info.name?.(run) || "A team run";
-	const who = str$6(d.ref) || str$6(d.title) || str$6(d.task) || "a line";
+	const run = str$7(d.run);
+	const name = str$7(d.name) || info.name?.(run) || "A team run";
+	const who = str$7(d.ref) || str$7(d.title) || str$7(d.task) || "a line";
 	switch (event) {
 		case "run.needs_you": {
-			const reason = str$6(d.reason);
+			const reason = str$7(d.reason);
 			if (reason === "prompt") return null;
 			if (reason in LEAD_ASKS) {
-				const lead = str$6(d.title) || str$6(d.session);
+				const lead = str$7(d.title) || str$7(d.session);
 				return {
-					text: name + ": " + (str$6(d.text) || LEAD_ASKS[reason]),
+					text: name + ": " + (str$7(d.text) || LEAD_ASKS[reason]),
 					cls: reason === "check_failed" || reason === "lead_gone" || reason === "stray" ? "n-warn" : "n-info",
 					run,
-					dedupe: d.key ? "needs:" + str$6(d.key) : [
+					dedupe: d.key ? "needs:" + str$7(d.key) : [
 						"needs",
 						run,
 						reason,
-						str$6(d.round) || str$6(d.incarnation)
+						str$7(d.round) || str$7(d.incarnation)
 					].join(":"),
 					rule: "run_needs_you",
 					lead: reason === "check_failed" || reason === "lead_gone" ? void 0 : lead || void 0
 				};
 			}
 			return {
-				text: name + ": " + who + " " + (str$6(d.text) || escalationText(reason)),
+				text: name + ": " + who + " " + (str$7(d.text) || escalationText(reason)),
 				cls: "n-warn",
 				run,
-				dedupe: d.key ? "needs:" + str$6(d.key) : [
+				dedupe: d.key ? "needs:" + str$7(d.key) : [
 					"needs",
 					run,
-					str$6(d.task),
+					str$7(d.task),
 					reason,
-					str$6(d.incarnation)
+					str$7(d.incarnation)
 				].join(":"),
 				rule: "run_needs_you"
 			};
@@ -32365,7 +32375,7 @@ function runNote(event, data, info = {}) {
 			const failed = num$14(d.failed);
 			const lane = info.lane?.(run) || "";
 			const word = lane === "pr" || lane === "merge" ? shipped === 1 ? " PR" : " PRs" : " " + laneDoneWord(lane);
-			const what = str$6(d.outcome) || shipped + word;
+			const what = str$7(d.outcome) || shipped + word;
 			return {
 				text: name + " finished — " + what + (failed ? ", " + failed + " failed" : ""),
 				cls: failed ? "n-warn" : "n-done",
@@ -32375,7 +32385,7 @@ function runNote(event, data, info = {}) {
 			};
 		}
 		case "run.task_shipped": {
-			const m = str$6(d.pr_url).match(/\/pull\/(\d+)/);
+			const m = str$7(d.pr_url).match(/\/pull\/(\d+)/);
 			const lane = info.lane?.(run) || "";
 			const did = m ? (lane === "merge" ? "merged" : "opened") + " PR #" + m[1] : laneDoneWord(lane);
 			return {
@@ -32385,7 +32395,7 @@ function runNote(event, data, info = {}) {
 				dedupe: [
 					"shipped",
 					run,
-					str$6(d.task)
+					str$7(d.task)
 				].join(":"),
 				rule: ""
 			};
@@ -36296,6 +36306,52 @@ function openSession$3(title) {
 	selectSession(title, { noKeyboard: true });
 }
 //#endregion
+//#region src/lib/deleteCheck.ts
+async function fetchDeleteCheck(titles) {
+	const local = titles.filter((t) => t && !t.includes("::"));
+	if (!local.length) return {
+		sessions: [],
+		commits: 0
+	};
+	try {
+		const r = await api("/api/delete-check?titles=" + encodeURIComponent(local.join(",")));
+		return r && Array.isArray(r.sessions) ? r : null;
+	} catch {
+		return null;
+	}
+}
+function commitsWord(n) {
+	return n + (n === 1 ? " commit" : " commits");
+}
+function nowhereElse(n) {
+	if (n === null || !(n > 0)) return "its commits may be nowhere else";
+	return commitsWord(n) + (n === 1 ? " is" : " are") + " nowhere else";
+}
+function total(risks) {
+	return risks.reduce((s, r) => s + (r.commits || 0), 0);
+}
+function riskLine(risks, many = false) {
+	if (!risks.length) return "";
+	if (!many && risks.length === 1) {
+		const r = risks[0];
+		const has = r.commits ? "has " + commitsWord(r.commits) + " that " + (r.commits === 1 ? "is" : "are") + " not merged or pushed" : "may have commits that are not merged or pushed";
+		return "Its branch “" + r.branch + "” " + has + ", so it stays unless you tick the box.";
+	}
+	const n = total(risks);
+	return (risks.length === 1 ? "1 of their branches has " : risks.length + " of their branches have ") + (n ? commitsWord(n) : "commits") + " that " + (n === 1 ? "is" : "are") + " not merged or pushed, so " + (risks.length === 1 ? "it stays" : "they stay") + " unless you tick the box.";
+}
+function boxLabel(risks, many = false) {
+	if (!many && risks.length === 1) return "Also delete its branch (" + nowhereElse(risks[0].commits) + ")";
+	const n = total(risks);
+	return "Also delete " + (risks.length === 1 ? "that branch" : "those " + risks.length + " branches") + " (" + (n ? nowhereElse(n) : "their commits may be nowhere else") + ")";
+}
+function keptBranchText(risks, deleted) {
+	if (deleted || !risks.length) return "";
+	if (risks.length === 1) return "its branch stays (" + nowhereElse(risks[0].commits) + ")";
+	const n = total(risks);
+	return risks.length + " branches stay (" + (n ? nowhereElse(n) : "their commits may be nowhere else") + ")";
+}
+//#endregion
 //#region src/lib/sessionActions.ts
 function caps() {
 	return queryClient.getQueryData(["config"])?.caps ?? {
@@ -36657,9 +36713,12 @@ function closeFailedText(err, name) {
 	if (err instanceof ApiError && err.status === 404) return errMsg(err);
 	return "“" + name + "” is still open: " + errMsg(err);
 }
-async function endOne(kind, title, out) {
+async function endOne(kind, title, out, deleteBranch = false) {
 	try {
-		const r = kind === "close" ? await instApi(title, "/close", { method: "POST" }) : kind === "delete" ? await instApi(title, "/cleanup", { method: "POST" }) : await instApi(title, "", { method: "DELETE" });
+		const r = kind === "close" ? await instApi(title, "/close", { method: "POST" }) : kind === "delete" ? await instApi(title, "/cleanup", deleteBranch ? {
+			method: "POST",
+			json: { delete_branch: true }
+		} : { method: "POST" }) : await instApi(title, "", { method: "DELETE" });
 		out.done.push(title);
 		out.kept += r?.children?.length || 0;
 	} catch (err) {
@@ -36671,7 +36730,7 @@ async function endOne(kind, title, out) {
 		});
 	}
 }
-async function endMany(kind, titles) {
+async function endMany(kind, titles, deleteBranch = false) {
 	const out = {
 		done: [],
 		kept: 0,
@@ -36679,18 +36738,19 @@ async function endMany(kind, titles) {
 		failed: []
 	};
 	const local = titles.filter((t) => !t.includes("::"));
-	const work = titles.filter((t) => t.includes("::")).map((t) => endOne(kind, t, out));
+	const work = titles.filter((t) => t.includes("::")).map((t) => endOne(kind, t, out, deleteBranch));
 	if (local.length) work.push((async () => {
 		let r;
 		try {
 			r = await api("/api/instances/end", { json: {
 				titles: local,
 				wipe: kind !== "close",
-				scrub: kind === "delete"
+				scrub: kind === "delete",
+				...deleteBranch && kind === "delete" ? { delete_branch: true } : {}
 			} });
 		} catch (err) {
 			if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-				await Promise.all(local.map((t) => endOne(kind, t, out)));
+				await Promise.all(local.map((t) => endOne(kind, t, out, deleteBranch)));
 				return;
 			}
 			for (const t of local) out.failed.push({
@@ -36736,44 +36796,63 @@ function closedToastText(name, kept) {
 	return "Closed “" + name + "”" + (kept ? " · " + kept : "");
 }
 var CLOSED_UNDO_HINT = "Reopen it — click to Undo (Ctrl+Shift+T)";
-function deleteConfirmText(inst) {
+function deleteConfirmText(inst, risk) {
 	if (inst?.in_place) return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
-	return "Deletes the folder and branch" + (inst?.branch ? " “" + inst.branch + "”" : "") + ", including uncommitted changes. This can't be undone — use Close to keep it.";
+	const branch = inst?.branch ? " “" + inst.branch + "”" : "";
+	if (risk === "checking") return "Deletes the folder, including uncommitted changes. Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it.";
+	if (risk) return "Deletes the folder, including uncommitted changes. " + riskLine([risk]) + " This can't be undone — use Close to keep it.";
+	return "Deletes the folder and branch" + branch + ", including uncommitted changes. This can't be undone — use Close to keep it.";
 }
 function deleteMenuTitle(inst) {
-	return inst?.in_place ? "Removes it from MindFlock; its folder and branch stay (asks first)" : "Deletes its folder and branch, uncommitted changes included (asks first)";
+	return inst?.in_place ? "Removes it from MindFlock; its folder and branch stay (asks first)" : "Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
 }
-function deleteManyConfirmText(insts) {
-	if (insts.length <= 1) return deleteConfirmText(insts[0]);
+function deleteManyConfirmText(insts, risks) {
+	if (insts.length <= 1) return deleteConfirmText(insts[0], risks === "checking" ? "checking" : risks ? risks[0] || null : void 0);
 	const inPlace = insts.filter((i) => i.in_place).length;
 	if (inPlace === insts.length) return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
-	return "Deletes their folders and branches, including uncommitted changes" + (inPlace ? " (the " + inPlace + " working in place keep theirs)" : "") + ". This can't be undone — use Close to keep them.";
+	const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
+	if (risks === "checking") return "Deletes their folders, including uncommitted changes" + where + ". Their branches go too, unless they have commits that are not merged or pushed. This can't be undone — use Close to keep them.";
+	if (risks && risks.length) return "Deletes their folders, including uncommitted changes" + where + ". " + riskLine(risks, true) + " This can't be undone — use Close to keep them.";
+	return "Deletes their folders and branches, including uncommitted changes" + where + ". This can't be undone — use Close to keep them.";
 }
-async function deleteSession(title, confirmed = false) {
+var askDeleteNow = null;
+function setAskDelete(ask) {
+	askDeleteNow = ask;
+}
+async function deleteSession(title, confirmed = false, how = {}) {
 	if (!title) return null;
 	if (!confirmed) {
-		confirmPop("Delete " + displayName(title) + "?", deleteConfirmText(instances$2().find((i) => i.title === title)), [{
+		const done = (r) => {
+			const refused = refusedDelete(displayName(title), r);
+			if (refused) errorPop(...refused);
+		};
+		const row = instances$2().find((i) => i.title === title);
+		if (askDeleteNow) askDeleteNow([title], [row || { title }], "Delete " + displayName(title) + "?", "Delete session", (deleteBranch, risks) => void deleteSession(title, true, {
+			deleteBranch,
+			risks
+		}).then(done));
+		else confirmPop("Delete " + displayName(title) + "?", deleteConfirmText(row, "checking"), [{
 			label: "Delete",
 			primary: true,
 			danger: true,
-			run: () => void deleteSession(title, true).then((r) => {
-				const refused = refusedDelete(displayName(title), r);
-				if (refused) errorPop(...refused);
-			})
+			run: () => void deleteSession(title, true).then(done)
 		}]);
 		return null;
 	}
-	return await whileEnding(title, "deleting", () => deleteNow(title)) ?? null;
+	return await whileEnding(title, "deleting", () => deleteNow(title, how)) ?? null;
 }
-async function deleteNow(title) {
+async function deleteNow(title, how = {}) {
 	const name = displayName(title);
 	const inPlace = !!instances$2().find((i) => i.title === title)?.in_place;
 	const before = beginEnd([title]);
-	const said = deletedToastText(name, inPlace);
+	const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch));
 	toast(said);
 	let r = null;
 	try {
-		r = await trackEnd(instApi(title, "/cleanup", { method: "POST" }));
+		r = await trackEnd(instApi(title, "/cleanup", how.deleteBranch ? {
+			method: "POST",
+			json: { delete_branch: true }
+		} : { method: "POST" }));
 	} catch (err) {
 		retractToast(said);
 		await endRefused(before);
@@ -36787,8 +36866,8 @@ async function deleteNow(title) {
 	await endSettled([title]);
 	return "done";
 }
-function deletedToastText(name, inPlace, kept) {
-	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : " — removing its worktree and branch") + (kept ? " · " + kept : "");
+function deletedToastText(name, inPlace, kept, branchKept) {
+	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : branchKept ? " — " + branchKept : " — removing its worktree and branch") + (kept ? " · " + kept : "");
 }
 var closedWhen = (x) => {
 	const n = typeof x.closed_at === "number" ? x.closed_at : Date.parse(x.closed_at);
@@ -37424,35 +37503,35 @@ async function resumeSession(title) {
 }
 //#endregion
 //#region src/lib/order.ts
-var obj$5 = (v) => v && typeof v === "object" ? v : {};
-var str$5 = (v) => typeof v === "string" ? v : "";
-var strs$1 = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+var obj$6 = (v) => v && typeof v === "object" ? v : {};
+var str$6 = (v) => typeof v === "string" ? v : "";
+var strs = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 var num$13 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function normFence(v) {
 	if (!v || typeof v !== "object") return null;
-	const o = obj$5(v);
-	const only = strs$1(o.only);
-	const keep_out = strs$1(o.keep_out);
+	const o = obj$6(v);
+	const only = strs(o.only);
+	const keep_out = strs(o.keep_out);
 	if (!only.length && !keep_out.length) return null;
 	return {
 		only,
 		keep_out,
-		reason: str$5(o.reason),
-		by: str$5(o.by)
+		reason: str$6(o.reason),
+		by: str$6(o.by)
 	};
 }
 function normCard(v) {
-	const o = obj$5(v);
-	const title = str$5(o.title);
+	const o = obj$6(v);
+	const title = str$6(o.title);
 	if (!title) return null;
 	const why = {};
-	for (const [k, w] of Object.entries(obj$5(o.why))) if (typeof w === "string") why[k] = w;
+	for (const [k, w] of Object.entries(obj$6(o.why))) if (typeof w === "string") why[k] = w;
 	return {
 		title,
-		state: str$5(o.state) || "held",
-		word: str$5(o.word),
-		detail: str$5(o.detail),
-		after: strs$1(o.after),
+		state: str$6(o.state) || "held",
+		word: str$6(o.word),
+		detail: str$6(o.detail),
+		after: strs(o.after),
 		why,
 		fence: normFence(o.fence),
 		released_at: num$13(o.released_at),
@@ -37462,9 +37541,9 @@ function normCard(v) {
 }
 function normOrder(v) {
 	if (!v || typeof v !== "object") return null;
-	const o = obj$5(v);
+	const o = obj$6(v);
 	const steps = (Array.isArray(o.steps) ? o.steps : []).map((s, i) => {
-		const so = obj$5(s);
+		const so = obj$6(s);
 		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
 		return {
 			n: num$13(so.n) ?? i + 1,
@@ -37473,7 +37552,7 @@ function normOrder(v) {
 	}).filter((s) => s.workers.length > 0);
 	if (!steps.length) return null;
 	return {
-		mode: str$5(o.mode) || "parallel",
+		mode: str$6(o.mode) || "parallel",
 		max_parallel: num$13(o.max_parallel) ?? 0,
 		cap: num$13(o.cap) ?? 0,
 		steps
@@ -37590,8 +37669,8 @@ function runStages(run) {
 }
 //#endregion
 //#region src/lib/thread.ts
-var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$5 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$5 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 var num$12 = (v) => {
 	const n = Number(v);
 	return Number.isFinite(n) ? n : 0;
@@ -37601,12 +37680,12 @@ var strOrNull$1 = (v) => {
 	return s ? s : null;
 };
 function normReport(v) {
-	const o = obj$4(v);
+	const o = obj$5(v);
 	if (!Object.keys(o).length) return null;
 	return {
-		id: str$4(o.id),
-		status: str$4(o.status),
-		summary: str$4(o.summary),
+		id: str$5(o.id),
+		status: str$5(o.status),
+		summary: str$5(o.summary),
 		ts: num$12(o.ts)
 	};
 }
@@ -37615,16 +37694,16 @@ function normDiffStat(v) {
 	return v;
 }
 function normMember(v) {
-	const o = obj$4(v);
-	const title = str$4(o.title).trim();
+	const o = obj$5(v);
+	const title = str$5(o.title).trim();
 	if (!title) return null;
 	return {
 		title,
-		role: str$4(o.role, "child"),
-		status: str$4(o.status),
-		activity: str$4(o.activity, "idle"),
+		role: str$5(o.role, "child"),
+		status: str$5(o.status),
+		activity: str$5(o.activity, "idle"),
 		activity_since: num$12(o.activity_since),
-		branch: str$4(o.branch),
+		branch: str$5(o.branch),
 		diff_stat: normDiffStat(o.diff_stat),
 		created_at: num$12(o.created_at),
 		last_report: normReport(o.last_report),
@@ -37632,46 +37711,46 @@ function normMember(v) {
 	};
 }
 function normFinished(v) {
-	const o = obj$4(v);
-	const title = str$4(o.title).trim();
+	const o = obj$5(v);
+	const title = str$5(o.title).trim();
 	if (!title) return null;
 	return {
 		title,
-		branch: str$4(o.branch),
+		branch: str$5(o.branch),
 		created_at: num$12(o.created_at),
 		ended_at: num$12(o.ended_at),
-		how: str$4(o.how, "deleted"),
-		stage: str$4(o.stage),
-		pr_url: str$4(o.pr_url),
+		how: str$5(o.how, "deleted"),
+		stage: str$5(o.stage),
+		pr_url: str$5(o.pr_url),
 		diff_stat: normDiffStat(o.diff_stat),
 		last_report: normReport(o.last_report)
 	};
 }
 function normItem(v) {
-	const o = obj$4(v);
-	const id = str$4(o.id);
-	const type = str$4(o.type);
+	const o = obj$5(v);
+	const id = str$5(o.id);
+	const type = str$5(o.type);
 	if (!id || !type) return null;
 	return {
 		type,
 		id,
 		ts: num$12(o.ts),
-		from: str$4(o.from),
-		to: str$4(o.to),
-		text: str$4(o.text),
+		from: str$5(o.from),
+		to: str$5(o.to),
+		text: str$5(o.text),
 		status: strOrNull$1(o.status),
 		state: strOrNull$1(o.state),
 		base_sha: strOrNull$1(o.base_sha)
 	};
 }
 function normThread(v, title = "") {
-	const o = obj$4(v);
+	const o = obj$5(v);
 	const members = Array.isArray(o.members) ? o.members.map(normMember).filter((m) => !!m) : [];
 	const items = Array.isArray(o.items) ? o.items.map(normItem).filter((i) => !!i) : [];
 	const finished = Array.isArray(o.finished) ? o.finished.map(normFinished).filter((f) => !!f) : [];
 	return {
-		title: str$4(o.title, title) || title,
-		parent: str$4(o.parent),
+		title: str$5(o.title, title) || title,
+		parent: str$5(o.parent),
 		members,
 		finished,
 		items,
@@ -38188,17 +38267,17 @@ function focusQueueInput(title) {
 }
 //#endregion
 //#region src/lib/flockActions.ts
-var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 function normOption(v) {
-	const o = obj$3(v);
-	const key = str$3(o.key).trim();
+	const o = obj$4(v);
+	const key = str$4(o.key).trim();
 	if (!/^[1-9]$/.test(key)) return null;
-	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$3(k).trim()).filter(Boolean) : [];
+	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$4(k).trim()).filter(Boolean) : [];
 	const opt = {
 		key,
-		label: str$3(o.label).trim() || key,
-		kind: str$3(o.kind, "other")
+		label: str$4(o.label).trim() || key,
+		kind: str$4(o.kind, "other")
 	};
 	if (keys.length) opt.keys = keys;
 	const desc = typeof o.desc === "string" ? o.desc.trim() : "";
@@ -38206,46 +38285,46 @@ function normOption(v) {
 	if (typeof o.checked === "boolean") opt.checked = o.checked;
 	return opt;
 }
-var keyList = (v) => Array.isArray(v) ? v.map((k) => str$3(k).trim()).filter(Boolean) : [];
+var keyList = (v) => Array.isArray(v) ? v.map((k) => str$4(k).trim()).filter(Boolean) : [];
 function normSelect(d, o) {
 	d.multi = o.multi === true;
 	d.steps = (Array.isArray(o.steps) ? o.steps : []).map((v) => {
-		const s = obj$3(v);
+		const s = obj$4(v);
 		return s.submit === true ? {
-			label: str$3(s.label).trim(),
+			label: str$4(s.label).trim(),
 			done: s.done === true,
 			submit: true
 		} : {
-			label: str$3(s.label).trim(),
+			label: str$4(s.label).trim(),
 			done: s.done === true
 		};
 	});
 	const step = Math.trunc(Number(o.step));
 	d.step = Number.isFinite(step) && step >= 0 && step < d.steps.length ? step : 0;
 	if (Array.isArray(o.review)) d.review = o.review.map((v) => ({
-		question: str$3(obj$3(v).question).trim(),
-		answer: str$3(obj$3(v).answer).trim()
+		question: str$4(obj$4(v).question).trim(),
+		answer: str$4(obj$4(v).answer).trim()
 	}));
-	const nav = obj$3(o.nav);
+	const nav = obj$4(o.nav);
 	const or = (keys, dflt) => keys.length ? keys : [dflt];
 	d.nav = {
 		next: or(keyList(nav.next), "Right"),
 		prev: or(keyList(nav.prev), "Left"),
 		submit: or(keyList(nav.submit), "Enter")
 	};
-	const cursor = str$3(o.cursor).trim();
+	const cursor = str$4(o.cursor).trim();
 	d.cursor = /^[1-9]$/.test(cursor) ? cursor : null;
-	d.button = str$3(o.button).trim() || null;
+	d.button = str$4(o.button).trim() || null;
 }
 function normDialog(v) {
-	const o = obj$3(v);
+	const o = obj$4(v);
 	const parsed = o.parsed === true;
-	const command = o.command == null ? null : str$3(o.command).trim() || null;
+	const command = o.command == null ? null : str$4(o.command).trim() || null;
 	const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x) => !!x) : [];
 	const d = {
-		id: str$3(o.id),
+		id: str$4(o.id),
 		parsed: parsed && options.length > 0,
-		question: str$3(o.question).trim(),
+		question: str$4(o.question).trim(),
 		command,
 		options
 	};
@@ -38256,9 +38335,9 @@ function normDialog(v) {
 		d.options = [];
 	}
 	if (d.kind === "select") normSelect(d, o);
-	const heading = str$3(o.heading).trim();
+	const heading = str$4(o.heading).trim();
 	if (heading) d.heading = heading;
-	const source = str$3(o.source).trim();
+	const source = str$4(o.source).trim();
 	if (source) d.source = source;
 	const plan = d.parsed && d.kind !== "select" ? normPlan(o.plan, d.options) : null;
 	if (plan) d.plan = plan;
@@ -38275,27 +38354,27 @@ var PLAN_ROLES = /* @__PURE__ */ new Set([
 ]);
 function normPlan(v, options) {
 	if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-	const o = obj$3(v);
+	const o = obj$4(v);
 	if (!Array.isArray(o.choices)) return null;
 	const keys = new Set(options.map((x) => x.key));
 	const choices = [];
 	for (const raw of o.choices) {
-		const c = obj$3(raw);
-		const key = str$3(c.key);
-		const role = str$3(c.role);
+		const c = obj$4(raw);
+		const key = str$4(c.key);
+		const role = str$4(c.role);
 		if (!keys.has(key) || !PLAN_ROLES.has(role)) return null;
 		choices.push({
 			key,
-			label: str$3(c.label),
+			label: str$4(c.label),
 			role,
 			fresh: c.fresh === true
 		});
 	}
 	if (!choices.length) return null;
-	const text = str$3(o.text);
+	const text = str$4(o.text);
 	const plan = {
 		text,
-		title: str$3(o.title),
+		title: str$4(o.title),
 		source: o.source === "agent" || o.source === "screen" ? o.source : null,
 		found: o.found === true && !!text.trim(),
 		cut: o.cut === true,
@@ -38315,12 +38394,12 @@ async function fetchDialog(title, signal) {
 }
 var DIALOG_FRESH_MS = 3e3;
 var LABEL_PREFIX = 24;
-var squash$2 = (s) => (s ?? "").replace(/\s+/g, "");
-var labelKey = (label) => squash$2(label.split("…")[0]).slice(0, LABEL_PREFIX);
+var squash$3 = (s) => (s ?? "").replace(/\s+/g, "");
+var labelKey = (label) => squash$3(label.split("…")[0]).slice(0, LABEL_PREFIX);
 function sameDialogShape(a, b) {
 	if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
 	if (a.seq !== void 0 && b.seq !== void 0 && a.seq !== b.seq) return false;
-	if (squash$2(a.command) !== squash$2(b.command)) return false;
+	if (squash$3(a.command) !== squash$3(b.command)) return false;
 	return a.options.every((o, i) => {
 		const p = b.options[i];
 		if (o.key !== p.key) return false;
@@ -38336,10 +38415,10 @@ var short$1 = (text, max = 60) => {
 };
 function whatChanged(was, now) {
 	if (!now) return "That prompt is no longer on screen: it was answered somewhere else, or the agent moved on." + NOTHING_PRESSED;
-	const wasCmd = squash$2(was.command);
-	const nowCmd = squash$2(now.command);
+	const wasCmd = squash$3(was.command);
+	const nowCmd = squash$3(now.command);
 	if (nowCmd && nowCmd !== wasCmd) return "It now asks about another command: " + short$1(now.command || "") + (wasCmd ? " (you answered " + short$1(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
-	if (squash$2(now.question) !== squash$2(was.question) && now.question) return "It now asks something else: “" + short$1(now.question) + "” Nothing was pressed.";
+	if (squash$3(now.question) !== squash$3(was.question) && now.question) return "It now asks something else: “" + short$1(now.question) + "” Nothing was pressed.";
 	if (sameDialogShape({
 		...was,
 		seq: void 0
@@ -38411,11 +38490,11 @@ function answerDialog(title, key, dialogId, keys, seq) {
 }
 function isDialogAnswered(err) {
 	const e = err;
-	return e?.status === 409 && obj$3(e.body).dialog_answered === true;
+	return e?.status === 409 && obj$4(e.body).dialog_answered === true;
 }
 function isDialogChanged(err) {
 	const e = err;
-	return e?.status === 409 && obj$3(e.body).dialog_changed === true;
+	return e?.status === 409 && obj$4(e.body).dialog_changed === true;
 }
 var wrapping = /* @__PURE__ */ new Set();
 async function pasteWrapup(title) {
@@ -39652,6 +39731,12 @@ function bridgeTestPlanEvents() {
 function checkedToastText(d) {
 	const failed = Number(d.failed) || 0;
 	const mine = Number(d.needs_you) || 0;
+	if (d.live === true) {
+		const name = String(d.title || d.plan || "The work");
+		if (failed) return name + ": live check failed — " + failed + (failed === 1 ? " step failed" : " steps failed");
+		if (mine) return name + ": the live check needs you — " + mine + (mine === 1 ? " step" : " steps");
+		return name + ": checked live, it works";
+	}
 	const bits = [failed ? failed + (failed === 1 ? " behavior failed" : " behaviors failed") : "", mine ? mine + (mine === 1 ? " behavior needs you" : " behaviors need you") : ""].filter(Boolean);
 	return String(d.title || d.plan || "The behaviors") + (d.before_merge === true ? " checked on the branch" : " checked") + (bits.length ? " — " + bits.join(", ") : " — every behavior verified");
 }
@@ -46784,6 +46869,7 @@ function gb1(mb) {
 function plural$9(n, one, many) {
 	return n + " " + (n === 1 ? one : many);
 }
+var OLDER_MOVE_NOTE = "older MindFlock · the conversation goes as a summary";
 function reportWord(r) {
 	if (!r) return "not reporting";
 	const mem = r.headroom?.memory?.level;
@@ -46809,7 +46895,8 @@ function otherComputers(placement, targets, devices) {
 			free: avail != null ? gb1(avail) + " GB free" : "",
 			takes: targets ? !!targets[key]?.takes : !!fresh?.seat?.here,
 			alwaysOn: !!targets?.[key]?.always_on,
-			report: fresh
+			report: fresh,
+			moveNote: d?.move_note ? OLDER_MOVE_NOTE : ""
 		};
 	});
 	out.sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
@@ -46886,7 +46973,7 @@ function sleptForMemory(input) {
 function queuedStarts(reading) {
 	return (reading?.gate?.queued || []).length;
 }
-function leadOf$1(input) {
+function leadOf$2(input) {
 	const short = shortNow(input.reading);
 	if (!short) return {
 		text: CALM_LEAD,
@@ -47236,7 +47323,10 @@ function leavePageOver() {
 }
 function setView(v) {
 	leavePageOver();
-	if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
+	if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({
+		target: "",
+		resume: true
+	});
 	useUi.getState().setView(v);
 }
 function nextView(v) {
@@ -50802,7 +50892,7 @@ function moveTargets(o) {
 			name: c.name,
 			room: c.connected ? [c.free, always ? "always on" : ""].filter(Boolean).join(" · ") : "",
 			why,
-			note: why ? "" : rule.note
+			note: why ? "" : [rule.note, c.moveNote || ""].filter(Boolean).join(" · ")
 		};
 	});
 }
@@ -56183,7 +56273,7 @@ function useThisComputer() {
 	return {
 		meters: meters(reading, input.detail),
 		parts: memoryParts(reading, input.detail, input.selfMb),
-		lead: leadOf$1(input),
+		lead: leadOf$2(input),
 		steps: stepsOf(input),
 		biggest: biggestOf(input),
 		sleepIdle: idleAwake(input),
@@ -66966,7 +67056,10 @@ function openTodo() {
 	else useUi.getState().openDialogFor("todo", "todo:list");
 }
 function openWaiting(target) {
-	useUi.getState().openDecisions({ target: target || "" });
+	useUi.getState().openDecisions(target ? { target } : {
+		target: "",
+		resume: true
+	});
 }
 function pinTodoAsPane() {
 	setTodoPinned(true);
@@ -71431,6 +71524,19 @@ function sameGroupQueue(order, answered, groupOf, gone = () => false) {
 	const same = (c) => c.key !== answered && !gone(c.key) && groupOf(c) === g;
 	return [...order.slice(at + 1).filter(same), ...order.slice(0, at).filter(same)];
 }
+function groupNext(deck, order, groupOf, rear = /* @__PURE__ */ new Set()) {
+	const top = deck[0];
+	if (!top) return [];
+	const byKey = new Map(deck.slice(1).map((c) => [c.key, c]));
+	const pull = sameGroupQueue(order, top.key, (c) => groupOf(c.key), (k) => !byKey.has(k) || rear.has(k));
+	if (!pull.length) return deck.slice();
+	const pulled = new Set(pull.map((c) => c.key));
+	return [
+		top,
+		...pull.map((c) => byKey.get(c.key)),
+		...deck.slice(1).filter((c) => !pulled.has(c.key))
+	];
+}
 function nextAfterAnswer(queue, now, gone = () => false) {
 	for (const c of queue) {
 		if (gone(c.key)) continue;
@@ -73091,21 +73197,30 @@ function extraFace(card, face, more = []) {
 				}
 			}));
 			face.extras.push(...withNote);
-			face.extras.push(...(card.extras || []).filter((x) => x.op).map((x) => ({
-				label: x.label,
-				effect: x.why || "",
-				key: "",
-				run: {
-					do: "op",
-					op: x.op
-				}
-			})));
+			for (const x of card.extras || []) {
+				if (!x.op) continue;
+				const b = {
+					label: x.label,
+					effect: x.why || "",
+					key: "",
+					run: {
+						do: "op",
+						op: x.op
+					}
+				};
+				if (quietWorks(s, x.op)) face.quiet.push(b);
+				else face.extras.push(b);
+			}
 			face.extras.push(...more.filter((b) => b.run.do === "open"));
 			return face;
 		}
 	}
 	face.extras.push(...more);
 	return face;
+}
+function quietWorks(s, op) {
+	const o = op;
+	return s?.kind === "live_check" && !!o && o.op === "extra" && o.act === "card" && o.answer === "works";
 }
 function yesMenu(card, face) {
 	return card.kind === "budget" ? face.extras.filter((b) => b.run.do === "op") : [];
@@ -77470,8 +77585,8 @@ function showGroup(runId) {
 //#region src/lib/movedHints.ts
 var MOVED_HINTS = [{
 	id: "bell-needs-you",
-	text: "Needs you moved to Decisions.",
-	link: "Open Decisions",
+	text: "What waits on you moved to Needs you.",
+	link: "Open Needs you",
 	release: "0.15.4",
 	since: "2026-12-08",
 	removeAfter: "2027-03-08"
@@ -79386,6 +79501,7 @@ function planOf(env, d) {
 		name: String(d.title || "")
 	};
 }
+var LIVE_CHECK_FAILED = "Live check failed";
 function verifyNotifTitle(row, name) {
 	return (row.verifyTitle || "Verify") + " — " + name;
 }
@@ -79567,7 +79683,7 @@ function notifFromEvent(env) {
 			const n = Number(d.failed) || 0;
 			return {
 				text: n ? n + (n === 1 ? " step failed" : " steps failed") : "a step failed",
-				verifyTitle: REASON_LABEL$1.verify_failed,
+				verifyTitle: d.live === true ? LIVE_CHECK_FAILED : REASON_LABEL$1.verify_failed,
 				cls: "n-warn",
 				rule: "verify_run_failed",
 				...planOf(env, d)
@@ -80213,41 +80329,41 @@ var SERVER_DOS = /* @__PURE__ */ new Set([
 	"status",
 	"help"
 ]);
-var str$2 = (v) => typeof v === "string" ? v : "";
-var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var str$3 = (v) => typeof v === "string" ? v : "";
+var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
 function parseUiAction(v) {
-	const a = obj$2(v);
-	if (!a || !UI_DOS.has(str$2(a.do))) return null;
+	const a = obj$3(v);
+	if (!a || !UI_DOS.has(str$3(a.do))) return null;
 	switch (a.do) {
-		case "open": return str$2(a.target) ? {
+		case "open": return str$3(a.target) ? {
 			do: "open",
-			target: str$2(a.target)
+			target: str$3(a.target)
 		} : null;
 		case "close": return { do: "close" };
 		case "view": return a.mode === "grid" || a.mode === "sky" ? {
 			do: "view",
 			mode: a.mode
 		} : null;
-		case "focus": return str$2(a.session) ? {
+		case "focus": return str$3(a.session) ? {
 			do: "focus",
-			session: str$2(a.session)
+			session: str$3(a.session)
 		} : null;
-		case "command": return str$2(a.label) ? {
+		case "command": return str$3(a.label) ? {
 			do: "command",
-			label: str$2(a.label)
+			label: str$3(a.label)
 		} : null;
-		case "session_action": return str$2(a.session) && str$2(a.action) ? {
+		case "session_action": return str$3(a.session) && str$3(a.action) ? {
 			do: "session_action",
-			session: str$2(a.session),
-			action: str$2(a.action)
+			session: str$3(a.session),
+			action: str$3(a.action)
 		} : null;
-		case "click": return str$2(a.label) ? {
+		case "click": return str$3(a.label) ? {
 			do: "click",
-			label: str$2(a.label)
+			label: str$3(a.label)
 		} : null;
-		case "pref": return str$2(a.key) ? {
+		case "pref": return str$3(a.key) ? {
 			do: "pref",
-			key: str$2(a.key),
+			key: str$3(a.key),
 			value: a.value
 		} : null;
 		case "type": return typeof a.text === "string" ? {
@@ -80258,7 +80374,7 @@ function parseUiAction(v) {
 	return null;
 }
 function parseEvent(v) {
-	const e = obj$2(v);
+	const e = obj$3(v);
 	if (!e) return null;
 	switch (e.type) {
 		case "act": {
@@ -80269,30 +80385,30 @@ function parseEvent(v) {
 			} : null;
 		}
 		case "did": {
-			const a = obj$2(e.action);
-			if (!a || !SERVER_DOS.has(str$2(a.do))) return null;
+			const a = obj$3(e.action);
+			if (!a || !SERVER_DOS.has(str$3(a.do))) return null;
 			return {
 				type: "did",
 				action: a,
 				ok: e.ok !== false,
-				text: str$2(e.text),
-				detail: obj$2(e.detail) || {}
+				text: str$3(e.text),
+				detail: obj$3(e.detail) || {}
 			};
 		}
 		case "say":
 		case "ask":
 		case "error": return {
 			type: e.type,
-			text: str$2(e.text)
+			text: str$3(e.text)
 		};
 		case "confirm": {
-			const a = obj$2(e.action);
-			if (!str$2(e.id) || !a) return null;
-			const action = UI_DOS.has(str$2(a.do)) ? parseUiAction(a) : SERVER_DOS.has(str$2(a.do)) ? a : null;
+			const a = obj$3(e.action);
+			if (!str$3(e.id) || !a) return null;
+			const action = UI_DOS.has(str$3(a.do)) ? parseUiAction(a) : SERVER_DOS.has(str$3(a.do)) ? a : null;
 			return action ? {
 				type: "confirm",
-				id: str$2(e.id),
-				text: str$2(e.text),
+				id: str$3(e.id),
+				text: str$3(e.text),
 				action
 			} : null;
 		}
@@ -80508,7 +80624,7 @@ function talkLevel(v) {
 	return v === "quiet" || v === "chatty" ? v : "brief";
 }
 function talkFromSettings(doc) {
-	return talkLevel(obj$2(obj$2(doc)?.voice)?.assistant_talk);
+	return talkLevel(obj$3(obj$3(doc)?.voice)?.assistant_talk);
 }
 function speaksKind(kind, level) {
 	if (kind === "ask" || kind === "confirm" || kind === "error") return true;
@@ -81049,6 +81165,9 @@ function openCount$1(list) {
 function oldWork(items) {
 	return items.filter((i) => i.old && isOpenStage(i.stage)).sort((a, b) => (a.since || 0) - (b.since || 0));
 }
+function setAsideLine(n) {
+	return "Set aside (" + n + ")";
+}
 function oldLine(n) {
 	return n + " older, not merged";
 }
@@ -81111,7 +81230,8 @@ function workSays(inst) {
 		line,
 		blocksLanded: true
 	};
-	if (w.stage === "building" && !inst?.pr_merged) return null;
+	const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
+	if (w.stage === "building" && !merged) return null;
 	if (w.stage === "you" && w.merged === false && inst?.ready_to_check) return null;
 	return {
 		state: "waiting",
@@ -81135,32 +81255,37 @@ var EMPTY_WORK = {
 		failed: 0,
 		old: 0
 	},
-	ask_project: []
+	ask_project: [],
+	set_aside: []
 };
 function parseWorkOpen(body) {
 	const b = body && typeof body === "object" ? body : {};
 	const items = Array.isArray(b.items) ? b.items.filter((i) => i && typeof i === "object" && i.id) : [];
 	const c = b.counts || {};
 	const num = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+	const aside = Array.isArray(b.set_aside) ? b.set_aside.filter((i) => i && typeof i === "object" && i.id) : [];
+	const one = (i) => ({
+		...i,
+		title: clean$1(i.title),
+		task: String(i.task || ""),
+		repo: clean$1(i.repo),
+		project: clean$1(i.project),
+		branch: clean$1(i.branch),
+		device: clean$1(i.device),
+		pr_url: clean$1(i.pr_url),
+		line: clean$1(i.line),
+		why: clean$1(i.why),
+		evidence: String(i.evidence || ""),
+		since: num(i.since),
+		session_open: !!i.session_open,
+		check_id: i.check_id || null,
+		card_id: clean$1(i.card_id),
+		actions: Array.isArray(i.actions) ? i.actions : [],
+		old: i.old === true
+	});
 	return {
-		items: items.map((i) => ({
-			...i,
-			title: clean$1(i.title),
-			task: String(i.task || ""),
-			repo: clean$1(i.repo),
-			project: clean$1(i.project),
-			branch: clean$1(i.branch),
-			device: clean$1(i.device),
-			pr_url: clean$1(i.pr_url),
-			line: clean$1(i.line),
-			why: clean$1(i.why),
-			evidence: String(i.evidence || ""),
-			since: num(i.since),
-			session_open: !!i.session_open,
-			check_id: i.check_id || null,
-			actions: Array.isArray(i.actions) ? i.actions : [],
-			old: i.old === true
-		})),
+		items: items.map(one),
+		set_aside: aside.map(one),
 		counts: {
 			building: num(c.building),
 			you: num(c.you),
@@ -81226,6 +81351,13 @@ function sentBackWords(name, note, after) {
 	};
 }
 var DEFAULT_MINUTES = 10;
+function productionSaid(project, a) {
+	const name = project.trim() || "This project";
+	if (a.kind === "nothing") return name + ": nothing to deploy, merged is done";
+	if (a.kind === "later") return name + ": merged is done for now. Say where it runs from Settings";
+	const where = a.where.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+	return where ? name + ": checks " + where + " after each deploy" : name + ": checked live after each deploy";
+}
 function defaultAnswer(slug, kind = "runs") {
 	return {
 		slug,
@@ -83057,6 +83189,7 @@ function shipOutcomeOf(inst) {
 //#endregion
 //#region src/lib/tileSent.ts
 var SENT_GRACE_MS = 6e3;
+var MOVE_KEEP_MS = 18e5;
 var sent = /* @__PURE__ */ new Map();
 var listeners$9 = /* @__PURE__ */ new Set();
 function changed() {
@@ -83066,12 +83199,13 @@ function onSentChange(fn) {
 	listeners$9.add(fn);
 	return () => listeners$9.delete(fn);
 }
-function noteSent(title, text, now = Date.now()) {
+function noteSent(title, text, now = Date.now(), from) {
 	const t = String(text || "").replace(/\s+/g, " ").trim();
 	if (title && t) {
 		sent.set(title, {
 			text: t,
-			at: now
+			at: now,
+			...from ? { from } : {}
 		});
 		changed();
 	}
@@ -83081,15 +83215,19 @@ function dropSent(title) {
 	else sent.clear();
 	changed();
 }
-function sentEntry(title) {
-	return sent.get(title) || null;
+function sentEntry(title, now = Date.now()) {
+	const s = sent.get(title);
+	if (!s) return null;
+	if (now - s.at < MOVE_KEEP_MS) return s;
+	sent.delete(title);
+	return null;
 }
 function sentLine$2(title, ss, now = Date.now()) {
 	const s = sent.get(title);
-	if (!s) return null;
+	if (!s || s.replied) return null;
 	if (now - s.at < SENT_GRACE_MS) return firstWords$1(s.text);
 	if (ss.state === "working" || ss.state === "starting") return firstWords$1(s.text);
-	sent.delete(title);
+	s.replied = true;
 	return null;
 }
 function firstWords$1(text, max = 48) {
@@ -83329,55 +83467,28 @@ function tileStatus(inst, ss, opts = {}) {
 //#region src/components/omnibox/placer.ts
 var SEND_UNDO_MS = 4e3;
 var RECENT_MAX = 20;
-var str$1 = (v) => typeof v === "string" ? v : "";
-var obj$1 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var strs = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
-function toPick(raw, typed) {
-	const r = obj$1(raw);
-	const repo = obj$1(r.repo);
-	const how = str$1(r.how);
-	return {
-		target: str$1(r.target) || null,
-		targets: strs(r.targets).length > 1 ? strs(r.targets) : [],
-		new: r.new === true,
-		confidence: r.confidence === "high" ? "high" : "low",
-		reason: str$1(r.reason),
-		choices: strs(r.choices).slice(0, 3),
-		how: [
-			"name",
-			"model",
-			"words",
-			"none"
-		].includes(how) ? how : "none",
-		text: str$1(r.text) || typed,
-		repo: str$1(repo.kind) ? {
-			kind: str$1(repo.kind),
-			path: str$1(repo.path),
-			name: str$1(repo.name),
-			why: str$1(repo.why)
-		} : null
-	};
-}
+var str$2 = (v) => typeof v === "string" ? v : "";
+var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 function toItem(raw) {
-	const r = obj$1(raw);
-	if (!str$1(r.id)) return null;
+	const r = obj$2(raw);
+	if (!str$2(r.id)) return null;
 	return {
-		id: str$1(r.id),
-		text: str$1(r.text),
-		target: str$1(r.target),
+		id: str$2(r.id),
+		text: str$2(r.text),
+		target: str$2(r.target),
 		new: r.new === true,
-		how: str$1(r.how),
-		reason: str$1(r.reason),
-		confidence: str$1(r.confidence),
-		status: str$1(r.status) || "sent",
-		error: str$1(r.error),
-		corrects: str$1(r.corrects),
+		how: str$2(r.how),
+		reason: str$2(r.reason),
+		confidence: str$2(r.confidence),
+		status: str$2(r.status) || "sent",
+		error: str$2(r.error),
+		corrects: str$2(r.corrects),
 		wrong: r.wrong === true,
 		at: typeof r.at === "number" ? r.at : 0
 	};
 }
 function toState(raw) {
-	const r = obj$1(raw);
+	const r = obj$2(raw);
 	return {
 		items: Array.isArray(r.items) ? r.items.map(toItem).filter((x) => !!x) : [],
 		ask_first: r.ask_first === true
@@ -83427,15 +83538,8 @@ function firstWords(text, n = 60) {
 async function loadSent() {
 	return toState(await api("/api/router"));
 }
-async function routePrompt(text, signal) {
-	return toPick(await api("/api/router/route", {
-		method: "POST",
-		json: { text },
-		signal
-	}), text);
-}
 async function sendRouted(body) {
-	return toItem(obj$1(await api("/api/router/send", {
+	return toItem(obj$2(await api("/api/router/send", {
 		method: "POST",
 		json: body
 	})).item);
@@ -92787,21 +92891,21 @@ var CLICKABLE_SELECTOR = [
 	"[role=\"radio\"]",
 	"[role=\"option\"]"
 ].join(",");
-var squash$1 = (s) => String(s || "").replace(/\s+/g, " ").trim();
+var squash$2 = (s) => String(s || "").replace(/\s+/g, " ").trim();
 var NAME_MAX$1 = 80;
 function clickableName(el) {
-	let name = squash$1(el.getAttribute("aria-label"));
+	let name = squash$2(el.getAttribute("aria-label"));
 	if (!name) {
-		const by = squash$1(el.getAttribute("aria-labelledby"));
-		if (by && el.ownerDocument) name = squash$1(by.split(" ").map((id) => el.ownerDocument?.getElementById(id)?.textContent || "").join(" "));
+		const by = squash$2(el.getAttribute("aria-labelledby"));
+		if (by && el.ownerDocument) name = squash$2(by.split(" ").map((id) => el.ownerDocument?.getElementById(id)?.textContent || "").join(" "));
 	}
 	const tag = String(el.tagName || "").toLowerCase();
 	if (!name && tag === "input") {
-		if (el.type === "button" || el.type === "submit") name = squash$1(el.value);
-		else name = squash$1(el.labels && el.labels.length ? el.labels[0].textContent : el.closest?.("label")?.textContent);
+		if (el.type === "button" || el.type === "submit") name = squash$2(el.value);
+		else name = squash$2(el.labels && el.labels.length ? el.labels[0].textContent : el.closest?.("label")?.textContent);
 	}
-	if (!name) name = squash$1(el.textContent);
-	if (!name) name = squash$1(el.getAttribute("title"));
+	if (!name) name = squash$2(el.textContent);
+	if (!name) name = squash$2(el.getAttribute("title"));
 	if (!/[\p{L}\p{N}]/u.test(name)) return "";
 	return name.length > NAME_MAX$1 ? name.slice(0, 79).trimEnd() + "…" : name;
 }
@@ -95750,77 +95854,93 @@ function cleanupNoticeText(d) {
 	const n = Number(d?.count) || 0;
 	return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can be removed safely.";
 }
+function finishedOfferText(d) {
+	const detail = String(d?.detail || "");
+	const i = detail.indexOf(". ");
+	if (i > 0) return {
+		title: detail.slice(0, i + 1),
+		message: detail.slice(i + 2)
+	};
+	const n = Number(d?.count) || 0;
+	return {
+		title: n + (n === 1 ? " folder" : " folders") + " of finished work can go.",
+		message: "Everything is saved in git."
+	};
+}
+function finishedStillClearing(s) {
+	return !!s?.clearing?.running;
+}
 //#endregion
 //#region src/lib/codemapApi.ts
 var arr = (v) => Array.isArray(v) ? v : [];
 var num$2 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
-var str = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$1 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$1 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var enc = encodeURIComponent;
 function normSym(v) {
-	const o = obj(v);
+	const o = obj$1(v);
 	return {
-		name: str(o.name),
-		kind: str(o.kind, "function"),
+		name: str$1(o.name),
+		kind: str$1(o.kind, "function"),
 		line: num$2(o.line),
 		end: num$2(o.end),
 		public: o.public !== false,
-		sig: str(o.sig),
-		parent: o.parent == null ? null : str(o.parent),
+		sig: str$1(o.sig),
+		parent: o.parent == null ? null : str$1(o.parent),
 		children: arr(o.children).map(normSym)
 	};
 }
 function normEntry(v) {
-	const o = obj(v);
+	const o = obj$1(v);
 	return {
-		kind: str(o.kind, "http"),
-		method: str(o.method, "ANY"),
-		route: str(o.route),
+		kind: str$1(o.kind, "http"),
+		method: str$1(o.method, "ANY"),
+		route: str$1(o.route),
 		line: num$2(o.line),
-		handler: str(o.handler),
-		path: o.path == null ? void 0 : str(o.path),
+		handler: str$1(o.handler),
+		path: o.path == null ? void 0 : str$1(o.path),
 		changed: o.changed === true ? true : void 0
 	};
 }
 var normDep = (v) => ({
-	path: str(obj(v).path),
-	names: arr(obj(v).names).map((x) => str(x))
+	path: str$1(obj$1(v).path),
+	names: arr(obj$1(v).names).map((x) => str$1(x))
 });
 function normFileView(v) {
-	const o = obj(v);
-	const imp = obj(o.imports);
-	const z = obj(o.zones);
+	const o = obj$1(v);
+	const imp = obj$1(o.imports);
+	const z = obj$1(o.zones);
 	return {
-		path: str(o.path),
-		lang: str(o.lang),
+		path: str$1(o.path),
+		lang: str$1(o.lang),
 		loc: num$2(o.loc),
 		symbols: arr(o.symbols).map(normSym),
 		imports: {
 			internal: arr(imp.internal).map(normDep).filter((d) => d.path),
-			external: arr(imp.external).map((x) => str(x))
+			external: arr(imp.external).map((x) => str$1(x))
 		},
 		entry: arr(o.entry).map(normEntry),
 		used_by: arr(o.used_by).map(normDep).filter((d) => d.path),
 		changed_lines: arr(o.changed_lines).filter((h) => Array.isArray(h) && h.length >= 2).map((h) => [num$2(h[0]), num$2(h[1])]),
-		changed_symbols: arr(o.changed_symbols).map((x) => str(x)),
+		changed_symbols: arr(o.changed_symbols).map((x) => str$1(x)),
 		zones: {
 			red: !!z.red,
 			green: z.green == null ? null : !!z.green
 		},
 		partial: !!o.partial,
-		tested_by: arr(o.tested_by).map((x) => str(x))
+		tested_by: arr(o.tested_by).map((x) => str$1(x))
 	};
 }
 async function fetchFileView(title, path) {
 	return normFileView(await instApi(title, "/code-map/file?path=" + enc(path)));
 }
 async function searchCode(title, q) {
-	return arr(obj(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
-		const o = obj(v);
+	return arr(obj$1(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
+		const o = obj$1(v);
 		return {
-			path: str(o.path),
-			name: str(o.name),
-			kind: str(o.kind, "file"),
+			path: str$1(o.path),
+			name: str$1(o.name),
+			kind: str$1(o.kind, "file"),
 			line: num$2(o.line),
 			score: num$2(o.score)
 		};
@@ -95866,10 +95986,10 @@ function setExempt(title, paths, exempt) {
 	} });
 }
 function normCompanions(v) {
-	const d = obj(v);
+	const d = obj$1(v);
 	return {
-		companions: arr(Array.isArray(d.patterns) ? d.patterns : d.companions).map((x) => str(x)),
-		defaults: arr(d.defaults).map((x) => str(x))
+		companions: arr(Array.isArray(d.patterns) ? d.patterns : d.companions).map((x) => str$1(x)),
+		defaults: arr(d.defaults).map((x) => str$1(x))
 	};
 }
 async function fetchCompanions(repoId) {
@@ -96024,6 +96144,46 @@ function attentionToast(name, ss, snippet) {
 var notifyAt = /* @__PURE__ */ new Map();
 function openSession(title) {
 	selectSession(title, { open: true });
+}
+function sayFinishedOffer(d) {
+	const { title, message } = finishedOfferText(d);
+	const id = "finished-tidy";
+	say(title, {
+		id,
+		message,
+		duration: 3e4,
+		icon: "st-waiting",
+		action: {
+			label: "Clear it",
+			onClick: () => void clearFinished(id)
+		},
+		link: {
+			label: "See the list",
+			onClick: () => openSettings("cleanup")
+		}
+	});
+}
+async function clearFinished(id) {
+	try {
+		await api("/api/cleanup/finished/clear", { json: {} });
+	} catch (e) {
+		say("Couldn't clear finished work: " + String(e?.message || e), { id });
+		return;
+	}
+	for (let i = 0; i < 1800; i++) {
+		let s = null;
+		try {
+			s = await api("/api/cleanup/finished");
+		} catch {
+			s = null;
+		}
+		if (s?.line) say(s.line, {
+			id,
+			duration: finishedStillClearing(s) ? 6e4 : 8e3
+		});
+		if (s && !finishedStillClearing(s)) return;
+		await new Promise((r) => setTimeout(r, 2e3));
+	}
 }
 function notifyOnce(session, state, msg, opts) {
 	const key = session + "|" + state;
@@ -96502,6 +96662,10 @@ function MainWindowToasts() {
 		}));
 		unsubs.push(ev.subscribe("system.cleanup_available", (env) => {
 			if (isReplay(env)) return;
+			if (env.data?.kind === "finished") {
+				sayFinishedOffer(env.data);
+				return;
+			}
 			notifyOnce("*cleanup", "system.cleanup_available", cleanupNoticeText(env.data), {
 				action: {
 					label: "Review",
@@ -97035,6 +97199,14 @@ function computerNames(c) {
 		host.replace(/\.local$/, "")
 	].filter(Boolean);
 }
+var squash$1 = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function computerCalled(computers, said) {
+	const exact = computers.find((d) => computerNames(d).includes(said));
+	if (exact) return exact;
+	const want = squash$1(said);
+	const hits = want.length >= 3 ? computers.filter((d) => computerNames(d).some((n) => squash$1(n) === want)) : [];
+	return hits.length === 1 ? hits[0] : void 0;
+}
 function wordScore(name, word) {
 	if (name.startsWith(word)) return 0;
 	const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
@@ -97048,7 +97220,9 @@ function verbOnName(text, sessions, computers = [], closed = []) {
 	let t = String(text || "").trim();
 	if (!t || t.includes("\n") || t.length > 80) return null;
 	const said = t.replace(/[.!?…]+$/, "").replace(/[,\s]+please$/i, "").trim();
-	t = t.toLowerCase().replace(/[.!?…]+$/, "").replace(POLITE, "").replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim().replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
+	t = t.toLowerCase().replace(/[.!?…]+$/, "").replace(POLITE, "").replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+	const back = /^bring back |^bring .+ back$/.test(t);
+	t = t.replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
 	const m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
 	if (!m || !(m[1] in NAME_VERBS)) return null;
 	const verb = NAME_VERBS[m[1]];
@@ -97057,7 +97231,7 @@ function verbOnName(text, sessions, computers = [], closed = []) {
 	if (verb === "move") {
 		const to = /^(.+?) (?:over )?to (?:the )?(.+?)(?: (?:computer|machine|mac|pc))?$/.exec(rest);
 		if (to) {
-			const c = computers.find((d) => computerNames(d).includes(to[2]));
+			const c = computerCalled(computers, to[2]);
 			if (!c) return null;
 			computer = c.device;
 			rest = to[1];
@@ -97100,6 +97274,10 @@ function verbOnName(text, sessions, computers = [], closed = []) {
 		});
 	});
 	if (!scored.length) return null;
+	if (back) {
+		const away = new Set(scored.filter((x) => !shut.has(x.r) && x.r.title.includes("::")).map((x) => nameOf(x.r)[0]));
+		for (let k = scored.length - 1; k >= 0; k--) if (shut.has(scored[k].r) && away.has(nameOf(scored[k].r)[0])) scored.splice(k, 1);
+	}
 	scored.sort((a, b) => a.s - b.s || a.i - b.i);
 	const tie = scored.length > 1 && scored[0].s === scored[1].s;
 	const hits = scored.slice(0, VERB_ROWS_MAX).map((x) => x.r);
@@ -97110,7 +97288,8 @@ function verbOnName(text, sessions, computers = [], closed = []) {
 		tie,
 		computer,
 		closed: hits.map((h) => shut.has(h)),
-		to
+		to,
+		...back && verb === "reopen" ? { bringBack: true } : {}
 	};
 }
 //#endregion
@@ -97404,30 +97583,14 @@ function unknownAtName(thought, names, matchedBy) {
 	if (leadingNames(thought, names) || namedSession(thought, names)) return null;
 	return at;
 }
-function heldForName(thought, at, session) {
-	const choices = [...session ? [{
-		kind: "session",
-		title: session,
-		how: "picked",
-		why: "You picked it",
-		confidence: ""
-	}] : [], {
-		kind: "new",
-		why: "You picked it"
-	}];
-	return {
-		quote: tidyThought(thought),
-		text: at.body,
-		to: null,
-		why: noSessionCalled(at.name),
-		choices
-	};
-}
 function noSessionCalled(name) {
 	return "No session called " + name;
 }
+function isReply(text) {
+	return /^\s*(?:yes|yeah|yep|yup|no|nope|nah|don['\u2019]?t|do not)\b/i.test(String(text || ""));
+}
 function isIdeaCue(thought) {
-	return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
+	return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought) || /^\s*(?:idea|(?:for\s+)?later)\s*[:,\u2013\u2014-]/i.test(thought) || /\bsave (?:it |this |that )?for later\b/i.test(thought);
 }
 function scheduleCue(thought, now = /* @__PURE__ */ new Date()) {
 	const cue = scheduleFromText(thought, now);
@@ -97499,80 +97662,6 @@ function placeByCue(thought, names) {
 	};
 	return null;
 }
-function placeFromPick(thought, pick) {
-	const quote = tidyThought(thought);
-	const text = pick.text && pick.text !== thought ? tidyThought(pick.text) : quote;
-	const newPlace = {
-		kind: "new",
-		repoPath: pick.repo?.path || void 0,
-		repoName: pick.repo?.name || void 0,
-		why: "No session is on this"
-	};
-	const why = whyLine$1({
-		how: pick.how,
-		reason: pick.reason
-	}) || pick.reason;
-	const target = pick.target || (pick.targets.length ? pick.targets[0] : null);
-	if (target && pick.confidence === "high") {
-		const also = pick.targets.filter((t) => t !== target);
-		return {
-			quote,
-			text,
-			to: {
-				kind: "session",
-				title: target,
-				...also.length ? { also } : {},
-				how: pick.how,
-				why,
-				confidence: "high"
-			},
-			why: "",
-			choices: []
-		};
-	}
-	if (!target && pick.new) return {
-		quote,
-		text,
-		to: newPlace,
-		why: "",
-		choices: []
-	};
-	if (target && pick.new) return {
-		quote,
-		text,
-		to: {
-			...newPlace,
-			why: pick.reason || newPlace.why
-		},
-		why: "",
-		choices: [{
-			kind: "session",
-			title: target,
-			how: "picked",
-			why: "You picked it",
-			confidence: ""
-		}]
-	};
-	const choices = [...target ? [target] : [], ...pick.choices].filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 2).map((t) => ({
-		kind: "session",
-		title: t,
-		how: "picked",
-		why: "You picked it",
-		confidence: ""
-	}));
-	if (choices.length < 2) choices.push(newPlace);
-	if (choices.length < 2) choices.push({
-		kind: "idea",
-		why: "You picked it"
-	});
-	return {
-		quote,
-		text,
-		to: null,
-		why: pick.reason || "Not sure where this goes",
-		choices
-	};
-}
 function waitingPiece(thought) {
 	const quote = tidyThought(thought);
 	return {
@@ -97587,7 +97676,17 @@ function placeWords$2(p) {
 	if (p.kind === "session") return namesLine([p.title, ...p.also || []]);
 	if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
 	if (p.kind === "idea") return "Saved as an idea";
-	return "Scheduled · " + p.when;
+	if (p.kind === "remind") return "Your list · remind you " + (p.when ? p.when.replace(/^Once /, "") : "with no date");
+	return "Scheduled · " + p.when + (p.repoName ? " · in " + p.repoName : "");
+}
+function sessionHow(p) {
+	if (p.kind !== "session") return "";
+	if (p.deny) return p.wire?.note ? "answers No, with your words" : "answers No";
+	if (p.choice) return "as its answer: " + p.choice;
+	if (p.answer) return "as its answer";
+	if (p.wait === "question") return "after its question";
+	if (p.wait === "turn") return "after its turn";
+	return "";
 }
 function sendAllWords(n) {
 	return n <= 1 ? "Send it" : `Send all ${n} thoughts`;
@@ -97898,6 +97997,17 @@ function verbRows(ask, computers, choose) {
 			sub: why(r) + "Enter opens it",
 			run: () => selectSession(r.title, { open: true })
 		}];
+		if (ask.verb === "reopen" && ask.bringBack && !ask.closed[i] && r.title.includes("::")) {
+			const there = r.device_label || r.title.slice(0, r.title.indexOf("::"));
+			return [{
+				...base,
+				key: base.key + ":back",
+				label: BRING_BACK + " " + r.name + " to this computer",
+				sub: why(r) + "From " + there + ", at its next pause, with its branch and changes",
+				icon: "undo",
+				run: () => void bringBack$1(r)
+			}];
+		}
 		if (ask.verb === "reopen") return [reopenRow$1(r, !!ask.closed[i], why(r), base)];
 		const c = actionCtx(r.title);
 		if (ask.verb === "move") {
@@ -98970,7 +99080,7 @@ function scheduledActions(saved, dapi, here) {
 }
 //#endregion
 //#region src/components/work/WorkBox.tsx
-function folderName$2(path) {
+function folderName$3(path) {
 	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
 	return parts[parts.length - 1] || path;
 }
@@ -99005,11 +99115,15 @@ function scheduleName$1(text) {
 	return first.length > 60 ? first.slice(0, 59).trimEnd() + "…" : first;
 }
 function destRows(data, opts = {}) {
-	const session = opts.picked ?? data?.match ?? null;
-	const why = opts.picked ? "You picked it" : data?.match?.why || "";
+	const lead = opts.lead;
+	const asks = !opts.picked && !lead?.session && !!lead?.choices?.length;
+	const none = !opts.picked && !lead?.session && lead?.choices?.length === 0;
+	const session = opts.picked ?? (lead?.session ? leadSession(data, lead.session) : asks || none ? null : data?.match ?? null);
+	const why = opts.picked ? "You picked it" : lead?.session ? lead.why || "Where Enter sends it" : data?.match?.why || "";
 	const lines = opts.text !== void 0 ? taskLines(opts.text).length : data?.lines ?? 0;
 	const agent = data?.agent ? agentName(data.agent) : "";
-	const where = data?.repo?.name ? " in " + data.repo.name : "";
+	const repo = newRepo(data, lead);
+	const where = repo ? " in " + repo.name : lead?.repo === null ? " · you pick the project" : "";
 	const newDetail = [
 		(agent || "The default agent") + where,
 		opts.routeName || JUST_THE_AGENT_LABEL,
@@ -99020,7 +99134,7 @@ function destRows(data, opts = {}) {
 			id: "send",
 			icon: "send",
 			label: session ? "Send to " + session.title : "Send to a session",
-			detail: session ? why : data && (data.others.length || data.match) ? "No session matches these words" : "No session is running",
+			detail: session ? why : asks ? "Which one? " + lead.choices.join(" or ") : data && (data.others.length || data.match) ? "No session matches these words" : "No session is running",
 			session
 		},
 		{
@@ -99042,6 +99156,27 @@ function destRows(data, opts = {}) {
 			detail: scheduleWords(opts.schedule ?? defaultSchedule()) + (opts.scheduleIn ? " · in " + opts.scheduleIn : "")
 		}
 	];
+}
+function leadSession(data, title) {
+	const known = [data?.match, ...data?.others || []].find((s) => s && s.title === title);
+	return known ? {
+		title: known.title,
+		agent: known.agent,
+		activity: known.activity,
+		limited_until: known.limited_until
+	} : {
+		title,
+		agent: "",
+		activity: "",
+		limited_until: 0
+	};
+}
+function newRepo(data, lead) {
+	if (lead && lead.repo !== void 0) return lead.repo;
+	return data?.repo?.path ? {
+		path: data.repo.path,
+		name: data.repo.name || folderName$3(data.repo.path)
+	} : null;
 }
 function preselectIndex(data) {
 	if (!data) return 1;
@@ -99357,7 +99492,7 @@ function ScheduleFolder(props) {
 function errText$3(err) {
 	return err instanceof Error ? err.message : String(err);
 }
-function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, here }) {
+function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, here, lead }) {
 	const [data, setData] = (0, import_react.useState)(null);
 	const [selected, setSelected] = (0, import_react.useState)(1);
 	const [picked, setPicked] = (0, import_react.useState)(null);
@@ -99416,13 +99551,14 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		debounceMs,
 		here
 	]);
-	const folderNow = schedFolder ?? (data?.schedule?.repo?.path ? {
+	const folderNow = schedFolder ?? lead?.repo ?? (data?.schedule?.repo?.path ? {
 		path: data.schedule.repo.path,
-		name: data.schedule.repo.name || folderName$2(data.schedule.repo.path)
+		name: data.schedule.repo.name || folderName$3(data.schedule.repo.path)
 	} : null);
 	const routeName = (0, import_react.useMemo)(() => route === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name, [route, plans.data]);
 	const rows = (0, import_react.useMemo)(() => destRows(data, {
 		picked,
+		lead,
 		routeName,
 		schedule,
 		text,
@@ -99430,6 +99566,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 	}), [
 		data,
 		picked,
+		lead,
 		routeName,
 		schedule,
 		text,
@@ -99472,13 +99609,13 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		finish,
 		onUndo
 	]);
-	const startNew = (0, import_react.useCallback)(async (startAnyway = false) => {
+	const startNew = (0, import_react.useCallback)(async (startAnyway = false, repoPath) => {
 		setBusy(true);
 		try {
 			const r = await api("/api/router/send", { json: {
 				text: trimmed,
 				new: true,
-				repo_path: data?.repo?.path || void 0,
+				repo_path: repoPath || newRepo(data, lead)?.path || void 0,
 				start_anyway: startAnyway || void 0
 			} });
 			const title = r.item?.target || r.result?.title || "";
@@ -99502,7 +99639,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 				setConfirm({
 					text: (body.result.message || "This computer is short of memory") + " — start anyway?",
 					yes: "Start anyway",
-					go: () => void startNew(true)
+					go: () => void startNew(true, repoPath)
 				});
 				return;
 			}
@@ -99510,10 +99647,19 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		}
 	}, [
 		data,
+		lead,
 		trimmed,
 		route,
 		finish
 	]);
+	const askNewFolder = (0, import_react.useCallback)(() => {
+		openFolderPicker({
+			title: "Where should it run?",
+			start: data?.schedule?.folders?.[0]?.path || "",
+			anchor: null,
+			onPick: (path) => void startNew(false, path)
+		});
+	}, [data, startNew]);
 	const saveIdeas = (0, import_react.useCallback)(async () => {
 		const lines = taskLines(text);
 		setBusy(true);
@@ -99586,7 +99732,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 			anchor,
 			onPick: (path) => pickFolder({
 				path,
-				name: folderName$2(path)
+				name: folderName$3(path)
 			})
 		});
 	}, [
@@ -99615,15 +99761,19 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 				return;
 			}
 			sendTo(s);
-		} else if (row.id === "new") startNew();
-		else if (row.id === "idea") saveIdeas();
+		} else if (row.id === "new") {
+			if (lead?.repo === null) askNewFolder();
+			else startNew();
+		} else if (row.id === "idea") saveIdeas();
 		else saveSchedule();
 	}, [
 		trimmed,
 		busy,
 		rows,
+		lead,
 		sendTo,
 		startNew,
+		askNewFolder,
 		saveIdeas,
 		saveSchedule
 	]);
@@ -99661,7 +99811,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 			others: data ? [...picked && data.match && data.match.title !== picked.title ? [data.match] : [], ...data.others.filter((o) => o.title !== picked?.title)] : [],
 			onPick: pick,
 			agent: data?.agent,
-			project: data?.repo?.name,
+			project: newRepo(data, lead)?.name,
 			route,
 			onRoute: setRoute,
 			plans: plans.data,
@@ -106340,14 +106490,14 @@ function routeNeedsGit(plan) {
 	const inPlace = !!plan.session?.in_place;
 	return (plan.steps || []).some((s) => GIT_KINDS.has(s.kind) || !inPlace && BRANCH_KINDS.has(s.kind));
 }
-function folderName$1(path) {
+function folderName$2(path) {
 	const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
 	return parts[parts.length - 1] || path;
 }
 function folderProblem(plan, check) {
 	const path = plan.session.repo_path.trim();
 	if (!path || !check || check.path !== path) return "";
-	const name = folderName$1(path);
+	const name = folderName$2(path);
 	if (!check.exists || !check.is_dir) return name + " isn't there: pick a project folder.";
 	if (check.is_git) return "";
 	if (routeNeedsGit(plan)) return name + " is not a git repository: pick a project folder.";
@@ -118915,7 +119065,7 @@ function useScheduledFailures() {
 	const { data } = useOutbox();
 	return scheduledFailures(data);
 }
-function failedWords(n) {
+function failedWords$1(n) {
 	return n > 0 ? n + " failed" : "";
 }
 function ScheduledFailedMark() {
@@ -118927,7 +119077,7 @@ function ScheduledFailedMark() {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "scd-dot",
 			"aria-hidden": "true"
-		}), failedWords(n)]
+		}), failedWords$1(n)]
 	});
 }
 function perRunWords(s) {
@@ -119129,7 +119279,7 @@ function MoreMenu$1({ label, entries }) {
 	})] });
 }
 var NO_WORDS = buttonWords("scheduled_failure");
-var KEEP_FOCUS$1 = { get current() {
+var KEEP_FOCUS$2 = { get current() {
 	if (typeof document === "undefined") return null;
 	const all = document.querySelectorAll(".ui-confirm .ui-dlg-cancel");
 	return all[all.length - 1] ?? null;
@@ -119413,6 +119563,11 @@ function ScheduledTabView(p) {
 							className: "scd-cost",
 							title: account ? "Measured on " + account : "Measured on each run, from your usage",
 							children: per
+						}),
+						!isPlan && t.repo_path && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "scd-kind scd-in",
+							title: t.repo_path,
+							children: "in " + leafName(t.repo_path)
 						}),
 						isPlan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "scd-kind",
@@ -119922,7 +120077,7 @@ function ScheduledTabView(p) {
 				body: (hasSchedule(askTpl) ? "It stops starting on its timer. " : "") + "Sessions it started stay." + (p.otherDevices ? " This also removes it from your other linked computers." : ""),
 				verb: busy ? "Deleting…" : "Delete",
 				destructive: true,
-				initialFocus: KEEP_FOCUS$1,
+				initialFocus: KEEP_FOCUS$2,
 				onConfirm: () => p.onDelete(askTpl.name),
 				onCancel: () => p.dispatch({ t: "cancel" }),
 				children: ui.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -119935,7 +120090,7 @@ function ScheduledTabView(p) {
 				body: "Its schedule goes with it. Sessions it started stay.",
 				verb: p.planDelete.busy ? "Deleting…" : "Delete route",
 				destructive: true,
-				initialFocus: KEEP_FOCUS$1,
+				initialFocus: KEEP_FOCUS$2,
 				onConfirm: () => p.onDeletePlan?.(askPlan),
 				onCancel: () => p.onAskDeletePlan?.(null),
 				children: p.planDelete.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -121637,11 +121792,14 @@ async function runExtraOp(card, op, text, onDone) {
 			askSignIn(op.title, op.sessions, op.exited);
 			return true;
 		case "copy": return copyText(op.text);
-		case "production":
+		case "production": {
 			if (op.kind === "runs" && !op.answer) throw new Error("Say where it runs first");
-			await saveProduction(op.answer || defaultAnswer(op.slug, op.kind));
+			const answer = op.answer || defaultAnswer(op.slug, op.kind);
+			await saveProduction(answer);
 			refreshAnswers();
+			onDone?.({ line: productionSaid(card.served?.production?.project || op.slug, answer) });
 			return true;
+		}
 		case "helper_budget": {
 			const mb = allowanceMb(text);
 			if (!mb) return false;
@@ -121650,8 +121808,9 @@ async function runExtraOp(card, op, text, onDone) {
 	}
 }
 function saidNow(hash, out, onDone) {
-	const effect = out?.effect;
-	if (hash && typeof effect === "string" && effect) onDone?.({ line: effect });
+	const { said, effect } = out || {};
+	if (typeof said === "string" && said.trim()) onDone?.({ line: said.trim() });
+	else if (hash && typeof effect === "string" && effect) onDone?.({ line: effect });
 }
 //#endregion
 //#region src/lib/routeRemote.ts
@@ -121685,10 +121844,14 @@ function remoteDoneWords(verb, name) {
 var PROMPT_CHANGED = "The prompt changed before your answer arrived, so nothing was pressed. This is the one on screen now.";
 var PROMPT_GONE = "That prompt is no longer on screen (it was answered somewhere else, or the agent moved on), so nothing was pressed.";
 var PROMPT_INTERRUPTED = "Only the first key went in: another prompt came up before the rest, so your words were not typed into it. Open the session to see where it stands.";
-function fail(ctx, title, why) {
-	if (ctx.onFail) ctx.onFail(why);
+function fail(ctx, title, why, changed = false) {
+	if (ctx.onFail) ctx.onFail(why, changed);
 	else errorPop(title, why);
 	return false;
+}
+function promptChanged(err) {
+	const body = err?.body;
+	return err?.status === 409 && !!body && (body.code === "changed" || !!body.dialog_changed);
 }
 var HOW_ING = {
 	resumed: "Resuming",
@@ -121805,7 +121968,7 @@ async function viaSelect(title, d, posts, ctx = {}) {
 	if (out.kind === "done" || out.kind === "already") return true;
 	if (out.kind === "changed") {
 		const why = out.partial ? PROMPT_INTERRUPTED : out.dialog ? PROMPT_CHANGED : PROMPT_GONE;
-		if (ctx.onFail) ctx.onFail(why);
+		if (ctx.onFail) ctx.onFail(why, true);
 		else toast(out.partial ? why : "The prompt changed — here's the new one");
 		return false;
 	}
@@ -121839,7 +122002,7 @@ async function runDecision(card, op, ctx = {}) {
 				const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
 				if (out.kind === "answered" || out.kind === "already") return true;
 				if (out.kind === "changed") {
-					if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " Its card shows the prompt as it is now: answer again if you still mean it." : PROMPT_GONE);
+					if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " Its card shows the prompt as it is now: answer again if you still mean it." : PROMPT_GONE, true);
 					else toast(out.dialog ? whatChanged(d, out.dialog) : PROMPT_GONE);
 					return false;
 				}
@@ -121977,7 +122140,7 @@ async function runDecision(card, op, ctx = {}) {
 			toast(name + " is gone — start a new session with this, or dismiss it");
 			return false;
 		}
-		return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err));
+		return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err), promptChanged(err));
 	} finally {
 		refreshInstances();
 	}
@@ -122007,15 +122170,15 @@ function returnedLine(list, card, now = Date.now()) {
 	for (let i = list.length - 1; i >= 0; i--) {
 		const r = list[i];
 		if (now - r.at > RETURNED_MS) continue;
-		if (r.key === card.key || !!r.title && r.title === card.title) return r.why;
+		if (r.key === card.key || !!r.follows && !!r.title && r.title === card.title) return r.why;
 	}
 	return "";
 }
 function withReturned(list, r) {
-	return [...list.filter((x) => x.key !== r.key && (!r.title || x.title !== r.title)), r];
+	return [...list.filter((x) => x.key !== r.key && !(r.follows && x.follows && !!r.title && x.title === r.title)), r];
 }
 function withoutReturned(list, card) {
-	const next = list.filter((x) => x.key !== card.key && (!card.title || x.title !== card.title));
+	const next = list.filter((x) => x.key !== card.key && !(x.follows && !!card.title && x.title === card.title));
 	return next.length === list.length ? list : next;
 }
 function notSentToast(name, why) {
@@ -123829,7 +123992,7 @@ function cardAgent(card, instances) {
 	const inst = instances.find((i) => i.title === want) || (card.device ? void 0 : instances.find((i) => i.title === card.title));
 	return inst?.provider || inst?.program || "";
 }
-function leadOf(card, instances) {
+function leadOf$1(card, instances) {
 	if (!card.title || !instances) return "";
 	const want = card.device ? card.device + "::" + card.title : card.title;
 	const parent = instances.find((i) => i.title === want)?.parent || "";
@@ -124113,7 +124276,7 @@ function FullCard(p) {
 	const presence = card.presence || "up";
 	const ago = agoWords$3(card.since, p.now ?? Date.now());
 	const agent = cardAgent(card, p.instances);
-	const lead = leadOf(card, p.instances);
+	const lead = leadOf$1(card, p.instances);
 	const asked = (card.prep.question || "").trim();
 	const question = card.kind === "question" || card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked) ? asked : "";
 	const folds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
@@ -124518,9 +124681,9 @@ function CompactCard(p) {
 							className: "dc-ago",
 							children: ["· ", ago]
 						}),
-						leadOf(card, p.instances) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						leadOf$1(card, p.instances) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "dc-ago",
-							children: ["· ", inTeamWords(windowName(leadOf(card, p.instances)))]
+							children: ["· ", inTeamWords(windowName(leadOf$1(card, p.instances)))]
 						})
 					]
 				}),
@@ -125524,12 +125687,12 @@ function addedWords(created, now = Date.now() / 1e3) {
 	const d = Math.floor(s / 86400);
 	return d === 1 ? "added yesterday" : "added " + d + " days ago";
 }
-function folderName(path) {
+function folderName$1(path) {
 	const parts = String(path || "").split(/[\\/]+/).filter(Boolean);
 	return parts[parts.length - 1] || "";
 }
 function metaWords(idea, now) {
-	return [addedWords(idea.created, now), folderName(idea.repo)].filter(Boolean).join(" · ");
+	return [addedWords(idea.created, now), folderName$1(idea.repo)].filter(Boolean).join(" · ");
 }
 var NO_ROUTE = "none";
 var LANE_NAMES = Object.fromEntries(Object.keys(ROUTE_OF_LANE).map((l) => [ROUTE_OF_LANE[l], ROUTE_LABEL[l]]));
@@ -126251,7 +126414,7 @@ function projectChips(own, suggestions) {
 		seen.add(path);
 		out.push({
 			id: path,
-			label: name || folderName(path) || path,
+			label: name || folderName$1(path) || path,
 			detail: path
 		});
 	};
@@ -126821,7 +126984,20 @@ function groupRows(rows) {
 	return out;
 }
 function liveCount(rows) {
-	return (rows || []).filter((r) => r.state === "running").length;
+	return (rows || []).filter((r) => r.state === "running" || r.finishing).length;
+}
+var STOP_NOW = "Stop it now";
+function finishingLine(titles) {
+	const names = titles.map((t) => windowName(t)).filter(Boolean);
+	if (!names.length) return "";
+	if (names.length === 1) return names[0] + " stops when its turn ends (it is still working)";
+	return (names.length <= 3 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.length + " agents") + " stop when their turns end (they are still working)";
+}
+function stopAllToast(n, finishing, working = n) {
+	const still = finishingLine(finishing);
+	if (!still) return "Stopped all " + n + ". Each one is kept with Start again";
+	const stopped = n - Math.min(finishing.length, working);
+	return (stopped === n ? "Stopped all " + n + ". " : stopped > 0 ? "Stopped " + stopped + " of " + n + ". " : "") + still;
 }
 function stoppedWord(r) {
 	if (r.group === "working") return r.what || stateWord$1("paused");
@@ -126833,7 +127009,7 @@ function stoppedToast(r) {
 	const who = r.title ? windowName(r.title) : r.name;
 	switch (r.group) {
 		case "route": return "Took " + who + " off " + r.name + ". Its work and branch stay";
-		case "working": return who + " pauses at the end of its turn";
+		case "working": return who + " stops when its turn ends (it is still working)";
 		case "helpers": return "Closed " + who + ". Recently closed can bring it back";
 		default: return r.name + " stops starting work. It is kept as it is";
 	}
@@ -126880,17 +127056,37 @@ function refusal(err) {
 }
 async function act(row, verb) {
 	try {
-		await api("/api/unattended/running/" + encodeURIComponent(row.id) + "/" + verb, { method: "POST" });
-		return true;
+		return (await api("/api/unattended/running/" + encodeURIComponent(row.id) + "/" + verb, { method: "POST" }))?.row || row;
 	} catch (err) {
-		toast((verb === "stop" ? "Couldn't stop " : "Couldn't start ") + (row.title ? windowName(row.title) : row.name) + ": " + refusal(err), { error: true });
+		toast((verb === "start" ? "Couldn't start " : "Couldn't stop ") + (row.title ? windowName(row.title) : row.name) + ": " + refusal(err), { error: true });
 		return false;
 	} finally {
 		refresh();
 	}
 }
+async function stopNow(rows) {
+	const done = await Promise.all(rows.map((r) => act(r, "now")));
+	const names = rows.filter((_, i) => done[i]).map((r) => windowName(r.title) || r.name);
+	if (names.length) toast((names.length === 1 ? names[0] + " is" : names.join(", ") + " are") + " paused now. Its work stays, with Start again");
+}
+function stopNowAction(rows) {
+	return {
+		label: STOP_NOW,
+		ariaLabel: "Stop it now: pause " + rows.map((r) => windowName(r.title) || r.name).join(", ") + " at once; the work stays",
+		onClick: () => void stopNow(rows)
+	};
+}
 async function stopOne(row) {
-	if (!await act(row, "stop")) return;
+	const after = await act(row, "stop");
+	if (!after) return;
+	if (row.group === "working") {
+		if (after.finishing) toast(stoppedToast(row), {
+			duration: UNDO_MS$1,
+			action: stopNowAction([row])
+		});
+		else toast(windowName(row.title) + " is paused. Its work stays, with Start again");
+		return;
+	}
 	toast(stoppedToast(row), {
 		duration: row.group === "route" ? UNDO_MS$1 : void 0,
 		action: row.group === "route" ? {
@@ -126903,14 +127099,30 @@ async function stopOne(row) {
 async function startAgain(row) {
 	if (await act(row, "start")) toast((row.title ? windowName(row.title) : row.name) + " started again");
 }
-async function stopAll(n) {
+async function stopAll(n, working = n) {
 	try {
 		const out = await api("/api/unattended/running/stop-all", { method: "POST" });
 		const failed = out?.failed || [];
 		const unheard = out?.not_reached || unheardText(out?.computers);
-		if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
-		else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard, { error: true });
-		else toast("Stopped all " + n + ". Each one is kept with Start again");
+		const still = (out?.finishing || []).map((f) => ({
+			id: f.id,
+			title: f.title,
+			name: f.title
+		}));
+		const nowAct = still.length ? {
+			duration: UNDO_MS$1 * 3,
+			action: stopNowAction(still)
+		} : {};
+		const tail = still.length ? ". " + finishingLine(still.map((f) => f.title)) : "";
+		if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; ") + tail, {
+			error: true,
+			...nowAct
+		});
+		else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard + (tail ? " " + tail.slice(2) : ""), {
+			error: true,
+			...nowAct
+		});
+		else toast(stopAllToast(n, still.map((f) => f.title), working), nowAct);
 	} catch (err) {
 		toast("Stop all didn't go through: " + refusal(err), { error: true });
 	} finally {
@@ -126939,6 +127151,13 @@ function rowStopWord(row) {
 	return row.group === "route" ? END_ROUTE : row.stop;
 }
 function RowButton({ row }) {
+	if (row.finishing) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "quiet",
+		title: "Pauses it at once, mid-turn. Its work stays",
+		onClick: () => void stopNow([row]),
+		children: STOP_NOW
+	});
 	if (row.state === "stopped") return row.can_start ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 		size: "sm",
 		variant: "quiet",
@@ -126960,7 +127179,7 @@ function NextLine({ row }) {
 	});
 }
 function PlainRow({ row }) {
-	const stopped = row.state === "stopped";
+	const stopped = row.state === "stopped" && !row.finishing;
 	const who = row.title ? windowName(row.title) : row.name;
 	const line = stopped ? stoppedWord(row) : row.group === "helpers" ? row.why || row.what : row.what;
 	const sub = row.group === "route" ? row.name : row.group === "helpers" ? row.what : row.group === "working" ? row.task || "" : "";
@@ -127054,7 +127273,7 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 	(0, import_react.useEffect)(() => {
 		if (!stopAsked || data === void 0) return;
 		useStopAllAsk.setState((s) => ({ done: s.asked }));
-		if (n > 0 && parts) setAsking(true);
+		if (parts && parts.total > 0) setAsking(true);
 		else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.", { icon: "st-idle" });
 	}, [
 		stopAsked,
@@ -127074,11 +127293,11 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 						className: "rp-count",
 						children: n
 					})]
-				}), n > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				}), (parts?.total || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					variant: "secondary",
 					onClick: () => setAsking(true),
-					children: "Stop all " + n + "…"
+					children: "Stop all " + parts.total + "…"
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -127151,7 +127370,7 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 				onCancel: () => setAsking(false),
 				onConfirm: () => {
 					setAsking(false);
-					stopAll(parts.total);
+					stopAll(parts.total, parts.working);
 				}
 			})
 		]
@@ -127171,7 +127390,7 @@ var ROUTES_TAB_LABEL = {
 };
 var ROUTES_TAB_TIP = {
 	saved: "The routes you saved, and the one you are editing",
-	running: "Everything that works or starts without you, on a route or not, with Stop on each row",
+	running: "Everything that works or starts without you, on a route or not, with Stop on each row. Its number counts all of them; Routes counts the sessions on a route",
 	canvas: "Every session's route on one board, with the birds"
 };
 function decode(s) {
@@ -127395,73 +127614,213 @@ function openStopAll() {
 	openRoutes("running");
 }
 //#endregion
-//#region src/components/omnibox/usePlacements.ts
-var PLACE_DEBOUNCE_MS = 400;
-var CACHE_MAX = 64;
-function piecesNow(thoughts, names, picks) {
-	return thoughts.map((t) => {
-		const cue = placeByCue(t, names);
-		if (cue) return cue;
-		const pick = picks.get(t);
-		if (!pick) return waitingPiece(t);
-		const at = unknownAtName(t, names, pick.how);
-		if (at) return heldForName(t, at, pick.choices[0] || names[0] || null);
-		return placeFromPick(t, pick);
+//#region src/components/omnibox/serverPlaces.ts
+var PREVIEW_DEBOUNCE_MS$1 = 250;
+var ENTER_WAIT_MS = 1500;
+var LOOKING = "Looking for its place…";
+var str = (v) => typeof v === "string" ? v : "";
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+function folderName(path) {
+	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
+	return parts[parts.length - 1] || "";
+}
+function placeOf$1(raw, why = "") {
+	const r = obj(raw);
+	const wire = { ...r };
+	const kind = str(r.kind);
+	if (kind === "session" && str(r.title)) {
+		const also = Array.isArray(r.also) ? r.also.filter((t) => typeof t === "string" && !!t) : [];
+		return {
+			kind: "session",
+			title: str(r.title),
+			how: "server",
+			why,
+			confidence: "high",
+			...also.length ? { also } : {},
+			...r.answer === true ? { answer: true } : {},
+			...str(r.choice) ? { choice: str(r.choice) } : {},
+			...r.deny === true ? { deny: true } : {},
+			...str(r.wait) ? { wait: str(r.wait) } : {},
+			wire
+		};
+	}
+	if (kind === "new") {
+		const path = str(r.repo_path);
+		return {
+			kind: "new",
+			why,
+			...path ? {
+				repoPath: path,
+				repoName: str(r.repo_name) || folderName(path)
+			} : {},
+			wire
+		};
+	}
+	if (kind === "idea") return {
+		kind: "idea",
+		why,
+		wire
+	};
+	if (kind === "remind") return {
+		kind: "remind",
+		when: str(r.when),
+		why,
+		wire
+	};
+	if (kind === "schedule") {
+		const path = str(r.repo_path);
+		const schedule = obj(r.schedule);
+		return {
+			kind: "schedule",
+			when: str(r.when),
+			schedule: schedule || scheduleBody$1({}),
+			prompt: str(r.prompt),
+			why,
+			...path ? {
+				repoPath: path,
+				repoName: folderName(path)
+			} : {},
+			wire
+		};
+	}
+	return null;
+}
+function commandOf(c) {
+	return {
+		verb: str(c.verb),
+		...str(c.title) ? { title: str(c.title) } : {},
+		...str(c.to) ? { to: str(c.to) } : {},
+		...c.all === true ? { all: true } : {}
+	};
+}
+function serverCommandText(c) {
+	if (!c?.title) return "";
+	const verb = c.verb === "resume" ? "wake" : c.verb;
+	return c.verb === "move" ? c.to ? `move ${c.title} to ${c.to}` : "" : `${verb} ${c.title}`;
+}
+function pieceOf(raw) {
+	const r = obj(raw);
+	const quote = tidyThought(str(r.quote) || str(r.text));
+	const why = str(r.why);
+	const to = placeOf$1(r.to, why);
+	const choices = (Array.isArray(r.choices) ? r.choices : []).map((c) => placeOf$1(c, "You picked it")).filter((c) => !!c);
+	const ask = str(r.ask);
+	return {
+		quote,
+		text: str(r.text) || quote,
+		to,
+		why: to ? "" : why || "Not sure where this goes",
+		choices: to ? [] : choices,
+		...!to && (ask === "command" || ask === "help" || ask === "status") ? { ask } : {},
+		...!to && str(r.look) ? { look: str(r.look) } : {},
+		...!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {},
+		...!to && r.offer_help === true ? { offerHelp: true } : {}
+	};
+}
+function piecesOf(body) {
+	const list = obj(body).pieces;
+	return Array.isArray(list) ? list.map(pieceOf) : [];
+}
+function previewKey(text, here) {
+	return (here || "") + "\n" + text.trim();
+}
+async function fetchPreview(text, here, signal) {
+	return piecesOf(await api("/api/dispatch/preview", {
+		method: "POST",
+		json: {
+			text: text.trim(),
+			...here ? { here } : {}
+		},
+		signal
+	}));
+}
+function wireOf(p) {
+	if (p.wire) return p.wire;
+	if (p.kind === "session") return {
+		kind: "session",
+		title: p.title,
+		...p.also?.length ? { also: p.also } : {}
+	};
+	if (p.kind === "new") return {
+		kind: "new",
+		...p.repoPath ? { repo_path: p.repoPath } : {}
+	};
+	if (p.kind === "schedule") return {
+		kind: "schedule",
+		...p.repoPath ? { repo_path: p.repoPath } : {}
+	};
+	return { kind: p.kind };
+}
+function seenPieces(pieces) {
+	return pieces.map((p) => p.to ? {
+		quote: p.quote,
+		to: wireOf(p.to)
+	} : {
+		quote: p.quote,
+		held: true
 	});
 }
-function usePlacements(text, enabled, names) {
-	const thoughts = (0, import_react.useMemo)(() => enabled ? splitThoughts(text) : [], [text, enabled]);
+function useServerPlaces(text, enabled, here) {
+	const key = previewKey(text, here);
 	const cache = (0, import_react.useRef)(/* @__PURE__ */ new Map());
-	const [tick, setTick] = (0, import_react.useState)(0);
-	const [failed, setFailed] = (0, import_react.useState)(false);
-	const namesKey = names.join("\n");
+	const [, setTick] = (0, import_react.useState)(0);
+	const [failedKey, setFailedKey] = (0, import_react.useState)("");
 	(0, import_react.useEffect)(() => {
-		if (!enabled) return;
-		const ask = thoughts.filter((t) => !cache.current.has(t) && !placeByCue(t, names));
-		if (!ask.length) return;
+		if (!enabled || !text.trim() || cache.current.has(key)) return;
 		const ctl = new AbortController();
 		const timer = setTimeout(() => {
-			Promise.all(ask.map((t) => routePrompt(t, ctl.signal).then((p) => {
+			fetchPreview(text, here, ctl.signal).then((pieces) => {
 				const c = cache.current;
-				c.set(t, p);
-				if (c.size > CACHE_MAX) c.delete(c.keys().next().value);
+				c.set(key, pieces);
+				if (c.size > 64) c.delete(c.keys().next().value);
+				setTick((n) => n + 1);
 			}, () => {
-				if (ctl.signal.aborted) return;
-				cache.current.set(t, {
-					target: null,
-					targets: [],
-					new: false,
-					confidence: "low",
-					reason: "Couldn't ask where this goes",
-					choices: [],
-					how: "none",
-					text: t,
-					repo: null
-				});
-				setFailed(true);
-			}))).then(() => {
-				if (!ctl.signal.aborted) setTick((n) => n + 1);
+				if (!ctl.signal.aborted) setFailedKey(key);
 			});
-		}, PLACE_DEBOUNCE_MS);
+		}, PREVIEW_DEBOUNCE_MS$1);
 		return () => {
 			clearTimeout(timer);
 			ctl.abort();
 		};
-	}, [
-		thoughts,
-		enabled,
-		namesKey
-	]);
-	const pieces = (0, import_react.useMemo)(() => piecesNow(thoughts, names, cache.current), [
-		thoughts,
-		namesKey,
-		tick
-	]);
+	}, [key, enabled]);
 	return {
-		pieces,
-		ready: pieces.every((p) => p.to || p.choices.length),
-		failed
+		pieces: enabled ? cache.current.get(key) ?? null : null,
+		failed: failedKey === key,
+		key
 	};
+}
+async function piecesForEnter(text, here, shown, waitMs = ENTER_WAIT_MS) {
+	if (shown) return shown;
+	const ctl = new AbortController();
+	const late = new Promise((res) => setTimeout(() => res(null), waitMs));
+	try {
+		return await Promise.race([fetchPreview(text, here, ctl.signal).catch(() => null), late]);
+	} finally {
+		ctl.abort();
+	}
+}
+function leadOf(piece) {
+	if (!piece || piece.why === LOOKING) return void 0;
+	const to = piece.to;
+	if (to?.kind === "session") {
+		const asked = to.answer || to.deny || !!to.choice;
+		return {
+			session: to.title,
+			why: asked ? "It asked; this sends your words as a message" : "Where Enter sends it"
+		};
+	}
+	if (to?.kind === "new" || to?.kind === "schedule") return to.repoPath ? { repo: {
+		path: to.repoPath,
+		name: to.repoName || folderName(to.repoPath)
+	} } : void 0;
+	if (to) return void 0;
+	const sessions = piece.choices.filter((c) => c.kind === "session").map((c) => c.title);
+	const projects = piece.choices.filter((c) => c.kind === "new" && c.repoPath);
+	if (!sessions.length) return projects.length >= 2 ? {
+		repo: null,
+		choices: []
+	} : { choices: [] };
+	return sessions.length >= 2 ? { choices: sessions } : void 0;
 }
 //#endregion
 //#region src/components/work/RecentlySent.tsx
@@ -127632,6 +127991,13 @@ function reachedSessions(p) {
 	const named = [...r.typed || [], ...Object.keys(r.queued || {})];
 	return named.length ? named : [p.to.title, ...p.to.also || []];
 }
+function landedSessions(p) {
+	if (p.state === "sent" && p.to?.kind === "new") {
+		const t = p.result?.session || p.to.title || "";
+		return t ? [t] : [];
+	}
+	return reachedSessions(p);
+}
 function pieceKey(b, p) {
 	return b + ":" + p;
 }
@@ -127651,12 +128017,15 @@ var useDispatch = create((set, get) => {
 	const noteReached = (before, after) => {
 		for (const p of after.pieces) {
 			const was = before?.pieces.find((q) => q.id === p.id);
-			const now = reachedSessions(p);
+			const now = landedSessions(p);
 			if (!now.length) continue;
-			const had = was ? reachedSessions(was) : [];
+			const had = was ? landedSessions(was) : [];
 			for (const title of now) {
 				if (had.includes(title)) continue;
-				noteSent(title, p.text);
+				noteSent(title, p.text, before ? Date.now() : after.at * 1e3, {
+					batch: after.id,
+					piece: p.id
+				});
 				if (p.state === "sent") holdWorking(title);
 			}
 		}
@@ -127830,6 +128199,81 @@ function offerFor(s, batch, piece) {
 	return s.offers[pieceKey(batch, piece)] || null;
 }
 //#endregion
+//#region src/components/dispatch/sentMove.ts
+var KEEP_AS_IDEA = "Keep it as an idea";
+var KEPT_AS_IDEA = "Kept as an idea in Your list.";
+var AlreadyActed = class extends Error {
+	to;
+	constructor(words, to) {
+		super(words);
+		this.to = to;
+	}
+};
+async function moveSent(from, entry, to, anyway = false) {
+	if (entry.from) return movePiece(from, entry, entry.from, to, anyway);
+	try {
+		const body = await api("/api/router/move", {
+			method: "POST",
+			json: {
+				from,
+				text: entry.text,
+				to,
+				sent_at: entry.at / 1e3,
+				...anyway ? { anyway: true } : {}
+			}
+		});
+		const landed = to.kind === "idea" ? "" : String(body?.to || (to.kind === "session" ? to.title : ""));
+		dropSent(from);
+		if (landed) noteSent(landed, entry.text);
+		return {
+			words: String(body?.words || (to.kind === "idea" ? KEPT_AS_IDEA : "Moved to " + landed + ".")),
+			to: landed
+		};
+	} catch (err) {
+		const b = err instanceof ApiError ? err.body : null;
+		if (err instanceof ApiError && err.status === 409 && b?.acted) throw new AlreadyActed(String(b.error || err.message), to);
+		throw err;
+	}
+}
+async function movePiece(from, entry, pid, to, anyway) {
+	const place = to.kind === "session" ? {
+		kind: "session",
+		title: to.title
+	} : { kind: to.kind };
+	try {
+		const body = await api("/api/dispatch/" + encodeURIComponent(pid.batch) + "/" + encodeURIComponent(pid.piece) + "/move", {
+			method: "POST",
+			json: {
+				to: place,
+				...anyway ? { anyway: true } : {}
+			}
+		});
+		dropSent(from);
+		const p = body?.batch?.pieces?.find((x) => x.id === pid.piece);
+		const where = to.kind === "session" ? "Moved to " + to.title + "." : to.kind === "new" ? "Moved to a new session." : KEPT_AS_IDEA;
+		const extra = [p?.kept_by?.words, p?.stopping?.words].filter(Boolean).join(" ");
+		return {
+			words: extra ? where + " " + extra : where,
+			to: to.kind === "session" ? to.title : ""
+		};
+	} catch (err) {
+		const b = err instanceof ApiError ? err.body : null;
+		if (err instanceof ApiError && err.status === 409 && b?.acted) throw new AlreadyActed(String(b.error || err.message), to);
+		throw err;
+	}
+}
+async function likelyHome(from, text) {
+	try {
+		const r = await api("/api/router/route", {
+			method: "POST",
+			json: { text }
+		});
+		return [r?.target || "", ...r?.choices || []].filter((t) => t && t !== from)[0] || "";
+	} catch {
+		return "";
+	}
+}
+//#endregion
 //#region src/components/dispatch/Dispatch.tsx
 var PIECES_MAX = 12;
 function openDispatch(opts = {}) {
@@ -127894,6 +128338,9 @@ function SessionMark({ title, byTitle }) {
 		label: st.word
 	});
 }
+function movesLanded(p) {
+	return p.state === "waiting" || p.state === "sent" || p.state === "queued";
+}
 function Elsewhere({ piece, batch, held }) {
 	const m = useMenuTrigger();
 	const { data: instances } = useInstances();
@@ -127901,6 +128348,7 @@ function Elsewhere({ piece, batch, held }) {
 	const here = piece.to?.kind === "session" ? piece.to.title : "";
 	const sessions = (instances || []).filter((i) => i.title && i.title !== here).slice(0, 8);
 	const go = (to) => held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to);
+	const moves = !held && movesLanded(piece);
 	const entries = [
 		...sessions.length ? [{
 			kind: "group",
@@ -127924,7 +128372,7 @@ function Elsewhere({ piece, batch, held }) {
 		},
 		{
 			id: "idea",
-			label: "Save as an idea",
+			label: moves ? KEEP_AS_IDEA : "Save as an idea",
 			icon: "idea",
 			onSelect: () => void go({ kind: "idea" })
 		}
@@ -127933,10 +128381,10 @@ function Elsewhere({ piece, batch, held }) {
 		size: "sm",
 		variant: "quiet",
 		...m.triggerProps,
-		children: "Elsewhere…"
+		children: moves ? "Move it…" : "Elsewhere…"
 	}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 		...m.menuProps,
-		label: "Send it elsewhere",
+		label: moves ? "Move it to" : "Send it elsewhere",
 		side: "bottom",
 		align: "end",
 		entries
@@ -128656,7 +129104,18 @@ function TopBox({ host }) {
 		findText,
 		searchTick
 	]);
-	const placedRaw = usePlacements(text, open && mode === "many", names);
+	const here = useUi((s) => s.focused);
+	const server = useServerPlaces(text, open && !guest && !stopAsk && (mode === "one" || mode === "many"), here);
+	const serverPieces = server.pieces;
+	const placedRaw = (0, import_react.useMemo)(() => ({
+		pieces: serverPieces ?? splitThoughts(text).map(waitingPiece),
+		ready: !!serverPieces,
+		failed: server.failed
+	}), [
+		serverPieces,
+		text,
+		server.failed
+	]);
 	const placed = (0, import_react.useMemo)(() => {
 		const keys = lineKeys(placedRaw.pieces.map((p) => p.quote));
 		return {
@@ -128667,28 +129126,31 @@ function TopBox({ host }) {
 			} : p)
 		};
 	}, [placedRaw, picks]);
-	const resolve = (0, import_react.useCallback)((p) => {
-		if (p.to?.kind !== "session") return p;
-		const title = (n) => nameToTitle.get(n) ?? n;
-		return {
-			...p,
-			to: {
-				...p.to,
-				title: title(p.to.title),
-				...p.to.also ? { also: p.to.also.map(title) } : {}
-			}
+	const onePiece = (0, import_react.useMemo)(() => {
+		if (mode !== "one" || guest || !text.trim()) return null;
+		if (!serverPieces) return {
+			...waitingPiece(text.trim()),
+			why: LOOKING
 		};
-	}, [nameToTitle]);
+		return serverPieces.length === 1 ? serverPieces[0] : null;
+	}, [
+		mode,
+		guest,
+		text,
+		serverPieces
+	]);
+	const lead = (0, import_react.useMemo)(() => leadOf(onePiece), [onePiece]);
 	const close = (0, import_react.useCallback)(() => closeDialog(), [closeDialog]);
 	const wb = useWorkBox({
 		text: !guest && !stopAsk && (mode === "one" || mode === "many" && onePlace) ? text : "",
 		place: "top",
-		here: useUi((s) => s.focused),
+		here,
 		onDone: () => {
 			setText("");
 			close();
 		},
-		onUndo: (t) => openTopBox(t)
+		onUndo: (t) => openTopBox(t),
+		lead
 	});
 	const unknownAt = (0, import_react.useMemo)(() => mode === "one" && !guest && !stopAsk ? unknownAtName(text, names, wb.data ? wb.data.match?.how ?? "" : void 0) : null, [
 		mode,
@@ -128708,75 +129170,14 @@ function TopBox({ host }) {
 	const wbNow = (0, import_react.useRef)(wb);
 	wbNow.current = wb;
 	const newDetail = wb.viewProps.rows[DEST_ORDER.indexOf("new")]?.detail;
-	const onePiece = (0, import_react.useMemo)(() => {
-		if (mode !== "one" || guest || !text.trim()) return null;
-		const cue = placeByCue(text.trim(), names);
-		if (cue) return resolve(cue);
-		const d = wb.data;
-		const quote = text.trim();
-		if (!d) return {
-			quote,
-			text: quote,
-			to: null,
-			why: "",
-			choices: []
-		};
-		if (d.preselect === "send" && d.match && !d.ask_first) return {
-			quote,
-			text: d.text || quote,
-			to: {
-				kind: "session",
-				title: d.match.title,
-				how: d.match.how,
-				why: d.match.why,
-				confidence: d.match.confidence
-			},
-			why: "",
-			choices: []
-		};
-		if (d.ask_first && d.match) return {
-			quote,
-			text: d.text || quote,
-			to: null,
-			why: "You asked to pick every time",
-			choices: [{
-				kind: "session",
-				title: d.match.title,
-				how: "picked",
-				why: "You picked it",
-				confidence: ""
-			}, {
-				kind: "new",
-				repoPath: d.repo?.path,
-				repoName: d.repo?.name,
-				why: ""
-			}]
-		};
-		return {
-			quote,
-			text: quote,
-			to: {
-				kind: "new",
-				repoPath: d.repo?.path,
-				repoName: d.repo?.name,
-				why: "No session is on this"
-			},
-			why: "",
-			choices: []
-		};
-	}, [
-		mode,
-		guest,
-		text,
-		names,
-		resolve,
-		wb.data
-	]);
 	const send = (0, import_react.useCallback)(async (all) => {
 		const t = all.trim();
 		if (!t || useDispatch.getState().sending) return;
 		if (stopRequest(t, finderRows())) return;
-		const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);
+		const hereNow = useUi.getState().focused;
+		const shown = server.key === previewKey(t, hereNow) ? serverPieces : null;
+		const lines = Object.keys(picks).length ? shown : await piecesForEnter(t, hereNow, shown);
+		const plan = sendPlan(t, picks, lines, pickedFrom.current);
 		if (!plan.go) {
 			setPicks(plan.picks);
 			setChanged(new Set(plan.changed));
@@ -128784,7 +129185,7 @@ function TopBox({ host }) {
 		}
 		try {
 			await useDispatch.getState().send(t, {
-				here: useUi.getState().focused,
+				here: hereNow,
 				...plan.pieces ? { pieces: plan.pieces } : {}
 			});
 			setText("");
@@ -128795,7 +129196,11 @@ function TopBox({ host }) {
 		} catch (err) {
 			toast("Couldn't send it: " + err.message);
 		}
-	}, [picks, placedRaw.pieces]);
+	}, [
+		picks,
+		server.key,
+		serverPieces
+	]);
 	const sendPicked = (0, import_react.useCallback)(async (all, title) => {
 		const t = all.trim();
 		if (!t || useDispatch.getState().sending) return;
@@ -128895,6 +129300,8 @@ function TopBox({ host }) {
 		})).filter((r, i, all) => all.findIndex((x) => x.label === r.label) === i);
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
 		const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
+		const serverText = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk && onePiece?.ask === "command" ? serverCommandText(onePiece.command) : "";
+		const serverVerb = serverText ? verbOnName(serverText, sessions, computers || [], closed) : null;
 		const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, {
 			sessions,
 			computers: computers || [],
@@ -128908,11 +129315,21 @@ function TopBox({ host }) {
 			label: "Open " + r.name,
 			icon: "chev-r"
 		}));
-		const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length;
+		const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length && !serverVerb;
 		const named1 = plain ? placeByCue(text.trim(), names) : null;
-		const askFirst = plain && named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]);
+		const serverAsk = plain ? onePiece?.ask : void 0;
+		const lookRow = serverAsk === "status" && onePiece?.look ? sessions.find((r) => r.title === onePiece.look) : void 0;
+		const askFirst = plain && !lookRow && (serverAsk === "help" || named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]));
 		if (cmd) lead = commandRow(cmd, actions, themeLight);
 		else if (openRows.length) lead = null;
+		else if (lookRow) lead = {
+			...sessionRow(lookRow, 0, manyDevices),
+			key: "look:" + lookRow.title,
+			kind: "lead",
+			label: "Open " + lookRow.name,
+			sub: "a question about " + lookRow.name + ": its state · nothing is sent",
+			icon: "chev-r"
+		};
 		else if (plain && looseStop(text)) lead = {
 			...stopRows({ kind: "all" }, null)[0],
 			key: "stop:loose"
@@ -128929,7 +129346,7 @@ function TopBox({ host }) {
 			...fromAction(LEGEND_ACTION, "lead", 0),
 			icon: "help"
 		};
-		else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
+		else if (!hit && !closedHit && (guest || looksLikeFind(text) && !isReply(text))) {
 			const strongSetting = settings[0]?.strong || searchSettings(q, 1).find((e) => {
 				const s = settingsMatchScore(e, q.toLowerCase());
 				return s >= 0 && s <= 4;
@@ -128981,6 +129398,11 @@ function TopBox({ host }) {
 			label: verbAsk.hits.length > 1 ? "Sessions" : "Session",
 			rows: verbRows(verbAsk, computers || [], () => setCursor(1))
 		});
+		else if (serverVerb) out.push({
+			id: "verb",
+			label: serverVerb.hits.length > 1 ? "Sessions" : "Session",
+			rows: verbRows(serverVerb, computers || [], () => setCursor(1))
+		});
 		else if (openRows.length) out.push({
 			id: "open",
 			label: "Open a session",
@@ -129003,7 +129425,7 @@ function TopBox({ host }) {
 			})
 		});
 		else if (!guest && !stopAsk && (mode === "one" || mode === "many")) {
-			const where = onePiece?.to ? "→ " + placeLabel(onePiece.to) : onePiece && onePiece.choices.length ? "held until you pick a place" : "each goes to the right session, or starts one";
+			const where = enterLine(mode, onePiece, placedRaw.ready);
 			out.push({
 				id: "dispatch",
 				label: "Dispatch",
@@ -129028,6 +129450,17 @@ function TopBox({ host }) {
 				})).filter((r) => r.label !== hidden)
 			});
 		}
+		if (mode === "one" && !guest && !askFirst && onePiece?.offerHelp && !onePiece.to) out.push({
+			id: "ask",
+			label: "Or ask MindFlock",
+			rows: [{
+				key: "ask:offer",
+				kind: "command",
+				label: askRowLabel(text),
+				icon: "help",
+				run: () => openAskHelp(text.trim())
+			}]
+		});
 		if (onePlace) return out;
 		const sessionRows = foundSessions.filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":"))).filter((r) => !named.includes(r)).slice(0, SESSIONS_MAX).map((r, i) => sessionRow(r, i, manyDevices));
 		if (sessionRows.length) out.push({
@@ -129405,10 +129838,20 @@ function hiddenDest(mode, piece) {
 	return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
 }
 function placeLabel(p) {
-	return p.kind === "session" ? namesLine([p.title, ...p.also || []].map(windowName)) : placeWords$2(p);
+	if (p.kind !== "session") return placeWords$2(p);
+	const how = sessionHow(p);
+	return namesLine([p.title, ...p.also || []].map(windowName)) + (how ? " · " + how : "");
+}
+function enterLine(mode, one, ready) {
+	if (mode === "one" && one) {
+		if (one.to) return "→ " + placeLabel(one.to);
+		if (one.choices.length) return "Not sent yet: " + (one.why || "not sure where this goes");
+		return LOOKING;
+	}
+	return ready ? "each goes where its line says" : LOOKING;
 }
 function placeIcon(p) {
-	return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : "schedule";
+	return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "remind" ? "check" : "schedule";
 }
 function sendManyWords(n) {
 	return n > PIECES_MAX ? "Send " + (PIECES_MAX - 1) + " thoughts; the rest waits for you" : sendAllWords(n);
@@ -129425,29 +129868,14 @@ function lineKeys(lines) {
 		return k + "#" + n;
 	});
 }
-function wirePlace(p) {
-	if (p.kind === "session") return {
-		kind: "session",
-		title: p.title,
-		...p.also?.length ? { also: p.also } : {}
-	};
-	if (p.kind === "new") return {
-		kind: "new",
-		...p.repoPath ? { repo_path: p.repoPath } : {}
-	};
-	if (p.kind === "schedule") return {
-		kind: "schedule",
-		...p.repoPath ? { repo_path: p.repoPath } : {}
-	};
-	return { kind: p.kind };
-}
+var wirePlace = wireOf;
 function sendPlan(text, picks, preview, pickedFrom) {
 	const picked = Object.keys(picks);
 	if (!picked.length) return {
 		go: true,
-		pieces: null
+		pieces: preview && preview.length ? seenPieces(preview) : null
 	};
-	const lines = splitThoughts(text);
+	const lines = preview && preview.length ? preview.map((p) => p.quote) : splitThoughts(text);
 	const keys = lineKeys(lines);
 	if (picked.some((k) => !keys.includes(k))) {
 		const kept = {};
@@ -129459,7 +129887,8 @@ function sendPlan(text, picks, preview, pickedFrom) {
 			changed: changed.length ? changed : ["*"]
 		};
 	}
-	const shown = new Map(lineKeys(preview.map((p) => p.quote)).map((k, i) => [k, preview[i]]));
+	const seen = preview || [];
+	const shown = new Map(lineKeys(seen.map((p) => p.quote)).map((k, i) => [k, seen[i]]));
 	return {
 		go: true,
 		pieces: lines.map((quote, i) => {
@@ -129469,11 +129898,15 @@ function sendPlan(text, picks, preview, pickedFrom) {
 				to: wirePlace(mine),
 				picked: true
 			};
-			const seen = shown.get(keys[i])?.to;
-			return seen ? {
+			const line = shown.get(keys[i]);
+			if (!line) return { quote };
+			return line.to ? {
 				quote,
-				to: wirePlace(seen)
-			} : { quote };
+				to: wirePlace(line.to)
+			} : {
+				quote,
+				held: true
+			};
 		})
 	};
 }
@@ -129575,10 +130008,10 @@ function Previews({ pieces, sessions, changed, onPick }) {
 							className: "tbx-mark"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "tbx-warn",
-							children: "held until you pick a place"
+							children: p.why || "held until you pick a place"
 						})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "tbx-muted",
-							children: "finding its place…"
+							children: LOOKING
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangePlace, {
 							piece: p,
 							pickKey: keys[i],
@@ -130939,7 +131372,7 @@ function useTodoBadge() {
 //#region src/components/LowerBar.tsx
 function loopTabs(s, open) {
 	const onRouteWords = s.onRoute === 1 ? "1 session on a route" : s.onRoute + " sessions on a route";
-	const routesLine = s.onRoute > 0 ? (s.onRoute === 1 ? "1 session is on a route now" : s.onRoute + " sessions are on a route now") + ". Running by itself also counts agents working with no route, and what starts work by itself" : "";
+	const routesLine = s.onRoute > 0 ? (s.onRoute === 1 ? "1 session is on a route now" : s.onRoute + " sessions are on a route now") + ": a route, or Commit, Push, Open a PR or Merge after the agent. Running by itself also counts agents working with no route, and what starts work by itself" : "";
 	return [
 		{
 			key: "incoming",
@@ -131279,44 +131712,48 @@ registerBarItem({
 function NeedsYouPagesItem(_) {
 	const open = todoTally(0, useTodoBadge()).open;
 	const page = useNeedsYouPage();
-	const notDone = openCount$1(useWorkOpen().data);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "lb-views",
 		id: "lb-needsyou-pages",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "mf-bar-btn" + (page === "yours" ? " is-active" : ""),
-				id: "lb-yourlist",
-				"aria-current": page === "yours" ? "page" : void 0,
-				onClick: () => useUi.getState().openDecisions({ tab: "todo" }),
-				children: [YOUR_LIST, open > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "lb-n",
-					children: open
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "mf-bar-btn" + (page === "answers" ? " is-active" : ""),
-				id: "lb-answers",
-				"aria-current": page === "answers" ? "page" : void 0,
-				onClick: () => useUi.getState().openDecisions({ tab: "history" }),
-				children: "Your answers"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "mf-bar-btn" + (page === "notdone" ? " is-active" : ""),
-				id: "lb-notdone",
-				"aria-current": page === "notdone" ? "page" : void 0,
-				title: "Work you started that is not done yet: being built, waiting for the deploy, checked live",
-				onClick: () => useUi.getState().openDecisions({ tab: "notdone" }),
-				children: [NOT_DONE, notDone > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "lb-n",
-					"aria-label": notDone + " not done",
-					children: notDone
-				})]
-			})
-		]
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: "mf-bar-btn" + (page === "yours" ? " is-active" : ""),
+			id: "lb-yourlist",
+			"aria-current": page === "yours" ? "page" : void 0,
+			onClick: () => useUi.getState().openDecisions({ tab: "todo" }),
+			children: [YOUR_LIST, open > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "lb-n",
+				children: open
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "mf-bar-btn" + (page === "answers" ? " is-active" : ""),
+			id: "lb-answers",
+			"aria-current": page === "answers" ? "page" : void 0,
+			onClick: () => useUi.getState().openDecisions({ tab: "history" }),
+			children: "Your answers"
+		})]
+	});
+}
+function NotDoneItem(_) {
+	const page = useNeedsYouPage();
+	const notDone = openCount$1(useWorkOpen().data);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "lb-views",
+		id: "lb-needsyou-notdone",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: "mf-bar-btn" + (page === "notdone" ? " is-active" : ""),
+			id: "lb-notdone",
+			"aria-current": page === "notdone" ? "page" : void 0,
+			title: "Work you started that is not done yet: being built, waiting for the deploy, checked live",
+			onClick: () => useUi.getState().openDecisions({ tab: "notdone" }),
+			children: [NOT_DONE, notDone > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "lb-n",
+				"aria-label": notDone + " not done",
+				children: notDone
+			})]
+		})
 	});
 }
 registerBarItem({
@@ -131324,7 +131761,7 @@ registerBarItem({
 	bar: "lower",
 	zone: "middle",
 	order: 20,
-	label: "Your list, Your answers and Not done yet",
+	label: "Your list and Your answers",
 	view: "needs-you",
 	render: NeedsYouPagesItem,
 	foldAs: {
@@ -131335,24 +131772,25 @@ registerBarItem({
 		id: "needs-you.pages",
 		label: YOUR_LIST,
 		icon: "st-asks",
-		submenu: [
-			{
-				id: "needs-you.pages.todo",
-				label: YOUR_LIST,
-				onSelect: () => useUi.getState().openDecisions({ tab: "todo" })
-			},
-			{
-				id: "needs-you.pages.history",
-				label: "Your answers",
-				onSelect: () => useUi.getState().openDecisions({ tab: "history" })
-			},
-			{
-				id: "needs-you.pages.notdone",
-				label: NOT_DONE,
-				onSelect: () => useUi.getState().openDecisions({ tab: "notdone" })
-			}
-		]
+		submenu: [{
+			id: "needs-you.pages.todo",
+			label: YOUR_LIST,
+			onSelect: () => useUi.getState().openDecisions({ tab: "todo" })
+		}, {
+			id: "needs-you.pages.history",
+			label: "Your answers",
+			onSelect: () => useUi.getState().openDecisions({ tab: "history" })
+		}]
 	})
+});
+registerBarItem({
+	id: "lower.needsyou.notdone",
+	bar: "lower",
+	zone: "middle",
+	order: 25,
+	label: NOT_DONE,
+	view: "needs-you",
+	render: NotDoneItem
 });
 function LowerBar() {
 	const view = useUi((s) => s.view);
@@ -132449,6 +132887,70 @@ async function expectBackgroundJob(title, jobId, secs) {
 	return true;
 }
 //#endregion
+//#region src/components/sidebar/DeleteConfirm.tsx
+function DeleteConfirm({ titles, rows, title, verb, extra, initialFocus, onCancel, onConfirm }) {
+	const [check, setCheck] = (0, import_react.useState)("checking");
+	const [drop, setDrop] = (0, import_react.useState)(false);
+	const key = titles.join("\n");
+	(0, import_react.useEffect)(() => {
+		let on = true;
+		setCheck("checking");
+		fetchDeleteCheck(key.split("\n")).then((c) => on && setCheck(c));
+		return () => {
+			on = false;
+		};
+	}, [key]);
+	const known = check !== "checking" && check !== null;
+	const risks = known ? check.sessions : [];
+	const many = titles.length > 1;
+	const body = many ? deleteManyConfirmText(rows, known ? risks : "checking") : deleteConfirmText(rows[0], known ? risks[0] || null : "checking");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+		title,
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [body, extra] }),
+		verb,
+		destructive: true,
+		initialFocus,
+		onCancel,
+		onConfirm: () => onConfirm(drop && risks.length > 0, risks),
+		children: risks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "check mf-delete-branch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				checked: drop,
+				onChange: (e) => setDrop(e.target.checked)
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: boxLabel(risks, many) })]
+		})
+	});
+}
+var KEEP_FOCUS$1 = { get current() {
+	if (typeof document === "undefined") return null;
+	const all = document.querySelectorAll(".ui-confirm .ui-dlg-cancel");
+	return all[all.length - 1] ?? null;
+} };
+function askDelete(titles, rows, heading, verb, onYes) {
+	if (typeof document === "undefined") return;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = (0, import_client.createRoot)(host);
+	const done = () => {
+		root.unmount();
+		host.remove();
+	};
+	root.render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeleteConfirm, {
+		titles,
+		rows,
+		title: heading,
+		verb,
+		initialFocus: KEEP_FOCUS$1,
+		onCancel: done,
+		onConfirm: (drop, risks) => {
+			done();
+			onYes(drop, risks);
+		}
+	}));
+}
+setAskDelete(askDelete);
+//#endregion
 //#region src/components/sidebar/SessionMenu.tsx
 function endingLabel(kind) {
 	return kind === "closing" ? "Closing…" : "Deleting…";
@@ -132471,8 +132973,16 @@ function withEnding(model, kind) {
 	};
 }
 var DETAIL_MAX = 24;
-function confirmDelete(item, name, onYes) {
+function confirmDelete(item, name, onYes, row) {
 	if (typeof document === "undefined") return;
+	const verb = item.label.replace(/…$/, "");
+	if (item.key === "delete" && row) {
+		askDelete([row.title], [row], name ? verb + " " + name + "?" : verb + " this session?", verb === "Delete" ? "Delete session" : verb, (deleteBranch, risks) => onYes({
+			deleteBranch,
+			risks
+		}));
+		return;
+	}
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	const root = (0, import_client.createRoot)(host);
@@ -132480,7 +132990,6 @@ function confirmDelete(item, name, onYes) {
 		root.unmount();
 		host.remove();
 	};
-	const verb = item.label.replace(/…$/, "");
 	root.render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		title: name ? verb + " " + name + "?" : verb + " this session?",
 		body: item.confirm,
@@ -132498,8 +133007,8 @@ function confirmDelete(item, name, onYes) {
 	}));
 }
 function runner({ onInUse, onDone, name }) {
-	const go = (it) => {
-		const r = it.run();
+	const go = (it, how) => {
+		const r = it.run(how);
 		if (it.key === "delete" && r && typeof r.then === "function") r.then((res) => {
 			const inUse = res?.inUse;
 			if (inUse) onInUse?.(inUse);
@@ -132508,7 +133017,7 @@ function runner({ onInUse, onDone, name }) {
 	return (it) => {
 		if (it.disabled) return;
 		onDone?.();
-		if (it.confirm) confirmDelete(it, name, () => go(it));
+		if (it.confirm) confirmDelete(it, name, (how) => go(it, how), it.row);
 		else go(it);
 	};
 }
@@ -133307,7 +133816,7 @@ var STOP_LINES = {
 	pause: "Stops the agent. Stays in the sidebar; Resume starts it again",
 	sleep: "Stops the agent to free memory. Opening it wakes it, same chat",
 	close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
-	delete: "Deletes its folder and branch, unsaved work too. No way back",
+	delete: "Deletes its folder, unsaved work too. Unmerged commits stay",
 	deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
 	workers: "Helper sessions this one starts, each on its own branch",
 	couldntDo: "Puts it on a list of work to try again later"
@@ -133635,8 +134144,13 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		danger: true,
 		sub: inst.in_place ? STOP_LINES.deleteInPlace : STOP_LINES.delete,
 		confirm: deleteConfirmText(inst),
+		row: {
+			title,
+			branch: inst.branch,
+			in_place: inst.in_place
+		},
 		title: deleteMenuTitle(inst),
-		run: () => deleteSession(title, true)
+		run: (how) => deleteSession(title, true, how)
 	}]);
 	return {
 		groups: [
@@ -134326,12 +134840,13 @@ function hideMany(a, n) {
 		duration: UNDO_MS
 	});
 }
-async function deleteMany(kind, titles) {
+async function deleteMany(kind, titles, deleteBranch = false, risks = []) {
 	const list = titles.slice();
 	if (!list.length) return;
 	const before = beginEnd(list);
-	const request = endMany(kind, list);
-	const said = bulkEndText("Deleted", list.length, list.length, null);
+	const request = endMany(kind, list, deleteBranch);
+	const stays = keptBranchText(risks, deleteBranch);
+	const said = bulkEndText("Deleted", list.length, list.length, null) + (stays ? " · " + stays.charAt(0).toUpperCase() + stays.slice(1) : "");
 	toast(said);
 	useUi.getState().setBulk(list, false);
 	const res = await request;
@@ -134626,19 +135141,20 @@ function SelectionBarView({ rows, instances, folded }) {
 				onClose: more.close,
 				width: 320
 			}),
-			panel === "delete" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+			panel === "delete" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeleteConfirm, {
+				titles,
+				rows,
 				title: "Delete " + sessionsWord(n) + "?",
-				body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [deleteManyConfirmText(rows), deleteRisks(rows).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				extra: deleteRisks(rows).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "mf-selbar-risks",
 					children: deleteRisks(rows).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [r, "."] }, r))
-				})] }),
+				}),
 				verb: "Delete " + sessionsWord(n),
-				destructive: true,
 				initialFocus: KEEP_FOCUS,
 				onCancel: () => setPanel(null),
-				onConfirm: () => {
+				onConfirm: (deleteBranch, risks) => {
 					setPanel(null);
-					deleteMany("delete", titles);
+					deleteMany("delete", titles, deleteBranch, risks);
 				}
 			}),
 			panel === "cleanmissing" && missingTitles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
@@ -148857,6 +149373,10 @@ function landingFailed(l, guess) {
 }
 //#endregion
 //#region src/lib/newSessionSubmit.ts
+function noFolderPath(err) {
+	const body = err instanceof ApiError ? err.body : null;
+	return body && typeof body === "object" && body.reason === "no_folder" ? String(body.path || "") || " " : "";
+}
 var ShortHere = class extends Error {
 	there;
 	constructor(there) {
@@ -148897,7 +149417,10 @@ function newSessionSubmit(ctx) {
 	};
 	const failCreate = (msg) => {
 		setError(msg);
-		toast(msg, { duration: 9e3 });
+		toast(msg, {
+			duration: 9e3,
+			error: true
+		});
 	};
 	const buildBody = (p) => {
 		const body = {
@@ -148984,6 +149507,21 @@ function newSessionSubmit(ctx) {
 			landingFailed(landing, guess);
 			if (err instanceof ShortHere) {
 				setError("");
+				const ui = useUi.getState();
+				if (ui.openDialog !== "new-session") {
+					failedReopen.current = true;
+					setPage(1);
+					ui.openDialogFor("new-session");
+				}
+				return false;
+			}
+			const missing = noFolderPath(err);
+			if (missing && ctx.onNoFolder?.(missing.trim())) {
+				setError("");
+				toast(err.message, {
+					duration: 9e3,
+					error: true
+				});
 				const ui = useUi.getState();
 				if (ui.openDialog !== "new-session") {
 					failedReopen.current = true;
@@ -149879,51 +150417,6 @@ function PaneChecksStrip({ inst }) {
 	});
 }
 //#endregion
-//#region src/components/dispatch/sentMove.ts
-var AlreadyActed = class extends Error {
-	to;
-	constructor(words, to) {
-		super(words);
-		this.to = to;
-	}
-};
-async function moveSent(from, entry, to, anyway = false) {
-	try {
-		const body = await api("/api/router/move", {
-			method: "POST",
-			json: {
-				from,
-				text: entry.text,
-				to,
-				sent_at: entry.at / 1e3,
-				...anyway ? { anyway: true } : {}
-			}
-		});
-		const landed = String(body?.to || (to.kind === "session" ? to.title : ""));
-		dropSent(from);
-		if (landed) noteSent(landed, entry.text);
-		return {
-			words: String(body?.words || "Moved to " + landed + "."),
-			to: landed
-		};
-	} catch (err) {
-		const b = err instanceof ApiError ? err.body : null;
-		if (err instanceof ApiError && err.status === 409 && b?.acted) throw new AlreadyActed(String(b.error || err.message), to);
-		throw err;
-	}
-}
-async function likelyHome(from, text) {
-	try {
-		const r = await api("/api/router/route", {
-			method: "POST",
-			json: { text }
-		});
-		return [r?.target || "", ...r?.choices || []].filter((t) => t && t !== from)[0] || "";
-	} catch {
-		return "";
-	}
-}
-//#endregion
 //#region src/components/dispatch/MoveSent.tsx
 var OFFERED = 8;
 function useSent(title) {
@@ -149959,6 +150452,7 @@ function MoveSent({ title }) {
 			const moved = await moveSent(title, entry, to, anyway);
 			setOffer(null);
 			toast(moved.words);
+			if (entry.from) useDispatch.getState().load();
 		} catch (err) {
 			if (err instanceof AlreadyActed) setOffer({
 				to: err.to,
@@ -149990,9 +150484,16 @@ function MoveSent({ title }) {
 			label: "New session",
 			icon: "plus",
 			onSelect: () => void go({ kind: "new" })
+		},
+		{
+			id: "idea",
+			label: KEEP_AS_IDEA,
+			icon: "idea",
+			onSelect: () => void go({ kind: "idea" })
 		}
 	];
 	const where = offer ? offer.to.kind === "session" ? windowName(offer.to.title) : "a new session" : "";
+	const ask = offer?.to.kind === "idea" ? "Keep it as an idea anyway?" : "Send it to " + where + " anyway?";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 			size: "sm",
@@ -150011,7 +150512,7 @@ function MoveSent({ title }) {
 			entries
 		}) : null,
 		offer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-			title: "Send it to " + where + " anyway?",
+			title: ask,
 			body: offer.words,
 			verb: "Send without undoing",
 			busy,
@@ -158628,7 +159129,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					inst,
 					chip: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneRouteChip, { inst })
 				}) : null,
-				after: !theirs && status.sentence.startsWith(SENT_PREFIX) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSent, { title }) : null
+				after: !theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSent, { title }) : null
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentBlockedBanner, {
 				block: noAgent,
@@ -163010,6 +163511,18 @@ function NewSessionDialog() {
 		setPage,
 		planFolderDo,
 		startAnywayRef: startAnyway,
+		onNoFolder: (path) => {
+			if (!folderPath || general) return false;
+			setFolderCheck({
+				asked: folderPath,
+				plain: false,
+				isGit: false,
+				missing: true,
+				resolved: path || folderPath
+			});
+			shortReopen.current = true;
+			return true;
+		},
 		onShort: (there) => {
 			if (!startable.some((d) => d.device === there.device)) return false;
 			shortReopen.current = true;
@@ -167795,7 +168308,8 @@ function CornerCard() {
 		if (armed) disarm(true);
 		try {
 			const out = await api("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
-			toast(btn.label.replace(/…$/, "") + " — " + title + (out?.effect ? ". " + out.effect : ""));
+			const did = out?.said || out?.effect;
+			toast(btn.label.replace(/…$/, "") + " — " + title + (did ? ". " + did : ""));
 			refreshAnswers();
 		} catch (e) {
 			unnoteAnswered(refs);
@@ -168933,6 +169447,45 @@ function SortPicker({ id, options, pref, onKey, onFlip }) {
 }
 //#endregion
 //#region src/components/dialogs/recentRows.ts
+function foldWorkers(rows) {
+	const parentOf = (r) => r.source === "closed" && r.spawned && r.parent ? r.parent : "";
+	const kids = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const p = parentOf(r);
+		if (p) kids.set(p, [...kids.get(p) || [], r]);
+	}
+	const folded = (p) => (kids.get(p)?.length || 0) >= 2;
+	const foldedAway = (r) => !!parentOf(r) && folded(parentOf(r));
+	const parentsListed = new Set(rows.filter((r) => r.source === "closed" && r.title && !foldedAway(r)).map((r) => r.title || ""));
+	const out = [];
+	const placed = /* @__PURE__ */ new Set();
+	for (const r of rows) {
+		const p = parentOf(r);
+		if (foldedAway(r)) {
+			if (!parentsListed.has(p) && !placed.has(p)) {
+				out.push({
+					fold: p,
+					rows: kids.get(p) || []
+				});
+				placed.add(p);
+			}
+			continue;
+		}
+		out.push({ row: r });
+		const t = r.source === "closed" ? r.title || "" : "";
+		if (t && folded(t) && !placed.has(t)) {
+			out.push({
+				fold: t,
+				rows: kids.get(t) || []
+			});
+			placed.add(t);
+		}
+	}
+	return out;
+}
+function foldLine(parent, n) {
+	return `${n} finished worker${n === 1 ? "" : "s"} of ${parent}`;
+}
 function entryLabel(e, alias = "") {
 	return alias || e.title || e.branch || e.name || "(untitled)";
 }
@@ -169063,6 +169616,27 @@ function refreshNote(before, after) {
 	if (!added && !gone) return "Up to date";
 	return [added ? added + " new" : "", gone ? gone + " gone" : ""].filter(Boolean).join(" · ");
 }
+async function closedRisks(rows) {
+	const ids = rows.filter((r) => r.source === "closed").map((r) => r.id);
+	if (!ids.length) return [];
+	try {
+		const r = await api("/api/delete-check?closed=" + encodeURIComponent(ids.join(",")));
+		return Array.isArray(r?.closed) ? r.closed : [];
+	} catch {
+		return [];
+	}
+}
+function branchStaysLine(rows, risks) {
+	const n = risks.reduce((s, r) => s + r.commits, 0);
+	const commits = n + (n === 1 ? " commit that is" : " commits that are");
+	if (rows.length === 1) {
+		const r = risks[0];
+		if (r) return "Its branch “" + r.branch + "” stays, with its " + commits + " nowhere else.\n";
+		return rows[0].worktree ? "Its branch and commits stay in the repository it came from.\n" : "";
+	}
+	if (!risks.length) return "";
+	return (risks.length === 1 ? "1 of their branches stays" : risks.length + " of their branches stay") + ", with " + commits + " nowhere else.\n";
+}
 //#endregion
 //#region src/components/dialogs/RecentDialog.tsx
 var SORTS = [
@@ -169113,7 +169687,7 @@ function pruneLabel(days) {
 	return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
 }
 function deletable(e) {
-	return e.exists && !e.in_place && !!e.path && !e.active_session;
+	return e.exists && !e.tidied && !e.in_place && !!e.path && !e.active_session;
 }
 function RecentDialog() {
 	const open = useUi((s) => s.openDialog === "recent");
@@ -169208,6 +169782,8 @@ function RecentDialog() {
 		query,
 		aliasOf
 	]);
+	const items = (0, import_react.useMemo)(() => query.trim() ? shown.map((row) => ({ row })) : foldWorkers(shown), [shown, query]);
+	const [openFolds, setOpenFolds] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
 	const byId = (0, import_react.useMemo)(() => new Map(all.map((e) => [e.id, e])), [all]);
 	const sel = useRowSelection((0, import_react.useMemo)(() => sorted.map((e) => e.id), [sorted]), (0, import_react.useMemo)(() => shown.map((e) => e.id), [shown]));
 	const totalBytes = (0, import_react.useMemo)(() => sumBytes(all), [all]);
@@ -169243,7 +169819,8 @@ function RecentDialog() {
 		}
 		const sized = targets.filter((e) => e.size_bytes != null);
 		const sum = sumBytes(sized);
-		const msg = `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") + "\nThis cannot be undone.";
+		const risks = await closedRisks(targets);
+		const msg = `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") + (risks.length ? "\n" + branchStaysLine(targets, risks) : "") + "\nThis cannot be undone.";
 		setAsk({
 			text: msg,
 			okLabel: `Delete ${targets.length}`,
@@ -169326,6 +169903,181 @@ function RecentDialog() {
 		refreshInstances();
 		refreshRecentlyClosed();
 	};
+	const renderRow = (e) => {
+		const gone = !e.exists;
+		const a = aliasOf(e);
+		const days = e.stale ? staleDays(e) : null;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "recent-row" + (sel.has(e.id) ? " picked" : ""),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowCheck, {
+					checked: sel.has(e.id),
+					title: "Select (Shift-click to extend the range)",
+					onToggle: (shift) => sel.toggle(e.id, shift)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "recent-info",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "recent-name",
+							title: [
+								a ? "Saved name: " + a : "",
+								e.branch ? "Branch: " + e.branch : "",
+								e.title ? "Session: " + e.title : "",
+								e.repo ? "Folder: " + e.repo : "",
+								e.path || ""
+							].filter(Boolean).join("\n"),
+							children: label(e)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "recent-sub",
+							children: [
+								e.branch && e.branch !== label(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-slug muted",
+									children: e.branch
+								}),
+								a && e.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-slug muted",
+									children: e.title
+								}),
+								dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-slug muted",
+									children: dirNote(e, a)
+								}),
+								projectNote(e) && projectNote(e) !== dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-slug muted",
+									title: "Folder: " + e.repo,
+									children: projectNote(e)
+								}),
+								e.kind && e.kind !== "in-place" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge kind",
+									children: e.kind
+								}),
+								e.in_place && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge kind",
+									children: "in-place"
+								}),
+								e.provisioned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge kind",
+									children: "provisioned"
+								}),
+								gone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge gone",
+									children: "copy of the repo gone"
+								}),
+								e.tidied && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge kind",
+									title: "Its folder was tidied away after it finished. Everything is in git: Reopen puts the folder back where it was.",
+									children: "saved in git"
+								}),
+								e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "ws-badge active",
+									title: "A running session is still working in this directory",
+									children: ["in use: ", e.active_session]
+								}),
+								e.stale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "ws-badge stale",
+									title: "No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it",
+									children: [
+										"unused ",
+										days,
+										"d"
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-when muted",
+									title: whenTitle(e),
+									children: whenText(e)
+								}),
+								e.size_bytes != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "recent-size muted",
+									children: humanSize$1(e.size_bytes)
+								})
+							]
+						}),
+						reasonText(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "recent-sub recent-reason muted",
+							children: reasonText(e)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "recent-actions",
+					children: [
+						e.source === "closed" && isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-secondary btn-sm recent-reopen recent-reopen-peer",
+							title: "A shared folder reopens from its card in People",
+							onClick: () => openSettings(PEER_SCREEN),
+							children: "Reopen from People"
+						}),
+						e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-primary btn-sm recent-reopen",
+							disabled: gone || busy,
+							onClick: () => {
+								closeDialog();
+								reopenFromList({
+									id: e.id,
+									title: e.title || ""
+								});
+							},
+							children: "Reopen"
+						}),
+						e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-secondary btn-sm recent-handoff",
+							disabled: busy,
+							title: CONTINUE_TITLE,
+							onClick: () => openPastSession({
+								target: { closed_id: e.id },
+								title: label(e)
+							}),
+							children: CONTINUE_LABEL + "…"
+						}),
+						deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-ghost btn-sm recent-wipe",
+							disabled: busy,
+							title: e.worktree ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
+							onClick: async () => {
+								const risks = await closedRisks([e]);
+								setAsk({
+									text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\n" + branchStaysLine([e], risks) + "This cannot be undone.",
+									okLabel: "Delete",
+									danger: true,
+									run: async () => {
+										try {
+											await removeOne(e);
+										} catch (err) {
+											errorPop("Delete failed", err.message);
+											return;
+										}
+										load();
+										refreshInstances();
+										refreshRecentlyClosed();
+									}
+								});
+							},
+							children: "Delete from disk"
+						}),
+						e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							className: "btn btn-ghost btn-sm recent-forget",
+							disabled: busy,
+							title: "Drop this closed session from the list (its directory stays on disk)",
+							onClick: async () => {
+								try {
+									await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
+								} catch (err) {
+									errorPop("Forget failed", err.message);
+									return;
+								}
+								load();
+								refreshRecentlyClosed();
+							},
+							children: "Remove from the list"
+						})
+					]
+				})
+			]
+		}, e.id);
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
 		size: "L",
 		id: "recent-dialog",
@@ -169388,173 +170140,28 @@ function RecentDialog() {
 				}) : !shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "muted",
 					children: query && all.length ? `Nothing matches “${query}”.` : "No closed sessions, and nothing left on disk."
-				}) : shown.map((e) => {
-					const gone = !e.exists;
-					const a = aliasOf(e);
-					const days = e.stale ? staleDays(e) : null;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "recent-row" + (sel.has(e.id) ? " picked" : ""),
+				}) : items.map((it) => "fold" in it ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "recent-fold",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						className: "btn btn-ghost btn-sm recent-fold-toggle",
+						"aria-expanded": openFolds.has(it.fold),
+						title: "Everything they did is in git; open to reopen one",
+						onClick: () => setOpenFolds((was) => {
+							const next = new Set(was);
+							if (next.has(it.fold)) next.delete(it.fold);
+							else next.add(it.fold);
+							return next;
+						}),
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowCheck, {
-								checked: sel.has(e.id),
-								title: "Select (Shift-click to extend the range)",
-								onToggle: (shift) => sel.toggle(e.id, shift)
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: openFolds.has(it.fold) ? "chev-d" : "chev-r",
+								size: 12
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "recent-info",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "recent-name",
-										title: [
-											a ? "Saved name: " + a : "",
-											e.branch ? "Branch: " + e.branch : "",
-											e.title ? "Session: " + e.title : "",
-											e.repo ? "Folder: " + e.repo : "",
-											e.path || ""
-										].filter(Boolean).join("\n"),
-										children: label(e)
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "recent-sub",
-										children: [
-											e.branch && e.branch !== label(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-slug muted",
-												children: e.branch
-											}),
-											a && e.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-slug muted",
-												children: e.title
-											}),
-											dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-slug muted",
-												children: dirNote(e, a)
-											}),
-											projectNote(e) && projectNote(e) !== dirNote(e, a) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-slug muted",
-												title: "Folder: " + e.repo,
-												children: projectNote(e)
-											}),
-											e.kind && e.kind !== "in-place" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "ws-badge kind",
-												children: e.kind
-											}),
-											e.in_place && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "ws-badge kind",
-												children: "in-place"
-											}),
-											e.provisioned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "ws-badge kind",
-												children: "provisioned"
-											}),
-											gone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "ws-badge gone",
-												children: "copy of the repo gone"
-											}),
-											e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: "ws-badge active",
-												title: "A running session is still working in this directory",
-												children: ["in use: ", e.active_session]
-											}),
-											e.stale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: "ws-badge stale",
-												title: "No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it",
-												children: [
-													"unused ",
-													days,
-													"d"
-												]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-when muted",
-												title: whenTitle(e),
-												children: whenText(e)
-											}),
-											e.size_bytes != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "recent-size muted",
-												children: humanSize$1(e.size_bytes)
-											})
-										]
-									}),
-									reasonText(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "recent-sub recent-reason muted",
-										children: reasonText(e)
-									})
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "recent-actions",
-								children: [
-									e.source === "closed" && isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-secondary btn-sm recent-reopen recent-reopen-peer",
-										title: "A shared folder reopens from its card in People",
-										onClick: () => openSettings(PEER_SCREEN),
-										children: "Reopen from People"
-									}),
-									e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-primary btn-sm recent-reopen",
-										disabled: gone || busy,
-										onClick: () => {
-											closeDialog();
-											reopenFromList({
-												id: e.id,
-												title: e.title || ""
-											});
-										},
-										children: "Reopen"
-									}),
-									e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-secondary btn-sm recent-handoff",
-										disabled: busy,
-										title: CONTINUE_TITLE,
-										onClick: () => openPastSession({
-											target: { closed_id: e.id },
-											title: label(e)
-										}),
-										children: CONTINUE_LABEL + "…"
-									}),
-									deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-ghost btn-sm recent-wipe",
-										disabled: busy,
-										title: e.worktree ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
-										onClick: () => setAsk({
-											text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\nThis cannot be undone.",
-											okLabel: "Delete",
-											danger: true,
-											run: async () => {
-												try {
-													await removeOne(e);
-												} catch (err) {
-													errorPop("Delete failed", err.message);
-													return;
-												}
-												load();
-												refreshInstances();
-												refreshRecentlyClosed();
-											}
-										}),
-										children: "Delete from disk"
-									}),
-									e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										className: "btn btn-ghost btn-sm recent-forget",
-										disabled: busy,
-										title: "Drop this closed session from the list (its directory stays on disk)",
-										onClick: async () => {
-											try {
-												await api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } });
-											} catch (err) {
-												errorPop("Forget failed", err.message);
-												return;
-											}
-											load();
-											refreshRecentlyClosed();
-										},
-										children: "Remove from the list"
-									})
-								]
-							})
+							" ",
+							foldLine(it.fold, it.rows.length)
 						]
-					}, e.id);
-				})
+					}), openFolds.has(it.fold) && it.rows.map((e) => renderRow(e))]
+				}, "fold:" + it.fold) : renderRow(it.row))
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "recent-bar",
@@ -174564,6 +175171,25 @@ function ReportsLink({ tab, words, label }) {
 	});
 }
 //#endregion
+//#region src/lib/changeAt.ts
+var PLACES = {
+	device_takes: {
+		where: "Settings › Your computers",
+		screen: "devices"
+	},
+	share_history: {
+		where: "Settings › Connections",
+		screen: "connections"
+	}
+};
+function changeAt(kind) {
+	return PLACES[String(kind || "")] || null;
+}
+var CHANGE_THIS = "Change this";
+function changeLine(p) {
+	return "To change it: " + p.where;
+}
+//#endregion
 //#region src/components/decisions/AnswerHistory.tsx
 var ANSWERS_HEAD = "What you answered";
 var ANSWERS_NOTE = "Kept in this browser. An answer already sent cannot be taken back here: open the session to put it right.";
@@ -174655,6 +175281,17 @@ async function fetchAnswers() {
 		return null;
 	}
 }
+function ChangeThis({ kind }) {
+	const p = changeAt(kind);
+	if (!p) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("ghost", "sm") + " ans-change",
+		onClick: () => openSettings(p.screen),
+		title: "Change it in " + p.where,
+		children: CHANGE_THIS
+	});
+}
 function YourAnswers({ nameOf, onOpen }) {
 	const q = useQuery({
 		queryKey: ANSWERS_KEY,
@@ -174716,7 +175353,7 @@ function YourAnswers({ nameOf, onOpen }) {
 							onClick: () => onOpen(a.session),
 							title: "Open " + who,
 							children: "Open"
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {})
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangeThis, { kind: a.kind })
 					]
 				}, a.id);
 			})
@@ -174727,6 +175364,11 @@ function YourAnswers({ nameOf, onOpen }) {
 //#region src/components/decisions/NotDone.tsx
 var NOT_DONE_LINE = "Everything you started that isn't live and checked yet.";
 function rowPrimary(item) {
+	if (item.stage === "done" && item.actions.includes("reopen")) return {
+		action: "reopen",
+		label: "Reopen",
+		title: "Put it back on Not done yet"
+	};
 	if (item.stage === "failed" && (item.actions.includes("send_back") || item.actions.includes("wrong"))) return {
 		action: "send_back",
 		label: "Send it back",
@@ -174786,12 +175428,22 @@ function rowMenu(item) {
 	const primary = rowPrimary(item);
 	const failed = primary?.action === "send_back";
 	return ROW_ACTIONS.filter((a) => {
+		if (a.action === primary?.action) return false;
 		if (a.action === "note") return failed;
 		if (a.action === "wrong") return !failed && item.actions.includes("wrong");
 		if (a.action === "works" && NOT_LIVE.has(item.stage)) return false;
 		if (a.action === "open") return !!item.title && primary?.action !== "open_card" && item.actions.includes("open");
 		return item.actions.includes(a.action);
 	});
+}
+function failedWords(action, name) {
+	return {
+		works: "Couldn't mark " + name + " done",
+		set_aside: "Couldn't set aside " + name,
+		reopen: "Couldn't reopen " + name,
+		check_now: "Couldn't check " + name + " live",
+		keep_waiting: "Couldn't give " + name + " more time"
+	}[action] || "Couldn't do that for " + name;
 }
 function rowWait(item) {
 	return String(item.wait_text || "").trim();
@@ -174807,9 +175459,12 @@ function rowOpens(item) {
 	if (item.session_open) return "session";
 	return item.actions.includes("open") ? "reopen_session" : "none";
 }
+function cardTarget(item) {
+	return item.card_id || sessionRef(item);
+}
 async function openRow(item) {
 	const how = rowOpens(item);
-	if (how === "card") return useUi.getState().openDecisions({ target: sessionRef(item) });
+	if (how === "card") return useUi.getState().openDecisions({ target: cardTarget(item) });
 	if (how === "reopen_session") await workAction(item.id, "open");
 	if (how !== "none") openSession$1(sessionRef(item));
 }
@@ -174826,7 +175481,7 @@ function NoteForm({ item, mode, onDone }) {
 			await sendBack(item, mode, note);
 			onDone();
 		} catch (e) {
-			toast("Couldn't send it: " + errMsg(e), { error: true });
+			toast("Couldn't send it to " + workName(item) + ": " + errMsg(e), { error: true });
 			setBusy(false);
 		}
 	};
@@ -174923,7 +175578,7 @@ function NotDoneRow({ item, now }) {
 		if (a === "open") return void openRow({
 			...item,
 			stage: item.stage === "you" ? "" : item.stage
-		}).catch((e) => toast("Couldn't open it: " + errMsg(e), { error: true }));
+		}).catch((e) => toast("Couldn't open " + name + ": " + errMsg(e), { error: true }));
 		setBusy(true);
 		try {
 			await workAction(item.id, a);
@@ -174931,27 +175586,29 @@ function NotDoneRow({ item, now }) {
 				icon: "st-waiting",
 				action: {
 					label: "Undo",
-					onClick: () => void workAction(item.id, "reopen").catch((e) => toast("Couldn't undo: " + errMsg(e), { error: true }))
+					onClick: () => void workAction(item.id, "reopen").catch((e) => toast("Couldn't bring back " + name + ": " + errMsg(e), { error: true }))
 				}
 			});
+			else if (a === "reopen") toast("Reopened: " + name);
 			else if (a === "works") toast(name + " is done");
 			else if (a === "check_now") toast("Checking " + name + " live now");
 			else if (a === "keep_waiting") toast("Gave " + name + " more time");
 		} catch (e) {
-			toast("Couldn't do that: " + errMsg(e), { error: true });
+			toast(failedWords(a, name) + ": " + errMsg(e), { error: true });
 		} finally {
 			setBusy(false);
 		}
 	};
 	const press = async () => {
 		if (!primary) return;
-		if (primary.action === "open_card") return void openRow(item).catch((e) => toast("Couldn't open it: " + errMsg(e), { error: true }));
+		if (primary.action === "open_card") return void openRow(item).catch((e) => toast("Couldn't open " + name + "'s card: " + errMsg(e), { error: true }));
+		if (primary.action === "reopen") return void run("reopen");
 		if (!item.actions.includes("send_back")) return setForm("wrong");
 		setBusy(true);
 		try {
 			await sendBack(item, "send_back", "");
 		} catch (e) {
-			toast("Couldn't send it: " + errMsg(e), { error: true });
+			toast("Couldn't send it back to " + name + ": " + errMsg(e), { error: true });
 		} finally {
 			setBusy(false);
 		}
@@ -174969,7 +175626,7 @@ function NotDoneRow({ item, now }) {
 				type: "button",
 				className: "nd-name linklike",
 				title: opens === "card" ? "Open its card in Needs you" : opens === "reopen_session" ? "Reopen " + name : "Open " + name,
-				onClick: () => void openRow(item).catch((e) => toast("Couldn't open it: " + errMsg(e), { error: true })),
+				onClick: () => void openRow(item).catch((e) => toast("Couldn't open " + name + ": " + errMsg(e), { error: true })),
 				children: name
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -175083,6 +175740,37 @@ function OldFold({ items, now }) {
 		})]
 	});
 }
+function SetAsideFold({ items, now }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	if (!items.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "nd-group nd-old nd-aside",
+		"data-stage": "set_aside",
+		"aria-label": setAsideLine(items.length),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "nd-old-head",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "linklike nd-old-toggle",
+				id: "nd-aside-toggle",
+				"aria-expanded": open,
+				"aria-controls": "nd-aside-list",
+				onClick: () => setOpen(!open),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: open ? "chev-d" : "chev-r",
+					size: 14
+				}), setAsideLine(items.length)]
+			})
+		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "nd-list",
+			id: "nd-aside-list",
+			children: items.map((i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotDoneRow, {
+				item: i,
+				now
+			}, i.id))
+		})]
+	});
+}
 function NotDoneYet() {
 	const q = useWorkOpen();
 	const ref = (0, import_react.useRef)(null);
@@ -175101,19 +175789,23 @@ function NotDoneYet() {
 	});
 	const groups = groupWork(q.data.items);
 	const old = oldWork(q.data.items);
-	if (!groups.length && !old.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+	const aside = q.data.set_aside || [];
+	if (!groups.length && !old.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "nd-page",
 		id: "not-done",
 		"aria-label": NOT_DONE,
 		ref,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "nd-empty",
 			id: "nd-empty",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 				name: "st-landed",
 				size: 24
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: ALL_DONE_WORDS })]
-		})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetAsideFold, {
+			items: aside,
+			now
+		})]
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "nd-page",
@@ -175150,6 +175842,10 @@ function NotDoneYet() {
 			}, g.stage)),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OldFold, {
 				items: old,
+				now
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetAsideFold, {
+				items: aside,
 				now
 			})
 		]
@@ -177696,6 +178392,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	const [shake, setShake] = (0, import_react.useState)(0);
 	const [returned, setReturned] = (0, import_react.useState)([]);
 	const arrowHinted = (0, import_react.useRef)(false);
+	const lastAnswered = (0, import_react.useRef)("");
 	const undoStack = (0, import_react.useRef)([]);
 	const doneSet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...done.keys(), ...dismissed]), [done, dismissed]);
 	const doneSetRef = (0, import_react.useRef)(doneSet);
@@ -177736,11 +178433,26 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	let staleNow = stale && !acted(stale.key) && !natural.some((c) => c.key === stale.key) ? stale : null;
 	if (!staleNow && shownTop.current && changedUnder$1(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid)) staleNow = shownTop.current.card;
 	if (staleNow !== stale) setStale(staleNow);
-	const deck = (0, import_react.useMemo)(() => staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey), [
+	const deck = (0, import_react.useMemo)(() => {
+		const d = staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey);
+		const byKey = new Map(cards.map((c) => [c.key, c]));
+		const g = (k) => {
+			const c = byKey.get(k);
+			return c ? String(groupFor(c) || "") : "";
+		};
+		return groupNext(d, cards, g, new Set(later));
+	}, [
 		natural,
 		holdKey,
-		staleNow
+		staleNow,
+		cards,
+		groupFor,
+		later
 	]);
+	const deckRef = (0, import_react.useRef)(deck);
+	deckRef.current = deck;
+	const laterRef = (0, import_react.useRef)(later);
+	laterRef.current = later;
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
 	if (!staleNow) shownTop.current = top ? {
@@ -177785,7 +178497,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	const ahead = (0, import_react.useMemo)(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
 	const liveSig = deck.map((c) => c.title).join("\n");
 	(0, import_react.useEffect)(() => {
-		onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
+		onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "", top?.key || "");
 	}, [
 		liveSig,
 		top?.title,
@@ -177898,6 +178610,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	const send = (0, import_react.useCallback)((card, op, text, revive, line, word) => {
 		const d = dialogsRef.current[card.title];
 		let why = "";
+		let follows = false;
 		let outcome = null;
 		const state = { failed: false };
 		const tid = answerToastId(card.title || card.key);
@@ -177915,10 +178628,11 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 					queued: r.queued,
 					at: Date.now()
 				}]),
-				onFail: (w) => why = w,
+				onFail: (w, changed) => (why = w, follows = !!changed),
 				onDone: (o) => outcome = o
 			}).then((ok) => {
 				if (ok) {
+					lastAnswered.current = card.served?.kind || card.kind;
 					logAnswer({
 						title: card.title || "",
 						subject: card.title ? void 0 : cardSubject(card, windowName),
@@ -177993,7 +178707,8 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 					key: card.key,
 					title: card.title,
 					why: why || NOT_SENT,
-					at: Date.now()
+					at: Date.now(),
+					follows
 				}));
 				if (why) toast(notSentToast(cardSubject(card, windowName), why), {
 					id: tid,
@@ -178055,7 +178770,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
-		const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+		const queue = keep ? [] : [...sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k) || laterRef.current.includes(k)), ...deckRef.current[0]?.key === card.key && deckRef.current[1] ? [deckRef.current[1]] : []];
 		if (!keep) noteAnswered(refsOf(card), card.key);
 		const { state } = send(card, op, text, revive, line, word);
 		toast(line, {
@@ -178308,6 +179023,12 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 				if (e.ctrlKey || e.metaKey) return;
 				e.preventDefault();
 				e.stopPropagation();
+				const p = changeAt(lastAnswered.current);
+				if (p) return void toast(changeLine(p), { action: {
+					label: CHANGE_THIS,
+					ariaLabel: CHANGE_THIS + " in " + p.where,
+					onClick: () => openSettings(p.screen)
+				} });
 				toast(NOTHING_TO_UNDO);
 				return;
 			}
@@ -178613,7 +179334,8 @@ function DecisionsView({ windowed = false }) {
 	const doorAt = (d) => doorStart({
 		target: d.target,
 		tab: d.tab,
-		back: d.back
+		back: d.back,
+		resume: d.resume
 	}, (t) => startIndex(all.items, t) >= 0);
 	const [opened] = (0, import_react.useState)(() => useUi.getState().deckStart);
 	const [req, setReq] = (0, import_react.useState)(() => opened ? {
@@ -178660,8 +179382,10 @@ function DecisionsView({ windowed = false }) {
 		picking.current = null;
 		setWaitingFront(top);
 	}, []);
-	const onDeck = (0, import_react.useCallback)((titles, top) => {
+	const topCard = (0, import_react.useRef)("");
+	const onDeck = (0, import_react.useCallback)((titles, top, topKey) => {
 		deckLive.current = titles;
+		if (topKey) topCard.current = topKey;
 		reportFront(top);
 	}, [reportFront]);
 	const setTab = (t) => {
@@ -178738,7 +179462,8 @@ function DecisionsView({ windowed = false }) {
 	(0, import_react.useEffect)(() => () => {
 		if (!windowed) useUi.getState().setDeckReturn({
 			tab: here.current.tab,
-			target: here.current.front
+			target: here.current.front,
+			card: topCard.current || void 0
 		});
 	}, [windowed]);
 	const leave = windowed ? () => {} : () => setView("grid");

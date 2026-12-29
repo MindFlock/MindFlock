@@ -7790,8 +7790,17 @@ def build_self_verify_prompt(
         handover,
         "5. Report what you find. Do not fix anything while you verify, and do "
         "not commit or push for this check — unless the person tells you to. "
-        "Do NOT check out, switch, pull or stash anything: the code under test "
-        "is this worktree as it stands.",
+        + (
+            # A deployment under test: the worktree is not what is checked
+            # (the live round, read cold: "the code under test is this
+            # worktree" contradicted "the product is the live environment").
+            "Do NOT check out, switch, pull or stash anything: this worktree is "
+            "only for reading code; the product under test is the deployment "
+            "named below."
+            if (env_name or target)
+            else "Do NOT check out, switch, pull or stash anything: the code "
+            "under test is this worktree as it stands."
+        ),
         '6. When every step of yours has a result, set "finished": true (the '
         "JSON value, not a string) and end your reply with a short summary: "
         "what passed, what failed, and what the person still has to check.",

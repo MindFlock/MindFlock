@@ -30,7 +30,6 @@ a way to give another agent orders in the person's name.
 from __future__ import annotations
 
 import json
-import os
 import re
 from typing import Optional, Tuple
 
@@ -83,9 +82,10 @@ def _closed_entry(title: str) -> Optional[dict]:
 def _reopenable(entry: dict) -> bool:
     if entry.get("wiped"):
         return False
-    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
-    wt = (data.get("worktree") or {}).get("worktree_path") or entry.get("folder")
-    return bool(wt) and os.path.isdir(str(wt))
+    # Its folder, or a tidied one that Reopen puts back (core.finished_tidy).
+    from backend.web.core import finished_tidy as _tidy
+
+    return _tidy.restorable(entry)
 
 
 def check_target(title: str) -> Tuple[str, Optional[dict]]:

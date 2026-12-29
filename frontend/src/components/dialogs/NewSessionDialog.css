@@ -870,6 +870,9 @@
   direction: rtl;
   text-align: left;
   flex: 1;
+  /* A flex item never shrinks below its text without this: a long path
+     widened the browser past the first-run card (newcomer judge 10, 6). */
+  min-width: 0;
 }
 
 #rb-list {

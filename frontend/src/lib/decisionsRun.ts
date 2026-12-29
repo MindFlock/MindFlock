@@ -55,8 +55,11 @@ export interface RunContext {
   /** Heard INSTEAD of the error pop when the decision did not go through:
    * one plain line saying why. The deck sends at the click and takes the
    * card away at once, so a refusal has to bring the card back with its
-   * reason on it, not pop over whatever the person is reading by then. */
-  onFail?(why: string): void;
+   * reason on it, not pop over whatever the person is reading by then.
+   * `changed`: the prompt itself changed under the press, so the session's
+   * card as it is now is the one that says why (any other refusal stays on
+   * its own card). */
+  onFail?(why: string, changed?: boolean): void;
   /** Heard when it went through: what the server really did, and — only
    * where the server can take it back — the way to undo it. */
   onDone?(d: { line?: string; undo?: () => Promise<void> }): void;
@@ -75,10 +78,17 @@ export const PROMPT_INTERRUPTED = "Only the first key went in: another prompt ca
 
 /** Say a failure: on the card when the caller put it back (`onFail`), else
  * the error pop every other surface uses. */
-function fail(ctx: RunContext, title: string, why: string): false {
-  if (ctx.onFail) ctx.onFail(why);
+function fail(ctx: RunContext, title: string, why: string, changed = false): false {
+  if (ctx.onFail) ctx.onFail(why, changed);
   else errorPop(title, why);
   return false;
+}
+
+/** A refusal because the prompt moved on between the card and the press
+ * (the server's 409 `code: "changed"` / `dialog_changed`). */
+function promptChanged(err: unknown): boolean {
+  const body = (err as ApiError | null)?.body as { code?: unknown; dialog_changed?: unknown } | null | undefined;
+  return (err as ApiError | null)?.status === 409 && !!body && (body.code === "changed" || !!body.dialog_changed);
 }
 
 /** The server's answer to POST /revive-send. */
@@ -216,7 +226,7 @@ async function viaSelect(title: string, d: Dialog, posts: SelectPost[], ctx: Run
   if (out.kind === "done" || out.kind === "already") return true;
   if (out.kind === "changed") {
     const why = out.partial ? PROMPT_INTERRUPTED : out.dialog ? PROMPT_CHANGED : PROMPT_GONE;
-    if (ctx.onFail) ctx.onFail(why);
+    if (ctx.onFail) ctx.onFail(why, true);
     else toast(out.partial ? why : "The prompt changed — here's the new one");
     return false;
   }
@@ -261,7 +271,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         if (out.kind === "changed") {
           // Say WHAT changed; the card is back with the prompt now on
           // screen, and its own button sends the answer to that one.
-          if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " " + ANSWER_AGAIN : PROMPT_GONE);
+          if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " " + ANSWER_AGAIN : PROMPT_GONE, true);
           else toast(out.dialog ? whatChanged(d, out.dialog) : PROMPT_GONE);
           return false;
         }
@@ -406,7 +416,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       toast(name + " is gone — start a new session with this, or dismiss it");
       return false;
     }
-    return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err));
+    return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err), promptChanged(err));
   } finally {
     void refreshInstances();
   }

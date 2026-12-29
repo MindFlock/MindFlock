@@ -2100,7 +2100,11 @@ def _announce_test_plan_checked(plan: dict) -> None:
                 "needs_you": needs_you,
                 # A check of the BRANCH, before merge: the plan stays open and
                 # comes back after merge, so a toast must not read as "done".
-                "before_merge": bool(run.get("prelive")),
+                # Open work's live check (run ``where`` "live") is after the
+                # merge, whatever the plan noticed: "live", never "on the
+                # branch" (judge 10, daily 1).
+                "before_merge": bool(run.get("prelive")) and run.get("where") != "live",
+                "live": run.get("where") == "live",
                 # The Verify pill's state (test_plans.OUTCOMES), "" for none.
                 "outcome": str(run.get("outcome") or ""),
             },
@@ -3236,9 +3240,15 @@ async def _test_plans_due_loop() -> None:
             running = await _work_open_driver().run_pass(full) or running
         except Exception:  # noqa: BLE001 — the loop must never die
             pass
-        await asyncio.sleep(
-            _TEST_PLAN_RUN_POLL_S if running else _TEST_PLAN_DUE_INTERVAL
-        )
+        # Asleep, open work watches the live branches' refs on this
+        # computer every few seconds (no network): a local merge wakes the
+        # loop at once.
+        try:
+            await _work_open_driver().nap(
+                _TEST_PLAN_RUN_POLL_S if running else _TEST_PLAN_DUE_INTERVAL
+            )
+        except Exception:  # noqa: BLE001
+            await asyncio.sleep(_TEST_PLAN_DUE_INTERVAL)
 
 
 def _closed_session_plan_inputs(title: str) -> tuple:

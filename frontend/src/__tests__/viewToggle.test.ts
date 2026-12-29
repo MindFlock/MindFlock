@@ -231,7 +231,7 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     // Needs you's icon is amber while its count is above 0, and only then.
     expect(t[2].attn).toBe(true);
     expect(loopTabs({ view: "x", incomingOpen: false, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open)[2].attn).toBe(false);
-    expect(t[1].tip).toContain("4 sessions are on a route now");
+    expect(t[1].tip).toContain("4 sessions are on a route now: a route, or Commit, Push, Open a PR or Merge after the agent.");
     // The badge says what it counts, and why Running by itself's count is
     // bigger (judge 3, daily: "the Routes badge counts fewer than the list
     // under it").
@@ -306,5 +306,22 @@ describe("the keys (SPEC §14.2, §15.2)", () => {
     expect(l.help?.[1]).toBe("Ctrl+Shift+L");
     const s = KEYMAP.find((k) => k.id === "settings")!;
     expect(s).toMatchObject({ key: ",", mod: true });
+  });
+});
+
+describe("Not done yet in the lower bar", () => {
+  it("keeps its place and its count when the bar folds (judge 10, newcomer 8)", async () => {
+    const { barItem, foldSteps, barItems, foldedAs } = await import("../components/bars/registry");
+    const item = barItem("lower.needsyou.notdone");
+    expect(item?.label).toBe("Not done yet");
+    expect(item?.foldAs).toBeUndefined();
+    const lower = barItems("lower");
+    const deepest = Math.max(...foldSteps(lower));
+    expect(foldedAs(item!, deepest)).toBeNull();
+    // Your list and Your answers still fold into the ▾, without it.
+    const pages = barItem("lower.needsyou.pages")!;
+    expect(foldedAs(pages, deepest)).toBe("menu");
+    const entry = pages.menuEntry!({ view: "needs-you", session: null, overlay: false } as never);
+    expect(JSON.stringify(entry)).not.toContain("Not done yet");
   });
 });

@@ -76,7 +76,7 @@ import { clearAttention, updateTitleBadge, useTitleBadge } from "../lib/titleBad
 // The theme toggle (TopBar) redraws the favicon through here.
 export { redrawFavicon } from "../lib/titleBadge";
 import { openSettings } from "../lib/openSettings";
-import { cleanupNoticeText } from "../lib/cleanup";
+import { cleanupNoticeText, finishedOfferText, finishedStillClearing, type FinishedStatus } from "../lib/cleanup";
 import { jobPastExpectedNote } from "../lib/jobExpectation";
 import { longCommandNote } from "../lib/longCommandWords";
 import { allowPath } from "../lib/codemapApi";
@@ -108,6 +108,42 @@ const notifyAt = new Map<string, number>();
  * card" while Needs you shows: Open means the session. */
 export function openSession(title: string): void {
   selectSession(title, { open: true });
+}
+
+/** The one offer for finished work's folders: Clear it, the list one click
+ * away (Settings → Disk cleanup), and once pressed, one line of progress
+ * updated in place until it is done. Letting it go is the Not now. */
+function sayFinishedOffer(d: Record<string, unknown>) {
+  const { title, message } = finishedOfferText(d);
+  const id = "finished-tidy";
+  say(title, {
+    id,
+    message,
+    duration: 30000,
+    icon: "st-waiting",
+    action: { label: "Clear it", onClick: () => void clearFinished(id) },
+    link: { label: "See the list", onClick: () => openSettings("cleanup") },
+  });
+}
+
+async function clearFinished(id: string) {
+  try {
+    await api("/api/cleanup/finished/clear", { json: {} });
+  } catch (e) {
+    say("Couldn't clear finished work: " + String((e as Error)?.message || e), { id });
+    return;
+  }
+  for (let i = 0; i < 1800; i++) {
+    let s: FinishedStatus | null = null;
+    try {
+      s = await api<FinishedStatus>("/api/cleanup/finished");
+    } catch {
+      s = null;
+    }
+    if (s?.line) say(s.line, { id, duration: finishedStillClearing(s) ? 60000 : 8000 });
+    if (s && !finishedStillClearing(s)) return;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 
 function notifyOnce(session: string, state: string, msg: string, opts?: LookOpts) {
@@ -817,6 +853,12 @@ function MainWindowToasts() {
     unsubs.push(
       ev.subscribe("system.cleanup_available", (env) => {
         if (isReplay(env)) return;
+        // Finished work from before this version (core/finished_tidy_driver):
+        // once, quietly; Clear it runs in the background with one line.
+        if ((env.data as { kind?: string } | undefined)?.kind === "finished") {
+          sayFinishedOffer(env.data as Record<string, unknown>);
+          return;
+        }
         notifyOnce("*cleanup", "system.cleanup_available", cleanupNoticeText(env.data), {
           action: { label: "Review", onClick: () => openSettings("cleanup") },
           duration: 12000,

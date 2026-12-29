@@ -45342,7 +45342,7 @@ function listRows(found, added) {
 	return out;
 }
 var LIST_COUNT = 4;
-function StepProject({ setReady, setLead }) {
+function StepProject({ setReady, setLead, next }) {
 	const { data, isError, refetch } = useRecentRepos();
 	const [pick, setPickState] = (0, import_react.useState)(() => firstRunProject.get());
 	const [added, setAdded] = (0, import_react.useState)(() => {
@@ -45426,6 +45426,8 @@ function StepProject({ setReady, setLead }) {
 		},
 		parent,
 		onAdd: addRepo,
+		onChoose: (r) => setPick(pickOf(r)),
+		onNext: next,
 		onEmpty: (p, ok) => {
 			setEmptyOk(ok);
 			setPick(p);
@@ -45559,7 +45561,10 @@ function StepProjectBody(props) {
 				children: [
 					panel === "folder" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChooseFolder, {
 						home,
-						onAdd: props.onAdd
+						onAdd: props.onAdd,
+						onChoose: props.onChoose,
+						onNext: props.onNext,
+						picked: pick?.kind === "repo" ? pick.path : ""
 					}) : null,
 					panel === "clone" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloneUrl, {
 						parent: props.parent,
@@ -45637,18 +45642,24 @@ function FolderAsk({ pick, home, git, onAnswer }) {
 		})]
 	});
 }
-function ChooseFolder({ home, onAdd }) {
+function folderEnter(path, picked, canGoOn) {
+	return canGoOn && !!path && path === picked ? "next" : "choose";
+}
+function ChooseFolder({ home, onAdd, onChoose, onNext, picked = "" }) {
 	const [sel, setSel] = (0, import_react.useState)(home);
 	const [error, setError] = (0, import_react.useState)("");
-	const use = async (path) => {
+	const asked = (0, import_react.useRef)("");
+	const check = async (path) => {
 		setError("");
+		asked.current = path;
 		try {
 			const c = await api("/api/repos/check?path=" + encodeURIComponent(path));
+			if (asked.current !== path) return null;
 			if (!c.exists || !c.is_dir) {
 				setError("That folder isn't there any more.");
-				return;
+				return null;
 			}
-			onAdd({
+			return {
 				path: c.path || path,
 				name: leaf(c.path || path),
 				is_git: !!c.is_git,
@@ -45656,17 +45667,40 @@ function ChooseFolder({ home, onAdd }) {
 				branch: "",
 				changed_at: 0,
 				github: false
-			});
+			};
 		} catch (e) {
 			setError(e.message || "Couldn't open that folder.");
+			return null;
 		}
+	};
+	const use = async (path) => {
+		const r = await check(path);
+		if (r) onAdd(r);
+	};
+	const choose = async (path) => {
+		setSel(path);
+		if (!onChoose) return;
+		const r = await check(path);
+		if (r) onChoose(r);
+	};
+	const onKeyDown = (e) => {
+		if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
+		const t = e.target;
+		if (t.closest(".rb-new")) return;
+		const path = t.closest(".rb-item:not(.rb-use)")?.dataset.path;
+		if (!path) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (folderEnter(path, picked, !!onNext) === "next") onNext?.();
+		else choose(path);
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "fr-browse",
+		onKeyDown,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderBrowser, {
 			initialPath: home,
 			selected: sel,
-			onSelect: setSel,
+			onSelect: (p) => void choose(p),
 			onPick: (p) => void use(p)
 		}), error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "fr-panel-error",

@@ -165,7 +165,8 @@ async def work_open_action(item_id: str, action: str, request: Request) -> JSONR
         )
     delivered = await _deliver(item_id, action)
     listed = await asyncio.to_thread(_one, item_id)
-    out = {"ok": True, "item": listed}
+    # What it did, with the work's name: a card's answer prints it.
+    out = {"ok": True, "item": listed, "said": _work_open.said_line(action, item, note)}
     if delivered:
         out["delivered"] = delivered
     return JSONResponse(out)

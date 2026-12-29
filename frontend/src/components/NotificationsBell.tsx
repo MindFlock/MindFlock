@@ -271,6 +271,9 @@ function planOf(env: EventEnvelope, d: Record<string, unknown>): { verify: strin
  * (and on To-do's Blocking rows, where it is defined). */
 export { VERIFY_NEEDS_YOU };
 
+/** A live check's failure, after the merge (backend work_open_cards LINE_WORDS). */
+export const LIVE_CHECK_FAILED = "Live check failed";
+
 /** A Verify row's title: "Verify failed — <session>" (its body says what). */
 export function verifyNotifTitle(row: Pick<NotifRow, "verifyTitle">, name: string): string {
   return (row.verifyTitle || "Verify") + " — " + name;
@@ -458,7 +461,8 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
       const n = Number((d as { failed?: number }).failed) || 0;
       return {
         text: n ? n + (n === 1 ? " step failed" : " steps failed") : "a step failed",
-        verifyTitle: REASON_LABEL.verify_failed,
+        // Open work's live check, after the merge: said so (judge 10, daily 1).
+        verifyTitle: (d as { live?: boolean }).live === true ? LIVE_CHECK_FAILED : REASON_LABEL.verify_failed,
         cls: "n-warn",
         rule: "verify_run_failed",
         ...planOf(env, d),

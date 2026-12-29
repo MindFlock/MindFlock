@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import { code } from "./sourceText";
 import {
+  branchStaysLine,
   dirNote,
   dirtyChoices,
   dirtyMessage,
@@ -319,5 +320,25 @@ describe("Recently closed › Refresh says when nothing changed", () => {
     expect(src).toContain('id="recent-refresh"');
     expect(src).toContain("refreshNote(before, after.rows)");
     expect(src).toMatch(/id="recent-note"[^>]*role="status"/);
+  });
+});
+
+describe("Delete from disk says the branch stays (judge 10 daily 5)", () => {
+  const closed = (o: Record<string, unknown> = {}) =>
+    ({ id: "rc1", source: "closed", name: "x", path: "/w/x", folder: "/w/x", kind: "worktree", worktree: true, exists: true, ...o }) as never;
+  it("one row: with the number when its commits are nowhere else", () => {
+    expect(branchStaysLine([closed()], [{ id: "rc1", title: "x", branch: "me/x", commits: 2 }])).toBe(
+      "Its branch “me/x” stays, with its 2 commits that are nowhere else.\n"
+    );
+    expect(branchStaysLine([closed()], [])).toBe("Its branch and commits stay in the repository it came from.\n");
+    expect(branchStaysLine([closed({ worktree: false })], [])).toBe("");
+  });
+  it("several rows: how many branches and commits", () => {
+    const risks = [
+      { id: "rc1", title: "x", branch: "me/x", commits: 1 },
+      { id: "rc2", title: "y", branch: "me/y", commits: 2 },
+    ];
+    expect(branchStaysLine([closed(), closed({ id: "rc2" })], risks)).toBe("2 of their branches stay, with 3 commits that are nowhere else.\n");
+    expect(branchStaysLine([closed(), closed({ id: "rc2" })], [])).toBe("");
   });
 });

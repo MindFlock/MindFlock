@@ -344,3 +344,37 @@ def test_a_note_never_seen_in_the_box_is_not_claimed_as_told(client, monkeypatch
         "Moved to search-index. docs-refresh may not have seen the note to "
         "disregard it: check it, and tell it yourself if it is still on it."
     )
+
+
+def test_keep_it_as_an_idea_saves_it_and_the_first_session_lets_go(client, monkeypatch):
+    """Judge 10 D3: Move it… offers Keep it as an idea beside the sessions.
+    The words leave the first session as a move to a session would (here:
+    still in its queue, so they never reached it) and land in Your list;
+    nothing is started or sent."""
+    from backend.web.routes import router as rt
+
+    kept = []
+    monkeypatch.setattr(
+        rt, "_keep_idea", lambda text: (kept.append(text), (200, {"idea": {}}))[1]
+    )
+    client.state["queues"]["docs-refresh"] = [
+        {"id": "q1", "text": "Rebuild the search index"}
+    ]
+    r = _move(client, to={"kind": "idea"})
+    assert r.status_code == 200, r.text
+    assert kept == ["Rebuild the search index"]
+    assert client.state["queues"]["docs-refresh"] == []
+    assert client.state["sent"] == [] and client.state["created"] == []
+    assert r.json()["to"] == ""
+    assert r.json()["words"] == "Moved to Your list. It never reached docs-refresh."
+
+
+def test_keep_it_as_an_idea_really_saves_an_idea(client, monkeypatch, tmp_path):
+    from backend.web.core import idea_backlog as ib
+    from backend.web.routes import router as rt
+
+    monkeypatch.setattr(ib, "add", lambda text, **kw: {"id": "i1", "text": text})
+    assert rt._keep_idea("Try a dark login page") == (
+        200,
+        {"idea": {"id": "i1", "text": "Try a dark login page"}},
+    )

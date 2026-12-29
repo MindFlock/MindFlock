@@ -585,6 +585,42 @@ def test_the_checklists_own_verify_card_does_not_show_beside_live_check():
     assert [c["_key"] for c in kept] == ["verify:other@1:failed", "x"]
 
 
+def test_a_failed_live_check_sent_back_is_not_the_fix_rounds_verify():
+    """Seen walking the live round (tests/e2e/liveround): the agent's fix
+    commit started a new round, which forgot the checklist of the live
+    check it had failed; the row read "Verify failed" (needs you) and a
+    Verify card asked again about a failure already sent back."""
+    now = time.time()
+    data = {
+        "items": {
+            "L1": {
+                "id": "L1",
+                "title": "w",
+                "slug": "acme",
+                "merged_at": now - 300,
+                "check": {"plan": "w", "state": "failed", "at": now - 200},
+                "answer": {"how": "send_back", "sent": True, "sent_at": now - 100},
+            }
+        }
+    }
+    wo.close_round(data, data["items"]["L1"], now)
+    item = data["items"]["L1"]
+    assert item["check"] == {} and item["answer"] == {}
+    old = {"plan": "w", "state": "failed", "at": now - 200}
+    row = {"title": "w", "verify": dict(old)}
+    assert "verify" not in wo.row_for(item, row)
+    # A Verify the person runs on the fix itself is the fix's own again.
+    fresh = {"plan": "w", "state": "failed", "at": now + 60}
+    assert wo.row_for(item, {"title": "w", "verify": fresh})["verify"] == fresh
+    wo.mutate(lambda d: d["items"].__setitem__("L1", item))
+    built = [
+        {"kind": "verify", "_key": "verify:w@%s:failed" % (now - 200)},
+        {"kind": "verify", "_key": "verify:w@%s:failed" % (now + 60)},
+    ]
+    kept = cards_mod.without_held_verify(built)
+    assert [c["_key"] for c in kept] == ["verify:w@%s:failed" % (now + 60)]
+
+
 # --------------------------------------------------------------------------- #
 # 8. A project with no GitHub remote: its path, for both
 # --------------------------------------------------------------------------- #
@@ -663,10 +699,11 @@ def test_a_failed_live_check_is_a_card_that_sends_the_evidence_back(monkeypatch)
     assert card["yes"]["label"] == "Send it back"
     assert card["yes"]["effect"] == "Gives hooks what the check saw, to fix it"
     assert not card["yes"].get("note_required")
-    assert (card["no"]["label"], card["no"]["effect"]) == ("It works", "Marks it done")
-    assert not card["no"].get("note_required")
+    # It works overrides the check: a quiet answer, never the No (a cross).
+    assert card["no"] is None
+    assert card["extras"][0] == {"label": "It works", "op": "works"}
     assert card["_acts"]["yes"][0]["path"] == "/api/work-open/L1/send_back"
-    assert card["_acts"]["no"][0]["path"] == "/api/work-open/L1/works"
+    assert card["_acts"]["works"][0]["path"] == "/api/work-open/L1/works"
     assert "queue stays empty" in card["folds"][0]["body"]
     got = wo.decide(item, {"kind": "runs"}, None)
     assert wo.actions_for(item, got["stage"], got["code"])[0] == "send_back"
@@ -677,8 +714,32 @@ def test_a_failed_live_check_is_a_card_that_sends_the_evidence_back(monkeypatch)
     )
     prompt = drv.wrong_prompt(stored, "")
     assert "does not work live" in prompt and "queue stays empty" in prompt
+    # Read cold, the note says where to commit, how it gets out and what not
+    # to touch (the live round, tests/e2e/liveround).
+    assert "Commit the fix on %s" % stored["branch"] in prompt
+    assert "if you cannot open one, say so" in prompt
+    assert "Do not deploy the fix yourself" in prompt
+    fresh = drv.wrong_prompt(stored, "", new_session=True)
+    assert "this new session, on the live branch, carries it on" in fresh
+    assert "Commit the fix on this session's branch" in fresh
     # Answered: the card goes.
     assert not [c for c in cards_mod.cards() if c["kind"] == "live_check"]
+
+
+def test_the_note_says_what_the_work_was_for_and_where_it_runs(monkeypatch):
+    monkeypatch.setattr(
+        wo, "production", lambda slug, settings=None: {"where": "https://shop.example"}
+    )
+    item = {
+        "branch": "b",
+        "task": "Make the banner say hi",
+        "slug": "acme",
+        "answer": {"how": "send_back", "saw": "Failed: the banner says bye"},
+    }
+    p = drv.wrong_prompt(item, "")
+    assert "It was for: Make the banner say hi" in p
+    assert "It runs at: https://shop.example" in p
+    assert "Failed: the banner says bye" in p
 
 
 def test_a_failed_deploy_is_a_card_too(monkeypatch):
@@ -815,3 +876,139 @@ def test_a_deploy_row_says_the_minutes_left():
     assert wo.wait_text(item, prod, "deploy", now) == "4 more minutes"
     assert wo.wait_text(item, prod, "checking", now) == ""
     assert wo.wait_text(item, {"ready": "github"}, "deploy", now) == ""
+
+
+# --------------------------------------------------------------------------- #
+# A merge made on this computer is seen within seconds (judge 10, daily 4)
+# --------------------------------------------------------------------------- #
+def test_a_merge_made_here_is_seen_at_once_from_the_refs_without_the_network(
+    repos, monkeypatch
+):
+    """The merge was looked for every five minutes, doubling: "Ready to
+    review" stayed five minutes after a merge by hand. The live branch's
+    refs on this computer are watched every few seconds instead (one git
+    call per repository, no fetch); the network look keeps its own pace."""
+    for memo in (drv._REF_TIPS, drv._LIVE_NAME, drv._REF_SEEN):
+        memo.clear()
+    drv._REF_MOVED.clear()
+    _put(_item(repos))
+    _resolve_all()  # off the live branch; the next network look is minutes away
+    assert wo.read()["items"]["L1"].get("off_live") is True
+    assert drv.refs_moved() == {"L1"}  # new to the watch: one local look
+    assert drv.refs_moved() == set()  # then only when a tip moves
+    assert drv.watch_refs() is False  # nothing moved
+    work = repos["work"]
+    _git(work, "checkout", "-q", "main")
+    _git(work, "merge", "-q", "--no-ff", "-m", "Merge feat", "feat", at=T_MERGE)
+    _git(work, "push", "-q", "origin", "main")  # moves origin/main here too
+    _git(work, "checkout", "-q", "feat")
+    _resolve_all()
+    assert wo.read()["items"]["L1"]["merged_at"] == 0.0  # the bug: still waiting
+
+    fetched = []
+    monkeypatch.setattr(tp, "fetch_all_heads", lambda root: fetched.append(root))
+    assert drv.watch_refs() is True
+    _resolve_all()
+    item = wo.read()["items"]["L1"]
+    assert item["merged_at"] == T_MERGE and item["pr_state"] == "merged"
+    assert fetched == []  # no network for the local look
+    assert drv.refs_moved() == set()  # merged work is no longer watched
+
+
+def test_a_merge_elsewhere_moves_no_ref_here_and_waits_for_the_network_look(repos):
+    for memo in (drv._REF_TIPS, drv._LIVE_NAME, drv._REF_SEEN):
+        memo.clear()
+    drv._REF_MOVED.clear()
+    _put(_item(repos))
+    _resolve_all()
+    drv.refs_moved()  # new to the watch: looked at once, not merged
+    _merge(repos["hub"], "merge")  # merged and pushed from another clone
+    assert drv.watch_refs() is False
+    _forget_rate()
+    _resolve_all()  # the network look, as before
+    assert wo.read()["items"]["L1"]["merged_at"] == T_MERGE
+
+
+def test_work_merged_before_the_watch_first_saw_it_is_looked_at_once(
+    repos, monkeypatch
+):
+    """Seen in the scratch app: the merge came 2 s after the item appeared,
+    before the watch noted the tips, so no tip moved and "Ready to review"
+    stayed till the network look minutes later."""
+    for memo in (drv._REF_TIPS, drv._LIVE_NAME, drv._REF_SEEN):
+        memo.clear()
+    drv._REF_MOVED.clear()
+    other = _item(repos)
+    other["id"] = "L0"
+    _put(other)
+    _resolve_all()
+    drv.refs_moved()  # the watch has this repository's tips already
+    work = repos["work"]
+    _git(work, "checkout", "-q", "main")
+    _git(work, "merge", "-q", "--no-ff", "-m", "Merge feat", "feat", at=T_MERGE)
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "feat")
+    drv.refs_moved()  # it moved, for L0; L1 is not there yet
+    _put(_item(repos, own_commits=2))  # appears after it (its commits seen)
+    wo.mutate(lambda d: d["items"].pop("L0", None))
+    fetched = []
+    monkeypatch.setattr(tp, "fetch_all_heads", lambda root: fetched.append(root))
+    assert drv.watch_refs() is True  # new to the watch, though no tip moved
+    _resolve_all()
+    assert wo.read()["items"]["L1"]["merged_at"] == T_MERGE
+    assert fetched == []
+
+
+def test_the_nap_comes_back_early_when_a_live_branch_moves(monkeypatch):
+    import asyncio as aio
+
+    seen = iter([False, False, True])
+    monkeypatch.setattr(drv, "REF_EVERY_S", 0.01)
+    monkeypatch.setattr(drv, "watch_refs", lambda: next(seen))
+    t0 = time.monotonic()
+    assert aio.run(drv.nap(30)) is True
+    assert time.monotonic() - t0 < 5
+    monkeypatch.setattr(drv, "watch_refs", lambda: False)
+    assert aio.run(drv.nap(0.05)) is False
+
+
+def test_the_autopilot_sees_work_its_agent_committed_after_a_merge(repos):
+    """Judge 10, daily 4: after a merge by hand nothing is beyond the base;
+    the session's own commits are still in its HEAD, so its work counts as
+    committed (core.autopilot ``work_committed``)."""
+    from types import SimpleNamespace
+
+    from backend.web.core import autopilot_driver as apd
+
+    work = repos["work"]
+    inst = SimpleNamespace(lineage_id="L1")
+    assert apd._work_committed(inst, str(work)) is False  # nothing known yet
+    _put(_item(repos, work_head=repos["head"], own_commits=2))
+    _git(work, "checkout", "-q", "main")
+    _git(work, "merge", "-q", "--no-ff", "-m", "Merge feat", "feat", at=T_MERGE)
+    assert apd._work_committed(inst, str(work)) is True
+    _git(work, "reset", "-q", "--hard", "origin/main")  # its commits are gone
+    assert apd._work_committed(inst, str(work)) is False
+
+
+def test_a_merge_its_row_saw_is_the_one_fact_when_nothing_here_can_answer(
+    repos, monkeypatch
+):
+    """Judge 10, daily 7: the row read its pull request merged (gh), open
+    work could not ask (no token) and git did not show it: "Landed" in one
+    place, "Not merged yet" in another. The row's fact is taken; a pull
+    request that answers open is believed over the row."""
+    pr = "https://github.com/acme/app/pull/7"
+    _put(_item(repos, pr_url=pr, merge_hint_at=1_790_000_000.0))
+    _resolve_all()  # no GitHub, no gh: no pull request state came back
+    item = wo.read()["items"]["L1"]
+    assert item["merged_at"] == 1_790_000_000.0 and item["pr_state"] == "merged"
+
+    async def github(path):
+        return 200, {"state": "open", "head": {"sha": repos["head"]}}
+
+    monkeypatch.setattr(drv, "_github", github)
+    _put(_item(repos, id="L2", pr_url=pr, merge_hint_at=1_790_000_000.0))
+    _forget_rate()
+    _resolve_all()
+    assert wo.read()["items"]["L2"]["merged_at"] == 0.0

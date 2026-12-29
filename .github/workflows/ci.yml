@@ -308,7 +308,7 @@ jobs:
         run: uv sync --group web --group dev
 
       - name: Run the journeys
-        run: uv run pytest tests/e2e -q -rxs
+        run: uv run pytest tests/e2e -q -rxs --ignore=tests/e2e/liveround
         env:
           MINDFLOCK_E2E_SHOTS: "1"
 
@@ -317,6 +317,52 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: e2e-artifacts
+          path: tests/e2e/_artifacts
+          if-no-files-found: ignore
+
+  live-round:
+    # One piece of work all the way: merged, live check fails, sent back,
+    # fixed, checked again, done (tests/e2e/liveround). It waits for real
+    # turns and checks, about 16 minutes, so it runs beside the journeys.
+    name: live round (headless Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install tmux
+        run: sudo apt-get update && sudo apt-get install -y tmux
+
+      # ubuntu-latest ships google-chrome; install it only when it doesn't,
+      # so the job keeps working on a leaner image.
+      - name: Install Chrome if the runner lacks it
+        run: |
+          if command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1; then
+            echo "chrome present: $(google-chrome --version 2>/dev/null || google-chrome-stable --version)"
+            exit 0
+          fi
+          curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y /tmp/chrome.deb
+
+      - name: Sync dependencies
+        run: uv sync --group web --group dev
+
+      - name: Run the live round
+        run: uv run pytest tests/e2e/liveround -q -rxs
+        env:
+          MINDFLOCK_E2E_SHOTS: "1"
+
+      - name: Upload screenshots + server logs
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: live-round-artifacts
           path: tests/e2e/_artifacts
           if-no-files-found: ignore
 

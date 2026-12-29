@@ -45,13 +45,21 @@ export function tidyThought(t: string): string {
 
 export type ScheduleSpec = ScheduleBody;
 
+/** `wire`: the place exactly as the server gave it (POST
+ * /api/dispatch/preview): sent back as it is, so Enter sends what the line
+ * showed. */
 export type Place =
   /** `also`: the other sessions named with it ("@a @b pull main"): each
-   * gets the same words. */
-  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[] }
-  | { kind: "new"; repoPath?: string; repoName?: string; why: string }
-  | { kind: "idea"; why: string }
-  | { kind: "schedule"; when: string; schedule: ScheduleSpec; prompt: string; why: string; repoPath?: string };
+   * gets the same words. `answer`: it answers the session's question
+   * (`choice`: the menu option it picks); `deny`: it answers No to its
+   * permission, with the words as the why; `wait`: it waits behind its
+   * turn or question. */
+  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[]; answer?: boolean; choice?: string; deny?: boolean; wait?: string; wire?: Record<string, unknown> }
+  | { kind: "new"; repoPath?: string; repoName?: string; why: string; wire?: Record<string, unknown> }
+  | { kind: "idea"; why: string; wire?: Record<string, unknown> }
+  | { kind: "schedule"; when: string; schedule: ScheduleSpec; prompt: string; why: string; repoPath?: string; repoName?: string; wire?: Record<string, unknown> }
+  /** "remind me …": the person's own list, with its date (`when`, "" for none). */
+  | { kind: "remind"; when: string; why: string; wire?: Record<string, unknown> };
 
 /** One thought and where it goes. `to` null = held until you pick a place
  * (`choices` holds the two best). `text` is what is sent (the addressing
@@ -65,6 +73,15 @@ export type Piece = {
   /** Why it is held (when `to` is null). */
   why: string;
   choices: Place[];
+  /** The server's kind for a held piece (brief w130): a command for
+   * MindFlock, a question about MindFlock (Ask how something works leads),
+   * or about a session (`look`: open it). */
+  ask?: "command" | "help" | "status";
+  look?: string;
+  /** A command's verb and session, as the server read them. */
+  command?: { verb: string; title?: string; to?: string; all?: boolean };
+  /** A held question: Ask how something works is offered too. */
+  offerHelp?: boolean;
 };
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -139,9 +156,21 @@ export function noSessionCalled(name: string): string {
   return "No session called " + name;
 }
 
+/** A reply to a session that asks ("yes", "no, don't add redis", "nope"):
+ * the server's `prompt_router._REPLY_RE`. */
+export function isReply(text: string): boolean {
+  return /^\s*(?:yes|yeah|yep|yup|no|nope|nah|don['\u2019]?t|do not)\b/i.test(String(text || ""));
+}
+
 /** "eventually", "someday", "one day", "maybe": an idea for later. */
 export function isIdeaCue(thought: string): boolean {
-  return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
+  // "later: …", "for later: …", "later, …", "save it for later": the
+  // server's prompt_router._IDEA_RE (judge 10 daily 3).
+  return (
+    /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought) ||
+    /^\s*(?:idea|(?:for\s+)?later)\s*[:,\u2013\u2014-]/i.test(thought) ||
+    /\bsave (?:it |this |that )?for later\b/i.test(thought)
+  );
 }
 
 /** A schedule in the thought ("every Friday morning", "every weekday at 8",
@@ -223,7 +252,20 @@ export function placeWords(p: Place): string {
   if (p.kind === "session") return namesLine([p.title, ...(p.also || [])]);
   if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
   if (p.kind === "idea") return "Saved as an idea";
-  return "Scheduled · " + p.when;
+  if (p.kind === "remind") return "Your list · remind you " + (p.when ? p.when.replace(/^Once /, "") : "with no date");
+  return "Scheduled · " + p.when + (p.repoName ? " · in " + p.repoName : "");
+}
+
+/** What a session place does there, after its name: "as its answer",
+ * "answers No with your words", "after its turn"; "" for a plain send. */
+export function sessionHow(p: Place): string {
+  if (p.kind !== "session") return "";
+  if (p.deny) return p.wire?.note ? "answers No, with your words" : "answers No";
+  if (p.choice) return "as its answer: " + p.choice;
+  if (p.answer) return "as its answer";
+  if (p.wait === "question") return "after its question";
+  if (p.wait === "turn") return "after its turn";
+  return "";
 }
 
 /** A held piece's button: "Send to api-auth", "New session", "Save as an idea". */
@@ -231,6 +273,7 @@ export function choiceWords(p: Place): string {
   if (p.kind === "session") return "Send to " + p.title;
   if (p.kind === "new") return "New session";
   if (p.kind === "idea") return "Save as an idea";
+  if (p.kind === "remind") return "Add to your list" + (p.when ? " · " + p.when.replace(/^Once /, "") : "");
   return "Schedule it · " + p.when;
 }
 

@@ -88,7 +88,7 @@ describe("Help › Stop all…", () => {
     expect(useUi.getState().view).toBe("routes");
     const page = code("components/routes/RunningByItself.tsx");
     expect(page).toContain("const stopAsked = useStopAllAsk((s) => s.asked > s.done);");
-    expect(page).toContain("if (n > 0 && parts) setAsking(true);");
+    expect(page).toContain("if (parts && parts.total > 0) setAsking(true);");
     // The top box's stop row opens it the same way.
     expect(code("components/omnibox/TopBox.tsx")).toContain("run: openStopAll,");
   });

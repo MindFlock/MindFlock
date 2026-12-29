@@ -84,7 +84,7 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
       "Deleted a — its folder and branch were kept · 1 worker session kept running"
     );
     expect(SA.deleteMenuTitle({ in_place: true })).toBe("Removes it from MindFlock; its folder and branch stay (asks first)");
-    expect(SA.deleteMenuTitle({})).toBe("Deletes its folder and branch, uncommitted changes included (asks first)");
+    expect(SA.deleteMenuTitle({})).toBe("Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)");
     expect(code("lib/sessionMenu.ts")).toContain("title: deleteMenuTitle(inst),");
   });
 });

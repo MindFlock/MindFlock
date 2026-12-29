@@ -791,6 +791,12 @@ async def send_conversation(dev: dict, inst, title: str, run) -> Dict[str, Any]:
     if not col.get("ok"):
         res["reason"] = col.get("reason") or "its conversation can't move"
         return res
+    # An older MindFlock there drops a conversation sent to it (it has no
+    # reader for it): send none, and say so, rather than half of a move.
+    older = _remote.older_move_words(dev)
+    if older:
+        res["reason"] = older
+        return res
     tmp = tempfile.mkdtemp(prefix="mf-conversation-")
     try:
         wire, copies, origin = await run(_snapshot, col, tmp)

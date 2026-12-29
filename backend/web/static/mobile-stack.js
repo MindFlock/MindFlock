@@ -249,8 +249,9 @@ var MindFlockStack = (function () {
 
   // What the card offers this phone: { kind, yes, no, rows, more, extras,
   // quiet (a failed stop's Run it again and Skip this stop, as buttons on the
-  // card), hidden (the labels an answer-only phone may not press), computer
-  // (the one line that says so), outward, careful, note, answerOnly }.
+  // card), beside (open work's It works: a quiet button beside Yes), hidden
+  // (the labels an answer-only phone may not press), computer (the one line
+  // that says so), outward, careful, note, answerOnly }.
   function face(card, answerOnly) {
     card = card || {};
     var kind = str(card.kind);
@@ -260,6 +261,11 @@ var MindFlockStack = (function () {
     var no = card.no && card.no.op ? card.no : null;
     if (yes && !ok(yes)) { hidden.push(str(yes.label)); yes = null; }
     if (no && !ok(no)) { hidden.push(str(no.label)); no = null; }
+    // Open work's "It works" (an extra: it overrides what went wrong on a
+    // live check): a quiet answer beside the main ones, never the No with
+    // its cross nor hidden under More (the desktop's extraFace quietWorks).
+    var beside = [];
+    function works(b) { return kind === "live_check" && !!b && b.op === "works"; }
     var choice = card.choice && Array.isArray(card.choice.options) ? card.choice : null;
     var rows = [];
     if (choice) choice.options.forEach(function (o) {
@@ -275,6 +281,7 @@ var MindFlockStack = (function () {
       // start's request) here, nothing is posted and the card stays.
       if (x.op === "copy") { if (str(x.text)) extras.push(x); return; }
       if (!ok(x)) { hidden.push(str(x.label)); return; }
+      if (works(x)) { beside.push(x); return; }
       if (kind === "failed_stop" && (x.op === "run_again" || x.op === "skip")) quiet.push(x);
       else extras.push(x);
     });
@@ -294,15 +301,15 @@ var MindFlockStack = (function () {
         no: card.no && card.no.op ? str(card.no.op) : "",
         later: (Array.isArray(card.extras) ? card.extras : []).filter(function (x) { return x && x.op === "later"; }).length ? "later" : "",
         suggest: prodSuggest(pj.suggest) } : null;
-    if (production) { yes = null; no = null; rows = []; extras = []; }
+    if (production) { yes = null; no = null; rows = []; extras = []; beside = []; }
     var label = yes ? str(yes.label) : "";
     return {
       production: production,
       kind: kind, yes: yes, no: no, rows: rows, more: !!(choice && choice.more),
       // The server's one line when the card has no answer to press here (a
       // question that asks several things at once, or one it couldn't read).
-      why: rows.length || yes || no ? "" : str(card.why),
-      extras: extras, quiet: quiet, hidden: hidden, computer: computer,
+      why: rows.length || yes || no || beside.length ? "" : str(card.why),
+      extras: extras, quiet: quiet, beside: beside, hidden: hidden, computer: computer,
       outward: !!(yes && yes.outward),
       // Amber outline, never the filled button: a check failed, or the
       // server marked it careful (an approval that goes to customers).
@@ -431,23 +438,25 @@ var MindFlockStack = (function () {
     }
     return newCards.length ? newCards[0].id : null;
   }
-  // "2 of 7" that never counts backwards (judge 3: as answered cards left
-  // the list, and Not now went round to the first, it did): the cards this
-  // walk has shown (`seen`, the one on screen included), of those plus the
-  // server's count of the waiting ones it has not shown yet.
-  function counter(body, id, seen) {
+  // The walk's count in Home's own number: "10 need you", then "5 answered
+  // · 6 left" — the cards answered here since the stack opened (`seen` and
+  // `mine`), and the server's count of what still waits, the one Home and
+  // the desktop show. It never counts backwards (judge 3: "1 of 7" did, as
+  // answered cards left the list and Not now went round), and it never
+  // disagrees with "6 need you" beside it (judge 10 daily, finding 10: "6 of
+  // 11" counted the answered ones in, and "6" was a place in the walk).
+  function counter(body, id, seen, mine) {
     var H = W ? W.MindFlockHome : null;
     var n = H ? H.needsYouCount(body) : (body && typeof body.count === "number" ? body.count : null);
     var cards = (body && body.cards) || [];
     seen = seen || {};
-    var here = false, seenNow = 0, k = 0;
-    for (var i = 0; i < cards.length; i++) {
-      if (cards[i].id === id) here = true;
-      if (has(seen, cards[i].id) || cards[i].id === id) seenNow++;
-    }
-    for (var s in seen) if (has(seen, s) && s !== id) k++;
-    k++;
-    return n == null || !here ? "" : k + " of " + (k + Math.max(0, n - seenNow));
+    mine = mine || {};
+    var here = false;
+    for (var i = 0; i < cards.length; i++) if (cards[i].id === id) here = true;
+    if (n == null || !here) return "";
+    var a = 0;
+    for (var s in seen) if (has(seen, s) && s !== id && mine[s]) a++;
+    return a ? a + " answered \u00b7 " + n + " left" : n + (n === 1 ? " needs you" : " need you");
   }
   // A link's title against a card's session: "<device>::<title>" (the shared
   // phone link) names this computer's session by its device too.
@@ -698,7 +707,7 @@ var MindFlockStack = (function () {
     var f = c ? face(c, S.answerOnly) : null;
     S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
     holdButtons();
-    S.els.of.textContent = c ? counter(S.body, c.id, S.walk) : "";
+    S.els.of.textContent = c ? counter(S.body, c.id, S.walk, S.mine) : "";
     if (c) S.walk[c.id] = true;
     var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
     if (sig === S.sig && !force) return;
@@ -961,6 +970,10 @@ var MindFlockStack = (function () {
         if (f.note) noteSheet(c); else press(c, f.no.op, str(f.no.label));
       });
     }
+    // Beside Yes, where the No would be: quiet, no glyph, no cross.
+    f.beside.forEach(function (x) {
+      btn("v1s-beside", "", str(x.label), str(x.why || x.effect), function () { press(c, x.op, str(x.label)); });
+    });
     if (f.yes) {
       var y = btn("v1s-yes" + (f.careful ? " v1s-anyway" : "") + (S.confirm === c.id ? " v1s-confirm" : ""),
         f.outward ? "push" : "check", str(f.yes.label), str(f.yes.effect), function () { press(c, f.yes.op, str(f.yes.label)); });
@@ -973,7 +986,7 @@ var MindFlockStack = (function () {
         btns.appendChild(wn);
       }
     }
-    if (!f.no && !f.yes && c.session && c.session.title) {
+    if (!f.no && !f.yes && !f.beside.length && c.session && c.session.title) {
       btn("", "chev-r", "Open session", "Answer it there", function () { openSession(c); });
     }
     if (btns.childNodes.length === 1) btns.classList.add("v1s-one");
@@ -1119,7 +1132,9 @@ var MindFlockStack = (function () {
           // server's outcome: "Sent back. api-docs waits for a free slot (1
           // ahead): it gets your note as soon as it has one"), not only what
           // the button promised (judge 8 daily, finding 6).
-          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), (op === "no" && str(j.outcome)) || str(j.effect));
+          // What it did, where the server knows (`said`: "Skipped Push; the
+          // route finished"), comes first.
+          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), str(j.said) || (op === "no" && str(j.outcome)) || str(j.effect));
           var rest = cards().filter(function (x) { return x.id !== c.id; });
           var next = nextAfter(before, rest, c.id);
           S.body = Object.assign({}, S.body, { cards: rest });

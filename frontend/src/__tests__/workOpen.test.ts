@@ -204,6 +204,38 @@ describe("Not done yet", () => {
     expect(sessionRef(item({ title: "api", device: "mac-mini" }))).toBe("mac-mini::api");
     expect(sessionRef(item({ title: "api", device: "" }))).toBe("api");
   });
+
+  it("Open card opens THAT work's card, also when its session is closed (judge 10, newcomer 4)", async () => {
+    const { cardTarget } = await import("../components/decisions/NotDone");
+    const { servedCard } = await import("../components/decisions/kinds/served");
+    const { cardFor } = await import("../lib/decisions");
+    // What GET /api/decisions sends for rate-limits, whose session is closed:
+    // no `session`, its work's id; and another session's card beside it.
+    const live = servedCard({
+      id: "live_check-1a2b",
+      kind: "live_check",
+      glyph: "k-review",
+      band: "to_check",
+      session: null,
+      subject: "rate-limits",
+      since: 1,
+      headline: "Does rate-limits work live?",
+      short: "Does it work live?",
+      ref: "card:live_check-1a2b",
+      yes: { label: "It works", effect: "Marks it done: checked live, it works", op: "yes" },
+      no: { label: "Something's wrong...", effect: "Gives your note to rate-limits, reopening it", op: "no", note_required: true },
+      work: { id: "w-rl", project: "acme-api" },
+    } as never);
+    const other = servedCard({ id: "review-9", kind: "review", glyph: "k-review", band: "to_check", session: { title: "billing-export" }, subject: "billing-export", since: 0, headline: "Finished", short: "Ready to review", ref: "session:billing-export" } as never);
+    const cards = [other, live];
+    const row = item({ title: "rate-limits", stage: "you", session_open: false, card_id: "live_check-1a2b" });
+    expect(cardTarget(row)).toBe("live_check-1a2b");
+    expect(cardFor(cards, cardTarget(row))?.key).toBe("card:live_check-1a2b");
+    // By name alone it was not found (the bug: another card, "no longer waiting").
+    expect(cardFor(cards, "rate-limits")).toBeNull();
+    // No card of its own: its session's card, by name.
+    expect(cardTarget(item({ title: "api", stage: "you", card_id: "" }))).toBe("api");
+  });
   it("the phone gives each row the same one action and the same menu; Home is one row with how many went wrong", () => {
     const all = ["set_aside", "check_now", "works", "wrong", "open"];
     for (const stage of ["failed", "you", "checking", "deploy", "building"]) {
@@ -295,7 +327,13 @@ const FAILED_LIVE_CARD = {
   look_at: { text: "A retried webhook is delivered once" },
   folds: [{ id: "evidence", title: "What the agent saw", body: "POST /hooks/retry returned 500 twice." }],
   yes: { label: "Send it back", effect: "Gives webhook-retry what the check saw", op: "send_back", note_optional: true },
-  no: { label: "It works", effect: "The check was wrong: marks it done", op: "works" },
+  // It works overrides the check: an extra, never the No (drawn with a cross).
+  no: null,
+  extras: [
+    { label: "It works", op: "works" },
+    { label: "Check again", op: "check_now" },
+    { label: "Set it aside", op: "set_aside" },
+  ],
 } as unknown as ServerCard;
 
 const PROD_CARD = {
@@ -333,8 +371,13 @@ describe("the live_check card", () => {
     expect(f.tone).toBe("failed");
     expect(f.yes?.label).toBe("Send it back");
     expect(f.yes?.note).toBeUndefined();
-    expect(f.no?.label).toBe("It works");
-    expect(f.no?.note).toBeUndefined();
+    // "It works" in sight as a quiet answer (no glyph), not the No's ✕ nor ⋯
+    // (judge 10, newcomer 9).
+    expect(f.no).toBeNull();
+    expect(f.quiet.map((b) => b.label)).toEqual(["It works"]);
+    expect(f.quiet[0].run).toMatchObject({ do: "op", op: { act: "card", id: "lc2", answer: "works" } });
+    expect(f.extras.map((b) => b.label)).not.toContain("It works");
+    expect(f.extras.map((b) => b.label)).toContain("Set it aside");
     const withNote = f.extras.find((b) => b.label === "Send it back with a note...");
     expect(withNote?.note?.send).toBe("Send it back");
     expect(withNote?.note?.ask).toBe("Your note goes to webhook-retry with what the check saw.");
@@ -343,7 +386,8 @@ describe("the live_check card", () => {
     // The phone draws the same words.
     const pf = STACK.face(FAILED_LIVE_CARD);
     expect(pf.yes.label).toBe("Send it back");
-    expect(pf.no.label).toBe("It works");
+    expect(pf.no).toBeNull();
+    expect(pf.extras.map((x: { label: string }) => x.label)).toContain("It works");
   });
   it("a card with steps shows each step", () => {
     const c = servedCard(LIVE_STEPS_CARD as ServerCard);
@@ -528,6 +572,30 @@ describe("old work is one folded line", () => {
     expect(html).not.toContain("Set them all aside");
     expect(renderToStaticMarkup(createElement(OldFold, { items: [], now: 0 }))).toBe("");
   });
+  it("set-aside work comes back from a quiet fold, Set aside (n), with Reopen (judge 10, newcomer 5)", async () => {
+    const { SetAsideFold } = await import("../components/decisions/NotDone");
+    // What GET /api/work-open sends: set aside work in `set_aside`, not in items.
+    const body = W.parseWorkOpen({
+      items: [{ id: "a", title: "api-auth", stage: "building", actions: [] }],
+      set_aside: [{ id: "s1", title: "billing-export", stage: "done", line: "Set aside", actions: ["reopen"], set_aside_at: 9 }],
+    });
+    expect(body.set_aside?.map((i) => i.id)).toEqual(["s1"]);
+    expect(W.openCount(body)).toBe(1);
+    const aside = body.set_aside![0];
+    expect(rowPrimary(aside)).toMatchObject({ action: "reopen", label: "Reopen" });
+    expect(rowMenu(aside).map((a) => a.label)).not.toContain("Reopen");
+    expect(FL.workPrimary(aside)).toEqual({ action: "reopen", label: "Reopen" });
+    expect(FL.workMenu(aside)).toEqual([]);
+    expect(FL.setAsideLine(3)).toBe(W.setAsideLine(3));
+    expect(W.setAsideLine(3)).toBe("Set aside (3)");
+    const html = renderToStaticMarkup(createElement(SetAsideFold, { items: body.set_aside!, now: Date.now() }));
+    expect(html).toContain("Set aside (1)");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("billing-export");
+    expect(renderToStaticMarkup(createElement(SetAsideFold, { items: [], now: 0 }))).toBe("");
+    // An older server without the list: none, and no fold.
+    expect(W.parseWorkOpen({ items: [] }).set_aside).toEqual([]);
+  });
   it("keeps the server's undo only when it is a POST to open work", () => {
     const ok = W.parseSetAsideMany({ ok: true, done: ["o1", "o2"], refused: { o3: "It is running" }, undo: { method: "POST", path: "/api/work-open/reopen", json: { ids: ["o1", "o2"] } } });
     expect(ok).toEqual({ done: ["o1", "o2"], refused: { o3: "It is running" }, undo: { method: "POST", path: "/api/work-open/reopen", json: { ids: ["o1", "o2"] } } });
@@ -657,6 +725,21 @@ describe("no contradictions: merged work never has a review word or card", () =>
       expect(FL.pastReview(inst)).toBe(true);
     });
   }
+  it("one fact decides merged: the work's, not the row's pull request (judge 10, daily 7)", () => {
+    // The row's gh says merged, the work says not: the work's word stands,
+    // on the desktop and the phone alike.
+    const notYet = row({ ...checkable, pr_merged: true, work: { id: "w1", stage: "building", line: "Not merged yet", merged: false } } as Record<string, unknown>);
+    expect(W.pastReview(notYet)).toBe(false);
+    expect(FL.pastReview(notYet)).toBe(false);
+    expect(W.workSays(notYet)).toBeNull();
+    expect(FL.workSays(notYet)).toBeNull();
+    // Sent back after the merge (stage building): merged, past review, its line shown.
+    const sentBack = row({ ...checkable, pr_merged: false, work: { id: "w1", stage: "building", line: "Sent back: 500", merged: true } } as Record<string, unknown>);
+    expect(W.pastReview(sentBack)).toBe(true);
+    expect(FL.pastReview(sentBack)).toBe(true);
+    expect(W.workSays(sentBack)).toEqual({ state: "waiting", line: "Sent back: 500", blocksLanded: true });
+    expect(FL.workSays(sentBack)).toEqual(W.workSays(sentBack));
+  });
   it("before the merge it still does", () => {
     const inst = row({ ...checkable, work: { id: "w1", stage: "building", line: "Being built" } });
     expect(ss(inst).readyToCheck).toBe(true);

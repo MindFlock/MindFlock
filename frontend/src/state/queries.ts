@@ -1583,10 +1583,18 @@ function bridgeTestPlanEvents() {
 }
 
 /** The toast for `session.test_plan_checked`. A check run before the merge
- * (`before_merge: true`) ran on the branch, not on what shipped — it says so. */
+ * (`before_merge: true`) ran on the branch, not on what shipped — it says so.
+ * Open work's live check (`live: true`) ran where it is live, after the
+ * merge: "trip-export: live check failed — 1 step failed". */
 export function checkedToastText(d: Record<string, unknown>): string {
   const failed = Number(d.failed) || 0;
   const mine = Number(d.needs_you) || 0;
+  if (d.live === true) {
+    const name = String(d.title || d.plan || "The work");
+    if (failed) return name + ": live check failed — " + failed + (failed === 1 ? " step failed" : " steps failed");
+    if (mine) return name + ": the live check needs you — " + mine + (mine === 1 ? " step" : " steps");
+    return name + ": checked live, it works";
+  }
   const bits = [
     failed ? failed + (failed === 1 ? " behavior failed" : " behaviors failed") : "",
     mine ? mine + (mine === 1 ? " behavior needs you" : " behaviors need you") : "",

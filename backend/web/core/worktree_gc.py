@@ -2400,6 +2400,51 @@ def _same_file(a: str, b: str) -> bool:
         return False
 
 
+#: The keys MindFlock merges into an agent CLI's per-folder local settings at
+#: every launch (``providers.claude.install_activity_hooks``), besides the
+#: switch it pins off there (a key set to false, which the rule below reads
+#: as nothing).
+_OWN_SETTINGS_KEYS = ("hooks", "statusLine")
+
+
+def _settings_rest(path: str) -> Optional[dict]:
+    """The local settings at ``path`` minus what MindFlock writes (its keys,
+    and keys set to false or null), or None when it isn't a JSON object."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {
+        k: v
+        for k, v in data.items()
+        if k not in _OWN_SETTINGS_KEYS and v is not False and v is not None
+    }
+
+
+def local_settings_no_work(path: str, rel: str, main: str = "") -> bool:
+    """Whether ``rel`` in ``path`` is the agent CLI's local settings file
+    (``.claude/settings.local.*``) holding nothing but what MindFlock wrote
+    into it, or what it copied from the main checkout ``main``: no one's
+    work. A setting a person or agent added keeps it at risk."""
+    parts = rel.replace(os.sep, "/").split("/")
+    if len(parts) != 2 or parts[0] != ".claude":
+        return False
+    if not parts[1].startswith("settings.local."):
+        return False
+    rest = _settings_rest(os.path.join(path, rel))
+    if rest is None:
+        return False
+    if not rest:
+        return True
+    if main:
+        theirs = _settings_rest(os.path.join(main, rel))
+        return theirs is not None and theirs == rest
+    return False
+
+
 def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
     """Gitignored files in ``path`` that exist nowhere else →
     ``{"files", "count", "bytes", "complete"}``: ``files`` lists the first
@@ -2436,6 +2481,8 @@ def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
         if os.path.islink(full_path) or not os.path.isfile(full_path):
             return True
         if main and _same_file(full_path, os.path.join(main, rel)):
+            return True
+        if local_settings_no_work(path, rel, main):
             return True
         found.append(rel)
         try:

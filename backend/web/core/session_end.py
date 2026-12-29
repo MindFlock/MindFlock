@@ -10,7 +10,9 @@ orphaned its children differently. :func:`end_session` is the single path:
 * ``wipe=False`` keeps the worktree and branch exactly as they are;
 * ``wipe=True`` removes both — but only after :func:`folder_in_use` says no
   other live session has the same folder (compared by resolved real path),
-  else :class:`FolderInUse` is raised and **nothing** has changed;
+  else :class:`FolderInUse` is raised and **nothing** has changed. A branch
+  with commits that are nowhere else stays unless ``delete_branch`` says so
+  (core.branch_keep, decided by the teardown);
 * the session is **always** recorded in Recently closed, so an ended session
   can be found again whichever button ended it (a wiped one is listed with
   its folder gone);
@@ -204,6 +206,7 @@ def end_sessions(
     force: bool = False,
     scrub: bool = False,
     wait: bool = False,
+    delete_branch: bool = False,
     _record_each: bool = False,
 ) -> dict:
     """Commit the end of every session in ``titles`` together: ONE Recently
@@ -286,6 +289,7 @@ def end_sessions(
             worktree=a["wt"],
             entry=entry if isinstance(entry, dict) else None,
             context=_removal_context(srv, a["title"], wipe),
+            delete_branch=delete_branch,
         )
         records.append(a["record"])
     _teardown.register(records)
@@ -341,11 +345,13 @@ def end_session(
     force: bool = False,
     scrub: bool = False,
     wait: bool = True,
+    delete_branch: bool = False,
 ) -> dict:
     """End the session ``title``; see the module docstring for the contract.
 
     ``wipe`` removes the worktree and branch (``inst.Kill``); without it only
-    the agent and shell panes are stopped. ``force`` skips the folder-in-use
+    the agent and shell panes are stopped. A branch with commits that are
+    nowhere else stays unless ``delete_branch`` (core.branch_keep). ``force`` skips the folder-in-use
     refusal (the caller has confirmed the other sessions may lose the folder).
     ``scrub`` (the /cleanup route) additionally ``rmtree``s whatever ``Kill``
     left behind — never for an in-place session, whose folder is the user's
@@ -369,6 +375,7 @@ def end_session(
         force=force,
         scrub=scrub,
         wait=wait,
+        delete_branch=delete_branch,
         _record_each=True,
     )
     if title in out["in_use"]:

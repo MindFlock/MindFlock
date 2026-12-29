@@ -1,6 +1,9 @@
-/** "Move it…" on a tile's "You sent: …" line (wave 1.28): pick a session or
- * New session; the words go there (moveSent). When the first agent already
- * acted, say so plainly and offer to send without undoing (ui/Confirm). */
+/** "Move it…" on a tile's "You sent: …" line (wave 1.28): pick a session,
+ * New session or Keep it as an idea; the words go there (moveSent). It
+ * stays on the session after the line has gone (lib/tileSent MOVE_KEEP_MS):
+ * a wrong place is often seen only once the agent answered. When the first
+ * agent already acted, say so plainly and offer to send without undoing
+ * (ui/Confirm). */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { IconName } from "../../icons";
@@ -12,7 +15,8 @@ import { windowName } from "../../lib/windowName";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
-import { AlreadyActed, likelyHome, moveSent, type MoveTo } from "./sentMove";
+import { useDispatch } from "./dispatchStore";
+import { AlreadyActed, KEEP_AS_IDEA, likelyHome, moveSent, type MoveTo } from "./sentMove";
 
 /** Sessions offered, at most (the most recently active first). */
 const OFFERED = 8;
@@ -50,6 +54,8 @@ export function MoveSent({ title }: { title: string }) {
       const moved = await moveSent(title, entry, to, anyway);
       setOffer(null);
       toast(moved.words);
+      // A Dispatch piece moved: its trail shows the new place.
+      if (entry.from) void useDispatch.getState().load();
     } catch (err) {
       if (err instanceof AlreadyActed) setOffer({ to: err.to, words: err.message });
       else toast("Couldn't move it: " + errMsg(err));
@@ -72,8 +78,10 @@ export function MoveSent({ title }: { title: string }) {
     })),
     { kind: "group" as const },
     { id: "new", label: "New session", icon: "plus" as IconName, onSelect: () => void go({ kind: "new" }) },
+    { id: "idea", label: KEEP_AS_IDEA, icon: "idea" as IconName, onSelect: () => void go({ kind: "idea" }) },
   ];
   const where = offer ? (offer.to.kind === "session" ? windowName(offer.to.title) : "a new session") : "";
+  const ask = offer?.to.kind === "idea" ? "Keep it as an idea anyway?" : "Send it to " + where + " anyway?";
   return (
     <>
       <Button size="sm" variant="quiet" className="tile-move-sent" disabled={busy} title="Sent to the wrong session? Move the words elsewhere" {...m.triggerProps}>
@@ -82,7 +90,7 @@ export function MoveSent({ title }: { title: string }) {
       {m.open ? <Menu {...m.menuProps} label="Move it to" side="bottom" align="end" entries={entries} /> : null}
       {offer ? (
         <Confirm
-          title={"Send it to " + where + " anyway?"}
+          title={ask}
           body={offer.words}
           verb="Send without undoing"
           busy={busy}

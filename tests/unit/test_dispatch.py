@@ -1459,7 +1459,11 @@ def test_with_no_here_text_plainly_not_about_code_stays_in_general(monkeypatch):
 
     monkeypatch.setattr(rt, "_guess", _general("a general question"))
     [p] = rt._split("how do I free up disk space", ROWS, [], {}, likely=ONLY)
-    assert p["to"]["kind"] == "new" and "repo_path" not in p["to"]
+    # A question never starts a session (brief w130): held, with Ask how
+    # something works offered beside it; a new session it may offer runs in
+    # General.
+    assert p["to"] is None and p.get("offer_help") is True
+    assert all("repo_path" not in c for c in p["choices"] if c["kind"] == "new")
 
 
 def test_the_route_hands_the_likely_project_to_the_split_only_without_here(

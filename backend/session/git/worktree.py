@@ -90,6 +90,9 @@ class GitWorktree(
         self.baseCommitSHA = baseCommitSHA
         self.isExistingBranch = isExistingBranch
         self.baseRef = baseRef
+        #: Cleanup leaves the branch (a Delete whose branch holds commits
+        #: that are nowhere else: core.branch_keep). Never persisted.
+        self.keepBranch = False
 
     # --- Getters ----------------------------------------------------------
     def IsExistingBranch(self) -> bool:

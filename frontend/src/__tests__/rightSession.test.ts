@@ -56,7 +56,7 @@ beforeEach(() => {
 describe("the You sent memory (lib/tileSent)", () => {
   it("keeps the words and when, and tileState still reads it", () => {
     TS.noteSent("api-auth", "  Make the reset   tokens last 15 minutes ", 1000);
-    expect(TS.sentEntry("api-auth")).toEqual({ text: "Make the reset tokens last 15 minutes", at: 1000 });
+    expect(TS.sentEntry("api-auth", 2000)).toEqual({ text: "Make the reset tokens last 15 minutes", at: 1000 });
     expect(TILE.sentLine("api-auth", { state: "working" }, 2000)).toBe("Make the reset tokens last 15 minutes");
     TILE.dropSent("api-auth");
     expect(TS.sentEntry("api-auth")).toBeNull();
@@ -77,7 +77,7 @@ describe("Move it… (dispatch/sentMove)", () => {
   it("asks the server to move the words, with when they went, and the tile follows", async () => {
     TS.noteSent("docs-refresh", "Rebuild the search index", 5_000);
     apiMock.mockResolvedValueOnce({ plan: "tell", words: "Moved to search-index. docs-refresh was told to disregard it.", to: "search-index" });
-    const moved = await MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh")!, { kind: "session", title: "search-index" });
+    const moved = await MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh", 6_000)!, { kind: "session", title: "search-index" });
     expect(apiMock).toHaveBeenCalledWith("/api/router/move", {
       method: "POST",
       json: { from: "docs-refresh", text: "Rebuild the search index", to: { kind: "session", title: "search-index" }, sent_at: 5 },
@@ -92,10 +92,10 @@ describe("Move it… (dispatch/sentMove)", () => {
     const words = "docs-refresh already acted on it. Nothing there is undone. Send it to search-index anyway?";
     apiMock.mockRejectedValueOnce(new FakeApiError(409, words, { acted: true, error: words }));
     const to = { kind: "session" as const, title: "search-index" };
-    await expect(MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh")!, to)).rejects.toMatchObject({ message: words, to });
-    expect(TS.sentEntry("docs-refresh")).not.toBeNull(); // nothing moved yet
+    await expect(MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh", 6_000)!, to)).rejects.toMatchObject({ message: words, to });
+    expect(TS.sentEntry("docs-refresh", 6_000)).not.toBeNull(); // nothing moved yet
     apiMock.mockResolvedValueOnce({ plan: "acted", words: "Sent to search-index too.", to: "search-index" });
-    await MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh")!, to, true);
+    await MV.moveSent("docs-refresh", TS.sentEntry("docs-refresh", 6_000)!, to, true);
     expect(apiMock.mock.calls[1][1].json.anyway).toBe(true);
   });
 
@@ -107,7 +107,7 @@ describe("Move it… (dispatch/sentMove)", () => {
 
   it("the tile line carries it while it says You sent, never on someone else's session", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain("after={!theirs && status.sentence.startsWith(SENT_PREFIX) ? <MoveSent title={title} /> : null}");
+    expect(pane).toContain("after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}");
     expect(code("components/grid/PaneStatus.tsx")).toContain('<span className="tile-status-after">{after}</span>');
   });
 

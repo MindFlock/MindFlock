@@ -125,6 +125,8 @@ class Teardown:
         "scrub",
         "force",
         "shared",
+        "delete_branch",
+        "kept_branch",
         "created",
         "at",
         "entry_id",
@@ -147,6 +149,12 @@ class Teardown:
         #: copy and its origin): the IDE window, the red-zone guard file, the
         #: code index and the trust entry stay.
         self.shared: bool = bool(kw.get("shared"))
+        #: The Delete said so explicitly: its branch goes even with commits
+        #: that are nowhere else. Without it such a branch stays
+        #: (core.branch_keep; SPEC's command table).
+        self.delete_branch: bool = bool(kw.get("delete_branch"))
+        #: ``{"branch", "commits"}`` once the teardown kept the branch.
+        self.kept_branch: Optional[dict] = kw.get("kept_branch") or None
         #: The instance's creation time (ISO text): how :func:`replay` tells
         #: the session this record ended from a later one of the same title.
         self.created: str = str(kw.get("created") or "")
@@ -205,6 +213,7 @@ def capture(
     worktree: str = "",
     entry: Optional[dict] = None,
     context: Optional[dict] = None,
+    delete_branch: bool = False,
 ) -> Teardown:
     """The teardown record for ``inst``, read while it is still registered.
     Touches nothing: no file, no subprocess."""
@@ -231,6 +240,7 @@ def capture(
         scrub=scrub,
         force=force,
         shared=shared,
+        delete_branch=delete_branch,
         created=_created_of(inst),
         at=time.time(),
         entry_id=str((entry or {}).get("id") or "") if isinstance(entry, dict) else "",
@@ -567,6 +577,15 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
     srv._red_zone_monitor.forget(
         record.title, wt, record.shared, worktree_removed=False, inst=inst
     )
+    if inst is not None and not record.delete_branch:
+        # A branch with commits that are nowhere else stays unless the
+        # Delete said so (core.branch_keep): asked now, at the last moment.
+        from backend.web.core import branch_keep as _keep
+
+        risk = _keep.at_risk(inst)
+        if risk is not None:
+            _keep.keep_on_kill(inst)
+            record.kept_branch = risk
     try:
         if inst is not None:
             inst.Kill()

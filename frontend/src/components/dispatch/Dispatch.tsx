@@ -37,6 +37,7 @@ import { EXAMPLE_TEXT } from "../omnibox/omniModel";
 import { splitThoughts } from "../omnibox/thoughts";
 import type { Instance } from "../../api/types";
 import { busyFor, noteFor, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
+import { KEEP_AS_IDEA } from "./sentMove";
 import "./Dispatch.css";
 
 /** A message becomes at most this many pieces (the engine's PIECES_MAX). */
@@ -136,6 +137,13 @@ function SessionMark({ title, byTitle }: { title: string; byTitle: Map<string, I
   return <Icon name={st.icon} size={12} label={st.word} />;
 }
 
+/** A piece that landed somewhere (going, sent, in a queue) is moved, with
+ * the tile's own words: "Move it…", "Keep it as an idea" (judge 10, D3); a
+ * held, taken-back or failed one is sent elsewhere. */
+export function movesLanded(p: Pick<DPiece, "state">): boolean {
+  return p.state === "waiting" || p.state === "sent" || p.state === "queued";
+}
+
 function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held: boolean }) {
   const m = useMenuTrigger();
   const { data: instances } = useInstances();
@@ -143,19 +151,20 @@ function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held:
   const here = piece.to?.kind === "session" ? piece.to.title : "";
   const sessions = (instances || []).filter((i) => i.title && i.title !== here).slice(0, 8);
   const go = (to: DPlace) => (held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to));
+  const moves = !held && movesLanded(piece);
   const entries: MenuEntry[] = [
     ...(sessions.length ? [{ kind: "group" as const, label: "Sessions" }] : []),
     ...sessions.map((i) => ({ id: "s:" + i.title, label: windowName(i.title), icon: "terminal" as IconName, onSelect: () => void go({ kind: "session", title: i.title }) })),
     { kind: "group" as const },
     { id: "new", label: "Start a new session", icon: "plus" as IconName, onSelect: () => void go({ kind: "new" }) },
-    { id: "idea", label: "Save as an idea", icon: "idea" as IconName, onSelect: () => void go({ kind: "idea" }) },
+    { id: "idea", label: moves ? KEEP_AS_IDEA : "Save as an idea", icon: "idea" as IconName, onSelect: () => void go({ kind: "idea" }) },
   ];
   return (
     <>
       <Button size="sm" variant="quiet" {...m.triggerProps}>
-        Elsewhere…
+        {moves ? "Move it…" : "Elsewhere…"}
       </Button>
-      {m.open ? <Menu {...m.menuProps} label="Send it elsewhere" side="bottom" align="end" entries={entries} /> : null}
+      {m.open ? <Menu {...m.menuProps} label={moves ? "Move it to" : "Send it elsewhere"} side="bottom" align="end" entries={entries} /> : null}
     </>
   );
 }

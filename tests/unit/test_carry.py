@@ -434,3 +434,72 @@ def test_a_session_s_project_is_keyed_as_settings_keys_it(tmp_path):
     assert (got["far"], got["rule"]) == ("commit", "set for acme-api")
     # A bare name is never read as a folder of the server's own.
     assert C.snapshot([{"title": "x", "repo": "acme-api"}])["projects"] == {}
+
+
+# --------------------------------------------------------------------------- #
+# Already committed by its agent (judge 10, daily 4)
+# --------------------------------------------------------------------------- #
+#: What the server's row says for a session whose agent committed its work
+#: (seen in the scratch app, trip-export).
+COMMITTED = {
+    "stage": "committed",
+    "diff_stat": {
+        "files": 2,
+        "additions": 4,
+        "deletions": 0,
+        "uncommitted": {"files": 0, "additions": 0, "deletions": 0},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "far,label,effect",
+    [
+        (
+            "commit",
+            "Looks great: already committed",
+            "Already committed on feat/csv-export",
+        ),
+        ("push", "Looks great: commit, push", "Already committed; pushes it to origin"),
+        (
+            "pr",
+            "Looks great: commit, push, open PR",
+            "Already committed; pushes it and opens a PR into main",
+        ),
+    ],
+)
+def test_a_yes_on_work_its_agent_committed_says_already_committed(
+    acme, far, label, effect
+):
+    _seed("new", rules={"acme/acme-api": far})
+    card = _card(rows=[_row(**COMMITTED)])
+    assert card["yes"]["label"] == label
+    assert card["yes"]["effect"] == effect
+    assert "Commits" not in card["yes"]["effect"]
+
+
+def test_uncommitted_changes_left_still_commit(acme):
+    _seed("new", rules={"acme/acme-api": "commit"})
+    dirty = dict(COMMITTED, diff_stat={"uncommitted": {"files": 1}})
+    card = _card(rows=[_row(**dirty)])
+    assert card["yes"]["effect"] == "Commits the work on feat/csv-export"
+    assert D.committed(_row(**COMMITTED)) is True
+    assert D.committed(_row(stage="agent")) is False
+
+
+def test_the_press_on_committed_work_says_already_committed_never_nothing_was_done():
+    from backend.web.addons.todo import review as R
+
+    card = {"branch": "feat/csv-export", "base": "main", "verdict": {}}
+    assert R._on_its_way("commit", card, True) == (
+        "Marked reviewed. Already committed on feat/csv-export"
+    )
+    assert "Committing" not in R._on_its_way("push", card, True)
+    done = dict(card, verdict={"shipping": "commit", "committed_before": True})
+    assert R.outcome_line(done, {"state": "done"}) == (
+        "Already committed on feat/csv-export",
+        True,
+    )
+    # Stopped later (a push that failed): the commit counts as done.
+    got = C.steps_done({"commits": 0, "step": ""})
+    assert got == []  # the record alone: nothing this run did

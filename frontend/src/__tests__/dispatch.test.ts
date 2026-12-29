@@ -164,7 +164,9 @@ describe("following the server", () => {
     await vi.advanceTimersByTimeAsync(1100);
     expect(sentLine("csv-export", { state: "working" })).toContain("The CSV export should also handle refunds");
     expect(sentLine("api-auth", { state: "working" })).toContain("Make the reset tokens");
-    expect(sentLine("add-health-endpoint", { state: "working" })).toBeNull();
+    // The session a piece started says it too, and offers Move it… (a
+    // wrong start is often seen only there, judge 10 D3).
+    expect(sentLine("add-health-endpoint", { state: "working" })).toContain("Add a /health endpoint");
   });
 
   it("how soon: 1 s in a grace, 3 s while a session starts or a queue waits, never when still", () => {
@@ -219,13 +221,14 @@ describe("Undo, honestly", () => {
     const html = row(piece({ state: "sent", undo: { can: false, words: "api-auth already has it: a prompt typed into an agent can't be taken back. Send a correction instead." } }));
     expect(html).toContain("Send a correction…");
     expect(html).not.toContain(">Undo<");
-    expect(html).toContain("Elsewhere…");
+    // Landed somewhere: moved, in the tile's own words (judge 10, D3).
+    expect(html).toContain("Move it…");
   });
 
-  it("inside the grace: Undo and Elsewhere…, and how long it waits", () => {
+  it("inside the grace: Undo and Move it…, and how long it waits", () => {
     const html = row(piece({ state: "waiting", goes_at: Date.now() / 1000 + 3.2 }));
     expect(html).toContain(">Undo<");
-    expect(html).toContain("Elsewhere…");
+    expect(html).toContain("Move it…");
     expect(html).toContain("goes in 4 s");
     expect(html).toContain('title="Undo now and it never reaches api-auth."');
   });

@@ -260,7 +260,10 @@ describe("Enter sends through Dispatch (T-140)", () => {
   it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
     const box = code("components/omnibox/TopBox.tsx");
     // With the project you are in: new work no project is named for runs there.
-    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(plan.pieces ? { pieces: plan.pieces } : {}) });");
+    // What the line showed is what is sent (judge 10 newcomer 1): the
+    // server's lines, awaited a moment when Enter came first.
+    expect(box).toContain("const lines = Object.keys(picks).length ? shown : await piecesForEnter(t, hereNow, shown);");
+    expect(box).toContain("await useDispatch.getState().send(t, { here: hereNow, ...(plan.pieces ? { pieces: plan.pieces } : {}) });");
     expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
@@ -384,7 +387,7 @@ describe("a request to stop", () => {
     // The page answers the ask with its confirm, once its list is read.
     const page = code("components/routes/RunningByItself.tsx");
     expect(page).toContain("const stopAsked = useStopAllAsk((s) => s.asked > s.done);");
-    expect(page).toContain("if (n > 0 && parts) setAsking(true);");
+    expect(page).toContain("if (parts && parts.total > 0) setAsking(true);");
   });
 });
 
@@ -433,9 +436,17 @@ describe("each thought's place, before Send", () => {
   const ci: TPlace = { kind: "session", title: "flaky-ci", how: "picked", why: "You picked it", confidence: "" };
   const idea: TPlace = { kind: "idea", why: "You picked it" };
 
-  it("no line placed by hand: the text alone goes, and Dispatch splits it", async () => {
+  it("no line placed by hand: each line goes where it showed; not known yet, the text alone", async () => {
     const TB = await import("../components/omnibox/TopBox");
-    expect(TB.sendPlan("Fix the login.\nDark mode", {}, [P("Fix the login."), P("Dark mode")], new Set())).toEqual({ go: true, pieces: null });
+    const shown = [P("Fix the login.", { ...api, wire: { kind: "session", title: "api-auth", answer: true } }), P("Dark mode")];
+    expect(TB.sendPlan("Fix the login.\nDark mode", {}, shown, new Set())).toEqual({
+      go: true,
+      pieces: [
+        { quote: "Fix the login.", to: { kind: "session", title: "api-auth", answer: true } },
+        { quote: "Dark mode", held: true },
+      ],
+    });
+    expect(TB.sendPlan("Fix the login.\nDark mode", {}, null, new Set())).toEqual({ go: true, pieces: null });
   });
 
   it("a line placed by hand: every line goes as the preview showed it, the split kept", async () => {
@@ -450,7 +461,7 @@ describe("each thought's place, before Send", () => {
       pieces: [
         { quote: "Add a /health endpoint.", to: { kind: "session", title: "api-auth" }, picked: true },
         { quote: "Dark mode for the invoice pdf", to: { kind: "idea" } },
-        { quote: "Tell flaky-ci to retry" },
+        { quote: "Tell flaky-ci to retry", held: true },
       ],
     });
   });
@@ -495,7 +506,7 @@ describe("each thought's place, before Send", () => {
     expect(got).toEqual(["new"]);
     const src = code("components/omnibox/TopBox.tsx");
     expect(src).toContain("<ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />");
-    expect(src).toContain("const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);");
+    expect(src).toContain("const plan = sendPlan(t, picks, lines, pickedFrom.current);");
     expect(src).toContain("...(plan.pieces ? { pieces: plan.pieces } : {})");
     expect(code("components/dispatch/dispatchStore.ts")).toContain("...(opts?.pieces?.length ? { pieces: opts.pieces } : {})");
   });

@@ -667,8 +667,11 @@ export function CornerCard() {
     if (armed) disarm(true);
     try {
       // A card about held-back code names the hash of the text it showed.
-      const out = await api<{ ok?: boolean; effect?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
-      toast(btn.label.replace(/…$/, "") + " — " + title + (out?.effect ? ". " + out.effect : ""));
+      const out = await api<{ ok?: boolean; effect?: string; said?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
+      // What it did when the server says so ("Skipped Push; the route
+      // finished"), else what the button promised.
+      const did = out?.said || out?.effect;
+      toast(btn.label.replace(/…$/, "") + " — " + title + (did ? ". " + did : ""));
       // Your answers takes the row the server just wrote down.
       refreshAnswers();
     } catch (e) {

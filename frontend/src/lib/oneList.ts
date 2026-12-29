@@ -377,6 +377,28 @@ export function sameGroupQueue<T extends { key: string }>(
   return [...order.slice(at + 1).filter(same), ...order.slice(0, at).filter(same)];
 }
 
+/** The deck as it is walked: the card on top, then the rest of its group in
+ * the order an answer takes them (`sameGroupQueue` over `order`), then the
+ * others as they were. So "Next:", Not now and an answer all go to the same
+ * card (judge 10 daily, finding 10: "Next: mac-mini", and Y went to
+ * api-docs — a door's card sat mid-group, and the deck went on from the
+ * list's first card while an answer went on in the group). `rear`: cards
+ * put off with Not now, which stay at the back. */
+export function groupNext<T extends { key: string }>(
+  deck: readonly T[],
+  order: readonly { key: string }[],
+  groupOf: (key: string) => string,
+  rear: ReadonlySet<string> = new Set()
+): T[] {
+  const top = deck[0];
+  if (!top) return [];
+  const byKey = new Map(deck.slice(1).map((c) => [c.key, c] as const));
+  const pull = sameGroupQueue(order, top.key, (c) => groupOf(c.key), (k) => !byKey.has(k) || rear.has(k));
+  if (!pull.length) return deck.slice();
+  const pulled = new Set(pull.map((c) => c.key));
+  return [top, ...pull.map((c) => byKey.get(c.key)!), ...deck.slice(1).filter((c) => !pulled.has(c.key))];
+}
+
 /** The card to bring up once an answered card has flown off (SPEC §6.3).
  * `queue` is `sameGroupQueue` taken at the press: by the end of the flight
  * the answered card may have left the deck (its session's list dropped it),

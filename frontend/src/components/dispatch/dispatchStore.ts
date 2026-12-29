@@ -99,6 +99,17 @@ export function reachedSessions(p: Pick<DPiece, "to" | "state" | "result">): str
   return named.length ? named : [p.to.title, ...(p.to.also || [])];
 }
 
+/** The sessions whose tiles offer Move it… for a piece: the ones it
+ * reached, or the new session it started (a wrong start is often seen only
+ * in that session, judge 10 D3). */
+export function landedSessions(p: Pick<DPiece, "to" | "state" | "result">): string[] {
+  if (p.state === "sent" && p.to?.kind === "new") {
+    const t = p.result?.session || p.to.title || "";
+    return t ? [t] : [];
+  }
+  return reachedSessions(p);
+}
+
 /** The piece as one string that changes when anything drawn of it does. */
 function pieceKey(b: string, p: string): string {
   return b + ":" + p;
@@ -172,16 +183,19 @@ function batchOf(body: unknown): DBatch | null {
 }
 
 export const useDispatch = create<DispatchStore>((set, get) => {
-  /** A piece just reached a session: its tile says "You sent: …". */
+  /** A piece just reached a session, or started one: its tile says "You
+   * sent: …" and offers Move it…, which moves this very piece. A batch seen
+   * for the first time (a reload) keeps its own time, so an old send
+   * shows no line and Move it… only while it is recent. */
   const noteReached = (before: DBatch | undefined, after: DBatch) => {
     for (const p of after.pieces) {
       const was = before?.pieces.find((q) => q.id === p.id);
-      const now = reachedSessions(p);
+      const now = landedSessions(p);
       if (!now.length) continue;
-      const had = was ? reachedSessions(was) : [];
+      const had = was ? landedSessions(was) : [];
       for (const title of now) {
         if (had.includes(title)) continue;
-        noteSent(title, p.text);
+        noteSent(title, p.text, before ? Date.now() : after.at * 1000, { batch: after.id, piece: p.id });
         if (p.state === "sent") holdWorking(title);
       }
     }

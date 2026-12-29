@@ -903,7 +903,7 @@ var MindFlockWork = (function () {
         // the next card or the next read.
         if (S.decisions) S.decisions = Object.assign({}, S.decisions, { cards: S.decisions.cards.filter(function (x) { return x.id !== c.id; }) });
         S.say = null;
-        hook("status")(word + (j.effect ? " \u2014 " + str(j.effect) : ""));
+        hook("status")(word + (j.said || j.effect ? " \u2014 " + str(j.said || j.effect) : ""));
         paintSession(true);
         readDecisions();
         return;

@@ -123,7 +123,7 @@ describe("the wiring", () => {
     expect(view).toContain("setDecisionsPicker((title) => {");
     expect(view).toContain("const out = decisionsPick(title, sources.current);");
     expect(view).toContain("if (ui.focused !== waitingFront) ui.setFocused(waitingFront);");
-    expect(view).toContain("useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front });");
+    expect(view).toContain("useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front, card: topCard.current || undefined });");
     // The old focus watcher made every focus change a door: a session with
     // no card reset the deck, and a rail that follows the deck would loop.
     expect(view).not.toContain("seenFocus");

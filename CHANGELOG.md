@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Says what it does
+
+- **The top box** shows the place Enter really uses, decided once by the
+  server. A reply ("no, use the cache") goes to the session that asked;
+  "later: ..." is kept as an idea; a project you name is the one used, now
+  or on a schedule, and each row in Scheduled shows it. When several fit it
+  asks. **Move it...** stays after sending and can keep the words as an idea.
+  "Always ask before sending" holds on every route. Your words are never
+  "corrected" ("request id" stays).
+- **One answer about a piece of work.** A failed live check is one card in
+  Needs you, and every place says "Live check failed". A merge made on this
+  computer is seen within seconds. Yes on work its agent already committed
+  goes on. **Set aside (n)** in Not done yet brings work back.
+- **The queue** never shows "Not sent" for an answer that went through, keeps
+  your place, and names the card that really comes next. **Change this** on
+  an answer that belongs to a setting.
+- **Stop all** says who is still finishing a turn and offers **Stop it now**.
+- **Delete keeps a branch whose commits are nowhere else** unless you tick
+  the box (`delete_branch`, `mindflock delete --delete-branch`,
+  `GET /api/delete-check`).
+- **Finished work leaves no folder behind.** Once a session an agent started
+  is closed, its folder goes after ten minutes (yours after a day) when
+  everything in it is on a branch; Reopen puts it back at the same path, with
+  its small ignored files. Anything not committed, or in doubt, stays.
+  Folders from before the update wait for one card: **Clear it**. Finished
+  workers fold under their parent in Recently closed.
+- **Moving a session.** Between this version and an older one the work goes
+  whole and the conversation as a summary, said before the click. A session
+  that moved away is not reopened as a second copy. The top box knows "move
+  it to mac mini" and "bring it back".
+- First run: one click picks a folder. A missing folder is said where you
+  typed it. Routes shows one number on the desktop and the phone.
+
 ### Really done: merged is not done
 
 - **Open work.** Every session's branch stays listed until it is really

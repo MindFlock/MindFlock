@@ -16,7 +16,8 @@ import { wakeSession } from "../../lib/wake";
 import { useUi } from "../../state/store";
 import { reopenRowWords, type ClosedRow } from "./omniModel";
 import { openSettings } from "../../lib/openSettings";
-import { requestMove } from "../devices/MoveToMenu";
+import { BRING_BACK, bringBack, requestMove } from "../devices/MoveToMenu";
+import type { Instance } from "../../api/types";
 import type { NameAsk, NameVerb } from "./verbOnName";
 
 /** A row as the top box draws it (TopBox's Row, the fields used here). */
@@ -111,6 +112,21 @@ export function verbRows(
     const base = { key: "verb:" + ask.verb + ":" + r.title, kind: "command" as const, icon: ICON[ask.verb] };
     if (ask.verb === "open")
       return [{ ...base, label: "Open " + r.name, sub: why(r) + "Enter opens it", run: () => selectSession(r.title, { open: true }) }];
+    if (ask.verb === "reopen" && ask.bringBack && !ask.closed[i] && r.title.includes("::")) {
+      // It moved to another computer: Bring back is the move home (its
+      // original here stays closed: one live copy).
+      const there = (r as Partial<Instance>).device_label || r.title.slice(0, r.title.indexOf("::"));
+      return [
+        {
+          ...base,
+          key: base.key + ":back",
+          label: BRING_BACK + " " + r.name + " to this computer",
+          sub: why(r) + "From " + there + ", at its next pause, with its branch and changes",
+          icon: "undo",
+          run: () => void bringBack(r as unknown as Instance),
+        },
+      ];
+    }
     if (ask.verb === "reopen") return [reopenRow(r, !!ask.closed[i], why(r), base)];
     const c = actionCtx(r.title);
     if (ask.verb === "move") {

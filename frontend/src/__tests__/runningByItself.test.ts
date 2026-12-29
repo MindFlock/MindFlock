@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import { code } from "./sourceText";
+import MOBILE from "../../../backend/web/static/mobile.js?raw";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -73,7 +74,7 @@ describe("the rows", () => {
 
   it("says what each stop did", () => {
     expect(RB.stoppedToast({ group: "route", name: "Ship it", title: "api-auth" })).toBe("Took api-auth off Ship it. Its work and branch stay");
-    expect(RB.stoppedToast({ group: "working", name: "worker-1", title: "worker-1" })).toBe("worker-1 pauses at the end of its turn");
+    expect(RB.stoppedToast({ group: "working", name: "worker-1", title: "worker-1" })).toBe("worker-1 stops when its turn ends (it is still working)");
     expect(RB.stoppedToast({ group: "starts", name: "Nightly deps", title: "" })).toBe("Nightly deps stops starting work. It is kept as it is");
     expect(RB.stoppedWord({ group: "starts", what: "Every day at 03:00 · starts a new session" })).toBe("Stopped · Every day at 03:00 · starts a new session");
     expect(RB.stoppedWord({ group: "starts", what: "" })).toBe("Stopped");
@@ -199,5 +200,51 @@ describe("the page", () => {
 
   it("a list that couldn't be read says so", () => {
     expect(draw(null)).toContain("The list couldn&#x27;t be read");
+  });
+});
+
+describe("Stop all says what is true (newcomer judge 10, findings 3 and 10)", () => {
+  // What the server answers after Stop all with api-auth still in its turn
+  // (core.unattended: state stopped, finishing, its line).
+  const still: Row = { ...base, id: "agent:api-auth", group: "working", name: "api-auth", title: "api-auth", agent: "claude", state: "stopped", finishing: true, what: "Stops when its turn ends (it is still working)", stop: "Pause" };
+  const after = { rows: [still], count: 1, parts: { route: 0, working: 0, schedules: 0, sources: 0, helpers: 0, total: 0 }, line: "", device: "laptop" };
+
+  it("the toast names the agent still working, never Stopped all 1", () => {
+    expect(RB.stopAllToast(1, ["api-auth"])).toBe("api-auth stops when its turn ends (it is still working)");
+    expect(RB.stopAllToast(3, ["api-auth"], 1)).toBe("Stopped 2 of 3. api-auth stops when its turn ends (it is still working)");
+    // A route's agent: its route did end, so all 2 stopped.
+    expect(RB.stopAllToast(2, ["api-auth"], 0)).toBe("Stopped all 2. api-auth stops when its turn ends (it is still working)");
+    expect(RB.stopAllToast(2, [])).toBe("Stopped all 2. Each one is kept with Start again");
+    expect(RB.finishingLine(["api-auth", "docs"])).toBe("api-auth and docs stop when their turns end (they are still working)");
+    expect(RB.finishingLine(["mac-mini::a", "b", "c", "d"])).toBe("4 agents stop when their turns end (they are still working)");
+  });
+
+  it("a row still in its turn is counted, drawn working, with Stop it now", () => {
+    expect(RB.liveCount([still])).toBe(1);
+    const html = draw(after);
+    expect(html).toMatch(/Running by itself <span class="rp-count">1<\/span>/);
+    expect(html).toMatch(/Agents working with no route <span class="rp-count">1<\/span>/);
+    expect(html).toContain("Stops when its turn ends (it is still working)");
+    expect(html).toContain(">Stop it now<");
+    expect(html).not.toContain("Start again");
+    // Nothing left for Stop all to stop: no Stop all button over it.
+    expect(html).not.toContain("Stop all");
+  });
+
+  it("Stop all's toast carries Stop it now, which posts …/now", () => {
+    const src = code("components/routes/RunningByItself.tsx");
+    expect(src).toContain('const still = (out?.finishing || []).map((f) => ({ id: f.id, title: f.title, name: f.title }));');
+    expect(src).toContain("else toast(stopAllToast(n, still.map((f) => f.title), working), nowAct);");
+    // A computer that didn't answer doesn't hide who is still working.
+    expect(src).toContain('const tail = still.length ? ". " + finishingLine(still.map((f) => f.title)) : "";');
+    expect(src).toContain('failed.map((f) => f.detail).join("; ") + tail, { error: true, ...nowAct });');
+    expect(src).toContain('const done = await Promise.all(rows.map((r) => act(r, "now")));');
+  });
+
+  it("the phone says it on the row and offers Stop it now", () => {
+    const m = MOBILE;
+    expect(m).toContain('return inst && inst.stops_at_turn_end && inst.status !== "paused" ? "stops when its turn ends" : "";');
+    expect(m).toContain('if (turnEndWords(inst)) actListEl.appendChild(stopNowRow(title));');
+    expect(m).toContain('fetch("/api/unattended/running/" + encodeURIComponent("agent:" + title) + "/now", { method: "POST" })');
   });
 });

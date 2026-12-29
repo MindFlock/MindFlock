@@ -386,13 +386,21 @@ def _build_parser() -> argparse.ArgumentParser:
     delete = sub.add_parser(
         "delete",
         parents=[server_opts],
-        help="delete sessions: stop the agent and delete the worktree and branch",
+        help="delete sessions: stop the agent and delete the worktree (and "
+        "the branch, unless it has commits that are nowhere else)",
         description="Delete one or more sessions on the running server: the "
-        "agent is stopped and the worktree and branch are deleted; unpushed "
-        "work in them is lost. Asks y/N on a terminal, and refuses without "
-        "--yes when stdin is not one. TITLE may be any unambiguous prefix.",
+        "agent is stopped and the worktree is deleted; uncommitted work in it "
+        "is lost. The branch goes too, unless it has commits that are not "
+        "merged or pushed: then it stays, unless --delete-branch. Asks y/N on "
+        "a terminal, and refuses without --yes when stdin is not one. TITLE "
+        "may be any unambiguous prefix.",
     )
     _close_args(delete)
+    delete.add_argument(
+        "--delete-branch",
+        action="store_true",
+        help="also delete a branch whose commits are nowhere else",
+    )
     delete.set_defaults(wipe=True)
 
     rm = sub.add_parser(
@@ -2218,8 +2226,17 @@ def _cmd_rm(args: argparse.Namespace) -> int:
             try:
                 answer = input(
                     "Delete session%s %s? This stops the agent and DELETES the "
-                    "worktree and branch — unpushed work is lost. [y/N] "
-                    % (plural, listed)
+                    "worktree — uncommitted work is lost. %s [y/N] "
+                    % (
+                        plural,
+                        listed,
+                        (
+                            "Branches go too, even with commits that are nowhere else."
+                            if getattr(args, "delete_branch", False)
+                            else "A branch with commits that are not merged or "
+                            "pushed stays."
+                        ),
+                    )
                 )
             except (EOFError, KeyboardInterrupt):
                 print("aborted", file=sys.stderr)
@@ -2230,7 +2247,15 @@ def _cmd_rm(args: argparse.Namespace) -> int:
         rc = 0
         for title in titles:
             try:
-                client.post(base, "/api/instances/%s/cleanup" % _quote_title(title))
+                client.post(
+                    base,
+                    "/api/instances/%s/cleanup" % _quote_title(title),
+                    (
+                        {"delete_branch": True}
+                        if getattr(args, "delete_branch", False)
+                        else None
+                    ),
+                )
             except client.ApiError as err:
                 if err.status != 409:
                     raise

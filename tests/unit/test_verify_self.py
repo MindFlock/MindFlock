@@ -119,6 +119,13 @@ def test_the_prompt_names_a_deployment_under_test():
     )
     assert "THE sandbox ENVIRONMENT" in p and "https://sandbox.example" in p
     assert "Do not start a local copy" in p
+    # Read cold (the live round): one place under test, never two. The
+    # worktree is for reading code; "the code under test is this worktree"
+    # is only for a check with nothing deployed.
+    assert "the code under test is this worktree" not in p
+    assert "this worktree is only for reading code" in p
+    plain = T.build_self_verify_prompt(_plan())
+    assert "the code under test is this worktree as it stands" in plain
 
 
 # --------------------------------------------------------------------------- #

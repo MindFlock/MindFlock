@@ -53,7 +53,9 @@ describe("the help says that list, and how to take back the rest", () => {
     expect(NOTHING_TO_UNDO).toBe("Nothing to take back. To change an answer, tell the agent something (S).");
     expect(NOTHING_TO_UNDO.split(/(?<=\.) /).length).toBeLessThanOrEqual(2);
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toMatch(/c\.cmd === "undo" && !undoStack\.current\.length\) \{\s*if \(e\.ctrlKey \|\| e\.metaKey\) return;[\s\S]{0,120}toast\(NOTHING_TO_UNDO\)/);
+    // After a question no agent asked, it says where to change it instead
+    // (newcomer judge 10, finding 7; changeAnswer.test.ts).
+    expect(view).toMatch(/c\.cmd === "undo" && !undoStack\.current\.length\) \{\s*if \(e\.ctrlKey \|\| e\.metaKey\) return;[\s\S]{0,120}const p = changeAt\(lastAnswered\.current\);[\s\S]{0,300}toast\(NOTHING_TO_UNDO\)/);
   });
   it("a local Leave it gets the toast's Undo, which puts the card back on the list", () => {
     const view = code("components/decisions/DecisionsView.tsx");

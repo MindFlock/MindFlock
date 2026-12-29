@@ -143,9 +143,9 @@ describe("Always ask before sending", () => {
   it("saves through the Router's own call (router.json, as 0.24 kept it)", () => {
     const nw = code("components/settings/screens/NewWork.tsx");
     expect(nw).toContain("await setAskFirst(v === true)");
-    // The top box reads the same switch from the server and never
-    // pre-selects Send to while it is on.
-    expect(code("components/omnibox/TopBox.tsx")).toContain('if (d.preselect === "send" && d.match && !d.ask_first)');
+    // The top box sends what the server's preview shows, and the server
+    // holds every guess while it is on (tests/unit/test_ask_first.py).
+    expect(code("components/omnibox/TopBox.tsx")).toContain("piecesForEnter(t, hereNow, shown)");
   });
 });
 

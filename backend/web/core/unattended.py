@@ -2757,6 +2757,31 @@ def load_stops(now: Optional[float] = None) -> Dict[str, dict]:
     return out
 
 
+_MARKS: Dict[str, object] = {"key": None, "titles": frozenset()}
+
+
+def stops_at_turn_end(title: str) -> bool:
+    """True while ``title`` is told to pause at the end of its turn (Stop
+    all, a row's Pause) and has not paused yet: a session row's
+    ``stops_at_turn_end``, so the phone and the sidebar say "stops when its
+    turn ends" over a working agent (newcomer judge 10, finding 3). A
+    cached read: the stops file is read again only when it changes."""
+    path = stops_path()
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return False
+    if _MARKS["key"] != key:
+        titles = frozenset(
+            str(e.get("title") or rid.partition(":")[2])
+            for rid, e in load_stops().items()
+            if rid.startswith("agent:") and e.get("pending")
+        )
+        _MARKS.update(key=key, titles=titles)
+    return title in _MARKS["titles"]  # type: ignore[operator]
+
+
 def _put_stops(stops: Dict[str, dict]) -> None:
     atomic_write_json(stops_path(), {"stops": stops})
 
@@ -3244,12 +3269,15 @@ def running_rows(
                         title=title,
                         agent=agent,
                         what=(
-                            "Pauses at the end of its turn"
+                            FINISHING_WHAT
                             if pending
                             else "Working, no route: it stops by itself when "
                             "the agent is done"
                         ),
                         state=STOPPED if pending else RUNNING,
+                        # Told to stop, still in its turn (newcomer judge 10,
+                        # finding 3): counted as going, with Stop it now.
+                        finishing=pending,
                         task=str(r.get("purpose") or r.get("prompt") or "")[:200],
                     )
                 )
@@ -3323,10 +3351,50 @@ def running_rows(
     return [row for g in RUN_GROUPS for row in out[g]]
 
 
+#: A marked agent's line while its turn still runs (newcomer judge 10,
+#: finding 3: "Pauses at the end of its turn" under a 0 read as stopped).
+FINISHING_WHAT = "Stops when its turn ends (it is still working)"
+
+
+def going(row: dict) -> bool:
+    """A row still going by itself: running, or an agent told to stop whose
+    turn has not ended yet (``finishing``)."""
+    return row.get("state") == RUNNING or bool(row.get("finishing"))
+
+
 def count_running(rows: Iterable[dict]) -> int:
     """The page's number: the rows still going by themselves (a stopped row
-    stays on the page with Start again but is no longer counted)."""
-    return sum(1 for r in rows if r.get("state") == RUNNING)
+    stays on the page with Start again but is no longer counted; an agent
+    told to stop is, until its turn ends — never 0 above a working row)."""
+    return sum(1 for r in rows if going(r))
+
+
+def finishing_rows(rows: Iterable[dict]) -> List[dict]:
+    """The agents told to stop that are still working: ``{id, title}``."""
+    return [
+        {"id": str(r.get("id") or ""), "title": str(r.get("title") or "")}
+        for r in rows
+        if r.get("finishing")
+    ]
+
+
+def _names(titles: List[str]) -> str:
+    """ "api-auth", "api-auth and docs", "api-auth, docs and ui"."""
+    if len(titles) <= 1:
+        return "".join(titles)
+    return ", ".join(titles[:-1]) + " and " + titles[-1]
+
+
+def finishing_line(titles: List[str]) -> str:
+    """What Stop all can't do at once, said as it is: "api-auth stops when
+    its turn ends (it is still working)." — names up to three, else a count."""
+    titles = [t for t in titles if t]
+    if not titles:
+        return ""
+    if len(titles) == 1:
+        return "%s stops when its turn ends (it is still working)." % titles[0]
+    who = _names(titles) if len(titles) <= 3 else "%d agents" % len(titles)
+    return "%s stop when their turns end (they are still working)." % who
 
 
 def stop_all_parts(rows: Iterable[dict]) -> dict:
@@ -3351,13 +3419,15 @@ def _plural(n: int, one: str, many: str) -> str:
     return "%d %s" % (n, one if n == 1 else many)
 
 
-def stop_all_lines(parts: dict) -> List[str]:
+def stop_all_lines(parts: dict, working: Optional[List[str]] = None) -> List[str]:
     """The confirm's counts, one short line each (SPEC §7.2; newcomer judge
     4, finding 5: the question used to be one 90-word paragraph): "4 routes
     stop where they are." / "2 agents working with no route pause." / "2
     schedules and 1 source stop starting work." / "1 helper closes." Parts
     that are 0 are left out; an agent at work on a route pauses at the end of
-    its turn, said once under the routes."""
+    its turn, said once under the routes. ``working``: the names of the
+    agents working with no route — named, they stop when their turns end
+    (newcomer judge 10, finding 3: "pauses" read as at once)."""
     out: List[str] = []
     if parts.get("route"):
         n = parts["route"]
@@ -3370,13 +3440,22 @@ def stop_all_lines(parts: dict) -> List[str]:
         )
     if parts.get("working"):
         n = parts["working"]
-        out.append(
-            "%s with no route %s."
-            % (
-                _plural(n, "agent working", "agents working"),
-                "pauses" if n == 1 else "pause",
+        named = [w for w in (working or []) if w]
+        if named and len(named) == n and n <= 3:
+            # Counted, so the parts add up to the button; then named.
+            out.append(
+                "%s with no route: %s"
+                % (_plural(n, "agent working", "agents working"), finishing_line(named))
             )
-        )
+        else:
+            out.append(
+                "%s with no route %s when %s."
+                % (
+                    _plural(n, "agent working", "agents working"),
+                    "stops" if n == 1 else "stop",
+                    "its turn ends" if n == 1 else "their turns end",
+                )
+            )
     starts = []
     if parts.get("schedules"):
         starts.append(_plural(parts["schedules"], "schedule", "schedules"))
@@ -3393,9 +3472,23 @@ def stop_all_lines(parts: dict) -> List[str]:
     return out
 
 
-def stop_all_line(parts: dict) -> str:
+def stop_all_line(parts: dict, working: Optional[List[str]] = None) -> str:
     """:func:`stop_all_lines` as one string (older pages show this)."""
-    return " ".join(stop_all_lines(parts))
+    return " ".join(stop_all_lines(parts, working))
+
+
+def working_names(rows: Iterable[dict]) -> List[str]:
+    """The agents working with no route that Stop all would stop, by name."""
+    return [
+        _display(str(r.get("title") or r.get("name") or ""))
+        for r in rows
+        if r.get("group") == "working" and r.get("state") == RUNNING
+    ]
+
+
+def _display(title: str) -> str:
+    """A session's name as its row shows it (a remote ``dev::t`` → ``t``)."""
+    return title.split("::")[-1]
 
 
 # ---- stopping and starting --------------------------------------------------------
@@ -3443,6 +3536,27 @@ async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
     if entry.get("pending"):
         watch_pauses()
     return entry
+
+
+async def stop_now(rid: str, now: Optional[float] = None) -> dict:
+    """ "Stop it now": pause an agent's session at once, mid-turn, the way its
+    Pause button does — its work and branch stay. For an agent told to stop
+    at the end of its turn (or one still working). Raises :class:`RunError`."""
+    import asyncio
+
+    kind, _, key = rid.partition(":")
+    if kind != "agent" or not key:
+        raise RunError("not_agent", 409, "only an agent can be stopped now")
+    if _session_row(key) is None:
+        await asyncio.to_thread(unmark_stopped, rid)
+        raise RunError("not_found", 404, "no session called %s" % key)
+    if not await _pause_now(key):
+        raise RunError("refused", 409, "%s didn't pause" % key)
+    await asyncio.to_thread(
+        mark_stopped, rid, {"kind": "agent", "title": key, "pending": False}, now
+    )
+    fresh = await asyncio.to_thread(_find_row, rid)
+    return {"row": fresh or {"id": rid, "state": STOPPED}}
 
 
 async def settle_pauses(now: Optional[float] = None) -> List[str]:
@@ -3729,11 +3843,16 @@ async def stop_all(now: Optional[float] = None) -> dict:
                 await pause_at_turn_end(str(row["title"]), now)
             except Exception as err:  # noqa: BLE001
                 failed.append({"id": row["id"], "detail": str(err)})
+    # Who is still in a turn (newcomer judge 10, finding 3): said in the
+    # toast with Stop it now, never "Stopped all" over a working agent.
+    names = working_names(rows)
+    after = await asyncio.to_thread(running_rows)
     return {
         "parts": parts,
-        "line": stop_all_line(parts),
-        "lines": stop_all_lines(parts),
+        "line": stop_all_line(parts, names),
+        "lines": stop_all_lines(parts, names),
         "failed": failed,
+        "finishing": finishing_rows(after),
     }
 
 

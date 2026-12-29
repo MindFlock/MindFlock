@@ -409,6 +409,7 @@ from backend.web.core.plain_repo import (
     _raise_on_blocked_repo,
 )
 from backend.web.core import recently_closed as _recently_closed
+from backend.web.core import finished_tidy as _finished_tidy
 from backend.web.core.recently_closed import (
     _load_recently_closed,
     _record_closed,
@@ -1296,6 +1297,11 @@ async def lifespan(app: FastAPI):
 
     if _worktree_gc.enabled():
         _register_task(_worktree_gc.run_loop(sys.modules[__name__]))
+        # Finished sessions' folders go minutes after the close and Reopen
+        # puts them back (core.finished_tidy_driver); same gate.
+        from backend.web.core import finished_tidy_driver as _finished_tidy_driver
+
+        _register_task(_finished_tidy_driver.run_loop(sys.modules[__name__]))
     # Setup trust (core.setup_trust): once per home, approve the repository
     # commands sessions — and provisioned checkouts on disk — were already
     # running before approvals existed, so nobody's fleet stops on the
@@ -6414,7 +6420,7 @@ def _session_branches() -> Dict[str, str]:
 
 
 @app.delete("/api/instances/{title}")
-async def delete_instance(title: str) -> JSONResponse:
+async def delete_instance(title: str, delete_branch: bool = False) -> JSONResponse:
     """Kill the session and remove it (worktree + branch via ``inst.Kill``).
 
     One of the four doors through :func:`core.session_end.end_session`
@@ -6423,14 +6429,16 @@ async def delete_instance(title: str) -> JSONResponse:
     (event snapshot, budget, probes, branch baseline, port block, red zones)
     is GC'd. **409** ``{"error": "folder in use", "sessions": [...]}`` — and
     nothing changes — when another live session (a copy made by Duplicate
-    session) works in the same folder. → ``{ok, title, wiped, children}``."""
+    session) works in the same folder. → ``{ok, title, wiped, children}``.
+    A branch with commits that are nowhere else stays unless
+    ``?delete_branch=1`` (core.branch_keep)."""
     moving = _moving_refusal(title)  # moving between devices: wait for it
     if moving is not None:
         return moving
     inst = ENGINE.instances.get(title)
     if inst is None:
         return _session_gone(title)
-    return await _end_session_response(title, wipe=True)
+    return await _end_session_response(title, wipe=True, delete_branch=delete_branch)
 
 
 #: What a person reads when they close/delete a session that is gone already
@@ -6447,7 +6455,9 @@ def _session_gone(title: str) -> JSONResponse:
     )
 
 
-async def _end_session_response(title: str, *, wipe: bool, scrub: bool = False):
+async def _end_session_response(
+    title: str, *, wipe: bool, scrub: bool = False, delete_branch: bool = False
+):
     """Run :func:`core.session_end.end_session` off the event loop and shape
     its answer for the DELETE / /close / /cleanup routes.
 
@@ -6463,6 +6473,7 @@ async def _end_session_response(title: str, *, wipe: bool, scrub: bool = False):
             wipe=wipe,
             scrub=scrub,
             wait=False,
+            delete_branch=delete_branch,
         )
     except _session_end.FolderInUse as err:
         return JSONResponse(err.to_json(), status_code=409)
@@ -8273,8 +8284,9 @@ async def setup_trust_list() -> JSONResponse:
 @app.post("/api/setup-trust/approve")
 async def setup_trust_approve(request: Request, payload: dict = None) -> JSONResponse:
     """Approve one waiting request: ``{id, hash}`` (the hash the person was
-    shown). Runs what waited on it. 403 unless the person at this device;
-    404 unknown (or the text changed: ``hash`` no longer matches)."""
+    shown). Runs what waited on it; ``said`` is what happened, with the
+    project's name, for a setup, check or script. 403 unless the person at
+    this device; 404 unknown (or the text changed: ``hash`` no longer matches)."""
     from backend.web.core import setup_trust as _st
 
     if not await _auth.may_configure(request.scope):
@@ -8298,7 +8310,13 @@ async def setup_trust_approve(request: Request, payload: dict = None) -> JSONRes
     for who in resumed:
         if who in ENGINE.instances:
             await asyncio.to_thread(_republish_session, who)
-    return JSONResponse({"ok": True, "request": _st.public(req), "resumed": resumed})
+    out = {"ok": True, "request": _st.public(req), "resumed": resumed}
+    # What happened, with the project's name ("acme-api setup is running"):
+    # the Needs you answer passes it on (routes/decisions ``said``).
+    said = _st.approved_said(req, resumed)
+    if said:
+        out["said"] = said
+    return JSONResponse(out)
 
 
 @app.post("/api/setup-trust/decline")
@@ -11652,7 +11670,7 @@ async def instance_cursor(title: str) -> JSONResponse:
 
 
 @app.post("/api/instances/{title}/cleanup")
-async def instance_cleanup(title: str) -> JSONResponse:
+async def instance_cleanup(title: str, request: Request) -> JSONResponse:
     """Kill the session AND fully remove its workspace directory (destructive).
 
     Belt-and-suspenders over delete: after Kill (which removes the worktree /
@@ -11663,7 +11681,9 @@ async def instance_cleanup(title: str) -> JSONResponse:
     while another live session works in the folder; the session lands in
     Recently closed; its children move up and are reported.
     → ``{ok, title, wiped, children}``. In-place sessions run in the user's
-    OWN repo — it is never deleted.
+    OWN repo — it is never deleted. Its branch stays when it holds commits
+    that are nowhere else, unless the body says ``{"delete_branch": true}``
+    (core.branch_keep).
     """
     inst = ENGINE.instances.get(title)
     if inst is None:
@@ -11671,7 +11691,8 @@ async def instance_cleanup(title: str) -> JSONResponse:
     peer_err = _peer_guard.refusal(inst, "cleanup (unshare the folder instead)")
     if peer_err is not None:
         return peer_err
-    return await _end_session_response(title, wipe=True, scrub=True)
+    drop = (await _body_dict(request)).get("delete_branch") is True
+    return await _end_session_response(title, wipe=True, scrub=True, delete_branch=drop)
 
 
 @app.post("/api/instances/{title}/close")
@@ -11716,10 +11737,12 @@ END_MANY_MAX = 200
 async def end_instances(request: Request) -> JSONResponse:
     """End several sessions at once — the bulk bar's Close and Delete.
 
-    Body ``{"titles": [...], "wipe": false, "scrub": false}``: ``wipe:
-    false`` is Close (worktree kept, reopenable), ``wipe: true, scrub: true``
-    is Delete (``/cleanup``), ``wipe: true`` alone is the DELETE door (what
-    "clean up missing" uses). All of them are committed together
+    Body ``{"titles": [...], "wipe": false, "scrub": false,
+    "delete_branch": false}``: ``wipe: false`` is Close (worktree kept,
+    reopenable), ``wipe: true, scrub: true`` is Delete (``/cleanup``),
+    ``wipe: true`` alone is the DELETE door (what "clean up missing" uses).
+    A branch with commits that are nowhere else stays unless
+    ``delete_branch`` (core.branch_keep). All of them are committed together
     (:func:`core.session_end.end_sessions`): ONE Recently closed write and
     one save, however many titles; the teardowns follow in the background.
 
@@ -11745,6 +11768,8 @@ async def end_instances(request: Request) -> JSONResponse:
         )
     wipe = body.get("wipe") is True
     scrub = wipe and body.get("scrub") is True
+    # A branch with commits that are nowhere else stays unless this says so.
+    drop = wipe and body.get("delete_branch") is True
     refused: Dict[str, str] = {}
     go: List[str] = []
     waited: List[str] = []
@@ -11776,7 +11801,13 @@ async def end_instances(request: Request) -> JSONResponse:
     out = {"ended": [], "in_use": {}, "failed": {}}
     if go:
         out = await asyncio.to_thread(
-            _session_end.end_sessions, ENGINE, go, wipe=wipe, scrub=scrub, wait=False
+            _session_end.end_sessions,
+            ENGINE,
+            go,
+            wipe=wipe,
+            scrub=scrub,
+            wait=False,
+            delete_branch=drop,
         )
         for title in out["failed"]:
             out["failed"][title] = SESSION_GONE_DETAIL
@@ -12344,7 +12375,9 @@ def recently_closed() -> JSONResponse:
                 "in_place": bool(e.get("in_place")),
                 "provisioned": bool(e.get("provisioned")),
                 "closed_at": e.get("closed_at"),
-                "exists": bool(folder and os.path.isdir(folder)),
+                # A tidied folder counts: Reopen puts it back.
+                "exists": _finished_tidy.restorable(e),
+                "tidied": bool(_finished_tidy.tidied(e)),
                 "wiped": bool(e.get("wiped")),
                 # Why it left when the user didn't close it ("workspace
                 # missing": dropped at load), and whether its branch survives.
@@ -12482,12 +12515,28 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
         or entry.get("folder")
         or ""
     )
+    # A finished session's folder is tidied away (core.finished_tidy): put it
+    # back at the same path from its branch first, for every door.
+    try:
+        await asyncio.to_thread(_finished_tidy.bring_back, entry)
+    except _finished_tidy.BringBackError as err:
+        return JSONResponse({"error": str(err)}, status_code=err.status)
     if not wt or not os.path.isdir(wt):
         return JSONResponse(
             {"error": "workspace directory no longer exists: %s" % wt},
             status_code=410,
         )
     base_title = entry.get("title") or data_dict.get("title") or "session"
+    # Moved to another computer and still there: never a second copy here.
+    from backend.web.core import placement_handoff as _ph
+
+    away = _ph.still_away(base_title, wt)
+    if away:
+        words = _ph.still_away_words(away)
+        return JSONResponse(
+            {"error": words, "detail": words, "code": "moved_away", "move": away},
+            status_code=409,
+        )
     # An Undo pressed right after the close: the session comes back under its
     # own name, once its teardown has let go of it (core.session_teardown).
     if _session_teardown.pending(base_title):
@@ -12608,6 +12657,7 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
             "repo_path", ""
         )
         await asyncio.to_thread(_remove_worktree_path, folder, repo_path)
+    _finished_tidy.forget(entry)
     # Re-read: `items` was loaded before the delete above, and a page deleting
     # several rows at once fires these concurrently — writing the stale snapshot
     # back would resurrect the sibling entries whose directories just went, each
@@ -14053,6 +14103,9 @@ app.include_router(_help_routes.router)
 app.include_router(_review_notes_routes.router)
 
 # The "Couldn't do" list (routes/couldnt_do; core.couldnt_do).
+from backend.web.routes import delete_check as _delete_check_routes  # noqa: E402
+
+app.include_router(_delete_check_routes.router)
 from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
 from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 

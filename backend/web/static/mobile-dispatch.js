@@ -28,21 +28,39 @@ var MindFlockDispatch = (function () {
   var MOVING = { waiting: 1, sending: 1, undoing: 1, stopping: 1, queued: 1 };
 
   // ---- pure rules (tests/unit/test_mobile_dispatch.py runs them in node) ----
+  // The project a new session or a schedule runs in ("acme-web"), "" when
+  // none is set (judge 10 newcomer 2: the line must say it).
+  function projectOf(p) {
+    if (p.repo_name) return String(p.repo_name);
+    var path = String(p.repo_path || "").replace(/[\\/]+$/, "");
+    return path ? path.split(/[\\/]/).pop() : "";
+  }
+  function inProject(p) {
+    var name = projectOf(p);
+    return name ? " \u00b7 in " + name : "";
+  }
+  // What a reply does at its session ("as its answer", "answers No").
+  function sessionHow(p) {
+    if (p.deny) return p.note ? " \u00b7 answers No, with your words" : " \u00b7 answers No";
+    if (p.choice) return " \u00b7 as its answer: " + p.choice;
+    if (p.answer) return " \u00b7 as its answer";
+    return "";
+  }
   function placeLabel(p) {
     if (!p) return "";
-    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ");
-    if (p.kind === "new") return p.title ? "New session \u00b7 " + p.title : "New session";
+    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ") + sessionHow(p);
+    if (p.kind === "new") return (p.title ? "New session \u00b7 " + p.title : "New session") + inProject(p);
     if (p.kind === "idea") return "Saved as an idea";
     // No time: never "Scheduled" (judge 8 finding 2: a schedule without a
     // time must not read as set).
-    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when : "Not scheduled yet";
+    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when + inProject(p) : "Not scheduled yet";
     if (p.kind === "ticket") return "Started " + (p.id || "");
     return "";
   }
   function choiceLabel(p) {
     if (!p) return "";
     if (p.kind === "session") return "Send to " + p.title;
-    if (p.kind === "new") return "Start a new session";
+    if (p.kind === "new") return projectOf(p) ? "New session in " + projectOf(p) : "Start a new session";
     if (p.kind === "idea") return "Save as an idea";
     if (p.kind === "schedule") return p.when ? "Schedule it \u00b7 " + p.when : "Schedule it";
     if (p.kind === "ticket") return "Start " + (p.id || "");
@@ -76,22 +94,32 @@ var MindFlockDispatch = (function () {
     n = Math.min(PIECES_MAX, n);
     return n ? n + (n === 1 ? " thought" : " thoughts") + " so far" : "";
   }
+  // A piece that landed somewhere (going, sent, in a queue) is moved, with
+  // the desktop's words: "Move it…", "Keep it as an idea" (judge 10, D3); a
+  // held, taken-back or failed one is sent elsewhere.
+  var MOVE_IT = "Move it\u2026", ELSEWHERE = "Elsewhere\u2026", KEEP_AS_IDEA = "Keep it as an idea";
+  function landed(p) { return p.state === "waiting" || p.state === "sent" || p.state === "queued"; }
+  // A row of the menu a piece's Move it… / Elsewhere… opens.
+  function moveRowLabel(p, held, to) { return !held && landed(p) && to.kind === "idea" ? KEEP_AS_IDEA : choiceLabel(to); }
   // The actions a piece offers now, from the server's state and undo.can.
   // [{act, label, primary?, choice?}]
   function actionsFor(p) {
     var out = [];
     if (p.state === "held") {
       (p.choices || []).slice(0, 2).forEach(function (c, k) { out.push({ act: "pick", label: choiceLabel(c), primary: k === 0, choice: k }); });
-      out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "elsewhere", label: ELSEWHERE });
     } else if (p.state === "undone") {
-      out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: ELSEWHERE });
     } else if (p.state === "failed") {
-      out.push({ act: "again", label: p.memory_confirm ? "Start anyway" : "Try again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "again", label: p.memory_confirm ? "Start anyway" : "Try again" }, { act: "elsewhere", label: ELSEWHERE });
     } else if (p.undo && p.undo.can) {
       out.push({ act: "undo", label: "Undo" });
-      if (p.state === "waiting" || p.state === "sent" || p.state === "queued") out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+      if (landed(p)) out.push({ act: "elsewhere", label: MOVE_IT });
     } else if (p.to && p.to.kind === "session" && (p.state === "sent" || p.state === "queued")) {
-      out.push({ act: "correct", label: "Send a correction\u2026" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "correct", label: "Send a correction\u2026" }, { act: "elsewhere", label: MOVE_IT });
+    } else if (p.to && p.to.kind === "new" && p.state === "sent") {
+      // The session it started, past Undo: still moved (it is stopped).
+      out.push({ act: "elsewhere", label: MOVE_IT });
     }
     return out;
   }
@@ -230,6 +258,8 @@ var MindFlockDispatch = (function () {
         var to = pick || p.to || null;
         var one = { quote: p.quote };
         if (to) { one.to = to; if (pick) one.picked = true; }
+        // Shown held, it stays held: never sent on a place it didn't show.
+        else one.held = true;
         return one;
       }),
     };
@@ -921,13 +951,14 @@ var MindFlockDispatch = (function () {
   function menuEl(b, p, held) {
     var m = el("div", "dsp-menu");
     m.setAttribute("role", "group");
-    m.setAttribute("aria-label", "Send it elsewhere");
+    var moves = !held && landed(p);
+    m.setAttribute("aria-label", moves ? "Move it to" : "Send it elsewhere");
     var here = p.to && p.to.kind === "session" ? p.to.title : "";
     var places = (D.sessions || []).filter(function (t) { return t !== here; }).slice(0, 8)
       .map(function (t) { return { kind: "session", title: t }; })
       .concat([{ kind: "new" }, { kind: "idea" }]);
     places.forEach(function (to) {
-      m.appendChild(button("dsp-menu-row", choiceLabel(to), function () {
+      m.appendChild(button("dsp-menu-row", moveRowLabel(p, held, to), function () {
         D.menu = "";
         act(b, p, held ? "pick" : "move", { to: to });
       }));
@@ -995,7 +1026,7 @@ var MindFlockDispatch = (function () {
     mount: mount, show: show, hide: hide, prefill: prefill, hooks: hooks,
     verbOnName: verbOnName, verbQuestion: verbQuestion,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
-    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
+    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, moveRowLabel: moveRowLabel, hasRef: hasRef,
     planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,
   };
 })();

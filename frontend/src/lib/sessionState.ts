@@ -768,6 +768,8 @@ export function verifyLine(v: SessionVerify): string {
 }
 
 function verifyNeedsYou(v: SessionVerify): SessionState | null {
+  // Open work's live check: the row's work speaks (backend words.py the same).
+  if (v.live) return null;
   if (v.state === "needs_you") return needsYou("verify_confirm", verifyHint(v));
   if (v.state === "failed") return { ...needsYou("verify_failed", verifyHint(v)), tone: "broken" };
   if (v.state === "blocked") return { ...needsYou("verify_blocked", verifyHint(v)), tone: "broken" };

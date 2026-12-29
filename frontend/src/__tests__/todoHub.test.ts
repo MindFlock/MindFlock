@@ -160,7 +160,9 @@ describe("the top bar's one count", () => {
     expect(loop.length).toBeGreaterThan(1000);
     expect(loop.length).toBeLessThan(bar.length - 500);
     expect(loop.replace(/import \{[^}]*\} from "\.\.\/lib\/todoHub";/, "")).not.toContain("YOUR_LIST");
-    expect(has(bar, 'id: "lower.needsyou.pages", bar: "lower", zone: "middle", order: 20, label: "Your list, Your answers and Not done yet", view: "needs-you",')).toBe(true);
+    expect(has(bar, 'id: "lower.needsyou.pages", bar: "lower", zone: "middle", order: 20, label: "Your list and Your answers", view: "needs-you",')).toBe(true);
+    // Not done yet is its own item, which never folds (judge 10, newcomer 8).
+    expect(has(bar, 'id: "lower.needsyou.notdone", bar: "lower", zone: "middle", order: 25, label: NOT_DONE, view: "needs-you",')).toBe(true);
     // One colour for what needs you (the amber icon); the number is neutral.
     const sheet = css("components/LowerBar.css");
     expect(sheet).toMatch(/\.lb-n \{[^}]*color: var\(--muted\);/);

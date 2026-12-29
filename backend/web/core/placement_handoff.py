@@ -3396,6 +3396,51 @@ def moves() -> List[Dict[str, Any]]:
     return sorted(live + done, key=lambda m: -float(m.get("started") or 0))[:50]
 
 
+def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
+    """The finished move that took the closed session ``title`` (closed here
+    at ``folder``) to another computer, while that computer still lists it
+    → the move, else None. What keeps Reopen from starting a second copy
+    of a session that lives on there: one live copy, always. None when it
+    can't be told (that computer is not answering, or no longer has it):
+    then the folder here is the only copy left, and Reopen is the way out."""
+    from backend.web.core import placement_moves as _moves_store
+    from backend.web.core import remote as _remote
+
+    _moves_store.ensure_loaded()
+    want = os.path.realpath(folder) if folder else ""
+    best: Optional[Dict[str, Any]] = None
+    with _LOCK:
+        done = [dict(m) for m in _DONE.values() if m.get("state") == "done"]
+    for m in done:
+        left = str(m.get("left_folder") or "")
+        if want and left:
+            if os.path.realpath(left) != want:
+                continue
+        elif m.get("title") != title:
+            continue
+        if best is None or float(m.get("finished") or 0) > float(
+            best.get("finished") or 0
+        ):
+            best = m
+    if best is None:
+        return None
+    dev = _remote._DEVICES.get(str(best.get("device") or "")) or {}
+    if not dev.get("reachable") or not dev.get("instances_ok"):
+        return None
+    there = {str((i or {}).get("title") or "") for i in dev.get("instances") or []}
+    if str(best.get("remote_title") or "") not in there:
+        return None
+    return dict(best, where=str(dev.get("host") or best.get("device") or ""))
+
+
+def still_away_words(m: Dict[str, Any]) -> str:
+    """Why a moved session is not reopened here, and what to do instead."""
+    return (
+        "%s moved to %s and runs there now: open it there, or Bring it back "
+        "to work on it here" % (m.get("title") or "it", m.get("where") or "")
+    )
+
+
 def move_by_id(mid: str) -> Optional[Dict[str, Any]]:
     from backend.web.core import placement_moves as _moves_store
 
@@ -3823,6 +3868,12 @@ async def move(
         # later failure may roll it back (that would leave it nowhere).
         closed_here, made_there = made_there, ""
         _set(title, closed_here=closed_here)
+        try:  # its "Ready to review" went with it
+            from backend.web.addons.todo import review as _review
+
+            await run(_review.on_moved, title, there)
+        except Exception:  # noqa: BLE001 — a card never stops a finished move
+            pass
         if dorm:
             await run(_consume_carried, title, carried)
         # Only now may the agent there start on its brief.
@@ -3841,6 +3892,13 @@ async def move(
             changed=snap["changed"],
             left_out=snap["left_out"],
             tree=snap["tree"],
+            # What this side keeps of it: the folder it left (closed, not
+            # wiped) and that folder's tree as it went, all of it now on the
+            # other computer. The finished-session cleanup may take a folder
+            # still at this tree (its work is there); one changed since is
+            # someone's.
+            left_folder=wt,
+            left_tree=snap["full_tree"],
             finished=time.time(),
             **conversation,
         )

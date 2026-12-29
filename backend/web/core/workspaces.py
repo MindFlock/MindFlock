@@ -28,6 +28,7 @@ import time
 
 from backend import compat, config, gitutil
 from backend.providers.claude import remove_trust_entry as _remove_trust_entry
+from backend.web.core import finished_tidy as _finished_tidy
 from backend.session import provisioned as provisioning
 from backend.web.core import proc as _proc
 from backend.web.core.cursor_windows import _close_cursor_window
@@ -624,6 +625,10 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
             claimed.add(key)
         exists = bool(folder and os.path.isdir(folder))
         gitdir = d.get("gitdir") if d else (_worktree_gitdir(folder) if exists else "")
+        # A finished session's folder tidied away (core.finished_tidy): Reopen
+        # puts it back, so the row reopens like one whose folder is there.
+        tidied = bool(_finished_tidy.tidied(e)) and not exists
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
         rows.append(
             {
                 "id": e.get("id"),
@@ -646,7 +651,11 @@ def recent_rows(sizes: bool = False, days: float = STALE_WORKTREE_DAYS) -> dict:
                 "provisioned": bool(e.get("provisioned")),
                 # A closed peer-share session reopens from People, never here.
                 "peer_share": bool((e.get("data") or {}).get("peer_share")),
-                "exists": exists,
+                "exists": exists or (tidied and _finished_tidy.restorable(e)),
+                "tidied": tidied,
+                # Who started it: a finished worker folds under its parent.
+                "parent": str(data.get("parent") or ""),
+                "spawned": bool(data.get("spawned")),
                 "closed_at": e.get("closed_at"),
                 # Set when the session left without the user closing it (the
                 # engine dropped it at load: "workspace missing").

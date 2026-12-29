@@ -145,3 +145,33 @@ async def post_cleanup_dismiss(
     if res.get("missing"):
         return JSONResponse(res, status_code=404)
     return JSONResponse(res)
+
+
+# Finished work's folders (core.finished_tidy_driver): the one offer for what
+# was there before this version, its list, Clear it and Not now.
+
+
+@router.get("/api/cleanup/finished")
+async def get_cleanup_finished(refresh: int = 0) -> JSONResponse:
+    from backend.web.core import finished_tidy_driver as _tidy
+
+    res = await asyncio.to_thread(_tidy.status, _server(), refresh=bool(refresh))
+    return JSONResponse(res)
+
+
+@router.post("/api/cleanup/finished/clear")
+async def post_cleanup_finished_clear(request: Request) -> JSONResponse:
+    if not await _owner(request):
+        return _refused()
+    from backend.web.core import finished_tidy_driver as _tidy
+
+    return JSONResponse(await asyncio.to_thread(_tidy.clear_backlog, _server()))
+
+
+@router.post("/api/cleanup/finished/not-now")
+async def post_cleanup_finished_not_now(request: Request) -> JSONResponse:
+    if not await _owner(request):
+        return _refused()
+    from backend.web.core import finished_tidy_driver as _tidy
+
+    return JSONResponse(await asyncio.to_thread(_tidy.not_now))

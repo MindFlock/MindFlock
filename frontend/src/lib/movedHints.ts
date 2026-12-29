@@ -1,5 +1,5 @@
 /** "Moved" hints: when something moves in the UI, its OLD place keeps one
- * quiet line for a while — "Needs you moved to Decisions · Open Decisions" — with a
+ * quiet line for a while — "What waits on you moved to Needs you · Open Needs you" — with a
  * link that opens the new place. Pure, so vitest covers it; the line is
  * components/tips/MovedHint.tsx.
  *
@@ -34,14 +34,16 @@ export const MAX_HINT_DAYS = 120;
 
 export const MOVED_HINTS: readonly MovedHintDef[] = [
   {
-    // CHANGELOG 0.15.4 "The bell is a feed": the bell's Needs you section
-    // became To-do's Blocking group — since [Unreleased] Decisions' Needs you
-    // (To-do folded into Decisions), so the line names that. The bell's panel
-    // shows this while nothing is waiting (when something is, its "N need you
-    // → Decisions" line already points there).
+    // CHANGELOG 0.15.4 "The bell is a feed": the bell's section of what
+    // waits on you moved out of the bell — to To-do's Blocking group, then
+    // Decisions, which 1.0 names Needs you (docs/vocabulary.md), so the line
+    // names that: never "Needs you moved to Decisions", the other way round
+    // (judge 10, daily 12). The bell's panel shows this while nothing is
+    // waiting (when something is, its "N need you → Needs you" line already
+    // points there).
     id: "bell-needs-you",
-    text: "Needs you moved to Decisions.",
-    link: "Open Decisions",
+    text: "What waits on you moved to Needs you.",
+    link: "Open Needs you",
     release: "0.15.4",
     since: "2026-12-08",
     removeAfter: "2027-03-08",

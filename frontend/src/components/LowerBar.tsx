@@ -94,7 +94,9 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
   const routesLine =
     s.onRoute > 0
       ? (s.onRoute === 1 ? "1 session is on a route now" : s.onRoute + " sessions are on a route now") +
-        ". Running by itself also counts agents working with no route, and what starts work by itself"
+        // What counts, so the phone's "on routes" and this agree on sight
+        // (judge 10 daily 6, newcomer 10).
+        ": a route, or Commit, Push, Open a PR or Merge after the agent. Running by itself also counts agents working with no route, and what starts work by itself"
       : "";
   return [
     {
@@ -403,9 +405,6 @@ registerBarItem({
 export function NeedsYouPagesItem(_: BarItemProps) {
   const open = todoTally(0, useTodoBadge()).open;
   const page = useNeedsYouPage();
-  // Open work, counted quietly (neutral like every count): it never turns
-  // the door amber, since most of it needs nothing from you.
-  const notDone = openCount(useWorkOpen().data);
   return (
     <span className="lb-views" id="lb-needsyou-pages">
       <button
@@ -425,6 +424,20 @@ export function NeedsYouPagesItem(_: BarItemProps) {
         onClick={() => useUi.getState().openDecisions({ tab: "history" })}>
         Your answers
       </button>
+    </span>
+  );
+}
+
+/** Not done yet with its count: its own item, which never folds (judge 10,
+ * newcomer 8: at 1024 the middle folded it under ⌄ › Your list ›, three
+ * clicks deep and without its count). */
+export function NotDoneItem(_: BarItemProps) {
+  const page = useNeedsYouPage();
+  // Open work, counted quietly (neutral like every count): it never turns
+  // the door amber, since most of it needs nothing from you.
+  const notDone = openCount(useWorkOpen().data);
+  return (
+    <span className="lb-views" id="lb-needsyou-notdone">
       <button
         type="button"
         className={"mf-bar-btn" + (page === "notdone" ? " is-active" : "")}
@@ -448,7 +461,7 @@ registerBarItem({
   bar: "lower",
   zone: "middle",
   order: 20,
-  label: "Your list, Your answers and Not done yet",
+  label: "Your list and Your answers",
   view: "needs-you",
   render: NeedsYouPagesItem,
   foldAs: { step: FOLD.lowerMiddle, to: "menu" },
@@ -459,9 +472,19 @@ registerBarItem({
     submenu: [
       { id: "needs-you.pages.todo", label: YOUR_LIST, onSelect: () => useUi.getState().openDecisions({ tab: "todo" }) },
       { id: "needs-you.pages.history", label: "Your answers", onSelect: () => useUi.getState().openDecisions({ tab: "history" }) },
-      { id: "needs-you.pages.notdone", label: NOT_DONE, onSelect: () => useUi.getState().openDecisions({ tab: "notdone" }) },
     ],
   }),
+});
+
+registerBarItem({
+  id: "lower.needsyou.notdone",
+  bar: "lower",
+  zone: "middle",
+  order: 25,
+  label: NOT_DONE,
+  view: "needs-you",
+  render: NotDoneItem,
+  // No fold: it stays in the bar with its count at every width.
 });
 
 // ---- the bar ---------------------------------------------------------------------

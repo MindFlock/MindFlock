@@ -56,6 +56,19 @@ function computerNames(c: { device: string; host?: string }): string[] {
   return [String(c.device || "").toLowerCase(), host, host.replace(/\.local$/, "")].filter(Boolean);
 }
 
+/** A computer's name with its spaces, dashes and dots taken out: "mac mini",
+ * "Mac-Mini" and "macmini" all name mac-mini. */
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The computer `said` names, exactly or as squashed, else undefined. */
+function computerCalled<C extends { device: string; host?: string }>(computers: readonly C[], said: string): C | undefined {
+  const exact = computers.find((d) => computerNames(d).includes(said));
+  if (exact) return exact;
+  const want = squash(said);
+  const hits = want.length >= 3 ? computers.filter((d) => computerNames(d).some((n) => squash(n) === want)) : [];
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
 /** How well one typed word fits one name, lower is better, -1 none (the
  * top box's nameMatches tiers): the name starts with it (0), it is one of
  * the name's words (1), a word of the name starts with it (2), a piece of
@@ -86,6 +99,9 @@ export interface NameAsk<T> {
   /** "rename usage-report to usage-sql": the new name as typed; null when
    * none was said (then the top box asks for it). */
   to: string | null;
+  /** Said as "bring back …" / "bring … back": on a session that moved to
+   * another computer that is Bring back, not a reopen of its original. */
+  bringBack?: boolean;
 }
 
 /** A new name said after "to": one word of letters, digits, "-", "_", ".". */
@@ -109,7 +125,9 @@ export function verbOnName<T extends { name: string; title: string }, C extends 
     .replace(POLITE, "")
     .replace(/[,\s]+please$/, "")
     .replace(/\s+/g, " ")
-    .trim()
+    .trim();
+  const back = /^bring back |^bring .+ back$/.test(t);
+  t = t
     .replace(/^bring back /, "reopen ")
     .replace(/^bring (.+) back$/, "reopen $1");
   const m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
@@ -120,7 +138,7 @@ export function verbOnName<T extends { name: string; title: string }, C extends 
   if (verb === "move") {
     const to = /^(.+?) (?:over )?to (?:the )?(.+?)(?: (?:computer|machine|mac|pc))?$/.exec(rest);
     if (to) {
-      const c = computers.find((d) => computerNames(d).includes(to[2]));
+      const c = computerCalled(computers, to[2]);
       if (!c) return null;
       computer = c.device;
       rest = to[1];
@@ -162,8 +180,14 @@ export function verbOnName<T extends { name: string; title: string }, C extends 
     scored.push({ r, s, i });
   });
   if (!scored.length) return null;
+  // "bring back X" where X moved to another computer: Bring back that copy,
+  // never reopen the original it left here (that would be a second copy).
+  if (back) {
+    const away = new Set(scored.filter((x) => !shut.has(x.r) && x.r.title.includes("::")).map((x) => nameOf(x.r)[0]));
+    for (let k = scored.length - 1; k >= 0; k--) if (shut.has(scored[k].r) && away.has(nameOf(scored[k].r)[0])) scored.splice(k, 1);
+  }
   scored.sort((a, b) => a.s - b.s || a.i - b.i);
   const tie = scored.length > 1 && scored[0].s === scored[1].s;
   const hits = scored.slice(0, VERB_ROWS_MAX).map((x) => x.r);
-  return { verb, query: rest, hits, tie, computer, closed: hits.map((h) => shut.has(h)), to };
+  return { verb, query: rest, hits, tie, computer, closed: hits.map((h) => shut.has(h)), to, ...(back && verb === "reopen" ? { bringBack: true } : {}) };
 }

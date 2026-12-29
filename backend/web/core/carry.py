@@ -128,12 +128,15 @@ def label(far: str, yes_word: str, failed: bool) -> str:
     return "%s: %s" % (word, FAR_WORDS[far])
 
 
-def effect(far: str, base: str, branch: str) -> str:
+def effect(far: str, base: str, branch: str, done: bool = False) -> str:
     """The plain sentence under the Yes ("Commits, pushes and opens a PR into
-    main"), the same in every word set."""
+    main"), the same in every word set. ``done``: the work is already
+    committed ("Already committed; pushes it to origin")."""
     from backend.web.core import decisions as _decisions
 
-    return _decisions._lane_effect(far if far in FAR_WORDS else "", base, branch)
+    return _decisions._lane_effect(
+        far if far in FAR_WORDS else "", base, branch, done=done
+    )
 
 
 def outward(far: str) -> bool:

@@ -134,7 +134,11 @@
 
 /* The New dialog's folder browser, inline: a fixed height so the card grows
    once, not with every folder it opens. */
+.fr-browse {
+  min-width: 0;
+}
 .fr-browse #repo-browser {
+  min-width: 0;
   max-height: 240px;
   padding: 0;
   border: 0;
