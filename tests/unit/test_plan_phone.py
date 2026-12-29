@@ -244,3 +244,30 @@ def test_a_quitting_no_on_the_phone_sheet_is_answered_with_no_reason_box():
         'if (x[1] === "no" && !w.quits) askWhyStart(x[0]); else askAnswer(x[0]);' in js
     )
     assert '"Keep planning without a note"' in js
+
+
+def test_the_plan_in_the_phone_answer_block_is_formatted_and_scrolls():
+    """CI 623: with the plan in the answer block (w138) the phone printed its
+    markdown as one line of text ("# Rate limiter 1. Add …"); it is drawn by
+    planEl again: headings, a list, code, in its own scrolling box."""
+    from .test_phone_stack import _body, screen
+
+    card = _plan_card()
+    assert (card.get("answer") or {}).get("what", {}).get("plan"), card.get("answer")
+    got = screen(
+        _body(card),
+        "S.open(); await tick(); await tick();\n"
+        "const plans = all(home, cls('v1s-plan'));\n"
+        "const raw = all(home, cls('v1s-ab-plan'));\n"
+        "done({ plans: plans.length, raw: raw.length,\n"
+        "  label: plans[0] && plans[0].getAttribute('aria-label'),\n"
+        "  heads: plans[0] ? all(plans[0], cls('v1s-plan-h')).map((h) => h.textContent) : [],\n"
+        "  code: plans[0] ? all(plans[0], cls('v1s-plan-code')).map((c) => c.textContent) : [],\n"
+        "  body: plans[0] ? all(plans[0], cls('v1s-plan-body')).length : 0 });",
+    )
+    assert got["plans"] == 1, got  # once: the block's, not the card's too
+    assert got["raw"] == 0, got
+    assert got["label"] == "The plan"
+    assert got["heads"] == ["Rate limiter"]
+    assert got["code"] == ["b = Bucket()"]
+    assert got["body"] == 1  # the box that scrolls (mobile.css max-height 16em)

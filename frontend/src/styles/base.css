@@ -220,7 +220,9 @@ body {
     .dc-fold,
     .dc-session,
     .re-more-toggle,
-    .dc-later
+    .dc-later,
+    .ab-more,
+    .ab-link
   ) {
   position: relative;
   isolation: isolate;
@@ -253,7 +255,9 @@ body {
     .dc-fold,
     .dc-session,
     .re-more-toggle,
-    .dc-later
+    .dc-later,
+    .ab-more,
+    .ab-link
   )::before {
   content: "";
   position: absolute;

@@ -135,6 +135,43 @@ def test_state_tombstones_malformed_values_dropped():
     assert st.tombstones == {"ok": 5.0}
 
 
+def test_a_reload_in_the_middle_of_a_rename_brings_no_ghost(
+    home, tmp_path, monkeypatch
+):
+    """The reload loop reads state.json, the session is renamed, and the
+    reload goes on with the old record: the old name must not come back as a
+    second session (it was listed twice, and renaming back was refused)."""
+    from backend.web.core import rename
+
+    rename._reset_for_tests()
+    wt = tmp_path / "ws1"
+    wt.mkdir()
+    server = engine_mod.Engine()
+    monkeypatch.setattr(engine_mod, "_ENGINE", server)
+    inst = _mk_inst("before", str(wt))
+    server.instances["before"] = inst
+    server.save()
+
+    # The swap, as rename_session does it under the registry lock; its save
+    # has not happened yet, so the file still says "before".
+    server.instances.pop("before")
+    server.instances["after"] = inst
+    inst.Title = "after"
+    rename._note_renamed("before", "after", "")
+    assert engine_mod._sync_external_instances() == 0
+    assert sorted(server.instances) == ["after"]
+
+    # A new session made under that name later is a session like any other.
+    other = engine_mod.Engine()
+    wt2 = tmp_path / "ws2"
+    wt2.mkdir()
+    other.instances["before"] = _mk_inst("before", str(wt2), age=-5.0)
+    other.save()
+    assert engine_mod._sync_external_instances() == 1
+    assert sorted(server.instances) == ["after", "before"]
+    rename._reset_for_tests()
+
+
 # --------------------------------------------------------------------------- #
 # L1 — two-server convergence over one shared state file (the evaluator's
 # repro as spec: create -> adopt -> delete -> no resurrection -> re-create ->

@@ -12887,13 +12887,14 @@ p.dc-muted {
 }
 .dcc {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
   grid-template-areas:
-    "head head head"
-    "glyph hl more"
-    ". look acts"
-    ". said said"
-    ". note note";
+    "head head head head"
+    "glyph hl hl more"
+    ". look look look"
+    ". acts acts acts"
+    ". said said said"
+    ". note note note";
   align-items: center;
   column-gap: var(--s2);
   row-gap: 0;
@@ -13020,28 +13021,30 @@ p.dc-muted {
 @container (min-width: 460px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look acts"
-      ". eff acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look look look"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
   .dcc-eff {
     display: block;
     grid-area: eff;
   }
 }
-@container (max-width: 380px) {
+@container (min-width: 680px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look look"
-      ". acts acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look acts acts"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
+}
+@container (max-width: 380px) {
   .dcc-acts {
     justify-content: flex-start;
   }
@@ -20644,6 +20647,22 @@ details.fl-group-waiting > summary {
   padding: var(--s2) var(--s3);
   gap: 0;
 }
+.corner-card[data-fold="true"][data-narrow="true"] {
+  width: var(--corner-slim-line);
+}
+.corner-card[data-narrow="true"] .corner-when {
+  display: none;
+}
+.corner-card[data-fold="true"][data-narrow="true"] .corner-title {
+  flex: 1 1 auto;
+  max-width: none;
+}
+.corner-card[data-narrow="true"] .corner-head > .btn {
+  flex: none;
+}
+:root {
+  --corner-slim-line: 240px;
+}
 .corner-fold-line {
   flex: 1;
   min-width: 0;
@@ -25280,7 +25299,9 @@ body {
     .dc-fold,
     .dc-session,
     .re-more-toggle,
-    .dc-later
+    .dc-later,
+    .ab-more,
+    .ab-link
   ) {
   position: relative;
   isolation: isolate;
@@ -25313,7 +25334,9 @@ body {
     .dc-fold,
     .dc-session,
     .re-more-toggle,
-    .dc-later
+    .dc-later,
+    .ab-more,
+    .ab-link
   )::before {
   content: "";
   position: absolute;
@@ -28192,6 +28215,10 @@ p.set-hint {
 }
 .inst.active .inst-row {
   background: var(--press);
+}
+.home-row-wait {
+  list-style: none;
+  height: 45px;
 }
 .inst.is-hidden {
   opacity: 0.5;

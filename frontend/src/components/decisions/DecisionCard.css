@@ -77,13 +77,17 @@
 }
 .dcc {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  /* The ⋯ has a column of its own: sharing the answers' column squeezed
+     the headline to the width the buttons left, and a finished tile's card
+     took half its terminal. */
   grid-template-areas:
-    "head head head"
-    "glyph hl more"
-    ". look acts"
-    ". said said"
-    ". note note";
+    "head head head head"
+    "glyph hl hl more"
+    ". look look look"
+    ". acts acts acts"
+    ". said said said"
+    ". note note note";
   align-items: center;
   column-gap: var(--s2);
   row-gap: 0;
@@ -224,30 +228,33 @@
 @container (min-width: 460px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look acts"
-      ". eff acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look look look"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
   .dcc-eff {
     display: block;
     grid-area: eff;
   }
 }
-/* Narrow (a phone list, a small tile): the buttons take their own row,
-   from the left, wrapping, so every one stays whole. */
-@container (max-width: 380px) {
+/* Room for both: the answers stand beside the line under the headline. */
+@container (min-width: 680px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look look"
-      ". acts acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look acts acts"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
+}
+/* Narrow (a phone list, a small tile): the buttons, on their own row
+   already, start from the left and wrap, so every one stays whole. */
+@container (max-width: 380px) {
   .dcc-acts {
     justify-content: flex-start;
   }

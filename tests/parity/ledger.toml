@@ -3483,23 +3483,27 @@ id = "D4"
 area = "Dialogs not covered elsewhere"
 was = "Ask pop-up answering an agent's question, with Later; opened by itself and from toasts"
 status = "works"
-way = "Needs you card › the choice pop-up, or the bell / a toast › Reply (Esc = Later)"
-where = ["frontend/src/components/dialogs/AskDialog.tsx", "frontend/src/lib/ask.ts"]
+way = "Needs you card › its answer block; the corner card › its answers or Later; the bell / a toast › Reply (opens that card)"
+where = ["frontend/src/components/decisions/AnswerBlock.tsx", "frontend/src/components/decisions/CornerCard.tsx", "frontend/src/lib/ask.ts"]
 walked = "code"
 spec = "§6.5"
-note = "OD-83: an ask shows as a corner card first instead of opening by itself; needs a session asking a question"
+note = "OD-83: an ask shows as a corner card first instead of opening by itself; w138: the ask pop-up is gone, its card answers it in place; needs a session asking a question"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/lib/ask.ts"
 name = "openAsk"
 [[row.checks]]
-kind = "ident"
-path = "frontend/src/components/dialogs/AskDialog.tsx"
-name = "ask"
+kind = "symbol"
+path = "frontend/src/components/decisions/DecisionCard.tsx"
+name = "AnswerBlock"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/App.tsx"
-name = "AskDialog"
+name = "CornerCard"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/decisions/CornerCard.tsx"
+name = "CORNER_LATER"
 
 [[row]]
 id = "D5"

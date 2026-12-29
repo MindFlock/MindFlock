@@ -382,9 +382,17 @@ ARRIVES = "zz-arrives"
 
 
 def _rail(page) -> list:
+    """The sessions, top to bottom (Home's row, always first, is no session)."""
     return page.evaluate(
-        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]'))"
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]:not(.home-row)'))"
         ".map((li) => li.getAttribute('data-title'))"
+    )
+
+
+def _tops(page) -> list:
+    return page.evaluate(
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]:not(.home-row)'))"
+        ".map((li) => Math.round(li.getBoundingClientRect().top))"
     )
 
 
@@ -420,6 +428,7 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
     ).to_be_visible(timeout=15_000)
     page.wait_for_timeout(1_000)
     before = _rail(page)
+    tops = _tops(page)
     assert before and before[-1] == LAST, before
     # The pointer rests on the list; a session arrives meanwhile.
     page.locator("#instance-list li.inst").first.hover()
@@ -431,6 +440,9 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
     held = _rail(page)
     # Nothing moved: the new row waits at the end.
     assert held == before + [ARRIVES], held
+    # …and Home's row, drawn a moment after the page, pushed none down.
+    expect(page.locator("#instance-list li.home-row")).to_be_visible(timeout=10_000)
+    assert _tops(page)[: len(tops)] == tops, "the rows moved under the pointer"
     # The pointer leaves: still so for a moment…
     page.mouse.move(900, 450)
     page.wait_for_timeout(600)

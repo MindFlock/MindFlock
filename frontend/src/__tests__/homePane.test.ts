@@ -261,6 +261,18 @@ describe("where Home is wired", () => {
     expect(keep).toMatch(/kept\(\) === "1"/);
   });
 
+  it("open large is a pane, not a dialog: shortcuts, the corner card and What moved stay", () => {
+    const over = code("components/home/HomeOverView.tsx");
+    expect(over).toContain('role="region"');
+    expect(over).not.toContain('role="dialog"');
+  });
+
+  it("the row's place is kept from the first paint, so no session moves when it is drawn", () => {
+    expect(code("components/home/HomeRowSlot.tsx")).toContain("<pages.HomeRow /> : <HomeRowWait />");
+    expect(code("components/home/HomeRow.tsx")).toContain("isPending ? <HomeRowWait /> : null");
+    expect(stripComments(css("components/sidebar/SidebarRow.css"))).toMatch(/\.home-row-wait \{[^}]*height: 45px/);
+  });
+
   it("does not move or cut words a person reads", () => {
     const sheet = stripComments(css("components/home/home.css"));
     expect(sheet).not.toMatch(/animation|transition|@keyframes/);

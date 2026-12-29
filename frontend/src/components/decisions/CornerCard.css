@@ -44,6 +44,27 @@
   padding: var(--s2) var(--s3);
   gap: 0;
 }
+/* No clear corner even for the whole-width line (a 200 % window, a
+ * terminal's last line under its left end): a shorter line at the right
+ * edge (CornerCard CORNER_SLIM_LINE_PX). */
+.corner-card[data-fold="true"][data-narrow="true"] {
+  width: var(--corner-slim-line);
+}
+/* The narrow line keeps its two buttons whole: "asks you · when" gives way
+   (the card's label still says who asks) and the name takes the rest. */
+.corner-card[data-narrow="true"] .corner-when {
+  display: none;
+}
+.corner-card[data-fold="true"][data-narrow="true"] .corner-title {
+  flex: 1 1 auto;
+  max-width: none;
+}
+.corner-card[data-narrow="true"] .corner-head > .btn {
+  flex: none;
+}
+:root {
+  --corner-slim-line: 240px;
+}
 .corner-fold-line {
   flex: 1;
   min-width: 0;

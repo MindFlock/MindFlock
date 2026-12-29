@@ -1086,7 +1086,9 @@ var MindFlockStack = (function () {
       abDiff(c, diff);
     }
     if (w.folder) box.appendChild(el("div", "v1s-ab-file", str(w.folder)));
-    if (w.plan) box.appendChild(el("div", "v1s-ab-plan", str(w.plan)));
+    // The plan formatted, in its own scrolling box (planEl): the card's
+    // read of it when it has one, else the block's text.
+    if (w.plan) box.appendChild(planEl(c.plan && c.plan.found ? c.plan : { found: true, text: str(w.plan) }, c.session && c.session.title ? function () { openSession(c); } : null));
     var meta = [];
     var shown = abMetaShown(m, str(c.story));
     if (shown.why) meta.push(["", "It says why: " + shown.why + "."]);

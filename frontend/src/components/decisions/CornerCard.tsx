@@ -308,7 +308,7 @@ export function cornerPlace(bottom: Box, top: Box, avoid: readonly Box[], pane?:
 }
 
 /** Where the card is and whether it is folded to one line. */
-export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean };
+export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean; narrow?: boolean };
 
 /** The card's place with what it must not cover: the whole card at a free
  * corner; with no free corner, folded to one line (the head, the session,
@@ -322,13 +322,18 @@ export function cornerSpot(
   line: { bottom: Box; top: Box },
   edit: readonly Box[],
   cover: readonly Box[],
-  pane?: Box | null
+  pane?: Box | null,
+  /** The line drawn CORNER_SLIM_LINE_PX wide, at the right edge: where the
+   * full line would clip the end of a line of text (a 200 % window). */
+  slim?: { bottom: Box; top: Box }
 ): CornerSpot {
   const all = [...edit, ...cover];
   const full = cornerPlace(whole.bottom, whole.top, all, pane);
   if (full !== "off") return { place: full, fold: false };
   const thin = cornerPlace(line.bottom, line.top, all, pane);
   if (thin !== "off") return { place: thin, fold: true };
+  const thinner = slim ? cornerPlace(slim.bottom, slim.top, all, pane) : "off";
+  if (thinner !== "off") return { place: thinner, fold: true, narrow: true };
   // Even its one line would cover a control or the line being typed: not
   // shown (the count and the bell still say it).
   return { place: "off", fold: false };
@@ -391,10 +396,18 @@ export function textAt(doc: Document = document): (x: number, y: number) => Box 
 
 /** The text of a terminal's line at (x, y), from its start to its last
  * letter (the blanks after it are not text). */
+/** A terminal row drawn only of box lines and blocks (the rule a CLI draws
+ * over its input box): nothing there is read, the card may lie over it
+ * (CI 623: the rule across a 200 % window kept the card off). Pure. */
+export function onlyRules(text: string): boolean {
+  return /^[\s\u2500-\u259f]*$/.test(text) && /\S/.test(text);
+}
+
 function termTextAt(doc: Document, term: Element, x: number, y: number): Box | null {
   for (const row of Array.from(term.querySelectorAll<HTMLElement>(".xterm-rows > div"))) {
     const r = row.getBoundingClientRect();
     if (y < r.top || y > r.bottom) continue;
+    if (onlyRules(row.textContent || "")) return null;
     const walker = doc.createTreeWalker(row, 4);
     let last: Text | null = null;
     let at = 0;
@@ -417,6 +430,11 @@ function termTextAt(doc: Document, term: Element, x: number, y: number): Box | n
 
 /** The height of the card folded to one line. */
 export const CORNER_LINE_PX = 40;
+
+/** The folded line's width when the whole card's width finds no clear
+ * corner (CornerCard.css --corner-slim-line): the head, the session cut,
+ * Answer and ✕. */
+export const CORNER_SLIM_LINE_PX = 240;
 
 /** Whether the corner shows nothing at all now. */
 export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean; narrow: boolean }): boolean {
@@ -568,6 +586,7 @@ export function CornerCard() {
   // when last drawn whole (a folded card still places the whole one).
   const bottomAt = useRef(0);
   const wholeH = useRef(0);
+  const wholeW = useRef(0);
   const toursSeen = useUi((s) => s.toursSeen);
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -649,15 +668,20 @@ export function CornerCard() {
     // the top one under the two top bars (CornerCard.css).
     const r = el.getBoundingClientRect();
     const folded = el.dataset.fold === "true";
-    if (!folded) wholeH.current = r.height;
+    if (!folded) {
+      wholeH.current = r.height;
+      wholeW.current = r.width;
+    }
     const h = wholeH.current || r.height;
     if (place === "bottom") bottomAt.current = r.bottom;
     const low = bottomAt.current || window.innerHeight - 42;
     const css = getComputedStyle(document.documentElement);
     const bar = (name: string, or: number) => parseFloat(css.getPropertyValue(name)) || or;
     const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;
-    // A folded card keeps the whole one's width (CornerCard.css).
-    const { left, right } = r;
+    // A folded card keeps the whole one's width (CornerCard.css), but for a
+    // narrow line: the whole width as last drawn whole.
+    const { right } = r;
+    const left = right - (wholeW.current || r.width);
     const bottomBox = { top: low - h, bottom: low, left, right };
     const topBox = { top: high, bottom: high + h, left, right };
     const edit = editedBoxes().map((b) => b.getBoundingClientRect());
@@ -675,8 +699,10 @@ export function CornerCard() {
       bottom: { top: low - CORNER_LINE_PX, bottom: low, left, right },
       top: { top: high, bottom: high + CORNER_LINE_PX, left, right },
     };
-    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane);
-    setSpot((was) => (was.place === next.place && was.fold === next.fold ? was : next));
+    const slimLeft = right - CORNER_SLIM_LINE_PX;
+    const slim = { bottom: { ...line.bottom, left: slimLeft }, top: { ...line.top, left: slimLeft } };
+    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane, slim);
+    setSpot((was) => (was.place === next.place && was.fold === next.fold && !!was.narrow === !!next.narrow ? was : next));
   });
   // The hint line shows on one card, once per person: only once this page
   // has the synced list, so a hint seen on another page never shows again.
@@ -829,6 +855,7 @@ export function CornerCard() {
       data-armed={armed ? "true" : "false"}
       data-place={place}
       data-fold={fold ? "true" : undefined}
+      data-narrow={fold && spot.narrow ? "true" : undefined}
       data-size={small ? "small" : undefined}
       aria-hidden={place === "off" || undefined}
       role="group"

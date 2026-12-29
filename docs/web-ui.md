@@ -176,9 +176,13 @@ before any other card, even in the moment before the server lists its ask.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer. It never covers a button, link or field of the page: with one
   under the bottom right it goes to the top right, under the two top bars,
-  and with both corners taken it waits until one is clear. It may sit over a
-  terminal, even one that fills the screen (only the pane you type in moves
-  it). It never repeats an ask the page shows itself, such as a Needs you
+  and with both corners taken it folds to one line (the name, **Answer**,
+  ✕); where even that line would cover the end of a line of text, as in a
+  200 % window, the line is shorter (240 px, without "asks you · when"), and
+  only when that too has no clear place does it wait until one is clear. A
+  line drawn only of box rules (the one a CLI draws over its input) is not
+  text it must leave clear. It may sit over a terminal, even one that fills
+  the screen (only the pane you type in moves it). It never repeats an ask the page shows itself, such as a Needs you
   row on Routes › Running by itself.
 - Each card's body is a short paragraph in reading size, with only what the
   card doesn't already show: what the work is, why it asks now, and what is
@@ -4760,8 +4764,9 @@ What the block does with each:
   click, when the command's rule asks: see the keys above). Each answer goes
   through the same checks everywhere: the dialog's id; a prompt that changed
   is shown instead of answered; *It was answered already* when someone beat
-  you to it; nothing is taken in the half second after a card shows or
-  changes;
+  you to it; nothing is taken in the half second after a card is on the
+  screen (timed from the frame that shows it), changes, or moves on to its
+  next step, so a double press of a number cannot answer the next step;
 - **Claude's question prompt** (its AskUserQuestion tool; `GET /dialog` kind
   `select`): the question as the block's title, "1 of 2" beside it, the
   options with their descriptions. A pick (or its digit) answers the step and

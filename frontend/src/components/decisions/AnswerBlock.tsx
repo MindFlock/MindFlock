@@ -28,6 +28,7 @@ import { api, instApi } from "../../api/client";
 import { answerFresh, fetchDialog, whatChanged } from "../../lib/flockActions";
 import { answeredInStack, sendAnswer } from "../../lib/ask";
 import { guarded, notYet } from "../../lib/askGuard";
+import { usePaintClock } from "../../lib/fromPaint";
 import { answerSelect, isSelect, selectFlows, SELECT_POLL_MS, type SelectAct } from "../../lib/askSelect";
 import { logAnswer } from "../../lib/answerLog";
 import { windowName } from "../../lib/windowName";
@@ -318,7 +319,8 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
   const [note, setNote] = useState("");
   const [line, setLine] = useState("");
   const [words, setWords] = useState("");
-  const shownAt = useRef(Date.now());
+  // The guard's clock: from when this prompt is on the screen (lib/fromPaint).
+  const shownAt = usePaintClock(JSON.stringify(model));
   const live = useRef<{ dialog: Dialog | null; at: number }>({ dialog: null, at: 0 });
   const root = useRef<HTMLElement | null>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
@@ -531,7 +533,6 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
   const [unread, setUnread] = useState(false);
   const [slimOpen, setSlimOpen] = useState(false);
   const slim = size === "slim" && !slimOpen;
-  const shownAt = useRef(Date.now());
   const root = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const ctl = new AbortController();
@@ -572,6 +573,9 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
   // Each step's rows are new rows: step 2's "1" is not step 1's button with
   // its focus and highlight still on (item 6).
   const stepKey = String(model.steps?.at ?? flow?.dialog.step ?? 0);
+  // The guard's clock starts again on each step: a double press of "1" on
+  // step 1 must not answer step 2 before anybody read it (lib/fromPaint).
+  const shownAt = usePaintClock((flow?.dialog.id || "") + ":" + stepKey);
   const act = useCallback(
     async (a: SelectAct) => {
       if (guarded(shownAt.current)) return notYet(root.current, shownAt.current);

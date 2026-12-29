@@ -156,7 +156,12 @@ describe("the compact card", () => {
     expect(sheet).toMatch(/\.dcc-box \{\s*container-type: inline-size;/);
     expect(sheet).toMatch(/\.dcc-eff \{\s*display: none;/);
     expect(sheet).toMatch(/@container \(min-width: 460px\) \{[\s\S]*?\.dcc-eff \{\s*display: block;/);
-    expect(sheet).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?"\. acts acts"/);
+    // Below 680 px the words have the whole width and the answers their own
+    // row; the ⋯ never shares the answers' column (a tile's headline was
+    // squeezed to 110 px beside them).
+    expect(sheet).toMatch(/"glyph hl hl more"\s*"\. look look look"\s*"\. acts acts acts"/);
+    expect(sheet).toMatch(/@container \(min-width: 680px\) \{[\s\S]*?"\. look acts acts"/);
+    expect(sheet).toMatch(/@container \(max-width: 380px\) \{\s*\.dcc-acts \{\s*justify-content: flex-start;/);
     expect(sheet).toMatch(/\.dcc \{[^}]*min-height: 52px;/);
   });
 

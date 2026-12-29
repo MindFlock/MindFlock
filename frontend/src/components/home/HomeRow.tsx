@@ -14,15 +14,16 @@ import { homeRowLine, needsYou } from "./homeApi";
 import { useAnsweredHere } from "./homeActs";
 import { useHome } from "./useHome";
 import { HOME_WINDOW, openHome, useHomeOver } from "./homeOpen";
+import { HomeRowWait } from "./HomeRowSlot";
 import "./home.css";
 
 export function HomeRow() {
   // Live even while the pane is closed: the line is what needs you now.
-  const { data } = useHome();
+  const { data, isPending } = useHome();
   const answered = useAnsweredHere();
   const tile = useUi((s) => s.specialOpen.includes("home") && s.view === "grid" && s.mru[0] === HOME_WINDOW);
   const onScreen = useHomeOver() || tile;
-  if (!data) return null;
+  if (!data) return isPending ? <HomeRowWait /> : null;
   // An answer given here takes its question off at once, as on the strip,
   // the rail and Needs you (the same answer log).
   const needs = data.entries.reduce((n, e) => n + (needsYou(e, answered) ? 1 : 0), 0);

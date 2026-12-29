@@ -257,6 +257,42 @@ describe("clear of what is read, folded to one line when no corner is free", asy
     expect(cornerSpot(whole, line, [all], [])).toEqual({ place: "off", fold: false });
   });
 
+  it("at 200 % the line a little shorter: a narrow line where the full one would clip the end of a line of text (CI 623)", async () => {
+    const { CORNER_SLIM_LINE_PX } = await import("../components/decisions/CornerCard");
+    const slim = {
+      bottom: { ...line.bottom, left: 1270 - CORNER_SLIM_LINE_PX },
+      top: { ...line.top, left: 1270 - CORNER_SLIM_LINE_PX },
+    };
+    const low = { top: 600, bottom: 700, left: 900, right: 1200 };
+    const high = { top: 90, bottom: 200, left: 880, right: 1270 }; // the pane's head, top right
+    const status = { top: 735, bottom: 752, left: 300, right: 920 }; // a terminal's last line
+    expect(cornerSpot(whole, line, [], [low, high, status])).toEqual({ place: "off", fold: false });
+    expect(cornerSpot(whole, line, [], [low, high, status], null, slim)).toEqual({ place: "bottom", fold: true, narrow: true });
+    // still never over a control: covered there too, it stays off
+    const all = { top: 0, bottom: 800, left: 0, right: 1280 };
+    expect(cornerSpot(whole, line, [], [all], null, slim)).toEqual({ place: "off", fold: false });
+  });
+
+  it("a terminal row drawn only of box lines (the rule over an input box) is not text being read", async () => {
+    const { onlyRules } = await import("../components/decisions/CornerCard");
+    expect(onlyRules("────────────────────────")).toBe(true);
+    expect(onlyRules("  ╭──────╮  ")).toBe(true);
+    expect(onlyRules("│ > fix the tests │")).toBe(false);
+    expect(onlyRules("manual mode on · esc to interrupt")).toBe(false);
+    expect(code("components/decisions/CornerCard.tsx")).toMatch(/if \(onlyRules\(row\.textContent \|\| ""\)\) return null;/);
+  });
+
+  it("the narrow line is drawn narrow, and the whole card's width is remembered for the next look", () => {
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toContain('data-narrow={fold && spot.narrow ? "true" : undefined}');
+    expect(src).toMatch(/if \(!folded\) \{[\s\S]{0,80}wholeW\.current = r\.width;/);
+    const css = code("components/decisions/CornerCard.css");
+    expect(css).toMatch(/\.corner-card\[data-fold="true"\]\[data-narrow="true"\] \{\s*width: var\(--corner-slim-line\)/);
+    // its two buttons stay whole: the "asks you · when" words give way, never Answer or ✕
+    expect(css).toMatch(/\.corner-card\[data-narrow="true"\] \.corner-when \{\s*display: none;/);
+    expect(css).toMatch(/\.corner-card\[data-narrow="true"\] \.corner-head > \.btn \{\s*flex: none;/);
+  });
+
   it("looks under the corners point by point, a blank terminal line is not text", () => {
     const seen: [number, number][] = [];
     const words = { top: 600, bottom: 616, left: 900, right: 1000 };

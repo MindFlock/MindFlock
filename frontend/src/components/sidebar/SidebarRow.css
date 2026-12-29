@@ -30,6 +30,13 @@
   background: var(--press);
 }
 
+/* The place of Home's row until it is drawn (home/HomeRowSlot): the row's
+   own height, so nothing below it moves. */
+.home-row-wait {
+  list-style: none;
+  height: 45px;
+}
+
 .inst.is-hidden {
   opacity: 0.5;
 }

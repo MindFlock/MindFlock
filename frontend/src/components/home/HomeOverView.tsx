@@ -18,7 +18,9 @@ export function HomeOverView() {
     <section
       ref={box}
       className="pane home-pane home-over"
-      role="dialog"
+      // A region, not a dialog: a dialog on screen holds back every
+      // shortcut, the corner card and "What moved" (lib/keymap overlayOpen).
+      role="region"
       aria-label="Home"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) closeHomeOver();

@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- A session renamed at the moment MindFlock re-reads its saved list no longer
+  shows up a second time under its old name.
+- Home open large no longer switches off the shortcuts, the corner card and
+  "What moved"; its row is in the session list from the first moment, so the
+  sessions below don't move two seconds in.
+- A finished session's card in a tile gives its words the whole width and its
+  buttons a row of their own: it took half the terminal.
+- In a 200 % window the corner card no longer vanishes: with no clear place
+  for its folded line it now shows a shorter line (the name, Answer, ✕) at
+  the right edge, and a terminal row of box rules no longer counts as text
+  it must leave clear. The "More" link and "What it said before it asked"
+  in a card's answer block take a 28 px press.
+- On the phone, a plan in a card's answer block is shown formatted again
+  (headings, lists, code) in its own scrolling box, with Show all, not as one
+  line of markdown.
+- A double press of a number on a two-step question no longer answers the
+  second step: the half second in which a card takes no answer starts again
+  on each step, and is timed from when the card is on the screen.
 - The bell's number can be read in every theme. Under a coloured top bar in
   light mode it was white on white; it was also tiny and lay on the bell. It
   now stands beside the bell, larger, in the bar's own two colours.

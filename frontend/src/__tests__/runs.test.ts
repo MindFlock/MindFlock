@@ -312,7 +312,8 @@ function renderRail(list: Instance[], runs: RunInfo[]) {
   const html = renderToStaticMarkup(
     createElement(QueryClientProvider, { client: queryClient }, createElement(Sidebar, { onOpenChat() {} }))
   );
-  const parts = html.split(/(?=<li class=")/).slice(1);
+  // Home's place, kept above the sessions until its row is drawn, is no row.
+  const parts = html.replace(/<li class="home-row-wait"[^>]*><\/li>/, "").split(/(?=<li class=")/).slice(1);
   return parts.map((h) => {
     const cls = h.match(/^<li class="([^"]*)"/)![1];
     return {
