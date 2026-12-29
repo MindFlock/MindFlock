@@ -1404,15 +1404,14 @@ export function parkedTitles(): readonly string[] {
   return parked.slice();
 }
 
-// The Terminal font size (lib/terminalFont) changed, or the bundled face
-// arrived: every live terminal takes it and refits, so the tmux window is
+// The Terminal font size (lib/terminalFont) changed: every live terminal takes it and refits, so the tmux window is
 // resized to the new number of cells. A parked (hidden) one skips the fit and
 // fits when it is shown again.
-onTermFontChange((why) => {
+onTermFontChange(() => {
   for (const entry of registry.values()) {
     for (const h of [entry.agent, entry.shell]) {
       if (!h) continue;
-      restyleTerm(h.term, why);
+      restyleTerm(h.term);
       h.doFit();
     }
   }

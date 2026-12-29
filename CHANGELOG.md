@@ -125,8 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A calmer palette.** One type scale, one spacing grid, one accent colour,
   and three state colours used only in small status icons and route dots:
   amber needs you, red failed, green done. A new install opens in dark
-  Swallow. Inter and JetBrains Mono ship with the app, so text looks the
-  same on every OS.
+  Swallow. Inter and JetBrains Mono ship with the app, so its text looks the
+  same on every OS. Terminals keep your computer's own monospace font.
 - **One icon set.** About 80 original glyphs replace the Unicode symbols and
   emoji the UI used to draw. Each agent shows its vendor's own logo,
   unchanged; 22 more built-in agents now have one, and the rest show a grey
