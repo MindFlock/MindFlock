@@ -1490,7 +1490,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   in `~/.mindflock/hooks`), `placement`, `wait-run`, `loops` (queue loops),
   `engine` (heavy slots and memory allowances), `own-window`, `logs-pane`,
   `joint`, `guest-chat` (off: a guest's message to a session is refused),
-  `people-canvas`, `trust`. **Per computer**, never synced. On the first start
+  `people-canvas`, `start-branch`, `trust`. **Per computer**, never synced. On the first start
   of 1.0 the server writes it once from what this computer already used (a
   looping queued prompt, scripts in the hooks folder, an extension, engine
   numbers, a joint task, guest links, trusted logins…); those ids are listed

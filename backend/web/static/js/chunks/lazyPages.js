@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as orderedPlans, $a as canShare, $c as withLiveFlights, $d as registerSkyHost, $f as fetchSettingsDoc, $i as dictHint, $l as useAccountLoginWatch, $n as TextField, $o as openDoor, $p as useUi, $r as browserOrder, $s as PALETTE_H$1, $t as undoAt, $u as updateAllLine, A as nextStepText, Aa as OVERVIEW_EMPTY_ACTION, Ac as intakeSize, Ad as isoSeconds, Af as SettingNumberRow, Ai as needsConfirm, Al as tackOnSteps, Am as QueryClientProvider, An as openDefaultEditor, Ao as chordShadowedBy, Ap as windowName, Ar as savedWords$1, As as BLOCK_W, At as undoAction, Au as keyConflicts, B as MessageThread, Ba as needsIdentity, Bc as patchSkyLine, Bd as rememberSas, Bf as flashSaved, Bi as usedAgo, Bl as isRequiredCheck, Bn as GO_ON_ANYWAY, Bo as resetChordOverride, Bp as planName, Br as landOnHit, Bs as INTAKE_OPEN_W, Bt as mergeTargetAt, Bu as readmittedLines, C as guardPill, Ca as SHOW_WELCOME_AGAIN, Cc as fitCamera, Cd as disableConfirmText, Cf as Menu, Ci as groupFreesText, Cl as stepFix, Cm as toneClass, Cn as agentRowFor, Co as useProseQuestions, Cp as useTraffic, Cr as lastRunWords, Cs as loopSlotAfter, Ct as SaveRouteAsk, Cu as candidateNote, D as keepOutWarn, Da as FIRST_RUN_WELCOME, Dc as grownOver, Dd as inviteMessage, Df as setExperiment, Di as kindLabel, Dl as tackOnNew, Dm as agentName, Dn as AddRepoFlow, Do as serverNow, Dp as moveRefusal, Dr as readRouteEdits, Ds as askRetries, Dt as popRedo, Du as joinSettingsNote, E as isTestPath, Ea as FIRST_RUN_STEPS, Ec as groundedLanding, Ed as inviteExpiryText, Ef as btnClass, Ei as isUnchecked, El as tackOn, Em as relTime, En as LEGACY_SCREEN_TABS, Eo as markCodemapSeen, Ep as moveErrorText, Er as planToSave, Es as askOffers, Et as useShelfPick, Eu as joinLine, F as scopeRequests, Fa as VIEWS_LINE, Fc as lodFor, Fd as listenText, Ff as SECRET_MASK, Fi as sessionLabel, Fl as InstallMissing, Fn as useAutosave, Fo as hasOverrides, Fp as useHubUi, Fr as PITCH_X, Fs as INTAKE_KEY, Ft as clickSelect, Fu as memberUpdateChips, G as atFit, Ga as answerLine, Gc as sameCamera, Gd as syncedText, Gf as Segment, Gi as onWakeStatus, Gl as closeLoginTerminal, Gn as PICK_ANOTHER, Go as setKeyCombos, Gp as setCardWordSet, Gr as SEARCH_LIMIT, Gs as LANDING_MIN, Gt as removableBox, Gu as rolloutLine, H as moveSelectedStops, Ha as flightChip, Hc as pinnedPositions, Hd as sasChanged, Hf as Picker, Hi as micDiagnostics, Hl as useSetup, Hn as MADE_PROJECT_LINE, Ho as restoreKeyOverrides, Hp as useOutbox, Hr as openTarget, Hs as LANDING_H, Ht as planeToScreen, Hu as removeConfirmText, I as sessionsOnWorktree, Ia as VISION_BREATH, Ic as menuSpot, Id as mirrorStatusText, If as SettingField, Ii as sizeText, Il as Connections, In as useCardWordSet, Io as keyOverridesSnapshot, Ip as behaviorSummary, Ir as chainGraph, Is as INTAKE_MAX_H, It as deleteFor, Iu as pasteJoinBody, J as lineShown, Ja as saveProduction, Jc as skyIsNarrow, Jd as poolsOf, Jf as RowExtrasContext, Ji as wakeSwitchLabel, Jl as loginTerminalPath, Jn as PathField, Jo as addsText, Jp as openSettings, Jr as scopeChip, Js as NEW_SESSION_MIME, Jt as select, Ju as routeCode, K as atGlance, Ka as defaultAnswer, Kc as screenBoxCovers, Kd as USAGE_HOT, Kf as Field, Ki as wakeStatus, Kl as identityLine, Kn as homeOrAbove, Ko as setRebindCapturing, Kp as copyText, Kr as changedSettings, Ks as LANDING_W, Kt as saveSkyTool, Ku as rolloutRowText, L as snapStale, La as VISION_PARTS, Lc as nearLines, Ld as newOpId, Lf as SettingsCtx, Li as splitDismissed, Ll as notifyConnectionsChanged, Ln as StopCatalogBody, Lo as keymapVersion, Lp as nextNeedingYou, Lr as JUST_THE_AGENT$1, Ls as INTAKE_MAX_W, Lt as gestureFor, Lu as phoneLinkLine, M as planProgress, Ma as OVERVIEW_EMPTY_LEAD, Mc as lineLayout, Md as joinedText, Mf as SettingTextRow, Mi as nextPassText, Ml as GuestLinks, Mm as require_jsx_runtime, Mn as AutomationSwitch, Mo as comboProblem, Mp as humanSize, Mr as triggerHeadFor, Ms as FLYWAY_MIME, Mt as NO_SELECTION, Mu as liveInvite, N as planScope, Na as SKY_LINE, Nc as linePerched, Nd as jointPath, Nf as savedAt, Ni as removedText, Nl as errText$1, Nm as require_react_dom, Nn as HeadAction, No as defaultCombosFor, Np as refreshHub, Nr as BIRD_LANE, Ns as FULL_DETAIL_LODS, Nt as SKY_TOOLS, Nu as matchText, O as liveAllowState, Oa as FIRST_RUN_WELCOME_LINE, Oc as inSky, Od as inviteOpensText, Of as ChoiceControl, Oi as ledgerRowFacts, Ol as tackOnParallel, Om as useQuery, On as RepoEditor, Oo as CHORDS, Op as popOutView, Or as runChip, Os as flightAsk, Ot as popUndo, Ou as joinableCandidates, P as reverseIndex, Pa as STOP_TEST, Pc as loadSkyLayout, Pd as jointPhase, Pf as storedOn, Pi as scanNote, Pl as useAct, Pm as require_react, Pn as WorkGroup, Po as getKeyOverride, Pp as useHub, Pr as NODE_H, Ps as GROUNDED_HIDDEN_LINE, Pt as addSelection, Pu as memberStatus, Q as inspectorDef, Qa as MODE_CHOICES, Qc as toPlane, Qd as reducedMotion$1, Qf as InfoTip, Qi as REPLIES_CHOICES, Ql as termStateText, Qn as ChipRow, Qo as inDoorOrder, Qp as pageShown, Qr as setSearchEnabled, Qs as NOTE_W, Qt as toggleLine, Qu as unpinReplaces, R as zoneAddTell, Ra as clampStep, Rc as objectFrame, Rd as openProposals, Rf as useSettings, Ri as summaryLine, Rl as runTest, Rn as TakeoffDialog, Ro as overlayOpen, Rp as orphanPlans, Rr as StateChip, Rs as INTAKE_MIN_H, Rt as isStopNode, Ru as pinChoices, S as findPattern, Sa as SkyGuideButton, Sc as fillWidth, Sd as defaultMirrorBranch, Sf as Tooltip, Si as failSentence$1, Sl as stepDone, Sm as newStep, Sn as AgentCard$1, So as useAskPopup, Sp as useTestPlans, Sr as isRemoveKey, Ss as firstStepOf, St as useChainMenu, Su as candidateBlocker, T as isGreenDeny, Ta as FIRST_RUN_QUESTIONS, Tc as fitSelection, Td as exportErrorText, Tf as Button, Ti as humanBytes, Tl as stepSkip, Tm as errMsg, Tn as Modal, To as onSessionRenamed, Tp as instances, Tr as perchWhy, Ts as sessionDiagram, Tt as sessionDragData, Tu as formatCode, U as SkyLine, Ua as headChip, Uc as renameSkyLine, Ud as shareClosed, Uf as Kbd, Ui as talkHotkey, Ul as SignInWindow, Un as MAKE_PROJECT, Uo as sameCombo, Up as WORD_SETS, Ur as searchIndex, Us as LANDING_KEY, Ut as pruneSelection, Uu as removedToast, V as SkySelectionBar, Va as readinessLine$1, Vc as pickThisSession, Vd as roleText, Vf as noteTouched, Vi as whyLine, Vl as SETUP_KEY, Vn as HOME_NOT_GIT_LINE, Vo as resetKeyOverride, Vp as useNotifyConfig, Vr as openSettingRow, Vs as INTAKE_W, Vt as nodeById, Vu as removalLines, W as FIT_MIN_Z, Wa as PRODUCTION_WORDS, Wc as rightColumn, Wd as shareErrorText, Wf as Switch, Wi as useVoiceWords, Wl as agentDisplayName, Wn as NOT_GIT_LINE, Wo as setChordKey, Wp as WORD_SET_LABELS, Wr as SCHEMA_KEY, Ws as LANDING_MAX, Wt as rectFrom, Wu as requestNote, X as shownCount, Xa as useProjectProduction, Xc as spotNear, Xd as weekOf, Xf as Card, Xi as rememberSettingsScreen, Xl as signInLink, Xn as StopPalette, Xo as doorLine, Xp as displayName, Xr as searchStatus, Xs as NOTE_MAX, Xt as selectionEmpty, Xu as syncLabel, Y as shortNote, Ya as storedAnswer, Yc as skyLineTitles, Yd as resetWord, Yf as Chip, Yi as lastSettingsScreen, Yl as sameAccountText, Yn as useClickOrDouble, Yo as doorIcon, Yp as showSettingsPlace, Yr as withBrowserValues, Ys as NOTE_H, Yt as selectLines, Yu as syncDeviceLine, Z as NEW_ROUTE_STARTS_ON, Za as pinFairShare, Zc as tidySkyLayout, Zd as openRoutesView, Zf as Icon, Zi as DEFAULT_VOICE_CFG, Zl as signInSteps, Zn as kindName, Zo as doorName, Zp as effectiveViewMode, Zr as searchStatusText, Zs as NOTE_MIN, Zt as stopSelection, Zu as thisDeviceLine, _ as classifyPath, _a as MIC_CONSTRAINTS, _c as clearRightColumn, _d as PEER_LIVE_EVENTS, _f as Dialog, _i as atRiskLine, _l as saveStop, _m as toast, _n as AgentFlagsField, _o as updateStateLine, _p as useGithubConnected, _r as groundedShown, _s as atHaltPoint, _t as groupByDevice, _u as SYNC_RESUME, a as birdSprite, aa as PRONOUNCE_MAX, ac as ROUTE_FIT_MIN, ad as FAR_REACHABLE_HINT, af as capsHeadline, ai as fetchLive, al as DEFAULT_SESSION, am as experimentOn, an as FinishSetupCount, ao as theirsLine, ap as refreshProviders, ar as addedToRouteText, as as Appearance, at as withSteps, au as turnGateOn, b as exemptSet, ba as setAskFirst, bc as easeOut, bd as connectedText, bf as trapTab, bi as collectedText, bl as startFlightOn, bm as canFixStep, bn as defaultAgentName, bo as saveAskPopup, bp as usePeerLinks, br as isFreeRun, bs as drawnCanvas, bt as TileIcon, bu as admitToast, c as TOUR_REVEAL, ca as BUILTIN_VOICE_WORDS, cc as SKY_MARGIN, cd as FAR_TURN_ON_TITLE, cf as logLine$1, ci as previewZone, cl as deleteFlight, cm as inShell, cn as takeAccountsIntent, co as clearUpdateRestart, cp as reprobeDoctor, cr as defaultChanged, cs as liveBoxParts, ct as SkyWires, cu as useAddComputerOpen, d as KIND_GLYPH, da as normPhrase, dc as ZOOM_MIN, dd as anywhereWarn, df as placementApi, di as setExempt, dl as getIntakeDefault, dm as isMemoryCancel, dn as useComeBack, do as installPath, dp as useDevices, dr as editorLabel, ds as HINGE, dt as runWireIntent, du as takePendingDevicesFocus, ea as loadVoicePrefs, ec as PALETTE_MAX, ed as ANYWHERE_HINT, ef as motionReduced, ei as buildSheet, el as zoomAt, em as findPlan, en as armLanding, eo as fetchPeerSessions, ep as queryClient, er as catalogMatch, es as opensInReports, et as shelfPlanFor, eu as extActivationError, f as anchoredZonePath, fa as phraseError, fc as assignSpots, fd as farConfirmBody, ff as powerLine, fi as waiveZone, fl as moveStop, fm as withMemoryConfirm, fn as openRoutes, fo as restartLanded, fp as useDoctor, fr as editorTitle, fs as SPRITE_H, ft as useChainEntry, fu as PEER_JOIN_EVENT, g as changedUnder, ga as wordsFrom, gc as clampZoom, gd as CONTRACT_TEMPLATE, gf as Popover, gi as agoText, gl as savePlan, gm as instApi, gn as setCapped, go as updateModeOf, gp as useFlights, gr as groundedKey, gs as startSavedRoute, gt as useTourHooks, gu as ROTATE_TOKENS_LABEL, h as blastRows, ha as wakeName, hc as centerOn, hd as farSafetyLine, hf as revealInSettings, hi as STATE_LABEL, hl as renameFlight, hm as apiRaw, hn as ProductionForm, ho as updateButtonLabel, hp as useFlightPlans, hr as groundedIdOf, hs as prefersReducedMotion$1, ht as useSkyWiring, hu as MAKE_REACHABLE_TEXT, i as Flock, ia as voiceAudioCtx, ic as QUICK_ADD_SIZE, id as FAR_CONFIRM_TITLE, if as linkedDevices, ii as fetchFileView, il as fetchVerifyRepos, im as viewPopoutSupported, in as CodeTreeRow, io as shareableSessions, ip as refreshInstances, ir as ROUTE_EDITS_KEY, is as FLOCK_KEYS, it as stopToOpen, iu as GATE_ON_NOTE, j as peeksOf, ja as OVERVIEW_EMPTY_DETAIL, jc as lerpCamera, jd as joinPeerCode, jf as SettingSwitchRow, ji as needsPersonText, jl as ungroupStops, jm as useQueryClient, jn as useWaiting, jo as comboLabel, jp as useWsTerm, jr as sourcePlanId, js as CAM_EASE_MS, jt as MARQUEE_MIN, ju as leftLines, k as nextStep, ka as GRID_LINE, kc as intakeFrame, kd as isCutOffInvite, kf as SettingChoiceRow, ki as logLine, kl as tackOnPlan, km as QueryClientContext, kn as IntakeLane, ko as chordKeyFor, kp as selectSession, kr as savedStopOrder, ks as BLOCK_H, kt as pushUndo, ku as joinedToast, l as findTarget, la as PHRASE_KINDS, lc as SKY_MODES, ld as anywhereLine, lf as moveWithAsk, li as removeZone, ll as dropGroup, lm as isDevShell, ln as JointCheck, lo as expectUpdateRestart, lp as useAuthProfiles, lr as defaultStepFor, ls as useCancelAsk, lt as handoffWires, lu as DEVICES_FOCUS_EVENT, m as blastFrom, ma as wakeError, mc as catalogFrame, md as farInviteLine, mf as agentPickerItem, mi as KIND_ONE, ml as patchStopGroup, mm as api, mn as IDEAS_PATH, mo as updateAvailable, mp as useFlightKinds, mr as groundedFlights, ms as StopIcon, mt as useNodeMoves, mu as FAR_SUMMARY, n as SkyDrawer, na as onVoicePrefs, nc as PALETTE_W$1, nd as FAR_ADD_HINT, nf as useNow, ni as allowPath, nl as BehaviorsCard, nm as useBehaviorsFocus, nn as joinTokens, no as mineLine, np as refreshConfig, nr as savedChainLabel, ns as DEFAULT_WORKERS_MODEL, nt as optimistic, nu as subscribeHost, o as tinted, oa as PRONOUNCE_MAX_CHARS, oc as SKY_DRAWER_KEY, od as FAR_REACHABLE_LABEL, of as credChips, oi as fetchSnapshot, ol as attachGrounded, om as useExperiment, on as FinishSetupRow, oo as withdrawPeerSession, op as refreshTraffic, or as buildingRoute, os as needsYouTitles, ot as withoutSteps, ou as Confirm, p as autoMode, pa as quoted, pc as boundsOf, pd as farConfirmLabel, pf as AgentLogo, pi as CLEANUP_MODES, pl as patchStop, pm as ApiError, pn as IDEAS_KEY, po as runFailText, pp as useExtensions, pr as groundedDiagram, ps as SPRITE_W, pt as useChainRegistry, pu as takePendingPeerJoin, q as legibleFit, qa as productionQuestion, qc as skyDrawerOpen, qd as fiveHourOf, qf as Row, qi as wakeSwitchHint, ql as loginClosePath, qn as titleFromPrompt, qo as subscribeKeymap, qp as DEFAULT_SETTINGS_SCREEN, qr as fetchSettingsSchema, qs as LINES_LEFT, qt as screenToPlane, qu as rotatedToast, r as FolderBrowser, ra as saveVoicePrefs, rc as PLACE_GAP, rd as FAR_ADD_LABEL, rf as otherComputers$1, ri as askPlan, rl as askBehaviorsForBranch, rm as deriveSessionState, rn as tokenize, ro as sharePeerSession, rp as refreshExtensions, rr as toggleShelf, rs as DEFAULT_WORKERS_TEMPLATE, rt as optimisticDelete, ru as openConnectGitHub, s as CoachTour, sa as normalizePronounce, sc as SKY_GAP, sd as FAR_TURN_ON_BODY, sf as gpuLine, si as goPlan, sl as controlFlight, sm as useExperiments, sn as CheckRow, so as openWhatsNew, sp as refreshUsage, sr as chainRunFor, ss as useNeedsYou, st as ChainPanels, su as openAddComputer, t as DrawerBandTab, ta as localVoice, tc as PALETTE_MIN, td as ANYWHERE_LABEL, tf as watchMotion, ti as addZone, tl as OverflowMenu, tm as openBehaviors, tn as registerLandingHost, to as isPeerRow, tp as refreshAuthProfiles, tr as onShelf, ts as ASK_WORKERS_KEYS, tt as StopDialog, tu as hostVersion, u as JoinFlock, ua as applyVoiceView, uc as ZOOM_MAX, ud as anywherePollMs, uf as peerHeadline, ui as searchCode, ul as dropStop, um as create, un as COME_BACK_KEY, uo as UPDATE_MODES, up as useConfig, ur as editedPlanOf, us as Bird, ut as HEAD, uu as joinPeerInvite, v as currentBreaches, va as startWavRecording, vc as closeSkyWindows, vd as baseName, vf as ModalPortal, vi as canRemove, vl as setHalt, vm as PICKED_STARTS_ON, vn as CodingCli, vo as vLabel, vp as useGithubStatus, vr as handoffLinks, vs as birdPerch, vt as SkyChain, vu as addPairedNote, w as isGreen, wa as showWelcome, wc as fitRoute, wd as exportDoneText, wf as useMenuTrigger, wi as groupItems, wl as stepRetry, wm as stateWord, wn as loadAgentRows, wo as viewTearProps, wp as useUsage, wr as needsSession, ws as loopStepTo, wt as StopShelf, wu as fmtCountdown, x as feedState, xa as SkyGuide, xc as estimateLine, xd as contractLineDiff, xf as useModalFocus, xi as confirmText, xl as startGrounded, xm as isShown, xn as StepAgent, xo as saveProseQuestions, xp as useSettingsDoc, xr as isGroundedKey, xs as findNode, xt as pillAimer, xu as automationLine, y as effectiveTests, ya as loadSent, yc as crowded, yd as carrierText, yf as enterRunsVerb, yi as cleanupModeOf, yl as setIntakeDefault, ym as STOP_MIME, yn as MANAGE_KEY, yo as ONE_LIST_KEY, yp as useInstances, yr as isDefaultEditor, ys as collapseGroups, yt as stopTileBoxes, yu as admitLine, z as zoneDoc, za as hasSyncedAgentStep, zc as paletteFrame$1, zd as reconnectKind, zf as useSettingsModel, zi as uncheckedConfirm, zl as checkLabel, zn as DIRECT_LINE, zo as resetAllOverrides, zp as planForSession, zr as DRILL_EVENT, zs as INTAKE_MIN_W, zt as loadSkyTool, zu as plausibleCode } from "../../app.js";
+import { $ as inspectorDef, $a as itemFacts, $c as LANDING_KEY, $d as removedToast, $f as shareClosed, $h as keepPreviousData, $i as onWakeStatus, $l as renameSkyLine, $m as useWsTerm, $n as PICK_ANOTHER, $o as headChip, $p as SettingSwitchRow, $r as SEARCH_LIMIT, $s as sameCombo, $t as toggleLine, $u as SignInWindow, A as nextStepText, Aa as useProjects, Ac as drawnCanvas, Ad as admitToast, Af as connectedText, Ah as inShell, Ai as failSentence$1, Al as easeOut, Am as reprobeDoctor, An as agentRowFor, Ao as setAskFirst, Ap as logLine$1, Ar as isRemoveKey, As as saveAskPopup, At as pushUndo, Au as startFlightOn, B as MessageThread, Ba as SPLIT_ROWS, Bc as BLOCK_W, Bd as keyConflicts, Bf as isoSeconds, Bh as PICKED_STARTS_ON, Bi as nextPassText, Bl as intakeSize, Bm as useGithubStatus, Bn as HeadAction, Bo as OVERVIEW_EMPTY_ACTION, Bp as ModalPortal, Br as triggerHeadFor, Bs as chordShadowedBy, Bt as loadSkyTool, Bu as tackOnSteps, C as guardPill, Ca as wakeName, Cc as SPRITE_W, Cd as takePendingPeerJoin, Cf as farConfirmLabel, Ch as openBehaviors, Ci as STATE_LABEL, Cl as boundsOf, Cm as refreshAuthProfiles, Cn as setCapped, Co as weeklyFacts, Cp as usagePopoverModel, Cr as groundedIdOf, Cs as runFailText, Ct as useChainMenu, Cu as patchStop, D as keepOutWarn, Da as exportCsv, Dc as atHaltPoint, Dd as SYNC_RESUME, Df as PEER_LIVE_EVENTS, Dh as experimentOn, Di as cleanupModeOf, Dl as clearRightColumn, Dm as refreshProviders, Dn as defaultAgentName, Do as workKpis, Dp as capsHeadline, Dr as isDefaultEditor, Ds as updateStateLine, Dt as useShelfPick, Du as saveStop, E as isTestPath, Ea as startWavRecording, Ec as startSavedRoute, Ed as ROTATE_TOKENS_LABEL, Ef as CONTRACT_TEMPLATE, Eh as viewPopoutSupported, Ei as canRemove, El as clampZoom, Em as refreshInstances, En as MANAGE_KEY, Eo as workEmptyLine, Ep as linkedDevices, Er as handoffLinks, Es as updateModeOf, Et as sessionDragData, Eu as savePlan, F as scopeRequests, Fa as OPT_HOW, Fc as sessionDiagram, Fd as formatCode, Ff as exportErrorText, Fh as ApiError, Fi as kindLabel, Fl as fitSelection, Fm as useExtensions, Fn as RepoEditor, Fo as FIRST_RUN_QUESTIONS, Fp as AgentLogo, Fr as readRouteEdits, Fs as onSessionRenamed, Ft as addSelection, Fu as stepSkip, G as FIT_MIN_Z, Ga as checksCell, Gc as INTAKE_KEY, Gd as memberUpdateChips, Gf as listenText, Gh as toneClass, Gi as splitDismissed, Gl as lodFor, Gm as useTraffic, Gn as StopCatalogBody, Go as VIEWS_LINE, Gp as Menu, Gr as JUST_THE_AGENT$1, Gs as hasOverrides, Gt as rectFrom, Gu as InstallMissing, H as SkySelectionBar, Ha as USAGE_RANGES, Hc as FLYWAY_MIME, Hd as liveInvite, Hf as joinedText, Hh as canFixStep, Hi as scanNote, Hl as lineLayout, Hm as usePeerLinks, Hn as useAutosave, Ho as OVERVIEW_EMPTY_LEAD, Hp as trapTab, Hr as NODE_H, Hs as comboProblem, Ht as nodeById, Hu as GuestLinks, I as sessionsOnWorktree, Ia as RANGE_WORDS, Ic as askOffers, Id as joinLine, If as inviteExpiryText, Ih as api, Ii as ledgerRowFacts, Il as groundedLanding, Im as useFlightKinds, In as IntakeLane, Io as FIRST_RUN_STEPS, Ip as agentPickerItem, Ir as runChip, Is as markCodemapSeen, It as clickSelect, Iu as tackOn, J as legibleFit, Ja as fmtDay, Jc as INTAKE_MIN_H, Jd as pinChoices, Jf as openProposals, Jh as firstLine, Ji as usedAgo, Jl as objectFrame, Jm as moveErrorText, Jn as GO_ON_ANYWAY, Jo as clampStep, Jp as btnClass, Jr as landOnHit, Js as overlayOpen, Jt as screenToPlane, Ju as runTest, K as atFit, Ka as fmtClock, Kc as INTAKE_MAX_H, Kd as pasteJoinBody, Kf as mirrorStatusText, Kh as stateWord, Ki as summaryLine, Kl as menuSpot, Km as useUsage, Kn as TakeoffDialog, Ko as VISION_BREATH, Kp as useMenuTrigger, Kr as StateChip, Ks as keyOverridesSnapshot, Kt as removableBox, Ku as Connections, L as snapStale, La as SB_ADVICE, Lc as askRetries, Ld as joinSettingsNote, Lf as inviteMessage, Lh as apiRaw, Li as logLine, Ll as grownOver, Lm as useFlightPlans, Ln as openDefaultEditor, Lo as FIRST_RUN_WELCOME, Lp as revealInSettings, Lr as savedStopOrder, Ls as serverNow, Lt as deleteFor, Lu as tackOnNew, M as planProgress, Ma as AFTER_PHASES, Mc as firstStepOf, Md as candidateBlocker, Mf as defaultMirrorBranch, Mh as create, Mi as groupItems, Ml as fillWidth, Mm as useConfig, Mn as Modal, Mo as SkyGuideButton, Mp as peerHeadline, Mr as needsSession, Ms as useAskPopup, Mt as MARQUEE_MIN, Mu as stepDone, N as planScope, Na as HINT_OFF, Nc as loopSlotAfter, Nd as candidateNote, Nf as disableConfirmText, Nh as isMemoryCancel, Ni as humanBytes, Nl as fitCamera, Nm as useDevices, Nn as LEGACY_SCREEN_TABS, No as SHOW_WELCOME_AGAIN, Np as placementApi, Nr as perchWhy, Ns as useProseQuestions, Nt as NO_SELECTION, Nu as stepFix, O as liveAllowState, Oa as setReportCsv, Oc as birdPerch, Od as addPairedNote, Of as baseName, Oh as useExperiment, Oi as collectedText, Ol as closeSkyWindows, Om as refreshTraffic, On as StepAgent, Oo as workQuery, Op as credChips, Or as isFreeRun, Os as vLabel, Ot as popRedo, Ou as setHalt, P as reverseIndex, Pa as HINT_ON, Pc as loopStepTo, Pd as fmtCountdown, Pf as exportDoneText, Ph as withMemoryConfirm, Pi as isUnchecked, Pl as fitRoute, Pm as useDoctor, Pn as AddRepoFlow, Po as showWelcome, Pp as powerLine, Pr as planToSave, Ps as viewTearProps, Pt as SKY_TOOLS, Pu as stepRetry, Q as NEW_ROUTE_STARTS_ON, Qa as fmtWhen, Qc as LANDING_H, Qd as removeConfirmText, Qf as sasChanged, Qh as useQuery, Qi as useVoiceWords, Ql as pinnedPositions, Qm as windowName, Qn as NOT_GIT_LINE, Qo as flightChip, Qp as SettingNumberRow, Qr as SCHEMA_KEY, Qs as restoreKeyOverrides, Qt as stopSelection, Qu as useSetup, R as zoneAddTell, Ra as SB_INTRO, Rc as flightAsk, Rd as joinableCandidates, Rf as inviteOpensText, Rh as instApi, Ri as needsConfirm, Rl as inSky, Rm as useFlights, Rn as useWaiting, Ro as FIRST_RUN_WELCOME_LINE, Rp as Popover, Rr as savedWords$1, Rs as CHORDS, Rt as gestureFor, Ru as tackOnParallel, S as findPattern, Sa as wakeError, Sc as SPRITE_H, Sd as PEER_JOIN_EVENT, Sf as farConfirmBody, Sh as findPlan, Si as KIND_ONE, Sl as assignSpots, Sm as queryClient, Sn as ProductionForm, So as verifyCell, Sp as resetWord, Sr as groundedFlights, Ss as restartLanded, St as pillAimer, Su as moveStop, T as isGreenDeny, Ta as MIC_CONSTRAINTS, Tc as prefersReducedMotion$1, Td as MAKE_REACHABLE_TEXT, Tf as farSafetyLine, Th as deriveSessionState, Ti as atRiskLine, Tl as centerOn, Tm as refreshExtensions, Tn as CodingCli, To as workCsv, Tp as otherComputers$1, Tr as groundedShown, Ts as updateButtonLabel, Tt as StopShelf, Tu as renameFlight, U as moveSelectedStops, Ua as WORK_RANGES, Uc as FULL_DETAIL_LODS, Ud as matchText, Uf as jointPath, Uh as isShown, Ui as sessionLabel, Ul as linePerched, Um as useSettingsDoc, Un as useCardWordSet, Uo as SKY_LINE, Up as useModalFocus, Ur as PITCH_X, Us as defaultCombosFor, Ut as planeToScreen, Uu as errText$1, V as Loading, Va as STATUS_WORDS, Vc as CAM_EASE_MS, Vd as leftLines, Vf as joinPeerCode, Vh as STOP_MIME, Vi as removedText, Vl as lerpCamera, Vm as useInstances, Vn as WorkGroup, Vo as OVERVIEW_EMPTY_DETAIL, Vp as enterRunsVerb, Vr as BIRD_LANE, Vs as comboLabel, Vt as mergeTargetAt, Vu as ungroupStops, W as SkyLine, Wa as basisNote, Wc as GROUNDED_HIDDEN_LINE, Wd as memberStatus, Wf as jointPhase, Wh as newStep, Wi as sizeText, Wl as loadSkyLayout, Wm as useTestPlans, Wn as Empty, Wo as STOP_TEST, Wp as Tooltip, Wr as chainGraph, Ws as getKeyOverride, Wt as pruneSelection, Wu as useAct, X as shortNote, Xa as fmtHours, Xc as INTAKE_OPEN_W, Xd as readmittedLines, Xf as rememberSas, Xh as relTime, Xi as micDiagnostics, Xl as patchSkyLine, Xm as popOutView, Xn as MADE_PROJECT_LINE, Xo as needsIdentity, Xp as ChoiceControl, Xr as openTarget, Xs as resetChordOverride, Xt as selectLines, Xu as isRequiredCheck, Y as lineShown, Ya as fmtDur, Yc as INTAKE_MIN_W, Yd as plausibleCode, Yf as reconnectKind, Yh as pathBasename, Yi as whyLine, Yl as paletteFrame$1, Ym as moveRefusal, Yn as HOME_NOT_GIT_LINE, Yo as hasSyncedAgentStep, Yp as setExperiment, Yr as openSettingRow, Ys as resetAllOverrides, Yt as select, Yu as checkLabel, Z as shownCount, Za as fmtTokensShort, Zc as INTAKE_W, Zd as removalLines, Zf as roleText, Zh as agentName, Zi as talkHotkey, Zl as pickThisSession, Zm as selectSession, Zn as MAKE_PROJECT, Zo as readinessLine$1, Zp as SettingChoiceRow, Zr as searchIndex, Zs as resetKeyOverride, Zt as selectionEmpty, Zu as SETUP_KEY, _ as classifyPath, _a as PHRASE_KINDS, _c as useNeedsYou, _d as openAddComputer, _f as FAR_TURN_ON_BODY, _h as showSettingsPlace, _i as removeZone, _l as SKY_GAP, _m as Chip, _n as COME_BACK_KEY, _o as sentBackCell, _p as watchMotion, _r as defaultStepFor, _s as openWhatsNew, _t as useTourHooks, _u as controlFlight, a as birdSprite, aa as DEFAULT_VOICE_CFG, ac as doorIcon, ad as sameAccountText, af as syncDeviceLine, ag as require_react, ah as nextNeedingYou, ai as searchStatusText, al as NOTE_H, am as SettingsCtx, an as REASON_LABEL, ao as optHead, ap as fetchJobUsage, ar as kindName, as as storedAnswer, at as stopToOpen, au as skyLineTitles, b as exemptSet, ba as phraseError, bc as Bird, bd as joinPeerInvite, bf as anywherePollMs, bh as pageShown, bi as waiveZone, bl as ZOOM_MAX, bm as InfoTip, bn as IDEAS_KEY, bo as stateLabel$1, bp as fiveHourOf, br as editorTitle, bs as UPDATE_MODES, bt as stopTileBoxes, bu as dropStop, c as TOUR_REVEAL, ca as loadVoicePrefs, cc as inDoorOrder, cd as termStateText, cf as unpinReplaces, ch as planName, ci as buildSheet, cl as NOTE_W, cm as flashSaved, cn as triesLabel, co as pct, cp as REPORTS_TABS, cr as catalogMatch, cs as MODE_CHOICES, ct as ChainPanels, cu as toPlane, d as KIND_GLYPH, da as saveVoicePrefs, dc as ASK_WORKERS_KEYS, dd as hostVersion, df as ANYWHERE_LABEL, dh as WORD_SETS, di as askPlan, dl as PALETTE_MIN, dm as Kbd, dn as CodeTreeRow, do as prsFailingCell, dp as openReports, dr as toggleShelf, ds as isPeerRow, dt as HEAD, du as OverflowMenu, ea as wakeStatus, ec as setChordKey, ed as agentDisplayName, ef as requestNote, eg as QueryClientContext, eh as humanSize, ei as changedSettings, el as LANDING_MAX, em as SettingTextRow, en as undoAt, eo as itemLead, ep as shareErrorText, er as homeOrAbove, es as PRODUCTION_WORDS, et as orderedPlans, eu as rightColumn, f as anchoredZonePath, fa as voiceAudioCtx, fc as DEFAULT_WORKERS_MODEL, fd as subscribeHost, ff as FAR_ADD_HINT, fh as WORD_SET_LABELS, fi as fetchFileView, fl as PALETTE_W$1, fm as Switch, fn as FinishSetupCount, fo as sbEmptyLine, fp as useReportsTab, fr as ROUTE_EDITS_KEY, fs as mineLine, ft as runWireIntent, fu as BehaviorsCard, g as changedUnder, ga as BUILTIN_VOICE_WORDS, gc as needsYouTitles, gd as Confirm, gf as FAR_REACHABLE_LABEL, gh as openSettings, gi as previewZone, gl as SKY_DRAWER_KEY, gm as RowExtrasContext, gn as JointCheck, go as scoreNote, gp as motionReduced, gr as defaultChanged, gs as withdrawPeerSession, gt as useSkyWiring, gu as attachGrounded, h as blastRows, ha as normalizePronounce, hc as Appearance, hd as turnGateOn, hf as FAR_REACHABLE_HINT, hh as DEFAULT_SETTINGS_SCREEN, hi as goPlan, hl as ROUTE_FIT_MIN, hm as Row, hn as takeAccountsIntent, ho as sbVerdict, hp as registerSkyHost, hr as chainRunFor, hs as theirsLine, ht as useNodeMoves, hu as DEFAULT_SESSION, i as Flock, ia as rememberSettingsScreen, ic as addsText, id as loginTerminalPath, if as routeCode, ig as require_react_dom, ih as behaviorSummary, ii as searchStatus, il as NEW_SESSION_MIME, im as SettingField, in as tokenize, io as miniLine, ip as ScheduledJobsTable, ir as StopPalette, is as saveProduction, it as optimisticDelete, iu as skyIsNarrow, j as peeksOf, ja as useSentBack, jc as findNode, jd as automationLine, jf as contractLineDiff, jh as isDevShell, ji as groupFreesText, jl as estimateLine, jm as useAuthProfiles, jn as loadAgentRows, jo as SkyGuide, jp as moveWithAsk, jr as lastRunWords, js as saveProseQuestions, jt as undoAction, ju as startGrounded, k as nextStep, ka as useOptimizer, kc as collapseGroups, kd as admitLine, kf as carrierText, kh as useExperiments, ki as confirmText, kl as crowded, km as refreshUsage, kn as AgentCard$1, ko as loadSent, kp as gpuLine, kr as isGroundedKey, ks as ONE_LIST_KEY, kt as popUndo, ku as setIntakeDefault, l as findTarget, la as localVoice, lc as openDoor, ld as useAccountLoginWatch, lf as updateAllLine, lh as useNotifyConfig, li as addZone, ll as PALETTE_H$1, lm as noteTouched, ln as tryAgain, lo as phaseLabels, lp as REPORTS_TAB_LABEL, lr as onShelf, ls as canShare, lt as SkyWires, lu as withLiveFlights, m as blastFrom, ma as PRONOUNCE_MAX_CHARS, mc as FLOCK_KEYS, md as GATE_ON_NOTE, mf as FAR_CONFIRM_TITLE, mh as copyText, mi as fetchSnapshot, ml as QUICK_ADD_SIZE, mm as Field, mn as CheckRow, mo as sbShare, mp as reducedMotion$1, mr as buildingRoute, ms as shareableSessions, mt as useChainRegistry, mu as fetchVerifyRepos, n as SkyDrawer, na as wakeSwitchLabel, nc as setRebindCapturing, nd as identityLine, nf as rolloutRowText, ng as useQueryClient, nh as useHub, ni as scopeChip, nl as LANDING_W, nm as storedOn, nn as registerLandingHost, no as lastMergeCell, np as UsageHistoryBody, nr as PathField, ns as defaultAnswer, nt as StopDialog, nu as screenBoxCovers, o as tinted, oa as REPLIES_CHOICES, oc as doorLine, od as signInLink, of as syncLabel, oh as orphanPlans, oi as setSearchEnabled, ol as NOTE_MAX, om as useSettings, on as fixableNote, oo as paceTone, op as scheduledJobRows, or as ChipRow, os as useProjectProduction, ot as withSteps, ou as spotNear, p as autoMode, pa as PRONOUNCE_MAX, pc as DEFAULT_WORKERS_TEMPLATE, pd as openConnectGitHub, pf as FAR_ADD_LABEL, ph as setCardWordSet, pi as fetchLive, pl as PLACE_GAP, pm as Segment, pn as FinishSetupRow, po as sbNoteMeta, pp as openRoutesView, pr as addedToRouteText, ps as sharePeerSession, pt as useChainEntry, pu as askBehaviorsForBranch, q as atGlance, qa as fmtDate$1, qc as INTAKE_MAX_W, qd as phoneLinkLine, qf as newOpId, qh as errMsg, qi as uncheckedConfirm, ql as nearLines, qm as instances, qn as DIRECT_LINE, qo as VISION_PARTS, qp as Button, qr as DRILL_EVENT, qs as keymapVersion, qt as saveSkyTool, qu as notifyConnectionsChanged, r as FolderBrowser, ra as lastSettingsScreen, rc as subscribeKeymap, rd as loginClosePath, rf as rotatedToast, rg as require_jsx_runtime, rh as useHubUi, ri as withBrowserValues, rl as LINES_LEFT, rm as SECRET_MASK, rn as joinTokens, ro as liveFacts, rp as UsagePopoverBody, rr as useClickOrDouble, rs as productionQuestion, rt as optimistic, ru as skyDrawerOpen, s as CoachTour, sa as dictHint, sc as doorName, sd as signInSteps, sf as thisDeviceLine, sh as planForSession, si as browserOrder, sl as NOTE_MIN, sm as useSettingsModel, sn as markDone, so as paceWords, sp as REPORTS_LEDE, sr as TextField, ss as pinFairShare, st as withoutSteps, su as tidySkyLayout, t as DrawerBandTab, ta as wakeSwitchHint, tc as setKeyCombos, td as closeLoginTerminal, tf as rolloutLine, tg as QueryClientProvider, th as refreshHub, ti as fetchSettingsSchema, tl as LANDING_MIN, tm as savedAt, tn as armLanding, to as itemTitle, tp as syncedText, tr as titleFromPrompt, ts as answerLine, tt as shelfPlanFor, tu as sameCamera, u as JoinFlock, ua as onVoicePrefs, uc as opensInReports, ud as extActivationError, uf as ANYWHERE_HINT, uh as useOutbox, ui as allowPath, ul as PALETTE_MAX, um as Picker, un as useCouldntDo, uo as projectsCsv, up as REPORTS_TITLE, ur as savedChainLabel, us as fetchPeerSessions, ut as handoffWires, uu as zoomAt, v as currentBreaches, va as applyVoiceView, vc as liveBoxParts, vd as useAddComputerOpen, vf as FAR_TURN_ON_TITLE, vh as displayName, vi as searchCode, vl as SKY_MARGIN, vm as Card, vn as useComeBack, vo as sentBackCsv, vp as useNow, vr as editedPlanOf, vs as clearUpdateRestart, vt as groupByDevice, vu as deleteFlight, w as isGreen, wa as wordsFrom, wc as StopIcon, wd as FAR_SUMMARY, wf as farInviteLine, wh as useBehaviorsFocus, wi as agoText, wl as catalogFrame, wm as refreshConfig, wn as AgentFlagsField, wo as workBasisNote, wp as weekOf, wr as groundedKey, ws as updateAvailable, wt as SaveRouteAsk, wu as patchStopGroup, x as feedState, xa as quoted, xc as HINGE, xd as takePendingDevicesFocus, xf as anywhereWarn, xh as useUi, xi as CLEANUP_MODES, xl as ZOOM_MIN, xm as fetchSettingsDoc, xn as IDEAS_PATH, xo as usageCsv, xp as poolsOf, xr as groundedDiagram, xs as installPath, xt as TileIcon, xu as getIntakeDefault, y as effectiveTests, ya as normPhrase, yc as useCancelAsk, yd as DEVICES_FOCUS_EVENT, yf as anywhereLine, yh as effectiveViewMode, yi as setExempt, yl as SKY_MODES, ym as Icon, yn as openRoutes, yo as stackPieces, yp as USAGE_HOT, yr as editorLabel, ys as expectUpdateRestart, yt as SkyChain, yu as dropGroup, z as zoneDoc, za as SPLIT_LABEL, zc as BLOCK_H, zd as joinedToast, zf as isCutOffInvite, zh as toast, zi as needsPersonText, zl as intakeFrame, zm as useGithubConnected, zn as AutomationSwitch, zo as GRID_LINE, zp as Dialog, zr as sourcePlanId, zs as chordKeyFor, zt as isStopNode, zu as tackOnPlan } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -14461,6 +14461,7 @@ function showAppColumn(phones, push) {
 var NO_RULE_LINE = "No switch here; the iPhone app gets these while on: " + [...new Set([
 	["setup", "setup"],
 	["ship", "ship"],
+	["finished", "finished, not committed"],
 	["ready_for_pr", "ready for a PR"],
 	["branch_moved", "branch moved"],
 	["checks", "checks"],
@@ -26688,6 +26689,10 @@ var EXPERIMENTS = {
 		label: "People blocks on the Canvas",
 		help: "A block per linked person on Routes › Canvas, to hand them a session"
 	},
+	"start-branch": {
+		label: "Pick the starting branch",
+		help: "New › More options lists your branches; off, work starts from main"
+	},
 	trust: {
 		label: "Other ways to trust a computer",
 		help: "Trusted Tailscale accounts, remote control, or a pasted token"
@@ -26886,6 +26891,10 @@ function Experimental(_) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExperimentRow, {
 					id: "experimental-people-canvas",
 					x: "people-canvas"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExperimentRow, {
+					id: "experimental-start-branch",
+					x: "start-branch"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExperimentRow, {
 					id: "experimental-trust",
@@ -46530,4 +46539,2060 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	});
 }
 //#endregion
-export { CodeMap, FirstRun, SettingsPage, SkyView };
+//#region src/components/reports/charts.tsx
+var SHADES = 6;
+function shadeOf(id, order) {
+	const i = order.indexOf(id);
+	return (i < 0 ? order.length : i) % SHADES;
+}
+function Swatch({ shade }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {
+		className: "rpt-swatch rpt-shade-" + shade,
+		"aria-hidden": "true"
+	});
+}
+function StackBar({ pieces, big = false, label }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rpt-stack" + (big ? " rpt-stack-big" : ""),
+		role: "img",
+		"aria-label": label || pieces.map((p) => p.title).join(", "),
+		children: pieces.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rpt-stack-seg rpt-shade-" + p.shade,
+			style: { flexGrow: p.share },
+			title: p.title,
+			children: big && p.share >= .08 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-stack-in",
+				children: p.label + " " + Math.round(p.share * 100) + "%"
+			}) : null
+		}, p.key))
+	});
+}
+function TimelineStrip({ segs, shadeFor, titleFor }) {
+	if (!segs.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "rpt-strip" });
+	const a = segs[0].start;
+	const span = Math.max(1, segs[segs.length - 1].end - a);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rpt-strip",
+		children: segs.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rpt-strip-seg rpt-shade-" + shadeFor(s.ph),
+			title: titleFor(s),
+			style: {
+				left: (100 * (s.start - a) / span).toFixed(3) + "%",
+				width: Math.max(.15, 100 * (s.end - s.start) / span).toFixed(3) + "%"
+			}
+		}, i))
+	});
+}
+function Columns({ cols, label, className }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rpt-cols" + (className ? " " + className : ""),
+		role: "img",
+		"aria-label": label,
+		children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-col" + (c.now ? " is-now" : ""),
+			title: c.title,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-col-top",
+					children: c.top
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-col-plot",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-col-bar" + (c.empty ? " is-empty" : "") + (c.faint ? " is-faint" : ""),
+						style: { height: (c.empty ? 0 : Math.max(0, Math.min(100, c.h))).toFixed(1) + "%" }
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-col-label",
+					children: c.bottom
+				})
+			]
+		}, c.key))
+	});
+}
+function Gauge({ pct, elapsedFrac, projected, hot }) {
+	const W = 300;
+	const H = 18;
+	const used = Math.max(0, Math.min(100, pct || 0));
+	const proj = projected !== null && projected !== void 0 && projected > used ? Math.max(used, Math.min(100, projected)) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "rpt-gauge" + (hot ? " is-hot" : ""),
+		viewBox: "0 0 300 18",
+		preserveAspectRatio: "none",
+		role: "meter",
+		"aria-valuemin": 0,
+		"aria-valuemax": 100,
+		"aria-valuenow": Math.round(used),
+		"aria-label": "Used",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: 0,
+				y: 4,
+				width: W,
+				height: 10,
+				rx: 5,
+				className: "rpt-g-track"
+			}),
+			proj !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: 0,
+				y: 4,
+				width: W * proj / 100,
+				height: 10,
+				rx: 5,
+				className: "rpt-g-proj"
+			}),
+			used > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: 0,
+				y: 4,
+				width: Math.max(6, W * used / 100),
+				height: 10,
+				rx: 5,
+				className: "rpt-g-used"
+			}),
+			elapsedFrac !== null && elapsedFrac !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+				x1: W * Math.max(0, Math.min(1, elapsedFrac)),
+				x2: W * Math.max(0, Math.min(1, elapsedFrac)),
+				y1: 0,
+				y2: H,
+				className: "rpt-g-pace"
+			})
+		]
+	});
+}
+function Ring({ score, size = 72 }) {
+	const r = size / 2 - 7;
+	const c = 2 * Math.PI * r;
+	const has = score !== null && score !== void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "rpt-ring",
+		viewBox: "0 0 " + size + " " + size,
+		width: size,
+		height: size,
+		role: "img",
+		"aria-label": has ? "Capacity used " + Math.round(score) + "%" : "No score yet",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: size / 2,
+				cy: size / 2,
+				r,
+				className: "rpt-ring-track"
+			}),
+			has && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: size / 2,
+				cy: size / 2,
+				r,
+				className: "rpt-ring-arc",
+				strokeDasharray: c.toFixed(2),
+				strokeDashoffset: (c * (1 - Math.max(0, Math.min(100, score)) / 100)).toFixed(2),
+				transform: "rotate(-90 " + size / 2 + " " + size / 2 + ")"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+				x: size / 2,
+				y: size / 2 + (size > 60 ? 7 : 5),
+				textAnchor: "middle",
+				className: "rpt-ring-num",
+				style: { fontSize: size > 60 ? 20 : 14 },
+				children: has ? Math.round(score) + (size > 60 ? "%" : "") : "–"
+			})
+		]
+	});
+}
+function ticks(since, now, n = 6) {
+	const out = [];
+	for (let i = 0; i <= n; i++) {
+		const t = since + (now - since) * i / n;
+		out.push({
+			t,
+			label: now - since > 172800 ? fmtDay(t) : fmtClock(t),
+			anchor: i === 0 ? "start" : i === n ? "end" : "middle"
+		});
+	}
+	return out;
+}
+function WindowBars({ windows, since, now, windowHours }) {
+	const padL = 30;
+	const padT = 8;
+	const plotW = 604;
+	const plotH = 120;
+	const x = (t) => padL + (t - since) / Math.max(1, now - since) * plotW;
+	const span = ((windowHours || 0) > 0 ? windowHours * 3600 : 3600) / Math.max(1, now - since);
+	const barW = Math.max(3, Math.min(28, plotW * span - 2));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "rpt-chart rpt-wbars",
+		viewBox: "0 0 640 150",
+		preserveAspectRatio: "none",
+		role: "img",
+		"aria-label": "Window fill",
+		children: [
+			[
+				0,
+				50,
+				100
+			].map((p) => {
+				const y = padT + plotH * (1 - p / 100);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+					x1: padL,
+					x2: 634,
+					y1: y,
+					y2: y,
+					className: "rpt-grid"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+					x: 26,
+					y: y + 3,
+					textAnchor: "end",
+					className: "rpt-axis",
+					children: p + "%"
+				})] }, p);
+			}),
+			windows.map((w, i) => {
+				const x1 = Math.max(padL, x(w.start));
+				const x2 = Math.min(634, x(Math.min(w.end, now)));
+				const bw = Math.max(3, Math.min(barW, x2 - x1));
+				const h = plotH * (w.final_pct / 100);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+					x: x1,
+					y: 128 - h,
+					width: bw,
+					height: Math.max(1, h),
+					rx: 2,
+					className: "rpt-wbar" + (w.live ? " is-live" : "") + (w.attended_share >= .5 ? " is-here" : ""),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: (w.live ? "Live window · " : "Window reset " + fmtDay(w.end) + " " + fmtClock(w.end) + " · ") + w.final_pct + "% used · " + Math.round(w.attended_share * 100) + "% of it with you at the keyboard" })
+				}, i);
+			}),
+			ticks(since, now).map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+				x: x(t.t),
+				y: 144,
+				textAnchor: t.anchor,
+				className: "rpt-axis",
+				children: t.label
+			}, i))
+		]
+	});
+}
+function UptimeStrip({ buckets, since, now }) {
+	const W = 640;
+	const cw = W / (buckets.length || 1);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "rpt-chart rpt-uptime",
+		viewBox: "0 0 640 44",
+		preserveAspectRatio: "none",
+		role: "img",
+		"aria-label": "Uptime",
+		children: [buckets.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+			x: i * cw,
+			y: 10,
+			width: cw + .5,
+			height: 22,
+			className: "rpt-cell is-" + b.state,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: fmtDay(b.t) + " " + fmtClock(b.t) + " · " + stateLabel$1(b.state) + (b.att ? " · you were here" : "") + (b.pct !== null && b.pct !== void 0 ? " · window " + b.pct + "%" : "") })
+		}), b.att && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+			x: i * cw,
+			y: 3,
+			width: cw + .5,
+			height: 4,
+			className: "rpt-att"
+		})] }, i)), ticks(since, now).map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+			x: W * i / 6,
+			y: 42,
+			textAnchor: t.anchor,
+			className: "rpt-axis",
+			children: t.label
+		}, i))]
+	});
+}
+function TokenColumns({ points, since, now }) {
+	const W = 640;
+	const cw = W / (points.length || 1);
+	const max = Math.max(1, ...points.map((p) => p.tokens));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "rpt-chart rpt-spark",
+		viewBox: "0 0 640 70",
+		preserveAspectRatio: "none",
+		role: "img",
+		"aria-label": "Tokens",
+		children: [
+			points.map((p, i) => p.tokens ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+				x: i * cw + .5,
+				y: 56 - 54 * p.tokens / max,
+				width: Math.max(1, cw - 1),
+				height: 54 * p.tokens / max,
+				className: "rpt-spark-bar",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("title", { children: fmtDay(p.t) + " " + fmtClock(p.t) + " · " + fmtTokensShort(p.tokens) + " tokens" })
+			}, i) : null),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+				x: 2,
+				y: 10,
+				className: "rpt-axis",
+				children: "peak " + fmtTokensShort(max)
+			}),
+			ticks(since, now).map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
+				x: W * i / 6,
+				y: 68,
+				textAnchor: t.anchor,
+				className: "rpt-axis",
+				children: t.label
+			}, i))
+		]
+	});
+}
+function ShareTrack({ share, label }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "rpt-track",
+		role: "img",
+		"aria-label": label,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rpt-track-fill",
+			style: { width: (100 * Math.max(0, Math.min(1, share))).toFixed(1) + "%" }
+		})
+	});
+}
+//#endregion
+//#region src/components/reports/ProjectsTab.tsx
+var WEEK_S = 604800;
+function ProjectsTab() {
+	const q = useProjects();
+	const data = q.data;
+	(0, import_react.useEffect)(() => {
+		if (data) setReportCsv("projects", "projects", projectsCsv(data.projects || []));
+	}, [data]);
+	if (!data && q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Counting each project…" });
+	if (!data) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+		title: "Couldn't load the projects",
+		line: q.error?.message || "",
+		action: {
+			label: "Try again",
+			onClick: () => void q.refetch()
+		}
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rpt-tab",
+		id: "reports-projects",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectsBody, {
+			data,
+			open: (name) => openReports("work", { project: name })
+		})
+	});
+}
+function ProjectsBody({ data, open }) {
+	const rows = data.projects || [];
+	if (!rows.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+		icon: "folder",
+		title: "No projects yet",
+		line: "A project shows here once a session has worked in it: its checks, merges, what you sent back and how long work takes to commit."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-card rpt-flush",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+				className: "rpt-table rpt-projects",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Project" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Checks on main" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						className: "num",
+						children: "Open PRs with failing checks"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Last merge" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						className: "num",
+						children: "Merged this week"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						className: "num",
+						children: "Sent back"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						className: "num",
+						children: "Median time to commit"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Verify results" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						className: "num",
+						children: "Couldn't do"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-hidden": "true" })
+				] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectRowView, {
+					r,
+					now: data.now,
+					open
+				}, r.name)) })]
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-h-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: "Merged, by week"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-muted",
+				children: "the last " + (data.weeks || 8) + " weeks"
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-weeks",
+			children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MergedCard, {
+				r,
+				now: data.now
+			}, r.name))
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "rpt-foot",
+			children: [
+				"A row opens that project in Work. Checks, pull requests and merge numbers come from GitHub when it is connected; everything else is counted by MindFlock on each of your computers",
+				data.devices && data.devices.length > 1 ? " (" + data.devices.join(", ") + ")" : "",
+				"."
+			]
+		})
+	] });
+}
+function ProjectRowView({ r, now, open }) {
+	const checks = checksCell(r);
+	const verify = verifyCell(r);
+	const failing = prsFailingCell(r);
+	const go = () => open(r.name);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+		className: "rpt-click",
+		tabIndex: 0,
+		"aria-label": "Open " + r.name + " in Work",
+		onClick: go,
+		onKeyDown: (e) => {
+			if (e.key === "Enter" || e.key === " ") {
+				e.preventDefault();
+				go();
+			}
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+				className: "rpt-proj",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "folder",
+					size: 14,
+					className: "rpt-ic"
+				}), r.name]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+				className: "rpt-checks is-" + (checks.tone || "plain"),
+				title: r.checks_why || r.github.why || void 0,
+				children: [
+					checks.tone === "done" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-landed",
+						size: 12
+					}),
+					checks.tone === "danger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}),
+					checks.text
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num" + (failing !== "—" && Number(failing) > 0 ? " rpt-danger" : ""),
+				children: failing
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: lastMergeCell(r, now) }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				children: r.merged_week
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				children: sentBackCell(r)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				title: r.p90_to_commit !== null ? "p90 " + fmtDur(r.p90_to_commit) : void 0,
+				children: fmtDur(r.median_to_commit)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [verify.passed, verify.failed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [verify.passed && " · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-danger",
+				children: verify.failed
+			})] })] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				children: r.couldnt_do
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "rpt-chev",
+				"aria-hidden": "true",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-r",
+					size: 12
+				})
+			})
+		]
+	});
+}
+function MergedCard({ r, now }) {
+	const weeks = r.merged_weeks || [];
+	const max = Math.max(1, ...weeks);
+	const total = weeks.reduce((a, b) => a + b, 0);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-week-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-week-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "rpt-proj",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "folder",
+						size: 14,
+						className: "rpt-ic"
+					}), r.name]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rpt-muted",
+					children: r.merged_week + " this week · " + total + " in " + weeks.length
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns, {
+				label: r.name + ": merged by week",
+				cols: weeks.map((n, i) => {
+					const isNow = i === weeks.length - 1;
+					const end = now - (weeks.length - 1 - i) * WEEK_S;
+					return {
+						key: String(i),
+						h: n ? Math.max(6, 100 * n / max) : 0,
+						empty: !n,
+						now: isNow,
+						top: String(n),
+						bottom: isNow ? "Now" : i === 0 ? fmtDate$1(end - WEEK_S) : "",
+						title: (isNow ? "This week" : "Week ending " + fmtDate$1(end)) + ": " + n + " merged"
+					};
+				})
+			}),
+			r.merges_from === "mindflock" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-muted rpt-week-note",
+				children: "Merges MindFlock saw"
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/reports/WorkTab.tsx
+var RANGE_KEY$1 = "mf_reports_work_range";
+var VIEW_KEY = "mf_reports_work_view";
+function loadLs(key, ok, dflt) {
+	try {
+		const v = localStorage.getItem(key);
+		return v && ok.includes(v) ? v : dflt;
+	} catch {
+		return dflt;
+	}
+}
+function saveLs(key, v) {
+	try {
+		localStorage.setItem(key, v);
+	} catch {}
+}
+async function saveSetting(body) {
+	await api("/api/workflow/settings", {
+		method: "POST",
+		json: body
+	});
+}
+function WorkTab() {
+	const project = useReportsTab((s) => s.project);
+	const [range, setRangeState] = (0, import_react.useState)(() => loadLs(RANGE_KEY$1, WORK_RANGES, "7d"));
+	const [view, setViewState] = (0, import_react.useState)(() => loadLs(VIEW_KEY, ["to_commit", "after_commit"], "to_commit"));
+	const [includeMe, setIncludeMe] = (0, import_react.useState)(null);
+	const [hidden, setHidden] = (0, import_react.useState)(null);
+	const [counted, setCounted] = (0, import_react.useState)(null);
+	const [saveErr, setSaveErr] = (0, import_react.useState)("");
+	const qs = workQuery(range, project, includeMe, hidden, counted);
+	const q = useQuery({
+		queryKey: [
+			"reports",
+			"work",
+			qs
+		],
+		queryFn: async () => {
+			const r = await api("/api/reports/work?" + qs);
+			if (r && r.error) throw new Error(r.error);
+			return r;
+		},
+		refetchInterval: 6e4,
+		placeholderData: keepPreviousData,
+		retry: false
+	});
+	const data = q.data;
+	(0, import_react.useEffect)(() => {
+		if (!data) return;
+		if (includeMe === null && typeof data.include_me === "boolean") setIncludeMe(data.include_me);
+		if (hidden === null && Array.isArray(data.hide)) setHidden(new Set(data.hide));
+		if (counted === null && Array.isArray(data.count_after)) setCounted(new Set(data.count_after));
+	}, [
+		data,
+		includeMe,
+		hidden,
+		counted
+	]);
+	(0, import_react.useEffect)(() => {
+		if (data) setReportCsv("work", project ? "work-" + project : "work", workCsv(data));
+	}, [data, project]);
+	const setRange = (r) => {
+		setRangeState(r);
+		saveLs(RANGE_KEY$1, r);
+	};
+	const flip = (body) => {
+		setSaveErr("");
+		saveSetting(body).catch(() => setSaveErr("could not save the setting"));
+	};
+	const toggleMe = (on) => {
+		setIncludeMe(on);
+		flip({ include_me: on });
+	};
+	const toggleHidden = (id) => {
+		const next = new Set(hidden || []);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		setHidden(next);
+		flip({ hidden: [...next] });
+	};
+	const toggleCounted = (id) => {
+		const next = new Set(counted || []);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		setCounted(next);
+		flip({ count_after: [...next] });
+	};
+	const rangeLabel = RANGE_WORDS[range] || range;
+	const hint = includeMe ? HINT_ON : HINT_OFF;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rpt-tab",
+		id: "reports-work",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-controls",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+						label: "Span",
+						options: WORK_RANGES.map((r) => ({
+							value: r,
+							label: r
+						})),
+						value: range,
+						onChange: setRange
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectFilter, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rpt-grow" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "rpt-switch",
+						title: hint,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+							checked: includeMe === true,
+							disabled: includeMe === null,
+							onChange: toggleMe,
+							label: "Include my time"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Include my time" })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-status",
+						children: q.isFetching ? "refreshing…" : saveErr || (data ? "updated " + fmtWhen(data.now).split(" ").pop() : "")
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-hint",
+				children: hint
+			}),
+			!data && q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Loading the workflow timeline…" }) : !data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+				title: "Couldn't load workflow",
+				line: q.error?.message || "Couldn't reach MindFlock. Is it still running?",
+				action: {
+					label: "Try again",
+					onClick: () => void q.refetch()
+				}
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkBody, {
+				data,
+				rangeLabel,
+				view,
+				setView: (v) => (setViewState(v), saveLs(VIEW_KEY, v)),
+				hidden: hidden || /* @__PURE__ */ new Set(),
+				onHide: toggleHidden,
+				onCount: toggleCounted,
+				qs
+			})
+		]
+	});
+}
+function ProjectFilter() {
+	const project = useReportsTab((s) => s.project);
+	const names = (useProjects().data?.projects || []).map((p) => p.name);
+	if (project && !names.includes(project)) names.unshift(project);
+	const set = (v) => useReportsTab.setState({ project: v === "*" ? "" : v });
+	if (!names.length) return null;
+	if (names.length <= 3) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "rpt-filter",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rpt-filter-label",
+			children: "Project"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+			label: "Project",
+			options: [{
+				value: "*",
+				label: "All projects"
+			}, ...names.map((n) => ({
+				value: n,
+				label: n
+			}))],
+			value: project || "*",
+			onChange: set
+		})]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "rpt-filter",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rpt-filter-label",
+			children: "Project"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+			label: "Project",
+			className: "rpt-picker",
+			items: [{
+				id: "*",
+				label: "All projects"
+			}, ...names.map((n) => ({
+				id: n,
+				label: n,
+				icon: "folder"
+			}))],
+			value: project || "*",
+			onChange: set,
+			searchPlaceholder: "Find a project…"
+		})]
+	});
+}
+function WorkBody({ data, rangeLabel, view, setView, hidden, onHide, onCount, qs }) {
+	const lab = phaseLabels(data);
+	const order = (0, import_react.useMemo)(() => (data.phases || []).map((p) => p.id), [data.phases]);
+	const shade = (id) => shadeOf(id, order);
+	const items = data.items || [];
+	if (!items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "Nothing recorded yet"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: workEmptyLine(data)
+		})]
+	});
+	const totals = {};
+	for (const r of data.to_commit || []) totals[r.phase] = r.total_s;
+	const present = new Set((data.to_commit || []).map((r) => r.phase));
+	const off = new Set([...hidden].filter((p) => !AFTER_PHASES.includes(p)));
+	const on = new Set(data.count_after || []);
+	const afterPresent = /* @__PURE__ */ new Set([...(data.after_commit || []).map((r) => r.phase), ...on]);
+	const pieces = stackPieces(totals, lab).map((p) => ({
+		key: p.phase,
+		label: p.label,
+		share: p.share,
+		shade: shade(p.phase),
+		title: p.label + " — " + fmtDur(p.s) + " (" + pct(p.share) + ")"
+	}));
+	const before = (data.phases || []).filter((p) => !AFTER_PHASES.includes(p.id) && (present.has(p.id) || off.has(p.id)));
+	const later = (data.phases || []).filter((p) => AFTER_PHASES.includes(p.id) && afterPresent.has(p.id));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-kpis",
+			children: workKpis(data, rangeLabel).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-kpi",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-kpi-label",
+						children: k.label
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-kpi-num",
+						children: k.num
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-kpi-sub",
+						children: k.sub
+					})
+				]
+			}, k.label))
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "Where time to commit goes"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rpt-muted",
+					children: workBasisNote(data, rangeLabel, hidden)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackBar, {
+					big: true,
+					pieces,
+					label: "Where time to commit goes"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-groups",
+					children: (data.to_commit_groups || []).map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "rpt-group",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: pct(g.share) }),
+							" ",
+							g.label
+						]
+					}, g.group))
+				}),
+				(before.length > 0 || later.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rpt-legend",
+					children: [
+						before.map((p) => {
+							const shown = !off.has(p.id);
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "rpt-key" + (shown ? "" : " is-off"),
+								"aria-pressed": shown,
+								title: (shown ? "Click to hide it and leave its time out" : "Hidden — click to show it again") + ": " + p.hint,
+								onClick: () => onHide(p.id),
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swatch, { shade: shade(p.id) }),
+									p.label,
+									shown && totals[p.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "rpt-key-n",
+										children: pct(totals[p.id] / Math.max(1, Object.values(totals).reduce((a, b) => a + b, 0)))
+									}) : null
+								]
+							}, p.id);
+						}),
+						later.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rpt-muted rpt-legend-sep",
+							children: "After the commit:"
+						}),
+						later.map((p) => {
+							const c = on.has(p.id);
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "rpt-key" + (c ? "" : " is-off"),
+								"aria-pressed": c,
+								title: (c ? "Counted — click to leave it out again" : "Not counted — click to add its time to the total") + ": " + p.hint,
+								onClick: () => onCount(p.id),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swatch, { shade: shade(p.id) }), p.label]
+							}, p.id);
+						})
+					]
+				})
+			]
+		}),
+		data.advice && data.advice.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "Bottlenecks — what to change"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "rpt-list rpt-advice",
+			children: data.advice.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "rpt-advice-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rpt-n",
+					children: i + 1
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rpt-advice-title",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: a.title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-muted",
+						children: " · " + fmtDur(a.at_stake_s) + " (" + pct(a.share) + ")"
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-muted",
+					children: a.detail
+				})] })]
+			}, i))
+		})] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-h-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: "Phases"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+				label: "Phases",
+				options: [{
+					value: "to_commit",
+					label: "Until the commit"
+				}, {
+					value: "after_commit",
+					label: "After the commit"
+				}],
+				value: view,
+				onChange: setView
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-card rpt-flush",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhaseTable, {
+				rows: view === "after_commit" ? data.after_commit : data.to_commit,
+				shade
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrendCard, { data }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "Units of work (" + items.length + ")"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-list",
+			children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UnitRow, {
+				it,
+				lab,
+				shade,
+				qs
+			}, it.id))
+		})
+	] });
+}
+function PhaseTable({ rows, shade }) {
+	if (!rows || !rows.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rpt-muted rpt-pad",
+		children: "Nothing recorded for this span yet."
+	});
+	const max = Math.max(...rows.map((r) => r.share || 0), 1e-4);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+		className: "rpt-table",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Phase" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Share" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "Total"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "Median / item"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "p90 / item"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "Items"
+			})
+		] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+			title: r.hint,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swatch, { shade: shade(r.phase) }), r.label] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
+					className: "rpt-share",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-track",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rpt-track-fill rpt-shade-" + shade(r.phase),
+							style: { width: (100 * (r.share || 0) / max).toFixed(1) + "%" }
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-share-n",
+						children: pct(r.share)
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: fmtDur(r.total_s)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: fmtDur(r.median_s)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: fmtDur(r.p90_s)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r.items
+				})
+			]
+		}, r.phase)) })]
+	});
+}
+function TrendCard({ data }) {
+	const trend = data.trend || [];
+	const vals = trend.map((w) => w.median_to_commit);
+	if (trend.length < 2 || !vals.some((v) => v !== null && v !== void 0)) return null;
+	const max = Math.max(...vals.filter((v) => v !== null && v !== void 0), 1);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+		className: "rpt-h",
+		children: "Median time to commit, by week"
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+		className: "rpt-card",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns, {
+			label: "Median time to commit, by week",
+			cols: trend.map((w, i) => ({
+				key: String(w.end),
+				h: w.median_to_commit ? Math.max(4, 100 * w.median_to_commit / max) : 0,
+				empty: !w.median_to_commit,
+				now: i === trend.length - 1,
+				top: w.median_to_commit ? fmtDur(w.median_to_commit) : "–",
+				bottom: i === trend.length - 1 ? "Now" : fmtDate$1(w.end),
+				title: "Week ending " + fmtWhen(w.end) + ": " + (w.median_to_commit ? fmtDur(w.median_to_commit) + " median over " + w.items + " unit" + (w.items === 1 ? "" : "s") : "no commits")
+			}))
+		})
+	})] });
+}
+function UnitRow({ it, lab, shade, qs }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const extra = qs.split("&").filter((p) => /^(include_me|hide|count_after)=/.test(p));
+	const d = useQuery({
+		queryKey: [
+			"reports",
+			"work-item",
+			it.id,
+			extra.join("&")
+		],
+		queryFn: () => api("/api/workflow/item?id=" + encodeURIComponent(it.id) + (extra.length ? "&" + extra.join("&") : "")),
+		enabled: open,
+		retry: false
+	});
+	const tl = d.data?.timeline || [];
+	const compressed = tl.length > 0 && tl[0].at !== void 0;
+	const pieces = stackPieces(it.to_commit || {}, lab).map((p) => ({
+		key: p.phase,
+		label: p.label,
+		share: p.share,
+		shade: shade(p.phase),
+		title: p.label + " — " + fmtDur(p.s) + " (" + pct(p.share) + ")"
+	}));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rpt-unit" + (open ? " is-open" : ""),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "rpt-unit-head",
+				"aria-expanded": open,
+				onClick: () => setOpen((o) => !o),
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-unit-name",
+						children: itemTitle(it)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-unit-status",
+						children: STATUS_WORDS[it.status] || it.status
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-muted rpt-unit-branch",
+						children: (it.repo ? it.repo + " · " : "") + it.branch
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-unit-lead",
+						children: itemLead(it)
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackBar, {
+				pieces,
+				label: itemTitle(it)
+			}),
+			open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-unit-detail",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-muted",
+						children: itemFacts(it)
+					}),
+					d.data ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineStrip, {
+						segs: tl,
+						shadeFor: shade,
+						titleFor: (s) => (lab[s.ph] || s.ph) + " — " + fmtDur(s.end - s.start) + " from " + fmtWhen(s.at !== void 0 ? s.at : s.start)
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rpt-axis-row rpt-muted",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fmtWhen(tl.length ? tl[0].start : it.start) }),
+							compressed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "your time cut out" }) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: fmtWhen(compressed || !tl.length ? it.end : tl[tl.length - 1].end) })
+						]
+					})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-muted",
+						children: "Loading timeline…"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-keys",
+						children: Object.entries(it.to_commit || {}).sort((a, b) => b[1] - a[1]).map(([ph, s]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rpt-key is-static",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swatch, { shade: shade(ph) }), (lab[ph] || ph) + " " + fmtDur(s)]
+						}, ph))
+					}),
+					Object.keys(it.after_commit || {}).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rpt-keys",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rpt-muted",
+							children: "After the commit: "
+						}), Object.entries(it.after_commit).map(([ph, s]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rpt-key is-static",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Swatch, { shade: shade(ph) }), (lab[ph] || ph) + " " + fmtDur(s)]
+						}, ph))]
+					}),
+					it.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+						className: "rpt-link",
+						href: it.pr,
+						target: "_blank",
+						rel: "noopener",
+						children: ["Open the PR ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
+					}) : null
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/reports/SentBackTab.tsx
+function SentBackTab() {
+	const q = useSentBack();
+	const sb = q.data;
+	(0, import_react.useEffect)(() => {
+		if (sb) setReportCsv("sent-back", "sent-back", sentBackCsv(sb));
+	}, [sb]);
+	if (!sb && q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Reading your answers…" });
+	if (!sb) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+		title: "Couldn't load Sent back",
+		line: q.error?.message || "",
+		action: {
+			label: "Try again",
+			onClick: () => void q.refetch()
+		}
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rpt-tab",
+		id: "reports-sent-back",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SentBackBody, { sb })
+	});
+}
+function SentBackBody({ sb }) {
+	if (!sb.total || !sb.total.judged) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: SB_INTRO
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: sbEmptyLine(sb)
+		})]
+	});
+	const verdict = sbVerdict(sb);
+	const weeks = sb.weeks || [];
+	const top = Math.max(.05, ...weeks.map((w) => w.rate || 0));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card rpt-sb-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-sb-now",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-sb-big",
+						children: sbShare(sb.current)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-muted",
+						children: "This week · last week " + sbShare(sb.previous)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "rpt-muted rpt-sb-intro",
+						children: SB_INTRO
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Columns, {
+				className: "rpt-sb-bars",
+				label: "Sent back, by week",
+				cols: weeks.map((w, i) => {
+					const now = i === weeks.length - 1;
+					return {
+						key: String(w.end),
+						h: w.judged ? Math.max(w.rejected ? 4 : 1.5, 100 * (w.rate || 0) / top) : 0,
+						empty: !w.judged,
+						faint: !w.enough,
+						now,
+						top: w.judged ? w.enough ? pct(w.rate) : w.rejected + " of " + w.judged : "–",
+						bottom: now ? "Now" : fmtDate$1(w.end),
+						title: (now ? "This week" : "Week ending " + fmtWhen(w.end).split(" ").slice(0, 2).join(" ")) + ": " + sbShare(w)
+					};
+				})
+			})]
+		}),
+		(verdict || sb.advise) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card",
+			children: [verdict && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-sb-verdict",
+				children: verdict
+			}), sb.advise && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-muted",
+				children: SB_ADVICE
+			})]
+		}),
+		(sb.repos || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "Most sent back"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-list",
+			children: sb.repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-row rpt-sb-repo",
+				title: r.repo,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "folder",
+						size: 14,
+						className: "rpt-ic"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-sb-name",
+						children: r.name || r.repo
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShareTrack, {
+						share: r.judged ? r.rejected / r.judged : 0,
+						label: r.rejected + " of " + r.judged + " sent back"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "rpt-num",
+						children: [r.judged ? pct(r.rejected / r.judged) : "–", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rpt-muted",
+							children: " · " + r.rejected + " of " + r.judged
+						})]
+					})
+				]
+			}, r.repo))
+		})] }),
+		(sb.notes || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: "In your words, when you sent work back"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-list",
+			children: sb.notes.map((n, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-row rpt-sb-note",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-sb-quote",
+					children: "“" + n.note + "”"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-muted",
+					children: sbNoteMeta(n)
+				})]
+			}, i))
+		})] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-foot",
+			children: "Counted from your answers in Needs you. A week needs " + (sb.min_sample || 5) + " answers before it gets a rate."
+		})
+	] });
+}
+//#endregion
+//#region src/components/reports/UsageTab.tsx
+var RANGE_KEY = "mf_reports_usage_range";
+var ALL = "*";
+function loadRange() {
+	try {
+		const v = localStorage.getItem(RANGE_KEY);
+		return v && USAGE_RANGES.includes(v) ? v : "7d";
+	} catch {
+		return "7d";
+	}
+}
+function accountChoices(agents) {
+	const out = [];
+	for (const a of agents) {
+		const named = a.accounts.filter((x) => x.name);
+		if (!named.length) out.push({
+			value: a.agent,
+			label: a.name,
+			agent: a.agent,
+			account: ""
+		});
+		else for (const x of named) out.push({
+			value: a.agent + ":" + x.key,
+			label: x.name + (agents.length > 1 ? " (" + a.name + ")" : ""),
+			agent: a.agent,
+			account: x.key
+		});
+	}
+	return out;
+}
+function UsageTab() {
+	const [range, setRangeState] = (0, import_react.useState)(loadRange);
+	const [pick, setPick] = (0, import_react.useState)(ALL);
+	const q = useOptimizer(range);
+	const usage = useUsage().data;
+	const now = useNow(3e4) / 1e3;
+	const agents = (0, import_react.useMemo)(() => usagePopoverModel(usage, now), [usage, now]);
+	const choices = accountChoices(agents);
+	const chosen = choices.find((c) => c.value === pick) || null;
+	const data = q.data;
+	(0, import_react.useEffect)(() => {
+		if (data) setReportCsv("usage", "usage", usageCsv(data));
+	}, [data]);
+	const setRange = (r) => {
+		setRangeState(r);
+		try {
+			localStorage.setItem(RANGE_KEY, r);
+		} catch {}
+	};
+	const sample = async () => {
+		try {
+			const r = await api("/api/optimizer/sample", {
+				method: "POST",
+				json: {}
+			});
+			toast(r && r.ok ? "Usage sample recorded (" + (r.written || 0) + " provider" + (r.written === 1 ? "" : "s") + ")" : "Could not record a sample");
+			q.refetch();
+		} catch {
+			toast("Could not record a sample");
+		}
+	};
+	const acctOptions = [{
+		value: ALL,
+		label: "All"
+	}, ...choices.map((c) => ({
+		value: c.value,
+		label: c.label
+	}))];
+	const rangeLabel = RANGE_WORDS[range] || range;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rpt-tab",
+		id: "reports-usage",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-controls",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+						label: "Span",
+						options: USAGE_RANGES.map((r) => ({
+							value: r,
+							label: r
+						})),
+						value: range,
+						onChange: setRange
+					}),
+					choices.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "rpt-filter",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rpt-filter-label",
+							children: "Account"
+						}), acctOptions.length <= 4 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+							label: "Account",
+							options: acctOptions,
+							value: chosen ? pick : ALL,
+							onChange: setPick
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+							label: "Account",
+							className: "rpt-picker",
+							items: acctOptions.map((o) => ({
+								id: o.value,
+								label: o.label
+							})),
+							value: chosen ? pick : ALL,
+							onChange: setPick
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rpt-grow" }),
+					data && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-here",
+						title: data.attended_now ? "Someone typed into a MindFlock window in the last " + Math.round(data.attended_s / 60) + " minutes" : "No keystrokes into MindFlock for " + Math.round(data.attended_s / 60) + "+ minutes: this time counts as running on its own",
+						children: data.attended_now ? "You're here" : "Unattended"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						variant: "secondary",
+						onClick: () => void sample(),
+						title: "Record a usage sample this second",
+						children: "Sample now"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rpt-status",
+						children: q.isFetching ? "refreshing…" : data ? "updated " + fmtClock(data.now) : ""
+					})
+				]
+			}),
+			chosen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				className: "rpt-card",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopoverBody, {
+					agents: agents.filter((a) => a.agent === chosen.agent).map((a) => ({
+						...a,
+						accounts: chosen.account ? a.accounts.filter((x) => x.key === chosen.account) : a.accounts
+					})),
+					ideas: ""
+				})
+			}),
+			!data && q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Loading usage history…" }) : !data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+				title: "Couldn't load usage",
+				line: q.error?.message || "Couldn't reach MindFlock. Is it still running?",
+				action: {
+					label: "Try again",
+					onClick: () => void q.refetch()
+				}
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OptimizerBody, {
+				data,
+				rangeLabel,
+				only: chosen?.agent || ""
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: "Usage history"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				className: "rpt-card",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageHistoryBody, { usage })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: "What scheduled runs cost"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				className: "rpt-card",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledCost, {})
+			})
+		]
+	});
+}
+function ScheduledCost() {
+	const q = useQuery({
+		queryKey: ["job-usage"],
+		queryFn: fetchJobUsage,
+		staleTime: 3e4,
+		retry: false
+	});
+	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rpt-muted",
+		children: "Reading…"
+	});
+	if (!scheduledJobRows(q.data).length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rpt-muted",
+		children: "Nothing runs on a schedule yet. A route or template with a schedule shows here with what each run costs."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mf-usage-pop",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledJobsTable, { list: q.data })
+	});
+}
+function OptimizerBody({ data, rangeLabel, only }) {
+	const provs = data.providers || [];
+	if (!provs.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rpt-muted",
+		children: "No providers to watch: the optimizer follows the CLIs the cost panel shows (Claude, Codex, Antigravity, Aider)."
+	});
+	const one = only ? provs.find((p) => p.name === only) : provs.length === 1 ? provs[0] : void 0;
+	const head = optHead(data, rangeLabel);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-h-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: "Usage report"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-muted",
+				children: (one ? one.label + " · " : "") + "last " + rangeLabel + " · sampled every minute"
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card rpt-opt-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Ring, { score: one ? one.score?.score ?? null : data.overall }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-strong",
+					children: one ? "Capacity used" : head.title
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-muted",
+					children: one ? "Share of the plan capacity your windows actually used. 100 = every window reset full." : head.line
+				}),
+				one && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-muted",
+					children: scoreNote(one, rangeLabel)
+				}),
+				one && basisNote(one) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rpt-muted",
+					children: basisNote(one)
+				})
+			] })]
+		}),
+		one ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProviderSections, {
+			p: one,
+			data,
+			rangeLabel
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Overall, {
+			data,
+			rangeLabel
+		})
+	] });
+}
+function Tips({ items }) {
+	if (!items.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "rpt-list rpt-advice",
+		children: items.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "rpt-advice-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-n",
+				children: i + 1
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-advice-title",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: a.title })
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-muted",
+				children: a.text
+			})] })]
+		}, i))
+	});
+}
+function Overall({ data, rangeLabel }) {
+	const provs = data.providers || [];
+	const tips = provs.flatMap((p) => (p.advice || []).filter((a) => a.level !== "ok"));
+	const ok = provs.every((p) => (p.advice || []).every((a) => a.level === "ok"));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-minis",
+			children: provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rpt-card rpt-mini",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rpt-mini-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Ring, {
+							score: p.score?.score ?? null,
+							size: 48
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "rpt-strong rpt-mini-name",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+									agent: p.name,
+									size: 16,
+									decorative: true
+								}),
+								" ",
+								p.label
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "rpt-muted",
+							children: miniLine(p)
+						})] })]
+					}),
+					p.live && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+						pct: p.live.pct,
+						elapsedFrac: p.live.elapsed_frac,
+						projected: p.live.projected,
+						hot: paceTone(p.live.ratio) === "hot"
+					}),
+					p.weekly && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-muted",
+						children: "weekly cap " + Math.round(p.weekly.pct) + "% · resets in " + fmtDur(p.weekly.remaining_s)
+					})
+				]
+			}, p.name))
+		}),
+		tips.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tips, { items: tips }) : ok && provs.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tips, { items: [{
+			title: "Nothing to fix right now",
+			text: "Windows are filling at a sustainable pace. Pick an account above for its charts."
+		}] }) : null,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-foot",
+			children: OPT_HOW(rangeLabel, provs[0]?.window_hours)
+		}),
+		provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProviderSections, {
+			p,
+			data,
+			rangeLabel,
+			titled: true
+		}, p.name))
+	] });
+}
+function ProviderSections({ p, data, rangeLabel, titled = false }) {
+	const now = data.now;
+	const since = now - data.period_s;
+	const pre = titled ? p.label + " · " : "";
+	const note = basisNote(p);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		titled && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-h-row rpt-prov-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+				className: "rpt-h",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+						agent: p.name,
+						size: 16,
+						decorative: true
+					}),
+					" ",
+					p.label
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-muted",
+				children: scoreNote(p, rangeLabel) + (note ? " " + note : "")
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-opt-cards",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LiveCard, {
+				p,
+				now
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WeeklyCard, {
+				p,
+				now
+			})]
+		}),
+		!titled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tips, { items: p.advice || [] }),
+		p.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-h-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "rpt-h",
+				children: pre + "Window fill"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rpt-muted",
+				children: "how full each window got before it reset"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card",
+			children: [p.windows && p.windows.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowBars, {
+				windows: p.windows,
+				since,
+				now,
+				windowHours: p.window_hours
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-muted",
+				children: "No windows recorded in this range yet."
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-muted",
+				children: "One bar per plan window, at its reset time; height is how much of it was used. The strong bars ran mostly while you were here, the light ones on their own. The outlined bar is the live window."
+			})]
+		})] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: pre + "Uptime"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "rpt-card",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rpt-muted",
+					children: "What this provider's sessions were doing, and (the thin row on top) when you were typing into MindFlock."
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UptimeStrip, {
+					buckets: p.timeline || [],
+					since,
+					now
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rpt-legend",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "rpt-key is-static",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {
+							className: "rpt-swatch rpt-att-sw",
+							"aria-hidden": "true"
+						}), "you were here"]
+					}), [
+						"working",
+						"idle",
+						"limited",
+						"offline",
+						"unknown"
+					].map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "rpt-key is-static",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {
+							className: "rpt-swatch rpt-cell-sw is-" + k,
+							"aria-hidden": "true"
+						}), {
+							working: "agents working",
+							idle: "agents idle",
+							limited: "locked out",
+							offline: "no sessions",
+							unknown: "not watching"
+						}[k]]
+					}, k))]
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: pre + "Time split"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-card rpt-flush",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SplitTable, { split: p.split || {} })
+		}),
+		p.tokens && p.tokens.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "rpt-h",
+			children: pre + "Tokens per " + (data.bucket_s >= 3600 ? Math.round(data.bucket_s / 3600) + "h" : Math.round(data.bucket_s / 60) + "m")
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+			className: "rpt-card",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TokenColumns, {
+				points: p.tokens,
+				since,
+				now
+			})
+		})] })
+	] });
+}
+function LiveCard({ p, now }) {
+	if (p.mode !== "windowed") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-opt-card",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-kpi-label",
+			children: "This window"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: "Pay-per-token: there is no window to fill, only spend. The uptime strip still shows what the sessions did."
+		})]
+	});
+	const live = p.live;
+	if (!live) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-opt-card",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-kpi-label",
+			children: "This window"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: "No active window: nothing has been sent since the last reset. The next message starts one."
+		})]
+	});
+	const hot = paceTone(live.ratio) === "hot";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-opt-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-kpi-label",
+				children: "This window"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-kpi-num",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: hot ? "rpt-attn" : void 0,
+					children: Math.round(live.pct) + "%"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rpt-muted rpt-kpi-tail",
+					children: " used · resets in " + fmtDur(live.remaining_s) + " (" + fmtClock(live.end) + ")"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+				pct: live.pct,
+				elapsedFrac: live.elapsed_frac,
+				projected: live.projected,
+				hot
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: hot ? "rpt-attn" : void 0,
+				children: paceWords(live.ratio)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-muted",
+				children: liveFacts(live, now)
+			})
+		]
+	});
+}
+function WeeklyCard({ p, now }) {
+	if (p.mode !== "windowed" || !p.weekly_hours) return null;
+	const w = p.weekly;
+	if (!w) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-opt-card",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rpt-kpi-label",
+			children: "Weekly cap"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "rpt-muted",
+			children: "No weekly reading from this provider yet."
+		})]
+	});
+	const hot = paceTone(w.ratio) === "hot" || w.pct >= 100;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rpt-card rpt-opt-card",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-kpi-label",
+				children: "Weekly cap"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-kpi-num",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: hot ? "rpt-attn" : void 0,
+					children: Math.round(w.pct) + "%"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rpt-muted rpt-kpi-tail",
+					children: " used · resets " + fmtDay(w.end) + " " + fmtClock(w.end) + " (in " + fmtDur(w.remaining_s) + ")"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+				pct: w.pct,
+				elapsedFrac: w.elapsed_frac,
+				projected: w.projected,
+				hot
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: hot ? "rpt-attn" : "rpt-muted",
+				children: weeklyFacts(w, now)
+			})
+		]
+	});
+}
+function SplitTable({ split }) {
+	const at = split.attended || {};
+	const un = split.unattended || {};
+	const total = Math.max(1, (split.total || 0) - (split.unknown || 0));
+	const pc = (s) => Math.round(100 * (s || 0) / total) + "%";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+		className: "rpt-table",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "You at the keyboard"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				className: "num",
+				children: "Running on its own"
+			})
+		] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: SPLIT_ROWS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: SPLIT_LABEL[r] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				children: fmtHours(at[r]) + " · " + pc(at[r])
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "num",
+				children: fmtHours(un[r]) + " · " + pc(un[r])
+			})
+		] }, r)) })]
+	}), (split.unknown || 0) > 60 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rpt-muted rpt-pad",
+		children: "Not watched (server off): " + fmtHours(split.unknown) + "."
+	})] });
+}
+//#endregion
+//#region src/components/reports/CouldntDoTab.tsx
+var project_of = (it) => it.repo ? pathBasename(it.repo) : "";
+var COUNTS = [
+	{
+		key: "unclear",
+		label: REASON_LABEL.unclear
+	},
+	{
+		key: "no_check",
+		label: REASON_LABEL.no_check
+	},
+	{
+		key: "model_limit",
+		label: REASON_LABEL.model_limit
+	},
+	{
+		key: "unsorted",
+		label: REASON_LABEL[""]
+	}
+];
+function couldntHead(n) {
+	return n === 1 ? "1 task an agent couldn't do." : n + " tasks agents couldn't do.";
+}
+function CouldntDoTab() {
+	const q = useCouldntDo();
+	const items = q.data?.items ?? [];
+	const counts = q.data?.counts;
+	(0, import_react.useEffect)(() => {
+		if (!q.data) return;
+		setReportCsv("couldnt-do", "couldnt-do", [[
+			"Task",
+			"Reason",
+			"Project",
+			"Agent",
+			"Model",
+			"Tries",
+			"Added"
+		], ...items.map((it) => [
+			firstLine(it.task),
+			REASON_LABEL[it.reason],
+			project_of(it),
+			it.program,
+			it.model,
+			String(it.tries.length),
+			(/* @__PURE__ */ new Date(it.created * 1e3)).toISOString()
+		])]);
+	}, [q.data]);
+	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Loading, { line: "Reading the list…" });
+	if (q.error) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+		title: "Couldn't load the list",
+		line: errMsg(q.error),
+		action: {
+			label: "Try again",
+			onClick: () => void q.refetch()
+		}
+	});
+	const fixable = fixableNote(counts);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rpt-tab",
+		id: "reports-couldnt-do",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rpt-kpis",
+				children: COUNTS.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rpt-kpi",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-kpi-label",
+						children: c.label
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-kpi-num",
+						children: counts ? counts[c.key] || 0 : 0
+					})]
+				}, c.key))
+			}),
+			!items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rpt-muted",
+				children: "Nothing here. Tasks an agent couldn’t finish land here — from a session’s menu (Couldn’t do this…) or a worker’s failed report."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rpt-lede-line",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: couldntHead(items.length) }),
+					" ",
+					fixable
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				className: "rpt-list",
+				children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntRow, { it }, it.id))
+			})] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rpt-foot",
+				children: [
+					"Change or sort an item in",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike rpt-inline-link",
+						onClick: () => useUi.getState().openDecisions({ tab: "couldnt" }),
+						children: "Your list › Couldn't do"
+					}),
+					"."
+				]
+			})
+		]
+	});
+}
+function CouldntRow({ it }) {
+	const fixable = it.reason === "unclear" || it.reason === "no_check";
+	const tries = triesLabel(it.tries);
+	const project = project_of(it);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rpt-row rpt-cd-row",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rpt-cd-main",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-strong",
+						children: firstLine(it.task)
+					}),
+					it.what_went_wrong && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-muted rpt-cd-wrong",
+						children: firstLine(it.what_went_wrong)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rpt-cd-meta",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rpt-tag",
+								children: REASON_LABEL[it.reason]
+							}),
+							fixable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rpt-tag is-strong",
+								children: "Fixable now"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rpt-muted",
+								children: [project, tries || "not tried again yet"].filter(Boolean).join(" · ")
+							})
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => void markDone(it.id).catch((e) => toast("Couldn't mark it done: " + errMsg(e))),
+				children: "Mark done"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				onClick: () => tryAgain(it),
+				children: "Try again…"
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/reports/ReportsPage.tsx
+function ReportsPage() {
+	const tab = useReportsTab((s) => s.tab);
+	const open = useCouldntDo().data?.open ?? 0;
+	const ref = (0, import_react.useRef)(null);
+	const body = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		body.current?.scrollTo?.({ top: 0 });
+	}, [tab]);
+	const onKeyDown = (e) => {
+		const at = REPORTS_TABS.indexOf(tab);
+		const to = e.key === "ArrowRight" ? (at + 1) % REPORTS_TABS.length : e.key === "ArrowLeft" ? (at - 1 + REPORTS_TABS.length) % REPORTS_TABS.length : e.key === "Home" ? 0 : e.key === "End" ? REPORTS_TABS.length - 1 : -1;
+		if (to < 0) return;
+		e.preventDefault();
+		openReports(REPORTS_TABS[to]);
+		ref.current?.querySelectorAll("[role=\"tab\"]")[to]?.focus();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("main", {
+		id: "reports-page",
+		className: "rpt-page",
+		"aria-label": REPORTS_TITLE,
+		"data-tab": tab,
+		ref: body,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rpt-page-col",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+					className: "rpt-title",
+					children: REPORTS_TITLE
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rpt-lede",
+					children: REPORTS_LEDE
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rpt-tabs-row",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "rpt-tabs",
+						role: "tablist",
+						"aria-label": "Reports",
+						ref,
+						onKeyDown,
+						children: REPORTS_TABS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							role: "tab",
+							id: "reports-tab-" + t,
+							"aria-selected": tab === t,
+							"aria-controls": "reports-panel",
+							tabIndex: tab === t ? 0 : -1,
+							className: "rpt-tab-btn" + (tab === t ? " is-on" : ""),
+							onClick: () => openReports(t),
+							children: [REPORTS_TAB_LABEL[t], t === "couldnt-do" && open > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rpt-tab-n",
+								children: open
+							})]
+						}, t))
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("ghost", "sm") + " rpt-export",
+						id: "reports-export",
+						onClick: () => exportCsv(tab) || toast("Nothing to export on this tab yet.", { icon: "st-idle" }),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						}), "Export"]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					id: "reports-panel",
+					role: "tabpanel",
+					"aria-labelledby": "reports-tab-" + tab,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabBody, { tab })
+				})
+			]
+		})
+	});
+}
+function TabBody({ tab }) {
+	if (tab === "work") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkTab, {});
+	if (tab === "sent-back") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SentBackTab, {});
+	if (tab === "usage") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageTab, {});
+	if (tab === "couldnt-do") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoTab, {});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectsTab, {});
+}
+//#endregion
+export { CodeMap, FirstRun, ReportsPage, SettingsPage, SkyView };

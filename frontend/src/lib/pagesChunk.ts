@@ -66,7 +66,7 @@ export function usePagesChunk(wanted: boolean): PagesChunk | null {
 
 /** The doors: the top bar's Settings, the lower bar's Routes, the Routes
  * page's tabs (Canvas), a pane's Code map tab. */
-const DOORS = '#settings-btn, #view-routes-btn, .rp-tab, .tile-tab[data-tab="map"]';
+const DOORS = '#settings-btn, #view-routes-btn, #view-reports-btn, .rp-tab, .tile-tab[data-tab="map"]';
 
 /** One listener for the whole page; returns its removal. */
 export function installPageWarming(): () => void {

@@ -228,6 +228,7 @@ from backend.workspace_setup import is_refresher_dirname as _is_refresher_dirnam
 
 # Core modules the monolith was split into (see backend.web/core/).
 from backend.web.core import aliases as _aliases
+from backend.web.core import paste_paths as _paste_paths
 from backend.web.core import session_view as _session_view
 from backend.web.core import rename as _rename
 from backend.web.core import unhandled as _unhandled
@@ -735,6 +736,7 @@ from backend.web.core.queue_driver import (
     _drain_one_mailbox,
     _drain_one_queue,
     _drain_prompt_queues,
+    _half_written,
     _human_at_keys,
     gate_full_reason as _queue_gate_full_reason,
     wait_why as _queue_wait_why,
@@ -5499,6 +5501,40 @@ async def post_setup_unskip(step: str, request: Request) -> JSONResponse:
     return JSONResponse({"steps": rows, "summary": _setup_steps.summary(rows)})
 
 
+async def _paste_for_device(
+    request: Request, title: str, data: bytes, orig: str, ext: str
+) -> JSONResponse:
+    """``/api/paste-image`` for ``<device>::<title>``: only the owner's own
+    page (never a guest, a relayed request or an agent), only to one of
+    their linked computers that answers."""
+    device = title.partition(_remote.NS)[0]
+    if not _paste_paths.from_person(request) or not await _remote.may_lend_credential(
+        request.scope
+    ):
+        return JSONResponse(
+            {
+                "error": "a picture for a session on another computer is sent only "
+                "from your own MindFlock window"
+            },
+            status_code=403,
+        )
+    dev = _remote._device_by_name(device)
+    if dev is None or not _remote.is_connected(dev) or not _remote.is_linked(dev):
+        return JSONResponse(
+            {"error": "Nothing was sent: computer '%s' is not connected" % device},
+            status_code=502,
+        )
+    stamp = _datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    name = orig or ("paste-%s%s" % (stamp, ext))
+    try:
+        out = await _paste_paths.send_upload(
+            request.scope, dev, data, name, request.query_params.get("name") or ""
+        )
+    except _paste_paths.Failed as perr:
+        return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
+    return JSONResponse(_paste_paths.flag({"path": out.text}, out))
+
+
 @app.post("/api/paste-image")
 async def paste_image(request: Request) -> JSONResponse:
     """Save a file pasted or dropped in the browser so the session's CLI can read it.
@@ -5516,7 +5552,11 @@ async def paste_image(request: Request) -> JSONResponse:
     data = await request.body()
     if not data:
         return JSONResponse({"error": "empty body"}, status_code=400)
-    if len(data) > 20 * 1024 * 1024:
+    # For a session on another computer Shared files' own limit applies
+    # (_paste_for_device), said with the size.
+    if len(data) > 20 * 1024 * 1024 and not _remote.is_remote_title(
+        request.query_params.get("session") or ""
+    ):
         return JSONResponse({"error": "file too large (max 20MB)"}, status_code=413)
     ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     ext = {
@@ -5536,6 +5576,11 @@ async def paste_image(request: Request) -> JSONResponse:
     guest = _guests.scope_guest(request)
     if guest is not None and title not in _guests.reach(guest):
         return JSONResponse({"error": "not part of your invite"}, status_code=403)
+    if title and _remote.is_remote_title(title):
+        # For a session on another computer (core.paste_paths): saved HERE
+        # its path would name nothing there. It goes in Shared files and is
+        # carried there; the answer is its path THERE.
+        return await _paste_for_device(request, title, data, orig, ext)
     inst = ENGINE.instances.get(title) if title else None
 
     def _store() -> str:
@@ -5738,6 +5783,26 @@ async def repo_suggestions() -> JSONResponse:
             "home": os.path.expanduser("~"),
         }
     )
+
+
+@app.get("/api/often-used")
+async def often_used(request: Request) -> JSONResponse:
+    """The projects the person uses often, best first (Recently closed's
+    "Often used" row): :mod:`backend.web.core.often_used` scores them by how
+    often and how lately sessions were started and worked in there, fading
+    with age, and leaves out an agent's workers, worktrees (counted for their
+    main checkout), General and MindFlock's own folders, and any folder not
+    there now. Kept :data:`often_used.CACHE_S` seconds; read off the loop, and
+    a folder on a drive that does not answer is left out after a short
+    deadline. The owner's only: a guest link is refused by the gate as for
+    ``/api/repos/suggest``, and gets nothing here if it ever got this far."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import often_used as _often
+
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse({"projects": []})
+    rows = await asyncio.to_thread(_often.cached)
+    return JSONResponse({"projects": rows})
 
 
 @app.get("/api/repos/search")
@@ -6177,6 +6242,25 @@ async def _once_per_request(
     a repeat while the first still runs is 409 ``{"in_progress": true}``. A
     failure is not kept, so fixing and retrying runs again. Without
     ``request_id``: exactly as before."""
+    if (
+        scope == "spawn"
+        and request is not None
+        and isinstance(payload, dict)
+        and not payload.get("spawned")
+        and isinstance(payload.get("prompt"), str)
+    ):
+        # A New window's first words with a path (core.paste_paths): another
+        # computer's shared file is brought here first (in place: ``run``
+        # reads this payload). A failed fetch starts nothing.
+        try:
+            payload["prompt"], _pasted = await _paste_here(
+                request, None, payload["prompt"]
+            )
+        except _paste_paths.Failed as perr:
+            return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
+        # Its shared-file codes: an item on another of your computers is
+        # fetched now (session_create expands them as it starts).
+        await _hub_prefetch(request, None, payload["prompt"])
     rid = (payload or {}).pop("request_id", None) if isinstance(payload, dict) else None
     if rid is None:
         return await run()
@@ -9749,6 +9833,18 @@ def _deliver_to_agent(
                     return False, str(err)
                 _emit_queue_changed(title)
                 return "queued", None
+            # Words a person typed into the box and has not sent: typing a
+            # message onto them and pressing Enter sent both as one prompt
+            # (seen live: "…do not act on thisReply with just the word
+            # two."). Queued instead; the drain waits behind those words, as
+            # it does for any automatic typer. A paste (no Enter) joins them.
+            if submit and str(text or "").strip() and _half_written(inst, title, name):
+                try:
+                    _prompt_queue.enqueue(title, text, **_say_kw(say, person=not auto))
+                except ValueError as err:
+                    return False, str(err)
+                _emit_queue_changed(title)
+                return "queued", None
     else:
         if _budget_locked(title):
             return False, "over budget"
@@ -10091,7 +10187,9 @@ async def instance_send(
     agent's live activity first and never type into a prompt or the
     usage-limit menu — a submitted message is queued instead (→ ``{"sent":
     false, "queued": true, "submitted": false}``), an unsubmitted paste is
-    409 ``{"in_dialog": true}`` with nothing typed.
+    409 ``{"in_dialog": true}`` with nothing typed. Words a person left
+    unsent in the agent's box queue a submitted message too (typed onto
+    them, its Enter sent both as one prompt); a paste still joins them.
 
     Another person holding the keyboard (core.ownership) is 409 ``{"error":
     "driven by <name>", "driver"}`` unless ``"take": true``. A paused session
@@ -10218,6 +10316,15 @@ async def instance_send(
     hub_unknown: List[str] = []
     hub_why: Dict[str, str] = {}
     _HUB_NOHUB.set(not _hub_may_expand(request, inst))
+    pasted = None
+    if not enter and not dictating and not voice:
+        # A path the person pasted or typed (core.paste_paths): a session
+        # here keeps it as typed, except another computer's shared file,
+        # brought here by its code. A failed fetch sends nothing.
+        try:
+            text, pasted = await _paste_here(request, inst, text)
+        except _paste_paths.Failed as perr:
+            return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
     if not enter and not dictating:
         # file:<id> (or hub:<id>) → the item's path, name and kind, one line each
         # (core.hub.expand); a reference to nothing stays as typed. A code for
@@ -10272,6 +10379,7 @@ async def instance_send(
                 {"sent": True, "submitted": submit, "unconfirmed": True},
                 hub_unknown,
                 hub_why,
+                pasted,
             )
         )
     if told is False:
@@ -10298,7 +10406,7 @@ async def instance_send(
             body["woke"] = True  # it was asleep: it goes in once the agent is back
         if guard.rewritten or guard.warnings:
             body["guard"] = guard.sent_body(original, text)
-        return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
+        return JSONResponse(_hub_flag(body, hub_unknown, hub_why, pasted))
     if enter or (submit and not dictating):
         # A prompt went in: a ready chain waiting on the next prompt takes
         # off after its turn (docs/flights.md "Round 19"). A queued one does
@@ -10312,7 +10420,7 @@ async def instance_send(
     body = {"sent": True, "submitted": submit}
     if guard.rewritten or guard.warnings:
         body["guard"] = guard.sent_body(original, text)
-    return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
+    return JSONResponse(_hub_flag(body, hub_unknown, hub_why, pasted))
 
 
 #: After a submitted prompt the row is read again at these delays (seconds
@@ -10392,14 +10500,46 @@ def _hub_expand(request: Optional[Request], inst, text: str) -> Tuple[str, List[
 
 
 def _hub_flag(
-    body: dict, unknown: List[str], why: Optional[Dict[str, str]] = None
+    body: dict, unknown: List[str], why: Optional[Dict[str, str]] = None, pasted=None
 ) -> dict:
     """The send answer's word on references that matched nothing — with the
-    reason for a code another device was asked about (``why``)."""
+    reason for a code another device was asked about (``why``) — and on the
+    paths it carried (``pasted``, core.paste_paths)."""
     if unknown:
         body["hub_unknown"] = unknown
         body["hub_note"] = _hub.unknown_note(unknown, why)
-    return body
+    return _paste_paths.flag(body, pasted)
+
+
+async def _paste_here(request: Optional[Request], inst, text: str):
+    """``(text, outcome)`` for words the person sends a session on THIS
+    computer (core.paste_paths.prepare): unchanged, outcome None, unless the
+    person's own page sent it, shared files may be used for this request
+    and it looks like it holds a path. Raises ``paste_paths.Failed``."""
+    if (
+        request is None
+        or not isinstance(text, str)
+        or not _paste_paths.looks_like_paths(text)
+        or not _hub_may_expand(request, inst)
+        or not _paste_paths.from_person(request)
+    ):
+        return text, None
+    out = await _paste_paths.prepare(request.scope, text, dev=None)
+    return out.text, out
+
+
+def _paste_here_sync(request: Optional[Request], inst, text: str):
+    """:func:`_paste_here` from a sync route (a worker thread)."""
+    if request is None or not _paste_paths.looks_like_paths(text):
+        return text, None
+    import anyio.from_thread
+
+    try:
+        return anyio.from_thread.run(_paste_here, request, inst, text)
+    except _paste_paths.Failed:
+        raise
+    except RuntimeError:  # not in a worker thread (a direct call): as typed
+        return text, None
 
 
 async def _hub_prefetch(
@@ -10498,6 +10638,29 @@ def post_queue(title: str, payload: dict, request: Request = None) -> JSONRespon
     # A guest's (or a relayed) prompt keeps its hub references as typed.
     nohub = not _hub_may_expand(request, ENGINE.instances.get(title))
     texts = payload.get("texts")
+    # A path the person queued (core.paste_paths): resolved NOW, while their
+    # request is here — the drain later has none. A failed fetch queues
+    # nothing.
+    pasted = None
+    try:
+        if isinstance(texts, list):
+            got = [
+                _paste_here_sync(request, ENGINE.instances.get(title), str(t))
+                for t in texts
+            ]
+            texts = [g[0] for g in got]
+            outs = [g[1] for g in got if g[1] is not None]
+            if outs:
+                pasted = outs[0]
+                for o in outs[1:]:
+                    pasted.notes.extend(o.notes)
+        else:
+            payload = dict(payload)
+            payload["text"], pasted = _paste_here_sync(
+                request, ENGINE.instances.get(title), str(payload.get("text", ""))
+            )
+    except _paste_paths.Failed as perr:
+        return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
     if isinstance(texts, list):
         entry, added, skipped = _prompt_queue.enqueue_many(
             title, [str(t) for t in texts], nohub=nohub
@@ -10509,7 +10672,7 @@ def post_queue(title: str, payload: dict, request: Request = None) -> JSONRespon
         body = _queue_state_json(title)
         body["added"] = added
         body["skipped"] = skipped
-        return JSONResponse(body)
+        return JSONResponse(_paste_paths.flag(body, pasted))
     text = str(payload.get("text", ""))
     if not text.strip():
         return JSONResponse({"error": "empty prompt"}, status_code=400)
@@ -10539,7 +10702,7 @@ def post_queue(title: str, payload: dict, request: Request = None) -> JSONRespon
         except Exception:  # noqa: BLE001 — not in a worker thread (a direct call)
             why = {}
     unknown = [] if nohub else _hub.unknown_refs(text)
-    return JSONResponse(_hub_flag(_queue_state_json(title), unknown, why))
+    return JSONResponse(_hub_flag(_queue_state_json(title), unknown, why, pasted))
 
 
 @app.post("/api/instances/{title}/queue/flags")
@@ -10597,6 +10760,10 @@ def post_queue_edit(title: str, payload: dict, request: Request = None) -> JSONR
     text = str(payload.get("text", ""))
     if not text.strip():
         return JSONResponse({"error": "empty prompt"}, status_code=400)
+    try:
+        text, pasted = _paste_here_sync(request, ENGINE.instances.get(title), text)
+    except _paste_paths.Failed as perr:
+        return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
     _prompt_queue.update_item(
         title,
         str(payload.get("id", "")),
@@ -10604,7 +10771,7 @@ def post_queue_edit(title: str, payload: dict, request: Request = None) -> JSONR
         nohub=not _hub_may_expand(request, ENGINE.instances.get(title)),
     )
     _emit_queue_changed(title)
-    return JSONResponse(_queue_state_json(title))
+    return JSONResponse(_paste_paths.flag(_queue_state_json(title), pasted))
 
 
 @app.post("/api/instances/{title}/queue/send_now")
@@ -10866,6 +11033,8 @@ def _mail_deliver_now(inst, title: str, msg: dict, activities=_MSG_NOW_ACTIVITIE
         why = _MSG_WHY_WAITING.get(activity, "the recipient's state is unknown")
         return "pending", "%s — typed in once it is idle" % why
     if _tmux_client_input_recent(title, _HUMAN_HOLD_S):
+        return "pending", _MSG_HUMAN_TYPING
+    if _half_written(inst, title, name):
         return "pending", _MSG_HUMAN_TYPING
     state = _mail_type(inst, title, name, msg, time.time())
     if state == _MAIL_ON_PROMPT:
@@ -12675,7 +12844,7 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
             "repo_path", ""
         )
         await asyncio.to_thread(_remove_worktree_path, folder, repo_path)
-    _finished_tidy.forget(entry)
+    _finished_tidy.forget(entry, wiped=wipe)
     # Re-read: `items` was loaded before the delete above, and a page deleting
     # several rows at once fires these concurrently — writing the stale snapshot
     # back would resurrect the sibling entries whose directories just went, each
@@ -18300,6 +18469,13 @@ async def instance_answer(
     seq, perr = _agent_io.parse_answer_seq(payload)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
+    pasted = None
+    if text:
+        # A path typed into an answer (core.paste_paths): as for /send.
+        try:
+            text, pasted = await _paste_here(request, inst, text)
+        except _paste_paths.Failed as perr:
+            return JSONResponse(_paste_paths.failed_body(perr), status_code=perr.status)
     if dialog_id is not None and dialog_id.startswith("q:"):
         # A question asked in prose (GET /dialog's ``kind: "question"``):
         # nothing on screen to press — the answer is a prompt, via /send.
@@ -18331,6 +18507,8 @@ async def instance_answer(
     body, status = await asyncio.to_thread(
         _answer_dialog, inst, title, text, keys, dialog_id, by, seq
     )
+    if isinstance(body, dict) and status < 300:
+        body = _paste_paths.flag(body, pasted)
     return JSONResponse(body, status_code=status)
 
 

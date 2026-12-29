@@ -176,16 +176,20 @@ describe("the list", () => {
     expect(page).toMatch(/Running by itself <span class="rp-count">3<\/span>/);
   });
 
-  it("a row is agent logo · session · route chip + strip; Needs you adds the compact card", () => {
+  it("a row is ONE line of words: logo · session · route chip · where it is; Needs you adds the compact card", () => {
     const failed = page.slice(page.indexOf('data-session="flaky-ci"'), page.indexOf('data-session="api-auth"'));
     expect(failed).toContain("Fix the flaky test");
     expect(failed).toContain('data-size="compact"');
     expect(failed).toContain("Please fix it");
-    // The card sits above the strip, never below it.
-    expect(failed.indexOf('data-size="compact"')).toBeLessThan(failed.indexOf("pl-strip-row"));
+    // Where it is sits in the row's line, above the card; no strip drawn.
+    expect(failed.indexOf('class="rl-where"')).toBeLessThan(failed.indexOf('data-size="compact"'));
+    expect(failed).not.toContain("pl-strip");
     const working = page.slice(page.indexOf('data-session="api-auth"'), page.indexOf('data-session="orchestrator"'));
     expect(working).toContain("Test and settle");
-    expect(working).toContain("Step 2 of 2");
+    expect(working).toContain('<span class="rl-where">Step 2 of 2');
+    // No drawing of the stops on a shut row.
+    expect(working).not.toContain("pl-strip");
+    expect(working).not.toContain("pl-seg");
     expect(working).not.toContain("dc-card");
     expect(page).not.toContain('data-session="idle-one"');
   });
@@ -216,12 +220,20 @@ describe("the source", () => {
   });
 });
 
-describe("narrow, a row's strip gets its own line (judge 6 daily 8)", () => {
-  it("the list follows its own width: under 560 px the strip goes under the name", () => {
+describe("narrow, a row's words get their own line (judge 6 daily 8)", () => {
+  it("the list follows its own width: under 560 px the words go under the name", () => {
     const sheet = css("components/routes/runningList.css");
     expect(sheet).toContain("container: rl-rows / inline-size;");
     const narrow = sheet.slice(sheet.indexOf("@container rl-rows (max-width: 560px)"));
     expect(narrow).not.toBe("");
-    expect(narrow).toMatch(/\.rl-head > \.rl-line \{\s*grid-column: 2 \/ -1;\s*grid-row: 2;\s*overflow: hidden;/);
+    expect(narrow).toMatch(/\.rl-head > \.rl-what \{\s*grid-column: 2 \/ -1;\s*grid-row: 2;/);
+    // A row is a line, not a box: the card under it is the one box.
+    const row = sheet.slice(sheet.indexOf(".rl-row {"), sheet.indexOf("}", sheet.indexOf(".rl-row {")));
+    expect(row).toContain("border-bottom: 1px solid var(--hair)");
+    expect(row).not.toMatch(/border-radius|background/);
+    // The card's headline and detail wrap in a row, never cut.
+    expect(sheet).toMatch(/\.rl-card :is\(\.dcc-hl, \.dcc-look, \.dcc-eff\) \{[^}]*white-space: normal;/);
+    // The words wrap; nothing is cut.
+    expect(sheet.slice(sheet.indexOf(".rl-name {"), sheet.indexOf("}", sheet.indexOf(".rl-name {")))).not.toContain("ellipsis");
   });
 });

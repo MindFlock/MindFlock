@@ -125,19 +125,64 @@ def named(text: str, rows: Iterable[dict]) -> Tuple[Optional[dict], str]:
                 hits["typo"].append(r)
     for how in ("name", "words", "typo"):
         found = hits[how]
-        # The longest name wins over one inside it ("api-auth-v2" ⊃ "api-auth").
+        # The longest name wins over one inside it ("api-auth-v2" ⊃
+        # "api-auth"). Names, not titles: "mac-mini::acme-api" holds
+        # "acme-api", yet it is the same name on another computer.
         found = [
             r
             for r in found
             if not any(
-                r is not o and _title(r).lower() in _title(o).lower() for o in found
+                r is not o
+                and _bare(r).lower() in _bare(o).lower()
+                and _bare(r).lower() != _bare(o).lower()
+                for o in found
             )
         ]
+        if len(found) > 1:
+            found = _on_which_computer(low, found)
         if len(found) == 1:
             return found[0], how
         if len(found) > 1:
             return None, "many"
     return None, ""
+
+
+def _bare(row: dict) -> str:
+    """A row's name without its computer (``mac-mini::acme-api`` →
+    ``acme-api``)."""
+    return _title(row).split("::", 1)[-1]
+
+
+def _on_which_computer(low: str, found: List[dict]) -> List[dict]:
+    """Rows of one name on several computers, narrowed by what the text
+    says: "on mac-mini" (its key or host name, dashes or spaces) keeps that
+    computer's, "here" / "on this computer" keeps this one's. Said neither
+    way, all stay: the name alone does not say which is meant."""
+    if len({_bare(r).lower() for r in found}) != 1:
+        return found
+
+    def said(name: str) -> bool:
+        parts = [re.escape(x) for x in re.split(r"[-_\s]+", name.lower()) if x]
+        return bool(parts) and bool(
+            re.search(
+                r"\bon\s+(?:the\s+)?" + r"[-_\s]+".join(parts) + r"(?![\w-])", low
+            )
+        )
+
+    there = [
+        r
+        for r in found
+        if "::" in _title(r)
+        and (
+            said(_title(r).split("::", 1)[0])
+            or (r.get("device_label") and said(str(r.get("device_label"))))
+        )
+    ]
+    if there:
+        return there
+    if re.search(r"\b(?:here|on\s+this\s+(?:computer|machine))\b", low):
+        return [r for r in found if "::" not in _title(r)] or found
+    return found
 
 
 # --------------------------------------------------------------------------- #
@@ -288,6 +333,31 @@ def nicknamed(left: List[str], rows: Iterable[dict]) -> Optional[dict]:
     return fit[0] if len(fit) == 1 else None
 
 
+def _moved_copy_of(away: dict, row: dict) -> bool:
+    """Whether ``away`` (a row on another computer) is the copy ``row``'s
+    session moved to: it carries a ``moved`` record, and its lineage is
+    ``row``'s when both rows carry one."""
+    if away is row:
+        return True
+    if not away.get("moved"):
+        return False
+    a, b = str(away.get("lineage_id") or ""), str(row.get("lineage_id") or "")
+    return not (a and b) or a == b
+
+
+def _left_here_and_moved(said: str, rows: List[dict]) -> Optional[dict]:
+    """The one session meant when a name is both a closed row here and its
+    moved copy on another computer (the same session, twice listed): the
+    closed one, whose copy :func:`_bring_back` then brings back."""
+    want = _toks(said)
+    found = [r for r in rows if want and _toks(_bare(r)) == want]
+    here = [r for r in found if "::" not in _title(r)]
+    there = [r for r in found if "::" in _title(r)]
+    if len(here) == 1 and there and all(_moved_copy_of(r, here[0]) for r in there):
+        return here[0]
+    return None
+
+
 def _bring_back(t: str, rows: List[dict]) -> Optional[dict]:
     """ "bring back X" → a reopen of X, marked ``back`` when the session named
     moved to another computer (then its moved copy is the one meant)."""
@@ -300,13 +370,22 @@ def _bring_back(t: str, rows: List[dict]) -> Optional[dict]:
         return None
     row = named(" ".join(left), rows)[0] or nicknamed(left, rows)
     if row is None:
+        row = _left_here_and_moved(" ".join(left), rows)
+    if row is None:
         return None
     name_words = _toks(_title(row).split("::", 1)[-1])
     if any(not any(_close(w, n) for n in name_words) for w in left):
         return None
     base = _title(row).split("::", 1)[-1]
+    # Its moved copy: another computer's session of the same name that
+    # MOVED there (and, when both rows say, the same session). An unrelated
+    # session that only shares the name on another computer is not it.
     away = [
-        r for r in rows if "::" in _title(r) and _title(r).split("::", 1)[-1] == base
+        r
+        for r in rows
+        if "::" in _title(r)
+        and _title(r).split("::", 1)[-1] == base
+        and _moved_copy_of(r, row)
     ]
     if away:
         return {"verb": "reopen", "title": _title(away[0]), "back": True}

@@ -98,11 +98,12 @@ export function UsagePill({ m, flash, nowSec }: { m: UsageItemModel; flash: Swit
     return (
       <>
         {m.agents.map((a, i) => (
-          <Fragment key={a.agent}>
+          <Fragment key={a.key || a.agent}>
             {i > 0 && <span className="mf-usage-sep" aria-hidden="true" />}
             <span className="mf-usage-one" data-agent={a.agent} data-unknown={a.pct == null && !a.allOut ? "true" : undefined}>
               <AgentLogo agent={a.agent} size={12} decorative />
               <span>{agentItemText(a, nowSec)}</span>
+              {a.where && <span className="mf-usage-where">{a.where}</span>}
             </span>
           </Fragment>
         ))}

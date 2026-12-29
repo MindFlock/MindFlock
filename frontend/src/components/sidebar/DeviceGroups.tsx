@@ -28,6 +28,7 @@ import type { PlacementDecision } from "../../lib/placement";
 import { deviceMenuEntries, GroupMenu } from "./PeopleGroups";
 import { deviceCounts } from "./railPin";
 import { ROW_MIME } from "./rowDnd";
+import { pickStateOf, pressGroup } from "./rowPick";
 import {
   cachedComputers,
   moveManyEntries,
@@ -261,6 +262,9 @@ export function DeviceHeader(props: {
   sessionsMenu?: MenuEntry[];
   /** While a session row is dragged: this computer as a drop line. */
   drop?: DropMark | null;
+  /** Its sessions, for the header's tick box (./rowPick): all ticked or
+   * let go at once. Absent: no box (a person's group). */
+  pickTitles?: string[];
   onToggle(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
@@ -298,6 +302,9 @@ export function DeviceHeader(props: {
     ? [...props.sessionsMenu, ...(own.length ? [{ kind: "group" as const }, ...own] : [])]
     : own;
   const dropProps = useDropLine(props.drop, undefined, props.devKey);
+  const pickTitles = props.pickTitles || [];
+  const pickState = useUi((s) => pickStateOf(s.bulkSelected, pickTitles));
+  const picking = useUi((s) => s.bulkMode);
   return (
     <>
       <li
@@ -305,12 +312,31 @@ export function DeviceHeader(props: {
           "device-group" +
           (props.peerOffline ? " peer-offline" : "") +
           (props.needs ? " has-needs" : "") +
+          (pickTitles.length ? " can-pick" : "") +
+          (picking ? " is-picking" : "") +
           dropProps.className
         }
         title={props.drop ? dropProps.title : props.title + (counts.needs ? "  ·  " + counts.needs : "")}
         data-device={props.devKey}
         {...dropProps.handlers}
       >
+        {/* Its tick box (./rowPick), in the rows' tick-box column: every
+            session of this computer at once. */}
+        {pickTitles.length > 0 && !props.drop && (
+          <button
+            type="button"
+            className={"row-pick dev-pick" + (pickState !== "off" ? " is-on" : "")}
+            role="checkbox"
+            aria-checked={pickState === "some" ? "mixed" : pickState === "on"}
+            aria-label={(pickState === "on" ? "Unselect" : "Select") + " every session on " + props.label}
+            title={(pickState === "on" ? "Unselect" : "Select") + " its " + pickTitles.length + (pickTitles.length === 1 ? " session" : " sessions")}
+            onClick={() => pressGroup(pickTitles)}
+          >
+            <span className="row-pick-box" aria-hidden="true">
+              {pickState === "on" ? <Icon name="check" size={12} /> : pickState === "some" ? <span className="row-pick-dash" /> : null}
+            </span>
+          </button>
+        )}
         {/* The header is the fold toggle: a real button, so Tab reaches it and
             a screen reader hears whether the group is open. */}
         <button

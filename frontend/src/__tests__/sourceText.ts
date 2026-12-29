@@ -4,9 +4,9 @@
  * These replaced pytest checks that grepped the BUILT bundle
  * (backend/web/static/app.js / style.css). Every bundler bump re-laid that text
  * out and broke them; source text is ours, and pinning the module that owns a
- * thing is stronger than "somewhere in app.js". Sources come through Vite's
- * glob (this project installs no node types); stylesheets need vitest.config's
- * `css.include` for `?raw`, or they read as "" (sourceText.test.ts guards it).
+ * thing is stronger than "somewhere in app.js". Sources come as one module
+ * from vitest.config.ts's `appSources` plugin (read from disk, so stylesheets
+ * are whole text too; sourceText.test.ts guards they are not empty).
  *
  * Two rules keep a move from the bundle faithful:
  *  - the bundle carried no comments, so the `code` / `normCode` / `css`
@@ -19,16 +19,13 @@
  * Paths are keyed under src/ ("lib/keymap.ts"); a typo or a moved module
  * throws instead of matching nothing. */
 
-const RAW = import.meta.glob<string>(["../**/*.{ts,tsx,css}", "!../__tests__/**"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+import APP_SOURCES from "virtual:mf-app-sources";
 
-/** Every app source file (never the tests), keyed by its path under src/. */
-export const SOURCES: Record<string, string> = Object.fromEntries(
-  Object.entries(RAW).map(([path, text]) => [path.replace(/^\.\.\//, ""), text])
-);
+/** Every app source file (never the tests), keyed by its path under src/:
+ * one module made by vitest.config.ts's `appSources` plugin (an eager
+ * `import.meta.glob` of ~1,000 files cost each test file that read source
+ * text about half a second of imports). */
+export const SOURCES: Record<string, string> = APP_SOURCES;
 
 const pick = (re: RegExp): Record<string, string> =>
   Object.fromEntries(Object.entries(SOURCES).filter(([p]) => re.test(p)));

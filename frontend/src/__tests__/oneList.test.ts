@@ -18,6 +18,7 @@ import {
   headOf,
   nextInGroup,
   noteAnswered,
+  noteSessionAnswered,
   ONE_LIST_KEY,
   ownCardFor,
   parseList,
@@ -128,6 +129,33 @@ describe("the one count and its four groups", () => {
     queryClient.removeQueries({ queryKey: ONE_LIST_KEY });
   });
 
+  it("an answer given anywhere takes the session's waiting card off at once, never a newer one", () => {
+    // Measured with a real agent: a permission answered in the terminal, in
+    // another browser or on the phone left Needs you at 1 for ~0.6 s in every
+    // window (the refetch after decisions.changed). session.answered reaches
+    // them all first.
+    const card = (id: string, band = "blocked", title = "a") => ({ id, kind: "permission", glyph: "", band, session: { title }, subject: title, since: 1, headline: "", short: "", ref: "session:" + title });
+    const body = (...cards: ReturnType<typeof card>[]) =>
+      parseList({ count: cards.length, counts: { blocked: cards.filter((c) => c.band === "blocked").length, to_check: cards.filter((c) => c.band === "to_check").length }, groups: [], cards })!;
+    queryClient.setQueryData(ONE_LIST_KEY, body(card("perm-1"), card("chk-b", "to_check", "b")));
+    noteSessionAnswered("a");
+    expect([...answeredCardsNow()]).toEqual(["perm-1"]);
+    expect(countOf(body(card("perm-1"), card("chk-b", "to_check", "b")), answeredCardsNow()).count).toBe(1);
+    // The next prompt of the same session is a card of its own: it counts.
+    expect(countOf(body(card("perm-2"), card("chk-b", "to_check", "b")), answeredCardsNow()).count).toBe(2);
+    // Only its waiting card: a card to check about the same session stays.
+    queryClient.setQueryData(ONE_LIST_KEY, body(card("chk-a", "to_check")));
+    noteSessionAnswered("a");
+    expect(answeredCardsNow().has("chk-a")).toBe(false);
+    unnoteAnswered(["session:a"]);
+    queryClient.removeQueries({ queryKey: ONE_LIST_KEY });
+  });
+
+  it("the list's bridge takes session.answered, replays aside", () => {
+    const src = code("lib/oneList.ts");
+    expect(src).toMatch(/ev\.subscribe\("session\.answered"[\s\S]{0,300}isReplay[\s\S]{0,120}noteSessionAnswered\(title\)/);
+  });
+
   it("the event's count moves the numbers before the refetch", () => {
     const l = withEventCounts(twelve(), { count: 11, counts: { blocked: 5, trouble: 2, to_check: 3, yours: 1 } });
     expect(l.count).toBe(11);
@@ -160,6 +188,22 @@ describe("the view's cards and the server's", () => {
     const out = serverOrder(cards, l.cards, () => "waiting");
     expect(out.map((x) => x.card.key)).toEqual(["p0", "p2", "x", "w", "r"]);
     expect(out.map((x) => x.group)).toEqual(["waiting", "waiting", "waiting", "stopped", "check"]);
+  });
+
+  it("an agent that waits comes first, even before the server lists its ask (walk F10)", () => {
+    // The server's card for s1 is still its check card (the question is not
+    // on the list yet), and an older "two sessions, one file" card is there.
+    const server = [
+      sc(9, "to_check", "overlap", null, { ref: "card:c9", since: NOW - 5000 }),
+      sc(1, "to_check", "review", "s1"),
+    ];
+    const cards = [own("card:c9", ""), own("ask:s1#3", "s1", { kind: "question" })];
+    const out = serverOrder(cards, server, () => "check");
+    expect(out.map((x) => x.card.key)).toEqual(["ask:s1#3", "card:c9"]);
+    expect(out[0].group).toBe("waiting");
+    // A card that does not wait keeps the server's group and place.
+    const calm = serverOrder([own("card:c9", ""), own("rv:s1", "s1", { kind: "ready_to_check" })], server, () => "check");
+    expect(calm.map((x) => x.card.key)).toEqual(["card:c9", "rv:s1"]);
   });
 
   it("after an answer the next card is the next in the same group", () => {

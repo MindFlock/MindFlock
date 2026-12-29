@@ -71,6 +71,18 @@ export interface CapabilityReport {
     room_for: number | null;
     heavy: Array<{ title: string }>;
     source?: string;
+    /** Free disk space where MindFlock keeps its work (core/disk_space.py):
+     * level ok / low / critical / unknown; `where` "this disk" or "Windows
+     * drive C:". Null or absent: an older MindFlock that doesn't say. */
+    disk?: {
+      free_mb: number | null;
+      total_mb: number | null;
+      level: string;
+      where: string;
+      /** Inside WSL: what Linux's disk file holds that Linux no longer uses,
+       * when 20 GB or more; else null. */
+      held_mb?: number | null;
+    } | null;
   };
   gpu: GpuInfo;
   power: { battery: boolean; on_battery: boolean | null; percent: number | null };
@@ -222,12 +234,46 @@ export function placedToast(p: PlacementDecision | null | undefined): string {
   return p.reason.replace(/^Auto → /, "Started on ");
 }
 
-/** The toast after a move: "Moved build-api to ML-Rig-2023 — has a GPU". */
-export function movedToast(d: { title?: string; device?: string; label?: string; auto?: boolean; reason?: string }): string {
+/** The toast after a move: "Moved build-api to ML-Rig-2023 — has a GPU".
+ * When that computer already had a session of that name, the copy there
+ * took a free one, and the toast says so: "Moved acme-api to mac-mini as
+ * acme-api-2 (mac-mini already has an acme-api)". */
+export function movedToast(d: { title?: string; device?: string; label?: string; auto?: boolean; reason?: string; remote_title?: string }): string {
   const where = d.label || d.device || "another computer";
   const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
-  const head = "Moved " + (d.title || "the session") + " to " + where + (d.auto ? " (this computer was overloaded)" : "");
+  const renamed = !!d.title && !!d.remote_title && d.remote_title !== d.title;
+  const head =
+    "Moved " +
+    (d.title || "the session") +
+    " to " +
+    where +
+    (renamed ? " as " + d.remote_title + " (" + where + " already has a session named " + d.title + ")" : "") +
+    (d.auto ? " (this computer was overloaded)" : "");
   return why && why !== "moved by hand" ? head + " — " + why : head;
+}
+
+/** The name a session moved to `where` takes there: its own, else the first
+ * free "<name>-2", "<name>-3"… (names are unique on one computer, so a
+ * name in use there cannot be kept; the server steps the same way). `taken`
+ * is that computer's names. */
+export function nameThere(name: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(name)) return name;
+  for (let n = 2; ; n++) if (!used.has(name + "-" + n)) return name + "-" + n;
+}
+
+/** What Bring back says before it, when this computer has a session of
+ * that name by now; "" when the name is free here. */
+export function comeBackLine(name: string, taken: Iterable<string>): string {
+  const here = nameThere(name, taken);
+  return here === name || !name ? "" : "This computer already has a session named " + name + ": it comes back as " + here + ".";
+}
+
+/** What a move's menu says before the move, when the computer it goes to
+ * already has a session of that name; "" when the name is free there. */
+export function nameThereLine(name: string, where: string, taken: Iterable<string>): string {
+  const there = nameThere(name, taken);
+  return there === name ? "" : where + " already has a session named " + name + ": this one will be " + there + " there.";
 }
 
 /** The proposal toast: "build-api would run better on Mac mini: …". */

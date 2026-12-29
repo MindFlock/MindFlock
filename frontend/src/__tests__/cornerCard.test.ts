@@ -24,7 +24,7 @@ vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPo
 // This page has the synced prefs (the hint waits for them: cornerOnce.test).
 const PULLED = { now: true };
 vi.mock("../lib/prefsSync", async (orig) => ({ ...((await orig()) as object), prefsPulled: () => PULLED.now }));
-const { CornerCard, cornerPick, cornerHidden, cornerKey, yesKey, moreWords, overlaps, CORNER_FOOT } = await import("../components/decisions/CornerCard");
+const { CornerCard, cornerPick, cornerHidden, cornerKey, yesKey, overlaps, CORNER_FOOT, cornerQuestion, cornerPair, CORNER_LONG } = await import("../components/decisions/CornerCard");
 const { CAREFUL_LINE, OUTWARD_LINE } = await import("../lib/outwardKeys");
 
 type Over = Record<string, unknown>;
@@ -72,10 +72,6 @@ describe("which ask the corner shows", () => {
     expect(cornerHidden({ ...ok, overlay: true })).toBe(true);
     expect(cornerHidden({ ...ok, narrow: true })).toBe(true);
     expect(cornerHidden({ ...ok, on: false })).toBe(true);
-  });
-  it("the foot counts the rest of the one list", () => {
-    expect(moreWords(12)).toBe("11 more in Needs you");
-    expect(moreWords(1)).toBe("");
   });
   it("moves to the top when it would cover the pane with the keyboard", () => {
     const corner = { top: 600, bottom: 760, left: 900, right: 1280 };
@@ -131,17 +127,15 @@ describe("the card", () => {
     expect(h).toContain("api-auth");
     expect(h).toContain("asks you · 2 min ago");
     expect(h).toContain("Wants to run: npm test");
-    expect(h).toContain("It wants to run: npm test");
-    expect(h).toContain("No thanks…");
-    expect(h).toContain("Sure, just this once");
-    expect(h).toContain(CORNER_FOOT);
-    expect(h).toContain("11 more in Needs you");
-    // Not before this page has the synced prefs: the hint may have been
-    // seen on another page or device (cornerOnce.test).
-    PULLED.now = false;
-    expect(html()).not.toContain(CORNER_FOOT);
-    PULLED.now = true;
-    expect(h).toContain('aria-label="Later"');
+    // Tune-up 1.35: one compact card — who, the question, Answer, Later;
+    // no look-at line, no foot. This No needs its why: no Yes / No here.
+    expect(h).not.toContain("It wants to run: npm test");
+    expect(h).not.toContain("No thanks…");
+    expect(h).not.toContain("Sure, just this once");
+    expect(h).toContain(">Answer<");
+    expect(h).not.toContain(CORNER_FOOT);
+    expect(h).not.toContain("11 more in Needs you");
+    expect(h).toContain(">Later<");
     // No keys shown until you go to it.
     expect(h).not.toContain("<kbd");
   });
@@ -164,7 +158,7 @@ describe("the card", () => {
     expect(src).toContain('"/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op)');
     expect(src).toContain("if (busy) return;");
     expect(src).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
-    expect(src).toContain("const a = cornerKey(e, card, armed, !!sf?.read);");
+    expect(src).toContain('const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);');
     // Its keys live on the card itself: only a focused (armed) card hears them.
     expect(src).toContain("onKeyDown={onKeyDown}");
     expect(src).not.toMatch(/addEventListener\("keydown", onKeyDown/);
@@ -259,9 +253,10 @@ describe("clear of what is read, folded to one line when no corner is free", asy
     // the bottom line over text too: the top line
     const lowLine = { top: 730, bottom: 750, left: 900, right: 1200 };
     expect(cornerSpot(whole, line, [], [low, high, lowLine])).toEqual({ place: "top", fold: true });
-    // everything covered: still one line (clear of what is being edited), never the whole card
+    // everything covered: not shown — never over a control or the line
+    // being typed (tune-up 1.35); the count and the bell still say it
     const all = { top: 0, bottom: 800, left: 0, right: 1280 };
-    expect(cornerSpot(whole, line, [], [all])).toEqual({ place: "bottom", fold: true });
+    expect(cornerSpot(whole, line, [], [all])).toEqual({ place: "off", fold: false });
     // only a panel being edited under both keeps it off
     expect(cornerSpot(whole, line, [all], [])).toEqual({ place: "off", fold: false });
   });
@@ -283,8 +278,10 @@ describe("clear of what is read, folded to one line when no corner is free", asy
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toContain("const folded = spot.fold && !armed;");
     expect(src).toContain('data-fold={fold ? "true" : undefined}');
-    expect(src).toContain("asks you: {card.headline}");
-    // a folded card's buttons are not drawn: Enter, Space, Y and N reach nothing
+    // folded: who asks and Answer, never a question cut on one line
+    expect(src).not.toContain("asks you: {card.headline}");
+    expect(src).toContain("{fold && answerBtn}");
+    // a folded card's Yes and No are not drawn: Y and N reach nothing
     expect(src).toContain('{!fold && (\n        <div className="corner-buttons">');
     // a terminal's lines take no pointer: the line at that height is read, as far as its last letter
     expect(src).toContain('const term = under.closest(".xterm");');
@@ -295,6 +292,36 @@ describe("clear of what is read, folded to one line when no corner is free", asy
     expect(src).toContain('const NOT_THE_PAGE = ".corner-card, .corner-stack, .ui-toasts, .xterm-helpers";');
     const css = code("components/decisions/CornerCard.css");
     expect(css).toContain('.corner-card[data-fold="true"] {');
-    expect(css).toMatch(/\.corner-fold-line \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  });
+});
+
+describe("tune-up 1.35: small and out of the way", () => {
+  it("the question whole in three lines, else whole sentences and Read it", () => {
+    expect(cornerQuestion("Which database should the dashboard stats use?")).toEqual({ text: "Which database should the dashboard stats use?", fits: true });
+    const long = "Paused before “Push”: you asked it to stop there. To push, add a remote in acme-api (git remote add origin <its address>), then run it again.";
+    const q = cornerQuestion(long);
+    expect(q.fits).toBe(false);
+    expect(q.text).toBe("Paused before “Push”: you asked it to stop there.");
+    expect(q.text).not.toContain("…");
+    // Not one whole sentence fits: it says so, never a cut sentence.
+    expect(cornerQuestion("word ".repeat(60))).toEqual({ text: CORNER_LONG, fits: false });
+  });
+  it("Yes and No only for a plain pair that is safe from here", () => {
+    const plainOver = { kind: "device_takes", yes: { label: "Yes", effect: "", op: "yes" }, no: { label: "No", effect: "", op: "no" } };
+    const plain = card(plainOver);
+    const like = (over: Over) => card({ ...plainOver, ...over });
+    expect(cornerPair(plain, true)).toBe(true);
+    expect(cornerPair(plain, false)).toBe(false);
+    expect(cornerPair(card(), true)).toBe(false); // its No needs a why
+    expect(cornerPair(like({ yes: { ...plainOver.yes, outward: true } }), true)).toBe(false);
+    expect(cornerPair(like({ yes: { ...plainOver.yes, careful: true } }), true)).toBe(false);
+    expect(cornerPair(like({ trust: { hash: "h" } }), true)).toBe(false);
+    expect(cornerPair(like({ kind: "choice" }), true)).toBe(false);
+    expect(cornerPair(like({ yes: { ...plainOver.yes, label: "Yes, move it to mac-mini now" } }), true)).toBe(false);
+  });
+  it("about 340 px, the question never clamped", () => {
+    const css = code("components/decisions/CornerCard.css");
+    expect(css).toMatch(/\.corner-card,\s*\.corner-card\[data-size="small"\] \{\s*width: 340px;/);
+    expect(css).toMatch(/-webkit-line-clamp: none;/);
   });
 });

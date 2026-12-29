@@ -1,0 +1,12 @@
+─────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ │ /home/dev/api/worktrees/fix-rounding-in-apply-discount-and-add-a-te
+ │ st
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel

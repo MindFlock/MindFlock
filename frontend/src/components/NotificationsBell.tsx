@@ -29,7 +29,7 @@ import type { Instance } from "../api/types";
 import { displayName, useUi } from "../state/store";
 import { relTime } from "../lib/format";
 import { selectSession } from "../lib/sessionActions";
-import { windowName } from "../lib/windowName";
+import { nameWithComputer } from "../lib/windowName";
 import { messageNotif, type MessageEventData } from "../lib/agentMessages";
 import { openTeamRun } from "../lib/flockActions";
 // Where the AnswerStrip / VerifyConfirm / WaitingRow imports stood when the
@@ -762,10 +762,10 @@ export function NotificationsBell() {
       : n.run && !n.session
       ? runLookups.name(n.run) || "Team run"
       : n.verify
-      ? verifyNotifTitle(n, n.name || windowName(n.session))
+      ? verifyNotifTitle(n, n.name || nameWithComputer(n.session))
       : // The name alone (judge 2 N9): the rail slot's "[5]" showed nowhere else.
         n.session
-        ? windowName(n.session)
+        ? nameWithComputer(n.session)
         : n.name || "—";
 
   /** Where a row's click goes. */

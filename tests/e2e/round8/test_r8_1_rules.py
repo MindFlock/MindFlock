@@ -216,6 +216,8 @@ def test_c_the_check_card_lists_the_diffs_files_and_its_reach(fleet, surface, ki
         _hash(page, "#needs-you/" + t)
         card = _card(page)
         expect(card.locator(".dc-session")).to_contain_text(t, timeout=10_000)
+        # The files sit under Details, shut: the paragraph is what decides.
+        card.locator("button", has_text="Details").first.click()
         block = card.locator("section.dcr")
         expect(block).to_be_visible()
         files = [
@@ -281,7 +283,7 @@ def test_c_the_diff_tab_has_the_same_files_and_says_who_else(fleet, surface):
 # --------------------------------------------------------------------------- #
 SELECT_ITEMS = [
     "All waiting on you",
-    "All stopped or failing",
+    "All crashed or offline",
     "All finished",
     "All sleeping",
     "All working",
@@ -299,8 +301,8 @@ def _boxes(page):
 
 def test_d_the_selection_bar_carries_every_verb_and_moves_nothing(fleet, surface):
     """P19d / SPEC §5.2.1: with nothing selected there is no bar; Ctrl+click
-    three rows and the bar shows in the lower bar with Message…, Sleep, Wake,
-    Pause, Move to, Put on a route and Close, and no pane moves; Esc clears."""
+    three rows and the list's own head turns into it: the count, Close and
+    Delete… on it, the rest under ⋯; no pane and no row moves; Esc clears."""
     page = surface("desk", "")
     expect(page.locator("section.pane").first).to_be_visible(timeout=15_000)
     expect(page.locator(".mf-selbar")).to_have_count(0)
@@ -310,23 +312,17 @@ def test_d_the_selection_bar_carries_every_verb_and_moves_nothing(fleet, surface
         page.locator("li.inst[data-title='%s'] .meta .title" % t).first.click(
             modifiers=["ControlOrMeta"]
         )
-    bar = page.locator(".mf-selbar")
+    bar = page.get_by_role("toolbar", name="Act on the 3 selected")
     expect(bar).to_be_visible()
-    expect(bar.locator(".mf-selbar-count")).to_contain_text("3 selected")
-    for sel, word in [
-        ("#selbar-message", "Message"),
-        ("#selbar-sleep", "Sleep"),
-        ("#selbar-wake", "Wake"),
-        ("#selbar-pause", "Pause"),
-        (".mf-selbar-move button", "Move to"),
-        # "Put on a route", or "Route" in a narrow window.
-        ("#selbar-route", re.compile("route", re.I)),
-        ("#selbar-close", "Close"),
-    ]:
-        expect(bar.locator(sel).first).to_contain_text(word)
-    assert bar.evaluate(
-        "b => !!b.closest('.lower-bar, #lower-bar, [class*=lower]')"
-    ), "the bar is not in the lower bar"
+    for word in ("Close", "Delete"):
+        expect(bar.get_by_role("button", name=word).first).to_be_visible()
+    # Nothing is in two places: the lower bar's copy is for a hidden list.
+    expect(page.locator(".mf-selbar")).to_have_count(0)
+    bar.get_by_role("button", name="More for the 3 sessions").click()
+    menu = page.locator("[role=menu]").last
+    for word in ("Message", "Sleep", "Wake", "Pause", "Move to", "route"):
+        expect(menu).to_contain_text(re.compile(word, re.I))
+    page.keyboard.press("Escape")
     time.sleep(0.6)
     assert _boxes(page) == before, "a pane moved when the selection started"
     page.keyboard.press("Escape")
@@ -372,7 +368,8 @@ def test_d_select_by_state_counts_as_needs_you_does_and_one_message_reaches_each
         picked.nth(i).get_attribute("data-title") for i in range(picked.count())
     )
     assert got == working, (got, working)
-    page.locator("#selbar-message").click()
+    page.get_by_role("button", name=re.compile(r"^More for the \d+ sessions")).click()
+    page.locator("[role=menu]").last.get_by_text(re.compile("^Message")).click()
     box = page.locator(".mf-selbar-msg textarea, .mf-selbar-msg input").first
     box.fill("use the new error format")
     box.press("Enter")
@@ -642,8 +639,10 @@ def test_i_a_team_is_one_thing(fleet, surface):
     lead = page.locator("li.inst[data-title='orchestrator']")
     expect(lead).to_be_visible(timeout=15_000)
     chips = lead.locator(".team-chip")
-    expect(chips.first).to_be_visible()
-    assert sum(_n(chips.nth(i).inner_text()) for i in range(chips.count())) == len(
+    # In the row whatever its width; a narrow list hides them for the name's
+    # room (SidebarRow.css), so they are counted, not looked at.
+    expect(chips.first).to_be_attached()
+    assert sum(_n(chips.nth(i).text_content()) for i in range(chips.count())) == len(
         workers
     )
     for w in workers:
@@ -662,7 +661,7 @@ def test_i_a_team_is_one_thing(fleet, surface):
     for w in workers:
         row = page.locator("li.inst[data-title='%s']" % w)
         expect(row).to_be_visible() if w in needs else expect(row).to_be_hidden()
-    expect(chips.first).to_be_visible()
+    expect(chips.first).to_be_attached()
     fold.click()
     for w in workers:
         expect(page.locator("li.inst[data-title='%s']" % w)).to_be_visible()
@@ -764,31 +763,16 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     """P19k / SPEC §6.6.1: while you type in a pane, an ask for a session not
     on screen shows in the corner without focus; Y and N go to your pane, not
     to the card; it never shows over Needs you or at 390 px."""
-    # The hint line shows on the first card a person sees, once (judge 3,
-    # N3), kept in the synced tours_seen: an earlier test's page may have
-    # been that first card, and then this one goes without it.
-    seen = "corner-hint" in (fleet.get("/api/prefs").get("tours_seen") or [])
     page = surface("desk", "")
     pane = _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
     expect(corner).to_be_visible(timeout=15_000)
-    # (A card that showed for a moment while the panes changed has not used
-    # it up: CornerCard CORNER_HINT_MS.)
-    # Folded to one line (no free corner, judge 9 finding 8) it shows no
-    # hint, and the hint is not used up.
-    folded = corner.get_attribute("data-fold") == "true"
-    if seen or folded:
-        expect(corner).not_to_contain_text("What you were typing is kept")
-    else:
-        expect(corner.locator(".corner-foot")).to_contain_text(
-            "What you were typing is kept"
-        )
     # Put every corner card away (Later), so the next one comes up while
     # the keyboard is in the pane: a new ask, worker-api's.
     for _ in range(8):
         if not corner.count():
             break
-        corner.locator("button.corner-later").click()
+        corner.locator("button.corner-later, button.corner-later-text").first.click()
         time.sleep(0.3)
     expect(corner).to_have_count(0)
     pane.locator(".xterm, .term, [class*=terminal]").first.click()
@@ -805,9 +789,6 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
         # either way it came up while the keyboard was in the pane.
         expect(corner).to_be_visible(timeout=20_000)
         expect(corner).to_have_attribute("data-armed", "false")
-        # Seen once already: never again.
-        if seen or not folded:
-            expect(corner).not_to_contain_text("What you were typing is kept")
         time.sleep(0.6)  # past the card's guard: a key now would answer it
         assert not page.evaluate(
             "() => !!document.activeElement.closest('aside.corner-card')"
@@ -932,30 +913,50 @@ def test_a_one_yes_takes_one_card_off_every_count(fleet, surface):
     )
 
 
-def test_k_after_going_to_the_corner_card_its_keys_answer(fleet, surface):
-    """P19k: Alt+A goes to the corner card; then Y answers it (or, when its
-    Yes sends work out, plain Y still does not)."""
+def _go_to_corner(page, corner, title):
+    """The corner card of ``title``, gone to with Alt+A and past its guard;
+    other sessions' cards in front of it are put away (Later)."""
+    for _ in range(12):
+        expect(corner).to_be_visible(timeout=20_000)
+        up = (corner.get_attribute("aria-label") or "").replace(" asks you", "")
+        if up == title:
+            page.keyboard.press("Alt+a")
+            expect(corner).to_have_attribute("data-armed", "true")
+            time.sleep(0.6)  # clicks and keys are held for 500 ms after it shows
+            return
+        corner.locator("button.corner-later, button.corner-later-text").first.click()
+        time.sleep(0.4)
+    raise AssertionError("%s's card never came up in the corner" % title)
+
+
+def _card_id(fleet, title):
+    return next(
+        (
+            c["id"]
+            for c in fleet.decisions()["cards"]
+            if (c.get("session") or {}).get("title") == title and c["band"] == "blocked"
+        ),
+        None,
+    )
+
+
+def test_k_y_on_a_corner_card_that_sends_work_out_only_opens_it(fleet, surface):
+    """P19k: a card whose Yes sends work out (search-index's route, paused
+    before Push) has no Yes in the corner: Y opens it in Needs you, and
+    nothing is answered."""
+    mine = _card_id(fleet, "search-index")
+    assert mine
     page = surface("desk", "")
     _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
-    expect(corner).to_be_visible(timeout=15_000)
-    title = (corner.get_attribute("aria-label") or "").replace(" asks you", "")
-    outward = corner.locator(".corner-yes[data-outward=true]").count() > 0
-    n = fleet.decisions()["count"]
-    page.keyboard.press("Alt+a")
-    expect(corner).to_have_attribute("data-armed", "true")
-    time.sleep(0.6)  # clicks and keys are held for 500 ms after it shows
+    _go_to_corner(page, corner, "search-index")
+    expect(corner.locator(".corner-yes")).to_have_count(0)
     page.keyboard.press("y")
-    if outward:
-        time.sleep(1.0)
-        assert fleet.decisions()["count"] == n
-    else:
-        fleet.set_screen(title, "idle")
-        wait_for(
-            lambda: fleet.decisions()["count"] == n - 1,
-            15,
-            what="the corner card's Y to answer %s" % title,
-        )
+    page.wait_for_function(
+        "() => location.hash.startsWith('#needs-you')", timeout=10_000
+    )
+    time.sleep(1.0)
+    assert _card_id(fleet, "search-index") == mine, "Y in the corner answered it"
 
 
 def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):

@@ -5,7 +5,7 @@
 
 import { instApi } from "../api/client";
 import { ApiError } from "../api/client";
-import { patchInstance, queryClient, refreshInstances } from "../state/queries";
+import { holdWake, patchInstance, queryClient, refreshInstances, releaseWake, wakeAnswered } from "../state/queries";
 import type { Instance, SleepInfo } from "../api/types";
 import { parkedTitles, peekTerm, releaseTerms } from "./terminals";
 import { errMsg } from "./format";
@@ -16,25 +16,28 @@ import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
 
 export async function wakeSession(title: string): Promise<boolean> {
   const rows = queryClient.getQueryData<Instance[]>(["instances"]) || [];
-  const before = rows.find((r) => r.title === title)?.sleeping ?? null;
+  const row = rows.find((r) => r.title === title);
+  const before = row?.sleeping ?? null;
   try {
     await withMemoryConfirm(
       displayName(title),
       (anyway) => {
         // At the click (and again once a memory warning was answered "start
-        // anyway"): the row stops saying Sleeping. A wake that fails puts it
-        // back.
-        if (before) patchInstance(title, { sleeping: null });
+        // anyway"): the row says Starting, and keeps saying it over every
+        // read until the agent is up. A wake that fails puts it back.
+        if (before) holdWake(title, Number(before.since) || 0);
         return instApi<{ title: string; woke: boolean }>(title, "/wake", anyway ? { json: { start_anyway: true } } : { method: "POST" });
       },
       (a) => toast(sleptLine(a))
     );
   } catch (e) {
-    if (before) patchInstance(title, { sleeping: before });
+    releaseWake(title);
+    if (before) patchInstance(title, { sleeping: before, status: row?.status || "running", waking: false });
     if (isMemoryCancel(e)) return false;
     toast("Couldn't wake " + displayName(title) + " — " + errMsg(e));
     return false;
   }
+  wakeAnswered(title);
   // Back at its prompt until the next poll says otherwise.
   forceActivity(title, "idle");
   toast("Waking " + displayName(title) + "…");

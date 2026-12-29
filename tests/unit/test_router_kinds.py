@@ -131,7 +131,13 @@ _MOVED_ROWS = [
     {"title": "flaky-ci", "name": "flaky-ci", "status": "Ready"},
 ]
 _MOVED = _MOVED_ROWS + [
-    {"title": "mac-mini::ledger-sync", "name": "ledger-sync", "status": "Ready"},
+    # The copy a move made there: its row carries the move (remote.merged_instances).
+    {
+        "title": "mac-mini::ledger-sync",
+        "name": "ledger-sync",
+        "status": "Ready",
+        "moved": {"from": "laptop", "reason": "you"},
+    },
 ]
 
 

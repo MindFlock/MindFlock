@@ -1,0 +1,610 @@
+"""Needs you: the paragraph on every card (core.decisions_story)."""
+
+from __future__ import annotations
+
+import pytest
+
+from backend.web.core import decisions as D
+from backend.web.core import decisions_story as st
+from backend.web.core import needs_you as N
+
+
+@pytest.fixture(autouse=True)
+def _fresh():
+    st.reset()
+    yield
+    st.reset()
+
+
+def _perm(**over):
+    card = {
+        "id": "c1",
+        "kind": "permission",
+        "since": 1000.0,
+        "session": {"title": "billing-export"},
+        "headline": "Wants to run a command: uv add redis",
+        "look_at": {"text": "uv add redis", "kind": "command"},
+        "yes": {
+            "label": "Sure, just once",
+            "effect": "Runs this one command",
+            "op": "yes",
+        },
+        "no": {
+            "label": "No thanks…",
+            "effect": "Answers No and tells it why",
+            "op": "no",
+        },
+    }
+    card.update(over)
+    return card
+
+
+ROW = {
+    "title": "billing-export",
+    "task": "Export invoices as CSV with a background job",
+    "asking": {
+        "dialog": {
+            "question": "Bash command — Add redis as a dependency. Do you want to proceed?",
+            "command": "uv add redis",
+        }
+    },
+}
+
+
+# --------------------------------------------------------------------------- #
+# Cleaning
+# --------------------------------------------------------------------------- #
+def test_clean_drops_markdown_tool_noise_file_lists_and_code():
+    raw = (
+        "I'll add **redis** as a `dependency` so the export job can queue work.\n\n"
+        "⏺ Bash(uv add redis)\n  ⎿  Resolved 3 packages\n\n"
+        "- `src/jobs/export.py` (+40 −2)\n- tests/test_export.py\n\n"
+        "```python\nx = 1\n```\n"
+        "## Summary\n"
+        "Then I'll run the tests."
+    )
+    out = st.clean(raw)
+    assert out == (
+        "I'll add redis as a dependency so the export job can queue work. "
+        "Then I'll run the tests."
+    )
+    for sign in ("**", "`", "⏺", "⎿", "export.py", "x = 1", "Summary"):
+        assert sign not in out
+
+
+def test_clean_masks_a_key_as_elsewhere():
+    out = st.clean("Set it with sk-ant-api03-" + "a" * 40 + " in the env.")
+    assert "sk-ant" not in out and "[removed]" in out
+
+
+def test_clean_keeps_at_most_three_sentences_and_cuts_at_a_word():
+    out = st.clean("One. Two. Three. Four. Five.")
+    assert out == "One. Two. Three."
+    long = st.clean("word " * 200, max_chars=60)
+    assert len(long) <= 60 and long.endswith("…") and " wor…" not in long
+
+
+def test_clean_of_nothing_is_nothing():
+    assert st.clean("") == ""
+    assert st.clean("```\nonly code\n```") == ""
+
+
+# --------------------------------------------------------------------------- #
+# The paragraph
+# --------------------------------------------------------------------------- #
+def test_facts_say_only_what_the_card_does_not_owner_example():
+    """The owner's billing-export card: the headline, "1 min ago" and each
+    button's line are on the card already. The paragraph is the work, why
+    it asks now, and what changes."""
+    out = st.compose(_perm(), ROW, now=1000.0 + 4 * 60)
+    assert out["from"] == "facts"
+    assert out["story"] == (
+        "It is exporting invoices as CSV with a background job, and wants to "
+        "add redis as a dependency for it. That adds a new package to the project."
+    )
+
+
+def test_no_time_no_missing_message_no_yes_no_no_headline_twice():
+    out = st.compose(_perm(), ROW, now=1000.0 + 4 * 60)
+    for gone in ("minute", "ago", "no message", "Yes:", "No:", "It wants to run"):
+        assert gone not in out["story"]
+
+
+def test_a_check_card_that_only_repeats_its_headline_says_nothing():
+    """ "It was asked to draft the 1.4 release notes. Yes: Already committed…"
+    under "Drafted the 1.4.0 release notes from the merged PRs.": both are
+    on the card already."""
+    card = _perm(
+        kind="review",
+        headline="Drafted the 1.4.0 release notes from the merged PRs.",
+        look_at=None,
+        yes={"effect": "Already committed; pushes it and opens a PR into main"},
+        no={"effect": "You say why and the agent fixes it"},
+    )
+    out = st.compose(card, {"task": "Draft the 1.4 release notes"})
+    assert out["story"] == ""
+
+
+def test_a_check_card_says_the_work_when_the_headline_does_not():
+    card = _perm(kind="review", headline="2 tests failed", look_at=None)
+    out = st.compose(card, {"task": "Find out why the dashboard test is flaky"})
+    assert out["story"] == "It was asked to find out why the dashboard test is flaky."
+
+
+def test_its_last_message_comes_before_the_task_alone():
+    out = st.compose(
+        _perm(), ROW, reply="I need redis for the job queue, so I'm adding it."
+    )
+    assert out["from"] == "reply"
+    assert out["story"] == (
+        "It is exporting invoices as CSV with a background job, and wants to "
+        "add redis as a dependency for it. Before asking, it said: I need redis "
+        "for the job queue, so I'm adding it. That adds a new package to the project."
+    )
+
+
+def test_what_cannot_be_undone_is_said():
+    for cmd, line in (
+        ("rm -rf build/cache", "That can't be undone."),
+        ("git push --force origin main", "That can't be undone."),
+        ("git reset --hard HEAD~3", "That can't be undone."),
+        ("git push origin main", "That sends work off this computer."),
+        ("npm install left-pad", "That adds a new package to the project."),
+    ):
+        card = _perm(
+            headline="Wants to run a command: " + cmd,
+            look_at={"text": cmd, "kind": "command"},
+        )
+        row = {"task": "Tidy the build", "asking": {"dialog": {"command": cmd}}}
+        out = st.compose(card, row)
+        assert out["story"] == "It is tidying the build. " + line, cmd
+
+
+def test_the_report_comes_first():
+    card = _perm(
+        kind="review",
+        headline="Drafted the notes.",
+        yes={"effect": "Commits it"},
+        no=None,
+    )
+    out = st.compose(
+        card,
+        ROW,
+        report="Drafted the notes. Wrote one line per merged PR.",
+        reply="ignored",
+    )
+    assert out["from"] == "report"
+    assert out["story"] == (
+        "It was asked to export invoices as CSV with a background job. "
+        "Its report: Wrote one line per merged PR."
+    )
+
+
+def test_a_report_that_is_the_headline_is_not_a_missing_report():
+    card = _perm(
+        kind="review",
+        headline="Drafted the notes.",
+        yes={"effect": "Commits it"},
+        no=None,
+    )
+    out = st.compose(card, ROW, report="Drafted the notes.")
+    assert out["from"] == "report"
+    assert "without a report" not in out["story"]
+
+
+def test_a_lead_names_itself_as_who_asked():
+    card = _perm(kind="review", headline="Ready to check", look_at=None)
+    out = st.compose(card, dict(ROW, parent="orchestrator"))
+    assert out["story"] == (
+        "orchestrator asked it to export invoices as CSV with a background job."
+    )
+
+
+def test_a_choice_says_its_work_and_no_filler():
+    card = _perm(
+        kind="choice",
+        headline="Which database should the dashboard stats use?",
+        yes=None,
+        no=None,
+        look_at=None,
+        choice={"options": [{"key": "1"}]},
+    )
+    out = st.compose(card, {"task": "Add dashboard stats"})
+    assert out["story"] == "It is adding dashboard stats."
+
+
+def test_an_ask_with_nothing_known_says_only_what_the_command_changes():
+    out = st.compose(_perm(), {"title": "billing-export"})
+    assert out["story"] == "That adds a new package to the project."
+    out = st.compose(
+        _perm(look_at={"text": "ls", "kind": "command"}), {"title": "billing-export"}
+    )
+    assert out["story"] == ""
+
+
+def test_a_task_that_is_not_an_order_reads_as_what_it_works_on():
+    out = st.compose(_perm(look_at=None), {"task": "CSV export for invoices"})
+    assert out["story"] == "It is working on CSV export for invoices."
+
+
+def test_the_model_speaks_only_when_nothing_else_did():
+    out = st.compose(
+        _perm(),
+        ROW,
+        model="It is exporting invoices. It waits for an OK to add redis.",
+    )
+    assert out["from"] == "model"
+    assert out["story"] == (
+        "It is exporting invoices. It waits for an OK to add redis. "
+        "That adds a new package to the project."
+    )
+
+
+def test_the_model_is_asked_for_what_the_card_does_not_show():
+    p = st.model_prompt(_perm(), ROW)
+    assert "headline" not in p.lower() or "already" in p.lower()
+    assert "Do not repeat" in p
+    assert "how long ago" in p
+
+
+# --------------------------------------------------------------------------- #
+# Attach: at once, kept, filled in behind
+# --------------------------------------------------------------------------- #
+def test_attach_reads_the_transcript_once_and_keeps_it():
+    calls = []
+
+    def reply(title):
+        calls.append(title)
+        return "I need redis for the job queue."
+
+    cards = [_perm()]
+    st.attach(
+        cards,
+        {"billing-export": ROW},
+        reply=reply,
+        model=lambda c, r: "",
+        background=False,
+        now=1000.0,
+    )
+    assert cards[0]["story_from"] == "reply"
+    assert "I need redis" in cards[0]["story"]
+    again = [_perm()]
+    st.attach(
+        again,
+        {"billing-export": ROW},
+        reply=reply,
+        model=lambda c, r: "",
+        background=False,
+    )
+    assert again[0]["story"] == cards[0]["story"]
+    assert calls == ["billing-export"]
+
+
+def test_attach_asks_the_model_once_when_nothing_was_said():
+    asked = []
+
+    def model(card, row):
+        asked.append(card["id"])
+        return "It waits for an OK to add redis."
+
+    for _ in range(2):
+        cards = [_perm()]
+        st.attach(
+            cards,
+            {"billing-export": ROW},
+            reply=lambda t: "",
+            model=model,
+            background=False,
+        )
+        assert cards[0]["story_from"] == "model"
+    assert asked == ["c1"]
+
+
+def test_attach_with_the_model_off_says_the_facts_never_the_minutes():
+    """The card's head says how long ago; the paragraph never does (it would
+    go stale while the facts are kept)."""
+    cards = [_perm()]
+    st.attach(
+        cards,
+        {"billing-export": ROW},
+        reply=lambda t: "",
+        model=lambda c, r: "",
+        background=False,
+        now=1000.0 + 120,
+    )
+    assert cards[0]["story_from"] == "facts"
+    assert cards[0]["story"].startswith("It is exporting invoices")
+    assert "ago" not in cards[0]["story"]
+
+
+def test_the_model_is_off_under_tests_and_with_words_only(monkeypatch):
+    # Under pytest the real CLI is never run: the call answers nothing.
+    assert st.ask_model(_perm(), ROW) == ""
+    from backend.web.core import prompt_router
+
+    monkeypatch.setattr(prompt_router, "dispatch_settings", lambda: {"model": "words"})
+    monkeypatch.setattr(
+        prompt_router, "ask_model", lambda p: pytest.fail("asked while off")
+    )
+    assert st.ask_model(_perm(), ROW) == ""
+
+
+def test_attach_never_waits_a_report_shows_at_once():
+    card = _perm(
+        kind="review",
+        _report="Wrote the export job and its tests.",
+        yes={"effect": "Commits it"},
+        no=None,
+    )
+    st.attach(
+        [card],
+        {"billing-export": ROW},
+        reply=lambda t: pytest.fail("no read needed"),
+        background=False,
+    )
+    assert card["story_from"] == "report"
+    assert card["topic"] == "Export invoices as CSV with a background job"
+
+
+def test_a_remote_session_uses_its_rows_snippet():
+    card = _perm(session={"title": "mac-mini::docs"})
+    row = dict(ROW, last_turn="Adding redis so the queue works.")
+    st.attach([card], {"mac-mini::docs": row}, model=lambda c, r: "", background=False)
+    assert card["story_from"] == "reply"
+    assert "Adding redis so the queue works." in card["story"]
+
+
+# --------------------------------------------------------------------------- #
+# What the list and readers see
+# --------------------------------------------------------------------------- #
+def test_a_review_row_says_what_is_ready():
+    card = {
+        "kind": "review",
+        "topic": "CSV export with a background job",
+        "line": D.session_line("review", "Ready to review"),
+    }
+    assert N.short_of(card) == "CSV export with a background job"
+    # A landed or half-way line still says its state.
+    landed = dict(card, line=D.session_line("landed", "Landed"))
+    assert N.short_of(landed) == "Landed"
+    assert (
+        N.short_of(
+            {"kind": "review", "line": D.session_line("review", "Ready to review")}
+        )
+        == "Ready to review"
+    )
+
+
+def test_the_fingerprint_moves_when_a_paragraph_fills_in():
+    a = {"id": "x", "band": "blocked", "headline": "h", "yes": None, "no": None}
+    assert D.fingerprint([a]) != D.fingerprint([dict(a, story="It was asked to…")])
+
+
+def test_public_cards_keep_story_and_drop_internals():
+    card = dict(
+        _perm(),
+        story="s",
+        story_from="facts",
+        topic="t",
+        _report="r",
+        _topic="t",
+        _acts={},
+        _key="k",
+    )
+    out = D.public(card)
+    assert out["story"] == "s" and out["topic"] == "t" and out["story_from"] == "facts"
+    assert not [k for k in out if k.startswith("_")]
+
+
+# --------------------------------------------------------------------------- #
+# Headlines say the whole thing (a question a person decides on is never cut)
+# --------------------------------------------------------------------------- #
+NOW = 1_800_000_000.0
+
+
+def _asking_row(dialog):
+    from backend.web.core import outbox
+
+    row = {
+        "title": "billing-export",
+        "repo": "/src/acme-api",
+        "program": "claude",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "clarify",
+        "activity_since": NOW - 60,
+        "asking": {"kind": "dialog", "ts": NOW - 5, "seq": 1, "dialog": dialog},
+    }
+    waiting = outbox.build([row], [], {}, now=NOW, today_start=NOW)["groups"]["waiting"]
+    return D.build([row], waiting, now=NOW)
+
+
+def test_a_long_command_is_whole_below_and_not_cut_in_the_headline():
+    cmd = "python scripts/export_invoices.py " + " ".join(
+        "--flag-%d value" % i for i in range(30)
+    )
+    dialog = {
+        "kind": "dialog",
+        "id": "d",
+        "parsed": True,
+        "question": "Do you want to proceed?",
+        "command": cmd,
+        "options": [
+            {"key": "1", "label": "Yes", "kind": "yes"},
+            {"key": "3", "label": "No", "kind": "no"},
+        ],
+    }
+    (card,) = _asking_row(dialog)
+    assert "…" not in card["headline"]
+    assert card["look_at"]["text"] == cmd
+    short = dict(dialog, command="uv add redis")
+    (card,) = _asking_row(short)
+    assert card["headline"].endswith(": uv add redis")
+
+
+def test_a_prompt_it_could_not_read_says_so_not_a_screen_scrap():
+    dialog = {
+        "kind": "dialog",
+        "id": "d",
+        "parsed": False,
+        "question": "←/→ to move · Enter to pick",
+        "options": [],
+    }
+    (card,) = _asking_row(dialog)
+    assert card["unreadable"] is True
+    assert card["headline"] == D.UNREAD_HEADLINE
+
+
+# --------------------------------------------------------------------------- #
+# F11: a Bash permission's headline says what it will run
+# --------------------------------------------------------------------------- #
+def test_a_bash_permission_that_mentions_writing_says_it_runs_a_command():
+    dialog = {
+        "kind": "dialog",
+        "id": "d",
+        "parsed": True,
+        "heading": "Bash command",
+        "question": "Bash command — Write the invoices to a CSV file. Do you want to proceed?",
+        "command": "python scripts/export.py > out/invoices.csv",
+        "options": [
+            {"key": "1", "label": "Yes", "kind": "yes"},
+            {"key": "3", "label": "No", "kind": "no"},
+        ],
+    }
+    assert D.dialog_want(dialog) == "Wants to run a command"
+    (card,) = _asking_row(dialog)
+    assert (
+        card["headline"]
+        == "Wants to run a command: python scripts/export.py > out/invoices.csv"
+    )
+    # A real file edit still says so.
+    edit = {
+        "heading": "Edit file",
+        "question": "Do you want to make this edit to app.py?",
+        "command": "",
+    }
+    assert D.dialog_want(edit) == "Wants to change a file"
+    shell = {"heading": "shell", "question": "Delete the old exports?", "command": ""}
+    assert D.dialog_want(shell) == "Wants to run a command"
+
+
+# --------------------------------------------------------------------------- #
+# Walk F7: finished, not committed — a card that says what is there
+# --------------------------------------------------------------------------- #
+def _finished_row(**kw):
+    row = {
+        "title": "billing-export",
+        "repo": "/src/acme-api",
+        "branch": "feat/billing-export",
+        "program": "claude",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "stage": "agent",
+        "activity": "idle",
+        "activity_since": NOW - 300,
+        "task": "Export invoices as CSV with a background job",
+        "last_turn": {"at": NOW - 300},
+        "diff_stat": {
+            "files": 3,
+            "additions": 48,
+            "deletions": 3,
+            "uncommitted": {"files": 3, "additions": 48, "deletions": 3},
+        },
+    }
+    row.update(kw)
+    return row
+
+
+def test_finished_work_not_committed_gets_a_card_with_the_next_step():
+    (card,) = D.build([_finished_row()], [], now=NOW)
+    assert card["kind"] == "finished"
+    assert card["band"] == "to_check"
+    assert "3 files" in card["headline"] and "not committed" in card["headline"]
+    assert card["yes"]["label"] == "Commit it"
+    assert "nothing is pushed" in card["yes"]["effect"].lower()
+    assert card["_acts"]["yes"][0]["path"] == "/api/instances/billing-export/ship-now"
+    assert card["_acts"]["yes"][0]["json"] == {"lane": "commit"}
+    assert card["no"]["note_required"] is True
+    assert N.short_of(card) == "Finished, not committed"
+
+
+def test_no_finished_card_while_it_works_asks_has_a_review_or_nothing_is_left():
+    assert D.build([_finished_row(activity="working")], [], now=NOW) == []
+    clean = _finished_row(diff_stat={"files": 3, "uncommitted": {"files": 0}})
+    assert D.build([clean], [], now=NOW) == []
+    assert D.build([_finished_row(stage="committed")], [], now=NOW) == []
+    assert D.build([_finished_row(last_turn=None)], [], now=NOW) == []
+    assert D.build([_finished_row(hidden_by="verify")], [], now=NOW) == []
+    review = {
+        "id": "c_be",
+        "session": "billing-export",
+        "title": "CSV export",
+        "finished_at": NOW - 100,
+        "claims": [],
+        "steps": [],
+        "verdict": None,
+    }
+    cards = D.build([_finished_row()], [], now=NOW, reviews=[review])
+    assert [c["kind"] for c in cards] == ["review"]
+
+
+def test_a_proof_line_is_never_cut_walk_f12():
+    how = (
+        "ran uv run pytest -q tests/unit/test_export.py "
+        + "and checked the CSV by hand " * 10
+    )
+    review = {
+        "id": "c_be",
+        "session": "billing-export",
+        "title": "CSV export",
+        "finished_at": NOW - 100,
+        "claims": [
+            {"text": "Exports CSV", "evidence": {"result": "pass", "how": how}},
+            {"text": "Handles refunds"},
+        ],
+        "steps": [],
+        "verdict": None,
+    }
+    (card,) = D.build([], [], now=NOW, reviews=[review])
+    checks = {c["name"]: c for c in card["review"]["checks"]}
+    assert checks["Exports CSV"]["detail"] == " ".join(how.split())
+    assert checks["Handles refunds"]["detail"] == D.NO_PROOF
+
+
+def test_before_its_message_is_read_the_card_never_says_it_left_none():
+    """The transcript is read on the background thread: meanwhile the card
+    says only what is known, never "without a message" (seen in the
+    scratch app: the agent had left one)."""
+    import threading
+
+    gate = threading.Event()
+
+    def slow_reply(title):
+        gate.wait(5)
+        return "I added the stats client with a test."
+
+    card = _perm(id="c-slow")
+    st.attach(
+        [card],
+        {"billing-export": ROW},
+        now=1100.0,
+        reply=slow_reply,
+        model=lambda c, r: "",
+        done=lambda: None,
+    )
+    assert "message" not in card["story"]
+    assert card["story_from"] == "facts"
+    gate.set()
+    # Once read and empty, it may say so.
+    card2 = _perm(id="c-none")
+    st.attach(
+        [card2],
+        {"billing-export": ROW},
+        now=1100.0,
+        reply=lambda t: "",
+        model=lambda c, r: "",
+        background=False,
+    )
+    assert "message" not in card2["story"]

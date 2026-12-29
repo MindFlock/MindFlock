@@ -43,6 +43,7 @@ import {
   barItems,
   foldedAs,
   foldLevel,
+  foldRuleAt,
   foldSteps,
   itemInContext,
   middleHolder,
@@ -203,11 +204,13 @@ const ItemCtx = createContext<ItemFrame | null>(null);
 
 /** One item: its render, inside what <BarButton> needs to know. No element
  * of its own, so a render that returns null draws nothing. */
-function BarItemSlot({ spec, ctx, folded }: ItemFrame) {
+function BarItemSlot({ spec, ctx, folded, level }: ItemFrame & { level: number }) {
   const Render = spec.render;
+  // Only an item that folds more than once is told its step.
+  const step = Array.isArray(spec.foldAs) ? (foldRuleAt(spec, level)?.step ?? null) : undefined;
   return (
     <ItemCtx.Provider value={{ spec, ctx, folded }}>
-      <Render ctx={ctx} folded={folded} bar={spec.bar} />
+      {step === undefined ? <Render ctx={ctx} folded={folded} bar={spec.bar} /> : <Render ctx={ctx} folded={folded} bar={spec.bar} foldStep={step} />}
     </ItemCtx.Provider>
   );
 }
@@ -215,6 +218,9 @@ function BarItemSlot({ spec, ctx, folded }: ItemFrame) {
 export type BarButtonProps = {
   /** Its name: the tooltip, and the button's name when only the icon shows. */
   label: string;
+  /** The button's name even while words show, when the words leave
+   * something out ("Free disk space: …"; the disk item). */
+  ariaLabel?: string;
   kbd?: string;
   icon?: IconName;
   /** The words beside the icon. Left out (or folded to `icon`): icon only. */
@@ -239,7 +245,7 @@ export type BarButtonProps = {
 
 /** The button an item draws. Opens the item's popover, if it has one, or
  * its `menu`. */
-export function BarButton({ label, kbd, icon, children, mono, dot, onClick, menu, menuLabel, active, className }: BarButtonProps) {
+export function BarButton({ label, ariaLabel, kbd, icon, children, mono, dot, onClick, menu, menuLabel, active, className }: BarButtonProps) {
   const frame = useContext(ItemCtx);
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -263,7 +269,7 @@ export function BarButton({ label, kbd, icon, children, mono, dot, onClick, menu
             (active || open ? " is-active" : "") +
             (className ? " " + className : "")
           }
-          aria-label={iconOnly ? label : undefined}
+          aria-label={ariaLabel || (iconOnly ? label : undefined)}
           aria-haspopup={popover ? "dialog" : menu ? "menu" : undefined}
           aria-expanded={popover || menu ? open : undefined}
           data-bar-item={frame?.spec.id}
@@ -416,7 +422,7 @@ export function Bar({ name, ctx, className, children }: BarProps) {
             {inZone.map((it) => {
               const folded = foldedAs(it, level, holder);
               if (folded === "hide" || folded === "menu") return null;
-              return <BarItemSlot key={it.id} spec={it} ctx={ctx} folded={folded} />;
+              return <BarItemSlot key={it.id} spec={it} ctx={ctx} folded={folded} level={level} />;
             })}
             {toMenu.length > 0 && <FoldedMenu items={toMenu} ctx={ctx} />}
           </div>

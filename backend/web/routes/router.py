@@ -133,7 +133,12 @@ async def router_route(payload: dict, request: Request) -> JSONResponse:
 
 
 async def _send_to(title: str, text: str, request: Request):
-    """``POST /api/instances/{title}/send`` in process → ``(status, body)``."""
+    """``POST /api/instances/{title}/send`` in process → ``(status, body)``.
+    A session on another computer (``<device>::<title>``, picked when the
+    person answered "which one?") gets it over the link, the way the
+    browser's own request for that title would go."""
+    if "::" in title:
+        return await _send_elsewhere(title, text, request)
     resp = await _server().instance_send(
         title, {"text": text, "dialog_safe": True}, request
     )
@@ -142,6 +147,30 @@ async def _send_to(title: str, text: str, request: Request):
     except Exception:  # noqa: BLE001
         body = {}
     return resp.status_code, body if isinstance(body, dict) else {}
+
+
+async def _send_elsewhere(title: str, text: str, request: Request):
+    """``POST /api/instances/<title>/send`` on the computer ``title`` names
+    (``<device>::<title>``) → ``(status, body)``; 502 when it is not
+    connected."""
+    from urllib.parse import quote
+
+    from backend.web.core import remote as _remote
+
+    device, _, bare = title.partition("::")
+    dev = _remote._device_by_name(device)
+    if dev is None or not _remote.is_connected(dev):
+        return 502, {"error": "%s is not connected" % device}
+    status, body = await _remote.post_json(
+        dev,
+        "/api/instances/%s/send" % quote(bare, safe=""),
+        {"text": text, "dialog_safe": True},
+        timeout=30.0,
+        auth=await _remote.may_lend_credential(request.scope),
+    )
+    if not status:
+        return 502, {"error": "%s did not answer" % device}
+    return status, body if isinstance(body, dict) else {}
 
 
 def _queue_to(title: str, text: str) -> Tuple[int, dict]:
@@ -239,9 +268,12 @@ async def _start_new(text: str, repo_path: str, start_anyway: bool, request: Req
     """``POST /api/instances`` in process → ``(status, body)``: a session
     named from the task, in ``repo_path`` (else the guess the New dialog
     pre-selects), the text as its first prompt."""
+    # A shared file on another of your computers, named by its code: fetched
+    # before the session starts (it expands the codes as it starts).
+    await _server()._hub_prefetch(request, None, text)
     base = _session_create.title_from_prompt(text) or "untitled"
     title = await asyncio.to_thread(_session_create.free_title, base)
-    payload = {"title": title, "prompt": text}
+    payload = {"title": title, "prompt": text, "from_main": True}
     if repo_path:
         payload["repo_path"] = repo_path
     else:

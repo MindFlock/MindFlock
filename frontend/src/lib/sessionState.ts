@@ -821,7 +821,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // over the error dialog it stays up on.
   if (inst.agent_start) return agentStartState(inst, inst.agent_start);
   if (inst.pending || inst.status === "loading")
-    return { state: "starting", label: STATE_LABEL.starting, tone: "muted", inBell: false, restartable: false, hint: "Provisioning workspace" };
+    return { state: "starting", label: STATE_LABEL.starting, tone: "muted", inBell: false, restartable: false, hint: inst.waking ? "Waking its agent; it carries on with the same conversation" : "Provisioning workspace" };
   // Its agent isn't installed here or isn't signed in (the row's
   // `agent_block`, backend core/agent_block): never Idle, a Question over its
   // sign-in screen or "Agent closed". The server's one reading, so the rail,

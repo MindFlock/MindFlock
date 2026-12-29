@@ -37,7 +37,7 @@ import { verbRows } from "./verbRows";
 import type { KeymapHost } from "../../lib/keymap";
 import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
-import { windowName } from "../../lib/windowName";
+import { nameWithComputer, windowName } from "../../lib/windowName";
 import { toast } from "../../lib/toast";
 import { needsYouNow } from "../../lib/needsYou";
 import { TEMPLATES_CHANGED, ensureTemplates } from "../../lib/templates";
@@ -55,6 +55,8 @@ import { StateChip } from "../ui/StateChip";
 import type { StateTone } from "../../lib/stateWords";
 import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
 import { PastSessionDialog } from "./PastSessionDialog";
+import { PlacePicker } from "./PlacePicker";
+import { bareTitle } from "./placeChoice";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import {
@@ -66,6 +68,7 @@ import {
   closedRows,
   commandHolds,
   exactName,
+  exactNames,
   findClosed,
   isKeyHint,
   LEGEND_KEYWORDS,
@@ -96,6 +99,7 @@ import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
 import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
 import { boxAllows, openTopBox, toggleTopBox, topBoxDraft, topBoxTake, topBoxText, giveBack } from "../../lib/topBoxOpen";
+import { ALONE_WORDS, codesOnly, pressEnter, useTopBoxFiles } from "./topBoxFiles";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -377,6 +381,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
     setText(t);
     topBoxDraft.save(t);
   }, []);
+  // Pictures and files: chips at once, Enter waits for them (topBoxFiles).
+  const files = useTopBoxFiles(fieldRef, text, write);
   const writeRef = useRef<(key: string) => void>(() => {});
   writeRef.current = (key) => write(text + key);
 
@@ -502,11 +508,21 @@ export function TopBox({ host }: { host: KeymapHost }) {
   // --- what the box knows -----------------------------------------------------
   const sessions = useMemo(() => (open ? finderRows() : []), [open]);
   const nameToTitle = useMemo(() => {
+    // A name sessions on two computers share names neither: it is left out,
+    // so the server asks "Which one: here or on mac-mini?" rather than this
+    // box picking one silently.
     const m = new Map<string, string>();
+    const shared = new Set<string>();
+    const put = (name: string, title: string) => {
+      const had = m.get(name);
+      if (had !== undefined && had !== title) shared.add(name);
+      else m.set(name, title);
+    };
     for (const s of sessions) {
-      m.set(s.title, s.title);
-      if (s.name) m.set(s.name, s.title);
+      put(s.title, s.title);
+      if (s.name) put(s.name, s.title);
     }
+    for (const n of shared) m.delete(n);
     return m;
   }, [sessions]);
   const names = useMemo(() => [...nameToTitle.keys()], [nameToTitle]);
@@ -744,7 +760,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
       return out;
     }
 
-    const hit = mode === "name" ? exactName(text, sessions) : null;
+    // The exact name of sessions on two computers: both are offered, each
+    // with its computer, and Enter opens neither until one is picked.
+    const hits = mode === "name" ? exactNames(text, sessions) : [];
+    const hit = hits.length === 1 ? hits[0] : null;
+    const twins: Row[] =
+      hits.length > 1
+        ? hits.map((r, i) => ({ ...sessionRow(r, i, manyDevices), key: "open:" + r.title, kind: "open", label: "Open " + nameWithComputer(r.title), icon: "chev-r" }))
+        : [];
     const closedHit = mode === "closed" ? exactName(text, closed) : null;
     // A short search that something holds leads with that match.
     let lead: Row | null = null;
@@ -779,13 +802,15 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes
     // after them, so a name search never starts an agent.
     const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
-    const openRows: Row[] = named.map((r, i) => ({
-      ...sessionRow(r, i, manyDevices),
-      key: "open:" + r.title,
-      kind: "open",
-      label: "Open " + r.name,
-      icon: "chev-r",
-    }));
+    const openRows: Row[] = twins.length
+      ? twins
+      : named.map((r, i) => ({
+          ...sessionRow(r, i, manyDevices),
+          key: "open:" + r.title,
+          kind: "open",
+          label: "Open " + nameWithComputer(r.title),
+          icon: "chev-r",
+        }));
     // A question about MindFlock itself ("how do I use this from my
     // phone", "where is Needs you") or a stop with a slip in it ("stop
     // allstop everything"): Ask how something works (or Stop all…) is the
@@ -1021,6 +1046,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     const ne = e.nativeEvent;
     if (ne.isComposing) return;
+    if (files.composer.onKeyDown(e)) return; // the file: picker took the key
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -1062,6 +1088,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
       e.preventDefault();
+      // A picture still on its way: Enter waits for it, then goes.
+      if (files.waitThen(() => pressEnter(fieldRef.current))) return;
+      // Only pictures: where they go is asked, never guessed.
+      if (!many && cursor === 0 && codesOnly(text)) {
+        toast(ALONE_WORDS);
+        return;
+      }
       if (wb.viewProps.confirm) {
         wb.viewProps.onConfirm?.();
         return;
@@ -1087,7 +1120,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
         aria-selected={on}
         className={"tbx-row" + (on ? " is-on" : "") + (r.kind === "dispatch" ? " is-dispatch" : "")}
         onMouseMove={() => !on && setCursor(rows.indexOf(r))}
-        onClick={() => runRow(r)}
+        onClick={() => {
+          if (files.waitThen(() => (document.querySelector('[data-row="' + CSS.escape(r.key) + '"]') as HTMLElement | null)?.click())) return;
+          runRow(r);
+        }}
       >
         <span className="tbx-ic" aria-hidden="true">
           {r.icon ? <Icon name={r.icon} size={14} /> : null}
@@ -1124,8 +1160,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
             autoComplete="off"
             spellCheck={false}
             value={text}
+            onPaste={files.composer.onPaste}
+            onDragOver={files.composer.onDragOver}
+            onDragLeave={files.composer.onDragLeave}
+            onDrop={files.composer.onDrop}
             onChange={(e) => {
               write(e.target.value);
+              files.composer.onInput(e.target);
               if (batch) leaveTrail(); // Undo stays, in a notice
               if (sentOn) useSentView.getState().set(false);
               if (!e.target.value.trim()) setOnePlace(false);
@@ -1133,8 +1174,12 @@ export function TopBox({ host }: { host: KeymapHost }) {
             }}
             onKeyDown={onKey}
           />
+          {files.composer.attach}
           <Kbd>Esc</Kbd>
         </div>
+        {files.composer.chips}
+        {files.composer.popup}
+        <PlacePicker text={text} guest={guest} pieces={placed.ready ? placed.pieces : null} failed={placed.failed} />
         <div className="tbx-body" id="palette-list">
           {sentOn ? (
             <RecentlySent
@@ -1198,6 +1243,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
                           pickedFrom.current = new Set(lineKeys(splitThoughts(text)));
                           setChanged(new Set());
                           setPicks((m) => ({ ...m, [key]: place }));
+                          // Back to the words, so Enter sends: the menu
+                          // returns focus only when it is still inside it,
+                          // and the row it came from may have moved.
+                          fieldRef.current?.focus({ preventScroll: true });
                         }}
                       />
                     ) : null}
@@ -1257,7 +1306,10 @@ export function oneSendWords(one: Piece | null): string {
 function placeLabel(p: Place): string {
   if (p.kind !== "session") return placeWords(p);
   const how = sessionHow(p);
-  return namesLine([p.title, ...(p.also || [])].map(windowName)) + (how ? " · " + how : "");
+  // With other computers the server says where (`computer`): every line
+  // reads "api-auth on this computer" or "trainer on ML-Rig-2023".
+  const names = p.computer ? namesLine([p.title, ...(p.also || [])].map(bareTitle)) + " on " + p.computer : namesLine([p.title, ...(p.also || [])].map(nameWithComputer));
+  return names + (how ? " · " + how : "");
 }
 
 /** The Enter row's small line: where Enter sends it, the very place the
@@ -1365,7 +1417,7 @@ export function changeEntries(sessions: readonly string[], now: Place | null, pi
     { id: "idea", label: "Save as an idea", icon: "idea", checked: on(idea), onSelect: () => pick(idea) },
     ...sessions.map((title): MenuEntry => {
       const p: Place = { kind: "session", title, how: "picked", why: "You picked it", confidence: "" };
-      return { id: "s:" + title, label: "Send to " + windowName(title), icon: "terminal", checked: on(p), onSelect: () => pick(p) };
+      return { id: "s:" + title, label: "Send to " + nameWithComputer(title), icon: "terminal", checked: on(p), onSelect: () => pick(p) };
     }),
   ];
 }

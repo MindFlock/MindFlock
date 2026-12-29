@@ -141,7 +141,7 @@ describe("the pane strip replaces the guided next step while a flight is in the 
     // route is in the status line's route slot (grid/PaneRouteStrip, T-041),
     // which replaced the old PaneFlightStrip row.
     const head = pane.indexOf("<PaneHead\n");
-    const strip = pane.indexOf("route={(size) => <PaneRouteStrip inst={inst} size={size} />}");
+    const strip = pane.search(/route=\{\(size\) => [^\n]*<PaneRouteStrip /);
     const body = pane.indexOf('<div className="pane-body" ref={bodyRef}>');
     expect(head).toBeGreaterThan(0);
     expect(head < strip && strip < body).toBe(true);

@@ -40,6 +40,7 @@ export const EXPERIMENT_IDS = [
   "joint",
   "guest-chat",
   "people-canvas",
+  "start-branch",
   "trust",
 ] as const;
 

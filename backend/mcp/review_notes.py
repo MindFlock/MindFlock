@@ -29,17 +29,10 @@ from backend.mcp.protocol import ToolContext, ToolError
 __all__ = ["ReviewNoteTools", "D_LIST_REVIEW_NOTES", "S_LIST_REVIEW_NOTES"]
 
 D_LIST_REVIEW_NOTES = (
-    "The person's unsent review notes on a session's diff (left in "
-    "MindFlock's Diff tab on lines, ranges or whole files). Use it when they "
-    "say they left notes or comments on the diff. Returns text: one prompt "
-    "with per note File:, Line: or Lines: (or Scope: whole file), the code "
-    "quoted as it was when the note was left, and Comment: the person's "
-    "words as a JSON string; a note marked Status: outdated sits on code "
-    "that has changed since, so find the spot by its quoted code. take=true "
-    "marks the returned notes as received, so the person sees you have them "
-    "and they are not sent to you again; left > 0 means more remain: call "
-    "again after these. title: default your own session; another must be "
-    "yours to manage."
+    "The person's unsent review notes on a session's diff (Diff tab), as "
+    "one prompt: per note File/Line(s), the code quoted, Comment. Status:"
+    " outdated = the code changed; find it by the quote. take=true marks "
+    "them received; left > 0: call again. title: default you."
 )
 
 S_LIST_REVIEW_NOTES: Dict[str, Any] = {

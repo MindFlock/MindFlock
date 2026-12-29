@@ -119,3 +119,32 @@ def test_forwarded_for_sessions_on_another_device():
     from backend.web.core import remote
 
     assert ("GET", "/api/repos/branches") in remote._FWD_ALLOWED
+
+
+# --- where a person's new session starts (from_main) --------------------------
+
+
+def _commit(repo, name):
+    (repo / name).write_text(name)
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", name)
+
+
+def test_a_new_session_starts_from_main_not_from_the_open_branch(repo):
+    """The folder is on feature/x: work starts from main, in the copy origin
+    was last seen with when that is simply ahead."""
+    assert repo_branches.start_point(str(repo)) == ("origin/main", "main")
+    _git(repo, "checkout", "-q", "main")
+    assert repo_branches.start_point(str(repo)) == ("", "")
+    _commit(repo, "mine")  # not pushed: the local main keeps it
+    _git(repo, "checkout", "-q", "feature/x")
+    assert repo_branches.start_point(str(repo)) == ("main", "main")
+
+
+def test_no_main_or_no_repo_leaves_the_start_as_it_was(tmp_path):
+    d = tmp_path / "odd"
+    d.mkdir()
+    assert repo_branches.start_point(str(d)) == ("", "")
+    _git(d, "init", "-q", "-b", "trunk")
+    _commit(d, "f")
+    assert repo_branches.start_point(str(d)) == ("", "")

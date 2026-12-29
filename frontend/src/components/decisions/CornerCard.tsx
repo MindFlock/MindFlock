@@ -5,8 +5,7 @@
  * server's Waiting on you group, its pane is not in the grid, and Needs you
  * is not the open view), one card shows at the bottom right, above the
  * bottom bar: the agent's logo, the session, "asks you · 2 min ago", the
- * headline, the look-at line, the card's two buttons, and a foot that says
- * how to answer with keys plus "11 more in Needs you".
+ * question (whole, or "Read it"), Answer and Later.
  *
  *  - It NEVER takes focus when it appears: Y, N, Enter and Space go where
  *    they went before. A click on the card or Alt+A goes to it: an accent
@@ -16,7 +15,7 @@
  *    (lib/askGuard).
  *  - Its Yes follows the server's key rule (lib/outwardKeys): an outward Yes
  *    is never plain Y — Shift+Y on a clean card, no key on a careful one.
- *  - One at a time: a second ask grows the foot's count. ✕ is Later: the
+ *  - One at a time: a second ask waits its turn. ✕ is Later: the
  *    card stays in Needs you and comes back here only when the question
  *    changes (a new card id).
  *  - Never over Needs you, a dialog or a menu you opened, or a narrow
@@ -43,12 +42,11 @@ import { isGoToAsk } from "../../lib/askGuard";
 import { agoWords, lookLine } from "../../lib/cardFace";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { useFromPaint } from "../../lib/fromPaint";
-import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { notePrefWrite } from "../../lib/prefs";
 import { firstPrefsPull, prefsPulled } from "../../lib/prefsSync";
-import { noteAnswered, refreshAnswers, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { noteAnswered, refreshAnswers, unnoteAnswered, useOneList, type ServerCard } from "../../lib/oneList";
 import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
 import { toast } from "../../lib/toast";
 import { useUi } from "../../state/store";
@@ -68,7 +66,6 @@ export const CORNER_LATER = "Later. It stays in Needs you and does not come back
 /** A card with no two answers here (a choice, a prompt MindFlock could not read). */
 export const CORNER_OPEN = "Answer in Needs you";
 
-/** "11 more in Needs you" (the server's one count, less this card). */
 /** A served card as the guard compares two of them (lib/deckHold
  * `sameAsk`): the server's id, stable for the life of an ask, is its key. */
 export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "session" | "unreadable">): AskFace {
@@ -81,11 +78,6 @@ export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "
 export function cornerSays(body: { code?: unknown; error?: unknown; dialog_changed?: unknown } | null | undefined): boolean {
   if (!body || typeof body.error !== "string" || !body.error) return false;
   return body.code === "busy" || body.code === "gone" || body.code === "changed" || body.dialog_changed === true;
-}
-
-export function moreWords(count: number): string {
-  const n = Math.max(0, Math.floor(count) - 1);
-  return n > 0 ? n + " more in Needs you" : "";
 }
 
 // --- Pure --------------------------------------------------------------------------
@@ -199,6 +191,42 @@ export function smallFace(card: Pick<ServerCard, "kind" | "headline" | "plan" | 
   return { look: shown || read ? "" : look, read };
 }
 
+/** What three wrapped lines of the pop-up hold, in characters (340 px wide,
+ * 13 px semibold), kept on the short side. */
+export const CORNER_Q_CHARS = 120;
+/** The pop-up's button that opens the card in Needs you. */
+export const CORNER_ANSWER = "Answer";
+/** When not one whole sentence of the question fits its three lines. */
+export const CORNER_LONG = "It asks a longer question.";
+
+/** The question as the pop-up shows it: whole when it fits three lines;
+ * else the whole sentences that fit and `fits: false` (its button is then
+ * Read it) — never a sentence cut. Pure. */
+export function cornerQuestion(headline: string, max: number = CORNER_Q_CHARS): { text: string; fits: boolean } {
+  const all = String(headline || "").replace(/\s+/g, " ").trim();
+  if (all.length <= max) return { text: all, fits: true };
+  const parts = all.split(/(?<=[.!?])\s+/);
+  let text = "";
+  for (const p of parts) {
+    const next = text ? text + " " + p : p;
+    if (next.length > max) break;
+    text = next;
+  }
+  return { text: text || CORNER_LONG, fits: false };
+}
+
+/** Whether the pop-up offers the card's own Yes and No: only a plain pair
+ * that is safe from here — the whole question shown, a Yes that sends
+ * nothing out and is not careful, a No that needs no why, no held-back
+ * code, and both labels short enough for one row. Pure. */
+export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind">, fits: boolean): boolean {
+  const { yes, no } = card;
+  if (!fits || !yes?.op || !no?.op || card.trust?.hash) return false;
+  if (card.kind === "plan" || card.kind === "choice") return false;
+  if (yes.outward || yes.careful || no.note_required) return false;
+  return (yes.label || "").length + (no.label || "").length <= 28;
+}
+
 /** The tours_seen entry (synced per person, lib/prefs) once the foot's hint
  * has been shown: it shows on one card, then never again (judge 3, N3). */
 export const CORNER_HINT_SEEN = "corner-hint";
@@ -252,8 +280,9 @@ export function cornerSpot(
   if (full !== "off") return { place: full, fold: false };
   const thin = cornerPlace(line.bottom, line.top, all, pane);
   if (thin !== "off") return { place: thin, fold: true };
-  const anyhow = cornerPlace(line.bottom, line.top, edit, pane);
-  return { place: anyhow, fold: anyhow !== "off" };
+  // Even its one line would cover a control or the line being typed: not
+  // shown (the count and the bell still say it).
+  return { place: "off", fold: false };
 }
 
 /** How far apart the points are that look under either corner for text. */
@@ -376,11 +405,6 @@ export function yesKey(card: Pick<ServerCard, "yes" | "extras">): string {
   return keys?.outward ? SHIFT_Y : "Y";
 }
 
-/** The armed foot for this card's Yes. */
-function armedFoot(card: Pick<ServerCard, "yes" | "extras">): string {
-  const k = yesKey(card);
-  return k === NO_KEY ? CORNER_FOOT_ARMED_CLICK : k === SHIFT_Y ? CORNER_FOOT_ARMED_SHIFT : CORNER_FOOT_ARMED;
-}
 
 type Box = { top: number; bottom: number; left: number; right: number };
 /** Whether two boxes overlap (the card over the pane with the keyboard). */
@@ -477,7 +501,6 @@ const LOOK_MS = 1500;
 export function CornerCard() {
   const on = useAskPopup();
   const list = useOneList();
-  const count = useOneCount();
   const view = useUi((s) => s.view);
   const dialog = useUi((s) => s.openDialog);
   // Re-read what is on screen when the grid changes, and now and then.
@@ -645,7 +668,6 @@ export function CornerCard() {
   const title = card.session?.title || "";
   const yes = card.yes || null;
   const no = card.no || null;
-  const more = moreWords(count?.count ?? list?.count ?? 0);
 
   const answer = async (op: "yes" | "no") => {
     if (busy) return;
@@ -700,16 +722,17 @@ export function CornerCard() {
     setLater(new Set(putOff));
     if (armed) disarm(true);
   };
-  // Code MindFlock held back (its `trust`) is approved where its exact text
-  // can be read: here its Yes is Read it, which opens the card on Needs you.
-  const sf = small ? smallFace(card) : card.trust?.hash ? { look: lookLine(card.look_at), read: true } : null;
-  if (sf && card.trust?.hash) sf.read = true;
+  // The question whole in up to three lines, else Read it; Yes and No only
+  // when a plain pair is safe from here (held-back code, a No that needs
+  // its why, an outward or careful Yes: Answer opens the card in Needs you).
+  const q = cornerQuestion(card.headline);
+  const pair = cornerPair(card, q.fits);
   const openCard = () => {
     if (armed) disarm(false);
     useUi.getState().openDecisions({ target: title });
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    const a = cornerKey(e, card, armed, !!sf?.read);
+    const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
@@ -720,10 +743,15 @@ export function CornerCard() {
     void answer(a.act);
   };
 
-  const look = sf ? sf.look : lookLine(card.look_at);
-  // Folded to one line while no corner is free, until the person goes to it
-  // (a click or Alt+A unfolds it where it is: SPEC §6.6.1, no key before).
+  // Folded to one line while no corner is free (the session, "asks you",
+  // Answer: never a cut question), until the person goes to it.
   const fold = folded;
+  const answerBtn = (
+    <button type="button" className={btnClass(pair ? "secondary" : "primary", "sm") + " corner-answer"} title="Opens this card in Needs you" onClick={openCard}>
+      {q.fits ? CORNER_ANSWER : CORNER_READ}
+      {armed && !pair && card.yes && <Kbd>Y</Kbd>}
+    </button>
+  );
   return (
     <aside
       ref={root}
@@ -748,72 +776,52 @@ export function CornerCard() {
       <div className="corner-head">
         <AgentLogo agent={card.session?.agent || ""} size={16} decorative />
         <b className="corner-title">{title}</b>
-        {fold ? (
-          <span className="corner-fold-line" title={card.headline}>
-            asks you: {card.headline}
-          </span>
-        ) : (
-          <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        {fold && answerBtn}
+        {fold && (
+          <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
+            <Icon name="x" size={12} />
+          </button>
         )}
-        <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
-          <Icon name="x" size={12} />
-        </button>
       </div>
-      {!fold && <div className="corner-headline">{card.headline}</div>}
-      {!fold && look && <div className="corner-look">{look}</div>}
-      {!fold && card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
+      {!fold && (
+        <div className="corner-headline" data-fits={q.fits ? "true" : "false"}>
+          {q.text}
+        </div>
+      )}
       {!fold && (
         <div className="corner-buttons">
-          {!yes && !no ? (
-            <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>
-              {CORNER_OPEN}
+          <button type="button" className={btnClass("ghost", "sm") + " corner-later-text"} title={CORNER_LATER} onClick={putAway}>
+            Later
+          </button>
+          <span className="corner-sp" />
+          {pair && no && (
+            <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
+              {no.label}
+              {armed && <Kbd>N</Kbd>}
             </button>
-          ) : (
-            <>
-              {no && (
-                <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
-                  {no.label}
-                  {armed && <Kbd>N</Kbd>}
-                </button>
-              )}
-              {yes && sf?.read && (
-                <button type="button" className={btnClass("primary", "sm") + " corner-read"} title="Opens this card on Needs you" onClick={openCard}>
-                  {CORNER_READ}
-                  {armed && <Kbd>Y</Kbd>}
-                </button>
-              )}
-              {yes && !sf?.read && (
-                <button
-                  type="button"
-                  className={btnClass("primary", "sm") + " corner-yes"}
-                  title={yes.effect}
-                  disabled={busy}
-                  data-outward={yes.outward ? "true" : undefined}
-                  data-careful={yes.careful ? "true" : undefined}
-                  onClick={() => void answer("yes")}
-                >
-                  {yes.label}
-                  {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
-                </button>
-              )}
-            </>
           )}
+          {pair && yes && (
+            <button
+              type="button"
+              className={btnClass("primary", "sm") + " corner-yes"}
+              title={yes.effect}
+              disabled={busy}
+              data-outward={yes.outward ? "true" : undefined}
+              data-careful={yes.careful ? "true" : undefined}
+              onClick={() => void answer("yes")}
+            >
+              {yes.label}
+              {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
+            </button>
+          )}
+          {answerBtn}
         </div>
       )}
       {!fold && line && (
         <p className="corner-line" role="status">
           {line}
         </p>
-      )}
-      {!fold && (armed || (hint && !small) || more) && (
-        <div className="corner-foot">
-          {armed ? <span title={sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}>{sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}</span> : hint && !small ? <span title={CORNER_FOOT}>{CORNER_FOOT}</span> : <span />}
-          {more && (
-            <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
-              {more}
-            </button>
-          )}
-        </div>
       )}
     </aside>
   );

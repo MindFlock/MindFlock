@@ -1006,6 +1006,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
                     sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepMenu.titles, sleepMenu)}
+                    pickTitles={localRows.filter((i) => !i.pending).map((i) => i.title)}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
                   />
                 )}
@@ -1051,6 +1052,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           note={note}
                           action={action}
                           drop={drag.marks.get(dkey) ?? null}
+                          pickTitles={offline ? undefined : devRows.filter((i) => !i.pending).map((i) => i.title)}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
                         />
                         {renderRail(sec.pinned)}

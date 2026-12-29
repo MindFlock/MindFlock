@@ -226,7 +226,7 @@ describe("after Skip setup: the empty Terminals view and the Finish setting up c
     const skipped = status(["tools"], { step: 2, done: true, skipped: true });
     expect(showSetupCard({ sessions: 0, status: skipped, onboarded: false })).toBe(false);
     expect(showSetupChip({ sessions: 0, status: skipped, onboarded: false })).toBe(true);
-    expect(chipLabel(skipped)).toBe("Finish setting up · 4");
+    expect(chipLabel(skipped)).toBe("Setup · 4: finish setting up");
     // While the card is still open (or on an older server) nothing changes.
     expect(showSetupCard({ sessions: 0, status: status([], { step: 1, done: false, skipped: false }), onboarded: false })).toBe(true);
     expect(showSetupCard({ sessions: 0, status: status([]), onboarded: false })).toBe(true);
@@ -240,6 +240,6 @@ describe("after Skip setup: the empty Terminals view and the Finish setting up c
     // only Skip setup leaves the agent to the list.
     expect(setupLeft(status(["tools"], { step: 3, done: true, skipped: false }))).toBe(3);
     expect(setupLeft(status(["tools"], { step: 2, done: true, skipped: true }))).toBe(4);
-    expect(chipLabel(undefined)).toBe("Finish setting up");
+    expect(chipLabel(undefined)).toBe("Setup: finish setting up");
   });
 });

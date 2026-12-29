@@ -148,6 +148,7 @@ GLYPHS = {
     "plan": "k-plan",
     "ship": "k-ship",
     "ready_for_pr": "k-ship",
+    "finished": "k-review",
     "team_step": "k-plan",
     "scheduled_failure": "k-failed",
     "agent_closed": "st-offline",
@@ -210,6 +211,8 @@ YES_KEYS = {
     "plan": "plain",
     "ship": "by_card",
     "ready_for_pr": "outward",
+    # A commit on this computer: nothing leaves it, and it can be undone.
+    "finished": "plain",
     "team_step": "by_card",
     "scheduled_failure": "plain",
     "agent_closed": "plain",
@@ -453,6 +456,7 @@ _NOTE_ASKS = {
     "plan": "Say what should change: {who} plans again with your note",
     "ship": "Say what should change first: {who} reads your note. Nothing ships",
     "ready_for_pr": "Say what should change first: {who} reads your note",
+    "finished": "Say what should change first: {who} reads your note",
     "followup": "Say what didn't work: {who} reads your note",
     "approval": "Say why it isn't needed: your note is kept with the to-do it closes",
 }
@@ -585,6 +589,12 @@ def dialog_want(dialog: Optional[dict]) -> str:
     q = ("%s %s" % (dialog.get("heading") or "", dialog.get("question") or "")).lower()
     if re.search(r"\btrust\b", q):
         return "Wants your OK to work in this folder"
+    # A command is a command, whatever its description says ("Write the
+    # invoices to a CSV file" is a Bash command, not a file edit; walk F11).
+    # No edit, write or create prompt carries one (tests/unit/data/dialogs).
+    heading = str(dialog.get("heading") or "").lower()
+    if dialog.get("command") or re.search(r"\b(bash|shell)\b|\bcommand\b", heading):
+        return "Wants to run a command"
     if re.search(
         r"\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))",
         q,
@@ -682,6 +692,16 @@ CHOICE_SEVERAL = "It asks several things at once. Answer them in the session."
 CHOICE_UNREAD = "MindFlock couldn't read its answers. Answer it in the session."
 #: The same for a permission whose buttons could not be read.
 PROMPT_UNREAD = "MindFlock couldn't read its buttons. Answer it in the session."
+#: The headline of a prompt that could not be read at all (its screen's last
+#: line is not its question).
+UNREAD_HEADLINE = "It asks you something on its screen"
+#: The most characters of a question in a headline: past this it is still
+#: whole (a question a person decides on is never cut), this only stops a
+#: runaway screen read.
+HEADLINE_MAX = 2000
+#: A command up to this long is said in the headline too; a longer one only
+#: in its own block below, whole.
+COMMAND_IN_HEADLINE = 80
 #: Answers that take words, not a press ("Type something", "Chat about this").
 _WORDS_KINDS = ("text", "chat")
 
@@ -761,7 +781,9 @@ def _choice_card(
         key,
         title,
         since,
-        _first(question, "It asks you to choose"),
+        # Whole: a question a person decides on is never cut (the list
+        # row's few words are cut there, core.needs_you short_of).
+        _first(question, "It asks you to choose", limit=HEADLINE_MAX),
         "blocked",
         yes=None,
         no=None,
@@ -829,9 +851,14 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     want = dialog_want(dialog or {"question": question})
     command = str((dialog or {}).get("command") or "")
-    headline = want + (": " + _one_line(command, 160) if command else "")
+    # A short command reads in the headline; a long one is only below, whole
+    # (look_at), never cut in the headline.
+    short_cmd = command and len(_one_line(command, 10_000)) <= COMMAND_IN_HEADLINE
+    headline = want + (
+        ": " + _one_line(command, COMMAND_IN_HEADLINE) if short_cmd else ""
+    )
     if not command and question:
-        headline = _first(question)
+        headline = _first(question, limit=HEADLINE_MAX)
     yes_w, no_w = _words("permission", ctx.words)
     yes_opt = next((o for o in options if o.get("kind") == "yes"), None)
     no_opt = next((o for o in options if o.get("kind") == "no"), None)
@@ -855,7 +882,11 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     )
     if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
-        # Unread (or no plain Yes / No): the answer is in the session.
+        # Unread (or no plain Yes / No): the answer is in the session (the
+        # web card shows its terminal). What was read off the screen is a
+        # guess: the headline says what is known.
+        if not (dialog and dialog.get("parsed")):
+            headline = UNREAD_HEADLINE
         return _card(
             ctx,
             "permission",
@@ -920,7 +951,7 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
         "q:%s@%s" % (title, since),
         title,
         since,
-        _first(text, "It asked you a question in its reply"),
+        _first(text, "It asked you a question in its reply", limit=HEADLINE_MAX),
         "blocked",
         yes=_yes("Yes", "Sends “Yes”"),
         no=_no("No…", "Sends No and your why", note=True),
@@ -1753,7 +1784,10 @@ def _review_checks(c: dict, ctx: Optional["_Ctx"] = None) -> List[dict]:
         checks.append(
             {
                 "name": str(x["text"]),
-                "detail": _one_line(ev.get("how") or ev.get("output") or "", 160)
+                # Whole: a proof is what a person decides from (walk F12).
+                "detail": _one_line(
+                    ev.get("how") or ev.get("output") or "", HEADLINE_MAX
+                )
                 or (NO_PROOF if res == "none" else ""),
                 "passed": True if res == "pass" else False if res == "fail" else None,
             }
@@ -2080,6 +2114,10 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
             "base": str(c.get("base") or ""),
         },
         line=said,
+        # The paragraph's first source and the list row's words
+        # (core.decisions_story); internal, like _acts.
+        _report=str(c.get("summary") or ""),
+        _topic=str(c.get("title") or ""),
     )
 
 
@@ -2181,6 +2219,84 @@ def session_line(state: str, word: str) -> dict:
 def pr_failed_line(reason: str) -> str:
     """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
     return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
+
+
+#: The list row's words for finished work nobody committed (walk F7).
+FINISHED_WORD = "Finished, not committed"
+
+
+def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
+    """Its agent finished a turn and left work nobody committed (walk F7: a
+    plain session's work never had a card, and Not done yet said only "Not
+    merged yet"). The card says what is there and offers the next step: a
+    commit, on this computer, that pushes nothing. Not while it works or
+    asks, not with a Ready to check card of its own (``reviewed``), not
+    while Fast-track carries it or its lane says to leave it."""
+    title = str(row.get("title") or "")
+    if not title or title in reviewed or row.get("device") or row.get("hidden_by"):
+        return None
+    if str(row.get("activity") or "") != "idle" or not row.get("last_turn"):
+        return None
+    if row.get("asking") or row.get("sleeping") or row.get("workspace_missing"):
+        return None
+    if str(row.get("stage") or "") not in ("agent", "") or merged(row):
+        return None
+    d = row.get("diff_stat") if isinstance(row.get("diff_stat"), dict) else {}
+    left = d.get("uncommitted") if isinstance(d.get("uncommitted"), dict) else {}
+    n = int(_num(left.get("files")))
+    if n <= 0:
+        return None
+    rec = ctx.autopilot.get(title) or {}
+    lane = row.get("lane") if isinstance(row.get("lane"), dict) else {}
+    if rec.get("state") == "running" or lane.get("target") == "leave":
+        return None
+    files = "%d file%s" % (n, "" if n == 1 else "s")
+    branch = str(row.get("branch") or "")
+    topic = str(row.get("purpose") or row.get("task") or "").strip()
+    headline = "Finished with %s changed, not committed yet" % files
+    if topic:
+        headline = "%s: %s changed, not committed yet" % (_one_line(topic, 120), files)
+    acts = {
+        "yes": [_post("/api/instances/%s/ship-now" % _enc(title), {"lane": "commit"})],
+        "no": [_send(title, "Not yet: " + NOTE)],
+        "open": [_open(title)],
+    }
+    diff = {
+        "files": n,
+        "added": int(_num(left.get("additions"))),
+        "removed": int(_num(left.get("deletions"))),
+    }
+    return _card(
+        ctx,
+        "finished",
+        "finished:%s@%s" % (title, _num(row.get("activity_since"))),
+        title,
+        _num(row.get("activity_since")),
+        headline,
+        "to_check",
+        yes=_yes(
+            "Commit it",
+            "Commits its %s%s; nothing is pushed"
+            % (files, " on " + branch if branch else ""),
+        ),
+        no=_no("Not yet…", "The agent gets your why", note=True),
+        acts=acts,
+        folds=[
+            (
+                {
+                    "id": "files",
+                    "title": "Files",
+                    "counts": _diff_words(diff),
+                    "body": "",
+                }
+                if _diff_words(diff)
+                else None
+            ),
+            _details(row),
+        ],
+        extras=[{"label": "Open session", "op": "open"}],
+        _topic=topic,
+    )
 
 
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
@@ -2338,6 +2454,13 @@ def build(
         if isinstance(f, dict) and f.get("id")
     }
     ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now, carry=carry)
+    # Sessions with an open Ready to check card: that card speaks for their
+    # finished work (no "finished, not committed" beside it).
+    reviewed = {
+        str(c.get("session") or "")
+        for c in reviews or ()
+        if isinstance(c, dict) and _review_open(c)
+    }
     ctx.routes = dict(routes or {})
     cards: List[dict] = []
 
@@ -2453,6 +2576,7 @@ def build(
             if _agent_closed(r):
                 add(_closed_card(ctx, r))
             add(_ready_for_pr(ctx, r))
+            add(_finished_card(ctx, r, reviewed))
         except Exception:  # noqa: BLE001
             gap("sessions")
             continue
@@ -2952,6 +3076,14 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
             _overlap.annotate(out, overlaps)
         except Exception:  # noqa: BLE001
             pass
+    try:
+        # Every card's paragraph (core.decisions_story): what is in hand
+        # now, the transcript read behind (a poke redraws when it is in).
+        from backend.web.core import decisions_story as _story
+
+        _story.attach(out, {str(r.get("title") or ""): r for r in rows})
+    except Exception:  # noqa: BLE001 — a card without its paragraph still shows
+        pass
     return out
 
 
@@ -3005,6 +3137,7 @@ def fingerprint(cards: List[dict]) -> str:
             c["id"],
             c["band"],
             c["headline"],
+            c.get("story") or "",
             (c.get("yes") or {}).get("label"),
             (c.get("no") or {}).get("label"),
         ]

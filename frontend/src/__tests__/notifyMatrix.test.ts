@@ -226,7 +226,7 @@ describe("the iPhone app column", () => {
   });
 
   it("names the cards no rule covers in one short line", () => {
-    expect(NO_RULE_KINDS.map(([k]) => k)).toEqual(["setup", "ship", "ready_for_pr", "branch_moved", "checks", "pr_checks", "share_history", "memory_move", "device_takes"]);
+    expect(NO_RULE_KINDS.map(([k]) => k)).toEqual(["setup", "ship", "finished", "ready_for_pr", "branch_moved", "checks", "pr_checks", "share_history", "memory_move", "device_takes"]);
     expect(NO_RULE_LINE.split("\n").length).toBe(1);
     expect(NO_RULE_LINE.length).toBeLessThan(200);
     expect(NO_RULE_LINE).not.toMatch(/device/i);

@@ -19,18 +19,22 @@
  *             the strip, with the card (or the sentence) above it.
  *
  * Bodies (ui/Empty): Moving… (dimmed, no buttons) and Asleep (Wakes on your
- * next message). A session held after a crash keeps HeldBody (Agent closed
+ * next message, with the box that takes that message and Wake it now). A session held after a crash keeps HeldBody (Agent closed
  * with Start or Install). */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
 import { isShown, type FlightRow } from "../../lib/flights";
 import type { TileStatus } from "../../lib/tileState";
+import { sendPrompt } from "../../lib/sendPrompt";
 import { wakeSession } from "../../lib/wake";
+import { focusWhenAwake } from "../../lib/wakeFocus";
+import { displayName } from "../../state/store";
 import { useFlightKinds, useFlights } from "../../state/queries";
 import { ProgressLine } from "../routes/ProgressLine";
 import { Empty } from "../ui/Empty";
+import { Button } from "../ui/Button";
 
 export type RouteSize = "inline" | "strip";
 
@@ -88,6 +92,75 @@ export function PaneFullLine({ inst, chip }: { inst: Pick<Instance, "flight">; c
   return <ProgressLine size="full" flight={flight} row={flight ? null : row} kinds={kinds || null} chip={chip} />;
 }
 
+/** The asleep tile's message box: what is typed wakes the agent and is
+ * queued for it (POST /send wakes a sleeper). It used to say "Wakes on your
+ * next message" over a body that took no keys, so a message typed there was
+ * lost without a word. `tile`: the pane it came from (lib/wakeFocus). True
+ * when it went. */
+export async function sendToSleeper(title: string, text: string, tile: Element | null = null): Promise<boolean> {
+  const sent = await sendPrompt(title, text);
+  if (sent) focusWhenAwake(title, tile);
+  return sent;
+}
+
+/** Wake it now: and the keyboard goes to its terminal once it is back, not
+ * to the first button left in the tile (Hide, which the next Enter
+ * pressed). */
+export async function wakeNow(title: string, tile: Element | null = null): Promise<boolean> {
+  const woke = await wakeSession(title);
+  if (woke) focusWhenAwake(title, tile);
+  return woke;
+}
+
+/** What is typed in an asleep tile's box, by session: kept over a redraw
+ * (the grid draws a tile anew at phone width) until it is sent. */
+const wakeDrafts = new Map<string, string>();
+
+/** The draft in `title`'s asleep box ("" when none). */
+export function wakeDraft(title: string): string {
+  return wakeDrafts.get(title) || "";
+}
+
+/** Keep (or, with "", drop) the draft in `title`'s asleep box. */
+export function setWakeDraft(title: string, text: string): void {
+  if (text) wakeDrafts.set(title, text);
+  else wakeDrafts.delete(title);
+}
+
+function WakeBox({ title }: { title: string }) {
+  const [text, setTextState] = useState(() => wakeDraft(title));
+  const setText = (t: string) => {
+    setWakeDraft(title, t);
+    setTextState(t);
+  };
+  return (
+    <label className="tile-wake-box">
+      <Icon name="send" size={14} />
+      {/* Wraps as it grows (a long message stays readable), Shift+Enter
+          for a new line, Enter sends. */}
+      <textarea
+        className="ui-field-input tile-wake-input"
+        rows={1}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        aria-label={"Message to " + displayName(title)}
+        placeholder="Type a message: it wakes and reads it"
+        data-focus-home=""
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          const said = text;
+          if (!said.trim()) return;
+          setText("");
+          void sendToSleeper(title, said, e.currentTarget.closest(".pane")).then((ok) => {
+            if (!ok) setText(said); // not sent: the words stay in the box
+          });
+        }}
+      />
+    </label>
+  );
+}
+
 /** What a tile shows in place of its terminal while it moves or sleeps. */
 export function PaneStatusBody({ title, status, hidden }: { title: string; status: TileStatus; hidden?: boolean }) {
   const cls = "pane-term agent-term tile-body tile-body-" + (status.body || "none") + (hidden ? " hidden" : "");
@@ -107,7 +180,14 @@ export function PaneStatusBody({ title, status, hidden }: { title: string; statu
           icon={review ? "st-review" : "st-waiting"}
           title={review ? "Ready to review" : "Asleep"}
           line={review ? "Asleep: wakes on your next message" : "Wakes on your next message"}
-          action={{ label: "Wake it now", variant: "quiet", onClick: () => void wakeSession(title) }}
+          action={
+            <div className="tile-wake">
+              <WakeBox title={title} />
+              <Button variant="quiet" onClick={(e) => void wakeNow(title, e.currentTarget.closest(".pane"))}>
+                Wake it now
+              </Button>
+            </div>
+          }
         />
       </div>
     );

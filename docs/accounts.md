@@ -961,6 +961,14 @@ skips when that expiry can't be read.
   sessions run on, or else the one a new session would start on. An account
   with no reading shows `–` and "no numbers yet" in its tooltip, never 0%.
   When every account is out it reads `all waiting · 3:40 pm`.
+- **One account across your computers** (`usageAcross.ts`). Each computer
+  answers `/api/usage` for itself. An account signed in on two of them is one
+  line, matched by `who`: a one-way mark of the account in
+  `pools[].accounts[]` (`usage_api.account_fingerprint`), never the account's
+  own id. A computer on an older version sends none; it is matched when both
+  of its windows start over at the same moments, else it reads "Login on
+  mac-mini". The newest reading is the one drawn. A computer that isn't
+  answering keeps its last numbers, and the popover says so.
 - **The switch flash.** After an automatic switch at a limit the item shows
   `⇄ Work` for 10 seconds. Its tooltip reads "4 sessions continued on Work ·
   Personal back 3:40 pm". No toast. The item learns of a switch from the

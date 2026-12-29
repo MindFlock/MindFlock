@@ -127,3 +127,87 @@
     display: inline-block;
   }
 }
+
+/* The rail's head while anything is selected: the selection bar, WITH the
+   list (SelectByState.tsx SelectionHead, SelectionBar.tsx RailSelectionBar):
+   "4 selected ▾ · Close · Delete… · ⋯ · ✕" on the head's row and height, so
+   nothing under it moves. Close and Delete… are words at every width; at
+   the narrowest the count drops its "selected". */
+#sidebar .sb-head.is-picking {
+  gap: var(--s1);
+  padding-left: var(--s2);
+}
+#sidebar .sb-head .sb-head-btn.sb-head-picked {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  gap: 2px;
+  padding: 0 var(--s1) 0 var(--s2);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#sidebar .sb-head-picked-word {
+  font-weight: var(--fw-regular);
+}
+#sidebar .sb-head .mf-railsel {
+  margin-left: auto;
+  gap: 2px;
+}
+#sidebar .mf-railsel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#sidebar .mf-railsel-btn:hover {
+  background: var(--hover);
+}
+#sidebar .mf-railsel-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+#sidebar .mf-railsel-btn.mf-railsel-delete {
+  color: var(--danger);
+}
+#sidebar .mf-railsel-btn.mf-railsel-more {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+#sidebar .mf-railsel-btn.is-off {
+  opacity: 0.5;
+  cursor: default;
+}
+@container sbhead (max-width: 299px) {
+  #sidebar .sb-head-picked-word {
+    display: none;
+  }
+  #sidebar .mf-railsel-btn {
+    padding: 0 6px;
+  }
+}
+
+/* The one Delete question's list of who would lose what. */
+.mf-delete-risky {
+  margin: var(--s2) 0;
+}
+.mf-delete-lead,
+.mf-delete-safe,
+.mf-delete-checking {
+  display: block;
+  margin-top: var(--s2);
+}

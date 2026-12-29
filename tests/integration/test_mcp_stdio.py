@@ -241,6 +241,9 @@ def test_stdio_server_end_to_end(fake_server, decoy_cwd, tmp_path):
         assert sent["sent"][0]["delivery"] == "pending"
         path, payload = _FakeMindFlock.posted[-1]
         assert path == "/api/instances/w1/messages"
+        # The client gives every message a request_id, so a retry after no
+        # answer never sends it twice (backend.mcp.api).
+        assert payload.pop("request_id").startswith("mcp-")
         assert payload == {"text": "please rebase", "from": "orch", "delivery": "auto"}
         # Discovery's fingerprint probe goes out WITHOUT the token (whatever
         # squats the port must never see it); once the gate has answered, every

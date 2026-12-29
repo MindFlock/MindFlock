@@ -34,6 +34,7 @@ from backend.web.core import rename as _rename
 from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import plain_repo as _plain_repo
 from backend.web.core import session_teardown as _session_teardown
+from backend.web.core import repo_branches as _repo_branches
 from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import spawn_intent as _spawn_intent
 
@@ -1002,6 +1003,17 @@ async def _create(
             in_place = True
         if is_provisioned:
             provision_repo = plain_path
+    if (
+        payload.get("from_main") is True
+        and git_enabled
+        and not (in_place or is_provisioned)
+        and not (base_ref or base_branch or continue_branch)
+    ):
+        # A person's new session starts from the project's main branch, not
+        # from whatever branch its folder happens to have open.
+        base_ref, base_branch = await asyncio.to_thread(
+            _repo_branches.start_point, plain_path
+        )
     shared_remote = ""
     if continue_branch:
         # Work ON the pushed branch: validated (and the local branch readied)
@@ -1077,6 +1089,14 @@ async def _create(
         )
         if err:
             return JSONResponse({"error": err}, status_code=409)
+
+    # Shared files codes in the first prompt (a picture from the top box or
+    # New window): expanded here, as /send and the queue expand theirs — a
+    # seeded prompt never passes either. Not for another person's
+    # shared-folder session, nor a brief handed over from another computer
+    # (its codes name that computer's items).
+    if prompt and not peer_share and payload.get("handoff") is None:
+        prompt = await asyncio.to_thread(_first_prompt_codes, prompt)
 
     # Red zones + plan-first: the launch prompt names the repo's zones and, when
     # the New Session "Plan first" box was ticked, asks for a file plan before
@@ -1394,9 +1414,15 @@ async def _create(
         # repo), which the user never picked, so it isn't worth remembering.
         # Only once the session has actually STARTED: a create that dies in
         # the background must not become the next Recent folder.
+        # Nor the copy of a session that moved here (it lives in the inbox).
         if plain_path and plain_path != "." and not peer_share and not general:
             try:
                 from backend.config import settings as _settings
+                from backend.web.core import inbox as _inbox
+
+                inbox = os.path.realpath(_inbox.root()) + os.sep
+                if os.path.realpath(plain_path).startswith(inbox):
+                    return
 
                 _settings.update_settings(general={"last_repo_path": plain_path})
             except Exception:  # noqa: BLE001 — a convenience hint never fails a create
@@ -2904,6 +2930,20 @@ async def _note_placed(resp, link: dict) -> None:
         await asyncio.to_thread(_remote_origin.note_placed, title, link, inst)
     except Exception:  # noqa: BLE001 — steering is a convenience, never a failure
         pass
+
+
+def _first_prompt_codes(prompt: str) -> str:
+    """``prompt`` with this computer's shared-file codes expanded
+    (core.hub.expand: the item's path, name and kind); unknown codes stay as
+    typed. Never fails a create."""
+    from backend.web.core import hub as _hub
+
+    if not _hub.has_code(prompt):
+        return prompt
+    try:
+        return _hub.expand(prompt)[0]
+    except Exception:  # noqa: BLE001 — never break a create over shared files
+        return prompt
 
 
 async def create_requested(

@@ -44,6 +44,7 @@ EXPERIMENT_IDS = (
     "joint",
     "guest-chat",
     "people-canvas",
+    "start-branch",
     "trust",
 )
 
@@ -187,6 +188,7 @@ _EVIDENCE: Dict[str, Callable[[], bool]] = {
     "joint": _used_joint,
     "guest-chat": _used_guest_chat,
     "people-canvas": _used_people_canvas,
+    "start-branch": lambda: False,
     "trust": _used_trust,
 }
 

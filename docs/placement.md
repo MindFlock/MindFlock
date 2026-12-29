@@ -129,7 +129,7 @@ dynamic parts for 20 s. It reports:
 | Field | What | From |
 |---|---|---|
 | `cpu`, `ram_mb` | cores, total memory | os |
-| `headroom` | CPU level, use percentage (`util_pct`) and free cores, the ladder's CPU level (`cpu.ladder`: ok, busy or unknown; see "CPU: the same ladder"), memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`); `cpu.ladder` from `core/cpu_level.py` |
+| `headroom` | CPU level, use percentage (`util_pct`) and free cores, the ladder's CPU level (`cpu.ladder`: ok, busy or unknown; see "CPU: the same ladder"), memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions, free disk space (`disk`, below) | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`); `cpu.ladder` from `core/cpu_level.py`; `disk` from `core/disk_space.py` |
 | `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
 | `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
@@ -141,6 +141,29 @@ dynamic parts for 20 s. It reports:
 | `rules` | this computer's "stays here" repos and hints | `placement.json` |
 | `sessions` | count per repo key | the engine |
 | `starts` | what a start forwarded here may carry: `route` (its route, armed here), `ticket` (an Incoming ticket's session) and `launch` (a ticket's effort level and launch flags, `carried_launch`). An older MindFlock lists none (or fewer) and is never sent what it does not list | fixed |
+
+`headroom.disk` is the free space where MindFlock keeps its work:
+`{free_mb, total_mb, level, where}` for the disk under the worktrees root and
+the MindFlock home (the one with less free space when they differ). Inside WSL
+`/` is a virtual disk that can say 1 TB free while the Windows drive holding
+it is nearly full, so there the Windows drive (`/mnt/c`) is read too and the
+smaller wins; `where` says which: `"this disk"` or `"Windows drive C:"`. No
+`/mnt/c`, or it does not answer: the Linux number alone; PowerShell is never
+started. `level` is `low` under 10 GB, `critical` under 2 GB (leaving takes
+1 GB / 512 MB more, so it does not flicker at the edge), `unknown` when it
+could not be read (no numbers then). Each path is read in its own thread with
+2 s to answer, and the reading is cached for 45 s, so a hung network mount
+never holds a report. A peer's `disk` is checked on arrival like the rest
+(numbers in a sane range, free never above total, `where` from that fixed
+set, a level its number allows); an older MindFlock's report has none, and
+`disk` is then `null`: "doesn't say", never 0 or full. Inside WSL, once an
+hour in its own thread, it also measures the distribution's `ext4.vhdx` (its
+`BasePath` from `reg.exe query HKCU\…\Lxss /s`, never PowerShell) against
+what Linux uses: `held_mb` is what the file holds that Linux no longer uses,
+when that is 20 GB or more, else `null`. That hourly look also tells which
+Windows drive holds the file, and that drive is the one counted from then on
+(C: until it is known). The bottom bar's disk
+item and the Devices and phone lists read it ([web-ui.md](web-ui.md#free-disk-space)).
 
 The exchange (`placement_exchange.py`) pulls every connected computer's report
 every 30 s.

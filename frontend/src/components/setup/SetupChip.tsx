@@ -486,8 +486,9 @@ export function SetupChip() {
         {...p.triggerProps}
       >
         <Ring progress={finishProgress(status, worked || workingNow)} />
-        {/* The words give way before the count when the footer is tight. */}
-        <span className="fs-chip-words">Finish setting up</span>
+        {/* Short, so it is never cut in the narrow footer; the tooltip and
+            the list it opens say "Finish setting up". */}
+        <span className="fs-chip-words">Setup</span>
         <span className="fs-chip-n">· {setupLeft(status, worked || workingNow)}</span>
       </button>
       {p.open ? <FinishSetupPopover popoverProps={p.popoverProps} close={p.close} side="top" align="start" /> : null}

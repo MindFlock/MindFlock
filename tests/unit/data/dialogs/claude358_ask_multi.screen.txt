@@ -1,0 +1,14 @@
+#! real capture 2026-12-29: Claude Code 2.1.358, 144-column tmux pane, tmux capture-pane -p; AskUserQuestion, the multi-select second question after ticking Tests (space), the first answered; prompt: First call AskUserQuestion ONCE with two questions: question 1 header Commit, text "Commit the changes now?", options Yes (description: commit on this branch) and No (description: leave them uncommitted); question 2 header Extras, multiSelect true, text "Which extras should I add?", options Tests, Docs, Changelog. Then wait.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Commit ✔   Extras ✔   Submit
+
+  Which extras should I add?
+  ❯ 1. [✔] Tests
+           Add more test coverage for --total, such as a single file and no files
+    2. [ ] Docs
+           Expand the README with sample output for --total
+  ↓ 3. [ ] Changelog
+           Add a CHANGELOG.md with an entry for this change
+       Next
+  +1 more option
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

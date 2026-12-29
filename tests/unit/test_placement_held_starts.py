@@ -325,7 +325,8 @@ class TestNeverLostNeverTwice:
             "Waiting to hear from mac-mini whether it started this"
         )
         assert len(w.posts) == 1
-        assert w.lists == 1 + A.NO_ANSWER_PROBES
+        # Placing it, the names in use there, then the probes.
+        assert w.lists == 2 + A.NO_ANSWER_PROBES
 
     def test_no_answer_and_gone_quiet_waits(self, monkeypatch):
         w = World(monkeypatch)

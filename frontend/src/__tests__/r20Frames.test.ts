@@ -253,7 +253,8 @@ describe("a session is a frame", () => {
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain("onDoubleClick={(e) => {");
     expect(src).toContain("startRename();");
-    expect(src).toContain("const taken = nameTakenBy(p.title, next);");
+    // A taken or invalid name is refused (and said) by renameSession itself.
+    expect(src).not.toContain("nameTakenBy(");
     expect(src).toContain("void renameSession(p.title, next);");
     expect(src).not.toContain("setAlias(");
     expect(src).toContain('className="fl-input skl-name-input"');

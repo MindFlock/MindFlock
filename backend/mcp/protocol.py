@@ -163,7 +163,9 @@ class Tool:
 
     def definition(self, version: str) -> dict:
         ann = dict(self.annotations)
-        ann.setdefault("title", self.title)
+        if version < _STRUCTURED_SINCE:
+            # Newer clients read the top-level title; one copy is enough.
+            ann.setdefault("title", self.title)
         out = {
             "name": self.name,
             "description": self.description,
@@ -175,12 +177,23 @@ class Tool:
         return out
 
 
+#: Schema keywords checked here (:func:`validate`, with a refusal that says
+#: what is wrong) but not sent in ``tools/list``: they are most of a schema's
+#: size, which every session pays for in its context, and change no call.
+_PRIVATE_KEYWORDS = frozenset({"maxLength", "minLength", "maxItems", "minItems"})
+
+
 def public_schema(schema: Any) -> Any:
-    """``schema`` without our private ``x-`` validation hints (e.g.
-    ``x-wrap-scalar``) — strict clients reject keywords they don't know."""
+    """``schema`` as ``tools/list`` sends it: without our private ``x-``
+    validation hints (e.g. ``x-wrap-scalar``; strict clients reject keywords
+    they don't know) and without the length limits :func:`validate` enforces
+    (:data:`_PRIVATE_KEYWORDS`)."""
     if isinstance(schema, dict):
         return {
-            k: public_schema(v) for k, v in schema.items() if not k.startswith("x-")
+            k: public_schema(v)
+            for k, v in schema.items()
+            if not k.startswith("x-")
+            and not (k in _PRIVATE_KEYWORDS and isinstance(v, int))
         }
     if isinstance(schema, list):
         return [public_schema(v) for v in schema]

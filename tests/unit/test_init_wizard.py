@@ -980,7 +980,9 @@ class TestServeBanner:
         monkeypatch.setattr(run, "_is_onboarded", lambda: False)
         monkeypatch.setattr(init_wizard, "report", _report)
         run.main([])
-        out = _drain(capsys, "Optional, later")
+        # Drain to the fake report's own last line ("Optional, later" is the
+        # real report's, which this one never writes: 5 s of waiting).
+        out = _drain(capsys, "second line\n")
         assert "Three steps to your first agent:\nsecond line\n" in out
         assert out.index("Press Ctrl-C") < out.index("Three steps")
 
@@ -1074,7 +1076,9 @@ class TestServeBanner:
         settings_mod.update_settings(general={"last_repo_path": str(tmp_path)})
         monkeypatch.setattr(run, "_is_onboarded", lambda: True)
         run.main([])
-        out = _drain(capsys, "Optional, later")
+        # A set-up machine gets only the address, never "Optional, later":
+        # drain to the address line (the steps' header would come before it).
+        out = _drain(capsys, "in your browser")
         assert "Open http://127.0.0.1:8765 in your browser" in out
         assert "Three steps" not in out
 

@@ -48,7 +48,7 @@ function render(el: ReactElement) {
 }
 
 const esc = (t: string) => t.replace(/'/g, "&#x27;");
-const fields = (trigger: FlightTrigger) => render(createElement(RouteStarts, { plan: plan(trigger), onChange() {} }));
+const fields = (trigger: FlightTrigger) => render(createElement(RouteStarts, { plan: plan(trigger), onChange() {}, initialOpen: true }));
 
 describe("the trigger kinds", () => {
   it("three more, with their chip words", () => {
@@ -127,6 +127,7 @@ describe("Starts: the three triggers' fields", () => {
       createElement(RouteStarts, {
         plan: { ...plan({ kind: "main_red", schedule: null, paused: true, repo: "/r", quiet_minutes: 15 }), session: { repo_path: "/r", program: "", model: "", in_place: false } },
         onChange() {},
+        initialOpen: true,
       })
     );
     expect(withFolder).toMatch(/role="switch" aria-checked="false"[^>]*aria-label/);

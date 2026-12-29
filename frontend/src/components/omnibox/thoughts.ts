@@ -16,6 +16,7 @@
  * Nothing here fetches; `placeFromPick` turns the router's answer into a
  * place. */
 
+import { bareTitle } from "./placeChoice";
 import { namesLine, whyLine, type RoutePick } from "./placer";
 import { scheduleBody, scheduleFromText, scheduleWords, type ScheduleBody, type ScheduleFields } from "../work/quickSchedule";
 
@@ -54,8 +55,10 @@ export type Place =
    * (`choice`: the menu option it picks); `deny`: it answers No to its
    * permission, with the words as the why; `wait`: it waits behind its
    * turn or question. */
-  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[]; answer?: boolean; choice?: string; deny?: boolean; wait?: string; wire?: Record<string, unknown> }
-  | { kind: "new"; repoPath?: string; repoName?: string; why: string; wire?: Record<string, unknown> }
+  | { kind: "session"; title: string; how: string; why: string; confidence: string; also?: string[]; answer?: boolean; choice?: string; deny?: boolean; wait?: string; computer?: string; whenBack?: boolean; wire?: Record<string, unknown> }
+  /** `computer`: where it runs when that needs saying ("ML-Rig-2023",
+   * "this computer"); `whenBack`: kept until that computer answers. */
+  | { kind: "new"; repoPath?: string; repoName?: string; computer?: string; whenBack?: boolean; why: string; wire?: Record<string, unknown> }
   | { kind: "idea"; why: string; wire?: Record<string, unknown> }
   | { kind: "schedule"; when: string; schedule: ScheduleSpec; prompt: string; why: string; repoPath?: string; repoName?: string; wire?: Record<string, unknown> }
   /** "remind me …": the person's own list, with its date (`when`, "" for none). */
@@ -87,6 +90,9 @@ export type Piece = {
   timed?: boolean;
   /** A held question: Ask how something works is offered too. */
   offerHelp?: boolean;
+  /** Which computer it goes to, when the words said one or the place
+   * picker did (the server's `where`). */
+  where?: { key: string; label: string; here: boolean };
 };
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -254,8 +260,8 @@ export function waitingPiece(thought: string): Piece {
 /** "csv-export", "New session · in acme-api", "Saved as an idea",
  * "Scheduled · Fridays at 9:00": where a place is, as a row says it. */
 export function placeWords(p: Place): string {
-  if (p.kind === "session") return namesLine([p.title, ...(p.also || [])]);
-  if (p.kind === "new") return "New session" + (p.repoName ? " · in " + p.repoName : "");
+  if (p.kind === "session") return namesLine([p.title, ...(p.also || [])].map(bareTitle)) + onWords(p);
+  if (p.kind === "new") return "New session" + onWords(p) + (p.repoName ? " · in " + p.repoName : "");
   if (p.kind === "idea") return "Saved as an idea";
   if (p.kind === "remind") return "Your list · remind you " + (p.when ? p.when.replace(/^Once /, "") : "with no date");
   return "Scheduled · " + p.when + (p.repoName ? " · in " + p.repoName : "");
@@ -275,11 +281,18 @@ export function sessionHow(p: Place): string {
 
 /** A held piece's button: "Send to api-auth", "New session", "Save as an idea". */
 export function choiceWords(p: Place): string {
-  if (p.kind === "session") return "Send to " + p.title;
-  if (p.kind === "new") return "New session";
+  if (p.kind === "session" && p.whenBack) return "Send when " + p.computer + " is back";
+  if (p.kind === "new" && p.whenBack) return "Start on " + p.computer + " when it is back";
+  if (p.kind === "session") return "Send to " + bareTitle(p.title) + onWords(p);
+  if (p.kind === "new") return "New session" + onWords(p) + (p.repoName && p.computer ? " · in " + p.repoName : "");
   if (p.kind === "idea") return "Save as an idea";
   if (p.kind === "remind") return "Add to your list" + (p.when ? " · " + p.when.replace(/^Once /, "") : "");
   return "Schedule it · " + p.when;
+}
+
+/** " on ML-Rig-2023", " on this computer", or "": where a place runs. */
+function onWords(p: { computer?: string }): string {
+  return p.computer ? " on " + p.computer : "";
 }
 
 /** "Send it" / "Send all 6 thoughts": the Dispatch row's words. */

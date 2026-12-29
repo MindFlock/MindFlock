@@ -38,6 +38,9 @@
   /* The left edge of a nested row moves one step per level (SidebarRow.tsx
      NEST_STEP); --nest is set on .nest-N below. */
   --nest: 0;
+  /* The tick box's gutter left of the status icon (./rowPick): always kept,
+     so nothing moves when the boxes show. */
+  --pick-w: 14px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -47,7 +50,7 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--row-h);
-  padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest));
+  padding: 4px var(--s2) 4px calc(var(--s2) + var(--pick-w) + 14px * var(--nest));
   border-radius: var(--r8);
   cursor: pointer;
 }
@@ -114,7 +117,7 @@
    (select mode) shows there too. */
 .inst .idx {
   position: absolute;
-  left: calc(var(--s2) + 14px * var(--nest, 0));
+  left: calc(var(--s2) + var(--pick-w, 14px) + 14px * var(--nest, 0));
   top: 4px;
   width: 18px;
   height: 18px;
@@ -130,9 +133,92 @@
   pointer-events: none;
 }
 
-:root.mf-alt-held .inst .idx:not(:empty),
-.inst.bulk-picked .idx:not(:empty) {
+:root.mf-alt-held .inst .idx:not(:empty) {
   display: inline-flex;
+}
+
+/* The tick box (./rowPick): the whole gutter, both lines high, is its
+   target; the 14 px box is drawn at line 1's height. Hidden (no target)
+   until the row is hovered or focused, while anything is selected, and
+   always on a touch screen. */
+.inst .row-pick,
+.device-group .row-pick {
+  position: absolute;
+  /* Reaching 7 px into the list's left padding (8 px), so the target is
+     24 px wide while the box keeps its place and nothing moves. */
+  left: -7px;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: calc(var(--s2) + var(--pick-w) + 2px);
+  margin: 0;
+  padding: 4px 0 0 9px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  border: none;
+  border-radius: var(--r8) 0 0 var(--r8);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.inst .row-pick-box,
+.device-group .row-pick-box {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid var(--muted);
+  border-radius: var(--r4);
+  background: var(--panel);
+}
+
+.inst .row-pick.is-on .row-pick-box,
+.device-group .row-pick.is-on .row-pick-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+
+.inst .row-pick-dash,
+.device-group .row-pick-dash {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.inst .row-pick:hover .row-pick-box,
+.device-group .row-pick:hover .row-pick-box {
+  border-color: var(--text);
+}
+
+.inst .row-pick.is-on:hover .row-pick-box,
+.device-group .row-pick.is-on:hover .row-pick-box {
+  border-color: var(--accent);
+}
+
+.inst-row:hover .row-pick,
+.inst-row:has(:focus-visible) .row-pick,
+.inst:focus-visible .row-pick,
+.inst.is-picking .row-pick,
+.inst .row-pick.is-on {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .inst .row-pick {
+    visibility: visible;
+  }
+}
+
+[data-density="compact"] .inst .row-pick {
+  padding-top: 2px;
 }
 
 /* Offline's remedy, on the chip: "Offline ↻ Restart" is one button. Size,
@@ -264,6 +350,60 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
+}
+
+/* Line 1 of a session row (SidebarRow.tsx .row-l1): one line that never
+   wraps. Everything on it keeps its width but the name, which gives way
+   first (cut in the middle, ./MidName); the right end keeps the ⋯ and ✕
+   their own room. The owner's picture had a lead's "3 ⌄" dropped to a line
+   of its own, on the line down to its workers: a wrapping line breaks on
+   each item's width before the name shrinks. */
+.inst .row-l1 {
+  /* Its width is the row's, never its content's: the team chips below are
+     drawn as far as it has room. */
+  container: rowl1 / inline-size;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+  min-height: 18px;
+}
+
+.inst .row-l1 > .meta {
+  max-width: none;
+  /* The name's own floor ("a…"): it never shrinks to nothing and runs on
+     under the chips beside it. */
+  min-width: 34px;
+}
+
+/* A lead's team chips on line 1, worst first, as many as leave its name
+   room beside the flock count and the right end's room (about 40 px a
+   chip): none on a 220 or 260 px rail, the worst one at 340, more wider.
+   The flock count's tooltip and the hover card still say every state.
+   !important because .ui-chip's display is unlayered, so it would beat any
+   rule in this layer. */
+@container rowl1 (max-width: 259.9px) {
+  .inst .row-l1 .team-chips {
+    display: none !important;
+  }
+}
+@container rowl1 (max-width: 299.9px) {
+  .inst .row-l1 .team-chips > .team-chip:nth-child(n + 2) {
+    display: none !important;
+  }
+}
+@container rowl1 (max-width: 339.9px) {
+  .inst .row-l1 .team-chips > .team-chip:nth-child(n + 3) {
+    display: none !important;
+  }
+}
+@container rowl1 (max-width: 379.9px) {
+  .inst .row-l1 .team-chips > .team-chip:nth-child(n + 4) {
+    display: none !important;
+  }
 }
 
 /* The name: 13 px, weight 500 (SPEC §5.2), cut at its end. */
@@ -1439,14 +1579,46 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-/* The spacer, then the route dots at the right end. */
+/* The spacer, then the route dots at the right end. Line 1's right end
+   always keeps the room of the ⋯ and ✕ (--acts-w), whatever it holds at
+   rest, so when they show on hover nothing is under them: the time and the
+   dots step aside whole, and nothing else moves. */
 .inst .row-end {
+  --acts-w: 46px;
+  position: relative;
   flex: 1 0 auto;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  min-width: 0;
+  min-width: var(--acts-w);
   height: 18px;
+}
+
+.inst .row-info {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* A gone session's Delete is a word, always drawn, with the ⋯ beside it:
+   the right end keeps their room and its time and dots stay away. */
+.inst .row-end:has(.kill.cleanup) {
+  --acts-w: 84px;
+}
+
+.inst .row-end:has(.kill.cleanup) .row-info {
+  display: none;
+}
+
+.inst .row-acts {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 /* --- ⋯ and ×: on hover, keyboard focus, the selected row ---------------- */
@@ -1482,6 +1654,30 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   right: 30px;
 }
 
+/* A session row's ⋯ and ✕ sit in its right end's room (.row-acts), on
+   line 1 and line 1's height: never over line 2's since-when. */
+.inst .row-acts .row-kebab,
+.inst .row-acts .kill {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 22px;
+  height: 18px;
+  border-radius: var(--r4);
+  --hit-x: 24px;
+}
+
+/* (grid/missingWorkspace.css draws its border and colour; here it keeps to
+   line 1's 18 px, never into line 2.) */
+.inst .row-end .row-acts .kill.cleanup {
+  box-sizing: border-box;
+  min-height: 0;
+  width: auto;
+  height: 18px;
+  padding: 0 6px;
+  line-height: 18px;
+}
+
 /* A gone session's Delete is a word, always drawn. */
 .inst .kill.cleanup {
   width: auto;
@@ -1489,7 +1685,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: var(--fs-sm);
 }
 
-.inst-row:has(.kill.cleanup) .row-kebab {
+.inst-row:has(.kill.cleanup) > .row-kebab {
   right: 66px;
 }
 
@@ -1513,9 +1709,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   pointer-events: auto;
 }
 
-/* While they show, the dots at the right end step aside under them. */
-.inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-end {
+/* While they show, the time and the dots at the right end step aside,
+   whole, from the room the ⋯ and ✕ take. */
+.inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-info {
   visibility: hidden;
+  opacity: 0;
 }
 
 .inst .row-kebab:hover {
@@ -1547,8 +1745,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
     opacity: 1;
   }
 
-  .inst.active .inst-row .row-end {
+  .inst.active .inst-row .row-info {
     visibility: hidden;
+    opacity: 0;
   }
 
   .inst .row-kebab,
@@ -1587,27 +1786,22 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   overflow-y: visible;
 }
 
-/* A row with workers: the status icon sits 2 px above the fold button, so
-   the icon reaches up and the button down (SPEC §15.1, no two hit areas
-   overlap). The icon has 6 px above it in the row: 25 px. */
-.inst:has(.row-flock) .row-status::before {
-  top: -6px;
-  bottom: -1px;
-}
 /* A row's second line ends 4 px above the next row: its links reach 6 px up
    and 4 px down, not 5 and 5 into the next row. */
 .inst .row-l2-link::before {
   top: -6px;
   bottom: -4px;
 }
-.inst .row-flock::before {
-  top: -1px;
-  bottom: -9px;
-}
-/* The row's menu and close buttons sit 2 px apart: 26 px wide each. */
+/* The row's menu and close buttons sit 2 px apart: 26 px wide each (a
+   session row's, 22 px wide and 2 px apart: 24 px). */
 .inst .row-kebab,
 .inst .kill {
   --hit-x: 26px;
+}
+
+.inst .row-acts .row-kebab,
+.inst .row-acts .kill {
+  --hit-x: 24px;
 }
 
 .inst .row-l2:empty {
@@ -1636,15 +1830,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   align-items: baseline;
   gap: 4px;
 }
-/* A waiting row (launch gate): Start anyway · Stop waiting on hover and
-   keyboard focus only, so line 2 can say the wait in full (it starts by
-   itself; the hover card and the row's menu keep both too). */
-.inst .row-l2 > .row-l2-links.links-on-hover {
-  display: none;
+/* A waiting row (launch gate): Start anyway · Stop waiting, always drawn:
+   shown only on hover, they cut line 2's words under the pointer. On a
+   narrow line 2 only the first link is drawn (the hover card and the row's
+   menu keep both). */
+.inst .row-l2 {
+  container: rowl2 / inline-size;
 }
-.inst:hover .row-l2 > .row-l2-links.links-on-hover,
-.inst:focus-within .row-l2 > .row-l2-links.links-on-hover {
-  display: inline-flex;
+@container rowl2 (max-width: 239.9px) {
+  .inst .row-l2 > .row-l2-links > .row-l2-link-wrap:nth-child(n + 2) {
+    display: none;
+  }
 }
 .inst .row-l2-link-wrap {
   display: inline-flex;
@@ -1700,6 +1896,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 [data-density="compact"] .inst .row-kebab,
 [data-density="compact"] .inst .kill {
   top: 3px;
+}
+
+[data-density="compact"] .inst .row-acts .row-kebab,
+[data-density="compact"] .inst .row-acts .kill {
+  top: auto;
 }
 
 /* --- The hover card (RowCard.tsx) ---------------------------------------- */

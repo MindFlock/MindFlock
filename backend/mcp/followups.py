@@ -67,55 +67,35 @@ MAX_LIST_LIMIT = 500
 EDIT_FIELDS = ("title", "question", "success", "baseline", "how", "every", "priority")
 
 D_ADD = (
-    "Register a follow-up: something you started whose result only shows "
-    "LATER, plus the question to answer then. Call it the moment you start a "
-    "training/eval run, a long test or benchmark, a deploy, an infra/config/"
-    "scaling change, a perf or flakiness fix, a data backfill, or when the "
-    'person says "let\'s see if this helps". Otherwise nobody comes back to '
-    "check: the person runs many sessions and forgets. At the time you choose "
-    "MindFlock asks an agent (this session if it is still around, else a "
-    "fresh read-only one) to check and record a verdict, and puts anything "
-    "that needs the person on their To-do list. title: what you made/changed. "
-    'question: what must be true ("Did 4xx stay flat while traffic halved?"). '
-    "baseline: the numbers you can see NOW. how: the exact commands, "
-    "dashboards, files or logs to read. success: the bar to call it worked. "
-    "These three make the later check good; the checker has none of your "
-    'context. when: "in 6h", "tomorrow 9am", "fri 4pm", several with ","; '
-    'default "tomorrow". every: "6h"/"1d" to repeat; max_checks caps it. '
-    "mode: agent (default) | you (only remind the person) | command (run "
-    "command; exit 0 = worked). One follow-up per question; list_followups "
-    "first to avoid duplicates."
+    "Register a follow-up the moment you start something whose result "
+    "shows later (a training/eval run, long test, deploy, config or perf "
+    'change, flakiness fix, backfill, "let\'s see if this helps"): at when'
+    ' ("in 6h", "tomorrow 9am"; default tomorrow) an agent checks it and '
+    "records a verdict; anything for the person goes on their To-do. "
+    "title, question (what must be true), baseline (the numbers NOW), how"
+    " (exact commands, dashboards, logs), success (the bar): the checker "
+    "has none of your context. every / max_checks repeat it. mode agent "
+    "(default) | you (remind only) | command (exit 0 = worked). One "
+    "follow-up per question; list_followups first."
 )
 D_LIST = (
-    "Read follow-ups (things to check on later). Compact rows: id, title, "
-    "status (watching | checking | needs_you | closed), the last check's "
-    "verdict, next check, session, a question preview. mine (default true "
-    "inside a session): only ones made in your session. closed: also closed "
-    "ones. id: one follow-up in full, with every check. Check it before "
-    "add_followup so the same question is not added twice."
+    "Follow-ups: id, title, status (watching | checking | needs_you | "
+    "closed), last verdict, next check, session. mine (default true in a "
+    "session); closed; id= one in full with every check."
 )
 D_UPDATE = (
-    "Change a follow-up by id, ONE action per call: when (reschedule: "
-    '"in 2d", "mon 9am"; reopens a closed one), close (worked | didnt_work | '
-    "dropped, optional note: the person decided, or the question is moot), "
-    "check_now=true (check it right away), remove=true (delete it), or edits "
-    "of title, question, success, baseline, how, every, priority. You may "
-    "change your own session's follow-ups, your descendants' and ones with no "
-    "session (any with scope all). The person asked you to change another "
-    "session's? list_followups(mine=false) for the id, then person_asked=true; "
-    "never set it on your own initiative. To answer a check, use report_check."
+    "Change a follow-up by id, one action per call: when (reschedule; "
+    "reopens), close (worked | didnt_work | dropped, note), "
+    "check_now=true, remove=true, or edit title, question, success, "
+    "baseline, how, every, priority. Another session's only with "
+    "person_asked=true when the person asked. To answer a check: "
+    "report_check."
 )
 D_REPORT = (
-    "Answer a follow-up check: this is how a check reports. When a message "
-    "asks you to check follow-up <id>, investigate WITHOUT changing files "
-    "(read the logs, dashboards, commands its `how` names; compare with its "
-    "baseline and success bar), then call this exactly once. verdict: worked "
-    "(the bar is met) | didnt_work (measured, and it did not) | inconclusive "
-    "(could not tell) | not_yet (too early: job still running, not enough "
-    'data — pass next_check, e.g. "in 6h", or it falls back to the schedule '
-    "and goes to the person if none is left). summary: 1-3 sentences with "
-    "the numbers. evidence: what you read (commands + output excerpts, "
-    "links). Works from any session, with or without a parent."
+    "Answer a follow-up check, exactly once: investigate WITHOUT changing"
+    " files (its how, baseline and success bar), then verdict worked | "
+    'didnt_work | inconclusive | not_yet (pass next_check, e.g. "in 6h"),'
+    " summary (1-3 sentences with the numbers), evidence (what you read)."
 )
 
 

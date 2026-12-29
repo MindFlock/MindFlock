@@ -121,6 +121,8 @@ class FakeFlockApi(Api):
         self.diffs: Dict[str, dict] = {}
         self.errors: Dict[tuple, client.ApiError] = {}
         self.created_status = "loading"
+        #: extra keys the create answers with (an ``order``, a ``note``…)
+        self.created_extra: Dict[str, Any] = {}
         self.on_create: Optional[Callable[[dict], None]] = None
         self._ids = itertools.count(1)
         self.route_missing: set = set()
@@ -367,6 +369,7 @@ class FakeFlockApi(Api):
             for k, v in new.items()
             if k not in ("activity", "activity_since", "queue")
         }
+        out.update(copy.deepcopy(self.created_extra))
         return out
 
     def _get_messages(self, title: str, q: dict) -> dict:

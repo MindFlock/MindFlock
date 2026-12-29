@@ -1,14 +1,16 @@
 /** Rename dialog (port of renameSession/submitRename, section 8) — Electron
  * has no window.prompt(), hence a real modal. A rename renames the SESSION
  * (its title, on the server — lib/renameSession), so the new name must be one
- * no other session has: refused inline here, and by the server (409) for what
- * this can't see. A blank name just cancels. */
+ * no other session on the same computer has, and one a session can have:
+ * refused inline here as it is typed, and by the server for what this can't
+ * see. A blank name just cancels. The new name shows the moment Rename is
+ * pressed; the server's work goes on behind. */
 
 import { useEffect, useRef, useState } from "react";
 import { useUi } from "../../state/store";
 import { Dialog } from "../ui/Dialog";
 import { renameSession } from "../../lib/renameSession";
-import { nameTakenBy, windowName } from "../../lib/windowName";
+import { renameRefusal, splitDevice, windowName } from "../../lib/windowName";
 import { MAX_TITLE_LEN } from "../../lib/sessionActions";
 
 export function RenameDialog() {
@@ -34,7 +36,8 @@ export function RenameDialog() {
   if (!open || !target) return null;
 
   const next = value.trim();
-  const taken = next && next !== shown ? nameTakenBy(target, next) : "";
+  const unchanged = next === shown || next === splitDevice(target)[1];
+  const taken = next && !unchanged ? renameRefusal(target, next) : "";
 
   const submit = () => {
     if (taken) return;
@@ -74,7 +77,7 @@ export function RenameDialog() {
       </label>
       {taken && (
         <p className="rename-taken" role="alert">
-          Another session is already named “{next}”.
+          {taken}
         </p>
       )}
     </Dialog>

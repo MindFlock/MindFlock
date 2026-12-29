@@ -59,8 +59,8 @@ describe("one name per thing", () => {
     expect(editor).toContain('<Switch label="Show in New"');
     expect(editor).not.toContain("In the picker");
     const list = code("components/routes/RouteList.tsx");
-    expect(list).toContain('<h2 className="re-group">Built-in routes</h2>');
-    expect(list).toContain("/> Shown in New");
+    expect(list).toContain("export const READY_MADE = OTHER_ROUTES;");
+    expect(list).toContain('label="Shown in New"');
     expect(list).not.toContain(">More</h2>");
     // The hint under By hand says which option it describes.
     expect(EVENT_GROUP_HINT.startsWith("When something happens: ")).toBe(true);

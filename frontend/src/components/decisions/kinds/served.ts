@@ -183,6 +183,9 @@ export function servedCard(raw: ServerCard): DecisionCard {
     hasDiff: false,
     since: Number(c.since) || 0,
     served,
+    story: c.story || "",
+    storyFrom: c.story_from || "",
+    unread: !!c.unreadable,
   };
 }
 
@@ -253,5 +256,13 @@ export function reconcileDeck(
     if (dismissed?.has("card:" + s.id)) continue;
     copies.push(servedCard(s));
   }
-  return [...web.filter((w) => !replaced.has(w.key)), ...copies];
+  // Each web card the server lists carries the server's paragraph: the
+  // body is the same on every reader (backend core.decisions_story).
+  const told = web
+    .filter((w) => !replaced.has(w.key))
+    .map((w) => {
+      const s = served.find((x) => drawsServed(w, x));
+      return s?.story && s.story !== w.story ? { ...w, story: s.story, storyFrom: s.story_from || "" } : w;
+    });
+  return [...told, ...copies];
 }

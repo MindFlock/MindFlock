@@ -34,6 +34,18 @@ export function exactName<T extends { name: string; title: string }>(text: strin
   return rows.find((r) => r.name.toLowerCase() === t || r.title.toLowerCase() === t) ?? null;
 }
 
+/** Every session whose name is exactly `text`: two when computers share
+ * the name (one here, one on mac-mini), else at most one. */
+export function exactNames<T extends { name: string; title: string }>(text: string, rows: readonly T[]): T[] {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t) return [];
+  const exact = rows.filter((r) => r.title.toLowerCase() === t);
+  const named = rows.filter((r) => r.name.toLowerCase() === t);
+  // A title typed in full names that session alone; else every session
+  // showing that name.
+  return exact.length === 1 && !named.some((r) => r !== exact[0] && r.title.includes("::")) ? exact : named.length ? named : exact;
+}
+
 /** Which list `text` gets. `closed` is Recently closed: a closed session's
  * exact name is a name too ("closed": Reopen first, Enter reopens it and
  * never starts a second session of that name). An open session wins a tie. */

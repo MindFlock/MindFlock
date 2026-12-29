@@ -350,6 +350,20 @@ best-effort and can never break a launch. (The Claude provider re-exports these
 primitives — they historically lived in `claude.py` — so existing call-sites and
 tests keep working.)
 
+**An answered prompt ends on the screen, not at the next hook.** Claude's
+`PermissionRequest` hook writes `clarify`, and the next hook is the allowed
+command's `PostToolUse` — a command that runs 60 s left a fresh `clarify`
+marker for 60 s after the person answered (a refusal's `Notification` did the
+same, and a No's reason waited behind it). So a `clarify` marker counts only
+while the screen agrees (`core/agent_state._ask_left_screen`): once a dialog
+was seen at the bottom of the pane and the CLI's input box is drawn again
+(`input_draft` reads it; it is never found under a dialog), the ask is over
+and the pane decides — whatever answered it: the card, a key in a terminal,
+another computer, Esc. A marker whose dialog was never caught counts for 3 s
+when it came from `PermissionRequest` (the hook fires a beat before its box)
+and 0.5 s otherwise. A new prompt writes a new marker (a new file stamp), so
+it is never hidden by the answer to the one before.
+
 **Voice mode rides the same hook script.** One script serves every event, and
 two branches of it are keyed on the payload's `hook_event_name` for the
 phone's voice mode ([web-ui.md](web-ui.md#voice-talking-to-a-session)),
@@ -1401,6 +1415,28 @@ The goldens are `claude2_ask_<state>_w100` — real 2.1.311 captures, `#!`
 header naming the state and prompt — plus `_w80` / `_w60` re-wraps generated
 by `tests/unit/test_dialog_ask.py::_rewrap` (which reproduces each w100
 capture line for line at 100 columns).
+
+**Claude Code 2.1.358 draws the question tool differently**, and
+`_claude_ask` reads both. In place of the tab row, a head line: `Ask ·
+Framework` for one question, `Ask  Color ✔   Toppings   Submit` for more (✔
+after an answered question's header, two or more spaces between tabs, the
+active tab in reverse video on the default colours: `step` comes from that).
+The key hints sit right under the choices with no blank line, the free-text
+row says `Type something else`, there is no `Chat about this`, a long list
+marks its scroll with `↓` before the last choice drawn and a `+1 more
+option` line, and the review lists `Header:  answer` lines (the header is the
+pair's `question`; the parse says `Ready to submit your answers?`). Its
+footer says `←/→ to switch`, as Claude's own menus do, so on such a screen
+only this layout is read (`v3_only`). Keys checked on 2.1.358 through the
+answer window: a digit picks or ticks, Next moves on, `1` on the review
+submits. Goldens: `claude358_ask_<state>` (one question, the first of two,
+the multi-select, the review). In a pane shorter than the dialog (a grid
+tile 19 rows tall) the top rule scrolls off, so the head is the screen's
+first line; the question then stands behind a bar (`│ What…`, which is how
+that head is told from an `Ask ·` line in a reply), and the list ends in
+`↑ 1 more line` or `↑ 4 more lines · +1 more option` (golden
+`claude358_ask_short`). A question the parser misses on such a screen reads
+as one of Claude's own menus: no card.
 
 **The `/dialog` body.** `GET /api/instances/{title}/dialog` serves
 `dialogs.describe()`: `id`, `parsed`, `question` (composed), `command`,

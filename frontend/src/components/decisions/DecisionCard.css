@@ -394,17 +394,25 @@
   padding: 2px 0;
   font-size: var(--fs-xs);
 }
+/* The mark, then the check and its proof line in one column beside it:
+   both wrap whole, the mark stays on the check's first line. */
 .dcr-check {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
   align-items: baseline;
-  gap: 8px;
   padding: 1px 0;
   font-size: var(--fs-sm);
 }
 .dcr-check .mf-icon {
-  flex: none;
+  grid-row: 1;
   align-self: center;
   color: var(--muted);
+}
+.dcr-check-name {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .dcr-check[data-result="pass"] .mf-icon {
   color: var(--tone-working-text);
@@ -412,11 +420,11 @@
 .dcr-check[data-result="fail"] .mf-icon {
   color: var(--tone-failed-text);
 }
+/* Whole, wrapped: "the agent says so; not checked" was cut at 1024 (walk F12). */
 .dcr-check-detail {
+  grid-column: 2;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-xs);
 }

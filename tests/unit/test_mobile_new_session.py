@@ -356,6 +356,7 @@ def test_mobile_create_sends_five_keys_and_no_more():
         "prompt: p.prompt,",
         "in_place: !!p.in_place,",
         "init_repo: !!p.init_repo,",
+        "from_main: true,",
     ):
         assert key in start_fn, key
     # Three that ride along only when they mean something: create_folder for a

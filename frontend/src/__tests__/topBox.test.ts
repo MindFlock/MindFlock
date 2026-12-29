@@ -268,7 +268,7 @@ describe("Enter sends through Dispatch (T-140)", () => {
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
     const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };");
+    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}), ...choiceField() };");
     expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
   });
   it("after Enter the list is the server's trail, its last row the docked panel", () => {
@@ -714,7 +714,7 @@ describe("a word from a session's name opens it (judge 5 daily 1)", () => {
   it("the box draws them as Open rows ahead of Send it; a command keeps its place", () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain('const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];');
-    expect(box).toContain('label: "Open " + r.name,');
+    expect(box).toContain('label: "Open " + nameWithComputer(r.title),');
     // The Open rows come before the Dispatch section, so Enter opens.
     const at = box.indexOf('out.push({ id: "open", label: "Open a session", rows: openRows });');
     expect(at).toBeGreaterThan(0);

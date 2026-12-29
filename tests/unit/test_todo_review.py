@@ -1226,3 +1226,18 @@ def test_a_yes_after_a_merge_by_hand_says_already_merged_and_ships_nothing(
     assert body["detail"] == "Already merged: %s goes on to its live check" % LIVE
     assert body["card"]["verdict"]["state"] == "looks_good"
     assert R.open_count() == 0
+
+
+def test_the_claim_is_the_agents_words_as_they_read(monkeypatch):
+    """The card's claim keeps code and commit ids (core.spoken.written_for);
+    the row's ``last_say`` (for the ear) only when nothing else is known."""
+    from backend.web.core import spoken
+
+    row = {"last_say": "I committed the changes as on ."}
+    monkeypatch.setattr(
+        spoken, "written_for", lambda t, i: "I committed it as af57b29."
+    )
+    assert R._said(LIVE, _Inst(LIVE), row) == "I committed it as af57b29."
+    monkeypatch.setattr(spoken, "written_for", lambda t, i: None)
+    assert R._said(LIVE, _Inst(LIVE), row) == "I committed the changes as on ."
+    assert R._said(LIVE, _Inst(LIVE), {}) == ""

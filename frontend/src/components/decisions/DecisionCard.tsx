@@ -42,7 +42,7 @@ import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type
 import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
-import { windowName } from "../../lib/windowName";
+import { nameWithComputer, windowName } from "../../lib/windowName";
 import { parseUnifiedDiff } from "../../lib/diff";
 import { isEditingTarget } from "../../lib/keymap";
 import { btnClass } from "../ui/Button";
@@ -56,7 +56,8 @@ import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
 import { FarChip } from "./FarChip";
 import { rowGlyph } from "./GroupedList";
-import { ReviewBlock } from "./ReviewBlock";
+import { checksHead, ReviewBlock } from "./ReviewBlock";
+import { LiveTerm, QuestionBlock } from "./QuestionBlock";
 import { PlanBlock } from "./PlanCard";
 import { LiveCheckBlock, ProductionForm } from "./WorkCards";
 import { onProductionForm, takeProductionForm, wantProductionForm } from "../../lib/workOpen";
@@ -166,7 +167,7 @@ function leadOf(card: Pick<Card, "title" | "device">, instances: readonly Instan
 /** Who the card is about, as the head writes it. */
 function whoWords(card: Card): string {
   if (card.todo) return "Your list";
-  if (card.title) return windowName(card.title);
+  if (card.title) return nameWithComputer(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "overlap") return card.where?.repo || "This project";
   if (card.kind === "ask") return card.served?.subject || "MindFlock";
@@ -409,6 +410,17 @@ function ConfirmStep({ f, compact }: { f: ReturnType<typeof useOwnForms>; compac
   );
 }
 
+/** A card to check's Details line: "6 files changed, checks: all 2
+ * passed" ("" when it changed nothing and ran nothing). Pure. */
+export function reviewLine(review: NonNullable<CardFace["review"]>): string {
+  const n = review.diff?.files || review.files?.length || 0;
+  const parts: string[] = [];
+  if (n) parts.push(n + (n === 1 ? " file" : " files") + " changed");
+  const checks = checksHead(review);
+  if (checks) parts.push("checks: " + checks);
+  return parts.join(", ");
+}
+
 /** The decision card, full or compact (see the header). */
 export function DecisionCard(p: DecisionCardProps) {
   return p.size === "compact" ? <CompactCard {...p} /> : <FullCard {...p} />;
@@ -451,11 +463,29 @@ function FullCard(p: DecisionCardProps) {
   // The agent's own question, whole, under the headline — never in a fold.
   // (A permission prompt's bare "Do you want to proceed?" adds nothing.)
   const asked = (card.prep.question || "").trim();
+  // With the server's paragraph a permission's own words are in it (its
+  // why), so they are not said twice.
   const question =
-    card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
+    card.kind === "question" || (card.kind === "permission" && !face.story && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
   // A card to check says what changed and its checks in its review block:
   // not again in a fold.
-  const folds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
+  // With a paragraph, what changed and the checks sit under Details, shut,
+  // with one line ("6 files changed, checks: all 2 passed"); the plain
+  // Details fold (repo, branch) opens in the same place.
+  const tucked = !!(face.review && face.story);
+  const allFolds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
+  const folds = tucked ? allFolds.filter((x) => x.id !== "details") : allFolds;
+  const detailsFold = tucked ? allFolds.find((x) => x.id === "details") || null : null;
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [card.key]);
+  // A question is answered here, whole; a dialog MindFlock could not read
+  // shows the session's own terminal here (never "go to the session").
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => setGaveUp(false), [card.key]);
+  const here = presence === "up" && !!card.title && !card.title.includes("::") && !card.device;
+  const inlineQ = here && card.kind === "choice" && !gaveUp;
+  const liveTerm = here && (!!card.unread || (card.kind === "choice" && gaveUp));
+  const moreOpen = more || f.details || !!file;
   const isOpen = (id: string) => f.details || fold === id;
   // Its exact text on screen is the reading a key then may answer
   // (lib/approvalRead).
@@ -532,13 +562,18 @@ function FullCard(p: DecisionCardProps) {
       {presence !== "up" && card.kind !== "agent_stopped" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{face.headline}</h2>
+      {face.story && (
+        <p className="dc-story" data-from={face.storyFrom || undefined}>
+          {face.story}
+        </p>
+      )}
       {question && question !== face.headline && <p className="dc-question">{question}</p>}
       {card.failure ? (
         // A run that started by itself: MindFlock's words, not the agent's —
         // why, the stop, when, the fix and what trying again does.
         <FailureFacts failure={faceFailure(card, face)} />
       ) : (
-        card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && (
+        !face.story && card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && (
           <p className="dc-reason">{card.group ? namesLine(card.group.titles.map((t) => windowName(t))) : card.reason}</p>
         )
       )}
@@ -567,7 +602,35 @@ function FullCard(p: DecisionCardProps) {
         </div>
       )}
 
-      {face.review && <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />}
+      {face.review && tucked ? (
+        <>
+          <button
+            type="button"
+            className={"dc-fold dc-more-fold" + (moreOpen ? " is-open" : "")}
+            aria-expanded={moreOpen}
+            onClick={() => {
+              if (moreOpen) {
+                setMore(false);
+                setFile("");
+              } else setMore(true);
+            }}
+          >
+            <span className="dc-fold-mark">
+              <Icon name="chev-r" size={12} />
+            </span>
+            Details
+            {reviewLine(face.review) && <span className="dc-fold-counts">{reviewLine(face.review)}</span>}
+          </button>
+          {moreOpen && (
+            <div className="dc-more-body">
+              <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />
+              {detailsFold?.body && <div className="dc-fold-body" data-fold="details">{detailsFold.body}</div>}
+            </div>
+          )}
+        </>
+      ) : (
+        face.review && <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />
+      )}
       {card.served?.liveCheck && <LiveCheckBlock facts={card.served.liveCheck} />}
 
       <div className="dc-folds" role="group" aria-label="More about it">
@@ -613,6 +676,10 @@ function FullCard(p: DecisionCardProps) {
         <CardNote card={card} f={f} compact={false} />
       ) : f.confirming ? (
         <ConfirmStep f={f} compact={false} />
+      ) : liveTerm ? (
+        <LiveTerm title={card.title} />
+      ) : inlineQ ? (
+        <QuestionBlock title={card.title} cardKey={card.key} active={p.keys !== false} onUnread={() => setGaveUp(true)} />
       ) : face.rows.length > 0 ? (
         <div className="dc-rows" role="group" aria-label="Its answers">
           {face.rows.map((r, i) => (

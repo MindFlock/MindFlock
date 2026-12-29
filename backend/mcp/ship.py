@@ -109,55 +109,36 @@ def _first_line(text: str, limit: int = 72) -> str:
 # Model-facing text
 # --------------------------------------------------------------------------- #
 D_SHIP = (
-    "Ship a session's work NOW through MindFlock's own commit/push/PR/merge "
-    "buttons, in order, up to depth: commit (stage all + commit, running the "
-    "repo's pre-commit hooks), push, pr (Open PR; returns its "
-    "URL), merge (merge that PR; needs confirm_merge=true). title: yourself or "
-    "a session you manage. The commit message is written from the diff "
-    "unless you pass message; the PR body is the worker's report_result "
-    "summary when it sent one (or pr_body). Steps already done are skipped, so "
-    "calling it again resumes. Refused while the target is mid-turn or on a "
-    "dialog (shipping half-finished work): wait_for_session first, or use "
-    "set_autopilot to ship when its turn ends; also refused while its "
-    "Goes as far as is armed. Merge only when the PR is "
-    "mergeable and CI is not failing or running. wait=true (default) waits up "
-    "to timeout_s for the commit hooks and the push. Returns steps "
-    "[{step, state, ...}] with the commit sha, the PR url; a failed step "
-    "is an error naming it, with the hook output or the push error. A push "
-    "the remote branch moved past (someone else pushed) is a step "
-    "{state: diverged, behind, authors} with ok=false: rebase first."
+    "Ship a session's work now, in order up to depth: commit (pre-commit "
+    "hooks run), push, pr (returns its URL), merge (needs "
+    "confirm_merge=true; only when mergeable and CI is green). title: you"
+    " or one you manage. Message from the diff unless message=; PR body "
+    "from its report unless pr_body=. Done steps are skipped, so calling "
+    "again resumes. Refused mid-turn or on a dialog (wait_for_session, or"
+    " set_autopilot). Returns steps [{step, state, ...}]; a failed step "
+    "is an error with the hook output or push error; diverged (someone "
+    "pushed) = rebase first."
 )
 D_AUTOPILOT = (
-    "Arm MindFlock's Goes as far as on a session (yourself or one you manage): "
-    "when its agent's turn ends it ships itself up to depth (commit, push, pr "
-    "or merge) through the same commit/push/PR/merge buttons, retrying the "
-    "pre-commit hooks Settings allow-lists and halting with a reason on anything that needs a "
-    "human. depth off (or leave) disarms. Use it for a worker that is still working "
-    "(ship_session refuses mid-turn). merge needs confirm_merge=true and waits "
-    "for CI. Returns the Goes as far as state {depth, state, step, reason, url}; "
-    "get_session shows it later."
+    "Arm Goes as far as on you or a session you manage: when its turn "
+    "ends it ships itself up to depth (commit | push | pr | merge), "
+    "retrying allowed hooks and halting with a reason when a person is "
+    "needed. depth off disarms. For a worker still working (ship_session "
+    "refuses mid-turn). merge needs confirm_merge=true and waits for CI."
 )
 D_TICKET = (
-    "Start a ticket (Shortcut, Jira, Linear, GitHub Issues or Asana: "
-    "whatever Incoming work → Tickets is configured for) as your worker, exactly as "
-    "the Incoming work panel's Begin work does: a provisioned session titled by the "
-    "ticket (e.g. sc-23588) on its feature branch, seeded with the ticket "
-    "text. ticket: its slug (sc-23588), id or URL as list_tickets shows it; "
-    "add source when the ticket is not in that list. note adds your own "
-    "instructions after the ticket text; the report-back footer is appended "
-    "when its CLI gets the MindFlock tools. autopilot (the Fast-track depth; "
-    "leave = off) arms it at creation (default off: the worker reports and you decide; merge needs "
-    "confirm_merge=true). It forks from the ticket repository's base branch, "
-    "not your HEAD. Spawn limits apply. Then wait_for_session."
+    "Start a ticket (Shortcut, Jira, Linear, GitHub Issues, Asana) as "
+    "your worker, as Begin work does: a session titled by the ticket on "
+    "its feature branch off the repo's base branch (not your HEAD), "
+    "seeded with the ticket. ticket: slug, id or URL (source when not in "
+    "list_tickets); note: your instructions. autopilot arms Goes as far "
+    "as (merge needs confirm_merge=true). Then wait_for_session."
 )
 D_TICKETS = (
-    "List tickets from the Incoming work → Tickets sources (cached, so cheap): "
-    "{source, id, slug, name, url, state, session, has_session, eligible, "
-    "reasons, assignee, elsewhere}; elsewhere names another of the user's "
-    "devices already working it. query matches slug, id or name; source "
-    "narrows to one source; startable_only drops tickets that already have a "
-    "session, here or on another device. "
-    "Start one with spawn_ticket_session."
+    "Tickets from Incoming work → Tickets (cached): {source, id, slug, "
+    "name, url, state, has_session, eligible, reasons, assignee, "
+    "elsewhere (another device works it)}. query: slug, id or name; "
+    "source: one source; startable_only. Start one: spawn_ticket_session."
 )
 
 _TITLE_OR_SELF = {
@@ -200,8 +181,8 @@ S_SHIP = _obj(
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "your id for this request: a retry with the same id "
-            "returns the first answer (replayed: true) instead of shipping twice",
+            "description": "a retry with the same id answers the first "
+            "result (replayed) instead of shipping twice",
         },
         "wait": {"type": "boolean", "default": True},
         "timeout_s": {

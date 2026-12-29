@@ -13,6 +13,7 @@ Split out of ``backend.web.server`` (which re-imports these names — the
 
 from __future__ import annotations
 
+import hashlib
 import os
 import time
 from typing import Optional
@@ -353,6 +354,15 @@ def _provider_usage_entry(p) -> dict:
 _POOL_METER_AGENTS = ("claude", "codex")
 
 
+def account_fingerprint(key: str) -> str:
+    """A short one-way mark of a login's account (``profile_home.identity``'s
+    ``key``), the same on every computer signed in to it: what lets the
+    person's own computers show one account once. ``""`` for no key."""
+    if not key:
+        return ""
+    return hashlib.sha256(("mindflock-account\n" + key).encode()).hexdigest()[:16]
+
+
 def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool):
     """One account of a pool with its own reading. Reads files only, except
     a Claude account with ``refresh``: then its usage is read with its own
@@ -362,6 +372,7 @@ def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool
 
     reading_id = "" if pid == ap.AMBIENT_ID else pid
     spec = ph.spec_for(agent)
+    prof = None
     if reading_id:
         prof = ap.get_profile(pid)
         home = ap.account_dir(prof) if prof is not None else ""
@@ -377,7 +388,17 @@ def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool
         "cooling_until": ph.cooling_until(agent, reading_id),
         "reading": None,
         "unread": "",
+        "who": "",
+        "email": "",
     }
+    try:
+        who = {}
+        if spec is not None and (prof is not None or not reading_id):
+            who = ph.account_key(spec, prof)
+        entry["who"] = account_fingerprint(who.get("key") or "")
+        entry["email"] = who.get("email") or ""
+    except Exception:  # noqa: BLE001 — unnamed is still listed
+        pass
     if agent == "claude":
         from backend.providers import claude_usage_api as cu
 
@@ -413,7 +434,9 @@ def account_pools(refresh: bool = False) -> dict:
 
     A pool: ``{agent, label, policy, reserve_id, early_pct, updated_at,
     accounts}``; ``accounts`` in the pool's order, each ``{id, label,
-    position, kept, left_out, signed_in, cooling_until, reading, unread}``.
+    position, kept, left_out, signed_in, cooling_until, reading, unread, who,
+    email}``. ``who`` (:func:`account_fingerprint`) is the same for one
+    account on every computer.
     ``reading`` is that account's own ``{session, weekly, window_kind,
     percent_used, end, fetched_at, stale, source}`` or null; ``unread`` says
     why there is none (``signed_out``, ``expiring``, ``keychain``,

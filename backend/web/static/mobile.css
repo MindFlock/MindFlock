@@ -4722,6 +4722,7 @@ html.v1 .v1s-more {
 }
 html.v1 .v1s-more:active { background: var(--press); }
 html.v1 .v1s-hl { margin: 0; font-size: 19px; line-height: 1.3; font-weight: var(--fw-semibold); color: var(--text); overflow-wrap: anywhere; }
+html.v1 .v1s-story { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
 html.v1 .v1s-look {
   display: flex; align-items: flex-start; gap: var(--s2);
   padding: var(--s3);

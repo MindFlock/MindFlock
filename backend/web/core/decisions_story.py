@@ -1,0 +1,676 @@
+"""Needs you: the paragraph on every card (``story``), the same on every reader.
+
+A card's headline says what waits, its head how long ago, each button what
+it does. Its ``story`` carries only what the person can't see there: what the
+work is, why it asks this now, what changes if they agree and what is risky
+or can't be undone ("It is exporting invoices as CSV with a background job,
+and wants to add redis as a dependency for it. That adds a new package to
+the project."). No time, no "left no message", no "Yes: / No:", no sentence
+that repeats the headline; one short sentence, or none, is fine. The web
+stack, the corner card and the phone print it as the card's body, whole.
+
+Where the words come from, the first that has any:
+
+1. **the worker's report** (``last_report.summary``, a check card's
+   ``summary``);
+2. **the agent's own last message** before it stopped or asked — its
+   transcript, read through the provider (``last_assistant_text``), never
+   guessed from screen scraps when the transcript is there (the row's short
+   ``last_turn`` snippet only when no transcript can be read: another
+   computer's session);
+3. **the task it was given** (the row's ``task``).
+
+Every source is cleaned (:func:`clean`): no markdown signs, no file lists,
+no tool noise, a key or token masked the way MindFlock masks them elsewhere
+(``core.feedback.scrub``).
+
+When neither a report nor a message is there, ONE short call to the small
+helper model MindFlock uses for placing prompts (``core.prompt_router``'s
+one-shot, the same "Dispatch › model" setting: none when that says
+``words``), made once per card and kept. With that off too, or when it fails:
+the facts in hand (the work, the agent's why, what the command changes) —
+never an invented sentence.
+
+Never waited for: :func:`attach` gives every card its paragraph at once from
+what is in hand (a report, or the facts) and reads the transcript (and asks
+the model) on one background thread; once a better paragraph is in,
+``core.decisions.poke`` rebuilds the list and readers redraw. Kept per card
+id (stable for the life of the ask), so each card is read once.
+
+``story_from`` says where it came from: ``report`` · ``reply`` · ``model`` ·
+``facts``. ``topic`` (a few words: what the work is) is what a list row says
+for a card whose state word would say nothing ("Ready to review").
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, Dict, List, Optional
+
+__all__ = [
+    "attach",
+    "clean",
+    "compose",
+    "reset",
+    "risk_line",
+    "topic_of",
+]
+
+#: The most sentences taken from one source, and the most characters.
+SOURCE_SENTENCES = 3
+SOURCE_CHARS = 420
+#: The whole paragraph's ceiling (a source is cut before this is reached).
+STORY_CHARS = 900
+#: How many cards' paragraphs are kept (a card's id is stable for its ask).
+KEEP_MAX = 400
+
+#: Characters of the agent's last message looked at (its tail is where it
+#: says what it did or wants).
+REPLY_TAIL = 4000
+
+_FENCED_RE = re.compile(r"(^|\n)\s*(```|~~~)[^\n]*\n.*?(\n\s*\2[^\n]*|\Z)", re.S)
+#: A line of tool noise: a CLI's tool-call bullets and result rails, a
+#: prompt, a diff hunk.
+_NOISE_RE = re.compile(
+    r"^\s*(?:[⏺⎿●✻✳✶✢·│└├┌┐┘╭╮╯╰]|\$ |> |@@|\+\+\+|---\s|diff --git|"
+    r"(?:Read|Bash|Edit|MultiEdit|Write|Update|Grep|Glob|Search|Task|TodoWrite|"
+    r"WebFetch|WebSearch|NotebookEdit|LS)\()"
+)
+#: A line that is (mostly) a file: "src/app.py", "- `docs/x.md` (+12 −3)",
+#: "README.md: the intro".
+_FILE_LINE_RE = re.compile(
+    r"^\s*(?:[-*+•]|\d+[.)])?\s*`?[\w.@~-]*(?:/[\w.@-]+)*\.[A-Za-z][\w]{0,5}`?"
+    r"(?::\d+)?\s*(?:\(.*\)|[:—–-].{0,80}|[+−-]\d+.*)?$"
+)
+_TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
+_HEADING_ONLY_RE = re.compile(r"^\s{0,3}#{1,6}\s+\S.{0,60}$")
+_SENTENCE_RE = re.compile(r"(?<=[.!?])[\"'”’)]*\s+")
+_PROCEED_RE = re.compile(
+    r"\s*(?:Do you want to proceed|Would you like to proceed|Proceed)\?\s*$", re.I
+)
+
+
+# --------------------------------------------------------------------------- #
+# Cleaning
+# --------------------------------------------------------------------------- #
+def _mask(text: str) -> str:
+    try:
+        from backend.web.core import feedback as _feedback
+
+        return _feedback.scrub(text, paths=False)[0]
+    except Exception:  # noqa: BLE001 — the masker is a stdlib module
+        return text
+
+
+def _strip_md(text: str) -> str:
+    try:
+        from backend.web.core.spoken import strip_markdown
+
+        return strip_markdown(text)
+    except Exception:  # noqa: BLE001
+        return re.sub(r"\s+", " ", text).strip()
+
+
+def sentences(text: str) -> List[str]:
+    return [s.strip() for s in _SENTENCE_RE.split(text or "") if s.strip()]
+
+
+def _cut(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    sp = cut.rfind(" ")
+    if sp > limit // 2:
+        cut = cut[:sp]
+    return cut.rstrip(" ,;:—–-") + "…"
+
+
+def clean(
+    text, max_sentences: int = SOURCE_SENTENCES, max_chars: int = SOURCE_CHARS
+) -> str:
+    """``text`` as plain sentences a person reads on a card: code blocks,
+    tool noise, file lists, tables and bare headings dropped, markdown signs
+    taken off, keys and tokens masked, at most ``max_sentences`` sentences
+    and ``max_chars`` characters (cut at a word). "" when nothing is left."""
+    s = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not s.strip():
+        return ""
+    s = _FENCED_RE.sub("\n", s)
+    keep: List[str] = []
+    for line in s.split("\n"):
+        if not line.strip():
+            keep.append("")
+            continue
+        if _NOISE_RE.match(line) or _TABLE_RE.match(line):
+            continue
+        if _FILE_LINE_RE.match(line) or _HEADING_ONLY_RE.match(line):
+            continue
+        keep.append(line)
+    # A line that ends without a stop runs into the next one as a sentence.
+    joined = []
+    for line in "\n".join(keep).split("\n\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if not re.search(r"[.!?:…]$", line):
+            line += "."
+        joined.append(line)
+    flat = _strip_md(" ".join(joined))
+    flat = _mask(flat)
+    flat = re.sub(r"\s+", " ", flat).strip()
+    flat = re.sub(r"\s+([.,;:!?])", r"\1", flat)
+    flat = re.sub(r"[.]{2,}(?!\.)", ".", flat).replace(":.", ".")
+    picked = sentences(flat)[: max(1, max_sentences)]
+    return _cut(" ".join(picked), max_chars)
+
+
+def _lower_first(text: str) -> str:
+    """ "Export invoices" → "export invoices" (an imperative read after "to");
+    "CSV export" and "API docs" keep their capitals."""
+    if len(text) > 1 and text[0].isupper() and text[1].islower():
+        return text[0].lower() + text[1:]
+    return text
+
+
+def _end(text: str) -> str:
+    text = text.strip()
+    return text if not text or re.search(r"[.!?…]$", text) else text + "."
+
+
+# --------------------------------------------------------------------------- #
+# The parts of a paragraph
+# --------------------------------------------------------------------------- #
+def topic_of(row: Optional[dict], card: Optional[dict] = None) -> str:
+    """What the work is, in a few words ("Export invoices as CSV with a
+    background job"): a check card's title, else the session's task."""
+    card = card or {}
+    review = card.get("review") if isinstance(card.get("review"), dict) else {}
+    row = row or {}
+    for cand in (
+        card.get("_topic"),
+        row.get("task"),
+        row.get("task_headline"),
+        row.get("purpose"),
+        review.get("title"),
+    ):
+        text = clean(cand, 1, 120)
+        if text:
+            return text.rstrip(".")
+    return ""
+
+
+#: The kinds whose card is the agent asking (a prompt on its screen).
+_ASKS = frozenset({"permission", "choice", "question", "plan", "plan_prompt"})
+
+
+def _task(row: Optional[dict]) -> str:
+    row = row or {}
+    return clean(row.get("task") or row.get("task_headline") or "", 2, 240).rstrip(".")
+
+
+def asked_line(row: Optional[dict]) -> str:
+    """ "It was asked to export invoices as CSV with a background job." """
+    task = _task(row)
+    if not task:
+        return ""
+    lead = str((row or {}).get("parent") or "")
+    who = ("%s asked it to " % lead) if lead else "It was asked to "
+    return who + _end(_lower_first(task))
+
+
+#: First words read as an order ("Export invoices…" → "exporting invoices…").
+_VERBS = frozenset(
+    """add adjust audit build bump change check clean configure convert create
+    cut debug delete deploy design document draft drop explore export extract
+    find fix generate get give handle hook implement improve install
+    investigate keep let look make map measure merge migrate move optimize
+    parse pick plan polish port profile prototype publish put read rebuild
+    refactor release remove rename render replace research review rewrite run
+    set ship show sort speed split start stop support swap teach test tidy
+    track translate trim turn update upgrade use validate verify wire wrap
+    write""".split()
+)
+_DOUBLE = frozenset(
+    "cut debug drop get let map plan put run set ship split stop swap trim wrap".split()
+)
+
+
+def _gerund(verb: str) -> str:
+    v = verb.lower()
+    if v in _DOUBLE:
+        return v + v[-1] + "ing"
+    if v.endswith("ie"):
+        return v[:-2] + "ying"
+    if v.endswith("e") and not v.endswith(("ee", "ye", "oe")):
+        return v[:-1] + "ing"
+    return v + "ing"
+
+
+def working_on(row: Optional[dict]) -> str:
+    """What an agent that asks is in the middle of, without the full stop:
+    "It is exporting invoices as CSV with a background job" ("It is working
+    on CSV export" when the task is not an order). "" no task."""
+    task = _task(row)
+    if not task:
+        return ""
+    first, _, rest = task.partition(" ")
+    if first.lower() in _VERBS and (first[:1].isupper() or first.islower()):
+        return "It is " + (_gerund(first) + (" " + rest if rest else ""))
+    return "It is working on " + _lower_first(task)
+
+
+_STOP = frozenset(
+    "a an and as at by for from in into it its of on or the to with".split()
+)
+
+
+def _stems(text: str) -> set:
+    return {w[:4] for w in _norm(text).split() if w not in _STOP}
+
+
+def repeats(text: str, headline) -> bool:
+    """Does ``text`` say what the headline says ("Draft the 1.4 release notes"
+    under "Drafted the 1.4.0 release notes from the merged PRs")? Two thirds
+    of its words, by their first four letters."""
+    mine, head = _stems(text), _stems(headline)
+    if not mine or not head:
+        return False
+    words = [w for w in _norm(text).split() if w not in _STOP]
+    # Its first word too: "Add dashboard stats" is not "Which database
+    # should the dashboard stats use?".
+    return words[0][:4] in head and len(mine & head) * 3 >= len(mine) * 2
+
+
+#: What a command changes that can't be seen from the command alone.
+_RISKS = (
+    (
+        re.compile(
+            r"\brm\s+-\w*[rf]|\bgit\s+push\b.*\s(?:--force\b|-f\b)|\bgit\s+reset\s+--hard\b"
+            r"|\bgit\s+clean\s+-\w*f|\bdrop\s+(?:table|database|schema)\b|\btruncate\s+table\b",
+            re.I,
+        ),
+        "That can't be undone.",
+    ),
+    (re.compile(r"\bgit\s+push\b", re.I), "That sends work off this computer."),
+    (
+        re.compile(
+            r"\b(?:uv|poetry|cargo|yarn|pnpm|bun)\s+add\b|\bnpm\s+(?:i|install|add)\s+\S"
+            r"|\bpip3?\s+install\s+(?!-r\b|-e\b|\.)\S|\bgo\s+get\b|\bbrew\s+install\b|\bgem\s+install\b",
+            re.I,
+        ),
+        "That adds a new package to the project.",
+    ),
+)
+
+
+def risk_line(card: dict, row: Optional[dict]) -> str:
+    """What agreeing changes that the command doesn't say: "That can't be
+    undone.", "That sends work off this computer.", "That adds a new package
+    to the project." "" for anything else."""
+    if str(card.get("kind") or "") not in _ASKS:
+        return ""
+    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
+    cmd = str(_dialog_of(row).get("command") or "")
+    if not cmd and look.get("kind") == "command":
+        cmd = str(look.get("text") or "")
+    for rx, line in _RISKS:
+        if cmd and rx.search(cmd):
+            return line
+    return ""
+
+
+def _dialog_of(row: Optional[dict]) -> dict:
+    asking = (row or {}).get("asking")
+    asking = asking if isinstance(asking, dict) else {}
+    d = asking.get("dialog")
+    return d if isinstance(d, dict) else {}
+
+
+def why_of(card: dict, row: Optional[dict]) -> str:
+    """For an ask: the agent's own why, from the dialog's words, without the
+    full stop ("add redis as a dependency"). "" none."""
+    if str(card.get("kind") or "") not in _ASKS:
+        return ""
+    d = _dialog_of(row)
+    q = str(d.get("question") or "")
+    if " — " in q and d.get("command"):
+        # Claude's "Bash command — Add redis as a dependency. Do you want to
+        # proceed?": the part after the dash is the agent's own why.
+        why = _PROCEED_RE.sub("", q.split(" — ", 1)[1]).strip()
+        return _lower_first(clean(why, 2, 240)).rstrip(".")
+    return ""
+
+
+def _norm(text) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+def _not_headline(text: str, headline) -> str:
+    """``text`` less the sentences the headline already says (a check
+    card's headline is its report's summary: not said twice)."""
+    head = _norm(headline)
+    if not head:
+        return text
+    kept = [s for s in sentences(str(text or "")) if _norm(s) != head]
+    return " ".join(kept)
+
+
+_YES_NO_RE = re.compile(r"\s*\b(?:Yes|No)\s*:\s*[^.]*\.?", re.I)
+
+
+def _no_yes_no(text: str) -> str:
+    """The model's words less any "Yes: … No: …" (the buttons say that)."""
+    return _YES_NO_RE.sub("", str(text or "")).strip()
+
+
+def _work_line(card: dict, row: Optional[dict]) -> str:
+    """What the work is, unless the headline says it: for an ask, what it is
+    in the middle of and why it asks ("It is exporting invoices…, and wants
+    to add redis as a dependency for it."); for anything else, what it was
+    asked to do."""
+    head = card.get("headline")
+    if str(card.get("kind") or "") not in _ASKS:
+        line = asked_line(row)
+        return "" if not line or repeats(_task(row), head) else line
+    work = working_on(row)
+    if work and repeats(_task(row), head):
+        work = ""
+    # The agent's why stays even when it shares the command's words: it is
+    # the reason, which the headline does not give.
+    why = why_of(card, row)
+    if work and why:
+        return "%s, and wants to %s for it." % (work, why)
+    if work:
+        return work + "."
+    if why:
+        return "It wants to %s." % why
+    return ""
+
+
+def compose(
+    card: dict,
+    row: Optional[dict],
+    *,
+    report: str = "",
+    reply: str = "",
+    model: str = "",
+    now: Optional[float] = None,
+    read: bool = True,
+) -> Dict[str, str]:
+    """The paragraph for ``card`` from what was found → ``{story, from}``.
+    Pure: the sources are passed in. ``read`` False: the transcript is not
+    read yet (the facts then claim no missing message)."""
+    now = time.time() if now is None else now
+    del read  # the facts never speak of a message, read or not
+    kind = str(card.get("kind") or "")
+    head = card.get("headline")
+    parts: List[str] = []
+    said = ""
+    src = "facts"
+    if report:
+        said = clean(_not_headline(report, head))
+        if said and not repeats(said, head):
+            src = "report"
+            said = "Its report: " + _end(said)
+        else:
+            # The report is the headline, word for word: said once, there.
+            said = ""
+            if clean(report):
+                src = "report"
+    if not said and reply:
+        said = clean(_not_headline(reply, head))
+        if said and not repeats(said, head):
+            src = "reply"
+            lead = "Before asking, it said: " if kind in _ASKS else "Its last message: "
+            said = lead + _end(said)
+        else:
+            said = ""
+    if not said and model:
+        said = clean(_no_yes_no(model), 4, 520)
+        if said:
+            src = "model"
+            said = _end(said)
+    if src == "model":
+        # The model's own words say what the work is.
+        parts.append(said)
+    else:
+        parts.append(_work_line(card, row))
+        if said:
+            parts.append(said)
+    parts.append(risk_line(card, row))
+    story = _cut(" ".join(p for p in parts if p), STORY_CHARS)
+    return {"story": story, "from": src}
+
+
+# --------------------------------------------------------------------------- #
+# The sources (impure)
+# --------------------------------------------------------------------------- #
+def report_of(card: dict, row: Optional[dict]) -> str:
+    """The worker's report summary for this card ("" none). A check card
+    carries its own; any other card the session's latest."""
+    review = card.get("review") if isinstance(card.get("review"), dict) else {}
+    text = str(card.get("_report") or review.get("summary") or "")
+    if not text:
+        rep = (row or {}).get("last_report")
+        if isinstance(rep, dict) and card.get("kind") in (
+            "review",
+            "ready_for_pr",
+            "agent_closed",
+            "finished",
+        ):
+            text = str(rep.get("summary") or "")
+    # "…\n\nDetails:\n…" (addons/todo/review): the details say what it did
+    # past the summary (the headline); both are read, cleaned.
+    return text.replace("\n\nDetails:\n", "\n\n").strip()
+
+
+def read_reply(title: str) -> str:
+    """The session's newest assistant message through its provider's
+    transcript (blocking; "" none or not on this computer)."""
+    if not title or "::" in title:
+        return ""
+    try:
+        from backend import providers
+        from backend.session.tmux.tmux import to_mindflock_tmux_name
+        from backend.web import server as _srv
+
+        inst = _srv.ENGINE.instances.get(title)
+        if inst is None:
+            return ""
+        try:
+            folder = inst.GetWorktreePath() or ""
+        except Exception:  # noqa: BLE001
+            folder = ""
+        prov = providers.resolve(getattr(inst, "Program", "") or "")
+        text = prov.last_assistant_text(to_mindflock_tmux_name(title), folder)
+    except Exception:  # noqa: BLE001 — no transcript: the next source
+        return ""
+    return str(text or "")[-REPLY_TAIL:] if isinstance(text, str) else ""
+
+
+def _model_on() -> bool:
+    try:
+        from backend.web.core import prompt_router as _router
+
+        return _router.dispatch_settings().get("model") != "words"
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def model_prompt(card: dict, row: Optional[dict]) -> str:
+    """What the helper model is asked: the facts in hand, nothing more."""
+    row = row or {}
+    facts = [
+        "Task it was given: %s" % (clean(row.get("task"), 3, 400) or "unknown"),
+        "What waits on the person: %s" % clean(card.get("headline"), 2, 240),
+    ]
+    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
+    if look.get("text"):
+        facts.append("Detail: %s" % clean(look.get("text"), 2, 240))
+    turn = clean(row.get("last_turn"), 2, 200)
+    if turn:
+        facts.append("Its last words on screen: %s" % turn)
+    return (
+        "A coding agent is waiting for a person to decide. The person already "
+        "sees the line above (what waits), how long ago it started, and what "
+        "each button does. Write one or two short plain sentences with only "
+        "what they can't see: what the work is, why it asks this now, and what "
+        "is risky or can't be undone. Do not repeat what waits, how long ago, "
+        "or what Yes and No do. Use ONLY these facts; leave out what is not "
+        "known. No markdown, no lists, no file names, no guesses.\n\n"
+        + "\n".join(facts)
+    )
+
+
+def ask_model(card: dict, row: Optional[dict]) -> str:
+    """One call to the helper model ("" when it is off or fails)."""
+    if not _model_on():
+        return ""
+    try:
+        from backend.web.core import prompt_router as _router
+
+        return str(_router.ask_model(model_prompt(card, row)) or "")
+    except Exception:  # noqa: BLE001 — off, missing or slow: the facts
+        return ""
+
+
+# --------------------------------------------------------------------------- #
+# Kept per card, filled in the background
+# --------------------------------------------------------------------------- #
+_LOCK = threading.Lock()
+#: card id → {"story", "from"} once read for good (a reply, a report, the
+#: model, or "facts": nothing better will come, the facts are worked out
+#: again each time so the minutes stay true).
+_KEPT: Dict[str, Dict[str, str]] = {}
+_PENDING: set = set()
+_POOL: Optional[ThreadPoolExecutor] = None
+
+
+def _pool() -> ThreadPoolExecutor:
+    global _POOL
+    with _LOCK:
+        if _POOL is None:
+            _POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="card-story")
+        return _POOL
+
+
+def reset() -> None:
+    """Forget every kept paragraph (tests)."""
+    with _LOCK:
+        _KEPT.clear()
+        _PENDING.clear()
+
+
+def _keep(cid: str, out: Dict[str, str]) -> None:
+    with _LOCK:
+        _KEPT[cid] = out
+        _PENDING.discard(cid)
+        if len(_KEPT) > KEEP_MAX:
+            for k in list(_KEPT)[: len(_KEPT) - KEEP_MAX]:
+                _KEPT.pop(k, None)
+
+
+def _fill(
+    card: dict,
+    row: Optional[dict],
+    reply: Callable[[str], str],
+    model: Callable[[dict, Optional[dict]], str],
+    done: Callable[[], None],
+) -> None:
+    """The background read: the transcript, else the model, else facts."""
+    cid = str(card.get("id") or "")
+    try:
+        title = str((card.get("session") or {}).get("title") or "")
+        text = reply(title) if title else ""
+        if not clean(text):
+            # Another computer's session: its row's short snippet.
+            text = str((row or {}).get("last_turn") or "")
+        out = compose(card, row, reply=text)
+        if out["from"] == "facts":
+            said = model(card, row)
+            if clean(said):
+                out = compose(card, row, model=said)
+        _keep(
+            cid,
+            {
+                "story": out["story"] if out["from"] != "facts" else "",
+                "from": out["from"],
+            },
+        )
+        # Also with nothing found: the facts may now say no message was left.
+        done()
+    except Exception:  # noqa: BLE001 — a card keeps its facts
+        _keep(cid, {"story": "", "from": "facts"})
+
+
+def _poke() -> None:
+    try:
+        from backend.web.core import decisions as _decisions
+
+        _decisions.poke()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def attach(
+    cards: List[dict],
+    by_title: Dict[str, dict],
+    *,
+    now: Optional[float] = None,
+    reply: Callable[[str], str] = read_reply,
+    model: Callable[[dict, Optional[dict]], str] = ask_model,
+    background: bool = True,
+    done: Callable[[], None] = _poke,
+) -> List[dict]:
+    """Give every card its ``story``, ``story_from`` and ``topic`` (in
+    place; also returned). What is kept is used; a report is used at once;
+    anything else shows the facts now and is read on the background thread
+    (``background=False`` reads it here: tests)."""
+    now = time.time() if now is None else now
+    for card in cards:
+        if not isinstance(card, dict) or not card.get("id"):
+            continue
+        cid = str(card["id"])
+        title = str((card.get("session") or {}).get("title") or "")
+        row = by_title.get(title) if title else None
+        topic = topic_of(row, card)
+        if topic:
+            card["topic"] = topic
+        with _LOCK:
+            kept = _KEPT.get(cid)
+            pending = cid in _PENDING
+        if kept and kept.get("story"):
+            card["story"], card["story_from"] = kept["story"], kept["from"]
+            continue
+        rep = report_of(card, row)
+        # Read already (kept, empty): the facts may say no message was left.
+        out = compose(card, row, report=rep, now=now, read=bool(kept))
+        card["story"], card["story_from"] = out["story"], out["from"]
+        if out["from"] == "report":
+            _keep(cid, out)
+            continue
+        if kept or pending or not (title or card.get("headline")):
+            continue
+        with _LOCK:
+            _PENDING.add(cid)
+        snap = dict(card)
+        row_snap = dict(row) if isinstance(row, dict) else None
+        if background:
+            try:
+                _pool().submit(_fill, snap, row_snap, reply, model, done)
+            except Exception:  # noqa: BLE001 — shutting down: the facts stay
+                with _LOCK:
+                    _PENDING.discard(cid)
+        else:
+            _fill(snap, row_snap, reply, model, lambda: None)
+            with _LOCK:
+                kept = _KEPT.get(cid)
+            if kept and kept.get("story"):
+                card["story"], card["story_from"] = kept["story"], kept["from"]
+            elif kept:
+                out = compose(card, row, report=rep, now=now, read=True)
+                card["story"], card["story_from"] = out["story"], out["from"]
+    return cards

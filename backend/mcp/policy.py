@@ -205,6 +205,19 @@ class Policy:
     def require_local(self, flock: Flock, title: str) -> dict:
         row = flock.row(title)
         if row is None:
+            # Only another computer has a session of that name: say which
+            # title reaches it (a plain name is always this computer's).
+            there = [
+                str(r.get("title") or "")
+                for r in flock.rows
+                if str(r.get("title") or "").split("::", 1)[-1] == title
+                and "::" in str(r.get("title") or "")
+            ]
+            if there and "::" not in title:
+                raise ToolError(
+                    "no session named %r on this computer; %s has one: name it "
+                    "%r" % (title, there[0].split("::", 1)[0], there[0])
+                )
             raise ToolError(no_session(title))
         if is_peer_row(row):
             raise ToolError(

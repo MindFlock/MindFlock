@@ -30,6 +30,8 @@ import { renameNodePos } from "./skyNodePos";
 import { toast } from "./toast";
 import { isPopoutWindow, isPoppedOut, renamePopout } from "./popout";
 import { useFamilyOpen } from "./familyFold";
+import { holdRename } from "./renameHold";
+import { renameRefusal, splitDevice } from "./windowName";
 
 /** The title-keyed localStorage this moves (key → shape). Listed for a
  * reviewer (the inventory test pins it): a new title-keyed key belongs here
@@ -161,13 +163,25 @@ export function moveSessionTitle(from: string, to: string): void {
   if (s.railClicked === from) patch.railClicked = to;
 
   // The old rename was a label over the title; the title IS the name now.
-  // A label still kept for the new title is one from a dead session.
-  if (from in s.aliases || to in s.aliases) {
+  // A label still kept for the new title is one from a dead session. A
+  // rename asked for again while this one was on its way (a → b → c) keeps
+  // showing its newest name: the label moves on to the new title.
+  const flight = flights.get(from);
+  if (flight) {
+    flights.delete(from);
+    flights.set(to, flight);
+  }
+  const carry = flight && flight.latest !== splitDevice(to)[1] ? flight.latest : "";
+  if (from in s.aliases || to in s.aliases || carry) {
     const aliases = { ...s.aliases };
     delete aliases[from];
     delete aliases[to];
+    // In-flight labels (this one's and any other's) are never saved.
+    const saved = { ...aliases };
+    for (const k of flights.keys()) delete saved[k];
+    if (carry) aliases[to] = carry;
     patch.aliases = aliases;
-    persist("mf_aliases", aliases);
+    persist("mf_aliases", saved);
   }
 
   const lastTab = rekey(s.lastTab);
@@ -193,6 +207,11 @@ export function moveSessionTitle(from: string, to: string): void {
   if (moved !== layout) saveSkyLayout(moved);
   const oldPos = readObj(SKY_POS_KEY);
   if (oldPos && from in oldPos) persist(SKY_POS_KEY, rekey(oldPos));
+
+  // A listing taken before the rename that lands after it keeps the new
+  // name (lib/renameHold); the session's row tells it from a new one of the
+  // old name.
+  holdRename(from, to, rowOf(from) || rowOf(to));
 
   // The snapshot's row: under its new name now, rather than a beat of the
   // old one until the refetch.
@@ -224,76 +243,175 @@ export interface RenameAnswer {
   unchanged?: boolean;
 }
 
+/** A rename on its way to the server, keyed by the title the server still
+ * knows the session by. `latest` is the name the person asked for last: a
+ * second rename while the first is under way (a → b, then b → c) only
+ * changes it, and goes to the server once the first has answered. */
+interface Flight {
+  latest: string;
+  done: Promise<string>;
+}
+const flights = new Map<string, Flight>();
+
+/** The name session `title` is being renamed to right now ("" when no
+ * rename of it is under way). */
+export function renamePending(title: string): string {
+  return flights.get(title)?.latest || "";
+}
+
+/** `<device>::<title>` for a session on the same computer as `like`. */
+function onSameComputer(like: string, bare: string): string {
+  const [dev] = splitDevice(like);
+  return dev ? dev + "::" + bare : bare;
+}
+
+function rowOf(title: string): Instance | undefined {
+  return queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
+}
+
+/** The computer a remote session lives on, as a person knows it. */
+function computerOf(title: string): string {
+  const [dev] = splitDevice(title);
+  if (!dev) return "";
+  const row = rowOf(title) as (Instance & { device_label?: string }) | undefined;
+  return row?.device_label || dev;
+}
+
+/** Why the server refused, in plain words; null for a fault that is not a
+ * refusal (the server or the link broke: an error card says so). */
+function refusalWords(err: unknown, title: string, want: string): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const where = computerOf(title);
+  const body = (err.body || {}) as Record<string, unknown>;
+  if (err.status === 409 && typeof body.session === "string")
+    return where ? `${where} already has a session named “${want}”.` : `Another session is already named “${want}”.`;
+  if (err.status === 502 && where)
+    return `${where} is not connected, so its session can't be renamed from here. Rename it on ${where}.`;
+  if (err.status === 404) return "That session is gone, so it can't be renamed.";
+  if (err.status >= 400 && err.status < 500) {
+    const why = String(err.message || "").replace(/[.\s]+$/, "");
+    return why ? `Couldn't rename it to “${want}”: ${why}.` : `Couldn't rename it to “${want}”.`;
+  }
+  return null;
+}
+
 /** Rename session `title` to `name` (trimmed) — every rename surface's door
- * (the Rename dialog, the rail row's in-place edit, the Sky frame's bar).
+ * (the Rename dialog, the rail row's in-place edit, the Overview frame's bar,
+ * the top box). It may be a session on another computer (`<device>::<title>`):
+ * the link carries the rename to that computer, which renames it there.
  *
- * `plain` is what the session shows with no old rename over it (its sidebar
- * label, else its title): typing that back, or the title, while an old
- * rename (alias) is showing just drops the alias. A blank or unchanged name
- * does nothing. A refusal (400 invalid name, 404 gone, 409 taken / not
- * yours to rename) is the server's own sentence, in a toast. Resolves to the
- * session's title afterwards ("" when nothing was renamed).
+ * The new name shows at once, everywhere the session's name shows, as a
+ * label over its old title in this window only (never saved, never sent).
+ * Everything this window sends for the session still goes to the title the
+ * server knows it by until the server answers, then moveSessionTitle moves
+ * it all to the new title in one go (the server forwards a request for the
+ * old title that lands later). A refusal puts the old name back and says
+ * why; what the browser can judge (an invalid name, one taken on that
+ * computer) is refused before anything is sent.
+ *
+ * `plain` is what the session shows with no old rename over it: typing that
+ * back, or the title, while an old rename (alias) shows just drops the
+ * alias. A blank or unchanged name does nothing. Resolves to the session's
+ * title afterwards ("" when nothing was renamed).
  *
  * `undo`: the toast carries Undo, which renames it back (the top box's
  * "rename usage-report to usage-sql" renames at once, judge 7 daily 1). */
 export async function renameSession(title: string, name: string, opts: { plain?: string; undo?: boolean } = {}): Promise<string> {
   const next = String(name || "").trim();
   if (!title || !next) return "";
+  const shown = () => useUi.getState().aliases;
+  const running = flights.get(title);
+  if (running) {
+    // Renamed again before the server answered: shows now, sent next.
+    running.latest = next;
+    useUi.setState({ aliases: { ...shown(), [title]: next } });
+    return running.done;
+  }
   const ui = useUi.getState();
-  if (ui.aliases[title] && (next === title || next === opts.plain)) {
+  const bare = splitDevice(title)[1];
+  if (ui.aliases[title] && (next === bare || next === opts.plain)) {
     ui.setAlias(title, "");
     toast(`Renamed to “${next}”`);
     return title;
   }
-  if (next === title) return "";
-  // Where the keyboard is on this session: the rail row or Sky line whose
-  // name was edited has it now; the Rename dialog hands it back (to the
-  // terminal, say) only as it closes, so look again after the answer.
-  let spot = focusSpot(title);
-  // The new name shows at the click, as a label over the old title in this
-  // window only (never saved, never sent: `setAlias` would post it). The
-  // answer makes it the title (moveSessionTitle drops the label); a refusal
-  // puts back what was there.
-  const before = ui.aliases[title];
-  const shown = () => useUi.getState().aliases;
-  useUi.setState({ aliases: { ...shown(), [title]: next } });
-  const putBack = () => {
-    const cur = shown();
-    if (cur[title] !== next) return; // already moved on (the event, another rename)
-    const aliases = { ...cur };
-    if (before) aliases[title] = before;
-    else delete aliases[title];
-    useUi.setState({ aliases });
-  };
-  try {
-    const r = await instApi<RenameAnswer>(title, "/rename", { json: { to: next } });
-    const now = (r && typeof r.title === "string" && r.title) || next;
-    if (r?.unchanged || now === title) {
-      putBack();
-      return "";
-    }
-    // The `session.renamed` event often lands before this answer, and its
-    // moveSessionTitle has then remounted everything under `now` already:
-    // look under both names. Nothing of the session's has it (a menu or the
-    // palette opened the dialog and is gone): the selected session's own
-    // terminal, if focus is lost by then — never taken from wherever else.
-    const sel = useUi.getState().focused;
-    spot = spot || focusSpot(title) || focusSpot(now) || (sel === title || sel === now ? PANE_TERMINAL : null);
-    moveSessionTitle(title, now);
-    // The row, pane and line remount under the new title: the keyboard
-    // follows instead of falling to the page (lib/renameFocus).
-    keepFocusAcrossRename(spot, now);
-    if (opts.undo)
-      toast(`Renamed to “${now}”`, {
-        action: { label: "Undo", onClick: () => void renameSession(now, title), ariaLabel: `Undo renaming “${title}” to “${now}”` },
-      });
-    else toast(`Renamed to “${now}”`);
-    void refreshInstances();
-    return now;
-  } catch (err) {
-    putBack();
-    if (err instanceof ApiError && err.status >= 400 && err.status < 500) toast(err.message || `Couldn't rename it to “${next}”`, { error: true });
-    else errorPop("Rename failed", errMsg(err));
+  if (next === bare) return "";
+  const why = renameRefusal(title, next);
+  if (why) {
+    toast(why, { error: true });
     return "";
   }
+  // Where the keyboard is on this session: the rail row or Overview line
+  // whose name was edited has it now; the Rename dialog hands it back (to
+  // the terminal, say) only as it closes, so look again after the answer.
+  let spot = focusSpot(title);
+  const before = ui.aliases[title];
+  useUi.setState({ aliases: { ...shown(), [title]: next } });
+  const flight: Flight = { latest: next, done: Promise.resolve("") };
+  flights.set(title, flight);
+  flight.done = (async () => {
+    let cur = title;
+    let want = next;
+    let failure: unknown = null;
+    try {
+      for (;;) {
+        failure = null;
+        let now = cur;
+        try {
+          const r = await instApi<RenameAnswer>(cur, "/rename", { json: { to: want } });
+          if (r && !r.unchanged && typeof r.title === "string" && r.title) now = onSameComputer(cur, r.title);
+        } catch (err) {
+          failure = err;
+        }
+        if (now !== cur) {
+          // The `session.renamed` event may have landed first and remounted
+          // everything under `now`: look under both names. Nothing of the
+          // session's has the keyboard (a menu opened the dialog and is
+          // gone): the selected session's own terminal, if focus is lost.
+          const sel = useUi.getState().focused;
+          spot = spot || focusSpot(cur) || focusSpot(now) || (sel === cur || sel === now ? PANE_TERMINAL : null);
+          moveSessionTitle(cur, now);
+          // The row, pane and line remount under the new title: the
+          // keyboard follows instead of falling to the page.
+          keepFocusAcrossRename(spot, now);
+          spot = null;
+          cur = now;
+        }
+        const latest = flight.latest;
+        if (latest === want) break;
+        want = latest;
+        if (want === splitDevice(cur)[1]) {
+          failure = null;
+          break;
+        }
+      }
+    } finally {
+      for (const [k, f] of flights) if (f === flight) flights.delete(k);
+    }
+    // The label: gone once the title is the name; the old one back after a
+    // refusal of the first rename.
+    const label = shown()[cur];
+    if (label !== undefined && (cur !== title || label !== before)) {
+      const aliases = { ...shown() };
+      if (cur === title && before) aliases[title] = before;
+      else delete aliases[cur];
+      useUi.setState({ aliases });
+    }
+    if (failure) {
+      const words = refusalWords(failure, cur, want);
+      if (words !== null) toast(words, { error: true });
+      else errorPop("Rename failed", errMsg(failure));
+    }
+    if (cur === title) return "";
+    const nowName = splitDevice(cur)[1];
+    if (failure) {
+      // An earlier name of a chain went through; the last did not.
+    } else if (opts.undo)
+      toast(`Renamed to “${nowName}”`, {
+        action: { label: "Undo", onClick: () => void renameSession(cur, bare), ariaLabel: `Undo renaming “${bare}” to “${nowName}”` },
+      });
+    else toast(`Renamed to “${nowName}”`);
+    void refreshInstances();
+    return cur;
+  })();
+  return flight.done;
 }

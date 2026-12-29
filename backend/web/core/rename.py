@@ -38,6 +38,7 @@ keeps showing it.
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import subprocess
@@ -174,14 +175,25 @@ def registered_files() -> set:
         return {f for s in REGISTRY for f in s.files}
 
 
-def _rename_stores(old: str, new: str) -> List[str]:
+#: How long each step of the last rename took, in milliseconds: the steps
+#: (``wait``, ``judge``, ``tmux``, ``files``, ``stores``, ``save``,
+#: ``publish``) and, under ``store:<name>``, every store that took 1 ms or
+#: more. Logged with the rename; read by tests and the timing script.
+LAST_TIMINGS: Dict[str, float] = {}
+
+
+def _rename_stores(
+    old: str, new: str, timings: Optional[Dict[str, float]] = None
+) -> List[str]:
     """Run every registry entry; returns the names of the ones that failed
-    (each is isolated: one broken store never stops the others)."""
+    (each is isolated: one broken store never stops the others). With
+    ``timings``, each store that took 1 ms or more is noted there."""
     failed: List[str] = []
     old_n, new_n = tmux.to_mindflock_tmux_name(old), tmux.to_mindflock_tmux_name(new)
     with _REGISTRY_LOCK:
         stores = list(REGISTRY)
     for s in stores:
+        t0 = time.perf_counter()
         try:
             if s.keyed == "tmux":
                 s.rename(old_n, new_n)
@@ -193,6 +205,10 @@ def _rename_stores(old: str, new: str) -> List[str]:
                 log.ErrorLog.Printf(
                     "rename %s -> %s: store %s failed: %v", old, new, s.name, err
                 )
+        if timings is not None:
+            ms = (time.perf_counter() - t0) * 1000.0
+            if ms >= 1.0:
+                timings["store:" + s.name] = round(ms, 1)
     return failed
 
 
@@ -336,34 +352,48 @@ def _move_mcp_run_file(old_n: str, new: str, new_n: str) -> None:
         pass
 
 
-def _tmux_rename(old_n: str, new_n: str) -> bool:
-    """``tmux rename-session`` for the agent session and its ``_sh`` shell.
-    True when the agent's tmux session was renamed (or did not exist)."""
-    ok = True
-    for o, n in ((old_n, new_n), (old_n + _SHELL_SUFFIX, new_n + _SHELL_SUFFIX)):
-        try:
-            if (
-                mux.run(
-                    ["tmux", "has-session", "-t=" + o],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=5,
-                ).returncode
-                != 0
-            ):
-                continue
-            cp = mux.run(
-                ["tmux", "rename-session", "-t=" + o, n],
+def _tmux_rename_one(o: str, n: str) -> bool:
+    """``tmux rename-session -t=o n``. True when it was renamed, or when there
+    is no tmux session ``o`` to rename (asked only after the rename failed:
+    the common case is one tmux call, not two)."""
+    try:
+        cp = mux.run(
+            ["tmux", "rename-session", "-t=" + o, n],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        if cp.returncode == 0:
+            return True
+        return (
+            mux.run(
+                ["tmux", "has-session", "-t=" + o],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 timeout=5,
-            )
-            if cp.returncode != 0 and o == old_n:
-                ok = False
-        except (OSError, subprocess.SubprocessError):
-            if o == old_n:
-                ok = False
-    return ok
+            ).returncode
+            != 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _tmux_rename(old_n: str, new_n: str) -> bool:
+    """``tmux rename-session`` for the agent session and its ``_sh`` shell,
+    side by side (each is its own tmux call; on a busy machine one can take
+    a second). True when the agent's tmux session was renamed (or did not
+    exist); the shell's outcome never fails the rename."""
+    shell = threading.Thread(
+        target=_tmux_rename_one,
+        args=(old_n + _SHELL_SUFFIX, new_n + _SHELL_SUFFIX),
+        name="rename-shell",
+        daemon=True,
+    )
+    shell.start()
+    try:
+        return _tmux_rename_one(old_n, new_n)
+    finally:
+        shell.join(6)
 
 
 def _pane_pid(tmux_name: str) -> str:
@@ -546,6 +576,14 @@ def rename_session(srv, old: str, new: str) -> Result:
     tmux refused."""
     old = str(old or "")
     new = str(new or "").strip()
+    timings: Dict[str, float] = {}
+    clock = [time.perf_counter()]
+
+    def lap(step: str) -> None:
+        now = time.perf_counter()
+        timings[step] = round(timings.get(step, 0.0) + (now - clock[0]) * 1000.0, 1)
+        clock[0] = now
+
     if "::" in old:
         return Result(409, {"error": "a session on another computer is renamed there"})
     err = title_error(new)
@@ -555,7 +593,9 @@ def rename_session(srv, old: str, new: str) -> Result:
     # tmux name and title, so it must be done before a session takes either.
     from backend.web.core import session_teardown as _teardown
 
-    if new != old and not _teardown.wait(new):
+    closing = new != old and not _teardown.wait(new)
+    lap("wait")
+    if closing:
         return Result(
             409,
             {
@@ -614,12 +654,15 @@ def rename_session(srv, old: str, new: str) -> Result:
                 },
             )
         _RENAMING[old] = new
+    lap("judge")
     old_n = tmux.to_mindflock_tmux_name(old)
     new_n = tmux.to_mindflock_tmux_name(new)
     # 2. Outside the lock: tmux (the pane's pid, then the rename itself).
     try:
-        pid = _pane_pid(old_n) if old_n != new_n else ""
         renamed = old_n == new_n or _tmux_rename(old_n, new_n)
+        # The agent pane's pid (what tells a relaunch since the rename), read
+        # under its new tmux name: the same pane, one call after the rename.
+        pid = _pane_pid(new_n) if renamed and old_n != new_n else ""
     except BaseException:
         with eng.lock:
             _RENAMING.pop(old, None)
@@ -628,6 +671,7 @@ def rename_session(srv, old: str, new: str) -> Result:
         with eng.lock:
             _RENAMING.pop(old, None)
         return Result(409, {"error": "tmux could not rename the session"})
+    lap("tmux")
     # 3. Under the lock again: the swap.
     with eng.lock:
         _RENAMING.pop(old, None)
@@ -642,6 +686,12 @@ def rename_session(srv, old: str, new: str) -> Result:
             # record, and every child that names it as its parent.
             eng.instances.pop(old, None)
             inst.Title = new
+            # Changed now, so a deletion recorded under this name earlier (a
+            # session deleted today, or this one's own name before it was
+            # renamed) is not taken for this session's: the next save would
+            # drop it from the list with its agent still running
+            # (engine._is_tombstoned).
+            inst.UpdatedAt = datetime.datetime.now().astimezone()
             eng.instances[new] = inst
             ts = getattr(inst, "_tmux_session", None)
             if ts is not None and hasattr(ts, "sanitized_name"):
@@ -657,8 +707,10 @@ def rename_session(srv, old: str, new: str) -> Result:
                 _move_named_files(old_n, new_n, shell_too=True)
                 _move_exit_marker(old_n, new_n)
                 _move_mcp_run_file(old_n, new, new_n)
-            failed = _rename_stores(old, new)
+            lap("files")
+            failed = _rename_stores(old, new, timings)
             _note_renamed(old, new, pid)
+            lap("stores")
     if gone:
         if old_n != new_n:
             _tmux_rename(new_n, old_n)
@@ -680,9 +732,18 @@ def rename_session(srv, old: str, new: str) -> Result:
     # and re-enters ENGINE.lock itself): the old title is excluded, which
     # tombstones it, so a co-running server's merge cannot resurrect it.
     eng.save(exclude_titles=[old])
+    lap("save")
     _republish(srv, old, new)
+    lap("publish")
+    LAST_TIMINGS.clear()
+    LAST_TIMINGS.update(timings)
     if log.InfoLog is not None:
-        log.InfoLog.Printf("renamed session %s -> %s", old, new)
+        log.InfoLog.Printf(
+            "renamed session %s -> %s (ms: %s)",
+            old,
+            new,
+            ", ".join("%s %s" % kv for kv in timings.items()),
+        )
     body = {"title": new, "from": old}
     if failed:
         body["failed_stores"] = failed

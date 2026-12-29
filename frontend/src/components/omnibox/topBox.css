@@ -74,6 +74,16 @@
 .tbx-field::placeholder {
   color: var(--muted);
 }
+/* The field has the keyboard the whole time the box is open: it draws no
+   ring of its own (base.css leaves it out of its field ring), and the line
+   under the head says it has the keyboard instead. One quiet style at every
+   width. */
+.tbx .tbx-field:focus-visible {
+  outline: none;
+}
+.tbx-head:focus-within {
+  border-bottom-color: var(--ring);
+}
 
 .tbx-body {
   flex: 1 1 auto;
@@ -334,4 +344,10 @@
 }
 .tbx-acts .tbx-muted {
   font-size: var(--fs-micro);
+}
+
+/* Pictures and files in the box: their chips under the line. */
+#palette > .hub-att-chips {
+  margin: 0;
+  padding: 6px 12px 0;
 }

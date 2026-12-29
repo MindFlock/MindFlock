@@ -15,7 +15,9 @@ import ast
 import inspect
 import json
 import os
+import shlex
 import subprocess
+import sys
 
 import pytest
 
@@ -668,7 +670,12 @@ def test_e2e_backstop_generated_cache_in_zoned_dir_is_not_a_breach(tmp_path):
         {"athena/__init__.py": "", "athena/core.py": "X = 1\n"},
         ["athena"],
     )
-    pre, post = _bash_roundtrip(env, repo, "python3 -c 'import athena.core'", "tu-pyc")
+    # This test's own interpreter, not whatever `python3` is on PATH: a Mac's
+    # /usr/bin/python3 keeps its bytecode in ~/Library/Caches (a built-in
+    # pycache prefix), so it wrote no athena/__pycache__ and the test failed
+    # there, having written into the person's real cache folder.
+    py = shlex.quote(sys.executable)
+    pre, post = _bash_roundtrip(env, repo, f"{py} -c 'import athena.core'", "tu-pyc")
     assert os.path.isdir(os.path.join(repo, "athena", "__pycache__"))
     assert pre == "" and post == ""
     assert _breach_records(env) == []

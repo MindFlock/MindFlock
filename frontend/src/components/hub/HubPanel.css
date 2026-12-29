@@ -973,6 +973,12 @@
   border-color: var(--red);
 }
 
+/* Still going into Shared files: a send waits for it. */
+.hub-att-chip.is-pending {
+  border-style: dashed;
+  color: var(--muted);
+}
+
 .hub-att-thumb,
 .hub-att-ext {
   flex: none;

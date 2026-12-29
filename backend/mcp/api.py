@@ -14,6 +14,14 @@ request was sent (:class:`client.ConnectionDropped`), since the server may
 already have acted on a POST; a refused connection is safe to retry for any
 method. The final failure becomes a :class:`ToolError` naming the address.
 
+A POST to a route that keeps request receipts (:func:`receipt_route`: create
+a session, a batch of them, leave a message) is the exception: it carries a
+``request_id`` (the caller's, or one made here), so after a timeout it is
+asked ONCE more with that id — the server answers the first result
+(``replayed``) instead of acting twice, or says it is still at it, which is
+waited out briefly. When even that gets no answer the error gives the id and
+the call that checks; any other POST's timeout says how to check.
+
 HTTP errors are not retried: :class:`client.ApiError` propagates for the tool
 to translate (most become a ``ToolError`` with the server's own message); a
 401/403 becomes a ``ToolError`` naming the auth problem at once. A 5xx other
@@ -25,14 +33,23 @@ fault (:data:`backend.mcp.protocol.FAULT_HINT`).
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.parse
+import uuid
 from typing import Any, Callable, List, Mapping, Optional
 
 from backend import client
 from backend.mcp.protocol import ToolError
 
-__all__ = ["Api", "NORMAL_RETRY_S", "WAIT_RETRY_S", "quote_title"]
+__all__ = [
+    "Api",
+    "NORMAL_RETRY_S",
+    "WAIT_RETRY_S",
+    "quote_title",
+    "receipt_route",
+    "how_to_check",
+]
 
 #: Connection-retry budget for an ordinary tool call.
 NORMAL_RETRY_S = 5.0
@@ -45,6 +62,34 @@ _IDEMPOTENT = ("GET",)
 #: that is offline, a push the remote refused, a model that timed out — not a
 #: MindFlock fault; every other 5xx is one (see :meth:`Api.request`).
 _UPSTREAM_5XX = (502, 503, 504)
+
+
+#: POST routes that run at most once per ``request_id`` (server.py's
+#: ``_once_per_request``): a local session's messages (a ``device::title``
+#: is proxied to a computer that may predate receipts), a create, a batch.
+_RECEIPT_ROUTES = re.compile(r"^/api/instances(/batch|/[^/?:]+/messages)?$")
+#: How long a retried request may wait on "still being handled" (409).
+_IN_PROGRESS_WAIT_S = 20.0
+
+
+def receipt_route(method: str, path: str) -> bool:
+    """Whether ``method path`` keeps request receipts, so it is safe to send
+    again with the same ``request_id``."""
+    return method == "POST" and bool(_RECEIPT_ROUTES.match(path.split("?", 1)[0]))
+
+
+def how_to_check(path: str) -> str:
+    """The call that tells whether a request that got no answer took effect."""
+    bare = path.split("?", 1)[0]
+    m = re.match(r"^/api/instances/([^/]+)(/.*)?$", bare)
+    if m and m.group(1) != "batch":
+        title = urllib.parse.unquote(m.group(1))
+        if (m.group(2) or "").startswith("/messages"):
+            return "read_output(title=%r) or check_inbox on that side" % title
+        return "get_session(title=%r)" % title
+    if bare.startswith("/api/instances"):
+        return "list_sessions"
+    return "the matching list or get tool"
 
 
 def quote_title(title: str) -> str:
@@ -146,6 +191,14 @@ class Api:
         nap = sleep or self._sleep
         deadline = self._clock() + max(0.0, retry_s)
         delay = 0.25
+        receipts = receipt_route(method, path) and (
+            payload is None or isinstance(payload, dict)
+        )
+        if receipts:
+            payload = dict(payload or {})
+            if not payload.get("request_id"):
+                payload["request_id"] = "mcp-" + uuid.uuid4().hex[:16]
+        asked_again = False
         while True:
             try:
                 base = self.base()
@@ -166,11 +219,15 @@ class Api:
                     )
                 return client.post(base, path, payload, timeout=timeout)
             except (client.RequestTimeout, client.ConnectionDropped) as err:
+                if receipts and not asked_again:
+                    # Safe to ask again: the same request_id answers the
+                    # first result instead of doing it twice.
+                    asked_again = True
+                    timeout = max(timeout, client.REQUEST_TIMEOUT_S)
+                    return self._ask_again(method, path, payload, timeout, nap)
                 if method not in _IDEMPOTENT:
                     raise ToolError(
-                        "MindFlock server at %s did not answer %s %s; it may "
-                        "still have done it — check before retrying (%s)"
-                        % (self.describe(), method, path, err)
+                        self._no_answer(method, path, payload, err)
                     ) from None
                 last: Exception = err
             except client.ServerNotFound as err:
@@ -200,6 +257,55 @@ class Api:
                 ) from None
             nap(delay)
             delay = min(delay * 2, 5.0)
+
+    def _no_answer(
+        self, method: str, path: str, payload: Optional[dict], err: Exception
+    ) -> str:
+        """What to say when a request that changes things got no answer."""
+        rid = (payload or {}).get("request_id") if receipt_route(method, path) else None
+        if rid:
+            return (
+                "MindFlock server at %s did not answer %s %s, asked twice (%s). "
+                "Nothing is done twice: call the tool again with "
+                "request_id=%r and it answers the first result; or check "
+                "with %s"
+                % (self.describe(), method, path, err, rid, how_to_check(path))
+            )
+        return (
+            "MindFlock server at %s did not answer %s %s (%s); it may still "
+            "have done it: check with %s before trying again"
+            % (self.describe(), method, path, err, how_to_check(path))
+        )
+
+    def _ask_again(
+        self,
+        method: str,
+        path: str,
+        payload: dict,
+        timeout: float,
+        nap: Callable[[float], None],
+    ) -> Any:
+        """The one retry of a receipt route after no answer: same
+        ``request_id``. "Still being handled" (409 in_progress) is waited out
+        for :data:`_IN_PROGRESS_WAIT_S`."""
+        until = self._clock() + _IN_PROGRESS_WAIT_S
+        while True:
+            try:
+                return client.post(self.base(), path, payload, timeout=timeout)
+            except (client.RequestTimeout, client.ConnectionDropped) as err:
+                raise ToolError(self._no_answer(method, path, payload, err)) from None
+            except client.ServerNotFound as err:
+                raise ToolError(self._no_answer(method, path, payload, err)) from None
+            except client.ApiError as err:
+                busy = isinstance(err.payload, dict) and err.payload.get("in_progress")
+                if busy and self._clock() < until:
+                    nap(1.0)
+                    continue
+                if busy:
+                    raise ToolError(
+                        self._no_answer(method, path, payload, err)
+                    ) from None
+                raise
 
     def get(self, path: str, **kw: Any) -> Any:
         return self.request("GET", path, **kw)

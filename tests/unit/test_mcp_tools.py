@@ -420,6 +420,40 @@ class TestDiff:
 # --------------------------------------------------------------------------- #
 # Messaging
 # --------------------------------------------------------------------------- #
+class TestListSessionsBrief:
+    def test_rows_say_what_it_does_since_when_and_if_it_needs_you(self):
+        rows = _tree()
+        box, api, clock = make_box(rows)
+        api.row("w1").update(
+            activity="clarify",
+            activity_since=clock.now - 600,
+            task_headline="Add health check",
+            last_turn="Added the route.\n\nThen a long second paragraph " + "x" * 400,
+        )
+        api.row("w2").update(
+            activity="idle", activity_since=clock.now - 7300, last_turn=None
+        )
+        out = box.list_sessions({}, _ctx(clock))
+        by = {r["title"]: r for r in out["sessions"]}
+        w1, w2 = by["w1"], by["w2"]
+        assert w1["since"] == "10m" and w1["task"] == "Add health check"
+        assert w1["last_turn"] == "Added the route."
+        assert "answer_prompt" in w1["needs_you"]
+        assert out["needs_you"] == ["w1"]
+        assert w2["since"] == "2h" and "last_turn" not in w2 and "needs_you" not in w2
+        for key in ("folder", "person", "owner", "program", "stage", "spawned"):
+            assert key not in w1
+        assert len(json.dumps(out)) < 700
+
+    def test_full_rows_keep_everything_and_last_turn_is_a_string(self):
+        box, api, clock = make_box(_tree())
+        api.row("w2")["last_turn"] = None
+        out = box.list_sessions({"full": True}, _ctx(clock))
+        by = {r["title"]: r for r in out["sessions"]}
+        assert by["w1"]["folder"] == "/nonexistent/w1"
+        assert by["w2"]["last_turn"] == ""
+
+
 class TestSendMessage:
     def test_auto_to_any_local_session(self):
         box, api, clock = make_box(_tree())
@@ -513,9 +547,10 @@ class TestSendMessage:
         )
         with pytest.raises(ToolError, match="another device"):
             box.send_message({"to": "dev::far", "text": "x"}, _ctx(clock))
-        with pytest.raises(ToolError, match="no session named"):
-            box.send_message({"to": ["w1", "ghost"], "text": "x"}, _ctx(clock))
-        assert "w1" not in api.mail  # validated before sending to anyone
+        with pytest.raises(ToolError, match="reached nobody: ghost: no session named"):
+            box.send_message({"to": ["ghost"], "text": "x"}, _ctx(clock))
+        # One unknown among several no longer stops the others
+        # (test_an_unknown_recipient_does_not_stop_the_others).
 
     def test_no_parent_or_children(self):
         box, _, clock = make_box(_tree(), me="root")
@@ -543,6 +578,27 @@ class TestSendMessage:
         out = box.send_message({"to": ["w1", "w2"], "text": "x"}, _ctx(clock))
         assert [s["to"] for s in out["sent"]] == ["w1"]
         assert out["failed"] == [{"to": "w2", "error": "rate limit"}]
+
+    def test_an_unknown_recipient_does_not_stop_the_others(self):
+        box, api, clock = make_box(_tree())
+        out = box.send_message(
+            {"to": ["w1", "nope-gone", "w2"], "text": "x"}, _ctx(clock)
+        )
+        assert [s["to"] for s in out["sent"]] == ["w1", "w2"]
+        assert [f["to"] for f in out["failed"]] == ["nope-gone"]
+        assert "no session named" in out["failed"][0]["error"]
+        assert out["summary"] == "sent to 2 of 3; not to nope-gone"
+        assert len(api.mail["w1"]) == 1 and len(api.mail["w2"]) == 1
+
+    def test_a_recipient_that_does_not_answer_is_named_not_fatal(self):
+        box, api, clock = make_box(_tree())
+        api.errors[("POST", "/api/instances/w1/messages")] = ToolError(
+            "MindFlock server did not answer POST /api/instances/w1/messages"
+        )
+        out = box.send_message({"to": ["w1", "w2"], "text": "x"}, _ctx(clock))
+        assert [s["to"] for s in out["sent"]] == ["w2"]
+        assert out["failed"][0]["to"] == "w1"
+        assert "did not answer" in out["failed"][0]["error"]
 
     def test_total_failure_is_an_error(self):
         box, api, clock = make_box(_tree())
@@ -671,6 +727,29 @@ class TestReportResult:
         data = api.mail["orch"][0]["data"]
         assert data["claims"] == claims and data["how_to_check"] == steps
 
+    def test_a_report_too_big_for_the_server_is_fitted_not_refused(self):
+        box, api, clock = make_box(_tree(), me="w1")
+        long = "\n".join("line %d PASSED" % i for i in range(800)) + "\n800 passed"
+        claims = [
+            {"text": "t%d" % i, "evidence": long, "how": "pytest"} for i in range(4)
+        ]
+        out = box.report_result(
+            {"status": "done", "summary": "s", "claims": claims}, _ctx(clock)
+        )
+        data = api.mail["orch"][0]["data"]
+        size = len(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+        assert size <= 8192
+        assert [c["text"] for c in data["claims"]] == ["t0", "t1", "t2", "t3"]
+        ev = data["claims"][0]["evidence"]
+        assert ev.startswith("line 0 PASSED") and ev.endswith("800 passed")
+        assert "cut to fit" in ev
+        assert "claims' evidence" in out["trimmed"]
+
+    def test_a_small_report_is_sent_as_written(self):
+        box, api, clock = make_box(_tree(), me="w1")
+        out = box.report_result({"status": "done", "summary": "s"}, _ctx(clock))
+        assert "trimmed" not in out
+
     def test_top_level_report_files_a_card(self):
         box, api, clock = make_box(_tree(), me="other")
         api.top_routes[("POST", "/api/todo/review/report")] = lambda body, q: {
@@ -750,9 +829,14 @@ class TestSteering:
         )
         assert "w1" in box.dispatched
 
+    def test_answer_prompt_choice_picks_option_n(self):
+        box, api, clock = make_box(_tree())
+        box.answer_prompt({"title": "w1", "choice": 2}, _ctx(clock))
+        assert api.calls[-1][2] == {"keys": ["2"]}
+
     def test_answer_prompt_needs_input_and_management(self):
         box, api, clock = make_box(_tree())
-        with pytest.raises(ToolError, match="text and/or keys"):
+        with pytest.raises(ToolError, match="choice, text or keys"):
             box.answer_prompt({"title": "w1"}, _ctx(clock))
         with pytest.raises(ToolError, match="descendants"):
             box.answer_prompt({"title": "other", "text": "y"}, _ctx(clock))
@@ -971,6 +1055,74 @@ class TestDiffCommits:
         assert "commits" not in box.get_diff({"title": "orch"}, _ctx(clock))
 
 
+def _tidy_left(api, *items):
+    api.top_routes[("POST", "/api/leftovers/close")] = lambda body, q: {
+        "closed": [],
+        "refused": {},
+        "left": [{"title": t, "kind": k, "reason": "r"} for t, k in items],
+    }
+
+
+class TestTidyMerge:
+    def test_merge_closes_merges_and_removes_in_one_call(self, git_flock):
+        _, orch, worker, rows = git_flock
+        _commit(worker, "feature.txt")
+        box, api, clock = make_box(rows)
+        _tidy_left(api, ("w1", "unmerged"))
+        out = box.kill_session({"mode": "tidy", "merge": True}, _ctx(clock))
+        assert (orch / "feature.txt").exists()  # merged into MY branch
+        assert (
+            out["merged"][0]["title"] == "w1"
+            and "add feature.txt" in out["merged"][0]["commits"][0]
+        )
+        assert out["removed"] == ["w1"] and out["left"] == []
+        assert ("DELETE", "/api/instances/w1", None) in api.calls
+
+    def test_a_conflict_is_aborted_and_named(self, git_flock):
+        _, orch, worker, rows = git_flock
+        _commit(worker, "orch.txt", "theirs\n")
+        _commit(orch, "orch.txt", "mine\n")
+        box, api, clock = make_box(rows)
+        _tidy_left(api, ("w1", "unmerged"))
+        out = box.kill_session({"mode": "tidy", "merge": True}, _ctx(clock))
+        (item,) = out["left"]
+        assert "merge conflict in orch.txt" in item["why"]
+        assert out["removed"] == [] and (orch / "orch.txt").read_text() == "mine\n"
+        assert _git(orch, "status", "--porcelain") == ""  # left as it was
+        assert not any(c[0] == "DELETE" for c in api.calls)
+
+    def test_uncommitted_files_are_named_and_keep_the_folder(self, git_flock):
+        _, orch, worker, rows = git_flock
+        _commit(worker, "feature.txt")
+        (worker / "excalidraw.log").write_text("noise\n")
+        box, api, clock = make_box(rows)
+        _tidy_left(api, ("w1", "dirty"))
+        out = box.kill_session({"mode": "tidy", "merge": True}, _ctx(clock))
+        (item,) = out["left"]
+        assert item["files"] == ["?? excalidraw.log"]
+        assert item["why"].startswith("its commits are merged")
+        assert (orch / "feature.txt").exists() and out["removed"] == []
+        assert 'mode="delete", force=true' in out["hint"]
+
+    def test_plain_tidy_names_dirty_files_too(self, git_flock):
+        _, _, worker, rows = git_flock
+        (worker / "notes.log").write_text("x\n")
+        box, api, clock = make_box(rows)
+        _tidy_left(api, ("w1", "dirty"))
+        out = box.kill_session({"mode": "tidy"}, _ctx(clock))
+        assert out["left"][0]["files"] == ["?? notes.log"]
+        assert "merged" not in out
+
+    def test_merge_only_into_your_own_branch(self, git_flock):
+        _, _, _, rows = git_flock
+        box, api, clock = make_box(rows)
+        _tidy_left(api)
+        with pytest.raises(ToolError, match="YOUR branch"):
+            box.kill_session(
+                {"mode": "tidy", "title": "w1", "merge": True}, _ctx(clock)
+            )
+
+
 class TestDeleteGuard:
     def test_clean_merged_worker_is_deleted(self, git_flock):
         repo, orch, worker, rows = git_flock
@@ -1064,6 +1216,23 @@ class TestSpawn:
         assert "warnings" not in out
         assert "orch-w1" in box.policy.spawned_by_me
         assert box.dispatched["orch-w1"] == clock.now
+
+    def test_a_started_spawn_says_so_in_one_word(self, git_flock):
+        _, _, _, rows = git_flock
+        box, api, clock = make_box(rows)
+        api.created_status = "running"
+        out = box.spawn_session({"prompt": "do x"}, _ctx(clock))
+        assert out["started"] == "yes"
+        assert out["next"] == "wait_for_session('orch-w1') or end your turn"
+
+    def test_a_held_task_says_started_held(self, git_flock):
+        _, _, _, rows = git_flock
+        box, api, clock = make_box(rows)
+        api.created_status = "running"
+        api.created_extra = {"order": {"held": True, "after": ["orch-w0"]}}
+        out = box.spawn_session({"prompt": "do x"}, _ctx(clock))
+        assert out["started"] == "held" and out["prompt_delivery"] == "held"
+        assert "orch-w0" in out["warnings"][0]
 
     def test_dirty_worktree_warns(self, git_flock):
         _, orch, _, rows = git_flock
@@ -1438,6 +1607,49 @@ class TestWaitForSession:
         assert res["report"]["text"] == "done!"
         assert res["report"]["data"] == {"status": "done"}
         assert msg["state"] == "read"  # never typed in afterwards
+
+    def test_a_long_report_comes_summary_first_and_whole_on_request(self):
+        box, api, clock = _wait_box(_tree())
+        box.dispatched["w1"] = clock.now - 100
+        api.row("w1")["activity"] = "idle"
+        evidence = "\n".join("PASSED test_%d" % i for i in range(300))
+        msg = api.deliver(
+            "orch",
+            "w1",
+            "Added health.py. Tests pass.\n\nDetails:\n" + "x" * 5000,
+            kind="result",
+            state="pending",
+            data={
+                "status": "done",
+                "branch": "b/w1",
+                "claims": [
+                    {"text": "tests pass", "evidence": evidence, "how": "pytest"}
+                ],
+            },
+        )
+        res = box.wait_for_session({"title": "w1"}, _ctx(clock))["sessions"]["w1"]
+        report = res["report"]
+        assert report["text"] == "Added health.py. Tests pass."
+        assert report["data"]["claims"] == [{"text": "tests pass"}]
+        assert report["data"]["branch"] == "b/w1"
+        assert "check_inbox(id=%r)" % msg["id"] in report["full"]
+        assert "last_reply" not in res  # the report says it; no screen dump
+        assert len(json.dumps(res)) < 900
+        whole = box.check_inbox({"id": msg["id"]}, _ctx(clock))["message"]
+        assert whole["data"]["claims"][0]["evidence"] == evidence
+        assert "Details:" in whole["text"]
+
+    def test_a_screen_reply_loses_its_frame(self):
+        from backend.mcp.tools import _plain_screen
+
+        screen = (
+            "\n * Claude Code\n\n● Added it.   \n\n\n\n"
+            + "─" * 80
+            + '\n❯ Try "fix lint errors"\n'
+            + "─" * 80
+            + "\n  ? for shortcuts\n"
+        )
+        assert _plain_screen(screen) == "* Claude Code\n\n● Added it."
 
     def test_report_older_than_last_dispatch_is_ignored(self):
         box, api, clock = _wait_box(_tree())

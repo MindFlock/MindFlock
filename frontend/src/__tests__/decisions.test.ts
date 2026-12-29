@@ -134,7 +134,9 @@ describe("each source becomes a card", () => {
     expect(c.approve.op).toBeNull();
     expect(c.reject.op).toBeNull();
     expect(c.steer.op).toBeNull();
-    expect(c.approve.why).toMatch(/couldn't read this prompt's buttons/);
+    expect(c.approve.why).toMatch(/could not turn this one into buttons/);
+    // Its card shows the session's own terminal (QuestionBlock LiveTerm).
+    expect(c.unread).toBe(true);
   });
 
   it("a prompt with no plain Yes: Approve is disabled and points at 1–9", () => {
@@ -463,6 +465,12 @@ describe("words a non-programmer reads", () => {
     expect(dialogWant({ question: "Do you trust the files in this folder?", command: null })).toBe("Wants your OK to work in this folder");
     expect(dialogWant({ question: "Proceed?", command: "rm -rf build" })).toBe("Wants to run a command");
     expect(dialogWant(null)).toBe("Wants your permission");
+  });
+
+  it("a Bash command that mentions writing still says it runs a command (walk F11)", () => {
+    expect(dialogWant({ heading: "Bash command", question: "Bash command — Write the invoices to a CSV file. Do you want to proceed?", command: "python scripts/export.py > out/invoices.csv" })).toBe("Wants to run a command");
+    expect(dialogWant({ heading: "shell", question: "Delete the old exports?", command: null })).toBe("Wants to run a command");
+    expect(dialogWant({ heading: "Edit file", question: "Do you want to make this edit to app.py?", command: null })).toBe("Wants to change a file");
   });
 
   it("keeps the END of a long reply — where the agent says what it wants", () => {

@@ -71,6 +71,14 @@ export function laneRouteOf(inst: Pick<Instance, "title" | "lane">): Lane | "" {
   return lane;
 }
 
+/** Whether PaneRouteStrip draws anything at `size`: a strip only on a route
+ * or a lane; inline also offers Put on a route. PaneStatus draws the strip's
+ * band only when this says so: a session on no route under a card had an
+ * empty 22 px band. Pure. */
+export function routeStripShown(inst: RouteStripInst, size: RouteSize): boolean {
+  return size === "inline" || !!shownRow(inst) || !!laneRouteOf(inst);
+}
+
 /** Whether a session is on a route now, by Running by itself's rule: one of
  * its routes is live, or a short route (Commit, Push, Open a PR, Merge) has
  * not reached its end. Pure. */

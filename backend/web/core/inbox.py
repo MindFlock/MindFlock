@@ -71,7 +71,7 @@ import shutil
 import stat
 import threading
 import time
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from backend.config import config
 from backend.web.core import send_files as _send_files
@@ -188,6 +188,26 @@ def check_tree(paths) -> None:
             )
 
 
+#: At most this many names of what stays on a sender, of each kind.
+STAYS_MAX = 20
+
+
+def _stays(d: dict) -> dict:
+    """A sender's ``bundle.stays`` (names of files that stay there), kept
+    only as plain lines of text: never a path here, never refused."""
+    out: Dict[str, Any] = {"complete": d.get("complete") is True}
+    for k in ("ignored", "secrets"):
+        names = d.get(k)
+        if isinstance(names, list):
+            out[k] = [clean_line(x, 300) for x in names if isinstance(x, str)][
+                :STAYS_MAX
+            ]
+        more = d.get(k + "_more")
+        if isinstance(more, int) and not isinstance(more, bool) and 0 <= more < 10**7:
+            out[k + "_more"] = more
+    return out
+
+
 def check_manifest(m, lim: dict) -> dict:
     """The normalized manifest, or a :class:`Refusal`."""
     if not isinstance(m, dict) or m.get("v") != 1:
@@ -268,6 +288,17 @@ def check_manifest(m, lim: dict) -> dict:
         ):
             raise Refusal(400, "bad_manifest", "not a well-formed bundle transfer")
         bundle = {"branch": b["branch"], "name": b["name"]}
+        # How many merge commits the sender flattened into one commit each
+        # (core.come_home falls back on any); left out by older senders.
+        merges = b.get("merges")
+        if isinstance(merges, int) and not isinstance(merges, bool):
+            if not 0 <= merges <= 1_000_000:
+                raise Refusal(400, "bad_manifest", "not a well-formed bundle transfer")
+            bundle["merges"] = merges
+        # What stays on the sender, by name (core.come_home says it); left
+        # out by older senders, and dropped when it is not well formed.
+        if isinstance(b.get("stays"), dict):
+            bundle["stays"] = _stays(b["stays"])
     note = m.get("note") if isinstance(m.get("note"), str) else ""
     to_session = str(m.get("to_session") or "")
     if to_session and to_session != clean_line(to_session, 200):
@@ -499,6 +530,31 @@ def list_transfers() -> List[dict]:
                 out.append(rec)
     out.sort(key=lambda r: str(r.get("id") or ""), reverse=True)
     return out
+
+
+def bundle_at(path: str) -> Optional[dict]:
+    """The received bundle whose checkout is the folder ``path`` (a record
+    of this inbox, kind ``bundle``) → its record, else None. What lets a
+    session that comes back by bundle be matched to the move that took it
+    away (core.come_home); the folder is always one this inbox made."""
+    if not path:
+        return None
+    try:
+        base = os.path.realpath(root())
+        want = os.path.realpath(path)
+    except (OSError, ValueError):
+        return None
+    if not want.startswith(base + os.sep):
+        return None
+    for rec in list_transfers():
+        if rec.get("kind") != "bundle" or not rec.get("path"):
+            continue
+        try:
+            if os.path.realpath(str(rec["path"])) == want:
+                return dict(rec)
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -937,6 +993,8 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
             branch=res["branch"],
             head=res["head"],
             exec_stripped=res["exec_stripped"],
+            **({"merges": b["merges"]} if "merges" in b else {}),
+            **({"stays": b["stays"]} if "stays" in b else {}),
         )
     with _LOCK:
         if private:

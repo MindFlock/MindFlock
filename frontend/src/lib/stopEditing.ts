@@ -577,15 +577,17 @@ const SHIP_FIRST: Record<string, string> = {
  * says it). A Ship stop says only what it adds when the stops `before` it
  * already do the earlier rungs ("Pushes the branch." after a Commit), and
  * what it does first when they don't ("Pushes the branch; commits the work
- * first if that isn't done."). No `before`: a stop alone. */
-export function stopDoes(step: Pick<FlightStep, "kind" | "config">, before?: readonly Pick<FlightStep, "kind" | "config">[]): string {
+ * first if that isn't done."). No `before`: a stop alone. `whole`: a quoted
+ * prompt or command in full, never shortened (Routes › Saved's stop rows,
+ * where the line wraps). */
+export function stopDoes(step: Pick<FlightStep, "kind" | "config">, before?: readonly Pick<FlightStep, "kind" | "config">[], whole = false): string {
   const c = (step.config || {}) as Record<string, unknown>;
   const n = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
   // In the field's own unit (minutes) until it is clearer in hours.
   const mins = (m: number) => (m < 120 ? m + " min" : fmtDuration(m * 60));
   const quote = (v: unknown, max = 60) => {
     const t = String(v ?? "").replace(/\s+/g, " ").trim();
-    return t.length > max ? t.slice(0, max - 1) + "…" : t;
+    return !whole && t.length > max ? t.slice(0, max - 1) + "…" : t;
   };
   switch (step.kind) {
     case "agent": {

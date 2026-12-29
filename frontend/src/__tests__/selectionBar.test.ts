@@ -112,19 +112,23 @@ describe("Select ▾ by state", () => {
   });
 
   it("each row has its count; a state with none is greyed; a pick selects exactly that group", () => {
-    const g = { waiting: [], stopped: ["x"], finished: ["f1", "f2", "f3"], sleeping: [], working: ["w"], idle: [], all: ["x", "f1", "f2", "f3", "w"] };
+    const g = { waiting: [], stopped: ["x"], finished: ["f1", "f2", "f3"], sleeping: [], working: ["w"], idle: [], all: ["x", "f1", "f2", "f3", "w"], merged: ["f1"], stale: ["x", "f2"], projects: [] };
     const picked: string[][] = [];
     const entries = SS.selectEntries(g, (t) => picked.push(t));
     const items = entries.filter((e) => e.kind !== "group") as Array<{ id: string; label: string; detail: string; disabled?: string; onSelect(): void }>;
+    // The clean-up sets first (finished, merged, crashed, idle a day, all).
     expect(items.map((i) => i.label)).toEqual([
-      "All waiting on you",
-      "All stopped or failing",
       "All finished",
+      "All merged",
+      "All crashed or offline",
+      "Idle for more than a day",
+      "Every session",
+      "All waiting on you",
       "All sleeping",
       "All working",
       "All idle or waiting their turn",
-      "Every session",
     ]);
+    expect(items.find((i) => i.id === "select.stale")!.detail).toBe("2");
     expect(items.find((i) => i.id === "select.finished")!.detail).toBe("3");
     expect(items.find((i) => i.id === "select.sleeping")!.disabled).toBeTruthy();
     expect(items.find((i) => i.id === "select.all")!.detail).toBe("5");
@@ -378,26 +382,26 @@ describe("⋯ for several: Hide, Delete missing…, Delete…", () => {
     ]);
   });
 
-  it("asks with 0.24's words, Keep it focused; Delete never gets a key and is never the default", () => {
+  it("asks ONE question, Keep focused; Delete is a word on the bar and the Delete key, never a default", () => {
     const src = code("components/sidebar/SelectionBar.tsx");
-    const q = src.slice(src.indexOf('{panel === "delete" && ('));
+    const q = src.slice(src.indexOf('{panel === "delete" && rows.length > 0 && ('));
     const ask = q.slice(0, q.indexOf("/>\n      )}"));
-    expect(ask).toContain("<DeleteConfirm");
-    expect(ask).toContain('title={"Delete " + sessionsWord(n) + "?"}');
-    expect(ask).toContain("deleteRisks(rows)");
+    expect(ask).toContain("<DeleteAsk");
     expect(ask).toContain("initialFocus={KEEP_FOCUS}");
     const one = code("components/sidebar/DeleteConfirm.tsx");
     expect(one).toContain("deleteManyConfirmText(");
     expect(one).toContain("destructive");
+    // The buttons wait for the check: nothing with work goes unnamed.
+    expect(one).toContain("disabled={!split}");
     const missing = src.slice(src.indexOf('{panel === "cleanmissing" &&'));
     expect(missing.slice(0, missing.indexOf("/>\n      )}"))).toContain("initialFocus={KEEP_FOCUS}");
     expect(src).toContain('document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel")');
-    // Only the menu or its question start a Delete: no key handler, no shortcut.
+    // The bar's Delete… is a word, not in a menu; the menu has none.
+    expect(src).toContain('id="rail-sel-delete"');
+    expect(src).toContain('.filter((e) => !("id" in e) || e.id !== "more.delete")');
     expect(src).not.toMatch(/addEventListener\("keydown"/);
-    expect(src).not.toMatch(/label: "Delete…"[^}]*shortcut/);
-    // The menu opens on its first entry (Hide): no initialFocus of its own.
-    const menu = src.slice(src.indexOf("{more.open && ("));
-    expect(menu.slice(0, menu.indexOf("/>"))).not.toContain("initialFocus");
+    // The Delete key (Backspace on a Mac) is the rail list's (./Selection).
+    expect(code("components/sidebar/Selection.tsx")).toContain("pressDeleteMany();");
   });
 });
 
@@ -426,16 +430,16 @@ describe("the bar", () => {
       createElement(QueryClientProvider, { client: queryClient }, createElement(SB.SelectionBarView, { rows, instances: rows, folded: null })),
     );
     expect(html).toContain("3 selected");
-    const order = ["Message…", "Sleep", "Wake", "Pause", "Move to", "Put on a route", 'id="selbar-close"', 'id="selbar-more"', "Esc clears"].map((w) => html.indexOf(w));
+    const order = ["Message…", "Sleep", "Wake", "Pause", "Move to", "Put on a route", 'id="selbar-close"', 'id="selbar-delete"', 'id="selbar-more"', "Esc clears"].map((w) => html.indexOf(w));
     for (const at of order) expect(at).toBeGreaterThan(-1);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
     // Wake applies to none: greyed (still showing why).
     expect(html).toMatch(/id="selbar-wake"[^>]*aria-disabled="true"/);
-    // ⋯ after Close: the shared menu, not buttons; no Delete on the bar itself.
+    // Delete… is on the bar, visible; ⋯ after it: the shared menu (Hide).
     expect(html).toMatch(/id="selbar-more"[^>]*aria-haspopup="menu"/);
-    expect(html).not.toContain('<span class="mf-bar-label">Delete');
+    expect(html).toContain('<span class="mf-bar-label">Delete…');
     expect(html).not.toContain('<span class="mf-bar-label">Hide');
-    expect(html).toContain("More for the 3 sessions: Hide, Delete…");
+    expect(html).toContain("More for the 3 sessions: Hide");
   });
 
   it("lives in the lower bar's middle on every view, taking it while up (judge 2 D6)", () => {

@@ -80,61 +80,35 @@ _PR_URL_RE = re.compile(
 )
 
 D_ADD = (
-    "Put an item on your person's To-do list: the ONE place they collect "
-    "what they must do by hand across all their sessions. A line in chat "
-    "scrolls away, so saying it in chat is NOT enough. Call this whenever the "
-    "person has to act themselves: a manual test, a click in a product, a "
-    "login or credential, a decision, asking someone. Something to verify or "
-    "run after a merge, a deploy or a time? Do not hand it to the person: "
-    'add_todo(when=…, pr_url=…) and an agent checks it then (approve="…" '
-    "when it changes production: the person approves once). when: "
-    '"merged" | "live" (deployed) | "YYYY-MM-DDTHH:MM". One item per '
-    'action. text: the one-line action ("Check the reset email on '
-    'staging"). steps: [{text, expect}] the hands-on clicks it takes, in '
-    "order, ONE action each (a click, a command, a value to type), expect = "
-    "what they should see; the person gets a checkbox per step, so put them "
-    "here, not only in prose. details: the rest (context, exact commands and "
-    'URLs, copy-paste ready). kind: "manual_test" for a test, "needs_you" '
-    "only for what a person must do themselves (a decision, a login, asking "
-    'someone), "task" (default) otherwise. '
-    'priority: high | normal (default) | low. due: "YYYY-MM-DDTHH:MM" local '
-    "time (a reminder). link: a URL to open. branch / pr_url: the work it is "
-    "about. Several at once: items=[{text, steps, ...}] (max 20). Stamped "
-    "with your session; every scope. Returns the ids: "
-    "update_todo(id, done=true) once done or moot; list_todos first to avoid "
-    "adding the same thing twice."
+    "Put an item on your person's To-do list, the one place for what they"
+    " must do by hand: saying it in chat is NOT enough (it scrolls away)."
+    " For a manual test, a click, a login, a decision, asking someone. "
+    "Something to check after a merge, a deploy or a time? Do not hand it"
+    ' to the person: add_todo(when="merged" | "live" | '
+    '"YYYY-MM-DDTHH:MM", pr_url=...) and an agent checks it then '
+    '(approve="..." when it touches production). One item per action. '
+    "text: the one-line action; steps [{text, expect}]: one hands-on "
+    "action each (each gets a checkbox); details: commands and URLs, "
+    'copy-paste ready. kind: "manual_test" for a test, "needs_you" only '
+    "for what a person must do themselves, else task. priority, due, "
+    "link, branch. items=[...] adds up to 20. list_todos first to avoid "
+    "doubles; update_todo(id, done=true) when done."
 )
 D_LIST = (
-    "Read your person's To-do list. Compact rows: id, text, done, kind, "
-    "priority, session (where it came from), due, a details preview "
-    "(has_more_details: it was cut; pass id= for the full item), "
-    'steps_done ("2/4": steps the person ticked; id= lists them). mine '
-    "(default true inside a session): only items your session added; false: "
-    "everyone's. include_done: also checked-off items (default false). Check "
-    "it before add_todo so the same step is not added twice."
+    "Your person's To-do list: id, text, done, kind, priority, session, "
+    'due, details preview, steps_done ("2/4"). id= one item in full. mine'
+    " (default true in a session): only yours. include_done."
 )
 D_UPDATE = (
-    'Change a To-do item by id: answer="…" replies to the person\'s '
-    "question about it (asked in the To-do window; it reaches you as a "
-    "MindFlock note naming the id): plain words, the exact steps, commands "
-    "or values; shown under the to-do, so never answer only in your terminal. "
-    "The person handed you a to-do to check (a MindFlock note or your task "
-    'says "Agent check of to-do <id>")? Report the same way: answer= what '
-    "you did and the evidence, plus done=true only when you verified it is "
-    "done; when they still have to act, leave done off and say exactly what "
-    "and why, with steps=[{text, expect}] (one hands-on action each; it "
-    "replaces the list and the person ticks them off). "
-    "If the answer changes what they must do, pass text, details and/or "
-    "steps in the same call. done=true checks it off (false reopens it), "
-    'text, details, priority (high | normal | low), due ("YYYY-MM-DDTHH:MM", '
-    '"" clears), link ("" clears); remove=true takes it off the list (it '
-    "stays in History). You may change your own items, your descendants', "
-    "items with no session and items handed to you to check (any item with "
-    "scope all). The person asked you "
-    'to change another session\'s item ("mark the staging login done")? '
-    "list_todos(mine=false) for the id, then pass person_asked=true; never "
-    "set it on your own initiative. Check off an item you added once it is "
-    "done or no longer applies; never one the person still has to do."
+    'Change a To-do item by id. answer="...": reply to the person\'s '
+    "question about it (shown under the item; never answer only in your "
+    'terminal). Also how you report an "Agent check of to-do <id>": '
+    "answer= what you did and the evidence, done=true only when you "
+    "verified it is done, else steps=[{text, expect}] for what they must "
+    "still do. done (false reopens), text, details, priority, due, link "
+    '("" clears), remove=true. Yours, your descendants\', session-less or '
+    "handed-to-you items; another session's only with person_asked=true "
+    "when the person asked."
 )
 
 

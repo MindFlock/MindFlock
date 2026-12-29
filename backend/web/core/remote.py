@@ -1837,9 +1837,9 @@ def _split_fwd_path(path: str) -> Optional[Tuple[str, str]]:
 
 def _is_flock_toggle(scope, target_path: str) -> bool:
     """Whether a namespaced-session request is ``POST …/<title>/flock``
-    (routes.flock) or ``POST …/<title>/route/<verb>`` (routes.flights) —
-    the per-session writes whose answer waits for the device's rows to be
-    re-read."""
+    (routes.flock), ``POST …/<title>/route/<verb>`` (routes.flights) or
+    ``POST …/<title>/rename`` (core.rename) — the per-session writes whose
+    answer waits for the device's rows to be re-read."""
     if scope.get("type") != "http" or scope.get("method") != "POST":
         return False
     if not target_path.startswith(_INSTANCES_PREFIX):
@@ -1848,13 +1848,26 @@ def _is_flock_toggle(scope, target_path: str) -> bool:
     # …/flock, and a route moved on from here (…/route/<verb>,
     # core.session_route): the card must read the device's new state at
     # once, not a mirror poll later.
-    return bool(seg) and bool(slash) and (tail == "flock" or tail.startswith("route/"))
+    # A rename there: the next listing here must already carry the new
+    # title, or the row would come back under its old name for a poll.
+    return (
+        bool(seg)
+        and bool(slash)
+        and (tail in _REFRESH_TAILS or tail.startswith("route/"))
+    )
 
 
 def _has_remote_header(scope) -> bool:
     return any(
         k == REMOTE_HEADER.lower().encode() for k, _ in scope.get("headers") or []
     )
+
+
+#: Per-session writes whose row must not come back old: a session just woken
+#: that still reads asleep here drops its terminal and asks to be woken again.
+_REFRESH_TAILS = frozenset(
+    ("flock", "rename", "wake", "sleep", "restart", "pause", "resume")
+)
 
 
 def from_remote(request) -> bool:
@@ -2045,6 +2058,17 @@ class RemoteProxyMiddleware:
         url = dev["base_url"] + target_path + (("?" + qs) if qs else "")
         lend = await may_lend_credential(scope)
         if scope["type"] == "http":
+            # The person's words to a session there, or a New window's
+            # prompt: a path to a file HERE is carried there first
+            # (core.paste_paths) — the one place that decides, every door.
+            from backend.web.core import paste_paths as _paste_paths
+
+            paste = _paste_paths.proxied_fields(scope, target_path, fwd is not None)
+            if paste:
+                got = await _paste_paths.proxy_door(scope, receive, send, dev, paste)
+                if got is None:
+                    return  # refused: answered, nothing forwarded
+                receive, send = got
             await self._proxy_http(
                 scope,
                 receive,

@@ -1,0 +1,46 @@
+#! real capture 2026-12-29: Claude Code 2.1.358, 144x40 tmux pane; a Bash permission refused with Esc in the terminal: Interrupted, the input box back (no hook fires; the marker still says clarify)
+
+
+  Ran 1 shell command
+
+⏺ It printed:
+
+  14
+
+✻ Cooked for 33s · done 2:51 PM
+
+❯ Run exactly this one shell command and nothing else, then tell me what it printed: python3 -c "print(8+8)"
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(8+8)"
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Not now, just tell me you skipped it.
+
+⏺ I skipped it. The command didn't run, so it printed nothing.
+
+✻ Crunched for 1s · done 2:53 PM
+
+❯ Run exactly this one shell command and nothing else, then tell me what it printed: python3 -c "print(9+9)"
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(9+9)"
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Not now, just tell me you skipped it.
+
+⏺ I skipped it. The command didn't run, so there's no output to report.
+
+✻ Baked for 1s · done 2:55 PM
+
+❯ Run exactly this one shell command and nothing else, then tell me what it printed: python3 -c "print(11+11)"
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(11+11)"
+  ⎿  Interrupted · What should Claude do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏸ manual mode on

@@ -195,6 +195,7 @@ RULE_OF: Dict[str, Optional[str]] = {
     # No rule announces these moments.
     "setup": None,  # a repository's commands wait for approval
     "ship": None,  # a ship you asked to see first
+    "finished": None,  # a finished turn left files not committed
     "ready_for_pr": None,  # pushed work is ready for a PR
     "branch_moved": None,  # the remote branch moved
     "checks": None,  # the worktree's check command failed

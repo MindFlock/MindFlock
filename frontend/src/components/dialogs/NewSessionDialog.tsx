@@ -980,6 +980,20 @@ export function NewSessionDialog() {
       setPage(2);
       return;
     }
+    if (form?.repo) {
+      // A project with no task yet (Recently closed › Often used): that
+      // folder, the caret in the box. Words typed earlier stay.
+      if (!hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current })) resetForm("");
+      newSessionResume.keep = false;
+      setGeneral(false);
+      folderDo({ t: "user-set", path: form.repo });
+      placePicked.current = true;
+      openedPage.current = 1;
+      openedFocus.current = "describe";
+      setPage(1);
+      refreshAgentState();
+      return;
+    }
     const mode = openingMode({
       failedReopen: false,
       resume: newSessionResume.keep,
@@ -1589,7 +1603,7 @@ export function NewSessionDialog() {
   const others = device
     ? []
     : sessionsInRepo(liveRows || [], [folderPath, folderCheck?.asked === folderPath ? folderCheck.resolved || "" : ""]);
-  const baseLabel = baseBranch || branches?.current || "";
+  const baseLabel = baseBranch;
   /** Why Create must not launch the agent in the field ("" = go ahead). */
   const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
   // The account the server would start this agent on when none is picked

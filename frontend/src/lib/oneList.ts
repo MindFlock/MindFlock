@@ -55,6 +55,14 @@ export interface ServerCard {
   headline: string;
   /** The row's few words ("Agent closed"). */
   short: string;
+  /** The card's paragraph (backend core.decisions_story): what it was asked
+   * to do, what it did or wants and why, what Yes and No each do. Absent
+   * from an older server. */
+  story?: string;
+  /** Where the paragraph came from: report · reply · model · facts. */
+  story_from?: string;
+  /** What the work is, in a few words ("Export invoices as CSV"). */
+  topic?: string;
   /** What it is about: "session:<title>", "todo:<id>", "unattended:<key>",
    * else "card:<id>". */
   ref: string;
@@ -330,6 +338,9 @@ export function ownCardFor<T extends Matchable>(server: Pick<ServerCard, "ref"> 
 /** The web's cards in the server's order: a card the server lists takes its
  * place and its group; one it does not list keeps `ownGroup` and comes after
  * the server's cards of that group, in the order it came. Pure, stable. */
+/** The web's kinds of card an agent waits on (its prompt, its question). */
+const WAITS_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "question", "plan_prompt"]);
+
 export function serverOrder<T extends Matchable>(
   cards: readonly T[],
   server: readonly ServerCard[],
@@ -343,7 +354,12 @@ export function serverOrder<T extends Matchable>(
     .map((card, i) => {
       const hit = refsOf(card).map((r) => at.get(r)).filter((x): x is number => x !== undefined);
       const pos = hit.length ? Math.min(...hit) : Infinity;
-      const group = pos < Infinity ? groupOfBand(server[pos].band) || ownGroup(card) : ownGroup(card);
+      let group = pos < Infinity ? groupOfBand(server[pos].band) || ownGroup(card) : ownGroup(card);
+      // An agent that waits on you comes first (walk F10): its ask is in the
+      // first group even while the server's card for that session is still
+      // another one (a check card; the ask not listed yet).
+      const kind = (card as { kind?: string }).kind || "";
+      if (WAITS_KINDS.has(kind)) group = GROUP_IDS[0];
       return { card, group, g: GROUP_IDS.indexOf(group), pos, i };
     })
     .sort((a, b) => a.g - b.g || a.pos - b.pos || a.i - b.i)
@@ -460,6 +476,16 @@ function bridgeEvents(): void {
     if (cur) queryClient.setQueryData(ONE_LIST_KEY, withEventCounts(cur, env.data));
     void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
   });
+  // An answer given anywhere — a card here, the session's terminal, another
+  // browser, the phone, another computer (backend _announce_answered) — takes
+  // that session's waiting card off the numbers now, in every window; the
+  // list's own refetch follows. Replays (history after a reconnect) only
+  // refetch.
+  ev.subscribe("session.answered", (env: EventEnvelope) => {
+    const title = String(env?.session || "");
+    if (!title || (typeof ev.isReplay === "function" && ev.isReplay(env))) return;
+    noteSessionAnswered(title);
+  });
 }
 
 /** The server's list (null until read, or from a server without it). */
@@ -508,6 +534,21 @@ export function noteAnswered(refs: readonly string[], key = "", now = Date.now()
   for (const id of answeredCards(refs, queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null)) answeredAt.set(id, { at: now, refs });
   publishAnswered();
   void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+  setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
+}
+
+/** `title`'s prompt was answered (anywhere): its WAITING card — the one
+ * listed now, never a newer prompt's card, never its card to check — is off
+ * the numbers until the server's list drops it (or the hold lapses). */
+export function noteSessionAnswered(title: string, now = Date.now()): void {
+  const list = queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null;
+  const ref = "session:" + title;
+  const ids = (list?.cards || []).filter((c) => c.ref === ref && c.band === "blocked").map((c) => c.id);
+  if (!ids.length) return;
+  for (const id of ids) answeredAt.set(id, { at: now, refs: [ref] });
+  publishAnswered();
+  // No read of its own: the server's decisions.changed re-reads the list as
+  // it drops the card, and until then the answered set keeps it off.
   setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
 }
 

@@ -321,7 +321,7 @@ describe("a narrow rail: the hover ⋮ ✕ never sit on the route dots", () => {
   // The 1.0 row has no state chip (SPEC §5.2); the right end holds the route
   // dots, and they step aside (hidden, still in flow) while ⋮ ✕ show.
   it("the dots hide under them, and nothing reflows", () => {
-    const when = ".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-end {";
+    const when = ".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-info {";
     expect(ROW_CSS).toContain(when + "\n  visibility: hidden;");
     const rule = ROW_CSS.slice(ROW_CSS.indexOf(when), ROW_CSS.indexOf("}", ROW_CSS.indexOf(when)));
     expect(rule).not.toMatch(/margin|padding|width:/);

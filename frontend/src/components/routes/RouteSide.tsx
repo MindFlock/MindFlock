@@ -1,26 +1,24 @@
-/** Routes › Saved, the editor's right column (SPEC §7.2): three short facts
- * about the picked route.
+/** Routes › Saved, the facts line under a route's title (SPEC §7.2). It
+ * was a right column of three headings that mostly said "nothing yet"
+ * (the owner, 29 Dec: "the routes page looks busy"); now it is ONE quiet
+ * line, drawn only when there is something to say:
  *
- *   What it does   one sentence: the route's own description when it has
- *                  one, else said from its stops ("Works, runs the tests,
- *                  gets a second opinion, opens a PR and waits for green CI.
- *                  Asks you once, at green CI.")
- *   Used by        where it starts by itself or by default: "Default at
- *                  New" (`/api/config` default_route), "Default for batches"
- *                  (batch_route), "New tickets from Shortcut" (a ticket
- *                  source whose route it is), and the sessions on it now
- *   Usually        how long a run takes and its share of the 5-hour window,
- *                  from job usage (GET /api/job-usage, backend
- *                  core/job_usage): "24 min start to green · about 6% of a
- *                  5-hour window"
+ *   used by   where it starts by itself or by default: "Default at New"
+ *             (`/api/config` default_route), "Default for batches at New"
+ *             (batch_route), "New tickets from Shortcut" (a ticket source
+ *             whose route it is), and the sessions on it now
+ *   usually   how long a run takes and its share of the 5-hour window, from
+ *             job usage (GET /api/job-usage, backend core/job_usage): "Usually
+ *             24 min start to green · about 6% of a 5-hour window"
  *
  * plus "Open on the canvas" for a route with parallel stops or a loop, which
- * rows cannot draw. `RouteSideView` takes everything as props (SSR tests);
- * `RouteSide` fetches. */
+ * rows cannot draw. What it does is the editor's own sentence under the
+ * title (lib/routeDoes). `RouteFactsView` takes everything as props (SSR
+ * tests); `RouteFacts` fetches. */
 
 import { useEffect, useMemo, useState } from "react";
 import type { Instance, TicketingSource } from "../../api/types";
-import { Icon, type IconName } from "../../icons";
+import type { IconName } from "../../icons";
 import { isLive, type FlightPlan } from "../../lib/flights";
 import { byJobId, fetchJobUsage, fmtJobDuration, fmtPct, jobKey, type JobUsageSummary } from "../../lib/jobUsage";
 import { useConfig, useInstances, useTicketingCatalog, useTicketingSources } from "../../state/queries";
@@ -30,8 +28,8 @@ import "./routeSide.css";
 
 // ---- pure helpers (tested in __tests__/routeSide.test.ts) -------------------
 
-// What it does: lib/routeDoes (the route picker's rows read it too).
-import { routeDoes } from "../../lib/routeDoes";
+// What it does: lib/routeDoes (the editor's sentence and the route picker's
+// rows read it).
 export { routeDoes, stopPhrase, thirdPerson } from "../../lib/routeDoes";
 
 export type UsedByLine = { icon: IconName; text: string; muted?: boolean };
@@ -95,60 +93,46 @@ export function needsCanvas(plan: Pick<FlightPlan, "steps">): boolean {
   return plan.steps.some((s) => s.kind === "split" || s.kind === "join" || s.kind === "loop");
 }
 
-// ---- the column -------------------------------------------------------------------
+// ---- the line -------------------------------------------------------------------
 
-export type RouteSideViewProps = {
+/** The facts said in the line: the used-by lines that say something (not
+ * "No session on it now"), then Usually when a run was timed. */
+export function factsOf(usedBy: readonly UsedByLine[], usage: JobUsageSummary | null | undefined, plan: Pick<FlightPlan, "steps">): string[] {
+  const out = usedBy.filter((l) => !l.muted).map((l) => l.text);
+  const usually = usuallyLine(usage, plan);
+  if (usually) out.push("Usually " + usually + " (" + usuallyFrom(usage).toLowerCase() + ")");
+  return out;
+}
+
+export type RouteFactsViewProps = {
   plan: FlightPlan;
   usedBy: UsedByLine[];
   /** undefined while it loads; null when nothing is measured. */
   usage: JobUsageSummary | null | undefined;
 };
 
-export function RouteSideView({ plan, usedBy, usage }: RouteSideViewProps) {
-  const usually = usuallyLine(usage, plan);
+export function RouteFactsView({ plan, usedBy, usage }: RouteFactsViewProps) {
+  const facts = factsOf(usedBy, usage, plan);
+  const canvas = needsCanvas(plan);
+  if (!facts.length && !canvas) return null;
   return (
-    <aside className="rs-side" aria-label={"About " + plan.name}>
-      <section className="rs-sec">
-        <h2 className="rs-h">What it does</h2>
-        <p className="rs-does">{routeDoes(plan)}</p>
-      </section>
-      <section className="rs-sec">
-        <h2 className="rs-h">Used by</h2>
-        <ul className="rs-used">
-          {usedBy.map((l, i) => (
-            <li key={i} className={l.muted ? "rs-muted" : undefined}>
-              <Icon name={l.icon} size={12} />
-              <span>{l.text}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="rs-sec">
-        <h2 className="rs-h">Usually</h2>
-        {usage === undefined ? (
-          <p className="rs-muted">…</p>
-        ) : usually ? (
-          <>
-            <p className="rs-usually">{usually}</p>
-            <p className="rs-muted rs-from">{usuallyFrom(usage)}</p>
-          </>
-        ) : (
-          <p className="rs-muted">No run timed yet. Runs on a schedule or with Run now are timed.</p>
-        )}
-      </section>
-      {needsCanvas(plan) && (
-        <div>
-          <Button size="sm" icon="bird" onClick={() => openRoutes("canvas")}>
-            Open on the canvas
-          </Button>
-        </div>
+    <p className="rs-facts" aria-label={"About " + plan.name}>
+      {facts.map((f, i) => (
+        <span key={i} className="rs-fact">
+          {f}
+        </span>
+      ))}
+      {canvas && (
+        <Button size="sm" variant="quiet" icon="bird" className="rs-canvas" onClick={() => openRoutes("canvas")}>
+          Open on the canvas
+        </Button>
       )}
-    </aside>
+    </p>
   );
 }
 
-/** The column for `plan`, with what it reads fetched. */
-export function RouteSide({ plan }: { plan: FlightPlan }) {
+/** The line for `plan`, with what it reads fetched. */
+export function RouteFacts({ plan }: { plan: FlightPlan }) {
   const { data: config } = useConfig();
   const { data: instances } = useInstances();
   const sources = useTicketingSources(true).data;
@@ -174,7 +158,7 @@ export function RouteSide({ plan }: { plan: FlightPlan }) {
       }),
     [plan, config?.default_route, config?.batch_route, sources, catalog, instances]
   );
-  return <RouteSideView plan={plan} usedBy={usedBy} usage={usage} />;
+  return <RouteFactsView plan={plan} usedBy={usedBy} usage={usage} />;
 }
 
 /** A source as people know it: its label, else its provider's name. */

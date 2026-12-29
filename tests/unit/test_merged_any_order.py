@@ -446,7 +446,7 @@ def test_merged_here_says_it_and_the_yes_words(tmp_path, srv):
 def test_a_pull_request_merged_is_merged_everywhere_before_the_driver_looks():
     """Judge 11, finding 7: the row read its PR merged (gh) while the live
     branch here did not have it yet: "Landed" in Needs you, "Merged" in the
-    sidebar, "Not merged yet" in Not done yet and on the phone. One truth:
+    sidebar, "PR open, not merged yet" in Not done yet and on the phone. One truth:
     the merged pull request. The row's ``work``, the list's item and the
     card read the same fact."""
     from backend import words as _words
@@ -465,12 +465,12 @@ def test_a_pull_request_merged_is_merged_everywhere_before_the_driver_looks():
     row = {"title": "theme-toggle", "lineage_id": "L-theme", "pr_url": pr}
     prod = {"kind": "runs", "ready": "minutes", "deploy_minutes": 30}
     assert wo.merged_at_of(item, row) == 0.0
-    assert wo.decide(item, prod, row)["line"] == wo.LINE_NOT_MERGED
+    assert wo.decide(item, prod, row)["line"] == "PR open, not merged yet"
     row["pr_merged"] = True
     assert wo.merged_at_of(item, row) > 0
     listed = wo.view(item, prod, row)
     assert listed["merged"] is True and listed["stage"] == "deploy"
-    assert listed["line"] != wo.LINE_NOT_MERGED
+    assert "not merged" not in listed["line"].lower()
     # The row's work (overlay) and the card read the same fact.
     wo.mutate(lambda d: d["items"].update({"L-theme": dict(item)}))
     rows = wo.overlay([dict(row)])

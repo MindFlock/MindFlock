@@ -36,8 +36,9 @@ In the picker, a digit picks: **0** is Just the agent, **1** to **9** are your
 starred routes. With no starred route there are no digits, so Just the agent
 shows no 0. To put a route in the picker, open it in **Routes › Saved**
 and switch on **Show in New**. Under **More ▾**, your own routes come first,
-under **Your routes**, then the built-in ones, under **Built-in routes**
-(Routes › Saved heads them the same way; it said "Other routes").
+under **Your routes**, then the built-in ones, under **Ready-made**
+(Routes › Saved folds them under the same word, **Ready-made (N)**; it said
+"Built-in routes", and "Other routes" before that).
 
 When you start a session on a route from New while the Routes page is open,
 the page moves to **Running by itself**, with the new session's row open.
@@ -306,8 +307,8 @@ usage"): how long it took (until its flight lands, or its session goes quiet),
 the tokens its session spent and how much of Claude's 5-hour window and
 weekly limit it ate — the job's share when other sessions ran at the same
 time. The saved route's card in Schedule says *Usually 12 min · about 3% of
-the 5-hour window · 0.6% of the week (last 8 runs)*, and its right column on
-Routes › Saved *12 min · about 3% of a 5-hour window per run*; the usage popover's **Scheduled jobs** table says what share of a week
+the 5-hour window · 0.6% of the week (last 8 runs)*, and its facts line on
+Routes › Saved *Usually 12 min · about 3% of a 5-hour window per run*; the usage popover's **Scheduled jobs** table says what share of a week
 it eats at its current schedule.
 
 #### Check first, and spread

@@ -1,6 +1,6 @@
 /* Routes › Running by itself (RunningList.tsx) — prefix rl-. Tokens only
  * (styles/tokens.css). Colour only in the status icons and the line's stops
- * (SPEC §4.3): rows are hairline boxes on the panel, no tint, no edge. */
+ * (SPEC §4.3): rows are lines parted by a hairline, no box, no tint. */
 
 .rl-group + .rl-group {
   margin-top: var(--s2);
@@ -12,42 +12,38 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s1);
 }
 
+/* A row is a line on the page, not a box: a card under it is then the one
+   box (no boxes inside boxes). Rows part with a hairline. */
 .rl-row {
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
   font-size: var(--fs-md);
   min-width: 0;
 }
+.rl-row:last-child {
+  border-bottom: 0;
+}
 
-/* One line: logo · session · the strip (route chip + segments + step) · state. */
+/* One line: logo · session · what (route chip · where · next · since) ·
+   End route · chev. The words wrap inside their column; nothing is cut. */
 .rl-head {
   display: grid;
-  grid-template-columns: 16px minmax(0, 160px) minmax(0, 1fr) auto auto 12px;
+  grid-template-columns: 16px minmax(0, 180px) minmax(0, 1fr) auto 12px;
   align-items: center;
   gap: var(--s3);
   min-height: 44px;
-  padding: 0 var(--s3);
+  padding: var(--s1) var(--s3);
   cursor: pointer;
 }
 .rl-head > .rl-chev {
-  grid-column: 6;
   color: var(--muted);
-}
-.rl-open .rl-head > .rl-acts {
-  grid-column: 4 / 6;
-  justify-self: end;
 }
 
 .rl-name {
   all: unset;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--text);
   cursor: pointer;
@@ -62,14 +58,34 @@
   color: var(--muted);
 }
 
-.rl-line {
+.rl-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s2);
   min-width: 0;
-  grid-column: 3;
-}
-.rl-when {
   font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text);
+}
+.rl-what > span {
+  min-width: 0;
+}
+.rl-where {
+  overflow-wrap: anywhere;
+}
+.rl-route {
+  font-weight: 500;
+}
+.rl-since,
+.rl-when {
   color: var(--muted);
   white-space: nowrap;
+}
+.rl-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
 }
 
 /* Needs you: the compact card above its strip, under the head line. */
@@ -92,27 +108,38 @@
   cursor: auto;
 }
 
-/* Narrow (a phone-width window, or a narrow pane): the strip gets its own
-   line under the name, so the route's chip never sits on Stop and the page
-   never scrolls sideways (judge 6 daily 8). A container query, so the list
-   follows its own width, not the window's. */
+/* Narrow (a phone-width window, or a narrow pane): the words get their own
+   line under the name, so the route's chip never sits on End route and the
+   page never scrolls sideways (judge 6 daily 8). A container query, so the
+   list follows its own width, not the window's. */
 .rl-rows {
   container: rl-rows / inline-size;
 }
 @container rl-rows (max-width: 560px) {
   .rl-head {
-    grid-template-columns: 16px minmax(0, 1fr) auto auto auto 12px;
+    grid-template-columns: 16px minmax(0, 1fr) auto 12px;
     row-gap: var(--s1);
     padding-top: var(--s2);
     padding-bottom: var(--s2);
   }
-  .rl-head > .rl-line {
+  .rl-head > .rl-what {
     grid-column: 2 / -1;
     grid-row: 2;
-    overflow: hidden;
   }
-  .rl-head > .rl-when {
-    grid-column: 3;
-    grid-row: 1;
-  }
+}
+
+/* What is next (Running by itself's "then push, by itself") wraps with the
+   rest of the line. */
+.rl-what > .rbi-next {
+  flex: 0 1 auto;
+}
+
+/* The card under a waiting row says its whole headline and detail: words a
+   person decides on wrap here, never cut (the card's own sheet cuts them to
+   one line elsewhere, components/decisions/DecisionCard.css). */
+.rl-card :is(.dcc-hl, .dcc-look, .dcc-eff) {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }

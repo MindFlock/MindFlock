@@ -99,3 +99,102 @@ export function keptBranchText(risks: readonly BranchRisk[], deleted: boolean): 
   const n = total(risks);
   return risks.length + " branches stay (" + (n ? nowhereElse(n) : "their commits may be nowhere else") + ")";
 }
+
+// ---- the one question for several (the selection bar's Delete…) ---------------
+
+/** One session's answer to `GET /api/instances/<title>/delete-check`: the
+ * same check, asked of the computer it runs on (a session on another
+ * computer goes through that computer's own route, by the proxy). */
+async function remoteCheck(title: string): Promise<DeleteCheck | null> {
+  try {
+    const r = await api<DeleteCheck>("/api/instances/" + encodeURIComponent(title) + "/delete-check");
+    return r && Array.isArray(r.sessions) ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The check for every one of `titles`, this computer's and other
+ * computers' alike. `unchecked`: the sessions on another computer that
+ * could not say (not answering, or a MindFlock from before the check, such
+ * as 0.24.2): their branch may go with them, so the question names them. A
+ * failed check here only loses its number (this server keeps such a branch
+ * without the tick anyway). */
+export async function fetchDeleteCheckAll(titles: readonly string[]): Promise<{ check: DeleteCheck; unchecked: string[] }> {
+  const remote = titles.filter((t) => t.includes("::"));
+  const [here, there] = await Promise.all([fetchDeleteCheck(titles), Promise.all(remote.map((t) => remoteCheck(t).then((c) => ({ t, c }))))]);
+  const sessions: BranchRisk[] = [...(here?.sessions || [])];
+  const unchecked: string[] = [];
+  for (const { t, c } of there) {
+    if (!c) {
+      unchecked.push(t);
+      continue;
+    }
+    // The other computer names its session by its own title: put ours back.
+    for (const s of c.sessions) sessions.push({ ...s, title: t });
+  }
+  return { check: { sessions, commits: total(sessions) }, unchecked };
+}
+
+/** What the question needs of one selected session. */
+export interface DeleteRow {
+  title: string;
+  in_place?: boolean;
+  stage?: string | null;
+  pr_merged?: boolean | null;
+  diff_stat?: { uncommitted?: { files?: number } | null } | null;
+}
+
+/** What deleting one session would lose, in a few words each; empty when
+ * nothing (it is safe). The checks of a single Delete, none dropped: changes
+ * nobody committed, commits never pushed, pushed work not merged, a branch
+ * whose commits are nowhere else, an agent mid-turn or asking, and, on
+ * another computer, a branch that computer could not check. A session
+ * working in place keeps its folder and branch, so only its agent can lose
+ * anything. Pure. */
+export function deleteLoses(
+  row: DeleteRow,
+  o: { state: string; risk?: BranchRisk | null; unchecked?: boolean },
+): string[] {
+  const out: string[] = [];
+  if (o.state === "working") out.push("its agent is mid-turn");
+  else if (o.state === "asks") out.push("its agent is asking you something");
+  if (row.in_place) return out;
+  const files = Number(row.diff_stat?.uncommitted?.files) || 0;
+  if (files > 0) out.push(files + (files === 1 ? " file" : " files") + " nobody committed");
+  if (row.stage === "committed") out.push("commits never pushed");
+  else if ((row.stage === "pushed" || row.stage === "pr") && !row.pr_merged) out.push("pushed work not merged yet");
+  if (o.risk) out.push(onlyLoose(o.risk) ? commitsWord(o.risk.commits || 0) + " made off its branch" : nowhereElse(o.risk.commits));
+  else if (o.unchecked) out.push("its computer can't check its branch");
+  return out;
+}
+
+/** The selection split for the question: `risky` (each with what it would
+ * lose) and `safe`, in the order given. Pure. */
+export function splitForDelete(
+  rows: readonly DeleteRow[],
+  stateOf: (title: string) => string,
+  risks: readonly BranchRisk[],
+  unchecked: readonly string[] = [],
+): { safe: string[]; risky: Array<{ title: string; loses: string[] }> } {
+  const byTitle = new Map(risks.map((r) => [r.title, r]));
+  const notChecked = new Set(unchecked);
+  const safe: string[] = [];
+  const risky: Array<{ title: string; loses: string[] }> = [];
+  for (const r of rows) {
+    const loses = deleteLoses(r, { state: stateOf(r.title), risk: byTitle.get(r.title) || null, unchecked: notChecked.has(r.title) });
+    if (loses.length) risky.push({ title: r.title, loses });
+    else safe.push(r.title);
+  }
+  return { safe, risky };
+}
+
+/** The question's buttons: the verb (the safe ones when some would lose
+ * something and some would not, else all), the quiet "Delete all N" beside
+ * Keep when the verb is the safe ones, and Keep. Pure. */
+export function deleteAskButtons(n: number, safe: number): { verb: string; all: string | null; keep: string; safeOnly: boolean } {
+  const keep = n === 1 ? "Keep it" : "Keep them";
+  const allWord = n === 1 ? "Delete it" : "Delete all " + n;
+  if (safe > 0 && safe < n) return { verb: "Delete the " + safe + " safe " + (safe === 1 ? "one" : "ones"), all: allWord, keep, safeOnly: true };
+  return { verb: allWord, all: null, keep, safeOnly: false };
+}

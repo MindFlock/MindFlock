@@ -686,3 +686,39 @@ def test_session_last_turn_surfaced_from_provider(home, tmp_path, monkeypatch):
 
     monkeypatch.setattr(server.providers, "resolve", lambda program: _Prov())
     assert server._session_last_turn(inst) == "doing the thing"
+
+
+# --------------------------------------------------------------------------- #
+# A rename onto a name deleted today keeps the session
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("last_name", ["first", "deleted-today"])
+def test_a_rename_never_drops_the_session(home, tmp_path, monkeypatch, last_name):
+    """There and back (first → second → first), or onto the name of a session
+    deleted today: the old deletion is not this session's, on this server or
+    on one running beside it."""
+    import types
+
+    from backend.web.core import aliases, events, peer_guard, rename
+
+    monkeypatch.setattr(rename, "_tmux_rename", lambda o, n: True)
+    monkeypatch.setattr(rename, "_pane_pid", lambda name: "1")
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    beside = engine_mod.Engine()
+    eng = engine_mod.Engine()
+    eng.instances["first"] = _mk_inst("first", str(wt))
+    eng.save(exclude_titles=["deleted-today"])
+    srv = types.SimpleNamespace(
+        ENGINE=eng,
+        _aliases=aliases,
+        _events=events,
+        _peer_guard=peer_guard,
+        _session_branches=lambda: {},
+    )
+    for old, new in (("first", "second"), ("second", last_name)):
+        assert rename.rename_session(srv, old, new).status == 200
+        assert list(eng.instances) == [new]
+        beside.save()
+        eng.save()
+        assert list(eng.instances) == [new]
+        assert _disk_titles(home) == [new]

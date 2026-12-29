@@ -177,6 +177,19 @@ def test_the_check_says_the_number_before_the_press(w, tmp_path, client):
     assert client.get("/api/delete-check").status_code == 400
 
 
+def test_one_sessions_check_has_its_own_route_for_another_computer(w, tmp_path, client):
+    # The rail asks another computer per session (the proxy forwards only
+    # /api/instances/<dev>::<title>/...); the same answer as the list route.
+    eng, _ = w
+    repo = _repo(tmp_path)
+    _add(eng, GitInst("search-index", repo, tmp_path / "a", commits=2))
+    r = client.get("/api/instances/search-index/delete-check")
+    assert r.status_code == 200, r.text
+    assert r.json()["commits"] == 2
+    assert r.json()["sessions"][0]["title"] == "search-index"
+    assert client.get("/api/instances/nobody/delete-check").json()["commits"] == 0
+
+
 def test_every_delete_door_passes_the_word_and_defaults_to_keeping(
     w, tmp_path, client, monkeypatch
 ):

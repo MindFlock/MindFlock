@@ -203,3 +203,33 @@
     flex: none;
   }
 }
+
+/* Tune-up 1.35: one compact card, about 340 px, at most four lines — who,
+   the question whole in up to three wrapped lines (CornerCard
+   cornerQuestion: never a cut sentence), then Later · [No Yes] · Answer. */
+.corner-card,
+.corner-card[data-size="small"] {
+  width: 340px;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+}
+.corner-card .corner-headline,
+.corner-card[data-size="small"] .corner-headline {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: visible;
+  white-space: normal;
+}
+.corner-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+.corner-sp {
+  flex: 1;
+}
+.corner-card[data-fold="true"] .corner-when {
+  flex: 1;
+}

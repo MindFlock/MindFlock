@@ -2,9 +2,8 @@
  * — prefix re-. Tokens only (styles/tokens.css); no colour but the route
  * line's own (ProgressLine) and the state icons.
  *
- * Lines are as long as their route (SPEC §7.2): the list's glyph row puts a
- * stop every 20 px, the editor's full line every 96 px, both left-aligned and
- * never stretched to their column. */
+ * The stops are drawn once, as the editor's rows: the list says what a route
+ * does in words, and the line of circles lives on the Canvas. */
 
 .re-saved {
   display: grid;
@@ -37,13 +36,14 @@
 .re-new {
   flex: none;
 }
-/* "More built-in routes (N)": the fold under a newcomer's first few
-   built-in routes (RouteList foldBuiltIns), a quiet row like a heading. */
+/* "Ready-made (N)": the fold over the built-in routes (RouteList), a
+   quiet row like a heading. */
 .re-list-more {
   display: flex;
   align-items: center;
   gap: var(--s1);
   width: calc(100% - 2 * var(--s3));
+  min-height: 28px;
   margin: var(--s1) var(--s3);
   padding: var(--s1) 0;
   border: 0;
@@ -71,8 +71,8 @@
 .re-item {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s1);
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
   padding: var(--s2) var(--s3);
   border: 0;
@@ -94,53 +94,39 @@
   outline: none;
   box-shadow: var(--focus-ring);
 }
+/* The name, then a star (shown in New) and a mark (working, waits for
+   you) only when there is one. A long name wraps; nothing is cut. */
+.re-item-top {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  max-width: 100%;
+}
 .re-item-name {
   font-weight: 500;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.re-item-star {
+  flex: none;
+  color: var(--muted);
+}
+.re-item-mark {
+  flex: none;
+  margin-left: auto;
 }
 .re-item-sub {
   font-size: var(--fs-sm);
+  line-height: 1.4;
   color: var(--muted);
+}
+.re-item-starts {
+  color: var(--text);
 }
 .re-none {
   margin: var(--s3);
   font-size: var(--fs-sm);
   color: var(--muted);
-}
-
-/* The glyph row: absolute stops on a hairline, as wide as the route. */
-.re-glyphs {
-  position: relative;
-  display: block;
-  flex: none;
-  height: 14px;
-  max-width: 100%;
-  color: var(--muted);
-}
-.re-glyphs-rail {
-  position: absolute;
-  left: 7px;
-  top: 7px;
-  height: 1px;
-  background: var(--border);
-}
-.re-glyph {
-  position: absolute;
-  top: 0;
-  display: inline-flex;
-  width: 14px;
-  height: 14px;
-  background: var(--bg);
-  border-radius: var(--radius-pill);
-}
-.re-item:hover .re-glyph {
-  background: var(--hover);
-}
-.re-item.re-item-on .re-glyph {
-  background: var(--press);
 }
 
 /* ---- the editor ---------------------------------------------------------------- */
@@ -179,6 +165,10 @@
   color: var(--text);
 }
 .re-title-input {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.3;
   padding: 2px var(--s1);
   margin-left: calc(-1 * var(--s1));
   border: 1px solid transparent;
@@ -232,17 +222,16 @@
   font-size: var(--fs-sm);
   color: var(--muted);
 }
-.re-preview {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--muted);
+/* What it does: one sentence under the title, then the picker's words
+   ("11 stops · asks you once, at green CI") quieter after it. */
+.re-does {
+  margin: calc(-1 * var(--s1)) 0 0;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--text);
 }
-.re-preview-glyphs {
-  display: inline-flex;
-  gap: var(--s1);
+.re-does-count {
+  color: var(--muted);
 }
 .re-fixed {
   display: flex;
@@ -261,9 +250,6 @@
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--danger-text);
-}
-.re-line {
-  margin: var(--s2) 0;
 }
 
 /* The stop rows. */
@@ -291,7 +277,7 @@
 }
 .re-row-main {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--s3);
   min-width: 0;
   min-height: 48px;
@@ -313,11 +299,13 @@
 }
 .re-grip {
   display: inline-flex;
+  padding-top: 2px;
   color: var(--muted);
   cursor: grab;
 }
 .re-row-glyph {
   display: inline-flex;
+  padding-top: 2px;
   color: var(--text);
 }
 .re-row-text {
@@ -331,12 +319,12 @@
   font-size: var(--fs-md);
   font-weight: 600;
 }
+/* What the stop does: one whole line, wrapped, never cut. */
 .re-row-help {
   font-size: var(--fs-sm);
+  line-height: 1.4;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .re-row-you {
   flex: none;
@@ -356,6 +344,27 @@
 }
 .re-row-more {
   margin-right: var(--s2);
+}
+/* The grip and ⋯ show on hover or focus (on a touch screen, always): a
+   resting route reads as its stops, not their handles. They keep their room,
+   so nothing moves when they show. */
+.re-grip,
+.re-row .re-row-more {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.re-row:hover .re-grip,
+.re-row:focus-within .re-grip,
+.re-row:hover .re-row-more,
+.re-row:focus-within .re-row-more,
+.re-row .re-row-more[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .re-grip,
+  .re-row .re-row-more {
+    opacity: 1;
+  }
 }
 /* The ⋯ meets the row's own button on its left and has its 8 px margin on
    the right: its 28 px hit area reaches right, never over the row. The
@@ -503,4 +512,31 @@
 .re-open .re-fld .fl-fld-hint {
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+
+/* No route picked: the list alone, wide, what runs now on top. */
+.re-saved.re-saved-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.re-saved-wide > .re-list {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--s5) var(--s4);
+  border-right: 0;
+  box-sizing: border-box;
+}
+/* A session on the route now, under its line (the wide list only). */
+.re-item-run {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-item-run-name {
+  color: var(--text);
+}
+.re-item-waits .re-item-run-name {
+  color: var(--attn-text);
+}
+.re-close {
+  flex: none;
 }

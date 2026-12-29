@@ -118,10 +118,11 @@ HITS = r"""([sel, need, allow, skip, only, pairs]) => {
 #: Where the neighbours leave less than 28 px: what there is, never under 24
 #: (docs/qa/1.0-a11y.md lists each, with why). [selector, width, height]
 DESK_ALLOW = [
-    # The status icon of a row with workers sits 2 px over its fold button.
-    [".inst:has(.row-flock) .row-status", 28, 25],
-    # A row's menu and close buttons sit 2 px apart.
-    [".inst .row-kebab, .inst .kill", 26, 28],
+    # A row's menu and close buttons sit 2 px apart, in the name line's room.
+    [".inst .row-kebab, .inst .kill", 24, 28],
+    # A row's tick box: the list's left padding and the box column, both
+    # lines high; wider would reach the status icon's target.
+    [".inst .row-pick, .device-group .row-pick", 24, 28],
     # The pane's route strip under a card: the pinned prompt starts at its foot.
     [".tile-route-strip .prs-chip", 28, 25],
 ]
@@ -140,7 +141,7 @@ def _hits(page, need, allow=(), skip="", only="", pairs=()):
 
 
 def _put_the_corner_card_away(page):
-    later = page.locator(".corner-card .corner-later")
+    later = page.locator(".corner-card :is(.corner-later, .corner-later-text)")
     if later.count():
         later.first.click()
         page.wait_for_timeout(200)
@@ -354,7 +355,7 @@ def test_a_controls_name_starts_with_the_words_on_it(kb):
         page.goto(page.url.split("#")[0] + where)
         page.wait_for_timeout(500)
         bad += ["%s: %s" % (where, x) for x in page.evaluate(NAME_MISMATCH)]
-    expect(page.locator("button.ui-picker").first).to_be_visible()
+    expect(page.locator("button.ui-picker:visible").first).to_be_visible()
     assert not bad, "\n".join(bad[:20])
 
 
@@ -525,7 +526,7 @@ def test_the_corner_card_and_toasts_leave_a_200_percent_window_readable(kb):
     expect(page.locator(".ui-toast", has_text="Closed")).to_be_visible()
     box = card.bounding_box()
     toast = page.locator(".ui-toast").last.bounding_box()
-    assert box["width"] <= 300, box
+    assert box["width"] <= 340, box
     assert box["y"] >= 0 and box["y"] + box["height"] <= 400, box
     assert toast["width"] <= 270, toast
     covered = box["width"] * box["height"] + toast["width"] * toast["height"]

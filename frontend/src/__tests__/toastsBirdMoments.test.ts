@@ -188,7 +188,8 @@ describe("automatic housekeeping is quiet: no toast, a bell row", () => {
   it("the bell draws the row's one button and names a row that is about no session", () => {
     expect(BELL_SRC).toContain("return quietRow(env);");
     // The name alone, no rail slot (judge 2 N9).
-    expect(BELL_SRC).toMatch(/n\.session\s*\?\s*windowName\(n\.session\)\s*:\s*n\.name \|\| "—";/);
+    // With its computer only when another computer has a session of that name.
+    expect(BELL_SRC).toMatch(/n\.session\s*\?\s*nameWithComputer\(n\.session\)\s*:\s*n\.name \|\| "—";/);
     expect(BELL_SRC).toMatch(/\{n\.action && \([\s\S]*?act\.run\(\);[\s\S]*?\{n\.action\.label\}/);
   });
 });

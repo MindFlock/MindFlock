@@ -1586,6 +1586,95 @@ def _dialog_at_bottom(provider, text: str) -> bool:
         return False
 
 
+#: title -> the hook marker's identity (:func:`_marker_key`) whose dialog was
+#: SEEN on this session's screen. A ``clarify`` from the CLI (its hook, or the
+#: cached ``claude agents --json`` map) whose dialog was seen and has since
+#: left the screen is answered: :func:`_ask_left_screen`.
+_ASK_SEEN: Dict[str, tuple] = {}
+#: A ``clarify`` marker this old whose dialog was never caught on screen, with
+#: the CLI's input box drawn and no dialog, is no longer waiting either. A
+#: ``PermissionRequest`` hook fires a beat BEFORE its dialog is drawn, so it
+#: gets :data:`_ASK_UNSEEN_GRACE_S`; any other (Claude's ``Notification``,
+#: which comes once a dialog has been up a while — or, measured on 2.1.358,
+#: ~8 s after a refused permission, with no dialog at all) gets
+#: :data:`_ASK_UNSEEN_GRACE_OTHER_S`.
+_ASK_UNSEEN_GRACE_S = 3.0
+_ASK_UNSEEN_GRACE_OTHER_S = 0.5
+
+
+def _marker_key(name: str):
+    """The hook marker's ``(mtime_ns, size, inode)``, or None — one stat. A
+    new hook (a second prompt right after the first) is a new key."""
+    from backend.providers import activity_markers as _am
+
+    try:
+        st = os.stat(_am.marker_path(name))
+    except (OSError, ValueError):
+        return None
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
+def _note_ask_seen(title: str, name: str) -> None:
+    """A dialog is on ``title``'s screen now: tie it to the current marker."""
+    key = _marker_key(name)
+    if key is not None:
+        if len(_ASK_SEEN) > 1024:
+            _ASK_SEEN.clear()
+        _ASK_SEEN[title] = key
+
+
+def _ask_grace(name: str) -> float:
+    """How long a ``clarify`` marker no dialog was seen for may wait for its
+    dialog to be drawn: :data:`_ASK_UNSEEN_GRACE_S` for a
+    ``PermissionRequest`` hook's, :data:`_ASK_UNSEEN_GRACE_OTHER_S` for any
+    other. A read; never raises."""
+    import json
+
+    from backend.providers import activity_markers as _am
+
+    try:
+        with open(_am.marker_path(name), encoding="utf-8") as fh:
+            ev = (json.load(fh) or {}).get("ev")
+    except Exception:  # noqa: BLE001 — unreadable: the longer wait
+        return _ASK_UNSEEN_GRACE_S
+    return (
+        _ASK_UNSEEN_GRACE_S if ev == "PermissionRequest" else _ASK_UNSEEN_GRACE_OTHER_S
+    )
+
+
+def _ask_left_screen(provider, title: str, name: str, screen) -> bool:
+    """Whether the dialog a ``clarify`` reading is about has LEFT the screen.
+
+    The screen is the truth once the person has answered: an allowed command
+    runs for a minute before the next hook (PostToolUse) takes the CLI's
+    ``clarify`` back, and the trusted marker kept the session "waiting on
+    you" — card, bell, row, phone — for that whole minute while the terminal
+    showed the command running. Positive proof only: no dialog (parsed or
+    the waiting phrases) AND the CLI's input box drawn
+    (``provider.input_draft`` is not None — no box is ever found under a
+    dialog, so one blank frame of a redraw proves nothing). And the dialog
+    must have been seen for THIS marker (:data:`_ASK_SEEN`), else the marker
+    must be :func:`_ask_grace` old: a hook fires a beat before its dialog is
+    drawn, and a new hook is a new marker, so a second prompt is never taken
+    for the answered first. A CLI that can't read its box
+    answers False: unchanged. Never raises."""
+    try:
+        if not screen or is_limit_screen(screen):
+            return False
+        if _dialog_parsed(provider, screen) or _dialog_at_bottom(provider, screen):
+            return False
+        if provider.input_draft(screen) is None:
+            return False
+        key = _marker_key(name)
+        if key is None:
+            return False
+        if _ASK_SEEN.get(title) == key:
+            return True
+        return time.time() - key[0] / 1e9 >= _ask_grace(name)
+    except Exception:  # noqa: BLE001 — no evidence, no change
+        return False
+
+
 def _marker_is_current(provider, name: str, created) -> bool:
     """Whether the CLI's hook marker was written by the tmux session that is
     running RIGHT NOW.
@@ -2181,6 +2270,7 @@ def _agent_activity(
             # docstring's ``screen``. Same test, same verdict.
             note_screen(title, screen)
             if not is_limit_screen(screen) and _dialog_parsed(provider, screen):
+                _note_ask_seen(title, name)
                 source = "screen-stable" if screen_stable else "screen"
                 return _verdict(rec, "clarify", now, source=source)
         marked = provider.activity_state(name)
@@ -2216,7 +2306,21 @@ def _agent_activity(
             and not is_limit_screen(screen)
             and _dialog_parsed(provider, screen)
         ):
+            _note_ask_seen(title, name)
             return _verdict(rec, "clarify", now, source="screen")
+        if marked == "clarify" and screen is not None:
+            if _dialog_at_bottom(provider, screen):
+                _note_ask_seen(title, name)
+            elif _ask_left_screen(provider, title, name, screen):
+                # Answered: the dialog left and the CLI's input box is back,
+                # while its own word (the hook marker until the next hook —
+                # PostToolUse only once an allowed command has FINISHED — or
+                # the cached live map) still says clarify. The screen is the
+                # truth: the pane layers below read what it does now (an
+                # allowed command running, a refusal being explained, an Esc
+                # back at the prompt). A new prompt is a new hook, so a new
+                # marker, and reads clarify again.
+                marked = None
         if (
             marked == "idle"
             and screen is not None
@@ -2427,6 +2531,7 @@ def forget(title: str) -> None:
         _MISSES.pop(title, None)
         _PROBE_LOGGED_AT.pop(title, None)
     _LAST_SCREEN.pop(title, None)
+    _ASK_SEEN.pop(title, None)
 
 
 def prune(live_titles) -> None:
@@ -2435,7 +2540,7 @@ def prune(live_titles) -> None:
     of text per session that ever ran, for the life of the server."""
     live = set(live_titles or ())
     dead: set = set()
-    for d in (_LAST_PROBE, _MISSES, _PROBE_LOGGED_AT, _LAST_SCREEN):
+    for d in (_LAST_PROBE, _MISSES, _PROBE_LOGGED_AT, _LAST_SCREEN, _ASK_SEEN):
         dead.update(t for t in list(d) if t not in live)
     for t in dead:
         forget(t)

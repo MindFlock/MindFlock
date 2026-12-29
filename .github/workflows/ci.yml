@@ -120,30 +120,23 @@ jobs:
       - name: Bundle matches frontend/src
         run: ./scripts/check-bundle-fresh.sh
 
-  test:
-    # The whole suite, in parallel across the runner's cores (pytest-xdist:
-    # -n auto is 4 workers on ubuntu-latest, 3 on macos-latest). Serially it
-    # was ~14 min on Ubuntu and ~23 min on macOS; see docs/development.md
-    # ("How CI runs the suite") for the numbers and how to reproduce locally.
-    #
-    # macOS policy: hosted macOS runners are scarce (jobs regularly sat
-    # queued until "not acquired" and showed up cancelled) and 3x the Linux
-    # wall time, while nearly everything the suite checks is platform-neutral
-    # Python. So a pull request runs macOS only over the platform-sensitive
-    # tests listed in tests/macos_pr_tests.txt (real tmux, PTYs, sys.platform
-    # branches, sockets/sandbox, process spawning, git worktree paths, and
-    # every file that has ever failed on macOS alone), and the FULL macOS
-    # suite runs on every push to main, nightly, and on demand
-    # (workflow_dispatch). The job name stays "test (macos-latest)" either way.
-    name: test (${{ matrix.os }})
+  test-linux:
+    # The whole suite on Linux, in PARTS that run side by side: one runner per
+    # part, each part a set of whole test files planned by
+    # scripts/check_parts.py from tests/durations.json (seconds per file) so
+    # the parts take about as long as each other. One runner took ~39 min;
+    # four take about a quarter each, plus setup. The required check is the
+    # final job below, `test (ubuntu-latest)`, which passes only when every
+    # part passed AND the parts together ran exactly the tests a full
+    # collection finds. To change the number of parts, edit `part:` here and
+    # PARTS in that job together.
+    name: test (ubuntu-latest, part ${{ matrix.part }}/4)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # The full run takes ~29 min (Ubuntu); a wedged runner or a hang
-    # pytest-timeout cannot interrupt fails here, not at 6 h.
-    timeout-minutes: 45
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
@@ -156,12 +149,128 @@ jobs:
 
       # ubuntu-latest already ships tmux; only fetch the apt index (~8 s)
       # when an image ever stops doing so.
-      - name: Install tmux (Linux)
-        if: runner.os == 'Linux'
+      - name: Install tmux
         run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
 
+      - name: Sync dependencies
+        run: uv sync --group web --group dev
+
+      # worksteal: idle workers take queued tests from busy ones, so one slow
+      # module cannot leave the other workers idle at the end. --timeout: one
+      # hung test fails with its stack instead of eating timeout-minutes.
+      # --record-ids: the ids this part collected, for the final job.
+      - name: Run part ${{ matrix.part }} of the suite
+        shell: bash
+        run: |
+          # tests/e2e is the journeys' own job below (naming its files here
+          # would opt them in; a plain run skips them).
+          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/4 --exclude tests/e2e --show > part-files.txt
+          echo "$(wc -l < part-files.txt) files in this part"
+          # shellcheck disable=SC2046
+          uv run pytest -q -n auto --dist worksteal --timeout=300 --durations=25 \
+            --junitxml=junit-part-${{ matrix.part }}.xml \
+            --record-ids=ids-part-${{ matrix.part }}.txt $(cat part-files.txt)
+
+      - name: Keep the ids and timings of this part
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: linux-part-${{ matrix.part }}
+          path: |
+            ids-part-${{ matrix.part }}.txt
+            junit-part-${{ matrix.part }}.xml
+          if-no-files-found: ignore
+
+  test-collect:
+    # The full list of test ids, collected once, beside the parts: the final
+    # job checks the parts against it. Collection alone is under a minute.
+    name: test (ubuntu-latest, every test id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Sync dependencies
+        run: uv sync --group web --group dev
+      - name: Collect every test
+        run: uv run pytest --collect-only -q -p no:cacheprovider --ignore=tests/e2e --record-ids=ids-all.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-ids-all
+          path: ids-all.txt
+
+  test-ubuntu:
+    # THE required check for Linux, under the name it always had. Green only
+    # when every part passed and, together, the parts ran every collected
+    # test exactly once (a file the planner missed, or a part that silently
+    # ran nothing, fails here). Stdlib only: no uv needed.
+    name: test (ubuntu-latest)
+    needs: [test-linux, test-collect]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every part passed
+        run: |
+          echo "parts: ${{ needs.test-linux.result }}, collection: ${{ needs.test-collect.result }}"
+          test "${{ needs.test-linux.result }}" = success
+          test "${{ needs.test-collect.result }}" = success
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: linux-*
+          merge-multiple: true
+      - name: The parts ran every test exactly once
+        run: |
+          ls ids-part-*.txt
+          test "$(ls ids-part-*.txt | wc -l)" -eq "$PARTS"
+          python3 scripts/check_parts.py verify --collected ids-all.txt ids-part-*.txt
+      # The timings of this run, as the next tests/durations.json, for when
+      # the parts drift apart: download it and commit it.
+      - name: Seconds per file from this run
+        run: python3 scripts/check_parts.py durations junit-part-*.xml --out durations.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: durations-json
+          path: durations.json
+
+  test:
+    # macOS: hosted macOS runners are scarce (jobs regularly sat queued until
+    # "not acquired" and showed up cancelled) and 3x the Linux wall time,
+    # while nearly everything the suite checks is platform-neutral Python. So
+    # a pull request runs macOS only over the platform-sensitive tests listed
+    # in tests/macos_pr_tests.txt (real tmux, PTYs, sys.platform branches,
+    # sockets/sandbox, process spawning, git worktree paths, and every file
+    # that has ever failed on macOS alone), and the FULL macOS suite runs on
+    # every push to main, nightly, and on demand (workflow_dispatch). The job
+    # name stays "test (macos-latest)" either way. (Linux is test-linux above.)
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A wedged runner or a hang pytest-timeout cannot interrupt fails here,
+    # not at 6 h.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
       - name: Install tmux (macOS)
-        if: runner.os == 'macOS'
         run: command -v tmux || brew install tmux
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -174,16 +283,11 @@ jobs:
       # Includes the Phase-2 failure-path tests (tests/unit/test_preflight.py):
       # mid-rebase/merge/cherry-pick/bisect blocks, ctrl-C worktree rollback,
       # doctor version gates, per-distro fix commands.
-      #
-      # worksteal: idle workers take queued tests from busy ones, so one slow
-      # module (tests/integration/test_fleet_e2e.py, ~70 s) cannot leave the
-      # other workers idle at the end. --timeout: one hung test fails with
-      # its stack instead of eating the job's timeout-minutes.
       - name: Run test suite
         shell: bash
         run: |
           args=(-q -n auto --dist worksteal --timeout=300 --durations=25)
-          if [ "$RUNNER_OS" = macOS ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             echo "macOS on a pull request: platform-sensitive tests only (tests/macos_pr_tests.txt)"
             # One path per line, no spaces: strip comments, sort (pytest loses a
             # directory's conftest when its files are interleaved with another
@@ -266,19 +370,27 @@ jobs:
           if ($out.Contains('use WSL')) { throw 'the doctor still sends Windows to WSL' }
           exit 0
 
-  e2e:
+  e2e-part:
     # Journey tests (tests/e2e): the committed bundle, served by a real
     # server with a stub agent, driven in headless Chrome through the first
     # ten minutes a user has — setup card, New session, close + reopen,
     # Settings → Connections, the Ctrl+W guard. They assert on visible text
     # and DOM state so a UX rough edge cannot come back silently.
     #
+    # They took ~17 min on one runner; they run as three parts of whole files
+    # (scripts/check_parts.py, the same planner as the Linux suite), and the
+    # job below keeps the old check name and proves every journey ran once.
+    #
     # NOT in the required set, and `continue-on-error` so a browser hiccup
     # cannot block a release while the harness is new: a red run here is a
     # signal to read, not a gate. Drop continue-on-error once a few releases
     # have shown it steady. Failures upload tests/e2e/_artifacts (a screenshot
     # + the server log per failed journey).
-    name: e2e journeys (headless Chrome)
+    name: e2e journeys (part ${{ matrix.part }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -291,7 +403,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install tmux
-        run: sudo apt-get update && sudo apt-get install -y tmux
+        run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
 
       # ubuntu-latest ships google-chrome; install it only when it doesn't,
       # so the job keeps working on a leaner image.
@@ -307,18 +419,65 @@ jobs:
       - name: Sync dependencies
         run: uv sync --group web --group dev
 
-      - name: Run the journeys
-        run: uv run pytest tests/e2e -q -rxs --ignore=tests/e2e/liveround
+      - name: Run part ${{ matrix.part }} of the journeys
+        shell: bash
+        run: |
+          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/3 \
+            --under tests/e2e --exclude tests/e2e/liveround --show > part-files.txt
+          cat part-files.txt
+          # shellcheck disable=SC2046
+          uv run pytest -q -rxs --record-ids=ids-e2e-${{ matrix.part }}.txt \
+            --junitxml=junit-e2e-${{ matrix.part }}.xml $(cat part-files.txt)
         env:
           MINDFLOCK_E2E_SHOTS: "1"
+
+      - name: Keep the ids of this part
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-ids-${{ matrix.part }}
+          path: |
+            ids-e2e-${{ matrix.part }}.txt
+            junit-e2e-${{ matrix.part }}.xml
+          if-no-files-found: ignore
 
       - name: Upload screenshots + server logs
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: e2e-artifacts
+          name: e2e-artifacts-${{ matrix.part }}
           path: tests/e2e/_artifacts
           if-no-files-found: ignore
+
+  e2e:
+    # The journeys' check under its old name: every part passed, and together
+    # they ran each journey exactly once (the full list is collected here;
+    # collecting needs the packages, not Chrome).
+    name: e2e journeys (headless Chrome)
+    needs: [e2e-part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Sync dependencies
+        run: uv sync --group web --group dev
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: e2e-ids-*
+          merge-multiple: true
+      - name: Every part passed, and every journey ran once
+        run: |
+          echo "parts: ${{ needs.e2e-part.result }}"
+          uv run pytest --collect-only -q -p no:cacheprovider tests/e2e \
+            --ignore=tests/e2e/liveround --record-ids=ids-e2e-all.txt > /dev/null
+          python3 scripts/check_parts.py verify --collected ids-e2e-all.txt ids-e2e-?.txt
+          test "${{ needs.e2e-part.result }}" = success
 
   live-round:
     # One piece of work all the way: merged, live check fails, sent back,

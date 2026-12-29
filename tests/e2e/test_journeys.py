@@ -98,9 +98,9 @@ def test_first_run(mf_server, page, open_app):
     expect(page.locator("#welcome-corner")).to_have_count(0)
     expect(page.locator(".coach-layer")).to_have_count(0)
     chip = page.locator("#setup-chip")
-    expect(chip).to_contain_text("Finish setting up", timeout=10_000)
+    expect(chip).to_contain_text(re.compile(r"Setup\s*·\s*\d"), timeout=10_000)
     page.reload()
-    expect(chip).to_contain_text("Finish setting up", timeout=15_000)
+    expect(chip).to_contain_text(re.compile(r"Setup\s*·\s*\d"), timeout=15_000)
     expect(page.locator(".fr-card")).to_have_count(0)
     # The chip opens Finish setting up (SPEC §10.2); after Skip setup its
     # first row is the agent, which opens the Setup checklist.

@@ -43,13 +43,14 @@ describe("the stop picker says the name the stop gets", () => {
 describe("the route's name looks editable", () => {
   it("the name field sits in a label with a pencil after it", () => {
     const src = code("components/routes/RouteEditor.tsx");
-    expect(src).toMatch(/<label className="re-title-edit" title="Rename this route">\s*<input\s+className="re-title re-title-input"/);
+    // A one-line textarea, so a long name wraps instead of being cut.
+    expect(src).toMatch(/<label className="re-title-edit" title="Rename this route">[\s\S]{0,200}<textarea\s+className="re-title re-title-input"/);
     expect(src).toMatch(/<Icon name="edit" size=\{14\} className="re-title-pencil" \/>\s*<\/label>/);
   });
 });
 
 describe("New's route picker", () => {
-  it("lists your routes first in More, under Your routes, then Built-in routes", () => {
+  it("lists your routes first in More, under Your routes, then Ready-made", () => {
     const { more } = routePickerItems(PLANS);
     expect(more.map((m) => [m.label, m.group])).toEqual([
       ["Nightly chores", YOUR_ROUTES],

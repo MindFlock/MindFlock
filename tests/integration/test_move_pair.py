@@ -9,7 +9,10 @@ session with a commit, an uncommitted edit and an untracked file moves
 through the app's own Move to and Bring back calls in five cases — idle,
 working (it waits for the pause), cancelled, the mac-mini stopped halfway,
 the laptop stopped halfway through Bring back — and must keep its branch,
-commits, edit and file, and lose nothing when a move fails.
+commits, edit and file, and lose nothing when a move fails. A project with
+no remote (``noremote``) travels as a bundle both ways and must come back
+into its own repository, on a new branch ``<branch>-back``, in a new folder
+beside the one it left from; that folder and its branch are not changed.
 
 Needs tmux and git; slow (two servers, real sessions, about six minutes).
 ``MINDFLOCK_SKIP_E2E=1`` skips. Windows: no tmux, skipped.
@@ -55,6 +58,8 @@ GROUPS = [
     (("cut",), 2),
     (("noproject", "gone-home"), 4),
     (("conversation", "reopen"), 3),
+    (("noremote",), 3),
+    (("same-name",), 5),
 ]
 
 

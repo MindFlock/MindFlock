@@ -394,6 +394,13 @@ async def hub_remove(iid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
+    if request.query_params.get("unless_used") == "1":
+        # A pasted picture's chip ✕, or Undo of the message it went with:
+        # out only when nothing still waiting names it (core.hub_holds).
+        from backend.web.core import hub_holds as _holds
+
+        if await asyncio.to_thread(_holds.in_use, iid):
+            return JSONResponse({"ok": True, "id": iid, "kept": True})
     return await _run(_hub.remove, iid)
 
 

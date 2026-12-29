@@ -690,7 +690,9 @@ ORIGIN: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
 )
 
 
-async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, dict]:
+async def _create(
+    dev: dict, title: str, body: dict, after: str, repeat: bool = False
+) -> Tuple[str, dict]:
     """POST the create on the device, stepping the title past a name already
     taken there (``tripwire`` → ``tripwire-2``). → ``(title, response)``.
     ``after``: the sentence saying what already happened (``"The branch IS
@@ -705,8 +707,13 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
     # 5xx, a 2xx that is not JSON or names no title, a 409 "still being
     # handled". A 4xx is a refusal: the device made nothing.
     strict = bool(body.get("request_id"))
-    for n in range(TITLE_TRIES):
-        name = title if n == 0 else "%s-%d" % (title, n + 1)
+    # Names are unique on one computer: a name the device already uses is
+    # stepped past before the first try (its list, when it answers), so a
+    # move to a computer with a session of that name never fails for it.
+    # Not on a ``repeat``: the name it finds taken may be the session the
+    # first try started, which the same request then answers with.
+    names = None if repeat else await _names_there(dev)
+    for name in _names_to_try(title, names):
         status, resp = await _remote.post_json(
             dev, "/api/instances", dict(body, title=name), CREATE_TIMEOUT_S
         )
@@ -758,8 +765,57 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
         409,
         "title_taken",
         "%s already has sessions named %s … %s-%d — close one there, then send "
-        "again" % (key, title, title, TITLE_TRIES),
+        "again" % (key, title, title, TITLE_TRIES + 1),
     )
+
+
+def free_name(title: str, names) -> str:
+    """``title``, or the first of ``title-2``, ``title-3``… not in ``names``
+    (a computer's session names): what a session sent there is called."""
+    used = set(names or ())
+    if title not in used:
+        return title
+    n = 2
+    while "%s-%d" % (title, n) in used:
+        n += 1
+    return "%s-%d" % (title, n)
+
+
+def _names_to_try(title: str, names):
+    """The names a create tries, in order: the first free one by the
+    device's list (``names``; None when it did not answer), then the next
+    :data:`TITLE_TRIES` steps after it."""
+    first = free_name(title, names) if names else title
+    yield first
+    n = 1 if first == title else int(first.rsplit("-", 1)[1])
+    used = set(names or ())
+    tries = 0
+    while tries < TITLE_TRIES:
+        n += 1
+        cand = "%s-%d" % (title, n)
+        if cand in used:
+            continue
+        tries += 1
+        yield cand
+
+
+async def _names_there(dev: dict):
+    """The session names ``dev`` lists now (one quick read), or None when it
+    does not answer in time: then the create steps by its refusals."""
+    try:
+        status, body = await _remote.get_json(dev, "/api/instances", FIND_TIMEOUT_S / 4)
+    except Exception:  # noqa: BLE001
+        return None
+    if status != 200:
+        return None
+    rows = body.get("instances") if isinstance(body, dict) else body
+    if not isinstance(rows, list):
+        return None
+    return [
+        str(r.get("title"))
+        for r in rows
+        if isinstance(r, dict) and r.get("title") and not r.get("device")
+    ]
 
 
 async def _create_once(

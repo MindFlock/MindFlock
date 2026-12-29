@@ -1,16 +1,26 @@
 /** The selection bar (SPEC §5.2.1, OD-86, OD-94): whatever you do to one
  * session from its row, to several at once.
  *
- *   3 selected · Message… · Sleep · Wake · Pause · Move to ▾ · Put on a route ▾ · Close · ⋯ · Esc clears
+ * It sits WITH the list: the rail's head turns into it while anything is
+ * selected (RailSelectionBar, drawn by ./SelectByState SelectionHead):
  *
- * It sits in the middle of the lower bar (a registered bar item, on every
- * view) and is drawn only while something is selected: with nothing
- * selected it is not in the DOM. While it is up it has the middle to
- * itself: a view's own tabs there (Routes' Saved · Running by itself ·
- * Canvas, Incoming's, Needs you's) fold into the ▾ beside it. The lower bar keeps
- * its height either way, so no pane and no button moves when a selection
- * starts or ends. Rows are picked in the sidebar (./Selection: Ctrl/⌘-click,
- * Shift-click, Space, Shift+↑/↓, Ctrl+A; ./SelectByState: Select ▾).
+ *   4 selected ▾ · Close · Delete… · ⋯ · ✕
+ *
+ * "4 selected ▾" is Select ▾ (more sets to add); Close and Delete… are on
+ * the bar, never in a menu; ⋯ holds the rest: Message…, Sleep, Wake, Pause,
+ * Move to ›, Put on a route ›, Hide and Delete missing…. Nothing is in two
+ * places: the lower bar's middle draws the same verbs in a row
+ * (SelectionBarView) only while the rail is hidden (a narrow window, or the
+ * rail put away), and is not in the DOM otherwise.
+ *
+ *   3 selected · Message… · Sleep · Wake · Pause · Move to ▾ · Put on a route ▾ · Close · Delete… · ⋯ · Esc clears
+ *
+ * While the lower bar's is up it has the middle to itself: a view's own
+ * tabs there (Routes' Saved · Running by itself · Canvas, Incoming's, Needs
+ * you's) fold into the ▾ beside it. Rows are picked in the sidebar
+ * (./rowPick: each row's tick box and each computer's; ./Selection:
+ * Ctrl/⌘-click, Shift-click, Space, Shift+↑/↓, Ctrl+A; ./SelectByState:
+ * Select ▾).
  *
  * Every button says, in its tooltip, how many of the selection it applies
  * to ("Puts 1 of them to sleep"), and is greyed with the reason when it
@@ -34,18 +44,30 @@
  *                     the answers), with one Undo for 10 s that puts every
  *                     one back.
  *   Close             the rows go at the click, one request closes them all
- *                     (`POST /api/instances/end`), one Undo brings all back.
+ *                     (`POST /api/instances/end`; a session on another
+ *                     computer through that computer's own /close, which a
+ *                     0.24.2 one has too), one Undo brings all back. The
+ *                     list keeps its scroll place and the keyboard goes to
+ *                     the next row (./railPlace).
  *                     It asks first, once, when closing would lose something
  *                     a single Close asks about: an agent mid-turn or asking
  *                     you, changes nobody committed, a lead whose workers
  *                     are not selected (they keep running unless ticked).
- *   ⋯                 the rest of what 0.24's bulk bar did, in the shared
- *                     menu: Hide (their panes leave Terminals; Undo), then behind a hairline Delete
- *                     missing… (only when a picked session's folder is gone)
- *                     and Delete…. Delete asks with 0.24's own words
- *                     (deleteManyConfirmText) plus each picked session's
- *                     uncommitted or unmerged work; "Keep it" has the focus,
- *                     and nothing in the menu has a key of its own.
+ *   Delete…           the ONE question (./DeleteConfirm DeleteAsk), also
+ *                     the Delete key (Backspace on a Mac) with the keyboard
+ *                     in the rail: what goes, by name only the ones that
+ *                     would lose something (uncommitted or unmerged work, a
+ *                     branch whose commits are nowhere else, an agent
+ *                     mid-turn), then "Delete the N safe ones" / "Delete all
+ *                     N" / "Keep them". The rows go at the click; one on a
+ *                     computer that can't be reached comes back, named, with
+ *                     why. A Delete has no Undo: the question says so.
+ *   ⋯                 the rest, in the shared menu: Hide (their panes leave
+ *                     Terminals; Undo), then behind a hairline Delete
+ *                     missing… (only when a picked session's folder is
+ *                     gone). On the rail's bar it also holds Message…,
+ *                     Sleep, Wake, Pause, Move to › and Put on a route ›.
+ *                     Nothing in the menu has a key of its own.
  *
  * Not here, on purpose: Rename, Open in its own window, History, Account and
  * Git act on one session and stay in its menu; Push, pull request and Merge
@@ -56,7 +78,6 @@
  * selection (./SelectByState SelectionHead). */
 
 import { useEffect, useRef, useState, type Ref, type RefObject } from "react";
-import { create } from "zustand";
 import { api, instApi } from "../../api/client";
 import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
@@ -92,7 +113,6 @@ import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, starredRoutes } from "../routes/RoutePicker";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
-import { DeleteConfirm } from "./DeleteConfirm";
 import { keptBranchText, type BranchRisk } from "../../lib/deleteCheck";
 import { Field } from "../ui/Field";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
@@ -100,16 +120,15 @@ import { Popover } from "../ui/Popover";
 import { Tooltip } from "../ui/Tooltip";
 import { MoveManyButton } from "./DeviceGroups";
 import { rowStatus } from "./rowStatus";
+import { holdRailPlace, restoreSoon } from "./railPlace";
+import { DeleteAsk } from "./DeleteConfirm";
+import { pressDeleteMany, useSelectionPanel } from "./selectionPanel";
+import { moveManyEntries } from "../devices/MoveToMenu";
 import "./SelectionBar.css";
 
 // ---- what is open on the bar --------------------------------------------------
 
-/** The bar's open panel: the message line or the Close question. In a store
- * so the head's Esc (./SelectByState) answers it before it clears. */
-export type SelectionPanel = "message" | "close" | "delete" | "cleanmissing" | null;
-export const useSelectionPanel = create<{ panel: SelectionPanel; set(p: SelectionPanel): void }>(
-  (set) => ({ panel: null, set: (panel) => set({ panel }) }),
-);
+export { pressDeleteMany, useSelectionPanel, type CloseAsk, type SelectionPanel } from "./selectionPanel";
 
 // ---- who an action applies to ---------------------------------------------------
 
@@ -615,6 +634,7 @@ export async function closeMany(
 ) {
   const list = titles.slice();
   if (!list.length) return;
+  const place = holdRailPlace(list);
   const before = beginEnd(list);
   const request = send(list);
   let closed = list.slice();
@@ -640,6 +660,7 @@ export async function closeMany(
   for (const t of list) rememberClosed(t);
   closedToast(said);
   useUi.getState().setBulk(list, false);
+  restoreSoon(place);
   const res = await request;
   const done = new Set(res.done);
   waited = new Set(res.waited || []);
@@ -694,6 +715,7 @@ export function hideMany(a: Applies, n: number) {
 export async function deleteMany(kind: "delete" | "cleanmissing", titles: readonly string[], deleteBranch = false, risks: BranchRisk[] = []) {
   const list = titles.slice();
   if (!list.length) return;
+  const place = holdRailPlace(list);
   const before = beginEnd(list);
   const request = endMany(kind, list, deleteBranch);
   // A branch whose commits are nowhere else stays without the tick: said.
@@ -701,6 +723,7 @@ export async function deleteMany(kind: "delete" | "cleanmissing", titles: readon
   const said = bulkEndText("Deleted", list.length, list.length, null) + (stays ? " · " + stays.charAt(0).toUpperCase() + stays.slice(1) : "");
   toast(said);
   useUi.getState().setBulk(list, false);
+  restoreSoon(place);
   const res = await request;
   const done = new Set(res.done);
   const refused = before.filter((b) => !done.has(b.title));
@@ -822,138 +845,80 @@ function RouteMenu({ a, n, anchor, onClose }: { a: Applies; n: number; anchor: R
   return <Menu label={head} head={{ icon: "route", title: head }} anchor={{ ref: anchor }} entries={entries} onClose={onClose} width={300} />;
 }
 
+/** The rail is on screen: its head is the selection bar, and the lower
+ * bar draws none (the same verbs are never in two places). */
+export function railShown(ui: { sidebarHidden: boolean; narrow: boolean } = useUi.getState()): boolean {
+  return !ui.sidebarHidden && !ui.narrow;
+}
+
 export function SelectionBar({ folded }: BarItemProps) {
   const { data: instances = [] } = useInstances();
   const picked = useUi((s) => s.bulkSelected);
+  const rail = useUi((s) => railShown(s));
   // Nothing selected: nothing drawn, and nothing left open.
   const rows = instances.filter((i) => !i.pending && picked.has(i.title));
   const n = rows.length;
   useEffect(() => {
     if (!n && useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
   }, [n]);
-  if (!n) return null;
+  if (!n || rail) return null;
   return <SelectionBarView rows={rows} instances={instances} folded={folded} />;
 }
 
-/** The bar for these selected `rows` (`instances`: every session, for a
- * lead's workers). */
-export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]; instances: readonly Instance[]; folded: BarItemProps["folded"] }) {
+/** The selected sessions that are drawn, live (pending rows left out). */
+export function useSelectedRows(): { rows: Instance[]; instances: Instance[] } {
+  const { data: instances = [] } = useInstances();
+  const picked = useUi((s) => s.bulkSelected);
+  return { rows: instances.filter((i) => !i.pending && picked.has(i.title)), instances };
+}
+
+/** Close for the selection: at once when it loses nothing, else the one
+ * Close question (an agent mid-turn or asking, uncommitted files, a lead's
+ * workers that are not selected). */
+export function pressCloseMany(rows: readonly Instance[], instances: readonly Instance[]): void {
+  const titles = rows.map((i) => i.title);
+  if (!titles.length) return;
+  const risks = closeRisks(rows);
+  const workers = unpickedWorkers(titles, instances);
+  if (!risks.length && !workers.length) {
+    void closeMany(titles);
+    return;
+  }
+  useSelectionPanel.getState().setAsk({ titles, risks, workers });
+  useSelectionPanel.getState().set("close");
+}
+
+/** The status icon's state of a session, by title (the Delete question's
+ * "mid-turn"). */
+function stateByTitle(rows: readonly Instance[]): (title: string) => string {
+  const by = new Map(rows.map((i) => [i.title, rowStatus(i, deriveSessionState(i)).state as string]));
+  return (t) => by.get(t) || "";
+}
+
+/** The questions the selection asks (Close, Delete, Delete missing): drawn
+ * by whichever bar is up, one at a time. */
+export function SelectionDialogs({ rows }: { rows: Instance[] }) {
   const panel = useSelectionPanel((s) => s.panel);
   const setPanel = useSelectionPanel((s) => s.set);
-  const msgBtn = useRef<HTMLButtonElement>(null);
-  const route = useMenuTrigger<HTMLButtonElement>();
-  const more = useMenuTrigger<HTMLButtonElement>();
-  const hiddenSet = useUi((s) => s.hidden);
-  const [ask, setAsk] = useState<{ titles: string[]; risks: string[]; workers: string[] } | null>(null);
+  const ask = useSelectionPanel((s) => s.ask);
+  const setAsk = useSelectionPanel((s) => s.setAsk);
   const [withWorkers, setWithWorkers] = useState(false);
-  const n = rows.length;
-
-  const waitRun = useExperiment("wait-run");
-  const judged = rows.map(judge);
-  const a = { sleep: sleepApplies(judged), wake: wakeApplies(judged), pause: pauseApplies(judged), route: routeApplies(judged) };
-  const tips = barTips(n, a, waitRun);
-  const m = { hide: hideApplies(rows, hiddenSet), missing: missingApplies(rows) };
-  const missingTitles = m.missing.apply;
-  const titles = rows.map((i) => i.title);
-  const short = folded === "short";
-
-  const pressClose = () => {
-    const risks = closeRisks(rows);
-    const workers = unpickedWorkers(titles, instances);
-    if (!risks.length && !workers.length) {
-      void closeMany(titles);
-      return;
-    }
-    setWithWorkers(false);
-    setAsk({ titles, risks, workers });
-    setPanel("close");
-  };
-
+  useEffect(() => {
+    if (panel === "close") setWithWorkers(false);
+  }, [panel]);
+  const m = missingApplies(rows);
+  const missingTitles = m.apply;
   return (
-    <div className="mf-selbar" role="toolbar" aria-label={"Act on the " + sessionsWord(n) + " selected"}>
-      <span className="mf-selbar-count">{n} selected</span>
-      <BarVerb
-        id="selbar-message"
-        label={actionWord("message")}
-        tip={tips.message}
-        btnRef={msgBtn}
-        aria-haspopup="dialog"
-        aria-expanded={panel === "message"}
-        onPress={() => setPanel(panel === "message" ? null : "message")}
-      />
-      <BarVerb id="selbar-sleep" label={actionWord("sleep")} tip={tips.sleep} off={!a.sleep.apply.length} onPress={() => void sleepMany(a.sleep, n)} />
-      <BarVerb id="selbar-wake" label={actionWord("wake")} tip={tips.wake} off={!a.wake.apply.length} onPress={() => void wakeMany(a.wake, n)} />
-      <BarVerb id="selbar-pause" label={actionWord("pause")} tip={tips.pause} off={!a.pause.apply.length} onPress={() => pauseMany(a.pause, n)} />
-      {/* Move to ▾ (./DeviceGroups, devices/MoveToMenu): each moves at its own next pause. */}
-      <span className="mf-selbar-move">
-        <MoveManyButton titles={titles} onDone={() => useUi.getState().setBulkMode(false)} />
-      </span>
-      <BarVerb
-        id="selbar-route"
-        label={short ? "Route" : "Put on a route"}
-        tip={tips.route}
-        off={!a.route.apply.length}
-        more
-        btnRef={route.triggerProps.ref}
-        aria-haspopup="menu"
-        aria-expanded={route.open}
-        onPress={route.triggerProps.onClick}
-      />
-      <BarVerb id="selbar-close" label="Close" tip={tips.close} onPress={pressClose} />
-      {/* ⋯: Hide, Delete missing…, Delete… (moreEntries); never a key of its own. */}
-      <Tooltip label={"More for the " + sessionsWord(n) + ": Hide, Delete…"}>
-        <button
-          ref={more.triggerProps.ref}
-          type="button"
-          id="selbar-more"
-          className="mf-bar-btn mf-selbar-btn mf-selbar-more"
-          aria-label={"More for the " + sessionsWord(n)}
-          aria-haspopup="menu"
-          aria-expanded={more.open}
-          onClick={more.triggerProps.onClick}
-        >
-          <Icon name="more" size={16} />
-        </button>
-      </Tooltip>
-      {!short && <span className="mf-selbar-hint">Esc clears</span>}
-      {panel === "message" && <MessageLine titles={titles} anchor={msgBtn} onClose={() => setPanel(null)} />}
-      {route.open && <RouteMenu a={a.route} n={n} anchor={route.triggerProps.ref} onClose={route.close} />}
-      {more.open && (
-        <Menu
-          label={"More for the " + sessionsWord(n)}
-          anchor={{ ref: more.triggerProps.ref }}
-          entries={moreEntries(n, m, {
-            hide: () => hideMany(m.hide, n),
-            missing: () => setPanel("cleanmissing"),
-            delete: () => setPanel("delete"),
-          })}
-          onClose={more.close}
-          width={320}
-        />
-      )}
-      {panel === "delete" && (
-        // The one Delete question (./DeleteConfirm, the same words as
-        // deleteManyConfirmText(rows)): branches with commits that are
-        // nowhere else stay unless its box is ticked.
-        <DeleteConfirm
-          titles={titles}
+    <>
+      {panel === "delete" && rows.length > 0 && (
+        <DeleteAsk
           rows={rows}
-          title={"Delete " + sessionsWord(n) + "?"}
-          extra={
-            deleteRisks(rows).length > 0 && (
-              <ul className="mf-selbar-risks">
-                {deleteRisks(rows).map((r) => (
-                  <li key={r}>{r}.</li>
-                ))}
-              </ul>
-            )
-          }
-          verb={"Delete " + sessionsWord(n)}
+          stateOf={stateByTitle(rows)}
           initialFocus={KEEP_FOCUS}
           onCancel={() => setPanel(null)}
-          onConfirm={(deleteBranch, risks) => {
+          onConfirm={(go, deleteBranch, risks) => {
             setPanel(null);
-            void deleteMany("delete", titles, deleteBranch, risks);
+            void deleteMany("delete", go, deleteBranch, risks);
           }}
         />
       )}
@@ -963,7 +928,7 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
           body={
             (missingTitles.length === 1 ? displayName(missingTitles[0]) + " is" : missingTitles.map(displayName).join(", ") + " are") +
             " removed from the list." +
-            (m.missing.skip.length ? " " + skippedLine(m.missing.skip) + (m.missing.skip.length === 1 ? ", so it stays." : ", so they stay.") : "")
+            (m.skip.length ? " " + skippedLine(m.skip) + (m.skip.length === 1 ? ", so it stays." : ", so they stay.") : "")
           }
           verb={"Delete " + sessionsWord(missingTitles.length)}
           destructive
@@ -1011,6 +976,213 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
           )}
         </Confirm>
       )}
+    </>
+  );
+}
+
+/** The rail bar's ⋯: what the bar does not show, each greyed with why when
+ * it applies to none. Pure but for the actions it runs. */
+export function railMoreEntries(
+  rows: readonly Instance[],
+  a: { sleep: Applies; wake: Applies; pause: Applies; route: Applies },
+  m: { hide: Applies; missing: Applies },
+  tips: ReturnType<typeof barTips>,
+  run: { message(): void; routes: MenuEntry[]; hide(): void; missing(): void },
+): MenuEntry[] {
+  const n = rows.length;
+  const titles = rows.map((i) => i.title);
+  const off = (x: Applies, why: string) => (x.apply.length ? undefined : why);
+  const out: MenuEntry[] = [
+    { id: "more.message", label: actionWord("message"), icon: "send", sub: tips.message, onSelect: run.message },
+    { id: "more.sleep", label: actionWord("sleep"), icon: "moon", sub: tips.sleep, disabled: off(a.sleep, "none can sleep now"), onSelect: () => void sleepMany(a.sleep, n) },
+    { id: "more.wake", label: actionWord("wake"), sub: tips.wake, disabled: off(a.wake, "none is asleep"), onSelect: () => void wakeMany(a.wake, n) },
+    { id: "more.pause", label: actionWord("pause"), sub: tips.pause, disabled: off(a.pause, "none is working"), onSelect: () => pauseMany(a.pause, n) },
+    { id: "more.move", label: "Move to", icon: "k-move", submenu: moveManyEntries(titles, () => useUi.getState().setBulkMode(false)) },
+    { id: "more.route", label: "Put on a route", icon: "route", sub: tips.route, disabled: off(a.route, "they run on other computers"), submenu: a.route.apply.length ? run.routes : undefined },
+    { kind: "group" },
+    ...moreEntries(n, m, { hide: run.hide, missing: run.missing, delete: () => pressDeleteMany() }).filter((e) => !("id" in e) || e.id !== "more.delete"),
+  ];
+  return out;
+}
+
+/** The route entries for the selection (Just the agent, then the starred
+ * routes), as RouteMenu shows them. */
+function useRouteEntries(a: Applies, n: number): MenuEntry[] {
+  const { data: plans } = useFlightPlans(true);
+  const starred = starredRoutes(plans);
+  return [
+    { id: "route." + JUST_THE_AGENT, label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(), icon: "stop-agent", onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL) },
+    ...starred.map((p): MenuEntry => ({ id: "route." + p.id, label: p.name, icon: "route", onSelect: () => void routeMany(a, n, p.id, p.name) })),
+  ];
+}
+
+/** The rail's selection bar (in its head, ./SelectByState SelectionHead):
+ * Close · Delete… · ⋯, after the head's "4 selected ▾" and before its ✕.
+ * The Delete key opens the same question. */
+export function RailSelectionBar() {
+  const { rows, instances } = useSelectedRows();
+  const panel = useSelectionPanel((s) => s.panel);
+  const setPanel = useSelectionPanel((s) => s.set);
+  const more = useMenuTrigger<HTMLButtonElement>();
+  const hiddenSet = useUi((s) => s.hidden);
+  const waitRun = useExperiment("wait-run");
+  const n = rows.length;
+  const judged = rows.map(judge);
+  const a = { sleep: sleepApplies(judged), wake: wakeApplies(judged), pause: pauseApplies(judged), route: routeApplies(judged) };
+  const tips = barTips(n, a, waitRun);
+  const m = { hide: hideApplies(rows, hiddenSet), missing: missingApplies(rows) };
+  const routes = useRouteEntries(a.route, n);
+  useEffect(() => {
+    if (!n && useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null);
+  }, [n]);
+  const titles = rows.map((i) => i.title);
+  const delTip =
+    (n === 1 ? "Deletes it: its folder goes" : "Deletes all " + n + ": their folders go") +
+    "; first it names any that would lose work, and offers to delete only the safe ones";
+  return (
+    <>
+      <Tooltip label={tips.close}>
+        <button
+          type="button"
+          id="rail-sel-close"
+          className={"mf-railsel-btn" + (n ? "" : " is-off")}
+          aria-disabled={!n || undefined}
+          onClick={() => n && pressCloseMany(rows, instances)}
+        >
+          Close
+        </button>
+      </Tooltip>
+      <Tooltip label={delTip} kbd="Del">
+        <button
+          type="button"
+          id="rail-sel-delete"
+          className={"mf-railsel-btn mf-railsel-delete" + (n ? "" : " is-off")}
+          aria-disabled={!n || undefined}
+          aria-haspopup="dialog"
+          onClick={() => n && pressDeleteMany()}
+        >
+          Delete…
+        </button>
+      </Tooltip>
+      <Tooltip label={"More for the " + sessionsWord(n) + ": Message, Sleep, Wake, Pause, Move, Route, Hide"}>
+        <button
+          ref={more.triggerProps.ref}
+          type="button"
+          id="rail-sel-more"
+          className={"mf-railsel-btn mf-railsel-more" + (n ? "" : " is-off")}
+          aria-label={"More for the " + sessionsWord(n)}
+          aria-haspopup="menu"
+          aria-expanded={more.open}
+          aria-disabled={!n || undefined}
+          onClick={() => n && more.triggerProps.onClick()}
+        >
+          <Icon name="more" size={16} />
+        </button>
+      </Tooltip>
+      {more.open && n > 0 && (
+        <Menu
+          label={"More for the " + sessionsWord(n)}
+          anchor={{ ref: more.triggerProps.ref }}
+          align="end"
+          entries={railMoreEntries(rows, a, m, tips, {
+            message: () => setPanel("message"),
+            routes,
+            hide: () => hideMany(m.hide, n),
+            missing: () => setPanel("cleanmissing"),
+          })}
+          onClose={more.close}
+          width={320}
+        />
+      )}
+      {panel === "message" && n > 0 && <MessageLine titles={titles} anchor={more.triggerProps.ref} onClose={() => setPanel(null)} />}
+      <SelectionDialogs rows={rows} />
+    </>
+  );
+}
+
+/** The lower bar's selection bar for these selected `rows` (`instances`:
+ * every session, for a lead's workers), while the rail is hidden. */
+export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]; instances: readonly Instance[]; folded: BarItemProps["folded"] }) {
+  const panel = useSelectionPanel((s) => s.panel);
+  const setPanel = useSelectionPanel((s) => s.set);
+  const msgBtn = useRef<HTMLButtonElement>(null);
+  const route = useMenuTrigger<HTMLButtonElement>();
+  const more = useMenuTrigger<HTMLButtonElement>();
+  const hiddenSet = useUi((s) => s.hidden);
+  const n = rows.length;
+
+  const waitRun = useExperiment("wait-run");
+  const judged = rows.map(judge);
+  const a = { sleep: sleepApplies(judged), wake: wakeApplies(judged), pause: pauseApplies(judged), route: routeApplies(judged) };
+  const tips = barTips(n, a, waitRun);
+  const m = { hide: hideApplies(rows, hiddenSet), missing: missingApplies(rows) };
+  const titles = rows.map((i) => i.title);
+  const short = folded === "short";
+
+  return (
+    <div className="mf-selbar" role="toolbar" aria-label={"Act on the " + sessionsWord(n) + " selected"}>
+      <span className="mf-selbar-count">{n} selected</span>
+      <BarVerb
+        id="selbar-message"
+        label={actionWord("message")}
+        tip={tips.message}
+        btnRef={msgBtn}
+        aria-haspopup="dialog"
+        aria-expanded={panel === "message"}
+        onPress={() => setPanel(panel === "message" ? null : "message")}
+      />
+      <BarVerb id="selbar-sleep" label={actionWord("sleep")} tip={tips.sleep} off={!a.sleep.apply.length} onPress={() => void sleepMany(a.sleep, n)} />
+      <BarVerb id="selbar-wake" label={actionWord("wake")} tip={tips.wake} off={!a.wake.apply.length} onPress={() => void wakeMany(a.wake, n)} />
+      <BarVerb id="selbar-pause" label={actionWord("pause")} tip={tips.pause} off={!a.pause.apply.length} onPress={() => pauseMany(a.pause, n)} />
+      {/* Move to ▾ (./DeviceGroups, devices/MoveToMenu): each moves at its own next pause. */}
+      <span className="mf-selbar-move">
+        <MoveManyButton titles={titles} onDone={() => useUi.getState().setBulkMode(false)} />
+      </span>
+      <BarVerb
+        id="selbar-route"
+        label={short ? "Route" : "Put on a route"}
+        tip={tips.route}
+        off={!a.route.apply.length}
+        more
+        btnRef={route.triggerProps.ref}
+        aria-haspopup="menu"
+        aria-expanded={route.open}
+        onPress={route.triggerProps.onClick}
+      />
+      <BarVerb id="selbar-close" label="Close" tip={tips.close} onPress={() => pressCloseMany(rows, instances)} />
+      <BarVerb id="selbar-delete" label="Delete…" tip={moreTips(n, m).delete} aria-haspopup="dialog" onPress={() => pressDeleteMany()} />
+      {/* ⋯: Hide, Delete missing… (moreEntries); never a key of its own. */}
+      <Tooltip label={"More for the " + sessionsWord(n) + ": Hide"}>
+        <button
+          ref={more.triggerProps.ref}
+          type="button"
+          id="selbar-more"
+          className="mf-bar-btn mf-selbar-btn mf-selbar-more"
+          aria-label={"More for the " + sessionsWord(n)}
+          aria-haspopup="menu"
+          aria-expanded={more.open}
+          onClick={more.triggerProps.onClick}
+        >
+          <Icon name="more" size={16} />
+        </button>
+      </Tooltip>
+      {!short && <span className="mf-selbar-hint">Esc clears</span>}
+      {panel === "message" && <MessageLine titles={titles} anchor={msgBtn} onClose={() => setPanel(null)} />}
+      {route.open && <RouteMenu a={a.route} n={n} anchor={route.triggerProps.ref} onClose={route.close} />}
+      {more.open && (
+        <Menu
+          label={"More for the " + sessionsWord(n)}
+          anchor={{ ref: more.triggerProps.ref }}
+          entries={moreEntries(n, m, {
+            hide: () => hideMany(m.hide, n),
+            missing: () => setPanel("cleanmissing"),
+            delete: () => pressDeleteMany(),
+          }).filter((e) => !("id" in e) || e.id !== "more.delete")}
+          onClose={more.close}
+          width={320}
+        />
+      )}
+      <SelectionDialogs rows={rows} />
     </div>
   );
 }
@@ -1018,7 +1190,7 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
 /** Whether the selection bar is up: some session is selected. */
 export function selectionUp(): boolean {
   const picked = useUi.getState().bulkSelected;
-  if (!picked.size) return false;
+  if (!picked.size || railShown()) return false;
   const rows = queryClient.getQueryData<Instance[]>(["instances"]);
   return !rows || rows.some((i) => !i.pending && picked.has(i.title));
 }

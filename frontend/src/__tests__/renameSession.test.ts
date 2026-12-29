@@ -230,16 +230,25 @@ describe("renameSession", () => {
     expect(instApi).toHaveBeenCalledTimes(1);
   });
 
-  it("a refusal is the server's own sentence, and nothing moves", async () => {
+  it("a refusal says why in plain words, puts the old name back, and nothing moves", async () => {
     instApi.mockRejectedValueOnce(
-      new ApiError(409, "Another session is already named “a”", { error: "Another session is already named “a”", session: "a" })
+      new ApiError(409, "another session is already named “a”", { error: "another session is already named “a”", session: "a" })
     );
     expect(await renameSession("old", "a")).toBe("");
-    expect(toast).toHaveBeenCalledWith("Another session is already named “a”", { error: true });
+    expect(toast).toHaveBeenCalledWith("Another session is already named “a”.", { error: true });
     expect(useUi.getState().focused).toBe("old");
-    instApi.mockRejectedValueOnce(new ApiError(400, "That name can't be a session's name", null));
+    expect(useUi.getState().aliases.old).toBe("Login fix");
+    instApi.mockRejectedValueOnce(new ApiError(409, "old is being moved between your computers — rename it once the move is done", { moving: true }));
+    await renameSession("old", "moved-name");
+    expect(toast).toHaveBeenLastCalledWith(
+      "Couldn't rename it to “moved-name”: old is being moved between your computers — rename it once the move is done.",
+      { error: true }
+    );
+    // A name no session can have is refused before anything is sent.
+    instApi.mockClear();
     await renameSession("old", "bad/name");
-    expect(toast).toHaveBeenLastCalledWith("That name can't be a session's name", { error: true });
+    expect(instApi).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenLastCalledWith("A session name cannot contain / or \\.", { error: true });
     instApi.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await renameSession("old", "x");
     expect(errorPop).toHaveBeenCalledWith("Rename failed", "Failed to fetch");

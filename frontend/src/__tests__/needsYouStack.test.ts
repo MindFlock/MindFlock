@@ -249,8 +249,14 @@ describe("nothing waits", () => {
     const html = render([]);
     expect(html).toContain("<h2>" + V.EMPTY_IDLE_WORDS + "</h2>");
     expect(html).not.toContain("are working");
-    expect(V.EMPTY_IDLE_WORDS).toBe("Nothing needs you. No agent is working right now.");
-    expect(V.EMPTY_WORDS).toBe("Nothing needs you. Your agents are working.");
+    expect(V.EMPTY_IDLE_WORDS).toBe("Nothing waits on you. No agent is working right now.");
+    expect(V.EMPTY_WORDS).toBe("Nothing waits on you. Your agents are working.");
+    // What is running, by name (tune-up 1.35).
+    expect(V.runningWords([])).toBe("");
+    expect(V.runningWords(["billing-export"])).toBe("Running now: billing-export.");
+    expect(V.runningWords(["a", "b"])).toBe("Running now: a and b.");
+    expect(V.runningWords(["a", "b", "c", "d", "e"])).toBe("Running now: a, b, c and 2 more.");
+    expect(V.sentWords("billing-export")).toBe("Sent to billing-export.");
     expect(html.match(/class="dc-bird"/g)).toHaveLength(3);
     expect(html).toContain('id="dc-empty-yourlist"');
   });

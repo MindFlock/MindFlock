@@ -67,3 +67,15 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Free disk space beside memory: amber when low, red when almost full (the
+   words say it too: "Disk 6.1 GB free, low"). */
+.mf-devices-sep {
+  color: var(--muted);
+}
+.mf-devices-disk[data-tone="warn"] {
+  color: var(--attn-text);
+}
+.mf-devices-disk[data-tone="crit"] {
+  color: var(--danger-text);
+}

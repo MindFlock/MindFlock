@@ -41,6 +41,7 @@ import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
 import { onMac } from "./platform";
 import { toggleHelpMenu } from "../components/help/helpUi";
+import { pressDeleteMany } from "../components/sidebar/selectionPanel";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -1048,7 +1049,9 @@ export const KEYMAP: KeymapEntry[] = [
     aliasOf: "close", // browser-safe alias
     // Not on a box of the Sky: Delete there removes the box (SkyView).
     when: () => endShortcutAllowed() && !skyBoxFocused(),
-    run: () => closeFocused(),
+    // With sessions ticked, Delete is about those, wherever the keyboard is:
+    // the one question for all of them, never a silent close of one.
+    run: () => (useUi.getState().bulkSelected.size > 0 ? pressDeleteMany() : closeFocused()),
   },
   {
     // MindFlock workers without typing the ask (lib/workersRequest). Alt, like

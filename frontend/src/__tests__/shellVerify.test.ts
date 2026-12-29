@@ -88,7 +88,7 @@ describe("the bell's Verify rows", () => {
     const bell = code("components/NotificationsBell.tsx");
     expect(bell).toMatch(/else if \(n\.verify\) \{[\s\S]{0,200}openBehaviors\(\{ planId: n\.verify, title: n\.session \|\| n\.verify \}\)/);
     expect(bell).not.toContain('openDialogFor("verify"');
-    expect(bell).toContain("verifyNotifTitle(n, n.name || windowName(n.session))");
+    expect(bell).toContain("verifyNotifTitle(n, n.name || nameWithComputer(n.session))");
     expect(bell).not.toMatch(/"Behaviors · "|behaviors failed|behavior failed/);
   });
 });

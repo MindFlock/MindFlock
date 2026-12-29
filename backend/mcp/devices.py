@@ -21,8 +21,9 @@ send ITSELF — the case the owner asks for ("send tripwire to my Mac").
 
 from __future__ import annotations
 
+import time
 import urllib.parse
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from backend import client
 from backend.mcp.protocol import ToolContext, ToolError
@@ -34,51 +35,50 @@ __all__ = ["DeviceTools", "D_LIST_DEVICES", "D_SEND_SESSION", "D_SEND_FILES"]
 SEND_TIMEOUT_S = 200.0
 #: A file send / bundle streams up to transfers.max_mb over the tailnet.
 FILES_TIMEOUT_S = 1800.0
+#: How long a send waits by default for one of your computers that is not
+#: answering (asleep, rebooting, a network blip) — and at most (wait_s).
+QUIET_WAIT_S = 60
+QUIET_WAIT_MAX_S = 900
+#: How often a waiting send asks again.
+QUIET_RETRY_S = 10.0
+#: The server's refusals that mean "that computer is not answering now".
+_QUIET_CODES = ("no_device", "device_offline")
+
+
+def _clock_words(ts: float, now: float) -> str:
+    """When something was last heard: "11:46", or "Dec 27 11:46" past a
+    day; "" when never."""
+    if not ts:
+        return ""
+    fmt = "%H:%M" if now - ts < 86400 else "%b %d %H:%M"
+    return time.strftime(fmt, time.localtime(ts))
+
 
 D_LIST_DEVICES = (
-    "List the user's other MindFlock devices (Settings → Your devices) for "
-    "send_session/send_files: {name, device, os, online, can_send, linked, "
-    "sessions} plus this_device. name is what the user calls it, device its "
-    "key (<device>::<title> rows); either works, case and punctuation "
-    "ignored. can_send = linked, answering and taking sessions from here. "
-    "spawn_session(device=) starts a new session on one; a <device>::<title> "
-    "you started there you may message, wait for and close."
+    "The user's other computers for send_session / send_files / "
+    "spawn_session(device=): {name, device, os, online, can_send, linked,"
+    " sessions, quiet_since?} and this_device. Either name works, case "
+    "and punctuation ignored. A quiet linked one stays listed, offline."
 )
 D_SEND_SESSION = (
-    "Send a session to another of the user's devices, e.g. \"send tripwire to "
-    "my Mac\". One call: pushes the session's branch (plain git push, never "
-    "force), starts a session on that device ON the same branch in its "
-    "checkout of the repo, and gives it a brief as its first prompt (what the "
-    "session was for, its commits and changed files, its last reply, and your "
-    "note). When that device has no checkout of the repo (or cannot reach "
-    "its remote, or the repo has none) the branch goes instead as a "
-    "standalone git bundle — a snapshot of where it started plus its "
-    'commits — unpacked into a new repository there; paths=["tripwire"] '
-    "sends only that folder (it becomes the repo root). via: auto (default) "
-    "| git | bundle. Only git and that brief travel: no logins, no chat "
-    "history, no secrets. title: yourself (default) or a session you "
-    "manage. device: a name from list_devices. note: what to do there "
-    '("install it as a service and start it"). Refused, with what to do, '
-    "when the tree has uncommitted changes (commit first) or the device is "
-    "asleep or not one of the user's. Returns {title: <device>::<title>, "
-    "via, how, branch, repo_path, caveats}; read it with read_output/"
-    "get_session (it is on another device: not your child)."
+    "Send a session to another of the user's computers (\"send tripwire to"
+    ' my Mac"): pushes its branch (never force), starts a session there '
+    "on that branch with a brief (what it was for, commits, last reply, "
+    "your note). No checkout there: the branch goes as a git bundle into "
+    "a new repo (paths= only those folders). via auto | git | bundle. "
+    "Only git and the brief travel. title: you (default) or one you "
+    "manage. Refused with uncommitted changes; a linked computer that is "
+    "not answering is waited for (wait_s, default 60). Returns {title: "
+    "<device>::<title>, via, branch, repo_path, caveats}."
 )
 D_SEND_FILES = (
-    "Send files or folders from your worktree to another of the user's "
-    "devices over the device link. They land in a NEW folder there, "
-    "<mindflock home>/inbox/<this device>/<id>/, SHA-256 checked, never "
-    "run, executable bits removed (listed). paths: inside your worktree "
-    "(folders recurse; git-ignored files — named ones too —, symlinks, "
-    ".git, agent config/logins and secrets such as .env and keys are left "
-    "out and listed; include_secrets only if the user allowed it in "
-    "Settings; one ignored build artifact only by the user's own `mindflock "
-    "send-files … --include-ignored`). "
-    "Uncommitted files go too (listed). to_session: a session there to "
-    "tell what arrived. note without to_session: starts a session there "
-    "in that folder with the note as its task. Returns {path, files: "
-    "[{path, sha256}], total_sha256, skipped, uncommitted, title?}. To "
-    "carry a branch's work use send_session."
+    "Send files or folders from your worktree to another of your "
+    "computers: a new folder there (<mindflock home>/inbox/<this "
+    "device>/<id>/), SHA-256 checked, never run. Left out and listed: "
+    "git-ignored, symlinks, .git, agent config and secrets (.env, keys; "
+    "include_secrets only with the user's opt-in). to_session: tell a "
+    "session there; note alone: start one in that folder. wait_s as "
+    "send_session. A branch's work: send_session."
 )
 
 
@@ -125,6 +125,13 @@ S_SEND_SESSION = _obj(
             "maxItems": 50,
             "description": "send only these repo paths, as a bundle",
         },
+        "wait_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": QUIET_WAIT_MAX_S,
+            "default": QUIET_WAIT_S,
+            "description": "how long to wait for a computer that is not answering",
+        },
     },
     ("device",),
 )
@@ -163,6 +170,13 @@ S_SEND_FILES = _obj(
             "minLength": 1,
             "maxLength": 200,
             "description": "session to send from (default: yourself)",
+        },
+        "wait_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": QUIET_WAIT_MAX_S,
+            "default": QUIET_WAIT_S,
+            "description": "how long to wait for a computer that is not answering",
         },
     },
     ("device", "paths"),
@@ -434,6 +448,81 @@ class DeviceTools:
                 )
         self.policy.require_ship(flock, title, action, depth="push")
 
+    # -- one of your computers that is not answering ---------------------- #
+    def _members(self) -> List[dict]:
+        """The linked computers (``GET /api/fleet`` members, this one left
+        out), each with ``reachable``, ``last_seen`` and ``reason``; [] when
+        the server cannot say. Discovery forgets a computer that stopped
+        answering ~90 s ago; this roster does not."""
+        try:
+            resp = self.api.get("/api/fleet", timeout=10.0)
+        except (client.ApiError, ToolError):
+            return []
+        rows = resp.get("members") if isinstance(resp, dict) else None
+        return [
+            m
+            for m in rows or []
+            if isinstance(m, dict) and m.get("key") and not m.get("self")
+        ]
+
+    def _quiet_member(self, name: str) -> Optional[dict]:
+        """The linked computer called ``name`` when it is not answering."""
+        want = name_key(name)
+        for m in self._members():
+            if want in (name_key(m.get("key")), name_key(m.get("host"))):
+                return None if m.get("reachable") else m
+        return None
+
+    def _quiet_words(self, m: dict, waited: int) -> str:
+        host = str(m.get("host") or m.get("key"))
+        since = _clock_words(float(m.get("last_seen") or 0.0), self.clock())
+        why = str(m.get("reason") or "").strip()
+        return (
+            "%s is one of your computers but is not answering%s%s; waited %ds. "
+            "Nothing was sent. Call again once it is awake (wait_s up to %d "
+            "waits longer), or pick another computer (list_devices)"
+            % (
+                host,
+                " since %s" % since if since else "",
+                " (%s)" % why if why else "",
+                waited,
+                QUIET_WAIT_MAX_S,
+            )
+        )
+
+    def _post_to_device(
+        self, args: dict, ctx: ToolContext, path: str, body: dict, timeout: float
+    ) -> Any:
+        """POST a send, waiting up to ``wait_s`` for a linked computer that
+        is not answering: asked again every :data:`QUIET_RETRY_S` (the
+        refusal comes before anything is pushed or sent, so asking again is
+        safe). An unknown name is refused at once."""
+        wait_s = int(args.get("wait_s", QUIET_WAIT_S))
+        start = self.monotonic()
+        quiet: Optional[dict] = None
+        while True:
+            try:
+                return self.api.post(path, body, timeout=timeout)
+            except client.ApiError as err:
+                code = (
+                    err.payload.get("code") if isinstance(err.payload, dict) else None
+                )
+                if code not in _QUIET_CODES:
+                    raise
+                quiet = self._quiet_member(body["device"]) or (
+                    quiet if code == "device_offline" else None
+                )
+                if quiet is None and code == "no_device":
+                    raise
+                waited = int(self.monotonic() - start)
+                if waited >= wait_s:
+                    if quiet is None:
+                        raise
+                    raise ToolError(self._quiet_words(quiet, waited)) from None
+                if waited == 0 and wait_s:
+                    ctx.start_progress(wait_s)
+                ctx.sleep(min(QUIET_RETRY_S, max(0.0, wait_s - waited)))
+
     def list_devices(self, args: dict, ctx: ToolContext) -> dict:
         try:
             resp = self.api.get("/api/devices", timeout=15.0)
@@ -457,6 +546,36 @@ class DeviceTools:
                     "linked": linked,
                     "sessions": int(d.get("sessions") or 0),
                     **({"error": d["error"]} if d.get("error") else {}),
+                }
+            )
+        # A linked computer discovery has forgotten (quiet for over ~90 s) is
+        # still yours: listed as not answering, with when it was last heard.
+        listed = {name_key(d.get("device")) for d in out}
+        now = self.clock()
+        for m in self._members():
+            since = _clock_words(float(m.get("last_seen") or 0.0), now)
+            if name_key(m.get("key")) in listed:
+                if since:
+                    for d in out:
+                        if (
+                            name_key(d.get("device")) == name_key(m["key"])
+                            and not d["online"]
+                        ):
+                            d["quiet_since"] = since
+                continue
+            if m.get("reachable"):
+                continue
+            out.append(
+                {
+                    "name": m.get("host") or m["key"],
+                    "device": m["key"],
+                    "os": "",
+                    "online": False,
+                    "can_send": False,
+                    "linked": True,
+                    "sessions": 0,
+                    **({"quiet_since": since} if since else {}),
+                    **({"why": m["reason"]} if m.get("reason") else {}),
                 }
             )
         me = resp.get("self") if isinstance(resp.get("self"), dict) else {}
@@ -493,10 +612,12 @@ class DeviceTools:
         if args.get("paths"):
             body["paths"] = [str(x) for x in args["paths"]]
         try:
-            resp = self.api.post(
+            resp = self._post_to_device(
+                args,
+                ctx,
                 self.api.inst_path(title, "/send-to-device"),
                 body,
-                timeout=SEND_TIMEOUT_S,
+                SEND_TIMEOUT_S,
             )
         except client.ApiError as err:
             if (
@@ -551,10 +672,12 @@ class DeviceTools:
             "started_by": "agent",
         }
         try:
-            resp = self.api.post(
+            resp = self._post_to_device(
+                args,
+                ctx,
                 self.api.inst_path(title, "/send-files"),
                 body,
-                timeout=FILES_TIMEOUT_S,
+                FILES_TIMEOUT_S,
             )
         except client.ApiError as err:
             if (

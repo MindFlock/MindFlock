@@ -576,6 +576,34 @@ def test_drain_sends_when_idle(drain, monkeypatch):
     assert pq.list_queue("d1") == []
 
 
+def _box(typed: str) -> str:
+    rule = "\u2500" * 40
+    return "\n".join([rule, "\u276f " + typed, rule, "  ? for shortcuts"])
+
+
+def test_drain_waits_for_words_a_person_has_not_sent(drain, monkeypatch):
+    """Minutes after the last key, an unfinished sentence in the box still
+    holds the queue; the CLI's grey suggestion does not."""
+    server, sent = drain
+    inst = server.ENGINE.instances["d1"]
+    monkeypatch.setattr(inst, "Program", "claude", raising=False)
+    monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+    monkeypatch.setitem(server._HUMAN_INPUT_AT, "d1", server.time.time() - 600)
+    shown = [_box("when a question pops up it go")]
+    from backend.web.core import queue_driver as qd
+
+    monkeypatch.setattr(
+        qd._agent_io, "capture_screen", lambda n, colors=False: (shown[0], None)
+    )
+    pq.enqueue("d1", "task one")
+    server._drain_one_queue("d1")
+    assert sent == []
+    assert len(pq.list_queue("d1")) == 1
+    shown[0] = _box("\x1b[2mTry fix lint errors\x1b[0m")
+    server._drain_one_queue("d1")
+    assert sent == ["task one"]
+
+
 def test_drain_never_types_into_a_bare_shell(drain, monkeypatch):
     """A shell program (or a launcher that dropped to ``bash -i``) reads idle
     under the bare-shell rule; the drain typed the queued prompt into it, plus
@@ -1116,3 +1144,30 @@ def test_drain_rearms_on_work_seen_after_the_send(claude_drain, monkeypatch):
     clock["worked"] = sent_at + 2.0  # a short turn ran after our send
     server._drain_one_queue("d1")
     assert sent == ["one", "two"]
+
+
+@pytest.mark.parametrize(
+    "box, taken",
+    [
+        ("\x1b[2mSay PELICAN\x1b[0m", True),  # the CLI's suggestion: empty
+        ("half a thought", False),  # a person's draft proves nothing
+    ],
+)
+def test_a_suggestion_in_the_box_is_not_a_prompt_left_there(monkeypatch, box, taken):
+    """A one-word turn is over before the queue looks; the CLI then suggests
+    a next prompt in the empty box. The next message must not wait the five
+    minutes meant for a send that never took."""
+    import re
+    from types import SimpleNamespace
+
+    from backend.web.core import queue_driver as qd
+
+    def capture(name, colors=False, back=0):
+        screen = _claude_screen(box)
+        return (screen if colors else re.sub(r"\x1b\[[0-9;]*m", "", screen)), None
+
+    monkeypatch.setattr(qd._agent_io, "capture_screen", capture)
+    monkeypatch.setattr(qd._agent_state, "last_worked_at", lambda t: None)
+    rec = {"sent_at": 1.0, "sent_text": "say ALBATROSS"}
+    inst = SimpleNamespace(Program="claude")
+    assert qd._send_consumed(inst, "d1", rec) is taken

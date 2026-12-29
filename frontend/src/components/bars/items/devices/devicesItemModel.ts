@@ -8,7 +8,8 @@
  *   `▭ ethan-laptop`           no other computer linked
  *
  * The Devices popover: each computer (this one first) with
- * "Memory 11.8 / 25.4 GB", its CPU, and, for your other computers, its
+ * "Memory 11.8 / 25.4 GB · Disk 35 GB free" (the disk amber when low, red
+ * when almost full: bars/items/disk), its CPU, and, for your other computers, its
  * "Takes sessions when another runs short" switch: the person's own choice
  * (`targets`, GET /api/placement/takes), the same tick as Settings › Your
  * computers › When this computer runs short › Move them to. Then This
@@ -24,6 +25,7 @@ import type { CapabilityReport, PeerEntry, PlacementDevices } from "../../../../
 import type { Targets } from "../memory/thisComputerModel";
 import { deviceLabel } from "../../../../lib/devices";
 import { fmtUsedOfTotal, machineFromReading } from "../../../usage/memoryModel";
+import { diskDeviceWords, diskTone, reportDisk } from "../disk/diskItemModel";
 
 /** The switch's words (SPEC §5.5, §13.1). */
 export const TAKES_LABEL = "Takes sessions when another runs short";
@@ -81,6 +83,11 @@ export interface ComputerRow {
   memory: string | null;
   /** "CPU 23%", "CPU busy", or null when not known. */
   cpu: string | null;
+  /** "Disk 35 GB free" (", low" / ", almost full"), beside memory; null
+   * when not known. */
+  disk: string | null;
+  /** Its colour: amber when low, red when almost full. */
+  diskTone: "" | "warn" | "crit";
   /** Shown instead of numbers it does not have: "Not connected",
    * "Not reporting". "" when the numbers are there. */
   note: string;
@@ -118,6 +125,12 @@ function reportNumbers(r: CapabilityReport | null | undefined): { memory: string
   };
 }
 
+/** The disk words and tone from a capability report. */
+function diskOf(r: CapabilityReport | null | undefined): { disk: string | null; diskTone: "" | "warn" | "crit" } {
+  const d = reportDisk(r);
+  return { disk: diskDeviceWords(d), diskTone: d.freeMb == null ? "" : diskTone(d.level) };
+}
+
 function takesOf(r: CapabilityReport | null | undefined): { takes: boolean | null; takesWhy: string } {
   if (!r || !r.seat || typeof r.seat.here !== "boolean") return { takes: null, takesWhy: "" };
   return { takes: r.seat.here, takesWhy: String(r.seat.why || "").trim() };
@@ -139,6 +152,7 @@ export function thisComputerRow(
     connected: true,
     memory: memoryWords(m.usedMb, m.totalMb) ?? rep.memory,
     cpu: cpuWords(num(reading?.cpu?.util), reading?.cpu?.level) ?? rep.cpu,
+    ...diskOf(placement?.self),
     note: "",
     ...takesOf(placement?.self),
   };
@@ -150,7 +164,8 @@ export function otherComputerRow(d: Device, all: Device[], peer: PeerEntry | nul
   const fresh = peer && peer.ok && !peer.stale && peer.report ? peer.report : null;
   const nums = reportNumbers(fresh);
   const name = String(fresh?.label || "").trim() || deviceLabel(d, all, selfHost);
-  const note = !d.connected ? "Not connected" : !fresh || (!nums.memory && !nums.cpu) ? "Not reporting" : "";
+  const disk = d.connected ? diskOf(fresh) : { disk: null, diskTone: "" as const };
+  const note = !d.connected ? "Not connected" : !fresh || (!nums.memory && !nums.cpu && !disk.disk) ? "Not reporting" : "";
   return {
     key: d.device,
     name,
@@ -158,6 +173,7 @@ export function otherComputerRow(d: Device, all: Device[], peer: PeerEntry | nul
     connected: !!d.connected,
     memory: d.connected ? nums.memory : null,
     cpu: d.connected ? nums.cpu : null,
+    ...disk,
     note,
     ...takesOf(fresh ?? peer?.report),
   };

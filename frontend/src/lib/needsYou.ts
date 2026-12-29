@@ -73,7 +73,7 @@ import { attentionItems } from "../components/sidebar/ordering";
 import { needsAttention, withPlanReady, type NeedsRow } from "../components/outbox/outbox";
 import { isFailing, isWaitingOnYou, latestRun, planShipped } from "../components/dialogs/verify";
 import { selectSession } from "./sessionActions";
-import { windowName } from "./windowName";
+import { nameWithComputer } from "./windowName";
 import { toast } from "./toast";
 import { perchedOnYou, rowWaitsOnYou, type Flight } from "./flights";
 import { HALT_POINT_REASON } from "./flightDiagram";
@@ -504,5 +504,5 @@ export function jumpToNeedsYou(current: string | null | undefined) {
     return;
   }
   selectSession(next);
-  toast(windowName(next) + " — " + (order.indexOf(next) + 1) + " of " + order.length + " that need you");
+  toast(nameWithComputer(next) + " — " + (order.indexOf(next) + 1) + " of " + order.length + " that need you");
 }

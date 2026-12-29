@@ -127,6 +127,31 @@ def _scrub_git_env(environ):
 # only ever NARROW repo discovery, and git hooks do not set them.
 _scrub_git_env(os.environ)
 
+# The person's real home, read once before any test points HOME elsewhere:
+# what _no_real_transcripts keeps every test out of.
+_REAL_HOME = os.path.realpath(os.path.expanduser("~"))
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--record-ids",
+        metavar="FILE",
+        default=None,
+        help="write the node id of every collected test to FILE (CI's parts: "
+        "scripts/check_parts.py verify proves they ran the suite exactly once)",
+    )
+
+
+def pytest_collection_finish(session):
+    path = session.config.getoption("--record-ids")
+    if not path:
+        return
+    # Under xdist every worker collects the same ids; one of them writes.
+    worker = getattr(session.config, "workerinput", {}).get("workerid")
+    if worker not in (None, "gw0"):
+        return
+    Path(path).write_text("".join(item.nodeid + "\n" for item in session.items))
+
 
 @pytest.fixture(autouse=True)
 def _multiplexer_asked_afresh():
@@ -615,6 +640,29 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def no_tailscale(monkeypatch):
+    """No Tailscale CLI anywhere this machine would look (tailscale_cli.resolve):
+    not on PATH, not the override variable, not a Mac's app bundle, not WSL's
+    Windows client. Blanking ``shutil.which`` alone left a Mac with the
+    Tailscale app answering "installed"."""
+    import shutil as _shutil
+
+    from backend import tailscale_cli
+
+    real_which = _shutil.which
+    monkeypatch.setattr(
+        _shutil,
+        "which",
+        lambda name, *a, **k: (
+            None if "tailscale" in str(name) else real_which(name, *a, **k)
+        ),
+    )
+    monkeypatch.delenv(tailscale_cli.BIN_ENV, raising=False)
+    monkeypatch.setattr(tailscale_cli, "APP_BUNDLE_CLI", "/nonexistent/Tailscale")
+    monkeypatch.setattr(tailscale_cli, "windows_tailscale", lambda: "")
+
+
+@pytest.fixture
 def trust_all(monkeypatch):
     """Every repository command counts as approved — for tests about what
     happens AFTER approval (the gate itself: tests/unit/test_setup_trust.py)."""
@@ -858,6 +906,32 @@ def _no_pending_pipeline_reconcile():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_transcripts(monkeypatch):
+    """Usage history reads every Claude transcript under each config root
+    (``usage_history._roots``: ``~/.claude*`` and the auth profiles). Under
+    the suite those were the person's REAL transcripts: ``GET /api/usage`` in
+    a test parsed 1,303 of them on a dev Mac (22 s in one test, private data
+    in the middle of a run; on CI there are none). A root inside the real
+    home is dropped; a test that builds its own fake home (HOME=tmp_path) or
+    patches ``_roots`` itself is unchanged."""
+    try:
+        from backend.providers import usage_history as _uh
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        return
+    real_roots = _uh._roots
+
+    def _roots():
+        return {
+            root: account
+            for root, account in real_roots().items()
+            if os.path.realpath(root) != _REAL_HOME
+            and not os.path.realpath(root).startswith(_REAL_HOME + os.sep)
+        }
+
+    monkeypatch.setattr(_uh, "_roots", _roots)
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_usage_sampler(monkeypatch):
     """Every ``with TestClient(server.app)`` starts the lifespan, and the Usage
     Optimizer addon registers ``sampler.loop`` there — whose first pass parses
@@ -1067,10 +1141,18 @@ def _carry_store(monkeypatch, tmp_path_factory):
     except Exception:  # noqa: BLE001
         return
     # Its own folder, not the test's tmp_path (a test that lists that folder
-    # sees only what it put there).
-    path = tmp_path_factory.mktemp("carry") / "carry.json"
-    path.write_text('{"seed": "before", "seed_at": 1}\n', encoding="utf-8")
-    monkeypatch.setattr(carry, "store_path", lambda: path)
+    # sees only what it put there). Made at the first read: most tests never
+    # touch carry, and a folder per test for 35,000 tests was ~35 s of work.
+    made: list = []
+
+    def _store_path():
+        if not made:
+            path = tmp_path_factory.mktemp("carry") / "carry.json"
+            path.write_text('{"seed": "before", "seed_at": 1}\n', encoding="utf-8")
+            made.append(path)
+        return made[0]
+
+    monkeypatch.setattr(carry, "store_path", _store_path)
 
 
 @pytest.fixture(autouse=True)
@@ -1085,3 +1167,17 @@ def _no_real_model_spent(monkeypatch, tmp_path):
     monkeypatch.setattr(
         model_spent, "_path", lambda: str(tmp_path / "model-spent.json")
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_connection_from_an_ended_loop():
+    """core.remote keeps one HTTP session for the server's one event loop. A
+    test that ran its own loop leaves the session tied to a loop that has
+    ended, and the next test's request in the same process fails with
+    "unreachable": each test starts without such a leftover."""
+    remote = sys.modules.get("backend.web.core.remote")
+    http = getattr(remote, "_HTTP", None)
+    loop = getattr(http, "_loop", None)
+    if loop is not None and loop.is_closed():
+        remote._HTTP = None
+    yield

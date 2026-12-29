@@ -493,3 +493,43 @@ def test_spoken_for_lifts_a_say_line_out_of_the_transcript_without_a_reply_file(
         "has_question": True,
         "ts": None,
     }
+
+
+# --------------------------------------------------------------------------- #
+# written_for: the same words, to be read (a check card's claim)
+# --------------------------------------------------------------------------- #
+COMMITTED = (
+    "I committed the changes as `af57b29` on `fix/total-row` in "
+    "`tally/count.py`.\n\nThe tests pass."
+)
+
+
+def test_the_spoken_digest_drops_code_so_a_card_read_garbage():
+    """Found using it for real: the check card's claim came from this line
+    and read "I committed the changes as on in ."."""
+    assert spoken.digest(COMMITTED) == "I committed the changes as on in ."
+
+
+def test_a_digest_for_reading_keeps_code_paths_and_urls():
+    assert spoken.digest(COMMITTED, read=True) == (
+        "I committed the changes as af57b29 on fix/total-row in tally/count.py."
+    )
+    url = "Opened https://example.test/pr/7 for it. Merge it?"
+    assert spoken.digest(url, read=True) == url
+
+
+def test_written_for_reads_the_reply_and_keeps_a_say_line(marker_dir, provider):
+    _write_reply(marker_dir, "mindflock_w1", COMMITTED, ts=5)
+    provider.reply = "ignored"
+    assert spoken.written_for("w1", _Inst("w1")) == (
+        "I committed the changes as af57b29 on fix/total-row in tally/count.py."
+    )
+    _write_reply(marker_dir, "mindflock_w2", "Done.\n\nSay: All green.", ts=6)
+    assert spoken.written_for("w2", _Inst("w2")) == "All green."
+
+
+def test_written_for_falls_back_to_the_transcript_and_to_none(marker_dir, provider):
+    provider.reply = "Renamed `count()` to `count_words()`."
+    assert spoken.written_for("w3", _Inst("w3")) == "Renamed count() to count_words()."
+    provider.reply = None
+    assert spoken.written_for("w4", _Inst("w4")) is None

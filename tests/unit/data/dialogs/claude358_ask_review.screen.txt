@@ -1,0 +1,11 @@
+#! real capture 2026-12-29: Claude Code 2.1.358, 144-column tmux pane, tmux capture-pane -p; AskUserQuestion, after Right: the Submit tab (the review); prompt: First call AskUserQuestion ONCE with two questions: question 1 header Commit, text "Commit the changes now?", options Yes (description: commit on this branch) and No (description: leave them uncommitted); question 2 header Extras, multiSelect true, text "Which extras should I add?", options Tests, Docs, Changelog. Then wait.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Commit ✔   Extras ✔   Submit
+
+  Commit:  Yes
+  Extras:  Tests
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

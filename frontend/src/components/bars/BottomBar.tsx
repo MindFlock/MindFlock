@@ -1,5 +1,6 @@
 /** The bottom bar, mounted (SPEC §5.5): 30 px at the window's foot, what is
- * true right now. The focused session's facts at the left (items/session),
+ * true right now. Each computer's free disk space, then the focused
+ * session's facts at the left (items/disk, items/session),
  * this computer and the accounts at the right (items/memory, items/usage;
  * devices and working · queued come with their own items). Each item
  * registers itself when its module loads; this file loads them and draws
@@ -9,6 +10,8 @@ import { useUi } from "../../state/store";
 import type { MainView } from "../../state/store";
 import { Bar } from "./BarItem";
 import type { BarContext, BarView } from "./registry";
+// The disk item first at the left, before the session's facts.
+import "./items/disk/DiskItem";
 import "./items/session/SessionItems";
 import "./items/fleet/FleetItem";
 // Guest links ("2 guest links" while any is open) live with the people.

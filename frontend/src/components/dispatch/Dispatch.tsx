@@ -35,9 +35,11 @@ import { DISPATCH_TOGGLE_EVENT, VOICE_TALK_EVENT } from "../../lib/keymap";
 import { useBarItemShown } from "../bars/BarItem";
 import { EXAMPLE_TEXT } from "../omnibox/omniModel";
 import { splitThoughts } from "../omnibox/thoughts";
+import { bareTitle, computerOf } from "../omnibox/placeChoice";
 import type { Instance } from "../../api/types";
 import { busyFor, dropKept, noteFor, undoKeep, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
 import { KEEP_AS_IDEA } from "./sentMove";
+import { WAIT_WORDS, pressEnter, useTopBoxFiles } from "../omnibox/topBoxFiles";
 import "./Dispatch.css";
 
 /** A message becomes at most this many pieces (the engine's PIECES_MAX). */
@@ -67,9 +69,9 @@ export function closeDispatch(): void {
 export function placeLabel(p: DPlace): string {
   switch (p.kind) {
     case "session":
-      return [p.title, ...(p.also || [])].map(windowName).join(", ");
+      return [p.title, ...(p.also || [])].map(nameOf).join(", ") + onComputer(p);
     case "new":
-      return p.title ? "New session · " + windowName(p.title) : "New session";
+      return (p.title ? "New session · " + windowName(p.title) : "New session") + onComputer(p);
     case "idea":
       return "Saved as an idea";
     case "remind":
@@ -85,9 +87,9 @@ export function placeLabel(p: DPlace): string {
 export function choiceLabel(p: DPlace): string {
   switch (p.kind) {
     case "session":
-      return "Send to " + windowName(p.title);
+      return p.when_back ? "Send when " + computerOf(p) + " is back" : "Send to " + nameOf(p.title) + onComputer(p);
     case "new":
-      return "Start a new session";
+      return p.when_back ? "Start on " + computerOf(p) + " when it is back" : "Start a new session" + onComputer(p);
     case "idea":
       return "Save as an idea";
     case "remind":
@@ -97,6 +99,18 @@ export function choiceLabel(p: DPlace): string {
     case "ticket":
       return "Start " + p.id;
   }
+}
+
+/** A session's name for a person: another computer's own name for it
+ * ("trainer" of "ml-rig::trainer"; its computer follows), else as renamed. */
+function nameOf(title: string): string {
+  return title.includes("::") ? bareTitle(title) : windowName(title);
+}
+
+/** " on ML-Rig-2023", " on this computer" or "": where a place runs. */
+function onComputer(p: DPlace): string {
+  const c = computerOf(p as { title?: string; device?: string; device_label?: string; here?: boolean });
+  return c ? " on " + c : "";
 }
 
 export function placeIcon(p: DPlace): IconName {
@@ -112,14 +126,18 @@ export function whenWords(atS: number, now: number = Date.now()): string {
 }
 
 /** What the row says after the place while the server still moves it. */
-export function movingWords(p: Pick<DPiece, "state" | "goes_at" | "seconds_left">, now: number = Date.now()): string {
+export function movingWords(p: Pick<DPiece, "state" | "goes_at" | "seconds_left"> & Partial<Pick<DPiece, "to">>, now: number = Date.now()): string {
   if (p.state === "waiting") {
     const left = p.goes_at ? Math.max(0, Math.ceil(p.goes_at - now / 1000)) : Math.ceil(p.seconds_left || 0);
     return left > 0 ? "goes in " + left + " s" : "going now";
   }
   if (p.state === "sending") return "sending…";
   if (p.state === "undoing") return "taking it back…";
+  if (p.state === "later") return "waits for " + (p.to ? computerOf(p.to as { title?: string; device?: string; device_label?: string }) || "its computer" : "its computer");
+  if (p.state === "queued" && p.to?.kind === "session" && p.to.title.includes("::")) return "in its queue there";
   if (p.state === "queued") return "in its queue";
+  // It lives on another computer: the words are left on its queue there.
+  if (p.state === "sent" && p.to?.kind === "session" && Object.keys(p.to.away || {}).length) return "in its queue there";
   return "";
 }
 
@@ -211,11 +229,16 @@ export function PieceRow({ batch, piece, byTitle, onCorrect }: { batch: string; 
       void d.move(batch, p.id);
     });
   } else if (failed) {
-    act("again", p.memory_confirm ? "Start anyway" : "Try again", () => void d.move(batch, p.id, undefined, !!p.memory_confirm));
+    // It may have started on the other computer: asking again asks for the
+    // same start there, never a second one.
+    const again = p.memory_confirm ? "Start anyway" : p.maybe_started ? "Ask again" : "Try again";
+    act("again", again, () => void d.move(batch, p.id, undefined, !!p.memory_confirm), p.maybe_started ? { title: p.error } : {});
   } else if (p.undo.can) {
     act("undo", "Undo", () => void undoKeep(batch, p), { title: p.undo.words });
   } else if (typedSession && to?.kind === "session") {
-    act("fix", "Send a correction…", () => onCorrect(to.title), { title: p.undo.words });
+    // Another computer's session is named with its computer ("@trainer on ml-rig").
+    const named = to.title.includes("::") ? bareTitle(to.title) + " on " + to.title.slice(0, to.title.indexOf("::")) : to.title;
+    act("fix", "Send a correction…", () => onCorrect(named), { title: p.undo.words });
   }
   const canMove = !busy && (held || gone || failed || p.state === "waiting" || p.state === "sent" || p.state === "queued");
 
@@ -429,7 +452,10 @@ function PanelBody() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Pictures and files: chips at once, a send waits for them (topBoxFiles).
+  const files = useTopBoxFiles(fieldRef, text, setText);
   const send = async () => {
+    if (files.waitThen(() => pressEnter(fieldRef.current))) return;
     const t = text.trim();
     if (!t || d.sending) return;
     setError("");
@@ -445,6 +471,7 @@ function PanelBody() {
 
   const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
+    if (files.composer.onKeyDown(e)) return; // the file: picker took the key
     if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       void send();
@@ -487,12 +514,19 @@ function PanelBody() {
           aria-label="Tell your agents anything"
           value={text}
           spellCheck
+          onPaste={files.composer.onPaste}
+          onDragOver={files.composer.onDragOver}
+          onDragLeave={files.composer.onDragLeave}
+          onDrop={files.composer.onDrop}
           onChange={(e) => {
             setText(e.target.value);
+            files.composer.onInput(e.target);
             if (error) setError("");
           }}
           onKeyDown={onKey}
         />
+        {files.composer.chips}
+        {files.composer.popup}
         {error ? (
           <div className="dsp-extra dsp-warn" role="alert">
             {error}
@@ -500,9 +534,10 @@ function PanelBody() {
         ) : null}
         <div className="dsp-row">
           {micShown ? <Button size="sm" variant="quiet" icon="mic" aria-label="Speak instead" title="Speak instead: the words land in this box" onClick={() => listenInto(fieldRef.current)} /> : null}
-          <span className="dsp-muted">{d.sending ? "Splitting it into thoughts…" : soFar || "Enter sends · Shift+Enter for a new line"}</span>
+          {files.composer.attach}
+          <span className="dsp-muted">{files.composer.busy ? WAIT_WORDS : d.sending ? "Splitting it into thoughts…" : soFar || "Enter sends · Shift+Enter for a new line"}</span>
           <span className="dsp-grow" />
-          <Button size="sm" variant="primary" disabled={!text.trim() || d.sending} onClick={() => void send()}>
+          <Button size="sm" variant="primary" disabled={(!text.trim() && !files.composer.busy) || d.sending} onClick={() => void send()}>
             Send <Kbd>↵</Kbd>
           </Button>
         </div>

@@ -407,6 +407,32 @@ redirects `tempfile` + `MINDFLOCK_ASSISTANT_DIR` into pytest's tmp dir so tests
 never touch your real caches — important because the pipeline's testmon
 refresher re-runs suites automatically.
 
+### One command for a change: `scripts/check.py`
+
+```bash
+uv run python scripts/check.py              # what you changed since the base
+uv run python scripts/check.py --dry-run    # which tests and checks, and why
+uv run python scripts/check.py --workers 2 backend/tailscale_cli.py
+```
+
+It takes the files you changed (commits since the branch's upstream, else
+`origin/main`, else `main`, plus staged, unstaged and new files; `--base`
+picks another), finds the tests that cover them and runs them side by side,
+with as many workers as free memory allows (about one per 1.2 GB, at most 4):
+
+- **pytest** over the test files that import a changed module, are named
+  after it (`test_<module>*.py`), or name a changed file (a script, the phone
+  page, a frontend file the Python suite reads), plus every changed test;
+- **vitest** over the page tests that import or read a changed frontend file;
+- **black** on the changed Python files, **tsc** for frontend code, the
+  **words** lint, **docs** (`docs/llms.txt`) and the **schemas** when docs or
+  the backend changed, and the **bundle** check when `frontend/src` changed.
+
+An ordinary change takes well under two minutes. A change to something every
+test leans on (`tests/conftest.py`, `pyproject.toml`, the vitest config) is
+named with the full command to run before merging. It is the quick check,
+not CI: CI still runs everything.
+
 ### Parallel runs (what CI does)
 
 A plain `uv run pytest` is **serial** — that is what the run-tests hook and
@@ -445,15 +471,36 @@ Parallel-safety rules the suite already follows, which a new test must too:
 
 ### How CI runs the suite
 
-`.github/workflows/ci.yml`, job `test` (checks named `test (ubuntu-latest)`
-and `test (macos-latest)`; native Windows is the separate `test-windows` job,
-below):
+`.github/workflows/ci.yml`. The checks are named `test (ubuntu-latest)` and
+`test (macos-latest)`; native Windows is the separate `test-windows` job,
+below:
 
 | Event | Ubuntu | macOS |
 |---|---|---|
-| pull request | full suite, `-n auto` | the platform-sensitive slice in `tests/macos_pr_tests.txt` |
-| push to `main`, tag | full suite | full suite |
-| nightly (07:17 UTC), `workflow_dispatch` | full suite | full suite |
+| pull request | full suite, in 4 parts side by side | the platform-sensitive slice in `tests/macos_pr_tests.txt` |
+| push to `main`, tag | full suite, in 4 parts | full suite |
+| nightly (07:17 UTC), `workflow_dispatch` | full suite, in 4 parts | full suite |
+
+**Linux runs in parts.** One runner took ~39 min for the whole suite. Now
+`test-linux` runs four parts on four runners at once (`test (ubuntu-latest,
+part K/4)`), each a set of whole test files that `scripts/check_parts.py`
+plans from `tests/durations.json` (seconds per file, so the parts take about
+as long as each other). Beside them, `test-collect` lists every test id. The
+required check, `test (ubuntu-latest)`, is the job that needs them all: it is
+green only when every part passed AND `check_parts.py verify` finds that the
+parts together ran exactly the collected tests, none missing and none twice.
+A new test file is planned at once (it weighs the median until it has
+seconds of its own); when the parts drift apart, download the
+`durations-json` artifact of a recent run and commit it as
+`tests/durations.json`. To run one part locally the way CI does:
+
+```bash
+uv run pytest -n 2 $(python3 scripts/check_parts.py plan --part 2/4 --exclude tests/e2e --show)
+```
+
+The journeys run the same way, in three parts (`e2e journeys (part K/3)`)
+and one job under the old name, `e2e journeys (headless Chrome)`, that checks
+every journey ran once.
 
 Serially, the Ubuntu job took ~14 min and macOS ~23 min — and hosted macOS
 runners are scarce enough that a PR's macOS job often sat queued until GitHub
@@ -693,8 +740,59 @@ production build is untouched by test settings). CI runs them on every push
 to the bundle-freshness check:
 
 ```bash
-cd frontend && npm test           # 83 files, 1615 tests (2026-10-10)
+cd frontend && npm test           # 803 files, ~14,000 tests (2026-12-29)
 ```
+
+**Shared and isolated workers.** vitest normally gives every file a fresh
+worker and imports its whole module graph again: with 800 files that was
+three quarters of the run. `vitest.config.ts` now has two projects over the
+same files. `shared` (`isolate: false`) holds the files that leave nothing
+behind: they share workers and the modules already imported. `isolated`
+holds the files that mock a module (`vi.mock`), stub a global, fake the
+clock, spy on a shared object or use a module-level registry (the bars):
+each gets a fresh worker, as before. `frontend/vitest.isolation.ts` decides,
+from each file's own text, on every run, so a test that starts mocking moves
+by itself; `src/__tests__/vitestIsolation.test.ts` checks the rule. A file
+that matches no pattern but still leaves state behind goes in its
+`ALSO_ISOLATED` with the reason. Both projects use worker threads
+(`pool: "threads"`), which start faster than processes. A new test file is
+picked up at the next `vitest` start (the lists are read once).
+
+**Cost budgets read CPU time.** A test that holds a cost ("200 routes placed
+in well under a second") measures with `src/__tests__/cpuTime.ts`
+(`startClock()` / `elapsedMs()`): the CPU time of its own thread, so a busy
+machine no longer fails it while the code is fine.
+
+**The app's sources come as one module.** `sourceText.ts` gets every
+`.ts`/`.tsx`/`.css` under `src/` (but `src/__tests__/`) from the
+`appSources` plugin in `vitest.config.ts` (`virtual:mf-app-sources`): the
+text is written once per run to one JSON file in the system temp folder
+and read from there by each worker. It replaced an eager `import.meta.glob`
+that sent ~1,000 modules (13 MB) to each isolated file that read source
+text, about half a second per file; now about a sixth of that. A new
+source file is picked up at the next `vitest` start.
+
+**No fixed waits in a unit test.** A test that sits out a timeout it is not
+about costs every run. Set the module's wait to zero the way its other
+tests do (`placement_apply.NO_ANSWER_GAP_S`), stub what the route polls
+for (`_row`), and wait for text the fake actually writes. The suite never
+reads the person's own Claude transcripts: `tests/conftest.py`'s
+`_no_real_transcripts` keeps usage history to roots outside the real home
+(one test parsed 1,303 of them on a dev Mac: 15 s, 23 s under load).
+
+### Source-text page tests
+
+Many page tests assert on the TEXT of a source file through `sourceText.ts`
+(`expect(code("components/X.tsx")).toContain(...)`). Some protect a real
+rule over every file (no raw colours, every button has a known class, no
+`window.confirm`): those are lints and stay. Most only pin how one line is
+written, so a harmless rename breaks them while the app works (four broke
+that way on 2026-12-29). `python3 scripts/check_source_pins.py` counts each
+kind per file (`rule`, `gone`, `css`, `line`, `words`), worst first. For a
+new test: render the component or call the function and assert on what it
+does (`renderToStaticMarkup` works in the node environment); reach for
+`code()` only for a rule that must hold in every file, and then over
+`ALL_CODE`, with a message that says the rule.
 
 ## Seeing a UI change
 

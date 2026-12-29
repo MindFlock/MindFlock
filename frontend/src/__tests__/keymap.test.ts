@@ -17,6 +17,7 @@ import {
   listenForTalk,
 } from "../lib/keymap";
 import { useUi } from "../state/store";
+import { useSelectionPanel } from "../components/sidebar/selectionPanel";
 
 afterEach(() => resetAllOverrides());
 
@@ -418,5 +419,18 @@ describe("Ctrl+Y switches views (the owner's pick over Alt+Y)", () => {
     useUi.setState({ openDialog: "new-session" } as never);
     expect(view().when!()).toBe(false);
     useUi.setState({ openDialog: null } as never);
+  });
+});
+
+describe("Delete with sessions ticked", () => {
+  afterEach(() => {
+    useUi.setState({ bulkSelected: new Set() });
+    useSelectionPanel.getState().set(null);
+  });
+
+  it("opens the one question for all of them instead of closing the focused one", () => {
+    useUi.setState({ bulkSelected: new Set(["a", "b"]), focused: "a" });
+    aliasFor("close").run!({} as never);
+    expect(useSelectionPanel.getState().panel).toBe("delete");
   });
 });

@@ -473,7 +473,15 @@ def test_describe_treats_an_optionless_parse_as_unparsed():
 
 
 def test_long_fields_are_capped():
-    cmd = "echo " + "x" * 900
+    # A command a person decides on is whole (900 characters is not cut);
+    # only a runaway read past the ceiling is.
+    whole = "echo " + "x" * 900
+    screen = (
+        "─" * 40 + "\n Bash command\n\n   %s\n   Print\n\n Do you want to proceed?\n"
+        " ❯ 1. Yes\n   2. No\n" % whole
+    )
+    assert dialogs.parse_claude(screen)["command"] == whole
+    cmd = "echo " + "x" * (dialogs.MAX_COMMAND_CHARS + 100)
     screen = (
         "─" * 40 + "\n Bash command\n\n   %s\n   Print\n\n Do you want to proceed?\n"
         " ❯ 1. Yes\n   2. No\n" % cmd

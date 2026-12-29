@@ -9,6 +9,175 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- An answer lets go everywhere at once. A permission you allowed for a long
+  command stayed "needs you" on the card, the count, the row and the phone
+  until the command finished (half a minute and more), and came and went
+  meanwhile; a refusal came back a few seconds later, and a No's reason waited
+  behind it. Now, wherever it was answered (the card, a key in the terminal,
+  another window, Esc), it is gone within about half a second here and the
+  reason reaches the agent at once; the phone drops it in the same moment
+  instead of at its next look. A new prompt right after still shows.
+- Reopening a session whose folder was tidied away brings its own `.env` and
+  other untracked files back, even when the project's checkout hook had just
+  made a fresh one; a copy that can't go back stays kept. It no longer touches
+  git's note of your other worktrees (one on an unplugged drive).
+- "Remove from the list" on a closed session takes away its line only. What
+  was kept from a tidied folder (its last commit, its own `.env`) stays on
+  disk; it goes when you delete the folder too, and only once no other closed
+  session shares it.
+- One account is one line, however many of your computers use it. The bar's
+  usage shows the accounts in use now and on which computer ("41% laptop,
+  63% ml-rig"); the pop-up lists each account once with where it is used.
+- The session list is not on the Routes page any more; Ctrl+B shows it there,
+  and that choice is kept for Routes alone.
+- Renaming a session back to its earlier name, or to the name of one deleted
+  in the last day, no longer drops it from the list while its agent runs on.
+- The tools agents use to lead other agents say more in less. A spawn or a
+  message that got no answer is asked again once, safely, instead of "check
+  before retrying"; a worker's report arrives summary first, with the
+  evidence one call away, and a long one is cut to fit instead of refused; a
+  message to six sessions reaches the five it can and names the sixth;
+  list_sessions says who does what, since when, and who needs you; a computer
+  that went quiet is waited for instead of "no computer named …"; a spawn
+  says in one word whether it started; kill_session(mode="tidy",
+  merge=true) merges finished workers and removes their folders in one call,
+  and names the files that hold one back; answer_prompt takes choice=N. The
+  tool list costs every session a third less context (about 16.6k tokens
+  instead of 24k), with every tool and field kept.
+- What got in the way in an hour of real use is fixed. Claude Code's newer
+  "Trust this folder?" gate is answered like the older ones, so a new session
+  no longer sits at it saying "Idle" with its first prompt never sent. Its
+  question prompt is read as a question again: the card shows the question,
+  each choice with its description and the review, instead of "Wants your
+  permission" with the labels run into the descriptions; in a tile too short
+  for the whole prompt it now gets a card, where it got none. A check card's
+  line from the agent keeps its code and commit ids ("committed as af57b29"), where
+  it read "committed the changes as on .". An asleep tile takes the message it
+  says it wakes on: what you type there wakes the agent and reaches it, where it
+  was lost without a word, and after a wake the keyboard goes to the agent, not
+  to the tile's Hide button that the next Enter pressed. And while the server
+  restarts, the tiles stay put instead of sliding under "Restoring sessions…".
+  A message sent to a session whose box holds words you typed and did not
+  send waits behind them (the tile's Queue tab counts it), where it was typed
+  onto them and sent with them as one prompt. A tile waiting on you no
+  longer draws an empty band under its card when the session is on no route.
+- The Usage pop-up lists the accounts of every computer of yours, each as
+  that computer reads them, and the bar shows the focused session's one.
+- A new session starts from the project's main branch, whatever branch the
+  folder has open, and New no longer asks for a "base branch". The menu is
+  under Settings › Experimental for who wants it.
+- **The top box reaches every computer.** "a new session on ml-rig that …",
+  "fix the flaky test on the mac mini", "ml-rig: …" or "start something on
+  ml-rig to …" starts the work on that computer, in the same project there,
+  with the words that only say where taken out. It used to start everything
+  here. Every session on every computer can be reached by its name or by what
+  it works on: the words go on its queue there. Two computers that fit ask
+  which; a computer that is off asks "Start it here, or when it is back?" and
+  keeps the work until it is. Nothing starts twice: an answer that never comes
+  says "may have started there". Works with a computer still on 0.24.2.
+  Work kept until a computer is back takes its pictures and shared files
+  with it, or says why it can't. Where each thought goes is said before
+  Enter and after ("api-auth on this computer", "trainer on ml-rig"), and
+  **New sessions start on** under the box picks the computer without words;
+  the phone's Dispatch does the same. The phone's line under its box also
+  asks where again: it stayed on "Looking where it goes…" while anything in
+  its list was moving. Typed lines that go in one piece keep their line
+  break instead of running into one sentence; "round to whole cents and add
+  a test" starts new work; after **Change** on a line, Enter sends. **New
+  sessions start on** shows the computer your words say ("from your words")
+  and is hidden when every line goes to a session that exists; a pick there
+  wins over the words. The box's field has one quiet focus style at every
+  width.
+- Finished work nobody committed gets a card in Needs you: "Add the stats
+  client: 3 files changed, not committed yet", with **Commit it** (nothing is
+  pushed) and **Not yet…**. Not done yet says what an unmerged branch has and
+  the next step ("Finished, 3 files not committed", "Committed, not pushed
+  yet", "Pushed, no PR yet", "PR open, not merged yet") instead of "Not
+  merged yet". An agent that waits on your answer comes first in Needs you,
+  before an overlap or a check. A Bash permission says "Wants to run a
+  command", not "Wants to change a file". A check's proof ("the agent says
+  so; not checked") and the Next line under the stack wrap instead of being
+  cut, at any width. While a card's paragraph still reads the agent's last
+  message, it no longer says the agent left none.
+- Every Needs you card says what is going on in a short paragraph, the same
+  on the web and the phone, with only what the card doesn't show already:
+  what the work is, why it asks now, and what is risky or can't be undone
+  ("…, and wants to add redis as a dependency for it. That adds a new
+  package to the project."). No time, no "Yes: / No:", no repeat of the
+  headline. Files and checks are under Details, shut, with
+  one line. Headlines are whole, and a card to check says what is ready
+  instead of "Ready to review".
+- A question is answered in its Needs you card, every step and option. One
+  MindFlock cannot turn into buttons shows the session's terminal in the card.
+  The corner card is small: who, the question, Answer and Later. After an
+  answer the next card says "Sent to billing-export".
+
+- An agent's message or a queued prompt is never typed into words you have
+  not sent yet. It waited only 45 seconds after your last key, so stopping to
+  think sent your half sentence with the message on its end.
+- A session you wake stays woken. It says "Waking" until its agent is up;
+  a list read meanwhile put "Asleep, Wake it now" back and dropped its
+  terminal. And while memory is low, one you woke is left alone for half an
+  hour instead of five minutes.
+- **Often used** at the top of Recently closed: up to five projects you use
+  often, by how often and how lately you worked there. Click one to start a
+  new session in it, go to the sessions open there, show only its closed
+  sessions, or hide it (with Undo). Agents' workers do not count.
+- A message queued for an agent that has just given a very short answer goes in
+  at once. It could wait five minutes when the agent's grey suggestion for a
+  next prompt stood in the box.
+- The top box says "in its queue there" for a session that moved to another
+  computer, instead of nothing.
+- A session that comes back from another computer no longer changes the folder
+  the New window opens on.
+- **A pasted path works on the computer the session runs on.** Paste, drop
+  or send a path to a file on this computer to a session on another of your
+  computers (terminal, top box, Queue, New window, an answer, the phone): the
+  file goes into Shared files, is carried there, and the agent gets the path
+  there. A toast says so. A path that already is a shared file keeps its
+  code. A path only mentioned in other words (a traceback, a question about
+  a project file, /etc/hosts) sends nothing unless it is a picture or a
+  document. A picture pasted for that session arrives there too (it used to land
+  on this computer). Another computer's shared-file path, pasted here, is
+  brought here. Secrets, folders and files over the limit are never copied:
+  the toast says why. If copying fails, nothing is sent. Works with a
+  computer on 0.24.2.
+- **A rename shows at once.** The new name is on screen the moment you press
+  Enter, in the list, on the tile, in the top box and a pop-out's title; the
+  server's part goes on behind. Renaming again before it is done (a → b → c)
+  just works, a late list never brings the old name back, and a refusal puts
+  the old name back and says why. An invalid name, or one taken on that
+  computer, is said before anything is sent. A session on another computer
+  is renamed there, through the link. The server's tmux steps run side by
+  side (two calls in a row instead of five).
+- **The same name on two computers.** `acme-api` here and `acme-api` on
+  mac-mini can both exist. Where it could be either, the computer is named
+  beside it ("acme-api on mac-mini"). "tell acme-api to …" asks "Which
+  acme-api: here or on mac-mini?" instead of picking one; "acme-api on
+  mac-mini" names it exactly. A move to a computer that already has the name
+  takes the next free one there ("acme-api-2"), says so before and after, and
+  never fails for it. An agent can spawn a session here whose name another
+  computer uses.
+- **Pictures in the top box.** Paste, drop or pick pictures and files in the
+  top box and the Dispatch panel: a chip shows at once, and Enter waits for
+  the upload. A picture alone asks where it goes. The router never splits
+  on it or changes it; it goes with its thought (with all of them when
+  that isn't clear), including ideas, reminders, schedules and tickets. The
+  agent gets a path that exists where it runs, also on another computer
+  and in a new session's first prompt (a code there used to arrive as
+  typed). A file waiting in a queue, idea or schedule is never cleaned out
+  of Shared files; ✕ takes it back out unless something else uses it.
+- **Session rows stay two lines and never move under the pointer.** A
+  lead's **workers 3 ⌄** stays on its name's line, never over the line to its
+  workers; the **⋮ ✕** have their own room on that line, and the time and
+  route dots step aside whole on hover. **Select and delete several**: every
+  row has a tick box (a lead's takes its workers; a computer's header takes
+  all of it), **Select ▾** starts with finished, merged, crashed or offline,
+  idle for a day, and the sidebar head becomes "4 selected ▾ · Close ·
+  Delete… · ⋯ · ✕". Delete (the key too) asks once, naming only the sessions
+  that would lose something: **Delete the N safe ones**, **Delete all N** or
+  **Keep them**. Another computer's sessions are deleted there, a 0.24.2 one
+  too.
 - **The top box** shows the place Enter really uses, decided once by the
   server. A reply ("no, use the cache") goes to the session that asked;
   "later: ..." is kept as an idea; a project you name is the one used, now
@@ -16,6 +185,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asks. **Move it...** stays after sending and can keep the words as an idea.
   "Always ask before sending" holds on every route. Your words are never
   "corrected" ("request id" stays).
+- **Free disk space for each computer, at the bottom left.** *This computer
+  212 GB · mac-mini 35 GB*; one computer reads *212 GB free*. Under 10 GB a
+  computer turns amber and says *low*, under 2 GB red and *almost full*.
+  Inside WSL it counts the Windows drive that holds the Linux disk when that
+  is fuller. A click lists each computer with *35 GB free of 228 GB* and
+  **Clean up this computer**. The computers list and the phone say it beside
+  memory. Each report carries `headroom.disk`. Inside WSL the popover also
+  says when Linux's disk file holds 20 GB or more it no longer uses, and links
+  to how to compact it (MindFlock never does it).
 - **One answer about a piece of work.** A failed live check is one card in
   Needs you, and every place says "Live check failed". A merge made on this
   computer is seen within seconds. Yes on work its agent already committed
@@ -255,6 +433,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Routes is a page** (Alt+R) with Saved, Running by itself and Canvas.
   Saved edits a route as a list of rows; each route shows what starts it,
   what uses it and what it usually costs.
+- **Routes is calm.** Each route is listed once: yours first, with a small
+  star when it is shown in New, and the built-in ones folded under
+  "Ready-made (18)". A row is the name and one plain line; it says only what
+  is not by hand. The route says what it does in one sentence, "Starts by
+  hand · Change", then its stops once, each line whole. The right column is
+  gone: what it said is one line under the title, only when there is
+  something to say. A running route is one row: where it is, what is next,
+  since when.
+- **Routes › Saved is never more than two parts.** With no route picked, the
+  list is alone and wide, with "Running now" on top: each route a session is
+  on, with that session and where it is. Picking a route puts the list at
+  the left, narrow, and the route beside it; its ✕ goes back. On a phone you
+  see one part at a time. On Running by itself the rows are lines with a
+  hairline between them, not boxes, so a card under a row is the only box.
+  The card's headline and detail, and a long name on a row, wrap instead of
+  being cut.
 - **One route picker everywhere.** Your starred routes, in your order;
   digits 0–9 pick while it is open. Picking a route starts it at once, with
   Undo for 10 seconds. "Picked routes wait for Run" is in Settings ›
@@ -481,6 +675,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   old card links and a pane left on Map; it never turns on account
   switching; and the ready-to-check notification stays off as it was (it is
   on for a new install).
+
+### Working on MindFlock: tests that finish sooner
+
+- CI's Linux suite runs in four parts side by side instead of one long job;
+  the check `test (ubuntu-latest)` keeps its name and passes only when every
+  part passed and the parts together ran every collected test exactly once
+  (`scripts/check_parts.py`). The journeys run in three parts the same way.
+- Page tests that leave nothing behind share workers and their imported
+  modules; the ones that mock, stub or fake still get a fresh worker each,
+  decided from each file's own text (`frontend/vitest.isolation.ts`). Worker
+  threads instead of processes.
+- `scripts/check.py`: one command that finds the tests for what you changed
+  and runs them with black, tsc, the words lint, docs and the bundle check.
+- Tests that failed on a Mac with nothing wrong in the app now pass there:
+  the Tailscale app found in its bundle, the sandbox refusing a run folder
+  under /private/tmp, a tmux socket path past 104 bytes, the Mac's own
+  python3 keeping bytecode elsewhere, /tmp being /private/tmp, the real
+  sysctl reading, and the journeys' scratch server finding the agent CLIs
+  installed on the Mac. Three page-test cost budgets read CPU time instead of the
+  wall clock, so a busy machine no longer fails them.
+- Page tests that read the app's source get it as one module instead of a
+  thousand, and four unit tests no longer sit out a timeout they are not
+  about (10 s, 15 s, 5 s, 5 s). No test reads your own Claude transcripts
+  any more: one used to parse all of them, 15 s on a Mac with many.
 
 ### Fixed
 

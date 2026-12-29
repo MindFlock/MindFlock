@@ -80,7 +80,7 @@ import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
-import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
+import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch, routeStripShown } from "./PaneRouteStrip";
 import { addStopForSession } from "../routes/RouteActions";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
@@ -851,7 +851,7 @@ function PaneImpl({
           )}
           <span className="title" title={nameTip}>{titleText}</span>
           <span className="branch">{inst.branch ? "(" + displayBranch(inst) + ")" : ""}</span>
-          <span className="state">provisioning…</span>
+          <span className="state">{inst.waking ? "waking…" : "provisioning…"}</span>
           {!embedded && (
             <div className="head-tail">
               <button
@@ -870,7 +870,8 @@ function PaneImpl({
           )}
         </div>
         <div className="pane-body">
-          <div className="provisioning">
+          {/* The keyboard's place while it wakes (lib/focusHome): not Hide. */}
+          <div className="provisioning" data-focus-home="">
             <div className="spinner" />
             {/* Only a provisioned session clones anything; a plain worktree is
                 a quick `git worktree add`, and saying "clones the base repo"
@@ -881,6 +882,11 @@ function PaneImpl({
               <>
                 <p>{gateCover(inst.waiting_for_memory).head}</p>
                 <p className="muted">{gateCover(inst.waiting_for_memory).body}</p>
+              </>
+            ) : inst.waking ? (
+              <>
+                <p>Waking its agent…</p>
+                <p className="muted">It carries on with the same conversation.</p>
               </>
             ) : inst.provisioned ? (
               <>
@@ -1435,7 +1441,7 @@ function PaneImpl({
         status={status}
         focused={focused}
         decision={decision}
-        route={(size) => <PaneRouteStrip inst={inst} size={size} />}
+        route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
         after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}
       />
@@ -1488,6 +1494,12 @@ function PaneImpl({
           key="agent-term"
           className={"pane-term agent-term" + (tab !== "agent" ? " hidden" : "")}
           ref={adopt("agent")}
+          // Where the keyboard lands when the control that had it goes away
+          // inside the tile (lib/focusHome): the asleep cover's box or Wake
+          // it now, swapped for this when the agent is back. Not the tile's
+          // first button, Hide, which the next Enter pressed; the terminal
+          // takes it from here once it is on screen (lib/wakeFocus).
+          data-focus-home=""
         >
           {/* Pinned prompt: at live, the session's latest prompt (P15; a
               Tile head line, on by default); while the TUI is scrolled back,

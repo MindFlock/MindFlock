@@ -15,3 +15,4 @@ export { SkyView } from "./components/flights/SkyView";
 export { SettingsPage } from "./components/settings/SettingsPage";
 export { CodeMap } from "./components/grid/CodeMapTab";
 export { default as FirstRun } from "./components/firstrun/FirstRun";
+export { ReportsPage } from "./components/reports/ReportsPage";

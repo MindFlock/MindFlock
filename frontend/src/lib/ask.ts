@@ -535,6 +535,15 @@ export const stackAsk = {
   },
 };
 
+/** A question answered in the card itself (components/decisions
+ * QuestionBlock): the stack hears it as it hears its pop-up's answer, and
+ * shows the next card. */
+export function answeredInStack(title: string, card: string): void {
+  if (!title) return;
+  setStackAsk({ title, card });
+  stackAsk.end(title, "answered");
+}
+
 /** The stack's "Choose…" (Enter on a choice card): the pop-up on that card's
  * session, over Needs you, armed (it was opened on purpose). After its
  * answer it closes and the stack shows the next card. */

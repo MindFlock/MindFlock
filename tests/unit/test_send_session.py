@@ -567,6 +567,103 @@ class TestMcpSendSession:
         with pytest.raises(ToolError, match="uncommitted changes"):
             box.send_session({"device": "mac"}, FakeCtx(clock))
 
+    def test_a_quiet_computer_of_yours_is_waited_for(self):
+        box, api, clock = make_box(_tree(), me="orch")
+        api.top_routes[("GET", "/api/fleet")] = {
+            "members": [
+                {
+                    "key": "mac-mini",
+                    "host": "mac-mini",
+                    "reachable": False,
+                    "last_seen": clock.now - 120,
+                    "reason": "asleep",
+                },
+            ]
+        }
+        tries = []
+
+        def flaky(title, payload, q):
+            tries.append(clock.now)
+            if len(tries) < 3:
+                raise api_client.ApiError(
+                    404, "no computer named mac-mini", {"code": "no_device"}
+                )
+            return {"ok": True, "title": "mac-mini::orch", "device": "mac-mini"}
+
+        api.routes[("POST", "send-to-device")] = flaky
+        ctx = FakeCtx(clock)
+        out = box.send_session({"device": "mac-mini"}, ctx)
+        assert out["title"] == "mac-mini::orch"
+        assert len(tries) == 3 and ctx.slept == [10.0, 10.0]
+
+    def test_a_quiet_computer_is_named_with_when_it_was_last_heard(self):
+        box, api, clock = make_box(_tree(), me="orch")
+        api.top_routes[("GET", "/api/fleet")] = {
+            "members": [
+                {
+                    "key": "mac-mini",
+                    "host": "mac-mini",
+                    "reachable": False,
+                    "last_seen": clock.now - 120,
+                    "reason": "asleep",
+                },
+            ]
+        }
+
+        def refuse(title, payload, q):
+            raise api_client.ApiError(
+                404, "no computer named mac-mini", {"code": "no_device"}
+            )
+
+        api.routes[("POST", "send-to-device")] = refuse
+        with pytest.raises(ToolError) as err:
+            box.send_session({"device": "Mac Mini", "wait_s": 20}, FakeCtx(clock))
+        words = str(err.value)
+        assert "mac-mini is one of your computers but is not answering since " in words
+        assert (
+            "(asleep)" in words
+            and "waited 20s" in words
+            and "Nothing was sent" in words
+        )
+        assert "no computer named" not in words
+
+    def test_an_unknown_name_is_refused_at_once(self):
+        box, api, clock = make_box(_tree(), me="orch")
+
+        def refuse(title, payload, q):
+            raise api_client.ApiError(
+                404, "no computer named zzz", {"code": "no_device"}
+            )
+
+        api.routes[("POST", "send-to-device")] = refuse
+        ctx = FakeCtx(clock)
+        with pytest.raises(ToolError, match="no computer named zzz"):
+            box.send_session({"device": "zzz"}, ctx)
+        assert ctx.slept == []
+
+    def test_list_devices_keeps_a_quiet_linked_computer(self):
+        box, api, clock = make_box(_tree(), me="orch")
+        api.top_routes[("GET", "/api/devices")] = {
+            "self": {"device": "laptop"},
+            "devices": [],
+        }
+        api.top_routes[("GET", "/api/fleet")] = {
+            "members": [
+                {"key": "laptop", "self": True, "reachable": True},
+                {
+                    "key": "rig",
+                    "host": "rig",
+                    "reachable": False,
+                    "last_seen": clock.now - 300,
+                    "reason": "asleep",
+                },
+            ]
+        }
+        out = box.list_devices({}, FakeCtx(clock))
+        (rig,) = out["devices"]
+        assert rig["name"] == "rig" and rig["online"] is False and rig["linked"] is True
+        assert rig["quiet_since"] and rig["why"] == "asleep"
+
     def test_an_old_server_says_update(self):
         box, api, clock = make_box(_tree(), me="orch")
         api.route_missing.add("send-to-device")

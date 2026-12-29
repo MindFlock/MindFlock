@@ -111,10 +111,13 @@ __all__ = [
     "LAYOUTS",
 ]
 
-#: Ceilings on the text fields a parse returns (the UI shows one line or two).
-MAX_QUESTION_CHARS = 300
-MAX_COMMAND_CHARS = 500
-MAX_DETAIL_CHARS = 200
+#: Ceilings on the text fields a parse returns. A card shows the question,
+#: the command and each answer's line whole (a person decides on them), so
+#: these only stop a runaway screen read; the session row keeps its own
+#: short word (core.asking QUESTION_MAX_CHARS).
+MAX_QUESTION_CHARS = 1200
+MAX_COMMAND_CHARS = 2000
+MAX_DETAIL_CHARS = 600
 MAX_LABEL_CHARS = 120
 #: How far above the option block a dialog's question may sit.
 _REGION_LINES = 40
@@ -989,17 +992,36 @@ def _claude_v2_command(
 #: narrowest shows only the active tab's.
 _ASK_TAB_ROW = re.compile(r"^\s*(?:←\s+)?(?P<tabs>[☐☒✔]\s.*?)(?:\s+→)?\s*$")
 _ASK_TAB = re.compile(r"(?P<mark>[☐☒✔])[ \t]?(?P<label>[^☐☒✔]*)")
-#: One choice: the cursor, the number, a checkbox (multi-select), the label.
+#: Claude Code 2.1.358's head line in place of the tab row: "Ask · <header>"
+#: for one question; "Ask  Commit ✔   Extras   Submit" for more (✔ after an
+#: answered question's header, two or more spaces between tabs, the active
+#: tab in reverse video on the default colours).
+_ASK3_HEAD = re.compile(r"^\s*Ask(?:\s+·\s+(?P<one>\S.*?)|\s{2,}(?P<tabs>\S.*?))\s*$")
+#: 2.1.358's review screen: one "Header:  answer" line per question.
+_ASK3_REVIEW_LINE = re.compile(r"^\s*(?P<q>[^\s:][^:]{0,79}?):\s{2,}(?P<a>\S.*?)\s*$")
+#: 2.1.358's marks of a list scrolled in a short pane: "+1 more option"
+#: under the choices, "↑ 1 more line", "↑ 4 more lines · +1 more option".
+_ASK_MORE = re.compile(
+    r"^\s*(?:[↑↓]\s*)?(?:\d+ more lines?(?:\s*·\s*\+\d+ more options?)?"
+    r"|\+\d+ more options?)\s*$"
+)
+#: 2.1.358's bar in front of each line of the question in a short pane
+#: ("│ What should the label be?"; normalize_lines drops it as a border, so
+#: it is looked for on the screen as captured).
+_ASK3_QUOTE = re.compile(r"^\s*│")
+#: One choice: the cursor, a scroll mark (2.1.358: ↓ on the last choice drawn
+#: when more follow), the number, a checkbox (multi-select), the label.
 _ASK_OPTION = re.compile(
-    r"^(?P<indent>\s*)(?P<cursor>❯\s*)?(?P<num>[1-9])\.\s+"
+    r"^(?P<indent>\s*)(?P<cursor>❯\s*)?(?:[↑↓]\s+)?(?P<num>[1-9])\.\s+"
     r"(?:(?P<box>\[[ ✔]\])\s+)?(?P<label>\S.*?)\s*$"
 )
 #: A multi-select question's own button under its choices: "Next", or
 #: "Submit" on the last question.
 _ASK_BUTTON = re.compile(r"^\s*(?P<cursor>❯\s*)?(?P<label>Submit|Next)\s*$")
 #: The free-text choice's placeholder ("Type something." single-select,
-#: "[ ] Type something" multi-select); the typed text replaces it.
-_ASK_TEXT_LABEL = re.compile(r"^Type something\.?$")
+#: "[ ] Type something" multi-select, "Type something else" in 2.1.358); the
+#: typed text replaces it.
+_ASK_TEXT_LABEL = re.compile(r"^Type something(?: else)?\.?$")
 _ASK_REVIEW = "Review your answers"
 #: What the key-hint footer wraps onto its second line in a narrow pane.
 _ASK_FOOTER_TAIL = re.compile(r"[A-Za-z/↑↓·+ -]{1,40}")
@@ -1019,6 +1041,74 @@ def _ask_tabs(text: str) -> List[dict]:
         else:
             steps.append({"label": label, "done": m.group("mark") == "☒"})
     return steps
+
+
+def _ask3_tabs(m: re.Match) -> List[dict]:
+    """2.1.358's head line (:data:`_ASK3_HEAD`) → the steps, as
+    :func:`_ask_tabs` gives them."""
+    if m.group("one"):
+        return [{"label": _squash(m.group("one")), "done": False}]
+    steps: List[dict] = []
+    for part in re.split(r"\s{2,}", m.group("tabs").strip()):
+        label = _squash(part.rstrip("✔ "))
+        if label:
+            steps.append({"label": label, "done": part.rstrip().endswith("✔")})
+    if len(steps) >= 2 and steps[-1]["label"] == "Submit":
+        steps[-1] = {"label": "Submit", "done": False, "submit": True}
+    return steps
+
+
+def _ask3_active_tab(raw: str, steps: Sequence[dict]) -> Optional[int]:
+    """The tab 2.1.358 draws in reverse video in the captured head line
+    ``raw``, or None without escapes."""
+    text: List[str] = []
+    rev: List[bool] = []
+    on = False
+    pos = 0
+    for m in _ANSI.finditer(raw or ""):
+        for ch in raw[pos : m.start()]:
+            text.append(ch)
+            rev.append(on)
+        pos = m.end()
+        seq = m.group(0)
+        if seq.startswith("\x1b[") and seq.endswith("m"):
+            for p in seq[2:-1].replace(":", ";").split(";"):
+                if p in ("", "0", "27"):
+                    on = False
+                elif p == "7":
+                    on = True
+    lit = next(
+        (i for i, (ch, r) in enumerate(zip(text, rev)) if r and ch.strip()), None
+    )
+    if lit is None:
+        return None
+    line = "".join(text)
+    at = line.find("Ask") + 3
+    for k, step in enumerate(steps):
+        start = line.find(step["label"], at)
+        if start < 0:
+            return None
+        end = start + len(step["label"])
+        if start <= lit < end:
+            return k
+        at = end
+    return None
+
+
+def _ask3_review(lines: Sequence[str]) -> List[dict]:
+    """2.1.358's review lines ("Commit:  Yes") → ``[{"question",
+    "answer"}]``, the question being its header."""
+    pairs = []
+    for line in lines:
+        m = _ASK3_REVIEW_LINE.match(line)
+        if m:
+            pairs.append(
+                {
+                    "question": _cap(_squash(m.group("q")), MAX_QUESTION_CHARS) or "",
+                    "answer": _cap(_squash(m.group("a")), MAX_DETAIL_CHARS) or "",
+                }
+            )
+    return pairs
 
 
 def _ask_active_tab(raw: str, steps: Sequence[dict]) -> Optional[int]:
@@ -1126,7 +1216,10 @@ def _ask_footer_only(below: Sequence[str]) -> bool:
 
 
 def _claude_ask(
-    lines: Sequence[str], raws: Sequence[str], widths: Sequence[int]
+    lines: Sequence[str],
+    raws: Sequence[str],
+    widths: Sequence[int],
+    v3_only: bool = False,
 ) -> Optional[dict]:
     """Claude Code's AskUserQuestion prompt → the parsed dict (``kind:
     "select"``), or None when the screen does not end in one.
@@ -1138,17 +1231,40 @@ def _claude_ask(
     key-hint footer. A multi-select question draws its own Next / Submit
     button under its choices (not a choice). The review tab shows "Review
     your answers", each question with its ``→`` answer, "Ready to submit
-    your answers?" and Submit answers / Cancel."""
+    your answers?" and Submit answers / Cancel.
+
+    Claude Code 2.1.358 heads it "Ask · <header>" (one question) or "Ask
+    Commit ✔   Extras   Submit" (:data:`_ASK3_HEAD`), puts its key hints
+    right under the choices, says "Type something else", and reviews with
+    "Header:  answer" lines. ``v3_only``: only that layout counts (its
+    footer's "←/→ to switch" is also a sign of Claude's own menus)."""
     tab = None
+    v3 = False
     for i in range(len(lines) - 1, -1, -1):
-        if _ASK_TAB_ROW.match(lines[i]):
+        if _ASK_TAB_ROW.match(lines[i]) or _ASK3_HEAD.match(lines[i]):
             above = next((ln for ln in reversed(lines[:i]) if ln.strip()), "")
-            if _SOLID_RULE.match(above):
+            # A pane too short for the whole dialog scrolls its top rule off
+            # the screen: 2.1.358's head is then the first line there is, and
+            # its question stands behind a bar ("│ What…"), which an "Ask ·"
+            # line in the agent's reply never has under it.
+            below = next(
+                (strip_ansi(r) for r in raws[i + 1 :] if strip_ansi(r).strip()), ""
+            )
+            top3 = (
+                not above
+                and not _ASK_TAB_ROW.match(lines[i])
+                and bool(_ASK3_QUOTE.match(below))
+            )
+            if _SOLID_RULE.match(above) or top3:
                 tab = i
+                v3 = not _ASK_TAB_ROW.match(lines[i])
             break
-    if tab is None:
+    if tab is None or (v3_only and not v3):
         return None
-    steps = _ask_tabs(_ASK_TAB_ROW.match(lines[tab]).group("tabs"))
+    if v3:
+        steps = _ask3_tabs(_ASK3_HEAD.match(lines[tab]))
+    else:
+        steps = _ask_tabs(_ASK_TAB_ROW.match(lines[tab]).group("tabs"))
     if not steps:
         return None
     body = list(lines[tab + 1 :])
@@ -1157,9 +1273,19 @@ def _claude_ask(
         return None
     paras = _paragraphs(body[:first])
     review = bool(paras) and paras[0] == [_ASK_REVIEW]
+    # 2.1.358's review: only "Header:  answer" lines above Submit / Cancel.
+    review3 = (
+        v3
+        and len(steps) >= 2
+        and bool(paras)
+        and all(_ASK3_REVIEW_LINE.match(ln) for p in paras for ln in p)
+    )
     if review:
         q_lines = paras[-1] if len(paras) > 1 else []
         rest: List[List[str]] = []
+    elif review3:
+        review = True
+        q_lines, rest = ["Ready to submit your answers?"], []
     else:
         q_lines = paras[0] if paras else []
         rest = paras[1:]
@@ -1196,6 +1322,9 @@ def _claude_ask(
             rule = True
             k += 1
             continue
+        if _ASK_MORE.match(line):
+            k += 1  # 2.1.358: choices scrolled out of sight below
+            continue
         b = _ASK_BUTTON.match(line)
         if b and opts[-1]["box"] and not rule and _indent(line) < opts[-1]["col"] - 1:
             button = b.group("label")
@@ -1204,6 +1333,8 @@ def _claude_ask(
             continue
         opt = opts[-1]
         if _indent(line) < opt["col"] - 1:
+            if v3 and _FOOTER.search(line):
+                break  # 2.1.358 draws its key hints right under the choices
             return None  # neither a choice nor its label's or description's line
         text = line.strip()
         # A label line that ran to the pane's edge wrapped onto this one;
@@ -1264,9 +1395,18 @@ def _claude_ask(
         )
         if o["cursor"]:
             cursor = o["num"]
-    step = _ask_step(
-        steps, raws[tab] if tab < len(raws) else "", question, button, review
+    raw_tab = raws[tab] if tab < len(raws) else ""
+    lit3 = _ask3_active_tab(raw_tab, steps) if v3 else None
+    step = (
+        lit3
+        if lit3 is not None
+        else _ask_step(steps, raw_tab, question, button, review)
     )
+    review_pairs = None
+    if review:
+        review_pairs = (
+            _ask3_review(body[:first]) if review3 else _ask_review(body[:first])
+        )
     # The id: the question (and the review's answers), then each choice as
     # key:label+description with the checkbox and cursor gone — ticking boxes
     # and moving the cursor keep it; the free-text choice counts by its key
@@ -1274,7 +1414,7 @@ def _claude_ask(
     # ticks change as questions are answered and its labels with the width.
     region = ["ask:review" if review else "ask"]
     if review:
-        for p in _ask_review(body[:first]):
+        for p in review_pairs or []:
             region.append(_WS.sub("", p["question"] + "→" + p["answer"]))
     region += [_id_part(p) for p in [q_lines] + rest]
     for o in opts:
@@ -1295,7 +1435,7 @@ def _claude_ask(
         "multi": multi,
         "steps": steps,
         "step": step,
-        "review": _ask_review(body[:first]) if review else None,
+        "review": review_pairs,
         "cursor": cursor,
         "button": button,
         "nav": {k: list(v) for k, v in ASK_NAV.items()},
@@ -1328,10 +1468,12 @@ def parse_claude(screen: str) -> Optional[dict]:
     descriptions, checkboxes, the review screen) is :func:`_claude_ask`'s —
     a ``kind: "select"`` parse.
     """
-    if is_claude_menu(screen):
-        return None
     lines = normalize_lines(screen)
     widths = _drawn_widths(screen)
+    if is_claude_menu(screen):
+        # 2.1.358's question footer says "←/→ to switch" as Claude's own
+        # menus do; its "Ask" head line under the top rule tells it apart.
+        return _claude_ask(lines, _raw_lines(screen), widths, v3_only=True)
     ask = _claude_ask(lines, _raw_lines(screen), widths)
     if ask is not None:
         return ask

@@ -182,9 +182,19 @@ export function verbOnName<T extends { name: string; title: string }, C extends 
   if (!scored.length) return null;
   // "bring back X" where X moved to another computer: Bring back that copy,
   // never reopen the original it left here (that would be a second copy).
+  // Only a copy that MOVED there counts (and the same session, when both
+  // rows carry a lineage): another computer's session that merely shares
+  // the name is a different session.
   if (back) {
-    const away = new Set(scored.filter((x) => !shut.has(x.r) && x.r.title.includes("::")).map((x) => nameOf(x.r)[0]));
-    for (let k = scored.length - 1; k >= 0; k--) if (shut.has(scored[k].r) && away.has(nameOf(scored[k].r)[0])) scored.splice(k, 1);
+    const away = scored.filter((x) => !shut.has(x.r) && x.r.title.includes("::") && !!(x.r as { moved?: unknown }).moved).map((x) => x.r);
+    const copyOf = (r: T | C) =>
+      away.some((a) => {
+        if (nameOf(a)[0] !== nameOf(r)[0]) return false;
+        const la = String((a as { lineage_id?: unknown }).lineage_id || "");
+        const lr = String((r as { lineage_id?: unknown }).lineage_id || "");
+        return !(la && lr) || la === lr;
+      });
+    for (let k = scored.length - 1; k >= 0; k--) if (shut.has(scored[k].r) && copyOf(scored[k].r)) scored.splice(k, 1);
   }
   scored.sort((a, b) => a.s - b.s || a.i - b.i);
   const tie = scored.length > 1 && scored[0].s === scored[1].s;

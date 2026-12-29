@@ -118,6 +118,9 @@ class _Device:
             url = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)["url"][0]
             recent = [str(self.repo_there)] if self.repo_there else []
             return 200, repo_picker.find_repos_by_url(url, recent_paths=recent)
+        if path == "/api/instances":
+            # That computer's own sessions, not this one's.
+            return 200, {"instances": [{"title": b["title"]} for b in self.created]}
         r = client.get(path, headers=self._headers())
         return r.status_code, (r.json() if r.status_code == 200 else None)
 

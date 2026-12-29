@@ -310,6 +310,61 @@ def test_the_phone_keys_an_ask_on_its_number_and_paints_from_the_push():
     assert 'ev === "session.answered"' in _fn(js, "askOnEvent")
 
 
+def test_an_answer_made_anywhere_leaves_the_phone_at_once():
+    """Measured with a real agent: answered in the desktop's terminal, the
+    phone's entry went 2.7-4.4 s later — its event socket was open only for
+    voice, and the re-read skipped when a poll had run within the second.
+    The socket is open while the page shows; an answer drops the entry now
+    and reads the rows whatever the last poll."""
+    js = _js()
+    on = _fn(js, "askOnEvent")
+    branch = on.split('ev === "session.answered"')[1].split("} else if")[0]
+    assert "ask.answered[e.key] = true" in branch
+    assert "askRefresh();" in branch and "poll();" in branch
+    assert "pollAsked >" not in branch  # never held back by the last poll
+    assert "return !document.hidden;" in _fn(js, "voiceEventsWanted")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_phone_count_drops_an_answered_card_at_once_never_a_newer_one():
+    """The Home's "1 needs you" took 3.9 s to go after an answer (its read
+    waited for a mark). session.answered takes that session's waiting card
+    off now, and keeps it off while the server still lists it; another
+    session's card and a newer prompt (a new id) still count."""
+    home = STATIC / "mobile-home.js"
+    script = (
+        "global.window={};global.document={hidden:false};"
+        "global.MindFlockMarks={due:()=>false,mark:()=>0,saw:()=>{}};"
+        + home.read_text()
+        + """
+const H = window.MindFlockHome;
+const card = (id, title, band) => ({id, band, session: {title}, headline: id});
+const body = {count: 3, counts: {blocked: 2, trouble: 1}, parts: "2 waiting · 1 stopped",
+  cards: [card("a1", "lg", "blocked"), card("b1", "other", "blocked"), card("c1", "lg", "trouble")]};
+H.take(body);
+const D = () => H.decisions();
+const out = [H.needsYouCount(D())];
+out.push(H.answered("lg"));
+out.push(H.needsYouCount(D()), D().cards.map(c => c.id).join(","), D().counts.blocked);
+H.take(body);  // the server still lists it a moment later
+out.push(H.needsYouCount(D()));
+H.take({count: 3, counts: {blocked: 2, trouble: 1},
+  cards: [card("a2", "lg", "blocked"), card("b1", "other", "blocked"), card("c1", "lg", "trouble")]});
+out.push(H.needsYouCount(D()));  // a newer prompt counts
+out.push(H.answered("nobody"));
+console.log(JSON.stringify(out));
+"""
+    )
+    res = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [3, True, 2, "b1,c1", 1, 2, 3, False]
+    js = _js()
+    assert "window.MindFlockHome.answered(title)" in _fn(js, "askOnEvent")
+    assert '"decisions.changed"' in js.split("voice.onEvent = function")[1][:400]
+
+
 def test_the_phone_sheet_is_the_one_card_shape():
     """A Yes / No prompt shows exactly two buttons on the phone too — No at
     the left, Yes at the right and the only filled one, each with what it

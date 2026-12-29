@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 
@@ -32,9 +34,36 @@ def _git(*args, cwd=None):
     )
 
 
+def _refused(path: str) -> bool:
+    return any(path == r or path.startswith(r + "/") for r in sandbox._NEVER_EXPOSE)
+
+
 @pytest.fixture
-def env(tmp_path, monkeypatch):
-    tmp_path = tmp_path.resolve()
+def exposable_tmp(tmp_path):
+    """``tmp_path``, unless it lies under a root the sandbox never exposes.
+
+    ``pytest --basetemp=/private/tmp/...`` (what a shared Mac is told to use)
+    puts the fake agent, the share and its home under ``/private/tmp``, which
+    the sandbox refuses to bind and the profile denies: the tests then failed
+    on the run's folder, not on the sandbox. There they get a folder under
+    the system temp dir (``$TMPDIR``, else ``/var/tmp``) instead."""
+    real = os.path.realpath(tmp_path)
+    if not _refused(real):
+        yield tmp_path.resolve()
+        return
+    base = os.environ.get("TMPDIR") or "/var/tmp"
+    if _refused(os.path.realpath(base)):
+        base = "/var/tmp"
+    d = tempfile.mkdtemp(prefix="mf-seatbelt-", dir=base)
+    try:
+        yield type(tmp_path)(os.path.realpath(d))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture
+def env(exposable_tmp, monkeypatch):
+    tmp_path = exposable_tmp
     home = tmp_path / "userhome"
     (home / ".claude").mkdir(parents=True)
     (home / ".ssh").mkdir()

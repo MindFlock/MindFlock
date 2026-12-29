@@ -33,7 +33,7 @@ const { decisionCards, withPresence } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
 const { serverKeysFor } = await import("../lib/outwardKeys");
 const { DecisionCard, detailButtons } = await import("../components/decisions/DecisionCard");
-const { CornerCard } = await import("../components/decisions/CornerCard");
+const { CornerCard, cornerPair, CORNER_ANSWER } = await import("../components/decisions/CornerCard");
 const { pairWords } = await import("../components/AnswerStrip");
 /** The phone's stack (mobile-stack.js hands its module over). */
 const phone = ((src: string) => {
@@ -168,11 +168,27 @@ describe("every surface says the server's effect for the same press", () => {
     expect(f.yes?.effect).toBe(yes.effect);
     if (no) expect(f.no?.effect).toBe(no.effect);
 
-    // The corner card: only asks that wait on you go there.
+    // The corner card: only asks that wait on you go there. It answers in
+    // place only a plain, safe pair (cornerPair, 1.35) and then says the
+    // server's effect on each; else it offers Answer (the card in Needs
+    // you, where the effect is said) and never a Yes or No of its own.
     if (served.band === "blocked") {
       const h = unescape(corner(served));
-      expect(h).toContain('title="' + yes.effect + '"');
-      if (no) expect(h).toContain('title="' + no.effect + '"');
+      if (cornerPair(served, true)) {
+        expect(h).toContain('title="' + yes.effect + '"');
+        if (no) expect(h).toContain('title="' + no.effect + '"');
+      } else {
+        expect(h).toContain(">" + CORNER_ANSWER + "</button>");
+        expect(h).not.toContain(">" + yes.label + "</button>");
+        if (no) expect(h).not.toContain(">" + no.label + "</button>");
+      }
+      // A plain pair from the same server card says the same effects.
+      const plain = { ...served, kind: "device_takes", yes: { ...yes, outward: false, careful: false }, no: no ? { ...no, note_required: false } : null } as ServerCard;
+      if (no && cornerPair(plain, true)) {
+        const p = unescape(corner(plain));
+        expect(p).toContain('title="' + yes.effect + '"');
+        expect(p).toContain('title="' + no.effect + '"');
+      }
     }
 
     // The ask pop-up of a prompt (the bell's and the Thread's two buttons).
@@ -185,6 +201,18 @@ describe("every surface says the server's effect for the same press", () => {
     // And the words on the buttons are the server's, in the same set.
     expect(face.yes!.label.startsWith(yes.label)).toBe(true);
     if (no) expect(face.no!.label).toBe(no.label);
+  });
+});
+
+describe("the corner card's Yes and No say the server's effect", () => {
+  it("at least one fixture ask is a plain pair the corner answers in place", () => {
+    const plainPairs = fixture.cases.filter((c) => {
+      const s = c.card;
+      if (s.band !== "blocked" || !s.yes || !s.no) return false;
+      const plain = { ...s, kind: "device_takes", yes: { ...s.yes, outward: false, careful: false }, no: { ...s.no, note_required: false } } as ServerCard;
+      return cornerPair(plain, true);
+    });
+    expect(plainPairs.length).toBeGreaterThan(0);
   });
 });
 

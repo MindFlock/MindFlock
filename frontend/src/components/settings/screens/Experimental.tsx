@@ -36,6 +36,7 @@
  *   joint          People › a link's joint task and Mirror
  *   guest-chat     backend/web/routes/chat: a guest's message
  *   people-canvas  lib/skyObjects: a block per linked person on the Canvas
+ *   start-branch   New › More options: the branch menu (WorkspaceFold)
  *   trust          Your computers' "Other ways to trust a computer"
  *
  * Never here (SPEC §9.7): Database, the Usage Optimizer, Reports, Sent back,
@@ -75,6 +76,7 @@ export const EXPERIMENTS: Record<ExperimentId, Experiment> = {
   joint: { label: "Tasks shared with a linked person", help: "Split a task, agree what each side delivers, and copy their work into your repo" },
   "guest-chat": { label: "Session chat for guests", help: "A guest can send you messages in the session their link opens" },
   "people-canvas": { label: "People blocks on the Canvas", help: "A block per linked person on Routes › Canvas, to hand them a session" },
+  "start-branch": { label: "Pick the starting branch", help: "New › More options lists your branches; off, work starts from main" },
   trust: { label: "Other ways to trust a computer", help: "Trusted Tailscale accounts, remote control, or a pasted token" },
 };
 
@@ -237,6 +239,7 @@ export function Experimental(_: ScreenProps) {
         <ExperimentRow id="experimental-joint" x="joint" />
         <ExperimentRow id="experimental-guest-chat" x="guest-chat" />
         <ExperimentRow id="experimental-people-canvas" x="people-canvas" />
+        <ExperimentRow id="experimental-start-branch" x="start-branch" />
         <ExperimentRow id="experimental-trust" x="trust" />
       </Card>
       {flags.items.engine === true && <EngineCard />}

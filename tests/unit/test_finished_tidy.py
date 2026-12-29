@@ -212,7 +212,7 @@ def test_a_disk_that_fills_while_putting_files_back_takes_the_half_made_folder_o
     write(os.path.join(path, ".env"), "TOKEN=1\n")
     assert ft.tidy(entry, usage(env))["ok"]
 
-    def full(kept, p):
+    def full(kept, p, **_kw):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(ft, "_put_back_files", full)
@@ -547,10 +547,40 @@ def test_forgetting_a_tidied_entry_drops_its_pin_and_copies(env):
     assert ft.tidy(entry, usage(env))["ok"]
     e = stored("w1-1")
     assert os.path.isdir(e[ft.MARK]["kept"])
-    ft.forget(e)
+    ft.forget(e, wiped=True)
     assert not git(env["repo"], "for-each-ref", ft.REF_PREFIX)
     assert not os.path.exists(e[ft.MARK]["kept"])
     assert git(env["repo"], "branch", "--list", "u/w1")  # the branch stays
+
+
+def test_remove_from_the_list_takes_the_row_only(env):
+    """ "Remove from the list" says nothing on disk goes: the pin and the only
+    copy of the folder's own .env stay."""
+    entry, path = closed(env, "w1")
+    ignore(env, ".env")
+    write(os.path.join(path, ".env"), "TOKEN=1\n")
+    assert ft.tidy(entry, usage(env))["ok"]
+    e = stored("w1-1")
+    ft.forget(e)
+    assert git(env["repo"], "for-each-ref", ft.REF_PREFIX)
+    found = [f for _d, _s, fs in os.walk(e[ft.MARK]["kept"]) for f in fs]
+    assert ".env" in found
+
+
+def test_deleting_one_of_two_entries_of_a_folder_leaves_the_other_its_work(env):
+    from backend.web.core import recently_closed as rc
+
+    entry, path = closed(env, "w1")
+    ignore(env, ".env")
+    write(os.path.join(path, ".env"), "TOKEN=1\n")
+    rc.update(lambda items: items + [dict(entry, id="twin-1", title="twin")])
+    assert ft.tidy(entry, usage(env))["ok"]
+    ft.forget(stored("w1-1"), wiped=True)
+    rc.remove("w1-1")
+    assert ft.bring_back(stored("twin-1"), prepare=False)
+    with open(os.path.join(path, ".env")) as f:
+        assert f.read() == "TOKEN=1\n"
+    ft.forget(stored("twin-1"), wiped=True)  # the last one: now they go
 
 
 # ------------------------------------------------------------------ every door
@@ -866,7 +896,7 @@ def test_only_the_persons_forget_drops_the_pin_and_copies():
     src = (root / "web" / "server.py").read_text()
     route = src[src.index("async def forget_recently_closed") :]
     route = route[: route.index("\n@app.")]
-    assert "_finished_tidy.forget(entry)" in route
+    assert "_finished_tidy.forget(entry, wiped=wipe)" in route
 
 
 def test_an_entry_dropped_any_other_way_keeps_its_pin_and_copies(env):
@@ -1085,3 +1115,365 @@ def test_a_queued_in_place_session_holds_its_folder(tmp_path):
     assert "back" in finished_tidy._live_user(here, srv(InPlace=True, Path=here))
     # A worktree session's Path is the project itself, not its folder.
     assert finished_tidy._live_user(here, srv(InPlace=False, Path=here)) == ""
+
+
+# ------------------------------------- a folder a session came home from
+
+
+def _left_work(path):
+    """Uncommitted work as a session leaves with it: a changed file, a new
+    one, a removed one, an executable one."""
+    write(os.path.join(path, "w1.txt"), "changed, not committed\n")
+    write(os.path.join(path, "notes", "new.md"), "new, untracked\n")
+    write(os.path.join(path, "run.sh"), "#!/bin/sh\necho hi\n")
+    os.chmod(os.path.join(path, "run.sh"), 0o755)
+    os.remove(os.path.join(path, "README"))
+
+
+def _came_home(env, monkeypatch, *, record=True, before=None, work=False):
+    """``closed`` + its session moved away and came back into a NEW folder
+    on a NEW branch (core.come_home): the folder it left and its branch are
+    as they were, the new worktree is on ``u/w1-back``, and the branch is
+    merged (nothing else keeps the old folder) → (entry, old, new).
+    ``record=False``: no come-home record (as before this rule);
+    ``before(old)`` runs first."""
+    from backend.web.core import placement_handoff as Hd
+    from backend.web.core import placement_moves as PM
+
+    entry, old = closed(env, "w1")
+    if before is not None:
+        before(old)
+    if work:
+        _left_work(old)
+    left_tree = Hd.tree_of(old)
+    head = git(old, "rev-parse", "HEAD")
+    new = old + "-back-abcdef01"
+    git(env["repo"], "worktree", "add", "-q", "-b", "u/w1-back", new, "u/w1")
+    if work:
+        _left_work(new)  # the work came back into the new folder
+    git(env["repo"], "merge", "-q", "--ff-only", "u/w1")
+    rec = {
+        "id": "mv1",
+        "state": "done",
+        "title": "w1",
+        "device": "mac-mini",
+        "remote_title": "w1",
+        "left_folder": old,
+        "left_branch": "u/w1",
+        "left_head": head,
+        "left_tree": left_tree,
+        "finished": 10.0,
+        "came_home": {
+            "at": 20.0,
+            "folder": new,
+            "old": old,
+            "branch": "u/w1-back",
+            "title": "w1",
+        },
+    }
+    monkeypatch.setattr(PM, "ensure_loaded", lambda: None)
+    rec["left_repo"] = git(
+        env["repo"], "rev-parse", "--path-format=absolute", "--git-common-dir"
+    )
+    monkeypatch.setattr(Hd, "_DONE", {"mv1": rec} if record else {})
+    return entry, old, new
+
+
+def _disk(env, path):
+    """Disk cleanup's verdict on ``path`` (its rule, as the look runs it)."""
+    u = usage(env)
+    for x in gc.discover(u):
+        if gc.norm(x["path"]) == gc.norm(path):
+            return gc.classify(x, u, after_days=0, measure=False)
+    raise AssertionError("Disk cleanup did not find %s" % path)
+
+
+def _rebuildable_and_copied(env, old, new):
+    for p in ("node_modules/", "__pycache__/", "build/", ".env"):
+        ignore(env, p)
+    write(os.path.join(old, "node_modules", "a", "index.js"), "module\n")
+    write(os.path.join(old, "__pycache__", "m.cpython-312.pyc"), "bytes\n")
+    write(os.path.join(old, "build", "out.bin"), "built\n")
+    write(os.path.join(old, ".env"), "KEY=1\n")
+    write(os.path.join(new, ".env"), "KEY=1\n")  # copied, the same bytes
+
+
+def test_a_came_home_folder_with_only_rebuildable_or_copied_files_goes(
+    env, monkeypatch
+):
+    entry, old, new = _came_home(env, monkeypatch)
+    _rebuildable_and_copied(env, old, new)
+    assert ft.came_home_keeps(old, env["repo"]) == ""
+    assert _disk(env, old)["state"] == gc.SAFE
+    r = ft.tidy(entry, usage(env))
+    assert r["ok"], r
+    assert not os.path.exists(old) and os.path.isdir(new)
+
+
+def test_a_came_home_folder_with_a_file_nowhere_else_stays_through_both_doors(
+    env, monkeypatch
+):
+    entry, old, new = _came_home(env, monkeypatch)
+    _rebuildable_and_copied(env, old, new)
+    ignore(env, "notes.private")
+    write(os.path.join(old, "notes.private"), "only here\n")
+    why = ft.K_CAME_HOME_IGNORED % (new, "notes.private")
+    assert ft.check(entry, usage(env))["why"] == why
+    item = _disk(env, old)
+    assert item["state"] == gc.HOLDS_WORK and why in item["kept"]
+    assert not ft.tidy(entry, usage(env))["ok"] and os.path.isdir(old)
+
+
+def test_without_a_come_home_record_the_same_folder_is_judged_as_before(
+    env, monkeypatch
+):
+    entry, old, new = _came_home(env, monkeypatch, record=False)
+    _rebuildable_and_copied(env, old, new)
+    ignore(env, "notes.private")
+    write(os.path.join(old, "notes.private"), "only here\n")
+    assert ft.came_home_keeps(old, env["repo"]) == ""
+    got = ft.check(entry, usage(env))
+    assert got["ok"] and "notes.private" in got["keep"], got  # set aside, as ever
+    assert not any("came back" in k for k in _disk(env, old)["kept"])
+
+
+def test_a_dotenv_that_differs_from_the_new_folders_keeps_it(env, monkeypatch):
+    entry, old, new = _came_home(env, monkeypatch)
+    _rebuildable_and_copied(env, old, new)
+    write(os.path.join(new, ".env"), "KEY=2\n")
+    assert ft.check(entry, usage(env))["why"] == ft.K_CAME_HOME_IGNORED % (new, ".env")
+
+
+def test_when_git_cant_say_the_came_home_folder_stays(env, monkeypatch):
+    entry, old, new = _came_home(env, monkeypatch)
+    real = gc.at_risk_ignored
+
+    def unread(path, *a, **k):
+        out = real(path, *a, **k)
+        return dict(out, complete=False) if gc.norm(path) == gc.norm(old) else out
+
+    monkeypatch.setattr(gc, "at_risk_ignored", unread)
+    assert ft.check(entry, usage(env))["why"] == ft.K_CAME_HOME_UNREAD % new
+
+
+def test_a_stash_on_its_branch_keeps_it_as_before(env, monkeypatch):
+    """The folder it left stays on its branch (core.come_home touches
+    nothing): a stash made on that branch keeps it, record or not."""
+
+    def stash_then_commit(old):
+        write(os.path.join(old, "w1.txt"), "stashed change\n")
+        git(old, "stash", "-q")
+        commit(old, "more.txt")
+
+    entry, old, new = _came_home(env, monkeypatch, before=stash_then_commit)
+    assert ft.check(entry, usage(env))["why"] == ft.K_STASH
+    from backend.web.core import placement_handoff as Hd
+
+    monkeypatch.setattr(Hd, "_DONE", {})
+    assert ft.check(entry, usage(env))["why"] == ft.K_STASH
+
+
+def test_a_came_home_folder_with_bytes_a_filter_drops_stays_through_both_doors(
+    env, monkeypatch
+):
+    """A clean filter that drops lines: git calls the old file unchanged,
+    but its bytes are not the new folder's. They are nowhere else."""
+
+    def filtered(old):
+        git(env["repo"], "config", "filter.strip.clean", "sed '/^OUTPUT/d'")
+        git(env["repo"], "config", "filter.strip.smudge", "cat")
+        write(os.path.join(old, ".gitattributes"), "*.nb filter=strip\n")
+        write(os.path.join(old, "a.nb"), "cell\nOUTPUT result\n")
+        git(old, "add", "-A")
+        git(old, "commit", "-q", "-m", "nb")  # committed as "cell\n"
+
+    entry, old, new = _came_home(env, monkeypatch, before=filtered)
+    assert git(old, "status", "--porcelain") == ""  # git sees nothing
+    assert git(old, "show", "HEAD:a.nb") == "cell"
+    why = ft.K_CAME_HOME_FILTERED % (new, "a.nb")
+    assert ft.check(entry, usage(env))["why"] == why
+    item = _disk(env, old)
+    assert item["state"] == gc.HOLDS_WORK and why in item["kept"]
+    # The same bytes in the new folder: nothing only here, it goes.
+    write(os.path.join(new, "a.nb"), "cell\nOUTPUT result\n")
+    assert ft.came_home_keeps(old, env["repo"]) == ""
+
+
+# ------------------- a folder left behind with uncommitted work, came home
+
+
+def _files(path):
+    """Every file under ``path`` but .git → {rel: (mode, bytes)}."""
+    out = {}
+    for d, dirs, files in os.walk(path):
+        dirs[:] = [x for x in dirs if x != ".git"]
+        for f in files:
+            p = os.path.join(d, f)
+            if f == ".git":
+                continue
+            with open(p, "rb") as fh:
+                out[os.path.relpath(p, path)] = (
+                    os.stat(p).st_mode & 0o111 != 0,
+                    fh.read(),
+                )
+    return out
+
+
+def _commit_files(repo, sha):
+    """Every file a commit holds → {rel: (executable, bytes)}."""
+    out = {}
+    raw = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", sha],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    ).stdout
+    for row in raw.split(b"\0"):
+        if not row:
+            continue
+        meta, rel = row.split(b"\t", 1)
+        mode, _kind, blob = meta.split()
+        data = subprocess.run(
+            ["git", "cat-file", "blob", blob.decode()],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+        out[rel.decode()] = (mode == b"100755", data)
+    return out
+
+
+def test_left_with_work_as_it_left_goes_pinned_and_gives_every_file_back(
+    env, monkeypatch
+):
+    """Before: a folder left behind with uncommitted work stayed forever
+    after a come-home (K_UNCOMMITTED). Now it goes at its normal time, its
+    work pinned first, and that commit gives back every file byte for
+    byte."""
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    before = _files(old)
+    head = git(old, "rev-parse", "HEAD")
+    r = ft.check(entry, usage(env))
+    assert r["ok"], r
+    assert r["moved"]["home"] == new
+    assert ft.tidy(entry, usage(env))["ok"]
+    assert not os.path.exists(old) and os.path.isdir(new)
+    mark = stored("w1-1")[ft.MARK]
+    pin = git(env["repo"], "rev-parse", mark["ref"])
+    assert pin == mark["snapshot"] != head
+    assert git(env["repo"], "rev-parse", pin + "^") == head
+    assert "came back into %s" % new in git(
+        env["repo"], "log", "-1", "--format=%B", pin
+    )
+    assert _commit_files(env["repo"], pin) == before
+
+
+def test_left_with_work_goes_through_the_disk_cleanup_clear_too(env, monkeypatch):
+    """Disk cleanup's "Clear it" for finished work is ft.pass_once with the
+    backlog: the same rule, the same pin."""
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    res = ft.pass_once([stored("w1-1")], usage(env), include_backlog=True, limit=0)
+    assert res["tidied"] == [old], res
+    assert stored("w1-1")[ft.MARK]["snapshot"]
+    # The scan itself never removes a folder with uncommitted work: it says
+    # so, as it does for any moved folder.
+    entry2, old2, new2 = _came_home_again(env, monkeypatch)
+    assert _disk(env, old2)["state"] == gc.HOLDS_WORK
+
+
+def _came_home_again(env, monkeypatch):
+    """A second come-home folder, for the Disk cleanup scan (whose own
+    verdict keeps any folder with uncommitted work)."""
+    from backend.web.core import placement_handoff as Hd
+
+    entry, old = closed(env, "w2")
+    _left_work(old)
+    head = git(old, "rev-parse", "HEAD")
+    tree = Hd.tree_of(old)
+    new = old + "-back-abcdef02"
+    git(env["repo"], "worktree", "add", "-q", "-b", "u/w2-back", new, "u/w2")
+    rec = {
+        "id": "mv2",
+        "state": "done",
+        "title": "w2",
+        "left_folder": old,
+        "left_branch": "u/w2",
+        "left_head": head,
+        "left_tree": tree,
+        "finished": 11.0,
+        "came_home": {"at": 21.0, "folder": new, "branch": "u/w2-back", "title": "w2"},
+    }
+    Hd._DONE["mv2"] = rec
+    return entry, old, new
+
+
+@pytest.mark.parametrize("door", ["tidy", "clear"])
+def test_left_with_work_changed_since_it_left_stays(env, monkeypatch, door):
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    write(os.path.join(old, "w1.txt"), "changed here after it came home\n")
+    why = ft.K_MOVED_CHANGED
+    assert ft.check(entry, usage(env))["why"] == why
+    if door == "tidy":
+        assert ft.tidy(entry, usage(env))["why"] == why
+    else:
+        res = ft.pass_once([stored("w1-1")], usage(env), include_backlog=True, limit=0)
+        assert res["kept"] == {old: why}, res
+    assert os.path.isdir(old) and ft.MARK not in stored("w1-1")
+    assert not git(env["repo"], "for-each-ref", ft.REF_PREFIX)
+    assert _disk(env, old)["state"] == gc.HOLDS_WORK
+
+
+def test_left_with_work_and_a_commit_made_there_since_goes_the_commit_stays(
+    env, monkeypatch
+):
+    """Its HEAD is its branch's, as before the return: a commit made there
+    since is on that branch, and the folder goes pinned like moved work."""
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    git(old, "commit", "-q", "--allow-empty", "-m", "typed later")  # tree unchanged
+    mine = git(old, "rev-parse", "HEAD")
+    assert ft.tidy(entry, usage(env))["ok"]
+    assert git(env["repo"], "rev-parse", "u/w1") == mine
+
+
+def test_left_with_work_and_its_new_folder_gone_stays_unless_that_was_pinned(
+    env, monkeypatch
+):
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    git(env["repo"], "worktree", "remove", "--force", new)
+    assert ft.check(entry, usage(env))["why"] == ft.K_CAME_HOME_GONE % new
+    # The new folder was tidied with its work pinned: the old one may go.
+    git(env["repo"], "update-ref", ft.REF_PREFIX + gc.item_id(new), "u/w1")
+    assert ft.check(entry, usage(env))["ok"]
+
+
+def test_left_with_work_and_an_ignored_file_only_there_stays(env, monkeypatch):
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    ignore(env, "notes.private")
+    write(os.path.join(old, "notes.private"), "only here\n")
+    assert ft.check(entry, usage(env))["why"] == ft.K_CAME_HOME_IGNORED % (
+        new,
+        "notes.private",
+    )
+
+
+def test_left_with_work_stays_when_its_pin_cant_be_made(env, monkeypatch):
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    monkeypatch.setattr(ft, "_pin_moved", lambda *a, **k: "")
+    r = ft.tidy(entry, usage(env))
+    assert not r["ok"] and r["why"] == ft.K_MOVED_PIN
+    assert os.path.isdir(old) and not git(env["repo"], "for-each-ref", ft.REF_PREFIX)
+
+
+def test_reopen_of_the_old_entry_points_at_the_new_session_after_it_went(
+    env, monkeypatch
+):
+    entry, old, new = _came_home(env, monkeypatch, work=True)
+    assert ft.tidy(entry, usage(env))["ok"]
+    with pytest.raises(ft.BringBackError) as err:
+        ft.bring_back(stored("w1-1"), prepare=False)
+    assert err.value.status == 409
+    assert "came back to this computer as w1, in a new folder, %s" % new in str(
+        err.value
+    )
+    assert not os.path.exists(old)  # nothing put back
+    assert stored("w1-1")[ft.MARK]["state"] == "gone"

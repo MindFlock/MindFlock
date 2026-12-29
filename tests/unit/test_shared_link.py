@@ -433,7 +433,7 @@ def test_recheck_loop_reconciles_only_while_on(monkeypatch):
     assert calls[:2] == [8765, 8765]
 
 
-def test_reconcile_never_raises_without_tailscale(monkeypatch):
+def test_reconcile_never_raises_without_tailscale(monkeypatch, no_tailscale):
     monkeypatch.setattr(shutil, "which", lambda name: None)
     S.update_settings(general={"shared_link": "mindflock"})
     st = shared_link.reconcile(8765)

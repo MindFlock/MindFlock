@@ -428,6 +428,8 @@ def test_words_for_a_moved_session_go_to_where_it_lives(monkeypatch, tmp_path, a
     assert posted[0][:2] == ("mac-mini", "/api/instances/pdf-receipts/queue")
     if answer == 200:
         assert state == "sent" and fields["result"]["typed"] == ["pdf-receipts"]
+        words, _ = asyncio.run(rt._reverse(dict(piece, **fields), Request(scope)))
+        assert "in its queue there" in words
     else:
         assert state == "failed" and "pdf-receipts" in fields["error"]
 

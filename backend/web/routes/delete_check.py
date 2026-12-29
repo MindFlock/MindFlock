@@ -91,3 +91,14 @@ async def delete_check(request: Request) -> JSONResponse:
         return out
 
     return JSONResponse(await asyncio.to_thread(both))
+
+
+@router.get("/api/instances/{title}/delete-check")
+async def delete_check_one(title: str) -> JSONResponse:
+    """The same check for one session, at its own path: what a session on
+    another computer is asked through the proxy (``/api/instances/
+    <device>::<title>/delete-check`` reaches this route there), so the
+    selection bar's one Delete question can name a branch there that holds
+    commits nowhere else. A MindFlock from before this route answers 404;
+    the question then names that session as one it could not check."""
+    return JSONResponse(await asyncio.to_thread(check, [title]))

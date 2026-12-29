@@ -736,6 +736,7 @@ def _sweep_one(hid: str, rec: Dict[str, Any], inst, instances, now: float) -> No
             return
     if inst is None or instances.get(title) is not inst:
         _drop_received(hid)
+        _stop_return(hid, "its copy here is gone")
         return
     if not _active(rec):
         _expire_keep(hid, rec, now)
@@ -831,6 +832,7 @@ def _forget_not_copy(hid: str, rec: Dict[str, Any], why: str) -> None:
         _RECEIVED_INST.pop(hid, None)
         _save_received()
     _rehold(title)
+    _stop_return(hid, "its copy here is gone")
     _log_line(
         "move.record_dropped",
         title,
@@ -1073,6 +1075,7 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
     else:
         undo_when_stopped(hid, conv, title)
     _drop_received(hid)
+    _stop_return(hid, "its copy here did not come back after a restart")
     try:
         from backend.web.core import placement_log as _log
 
@@ -1197,10 +1200,34 @@ def arm_receive(
     )
     _input_hold.hold(title, "being handed over from another of your computers")
     if in_place:
-        st = receive_now(hid, repo_path, handoff)
+        where, apply_with = repo_path, handoff
+        # A session that left from here and comes back as a bundle lands in
+        # its own repository, on its own branch, in a new folder beside the
+        # one it left from (core.come_home); else in the inbox copy, as before.
+        from backend.web.core import come_home as _come_home
+
+        home = _come_home.arrive(
+            inst, title, handoff, repo_path, sender, sender_verified
+        )
+        back = home.get("into") == "back" and bool(home.get("folder"))
+        if back:
+            where = str(home["folder"])
+            inst.Path = where
+            # Its uncommitted work is laid over and checked already: only
+            # the check again (and the conversation, when one came).
+            apply_with = dict(handoff, transfer="")
+        if home:
+            _received(hid, home={k: home.get(k) for k in _HOME_KEYS if k in home})
+        st = receive_now(hid, where, apply_with)
         if st.get("state") != "applied":
             _drop_received(hid)
+            if back:
+                _come_home.stopped(
+                    hid, str(st.get("error") or "its last check failed"), skip=title
+                )
             return str(st.get("error") or "the handoff did not apply")
+        if back:
+            _prepare_back(title, where)
         note_moved(inst, title, sender)
         return ""
     # Moved here: it stays put for an hour (a copy that never comes to life
@@ -1215,6 +1242,48 @@ def arm_receive(
 
     inst.OnWorktreeReady = _hook
     return ""
+
+
+#: What a received record keeps of a come-home (core.come_home's outcome).
+_HOME_KEYS = (
+    "into",
+    "folder",
+    "branch",
+    "base",
+    "notes",
+    "added",
+    "move",
+    "from",
+    "why",
+    "copy",
+    "own",
+    "title",
+    "tidied",
+    "kept",
+    "pinned",
+    "there",
+    "earlier",
+    "left_tree",
+    "left_head",
+    "left_out",
+    "hid",
+)
+
+
+def _prepare_back(title: str, folder: str) -> None:
+    """A session that came home works in a new worktree: it gets what any
+    new worktree session gets (``worktree_setup.start_setup``: the pin files
+    and the repository's declared ``copy_untracked`` from the main checkout,
+    then its setup), after its tree was checked. Never raises."""
+    try:
+        from backend.web.core import worktree_gc as _gc
+        from backend.web.core import worktree_setup as _wts
+
+        main = _gc.main_repo_of(folder)
+        if main:
+            _wts.start_setup(title, main, folder)
+    except Exception:  # noqa: BLE001 — the agent can still start
+        pass
 
 
 def note_brief(title: str, brief: str, *, order_held: bool = False) -> None:
@@ -1379,6 +1448,7 @@ def release(hid: str) -> Dict[str, Any]:
         return {"ok": False, "error": "no verified handoff %s to release" % hid}
     title = str(rec.get("title") or "")
     _use_continued_line(title, rec)
+    _came_home(title, rec)
     if not rec.get("order_held"):
         try:
             _unpark(title)
@@ -1389,6 +1459,47 @@ def release(hid: str) -> Dict[str, Any]:
 
     _handoff_conv.keep_placement(title, hid)
     return {"ok": True, "title": title}
+
+
+def _came_home(title: str, rec: Dict[str, Any]) -> None:
+    """Released into its own repository (core.come_home): the move it undid
+    is over (``came_home``), the words say it is back (only now: the sender
+    let go of its copy), and its parked brief starts by saying where it is.
+    Never raises."""
+    home = rec.get("home") or {}
+    if home.get("into") != "back":
+        return
+    from backend.web.core import come_home as _come_home
+
+    try:
+        note_move(
+            str(home.get("move") or ""),
+            came_home={
+                "at": time.time(),
+                "folder": str(home.get("folder") or ""),
+                "old": "" if home.get("tidied") else str(home.get("own") or ""),
+                "branch": str(home.get("branch") or ""),
+                "title": title,
+            },
+        )
+        _come_home.finished(home, title)
+    except Exception:  # noqa: BLE001
+        pass
+
+    ids = [str(b) for b in rec.get("brief_ids") or []]
+    if not ids:
+        return
+    try:
+        q = _srv()._prompt_queue
+        item = next(
+            (i for i in q.list_queue(title) if str(i.get("id") or "") == ids[0]), None
+        )
+        if item is not None:
+            q.update_item(
+                title, ids[0], _come_home.agent_line(home) + str(item.get("text") or "")
+            )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _use_continued_line(title: str, rec: Dict[str, Any]) -> None:
@@ -1694,8 +1805,14 @@ def finish_abort(hid: str, conv: Any, title: str, wait: Any = True) -> bool:
     background once a placement still running lets go). ``wait``: how long
     for the conversation's lock (``unplace_conversation``). Blocking: call
     it off the event loop. Never raises."""
+    from backend.web.core import come_home as _come_home
     from backend.web.core import session_handoff as _handoff_conv
 
+    # A return that came home here stopped (core.come_home.stopped): the
+    # sender said so itself, so the session lives on there.
+    _come_home.stopped(
+        hid, "the computer it came from stopped the move", skip=title, answered=True
+    )
     try:
         return _handoff_conv.unplace_conversation(conv, title, key=hid, wait=wait)
     except Exception:  # noqa: BLE001
@@ -1741,6 +1858,9 @@ def settle_missing(hid: str) -> None:
     rec = received(hid)
     if rec is not None:
         _settle_orphan(hid, rec)
+    from backend.web.core import come_home as _come_home
+
+    _come_home.stopped(hid, "the computer it came from stopped the move", answered=True)
 
 
 def is_copy(hid: str, inst) -> bool:
@@ -1892,6 +2012,18 @@ def forget_received(title: str) -> None:
         hids = [k for k, r in _RECEIVED.items() if r.get("title") == title]
     for k in hids:
         _drop_received(k)
+        _stop_return(k, "its copy here was closed", skip=title)
+
+
+def _stop_return(hid: str, why: str, skip: str = "") -> None:
+    """A received record went without a release: a return that came home
+    here for it (core.come_home) stopped, and says so. Never raises."""
+    try:
+        from backend.web.core import come_home as _come_home
+
+        _come_home.stopped(hid, why, skip=skip)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # --------------------------------------------------------------------------- #
@@ -3396,6 +3528,49 @@ def moves() -> List[Dict[str, Any]]:
     return sorted(live + done, key=lambda m: -float(m.get("started") or 0))[:50]
 
 
+def finished_moves() -> List[Dict[str, Any]]:
+    """Every finished move this computer keeps (copies)."""
+    from backend.web.core import placement_moves as _moves_store
+
+    _moves_store.ensure_loaded()
+    with _LOCK:
+        return [dict(m) for m in _DONE.values()]
+
+
+def note_move(mid: str, **fields: Any) -> bool:
+    """Write ``fields`` onto the finished move ``mid`` (kept across a
+    restart) → whether it is here. core.come_home: what a return is about
+    to try, and where the session's folder stands after it."""
+    from backend.web.core import placement_moves as _moves_store
+
+    if not mid:
+        return False
+    _moves_store.ensure_loaded()
+    with _LOCK:
+        m = _DONE.get(mid)
+        if m is None:
+            return False
+        m.update(fields)
+        _moves_store.save(done=_DONE)
+    return True
+
+
+def _live_in(folder: str) -> str:
+    """The title of a live session here that works in ``folder``, else ""."""
+    try:
+        want = os.path.realpath(folder)
+        for t, inst in list(_srv().ENGINE.instances.items()):
+            try:
+                wt = inst.GetWorktreePath() or getattr(inst, "Path", "") or ""
+            except Exception:  # noqa: BLE001
+                wt = getattr(inst, "Path", "") or ""
+            if wt and os.path.realpath(wt) == want:
+                return str(t)
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
     """The finished move that took the closed session ``title`` (closed here
     at ``folder``) to another computer, while that computer still lists it
@@ -3414,7 +3589,14 @@ def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
     for m in done:
         left = str(m.get("left_folder") or "")
         if want and left:
-            if os.path.realpath(left) != want:
+            # Also a folder a return of it made here (core.come_home) whose
+            # copy closed before the move finished: but for the folder it
+            # came home into, where it lives on.
+            home_at = str((m.get("came_home") or {}).get("folder") or "")
+            made = {
+                os.path.realpath(str(f)) for f in _home_folders(m) if f and f != home_at
+            }
+            if os.path.realpath(left) != want and want not in made:
                 continue
         elif m.get("title") != title:
             continue
@@ -3424,6 +3606,48 @@ def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
             best = m
     if best is None:
         return None
+    home = best.get("came_home")
+    if isinstance(home, dict):
+        # It came back to this computer into a new folder (core.come_home):
+        # it lives on there, as the session that came back. A Reopen of the
+        # closed one, in the folder it left from, would be a second agent
+        # for one session, running or not. Unless that folder is gone with
+        # nothing kept of it (the old one is then the only copy left), or
+        # the session moved on from it again (then wherever it went says).
+        at = str(home.get("folder") or "")
+        if at and want and os.path.realpath(at) == want:
+            return None  # it came home into this very folder (an older record)
+        again = left_from(at) if at else None
+        if again is not None and again.get("id") != best.get("id"):
+            return still_away(str(home.get("title") or title), at)
+        if not at or not (os.path.isdir(at) or _tidied_here(best, at)):
+            return None
+        me = _remote.self_identity()
+        return dict(
+            best,
+            device="",
+            remote_title="",
+            here_as=_live_in(str(home.get("folder") or ""))
+            or str(home.get("title") or ""),
+            here_folder=str(home.get("folder") or ""),
+            here_live=bool(_live_in(str(home.get("folder") or ""))),
+            where=str(me.get("host") or me.get("key") or "this computer"),
+        )
+    # A return of it that stopped before the move finished, whose copy runs
+    # here all the same (resumed by the person): it lives on there.
+    for at in _home_folders(best):
+        who = _live_in(at) if at and os.path.realpath(at) != want else ""
+        if who:
+            me = _remote.self_identity()
+            return dict(
+                best,
+                device="",
+                remote_title="",
+                here_as=who,
+                here_folder=at,
+                here_live=True,
+                where=str(me.get("host") or me.get("key") or "this computer"),
+            )
     dev = _remote._DEVICES.get(str(best.get("device") or "")) or {}
     if not dev.get("reachable") or not dev.get("instances_ok"):
         return None
@@ -3433,11 +3657,35 @@ def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
     return dict(best, where=str(dev.get("host") or best.get("device") or ""))
 
 
+def _home_folders(m: Dict[str, Any]) -> List[str]:
+    """Every folder a return of move ``m`` made here (core.come_home)."""
+    tries = [t for t in m.get("home_tries") or [] if isinstance(t, dict)]
+    return [str(t.get("folder") or "") for t in tries if t.get("folder")] + [
+        str(f) for f in m.get("home_folders") or [] if f
+    ]
+
+
+def _tidied_here(m: Dict[str, Any], folder: str) -> bool:
+    """``folder`` was tidied away with its work kept (finished_tidy's pin)."""
+    try:
+        from backend.web.core import finished_tidy as _ft
+
+        from backend.web.core import worktree_gc as _gc
+
+        repo = str(m.get("left_repo") or "") or _gc.main_repo_of(
+            str(m.get("left_folder") or "")
+        )
+        return _ft._pinned(repo, folder)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def left_from(folder: str) -> Optional[Dict[str, Any]]:
     """The newest finished move that left the folder ``folder`` here (its
     ``left_folder``, with the tree it had as it went: ``left_tree``) → the
-    move, else None. Whether that computer still has the copy is
-    :func:`still_away`'s to say."""
+    move, else None, also when it came back since into a new folder of its
+    own (core.come_home: the folder it left was never touched). Whether the
+    session still lives on elsewhere is :func:`still_away`'s to say."""
     from backend.web.core import placement_moves as _moves_store
 
     if not folder:
@@ -3458,8 +3706,54 @@ def left_from(folder: str) -> Optional[Dict[str, Any]]:
     return best
 
 
+def came_home_from(folder: str) -> Optional[Dict[str, Any]]:
+    """The newest finished move that left the folder ``folder`` here and
+    whose session came back into another, new folder (core.come_home) →
+    the move (``came_home``: ``folder``, the new one; ``branch``), else None.
+    What lets the tidy and Disk cleanup keep the folder left behind while it
+    holds something nowhere else (finished_tidy.unseen_work). Read-only;
+    never raises."""
+    try:
+        from backend.web.core import placement_moves as _moves_store
+
+        if not folder:
+            return None
+        _moves_store.ensure_loaded()
+        want = os.path.realpath(folder)
+        best: Optional[Dict[str, Any]] = None
+        with _LOCK:
+            done = [dict(m) for m in _DONE.values() if m.get("state") == "done"]
+        for m in done:
+            left = str(m.get("left_folder") or "")
+            if not left or os.path.realpath(left) != want:
+                continue
+            if best is None or float(m.get("finished") or 0) > float(
+                best.get("finished") or 0
+            ):
+                best = m
+        home = (best or {}).get("came_home")
+        if not isinstance(home, dict) or not home.get("folder"):
+            return None
+        if os.path.realpath(str(home["folder"])) == want:
+            return None
+        return best
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def still_away_words(m: Dict[str, Any]) -> str:
     """Why a moved session is not reopened here, and what to do instead."""
+    if m.get("here_folder") or m.get("here_as"):
+        return "%s came back to this computer as %s, in a new folder, %s: %s" % (
+            m.get("title") or "it",
+            m.get("here_as") or "another session",
+            m.get("here_folder") or "?",
+            (
+                "open that one"
+                if m.get("here_live")
+                else "reopen that one from Recently closed"
+            ),
+        )
     return (
         "%s moved to %s and runs there now: open it there, or Bring it back "
         "to work on it here" % (m.get("title") or "it", m.get("where") or "")
@@ -3624,6 +3918,11 @@ async def move(
         facts = await run(lambda: _send.local_facts(inst, title, allow_dirty=True))
         wt = facts["wt"]
         top = await run(_send._out, wt, "rev-parse", "--show-toplevel")
+        # The repository the folder belongs to: what lets it come home into
+        # a new worktree if the folder is tidied away meanwhile (come_home).
+        common = await run(
+            _send._out, wt, "rev-parse", "--path-format=absolute", "--git-common-dir"
+        )
         extra = await run(_send_files.baseline_paths, top or wt)
 
         def classify(rel: str) -> Optional[str]:
@@ -3719,7 +4018,9 @@ async def move(
                 shutil.rmtree(tmp, ignore_errors=True)
             _set(title, step="patch sent (%s)" % _send_files.human(len(snap["patch"])))
         # 3 + 5. the branch, and the session started on it.
-        via, body = await _ship_branch(inst, title, dev, facts, run, found)
+        via, body = await _ship_branch(
+            inst, title, dev, dict(facts, left_out=snap["left_out"]), run, found
+        )
         if body.get("_transfer"):
             sent_there.append(str(body.pop("_transfer")))
         _set(title, step="branch sent as %s" % via)
@@ -3924,6 +4225,12 @@ async def move(
             # someone's.
             left_folder=wt,
             left_tree=snap["full_tree"],
+            # Where its branch was and which repository it is in: a return
+            # by bundle lands back on that branch only if it is still there
+            # (core.come_home).
+            left_head=facts["head"],
+            left_branch=facts["branch"],
+            left_repo=common,
             finished=time.time(),
             **conversation,
         )
@@ -4104,7 +4411,7 @@ async def _ship_branch(
 ) -> Tuple[str, Dict[str, Any]]:
     """Push (``found``: the device's checkout, :func:`_find_checkout`) or
     bundle → ``(via, create body)``; the bundle's inbox transfer is
-    ``body["_transfer"]``."""
+    ``body["_transfer"]``. ``facts["left_out"]``: the secrets held back."""
     from backend.web.core import send_files as _send_files
     from backend.web.core import send_session as _send
     from backend.web.core import session_bundle as _bundle
@@ -4152,7 +4459,12 @@ async def _ship_branch(
             "files": wire,
             "total_size": size,
             "total_sha256": _send_files.total_sha256(wire),
-            "bundle": {"branch": facts["branch"], "name": exp["name"]},
+            "bundle": {
+                "branch": facts["branch"],
+                "name": exp["name"],
+                "merges": int(exp.get("merges") or 0),
+                "stays": _stays(facts["wt"], facts.get("left_out")),
+            },
         }
         landed = await _send_files.transfer(dev, manifest, [exp["path"]])
     finally:
@@ -4164,6 +4476,32 @@ async def _ship_branch(
         "_bundle": exp,
         "_transfer": str(landed.get("id") or ""),
     }
+
+
+#: At most this many names of what stays, of each kind (:func:`_stays`).
+STAYS_MAX = 20
+
+
+def _stays(wt: str, left_out: Optional[List[str]]) -> Dict[str, Any]:
+    """What stays here when the session leaves by bundle, by name only,
+    never contents: files git ignores that are nowhere else, and the
+    secrets held back. A return names them there (core.come_home)."""
+    secrets = [str(p) for p in left_out or []]
+    out: Dict[str, Any] = {
+        "secrets": secrets[:STAYS_MAX],
+        "secrets_more": max(0, len(secrets) - STAYS_MAX),
+        "complete": False,
+    }
+    try:
+        from backend.web.core import worktree_gc as _gc
+
+        risk = _gc.at_risk_ignored(wt, _gc.main_repo_of(wt))
+        out["ignored"] = [str(f) for f in risk["files"][:STAYS_MAX]]
+        out["ignored_more"] = max(0, int(risk["count"]) - len(out["ignored"]))
+        out["complete"] = bool(risk["complete"])
+    except Exception:  # noqa: BLE001 — "perhaps more" there
+        pass
+    return out
 
 
 #: The server's event loop, for a move started from a worker thread (a wake
@@ -4285,6 +4623,12 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
     except Refusal as r:
         return {"ok": False, "code": r.code, "error": r.message}
     me = str(_remote.self_identity().get("key") or "")
+    from backend.web.core import come_home as _come_home
+
+    # The return this causes is the one this computer asked for: it may land
+    # back in the session's own folder (core.come_home).
+    asked_at = time.time()
+    _come_home.expect(m)
     status, body = await _remote.post_json(
         dev,
         "/api/instances/%s/handoff" % urllib.parse.quote(m["remote_title"], safe=""),
@@ -4318,14 +4662,44 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
         )
     ok = status == 200 and isinstance(body, dict) and body.get("state") == "done"
     why = "" if ok else undo_why(status, body, str(dev.get("host") or m["device"]))
+    # The newest word on it here: back (only once the sender let go of its
+    # copy), still coming back, stopped and put back, or a separate copy.
+    home = _come_home.outcome(mid, since=asked_at)
+    if not ok and home and home.get("state") != "stopped":
+        home = None
     _log.record(
         "move.undone" if ok else "move.undo_failed",
         m["title"],
         m["device"],
-        "moved back from %s" % m["device"] if ok else "could not move it back: " + why,
+        ("moved back from %s" % m["device"] if ok else "could not move it back: " + why)
+        + (" — " + str(home.get("words") or "") if home else ""),
         id=mid,
+        **(
+            {"came_home": str(home.get("state") or home.get("into") or "")}
+            if home
+            else {}
+        ),
     )
     out: Dict[str, Any] = {"ok": ok, "status": status, "move": body}
+    if home:
+        # Where it landed: its own repository in a new folder, or a separate
+        # copy and why.
+        out["home"] = {
+            k: home.get(k)
+            for k in (
+                "into",
+                "state",
+                "folder",
+                "copy",
+                "own",
+                "branch",
+                "added",
+                "why",
+            )
+            if home.get(k) not in (None, "")
+        }
+        out["note"] = str(home.get("words") or "")
+        out["short"] = str(home.get("short") or "")
     if not ok:
         # Bring back can be pressed again: the move it undoes stays done.
         out["error"] = why

@@ -7,6 +7,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { api } from "../api/client";
 import { HUB_MIME, REF_RE, expandRefs, typeIntoAgent } from "./hubRef";
+import { looksLikePaths } from "./pastePaths";
 import { toast } from "./toast";
 
 declare global {
@@ -99,8 +100,7 @@ export async function pasteClipboard(term: Terminal, session?: string, canSend?:
   if (canSend && !canSend()) return;
   const text = await readClipboardText();
   if (text) {
-    term.paste(text);
-    toast("Pasted " + text.length + " chars");
+    pasteText(term, text, session);
     return;
   }
   const img = await readClipboardImage();
@@ -126,6 +126,25 @@ export async function pasteClipboard(term: Terminal, session?: string, canSend?:
   } catch (err) {
     toast("Image paste failed: " + ((err as Error)?.message || "error"));
   }
+}
+
+/** Text for a session's terminal. Ordinary text goes straight to the PTY. Text
+ * that looks like it holds a path goes through the server (POST …/send,
+ * submit false, dialog-safe — never typed into a question that opened
+ * meanwhile): for a session on another computer a file named by a path here is
+ * carried there first and its path THERE is typed (backend
+ * core/paste_paths.py); for one here it is typed as it is, with a hint when
+ * the file is not on this computer. If carrying fails, nothing is typed. */
+export function pasteText(term: Terminal, text: string, session?: string): void {
+  if (session && looksLikePaths(text)) {
+    void typeIntoAgent(session, text).then((r) => {
+      if (!r.ok) toast(r.note);
+      else if (!r.pasteNote) toast(r.note || "Pasted " + text.length + " chars");
+    });
+    return;
+  }
+  term.paste(text);
+  toast("Pasted " + text.length + " chars");
 }
 
 export async function uploadFileToWorkspace(
@@ -245,8 +264,7 @@ export function attachFileDrop(
         }
         return;
       }
-      term.paste(text);
-      toast("Pasted " + text.length + " chars");
+      pasteText(term, text, session);
     } else {
       pasteClipboard(term, session, canSend);
     }

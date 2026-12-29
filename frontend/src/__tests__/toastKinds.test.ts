@@ -34,7 +34,7 @@ describe("a toast's kind follows what it says", () => {
     ["components/grid/QueueTab.tsx", `toast("No prompts found in the dropped file", { error: true })`],
     ["components/reports/ReportsPage.tsx", `toast("Nothing to export on this tab yet.", { icon: "st-idle" })`],
     ["state/store.ts", "already named “${alias}”`, { error: true })"],
-    ["lib/renameSession.ts", "rename it to “${next}”`, { error: true })"],
+    ["lib/renameSession.ts", "toast(words, { error: true })"],
     ["lib/sessionActions.ts", `toast("Nothing to reopen", { icon: "st-idle" })`],
     ["lib/keymap.ts", `toast("No focused session", { icon: "st-idle" })`],
     ["lib/paneHistory.ts", `toast("No history to copy", { icon: "st-idle" })`],

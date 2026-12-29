@@ -181,6 +181,17 @@ def _export(
         folded = len(line) - max_commits
         base = line[folded - 1]
         line = line[folded:]
+    # A merge travels as one plain commit (its merged commits do not): how
+    # many, so the receiver can tell (core.come_home falls back on any).
+    merges = 0
+    if line:
+        merges = sum(
+            1
+            for row in _ok(
+                g + ["rev-list", "--no-walk=unsorted", "--parents"] + line
+            ).splitlines()
+            if len(row.split()) > 2
+        )
 
     for p in keep:
         rc, _, _ = _run(g + ["cat-file", "-e", "%s:%s" % (tip, p)])
@@ -334,12 +345,14 @@ def _export(
         "scope": sub or (keep if keep else ""),
         "left_out": sorted(dropped),
         "size": os.path.getsize(out_path),
+        "merges": merges,
     }
 
 
 def export(wt: str, branch: str, fork: str, out_dir: str, **kw) -> dict:
     """Write ``<out_dir>/<name>.bundle`` → ``{path, name, branch, commits,
-    folded, snapshot, scope, left_out, size}``. ``fork`` = the commit the
+    folded, snapshot, scope, left_out, size, merges}`` (``merges``: merge
+    commits among those that travel, each as one plain commit). ``fork`` = the commit the
     branch left its base at ("" = none known: the last ``max_commits``
     first-parent commits travel, older ones fold into the snapshot).
     ``paths``: repository-relative paths to keep (``[]`` = everything);

@@ -10,7 +10,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import { useInstances, useUsage } from "../../state/queries";
+import { queryClient, useInstances, useUsage } from "../../state/queries";
+import { accountsAcross, acrossPopover, quietWords } from "../bars/items/usage/usageAcross";
+import { rowsHere, useUsageSources } from "../bars/items/usage/useUsageSources";
 import { useNow } from "../../lib/useNow";
 import { fmtUsd } from "../../lib/format";
 import { openSettings } from "../../lib/openSettings";
@@ -293,12 +295,44 @@ function UsageMeter({ bar }: { bar: UsageBar }) {
 /** The popover's main body: the agents, their accounts and bars, Today (the
  * switches that happened: "11:02 · 4 sessions continued on Work"), and the
  * Ideas line. Pure, so a test renders it. */
-export function UsagePopoverBody({ agents, ideas, today = [] }: { agents: UsageAgentView[]; ideas: string; today?: string[] }) {
+export function UsagePopoverBody({
+  agents,
+  ideas,
+  today = [],
+  quiet = "",
+}: {
+  agents: UsageAgentView[];
+  ideas: string;
+  today?: string[];
+  /** "mac-mini isn't answering, …" under the accounts. */
+  quiet?: string;
+}) {
   if (!agents.length) {
     return <div className="mf-usage-empty">No agent has reported usage yet. It shows here after a session's first turn.</div>;
   }
   return (
     <div className="mf-usage-pop">
+      <UsageAgents agents={agents} />
+      {quiet && <div className="mf-usage-acct-note">{quiet}</div>}
+      {today.length > 0 && (
+        <section className="mf-usage-today" aria-label="Today">
+          <div className="mf-usage-sec">Today</div>
+          {today.map((line) => (
+            <div key={line} className="mf-usage-today-line">
+              {line}
+            </div>
+          ))}
+        </section>
+      )}
+      {ideas && <div className="mf-usage-ideas">{ideas}</div>}
+    </div>
+  );
+}
+
+/** Each agent with its accounts and their bars. */
+function UsageAgents({ agents }: { agents: UsageAgentView[] }) {
+  return (
+    <>
       {agents.map((a) => (
         <section key={a.agent} className="mf-usage-agent" aria-label={a.name}>
           <div className="mf-usage-agent-head">
@@ -315,6 +349,7 @@ export function UsagePopoverBody({ agents, ideas, today = [] }: { agents: UsageA
                   {acct.tag && <span className="mf-usage-acct-tag">{acct.tag}</span>}
                 </div>
               )}
+              {acct.where && <div className="mf-usage-acct-note">{acct.where}</div>}
               {acct.bars.map((b) => (
                 <UsageMeter key={b.label} bar={b} />
               ))}
@@ -323,18 +358,7 @@ export function UsagePopoverBody({ agents, ideas, today = [] }: { agents: UsageA
           ))}
         </section>
       ))}
-      {today.length > 0 && (
-        <section className="mf-usage-today" aria-label="Today">
-          <div className="mf-usage-sec">Today</div>
-          {today.map((line) => (
-            <div key={line} className="mf-usage-today-line">
-              {line}
-            </div>
-          ))}
-        </section>
-      )}
-      {ideas && <div className="mf-usage-ideas">{ideas}</div>}
-    </div>
+    </>
   );
 }
 
@@ -447,7 +471,12 @@ export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopov
   // The fresh answer when it came and is sound; else the plain poll's.
   const usage = (fresh.data && Array.isArray(fresh.data.providers) ? fresh.data : null) ?? plain ?? null;
   const at = usageUpdatedAt(usage) ?? (fresh.dataUpdatedAt ? fresh.dataUpdatedAt / 1000 : null);
-  const agents = usagePopoverModel(usage, now, rows);
+  // Every computer's accounts, each once (usageAcross.ts).
+  const sources = useUsageSources(true, usage);
+  const own = usagePopoverModel(usage, now, rowsHere(rows));
+  const across = sources.length > 1 ? accountsAcross(sources, now) : [];
+  const agents = across.length ? acrossPopover(across, own, now) : own;
+  const quiet = quietWords(sources);
   const today = todayLines(switchesOf(usage ?? plain), now);
   const status = fresh.isFetching ? "updating…" : updatedWords(at, now);
 
@@ -460,7 +489,7 @@ export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopov
   }
   return {
     status,
-    action: { icon: "restart", label: "Refresh", onClick: () => void fresh.refetch() },
+    action: { icon: "restart", label: "Refresh", onClick: () => (void fresh.refetch(), void queryClient.invalidateQueries({ queryKey: ["device-usage"] })) },
     footer: [
       // Reports › Usage: the Usage Optimizer, history and costs on one page.
       {
@@ -482,6 +511,6 @@ export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopov
         },
       },
     ],
-    children: <UsagePopoverBody agents={agents} ideas={ideasLine(ideasQ.data)} today={today} />,
+    children: <UsagePopoverBody agents={agents} ideas={ideasLine(ideasQ.data)} today={today} quiet={quiet} />,
   };
 }

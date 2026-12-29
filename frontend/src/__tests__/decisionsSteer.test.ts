@@ -557,6 +557,6 @@ describe("the view", () => {
     expect(html).toContain('class="dc-flock dc-flock-rest"');
     expect(html.match(/class="dc-bird"/g)).toHaveLength(3);
     // No session, so no agent at work: not "Your agents are working".
-    expect(html).toContain("Nothing needs you. No agent is working right now.");
+    expect(html).toContain("Nothing waits on you. No agent is working right now.");
   });
 });

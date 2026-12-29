@@ -172,7 +172,10 @@ describe("the row's actions button (⋮)", () => {
     expect(rule).toMatch(/width: 24px;\s*height: 24px;/);
     expect(sheet).toMatch(/\.inst \.kill \{\s*right: 4px;/);
     expect(sheet).toMatch(/\.inst \.row-kebab \{\s*right: 30px;/);
-    expect(sheet).toContain(".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-end {\n  visibility: hidden;");
+    expect(sheet).toContain(".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-info {\n  visibility: hidden;");
+    // A session row's pair sits in the right end's own room, on line 1.
+    expect(sheet).toMatch(/\.inst \.row-acts \.row-kebab,\s*\.inst \.row-acts \.kill \{[^}]*height: 18px;/);
+    expect(sheet).toMatch(/\.inst \.row-end \{[^}]*min-width: var\(--acts-w\);/);
     expect(sheet).not.toMatch(/:hover[^{]*\{[^}]*padding-right/);
   });
 

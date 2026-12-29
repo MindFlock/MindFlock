@@ -1,0 +1,90 @@
+/* Recently closed's "Often used" row (OftenUsed.tsx): one quiet line of
+   project chips over the list. It wraps to a second line at most on a
+   narrow window; the list stays the main thing. No colour for the filter
+   that is on (colour is for state): its chip just gets the text's border. */
+
+.often-used {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0 0 var(--s2);
+}
+
+.often-head {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  flex: none;
+}
+
+.often-item {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  background: var(--bg);
+}
+
+.often-item.on {
+  border-color: var(--text);
+}
+
+.often-item button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--ctl-h-sm);
+  padding: 0 var(--s1);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--r6);
+}
+
+.often-item button:hover {
+  background: var(--hover);
+}
+
+.often-item button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.often-item .often-open {
+  min-width: 0;
+  padding-left: var(--s2);
+}
+
+.often-name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.often-path {
+  font-size: var(--fs-micro);
+  font-family: var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 18ch;
+}
+
+.often-item .often-live {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.often-item .often-icon {
+  color: var(--muted);
+}
+
+.often-item.on .often-icon.often-filter {
+  color: var(--text);
+}
