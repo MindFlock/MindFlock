@@ -267,6 +267,13 @@ class SandboxServer:
             {
                 "HOME": str(self.home),
                 "PATH": os.pathsep.join([str(self.scratch / "bin"), *path_dirs]),
+                # The server adds the login shell's PATH and well-known install
+                # folders (/opt/homebrew/bin, /usr/local/bin) to its own at
+                # boot (backend/pathenv.py): that put the developer's agent
+                # CLIs back in front of a sandbox meant to have none, and
+                # test_first_run saw "Install Codex: done" on a Mac with Codex.
+                # The PATH above is the whole story (as in scripts/preview.py).
+                "MINDFLOCK_NO_PATH_ENRICH": "1",
                 "PORT": str(self.port),
                 "MINDFLOCK_AUTH": "0",
                 "MINDFLOCK_SETTINGS_FILE": str(self.settings_path),

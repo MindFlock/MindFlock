@@ -64,6 +64,7 @@ export function showAppColumn(phones: ReadonlyArray<{ kind?: string }> | null | 
 export const NO_RULE_KINDS: ReadonlyArray<[string, string]> = [
   ["setup", "setup"],
   ["ship", "ship"],
+  ["finished", "finished, not committed"],
   ["ready_for_pr", "ready for a PR"],
   ["branch_moved", "branch moved"],
   ["checks", "checks"],

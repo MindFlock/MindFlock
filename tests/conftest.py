@@ -127,6 +127,10 @@ def _scrub_git_env(environ):
 # only ever NARROW repo discovery, and git hooks do not set them.
 _scrub_git_env(os.environ)
 
+# The person's real home, read once before any test points HOME elsewhere:
+# what _no_real_transcripts keeps every test out of.
+_REAL_HOME = os.path.realpath(os.path.expanduser("~"))
+
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -899,6 +903,32 @@ def _no_pending_pipeline_reconcile():
         if hooks._pipeline_timer is not None:
             hooks._pipeline_timer.cancel()
             hooks._pipeline_timer = None
+
+
+@pytest.fixture(autouse=True)
+def _no_real_transcripts(monkeypatch):
+    """Usage history reads every Claude transcript under each config root
+    (``usage_history._roots``: ``~/.claude*`` and the auth profiles). Under
+    the suite those were the person's REAL transcripts: ``GET /api/usage`` in
+    a test parsed 1,303 of them on a dev Mac (22 s in one test, private data
+    in the middle of a run; on CI there are none). A root inside the real
+    home is dropped; a test that builds its own fake home (HOME=tmp_path) or
+    patches ``_roots`` itself is unchanged."""
+    try:
+        from backend.providers import usage_history as _uh
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        return
+    real_roots = _uh._roots
+
+    def _roots():
+        return {
+            root: account
+            for root, account in real_roots().items()
+            if os.path.realpath(root) != _REAL_HOME
+            and not os.path.realpath(root).startswith(_REAL_HOME + os.sep)
+        }
+
+    monkeypatch.setattr(_uh, "_roots", _roots)
 
 
 @pytest.fixture(autouse=True)

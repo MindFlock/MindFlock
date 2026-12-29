@@ -429,9 +429,14 @@ def route(monkeypatch, tmp_path):
     from backend.web.core import remote
     from backend.web.routes import dispatch as rt
 
+    from backend.web.core import placement_apply
+
     monkeypatch.setenv(
         "MINDFLOCK_PLACEMENT_UNSETTLED_FILE", str(tmp_path / "unsettled.json")
     )
+    # A lost answer is asked about NO_ANSWER_PROBES times, 5 s apart: what is
+    # checked is the outcome, not the gap (as in test_send_once). 10 s → 0.
+    monkeypatch.setattr(placement_apply, "NO_ANSWER_GAP_S", 0.0)
     state = {"up": {ML: True, OLD: False}, "comps": COMPS}
     rig = OldComputer(
         ML,

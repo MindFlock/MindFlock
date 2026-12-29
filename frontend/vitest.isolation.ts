@@ -37,11 +37,32 @@ export const SHARED_STATE: ReadonlyArray<readonly [RegExp, string]> = [
  * frontend/ → why. Keep it short; prefer fixing the test. */
 export const ALSO_ISOLATED: Readonly<Record<string, string>> = {};
 
+/** *text* with its comments and the insides of its string literals blanked,
+ * so "window" in a test's name or in a source snippet it looks for is not
+ * taken for a use of the global. Rough on purpose: a quote inside a regex
+ * literal can blank the rest of that one line (strings never span lines);
+ * the shuffled runs of the shared set are the check behind it
+ * (docs/development.md, "Shared and isolated workers"). */
+export function codeOnly(text: string): string {
+  // One left-to-right pass: whichever starts first (a comment or a string)
+  // wins, so a "//" inside a string is never read as a comment.
+  return text.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g,
+    (m) => {
+      if (m.startsWith("/")) return " ";
+      // A template literal with ${...} holds code: keep it whole.
+      if (m.startsWith("`") && m.includes("${")) return m;
+      return '""';
+    }
+  );
+}
+
 /** Why *path* (under frontend/) must run in a worker of its own, or null when
  * it may share one. */
 export function isolationReason(path: string, text: string): string | null {
   if (path in ALSO_ISOLATED) return ALSO_ISOLATED[path];
-  for (const [re, why] of SHARED_STATE) if (re.test(text)) return why;
+  const code = codeOnly(text);
+  for (const [re, why] of SHARED_STATE) if (re.test(code)) return why;
   return null;
 }
 

@@ -14461,6 +14461,7 @@ function showAppColumn(phones, push) {
 var NO_RULE_LINE = "No switch here; the iPhone app gets these while on: " + [...new Set([
 	["setup", "setup"],
 	["ship", "ship"],
+	["finished", "finished, not committed"],
 	["ready_for_pr", "ready for a PR"],
 	["branch_moved", "branch moved"],
 	["checks", "checks"],

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- An answer lets go everywhere at once. A permission you allowed for a long
+  command stayed "needs you" on the card, the count, the row and the phone
+  until the command finished (half a minute and more), and came and went
+  meanwhile; a refusal came back a few seconds later, and a No's reason waited
+  behind it. Now, wherever it was answered (the card, a key in the terminal,
+  another window, Esc), it is gone within about half a second here and the
+  reason reaches the agent at once; the phone drops it in the same moment
+  instead of at its next look. A new prompt right after still shows.
 - Reopening a session whose folder was tidied away brings its own `.env` and
   other untracked files back, even when the project's checkout hook had just
   made a fresh one; a copy that can't go back stays kept. It no longer touches
@@ -680,8 +688,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Tailscale app found in its bundle, the sandbox refusing a run folder
   under /private/tmp, a tmux socket path past 104 bytes, the Mac's own
   python3 keeping bytecode elsewhere, /tmp being /private/tmp, the real
-  sysctl reading. Three page-test cost budgets read CPU time instead of the
+  sysctl reading, and the journeys' scratch server finding the agent CLIs
+  installed on the Mac. Three page-test cost budgets read CPU time instead of the
   wall clock, so a busy machine no longer fails them.
+- Page tests that read the app's source get it as one module instead of a
+  thousand, and four unit tests no longer sit out a timeout they are not
+  about (10 s, 15 s, 5 s, 5 s). No test reads your own Claude transcripts
+  any more: one used to parse all of them, 15 s on a Mac with many.
 
 ### Fixed
 

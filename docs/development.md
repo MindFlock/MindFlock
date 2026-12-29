@@ -740,7 +740,7 @@ production build is untouched by test settings). CI runs them on every push
 to the bundle-freshness check:
 
 ```bash
-cd frontend && npm test           # 802 files, ~11,000 tests (2026-12-29)
+cd frontend && npm test           # 803 files, ~14,000 tests (2026-12-29)
 ```
 
 **Shared and isolated workers.** vitest normally gives every file a fresh
@@ -762,6 +762,23 @@ picked up at the next `vitest` start (the lists are read once).
 in well under a second") measures with `src/__tests__/cpuTime.ts`
 (`startClock()` / `elapsedMs()`): the CPU time of its own thread, so a busy
 machine no longer fails it while the code is fine.
+
+**The app's sources come as one module.** `sourceText.ts` gets every
+`.ts`/`.tsx`/`.css` under `src/` (but `src/__tests__/`) from the
+`appSources` plugin in `vitest.config.ts` (`virtual:mf-app-sources`): the
+text is written once per run to one JSON file in the system temp folder
+and read from there by each worker. It replaced an eager `import.meta.glob`
+that sent ~1,000 modules (13 MB) to each isolated file that read source
+text, about half a second per file; now about a sixth of that. A new
+source file is picked up at the next `vitest` start.
+
+**No fixed waits in a unit test.** A test that sits out a timeout it is not
+about costs every run. Set the module's wait to zero the way its other
+tests do (`placement_apply.NO_ANSWER_GAP_S`), stub what the route polls
+for (`_row`), and wait for text the fake actually writes. The suite never
+reads the person's own Claude transcripts: `tests/conftest.py`'s
+`_no_real_transcripts` keeps usage history to roots outside the real home
+(one test parsed 1,303 of them on a dev Mac: 15 s, 23 s under load).
 
 ### Source-text page tests
 

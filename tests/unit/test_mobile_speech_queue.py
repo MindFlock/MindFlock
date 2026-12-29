@@ -200,8 +200,10 @@ def test_speech_queue_wiring():
     # "repeat" says the last line as said.
     assert "voice.lastLine = said;" in pump
     assert "speakLine(voice.lastLine" in _whole(js, "voiceRunCommand")
-    # Everything keeps the socket whatever voice is.
-    assert 'voice.prefs.replies === "all"' in _whole(js, "voiceEventsWanted")
+    # Every visible page keeps the socket, voice or not: an answer given
+    # anywhere drops the ask now (measured: up to 4.4 s on the 4 s poll).
+    assert "return !document.hidden;" in _whole(js, "voiceEventsWanted")
+    assert "voiceEventsClose" not in _whole(js, "voiceOff")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

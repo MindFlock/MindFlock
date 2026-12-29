@@ -22,6 +22,14 @@ describe("which test files share a worker", () => {
     expect(isolationReason("x.test.ts", 'barItems("lower")')).toBe("uses a shared registry");
   });
 
+  it("a word in a string or a comment is not a use; code after either still is", () => {
+    expect(isolationReason("x.test.ts", 'it("the window title", () => { expect(code("a.ts")).toContain("window.open"); });')).toBeNull();
+    expect(isolationReason("x.test.ts", "// window is not touched here\nconst a = 1;")).toBeNull();
+    expect(isolationReason("x.test.ts", 'const u = "http://x"; window.name = "a";')).toBe("touches a global");
+    expect(isolationReason("x.test.ts", "const s = `${window.name}`;")).toBe("touches a global");
+    expect(isolationReason("x.test.ts", 'const a = "it\'s"; vi.mock("../api/client");')).toBe("replaces modules");
+  });
+
   it("a file that only reads may share", () => {
     expect(isolationReason("x.test.ts", 'import { code } from "./sourceText";\nexpect(code("a.ts")).toContain("b");')).toBeNull();
     expect(isolationReason("x.test.ts", "const f = vi.fn(); f(1); expect(f).toHaveBeenCalled();")).toBeNull();

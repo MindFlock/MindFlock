@@ -72928,6 +72928,11 @@ function bridgeEvents$2() {
 		if (cur) queryClient.setQueryData(ONE_LIST_KEY, withEventCounts(cur, env.data));
 		queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
 	});
+	ev.subscribe("session.answered", (env) => {
+		const title = String(env?.session || "");
+		if (!title || typeof ev.isReplay === "function" && ev.isReplay(env)) return;
+		noteSessionAnswered(title);
+	});
 }
 function useOneList() {
 	(0, import_react.useEffect)(bridgeEvents$2, []);
@@ -72960,6 +72965,18 @@ function noteAnswered(refs, key = "", now = Date.now()) {
 	});
 	publishAnswered();
 	queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+	setTimeout(() => forgetAnswered(), 15050);
+}
+function noteSessionAnswered(title, now = Date.now()) {
+	const list = queryClient.getQueryData(ONE_LIST_KEY) || null;
+	const ref = "session:" + title;
+	const ids = (list?.cards || []).filter((c) => c.ref === ref && c.band === "blocked").map((c) => c.id);
+	if (!ids.length) return;
+	for (const id of ids) answeredAt.set(id, {
+		at: now,
+		refs: [ref]
+	});
+	publishAnswered();
 	setTimeout(() => forgetAnswered(), 15050);
 }
 function unnoteAnswered(refs, key = "") {

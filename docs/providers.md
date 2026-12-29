@@ -350,6 +350,20 @@ best-effort and can never break a launch. (The Claude provider re-exports these
 primitives — they historically lived in `claude.py` — so existing call-sites and
 tests keep working.)
 
+**An answered prompt ends on the screen, not at the next hook.** Claude's
+`PermissionRequest` hook writes `clarify`, and the next hook is the allowed
+command's `PostToolUse` — a command that runs 60 s left a fresh `clarify`
+marker for 60 s after the person answered (a refusal's `Notification` did the
+same, and a No's reason waited behind it). So a `clarify` marker counts only
+while the screen agrees (`core/agent_state._ask_left_screen`): once a dialog
+was seen at the bottom of the pane and the CLI's input box is drawn again
+(`input_draft` reads it; it is never found under a dialog), the ask is over
+and the pane decides — whatever answered it: the card, a key in a terminal,
+another computer, Esc. A marker whose dialog was never caught counts for 3 s
+when it came from `PermissionRequest` (the hook fires a beat before its box)
+and 0.5 s otherwise. A new prompt writes a new marker (a new file stamp), so
+it is never hidden by the answer to the one before.
+
 **Voice mode rides the same hook script.** One script serves every event, and
 two branches of it are keyed on the payload's `hook_event_name` for the
 phone's voice mode ([web-ui.md](web-ui.md#voice-talking-to-a-session)),

@@ -268,21 +268,24 @@ var MindFlockHome = (function () {
   }
 
   // The two reads the Home makes, each at its own pace; paint follows.
+  // The count and its groups: when their mark moved (MindFlockMarks), every
+  // DECISIONS_MS from a server without marks, or now (`force`: a
+  // decisions.changed event, the Home's own forced refresh).
+  function readDecisions(force) {
+    if (H.decisionsBusy || !(force || MindFlockMarks.due("decisions", H.decisionsAt, DECISIONS_MS))) return;
+    H.decisionsBusy = true;
+    var under = MindFlockMarks.mark("decisions");
+    read("/api/decisions", function (body) {
+      H.decisionsBusy = false;
+      H.decisionsAt = Date.now();
+      if (!body) return;
+      MindFlockMarks.saw("decisions", under);
+      take(body);
+    });
+  }
   function refresh(force) {
     var now = Date.now();
-    // The count and its groups: when their mark moved (MindFlockMarks), or
-    // every DECISIONS_MS from a server without marks.
-    if (!H.decisionsBusy && (force || MindFlockMarks.due("decisions", H.decisionsAt, DECISIONS_MS))) {
-      H.decisionsBusy = true;
-      var under = MindFlockMarks.mark("decisions");
-      read("/api/decisions", function (body) {
-        H.decisionsBusy = false;
-        H.decisionsAt = Date.now();
-        if (!body) return;
-        MindFlockMarks.saw("decisions", under);
-        take(body);
-      });
-    }
+    readDecisions(force);
     // Away and usage on their minute clocks, never while the page is hidden.
     var shown = !(typeof document !== "undefined" && document.hidden);
     if (!H.awayBusy && (force || (shown && now - H.awayAt > AWAY_MS))) readAway();
@@ -466,10 +469,49 @@ var MindFlockHome = (function () {
   // the Home paints again when its count, groups or first card moved.
   function take(body) {
     if (!body || typeof body !== "object") return;
+    H.decisionsRaw = body;
+    body = withoutAnswered(body, Date.now());
     var was = H.decisions ? [needsYouCount(H.decisions), needsYouParts(H.decisions), firstKey(H.decisions)].join("|") : "";
     H.decisions = body;
     H.decisionsAt = Date.now();
     if ([needsYouCount(body), needsYouParts(body), firstKey(body)].join("|") !== was) hook("changed")();
+  }
+
+  // ---- answered anywhere ------------------------------------------------------
+  // An answer given anywhere (session.answered: this phone, the desktop's
+  // card or terminal, another computer) takes that session's WAITING card
+  // off the count now — measured: the phone said "1 needs you" for 2.7-4.4 s
+  // after an answer — and keeps it off while the server still lists it, for
+  // ANSWERED_HOLD_MS at most (the desktop's rule, frontend lib/oneList). A
+  // newer prompt is a card with a new id: it counts.
+  var ANSWERED_HOLD_MS = 15000;
+  H.answered = {};
+  function withoutAnswered(body, now) {
+    for (var id in H.answered) if (now - H.answered[id] > ANSWERED_HOLD_MS) delete H.answered[id];
+    if (!body || !Array.isArray(body.cards)) return body;
+    var gone = 0, counts = {}, k;
+    for (k in body.counts || {}) counts[k] = body.counts[k];
+    var cards = body.cards.filter(function (c) {
+      if (!c || !H.answered[c.id]) return true;
+      gone += 1;
+      if (counts[c.band] > 0) counts[c.band] -= 1;
+      return false;
+    });
+    if (!gone) return body;
+    var out = {};
+    for (k in body) if (k !== "parts") out[k] = body[k];
+    out.cards = cards;
+    out.counts = counts;
+    out.count = Math.max(0, (typeof body.count === "number" ? body.count : cards.length + gone) - gone);
+    return out;
+  }
+  function answered(title) {
+    var raw = H.decisionsRaw, now = Date.now(), hit = false;
+    ((raw && raw.cards) || []).forEach(function (c) {
+      if (c && c.band === "blocked" && c.session && c.session.title === title) { H.answered[c.id] = now; hit = true; }
+    });
+    if (hit) take(raw);
+    return hit;
   }
   function decisions() { return H.decisions; }
   function firstKey(body) {
@@ -1096,7 +1138,8 @@ var MindFlockHome = (function () {
   }
 
   return {
-    mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
+    mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions, answered: answered, readDecisions: readDecisions,
+    withoutAnswered: withoutAnswered,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
     needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, quietRows: quietRows,
     away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway, readWork: readWork, notDone: notDone, paintNotDone: paintNotDone,

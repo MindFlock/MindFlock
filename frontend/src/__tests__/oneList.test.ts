@@ -18,6 +18,7 @@ import {
   headOf,
   nextInGroup,
   noteAnswered,
+  noteSessionAnswered,
   ONE_LIST_KEY,
   ownCardFor,
   parseList,
@@ -126,6 +127,33 @@ describe("the one count and its four groups", () => {
     unnoteAnswered(["session:a"], "flight:1");
     expect(answeredCardsNow().size).toBe(0);
     queryClient.removeQueries({ queryKey: ONE_LIST_KEY });
+  });
+
+  it("an answer given anywhere takes the session's waiting card off at once, never a newer one", () => {
+    // Measured with a real agent: a permission answered in the terminal, in
+    // another browser or on the phone left Needs you at 1 for ~0.6 s in every
+    // window (the refetch after decisions.changed). session.answered reaches
+    // them all first.
+    const card = (id: string, band = "blocked", title = "a") => ({ id, kind: "permission", glyph: "", band, session: { title }, subject: title, since: 1, headline: "", short: "", ref: "session:" + title });
+    const body = (...cards: ReturnType<typeof card>[]) =>
+      parseList({ count: cards.length, counts: { blocked: cards.filter((c) => c.band === "blocked").length, to_check: cards.filter((c) => c.band === "to_check").length }, groups: [], cards })!;
+    queryClient.setQueryData(ONE_LIST_KEY, body(card("perm-1"), card("chk-b", "to_check", "b")));
+    noteSessionAnswered("a");
+    expect([...answeredCardsNow()]).toEqual(["perm-1"]);
+    expect(countOf(body(card("perm-1"), card("chk-b", "to_check", "b")), answeredCardsNow()).count).toBe(1);
+    // The next prompt of the same session is a card of its own: it counts.
+    expect(countOf(body(card("perm-2"), card("chk-b", "to_check", "b")), answeredCardsNow()).count).toBe(2);
+    // Only its waiting card: a card to check about the same session stays.
+    queryClient.setQueryData(ONE_LIST_KEY, body(card("chk-a", "to_check")));
+    noteSessionAnswered("a");
+    expect(answeredCardsNow().has("chk-a")).toBe(false);
+    unnoteAnswered(["session:a"]);
+    queryClient.removeQueries({ queryKey: ONE_LIST_KEY });
+  });
+
+  it("the list's bridge takes session.answered, replays aside", () => {
+    const src = code("lib/oneList.ts");
+    expect(src).toMatch(/ev\.subscribe\("session\.answered"[\s\S]{0,300}isReplay[\s\S]{0,120}noteSessionAnswered\(title\)/);
   });
 
   it("the event's count moves the numbers before the refetch", () => {

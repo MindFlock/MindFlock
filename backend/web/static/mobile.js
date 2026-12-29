@@ -12400,8 +12400,12 @@
 
   // --- the events socket: /api/events while voice is on ---------------------------
   // The socket is open while voice is on, and with Everything whatever voice is.
+  // The socket is open while the page shows, voice or not: an ask answered
+  // anywhere (session.answered) and a new one (activity_changed → clarify)
+  // reach the list now, not at the next 4 s poll. Speech stays Everything's
+  // and voice's alone (voiceTurnLine, voice.onEvent).
   function voiceEventsWanted() {
-    return !document.hidden && (voice.state !== "off" || voice.prefs.replies === "all");
+    return !document.hidden;
   }
   function voiceEventsOpen() {
     if (voice.events || !voiceEventsWanted()) return;
@@ -12466,11 +12470,14 @@
     if (s) { try { s.onclose = null; s.close(); } catch (e) {} }
   }
   // A check card added or changed: Ready to check refetches now (the socket
-  // is open only with voice; otherwise Home's poll catches it).
+  // is open while the page shows; a hidden page catches up on its poll).
   function reviewOnEvent(f) {
     if (f && f.event === "todo.review" && window.MindFlockHomeReview) window.MindFlockHomeReview.refresh(true);
   }
   voice.onEvent = function (f) {
+    // The list changed on the server: the Home's count reads it now, not
+    // at the next mark.
+    if (f && f.event === "decisions.changed" && window.MindFlockHome && window.MindFlockHome.readDecisions) window.MindFlockHome.readDecisions(true);
     askOnEvent(f);   // every session's asks, whichever one voice is on
     voiceOnTurn(f);  // Everything: every session's finished turn
     reviewOnEvent(f);
@@ -13424,11 +13431,8 @@
     voiceSttRelease();
     voiceSpeechStop(true);
     voiceAckStop();
-    // Everything keeps the socket: other sessions' turns are still read.
-    if (voice.prefs.replies !== "all") {
-      voiceEventsClose();
-      voice.eventsSeq = 0;
-    }
+    // The socket stays while the page shows (voiceEventsWanted): asks and
+    // answers are pushed, and Everything still reads other sessions' turns.
     voiceWakeRelease();
     voice.pendingSay = null;
     voice.dialog = null;
@@ -13902,7 +13906,7 @@
     if (voice.state === "off") {
       // Everything with voice off: the socket and the queue follow the page.
       if (document.hidden) { voiceSpeechStop(true); voiceEventsClose(); }
-      else if (voice.prefs.replies === "all") { voice.eventsBackoff = 1000; voiceEventsOpen(); }
+      else { voice.eventsBackoff = 1000; voiceEventsOpen(); }
       return;
     }
     if (document.hidden) {
@@ -14241,8 +14245,7 @@
     // Every prompt anywhere asks for a Say line while Everything is on.
     if ((was === "all") !== (voice.prefs.replies === "all")) voiceSayAllPost(voice.prefs.replies === "all");
     // Everything listens to every session, voice on or off.
-    if (voice.prefs.replies === "all") voiceEventsOpen();
-    else if (voice.state === "off") voiceEventsClose();
+    voiceEventsOpen();
   });
   // Listen for "MindFlock": this tap makes (or resumes) the AudioContext the
   // standby records through and the chime plays through.
@@ -14547,8 +14550,15 @@
       delete ask.hints[title];
       return;
     } else if (ev === "session.answered") {
-      // Answered somewhere (this phone, the desktop, an agent): the rows
-      // are read now, so the entry and the count drop without a 4 s wait.
+      // Answered somewhere (this phone, the desktop, its terminal, an
+      // agent): its ask is off the list now, and the rows are read at once
+      // — never held back by a poll a moment ago (measured: 2.7 s).
+      (ask.all || []).forEach(function (e) { if (e.title === title) ask.answered[e.key] = true; });
+      if (window.MindFlockHome && window.MindFlockHome.answered) window.MindFlockHome.answered(title);
+      askRefresh();
+      ask.pollAsked = Date.now();
+      poll();
+      return;
     } else if (!(ev === "session.activity_changed" && f.new === "clarify")) {
       return;
     }

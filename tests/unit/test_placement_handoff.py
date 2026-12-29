@@ -2630,6 +2630,11 @@ class TestRoutes:
             "start_background",
             lambda title, device, **kw: started.append(device) or {"state": "running"},
         )
+        # The session is listed (the route otherwise waits 30 x 0.5 s for its
+        # row to appear, which this test is not about).
+        monkeypatch.setattr(
+            Hd, "_row", lambda t: {"title": t, "activity": "idle", "status": "ready"}
+        )
         # Not placed here by anyone: refused.
         monkeypatch.setattr(remote_origin, "placed_from", lambda title, inst=None: None)
         r = c.post("/api/instances/moved/handoff", json={"device": "laptop"})

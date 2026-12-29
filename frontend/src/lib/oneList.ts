@@ -476,6 +476,16 @@ function bridgeEvents(): void {
     if (cur) queryClient.setQueryData(ONE_LIST_KEY, withEventCounts(cur, env.data));
     void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
   });
+  // An answer given anywhere — a card here, the session's terminal, another
+  // browser, the phone, another computer (backend _announce_answered) — takes
+  // that session's waiting card off the numbers now, in every window; the
+  // list's own refetch follows. Replays (history after a reconnect) only
+  // refetch.
+  ev.subscribe("session.answered", (env: EventEnvelope) => {
+    const title = String(env?.session || "");
+    if (!title || (typeof ev.isReplay === "function" && ev.isReplay(env))) return;
+    noteSessionAnswered(title);
+  });
 }
 
 /** The server's list (null until read, or from a server without it). */
@@ -524,6 +534,21 @@ export function noteAnswered(refs: readonly string[], key = "", now = Date.now()
   for (const id of answeredCards(refs, queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null)) answeredAt.set(id, { at: now, refs });
   publishAnswered();
   void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+  setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
+}
+
+/** `title`'s prompt was answered (anywhere): its WAITING card — the one
+ * listed now, never a newer prompt's card, never its card to check — is off
+ * the numbers until the server's list drops it (or the hold lapses). */
+export function noteSessionAnswered(title: string, now = Date.now()): void {
+  const list = queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null;
+  const ref = "session:" + title;
+  const ids = (list?.cards || []).filter((c) => c.ref === ref && c.band === "blocked").map((c) => c.id);
+  if (!ids.length) return;
+  for (const id of ids) answeredAt.set(id, { at: now, refs: [ref] });
+  publishAnswered();
+  // No read of its own: the server's decisions.changed re-reads the list as
+  // it drops the card, and until then the answered set keeps it off.
   setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
 }
 

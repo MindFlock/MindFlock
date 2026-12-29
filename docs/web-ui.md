@@ -13684,9 +13684,13 @@ row in the Sessions sheet reads **Asks permission** (a dialog) or **Question**
 (prose), the desktop's words, with the ask under it (a prose question no
 longer reads *Idle*), tapping it opens the session with its
 ask sheet on top, and the tab's title counts the asking sessions
-(`(2) MindFlock — Mobile`). Asks arrive with the 4 s session poll; while voice
-is on, the events socket's `session.question` / clarify frames bring them at
-once.
+(`(2) MindFlock — Mobile`). The events socket's `session.question` / clarify
+frames bring asks at once (the 4 s session poll catches the rest); its
+`session.answered` takes the session's ask off the sheet, its row and the
+Home's "needs you" count in the same moment, wherever it was answered
+(`MindFlockHome.answered`: that session's waiting card stays off the count
+while the server still lists it, 15 s at most), and `decisions.changed`
+re-reads the count now.
 
 **Answering by voice.** The sheet's 🎙 listens for the answer to the ask shown
 (it selects that session first — voice follows the selection). A dialog goes
@@ -14644,9 +14648,9 @@ made has played.
 
 The page remembers, per browser (`localStorage`): the voice session and
 whether voice was on (the next visit offers **Tap to resume voice**), the
-speech rate, the chosen voice and Hands-free. The events socket is open only
-while voice is on (`?since=<seq>` on reconnect, 1→30 s backoff; a fresh
-connect ignores the replayed backlog).
+speech rate, the chosen voice and Hands-free. The events socket is open
+while the page is visible, voice or not (`?since=<seq>` on reconnect, 1→30 s
+backoff; a fresh connect ignores the replayed backlog).
 
 ## Addons in the frontend
 

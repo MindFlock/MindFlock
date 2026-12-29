@@ -1,8 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { splitByIsolation } from "./vitest.isolation";
+import { splitByIsolation } from "./vitest.isolation.ts";
 
 // Unit tests cover the pure, side-effect-free logic modules (layout / diff /
 // keymap / ordering / stage). They need no DOM, so the lightweight "node"
@@ -21,6 +24,54 @@ function testFiles(dir = join(HERE, "src"), out: Record<string, string> = {}) {
   return out;
 }
 
+/** The app's sources for src/__tests__/sourceText.ts, as one module:
+ * `virtual:mf-app-sources` → { "lib/keymap.ts": "<its text>", … }, every
+ * .ts/.tsx/.css under src/ but src/__tests__/.
+ *
+ * It replaces an eager `import.meta.glob(…?raw)`: that made every isolated
+ * test file that reads source text load ~1,000 modules, 13 MB of text sent
+ * to its worker and parsed again, about half a second each. The plugin
+ * writes the text once per run to one JSON file in the system temp folder;
+ * the module reads it from disk in the worker (one read, one JSON.parse). */
+function appSources(): Plugin {
+  const id = "virtual:mf-app-sources";
+  const resolved = "\0" + id;
+  return {
+    name: "mf-app-sources",
+    resolveId: (source) => (source === id ? resolved : null),
+    load(loadId) {
+      if (loadId !== resolved) return null;
+      const src = join(HERE, "src");
+      const out: Record<string, string> = {};
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const p = join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (p !== join(src, "__tests__")) walk(p);
+          } else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+            out[relative(src, p).split("\\").join("/")] = readFileSync(p, "utf8");
+            this.addWatchFile(p);
+          }
+        }
+      };
+      walk(src);
+      const sorted = Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
+      // One file per checkout in the system temp folder, replaced whole
+      // (write then rename), so a second run never reads half of it and
+      // nothing piles up.
+      const key = createHash("sha1").update(HERE).digest("hex").slice(0, 12);
+      const file = join(tmpdir(), `mf-app-sources-${key}.json`);
+      const part = `${file}.${process.pid}`;
+      writeFileSync(part, JSON.stringify(sorted));
+      renameSync(part, file);
+      return [
+        'const fs = globalThis.process.getBuiltinModule("node:fs");',
+        `export default JSON.parse(fs.readFileSync(${JSON.stringify(file)}, "utf8"));`,
+      ].join("\n");
+    },
+  };
+}
+
 // Two projects over the same files: the ones that leave nothing behind share
 // workers and their imported modules (`isolate: false`, far fewer imports);
 // the ones that mock, stub or fake get a fresh worker each, as before.
@@ -28,6 +79,7 @@ function testFiles(dir = join(HERE, "src"), out: Record<string, string> = {}) {
 const { shared, isolated } = splitByIsolation(testFiles());
 
 export default defineConfig({
+  plugins: [appSources()],
   test: {
     environment: "node",
     setupFiles: ["./src/__tests__/setup.ts"],
