@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- Reopening a session whose folder was tidied away brings its own `.env` and
+  other untracked files back, even when the project's checkout hook had just
+  made a fresh one; a copy that can't go back stays kept. It no longer touches
+  git's note of your other worktrees (one on an unplugged drive).
 - One account is one line, however many of your computers use it. The bar's
   usage shows the accounts in use now and on which computer ("41% laptop,
   63% ml-rig"); the pop-up lists each account once with where it is used.
@@ -41,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was lost without a word, and after a wake the keyboard goes to the agent, not
   to the tile's Hide button that the next Enter pressed. And while the server
   restarts, the tiles stay put instead of sliding under "Restoring sessions…".
+  A message sent to a session whose box holds words you typed and did not
+  send waits behind them (the tile's Queue tab counts it), where it was typed
+  onto them and sent with them as one prompt. A tile waiting on you no
+  longer draws an empty band under its card when the session is on no route.
 - The Usage pop-up lists the accounts of every computer of yours, each as
   that computer reads them, and the bar shows the focused session's one.
 - A new session starts from the project's main branch, whatever branch the
@@ -68,9 +76,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and is hidden when every line goes to a session that exists; a pick there
   wins over the words. The box's field has one quiet focus style at every
   width.
+- Finished work nobody committed gets a card in Needs you: "Add the stats
+  client: 3 files changed, not committed yet", with **Commit it** (nothing is
+  pushed) and **Not yet…**. Not done yet says what an unmerged branch has and
+  the next step ("Finished, 3 files not committed", "Committed, not pushed
+  yet", "Pushed, no PR yet", "PR open, not merged yet") instead of "Not
+  merged yet". An agent that waits on your answer comes first in Needs you,
+  before an overlap or a check. A Bash permission says "Wants to run a
+  command", not "Wants to change a file". A check's proof ("the agent says
+  so; not checked") and the Next line under the stack wrap instead of being
+  cut, at any width. While a card's paragraph still reads the agent's last
+  message, it no longer says the agent left none.
 - Every Needs you card says what is going on in a short paragraph, the same
-  on the web and the phone: what it was asked, what it did or wants and why,
-  and what Yes and No each do. Files and checks are under Details, shut, with
+  on the web and the phone, with only what the card doesn't show already:
+  what the work is, why it asks now, and what is risky or can't be undone
+  ("…, and wants to add redis as a dependency for it. That adds a new
+  package to the project."). No time, no "Yes: / No:", no repeat of the
+  headline. Files and checks are under Details, shut, with
   one line. Headlines are whole, and a card to check says what is ready
   instead of "Ready to review".
 - A question is answered in its Needs you card, every step and option. One

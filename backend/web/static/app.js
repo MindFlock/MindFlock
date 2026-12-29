@@ -76364,10 +76364,11 @@ var SERVER_KINDS = {
 };
 function serverKeysFor(card, cards) {
 	if (!cards?.length) return null;
+	const copyOf = card.served?.id;
 	const kinds = SERVER_KINDS[card.kind];
-	if (!kinds) return null;
+	if (!kinds && !copyOf) return null;
 	const refs = new Set(refsOf(card));
-	const hit = cards.find((c) => refs.has(c.ref) && kinds.includes(c.kind));
+	const hit = copyOf ? cards.find((c) => "id" in c && c.id === copyOf) : cards.find((c) => refs.has(c.ref) && kinds.includes(c.kind));
 	if (!hit) return null;
 	return keysOf$1(hit) ?? {
 		outward: false,
@@ -127026,6 +127027,9 @@ function laneRouteOf(inst) {
 	if (inst.lane?.owner && inst.lane.owner !== inst.title) return "";
 	return lane;
 }
+function routeStripShown(inst, size) {
+	return size === "inline" || !!shownRow(inst) || !!laneRouteOf(inst);
+}
 function onRouteNow(i) {
 	if (i.flight && isLive(i.flight)) return true;
 	return !!laneRouteOf(i) && i.autopilot?.state !== "done";
@@ -163199,10 +163203,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				status,
 				focused,
 				decision,
-				route: (size) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneRouteStrip, {
+				route: (size) => routeStripShown(inst, size) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneRouteStrip, {
 					inst,
 					size
-				}),
+				}) : null,
 				line: fullLine ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneFullLine, {
 					inst,
 					chip: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneRouteChip, { inst })

@@ -25,7 +25,7 @@ const { DecisionCard: DecisionCardFace, reviewLine } = await import("../componen
 const { enterAct, UNREAD_LINE } = await import("../components/decisions/QuestionBlock");
 
 const STORY =
-  "It was asked to export invoices as CSV with a background job. Before asking, it said: I need redis for the job queue. It wants to run the command shown below. Yes: Runs this one command. No: Answers No and tells it why.";
+  "It is exporting invoices as CSV with a background job, and wants to add redis as a dependency for it. Before asking, it said: I need redis for the job queue. That adds a new package to the project.";
 
 function server(over: Partial<ServerCard> = {}): ServerCard {
   return {
@@ -172,6 +172,18 @@ describe("finished work nobody committed has a card (walk F7)", () => {
     expect(face.yes?.effect).toBe("Commits its 3 files on feat/billing-export; nothing is pushed");
     const html = renderToStaticMarkup(createElement(DecisionCardFace, { card: deck[0], face, size: "full", onPress: () => {} }));
     expect(html).toContain("3 files changed, not committed yet");
+  });
+  it("a commit on this computer is a plain Y: the copy takes its own server card's flags, not its label", async () => {
+    const { serverKeysFor } = await import("../lib/outwardKeys");
+    const fin = server({ id: "f2", kind: "finished", band: "to_check", ref: "session:worker-api", session: { title: "worker-api", agent: "claude" },
+      yes: { label: "Commit it", effect: "Commits its 3 files; nothing is pushed", op: "yes", outward: false, careful: false },
+      no: { label: "Not yet…", effect: "The agent gets your why", op: "no", note_required: true } });
+    const [copy] = reconcileDeck([], [fin]);
+    const keys = serverKeysFor(copy, [fin]);
+    expect(keys?.outward).toBe(false);
+    const face = cardFace(copy, "friendly", keys);
+    expect(face.yes?.outward).toBe(false);
+    expect(face.yes?.key).toBe("Y");
   });
 });
 

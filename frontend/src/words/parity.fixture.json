@@ -985,6 +985,25 @@
     "id": "w-rate",
     "project": "shop"
    }
+  },
+  {
+   "id": "c32",
+   "kind": "finished",
+   "glyph": "k-review",
+   "band": "to_check",
+   "session": {
+    "title": "theme-toggle"
+   },
+   "subject": "theme-toggle",
+   "since": 1798300000,
+   "headline": "Dark mode switch: 3 files changed, not committed yet",
+   "short": "Dark mode switch: 3 files changed, not committed yet",
+   "ref": "session:theme-toggle",
+   "yes": {
+    "label": "Commit it",
+    "effect": "Commits its 3 files; nothing is pushed",
+    "op": "yes"
+   }
   }
  ]
 }

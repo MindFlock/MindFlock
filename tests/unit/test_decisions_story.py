@@ -92,15 +92,43 @@ def test_clean_of_nothing_is_nothing():
 # --------------------------------------------------------------------------- #
 # The paragraph
 # --------------------------------------------------------------------------- #
-def test_facts_when_nothing_was_said_never_invented():
+def test_facts_say_only_what_the_card_does_not_owner_example():
+    """The owner's billing-export card: the headline, "1 min ago" and each
+    button's line are on the card already. The paragraph is the work, why
+    it asks now, and what changes."""
     out = st.compose(_perm(), ROW, now=1000.0 + 4 * 60)
     assert out["from"] == "facts"
     assert out["story"] == (
-        "It was asked to export invoices as CSV with a background job. "
-        "It started waiting for you 4 minutes ago and left no message before it asked. "
-        "It wants to run a command. It says why: add redis as a dependency. "
-        "Yes: Runs this one command. No: Answers No and tells it why."
+        "It is exporting invoices as CSV with a background job, and wants to "
+        "add redis as a dependency for it. That adds a new package to the project."
     )
+
+
+def test_no_time_no_missing_message_no_yes_no_no_headline_twice():
+    out = st.compose(_perm(), ROW, now=1000.0 + 4 * 60)
+    for gone in ("minute", "ago", "no message", "Yes:", "No:", "It wants to run"):
+        assert gone not in out["story"]
+
+
+def test_a_check_card_that_only_repeats_its_headline_says_nothing():
+    """ "It was asked to draft the 1.4 release notes. Yes: Already committed…"
+    under "Drafted the 1.4.0 release notes from the merged PRs.": both are
+    on the card already."""
+    card = _perm(
+        kind="review",
+        headline="Drafted the 1.4.0 release notes from the merged PRs.",
+        look_at=None,
+        yes={"effect": "Already committed; pushes it and opens a PR into main"},
+        no={"effect": "You say why and the agent fixes it"},
+    )
+    out = st.compose(card, {"task": "Draft the 1.4 release notes"})
+    assert out["story"] == ""
+
+
+def test_a_check_card_says_the_work_when_the_headline_does_not():
+    card = _perm(kind="review", headline="2 tests failed", look_at=None)
+    out = st.compose(card, {"task": "Find out why the dashboard test is flaky"})
+    assert out["story"] == "It was asked to find out why the dashboard test is flaky."
 
 
 def test_its_last_message_comes_before_the_task_alone():
@@ -108,8 +136,28 @@ def test_its_last_message_comes_before_the_task_alone():
         _perm(), ROW, reply="I need redis for the job queue, so I'm adding it."
     )
     assert out["from"] == "reply"
-    assert "Before asking, it said: I need redis for the job queue" in out["story"]
-    assert out["story"].startswith("It was asked to export invoices")
+    assert out["story"] == (
+        "It is exporting invoices as CSV with a background job, and wants to "
+        "add redis as a dependency for it. Before asking, it said: I need redis "
+        "for the job queue, so I'm adding it. That adds a new package to the project."
+    )
+
+
+def test_what_cannot_be_undone_is_said():
+    for cmd, line in (
+        ("rm -rf build/cache", "That can't be undone."),
+        ("git push --force origin main", "That can't be undone."),
+        ("git reset --hard HEAD~3", "That can't be undone."),
+        ("git push origin main", "That sends work off this computer."),
+        ("npm install left-pad", "That adds a new package to the project."),
+    ):
+        card = _perm(
+            headline="Wants to run a command: " + cmd,
+            look_at={"text": cmd, "kind": "command"},
+        )
+        row = {"task": "Tidy the build", "asking": {"dialog": {"command": cmd}}}
+        out = st.compose(card, row)
+        assert out["story"] == "It is tidying the build. " + line, cmd
 
 
 def test_the_report_comes_first():
@@ -126,10 +174,10 @@ def test_the_report_comes_first():
         reply="ignored",
     )
     assert out["from"] == "report"
-    assert "Its report: Wrote one line per merged PR." in out["story"]
-    # The headline is not said twice.
-    assert "Drafted the notes." not in out["story"]
-    assert "ignored" not in out["story"]
+    assert out["story"] == (
+        "It was asked to export invoices as CSV with a background job. "
+        "Its report: Wrote one line per merged PR."
+    )
 
 
 def test_a_report_that_is_the_headline_is_not_a_missing_report():
@@ -145,36 +193,58 @@ def test_a_report_that_is_the_headline_is_not_a_missing_report():
 
 
 def test_a_lead_names_itself_as_who_asked():
-    out = st.compose(_perm(), dict(ROW, parent="orchestrator"))
-    assert out["story"].startswith("orchestrator asked it to export invoices")
+    card = _perm(kind="review", headline="Ready to check", look_at=None)
+    out = st.compose(card, dict(ROW, parent="orchestrator"))
+    assert out["story"] == (
+        "orchestrator asked it to export invoices as CSV with a background job."
+    )
 
 
-def test_a_choice_says_to_pick_not_yes_and_no():
+def test_a_choice_says_its_work_and_no_filler():
     card = _perm(
         kind="choice",
+        headline="Which database should the dashboard stats use?",
         yes=None,
         no=None,
         look_at=None,
         choice={"options": [{"key": "1"}]},
     )
-    out = st.compose(card, {"task": "Pick the database"})
-    assert out["story"].endswith(
-        "Pick one of its answers below; nothing happens until you do."
+    out = st.compose(card, {"task": "Add dashboard stats"})
+    assert out["story"] == "It is adding dashboard stats."
+
+
+def test_an_ask_with_nothing_known_says_only_what_the_command_changes():
+    out = st.compose(_perm(), {"title": "billing-export"})
+    assert out["story"] == "That adds a new package to the project."
+    out = st.compose(
+        _perm(look_at={"text": "ls", "kind": "command"}), {"title": "billing-export"}
     )
-    assert "Yes:" not in out["story"]
+    assert out["story"] == ""
+
+
+def test_a_task_that_is_not_an_order_reads_as_what_it_works_on():
+    out = st.compose(_perm(look_at=None), {"task": "CSV export for invoices"})
+    assert out["story"] == "It is working on CSV export for invoices."
 
 
 def test_the_model_speaks_only_when_nothing_else_did():
     out = st.compose(
         _perm(),
         ROW,
-        model="It was asked to export invoices. It waits for an OK to add redis.",
+        model="It is exporting invoices. It waits for an OK to add redis.",
     )
     assert out["from"] == "model"
-    assert out["story"].startswith(
-        "It was asked to export invoices. It waits for an OK"
+    assert out["story"] == (
+        "It is exporting invoices. It waits for an OK to add redis. "
+        "That adds a new package to the project."
     )
-    assert out["story"].endswith("No: Answers No and tells it why.")
+
+
+def test_the_model_is_asked_for_what_the_card_does_not_show():
+    p = st.model_prompt(_perm(), ROW)
+    assert "headline" not in p.lower() or "already" in p.lower()
+    assert "Do not repeat" in p
+    assert "how long ago" in p
 
 
 # --------------------------------------------------------------------------- #
@@ -230,7 +300,9 @@ def test_attach_asks_the_model_once_when_nothing_was_said():
     assert asked == ["c1"]
 
 
-def test_attach_with_the_model_off_says_the_facts_and_keeps_minutes_true():
+def test_attach_with_the_model_off_says_the_facts_never_the_minutes():
+    """The card's head says how long ago; the paragraph never does (it would
+    go stale while the facts are kept)."""
     cards = [_perm()]
     st.attach(
         cards,
@@ -241,17 +313,8 @@ def test_attach_with_the_model_off_says_the_facts_and_keeps_minutes_true():
         now=1000.0 + 120,
     )
     assert cards[0]["story_from"] == "facts"
-    assert "2 minutes ago" in cards[0]["story"]
-    later = [_perm()]
-    st.attach(
-        later,
-        {"billing-export": ROW},
-        reply=lambda t: "x",
-        model=lambda c, r: "y",
-        background=False,
-        now=1000.0 + 600,
-    )
-    assert "10 minutes ago" in later[0]["story"]
+    assert cards[0]["story"].startswith("It is exporting invoices")
+    assert "ago" not in cards[0]["story"]
 
 
 def test_the_model_is_off_under_tests_and_with_words_only(monkeypatch):
@@ -508,3 +571,40 @@ def test_a_proof_line_is_never_cut_walk_f12():
     checks = {c["name"]: c for c in card["review"]["checks"]}
     assert checks["Exports CSV"]["detail"] == " ".join(how.split())
     assert checks["Handles refunds"]["detail"] == D.NO_PROOF
+
+
+def test_before_its_message_is_read_the_card_never_says_it_left_none():
+    """The transcript is read on the background thread: meanwhile the card
+    says only what is known, never "without a message" (seen in the
+    scratch app: the agent had left one)."""
+    import threading
+
+    gate = threading.Event()
+
+    def slow_reply(title):
+        gate.wait(5)
+        return "I added the stats client with a test."
+
+    card = _perm(id="c-slow")
+    st.attach(
+        [card],
+        {"billing-export": ROW},
+        now=1100.0,
+        reply=slow_reply,
+        model=lambda c, r: "",
+        done=lambda: None,
+    )
+    assert "message" not in card["story"]
+    assert card["story_from"] == "facts"
+    gate.set()
+    # Once read and empty, it may say so.
+    card2 = _perm(id="c-none")
+    st.attach(
+        [card2],
+        {"billing-export": ROW},
+        now=1100.0,
+        reply=lambda t: "",
+        model=lambda c, r: "",
+        background=False,
+    )
+    assert "message" not in card2["story"]

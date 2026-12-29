@@ -247,7 +247,7 @@ describe("Pane wiring", () => {
   const pane = code("components/grid/Pane.tsx");
 
   it("the route slot holds the strip; the old PaneFlightStrip is off the tile", () => {
-    expect(pane).toContain("route={(size) => <PaneRouteStrip inst={inst} size={size} />}");
+    expect(pane).toContain("route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}");
     expect(pane).toContain("line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}");
     expect(pane).not.toContain("PaneFlightStrip");
   });

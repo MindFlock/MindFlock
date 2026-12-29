@@ -107,7 +107,9 @@ A tile has:
 
 **Needs you** (Alt+J) is one list of everything that waits on you, in four
 groups: **Waiting on you**, **Stopped or failing**, **To check** and **From
-your list**. The lower bar's count is that list's count.
+your list**. The lower bar's count is that list's count. An agent that waits
+on your answer (a permission, a question, a choice, a plan) always comes first,
+before any other card, even in the moment before the server lists its ask.
 
 - **One at a time** shows one card. **All at once** shows them all.
 - The list of everything that waits on you is the one column on the left: it
@@ -126,6 +128,11 @@ your list**. The lower bar's count is that list's count.
   cards in **Waiting on you** like the rest, with the same two buttons and
   keys as on the phone. Every card the count counts is a card you can answer
   here.
+- A session that finished its turn with files it did not commit gets a card
+  in **To check**: "Add the stats client: 3 files changed, not committed yet",
+  with **Commit it** (it commits them on its branch; nothing is pushed, so a
+  plain Y presses it) and **Not yet…** (your why goes to the agent). It never
+  shows while the agent works, asks, or has a check card of its own.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer. It never covers a button, link or field of the page: with one
   under the bottom right it goes to the top right, under the two top bars,
@@ -133,9 +140,11 @@ your list**. The lower bar's count is that list's count.
   terminal, even one that fills the screen (only the pane you type in moves
   it). It never repeats an ask the page shows itself, such as a Needs you
   row on Routes › Running by itself.
-- Each card's body is a short paragraph in reading size: what it was asked,
-  what it did or wants and why, and what Yes and No each do. The phone shows
-  the same words. A card to check keeps its changed files and checks under
+- Each card's body is a short paragraph in reading size, with only what the
+  card doesn't already show: what the work is, why it asks now, and what is
+  risky or can't be undone. Never the time, what the buttons do, or the
+  headline again; one short sentence, or none, is fine. The phone shows the
+  same words. A card to check keeps its changed files and checks under
   **Details**, shut, with one line ("6 files changed, checks: all 2
   passed"). A command it wants to run stays on the card, whole.
 - A question is answered in its card: every step, every option with its
@@ -276,7 +285,10 @@ timer. It has two tabs:
 **Not done yet** (the lower bar in Needs you, and a line on the phone's Home)
 lists everything you started that isn't live and checked, in groups: Something's
 wrong, Waits for you, Checking it live, Waits for the deploy, Being built.
-A row says what it waits for, how long, and has one button at most: **Send it
+A row says what it waits for, how long, and has one button at most. Unmerged
+work says what is there and the next step: "Finished, 3 files not committed"
+(look it over in Needs you, then commit it), "Committed, not pushed yet",
+"Pushed, no PR yet", "PR open, not merged yet". **Send it
 back** gives the session what the live check saw, **Open card** goes to the
 card that asks. The rest is under the row's ⋯: **Something's wrong** (your words go
 to the session), **Set aside**, **Open session**. A row that was sent back reads "Sent

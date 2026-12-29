@@ -150,6 +150,7 @@ def test_every_pushed_kind_names_its_rule_and_every_rule_is_real():
     assert uncovered == {
         "setup",
         "ship",
+        "finished",
         "ready_for_pr",
         "branch_moved",
         "checks",

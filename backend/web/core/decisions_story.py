@@ -1,9 +1,13 @@
 """Needs you: the paragraph on every card (``story``), the same on every reader.
 
-A card's headline says what waits; its ``story`` says enough to decide: two
-to five plain sentences — what it was asked to do, what the agent did or
-wants to do and why, and what Yes and No each do. The web stack, the corner
-card and the phone print it as the card's body, whole.
+A card's headline says what waits, its head how long ago, each button what
+it does. Its ``story`` carries only what the person can't see there: what the
+work is, why it asks this now, what changes if they agree and what is risky
+or can't be undone ("It is exporting invoices as CSV with a background job,
+and wants to add redis as a dependency for it. That adds a new package to
+the project."). No time, no "left no message", no "Yes: / No:", no sentence
+that repeats the headline; one short sentence, or none, is fine. The web
+stack, the corner card and the phone print it as the card's body, whole.
 
 Where the words come from, the first that has any:
 
@@ -24,8 +28,8 @@ When neither a report nor a message is there, ONE short call to the small
 helper model MindFlock uses for placing prompts (``core.prompt_router``'s
 one-shot, the same "Dispatch › model" setting: none when that says
 ``words``), made once per card and kept. With that off too, or when it fails:
-honest facts ("It was asked to … It stopped 4 minutes ago without a
-message.") — never an invented sentence.
+the facts in hand (the work, the agent's why, what the command changes) —
+never an invented sentence.
 
 Never waited for: :func:`attach` gives every card its paragraph at once from
 what is in hand (a report, or the facts) and reads the transcript (and asks
@@ -50,10 +54,9 @@ __all__ = [
     "attach",
     "clean",
     "compose",
-    "facts_line",
     "reset",
+    "risk_line",
     "topic_of",
-    "yes_no_line",
 ]
 
 #: The most sentences taken from one source, and the most characters.
@@ -199,68 +202,124 @@ def topic_of(row: Optional[dict], card: Optional[dict] = None) -> str:
     return ""
 
 
-def asked_line(row: Optional[dict]) -> str:
-    """ "It was asked to export invoices as CSV with a background job." """
-    row = row or {}
-    task = clean(row.get("task") or row.get("task_headline") or "", 2, 240)
-    if not task:
-        return ""
-    lead = str(row.get("parent") or "")
-    who = ("%s asked it to " % lead) if lead else "It was asked to "
-    return who + _end(_lower_first(task))
-
-
-def _ago_words(since: float, now: float) -> str:
-    s = max(0.0, now - float(since or 0.0))
-    if not since or s < 60:
-        return "just now"
-    if s < 3600:
-        m = int(s // 60)
-        return "%d minute%s ago" % (m, "" if m == 1 else "s")
-    if s < 86400:
-        h = int(s // 3600)
-        return "%d hour%s ago" % (h, "" if h == 1 else "s")
-    d = int(s // 86400)
-    return "%d day%s ago" % (d, "" if d == 1 else "s")
-
-
 #: The kinds whose card is the agent asking (a prompt on its screen).
 _ASKS = frozenset({"permission", "choice", "question", "plan", "plan_prompt"})
 
 
-def facts_line(card: dict, now: float) -> str:
-    """When nothing it said can be read: what is known, plainly."""
-    kind = str(card.get("kind") or "")
-    ago = _ago_words(card.get("since") or 0.0, now)
-    if kind in _ASKS:
-        return (
-            "It started waiting for you %s and left no message before it asked." % ago
-        )
-    if kind == "review":
-        return "It finished %s without a report." % ago
-    if kind == "agent_closed":
-        return "Its agent stopped %s without a message." % ago
-    return "It stopped %s without a message." % ago
+def _task(row: Optional[dict]) -> str:
+    row = row or {}
+    return clean(row.get("task") or row.get("task_headline") or "", 2, 240).rstrip(".")
 
 
-def _effect(btn: Optional[dict]) -> str:
-    b = btn if isinstance(btn, dict) else {}
-    return _end(str(b.get("effect") or "").strip())
+def asked_line(row: Optional[dict]) -> str:
+    """ "It was asked to export invoices as CSV with a background job." """
+    task = _task(row)
+    if not task:
+        return ""
+    lead = str((row or {}).get("parent") or "")
+    who = ("%s asked it to " % lead) if lead else "It was asked to "
+    return who + _end(_lower_first(task))
 
 
-def yes_no_line(card: dict) -> str:
-    """What each answer does, from the card's own buttons: "Yes: Runs this
-    one command. No: Answers No and tells it why." "" for a choice (its
-    answers say themselves) or a card with neither."""
-    if card.get("choice") and not card.get("yes"):
-        return "Pick one of its answers below; nothing happens until you do."
-    parts = []
-    yes, no = _effect(card.get("yes")), _effect(card.get("no"))
-    if yes:
-        parts.append("Yes: " + yes)
-    if no:
-        parts.append("No: " + no)
-    return " ".join(parts)
+#: First words read as an order ("Export invoices…" → "exporting invoices…").
+_VERBS = frozenset(
+    """add adjust audit build bump change check clean configure convert create
+    cut debug delete deploy design document draft drop explore export extract
+    find fix generate get give handle hook implement improve install
+    investigate keep let look make map measure merge migrate move optimize
+    parse pick plan polish port profile prototype publish put read rebuild
+    refactor release remove rename render replace research review rewrite run
+    set ship show sort speed split start stop support swap teach test tidy
+    track translate trim turn update upgrade use validate verify wire wrap
+    write""".split()
+)
+_DOUBLE = frozenset(
+    "cut debug drop get let map plan put run set ship split stop swap trim wrap".split()
+)
+
+
+def _gerund(verb: str) -> str:
+    v = verb.lower()
+    if v in _DOUBLE:
+        return v + v[-1] + "ing"
+    if v.endswith("ie"):
+        return v[:-2] + "ying"
+    if v.endswith("e") and not v.endswith(("ee", "ye", "oe")):
+        return v[:-1] + "ing"
+    return v + "ing"
+
+
+def working_on(row: Optional[dict]) -> str:
+    """What an agent that asks is in the middle of, without the full stop:
+    "It is exporting invoices as CSV with a background job" ("It is working
+    on CSV export" when the task is not an order). "" no task."""
+    task = _task(row)
+    if not task:
+        return ""
+    first, _, rest = task.partition(" ")
+    if first.lower() in _VERBS and (first[:1].isupper() or first.islower()):
+        return "It is " + (_gerund(first) + (" " + rest if rest else ""))
+    return "It is working on " + _lower_first(task)
+
+
+_STOP = frozenset(
+    "a an and as at by for from in into it its of on or the to with".split()
+)
+
+
+def _stems(text: str) -> set:
+    return {w[:4] for w in _norm(text).split() if w not in _STOP}
+
+
+def repeats(text: str, headline) -> bool:
+    """Does ``text`` say what the headline says ("Draft the 1.4 release notes"
+    under "Drafted the 1.4.0 release notes from the merged PRs")? Two thirds
+    of its words, by their first four letters."""
+    mine, head = _stems(text), _stems(headline)
+    if not mine or not head:
+        return False
+    words = [w for w in _norm(text).split() if w not in _STOP]
+    # Its first word too: "Add dashboard stats" is not "Which database
+    # should the dashboard stats use?".
+    return words[0][:4] in head and len(mine & head) * 3 >= len(mine) * 2
+
+
+#: What a command changes that can't be seen from the command alone.
+_RISKS = (
+    (
+        re.compile(
+            r"\brm\s+-\w*[rf]|\bgit\s+push\b.*\s(?:--force\b|-f\b)|\bgit\s+reset\s+--hard\b"
+            r"|\bgit\s+clean\s+-\w*f|\bdrop\s+(?:table|database|schema)\b|\btruncate\s+table\b",
+            re.I,
+        ),
+        "That can't be undone.",
+    ),
+    (re.compile(r"\bgit\s+push\b", re.I), "That sends work off this computer."),
+    (
+        re.compile(
+            r"\b(?:uv|poetry|cargo|yarn|pnpm|bun)\s+add\b|\bnpm\s+(?:i|install|add)\s+\S"
+            r"|\bpip3?\s+install\s+(?!-r\b|-e\b|\.)\S|\bgo\s+get\b|\bbrew\s+install\b|\bgem\s+install\b",
+            re.I,
+        ),
+        "That adds a new package to the project.",
+    ),
+)
+
+
+def risk_line(card: dict, row: Optional[dict]) -> str:
+    """What agreeing changes that the command doesn't say: "That can't be
+    undone.", "That sends work off this computer.", "That adds a new package
+    to the project." "" for anything else."""
+    if str(card.get("kind") or "") not in _ASKS:
+        return ""
+    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
+    cmd = str(_dialog_of(row).get("command") or "")
+    if not cmd and look.get("kind") == "command":
+        cmd = str(look.get("text") or "")
+    for rx, line in _RISKS:
+        if cmd and rx.search(cmd):
+            return line
+    return ""
 
 
 def _dialog_of(row: Optional[dict]) -> dict:
@@ -270,31 +329,19 @@ def _dialog_of(row: Optional[dict]) -> dict:
     return d if isinstance(d, dict) else {}
 
 
-def wants_line(card: dict, row: Optional[dict]) -> str:
-    """For an ask: what it wants and why, from the dialog's own words ("It
-    wants to run the command below. It says why: add redis as a
-    dependency.")."""
-    kind = str(card.get("kind") or "")
-    if kind not in _ASKS:
+def why_of(card: dict, row: Optional[dict]) -> str:
+    """For an ask: the agent's own why, from the dialog's words, without the
+    full stop ("add redis as a dependency"). "" none."""
+    if str(card.get("kind") or "") not in _ASKS:
         return ""
     d = _dialog_of(row)
-    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
-    out = []
-    if look.get("kind") == "command":
-        out.append("It wants to run a command.")
-    elif look.get("kind") == "file":
-        out.append(
-            "It wants to change %s." % clean(look.get("text"), 1, 160).rstrip(".")
-        )
     q = str(d.get("question") or "")
     if " — " in q and d.get("command"):
         # Claude's "Bash command — Add redis as a dependency. Do you want to
         # proceed?": the part after the dash is the agent's own why.
         why = _PROCEED_RE.sub("", q.split(" — ", 1)[1]).strip()
-        why = clean(why, 2, 240)
-        if why:
-            out.append("It says why: " + _end(_lower_first(why)))
-    return " ".join(out)
+        return _lower_first(clean(why, 2, 240)).rstrip(".")
+    return ""
 
 
 def _norm(text) -> str:
@@ -311,6 +358,38 @@ def _not_headline(text: str, headline) -> str:
     return " ".join(kept)
 
 
+_YES_NO_RE = re.compile(r"\s*\b(?:Yes|No)\s*:\s*[^.]*\.?", re.I)
+
+
+def _no_yes_no(text: str) -> str:
+    """The model's words less any "Yes: … No: …" (the buttons say that)."""
+    return _YES_NO_RE.sub("", str(text or "")).strip()
+
+
+def _work_line(card: dict, row: Optional[dict]) -> str:
+    """What the work is, unless the headline says it: for an ask, what it is
+    in the middle of and why it asks ("It is exporting invoices…, and wants
+    to add redis as a dependency for it."); for anything else, what it was
+    asked to do."""
+    head = card.get("headline")
+    if str(card.get("kind") or "") not in _ASKS:
+        line = asked_line(row)
+        return "" if not line or repeats(_task(row), head) else line
+    work = working_on(row)
+    if work and repeats(_task(row), head):
+        work = ""
+    # The agent's why stays even when it shares the command's words: it is
+    # the reason, which the headline does not give.
+    why = why_of(card, row)
+    if work and why:
+        return "%s, and wants to %s for it." % (work, why)
+    if work:
+        return work + "."
+    if why:
+        return "It wants to %s." % why
+    return ""
+
+
 def compose(
     card: dict,
     row: Optional[dict],
@@ -319,54 +398,49 @@ def compose(
     reply: str = "",
     model: str = "",
     now: Optional[float] = None,
+    read: bool = True,
 ) -> Dict[str, str]:
     """The paragraph for ``card`` from what was found → ``{story, from}``.
-    Pure: the sources are passed in."""
+    Pure: the sources are passed in. ``read`` False: the transcript is not
+    read yet (the facts then claim no missing message)."""
     now = time.time() if now is None else now
+    del read  # the facts never speak of a message, read or not
+    kind = str(card.get("kind") or "")
+    head = card.get("headline")
     parts: List[str] = []
-    asked = asked_line(row)
     said = ""
     src = "facts"
     if report:
-        said = clean(_not_headline(report, card.get("headline")))
-        if said:
+        said = clean(_not_headline(report, head))
+        if said and not repeats(said, head):
             src = "report"
             said = "Its report: " + _end(said)
-        elif clean(report):
+        else:
             # The report is the headline, word for word: said once, there.
-            src = "report"
+            said = ""
+            if clean(report):
+                src = "report"
     if not said and reply:
-        said = clean(_not_headline(reply, card.get("headline")))
-        if said:
+        said = clean(_not_headline(reply, head))
+        if said and not repeats(said, head):
             src = "reply"
-            lead = (
-                "Before asking, it said: "
-                if card.get("kind") in _ASKS
-                else "Its last message: "
-            )
+            lead = "Before asking, it said: " if kind in _ASKS else "Its last message: "
             said = lead + _end(said)
+        else:
+            said = ""
     if not said and model:
-        said = clean(model, 4, 520)
+        said = clean(_no_yes_no(model), 4, 520)
         if said:
             src = "model"
             said = _end(said)
     if src == "model":
-        # The model's own words say what it was asked; the button line
-        # still comes from the card itself.
+        # The model's own words say what the work is.
         parts.append(said)
     else:
-        if asked:
-            parts.append(asked)
+        parts.append(_work_line(card, row))
         if said:
             parts.append(said)
-        elif src == "facts":
-            parts.append(facts_line(card, now))
-    want = wants_line(card, row)
-    if want:
-        parts.append(want)
-    yn = yes_no_line(card)
-    if yn:
-        parts.append(yn)
+    parts.append(risk_line(card, row))
     story = _cut(" ".join(p for p in parts if p), STORY_CHARS)
     return {"story": story, "from": src}
 
@@ -440,11 +514,14 @@ def model_prompt(card: dict, row: Optional[dict]) -> str:
     if turn:
         facts.append("Its last words on screen: %s" % turn)
     return (
-        "A coding agent is waiting for a person to decide. Write two or three "
-        "short plain sentences that tell the person what the agent was asked "
-        "to do and what it is waiting for now. Use ONLY these facts; if a fact "
-        "is unknown, say it is not known. No markdown, no lists, no file "
-        "names, no guesses.\n\n" + "\n".join(facts)
+        "A coding agent is waiting for a person to decide. The person already "
+        "sees the line above (what waits), how long ago it started, and what "
+        "each button does. Write one or two short plain sentences with only "
+        "what they can't see: what the work is, why it asks this now, and what "
+        "is risky or can't be undone. Do not repeat what waits, how long ago, "
+        "or what Yes and No do. Use ONLY these facts; leave out what is not "
+        "known. No markdown, no lists, no file names, no guesses.\n\n"
+        + "\n".join(facts)
     )
 
 
@@ -523,8 +600,8 @@ def _fill(
                 "from": out["from"],
             },
         )
-        if out["from"] != "facts":
-            done()
+        # Also with nothing found: the facts may now say no message was left.
+        done()
     except Exception:  # noqa: BLE001 — a card keeps its facts
         _keep(cid, {"story": "", "from": "facts"})
 
@@ -569,7 +646,8 @@ def attach(
             card["story"], card["story_from"] = kept["story"], kept["from"]
             continue
         rep = report_of(card, row)
-        out = compose(card, row, report=rep, now=now)
+        # Read already (kept, empty): the facts may say no message was left.
+        out = compose(card, row, report=rep, now=now, read=bool(kept))
         card["story"], card["story_from"] = out["story"], out["from"]
         if out["from"] == "report":
             _keep(cid, out)
@@ -592,4 +670,7 @@ def attach(
                 kept = _KEPT.get(cid)
             if kept and kept.get("story"):
                 card["story"], card["story_from"] = kept["story"], kept["from"]
+            elif kept:
+                out = compose(card, row, report=rep, now=now, read=True)
+                card["story"], card["story_from"] = out["story"], out["from"]
     return cards

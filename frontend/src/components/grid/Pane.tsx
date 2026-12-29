@@ -80,7 +80,7 @@ import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
-import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
+import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch, routeStripShown } from "./PaneRouteStrip";
 import { addStopForSession } from "../routes/RouteActions";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
@@ -1441,7 +1441,7 @@ function PaneImpl({
         status={status}
         focused={focused}
         decision={decision}
-        route={(size) => <PaneRouteStrip inst={inst} size={size} />}
+        route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
         after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}
       />

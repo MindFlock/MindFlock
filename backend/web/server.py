@@ -9833,6 +9833,18 @@ def _deliver_to_agent(
                     return False, str(err)
                 _emit_queue_changed(title)
                 return "queued", None
+            # Words a person typed into the box and has not sent: typing a
+            # message onto them and pressing Enter sent both as one prompt
+            # (seen live: "…do not act on thisReply with just the word
+            # two."). Queued instead; the drain waits behind those words, as
+            # it does for any automatic typer. A paste (no Enter) joins them.
+            if submit and str(text or "").strip() and _half_written(inst, title, name):
+                try:
+                    _prompt_queue.enqueue(title, text, **_say_kw(say, person=not auto))
+                except ValueError as err:
+                    return False, str(err)
+                _emit_queue_changed(title)
+                return "queued", None
     else:
         if _budget_locked(title):
             return False, "over budget"
@@ -10175,7 +10187,9 @@ async def instance_send(
     agent's live activity first and never type into a prompt or the
     usage-limit menu — a submitted message is queued instead (→ ``{"sent":
     false, "queued": true, "submitted": false}``), an unsubmitted paste is
-    409 ``{"in_dialog": true}`` with nothing typed.
+    409 ``{"in_dialog": true}`` with nothing typed. Words a person left
+    unsent in the agent's box queue a submitted message too (typed onto
+    them, its Enter sent both as one prompt); a paste still joins them.
 
     Another person holding the keyboard (core.ownership) is 409 ``{"error":
     "driven by <name>", "driver"}`` unless ``"take": true``. A paused session

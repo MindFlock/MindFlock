@@ -207,6 +207,39 @@ def test_dialog_safe_send_types_when_the_screen_is_clear(client, screens, monkey
     assert client._sent == [("agent_t1", "go on", True)]
 
 
+def test_dialog_safe_send_queues_behind_words_a_person_left_unsent(
+    client, screens, monkeypatch
+):
+    """Seen live with a real agent: "half a thought, do not act on this"
+    left in the box, then a send from another surface typed onto it and its
+    Enter sent both as one prompt ("…do not act on thisReply with just the
+    word two."). The queue drain already waits behind such words."""
+    from backend.web import server
+
+    monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+    monkeypatch.setattr(server, "_half_written", lambda inst, title, name: True)
+    r = client.post(
+        "/api/instances/t1/send", json={"text": "go on", "dialog_safe": True}
+    )
+    assert r.json() == {"sent": False, "queued": True, "submitted": False}
+    assert client._sent == []
+    assert [i["text"] for i in pq.list_queue("t1")] == ["go on"]
+
+
+def test_a_paste_still_goes_into_a_box_with_words_in_it(client, screens, monkeypatch):
+    """No Enter: added to the person's words, as a paste is meant to be."""
+    from backend.web import server
+
+    monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+    monkeypatch.setattr(server, "_half_written", lambda inst, title, name: True)
+    r = client.post(
+        "/api/instances/t1/send",
+        json={"text": "src/cart.js", "submit": False, "dialog_safe": True},
+    )
+    assert r.json() == {"sent": True, "submitted": False}
+    assert client._sent == [("agent_t1", "src/cart.js", False)]
+
+
 def test_a_plain_send_is_the_humans_own_and_is_not_guarded(client, screens):
     """``/send`` without ``dialog_safe`` is a person typing at a pane they
     are looking at — the guard is for the automated typers."""

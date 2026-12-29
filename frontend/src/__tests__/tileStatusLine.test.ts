@@ -23,6 +23,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { Pane } = await import("../components/grid/Pane");
 const { PaneFullLine, PaneStatus, PaneStatusBody } = await import("../components/grid/PaneStatus");
+const { routeStripShown } = await import("../components/grid/PaneRouteStrip");
 
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
@@ -85,6 +86,26 @@ describe("PaneStatus: one row, and its two slots", () => {
     const strip = html.indexOf('<div class="tile-route-strip"><i class="route-here">strip</i>');
     expect(card).toBeGreaterThan(0);
     expect(strip).toBeGreaterThan(card);
+  });
+
+  it("under a card, a session on no route draws no strip: no empty band", () => {
+    const html = renderToStaticMarkup(
+      createElement(PaneStatus, {
+        status: st({ icon: "st-asks", word: "Asks you", sentence: "Which framework?", needsYou: true }),
+        focused: false,
+        decision: () => createElement("div", { className: "card-here" }),
+        route: (size) => (routeStripShown({ title: "page", flight: null, lane: undefined }, size) ? createElement("i", null, size) : null),
+      }),
+    );
+    expect(html).toContain("card-here");
+    expect(html).not.toContain("tile-route-strip");
+  });
+
+  it("a strip is shown on a route or a lane; inline always (its Put on a route)", () => {
+    expect(routeStripShown({ title: "a", flight: null, lane: undefined }, "strip")).toBe(false);
+    expect(routeStripShown({ title: "a", flight: null, lane: undefined }, "inline")).toBe(true);
+    expect(routeStripShown({ title: "a", flight: null, lane: { target: "commit" } as never }, "strip")).toBe(true);
+    expect(code("components/grid/Pane.tsx")).toContain("routeStripShown(inst, size) ? <PaneRouteStrip");
   });
 
   it("no card for a session that does not need you, even when the slot is filled", () => {
@@ -215,7 +236,7 @@ describe("the tile: status line under the head, a hairline frame, no tint", () =
   it("Pane mounts the line, the full line when alone, and the bodies; never a tint", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain(
-      "<PaneStatus\n        status={status}\n        focused={focused}\n        decision={decision}\n        route={(size) => <PaneRouteStrip inst={inst} size={size} />}\n        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}\n        after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}\n      />"
+      "<PaneStatus\n        status={status}\n        focused={focused}\n        decision={decision}\n        route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}\n        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}\n        after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}\n      />"
     );
     expect(pane).toContain('<PaneStatusBody key="rest" title={title} status={status} hidden={tab !== "agent"} />');
     expect(pane).not.toContain('" tile-" + tile.tone');

@@ -40,6 +40,7 @@ PINNED = {
     "verify": "plain",  # runs Verify again
     "checks": "plain",  # the agent fixes the failed checks
     "memory": "plain",  # restarts MindFlock's own helper
+    "finished": "plain",  # commits here; nothing is pushed
     # Code MindFlock held back (core.setup_trust): a click on the card only.
     "setup": "careful",
     "scope": "plain",  # adds a file to the agent's zone

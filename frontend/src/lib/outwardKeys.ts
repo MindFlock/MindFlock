@@ -74,10 +74,13 @@ export const SERVER_KINDS: Readonly<Record<string, readonly string[]>> = KINDS;
  * a kind it could be, or one without a Yes). */
 export function serverKeysFor(card: Matchable & { kind: string }, cards: readonly ServerCard[] | null | undefined): ServerKeys | null {
   if (!cards?.length) return null;
+  // A served copy (kind "ask", kinds/served) is its server card: its own
+  // flags, never its label read as words ("Commit it" commits here only).
+  const copyOf = (card as { served?: { id?: string } }).served?.id;
   const kinds = SERVER_KINDS[card.kind];
-  if (!kinds) return null;
+  if (!kinds && !copyOf) return null;
   const refs = new Set(refsOf(card));
-  const hit = cards.find((c) => refs.has(c.ref) && kinds.includes(c.kind));
+  const hit = copyOf ? cards.find((c) => "id" in c && c.id === copyOf) : cards.find((c) => refs.has(c.ref) && kinds!.includes(c.kind));
   if (!hit) return null;
   // A card with no Yes still gives its headline: the phone, the bell and
   // the corner card print the server's, so the big card does too (judge

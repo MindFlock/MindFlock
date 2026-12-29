@@ -212,7 +212,7 @@ def test_a_disk_that_fills_while_putting_files_back_takes_the_half_made_folder_o
     write(os.path.join(path, ".env"), "TOKEN=1\n")
     assert ft.tidy(entry, usage(env))["ok"]
 
-    def full(kept, p):
+    def full(kept, p, **_kw):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(ft, "_put_back_files", full)

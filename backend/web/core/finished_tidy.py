@@ -58,7 +58,8 @@ uses (``server._reopen_closed_entry``: Recently closed, Undo, a follow-up to
 a closed session, Not done yet, sent-back work, the CLI, MCP, the phone):
 ``git worktree add`` at the SAME path from the branch (or, when the branch
 was deleted meanwhile, a new branch of that name at the pinned commit), the
-kept-aside files put back (never over a file that is there), the worktree's
+kept-aside files put back (over what a checkout hook made, never over a file
+git tracks; a copy that can't go back stays kept), the worktree's
 preparation (dependencies) started again, and the reopen goes on as before.
 A path taken by something else, a missing repository or a full disk refuse
 with the reason and change nothing; a half-made folder is taken back out.
@@ -67,6 +68,7 @@ with the reason and change nothing; a half-made folder is taken back out.
 from __future__ import annotations
 
 import datetime as _dt
+import filecmp
 import os
 import re
 import shutil
@@ -1034,14 +1036,14 @@ def _finish_there(path: str, mark: dict) -> None:
     """The folder stayed (or was mended): put back any kept file it lacks,
     then drop the pin and the copies as a rebuild does. Never raises."""
     try:
-        _put_back_files(str(mark.get("kept") or ""), path)
+        left = _put_back_files(str(mark.get("kept") or ""), path)
     except OSError:
         return  # the copies stay with the mark's pin: nothing is dropped
     repo, ref = str(mark.get("repo") or ""), str(mark.get("ref") or "")
     if repo and ref and os.path.isdir(repo):
         gc._git(repo, "update-ref", "-d", ref)
     kept = str(mark.get("kept") or "")
-    if kept and gc.strictly_under(kept, gc.kept_root()):
+    if kept and not left and gc.strictly_under(kept, gc.kept_root()):
         shutil.rmtree(kept, ignore_errors=True)
 
 
@@ -1100,8 +1102,8 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
             507,
         )
     # A stale registration of this very path (the folder went without git
-    # being told) would make git refuse the add; prune drops only those.
-    gc._git(repo, "worktree", "prune")
+    # being told) would make git refuse the add.
+    _drop_registration(repo, path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     snap = str(mark.get("snapshot") or "")
     if branch and gitutil_ref(repo, "refs/heads/" + branch):
@@ -1130,7 +1132,7 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
                 "when it moved: %s. They are kept at %s." % (path, err, ref or snap)
             )
     try:
-        _put_back_files(str(mark.get("kept") or ""), path)
+        left = _put_back_files(str(mark.get("kept") or ""), path, rebuilt=True)
     except OSError as exc:
         _take_back(repo, path)
         raise BringBackError(
@@ -1151,7 +1153,7 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
     if ref:
         gc._git(repo, "update-ref", "-d", ref)
     kept = str(mark.get("kept") or "")
-    if kept and gc.strictly_under(kept, gc.kept_root()):
+    if kept and not left and gc.strictly_under(kept, gc.kept_root()):
         shutil.rmtree(kept, ignore_errors=True)
     return True
 
@@ -1194,13 +1196,20 @@ def gitutil_ref(repo: str, ref: str) -> bool:
     return gitutil.ref_exists(repo, ref, timeout=gc.GIT_TIMEOUT)
 
 
-def _put_back_files(kept: str, path: str) -> List[str]:
-    """Copy the kept-aside files into ``path``, never over a file that is
-    there → the files put back."""
+def _put_back_files(kept: str, path: str, *, rebuilt: bool = False) -> List[str]:
+    """Copy the kept-aside files into ``path`` → the ones that could NOT go
+    back (their only copy is still under ``kept``, which must then stay).
+
+    ``rebuilt``: the folder was made a moment ago, so a different file already
+    there came from the checkout's own hook (a ``.env`` from
+    ``.env.example``), and the real one replaces it. Otherwise nothing that is
+    there is written over. A file git tracks, or whose folder is a link or a
+    file by now, is always left alone."""
     src_root = os.path.join(kept, "ignored") if kept else ""
     if not src_root or not os.path.isdir(src_root):
         return []
-    done = []
+    left = []
+    root = os.path.realpath(path)
     for dirpath, dirs, files in os.walk(src_root):
         # A kept link to a folder is listed with the folders (never walked).
         links = [d for d in dirs if os.path.islink(os.path.join(dirpath, d))]
@@ -1208,12 +1217,35 @@ def _put_back_files(kept: str, path: str) -> List[str]:
             src = os.path.join(dirpath, fn)
             rel = os.path.relpath(src, src_root)
             dst = os.path.join(path, rel)
-            if os.path.lexists(dst):
+            parent = os.path.dirname(dst)
+            if os.path.realpath(parent) != os.path.normpath(
+                os.path.join(root, os.path.dirname(rel))
+            ) or (os.path.lexists(parent) and not os.path.isdir(parent)):
+                left.append(rel)
                 continue
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.lexists(dst):
+                if _same_file(src, dst):
+                    continue
+                if not rebuilt:
+                    left.append(rel)
+                    continue
+                tracked = gc._git(path, "ls-files", "--error-unmatch", "--", rel)
+                is_dir = os.path.isdir(dst) and not os.path.islink(dst)
+                if tracked.returncode != 1 or is_dir:
+                    left.append(rel)
+                    continue
+                os.unlink(dst)
+            os.makedirs(parent, exist_ok=True)
             gc.copy_kept(src, dst)
-            done.append(rel)
-    return done
+    return left
+
+
+def _same_file(a: str, b: str) -> bool:
+    if os.path.islink(a) or os.path.islink(b):
+        return (
+            os.path.islink(a) and os.path.islink(b) and os.readlink(a) == os.readlink(b)
+        )
+    return os.path.isfile(b) and filecmp.cmp(a, b, shallow=False)
 
 
 def _take_back(repo: str, path: str) -> None:
@@ -1223,7 +1255,15 @@ def _take_back(repo: str, path: str) -> None:
         gc._remove_worktree(repo, path, force=True)
     if os.path.isdir(path) and gc.strictly_under(path, gc.worktrees_root()):
         shutil.rmtree(path, ignore_errors=True)
-    gc._git(repo, "worktree", "prune")
+    _drop_registration(repo, path)
+
+
+def _drop_registration(repo: str, path: str) -> None:
+    """Make git forget the worktree ``path``, whose folder is gone. Never
+    ``git worktree prune``: that drops every missing worktree of the
+    repository, a person's own on an unplugged drive too."""
+    if not os.path.lexists(path):
+        gc._git(repo, "worktree", "remove", "--force", path)
 
 
 def forget(entry: dict) -> None:
