@@ -387,7 +387,8 @@ describe("the live_check card", () => {
     const pf = STACK.face(FAILED_LIVE_CARD);
     expect(pf.yes.label).toBe("Send it back");
     expect(pf.no).toBeNull();
-    expect(pf.extras.map((x: { label: string }) => x.label)).toContain("It works");
+    expect(pf.beside.map((x: { label: string }) => x.label)).toEqual(["It works"]);
+    expect(pf.extras.map((x: { label: string }) => x.label)).not.toContain("It works");
   });
   it("a card with steps shows each step", () => {
     const c = servedCard(LIVE_STEPS_CARD as ServerCard);

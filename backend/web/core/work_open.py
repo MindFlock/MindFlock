@@ -613,6 +613,7 @@ def decide(
     answer = item.get("answer") or {}
     deploy = item.get("deploy") or {}
     op = str(answer.get("op") or "")
+    merged_at = merged_at_of(item, row, now)
     row = row_for(item, row)
 
     def out(stage: str, line: str, why: str = "", code: str = "") -> dict:
@@ -625,7 +626,6 @@ def decide(
     if op == "works":
         return out("done", LINE_WORKS, "You said it works")
     working = _row_working(row)
-    merged_at = _f(item.get("merged_at"))
     if not merged_at:
         if item.get("pr_state") == "closed":
             return out(
@@ -843,6 +843,28 @@ def _sent_back(item: dict, answer: dict, row: dict, working: bool, out) -> dict:
     return out("building", LINE_SENT + note, where or "Its agent has your note")
 
 
+def merged_at_of(
+    item: dict, row: Optional[dict] = None, now: Optional[float] = None
+) -> float:
+    """When ``item`` merged, the one fact every place reads (row, card, tile,
+    Not done yet, phone, bell) → its ``merged_at``, else 0.
+
+    Its row reading its pull request merged counts before the driver has
+    looked (judge 11, finding 7: "Landed" and "Merged" beside "Not merged
+    yet" while the live branch here did not have it yet). The pull request
+    is the truth: merged on the forge is merged, whatever this computer has
+    fetched; the live check then waits for the deploy as for any merge."""
+    at = _f(item.get("merged_at"))
+    if at or not row or item.get("frozen") or item.get("remote"):
+        return at
+    pr = str(row.get("pr_url") or "")
+    if not row.get("pr_merged") or not pr or pr in (item.get("old_prs") or []):
+        return 0.0
+    if item.get("pr_state") == "closed" or _f(item.get("set_aside_at")):
+        return 0.0
+    return _f(item.get("merge_hint_at")) or (_now() if now is None else now)
+
+
 def row_for(item: dict, row: Optional[dict]) -> dict:
     """``row`` as this work reads it: without a review from before its merge,
     and without its Verify state when that is
@@ -854,7 +876,7 @@ def row_for(item: dict, row: Optional[dict]) -> dict:
     if not row:
         return {}
     r = row
-    if _f(item.get("merged_at")) and row.get("ready_to_check"):
+    if merged_at_of(item, row) and row.get("ready_to_check"):
         # Merged work's review from before the merge: Needs you drops that
         # card (work_open_cards.one_card_per_work), so it is not the work's
         # either. Else work sent back read "you · Ready to review" with no
@@ -1076,6 +1098,10 @@ def view(
         "since": since,
         "line": decided["line"],
         "why": decided["why"],
+        # The one fact every place reads for merged (the row's ``work``
+        # carries the same): never the stage alone (SPEC 6.10).
+        "merged": bool(merged_at_of(item, row, now))
+        or (bool(remote) and decided["stage"] in ("deploy", "checking", "failed")),
         "session_open": bool(item.get("session_open")),
         "evidence": _evidence(item),
         "check_id": (str(check.get("plan") or "") or None),
@@ -1439,7 +1465,7 @@ def overlay(rows: List[dict]) -> List[dict]:
                 "id": item["id"],
                 "stage": d["stage"],
                 "line": d["line"],
-                "merged": bool(_f(item.get("merged_at"))),
+                "merged": bool(merged_at_of(item, r)),
             }
             if row_for(item, r) is not r:
                 # Its Verify is this work's live check: marked, so the row's

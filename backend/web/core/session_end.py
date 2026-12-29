@@ -293,6 +293,7 @@ def end_sessions(
         )
         records.append(a["record"])
     _teardown.register(records)
+    from backend.web.core import launch_guard as _launch_guard
 
     for a in accepted:
         title = a["title"]
@@ -300,7 +301,9 @@ def end_sessions(
         # the removal teardown finds nothing left to orphan.
         a["children"] = reparent_children(engine, title)
         with engine.lock:
-            engine.instances.pop(title, None)
+            gone = engine.instances.pop(title, None)
+            # A Start of it still under way stops its agent (core.launch_guard).
+            _launch_guard.mark_ended(gone if gone is not None else a["record"].inst)
     # Merge-on-save with the ended titles excluded removes them from disk
     # without the stale-set rewrite that storage.DeleteInstance would do (which
     # would both clobber other processes' instances and reconstruct/attach

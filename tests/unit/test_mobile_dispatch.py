@@ -455,3 +455,80 @@ def test_move_it_stays_on_what_you_sent_and_keeps_it_as_an_idea():
         " D.moveRowLabel({state: 'held'}, true, {kind: 'idea'})]"
     )
     assert got == ["Keep it as an idea", "Send to api-auth", "Save as an idea"]
+
+
+@needs_node
+def test_the_phone_finds_a_computer_however_it_is_spaced_or_cased():
+    """The top box's rule (pass-sessions): "move flaky-ci to mac mini" in any
+    spelling of the computer; any other "to …" is still a task."""
+    data = json.loads(VERB_CASES.read_text())
+    s, c = json.dumps(data["sessions"]), json.dumps(data["computers"])
+    got = run(
+        "['mac mini', 'Mac-Mini', 'macmini', 'ethans mac mini', 'the cloud', 'pc']"
+        f".map(w => {{ const a = D.verbOnName('move flaky-ci to ' + w, {s}, {c}); return a && a.computer; }})"
+    )
+    assert got == ["mac-mini", "mac-mini", "mac-mini", "mac-mini", None, None]
+
+
+@needs_node
+def test_bring_back_on_a_moved_session_is_bring_back_not_a_reopen():
+    data = json.loads(VERB_CASES.read_text())
+    away = data["sessions"] + [
+        {
+            "name": "ledger-sync",
+            "title": "mac-mini::ledger-sync",
+            "device_label": "mac-mini",
+        }
+    ]
+    closed = data["closed"] + [
+        {"name": "ledger-sync", "title": "ledger-sync", "id": "c9", "exists": True}
+    ]
+    a, s, c = json.dumps(away), json.dumps(closed), json.dumps(data["computers"])
+    got = run(
+        f"(() => {{ const b = D.verbOnName('bring back ledger-sync', {a}, [], {s});"
+        f" const r = D.verbOnName('reopen ledger-sync', {a}, [], {s});"
+        " return [b.bringBack, b.tie, b.hits.map(h => h.title), b.closed, D.verbQuestion(b),"
+        " !!r.bringBack, r.hits.map(h => h.title)]; })()"
+    )
+    assert got[:5] == [
+        True,
+        False,
+        ["mac-mini::ledger-sync"],
+        [False],
+        "Bring back ledger-sync to this computer?",
+    ]
+    # "reopen" says what it says: the closed one comes first, as before.
+    assert got[5] is False
+    assert got[6][0] == "ledger-sync"
+
+
+@needs_node
+def test_the_phone_shows_the_kinds_rows_in_the_desktops_words():
+    """brief w130: a reminder, a question about a session, a question to the
+    tool and a command show on the phone as on the desktop."""
+    got = run(
+        "["
+        "D.placeLabel({kind: 'remind', when: 'Once tomorrow at 9:00'}),"
+        "D.placeLabel({kind: 'remind', when: ''}),"
+        "D.choiceLabel({kind: 'remind', when: 'Once Thu 31 Dec at 9:00'}),"
+        "D.kindAction({to: null, ask: 'status', look: 'search-index'}),"
+        "D.kindAction({to: null, ask: 'help'}),"
+        "D.kindAction({to: null, offer_help: true}).kind,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'restart', title: 'db-migration'}, why: 'w'}).words,"
+        "D.serverCommandText({verb: 'reopen', title: 'mac-mini::ledger-sync', back: true}),"
+        "D.serverCommandText({verb: 'rename', title: 'usage-report', to: 'usage-monthly'}),"
+        "D.kindAction({to: {kind: 'idea'}, ask: 'help'})"
+        "]"
+    )
+    assert got == [
+        "Your list · remind you tomorrow at 9:00",
+        "Your list · remind you with no date",
+        "Add to your list · Thu 31 Dec at 9:00",
+        {"kind": "open", "title": "search-index", "label": "Open search-index"},
+        {"kind": "ask", "label": "Ask MindFlock"},
+        "ask",
+        "restart db-migration",
+        "bring back ledger-sync",
+        "rename usage-report to usage-monthly",
+        None,
+    ]

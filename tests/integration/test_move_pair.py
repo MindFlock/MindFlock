@@ -52,16 +52,7 @@ GROUPS = [
     (("twice",), 5),
     (("two", "asking"), 5),
     (("asleep",), 3),
-    pytest.param(
-        ("cut",),
-        2,
-        marks=pytest.mark.xfail(
-            reason="found 2026-12-28: woken after the link went mid-move, the "
-            "mac-mini drops its copy's row but its agent keeps running for "
-            "minutes (the copy's launch outruns the close); not fixed yet",
-            strict=False,
-        ),
-    ),
+    (("cut",), 2),
     (("noproject", "gone-home"), 4),
     (("conversation", "reopen"), 3),
 ]

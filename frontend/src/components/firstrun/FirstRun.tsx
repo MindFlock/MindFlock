@@ -106,12 +106,17 @@ export function cardKey(e: {
   ctrlKey?: boolean;
   metaKey?: boolean;
   isComposing?: boolean;
-  target?: { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+  target?: { tagName?: string; type?: string; isContentEditable?: boolean; getAttribute?(name: string): string | null } | null;
 }): "next" | "skip" | null {
   if (e.isComposing) return null;
   if (e.key === "Escape") return "skip";
   if (e.key !== "Enter" || e.altKey || e.shiftKey) return null;
   if (e.ctrlKey || e.metaKey || enterRunsVerb(e.target ?? null)) return "next";
+  // A choice already made (the agent card just clicked, a radio that is
+  // checked): Enter continues, as it does in a form. It picked the card
+  // again and stayed (judge 11, finding 11).
+  const t = e.target;
+  if (t?.getAttribute?.("role") === "radio" && t.getAttribute("aria-checked") === "true") return "next";
   return null;
 }
 

@@ -654,6 +654,58 @@ def test_the_work_action_route_answers_with_said(monkeypatch):
     assert r.json()["said"] == "Set aside: %s" % TITLE
 
 
+@pytest.mark.parametrize(
+    "delivered,status,said",
+    [
+        ({"told": "sent"}, 200, "Sent back to %s with what the check saw"),
+        (
+            {"stuck": "its repository is gone, and no new session could start"},
+            409,
+            "Couldn't give the note to %s: its repository is gone, and no new "
+            "session could start",
+        ),
+        (
+            {"told": "", "reason": "its agent is busy"},
+            200,
+            "Your note for %s waits: its agent is busy. It is tried again soon",
+        ),
+        (
+            {"carried_to": "rate-limits-fix", "told": "new_session"},
+            200,
+            "%s is closed: a new session, rate-limits-fix, takes your note",
+        ),
+    ],
+)
+def test_send_it_back_says_what_happened_to_the_note(
+    monkeypatch, delivered, status, said
+):
+    """Judge 11, finding 5: "Send it back ✓" showed when the note could not be
+    given (the repository was gone). A tick only for what worked: a note
+    that can't go is a 409 with why, one that waits says so."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.web.core import auth, guests
+    from backend.web.routes import work_open as routes
+
+    async def yes(scope):
+        return True
+
+    async def deliver(item_id, action):
+        return dict(delivered)
+
+    monkeypatch.setattr(guests, "scope_guest", lambda req: None)
+    monkeypatch.setattr(auth, "may_configure", yes)
+    monkeypatch.setattr(routes, "_deliver", deliver)
+    app = FastAPI()
+    app.include_router(routes.router)
+    _item(merged_at=NOW - 3600, check={"state": "failed", "detail": "1 step failed"})
+    r = TestClient(app).post("/api/work-open/%s/send_back" % LID, json={})
+    assert r.status_code == status, r.text
+    assert r.json()["said"] == said % TITLE
+    assert (r.json().get("ok") is True) == (status == 200)
+
+
 def test_no_action_line_says_not_done():
     """A toast reads "not done" as a failure (frontend lib/toast
     looksLikeError): an action that worked never says it."""

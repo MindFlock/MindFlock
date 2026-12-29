@@ -255,27 +255,28 @@ export function FolderBrowser({
             say so instead of showing an empty list. Later moves keep the old
             rows until the new ones land. */}
         {!data && !error && <p className="rb-loading">Loading…</p>}
-        {data && (
-          /* Names the folder it means. Child rows are selectable now, so "use
-             this folder" on its own would be ambiguous about which folder — the
-             one you're standing in, or the one you just highlighted. */
-          <button
-            type="button"
-            className={
-              "rb-item rb-use" +
-              (data.is_git ? " is-git" : "") +
-              (selected === data.path ? " rb-sel" : "")
-            }
-            title={"Use " + data.path + " and close the browser"}
-            onClick={() => onPick(data.path)}
-          >
-            {/* A button that says so: "Use this folder: home" in a solid
-                outline, not the italic "use this folder — home" in a dashed
-                box that read as a placeholder (judge 6 newcomer). */}
-            <Icon name={data.is_git ? "check" : "folder"} size={12} />
-            <span className="rb-name">{(data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)}</span>
-          </button>
-        )}
+        {data &&
+          (() => {
+            /* Names the folder it means: the highlighted row when one is,
+               else the one you're standing in. It said "home" while webapp was
+               selected and was what Continue used (judge 11, finding 11). */
+            const chosen = (data.entries || []).find((e) => e.path === selected);
+            const target = chosen ? { path: chosen.path, is_git: !!chosen.is_git } : { path: data.path, is_git: !!data.is_git };
+            return (
+              <button
+                type="button"
+                className={"rb-item rb-use" + (target.is_git ? " is-git" : "") + (selected === data.path ? " rb-sel" : "")}
+                title={"Use " + target.path + " and close the browser"}
+                onClick={() => onPick(target.path)}
+              >
+                {/* A button that says so: "Use this folder: home" in a solid
+                    outline, not the italic "use this folder — home" in a dashed
+                    box that read as a placeholder (judge 6 newcomer). */}
+                <Icon name={target.is_git ? "check" : "folder"} size={12} />
+                <span className="rb-name">{(target.is_git ? "Use this repo: " : "Use this folder: ") + leafName(target.path)}</span>
+              </button>
+            );
+          })()}
         {(data?.entries || []).map((e) => (
           // Rows are real buttons: they're the primary control now, so keyboard
           // reach, Enter/Space activation and a focus ring should come from the

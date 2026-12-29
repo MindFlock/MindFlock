@@ -17,7 +17,7 @@
  * thing (lib/oneList `ownCardFor`); a row the view draws no card for opens
  * its session. Pure helpers first, for vitest in node. */
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { GroupId } from "../../words";
 import { GROUPS } from "../../words";
 import { groupOfBand, type OneCount, type OneList, type ServerCard } from "../../lib/oneList";
@@ -124,8 +124,22 @@ export function rowWords(card: Pick<ServerCard, "short" | "ref">, closed?: Reado
 export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }: GroupedListProps) {
   const groups = listGroups(list, count, decided, answered);
   const cur = new Set(current);
+  const navRef = useRef<HTMLElement>(null);
+  const curKey = current.join("\n");
+  // One "current" row: the keyboard outline follows the card that is open.
+  // After J or an answer it stayed on the row that was pressed while
+  // another card was open (judge 11, finding 10).
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (!nav || !active || !nav.contains(active) || !(active as HTMLElement).classList?.contains("dc-q-btn")) return;
+    if (active.getAttribute("aria-current") === "true") return;
+    const now = nav.querySelector<HTMLButtonElement>('.dc-q-btn[aria-current="true"]');
+    if (now) now.focus({ preventScroll: true });
+    else (active as HTMLElement).blur();
+  }, [curKey]);
   return (
-    <nav className={"dc-queue-col" + (full ? " is-full" : "")} id="dc-queue-col" aria-label={QUEUE_HEAD}>
+    <nav ref={navRef} className={"dc-queue-col" + (full ? " is-full" : "")} id="dc-queue-col" aria-label={QUEUE_HEAD}>
       <div className="dc-queue-head">
         <span className="dc-queue-head-words">
           {QUEUE_HEAD}

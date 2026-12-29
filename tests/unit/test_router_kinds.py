@@ -116,3 +116,122 @@ def test_two_things_lose_no_half():
     assert (
         p["text"].lower() == "write tests for the csv export and the api docs examples"
     )
+
+
+# --------------------------------------------------------------------------- #
+# pass-sessions: a computer in any spelling; "bring back" a moved session
+# --------------------------------------------------------------------------- #
+_MOVED_ROWS = [
+    {"title": "ledger-sync", "name": "ledger-sync", "status": "Ready"},
+    {"title": "flaky-ci", "name": "flaky-ci", "status": "Ready"},
+]
+_MOVED = _MOVED_ROWS + [
+    {"title": "mac-mini::ledger-sync", "name": "ledger-sync", "status": "Ready"},
+]
+
+
+def test_move_names_the_computer_in_any_spelling_and_never_sends():
+    for said in ("mac mini", "Mac-Mini", "macmini", "the mac mini computer"):
+        (p,) = pr.split("move flaky-ci to " + said, _MOVED)
+        assert p["to"] is None and p["ask"] == "command", said
+        assert p["command"] == {"verb": "move", "title": "flaky-ci", "to": "mac-mini"}
+        assert "to mac-mini" in p["why"]
+
+
+def test_bring_back_a_moved_session_is_bring_back_and_never_a_send():
+    for said in ("bring back ledger-sync", "bring ledger-sync back"):
+        (p,) = pr.split(said, _MOVED)
+        assert p["to"] is None and p["ask"] == "command", said
+        assert p["command"] == {
+            "verb": "reopen",
+            "title": "mac-mini::ledger-sync",
+            "back": True,
+        }
+        assert "Bring back ledger-sync from mac-mini" in p["why"]
+    # One that never moved: a reopen, still never typed into it.
+    (p,) = pr.split("bring back flaky-ci", _MOVED)
+    assert p["to"] is None
+    assert p["command"] == {"verb": "reopen", "title": "flaky-ci"}
+    # Work that only sounds like it stays work.
+    (p,) = pr.split("bring back the old login page", _MOVED)
+    assert "command" not in p
+
+
+# --------------------------------------------------------------------------- #
+# The lead's rules (w130, round 3)
+# --------------------------------------------------------------------------- #
+def test_a_change_of_mind_is_one_piece_and_never_two_answers():
+    for text in (
+        "use redis. actually no, use the cache we have",
+        "postgres for the schema, wait no, sqlite",
+        "go with sqlite. scratch that, postgres",
+    ):
+        pieces = _one(text)
+        assert len(pieces) == 1, text
+    # Nothing goes twice to one waiting session.
+    pieces = _one("postgres for the schema. also postgres for the schema please")
+    sent = [
+        (p["to"] or {}).get("title")
+        for p in pieces
+        if (p["to"] or {}).get("kind") == "session"
+    ]
+    assert len(sent) == len(set(sent))
+
+
+def test_a_detail_after_an_instruction_joins_it():
+    pieces = _one(
+        "billing-export: skip voided invoices. They have status 7 in the table. "
+        "It's about 2% of rows."
+    )
+    assert len(pieces) == 1
+    assert pieces[0]["to"]["title"] == "billing-export"
+    assert pieces[0]["text"].endswith("2% of rows.")
+
+
+def test_a_project_nickname_names_the_one_project_it_fits():
+    (p,) = _one("add rate limiting to the login endpoint on the api")
+    assert p["to"] == dict(p["to"], kind="new", repo_name="acme-api")
+    (p,) = _one("add a contact form to the website")
+    assert p["to"] is None or p["to"].get("repo_name") == "acme-web"
+
+
+def test_no_choice_shows_twice():
+    for text in ("fix it", "the thing from before", "lets do sqlite its just a demo"):
+        for p in _one(text):
+            keys = [repr(sorted(c.items())) for c in p.get("choices") or []]
+            assert len(keys) == len(set(keys)), text
+
+
+def test_a_command_with_a_reason_or_for_all_is_a_command():
+    (p,) = _one("Could you close the release notes session, please? It's all merged.")
+    assert p["ask"] == "command"
+    assert p["command"] == {"verb": "close", "title": "release-notes"}
+    for text in ("un pause them all please I'm back", "close everything thats done"):
+        (p,) = _one(text)
+        assert p["ask"] == "command" and p["command"].get("all") is True, text
+
+
+def test_a_question_with_a_time_in_it_is_no_schedule():
+    for p in _one("how much did i spend this week on all of this"):
+        assert (p["to"] or {}).get("kind") != "schedule"
+        assert p["to"] is None
+
+
+def test_one_option_of_an_open_question_with_agreement_is_that_answer():
+    rows = _v1()
+    for r in rows:
+        if r["title"] == "worker-schema":
+            r["asking"] = dict(
+                r.get("asking") or {},
+                kind="question",
+                choices=["Postgres", "SQLite"],
+                select=True,
+            )
+    pieces = _one(
+        "ok so on the schema question let's do Postgres because we already run it", rows
+    )
+    to = pieces[0]["to"] or {}
+    assert to.get("choice") in (None, "Postgres")  # never another option
+    # A hold or a no is never a pick.
+    for p in _one("hold on w the redis, need to ask ops first", rows):
+        assert not (p["to"] or {}).get("choice")

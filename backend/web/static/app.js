@@ -71716,14 +71716,15 @@ function serverKept(key) {
 	return key.startsWith("card:");
 }
 function logAnswer(a) {
-	const at = a.at ?? Date.now();
+	const { kept, ...rest } = a;
+	const at = rest.at ?? Date.now();
 	save(withAnswer(load(), {
-		...a,
+		...rest,
 		at
 	}, at));
-	noteAnswered(answerRefs(a), a.key, at);
+	noteAnswered(answerRefs(rest), rest.key, at);
 	refreshAnswers();
-	if (serverKept(a.key)) return;
+	if (kept || serverKept(rest.key)) return;
 	tellServer({
 		said: a.answer,
 		card: a.key,
@@ -123015,7 +123016,19 @@ function rowWords(card, closed) {
 function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }) {
 	const groups = listGroups(list, count, decided, answered);
 	const cur = new Set(current);
+	const navRef = (0, import_react.useRef)(null);
+	const curKey = current.join("\n");
+	(0, import_react.useEffect)(() => {
+		const nav = navRef.current;
+		const active = typeof document !== "undefined" ? document.activeElement : null;
+		if (!nav || !active || !nav.contains(active) || !active.classList?.contains("dc-q-btn")) return;
+		if (active.getAttribute("aria-current") === "true") return;
+		const now = nav.querySelector(".dc-q-btn[aria-current=\"true\"]");
+		if (now) now.focus({ preventScroll: true });
+		else active.blur();
+	}, [curKey]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+		ref: navRef,
 		className: "dc-queue-col" + (full ? " is-full" : ""),
 		id: "dc-queue-col",
 		"aria-label": QUEUE_HEAD,
@@ -127690,13 +127703,16 @@ function commandOf(c) {
 		verb: str(c.verb),
 		...str(c.title) ? { title: str(c.title) } : {},
 		...str(c.to) ? { to: str(c.to) } : {},
-		...c.all === true ? { all: true } : {}
+		...c.all === true ? { all: true } : {},
+		...c.back === true ? { back: true } : {}
 	};
 }
 function serverCommandText(c) {
 	if (!c?.title) return "";
+	if (c.back) return `bring back ${c.title.split("::").pop()}`;
 	const verb = c.verb === "resume" ? "wake" : c.verb;
-	return c.verb === "move" ? c.to ? `move ${c.title} to ${c.to}` : "" : `${verb} ${c.title}`;
+	if (c.verb === "move" || c.verb === "rename") return c.to ? `${c.verb} ${c.title} to ${c.to}` : "";
+	return `${verb} ${c.title}`;
 }
 function pieceOf(raw) {
 	const r = obj(raw);
@@ -174006,19 +174022,29 @@ function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, f
 						className: "rb-loading",
 						children: "Loading…"
 					}),
-					data && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "rb-item rb-use" + (data.is_git ? " is-git" : "") + (selected === data.path ? " rb-sel" : ""),
-						title: "Use " + data.path + " and close the browser",
-						onClick: () => onPick(data.path),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: data.is_git ? "check" : "folder",
-							size: 12
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "rb-name",
-							children: (data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)
-						})]
-					}),
+					data && (() => {
+						const chosen = (data.entries || []).find((e) => e.path === selected);
+						const target = chosen ? {
+							path: chosen.path,
+							is_git: !!chosen.is_git
+						} : {
+							path: data.path,
+							is_git: !!data.is_git
+						};
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "rb-item rb-use" + (target.is_git ? " is-git" : "") + (selected === data.path ? " rb-sel" : ""),
+							title: "Use " + target.path + " and close the browser",
+							onClick: () => onPick(target.path),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: target.is_git ? "check" : "folder",
+								size: 12
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rb-name",
+								children: (target.is_git ? "Use this repo: " : "Use this folder: ") + leafName(target.path)
+							})]
+						});
+					})(),
 					(data?.entries || []).map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "rb-item" + (e.is_git ? " is-git" : "") + (selected === e.path ? " rb-sel" : ""),
@@ -178639,7 +178665,8 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 						want: card.want || "",
 						answer: word,
 						key: card.key,
-						from: "deck"
+						from: "deck",
+						kept: op.op === "extra" && op.act === "card"
 					});
 					if (sentNote.current?.title === card.title) sentNote.current = null;
 					if (op.op === "dismiss") setDismissed((l) => {
@@ -178683,11 +178710,18 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 								onClick: () => void undo()
 							}
 						});
-					} else if (o?.line) toast(o.line, {
-						id: tid,
-						...tellItOpts(card, op, text),
-						...named(card.title)
-					});
+					} else {
+						undoStack.current.push({
+							kind: "said",
+							key: card.key,
+							served: card.served?.kind || card.kind
+						});
+						if (o?.line) toast(o.line, {
+							id: tid,
+							...tellItOpts(card, op, text),
+							...named(card.title)
+						});
+					}
 					return;
 				}
 				state.failed = true;
@@ -178724,6 +178758,16 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		if (last.kind === "later") {
 			setLater((l) => l.filter((k) => k !== last.key));
 			toast("Back on top");
+			return true;
+		}
+		if (last.kind === "said") {
+			const p = changeAt(last.served);
+			if (p) toast(changeLine(p), { action: {
+				label: CHANGE_THIS,
+				ariaLabel: CHANGE_THIS + " in " + p.where,
+				onClick: () => openSettings(p.screen)
+			} });
+			else toast(NOTHING_TO_UNDO);
 			return true;
 		}
 		last.undo().then(() => {
@@ -179019,6 +179063,8 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			}
 			const c = deckKey(e, isEditingTarget(document.activeElement));
 			if (!c) return;
+			const lastDone = undoStack.current[undoStack.current.length - 1];
+			if (c.cmd === "undo" && lastDone?.kind === "said" && (e.ctrlKey || e.metaKey)) return;
 			if (c.cmd === "undo" && !undoStack.current.length) {
 				if (e.ctrlKey || e.metaKey) return;
 				e.preventDefault();

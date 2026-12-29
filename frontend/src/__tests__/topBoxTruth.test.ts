@@ -167,3 +167,13 @@ describe("the four rows under the Enter line say what Enter says", () => {
     expect(S.leadOf(null)).toBeUndefined();
   });
 });
+
+describe("the server's command, in words the top box reads", () => {
+  it("a move names the computer; bring back on a moved session says bring back with its name alone", () => {
+    expect(S.serverCommandText({ verb: "move", title: "flaky-ci", to: "mac-mini" })).toBe("move flaky-ci to mac-mini");
+    expect(S.serverCommandText({ verb: "reopen", title: "mac-mini::ledger-sync", back: true })).toBe("bring back ledger-sync");
+    expect(S.serverCommandText({ verb: "reopen", title: "flaky-ci" })).toBe("reopen flaky-ci");
+    const p = S.pieceOf({ quote: "bring back ledger-sync", to: null, ask: "command", command: { verb: "reopen", title: "mac-mini::ledger-sync", back: true } });
+    expect(p.command).toEqual({ verb: "reopen", title: "mac-mini::ledger-sync", back: true });
+  });
+});

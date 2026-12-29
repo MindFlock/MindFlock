@@ -2196,6 +2196,69 @@ def _choice_in(words: List[str], choices: List[str]) -> str:
     return hits[0] if len(hits) == 1 else ""
 
 
+#: Words that agree or hedge around a pick ("let's do", "go with", "fine").
+_AGREE_RE = re.compile(
+    r"\b(?:let'?s|lets|go\s+with|going\s+with|use|pick|choose|take|do|ok|okay|sure|"
+    r"yes|yeah|yep|fine|good|i\s+guess|i\s+think|probably|prefer|rather|because|since|"
+    r"we\s+already|works|for\s+the)\b",
+    re.I,
+)
+_NOT_AGREE_RE = re.compile(
+    r"\b(?:no|nope|not|don'?t|dont|didn'?t|hold\s+on|wait|rather\s+not|instead\s+of|"
+    r"never|without)\b",
+    re.I,
+)
+
+
+def _one_option(t: str, rows: List[dict]) -> Optional[dict]:
+    """A short text holding exactly one option of exactly one open menu
+    question ("ok so on the schema question let's do Postgres, we already
+    run it") is that answer (the lead's w130 rule 4). Never a question, a
+    second session's name, or two options."""
+    if _mk.is_question(t) or len(t.split()) > 30:
+        return None
+    low = t.lower()
+    if not _AGREE_RE.search(low) or _NOT_AGREE_RE.search(low):
+        return None
+    hits = []
+    for r in rows:
+        if r.get("closed") or busy_words(r) != "waiting on you":
+            continue
+        a = _asked(r)
+        if a["kind"] != "question" or not a["select"]:
+            continue
+        opts = [
+            c
+            for c in a["choices"]
+            if c and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(c.lower()), low)
+        ]
+        if opts:
+            hits.append((r, opts))
+    if len(hits) != 1 or len(hits[0][1]) != 1:
+        return None
+    row, (choice,) = hits[0]
+    other = named_inside(t, [r for r in rows if r is not row])[0]
+    if other is not None:
+        return None
+    for r in rows:
+        if r is row or r.get("closed") or busy_words(r) != "waiting on you":
+            continue
+        said = " ".join([_asked(r)["text"], _asked(r)["command"]]).lower()
+        if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(choice.lower()), said):
+            return None  # another waiting session asks about it too
+    to = place_session(_name(row))
+    to["answer"] = True
+    to["choice"] = choice
+    return _piece(
+        t,
+        to,
+        "high",
+        "%s asked “%s”; this picks %s."
+        % (_name(row), first_words(_asked(row)["text"], 60), choice),
+        "words",
+    )
+
+
 def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     """A short reply that answers what a session waiting on you asks
     ("postgres", "yes go ahead with redis") → a piece, or None when it is
@@ -2208,6 +2271,9 @@ def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     command or a plan is never given for you, and words two waiting
     sessions offer are not guessed: both are held."""
     t = str(text or "").strip()
+    one = _one_option(t, rows)
+    if one is not None:
+        return one
     raw = _repo_guess._WORD_RE.findall(t)
     if not raw or len(raw) > ANSWER_WORDS_MAX or _WORK_VERB_RE.match(t):
         return None
@@ -2229,6 +2295,9 @@ def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     if not offer:
         return None
     if len(offer) > 1:
+        # A permission it may be about first (a yes to it is never given
+        # for you: it is asked).
+        offer.sort(key=lambda x: 0 if x[1]["kind"] != "question" else 1)
         names = [_name(r) for r, _ in offer]
         return _held(
             text,
@@ -2553,13 +2622,23 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
         # is not this session's: not strong enough to send on.
         pick = dict(pick, sure=False, how="words")
     if target and pick.get("sure"):
+        # Shared words alone never send (the lead's decision, w130): the
+        # session they point at is the first choice, one key away.
+        others = [place_session(c) for c in pick.get("choices") or [] if c]
         to = place_session(target)
-        why = pick.get("reason") or "Shares words with its task."
+        why = "It shares words with %s's task. Is it for %s?" % (target, target)
         busy = busy_words(by_title.get(target) or {})
         if busy:
+            # Picked, it waits as a sure match did: for the turn, or behind
+            # the question.
             to["wait"] = "question" if busy == "waiting on you" else "turn"
-            why = wait_words(target, to["wait"])
-        return _piece(text, to, "high", why, "words")
+            why = "%s Is it for %s?" % (wait_words(target, to["wait"]), target)
+        return _held(
+            text,
+            why,
+            "words",
+            _two([to], others + [place_new(text, guess(text))]),
+        )
     if pick.get("new") and not pick.get("target"):
         if vague(said) and not _says_where(text, said):
             # "go ahead", "it still doesn't work", "that bug from yesterday":
@@ -2896,6 +2975,7 @@ _COMMAND_WORDS = {
     "close": "Close",
     "reopen": "Reopen",
     "move": "Move",
+    "rename": "Rename",
 }
 
 
@@ -2921,6 +3001,20 @@ def _explicit(text: str, rows: List[dict]) -> bool:
     "x: …"): a question in them is for that session."""
     got = addressed(text, rows) if rows else None
     return bool(got and got.get("row") is not None)
+
+
+def _status_piece(text: str, title: str) -> dict:
+    """A question about ``title``: held, its one choice that session, and
+    the top box leads with Open it. Never typed into it."""
+    p = _held(
+        text,
+        "A question about %s: open it to see how it is going." % title,
+        "kind",
+        [place_session(title)],
+    )
+    p["ask"] = "status"
+    p["look"] = title
+    return p
 
 
 def _kind_piece(
@@ -2950,8 +3044,16 @@ def _kind_piece(
         return None
     kind = k["kind"]
     if kind == "command":
-        verb = _COMMAND_WORDS.get(k["verb"], k["verb"].capitalize())
+        verb = (
+            "Bring back"
+            if k.get("back")
+            else _COMMAND_WORDS.get(k["verb"], k["verb"].capitalize())
+        )
         what = "all" if k.get("all") else k.get("title") or ""
+        if k.get("back") and "::" in what:
+            what = "%s from %s" % tuple(reversed(what.split("::", 1)))
+        elif k.get("to") and what:
+            what = "%s to %s" % (what, k["to"])
         p = _held(
             text,
             (
@@ -2963,7 +3065,9 @@ def _kind_piece(
             [],
         )
         p["ask"] = "command"
-        p["command"] = {x: k[x] for x in ("verb", "title", "all", "to") if k.get(x)}
+        p["command"] = {
+            x: k[x] for x in ("verb", "title", "all", "to", "back") if k.get(x)
+        }
         return p
     if kind == "help":
         p = _held(
@@ -2975,16 +3079,7 @@ def _kind_piece(
         p["ask"] = "help"
         return p
     if kind == "status":
-        title = k["title"]
-        p = _held(
-            text,
-            "A question about %s: open it to see how it is going." % title,
-            "kind",
-            [place_session(title)],
-        )
-        p["ask"] = "status"
-        p["look"] = title
-        return p
+        return _status_piece(text, k["title"])
     if kind == "remind":
         if k.get("unclear"):
             return _held(
@@ -3021,14 +3116,33 @@ def _kind_piece(
                 [place_idea()],
             )
         prompt = k["prompt"] or text
+        place = {
+            "kind": "schedule",
+            "when": k["when"],
+            "schedule": k["schedule"],
+            "prompt": prompt,
+        }
+        known = _known_projects(rows, projects) if projects else []
+        here = _project_named(text, rows, projects) if projects else None
+        if here is None and len(known) == 1:
+            here = {"name": known[0][0], "path": known[0][1]}
+        if here is None and len(known) > 1:
+            g = guess(text) if guess else None
+            order = sorted(known, key=lambda x: 0 if g and x[0] == g.get("name") else 1)
+            return _held(
+                text,
+                "It says when: %s. In which project?" % _lower_first(k["when"]),
+                "kind",
+                [
+                    dict(place, repo_path=path, repo_name=name)
+                    for name, path in order[:2]
+                ],
+            )
+        if here is not None and here.get("path"):
+            place.update(repo_path=here["path"], repo_name=here["name"])
         return _piece(
             prompt,
-            {
-                "kind": "schedule",
-                "when": k["when"],
-                "schedule": k["schedule"],
-                "prompt": prompt,
-            },
+            place,
             "high",
             "It says when: %s." % _lower_first(k["when"]),
             "cue",
@@ -3157,6 +3271,174 @@ def _place_one(
     p = _kind_piece(t, rows, sessions, guess, projects)
     if p is not None:
         return p
+    p = _placed(t, rows, sessions, remote, guess, projects)
+    p = _no_question_sent(t, p, rows)
+    p = _no_command_typed(t, p)
+    return _new_needs_a_project(t, p, rows, projects, guess)
+
+
+#: A verb MindFlock does to a session, at the start (after "please", "can
+#: you", "ok"): a command or a question, never typed into an agent.
+_COMMAND_LEAD_RE = re.compile(
+    r"^(?:(?:please|pls|ok(?:ay)?|hey|so|can you|could you|would you|will you)[\s,]+)*"
+    r"(?:stop|pause|unpause|resume|restart|reboot|relaunch|close|kill|end|terminate|"
+    r"reopen|wake|sleep|rename|archive|ship|cancel|abort|bring\s+back|shut\s+down)\b",
+    re.I,
+)
+
+
+def _no_command_typed(t: str, p: dict) -> dict:
+    """A command verb at the start: held with its place as the first choice,
+    never typed into a session nor started as a new one."""
+    to = p.get("to") or {}
+    if to.get("kind") not in ("session", "new") or not _COMMAND_LEAD_RE.match(
+        t.strip()
+    ):
+        return p
+    return _held(
+        t,
+        "It starts like a command for MindFlock. Is it a task for an agent?",
+        "kind",
+        _two([to], p.get("choices") or []),
+    )
+
+
+def _project_named(text: str, rows: List[dict], projects) -> Optional[dict]:
+    """The one project the words name (any spacing: "acme api", "acme-api"),
+    as ``{"path", "name"}``, or None."""
+    hits = []
+    known = _known_projects(rows, projects)
+    low = text.lower()
+    for name, path in known:
+        parts = [x for x in re.split(r"[\s_.-]+", name.lower()) if x]
+        if not parts:
+            continue
+        pat = r"(?<![\w-])" + r"[\s_.-]*".join(map(re.escape, parts)) + r"(?![\w-])"
+        if re.search(pat, low):
+            hits.append({"path": path, "name": name})
+    if hits:
+        return hits[0] if len(hits) == 1 else None
+    # A nickname: "the api", "on the api" → the one project with "api" in
+    # its name; "the site", "the website", "the web app", "the frontend" →
+    # the one with web/site/www/front. Two that fit: none.
+    for said, marks in _PROJECT_NICKNAMES:
+        if re.search(said, low):
+            fit = [
+                {"path": path, "name": name}
+                for name, path in known
+                if any(m in re.split(r"[\s_.-]+", name.lower()) for m in marks)
+            ]
+            if len(fit) == 1:
+                return fit[0]
+            return None
+    return None
+
+
+_PROJECT_NICKNAMES = [
+    (
+        r"\b(?:(?:the|on the|for the|in the)\s+(?:api|server)|backend|back end|back-end|server side|server-side)\b",
+        ("api", "backend", "server"),
+    ),
+    (
+        r"\b(?:(?:the|on the|for the|in the)\s+(?:site|web)|website|web\s*site|web app|webapp|frontend|front end|front-end)\b",
+        ("web", "site", "www", "frontend", "front", "app"),
+    ),
+    (
+        r"\b(?:the|on the|for the|in the)\s+(?:mobile app|app on phones|ios app|android app|mobile)\b",
+        ("mobile", "ios", "android"),
+    ),
+    (r"\b(?:the|on the|for the|in the)\s+(?:infra|infrastructure)\b", ("infra", "ops")),
+]
+
+
+def _known_projects(rows: List[dict], projects) -> List[Tuple[str, str]]:
+    out = {}
+    for p in projects or []:
+        if isinstance(p, dict) and p.get("name"):
+            out.setdefault(str(p["name"]), str(p.get("path") or ""))
+    for r in rows:
+        name = _repo(r)
+        if name:
+            out.setdefault(name, str(r.get("repo_path") or r.get("path") or ""))
+    return list(out.items())
+
+
+def _new_needs_a_project(t: str, p: dict, rows: List[dict], projects, guess) -> dict:
+    """New work starts by itself only in a project the words name, or the
+    only one there is; else it asks, the best guess first."""
+    to = p.get("to") or {}
+    if to.get("kind") != "new" or not projects:
+        # No list of projects: the caller chose the place already (the
+        # project you are in, or your only one).
+        return p
+    known = _known_projects(rows, projects)
+    if len(known) <= 1 or not to.get("repo_path") or _project_named(t, rows, projects):
+        return p  # none guessed: the which-project question asks already
+    alts = [
+        place_new(t, {"path": path, "name": name})
+        for name, path in known
+        if name != to.get("repo_name")
+    ]
+    return _held(t, WHICH_PROJECT, "words", _two([to], alts))
+
+
+def _no_question_sent(t: str, p: dict, rows: List[dict]) -> dict:
+    """A question that would be typed into a session (its name, a word of its
+    task) is about that session: show its state instead (brief w130: never a
+    send). Not when the words address it themselves ("@x why …") nor when
+    it waits on you (then a question may be the answer)."""
+    to = p.get("to") or {}
+    if (
+        not to
+        and p.get("ask") is None
+        and _mk.is_question(t)
+        and not _explicit(t, rows)
+        and _mk.asks_help(
+            t, rows, [n for n, _ in _known_projects(rows, None)], loose=True
+        )
+    ):
+        p["ask"] = "help"  # held anyway: Ask how MindFlock works leads
+        p["offer_help"] = True
+        return p
+    howto = bool(_mk._HOWTO_RE.match(_mk.unpreface(t)))
+    if howto and not to:
+        return p  # "how do I …" asks how, not how a session's work goes
+    if not to and p.get("choices") and p.get("ask") is None and p.get("how") == "words":
+        first = p["choices"][0]
+        if (
+            first.get("kind") == "session"
+            and _mk.is_question(t)
+            and not _explicit(t, rows)
+        ):
+            to = first  # held on a session's words: a question about it
+    if to.get("kind") != "session" or not _mk.is_question(t) or _explicit(t, rows):
+        if (
+            not to
+            and p.get("ask") is None
+            and _mk.is_question(t)
+            and not _explicit(t, rows)
+        ):
+            if _mk.asks_help(
+                t, rows, [n for n, _ in _known_projects(rows, None)], loose=True
+            ):
+                p["ask"] = "help"
+        return p
+    row = next((r for r in rows if _name(r) == to.get("title")), None)
+    if row is not None and busy_words(row) == "waiting on you":
+        return p
+    return _status_piece(t, str(to.get("title") or ""))
+
+
+def _placed(
+    t: str,
+    rows: List[dict],
+    sessions: List[dict],
+    remote,
+    guess,
+    projects: Optional[List[dict]] = None,
+) -> dict:
+    """Steps 7–10 of the brief's order: a session named, an answer to what
+    waits, shared words, new work."""
     fixed = _typo_fixed(t, rows)
     p = _lead_addressee(t, rows) or _by_name(fixed, rows)
     p = p or _unknown_name(t, rows, guess)
@@ -3178,6 +3460,32 @@ def _place_one(
             "high",
             "New work in %s, as it says." % here["name"],
             "words",
+        )
+    named = _project_named(t, rows, projects) if projects else None
+    if named and _mk.agent_work(t) and named_inside(t, rows)[0] is None:
+        # Work in a project the words name: new there, unless a session of
+        # that project shares its words (then ask, that session first).
+        pick = route(_without_projects(t, rows), rows, ask=_no_model)
+        by_title = {_name(r): r for r in rows}
+        mine = [
+            c
+            for c in [pick.get("target")] + list(pick.get("choices") or [])
+            if c and _repo(by_title.get(c) or {}) == named["name"]
+        ]
+        if not mine:
+            return _piece(
+                t,
+                place_new(t, named),
+                "high",
+                "New work in %s, as it says." % named["name"],
+                "words",
+            )
+        return _held(
+            t,
+            "It names %s, and %s there shares its words. Which is it?"
+            % (named["name"], mine[0]),
+            "words",
+            [place_session(mine[0]), place_new(t, named)],
         )
     return _piece_by_words(t, rows, guess)
 
@@ -3222,6 +3530,200 @@ def _lead_addressee(t: str, rows: List[dict]) -> Optional[dict]:
         "You named %s first: it passes this on." % _name(row),
         "name",
     )
+
+
+#: Where one sentence may hold two things: ", and", "; ", "and also",
+#: "and uh also", " also ".
+_CLAUSE_RE = re.compile(
+    r"(\s*[,;]\s*(?:and\s+|plus\s+)?(?:(?:uh|um|er)\s+)?(?:also\s+|then\s+)?|"
+    r"\s+(?:and|plus)\s+(?:(?:uh|um|er)\s+)?(?:also\s+|then\s+)?|\s+also\s+)",
+    re.I,
+)
+
+
+def _starts_with_name(c: str, rows: List[dict]) -> bool:
+    """The clause opens with a session's name (any spacing), maybe after
+    "tell", "ask" or "@"."""
+    low = c.strip().lower()
+    for r in rows:
+        parts = [
+            x for x in re.split(r"[\s_.:-]+", _name(r).split("::")[-1].lower()) if x
+        ]
+        if not parts:
+            continue
+        pat = (
+            r"^(?:(?:please\s+)?(?:tell|ask)\s+|@)?"
+            + r"[\s_-]*".join(map(re.escape, parts))
+            + r"(?![\w-])"
+        )
+        m = re.match(pat, low)
+        # An addressee: the name, then ":" or an instruction of its own
+        # ("release notes: mention tsv"), not a thing named ("the api docs
+        # examples").
+        if m and (
+            low[m.end() :].lstrip().startswith(":") or len(low[m.end() :].split()) >= 2
+        ):
+            return True
+    return False
+
+
+def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
+    """A clause that is a thing of its own: its own kind (a command, a
+    reminder, an idea, a time read whole), a session's name first, or
+    work in a project the words before it did not name."""
+    c = c.strip()
+    if len(c.split()) < 2:
+        return False
+    if _mk.command(c, every) is not None or _COMMAND_LEAD_RE.match(c):
+        return True
+    if _starts_with_name(c, rows):
+        return True
+    if (
+        _mk.remind(c) is not None
+        or (_mk.chore(c, every) and not _mk._MYSELF_RE.search(c))
+        or _mk.idea(c) is not None
+    ):
+        return True
+    got = _mk.when(c)
+    if got and not got.get("unclear") and _mk.agent_work(got.get("prompt") or ""):
+        return True
+    here = _project_named(c, rows, projects) if projects else None
+    if here and _mk.agent_work(c):
+        before = _project_named(left, rows, projects)
+        return not before or before["name"] != here["name"]
+    return False
+
+
+def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[str]:
+    """``t`` as the things it holds: split only where the part after a
+    ", and" / "and also" stands alone (:func:`_stands_alone`) and the part
+    before it is more than a word; else whole. No half is lost."""
+    bits = _CLAUSE_RE.split(t)
+    if len(bits) < 3:
+        return [t]
+    every = rows + [r for r in sessions if "::" in str(r.get("title") or "")]
+    if _mk.command(" ".join(t.split()), every) is not None:
+        return [t]
+    out = [bits[0]]
+
+    def _whole(left: str) -> bool:
+        # More than a word, more than "tell x", more than a time.
+        if len(left.split()) < 2 or re.match(
+            r"^(?:(?:please\s+)?(?:tell|ask)\s+\S+|(?:in|for|on|at)\s+(?:the\s+)?\S+)$",
+            left.strip(),
+            re.I,
+        ):
+            return False
+        got = _mk.when(left)
+        if got is not None and len((got.get("prompt") or "").split()) < 2:
+            return False
+        return True
+
+    for sep, c in zip(bits[1::2], bits[2::2]):
+        if _whole(out[-1]) and _stands_alone(c, out[-1], rows, every, projects):
+            out.append(c)
+        else:
+            out[-1] = out[-1] + sep + c
+    out = [x.strip(" ,;") for x in out if x.strip(" ,;")]
+    if len(out) > 1:
+        out = [x[:1].upper() + x[1:] for x in out]
+    return out or [t]
+
+
+#: A change of mind inside one message: the last choice counts.
+_CHANGE_RE = re.compile(
+    r"\b(?:actually\s*,?\s*(?:no|nah|wait|let'?s|use|make|do|go)|no wait|wait,|wait\s+no|scratch that|or rather|"
+    r"on second thought|never ?mind|nvm|i mean)\b",
+    re.I,
+)
+#: A sentence that carries on the one before ("also …", "and …").
+_GOES_ON_LEAD_RE = re.compile(r"^\s*(?:also|and|plus|then|but|or|so|too)\b", re.I)
+#: A sentence that opens a fresh instruction.
+_FRESH_RE = re.compile(
+    r"^\s*(?:(?:can|could|would)\s+(?:someone|somebody|anyone|you)|we\s+(?:should|need\s+to)|"
+    r"let'?s|please)\b",
+    re.I,
+)
+
+
+def _new_thing(t: str, before: str, rows, every, projects) -> bool:
+    """A sentence that is a thing of its own, not a detail of the one before:
+    its own kind or addressee (:func:`_stands_alone`), a question about a
+    session, or a fresh instruction (a verb of work, "can someone …") that
+    does not open with "also" / "and"."""
+    if _CHANGE_RE.search(t):
+        return False
+    if _stands_alone(t, before, rows, every, projects):
+        return True
+    if _mk.is_question(t) and _mk.named(t, every)[0] is not None:
+        return True
+    if _GOES_ON_LEAD_RE.match(t) and not _GOES_ON_RE.match(
+        _GOES_ON_LEAD_RE.sub("", t).strip()
+    ):
+        # "Also the guide needs …": its own thing when its words point
+        # surely at another session than the sentence before.
+        mine = route(_without_projects(t, rows), rows, ask=_no_model) if rows else {}
+        if mine.get("target"):
+            was = route(_without_projects(before, rows), rows, ask=_no_model)
+            return bool(was.get("target")) and mine["target"] != was.get("target")
+        return False
+    if _GOES_ON_RE.match(t.strip()):
+        return False
+    return bool(_FRESH_RE.match(t)) or _mk.agent_work(t)
+
+
+def _last_word_counts(t, rows, sessions, remote, guess, projects) -> dict:
+    """A message that changes its mind ("redis. actually no, the cache"): one
+    piece; the part after the last change decides where it goes, and only
+    when it is clear. The words go whole."""
+    m = None
+    for m in _CHANGE_RE.finditer(t):
+        pass
+    tail = t[m.end() :].strip(" ,.;:-") if m else t
+    p = (
+        _place_one(tail or t, rows, sessions, remote, guess, projects)
+        if len(tail.split()) >= 1
+        else None
+    )
+    if p is None or not p.get("to"):
+        return _held(
+            t,
+            "It changes its mind. Where should it go?",
+            "words",
+            (p or {}).get("choices") or [],
+        )
+    p["quote"] = t
+    p["text"] = t
+    return p
+
+
+def _once_per_session(pieces: List[dict]) -> List[dict]:
+    """Never two pieces to one session (above all to one that waits on an
+    answer): the later joins the earlier."""
+    out: List[dict] = []
+    for p in pieces:
+        to = p.get("to") or {}
+        if to.get("kind") == "session" and (
+            to.get("wait") == "question"
+            or to.get("answer")
+            or to.get("choice")
+            or to.get("deny")
+        ):
+            same = next(
+                (
+                    q
+                    for q in out
+                    if (q.get("to") or {}).get("kind") == "session"
+                    and (q.get("to") or {}).get("title") == to.get("title")
+                    and not (q.get("to") or {}).get("revive")
+                ),
+                None,
+            )
+            if same is not None:
+                _join(same, p.get("quote") or p.get("text") or "")
+                continue
+        out.append(p)
+    return out
 
 
 def _alone_joins(t: str) -> bool:
@@ -3314,20 +3816,44 @@ def split(
     else:
         thoughts = sentences(text)
         rest = _over_cap(thoughts)
+        every = rows + [r for r in sessions if "::" in str(r.get("title") or "")]
+        groups: List[str] = []
         for t in thoughts[: PIECES_MAX - 1] if rest is not None else thoughts:
-            if pieces and _alone_joins(t):
-                # A link or an error with the thought before it: one piece.
-                _join(pieces[-1], t)
+            # A detail, a number, a log line, a quote, a change of mind
+            # after a thought is the same message: it joins (w130).
+            if groups and (
+                _alone_joins(t) or not _new_thing(t, groups[-1], rows, every, projects)
+            ):
+                groups[-1] = groups[-1] + " " + t
                 continue
-            p = _place_one(t, rows, sessions, remote, guess, projects)
-            if pieces and _carries_on(t, p, pieces[-1]):
-                _join(pieces[-1], t)
+            groups.append(t)
+        for t in groups:
+            if _CHANGE_RE.search(t):
+                pieces.append(
+                    _last_word_counts(t, rows, sessions, remote, guess, projects)
+                )
                 continue
-            pieces.append(p)
+            for c in _clauses(t, rows, sessions, projects):
+                p = _place_one(c, rows, sessions, remote, guess, projects)
+                if pieces and _carries_on(c, p, pieces[-1]):
+                    _join(pieces[-1], c)
+                    continue
+                pieces.append(p)
+    pieces = _once_per_session(pieces)
     out = []
     for p in pieces:
         p = _finish(p, rows, guess, projects)
-        out.append(_apply_settings(p, rows, settings, guess))
+        p = _apply_settings(p, rows, settings, guess)
+        if p.get("choices"):
+            # Two identical choices never show.
+            seen, keep = [], []
+            for c in p["choices"]:
+                key = json.dumps(c, sort_keys=True)
+                if key not in seen:
+                    seen.append(key)
+                    keep.append(c)
+            p["choices"] = keep
+        out.append(p)
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out

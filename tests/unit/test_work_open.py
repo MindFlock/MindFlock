@@ -267,6 +267,7 @@ def test_listing_has_the_contract_shape_and_hides_done():
         "since",
         "line",
         "why",
+        "merged",
         "session_open",
         "evidence",
         "check_id",

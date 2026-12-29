@@ -3955,6 +3955,72 @@ def _state_words(c: dict, now: float) -> str:
     return "didn't answer"
 
 
+def unseen_working(rows: Sequence[dict], computers: Sequence[dict]) -> List[dict]:
+    """Agents this computer last saw working on another of your computers
+    that are in no row of the list and no unreachable computer's line →
+    ``[{device, name, title}]`` (judge 11, finding 6: docs-search worked on
+    mac-mini and Stop all's question never named or counted it)."""
+    try:
+        from backend.web.core import remote
+
+        seen = remote.merged_instances()
+    except Exception:  # noqa: BLE001
+        return []
+    listed = {_display(str(r.get("title") or "")) for r in rows if r.get("device")}
+    said = {
+        (str(c.get("key") or ""), w) for c in computers for w in c.get("working") or []
+    }
+    out: List[dict] = []
+    for r in seen:
+        dev = str(r.get("device") or "")
+        if not dev or str(r.get("activity") or "") not in _WORKING:
+            continue
+        name = str(r.get("display_title") or r.get("title") or "").split("::")[-1]
+        if not name or name in listed or (dev, name) in said:
+            continue
+        host = str(r.get("device_name") or r.get("host") or dev)
+        out.append({"device": dev, "name": host, "title": name})
+    return out
+
+
+def unseen_line(unseen: Sequence[dict]) -> str:
+    """ "docs-search is working on mac-mini: Stop all asks mac-mini to pause
+    it." ("" for none)."""
+    if not unseen:
+        return ""
+    by: Dict[str, List[str]] = {}
+    for u in unseen:
+        by.setdefault(str(u.get("name") or u.get("device") or ""), []).append(
+            str(u.get("title") or "")
+        )
+    parts = []
+    for host, titles in by.items():
+        parts.append(
+            "%s %s working on %s: Stop all asks %s to pause %s"
+            % (
+                _both(titles),
+                "is" if len(titles) == 1 else "are",
+                host,
+                host,
+                "it" if len(titles) == 1 else "them",
+            )
+        )
+    return "; ".join(parts) + "."
+
+
+def failed_computer_detail(name: str, working: Sequence[str]) -> str:
+    """ "mac-mini didn't answer: docs-search is still working there" (judge
+    11, finding 6: "Stopped all but 1: it didn't answer" never said which)."""
+    names = [w for w in working if w]
+    if not names:
+        return "%s didn't answer: what runs by itself there keeps running" % name
+    return "%s didn't answer: %s %s still working there" % (
+        name,
+        _working_short(names),
+        "is" if len(names) == 1 else "are",
+    )
+
+
 def computer_line(c: dict, now: Optional[float] = None) -> str:
     """The short line for one computer whose rows are not on the page:
     "work-pc: offline, last seen 2 h ago." / "mac-mini: didn't answer. Last

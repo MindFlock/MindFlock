@@ -250,7 +250,9 @@ def _as_fn(given, default: Callable[[str], object]) -> Callable[[str], object]:
 def _session_signal(title: str) -> dict:
     """Whether an open session has work of its own → ``{"own": commits
     beyond its base, "dirty": uncommitted changes, "base": its base branch,
-    "program"}`` (``{}`` when it can't be read: nothing is concluded)."""
+    "program", "made": the newest commit made on its branch that HEAD still
+    has, when nothing is beyond the base (its work merged before anything
+    noted it)}`` (``{}`` when it can't be read: nothing is concluded)."""
     try:
         srv = _server()
         inst = srv.ENGINE.instances.get(title)
@@ -260,11 +262,22 @@ def _session_signal(title: str) -> dict:
         if not wt or not os.path.isdir(wt):
             return {}
         base = srv._session_base_branch(inst)
+        own = int(srv._commits_beyond_base(wt, base) or 0)
+        made = ""
+        if not own:
+            # Nothing beyond the base: merged already, or never any work.
+            # The branch's own commits tell them apart (git_ops).
+            from backend.web.core import git_ops as _git_ops
+
+            made = _git_ops._own_work_head(
+                wt, since=_git_ops._created_ts(inst), base=str(base or "")
+            )
         return {
-            "own": int(srv._commits_beyond_base(wt, base) or 0),
+            "own": own,
             "dirty": bool(srv._is_dirty(wt)),
             "base": str(base or ""),
             "program": str(getattr(inst, "Program", "") or ""),
+            "made": made,
         }
     except Exception:  # noqa: BLE001
         return {}
@@ -486,7 +499,9 @@ def sync(
         if not sig or int(sig.get("own") or 0) > 0 or sig.get("dirty"):
             continue
         prev = snap.get(carried.get(title) or str(row["lineage_id"])) or {}
-        wh = str(prev.get("work_head") or "")
+        # Its work merged before a pass noted it: the commits made on its
+        # branch are the work (judge 11, finding 2: the item vanished).
+        wh = str(prev.get("work_head") or sig.get("made") or "")
         wt, sha = heads_now.get(title) or ("", "")
         if not wh:
             kept_work[title] = False
@@ -599,6 +614,8 @@ def sync(
                 item["dirty"] = bool(sig.get("dirty"))
                 if own > 0 and sha:
                     item["work_head"] = sha
+                elif sig.get("made") and not item.get("work_head"):
+                    item["work_head"] = str(sig["made"])
                 item["has_work"] = (
                     own > 0 or item["dirty"] or bool(kept_work.get(title))
                 )
@@ -866,9 +883,22 @@ def git_merge(item: dict, fetch: bool = True) -> dict:
     on = _contained(root, head, ref)
     if on is False:
         shipped = False
-        if item.get("off_live") and ref.startswith("origin/"):
+        # Off the live branch now, and its commits were its own: a squash
+        # made before any look counts too (judge 11, finding 2).
+        if (
+            item.get("off_live")
+            or int(item.get("own_commits") or 0) > 0
+            or item.get("work_head")
+        ):
+            # A squash: the change is there, its commits are not. A
+            # repository with no remote is looked at on its own live branch.
             try:
-                shipped = _tp.probe_content_shipped(root, head, live)
+                shipped = _tp.probe_content_shipped(
+                    root,
+                    head,
+                    live,
+                    ref="" if ref.startswith("origin/") else "refs/heads/" + ref,
+                )
             except Exception:  # noqa: BLE001
                 shipped = False
         if not shipped:
@@ -880,7 +910,13 @@ def git_merge(item: dict, fetch: bool = True) -> dict:
             "merge_sha": tip if code == 0 else "",
             "merged_head": head,
         }
-    seen_off = item.get("off_live") or int(item.get("own_commits") or 0) > 0
+    # Work merged before anything saw it off the live branch: commits made
+    # on its branch (``work_head``, core.git_ops) were off it, so it counts.
+    seen_off = (
+        item.get("off_live")
+        or int(item.get("own_commits") or 0) > 0
+        or bool(item.get("work_head"))
+    )
     if on is None or not seen_off:
         return {}
     try:
@@ -980,12 +1016,65 @@ def refs_moved(items: Optional[List[dict]] = None, now: Optional[float] = None) 
     return moved
 
 
+#: Each local work row's last (stage, committed files) seen by the watch.
+_ROW_SIG: Dict[str, tuple] = {}
+
+
+def rows_moved(rows: Optional[List[dict]] = None) -> bool:
+    """Whether a session's row moved since the last look in a way open work
+    must see now: a session with a branch it has no item for yet, or one
+    whose stage changed (a first commit, a push). Read from the published
+    rows in memory: no git (the lead, live-round: work merged within a
+    minute of its first commit was looked at only on the next pass)."""
+    try:
+        if rows is None:
+            from backend.web.core import events as _events
+
+            rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+    except Exception:  # noqa: BLE001
+        return False
+    items: Optional[dict] = None
+    moved = False
+    seen = set()
+    for r in rows:
+        lid = str(r.get("lineage_id") or "")
+        if not lid or r.get("device") or r.get("pending") or not r.get("branch"):
+            continue
+        if r.get("quiet") or r.get("general") or r.get("git_repo") is False:
+            continue
+        seen.add(lid)
+        d = r.get("diff_stat") if isinstance(r.get("diff_stat"), dict) else {}
+        sig = (str(r.get("stage") or ""), int(d.get("files") or 0))
+        before = _ROW_SIG.get(lid)
+        _ROW_SIG[lid] = sig
+        if before is None:
+            # New to the watch: due only when open work has no item for it
+            # and it has something of its own (a commit, a change).
+            if sig[0] not in ("", "agent") or sig[1]:
+                if items is None:
+                    try:
+                        items = _wo.read().get("items") or {}
+                    except Exception:  # noqa: BLE001
+                        items = {}
+                moved = moved or lid not in items
+        elif before[0] != sig[0] or bool(before[1]) != bool(sig[1]):
+            # Its stage, or its first change: never each file an agent
+            # touches (a busy fleet would keep open work looking all day).
+            moved = True
+    for lid in list(_ROW_SIG):
+        if lid not in seen:
+            _ROW_SIG.pop(lid, None)
+    return moved
+
+
 def watch_refs() -> bool:
     """The local watch (between passes, every :data:`REF_EVERY_S`): when a
-    live branch moved, its items are looked at on a pass now → whether one
-    is due. Blocking; never raises."""
+    live branch moved, its items are looked at on a pass now; when a
+    session's row moved (:func:`rows_moved`), a pass notes it now → whether
+    one is due. Blocking; never raises."""
     moved = refs_moved()
-    if not moved:
+    rows = rows_moved()
+    if not moved and not rows:
         return False
     _REF_MOVED.update(moved)
     wake()
@@ -1003,6 +1092,10 @@ async def nap(seconds: float) -> bool:
         if left <= 0:
             return False
         await asyncio.sleep(min(REF_EVERY_S, left))
+        if _WAKE.is_set():
+            # Asked for a pass (an action, a Yes on merged work): within
+            # seconds, not at the next minute (judge 11, finding 2).
+            return True
         try:
             if await asyncio.to_thread(watch_refs):
                 return True
@@ -2272,3 +2365,51 @@ async def after_action(item_id: str, action: str) -> dict:
         return {"check": new.get("state") or ""}
     wake()
     return {}
+
+
+def merged_here(title: str) -> bool:
+    """Whether an open session's work is in its base already (merged by hand,
+    fast-forward, or a merge commit) while nothing noted it yet: nothing
+    beyond its base, nothing uncommitted, and commits made on its branch
+    that HEAD still has (core.git_ops). When it is, the merge is looked at
+    on a pass now. Blocking; never raises."""
+    try:
+        srv = _server()
+        inst = srv.ENGINE.instances.get(title)
+        wt = inst.GetWorktreePath() if inst is not None else ""
+        if not wt or not os.path.isdir(wt):
+            return False
+        base = srv._session_base_branch(inst)
+        if not base or srv._commits_beyond_base(wt, base) or srv._is_dirty(wt):
+            return False
+        from backend.web.core import git_ops as _git_ops
+
+        if not _git_ops._own_work_head(
+            wt, since=_git_ops._created_ts(inst), base=str(base or "")
+        ):
+            return False
+        lid = str(getattr(inst, "lineage_id", "") or "")
+        if lid:
+            _REF_MOVED.add(lid)
+        wake()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def already_merged_line(title: str, item: Optional[dict] = None) -> str:
+    """What a Yes on work already merged says: "Already merged", and where it
+    goes on to (its live check, or nothing when its project runs nowhere)."""
+    name = title or "it"
+    try:
+        if item is None:
+            inst = _server().ENGINE.instances.get(title)
+            lid = str(getattr(inst, "lineage_id", "") or "") if inst else ""
+            item = _wo.get(lid) if lid else None
+        slug = str((item or {}).get("slug") or "")
+        kind = _wo.production(slug).get("kind") if slug else ""
+    except Exception:  # noqa: BLE001
+        kind = ""
+    if kind == "runs":
+        return "Already merged: %s goes on to its live check" % name
+    return "Already merged: %s" % name

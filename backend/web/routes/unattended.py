@@ -97,23 +97,34 @@ async def running_list(request: Request) -> JSONResponse:
     if refused is not None:
         return refused
     computers: list = []
+    asked_others = False
     if request.query_params.get("mine") in ("1", "true") or not (
         await _may_ask_others(request)
     ):
         rows = await asyncio.to_thread(_un.running_rows)
     else:
         rows, computers = await _un.running_answer()
+        asked_others = True
     parts = _un.stop_all_parts(rows)
     names = _un.working_names(rows)
+    lines = _un.stop_all_lines(parts, names)
+    unseen = _un.unseen_working(rows, computers) if asked_others else []
+    if unseen:
+        # Working on another computer, in no row: counted and named in the
+        # question (judge 11, finding 6).
+        parts = dict(parts, working=parts["working"] + len(unseen))
+        parts["total"] = parts["total"] + len(unseen)
+        lines = lines + [_un.unseen_line(unseen)]
     return JSONResponse(
         {
             "rows": rows,
             "count": _un.count_running(rows),
             "parts": parts,
-            "line": _un.stop_all_line(parts, names),
+            "line": " ".join(lines),
             # The confirm's counts, one short line each, and ONE line for the
             # computers it can't reach (newcomer judge 4, finding 5).
-            "lines": _un.stop_all_lines(parts, names),
+            "lines": lines,
+            "unseen": unseen,
             "not_reached": _un.not_reached_line(computers),
             "device": _un.this_device(),
             # Each of your computers whose rows aren't here, and why.
@@ -138,6 +149,7 @@ async def running_stop_all(request: Request) -> JSONResponse:
         except Exception:  # noqa: BLE001
             asked, unreachable = [], []
         devices = [str(d.get("key") or "") for d in asked]
+        hosts = {str(d.get("key") or ""): str(d.get("host") or "") for d in asked}
         # A computer that can't be asked is said, never passed over: what
         # works there still works.
         for c in unreachable:
@@ -149,8 +161,17 @@ async def running_stop_all(request: Request) -> JSONResponse:
                 dev, "/api/unattended/running/stop-all?mine=1"
             )
             if not 200 <= status < 300:
+                # Named, with what still works there (judge 11, finding 6:
+                # "Stopped all but 1: it didn't answer").
+                name = hosts.get(dev) or dev
+                working = _un._working_there(dev)
                 out["failed"].append(
-                    {"id": dev, "detail": str(body.get("detail") or "it didn't answer")}
+                    {
+                        "id": dev,
+                        "computer": name,
+                        "working": working,
+                        "detail": _un.failed_computer_detail(name, working),
+                    }
                 )
                 continue
             for k, v in (body.get("parts") or {}).items():

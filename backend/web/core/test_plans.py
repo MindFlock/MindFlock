@@ -4860,7 +4860,11 @@ MAX_CONTENT_DIFF_BYTES = 8_000_000
 
 
 def probe_content_shipped(
-    repo_root: str, sha: str, live_branch: str, timeout: float = TIMEOUT_CONTENT
+    repo_root: str,
+    sha: str,
+    live_branch: str,
+    timeout: float = TIMEOUT_CONTENT,
+    ref: str = "",
 ) -> bool:
     """Whether this branch's CHANGES are already on ``origin/<live_branch>``,
     when its commits are not. Blocking; local only (it reads the remote-tracking
@@ -4902,7 +4906,7 @@ def probe_content_shipped(
     def left() -> float:
         return max(0.5, deadline - time.monotonic())
 
-    live = "refs/remotes/origin/%s" % live_branch
+    live = ref or "refs/remotes/origin/%s" % live_branch
     base = _git_out(repo_root, ["merge-base", sha, live], left())
     base = (base or "").strip()
     if not base or time.monotonic() >= deadline:

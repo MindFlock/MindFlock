@@ -3433,6 +3433,31 @@ def still_away(title: str, folder: str = "") -> Optional[Dict[str, Any]]:
     return dict(best, where=str(dev.get("host") or best.get("device") or ""))
 
 
+def left_from(folder: str) -> Optional[Dict[str, Any]]:
+    """The newest finished move that left the folder ``folder`` here (its
+    ``left_folder``, with the tree it had as it went: ``left_tree``) → the
+    move, else None. Whether that computer still has the copy is
+    :func:`still_away`'s to say."""
+    from backend.web.core import placement_moves as _moves_store
+
+    if not folder:
+        return None
+    _moves_store.ensure_loaded()
+    want = os.path.realpath(folder)
+    best: Optional[Dict[str, Any]] = None
+    with _LOCK:
+        done = [dict(m) for m in _DONE.values() if m.get("state") == "done"]
+    for m in done:
+        left = str(m.get("left_folder") or "")
+        if not left or os.path.realpath(left) != want:
+            continue
+        if best is None or float(m.get("finished") or 0) > float(
+            best.get("finished") or 0
+        ):
+            best = m
+    return best
+
+
 def still_away_words(m: Dict[str, Any]) -> str:
     """Why a moved session is not reopened here, and what to do instead."""
     return (

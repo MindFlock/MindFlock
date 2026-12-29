@@ -27,7 +27,7 @@ import re
 import shutil
 import subprocess
 import time
-from typing import List, Optional, Tuple
+from typing import List, Optional, Protocol, Tuple
 
 import pyperclip
 
@@ -272,6 +272,24 @@ class InstanceOptions:
         self.moved = moved
 
 
+class StartWatch(Protocol):
+    """Who is told about every :meth:`Instance.Start` (the web server)."""
+
+    def begin(self, inst: "Instance") -> None: ...
+
+    def still_wanted(self, inst: "Instance") -> bool: ...
+
+    def end(self, inst: "Instance") -> None: ...
+
+
+#: Set by the web server (``core.launch_guard``): told when a Start begins
+#: and ends, and asked, once the agent is up, whether its session is still
+#: wanted — under the lock a close takes, so a session closed while its agent
+#: was starting never keeps that agent running with no row. None outside the
+#: server: every Start runs as it always has.
+START_WATCH: Optional[StartWatch] = None
+
+
 class Instance:
     """A running (or paused) instance of Claude Code (Go ``Instance``).
 
@@ -450,6 +468,33 @@ class Instance:
         self.Status = status
 
     def Start(self, first_time_setup: bool) -> None:
+        """Initialize the git worktree and tmux session (Go ``Start``), told
+        to :data:`START_WATCH` when one is set (see there): a start that
+        finds its session closed meanwhile stops the agent it just made."""
+        watch = START_WATCH
+        if watch is None:
+            self._start(first_time_setup)
+            return
+        watch.begin(self)
+        try:
+            self._start(first_time_setup)
+            if not watch.still_wanted(self):
+                self._stop_unwanted()
+        finally:
+            watch.end(self)
+
+    def _stop_unwanted(self) -> None:
+        """The session was closed while its agent started: that agent goes
+        now. Only the agent: the folder stays, as the close left it."""
+        try:
+            if self._tmux_session is not None:
+                self._tmux_session.close()
+        except Exception:  # noqa: BLE001 — the server's sweep is the net
+            pass
+        self._started = False
+        self.SetStatus(Status.Paused)
+
+    def _start(self, first_time_setup: bool) -> None:
         """Initialize the git worktree and tmux session (Go ``Start``).
 
         ``first_time_setup=True`` creates a fresh worktree (from the selected

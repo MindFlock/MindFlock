@@ -469,7 +469,10 @@ function Deck({
   const arrowHinted = useRef(false);
   // The kind of the card last answered here (Z: lib/changeAt).
   const lastAnswered = useRef("");
-  const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> }>>([]);
+  // Every press goes on the stack, also an answer that can't be taken back
+  // ("said"): Z speaks to the LAST thing done, never an older one first
+  // (judge 11, finding 9: J, then N, then Z brought the J's card back).
+  const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> } | { kind: "said"; key: string; served: string }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
   const doneSetRef = useRef(doneSet);
@@ -707,7 +710,7 @@ function Deck({
           // The last answer's kind: Z says where an answer no agent took is changed.
           lastAnswered.current = card.served?.kind || card.kind;
           // Written down: what was asked, what you said, to whom, when.
-          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck" });
+          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card" });
           if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
@@ -733,11 +736,14 @@ function Deck({
                 }),
             });
             toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line)
-            // What really happened ("Committed and pushed. Not done: open the
-            // PR …"), with the session it happened to: in the bell its row is
-            // headed by that name (judge 8, finding 4).
-            toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });
+          } else {
+            undoStack.current.push({ kind: "said", key: card.key, served: card.served?.kind || card.kind });
+            if (o?.line)
+              // What really happened ("Committed and pushed. Not done: open the
+              // PR …"), with the session it happened to: in the bell its row is
+              // headed by that name (judge 8, finding 4).
+              toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });
+          }
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -769,6 +775,13 @@ function Deck({
     if (last.kind === "later") {
       setLater((l) => l.filter((k) => k !== last.key));
       toast("Back on top");
+      return true;
+    }
+    if (last.kind === "said") {
+      // Gone to its agent or its setting: said where to change it.
+      const p = changeAt(last.served);
+      if (p) toast(changeLine(p), { action: { label: CHANGE_THIS, ariaLabel: CHANGE_THIS + " in " + p.where, onClick: () => openSettings(p.screen) } });
+      else toast(NOTHING_TO_UNDO);
       return true;
     }
     // Sent already: the server takes it back (lib/deckSend lists which).
@@ -1122,6 +1135,9 @@ function Deck({
       }
       const c = deckKey(e, isEditingTarget(document.activeElement));
       if (!c) return;
+      const lastDone = undoStack.current[undoStack.current.length - 1];
+      // Ctrl+Z over an answer that can't be taken back stays the keymap's.
+      if (c.cmd === "undo" && lastDone?.kind === "said" && (e.ctrlKey || e.metaKey)) return;
       if (c.cmd === "undo" && !undoStack.current.length) {
         // Ctrl+Z with nothing here is the keymap's (reopen the last-closed
         // session); plain Z says what it can take back. After a question no

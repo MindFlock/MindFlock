@@ -207,6 +207,13 @@ describe("the list column (GroupedList)", () => {
     expect(html).not.toContain("dc-queue-foot");
   });
 
+  it("one current row: the keyboard outline follows the open card (judge 11, finding 10)", () => {
+    const src = code("components/decisions/GroupedList.tsx");
+    // A row left focused after J or an answer hands its focus to the current
+    // row (or lets go): never two rows that look current.
+    expect(src).toMatch(/useEffect\(\(\) => \{[\s\S]{0,500}classList\?\.contains\("dc-q-btn"\)[\s\S]{0,300}\.dc-q-btn\[aria-current="true"\][\s\S]{0,200}now\.focus\(\{ preventScroll: true \}\);\s*else \(active as HTMLElement\)\.blur\(\);\s*\}, \[curKey\]\);/);
+  });
+
   it("a card answered here is struck through where it was, and its group says one fewer", () => {
     const answered = new Set(["session:s0"]);
     const c = countOf(l, answered);

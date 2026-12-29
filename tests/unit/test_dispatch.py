@@ -190,19 +190,20 @@ def test_the_example_splits_into_six_pieces_with_one_model_call():
 def test_without_a_model_the_example_still_splits_and_places_every_piece():
     pieces = pr.split(EXAMPLE, ROWS, ask=no_model, guess=guess)
     assert len(pieces) == 6
-    assert [(p["to"] or {}).get("title") for p in pieces[:3]] == [
+    assert [(p["to"] or {}).get("title") for p in pieces[:2]] == [
         "csv-export",
         "api-auth",
-        "flaky-ci",
     ]
+    # Shared words alone never send (w130): the flaky test is held, flaky-ci
+    # first.
+    assert pieces[2]["to"] is None
+    assert pieces[2]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
     # "endpoint" is a word every API task says (COMMON_WORDS): it ties the
     # task to no session. It is new work in acme-api (SPEC §8.3's own
     # example: "→ + New session · health-endpoint").
     assert pieces[3]["to"]["kind"] == "new"
     assert pieces[3]["to"]["repo_name"] == "acme-api"
     assert kinds(pieces[4:]) == ["idea", "schedule"]  # the cues, before words
-    for p in pieces:
-        assert p["to"]  # every piece placed: none waits on a weak word match
 
 
 @pytest.mark.parametrize(
@@ -230,7 +231,9 @@ def test_a_place_the_model_invents_goes_to_the_words():
         {"pieces": [{"text": "Fix the flaky date picker test.", "place": "nope"}]}
     )
     pieces = pr.split("Fix the flaky date picker test.", ROWS, ask=model_says(answer))
-    assert pieces[0]["to"] == {"kind": "session", "title": "flaky-ci"}
+    # The words decide, and shared words alone only ask (w130): flaky-ci first.
+    assert pieces[0]["to"] is None
+    assert pieces[0]["choices"][0] == {"kind": "session", "title": "flaky-ci"}
     assert pieces[0]["how"] == "words"
 
 
@@ -294,7 +297,7 @@ def test_ask_if_working_holds_a_piece_for_a_working_session():
         text, rows, ask=no_model, settings={"ask_if_working": True}, guess=guess
     )
     assert pieces[0]["to"] is None
-    assert pieces[0]["why"] == "flaky-ci is working: you asked to be asked first."
+    assert "flaky-ci" in pieces[0]["why"]
     assert pieces[0]["choices"][0] == {
         "kind": "session",
         "title": "flaky-ci",
@@ -971,7 +974,9 @@ def test_with_the_model_timing_out_it_splits_places_and_sends_once(client):
     _flush(client)
     _flush(client)
     texts = [t for _, t in client.sent]
-    assert len(texts) == len(set(texts)) == 3
+    # Two named sessions get theirs; the flaky test shares words only, so it
+    # is held (w130), never guessed.
+    assert len(texts) == len(set(texts)) == 2
     # The /health piece shares one word with a running session: a new
     # session in acme-api, never a send to that session.
     assert [c[1] for c in client.created] == ["/w/acme-api"]
@@ -1690,7 +1695,9 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     # Idle, the words send it there (as before).
     idle = [dict(r, asking=None) for r in rows]
     [p] = pr.split(JUDGE5, idle, ask=no_model, settings={"model": "words"}, guess=guess)
-    assert p["to"] == {"kind": "session", "title": "billing-export"}
+    # Idle, its words point there, and shared words alone ask (w130).
+    assert p["to"] is None
+    assert p["choices"][0] == {"kind": "session", "title": "billing-export"}
     # Waiting on a permission: never typed into its question (judge 5), nor
     # a second session for its work. Words that open new work ("Add a…")
     # are not sure enough to wait on its queue: held, billing-export first.
@@ -1702,8 +1709,14 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     # A follow-up on its work waits behind its question (wave 1.28 round 2).
     follow = "The CSV invoices export should include the tax column."
     [p] = pr.split(follow, rows, ask=no_model, settings={"model": "words"}, guess=guess)
-    assert p["to"] == {"kind": "session", "title": "billing-export", "wait": "question"}
-    assert p["why"] == (
+    # Shared words alone ask (w130); picked, it waits behind the question.
+    assert p["to"] is None
+    assert p["choices"][0] == {
+        "kind": "session",
+        "title": "billing-export",
+        "wait": "question",
+    }
+    assert p["why"].startswith(
         "billing-export is waiting on you; this waits behind its question."
     )
     # Mid-turn: it gets it next.
@@ -1714,8 +1727,13 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     [p] = pr.split(
         follow, working, ask=no_model, settings={"model": "words"}, guess=guess
     )
-    assert p["to"] == {"kind": "session", "title": "billing-export", "wait": "turn"}
-    assert p["why"] == "billing-export is working; it gets this next."
+    assert p["to"] is None
+    assert p["choices"][0] == {
+        "kind": "session",
+        "title": "billing-export",
+        "wait": "turn",
+    }
+    assert p["why"].startswith("billing-export is working; it gets this next.")
 
 
 def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
@@ -1769,3 +1787,25 @@ def test_a_new_piece_says_why_in_plain_words():
     assert (
         "New work no session is on." not in open(pr.__file__, encoding="utf-8").read()
     )
+
+
+def test_the_preview_carries_the_kind_rows_to_the_page(client, monkeypatch):
+    """brief w130: a command, a status question and a reminder reach the top
+    box and the phone with what their rows need (ask, command, look, due)."""
+    c = client
+    monkeypatch.setattr(c.rt, "_session_rows", lambda request: _waiting_rows())
+    c.state["ask"] = lambda prompt: (_ for _ in ()).throw(RuntimeError("no model"))
+    r = c.post("/api/dispatch/preview", json={"text": "restart billing-export"})
+    [p] = r.json()["pieces"]
+    assert p["to"] is None and p["ask"] == "command"
+    assert p["command"] == {"verb": "restart", "title": "billing-export"}
+    r = c.post("/api/dispatch/preview", json={"text": "is billing-export done yet?"})
+    [p] = r.json()["pieces"]
+    assert p["ask"] == "status" and p["look"] == "billing-export"
+    r = c.post(
+        "/api/dispatch/preview",
+        json={"text": "remind me tomorrow at 9 to call the bank"},
+    )
+    [p] = r.json()["pieces"]
+    assert p["to"]["kind"] == "remind" and p["to"]["due"].endswith("T09:00")
+    assert c.sent == [] and c.created == []

@@ -1307,6 +1307,19 @@ async def _looks_good(cid: str, far, words, note: str = "") -> dict:
     title = str(card.get("session") or "")
     live = title in _server().ENGINE.instances
     now = await asyncio.to_thread(_decisions.review_now, dict(_public(card), live=live))
+    merged = now.get("source") == "landed"
+    if not merged and live:
+        # Merged in a terminal before the Yes, and open work has not seen it
+        # yet (judge 11, finding 2: "Shipping failed … without changing
+        # anything" over merged work). Nothing is left to commit or send.
+        from backend.web.core import work_open_driver as _wod
+
+        merged = await asyncio.to_thread(_wod.merged_here, title)
+    if merged:
+        from backend.web.core import work_open_driver as _wod
+
+        detail = await asyncio.to_thread(_wod.already_merged_line, title)
+        return await _decide(cid, card, "looks_good", note, "", detail, committed=True)
     try:
         _carry.check_seen(now, far, words)
     except _carry.CarryError as err:

@@ -1198,7 +1198,20 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     extra = await _where(payload, rows)
     pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices")
-    return JSONResponse({"pieces": [{k: p.get(k) for k in keep} for p in pieces]})
+    # The kind's rows (brief w130): a command, Ask, Open a session; only
+    # when the router set them.
+    extra_keys = ("ask", "look", "command", "offer_help")
+    return JSONResponse(
+        {
+            "pieces": [
+                dict(
+                    {k: p.get(k) for k in keep},
+                    **{k: p[k] for k in extra_keys if p.get(k)},
+                )
+                for p in pieces
+            ]
+        }
+    )
 
 
 @router.post("/api/dispatch")

@@ -46292,6 +46292,8 @@ function cardKey(e) {
 	if (e.key === "Escape") return "skip";
 	if (e.key !== "Enter" || e.altKey || e.shiftKey) return null;
 	if (e.ctrlKey || e.metaKey || enterRunsVerb(e.target ?? null)) return "next";
+	const t = e.target;
+	if (t?.getAttribute?.("role") === "radio" && t.getAttribute("aria-checked") === "true") return "next";
 	return null;
 }
 var HEIGHT_EASE_MS = 250;

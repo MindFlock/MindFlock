@@ -158,7 +158,11 @@ _VERBS = {
     "end": "close",
     "reopen": "reopen",
     "wake": "resume",
+    "start": "resume",
+    "run": "resume",
+    "kick off": "resume",
     "move": "move",
+    "rename": "rename",
 }
 _VERB_RE = "|".join(sorted(_VERBS, key=len, reverse=True))
 #: Words around a session in a command that are no part of it.
@@ -167,13 +171,21 @@ _CMD_FILLER = frozenset(
     "it down again back over pls thanks".split()
 )
 _ALL_RE = re.compile(
-    r"^(?:please\s+)?(?:stop|pause)\s+(?:all|everything|every\s+(?:session|agent)|"
+    r"^(?:(?:please|pls|ok(?:ay)?|can you|could you)[\s,]+)*"
+    r"(?P<verb>stop|pause|un\s*pause|resume|wake(?:\s+up)?|close|restart)\s+"
+    r"(?:them\s+all|all(?:\s+of\s+them)?|everything|every\s+(?:session|agent|one)|"
     r"all\s+(?:the\s+)?(?:sessions|agents))\b",
     re.I,
 )
+#: Where a reason or a detail is tacked on after a command.
+_REASON_RE = re.compile(
+    r"[.?!;]\s+|,\s*(?=(?:because|since|as|it'?s|its|they'?re|we'?re|i'?m|im)\b)|"
+    r"\s+(?=(?:because|since|cause|cos)\b)",
+    re.I,
+)
 _CMD_START_RE = re.compile(
-    r"^(?:please\s+|can you\s+|could you\s+)?(?P<verb>%s)\s+(?P<rest>.+?)[\s.!]*$"
-    % _VERB_RE,
+    r"^(?:(?:please|pls|ok(?:ay)?|hey|so|can you|could you|would you)[\s,]+)*"
+    r"(?P<verb>%s)\s+(?P<rest>.+?)[\s.!]*$" % _VERB_RE,
     re.I | re.S,
 )
 #: "… restart it", "… stop it", "close that one": the verb on what was named.
@@ -183,8 +195,77 @@ _CMD_IT_RE = re.compile(
     % _VERB_RE,
     re.I,
 )
+#: "rename usage-report to usage-monthly": the new name, one word.
+_RENAME_TO_RE = re.compile(
+    r"\s+(?:to|as|into)\s+(?P<to>[A-Za-z0-9][\w.-]{0,59})$", re.I
+)
+#: A command, then a tail that only says not to wait ("start nightly-deps
+#: now, don't wait for tonight"): the head is the command.
+_WAIT_TAIL_RE = re.compile(
+    r"^(?P<head>.+?)(?:[,;.]\s*|\s+)(?:and\s+|but\s+)?(?:don'?t|dont|do not|no need to|"
+    r"no point|without)\s+wait(?:ing)?\b.*$",
+    re.I | re.S,
+)
 #: "… to mac-mini": a move names where.
 _MOVE_TO_RE = re.compile(r"\s+to\s+(?P<to>[\w.\- ]{2,40})$", re.I)
+#: "bring back ledger-sync", "bring ledger-sync back": on a session that moved
+#: to another computer that is Bring back (the move home); else a reopen.
+_BRING_BACK_RE = re.compile(
+    r"^(?:please\s+|can you\s+|could you\s+)?bring\s+(?:back\s+(?P<a>.+?)|"
+    r"(?P<b>.+?)\s+back)(?:\s+(?:here|home|to\s+this\s+(?:computer|machine|mac|pc)))?"
+    r"[\s.!]*$",
+    re.I | re.S,
+)
+
+
+def _squash(s: str) -> str:
+    """A computer's name with its spaces, dashes and dots taken out: "mac
+    mini", "Mac-Mini" and "macmini" all name mac-mini."""
+    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+def computer_called(said: str, rows: Iterable[dict]) -> str:
+    """The computer ``said`` names, among the computers the sessions run on
+    (``computer::name`` titles), exactly or as squashed; else ``said``
+    tidied ("the", a trailing "computer"/"machine"/"mac"/"pc" dropped)."""
+    t = " ".join(str(said or "").split())
+    t = re.sub(r"^the\s+", "", t, flags=re.I)
+    t = re.sub(r"\s+(?:computer|machine|mac|pc)$", "", t, flags=re.I) or t
+    want = _squash(t)
+    known = {}
+    for r in rows:
+        title = _title(r)
+        if "::" in title:
+            dev = title.split("::", 1)[0]
+            known.setdefault(_squash(dev), dev)
+    if len(want) >= 3 and want in known:
+        return known[want]
+    return t
+
+
+def _bring_back(t: str, rows: List[dict]) -> Optional[dict]:
+    """ "bring back X" → a reopen of X, marked ``back`` when the session named
+    moved to another computer (then its moved copy is the one meant)."""
+    m = _BRING_BACK_RE.match(t)
+    if not m:
+        return None
+    said = m.group("a") or m.group("b") or ""
+    left = [w for w in _toks(said) if w not in _CMD_FILLER]
+    if not left or len(left) > 4:
+        return None
+    row, how = named(" ".join(left), rows)
+    if row is None:
+        return None
+    name_words = _toks(_title(row).split("::", 1)[-1])
+    if any(not any(_close(w, n) for n in name_words) for w in left):
+        return None
+    base = _title(row).split("::", 1)[-1]
+    away = [
+        r for r in rows if "::" in _title(r) and _title(r).split("::", 1)[-1] == base
+    ]
+    if away:
+        return {"verb": "reopen", "title": _title(away[0]), "back": True}
+    return {"verb": "reopen", "title": _title(row)}
 
 
 def command(text: str, rows: List[dict]) -> Optional[dict]:
@@ -196,24 +277,45 @@ def command(text: str, rows: List[dict]) -> Optional[dict]:
     t = " ".join(str(text or "").split())
     if not t:
         return None
-    if _ALL_RE.match(t):
-        return {"verb": "stop", "title": "", "all": True}
+    m = _ALL_RE.match(t)
+    if m:
+        v = re.sub(r"\s+", "", m.group("verb").lower())
+        v = {"unpause": "resume", "wake": "resume", "wakeup": "resume"}.get(v, v)
+        return {"verb": _VERBS.get(v, v), "title": "", "all": True}
+    head = _REASON_RE.split(t, maxsplit=1)[0].strip(" ,")
+    if head and head != t and len(head.split()) >= 2:
+        got = command(head, rows)  # "close X, please? It's all merged"
+        if got is not None:
+            return got
     m = _CMD_IT_RE.search(t)
     if m:
         row, how = named(t[: m.start()] or t, rows)
         if row is not None:
             return {"verb": _VERBS[m.group("verb").lower()], "title": _title(row)}
+    back = _bring_back(t, rows)
+    if back is not None:
+        return back
+    w = _WAIT_TAIL_RE.match(t)
+    if w and w.group("head") != t:
+        got = command(w.group("head"), rows)
+        if got is not None:
+            return got
     m = _CMD_START_RE.match(t)
     if not m:
         return None
     verb = _VERBS[m.group("verb").lower()]
     rest = m.group("rest")
     dest = ""
-    if verb == "move":
+    if verb == "rename":
+        mm = _RENAME_TO_RE.search(rest)
+        if not mm:
+            return None
+        dest, rest = mm.group("to"), rest[: mm.start()]
+    elif verb == "move":
         mm = _MOVE_TO_RE.search(rest)
         if not mm:
             return None
-        dest, rest = mm.group("to").strip(), rest[: mm.start()]
+        dest, rest = computer_called(mm.group("to"), rows), rest[: mm.start()]
     left = [w for w in _toks(rest) if w not in _CMD_FILLER]
     if not left:
         return None
@@ -238,7 +340,9 @@ def command(text: str, rows: List[dict]) -> Optional[dict]:
 _QUESTION_RE = re.compile(
     r"^(?:how|hows|how's|where|wheres|where's|what|whats|what's|which|who|why|"
     r"when|is|are|was|were|did|does|do|has|have|had|can i|could i|should i|"
-    r"any (?:news|update|progress)|status of|is there)\b",
+    r"any (?:news|update|progress|idea|luck|word)|status of|is there|is it|are we|"
+    r"(?:i\s+)?wonder(?:ing)?\s+(?:if|whether)|curious\s+(?:if|whether|how|what)|"
+    r"tell me (?:if|whether|how|what|where|when|why))\b",
     re.I,
 )
 _REQUEST_RE = re.compile(
@@ -265,6 +369,12 @@ _APP_RE = re.compile(
     r"new session|new route|autopilot|flock|agents?|sessions?|projects?|repos?|folders?)\b",
     re.I,
 )
+#: More of what people ask MindFlock about, once nothing else claimed it.
+_APP_LOOSE_RE = re.compile(
+    r"\b(?:waiting on me|needs? me|spen[dt]|costs?|laptop|queued|running ones|"
+    r"closing|close a|delete the branch|switch(?:ing)? between)\b",
+    re.I,
+)
 #: A word that reads as code: a path, a dotted name, camelCase, backticks.
 _CODE_RE = re.compile(r"`|\b[a-z][a-z0-9]*(?:[./][a-z0-9]+)+\b|\b[a-z]+[A-Z]\w*\b")
 #: How work under way goes.
@@ -276,15 +386,49 @@ _PROGRESS_RE = re.compile(
 )
 
 
+#: Words before a question that are no part of it: "sorry to pester, but",
+#: "hi!", "quick question:", "do you know roughly where …".
+_PREFACE_RE = re.compile(
+    r"^(?:(?:sorry(?:\s+to\s+(?:pester|bother|bug|ask)(?:\s+you)?(?:\s+again)?)?|hi|hey|"
+    r"hello|ok(?:ay)?|so|um+|uh+|quick question|just wondering|out of curiosity|"
+    r"btw|by the way)[\s,!.:\u2013\u2014-]+(?:but\s+)?)+",
+    re.I,
+)
+_DO_YOU_KNOW_RE = re.compile(
+    r"^(?:do|does)\s+(?:you|anyone|anybody)\s+(?:happen\s+to\s+)?know\s+"
+    r"(?:roughly\s+|by any chance\s+)?(?=(?:if|whether|where|when|what|how|why|who|which)\b)",
+    re.I,
+)
+
+
+def unpreface(text: str) -> str:
+    """``text`` without the words before its question ("sorry to pester,
+    but do you know where …" → "where …")."""
+    t = _PREFACE_RE.sub("", " ".join(str(text or "").split()))
+    return _DO_YOU_KNOW_RE.sub("", t) or str(text or "")
+
+
 def is_question(text: str) -> bool:
     """A question, not a request ("can you …" asks for work)."""
-    t = str(text or "").strip()
+    t = unpreface(str(text or "").strip())
     if not t or _REQUEST_RE.match(t):
         return False
-    return t.endswith("?") or bool(_QUESTION_RE.match(t))
+    return (
+        t.endswith("?")
+        or bool(_QUESTION_RE.match(t))
+        or bool(
+            re.search(
+                r"\b(?:yet|so far|by now|still (?:running|going|alive|stuck))\s*\??$",
+                t,
+                re.I,
+            )
+        )
+    )
 
 
-def asks_help(text: str, rows: List[dict], projects: Iterable[str] = ()) -> bool:
+def asks_help(
+    text: str, rows: List[dict], projects: Iterable[str] = (), loose: bool = False
+) -> bool:
     """A question about MindFlock itself: it reads as a question, names no
     session nor project, holds no word that reads as code, and asks how
     something is done ("how do i …", "where is …") or holds one of the
@@ -300,6 +444,8 @@ def asks_help(text: str, rows: List[dict], projects: Iterable[str] = ()) -> bool
             return False
     if named(t, rows)[0] is not None:
         return False
+    if loose and (_APP_RE.search(t) or _APP_LOOSE_RE.search(t)):
+        return True  # held anyway: Ask leads
     if _APP_RE.search(t):
         return bool(_HOWTO_RE.match(t)) or bool(
             re.match(r"^(?:what|whats|what's|where|wheres|where's|why)\b", low)
@@ -344,6 +490,106 @@ def remind(text: str) -> Optional[str]:
         return None
     rest = (t[: m.start()] + " " + t[m.end() :]).strip(" ,;:-")
     return re.sub(r"\s{2,}", " ", rest)
+
+
+#: Words before what is to be done: "could someone please", "ok so".
+_ASK_LEAD_RE = re.compile(
+    r"^(?:(?:ok(?:ay)?|so|um+|uh+|er+|like|hey|hi|and|also|then|please|pls|kindly|just|"
+    r"(?:can|could|would|will)\s+(?:you|u|someone|somebody|anyone|an agent)|"
+    r"someone|somebody|i want you to|i'?d like you to|go\s+and|let'?s)[\s,]+)*",
+    re.I,
+)
+#: What an agent does to code and data.
+_WORK_VERBS = frozenset(
+    "fix add run check update upgrade bump write make build create refactor test "
+    "review clean migrate deploy generate go look investigate rebuild remove delete "
+    "rename document draft implement improve speed optimize optimise port convert "
+    "rewrite split merge move change set configure install audit scan lint format "
+    "profile benchmark measure compute export import sync back archive tidy prune "
+    "translate summarize summarise analyse analyze compare research find debug trace "
+    "repair restore reindex index publish release ship tag bisect retry rerun redo "
+    "replace drop pin unpin crawl scrape fetch download upload compile package verify "
+    "validate triage label sort dedupe dedup extract parse rename collect gather "
+    "prepare draft outline plan explore try use switch enable disable turn rotate "
+    "vacuum send re-run rebase cleanup reset seed load backfill notify post open "
+    "close start stop restart kill email-the".split()
+)
+#: What only the person does: an agent cannot email Sam or buy milk.
+_CHORE_VERBS = frozenset(
+    "email call phone text ring buy pay book meet visit renew".split()
+)
+_TALK_VERBS = frozenset("ask tell remind ping message dm".split())
+_NOT_A_PERSON = frozenset(
+    "the a an this that these those it its our my your their all every each "
+    "everyone everybody nobody noone anyone anybody someone somebody".split()
+)
+_NOT_A_PERSON_THING = frozenset(
+    "link links address addresses field template templates notification "
+    "notifications verification confirmation sending service api button list "
+    "reminder reminders digest footer header body subject queue job jobs "
+    "provider support me us them it".split()
+)
+_MYSELF_RE = re.compile(
+    r"\b(?:myself|i'?ll do (?:it|that|this)|i will do (?:it|that|this)|by hand|"
+    r"in person|i have to do (?:it|that)|ive got to do|i've got to do)\b",
+    re.I,
+)
+_I_NEED_RE = re.compile(
+    r"^(?:i\s+(?:really\s+)?(?:need|have|got|must|should|gotta|ought)\s+(?:to\s+)?|"
+    r"i'?ve\s+got\s+to\s+|ive\s+got\s+to\s+|gotta\s+|got\s+to\s+|need\s+to\s+|"
+    r"have\s+to\s+|must\s+|don'?t\s+forget\s+to\s+)",
+    re.I,
+)
+
+
+def _first_words(text: str) -> List[str]:
+    t = re.sub(r"^[\W_]+", "", " ".join(str(text or "").split()))
+    t = _ASK_LEAD_RE.sub("", t)
+    return [w for w in re.findall(r"[a-z0-9][a-z0-9'-]*", t.lower())]
+
+
+def agent_work(text: str) -> bool:
+    """The words ask for something an agent can do: they open (after "could
+    someone please …") with a verb of work on code or data."""
+    t = " ".join(str(text or "").split())
+    # "in acme-web, upgrade react", "acme-api: rotate the keys": the project
+    # first, then the instruction.
+    t = re.sub(
+        r"^(?:(?:in|for|on)\s+[\w.-]+\s*[,:]?|[\w.-]+\s*:)\s*", "", t, flags=re.I
+    )
+    w = _first_words(t)
+    w = _first_words(_I_NEED_RE.sub("", " ".join(w)))
+    if not w or w[0] in _CHORE_VERBS:
+        return False
+    return any(x in _WORK_VERBS for x in w[:3])
+
+
+def chore(text: str, rows: Iterable[dict] = ()) -> bool:
+    """A chore of the person, not work for an agent: "i need to email sam",
+    "buy milk", "ask Priya about the numbering", "… I'll do that myself"."""
+    t = " ".join(str(text or "").split())
+    if not t or _MYSELF_RE.search(t):
+        return bool(t)
+    w = _first_words(_I_NEED_RE.sub("", " ".join(_first_words(t))))
+    if len(w) < 2:
+        return False
+    if w[0] in _CHORE_VERBS:
+        if w[0] in ("email", "call", "text", "ring", "meet", "phone"):
+            # A person after it ("email sam"), not a thing ("email link").
+            return w[1] not in _NOT_A_PERSON and w[1] not in _NOT_A_PERSON_THING
+        return True
+    if (
+        w[0] in _TALK_VERBS
+        and w[1] not in _NOT_A_PERSON
+        and w[1] not in ("me", "us", "it")
+    ):
+        # "ask priya about …", not "ask the release notes one to …" nor a
+        # session's name.
+        rows = list(rows)
+        return named(" ".join(w[1:3]), rows)[0] is None and not any(
+            _close(w[1], n) for r in rows for n in _toks(_title(r).split("::")[-1])
+        )
+    return False
 
 
 # --------------------------------------------------------------------------- #
@@ -771,6 +1017,35 @@ def _day_meant(t: str, m: "re.Match") -> bool:
 # --------------------------------------------------------------------------- #
 # The one decision
 # --------------------------------------------------------------------------- #
+#: A time phrase: when one is left over after a time is read (or none was
+#: read at all), the time was only half understood.
+_TIMEY_RE = re.compile(
+    r"\b(?:(?:first|last|end|start|beginning|middle)\s+of\s+(?:the\s+)?(?:month|week|day|year|quarter)|"
+    r"noon|midnight|weekdays?|every\s+other|(?:at|by|around)\s+(?:like\s+|about\s+|around\s+)?"
+    r"(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|after\s+(?:lunch|work|dinner|the\s+meeting)|"
+    r"before\s+(?:lunch|eod|end\s+of\s+day)|eod|eow|\d{1,2}\s*h\b|\d{1,2}\s*(?:am|pm)|"
+    r"o'?clock|tonight|tomorrow|tmrw|tmr|this\s+(?:morning|afternoon|evening|week|weekend)|"
+    r"next\s+(?:month|week|year|weekend|%s)|%s|end\s+of\s+(?:the\s+)?(?:day|week|month))\b"
+    % (_DAY_WORD, _DAY_WORD),
+    re.I,
+)
+#: The past, or a span: a question or a report, no time to act on.
+_PAST_TIME_RE = re.compile(
+    r"\b(?:yesterday|last\s+(?:night|nite|week|month|time|\w+day)|ago|since|earlier|"
+    r"this\s+morning|today|tonight'?s)\b",
+    re.I,
+)
+
+
+def time_left(text: str) -> Optional[str]:
+    """A time phrase in ``text`` that reads as one to act on (not the past),
+    or None."""
+    if _PAST_TIME_RE.search(text or ""):
+        return None
+    m = _TIMEY_RE.search(text or "")
+    return m.group(0) if m else None
+
+
 def kind_of(
     text: str,
     rows: List[dict],
@@ -812,17 +1087,62 @@ def kind_of(
                 "unclear": got["unclear"],
             }
         if got:
+            said = re.sub(
+                r"^(?:remind\s+me\s+)?(?:to|that|about)\s+",
+                "",
+                got["prompt"] or what or t,
+                flags=re.I,
+            )
             return {
                 "kind": "remind",
-                "text": got["prompt"] or what or t,
+                "text": said[:1].upper() + said[1:] if said else t,
                 "due": got["due"] or "",
                 "when": got["when"],
             }
         return {"kind": "remind", "text": what or t, "due": "", "when": ""}
+    if not explicit and chore(t, rows):
+        got = when(t, now)
+        if got and not got.get("unclear"):
+            return {
+                "kind": "remind",
+                "text": got["prompt"] or t,
+                "due": got.get("due") or "",
+                "when": got["when"],
+            }
+        return {"kind": "remind", "text": t, "due": "", "when": ""}
     cue = idea(t)
     if cue is not None:
         return {"kind": "idea", "cue": cue}
     got = when(t, now)
+    hour = _dt.datetime.fromtimestamp(now if now is not None else time.time()).hour
+    if (
+        got is not None
+        and not got.get("unclear")
+        and re.search(r"\btonight\b", t, re.I)
+        and not re.search(r"\d", t)
+        and hour >= 21
+    ):
+        got = {"unclear": "tonight"}  # past nine: say it, don't guess
+    if got is not None and not got.get("unclear"):
+        left = time_left(got.get("prompt") or "")
+        if left:
+            got = {"unclear": left}  # read only half of it
+    if got is None and not is_question(t):
+        left = time_left(t)
+        if left and not explicit:
+            got = {"unclear": left}
+    if (
+        got is not None
+        and not got.get("unclear")
+        and not agent_work(got.get("prompt") or t)
+    ):
+        # A time with nothing an agent does: the person's own list.
+        return {
+            "kind": "remind",
+            "text": got.get("prompt") or t,
+            "due": got.get("due") or "",
+            "when": got["when"],
+        }
     if got is not None and "once" not in got.get("schedule", {"once": 1}):
         cue = _EVERY_RE.search(t)
         if cue and _BUILDS_RE.match(t[: cue.start()]):

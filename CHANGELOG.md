@@ -37,6 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whole and the conversation as a summary, said before the click. A session
   that moved away is not reopened as a second copy. The top box knows "move
   it to mac mini" and "bring it back".
+- **Merged is merged.** Work you merge yourself, before, during or after your
+  Yes, by any kind of merge, reads Merged everywhere within seconds and goes
+  on to its live check. A Yes on it says "Already merged".
+- No agent runs on without a session: a close that lands while an agent is
+  starting stops it.
+- **The top box knows what you mean, or asks.** It first decides what a
+  message is: a command, a question, a reminder for you, an idea, work for a
+  date, an answer, a follow-up or new work. It sends or starts by itself only
+  when the words are clear (a session's name, an option of an open question, an
+  instruction with its project); else it asks, best guess first. The phone
+  does the same.
 - First run: one click picks a folder. A missing folder is said where you
   typed it. Routes shows one number on the desktop and the phone.
 

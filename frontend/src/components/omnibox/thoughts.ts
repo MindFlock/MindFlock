@@ -79,7 +79,7 @@ export type Piece = {
   ask?: "command" | "help" | "status";
   look?: string;
   /** A command's verb and session, as the server read them. */
-  command?: { verb: string; title?: string; to?: string; all?: boolean };
+  command?: { verb: string; title?: string; to?: string; all?: boolean; back?: boolean };
   /** A held question: Ask how something works is offered too. */
   offerHelp?: boolean;
 };

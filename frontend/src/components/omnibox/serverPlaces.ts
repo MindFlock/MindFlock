@@ -83,6 +83,7 @@ function commandOf(c: Raw): NonNullable<Piece["command"]> {
     ...(str(c.title) ? { title: str(c.title) } : {}),
     ...(str(c.to) ? { to: str(c.to) } : {}),
     ...(c.all === true ? { all: true } : {}),
+    ...(c.back === true ? { back: true } : {}),
   };
 }
 
@@ -91,8 +92,12 @@ function commandOf(c: Raw): NonNullable<Piece["command"]> {
  * "" when it names no session. */
 export function serverCommandText(c: Piece["command"] | undefined): string {
   if (!c?.title) return "";
+  // A session that moved away: "bring back ledger-sync", which the top box
+  // reads as Bring back (its name, without the computer it is on).
+  if (c.back) return `bring back ${c.title.split("::").pop()}`;
   const verb = c.verb === "resume" ? "wake" : c.verb;
-  return c.verb === "move" ? (c.to ? `move ${c.title} to ${c.to}` : "") : `${verb} ${c.title}`;
+  if (c.verb === "move" || c.verb === "rename") return c.to ? `${c.verb} ${c.title} to ${c.to}` : "";
+  return `${verb} ${c.title}`;
 }
 
 /** One server piece as a line: where it goes, or held with its places. */

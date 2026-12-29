@@ -145,12 +145,16 @@ export function serverKept(key: string): boolean {
   return key.startsWith("card:");
 }
 
-export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
-  const at = a.at ?? Date.now();
-  save(withAnswer(load(), { ...a, at }, at));
-  noteAnswered(answerRefs(a), a.key, at);
+/** `kept`: the answer went through `POST /api/decisions/{id}/{op}` (a served
+ * card's own op), which wrote it down already: one Skip listed twice in Your
+ * answers, once with its result and once without (judge 11, finding 8). */
+export function logAnswer(a: Omit<Answered, "at"> & { at?: number; kept?: boolean }): void {
+  const { kept, ...rest } = a;
+  const at = rest.at ?? Date.now();
+  save(withAnswer(load(), { ...rest, at }, at));
+  noteAnswered(answerRefs(rest), rest.key, at);
   refreshAnswers();
-  if (serverKept(a.key)) return;
+  if (kept || serverKept(rest.key)) return;
   tellServer({ said: a.answer, card: a.key, session: a.title, subject: a.subject || "", note: a.note || "", asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
 }
 

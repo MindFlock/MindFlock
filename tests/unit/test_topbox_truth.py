@@ -206,12 +206,10 @@ def test_a_repo_task_with_no_project_asks_which_never_general():
 
 
 def test_a_repo_task_in_front_of_a_project_runs_there():
+    # The project you are in: the route passes it as the guess, and no list
+    # of projects to ask among (dispatch._where).
     here = {"path": "/scratch/repos/acme-api", "name": "acme-api", "kind": "repo"}
-    p = _one(
-        "fix the typo in the README footer",
-        projects=PROJECTS,
-        guess=lambda t: here,
-    )
+    p = _one("fix the typo in the README footer", guess=lambda t: here)
     assert p["to"]["kind"] == "new"
     assert p["to"]["repo_name"] == "acme-api"
 

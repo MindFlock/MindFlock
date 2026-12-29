@@ -27,7 +27,14 @@ plain words; when unsure, keep):
   a queued prompt or launch, a live process — :class:`worktree_gc.Usage`);
 * MindFlock made the folder: strictly under the worktrees root, a linked
   worktree (``.git`` is a file) that its repository still lists, not locked;
-* no uncommitted change and no untracked file (``git status``);
+* no uncommitted change and no untracked file (``git status``) — except in
+  the folder a finished move left (:func:`moved_away`): it may go while it
+  is still at the tree it had as it went (``left_tree``) and the other
+  computer still lists the copy; its uncommitted work is then pinned here
+  too (a commit of that tree on top of its HEAD, under the same ref), the
+  tree is checked again right before, and Reopen lays that work back as
+  uncommitted files. Changed since, or that computer can't be asked: it
+  stays;
 * HEAD is on a branch, or a detached HEAD whose commit some branch or remote
   already has (a detached HEAD with commits of its own stays);
 * no stash made on its branch or at its HEAD;
@@ -110,6 +117,11 @@ K_IGNORED_BIG = (
 )
 K_IGNORED_UNREAD = "its ignored files couldn't all be checked"
 K_HEAD = "its commit couldn't be read"
+K_MOVED_CHANGED = "it moved to another computer, and changed here since"
+K_MOVED_UNSURE = (
+    "it moved to another computer, which can't be asked now whether it still " "has it"
+)
+K_MOVED_PIN = "git couldn't keep its uncommitted work"
 
 _lock = threading.Lock()
 #: Folders just put back by a Reopen → when: the pass leaves them alone
@@ -266,10 +278,14 @@ def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
     counts = gc.status_counts(path)
     if counts is None:
         return keep(K_STATUS)
-    if counts["tracked"]:
-        return keep(K_UNCOMMITTED)
-    if counts["untracked"]:
-        return keep(K_UNTRACKED)
+    out["moved"] = None
+    if counts["tracked"] or counts["untracked"]:
+        # Uncommitted work stays, unless it is the folder a finished move
+        # left, as it left, and the other computer still has the copy.
+        moved, why = moved_away(entry, path)
+        if moved is None:
+            return keep(why or (K_UNCOMMITTED if counts["tracked"] else K_UNTRACKED))
+        out["moved"] = moved
     branch, sha = _head(path)
     if not sha:
         return keep(K_HEAD)
@@ -296,6 +312,56 @@ def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
     out["keep"], out["keep_bytes"] = files, total
     out["ok"] = True
     return out
+
+
+def moved_away(entry: dict, path: str) -> Tuple[Optional[dict], str]:
+    """Whether ``path``, with uncommitted work, may go as moved work →
+    ``({"id", "tree", "where"}, "")``; ``(None, why)`` when a move left it
+    but it must stay; ``(None, "")`` when no finished move left it.
+
+    It may go only when a finished move left this very folder
+    (``left_folder``), the folder is still at the tree it had as it went
+    (``left_tree``: nothing in it the other computer lacks), and that
+    computer still lists the copy (``placement_handoff.still_away``)."""
+    try:
+        from backend.web.core import placement_handoff as _ph
+
+        m = _ph.left_from(path)
+    except Exception:  # noqa: BLE001
+        return None, ""
+    if not m or not m.get("left_tree"):
+        return None, ""
+    try:
+        tree = _ph.tree_of(path)
+    except Exception:  # noqa: BLE001
+        tree = ""
+    if not tree or tree != m.get("left_tree"):
+        return None, K_MOVED_CHANGED
+    title = str(entry.get("title") or m.get("title") or "")
+    try:
+        away = _ph.still_away(title, path)
+    except Exception:  # noqa: BLE001
+        away = None
+    if not away:
+        return None, K_MOVED_UNSURE
+    return {"id": m.get("id"), "tree": tree, "where": away.get("where")}, ""
+
+
+def _pin_moved(repo: str, head: str, moved: dict, title: str) -> str:
+    """A commit of the moved folder's whole tree (its uncommitted work, as
+    it went) on top of its HEAD → its sha, "" when git couldn't make it."""
+    cp = gc._git(
+        repo,
+        "commit-tree",
+        str(moved.get("tree") or ""),
+        "-p",
+        head,
+        "-m",
+        "MindFlock: %s's uncommitted work as it moved to %s"
+        % (title or "a session", moved.get("where") or "another computer"),
+    )
+    sha = (cp.stdout or "").strip() if cp.returncode == 0 else ""
+    return sha if re.fullmatch(r"[0-9a-f]{40,64}", sha) else ""
 
 
 # ------------------------------------------------------------------ the tidy
@@ -443,9 +509,18 @@ def _tidy_locked(entry: dict, usage, srv) -> dict:
     if not res["ok"]:
         return {"ok": False, "why": res["why"], "path": path}
     repo, head = res["repo"], res["head"]
+    moved = res.get("moved")
+    # Moved work: its uncommitted files are kept here too, as a commit on
+    # top of its HEAD under the same pin, so nothing rests on the other
+    # computer alone and a Reopen after a lost copy brings them back.
+    pin = head
+    if moved:
+        pin = _pin_moved(repo, head, moved, str(entry.get("title") or ""))
+        if not pin:
+            return {"ok": False, "why": K_MOVED_PIN, "path": path}
     kept = _keep_aside(path, res["keep"])
     ref = REF_PREFIX + gc.item_id(path)
-    cp = gc._git(repo, "update-ref", ref, head)
+    cp = gc._git(repo, "update-ref", ref, pin)
     if cp.returncode != 0:
         if kept:
             shutil.rmtree(kept, ignore_errors=True)
@@ -459,6 +534,9 @@ def _tidy_locked(entry: dict, usage, srv) -> dict:
         "ref": ref,
         "state": "going",
     }
+    if moved:
+        mark["snapshot"] = pin
+        mark["moved"] = moved.get("id")
     _mark_all(path, mark, srv)
     if _before_remove is not None:
         _before_remove(path)
@@ -469,11 +547,19 @@ def _tidy_locked(entry: dict, usage, srv) -> dict:
     why_late = (K_IN_USE % late) if late else _held(path, srv)
     if not why_late and _current(entry, srv) is None:
         why_late = K_REOPENED
-    if again is None or again["tracked"] or again["untracked"] or why_late:
+    if moved and not why_late:
+        # Still exactly as it went, and still on the other computer.
+        now_moved, why_moved = moved_away(entry, path)
+        if not now_moved or now_moved.get("tree") != moved.get("tree"):
+            why_late = why_moved or K_MOVED_CHANGED
+    dirty = again is None or (not moved and (again["tracked"] or again["untracked"]))
+    if dirty or why_late:
         _undo(path, repo, ref, kept, srv)
         return {"ok": False, "why": why_late or K_UNCOMMITTED, "path": path}
     size = _freed(path)
-    err = gc._remove_worktree(repo, path)
+    # Moved work has changes git would refuse to remove: they are pinned
+    # above and the tree was checked again just now, so --force loses none.
+    err = gc._remove_worktree(repo, path, force=bool(moved))
     if err:
         _undo(path, repo, ref, kept, srv)
         return {"ok": False, "why": "git didn't remove it: %s" % err, "path": path}
@@ -713,13 +799,16 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
     # being told) would make git refuse the add; prune drops only those.
     gc._git(repo, "worktree", "prune")
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    snap = str(mark.get("snapshot") or "")
     if branch and gitutil_ref(repo, "refs/heads/" + branch):
         args = ["worktree", "add", path, branch]
     elif branch:
-        start = ref if ref and gitutil_ref(repo, ref) else head
+        # A moved folder's pin is its uncommitted work on top of HEAD: the
+        # branch comes back at HEAD, that work as uncommitted files.
+        start = ref if ref and gitutil_ref(repo, ref) and not snap else head
         args = ["worktree", "add", "-b", branch, path, start]
     else:
-        args = ["worktree", "add", "--detach", path, ref or head]
+        args = ["worktree", "add", "--detach", path, head if snap else (ref or head)]
     cp = gc._git(repo, *args, timeout=600)
     if cp.returncode != 0:
         _take_back(repo, path)
@@ -728,6 +817,14 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
             "Its folder %s couldn't be put back: %s"
             % (path, msg[-1] if msg else "git worktree add failed")
         )
+    if snap:
+        err = _put_back_uncommitted(path, head, snap)
+        if err:
+            _take_back(repo, path)
+            raise BringBackError(
+                "Its folder %s couldn't be put back with the changes it had "
+                "when it moved: %s. They are kept at %s." % (path, err, ref or snap)
+            )
     try:
         _put_back_files(str(mark.get("kept") or ""), path)
     except OSError as exc:
@@ -753,6 +850,38 @@ def _bring_back_locked(path: str, mark: dict, entry: dict) -> bool:
     if kept and gc.strictly_under(kept, gc.kept_root()):
         shutil.rmtree(kept, ignore_errors=True)
     return True
+
+
+def _put_back_uncommitted(path: str, head: str, snap: str) -> str:
+    """Lay the moved folder's uncommitted work (``snap``: a commit of its
+    whole tree on top of ``head``) over the rebuilt folder, as uncommitted
+    files — changed, new and removed ones alike → "" or what went wrong."""
+    import subprocess
+
+    try:
+        diff = subprocess.run(
+            ["git", "-C", path, "diff", "--binary", "--no-renames", head, snap],
+            capture_output=True,
+            timeout=gc.GIT_TIMEOUT,
+        )
+        if diff.returncode != 0:
+            return (diff.stderr or b"").decode("utf-8", "replace").strip() or (
+                "git couldn't read them"
+            )
+        if not diff.stdout:
+            return ""
+        cp = subprocess.run(
+            ["git", "-C", path, "apply", "--whitespace=nowarn", "-"],
+            input=diff.stdout,
+            capture_output=True,
+            timeout=gc.GIT_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc)
+    if cp.returncode != 0:
+        lines = (cp.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        return lines[-1] if lines else "git couldn't apply them"
+    return ""
 
 
 def gitutil_ref(repo: str, ref: str) -> bool:

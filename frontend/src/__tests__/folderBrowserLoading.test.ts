@@ -38,7 +38,11 @@ describe("FolderBrowser before the first listing", () => {
 describe("Use this folder reads as a button", () => {
   it("sentence case with its folder, an icon, a solid outline, no italics", () => {
     const src = code("components/dialogs/newSession/FolderBrowser.tsx");
-    expect(src).toContain('(data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)');
+    expect(src).toContain('(target.is_git ? "Use this repo: " : "Use this folder: ") + leafName(target.path)');
+    // It names the highlighted row when one is, and uses that one (judge 11,
+    // finding 11: "Use this folder: home" while webapp was selected).
+    expect(src).toContain("const chosen = (data.entries || []).find((e) => e.path === selected);");
+    expect(src).toContain("onClick={() => onPick(target.path)}");
     expect(src).not.toContain('"use this folder — "');
     const rule = cssRule(css("components/dialogs/NewSessionDialog.css"), ".rb-use");
     expect(rule).toContain("border: 1px solid var(--border)");

@@ -1277,6 +1277,14 @@ async def lifespan(app: FastAPI):
     # general.fair_share turns it off.
     if _fair_share.enabled():
         _register_task(_fair_share.run_loop(sys.modules[__name__]))
+    # No agent runs on with no session (core.launch_guard): every Start asks,
+    # under the lock a close takes, whether its session was closed meanwhile;
+    # the net stops this MindFlock's own agents no session owns for a minute.
+    from backend.web.core import launch_guard as _launch_guard
+
+    _launch_guard.install()
+    if _launch_guard.enabled():
+        _register_task(_launch_guard.run_loop(sys.modules[__name__]))
     # Activity markers of sessions long gone (core.marker_sweep): the reply
     # watch rescans that directory on every hook write. Rare, bounded, on the
     # ticks' pool. Off under pytest (ENGINE is the real state there).
@@ -11943,8 +11951,17 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
             "count": len(items),
             "safe": sum(1 for i in items if i.get("safe")),
             "teardowns": _session_teardown.failed(),
+            # Agents MindFlock started that no session owns, left running
+            # for the person (core.launch_guard): [{name, since, why}].
+            "loose_agents": _launch_guard_left(),
         }
     )
+
+
+def _launch_guard_left() -> list:
+    from backend.web.core import launch_guard as _lg
+
+    return _lg.left_over()
 
 
 @app.post("/api/teardowns/{record_id}/retry")

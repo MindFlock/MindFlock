@@ -962,6 +962,7 @@ def test_work_merged_before_the_watch_first_saw_it_is_looked_at_once(
 def test_the_nap_comes_back_early_when_a_live_branch_moves(monkeypatch):
     import asyncio as aio
 
+    drv._WAKE.clear()
     seen = iter([False, False, True])
     monkeypatch.setattr(drv, "REF_EVERY_S", 0.01)
     monkeypatch.setattr(drv, "watch_refs", lambda: next(seen))
@@ -970,6 +971,13 @@ def test_the_nap_comes_back_early_when_a_live_branch_moves(monkeypatch):
     assert time.monotonic() - t0 < 5
     monkeypatch.setattr(drv, "watch_refs", lambda: False)
     assert aio.run(drv.nap(0.05)) is False
+    # A pass asked for (wake: an action, a Yes on merged work) ends the nap
+    # within seconds too, not at the next minute (judge 11, finding 2).
+    drv.wake()
+    t0 = time.monotonic()
+    assert aio.run(drv.nap(30)) is True
+    assert time.monotonic() - t0 < 5
+    drv._WAKE.clear()
 
 
 def test_the_autopilot_sees_work_its_agent_committed_after_a_merge(repos):
@@ -982,7 +990,9 @@ def test_the_autopilot_sees_work_its_agent_committed_after_a_merge(repos):
 
     work = repos["work"]
     inst = SimpleNamespace(lineage_id="L1")
-    assert apd._work_committed(inst, str(work)) is False  # nothing known yet
+    # Nothing known yet: open work noted nothing, and with no creation time
+    # the branch's reflog is not read (core.git_ops ``_own_work_head``).
+    assert apd._work_committed(inst, str(work)) is False
     _put(_item(repos, work_head=repos["head"], own_commits=2))
     _git(work, "checkout", "-q", "main")
     _git(work, "merge", "-q", "--no-ff", "-m", "Merge feat", "feat", at=T_MERGE)

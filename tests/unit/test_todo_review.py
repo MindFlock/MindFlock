@@ -1190,3 +1190,39 @@ def test_half_done_offers_only_the_rest(client, work, monkeypatch, bus):
     assert r.status_code == 200, r.text
     assert calls == [(LIVE, {"lane": "pr"}), (LIVE, {"lane": "pr"})]
     assert r.json()["outcome"] == "Doing the rest: open PR"
+
+
+def test_a_yes_after_a_merge_by_hand_says_already_merged_and_ships_nothing(
+    client, work, monkeypatch
+):
+    """Judge 11, finding 2: merged in a terminal, then Yes on the card that
+    still said "Looks great: commit" → "Shipping failed … the agent finished
+    without changing anything". Now nothing is shipped and the Yes says
+    "Already merged", with where the work goes on to."""
+    from backend.web.core import work_open_driver as wod
+
+    calls = []
+
+    async def arm(title, payload=None):
+        calls.append((title, payload))
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(server, "instance_ship_now", arm)
+    monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "commit"})
+    cid = _report(client).json()["card"]["id"]
+    monkeypatch.setattr(wod, "merged_here", lambda title: title == LIVE)
+    monkeypatch.setattr(
+        wod,
+        "already_merged_line",
+        lambda title, item=None: "Already merged: %s goes on to its live check" % title,
+    )
+    r = client.post(
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "looks_good", "far": "commit"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert calls == [] and body["shipping"] is None
+    assert body["detail"] == "Already merged: %s goes on to its live check" % LIVE
+    assert body["card"]["verdict"]["state"] == "looks_good"
+    assert R.open_count() == 0

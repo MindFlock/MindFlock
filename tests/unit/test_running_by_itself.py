@@ -978,3 +978,45 @@ def test_a_computer_that_answers_but_has_no_such_list_is_connected(computers):
         "mac-mini: connected, but MindFlock 0.24.0 there can't list what runs "
         "by itself."
     )
+
+
+def test_stop_all_names_the_computer_that_did_not_answer_and_counts_its_agent(
+    computers, monkeypatch
+):
+    """Judge 11, finding 6: mac-mini answered the list with nothing while
+    docs-search worked there; the question never named or counted it, and
+    the toast said "Stopped all but 1: it didn't answer" without a name."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.web.routes import unattended as R
+
+    async def no_stop():
+        return {"parts": U.stop_all_parts([]), "line": "", "failed": []}
+
+    monkeypatch.setattr(U, "stop_all", no_stop)
+    # mac-mini answers the list, but with no rows.
+    computers["answers"]["mac-mini"] = (200, {"device": "mac-mini", "rows": []})
+
+    async def relay(device, path):
+        return 0, {}
+
+    monkeypatch.setattr(U, "relay", relay)
+    app = FastAPI()
+    app.include_router(R.router)
+    c = TestClient(app)
+    body = c.get("/api/unattended/running").json()
+    assert body["parts"]["working"] == 1 and body["parts"]["total"] == 1
+    assert (
+        "docs-search is working on mac-mini: Stop all asks mac-mini to pause it."
+        in body["lines"]
+    )
+    out = c.post("/api/unattended/running/stop-all").json()
+    failed = [f for f in out["failed"] if f["id"] == "mac-mini"]
+    assert failed and failed[0]["detail"] == (
+        "mac-mini didn't answer: docs-search is still working there"
+    )
+    assert failed[0]["computer"] == "mac-mini"
+    assert U.failed_computer_detail("work-pc", []) == (
+        "work-pc didn't answer: what runs by itself there keeps running"
+    )
