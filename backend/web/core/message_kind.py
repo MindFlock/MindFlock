@@ -962,6 +962,24 @@ _CLOCK_THEN_DAY_RE = re.compile(
 )
 
 
+#: "at 3 on friday", "noon tomorrow", "4:30 on monday", "at 10 on jan 5".
+_CLOCK_BEFORE_DAY_RE = re.compile(
+    r"\b(?:(?:at|around|by)\s+)?(?P<clock>noon|midday|midnight|\d{1,2}:\d{2}(?:\s*[ap]\.?m)?|"
+    r"\d{1,2}\s*[ap]\.?m|(?<=at )\d{1,2}|(?<=by )\d{1,2}|(?<=around )\d{1,2})\s*,?\s+"
+    r"(?P<day>tomorrow|tonight|(?:the\s+)?day\s+after\s+tomorrow|"
+    r"(?:(?:on|this|next)\s+)?(?:%s)\b(?!\s+\w+(?:ing|s)?\s+(?:at|@))|"
+    r"on\s+(?:%s)\s+\d{1,2}(?:st|nd|rd|th)?|on\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)|"
+    r"on\s+\d{1,2}\s+(?:%s))\b" % (_DAY_WORD, _MON_WORD, _MON_WORD),
+    re.I,
+)
+
+
+def _day_first(m: "re.Match") -> str:
+    clock = m.group("clock").lower()
+    clock = {"noon": "12pm", "midday": "12pm", "midnight": "11:59pm"}.get(clock, clock)
+    return "%s at %s" % (m.group("day"), clock)
+
+
 def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     """The time words in ``text`` → ``{"when", "schedule", "prompt", "due"}``
     (``schedule``: ``{"once": "YYYY-MM-DDTHH:MM"}``, ``{"cron"}`` or
@@ -972,6 +990,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     tests")."""
     t = str(text or "")
     t = _CLOCK_THEN_DAY_RE.sub(r"\g<day> at \g<clock>", t)
+    t = _CLOCK_BEFORE_DAY_RE.sub(_day_first, t)
     said = next(
         (
             x
@@ -1309,7 +1328,8 @@ def _day_meant(t: str, m: "re.Match") -> bool:
         return True
     after = t[m.end() :]
     if re.match(
-        r"\s*(?:at\b|@|morning|afternoon|evening|night|,|\d{1,2}\s*(?:am|pm)|$)",
+        r"\s*(?:at\b|@|(?:around|by)\s+\d|morning|afternoon|evening|night|,|"
+        r"\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2}|$)",
         after,
         re.I,
     ):
@@ -1479,6 +1499,45 @@ _A_CLOCK_RE = re.compile(
 )
 
 
+#: "friday noon": a clock with no "at" ("the noon train" is not one).
+_BARE_NOON_RE = re.compile(
+    r"(?<!at )(?<!by )(?<!the )(?<!my )(?<!our )(?<!before )(?<!after )(?<!until )"
+    r"(?<!till )(?<!around )(?<!every )(?<!a )\b(?:noon|midday|midnight)\b",
+    re.I,
+)
+_IN_DAYS_RE = re.compile(
+    r"\bin\s+(?P<n>\d{1,3}|an?|one|two|three|four|five|ten)\s+(?P<u>day|week)s?\b", re.I
+)
+
+
+def _that_date(m: "re.Match", now: Optional[float]) -> str:
+    n = _NUM.get(m.group("n").lower())
+    n = int(m.group("n")) if n is None else int(n)
+    at = _dt.datetime.fromtimestamp(time.time() if now is None else now)
+    at += _dt.timedelta(days=n * (7 if m.group("u").lower() == "week" else 1))
+    return "on %s %d" % (_MONTHS[at.month - 1], at.day)
+
+
+#: "… in 20 min", "… in an hour" that ends the words.
+_IN_LAST_RE = re.compile(
+    r"^(?P<do>.*\S)\s*,?\s+(?P<in>in\s+(?:\d{1,3}|an?|one|two|three|four|five|ten|half\s+an)\s+"
+    r"(?:min(?:ute)?s?|hours?|hrs?))\s*[.!]*$",
+    re.I | re.S,
+)
+#: "make the build run in 5 min", "should expire in an hour": how long.
+_TAKES_RE = re.compile(
+    r"\b(?:should|must|takes?|expires?|finish(?:es)?|loads?|times?\s+out|within|done|"
+    r"to\s+run|runs?\s*$|ends?|make|so\s+that|if|when|every)\b",
+    re.I,
+)
+
+
+def _wait_first(t: str) -> str:
+    """ "call sam in 20 min" → "in 20 min, call sam"."""
+    m = _IN_LAST_RE.match(t)
+    return "%s, %s" % (m.group("in"), m.group("do")) if m else t
+
+
 def _plain_times(t: str, now: Optional[float]) -> str:
     """``t`` with the ways of saying a time written the plain way."""
 
@@ -1494,11 +1553,17 @@ def _plain_times(t: str, now: Optional[float]) -> str:
         n = _NUM.get(n.lower()) or (int(n) if n.isdigit() else 1)
         return "in %d min" % (n * 60 + 30)
 
-    t = _PAST_TO_RE.sub(past_to, t)
-    t = _AND_HALF_RE.sub(half, t)
+    t = re.sub(r"\b(at|by|around)\s+(\d{1,2})\.(\d{2})\b", r"\1 \2:\3", t, flags=re.I)
+    t = re.sub(r"\b(?:tomm?orr?r?ow|tmrw|tmr)\b", "tomorrow", t, flags=re.I)
     t = re.sub(
         r"\b((?:at|around|by)\s+\d{1,2}(?::\d{2})?)\s*-?ish\b", r"\1", t, flags=re.I
     )
+    t = _PAST_TO_RE.sub(past_to, t)
+    t = _BARE_NOON_RE.sub(r"at \g<0>", t)
+    if _ANY_CLOCK_RE.search(t):
+        # "in 2 days at 3": that date, so its clock is read with it.
+        t = _IN_DAYS_RE.sub(lambda m: _that_date(m, now), t)
+    t = _AND_HALF_RE.sub(half, t)
     if not (_TOMORROW_RE.search(t) or _WEEKDAY_RE.search(t) or _ON_DATE_RE.search(t)):
         hour = _dt.datetime.fromtimestamp(time.time() if now is None else now).hour
         t = re.sub(
@@ -1510,11 +1575,94 @@ def _plain_times(t: str, now: Optional[float]) -> str:
     return t
 
 
+#: Every clock in the words, to check none is left out.
+_ANY_CLOCK_RE = re.compile(
+    r"\b(?:(?P<w>noon|midday|midnight)|(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>[ap])\.?m|"
+    r"(?P<h2>\d{1,2}):(?P<m2>\d{2})|(?:at|@|by|around)\s+(?P<h3>\d{1,2}))\b(?![/.:]\d)",
+    re.I,
+)
+#: "the 3pm meeting": the name of a thing, not when to be told.
+_CLOCK_NAME_RE = re.compile(
+    r"\b(?P<the>the|my|our|a|this|that)\s+(?P<c>\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m)?)\s+"
+    r"(?=(?!on\b|to\b|tomorrow\b)[a-z]{3,})",
+    re.I,
+)
+_HOLIDAY_RE = re.compile(
+    r"\b(?:new\s+year'?s?(?:\s+(?:eve|day))?|christmas(?:\s+(?:eve|day))?|xmas|easter|"
+    r"thanksgiving|halloween|valentine'?s)\b",
+    re.I,
+)
+
+
+def _clock_kept(t: str, got: dict) -> Optional[str]:
+    """The clock in ``t`` the reading does not go by, or None: a reminder's
+    time is one of the clocks said, or it is asked."""
+    said = list(_ANY_CLOCK_RE.finditer(t))
+    if not said or not got.get("due") or _IN_RE.search(t):
+        return None
+    at = _dt.datetime.fromisoformat(got["due"])
+    for m in said:
+        if m.group("w"):
+            hits = (
+                {(12, 0)} if m.group("w").lower() != "midnight" else {(23, 59), (0, 0)}
+            )
+        else:
+            h = int(m.group("h") or m.group("h2") or m.group("h3"))
+            mi = int(m.group("m") or m.group("m2") or 0)
+            ap = (m.group("ap") or "").lower()
+            hits = (
+                {(h % 12 + (12 if ap == "p" else 0), mi)}
+                if ap
+                else {(h, mi), ((h + 12) % 24, mi)}
+            )
+        if (at.hour, at.minute) in hits:
+            return None
+    return said[0].group(0)
+
+
 def own_time(words: str, now: Optional[float] = None, loose: bool = False):
+    """:func:`_own_time`, and the check that no clock said was left out."""
+    names: List[str] = []
+
+    def aside(m: "re.Match") -> str:
+        names.append(m.group("c"))
+        return "%s \ue000%s\ue001 " % (m.group("the"), "x" * len(names))
+
+    plain = _IN_DAYS_RE.sub(lambda m: _that_date(m, now), _plain_times(words, now))
+    if not _AHEAD_RE.search(plain):
+        plain = _wait_first(plain)
+    t = plain if _AHEAD_RE.search(plain) else _CLOCK_NAME_RE.sub(aside, plain)
+    got = _own_time(t, now, loose)
+    if got is None:
+        return {"unclear": names[0]} if names else None
+    if got.get("unclear"):
+        return got
+    if not (_TOMORROW_RE.search(t) or _WEEKDAY_RE.search(t) or _ON_DATE_RE.search(t)):
+        day = _HOLIDAY_RE.search(t)
+        if day and not _IN_RE.search(t):
+            return {"unclear": day.group(0)}
+    if not _AHEAD_RE.search(t):
+        two = re.search(
+            r"(?i)\bat\s+\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\s+(?:and|or)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:[ap]m)?(?=\s*(?:to\b|$))",
+            t,
+        )
+        left = two.group(0) if two else None
+        if left is None and not _FACT_RE.search(t):
+            left = _clock_kept(t, got)
+        if left:
+            return {"unclear": left}
+    if names and got.get("prompt"):
+        got = dict(got)
+        for i, c in enumerate(names, 1):
+            got["prompt"] = got["prompt"].replace("\ue000%s\ue001" % ("x" * i), c)
+    return got
+
+
+def _own_time(words: str, now: Optional[float] = None, loose: bool = False):
     """When a reminder is for → as :func:`when`; ``{"unclear": …}`` for a time
     said that is not read whole (judge 14: "an hour before the 3pm standup"
     was kept for 15:00). A time is asked, never guessed."""
-    t = _plain_times(words, now)
+    t = words
 
     def read(x: str):
         return _before_day(x, now) or when(x, now) or bare_clock(x, now, loose=loose)
@@ -1563,6 +1711,12 @@ def own_time(words: str, now: Optional[float] = None, loose: bool = False):
     if got and not got.get("unclear") and not got.get("due"):
         return {"unclear": got.get("when") or "", "repeats": True}
     return got
+
+
+#: "dont remind me about the invoice": not a reminder.
+_NO_REMIND_RE = re.compile(
+    r"(?i)^(?:please\s+)?(?:don['\u2019]?t|do\s+not|stop|no\s+need\s+to)\s+remind"
+)
 
 
 def _addressed(t: str, rows: List[dict]) -> bool:
@@ -1633,7 +1787,7 @@ def kind_of(
             "due": "",
             "when": "",
         }
-    what = remind(t)
+    what = None if _NO_REMIND_RE.match(t) else remind(t)
     if what is not None:
         got = own_time(what, now, loose=True) or own_time(t, now)
         if got is None and time_left(what):
@@ -1675,6 +1829,25 @@ def kind_of(
     cue = idea(t)
     if cue is not None:
         return {"kind": "idea", "cue": cue}
+    t = _plain_times(t, now)
+    last = _IN_LAST_RE.match(t)
+    if (
+        last
+        and not addressed
+        and not is_question(t)
+        and not _TAKES_RE.search(last.group("do"))
+    ):
+        got = when(_wait_first(t), now)
+        if got and got.get("due"):
+            if not agent_work(got.get("prompt") or ""):
+                # "call the bank in 20 min"
+                return {
+                    "kind": "remind",
+                    "text": got["prompt"],
+                    "due": got["due"],
+                    "when": got["when"],
+                }
+            return dict(got, kind="schedule")  # "run the tests in an hour"
     got = _before_day(t, now) or when(t, now)
     if got is None and explicit:
         pass  # "tell search-index to run at 2am": words for that session
@@ -1696,6 +1869,10 @@ def kind_of(
         if why and when(t[: why.start()], now) is None:
             # The time is in the reason, not in what is asked.
             got = {"unclear": got["when"]}
+    if got is not None and got.get("due") and not _FACT_RE.search(t):
+        left = _clock_kept(t, got)
+        if left:
+            got = {"unclear": left}  # another clock than the one said
     if got is not None and not got.get("unclear"):
         left = time_left(got.get("prompt") or "")
         if left:

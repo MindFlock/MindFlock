@@ -759,3 +759,79 @@ def test_a_time_not_read_whole_is_asked_never_guessed(words):
 def test_news_for_a_session_goes_to_it(words, title):
     [p] = _one(words)
     assert p["to"] and p["to"]["title"] == title, p
+
+
+@pytest.mark.parametrize(
+    "words, due, text",
+    [
+        ("to call jo at 3 on friday", "01-01T15:00", "Call jo"),
+        (
+            "at 4:30 on monday to pick up the parcel",
+            "01-04T16:30",
+            "Pick up the parcel",
+        ),
+        ("at noon tomorrow to ring ana", "12-30T12:00", "Ring ana"),
+        ("noon tomorrow ring ana", "12-30T12:00", "Ring ana"),
+        ("at 4.30 to leave", "12-29T16:30", "Leave"),
+        ("at 7:30am to run", "12-30T07:30", "Run"),
+        ("tomorow at 3 to call", "12-30T15:00", "Call"),
+        ("at 10 on jan 5 to pay", "01-05T10:00", "Pay"),
+        (
+            "tomorrow to prep for the 3pm meeting",
+            "12-30T09:00",
+            "Prep for the 3pm meeting",
+        ),
+        ("on friday to send the 10am slides", "01-01T09:00", "Send the 10am slides"),
+    ],
+)
+def test_a_clock_before_its_day_is_read(words, due, text):
+    k = mk.kind_of("remind me " + words, [], now=_TUESDAY)
+    assert (k["kind"], k["text"]) == ("remind", text) and k["due"].endswith(due), k
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "new years eve at 8pm to call mum",
+        "to move the 3pm meeting to 4",
+        "at 9 and at 5 to take pills",
+    ],
+)
+def test_a_reminder_never_leaves_a_clock_out(words):
+    k = mk.kind_of("remind me " + words, [], now=_TUESDAY)
+    assert k["kind"] == "remind" and k.get("unclear") and not k["due"], k
+
+
+@pytest.mark.parametrize(
+    "words, names, text",
+    [
+        (
+            "ask flaky ci and search index to rebase on main",
+            ["flaky-ci", "search-index"],
+            "Rebase on main",
+        ),
+        (
+            "billing export and usage report both need to use utc dates",
+            ["billing-export", "usage-report"],
+            "Both need to use utc dates",
+        ),
+        (
+            "tell release-notes and docs-refresh the launch moved to friday",
+            ["release-notes", "docs-refresh"],
+            "The launch moved to friday",
+        ),
+        (
+            "tell flaky-ci, docs-refresh and api-docs to commit now",
+            ["flaky-ci", "docs-refresh", "api-docs"],
+            "Commit now",
+        ),
+    ],
+)
+def test_one_request_for_several_sessions_goes_whole_to_each(words, names, text):
+    [p] = _one(words)
+    assert [p["to"]["title"]] + p["to"]["also"] == names and p["text"] == text
+
+
+def test_two_requests_for_two_sessions_are_still_two():
+    got = _one("flaky-ci fix the seed and docs-refresh add an index")
+    assert [p["to"]["title"] for p in got] == ["flaky-ci", "docs-refresh"]

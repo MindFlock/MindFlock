@@ -128321,7 +128321,9 @@ function leaveTrail(now = Date.now()) {
 	if (going.length) {
 		const left = Math.max(...going.map((p) => p.goes_at ? p.goes_at - now / 1e3 : p.seconds_left || 0));
 		const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
-		toast((going.length === 1 ? "Sending it" : "Sending " + going.length + " thoughts") + extra, {
+		const one = going[0].to;
+		const what = one?.kind === "remind" ? one.when ? "Reminder: " + one.when.replace(/^Once\s+/, "") : "To Your list, with no date" : "Sending it";
+		toast((going.length === 1 ? what : "Sending " + going.length + " thoughts") + extra, {
 			icon: "st-waiting",
 			duration: Math.max(1e3, Math.ceil(left * 1e3)),
 			action: {

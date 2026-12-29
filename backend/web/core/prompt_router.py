@@ -3995,6 +3995,74 @@ def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
     return False
 
 
+_SEVERAL_LEAD = (
+    r"^(?:(?:please|pls|ok|okay|also|hey|can\s+you)[\s,]+)*"
+    r"(?P<lead>(?:tell|ask|get|have|let)\s+)?(?P<both>both\s+)?"
+)
+
+
+def _name_re(rows: List[dict]) -> str:
+    """Any session's name, in any spacing, as one pattern."""
+    names = sorted((_name(r) for r in rows if _mk._distinct(_name(r))), key=len)
+    alts = [r"[-_\s]+".join(map(re.escape, re.split(r"[-_\s]+", n))) for n in names]
+    return r"(?:the\s+)?@?(?:%s)(?:\s+(?:session|one))?(?![\w-])" % "|".join(
+        reversed(alts)
+    )
+
+
+def _for_several(t: str, rows: List[dict]) -> Optional[dict]:
+    """ "ask flaky ci and search index to rebase on main", "billing-export and
+    usage-report both need utc dates" → one piece for them all, whole. None:
+    it does not begin with two sessions or more (judge 14: it was cut at the
+    "and", and the first got only its own name)."""
+    live = [r for r in rows if not r.get("closed")]
+    if len(live) < 2 or _mk.is_question(t):
+        return None
+    one = _name_re(live)
+    m = re.match(
+        _SEVERAL_LEAD
+        + r"(?P<names>%s(?:\s*,\s*%s)*\s*,?\s*(?:and|&|\+|plus)\s+%s)\s*[:,]?\s+(?P<rest>\S+\s+\S.*)$"
+        % (one, one, one),
+        t.strip(),
+        re.I | re.S,
+    )
+    if not m:
+        return None
+    rest = m.group("rest").strip()
+    if re.match(r"(?i)^(?:and|or|but)\b", rest):
+        return None
+    got = _mk.when(rest)
+    if got and _mk.agent_work(got.get("prompt") or rest):
+        return None  # work at a set time: asked, as one for a session is
+    names: List[str] = []
+    for x in re.findall(one, m.group("names"), re.I):
+        row = _mk.named(x, live)[0]
+        if row is not None and _name(row) not in names:
+            names.append(_name(row))
+    if len(names) < 2:
+        return None
+    text = re.sub(r"(?i)^to\s+", "", rest) if m.group("lead") else rest
+    return _piece(
+        _cap(text),
+        place_session(names[0], names[1:]),
+        "high",
+        "You named %s and %s." % (", ".join(names[:-1]), names[-1]),
+        "name",
+        quote=t,
+    )
+
+
+def _only_names(left: str, rows: List[dict]) -> bool:
+    """Nothing but a session's name and the words that lead to it ("ask
+    flaky ci", "both theme-toggle"): not a thought of its own."""
+    if not any(_mk._distinct(_name(r)) for r in rows):
+        return False
+    return (
+        re.match(_SEVERAL_LEAD + _name_re(rows) + r"\s*$", left.strip(), re.I)
+        is not None
+    )
+
+
 def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[str]:
     """``t`` as the things it holds: split only where the part after a
     ", and" / "and also" stands alone (:func:`_stands_alone`) and the part
@@ -4014,6 +4082,8 @@ def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[s
             left.strip(),
             re.I,
         ):
+            return False
+        if _only_names(left, rows):
             return False
         got = _mk.when(left)
         if got is not None and len((got.get("prompt") or "").split()) < 2:
@@ -4198,6 +4268,10 @@ def split(
     if items is not None:
         rest = _over_cap([it["text"] for it in items])
         for it in items[: PIECES_MAX - 1] if rest is not None else items:
+            p = _for_several(it["text"], rows) if _model_sends(it) else None
+            if p is not None:
+                pieces.append(p)
+                continue
             p = _kind_piece(it["text"], rows, sessions, guess, projects)
             if p is not None and p.get("to") is not None and not _model_sends(it):
                 # The model held it, kept it or matched a ticket: its
@@ -4233,6 +4307,10 @@ def split(
                 pieces.append(
                     _last_word_counts(t, rows, sessions, remote, guess, projects)
                 )
+                continue
+            several = _for_several(t, rows)
+            if several is not None:
+                pieces.append(several)
                 continue
             for c in _clauses(t, rows, sessions, projects):
                 p = _place_one(c, rows, sessions, remote, guess, projects)
