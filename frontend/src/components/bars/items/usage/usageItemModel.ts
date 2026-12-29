@@ -53,6 +53,10 @@ export interface PoolAccount {
   /** Why there is no reading: signed_out, expiring, keychain, no_token,
    * unreadable, no_reading. */
   unread?: string;
+  /** The account itself, as a one-way mark: the same on every computer
+   * signed in to it. An older computer sends none. */
+  who?: string;
+  email?: string;
 }
 
 export interface UsagePool {
@@ -169,7 +173,7 @@ export function weekOf(w: PlanWindow | AccountReading | null | undefined): { pct
 
 /** The share an item shows for one window: the 5-hour one, else the week's
  * (a weekly-only plan). */
-function headlineOf(w: PlanWindow | AccountReading | null | undefined): { pct: number | null; end: number | null; weekly: boolean } | null {
+export function shareOf(w: PlanWindow | AccountReading | null | undefined): { pct: number | null; end: number | null; weekly: boolean } | null {
   const five = fiveHourOf(w);
   if (five && five.pct != null) return { ...five, weekly: false };
   const week = weekOf(w);
@@ -226,6 +230,12 @@ export interface UsageItemAgent {
   account: string;
   /** How many open sessions run on that account. */
   sessions: number;
+  /** One account across your computers (usageAcross.ts): its own key, the
+   * computers it runs on ("" when there is one account only), and whether
+   * it is out. */
+  key?: string;
+  where?: string;
+  out?: boolean;
 }
 
 /** The item: the agents it shows, its dot, and its tooltip. `agents` empty
@@ -250,7 +260,7 @@ function allAccountsOut(pool: UsagePool | undefined, own: { pct: number | null }
   if (accts.length) {
     return accts.every((a) => {
       if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) return true;
-      const h = headlineOf(a.reading);
+      const h = shareOf(a.reading);
       return !!h && h.pct != null && h.pct >= 100;
     });
   }
@@ -264,7 +274,7 @@ function backAt(pool: UsagePool | undefined, own: { end: number | null } | null,
   for (const a of pool?.accounts || []) {
     if (a.left_out) continue;
     if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) ends.push(a.cooling_until as number);
-    const h = headlineOf(a.reading);
+    const h = shareOf(a.reading);
     if (h?.end != null) ends.push(h.end);
   }
   if (ends.length) return Math.min(...ends);
@@ -272,9 +282,9 @@ function backAt(pool: UsagePool | undefined, own: { end: number | null } | null,
 }
 
 /** An account is out right now: cooling, or its reading at 100%. */
-function isOut(a: PoolAccount, nowSec: number): boolean {
+export function accountOut(a: PoolAccount, nowSec: number): boolean {
   if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) return true;
-  const h = headlineOf(a.reading);
+  const h = shareOf(a.reading);
   return !!h && h.pct != null && h.pct >= 100;
 }
 
@@ -287,7 +297,7 @@ function needsSignIn(a: PoolAccount): boolean {
  * that starts by itself never uses it), or null when none can. An account
  * with no reading counts as one with room (SPEC §13.2: unknown is eligible). */
 export function nextAccount(pool: UsagePool | null | undefined, nowSec: number): PoolAccount | null {
-  const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn(a) && !isOut(a, nowSec));
+  const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn(a) && !accountOut(a, nowSec));
   const notKept = live.filter((a) => !a.kept && a.id !== pool?.reserve_id);
   return notKept[0] || live[0] || null;
 }
@@ -318,13 +328,13 @@ export function usageItemModel(
   const found: Array<UsageItemAgent & { order: number }> = [];
   provs.forEach((p, order) => {
     if (p.mode !== "windowed") return;
-    const own = headlineOf(p.window);
+    const own = shareOf(p.window);
     const pool = pools[p.name];
     const allOut = allAccountsOut(pool, own, nowSec);
     // With a pool: the account in use and its own reading (none: unknown,
     // never the agent's combined number). Without: the agent's own reading.
     const use = pool ? inUseAccount(pool, inUseCounts(p.name, opts.rows), nowSec) : null;
-    const head = pool ? (use ? headlineOf(use.account.reading) : null) : own;
+    const head = pool ? (use ? shareOf(use.account.reading) : null) : own;
     found.push({
       agent: p.name,
       name: shortAgent(p.name, p.label),
@@ -368,6 +378,7 @@ export function usageItemModel(
 /** An agent's words in the item: "42%", "all waiting · 3:40 pm", or "–"
  * when there is no reading (unknown is never shown as 0%). */
 export function agentItemText(a: UsageItemAgent, nowSec?: number): string {
+  if (a.out) return "out" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
   if (a.allOut) return "all waiting" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
   return a.pct == null ? "–" : a.pct + "%";
 }
@@ -437,6 +448,8 @@ export interface UsageAccountView {
   /** "kept for you", "out until 3:40 pm", "needs sign-in", or "". */
   tag: string;
   bars: UsageBar[];
+  /** The computers it is used on, one muted line under its name. */
+  where?: string;
   /** Why there are no bars ("Can't read it right now"), or "". */
   note: string;
 }
@@ -461,7 +474,7 @@ function bar(label: UsageBar["label"], m: { pct: number | null; end: number | nu
   };
 }
 
-function barsOf(w: PlanWindow | AccountReading | null | undefined, nowSec: number): UsageBar[] {
+export function accountBars(w: PlanWindow | AccountReading | null | undefined, nowSec: number): UsageBar[] {
   const five = fiveHourOf(w);
   const week = weekOf(w);
   const out: UsageBar[] = [];
@@ -479,13 +492,18 @@ const UNREAD_WORDS: Record<string, string> = {
   no_reading: "No numbers yet",
 };
 
+/** Why an account has no bars. */
+export function accountNote(a: PoolAccount): string {
+  return UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading;
+}
+
 /** An account's tag (SPEC §5.5.1), most pressing first: "needs sign-in",
  * "out until 3:40 pm", "in use · 5" (open sessions on it), "next" (where a
  * new session starts), "kept for you". */
 export function accountTag(a: PoolAccount, nowSec: number, inUse = 0, next = false): string {
   if (needsSignIn(a)) return "needs sign-in";
   if (num(a.cooling_until) != null && (a.cooling_until as number) > nowSec) return "out until " + resetWord(a.cooling_until as number, nowSec);
-  const h = headlineOf(a.reading);
+  const h = shareOf(a.reading);
   if (h && h.pct != null && h.pct >= 100) return "out until " + resetWord(h.end, nowSec);
   if (inUse > 0) return "in use · " + inUse;
   if (next) return "next";
@@ -511,7 +529,7 @@ export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec:
       ? (pool.accounts || [])
           .filter((a) => !a.left_out)
           .map((a) => {
-            const bars = a.reading ? barsOf(a.reading, nowSec) : [];
+            const bars = a.reading ? accountBars(a.reading, nowSec) : [];
             return {
               key: a.id,
               position: String(a.position || ""),
@@ -521,7 +539,7 @@ export function usagePopoverModel(usage: UsageAnswer | null | undefined, nowSec:
               note: bars.length ? "" : UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading,
             };
           })
-      : [{ key: p.name, position: "", name: "", tag: "", bars: barsOf(p.window, nowSec), note: "" }];
+      : [{ key: p.name, position: "", name: "", tag: "", bars: accountBars(p.window, nowSec), note: "" }];
     return { agent: p.name, name, line: "", accounts };
   });
 }

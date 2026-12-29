@@ -29,7 +29,8 @@ import { sessionLabel } from "./sessionLabel";
 import { useUi } from "../state/store";
 // A cycle (sessionActions names windows through this module), safe because
 // neither side calls the other while loading: openSession runs on a click.
-import { selectSession } from "./sessionActions";
+import { MAX_TITLE_LEN, selectSession } from "./sessionActions";
+import { renamedTo } from "./renameHold";
 
 /** A row in the `/api/instances` snapshot, as much of it as naming needs. */
 interface Named {
@@ -58,13 +59,25 @@ function snapshot(): Named[] {
  * raw title. Never throws and never returns "": callers put this in front of
  * a user. */
 export function windowName(title: string): string {
-  const raw = String(title || "");
+  let raw = String(title || "");
   if (!raw) return "";
-  const alias = useUi.getState().aliases[raw];
+  let alias = useUi.getState().aliases[raw];
   if (alias) return alias;
-  const inst = snapshot().find(
-    (i) => i && (i.title === raw || i.display_title === raw)
-  );
+  const list = snapshot();
+  // Its own title first: "acme-api" is this computer's session even when
+  // mac-mini's row (display_title "acme-api") comes first in the list.
+  let inst = list.find((i) => i && i.title === raw) || list.find((i) => i && i.display_title === raw);
+  if (!inst) {
+    // An event about a session renamed a moment ago still names the old
+    // title: name it as the session is called now.
+    const now = renamedTo(raw);
+    if (now !== raw) {
+      raw = now;
+      alias = useUi.getState().aliases[raw];
+      if (alias) return alias;
+      inst = list.find((i) => i && i.title === raw);
+    }
+  }
   if (!inst) return raw;
   // `display_title` for a proxied row: `sessionLabel` is documented to take the
   // device-stripped title, and "<device>::sc-12345" matches none of its shapes.
@@ -115,22 +128,101 @@ export function slotNumber(title: string): string {
   }
 }
 
+/** `<device>::<title>` → `[device, title]`; a session of this computer's
+ * → `["", title]`. The first `::` splits, as the server's does. */
+export function splitDevice(title: string): [string, string] {
+  const t = String(title || "");
+  const at = t.indexOf("::");
+  return at > 0 ? [t.slice(0, at), t.slice(at + 2)] : ["", t];
+}
+
 /** The session already CALLED `name` — by its title or by what it shows
  * (`windowName`) — other than `title` itself; "" when the name is free.
  *
- * A rename is the session's name everywhere (the rail, the phone, a push), so
- * two windows may not share one. Exact match, as typed. This device's sessions
- * only, like the server's twin (core/aliases.owner_of), which has the last
- * word: it refuses the rename with a 409 this check merely gets ahead of. */
+ * Names are unique on one computer, so only sessions on the same computer as
+ * `title` count: this computer's for one of its own (and for a new session,
+ * `title` ""), that computer's for a session on another (`<device>::…`).
+ * The same name on two computers is fine. Exact match, as typed. The server
+ * of that computer has the last word (core/rename._taken_by): it refuses
+ * with a 409 this check merely gets ahead of. */
 export function nameTakenBy(title: string, name: string): string {
   const n = String(name || "").trim();
   if (!n) return "";
+  const [dev] = splitDevice(title);
   for (const i of snapshot()) {
     const t = i?.title;
-    if (!t || t === title || (i as { device?: string }).device) continue;
-    if (n === t || n === windowName(t)) return t;
+    if (!t || t === title) continue;
+    const idev = (i as { device?: string }).device || "";
+    if (idev !== dev) continue;
+    const bare = idev ? i.display_title || splitDevice(t)[1] : t;
+    if (n === bare || n === windowName(t)) return t;
   }
   return "";
+}
+
+/** Why `name` cannot be a session's name — the server's rules
+ * (core/rename.title_error) in plain words; "" when it can. */
+export function titleError(name: string): string {
+  const n = String(name || "");
+  if (!n.trim()) return "A session name cannot be empty.";
+  if (n.length > MAX_TITLE_LEN) return "A session name can be at most " + MAX_TITLE_LEN + " characters.";
+  if (/[/\\]/.test(n)) return "A session name cannot contain / or \\.";
+  if (n.includes("::")) return "A session name cannot contain ::.";
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(n)) return "A session name cannot contain control characters.";
+  if (/^\.+$/.test(n)) return "A session name cannot be only dots.";
+  return "";
+}
+
+/** Why session `title` cannot be renamed to `name` (trimmed), said before
+ * anything is sent: a name no session can have, or one another session on
+ * the same computer has. "" when the browser sees no reason. */
+export function renameRefusal(title: string, name: string): string {
+  const n = String(name || "").trim();
+  const bad = titleError(n);
+  if (bad) return bad;
+  if (!nameTakenBy(title, n)) return "";
+  const [dev] = splitDevice(title);
+  if (!dev) return "Another session is already named “" + n + "”.";
+  const row = snapshot().find((i) => i?.title === title) as { device_label?: string } | undefined;
+  return (row?.device_label || dev) + " already has a session named “" + n + "”.";
+}
+
+/** The computer `title` lives on, as a person knows it: "" for this one. */
+export function computerName(title: string): string {
+  const raw = String(title || "");
+  const [dev] = splitDevice(raw);
+  if (!dev) return "";
+  const row = snapshot().find((i) => i?.title === raw) as { device_label?: string } | undefined;
+  return row?.device_label || dev;
+}
+
+/** Whether another session on a different computer is called what `title`
+ * is called: the name alone does not say which one is meant. */
+export function nameIsShared(title: string): boolean {
+  const raw = String(title || "");
+  if (!raw) return false;
+  const name = windowName(raw);
+  const [dev] = splitDevice(raw);
+  for (const i of snapshot()) {
+    const t = i?.title;
+    if (!t || t === raw) continue;
+    if (((i as { device?: string }).device || "") === dev) continue;
+    if (windowName(t) === name) return true;
+  }
+  return false;
+}
+
+/** The session's name, with its computer beside it when another computer
+ * has a session of that name too ("acme-api on mac-mini", "acme-api on this
+ * computer"); the plain name otherwise. For every place that shows a
+ * session's name without its computer's heading in sight: top box results,
+ * notifications, Needs you, toasts, window titles. */
+export function nameWithComputer(title: string): string {
+  const name = windowName(title);
+  if (!name || !nameIsShared(title)) return name;
+  const where = computerName(title);
+  return name + (where ? " on " + where : " on this computer");
 }
 
 /** Publish on the extension API, next to `mf.toast` — the name and slot a
@@ -139,7 +231,9 @@ export function nameTakenBy(title: string, name: string): string {
 export function publishWindowName() {
   const w = globalThis as unknown as { mindflock?: Record<string, unknown> };
   w.mindflock = w.mindflock || {};
-  w.mindflock.displayName = windowName;
+  // The name a notification leads with: with its computer when another
+  // computer has a session of that name (notify.js is its one reader).
+  w.mindflock.displayName = nameWithComputer;
   w.mindflock.slotNumber = slotNumber;
   w.mindflock.openSession = openSession;
   // Needs you at a session's card: where a notification about something

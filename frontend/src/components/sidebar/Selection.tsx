@@ -2,7 +2,8 @@
  *
  * Ctrl+click (⌘+click on macOS) adds or removes a row; Shift+click selects
  * the run between it and the last one picked; Ctrl+A (⌘+A) with the list
- * focused selects every row on the list. From the keyboard, with a row
+ * focused selects every row on the list; with something selected, Delete
+ * (Backspace on a Mac) asks the one Delete question. From the keyboard, with a row
  * focused, Space adds or removes it and Shift+↑/↓ extends the run to the
  * row above or below (and moves there), so selecting needs no mouse. The picks live in the store
  * (`bulkSelected`, `pickRow`); what acts on them is the selection bar
@@ -25,6 +26,18 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { useUi } from "../../state/store";
 import { isEditingTarget } from "../../lib/keymap";
+import { pressDeleteMany } from "./SelectionBar";
+
+/** Delete, or Backspace on a Mac (its delete key), with no modifier: the
+ * selection's one Delete question, while the keyboard is in the rail. Pure
+ * but for the platform, which a test may hand in. */
+export function isDeleteKey(
+  e: ModKeys & { key: string },
+  mac: boolean = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || ""),
+): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  return e.key === "Delete" || (mac && e.key === "Backspace");
+}
 
 /** A row of the list a modifier-click may select: a session's row, not a
  * window's, a pending one or a gone peer's. */
@@ -167,6 +180,12 @@ export function selectionRowKey(list: Element, target: EventTarget | null, e: Mo
  * keyboard (`selectionRowKey`). Not in a text field (a rename keeps its own
  * Ctrl+A). */
 export function selectionKeyDown(e: ReactKeyboardEvent<HTMLElement>): void {
+  if (!isEditingTarget(e.target as Element) && isDeleteKey(e) && useUi.getState().bulkSelected.size > 0) {
+    e.preventDefault();
+    e.stopPropagation();
+    pressDeleteMany();
+    return;
+  }
   if (!isEditingTarget(e.target as Element) && selectionRowKey(e.currentTarget, e.target, e)) {
     e.preventDefault();
     e.stopPropagation();

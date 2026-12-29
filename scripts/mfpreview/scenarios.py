@@ -1410,6 +1410,14 @@ DEVICES: Dict[str, Dict[str, Any]] = {
         "cpu_pct": 23,
         "battery": False,
         "agents": {"claude": True, "codex": True},
+        # Free disk space (headroom.disk); MFPREVIEW_DISK=low / critical
+        # swaps in DISK_STATES's (see device_disk).
+        "disk": {
+            "free_mb": 35 * 1024,
+            "total_mb": 228 * 1024,
+            "level": "ok",
+            "where": "this disk",
+        },
     },
     "work-pc": {
         "label": "work-pc",
@@ -1420,8 +1428,46 @@ DEVICES: Dict[str, Dict[str, Any]] = {
         "cpu_pct": 71,
         "battery": True,
         "agents": {"claude": True, "codex": False},
+        "disk": {
+            "free_mb": 6250,
+            "total_mb": 476 * 1024,
+            "level": "low",
+            "where": "Windows drive C:",
+        },
     },
 }
+
+#: mac-mini's disk for MFPREVIEW_DISK=calm / low / critical (the bottom
+#: bar's disk item in each of its colours).
+DISK_STATES: Dict[str, Dict[str, Any]] = {
+    "calm": {
+        "free_mb": 35 * 1024,
+        "total_mb": 228 * 1024,
+        "level": "ok",
+        "where": "this disk",
+    },
+    "low": {
+        "free_mb": 6250,
+        "total_mb": 228 * 1024,
+        "level": "low",
+        "where": "this disk",
+    },
+    "critical": {
+        "free_mb": 1434,
+        "total_mb": 228 * 1024,
+        "level": "critical",
+        "where": "this disk",
+    },
+}
+
+
+def device_disk(name: str, spec: Dict[str, Any]) -> Dict[str, Any]:
+    """Fake device ``name``'s disk: its own, or mac-mini's per MFPREVIEW_DISK."""
+    pick = os.environ.get("MFPREVIEW_DISK", "").strip().lower()
+    if name == "mac-mini" and pick in DISK_STATES:
+        return dict(DISK_STATES[pick])
+    return dict(spec.get("disk") or {})
+
 
 #: A token for each fake device (``remote_devices.json``): what makes a
 #: device "linked" — one of your own — rather than merely seen.
@@ -2093,6 +2139,7 @@ def capabilities(name: str, spec: Dict[str, Any], sessions: int) -> Dict[str, An
         "headroom": {
             "cpu": {"level": "ok", "util_pct": spec["cpu_pct"]},
             "memory": {"available_mb": spec["free_mb"], "level": spec["memory"]},
+            "disk": device_disk(name, spec),
         },
         "power": {"battery": spec["battery"], "on_battery": spec["battery"]},
         "agents": [

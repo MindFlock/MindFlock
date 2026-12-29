@@ -200,6 +200,8 @@ describe("narrow windows fold in SPEC §5.1's order", () => {
     expect(order).toEqual([
       "aboutWords",
       "topBoxHint",
+      "diskSome",
+      "diskLeast",
       "sessionFacts",
       "deviceName",
       "usageOne",

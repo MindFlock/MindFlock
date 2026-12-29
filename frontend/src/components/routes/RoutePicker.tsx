@@ -10,7 +10,7 @@
  *            page), then More ▾: every other saved route, with search, and
  *            "New route…". With no starred route, Just the agent carries
  *            no digit (a lone "0" read as stray). More lists Your routes
- *            first, then Built-in routes, under those headings (newcomer judge
+ *            first, then Ready-made (the built-in ones), under those headings (newcomer judge
  *            4, finding 10)
  *   digits   while the chips have focus or More is open, a digit picks
  *            (ui/ChipPicker; no Alt keys, C22)
@@ -42,7 +42,7 @@ export const JUST_THE_AGENT = "none";
 export const JUST_THE_AGENT_LABEL = "Just the agent";
 /** More's two headings, the Routes page's own words. */
 export const YOUR_ROUTES = "Your routes";
-export const OTHER_ROUTES = "Built-in routes";
+export const OTHER_ROUTES = "Ready-made";
 /** What Just the agent does, said like a route's "What it does". */
 export const JUST_THE_AGENT_DOES = "The agent works; nothing runs after it.";
 /** At most this many starred routes are chips: they take the digits 1–9

@@ -60,7 +60,7 @@ const READS_SCHEDULED = /\b\d{1,2}:\d{2}\b|Every day|Weekdays|next today|next to
 
 describe("a schedule with no time never reads as scheduled (desktop)", () => {
   it("the editor: Not scheduled yet with Pick a time, Starts by itself OFF and disabled, no next line", () => {
-    const html = render(createElement(RS.RouteStarts, { plan: BUILTIN, onChange() {} }));
+    const html = render(createElement(RS.RouteStarts, { plan: BUILTIN, onChange() {}, initialOpen: true }));
     expect(html).toContain('<span class="re-set-value">Not scheduled yet</span>');
     expect(html).toMatch(/class="btn btn-secondary btn-sm rs-pick-time"[^>]*>Pick a time<\/button>/);
     expect(html).toMatch(/role="switch" aria-checked="false" disabled=""[^>]*aria-label="Starts by itself"/);
@@ -71,7 +71,7 @@ describe("a schedule with no time never reads as scheduled (desktop)", () => {
   });
 
   it("the same for a route of your own switched on with a folder but no time", () => {
-    const html = render(createElement(RS.RouteStarts, { plan: mine({ paused: false }, { repo_path: "/home/me/app" }), onChange() {} }));
+    const html = render(createElement(RS.RouteStarts, { plan: mine({ paused: false }, { repo_path: "/home/me/app" }), onChange() {}, initialOpen: true }));
     expect(html).toContain("Not scheduled yet");
     expect(html).toMatch(/role="switch" aria-checked="false" disabled=""/);
     expect(html).not.toMatch(READS_SCHEDULED);
@@ -80,7 +80,8 @@ describe("a schedule with no time never reads as scheduled (desktop)", () => {
   it("the route list and Incoming › Scheduled say Not scheduled yet, never On a schedule", () => {
     expect(RL.routeStarts(BUILTIN)).toBe("Not scheduled yet");
     expect(RL.routeStarts(mine({ paused: true }))).toBe("Not scheduled yet");
-    expect(RL.routeItemLine(BUILTIN, 0, false)).toBe("Not scheduled yet");
+    expect(RL.startsIfNotByHand(BUILTIN)).toBe("Not scheduled yet");
+    expect(RL.routeItemLine(BUILTIN)).toMatch(/^Not scheduled yet · /);
     const html = renderToStaticMarkup(
       createElement(S.ScheduledTabView, {
         templates: [],

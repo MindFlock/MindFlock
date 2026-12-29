@@ -40,6 +40,11 @@ record are the same afterwards, and that nothing is lost when it fails:
 * ``back-stopped``  the laptop stops halfway through a Bring back: the
                session is still on the mac-mini with its work, and Bring
                back works once the laptop is back.
+* ``noremote``  a project with no remote at all goes there as a bundle,
+               gets a commit there, and Bring back lands it in its OWN
+               folder on its own branch: the commits it left with keep
+               their hashes, the one made there is on top, its uncommitted
+               edit and untracked file are back.
 
 Exit 0 when every check passed. ``--json`` writes the transcript.
 """
@@ -49,6 +54,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -90,6 +96,8 @@ CASES = (
     "asking",
     "conversation",
     "reopen",
+    "noremote",
+    "same-name",
 )
 #: Made-up tailnet addresses: only what identifies each node in the stand-in.
 TS_IPS = {LAPTOP: "100.90.0.1", MINI: "100.90.0.2"}
@@ -376,6 +384,17 @@ def differs(a: Dict[str, Any], b: Dict[str, Any]) -> List[Any]:
     ]
 
 
+def differs_home(a: Dict[str, Any], b: Dict[str, Any]) -> List[Any]:
+    """:func:`differs`, for a session back where it left from. These projects
+    have no remote, so it lands on a new branch beside its old one:
+    ``<branch>-back``, then ``-back-2`` (core.come_home). Nothing else may
+    differ, and no other name will do."""
+    root = re.sub(r"-back(-\d+)?$", "", str(a.get("branch") or ""))
+    if re.fullmatch(re.escape(root) + r"(-back(-\d+)?)?", str(b.get("branch") or "")):
+        b = {**b, "branch": a.get("branch")}
+    return differs(a, b)
+
+
 def make(dev: PortDevice, title: str, screen: str = "idle") -> None:
     dev.set_roles({title: {"screen": screen, "lines": ["Working on %s." % title]}})
     st, body = dev.api(
@@ -513,7 +532,7 @@ def case_idle(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         else None
     )
     back = fingerprint(laptop, t) if home else {}
-    bad = differs(before, back) if home else ["not back"]
+    bad = differs_home(before, back) if home else ["not back"]
     r.step(
         "idle: Bring back brings it home the same",
         st == 200 and not bad and one_live(copies([laptop, mini], t), LAPTOP),
@@ -770,7 +789,7 @@ def case_back_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         body = {"move": mm}
     home = wait("it back home", lambda: arrived(laptop, t), 180) if st == 200 else None
     back = fingerprint(laptop, t) if home else {}
-    bad = differs(before, back) if home else ["not back"]
+    bad = differs_home(before, back) if home else ["not back"]
     r.step(
         "back-stopped: once the laptop is back, Bring back works, the same",
         st == 200 and not bad and mini.row(t) is None,
@@ -838,7 +857,7 @@ def case_twice(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         m = go_there(laptop, mini, t)
         where = copies([laptop, mini], t)
         after = fingerprint(mini, t) if m.get("state") == "done" else {}
-        bad = differs(before, after) if after else ["not there"]
+        bad = differs_home(before, after) if after else ["not there"]
         r.step(
             "twice: move %d to the mac-mini: one live copy there, the same" % n,
             m.get("state") == "done" and not bad and one_live(where, MINI),
@@ -853,7 +872,7 @@ def case_twice(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
         where = copies([laptop, mini], t)
         back = fingerprint(laptop, t) if home else {}
-        bad = differs(before, back) if home else ["not back"]
+        bad = differs_home(before, back) if home else ["not back"]
         r.step(
             "twice: Bring back %d: one live copy here, the same" % n,
             st == 200 and not bad and one_live(where, LAPTOP),
@@ -1294,7 +1313,7 @@ def _noproject(
         home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
         where = copies([laptop, mini], t)
         back = fingerprint(laptop, t) if home else {}
-        bad = differs(before, back) if home else ["not back"]
+        bad = differs_home(before, back) if home else ["not back"]
         r.step(
             "noproject: and Bring back brings it home the same",
             st == 200 and not bad and one_live(where, LAPTOP),
@@ -1324,7 +1343,7 @@ def case_gone_home(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
     where = copies([laptop, mini], t)
     back = fingerprint(laptop, t) if home else {}
-    bad = differs(before, back) if home else ["not back"]
+    bad = differs_home(before, back) if home else ["not back"]
     r.step(
         "gone-home: its old folder here was removed after it left; Bring back "
         "still brings it home the same",
@@ -1339,7 +1358,263 @@ def case_gone_home(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     )
 
 
+def loose_project(dev: PortDevice) -> Path:
+    """A project with no remote at all on ``dev``: one commit, ``seed``."""
+    repo = dev.home / "loose"
+    env = dev.git_env()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, env=env)
+    (repo / "README.md").write_text("# demo\n")
+    (repo / "app.py").write_text("print('hello')\n")
+    g = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "user.name=qa",
+        "-c",
+        "user.email=qa@example.invalid",
+    ]
+    subprocess.run(g + ["add", "-A"], check=True, env=env)
+    subprocess.run(g + ["commit", "-q", "-m", "seed"], check=True, env=env)
+    return repo
+
+
+def folder_bytes(path: str) -> dict:
+    """Every file under ``path`` (its bytes' SHA-256 and mode) and its git
+    index, read without git's optional locks: looking writes nothing."""
+    import hashlib
+
+    out = {}
+    for d, dirs, files in os.walk(path):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            if os.path.islink(p):
+                out[os.path.relpath(p, path)] = "link:" + os.readlink(p)
+                continue
+            with open(p, "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
+            out[os.path.relpath(p, path)] = "%o:%s" % (os.stat(p).st_mode, digest)
+    index = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-path", "index"],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"),
+    ).stdout.strip()
+    if index and os.path.isfile(index):
+        with open(index, "rb") as fh:
+            out[":index"] = hashlib.sha256(fh.read()).hexdigest()
+    return out
+
+
+def case_noremote(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The project has no remote: it can only travel as a bundle, both ways.
+    Brought back, it must land in its own repository, on a new branch
+    ``<branch>-back``, in a new folder beside the one it left from; that
+    folder (files, index, HEAD) and its branch are not changed at all."""
+    t = "noremote-one"
+    repo = loose_project(laptop)
+    laptop.set_roles({t: {"screen": "idle", "lines": ["Working on %s." % t]}})
+    st, body = laptop.api(
+        "POST",
+        "/api/instances",
+        {
+            "title": t,
+            "repo_path": str(repo),
+            "prompt": "Work on it",
+            "program": "claude",
+        },
+    )
+    if st not in (200, 201, 202):
+        raise RuntimeError("create %s: %s %s" % (t, st, body))
+    wait("%s settled" % t, lambda: settled(laptop, t), 120)
+    before = give_work(laptop, t)
+    was = folder(laptop, t)
+    left_head = laptop.git(was, "rev-parse", "HEAD")
+    m = go_there(laptop, mini, t)
+    where = copies([laptop, mini], t)
+    there = folder(mini, t)
+    r.step(
+        "noremote: a project with no remote moves there as a bundle",
+        m.get("state") == "done"
+        and m.get("via") == "bundle"
+        and not differs(before, fingerprint(mini, t))
+        and one_live(where, MINI),
+        move=brief(m),
+        via=m.get("via"),
+        where=where,
+        there=there,
+    )
+    if m.get("state") != "done" or not there:
+        return
+    # Work done there: a commit on the branch, in the copy's own folder.
+    # (PortDevice.git answers "" on a failure: a git of its server holding
+    # the index lock for a moment would leave the file uncommitted, so the
+    # commit is checked, and tried again.)
+    (Path(there) / "made_there.txt").write_text("made on the mac-mini\n")
+    for _ in range(10):
+        mini.git(there, "add", "made_there.txt")
+        mini.git(
+            there,
+            "-c",
+            "user.name=qa there",
+            "-c",
+            "user.email=there@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "Made on the mac-mini",
+        )
+        if mini.git(there, "log", "-1", "--format=%s") == "Made on the mac-mini":
+            break
+        time.sleep(0.5)
+    old_bytes = folder_bytes(was)
+    branch = str(before.get("branch") or "?")
+    st, body, answers = bring_back(laptop, m["id"])
+    home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
+    where = copies([laptop, mini], t)
+    back = fingerprint(laptop, t) if home else {}
+    now = folder(laptop, t)
+    head = laptop.git(now, "rev-parse", "HEAD") if now else ""
+    facts = {
+        "folder": now,
+        "new_folder_beside": bool(now)
+        and Path(now).parent.resolve() == Path(was).parent.resolve()
+        and Path(now).name.startswith(Path(was).name + "-back-"),
+        "old_folder_untouched": folder_bytes(was) == old_bytes,
+        "old_head": laptop.git(was, "rev-parse", "--abbrev-ref", "HEAD")
+        + "@"
+        + laptop.git(was, "rev-parse", "HEAD"),
+        "new_branch": (
+            laptop.git(now, "rev-parse", "--abbrev-ref", "HEAD") if now else ""
+        ),
+        "commit_left_with_kept": bool(head)
+        and laptop.git(now, "rev-parse", "HEAD~1") == left_head,
+        "top_commit": laptop.git(now, "log", "-1", "--format=%s|%an") if now else "",
+        "branch_here": laptop.git(str(repo), "rev-parse", branch),
+        "edit": back.get("files", {}).get(UNCOMMITTED[0]),
+        "untracked": back.get("files", {}).get(UNTRACKED[0]),
+        "status": back.get("status"),
+        "note": (body or {}).get("note"),
+    }
+    r.step(
+        "noremote: Bring back lands it in its own repository on a new branch, "
+        "in a new folder beside the old one; the old folder and its branch as "
+        "they were; its commits kept, the one made there on top, its "
+        "uncommitted work back",
+        st == 200
+        and facts["new_folder_beside"]
+        and facts["old_folder_untouched"]
+        and facts["old_head"] == branch + "@" + left_head
+        and facts["new_branch"] == branch + "-back"
+        and facts["commit_left_with_kept"]
+        and facts["top_commit"] == "Made on the mac-mini|qa there"
+        and facts["branch_here"] == left_head
+        and facts["edit"] == UNCOMMITTED[1]
+        and facts["untracked"] == UNTRACKED[1]
+        and facts["status"] == before["status"]
+        and (
+            "is back in its own project, on %s-back, in %s. %s itself and %s are "
+            "as they were." % (branch, now, branch, was)
+        )
+        in str(facts["note"] or "")
+        and one_live(where, LAPTOP),
+        answers=answers,
+        where=where,
+        **facts,
+    )
+
+
 # --------------------------------------------------------------------------- #
+def _theirs(dev: PortDevice, name: str) -> Optional[dict]:
+    """The row ``dev`` lists for the OTHER computer's session ``name``."""
+    for r in dev.rows():
+        if r.get("device") and (r.get("display_title") or "") == name:
+            return r
+    return None
+
+
+def case_same_name(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """One name on both computers: made on each, renamed from the laptop
+    on the mac-mini through the link, the top box asks which one, and a
+    move to the mac-mini takes a free name there (never fails for it)."""
+    t = "acme-api"
+    make(laptop, t)
+    make(mini, t)
+    theirs = wait(
+        "the mac-mini's acme-api listed on the laptop", lambda: _theirs(laptop, t), 60
+    )
+    r.step(
+        "same-name: a session of one name on each computer",
+        bool(laptop.row(t)) and bool(theirs) and bool(mini.row(t)),
+        laptop=[
+            x.get("title")
+            for x in laptop.rows()
+            if (x.get("display_title") or x.get("title")) == t
+        ],
+    )
+    # Renamed on the mac-mini, from the laptop, through the link: the
+    # laptop's next listing already says the new name.
+    q = urllib.parse.quote(theirs["title"], safe="")
+    st, body = laptop.api("POST", "/api/instances/%s/rename" % q, {"to": "acme-web"})
+    listed = _theirs(laptop, "acme-web")
+    st2, body2 = laptop.api(
+        "POST",
+        "/api/instances/%s/rename"
+        % urllib.parse.quote((listed or {}).get("title") or "", safe=""),
+        {"to": t},
+    )
+    r.step(
+        "same-name: renamed on the mac-mini from the laptop, there and back",
+        st == 200
+        and (body or {}).get("title") == "acme-web"
+        and bool(listed)
+        and st2 == 200
+        and bool(mini.row(t))
+        and bool(laptop.row(t)),
+        answers=[[st, body], [st2, body2]],
+    )
+    # The top box: the plain name asks which one; with its computer it is that one.
+    st, plain = laptop.api(
+        "POST", "/api/router/route", {"text": "tell acme-api to run the tests"}
+    )
+    st3, exact = laptop.api(
+        "POST",
+        "/api/router/route",
+        {"text": "tell acme-api on mac-mini to run the tests"},
+    )
+    r.step(
+        "same-name: the top box asks which one, and 'on mac-mini' names it",
+        st == 200
+        and (plain or {}).get("target") is None
+        and len((plain or {}).get("choices") or []) == 2
+        and st3 == 200
+        and (exact or {}).get("target") == theirs["title"],
+        plain=plain,
+        exact=exact,
+    )
+    # A move to the computer that has the name: it takes a free one there.
+    t0 = time.time()
+    st, body = move_to(laptop, t, MINI)
+    m = wait("the move to end", lambda: move_ended(laptop, t, t0), 300, 1)
+    there = (
+        wait("it on the mac-mini as acme-api-2", lambda: arrived(mini, t + "-2"), 120)
+        if (m or {}).get("state") == "done"
+        else None
+    )
+    r.step(
+        "same-name: moved to the mac-mini as acme-api-2, its own acme-api untouched",
+        st == 202
+        and (m or {}).get("state") == "done"
+        and (m or {}).get("remote_title") == t + "-2"
+        and bool(there)
+        and bool(mini.row(t)),
+        request=[st, body],
+        move=brief(m),
+    )
+
+
 def relinked(a: PortDevice, b: PortDevice) -> bool:
     for d in (a, b):
         d.api("POST", "/api/devices/refresh", {})
@@ -1439,6 +1714,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "asking": case_asking,
         "conversation": case_conversation,
         "reopen": case_reopen,
+        "noremote": case_noremote,
+        "same-name": case_same_name,
     }
     try:
         laptop.start()

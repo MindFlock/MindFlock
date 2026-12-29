@@ -44,7 +44,7 @@ import {
   sessionPorts,
 } from "../components/bars/items/session/sessionItemModel";
 import { USAGE_REFRESH_PATH, UsagePopoverBody, usageRefreshQuery } from "../components/usage/UsagePopover";
-import { allBarItems, barItem, sessionInSight, type BarContext } from "../components/bars/registry";
+import { allBarItems, barItem, foldRules, sessionInSight, type BarContext } from "../components/bars/registry";
 import { branchMenu } from "../components/bars/items/session/SessionItems";
 import "../components/bars/items/memory/MemoryItem";
 import "../components/bars/items/usage/UsageItem";
@@ -327,8 +327,8 @@ describe("the focused session's items", () => {
       const it = barItem(id)!;
       expect(it).toMatchObject({ bar: "bottom", zone: "left", optional: true, visibleWhen: sessionInSight });
     }
-    expect(barItem("bottom.branch")!.foldAs?.to).toBe("short");
-    expect(barItem("bottom.route")!.foldAs?.to).toBe("hide");
+    expect(foldRules(barItem("bottom.branch")!)[0]?.to).toBe("short");
+    expect(foldRules(barItem("bottom.route")!)[0]?.to).toBe("hide");
     const on: BarContext = { view: barViewOf("grid"), session: "api-auth" };
     expect(sessionInSight(on)).toBe(true);
     expect(sessionInSight({ view: barViewOf("decisions"), session: "api-auth" })).toBe(false);

@@ -478,6 +478,7 @@ def test_bring_back_on_a_moved_session_is_bring_back_not_a_reopen():
             "name": "ledger-sync",
             "title": "mac-mini::ledger-sync",
             "device_label": "mac-mini",
+            "moved": {"from": "laptop", "reason": "you"},
         }
     ]
     closed = data["closed"] + [

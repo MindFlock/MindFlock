@@ -107,7 +107,7 @@ describe("the agent picker: Default + a few + More…", () => {
 });
 
 describe("Starts (where When … starts retired): labelled rows, only the chosen kind's fields", () => {
-  const starts = (p: FlightPlan) => render(createElement(RouteStarts, { plan: p, onChange() {} }));
+  const starts = (p: FlightPlan) => render(createElement(RouteStarts, { plan: p, onChange() {}, initialOpen: true }));
   const labels = (html: string) => [...html.matchAll(/class="re-set-label"[^>]*>([^<]+)</g)].map((m) => m[1]);
 
   it("a schedule: Starts, When, On, Repository, Agent — then More options, folded", () => {
@@ -228,12 +228,12 @@ describe("the stop dialog says each thing once", () => {
 
 describe("what 'When something happens' holds, before it is picked", () => {
   it("a muted line lists the events under By hand (not under a schedule); once picked, the Picker takes its place", () => {
-    const byHand = render(createElement(RouteStarts, { plan: plan({ kind: "manual", schedule: null, paused: false }), onChange() {} }));
+    const byHand = render(createElement(RouteStarts, { plan: plan({ kind: "manual", schedule: null, paused: false }), onChange() {}, initialOpen: true }));
     expect(byHand).toContain('<p class="rs-hint rs-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
     // Judge 8 (words read twice): under On a schedule it read as the schedule's own.
-    const sched = render(createElement(RouteStarts, { plan: plan(SCHED), onChange() {} }));
+    const sched = render(createElement(RouteStarts, { plan: plan(SCHED), onChange() {}, initialOpen: true }));
     expect(sched).not.toContain("rs-event-hint");
-    const issue = render(createElement(RouteStarts, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {} }));
+    const issue = render(createElement(RouteStarts, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {}, initialOpen: true }));
     expect(issue).not.toContain("rs-event-hint");
     expect(issue).toContain('class="ui-picker rs-event"');
   });

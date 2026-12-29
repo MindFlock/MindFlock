@@ -1,0 +1,247 @@
+"""Nothing on a rail row lies over anything else, at rest or hovered.
+
+The owner's picture: a lead's "workers 3 ⌄" dropped to a line of its own, on
+the line that links the lead to its workers, and on hover the ⋯ and ✕ lay
+over the counters and the time. This walk measures the box of every piece
+drawn on every session row of the ``v1-fleet`` rail (status icon, tick box,
+name, marks, team chips, the flock count, the time, the route dots, the
+⋯ and ✕, line 2's words, links and since-when) and fails when:
+
+* two pieces overlap (more than half a pixel each way);
+* a piece sticks out of its row;
+* a row is taller than its density's row (two lines, 44 px; compact one
+  line, 30 px);
+* hovering a row moves, resizes or re-cuts anything that was drawn at rest
+  (only the time and the dots may step aside, whole), or changes its
+  height.
+
+At rail widths 220, 260 and 340 px, comfortable and compact, light and
+dark, at 100 % and 125 % (Windows' scaling), with the lead's workers open
+and folded, a long name, a session whose folder is gone (its Delete word),
+another computer's row, a session in a window of its own, the selected
+row, a row with keyboard focus, and rows picked for the selection bar.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+pytestmark = pytest.mark.timeout(900)
+
+WIDTHS = (220, 260, 340)
+DENSITIES = ("comfortable", "compact")
+THEMES = ("light", "dark")
+SCALES = (1, 1.25)
+
+#: One row's pieces: every drawn leaf (own text, an icon, a button, a box)
+#: under `.inst-row`, never the floating hover card or the family lines.
+MEASURE = r"""(title) => {
+  // Not drawn pieces: the hover card, the family lines, and a cut name's
+  // full copy (transparent, under the drawn one: MidName.css .is-cut).
+  const SKIP = '.row-card, .nl, .inst-tail, .mid-name.is-cut > .mid-head, .mid-name.is-cut > .mid-tail';
+  const HOLDERS = ['row-l1', 'meta', 'row-end', 'row-info', 'row-acts', 'row-l2',
+    'team-chips', 'roll-line', 'row-l2-links', 'row-l2-link-wrap'];
+  const li = document.querySelector('#sidebar li.inst[data-title="' + CSS.escape(title) + '"]');
+  if (!li) return null;
+  const row = li.querySelector(':scope > .inst-row');
+  const rr = row.getBoundingClientRect();
+  const seen = new Map();
+  const pieces = [];
+  for (const el of row.querySelectorAll('*')) {
+    if (el.closest(SKIP)) continue;
+    if (HOLDERS.some((c) => el.classList.contains(c))) continue;
+    // The tick box's button is its target, reaching into the list's own
+    // left padding; what is drawn is its box (.row-pick-box), measured.
+    if (el.classList.contains('row-pick')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility !== 'visible') continue;
+    let op = 1;
+    for (let a = el; a && a !== li; a = a.parentElement) op *= parseFloat(getComputedStyle(a).opacity);
+    if (op < 0.05) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const piece = own || el.tagName.toLowerCase() === 'svg' ||
+      el.matches('button, [role=button], [role=checkbox], .row-pick-box, .row-dots, .idx');
+    if (!piece) continue;
+    const up = el.parentElement && el.parentElement !== row ? el.parentElement.classList[0] || el.parentElement.tagName.toLowerCase() : '';
+    const name = (up ? up + ' > ' : '') + el.tagName.toLowerCase() + '.' + [...el.classList].join('.');
+    const n = (seen.get(name) || 0) + 1;
+    seen.set(name, n);
+    pieces.push({
+      key: name + '#' + n,
+      text: own ? el.textContent.trim() : '',
+      info: !!el.closest('.row-info'),
+      l: r.left - rr.left, t: r.top - rr.top, r: r.right - rr.left, b: r.bottom - rr.top,
+      el,
+    });
+  }
+  const over = [];
+  for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+    const a = pieces[i], c = pieces[j];
+    if (a.el.contains(c.el) || c.el.contains(a.el)) continue;
+    const ox = Math.min(a.r, c.r) - Math.max(a.l, c.l), oy = Math.min(a.b, c.b) - Math.max(a.t, c.t);
+    if (ox > 0.5 && oy > 0.5) over.push(a.key + (a.text ? ' "' + a.text + '"' : '') + ' x ' +
+      c.key + (c.text ? ' "' + c.text + '"' : '') + ' (' + ox.toFixed(1) + ' x ' + oy.toFixed(1) + ')');
+  }
+  const out = [];
+  for (const p of pieces)
+    if (p.l < -0.5 || p.r > rr.width + 0.5 || p.t < -0.5 || p.b > rr.height + 0.5)
+      out.push(p.key + (p.text ? ' "' + p.text + '"' : '') + ' sticks out of its row');
+  return {
+    height: rr.height,
+    over, out,
+    pieces: pieces.map((p) => ({ key: p.key, text: p.text, info: p.info, l: p.l, t: p.t, r: p.r, b: p.b })),
+  };
+}"""
+
+ROW_H = {"comfortable": 44, "compact": 30}
+
+
+def _titles(page):
+    return page.evaluate(
+        "() => [...document.querySelectorAll('#sidebar li.inst:not(.window-row)')]"
+        ".filter((li) => li.querySelector(':scope > .inst-row') && li.offsetParent)"
+        ".map((li) => li.dataset.title)"
+    )
+
+
+def _away(page):
+    page.mouse.move(1000, 880)
+
+
+def _measure(page, title):
+    return page.evaluate(MEASURE, title)
+
+
+def _check_row(page, title, density, where):
+    """The problems of one row: at rest, then hovered against rest."""
+    bad = []
+    _away(page)
+    rest = _measure(page, title)
+    if rest is None:
+        return bad
+    tag = "%s %s" % (where, title)
+    bad += ["%s: %s" % (tag, x) for x in rest["over"] + rest["out"]]
+    if rest["height"] > ROW_H[density] + 0.5:
+        bad.append(
+            "%s: %.1f px high (a %s row is %d)"
+            % (tag, rest["height"], density, ROW_H[density])
+        )
+    row = page.locator("#sidebar li.inst[data-title='%s'] > .inst-row" % title)
+    box = row.bounding_box()
+    if not box:
+        return bad
+    # Over the name's end: never on a chip or button, so no tooltip or
+    # menu opens over the row.
+    page.mouse.move(box["x"] + box["width"] * 0.45, box["y"] + 8)
+    page.wait_for_timeout(60)
+    hov = _measure(page, title)
+    bad += ["%s (hovered): %s" % (tag, x) for x in hov["over"] + hov["out"]]
+    if abs(hov["height"] - rest["height"]) > 0.5:
+        bad.append(
+            "%s: %.1f px high hovered, %.1f at rest"
+            % (tag, hov["height"], rest["height"])
+        )
+    now = {p["key"]: p for p in hov["pieces"]}
+    for p in rest["pieces"]:
+        q = now.get(p["key"])
+        if q is None:
+            if not p["info"]:
+                bad.append("%s: %s goes on hover" % (tag, p["key"]))
+            continue
+        moved = max(abs(p[k] - q[k]) for k in ("l", "t", "r", "b"))
+        if moved > 0.5:
+            bad.append(
+                "%s: %s%s moves %.1f px on hover"
+                % (tag, p["key"], ' "%s"' % p["text"] if p["text"] else "", moved)
+            )
+        if p["text"] != q["text"]:
+            bad.append('%s: "%s" reads "%s" on hover' % (tag, p["text"], q["text"]))
+    _away(page)
+    return bad
+
+
+def _check_all(page, density, where):
+    bad = []
+    for t in _titles(page):
+        bad += _check_row(page, t, density, where)
+    return bad
+
+
+def _walk(page, density, where):
+    bad = []
+    side = page.locator("#sidebar").bounding_box()
+    width = int(where.split("px", 1)[0])
+    assert side and abs(side["width"] - width) < 2, "%s: the rail is %s px" % (
+        where,
+        side and side["width"],
+    )
+    names = _titles(page)
+    assert {
+        "orchestrator",
+        "worker-api",
+        "mac-mini::docs-search",
+        "theme-toggle",
+    } <= set(names), names
+    bad += _check_all(page, density, where)
+    # The selected row (its terminal on screen) and a row with keyboard
+    # focus (the next one, by ↓).
+    page.locator("#sidebar li.inst[data-title='release-notes'] .title").click()
+    page.wait_for_timeout(150)
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(100)
+    focused = page.evaluate("() => document.activeElement?.dataset?.title || ''")
+    for t in ("release-notes", focused):
+        if t:
+            bad += _check_row(page, t, density, where + " selected/focus")
+    # The lead's workers folded.
+    flock = page.locator("#sidebar li.inst[data-title='orchestrator'] .row-flock")
+    flock.click()
+    page.wait_for_timeout(150)
+    bad += _check_row(page, "orchestrator", density, where + " folded")
+    flock.click()
+    # Picked for the selection bar: every row shows its box.
+    page.keyboard.press("Escape")
+    page.locator("#sidebar li.inst[data-title='api-docs'] .title").click(
+        modifiers=["Shift"]
+    )
+    page.wait_for_timeout(150)
+    bad += _check_all(page, density, where + " picking")
+    page.keyboard.press("Escape")
+    return bad
+
+
+def test_no_row_piece_overlaps_moves_or_grows(rail, request):
+    from tests.e2e.railrows.conftest import ARTIFACTS
+
+    bad = []
+    for scale in SCALES:
+        for theme in THEMES:
+            for density in DENSITIES:
+                for width in WIDTHS:
+                    where = "%dpx %s %s %s%%" % (
+                        width,
+                        density,
+                        theme,
+                        int(scale * 100),
+                    )
+                    page = rail(width=width, density=density, theme=theme, scale=scale)
+                    try:
+                        got = _walk(page, density, where)
+                    except Exception as err:  # noqa: BLE001 — say it, walk on
+                        got = [
+                            "%s: the walk broke: %s" % (where, str(err).splitlines()[0])
+                        ]
+                    if got:
+                        out = ARTIFACTS / "rows"
+                        out.mkdir(parents=True, exist_ok=True)
+                        try:
+                            page.locator("#sidebar").screenshot(
+                                path=str(out / (where.replace(" ", "-") + ".png"))
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
+                    bad += got
+                    page.context.close()
+    assert not bad, "%d problems:\n%s" % (len(bad), "\n".join(bad[:80]))

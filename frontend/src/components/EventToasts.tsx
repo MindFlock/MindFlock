@@ -7,6 +7,7 @@
  * dot are lib/titleBadge's — this component only mounts its hook and tells it
  * when an event changed what needs you. */
 
+import { nameWithComputer } from "../lib/windowName";
 import { useEffect } from "react";
 import type { Instance, Person } from "../api/types";
 import {
@@ -214,7 +215,8 @@ function writeDoneToasted(v: string): void {
 // in the app, so it read as part of the name. The bell and the OS
 // notification say the name alone too.
 function namedSlot(session: string): string {
-  return displayName(session);
+  // With its computer when another computer has a session of that name.
+  return nameWithComputer(session);
 }
 
 /** A question's words in a toast: one line, short. */

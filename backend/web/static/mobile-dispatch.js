@@ -101,6 +101,7 @@ var MindFlockDispatch = (function () {
     if (p.state === "sending") return "sending\u2026";
     if (p.state === "undoing") return "taking it back\u2026";
     if (p.state === "queued") return "in its queue";
+    if (p.state === "sent" && Object.keys((p.to && p.to.away) || {}).length) return "in its queue there";
     return "";
   }
   function moving(p) { return !!MOVING[p.state] || !!p.stopping; }
@@ -265,8 +266,15 @@ var MindFlockDispatch = (function () {
     // never reopen the original it left here (that would be a second copy).
     if (back) {
       var away = {};
-      scored.forEach(function (x) { if (x.i >= shut.length && String(x.r.title || "").indexOf("::") >= 0) away[String(x.r.title).split("::").pop().toLowerCase()] = 1; });
-      scored = scored.filter(function (x) { return !(x.i < shut.length && away[String(x.r.name || x.r.title || "").split("::").pop().toLowerCase()]); });
+      // Only a copy that MOVED there (the same session when both rows say):
+      // another computer's session that merely shares the name is not it.
+      scored.forEach(function (x) { if (x.i >= shut.length && String(x.r.title || "").indexOf("::") >= 0 && x.r.moved) away[String(x.r.title).split("::").pop().toLowerCase()] = String(x.r.lineage_id || "") || "*"; });
+      scored = scored.filter(function (x) {
+        if (x.i >= shut.length) return true;
+        var got = away[String(x.r.name || x.r.title || "").split("::").pop().toLowerCase()];
+        var mine = String(x.r.lineage_id || "");
+        return !(got && (got === "*" || !mine || got === mine));
+      });
     }
     scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
     var top = scored.slice(0, 3);

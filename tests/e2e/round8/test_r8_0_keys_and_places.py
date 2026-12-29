@@ -586,8 +586,10 @@ def test_canvas_fit_leaves_no_route_cut_at_the_edge_or_under_the_map(fleet, surf
 # --------------------------------------------------------------------------
 # A route you made (judge 3, newcomer finding 9): New route › Blank landed
 # last of 23 under "Other routes" and said "Works. Never asks you unless it
-# fails." Now it comes under "Your routes", before the built-in ones, and
-# says what it does. The route is deleted again at the end.
+# fails." Now it comes first, above the built-in ones (folded under
+# "Ready-made (N)" once you have a route of your own: the owner, 29 Dec,
+# "the routes page looks busy"), and says what it does. The route is
+# deleted again at the end.
 
 
 def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
@@ -595,9 +597,9 @@ def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
 ):
     page = surface("desk", "#routes")
     expect(page.locator("nav.re-list")).to_be_visible(timeout=15_000)
-    # Every saved route, from the server: the list folds most built-in
-    # routes while the person has none of their own (judge 6 newcomer 6), so
-    # the made one opens the fold and more rows than it appear.
+    # Every saved route, from the server: the list shows the built-in routes
+    # open while the person has none of their own, and folds them under
+    # Ready-made once they have one.
     before = {p["id"] for p in fleet.get("/api/flights/plans").get("plans") or []}
     page.locator("nav.re-list").get_by_role("button", name="New route").click()
     page.get_by_role("menuitem", name="Blank").click()
@@ -613,17 +615,15 @@ def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
     expect(made.and_(page.locator("[data-route='%s']" % rid))).to_have_count(
         1, timeout=5_000
     )
-    # With a route of their own, nothing is folded any more.
-    expect(page.locator("nav.re-list .re-list-more")).to_have_count(0)
+    # With a route of their own (and it picked), the built-in ones fold.
+    expect(page.locator("nav.re-list .re-list-more")).to_have_count(1)
     try:
         order = page.evaluate(
-            """() => Array.from(document.querySelectorAll('nav.re-list > h2.re-group, nav.re-list > .re-item'))
-              .map((el) => el.tagName === 'H2' ? '#' + el.textContent.trim() : el.getAttribute('data-route'))"""
+            """() => Array.from(document.querySelectorAll('nav.re-list > .re-list-more, nav.re-list > .re-item'))
+              .map((el) => el.classList.contains('re-list-more') ? '#Ready-made' : el.getAttribute('data-route'))"""
         )
-        assert "#Your routes" in order, order
-        assert order.index("#Your routes") < order.index(rid), order
-        if "#Built-in routes" in order:
-            assert order.index(rid) < order.index("#Built-in routes"), order
+        assert "#Ready-made" in order, order
+        assert order.index(rid) < order.index("#Ready-made"), order
         page.locator("nav.re-list .re-item[data-route='%s']" % rid).click()
         expect(
             page.get_by_text("The agent works; nothing else happens.").first

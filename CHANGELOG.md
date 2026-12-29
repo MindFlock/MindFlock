@@ -9,6 +9,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- One account is one line, however many of your computers use it. The bar's
+  usage shows the accounts in use now and on which computer ("41% laptop,
+  63% ml-rig"); the pop-up lists each account once with where it is used.
+- The session list is not on the Routes page any more; Ctrl+B shows it there,
+  and that choice is kept for Routes alone.
+- A new session starts from the project's main branch, whatever branch the
+  folder has open, and New no longer asks for a "base branch". The menu is
+  under Settings › Experimental for who wants it.
+- **The top box reaches every computer.** "a new session on ml-rig that …",
+  "fix the flaky test on the mac mini", "ml-rig: …" or "start something on
+  ml-rig to …" starts the work on that computer, in the same project there,
+  with the words that only say where taken out. It used to start everything
+  here. Every session on every computer can be reached by its name or by what
+  it works on: the words go on its queue there. Two computers that fit ask
+  which; a computer that is off asks "Start it here, or when it is back?" and
+  keeps the work until it is. Nothing starts twice: an answer that never comes
+  says "may have started there". Works with a computer still on 0.24.2.
+
+- An agent's message or a queued prompt is never typed into words you have
+  not sent yet. It waited only 45 seconds after your last key, so stopping to
+  think sent your half sentence with the message on its end.
+- A session you wake stays woken. It says "Waking" until its agent is up;
+  a list read meanwhile put "Asleep, Wake it now" back and dropped its
+  terminal. And while memory is low, one you woke is left alone for half an
+  hour instead of five minutes.
+- **Often used** at the top of Recently closed: up to five projects you use
+  often, by how often and how lately you worked there. Click one to start a
+  new session in it, go to the sessions open there, show only its closed
+  sessions, or hide it (with Undo). Agents' workers do not count.
+- A message queued for an agent that has just given a very short answer goes in
+  at once. It could wait five minutes when the agent's grey suggestion for a
+  next prompt stood in the box.
+- The top box says "in its queue there" for a session that moved to another
+  computer, instead of nothing.
+- A session that comes back from another computer no longer changes the folder
+  the New window opens on.
+- **A pasted path works on the computer the session runs on.** Paste, drop
+  or send a path to a file on this computer to a session on another of your
+  computers (terminal, top box, Queue, New window, an answer, the phone): the
+  file goes into Shared files, is carried there, and the agent gets the path
+  there. A toast says so. A path that already is a shared file keeps its
+  code. A path only mentioned in other words (a traceback, a question about
+  a project file, /etc/hosts) sends nothing unless it is a picture or a
+  document. A picture pasted for that session arrives there too (it used to land
+  on this computer). Another computer's shared-file path, pasted here, is
+  brought here. Secrets, folders and files over the limit are never copied:
+  the toast says why. If copying fails, nothing is sent. Works with a
+  computer on 0.24.2.
+- **A rename shows at once.** The new name is on screen the moment you press
+  Enter, in the list, on the tile, in the top box and a pop-out's title; the
+  server's part goes on behind. Renaming again before it is done (a → b → c)
+  just works, a late list never brings the old name back, and a refusal puts
+  the old name back and says why. An invalid name, or one taken on that
+  computer, is said before anything is sent. A session on another computer
+  is renamed there, through the link. The server's tmux steps run side by
+  side (two calls in a row instead of five).
+- **The same name on two computers.** `acme-api` here and `acme-api` on
+  mac-mini can both exist. Where it could be either, the computer is named
+  beside it ("acme-api on mac-mini"). "tell acme-api to …" asks "Which
+  acme-api: here or on mac-mini?" instead of picking one; "acme-api on
+  mac-mini" names it exactly. A move to a computer that already has the name
+  takes the next free one there ("acme-api-2"), says so before and after, and
+  never fails for it. An agent can spawn a session here whose name another
+  computer uses.
+- **Pictures in the top box.** Paste, drop or pick pictures and files in the
+  top box and the Dispatch panel: a chip shows at once, and Enter waits for
+  the upload. A picture alone asks where it goes. The router never splits
+  on it or changes it; it goes with its thought (with all of them when
+  that isn't clear), including ideas, reminders, schedules and tickets. The
+  agent gets a path that exists where it runs, also on another computer
+  and in a new session's first prompt (a code there used to arrive as
+  typed). A file waiting in a queue, idea or schedule is never cleaned out
+  of Shared files; ✕ takes it back out unless something else uses it.
+- **Session rows stay two lines and never move under the pointer.** A
+  lead's **workers 3 ⌄** stays on its name's line, never over the line to its
+  workers; the **⋮ ✕** have their own room on that line, and the time and
+  route dots step aside whole on hover. **Select and delete several**: every
+  row has a tick box (a lead's takes its workers; a computer's header takes
+  all of it), **Select ▾** starts with finished, merged, crashed or offline,
+  idle for a day, and the sidebar head becomes "4 selected ▾ · Close ·
+  Delete… · ⋯ · ✕". Delete (the key too) asks once, naming only the sessions
+  that would lose something: **Delete the N safe ones**, **Delete all N** or
+  **Keep them**. Another computer's sessions are deleted there, a 0.24.2 one
+  too.
 - **The top box** shows the place Enter really uses, decided once by the
   server. A reply ("no, use the cache") goes to the session that asked;
   "later: ..." is kept as an idea; a project you name is the one used, now
@@ -16,6 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   asks. **Move it...** stays after sending and can keep the words as an idea.
   "Always ask before sending" holds on every route. Your words are never
   "corrected" ("request id" stays).
+- **Free disk space for each computer, at the bottom left.** *This computer
+  212 GB · mac-mini 35 GB*; one computer reads *212 GB free*. Under 10 GB a
+  computer turns amber and says *low*, under 2 GB red and *almost full*.
+  Inside WSL it counts the Windows drive that holds the Linux disk when that
+  is fuller. A click lists each computer with *35 GB free of 228 GB* and
+  **Clean up this computer**. The computers list and the phone say it beside
+  memory. Each report carries `headroom.disk`. Inside WSL the popover also
+  says when Linux's disk file holds 20 GB or more it no longer uses, and links
+  to how to compact it (MindFlock never does it).
 - **One answer about a piece of work.** A failed live check is one card in
   Needs you, and every place says "Live check failed". A merge made on this
   computer is seen within seconds. Yes on work its agent already committed
@@ -255,6 +348,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Routes is a page** (Alt+R) with Saved, Running by itself and Canvas.
   Saved edits a route as a list of rows; each route shows what starts it,
   what uses it and what it usually costs.
+- **Routes is calm.** Each route is listed once: yours first, with a small
+  star when it is shown in New, and the built-in ones folded under
+  "Ready-made (18)". A row is the name and one plain line; it says only what
+  is not by hand. The route says what it does in one sentence, "Starts by
+  hand · Change", then its stops once, each line whole. The right column is
+  gone: what it said is one line under the title, only when there is
+  something to say. A running route is one row: where it is, what is next,
+  since when.
 - **One route picker everywhere.** Your starred routes, in your order;
   digits 0–9 pick while it is open. Picking a route starts it at once, with
   Undo for 10 seconds. "Picked routes wait for Run" is in Settings ›

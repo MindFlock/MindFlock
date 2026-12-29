@@ -14,6 +14,34 @@
 (function () {
   "use strict";
 
+  // The phone page is the person's own page: every request to this
+  // MindFlock says so (backend core/paste_paths.py PERSON_HEADER), so only
+  // words the person sends may make it carry a file they named to the
+  // computer a session runs on — never an agent's.
+  (function markPersonRequests() {
+    if (!window.fetch || window.fetch.mfPerson) return;
+    var orig = window.fetch.bind(window);
+    var marked = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      if (typeof input === "string" && url.indexOf("/api/") === 0) {
+        init = init || {};
+        var h = new Headers(init.headers || {});
+        h.set("X-MindFlock-Person", "1");
+        init = Object.assign({}, init, { headers: h });
+      }
+      return orig(input, init);
+    };
+    marked.mfPerson = true;
+    window.fetch = marked;
+  })();
+  // A path in a message (the server's core/paste_paths.py LOOKS_RE): such a
+  // message goes through POST /send, where a file named by a path on this
+  // computer is carried to the session's computer first.
+  var PASTE_LOOKS_RE = /(?:^|(?<=[\s"'(<[=`]))(?:~[/\\]|\/[^\s/]+\/|[A-Za-z]:[\\/]|\\\\[^\s\\]|file:\/\/)/m;
+  function looksLikePaths(t) {
+    return typeof t === "string" && t.length > 0 && t.length <= 16384 && PASTE_LOOKS_RE.test(t);
+  }
+
   // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
   // A press in the first ANSWER_GUARD_MS after the question shown appeared,
   // or became another one, takes nothing; when it replaced a question not
@@ -420,10 +448,30 @@
   // What a session is CALLED: the server's `name` (the rename, else the label
   // the desktop rail shows), else the title. Display only — every route below
   // is still addressed by `title`.
+  // When another computer has a session of the same name, the computer
+  // goes beside it ("acme-api on mac-mini", "acme-api on this computer"):
+  // a toast or a card must say which one it means.
   function nameOf(title) {
     for (var i = 0; i < instances.length; i++)
-      if (instances[i].title === title) return rowName(instances[i]);
+      if (instances[i].title === title) {
+        var inst = instances[i];
+        return rowName(inst) + (nameShared(inst, instances) ? " on " + computerOf(inst) : "");
+      }
     return title;
+  }
+  // (pure: tests run it under node)
+  function computerOf(inst) {
+    return inst && inst.device ? (inst.device_label || inst.device) : "this computer";
+  }
+  // Whether a row on another computer is called what `inst` is called.
+  function nameShared(inst, rows) {
+    var name = rowName(inst), dev = (inst && inst.device) || "";
+    for (var i = 0; i < (rows || []).length; i++) {
+      var r = rows[i];
+      if (r === inst || r.title === inst.title || ((r.device || "") === dev)) continue;
+      if (rowName(r) === name) return true;
+    }
+    return false;
   }
   // A row's name: the rename, else (a peer's row) the sharer's own name for
   // it — never the raw "<peer>::<title>".
@@ -792,7 +840,8 @@
   function pickerLine(inst) {
     if (!inst) return { where: "", purpose: "" };
     var where = isPeerRow(inst) ? peerWho(inst) + "'s session"
-      : inst.device ? "on " + (inst.device_label || inst.device) : "";
+      : inst.device ? "on " + (inst.device_label || inst.device)
+      : (typeof instances !== "undefined" && nameShared(inst, instances)) ? "on this computer" : "";
     var purpose = typeof inst.purpose === "string" ? inst.purpose.replace(/\s+/g, " ").trim() : "";
     return { where: where, purpose: purpose };
   }
@@ -2910,7 +2959,27 @@
       // Enter a beat after) goes to it or nowhere, never to a session opened since.
       var sock = ws;
       var sendHere = function (d) { if (ws === sock) send(d); };
-      if (HUB_REF_RE.test(text) && hubHere()) {
+      if (looksLikePaths(text)) {
+        // A path: through the server, which carries a file named by a path
+        // here to the session's computer (and types its path there), and
+        // never types into a question that opened meanwhile. If that fails,
+        // nothing is sent and the words come back to the box.
+        var pathTo = current, draft = text;
+        setStatus("sending…");
+        fetch("/api/instances/" + encodeURIComponent(pathTo) + "/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: draft, dialog_safe: true }),
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok) throw new Error((j && j.error) || "HTTP " + r.status);
+            flashStatus((j && j.paste_note) || "sent to " + nameOf(pathTo), j && j.paste_note ? 5000 : 2500);
+          });
+        }).catch(function (err) {
+          if (!composeEl.value) { composeEl.value = draft; autosizeCompose(); }
+          flashStatus(errText(err, "not sent"), 6000);
+        });
+      } else if (HUB_REF_RE.test(text) && hubHere()) {
         hubExpand(text).then(function (typed) {
           sendHere(typed);
           setTimeout(function () { sendHere("\r"); }, 150);
@@ -3412,13 +3481,19 @@
       body: file,
     })
       .then(function (r) {
-        if (!r.ok) throw new Error("upload failed (" + r.status + ")");
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            throw new Error((j && j.error) || "upload failed (" + r.status + ")");
+          });
+        }
         return r.json();
       })
       .then(function (j) {
         if (composing) { insertIntoCompose(j.path + " "); composeEl.focus(); }
         else send(j.path);
-        flashStatus((file.name || "image") + " → " + j.path);
+        // For a session on another computer the server carried it there
+        // and says so (paste_note); j.path is its path there.
+        flashStatus(j.paste_note || (file.name || "image") + " → " + j.path, j.paste_note ? 5000 : 2500);
       })
       .catch(function (err) {
         setStatus("file paste failed: " + errText(err, "error"));
@@ -4449,6 +4524,7 @@
         prompt: p.prompt,
         in_place: !!p.in_place,
         init_repo: !!p.init_repo,
+        from_main: true,
       }, p.folder_exists ? {} : { create_folder: true },
         model ? { profile_model: model } : {},
         !p.device && autoPicked() ? { place: "auto" } : {},

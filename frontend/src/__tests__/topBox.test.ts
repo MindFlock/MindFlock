@@ -714,7 +714,7 @@ describe("a word from a session's name opens it (judge 5 daily 1)", () => {
   it("the box draws them as Open rows ahead of Send it; a command keeps its place", () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain('const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];');
-    expect(box).toContain('label: "Open " + r.name,');
+    expect(box).toContain('label: "Open " + nameWithComputer(r.title),');
     // The Open rows come before the Dispatch section, so Enter opens.
     const at = box.indexOf('out.push({ id: "open", label: "Open a session", rows: openRows });');
     expect(at).toBeGreaterThan(0);

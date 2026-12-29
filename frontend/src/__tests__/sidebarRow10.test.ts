@@ -128,7 +128,9 @@ describe("line 1's parts", () => {
 
 describe("the Alt index", () => {
   it("shows 1–9 over the icon column only while Alt is held", () => {
-    expect(ROW_CSS).toMatch(/:root\.mf-alt-held \.inst \.idx:not\(:empty\),\s*\.inst\.bulk-picked \.idx:not\(:empty\) \{\s*display: inline-flex;/);
+    expect(ROW_CSS).toMatch(/:root\.mf-alt-held \.inst \.idx:not\(:empty\) \{\s*display: inline-flex;/);
+    // A picked row shows its tick box (./rowPick), not a check over the icon.
+    expect(ROW_CSS).not.toContain(".inst.bulk-picked .idx");
     expect(ROW_CSS).toContain(":root.mf-alt-held .inst-row:has(> .idx:not(:empty)) .row-status {\n  visibility: hidden;");
   });
   it("one document listener toggles the class on <html>", async () => {

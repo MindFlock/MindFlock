@@ -378,6 +378,9 @@ export interface Instance {
    * it or sending it anything wakes it, resuming the conversation. Optional:
    * an older server (or a remote device on one) never sends it. */
   sleeping?: SleepInfo | null;
+  /** This browser only: woken by a click, its agent not up yet
+   * (state/queries `withWaking`); `status` reads "loading" meanwhile. */
+  waking?: boolean;
   /** Waiting for memory (backend core/launch_gate.py): an automatic start of
    * this session (an agent-spawned create, a queued prompt relaunching its
    * agent, a mailbox wake, a revive sweep's rest) is queued until memory
@@ -617,6 +620,8 @@ export interface Instance {
   device?: string;
   /** That device's hostname (falls back to `device`), for showing WHERE. */
   device_label?: string;
+  /** The session's own name on that device (`title` without `<device>::`). */
+  display_title?: string;
   /** When that device last sent its session list (epoch s; core/remote
    * merged_instances). */
   device_heard?: number;

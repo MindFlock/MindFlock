@@ -109,6 +109,42 @@ def _list(path: str) -> dict:
     }
 
 
+def start_point(path: str) -> Tuple[str, str]:
+    """``(base_ref, base_branch)`` a person's new session starts from: the
+    project's main branch, whatever branch its folder has open. ``("", "")``
+    leaves the server's own choice (the folder's HEAD): the main branch is
+    what is open, or there is none to be found.
+
+    The main branch is your setting for the project, else the repository's
+    default (:func:`backend.repo_base.resolve`, local refs only). The copy
+    ``origin`` was last seen with is used when it is simply ahead of yours,
+    so an old local main does not start old work; one of your own commits on
+    it that is not pushed keeps the local one. Blocking (git)."""
+    from backend import repo_base
+
+    full = os.path.realpath(os.path.expanduser(str(path or "").strip() or "."))
+    try:
+        main = repo_base.resolve(full, "base", network=False).branch
+    except Exception:  # noqa: BLE001 — no answer: start as before
+        return "", ""
+    if not main:
+        return "", ""
+    rc, head = _git(full, "symbolic-ref", "-q", "--short", "HEAD")
+    if rc == 0 and head.strip() == main:
+        return "", ""
+    mine = _git(full, "rev-parse", "-q", "--verify", "refs/heads/%s" % main)[0] == 0
+    theirs = (
+        _git(full, "rev-parse", "-q", "--verify", "refs/remotes/origin/%s" % main)[0]
+        == 0
+    )
+    if theirs and (
+        not mine
+        or _git(full, "merge-base", "--is-ancestor", main, "origin/%s" % main)[0] == 0
+    ):
+        return "origin/%s" % main, main
+    return (main, main) if mine else ("", "")
+
+
 def list_branches(path: str, now: Optional[float] = None) -> dict:
     """Branches of the repo at ``path`` (see module docstring); memoised
     :data:`CACHE_TTL` seconds per resolved folder. A blank path or a folder

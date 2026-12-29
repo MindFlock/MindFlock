@@ -129,10 +129,6 @@
   grid-column: 5;
   justify-self: end;
 }
-.rbi-note {
-  padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s3));
-  margin-top: calc(-1 * var(--s1));
-}
 /* Stop all's question: one thing a line. */
 .rbi-stop-line {
   display: block;

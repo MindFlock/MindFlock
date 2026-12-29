@@ -143,8 +143,15 @@ describe("the top box's rows for it", async () => {
     expect(verbOnName("move flaky-ci to pc", CASES.sessions, CASES.computers)).toBeNull();
   });
 
+  it("bring back X when another computer only has a session of the same name (it never moved there): both are offered", () => {
+    const twin = [...CASES.sessions, { name: "ledger-sync", title: "mac-mini::ledger-sync", device_label: "mac-mini" }];
+    const closedToo = [...shut, { name: "ledger-sync", title: "ledger-sync", id: "c9", exists: true, closedAt: 0 }];
+    const got = verbOnName("bring back ledger-sync", twin, CASES.computers, closedToo)!;
+    expect(got.hits.map((h) => h.title).sort()).toEqual(["ledger-sync", "mac-mini::ledger-sync"]);
+  });
+
   it("bring back a session that moved away: Bring back from there, never a reopen of the original left here", () => {
-    const away = [...CASES.sessions, { name: "ledger-sync", title: "mac-mini::ledger-sync", device_label: "mac-mini" }];
+    const away = [...CASES.sessions, { name: "ledger-sync", title: "mac-mini::ledger-sync", device_label: "mac-mini", moved: { from: "laptop", reason: "you" } }];
     const closedToo = [...shut, { name: "ledger-sync", title: "ledger-sync", id: "c9", exists: true, closedAt: 0 }];
     const got = verbOnName("bring back ledger-sync", away, CASES.computers, closedToo)!;
     expect(got.bringBack).toBe(true);

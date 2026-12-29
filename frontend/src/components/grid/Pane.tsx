@@ -851,7 +851,7 @@ function PaneImpl({
           )}
           <span className="title" title={nameTip}>{titleText}</span>
           <span className="branch">{inst.branch ? "(" + displayBranch(inst) + ")" : ""}</span>
-          <span className="state">provisioning…</span>
+          <span className="state">{inst.waking ? "waking…" : "provisioning…"}</span>
           {!embedded && (
             <div className="head-tail">
               <button
@@ -881,6 +881,11 @@ function PaneImpl({
               <>
                 <p>{gateCover(inst.waiting_for_memory).head}</p>
                 <p className="muted">{gateCover(inst.waiting_for_memory).body}</p>
+              </>
+            ) : inst.waking ? (
+              <>
+                <p>Waking its agent…</p>
+                <p className="muted">It carries on with the same conversation.</p>
               </>
             ) : inst.provisioned ? (
               <>

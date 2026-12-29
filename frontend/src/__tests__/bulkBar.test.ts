@@ -22,8 +22,8 @@ describe("the selection bar", () => {
   });
 
   it("has no per-row bulk checkbox", () => {
-    // The per-row bulk-select checkbox was removed from the sidebar (visual
-    // clutter); sessions are acted on individually via the row ⋯ menu.
+    // 0.24's per-row bulk-select checkbox stays gone; the 1.0 row has its own
+    // tick box in a gutter it always keeps (sidebar/rowPick, "row-pick").
     expect(ALL_CODE).not.toContain('class="bulk-cb"');
     expect(ALL_CODE).not.toContain('"bulk-cb"');
   });

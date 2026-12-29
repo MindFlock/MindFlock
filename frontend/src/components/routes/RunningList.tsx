@@ -2,14 +2,17 @@
  * session on a route, its decision inline and above the steps.
  *
  *   Needs you       a session on a route that waits on you: its compact card
- *                   (headline · Look at · [No] [Yes]) above its strip line
+ *                   (headline · Look at · [No] [Yes]) under its line
  *   Working         on a route and moving by itself
  *   Finished today  a route that reached its last stop today
  *
- * A row is: agent logo · session · the route's chip (it opens the switch
- * menu, grid/PaneRouteStrip) with the strip line "Step 2 of 5 · Run the
- * tests". Clicking a row opens its full line (96 px pitch, left-aligned) with
- * the FULL card above it: a failed stop's four actions, Please fix it · Run
+ * A row is ONE line (the owner, 29 Dec: "the routes page looks busy"):
+ * agent logo · session · the route's chip (it opens the switch menu,
+ * grid/PaneRouteStrip) · where it is now ("Step 2 of 5 · Run the tests") ·
+ * what is next (Running by itself's "then push, by itself") · since when
+ * ("for 12 min", lib/lineTime). No drawing of the stops on a shut row.
+ * Clicking a row opens its full line (96 px pitch, left-aligned) with the
+ * FULL card above it: a failed stop's four actions, Please fix it · Run
  * it again · Skip this stop · Stop here… (Friendly words) [OD-51]. Nothing
  * that needs you is drawn below the steps. A finished route's row has "Run
  * it again" (a menu: where it stopped, the beginning, a stop) and its stops
@@ -40,9 +43,11 @@ import { useCardWordSet } from "../../lib/cardWords";
 import { bandOf, decisionCards, titlesToRead, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { runDecision } from "../../lib/decisionsRun";
 import { notSentToast } from "../../lib/deckSend";
-import { isLive, type Flight, type FlightPlan, type FlightRow } from "../../lib/flights";
+import { isLive, stripDots, type Flight, type FlightPlan, type FlightRow } from "../../lib/flights";
 import { jumpFlight, refreshFlights, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { routeLineOf } from "../../lib/routeLine";
+import { routeClock } from "../../lib/lineTime";
+import { STATE_WORDS } from "../../lib/stateWords";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { refreshInstances, useFlightKinds, useFlightPlans, useFlights, useInstances, useTestPlans } from "../../state/queries";
@@ -198,6 +203,16 @@ const LANE_DOES: Record<Lane, string> = {
   merge: "Merges when the checks are green",
 };
 
+/** Where a route is now, in words: "Step 2 of 5 · Run the tests", led by
+ * its state when it is parked ("Step 1 of 2 · Failed · Run the tests"). */
+export function runWhere(f: Flight | FlightRow | null | undefined): string {
+  if (!f) return "";
+  const title = "steps" in f ? f.steps[f.cursor]?.title || "" : f.step?.title || "";
+  const lead =
+    f.state === "paused" ? STATE_WORDS.paused.label : f.state === "halted" ? STATE_WORDS.halted.label : f.state === "waiting_you" ? STATE_WORDS.your_step.label : "";
+  return [stripDots(f), lead, title].filter((x) => x.trim()).join(" · ");
+}
+
 /** A lane route's one line when it has no flight to draw. */
 export function laneWords(inst: Pick<Instance, "autopilot"> | undefined, lane: Lane): string {
   const run = inst?.autopilot;
@@ -339,7 +354,7 @@ export type RowProps = {
   /** Running by itself (RunningByItself, T-184): its Stop button, at
    * the row's right end (inside the actions while the row is open). */
   extra?: ReactNode;
-  /** …and the line under the head: what happens next. */
+  /** …and what happens next, in the row's line after where it is. */
   note?: ReactNode;
 };
 
@@ -375,16 +390,19 @@ export function RunRow({ item, inst, open, onToggle, primary, instances, plans, 
       />
     ) : null;
 
-  const strip = item.lane ? (
+  // An open lane route with no saved route to draw: its one line.
+  const laneStrip = item.lane ? (
     <div className="pl pl-strip rl-lane">
       <div className="pl-strip-row">
         <span className="pl-chip">{chip}</span>
         <span className="pl-words">{laneWords(inst, item.lane)}</span>
       </div>
     </div>
-  ) : (
-    <ProgressLine size="strip" flight={item.flight} row={item.flight ? null : item.row} kinds={kinds || null} chip={chip} className="rl-strip" />
-  );
+  ) : null;
+
+  // Where it is, what is next, since when: words, never a drawing.
+  const where = item.lane ? laneWords(inst, item.lane) : runWhere(item.flight || item.row);
+  const clock = item.group === "finished" ? null : routeClock(item.flight);
 
   return (
     <li className={"rl-row rl-" + item.group + (open ? " rl-open" : "")} data-session={item.title} data-group={item.group}>
@@ -394,43 +412,33 @@ export function RunRow({ item, inst, open, onToggle, primary, instances, plans, 
           {name}
           {item.device && <span className="rl-device"> · on {item.device}</span>}
         </button>
-        {!open && item.group === "working" && <div className="rl-line">{strip}</div>}
-        {!open && item.group === "finished" && (
-          <div className="rl-line rl-line-again">
-            {strip}
-            <span onClick={stop}>
-              <RunAgainButton flight={item.flight} />
+        <div className="rl-what">
+          {item.group === "finished" ? <span className="rl-route">{item.route}</span> : chip}
+          {item.group !== "finished" && where && <span className="rl-where">{where}</span>}
+          {item.group !== "finished" && note}
+          {clock && (
+            <span className="rl-since" title={clock.title}>
+              {clock.text}
             </span>
-          </div>
-        )}
-        {!open && item.group === "finished" && <span className="rl-when">{finishedWords(item.finished)}</span>}
-        {!open && item.group === "working" && <Icon name="st-working" size={16} label="Working" />}
-        {!open && item.group === "finished" && <Icon name="st-landed" size={16} label="Finished" />}
-        {!open && extra && (
-          <span className="rl-extra" onClick={stop}>
-            {extra}
-          </span>
-        )}
-        {open && (
-          <span className="rl-acts" onClick={stop}>
-            {item.group === "finished" && <RunAgainButton flight={item.flight} />}
+          )}
+          {item.group === "finished" && <span className="rl-when">{finishedWords(item.finished)}</span>}
+        </div>
+        <span className="rl-acts" onClick={stop}>
+          {item.group === "finished" && <RunAgainButton flight={item.flight} />}
+          {open && (
             <Button size="sm" variant="quiet" onClick={() => openIt(item.title)}>
               Open
             </Button>
-            {extra}
-          </span>
-        )}
+          )}
+          {extra}
+        </span>
         <Icon name={open ? "chev-u" : "chev-d"} size={12} className="rl-chev" />
       </div>
-      {note}
-      {!open && item.group === "needs" && (
+      {!open && item.group === "needs" && item.card && (
         <div className="rl-body">
-          {item.card && (
-            <div className="rl-card" onClick={stop}>
-              {card("compact")}
-            </div>
-          )}
-          {strip}
+          <div className="rl-card" onClick={stop}>
+            {card("compact")}
+          </div>
         </div>
       )}
       {open && (
@@ -438,7 +446,7 @@ export function RunRow({ item, inst, open, onToggle, primary, instances, plans, 
           {item.lane ? (
             <>
               {item.card && <div className="pl-card">{card("full")}</div>}
-              {lanePlan ? <ProgressLine size="full" plan={lanePlan} kinds={kinds || null} chip={chip} /> : strip}
+              {lanePlan ? <ProgressLine size="full" plan={lanePlan} kinds={kinds || null} chip={chip} /> : laneStrip}
             </>
           ) : (
             <ProgressLine

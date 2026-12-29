@@ -595,6 +595,39 @@ def _settle(server, st, title="w1", passes=1):
         server._drain_one_mailbox(title)
 
 
+def test_a_half_written_line_is_never_joined_by_a_message(lane, monkeypatch):
+    """The person typed, stopped to think for ten minutes, and an agent
+    reported: its message waits until their words are sent, and is not held
+    by words MindFlock typed itself."""
+    from backend.web.core import queue_driver as qd
+
+    server, st = lane
+    rule = "\u2500" * 40
+    box = {"typed": "when a question pops up it go"}
+    monkeypatch.setattr(
+        qd._agent_io,
+        "capture_screen",
+        lambda n, colors=False: (
+            "\n".join([rule, "\u276f " + box["typed"], rule]),
+            None,
+        ),
+    )
+    monkeypatch.setattr(st.insts["w1"], "Program", "claude", raising=False)
+    server._HUMAN_INPUT_AT["w1"] = st.clock["now"] - 600
+    mb.post("w1", "done", sender="orch", now=st.clock["now"])
+    _settle(server, st, passes=3)
+    assert st.typed == []
+    box["typed"] = ""
+    _settle(server, st)
+    assert len(st.typed) == 1
+    # Left in the box by a delivery whose Enter was lost: not a person's.
+    box["typed"] = "[MindFlock message"
+    st.clock["now"] += 600
+    mb.post("w1", "again", sender="orch", now=st.clock["now"])
+    _settle(server, st)
+    assert len(st.typed) == 2
+
+
 def test_lane_types_after_the_idle_settles(lane):
     server, st = lane
     m = mb.post("w1", "hello", sender="orch", now=st.clock["now"])

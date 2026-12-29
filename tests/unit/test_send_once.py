@@ -23,6 +23,7 @@ import pytest
 
 from backend.web.core import placement_apply as A
 from backend.web.core import remote
+from backend.web.core import send_session
 from backend.web.core import spawn_intent as SI
 from tests.unit.test_send_session import TITLE, _send, world  # noqa: F401
 
@@ -218,12 +219,10 @@ class TestSendSession:
         assert "may have started there" in err
 
     def test_a_4xx_stays_a_refusal(self, world, monkeypatch):
-        world["dev"].taken = {
-            TITLE,
-            TITLE + "-2",
-            TITLE + "-3",
-            TITLE + "-4",
-            TITLE + "-5",
+        # The device's list did not come (its stand-in has none): the create
+        # steps by refusals, TITLE_TRIES past the name, then says so.
+        world["dev"].taken = {TITLE} | {
+            "%s-%d" % (TITLE, n) for n in range(2, send_session.TITLE_TRIES + 2)
         }
         rx = Receiver(monkeypatch, world["dev"].created)
         r = _send()

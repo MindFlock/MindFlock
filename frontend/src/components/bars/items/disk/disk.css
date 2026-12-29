@@ -1,0 +1,92 @@
+/* The bottom bar's disk item and its "Disk space" popover (DiskItem.tsx).
+ * Quiet text; a computer whose disk runs low is amber on its own part, one
+ * almost full red, and each says so in words too. */
+
+.mf-disk-item .mf-bar-label {
+  font-variant-numeric: tabular-nums;
+}
+.mf-disk-part[data-tone="warn"] {
+  color: var(--attn-text);
+}
+.mf-disk-part[data-tone="crit"] {
+  color: var(--danger-text);
+}
+.mf-disk-sep,
+.mf-disk-more {
+  color: var(--muted);
+}
+
+.mf-disk-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-disk-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.mf-disk-one + .mf-disk-one {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--hair);
+}
+
+.mf-disk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+.mf-disk-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-disk-tag {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+
+.mf-disk-line {
+  padding-left: var(--s5);
+  font-variant-numeric: tabular-nums;
+}
+.mf-disk-note {
+  color: var(--muted);
+}
+.mf-disk-one[data-tone="warn"] .mf-disk-line:not(.mf-disk-note) {
+  color: var(--attn-text);
+}
+.mf-disk-one[data-tone="crit"] .mf-disk-line:not(.mf-disk-note) {
+  color: var(--danger-text);
+}
+
+.mf-disk-meter {
+  display: block;
+  height: var(--s1);
+  margin-left: var(--s5);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-disk-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-disk-one[data-tone="warn"] .mf-disk-meter > span {
+  background: var(--attn);
+}
+.mf-disk-one[data-tone="crit"] .mf-disk-meter > span {
+  background: var(--danger);
+}

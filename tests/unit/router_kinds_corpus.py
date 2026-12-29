@@ -290,8 +290,8 @@ V1_CASES: List[Tuple[str, List[str], str]] = [
     ("whats going on", ["ask"], "vague question"),
     (
         "docs search on the mac mini - also index the changelog",
-        ["ask"],
-        "remote session",
+        ["session:mac-mini::docs-search"],
+        "remote session: reachable, it goes to its queue there (wave 1.35)",
     ),
     ("use the cache we already have", ["session:billing-export|ask"], "reply"),
     ("never mind", ["ask"], "vague"),

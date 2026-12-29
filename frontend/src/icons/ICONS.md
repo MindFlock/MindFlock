@@ -94,6 +94,7 @@ joins and no colour of its own, add it to `sprite.svg` under its family, to
 | `cloud` | Bar pills and popovers | a cloud: usage weather (an account near its limit) | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
 | `moon` | Bar pills and popovers | a crescent: quiet hours | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
 | `swap` | Bar pills and popovers | two arrows, one each way: sessions continued on another account | original, drawn for MindFlock | Apache-2.0 | 2026-12-25 | MindFlock (T-119) |
+| `disk` | Bar pills and popovers | a drive with its light: free disk space | original, drawn for MindFlock | Apache-2.0 | 2026-12-29 | MindFlock |
 | `send-back` | Decisions | an arrow turning back: No that returns work | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `k-permission` | Decisions | a shield with a keyhole: a permission | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `k-review` | Decisions | an eye: a review | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |

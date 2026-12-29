@@ -118,10 +118,11 @@ HITS = r"""([sel, need, allow, skip, only, pairs]) => {
 #: Where the neighbours leave less than 28 px: what there is, never under 24
 #: (docs/qa/1.0-a11y.md lists each, with why). [selector, width, height]
 DESK_ALLOW = [
-    # The status icon of a row with workers sits 2 px over its fold button.
-    [".inst:has(.row-flock) .row-status", 28, 25],
-    # A row's menu and close buttons sit 2 px apart.
-    [".inst .row-kebab, .inst .kill", 26, 28],
+    # A row's menu and close buttons sit 2 px apart, in the name line's room.
+    [".inst .row-kebab, .inst .kill", 24, 28],
+    # A row's tick box: the list's left padding and the box column, both
+    # lines high; wider would reach the status icon's target.
+    [".inst .row-pick, .device-group .row-pick", 24, 28],
     # The pane's route strip under a card: the pinned prompt starts at its foot.
     [".tile-route-strip .prs-chip", 28, 25],
 ]

@@ -124,6 +124,7 @@ import { rowAria, rowStatus } from "./rowStatus";
 import { useRowCard } from "./RowCard";
 import { rowLinks, type RowLinkId } from "./rowLinks";
 import { useRowItem } from "../../lib/experiments";
+import { pickLabelOf, pickStateOf, pressPick } from "./rowPick";
 
 /** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
  * default row; Alt+N still focuses the Nth). One listener for the page,
@@ -151,13 +152,14 @@ function displayTitle(inst: Instance): string {
 }
 
 /** Family nesting geometry (px, in the row's own box). The status icon of a
- * flat row is centred at x=17 (8px padding + half its 18px); each level
+ * flat row is centred at x=31 (8px padding + the 14px tick-box gutter, see
+ * ./rowPick, + half its 18px); each level
  * moves the row's left edge (SidebarRow.css --nest) and so its icon right by
  * NEST_STEP, and a level's connector runs down the centre of its PARENT's
  * icon. The 1–9 index (Alt) is drawn over the icon: numbering is
  * railOrder's, nesting is paint. */
 const NEST_STEP = 14;
-const NEST_X0 = 17;
+const NEST_X0 = 31;
 const nestX = (depth: number) => NEST_X0 + NEST_STEP * (depth - 1);
 
 /** The connector lines of one nested row. `part` "row" draws inside the
@@ -802,6 +804,11 @@ export const SidebarRow = memo(function SidebarRow({
   // not clickable until they are back (lib/peerSessions).
   const theirs = isPeerRow(inst);
   const offlinePeer = isOfflinePeerRow(inst);
+  // The row's tick box (./rowPick): a lead's ticks its workers with it.
+  const pickable = !pending && !offlinePeer;
+  const family = useMemo(() => [title, ...kids.filter((k) => !k.pending).map((k) => k.title)], [title, kids]);
+  const pickState = useUi((s) => pickStateOf(s.bulkSelected, family));
+  const pickLabel = pickLabelOf(shown, family.length - 1, pickState);
   const startRename = (fromTerm = false): boolean => {
     if (pending || picking || theirs) return false;
     editFromTerm.current = fromTerm;
@@ -898,6 +905,7 @@ export const SidebarRow = memo(function SidebarRow({
     (pending ? " is-pending" : "") +
     (offlinePeer ? " peer-gone" : "") +
     (picked ? " bulk-picked" : "") +
+    (picking ? " is-picking" : "") +
     (menuAt ? " menu-open" : "") +
     (dropCue ? ` drop-${dropCue}` : "");
 
@@ -1194,9 +1202,9 @@ export const SidebarRow = memo(function SidebarRow({
     }, e);
   const l2LinkEls =
     l2Links.length || (noAgent && !ending && !(ss.waiting && !inst.device) && !lchip && !pchip) ? (
-      // A waiting row's links show on hover and keyboard focus: line 2 says
-      // the wait in full ("Waits its turn · 2 ahead"), and it starts by itself.
-      <span className={"row-l2-links" + (ss.waiting && !inst.device ? " links-on-hover" : "")}>
+      // Always drawn, a waiting row's too: shown only on hover they cut
+      // line 2's words under the pointer (SidebarRow.css).
+      <span className="row-l2-links">
         {noAgent && !l2Links.length ? (
           <>
             <span aria-hidden="true">{"\u00b7"}</span>
@@ -1332,10 +1340,38 @@ export const SidebarRow = memo(function SidebarRow({
         >
           {(nested || nest.stem) && <NestLines nest={nest} part="row" />}
           {/* The 1–9 index: shown only while Alt is held (the keys work
-              either way); a picked row's check while picking. */}
+              either way). */}
           <span className="idx" aria-hidden="true">
-            {picking ? picked ? <Icon name="check" size={12} /> : "" : num}
+            {num}
           </span>
+          {/* The row's tick box (./rowPick), in the gutter left of the
+              status icon: drawn on hover, keyboard focus, touch and while
+              anything is selected, so nothing moves when it shows. A lead's
+              ticks it with its workers. */}
+          {pickable && (
+            <button
+              type="button"
+              className={"row-pick" + (pickState !== "off" ? " is-on" : "")}
+              role="checkbox"
+              aria-checked={pickState === "some" ? "mixed" : pickState === "on"}
+              aria-label={pickLabel}
+              title={pickLabel + " (Shift+click: the run from the last one)"}
+              tabIndex={-1}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                pressPick(title, family, e.shiftKey);
+              }}
+            >
+              <span className="row-pick-box" aria-hidden="true">
+                {pickState === "on" ? <Icon name="check" size={12} /> : pickState === "some" ? <span className="row-pick-dash" /> : null}
+              </span>
+            </button>
+          )}
+          {/* Line 1 never wraps (SidebarRow.css .row-l1): the name gives way
+              first, and the right end keeps the ⋯ and ✕ their own room. */}
+          <div className="row-l1">
           {/* Line 1: the status icon, first, in one column for every row.
               Its tooltip says the state word and one detail; on a session
               that needs you it opens Needs you at its card. */}
@@ -1470,67 +1506,71 @@ export const SidebarRow = memo(function SidebarRow({
           )}
           {flockBtn}
           <span className="row-end">
-            {/* How long it has been going, when Layout turns it on. */}
-            {showTime && !pending && <RunTime createdAt={(inst as { created_at?: number | null }).created_at} />}
-            {/* The route dots (routes/ProgressLine, solid 5 px, 3 px apart). */}
-            {routeRow && <ProgressLine size="dots" row={routeRow} className="row-dots" />}
+            <span className="row-info">
+              {/* How long it has been going, when Layout turns it on. */}
+              {showTime && !pending && <RunTime createdAt={(inst as { created_at?: number | null }).created_at} />}
+              {/* The route dots (routes/ProgressLine, solid 5 px, 3 px apart). */}
+              {routeRow && <ProgressLine size="dots" row={routeRow} className="row-dots" />}
+            </span>
+            {/* The session's actions, in the room the right end keeps for
+                them: drawn on hover, keyboard focus and the selected row,
+                when the time and dots step aside (SidebarRow.css). A
+                right-click anywhere on the row opens the same menu. */}
+            {!pending && (
+              <span className="row-acts">
+                <Tooltip label="Actions for this session">
+                  <button
+                    ref={kebab}
+                    type="button"
+                    className={"row-kebab" + (expanded ? " open" : "")}
+                    aria-label={"Session menu for " + shown}
+                    aria-haspopup="menu"
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? menuId : undefined}
+                    // A keyboard press (Enter / Space) has no click count: focus the
+                    // first item then, the way a menu button does.
+                    onClick={(e) => act(() => (expanded ? closeMenu() : openAtKebab(e.detail === 0)), e)}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                  >
+                    <Icon name="more" size={14} />
+                  </button>
+                </Tooltip>
+                <Tooltip
+                  label={
+                    ending
+                      ? endingLabel(ending)
+                      : missing
+                        ? "Delete: its folder is gone"
+                        : "Close session — stops the agent and moves it to Recently closed (reopen with Ctrl+Shift+T)"
+                  }
+                  kbd={missing || ending ? undefined : "Ctrl+W"}
+                >
+                  <button
+                    className={"kill" + (missing ? " cleanup" : "")}
+                    aria-label={missing ? "Delete session" : "Close session"}
+                    disabled={!!ending}
+                    onClick={(e) =>
+                      act(() => {
+                        // A close slides the next row up under the pointer: a
+                        // second ✕ inside the guard is the same double-click, not a
+                        // second close.
+                        if (closeGuarded(Date.now())) return;
+                        if (ending) return;
+                        if (missing) return cleanupMissing(title);
+                        // Uncommitted work: say so before the agent stops.
+                        if (uncommitted > 0 && !closeArmed) return setCloseArmed(true);
+                        setCloseArmed(false);
+                        sessionAction("close").run(title);
+                      }, e)
+                    }
+                  >
+                    {missing ? "Delete" : <Icon name="x" size={14} />}
+                  </button>
+                </Tooltip>
+              </span>
+            )}
           </span>
-          {!pending && (
-            // The session's actions: ⋯ and ✕ at the row's right end, drawn on
-            // hover, keyboard focus and the selected row (SidebarRow.css). A
-            // right-click anywhere on the row opens the same menu.
-            <Tooltip label="Actions for this session">
-              <button
-                ref={kebab}
-                type="button"
-                className={"row-kebab" + (expanded ? " open" : "")}
-                aria-label={"Session menu for " + shown}
-                aria-haspopup="menu"
-                aria-expanded={expanded}
-                aria-controls={expanded ? menuId : undefined}
-                // A keyboard press (Enter / Space) has no click count: focus the
-                // first item then, the way a menu button does.
-                onClick={(e) => act(() => (expanded ? closeMenu() : openAtKebab(e.detail === 0)), e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                <Icon name="more" size={14} />
-              </button>
-            </Tooltip>
-          )}
-          {!pending && (
-            <Tooltip
-              label={
-                ending
-                  ? endingLabel(ending)
-                  : missing
-                    ? "Delete: its folder is gone"
-                    : "Close session — stops the agent and moves it to Recently closed (reopen with Ctrl+Shift+T)"
-              }
-              kbd={missing || ending ? undefined : "Ctrl+W"}
-            >
-              <button
-                className={"kill" + (missing ? " cleanup" : "")}
-                aria-label={missing ? "Delete session" : "Close session"}
-                disabled={!!ending}
-                onClick={(e) =>
-                  act(() => {
-                    // A close slides the next row up under the pointer: a
-                    // second ✕ inside the guard is the same double-click, not a
-                    // second close.
-                    if (closeGuarded(Date.now())) return;
-                    if (ending) return;
-                    if (missing) return cleanupMissing(title);
-                    // Uncommitted work: say so before the agent stops.
-                    if (uncommitted > 0 && !closeArmed) return setCloseArmed(true);
-                    setCloseArmed(false);
-                    sessionAction("close").run(title);
-                  }, e)
-                }
-              >
-                {missing ? "Delete" : <Icon name="x" size={14} />}
-              </button>
-            </Tooltip>
-          )}
+          </div>
           {/* Line 2, under the name: what the session needs from you while it
               needs you (the card's short line), else its task; at its right
               end, since when (./Since) — never on a working row. Never the

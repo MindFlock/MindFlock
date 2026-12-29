@@ -335,3 +335,9 @@
 .tbx-acts .tbx-muted {
   font-size: var(--fs-micro);
 }
+
+/* Pictures and files in the box: their chips under the line. */
+#palette > .hub-att-chips {
+  margin: 0;
+  padding: 6px 12px 0;
+}

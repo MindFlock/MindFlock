@@ -1,7 +1,7 @@
 /** The bottom bar's devices item (SPEC §5.5, devicesItemModel):
  * `▭ ethan-laptop +2`, a red st-offline icon while one of your computers is
- * not connected. It opens Devices upward: each computer with its memory, its
- * CPU and, for your other computers, its "Takes sessions when another runs
+ * not connected. It opens Devices upward: each computer with its memory and
+ * free disk space, its CPU and, for your other computers, its "Takes sessions when another runs
  * short" switch (the same tick as Settings › Your computers › When this
  * computer runs short › Move them to), then This computer › (the This computer popover,
  * memory/MemoryPopover), Add a computer… (the Add a computer dialog,
@@ -114,7 +114,17 @@ export function DevicesPopoverBody({ rows, onTakes }: { rows: ComputerRow[]; onT
             {!r.connected && <Icon name="st-offline" size={14} label="Not connected" />}
           </div>
           {r.note ? <div className="mf-devices-line mf-devices-note">{r.note}</div> : null}
-          {r.memory ? <div className="mf-devices-line">{r.memory}</div> : null}
+          {r.memory || r.disk ? (
+            <div className="mf-devices-line">
+              {r.memory}
+              {r.memory && r.disk ? <span className="mf-devices-sep"> · </span> : null}
+              {r.disk ? (
+                <span className="mf-devices-disk" data-tone={r.diskTone || undefined}>
+                  {r.disk}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           {r.cpu ? <div className="mf-devices-line">{r.cpu}</div> : null}
           {!r.here && r.takes !== null && (
             <div className="mf-devices-takes" title={(r.takesWhy ? r.takesWhy + ". " : "") + "Also in Settings › Your computers."}>

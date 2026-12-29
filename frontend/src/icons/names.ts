@@ -47,7 +47,7 @@ export const ICON_FAMILIES = {
     "grip",
     "dot",
   ],
-  "Bar pills and popovers": ["device", "phone", "queue", "port", "memory", "cpu", "update", "account", "flock", "cloud", "moon", "swap"],
+  "Bar pills and popovers": ["device", "phone", "queue", "port", "memory", "cpu", "update", "account", "flock", "cloud", "moon", "swap", "disk"],
   Decisions: [
     "send-back",
     "k-permission",

@@ -17,15 +17,18 @@ export function memoryReading(m: SessionMemory | null | undefined): SessionMemor
   return m;
 }
 
-/** Compact MB: "0 MB", "812 MB", "1.4 GB", "12 GB". Under 1 GB in whole MB;
- * from 1 GB one decimal below 10 GB, whole GB above (binary: 1024 MB = 1 GB,
- * as the server's MB are). */
+/** Compact MB: "0 MB", "812 MB", "1.4 GB", "12 GB", "1.8 TB". Under 1 GB in
+ * whole MB; from 1 GB one decimal below 10 GB, whole GB up to 1000 GB, then
+ * TB with one decimal (binary: 1024 MB = 1 GB, as the server's MB are). The
+ * memory rows and the free disk space (bars/items/disk) both use it. */
 export function fmtMb(mb: number): string {
   const n = Math.max(0, Number(mb) || 0);
   if (n < 1000) return Math.round(n) + " MB";
   const gb = n / 1024;
   if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
-  return Math.round(gb) + " GB";
+  if (gb < 999.5) return Math.round(gb) + " GB";
+  const tb = gb / 1024;
+  return (tb < 10 ? tb.toFixed(1).replace(/\.0$/, "") : String(Math.round(tb))) + " TB";
 }
 
 export type MemoryTone = "" | "warn" | "crit";

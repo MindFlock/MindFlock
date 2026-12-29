@@ -1,14 +1,15 @@
 /**
  * Routes › Saved: the list editor (T-043, SPEC §7.2). A saved route is a list
  * of stop rows (drag, + between, ⋯), a row opens in place with If it fails ·
- * Fix attempts · Pause before it and More settings; every line is as long as
- * its route (a fixed pitch, left-aligned); the four lane routes are fixed.
+ * Fix attempts · Pause before it and More settings; the route is drawn once,
+ * as its rows; the four lane routes are fixed.
  * The markup is SSR (vitest runs in node).
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
+import { code } from "./sourceText";
 
 vi.mock("../api/client", () => ({ api: vi.fn(), ApiError: class extends Error {} }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -109,10 +110,11 @@ describe("the rows", () => {
     expect(html.match(/aria-label="More for /g)).toHaveLength(5);
     expect(html).toContain("Add a stop");
     // Rename in place, the picker switch and its preview line.
-    expect(html).toContain('aria-label="Route name" value="Ship it"');
+    expect(html).toMatch(/aria-label="Route name" rows="1"[^>]*>Ship it<\/textarea>/);
     expect(html).toContain("Show in New");
     expect(html).not.toContain("In the picker");
-    expect(html).toContain("5 stops · asks you once, at green CI");
+    // The picker's preview words: the stop count (the sentence says when it asks).
+    expect(html).toContain('<span class="re-does-count"> 5 stops.</span>');
   });
 
   it("stops go in under fresh ids, and a copy of a route is a new one, by hand", () => {
@@ -151,32 +153,40 @@ describe("the four lane routes are fixed", () => {
   });
 });
 
-describe("lines as long as the route (SPEC §7.2)", () => {
-  it("the editor draws the full line at its fixed pitch", () => {
-    expect(editor(SHORT)).toContain('class="pl pl-full re-line"');
+describe("the route drawn once (the owner, 29 Dec: \"the routes page looks busy\")", () => {
+  it("the editor draws the stops as rows only: no line of circles, no glyph chain", () => {
+    const html = editor(SHIP);
+    expect(html).not.toContain("pl-full");
+    expect(html).not.toContain("re-preview");
+    expect(html.match(/class="re-row"/g)?.length).toBe(5);
   });
 
-  it("the list's glyph row puts a stop every 20 px: 2 stops draw shorter than 5", () => {
-    const two = renderToStaticMarkup(createElement(RL.RouteGlyphs, { plan: SHORT, kinds: KINDS }));
-    const five = renderToStaticMarkup(createElement(RL.RouteGlyphs, { plan: SHIP, kinds: KINDS }));
-    expect(two).toContain('data-stops="2"');
-    expect(two).toContain("width:34px");
-    expect(five).toContain('data-stops="5"');
-    expect(five).toContain("width:94px");
-    expect(five).toContain("left:80px");
+  it("one sentence of what it does, then the picker's words", () => {
+    const html = editor(SHIP);
+    expect(html).toContain('<p class="re-does">Works, runs the tests, gets a second opinion, opens a PR and waits for green CI. Asks you once, at green CI.<span class="re-does-count"> 5 stops.</span></p>');
+    // A route's own description does not say when it asks: the tail does.
+    expect(editor({ ...SHIP, description: "Ship it carefully." })).toContain('Ship it carefully.<span class="re-does-count"> 5 stops · asks you once, at green CI.</span>');
+  });
+
+  it("a stop's line wraps, never cut; its grip and ⋯ show on hover or focus", () => {
+    const sheet = code("components/routes/routeEditor.css");
+    const help = sheet.slice(sheet.indexOf(".re-row-help {"), sheet.indexOf("}", sheet.indexOf(".re-row-help {")));
+    expect(help).not.toContain("ellipsis");
+    expect(help).not.toContain("nowrap");
+    expect(sheet).toMatch(/\.re-grip,\n\.re-row \.re-row-more \{\n  opacity: 0;/);
+    expect(sheet).toContain(".re-row:focus-within .re-row-more,");
+    expect(sheet).toMatch(/@media \(hover: none\)/);
   });
 });
 
 describe("the list", () => {
-  it("Shown in New first, in picker order, then Built-in routes; each item says what starts it", () => {
+  it("your routes first (starred ones first, with a star), Ready-made folded; one plain line each", () => {
     const html = renderToStaticMarkup(
       createElement(RL.RouteListView, {
         plans: PLANS,
-        kinds: KINDS,
         picked: "p_ship",
         onPick: () => {},
         running: new Map([["Ship it", 1]]),
-        defaultRoute: "p_ship",
         onBlank: () => {},
         onDescribe: () => {},
         onDuplicate: () => {},
@@ -185,23 +195,32 @@ describe("the list", () => {
     expect(html).toContain('placeholder="Find a route"');
     expect(html).toContain("New route");
     const at = (s: string) => html.indexOf(s);
-    expect(at("Shown in New")).toBeLessThan(at('data-route="p_ship"'));
     expect(at('data-route="p_ship"')).toBeLessThan(at('data-route="p_short"'));
-    // Routes you made come next, before the built-in ones (judge 3 N9).
-    expect(at('data-route="p_short"')).toBeLessThan(at(">Your routes</h2>"));
-    expect(at(">Your routes</h2>")).toBeLessThan(at('data-route="p_night"'));
-    expect(at('data-route="p_night"')).toBeLessThan(at(">Built-in routes</h2>"));
-    expect(at(">Built-in routes</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
-    expect(html).toContain("By hand · 1 running · default");
-    expect(html).toContain("Every day at 03:00");
-    expect(html).toContain("By hand · built in");
+    expect(at('data-route="p_short"')).toBeLessThan(at('data-route="p_night"'));
+    expect(at('data-route="p_night"')).toBeLessThan(at("Ready-made (1)"));
+    expect(html).not.toContain('data-route="builtin:lane-pr"');
+    expect(html).not.toContain("</h2>");
+    // No glyph chain, no "By hand", only what is not by hand.
+    expect(html).not.toContain("re-glyph");
+    expect(html).not.toContain("By hand");
+    expect(html).toContain('<span class="re-item-starts">Every day at 03:00 · </span>');
+    expect(html).toContain("Runs the tests, gets a second opinion, opens a PR and 1 more; asks you once, at green CI");
+    // The small mark only where a session is on it.
+    expect(html).toMatch(/data-route="p_ship"[\s\S]*?aria-label="1 running"/);
+    expect(html.match(/re-item-mark/g)?.length).toBe(1);
     expect(html).toContain('aria-current="true"');
   });
 
+  it("the row's mark: waits for you before working", () => {
+    expect(RL.rowMark(0, 0)).toBeNull();
+    expect(RL.rowMark(2, 0)).toEqual({ icon: "st-working", label: "2 running" });
+    expect(RL.rowMark(2, 1)).toEqual({ icon: "st-waiting", label: "1 waits for you" });
+  });
+
   it("the search reads names and stop titles", () => {
-    expect(RL.routeListGroups(PLANS, "second opinion")).toEqual({ picker: [SHIP], yours: [], more: [] });
+    expect(RL.routeListGroups(PLANS, "second opinion")).toEqual({ yours: [SHIP], ready: [] });
     expect(RL.routeListGroups(PLANS, "nightly").yours).toEqual([NIGHTLY]);
-    expect(RL.routeListGroups(PLANS, "open a pr").more).toEqual([LANE]);
+    expect(RL.routeListGroups(PLANS, "open a pr").ready).toEqual([LANE]);
   });
 
   it("what starts a route, in words", () => {

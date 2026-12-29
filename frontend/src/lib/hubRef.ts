@@ -62,16 +62,22 @@ export async function expandRefs(text: string): Promise<{ text: string; note: st
  * expands the codes and re-checks the agent's screen at that moment, so the
  * text is never typed into a permission prompt or a menu that opened
  * meanwhile — it is refused instead (409 in_dialog), nothing typed. */
-export async function typeIntoAgent(session: string, text: string): Promise<{ ok: boolean; note: string }> {
+export async function typeIntoAgent(
+  session: string,
+  text: string
+): Promise<{ ok: boolean; note: string; pasteNote?: string }> {
   try {
-    const r = await instApi<{ hub_note?: string }>(session, "/send", {
+    const r = await instApi<{ hub_note?: string; paste_note?: string }>(session, "/send", {
       json: { text, submit: false, dialog_safe: true },
     });
-    return { ok: true, note: r?.hub_note || "" };
+    // `paste_note` (a path carried to another computer, or not there) was
+    // already said by the API client (lib/pastePaths).
+    return { ok: true, note: r?.hub_note || "", pasteNote: r?.paste_note || "" };
   } catch (err) {
     const e = err as ApiError;
     if (e?.status === 409 && (e.body as { in_dialog?: boolean } | null)?.in_dialog)
       return { ok: false, note: "The agent is asking something on screen — answer it first; nothing was typed" };
+    if ((e?.body as { paste_failed?: boolean } | null)?.paste_failed) return { ok: false, note: e.message };
     return { ok: false, note: "Couldn't type it into the agent: " + (e?.message || "error") };
   }
 }

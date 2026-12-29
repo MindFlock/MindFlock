@@ -307,6 +307,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       const base = (p.baseBranch || "").trim();
       if (base && !p.inPlace)
         Object.assign(body, baseBranchFields(base, !!p.baseBranchRemote, !!p.continueBranch));
+      // None picked: the project's main branch, whatever its folder has open
+      // (backend core/repo_branches start_point).
+      else if (!p.inPlace) body.from_main = true;
     }
     return body;
   };

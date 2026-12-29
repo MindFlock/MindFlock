@@ -2052,6 +2052,9 @@ def prune(now: Optional[float] = None) -> dict:
     keep = lim["keep_days"] * 86400
     expired: List[str] = []
     purged: List[str] = []
+    # Words still waiting to be read name these (a queued message, an idea,
+    # a reminder, a schedule: core.hub_holds): they never expire meanwhile.
+    held = _held_ids()
     try:
         _ensure_root()
     except Refusal:
@@ -2070,6 +2073,7 @@ def prune(now: Optional[float] = None) -> dict:
                     purged.append(iid)
             elif (
                 not rec.get("pinned")
+                and iid not in held
                 and now - float(rec.get("used") or rec.get("added") or 0) >= keep
             ):
                 expired.append(iid)
@@ -2104,6 +2108,16 @@ def prune(now: Optional[float] = None) -> dict:
     if expired or purged:
         _changed()
     return {"expired": expired, "purged": purged}
+
+
+def _held_ids() -> set:
+    """core.hub_holds.held_ids, or nothing when it can't be asked."""
+    try:
+        from backend.web.core import hub_holds as _holds
+
+        return _holds.held_ids()
+    except Exception:  # noqa: BLE001 — never break a prune over it
+        return set()
 
 
 def _scandir(path: str) -> List["os.DirEntry"]:

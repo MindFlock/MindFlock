@@ -31,8 +31,9 @@ The window has three bars and a sidebar.
 - **The sidebar** lists your sessions, grouped by computer. Each row has a
   status icon, the name and one line about what it is doing. Rest the pointer
   on a row for a moment and a card opens with the rest: checks, ports, a
-  background job, and so on. Right-click a row for its menu. Ctrl+click or
-  Shift+click selects several; a bar with actions for all of them appears.
+  background job, and so on. Right-click a row for its menu. Tick a row's box
+  (it shows on hover, or on every row once one is ticked), or Ctrl+click or
+  Shift+click, to select several; the sidebar head becomes the bar for them.
   The foot of the sidebar has **Finish setting up**, ⚙ **Customize**,
   **Favorites** and **Recently closed** (Ctrl+Shift+T reopens the last one).
   **Finish setting up** lists what is left: Connect GitHub, Connect your
@@ -217,6 +218,25 @@ have sent.
   does. A click on a row or on one of the schedule's buttons leaves the
   keyboard in the box, so Enter still schedules; Enter in the time field does
   too, and the fields end in a **Schedule** button.
+- **Pictures and files:** paste, drop or pick them (the paperclip) in the top
+  box or the Dispatch panel, one or several. Each shows at once as a chip
+  (its thumbnail, name and ✕) while it goes into Shared files; its code
+  (`file:k7m2`) goes into your words. Enter while one is still on its way
+  waits for it ("Sending the picture…") and never sends without it. A
+  picture with no words is not guessed: the box asks where it goes (pick a
+  place below, or add words); Dispatch holds it the same way. The code takes
+  no part in deciding where your words go and is never cut or changed. One
+  thought takes it along. With several thoughts it goes with the one it
+  stands in or right next to, and with all of them when that isn't clear (on
+  a line of its own). An idea, a reminder, a schedule and a ticket's session
+  keep it too. The agent that gets it gets a path that exists where it runs:
+  here, on another of your computers (the file is carried there first, as
+  with a pasted path, see Shared files), a new session started here or
+  there, a closed one that is reopened, a queued message. While words that
+  name it wait (a queue, an idea, a reminder, a schedule, a held piece), the
+  file is never cleaned out of Shared files. ✕ on its chip, or deleting the
+  code before you send, takes the file back out of Shared files unless
+  something else still uses it (Undo of the edit brings it back).
 - "colours", "icons", "legend" or "what do the dots mean" finds **What the
   colours and icons mean**: Terminals' About this page, which holds the
   legend.
@@ -289,13 +309,29 @@ stays for 7 days.
 
 **Routes** (Alt+R) has three tabs:
 
-- **Saved:** your routes and the built-in ones, each as a list of stops you
-  can edit.
+- **Saved:** what are my routes, and what does this one do. The list at the
+  left has each route once: yours first (a small star on the ones shown in
+  New), then the built-in ones under a shut **Ready-made (N)** fold, which
+  opens when you search, when you have no route of your own, or when the route
+  you picked is in it (a ready-made route shown in New, or with a session on it
+  now, stays in sight). Each row is the name and one plain line: what starts it
+  when that is not you (*Every day at 03:00*, *Each new ticket*; never "By
+  hand") and what it does in a few words; a small mark only when a session on
+  it is working or waits for you. The picked route: its name, one sentence of
+  what it does (*… 5 stops · asks you once, at green CI.*), a facts line
+  when there is something to say, its [Starts](#route-starts) sentence, then
+  its stops, drawn once as rows: the name and one whole line of what it does,
+  wrapped, never cut; a click opens its settings in place; the grip and ⋯
+  show on hover or focus. The line of circles is the Canvas's.
 - **Running by itself:** everything that works or starts without you, on all
   your computers, with **End route** on a session's route (never "Stop", so it
   is not mistaken for a card's **Stop here…** on the same row; a toast offers
   **Undo** for 10 s), **Pause**, **Stop** or **Close** on the other rows, and
-  **Stop all**.
+  **Stop all**. A session's route is one row: the route (its chip switches
+  it), where it is now (*Step 2 of 5 · Let the preview deploy*), what is next
+  (*then look over the guide*), since when (*for 12 min*); a route that waits
+  for you keeps its card under the row. A click opens the drawing of all its
+  stops with the full card.
 - **Canvas:** every session drawn with its route.
 
 [flights.md](flights.md) is the guide: put a session on a route, answer a
@@ -349,10 +385,67 @@ tickets into **Incoming › Arrived**. Click **+ Add source** there, or
 **Connect your tracker** in Finish setting up. Nothing starts by itself until
 you turn on **Auto-start…** for that source.
 
+## Free disk space
+
+A computer that runs out of disk cannot save anything, and swap files can
+take the last gigabytes without warning. So the bottom bar's first item, at
+the left before the session's facts (`components/bars/items/disk/`), says
+how much space is free where MindFlock keeps its work on each connected
+computer: *This computer 212 GB · mac-mini 35 GB*, short names as in the
+computers item. With one computer it reads *212 GB free*. With more than
+three, this computer and those running low, then *+2*. A computer that does
+not report is left out of the words (the tooltip and the popover name it).
+The tooltip and the button's name spell it out: *Free disk space: this
+computer 212 GB free, mac-mini 35 GB free.* A computer under 10 GB free turns
+amber and says *low*; under 2 GB it turns red and says *almost full*; only
+that computer's part changes. On a narrow window it folds first to this
+computer plus any low one, then to the lowest number alone (*6.1 GB low*),
+both before the session's facts fold (`FOLD.diskSome`, `FOLD.diskLeast`).
+
+A click opens **Disk space**: each computer with *35 GB free of 228 GB* and a
+thin meter; *Counted on Windows drive C:, which holds its Linux disk* when
+that drive is the tighter one inside WSL; *Not connected*, *Not reporting* or
+*This MindFlock is older and doesn't say* when there is no number; *Clean up
+from its own Settings › Disk cleanup* under another computer that is low. Its
+footer row **Clean up this computer** opens Settings › Disk cleanup. The
+numbers are each computer's own report (`headroom.disk`, read with
+`GET /api/placement/devices` once a minute while the window is seen;
+[placement.md](placement.md)). The computers item's list and the phone's Your
+computers say the same beside memory (*Disk 35 GB free*, *Disk 6.1 GB free,
+low*), amber and red the same way. Sizes use one rule everywhere: *215 MB*,
+*1.4 GB*, *35 GB*, *1.8 TB* (`fmtMb`).
+
+### Give Windows back the space of the Linux disk file
+
+Inside WSL, Linux keeps all its files in one file on Windows, the
+distribution's `ext4.vhdx`. That file grows as Linux writes and never shrinks
+by itself: deleting files inside Linux frees space for Linux, but Windows
+gets none of it back. When the file holds 20 GB or more that Linux no longer
+uses, the Disk space popover says so under this computer: *Linux's disk file
+holds 140 GB it no longer uses. Windows gets it back only when the file is
+compacted.* MindFlock measures this once an hour in the background (where
+the file is: `reg.exe query` of the distribution's `BasePath`; its size
+against what Linux uses) and never compacts the file itself.
+
+To compact it yourself:
+
+1. **Back up first.** In PowerShell: `wsl --export <distro> D:\backup\<distro>.tar`
+   (`wsl -l -v` lists the names). A compaction that is cut off can damage the
+   disk.
+2. Close MindFlock and everything else running in WSL, then shut WSL down:
+   `wsl --shutdown`. Check with `wsl -l -v` that it says *Stopped*.
+3. Compact the file. With Hyper-V's tools, in an administrator PowerShell:
+   `Optimize-VHD -Path <BasePath>\ext4.vhdx -Mode Full`. Without them, in an
+   administrator `diskpart`: `select vdisk file="<BasePath>\ext4.vhdx"`,
+   `attach vdisk readonly`, `compact vdisk`, `detach vdisk`, `exit`.
+4. Start WSL again. Newer WSL can also keep the file sparse so it gives space
+   back as it goes: `wsl --manage <distro> --set-sparse true`, run while WSL is
+   shut down.
+
 ## Your computers: adding one, and moving a session
 
 The bottom bar's computers item ("ethans-laptop +1") opens a list of your
-computers, each with its memory and CPU, and for each other computer a
+computers, each with its memory, free disk space and CPU, and for each other computer a
 **Takes sessions when another runs short** switch. Below the list: **This
 computer**, **Add a computer…** and **Your phone…**. A computer takes
 sessions only after you say so: Needs you asks once for each computer you
@@ -612,7 +705,7 @@ Overview, the finder and the phone read as one app. Use them; don't restyle them
   better (the tints and chips are opaque mixes over the panel). A tile that
   needs you wears the tint and the edge.
 - The rail row's **✕** shows only on the row's hover, keyboard focus in the
-  row, or the selected row (always on touch). It keeps its slot and stays in
+  row, or the selected row (always on touch). It keeps its room and stays in
   the Tab order.
 
 ## Layout
@@ -662,7 +755,9 @@ is the drag region that moves the desktop shell's window.
 **The bottom bar** (`components/bars/BottomBar.tsx`, SPEC §5.5) is a quiet
 30 px bar at the window's foot, on the page background with a hairline above:
 what is true right now. Its text is small and muted, it has no pills and no
-fills, and its only colour is an amber dot. At the left, the focused session's
+fills, and its only colours are an amber dot and a computer's disk running
+low (below). First at the left, each computer's **free disk space**
+([Free disk space](#free-disk-space)). Then the focused session's
 facts, shown on Terminals (and anything drawn over it) and hidden where no
 session is in sight: its **branch** and, when it has one, **PR #318** with the
 PR's checks icon (`components/bars/items/session/`; a click opens the branch
@@ -675,11 +770,14 @@ window is visible). At the right, the **memory item**
 critical, *● CPU busy* while the CPU is busy and memory is calm, *Eased* for
 10 minutes after, and nothing at all while the computer is calm; it opens the
 memory popover described under the Mem gauge below. At the far right, the
-**usage item** (`components/bars/items/usage/`): each agent in use with its
-own logo and its 5-hour share, the one with the least room first, at most two
-(*[C] 42% │ [Codex] 18%*); an amber dot in front at 80 % or more; every account
+**usage item** (`components/bars/items/usage/`): the accounts in use now on
+any of your computers, each once, with its agent's logo, its 5-hour share and
+where it runs (*[C] 63% ml-rig │ [C] 41% laptop*), the one with the least room
+first, at most three; with one account in use the computer is left out; an
+amber dot in front at 80 % or more; every account
 out reads *all waiting · 3:40 pm*. It opens the **Usage** popover upward: per
-agent its accounts (the `pools` part of `GET /api/usage` when the server sends
+agent its accounts, one line per account however many computers use it, with
+*In use on laptop (2), ml-rig (1)* under its name (the `pools` part of `GET /api/usage` when the server sends
 one, else the agent's own reading), each with a 5-hour bar and a week bar
 ending in their reset times (*72% · 3:40 pm*, *41% · Mon*), one line from
 Ideas, and the rows **What scheduled runs cost ›** and **Usage history ›**
@@ -2903,31 +3001,31 @@ A session has **one menu**, opened from its sidebar row or the pane header's
 (`sidebar/SessionMenu.tsx`). On the row:
 
 - **⋮** at the row's top-right, on the name's line, beside the **✕** — where
-  every list puts a row's actions (until 2026-12-15 they floated at the row's
-  bottom-right corner, over the purpose or workers line, far from the name;
-  the owner found that unnatural). Where a pointer can hover they are drawn on
+  every list puts a row's actions. Where a pointer can hover they are drawn on
   hover, on keyboard focus anywhere in the row, on the selected row and while
-  the menu is open. On a rail wide enough, their room on the name's line is
-  kept **always**, drawn or not, so hovering or selecting a row never moves
-  its chip or re-folds its marks (until 2026-12-15 the name's line made room
-  only while they showed, and a hovered row reflowed under the pointer); the
-  lines under the name take that width back. On a **narrow** rail — measured:
-  one where keeping that room would push some row's chip under its name, so
-  roughly the default 260 px up to about 340 — rows that are not selected
-  keep no room: on hover or keyboard focus the ⋮ ✕ are drawn **over** the
-  right end of the name's line, on a backing in the row's hover colour that
-  fades in from the left, covering the chip's end; nothing moves. The
-  selected row shows them all the time and keeps their room (its chip may
-  lead its sub-line). The whole rail switches together, window rows too, so
-  the chips stay in one column (`lib/rowMarks.ts` `railNarrow`,
-  `actionsMode`; `sidebar/railFit.ts`). They sit inside the row's right padding, and nothing
-  on the row can make it wider than the list, so they never hang past its
-  edge into the rail's gutter, scrollbar or not (a selected lead row at
-  520 px drew its ✕ outside the row until 2026-12-15). Two 24 px targets with
-  a 4 px gap. On a
-  touch screen (no hover) the selected row shows them, and every row's long
-  press (or right-click) opens the same menu. Pending (force-started) rows have
-  no menu.
+  the menu is open. Their room at the right end of the name's line is kept
+  **always**, drawn or not, at every rail width (46 px; 84 px for a row whose
+  folder is gone, whose **Delete** word sits there), so a hovered row never
+  moves, grows or cuts a word. What sat in that room — the run time and the
+  route dots — steps aside **whole** while they show (hidden, still holding
+  its place), and is back when the pointer leaves. They are 18 px high, the
+  name line's own height, so they never reach the line under it (until
+  2026-12-29 they were drawn over its right end and covered the time, the
+  **Restart**/**Wake** words or *now*). The name's line never wraps: a lead's
+  worker counter (**workers 3 ⌄**) and its workers' state chips stay on it
+  (until 2026-12-29 a long name pushed the counter onto a line of its own at
+  the far left, over the line joining the lead to its workers, and the row
+  grew to three lines); on a narrow rail the chips show as many as fit, the
+  name shortens with "…", and the full set is in the hover card. A waiting
+  row's **Stop waiting**/**Start now** are always drawn (on a narrow rail the
+  first only; both are in the menu). They sit inside the row's right padding,
+  and nothing on the row can make it wider than the list. Two targets with a
+  2 px gap. On a touch screen (no hover) the selected row shows them, and every
+  row's long press (or right-click) opens the same menu. Pending
+  (force-started) rows have no menu. `tests/e2e/railrows` measures every piece
+  of every row at rest and hovered (220/260/340 px, both densities, both
+  themes, 125 % scale, a folded lead, a picked row, a focused row) and fails
+  on any overlap, any piece outside its row, any move or height change.
 - **Right-click** anywhere on the row opens the same menu at the pointer — except
   in the inline rename box and on links, which keep the browser's own menu.
 - **Shift+F10** or the **Menu** key, with focus on anything in the row (its ⋮,
@@ -4806,7 +4904,12 @@ latest main`) send the same words to each.
    (`core/voice_router.find_sessions`: across hyphens, digits as words, a
    plural or one wrong letter allowed), and the addressing words are taken
    off what is sent (`tell docs to add a FAQ` sends "Add a FAQ"). Two
-   sessions with that name: it asks which.
+   sessions with that name: it asks which. A name a session here and one on
+   another computer share: `acme-api on mac-mini` (or `acme-api here`) names
+   it exactly; said plainly, nothing is sent until you pick — "Which
+   acme-api: here or on mac-mini?" with one button each. A computer that has
+   not answered lately does not count. The other computer's one is sent to
+   over the link (`core/prompt_router._which_computer`).
 2. **A small model** reads each session's name, repo, branch, task line and
    the end of its last reply, and picks one — or says it is new work. It is
    the agent CLI's one-shot mode on its cheapest model, with a 15-second
@@ -4814,6 +4917,36 @@ latest main`) send the same words to each.
 3. **Shared words**, when there is no model or it doesn't answer: the
    session whose name, repo, branch or task shares the prompt's rarer words.
    A word most sessions share (their common repo's name) counts for little.
+
+**On another computer.** With more than one computer, every session on every
+computer is a place like one here: named ("tell trainer to …") or by what it
+works on, the words go on its queue there (`POST /api/instances/<name>/queue`
+over the link) and the line says "trainer on ml-rig"; its Undo is in that
+session. Say a computer and the work goes there: "a new session on ml-rig
+that …", "fix the flaky test on the mac mini", "in a new session on my
+laptop, …", "ml-rig: rebuild the index", "start something on ml-rig to …",
+"run this on ml-rig: npm test". A computer is called by its key, its host name
+or its label, with dashes, spaces or nothing between the words, without its
+number part ("ml rig" for ml-rig-2023-1), or by its first or last words ("the
+mini") when only that computer fits; two fit, it asks which. The words that
+only say where are taken out of what is sent. "on" with something that is no
+computer stays plain text ("on main", "on Monday", "on the settings page"),
+and so does "<name>:" or "work on <name>" when a session or project here has
+that name (`core/computer_words.py`). New work starts there in the same
+project, found by its git remote, then by its folder name (`/api/repos/find`,
+`/api/repos/suggest` over the link); a project that computer has no copy of
+is held: "shop isn't on ml-rig. Start it there in another folder, or here
+instead?". It starts through that computer's `POST /api/instances` once: a
+name taken there becomes the next free one, a start queued for memory there
+says so, and an answer that never comes reads "may have started there: look
+on ml-rig first" — sending again asks for the same start, never a second. A
+computer that is off: "ml-rig is offline. Start it here, or when it is
+back?"; **when it is back** keeps the piece in this computer's list ("waits
+for its computer", Undo still takes it back) and starts it once that computer
+answers. A session on a computer not heard from lately asks the same before
+anything goes. A plain name both computers have still asks "Which acme-api:
+here or on mac-mini?". Works with a computer on 0.24.2: every call above is
+one 0.24.2 answers (`scripts/qa/topbox_pair.py --b-repo` checks it for real).
 
 **Not sure → it waits for you.** A thought it is not sure about is held, with
 its two best places as buttons (a session, a new session, an idea); a single
@@ -5025,6 +5158,47 @@ and **Close** (`#hub-close`), like every dialog.
   session sends another never fetches (its sender is only the message's
   claim): the code stays as typed with the usual note — an agent brings
   the item here with its `hub` tool first.
+* **A path for a session on another computer.** Paste, drop or type a path
+  to a file on THIS computer into anything addressed to a session that runs
+  on another of your computers — its terminal, the top box, a pane's message
+  line, Queue, Thread, New window aimed at that computer, an answer typed into
+  its question, the phone — and the file goes into Shared files by itself, is
+  carried to that computer (the inbox transfer every computer has, 0.24.2
+  included), and the agent there gets the path THERE in place of the one you
+  typed. A toast says "Screenshot….png is in Shared files; the agent on
+  mac-mini gets it" (while it copies: "Sending the file to mac-mini…"; the
+  message waits until the file is there). A path that already is one of your
+  shared files (`…/.mindflock/hub/<code>/<name>`, the owner's usual case) is
+  not copied again: its code is used. A picture or file pasted or dropped for
+  that session goes the same way, so its path names a file that exists there.
+  Read: absolute and `~` paths, quoted, escaped (`My\ Pictures`), a whole
+  paste that is one path with spaces unquoted, a path inside a sentence,
+  several per line or one per line, `file://` links, and — when MindFlock runs
+  in WSL — Windows paths (`C:\Users\me\x.png`, `\\wsl$\…`,
+  `\\wsl.localhost\…`). **Only mentioned is not sent:** a paste that is
+  nothing but paths sends any regular file; a path inside other words (a
+  traceback, "why does ~/shop/app.py fail") sends its file only when it is
+  already a shared file, a picture, PDF, document, archive, audio or video,
+  or a file outside every git checkout and every system folder (`/usr`,
+  `/etc`, `/Library`, `C:\Windows` …). Anything else is typed as it is,
+  quietly: the agent there has its own checkout and its own `/etc/hosts`. A
+  project file sent alone to a session that works in the same repository
+  says so: "app.py is a copy; the agent has its own in shop". **Never by itself:** a file whose name or folder
+  looks like a secret (`.env`, keys, credentials, agent logins, `.ssh` …; a
+  link to one too) — "not sent: it looks like a secret"; a folder — "is a
+  folder: not sent"; a file over Shared files' own limit (its size said);
+  anything but a regular file. Those stay in the text as typed. If carrying
+  fails (that computer went away), **nothing is sent**: the words stay in your
+  box and the toast says why. **The other way round:** a shared file's path
+  from another of your computers, pasted for a session HERE (or for a third
+  computer), is fetched by its code and name and the path replaced; any other
+  path that isn't where the session runs is typed as it is, with a quiet
+  "That file isn't on laptop". Words for a session on this computer are never
+  changed otherwise. Only your own page can do this: a guest link, a request
+  another MindFlock relayed, and agents (their messages, the MCP and CLI)
+  never make MindFlock read a file you didn't paste or send. Ordinary text
+  pastes into a terminal at once; only text that looks like a path goes
+  through the server.
 * **Keeping things here.** The footer's **Show these on my other computers**
   (on by default; `hub.offer_to_devices`) is THIS computer's switch; an item's
   ⋯ → **Keep on this computer only** hides that one item from the others
@@ -5097,25 +5271,38 @@ the same.)
 
 ## Bulk session actions
 
-Select sessions right on the rail: **Ctrl/⌘-click** a row to pick it,
-**Shift-click** to pick the range from the last pick (with nothing picked yet,
-the row a plain click chose counts as the first pick, so ⌘-click or
-Shift-click after it takes it too), **Space** on a focused
-row to add or drop it, **Shift+↑/↓** to grow the pick, or the head's
-**Select ▾** to pick every session in a state (*All waiting on you*, *All
-stopped or failing*, *All finished*, *All sleeping*, *All working*, *All idle
-or not started*, *Every session*; each with its count). Picked rows are tinted
-with a ✓ where their slot number was, and the sidebar head says *N selected*
-with **Select ▾** and **✕**. While rows are picked the rail holds its order:
-no re-sort, and a session that starts meanwhile goes to the end of the list
-instead of pushing the rows down; it catches up when the selection ends.
+Select sessions right on the rail. Every row has a **tick box** in a narrow
+column at its left, kept always so nothing moves when it shows: it shows on
+the row's hover or keyboard focus, on every row as soon as anything is
+selected, and always on a touch screen. A click ticks the row — a lead's box
+ticks it **with its workers** — and **Shift**+click ticks the run from the
+last tick. Once anything is ticked a plain click on the box column adds.
+A computer's header has the same box: every session on that computer at once
+(a dash when some are ticked). **Ctrl/⌘-click** a row also picks it,
+**Shift-click** the range from the last pick (with nothing picked yet,
+the row a plain click chose counts as the first pick), **Space** on a focused
+row adds or drops it, **Shift+↑/↓** grows the pick, and the head's
+**Select ▾** picks a set, the clean-up ones first: *All finished*, *All
+merged* (its pull request merged, or landed), *All crashed or offline*,
+*Idle for more than a day* (not working nor asking, and unchanged for a day),
+*Every session*; then *By state* (*All waiting on you*, *All sleeping*, *All
+working*, *All idle or waiting their turn*) and, with more than one project,
+*By project*. Each has its count. Picked rows are tinted with their box
+ticked. While rows are picked the rail holds its order: no re-sort, and a
+session that starts meanwhile goes to the end of the list instead of pushing
+the rows down; it catches up when the selection ends.
 
-While anything is selected, the **selection bar** sits in the middle of the
-lower bar (with nothing selected it is not in the DOM, and no pane moves
-either way): *N selected* · **Message…** · **Sleep** · **Wake** · **Pause** ·
-**Move to ▾** · **Put on a route ▾** · **Close** · **⋯**. Each button's
-tooltip says how many of the selection it applies to and names the ones it
-skips, and why; a button that applies to none is greyed with the reason.
+While anything is selected, the **sidebar head is the selection bar**, with
+the list, on the head's own row and height: **N selected ▾** (it opens
+Select ▾) · **Close** · **Delete…** · **⋯** · **✕**. **⋯** holds the rest:
+**Message…**, **Sleep**, **Wake**, **Pause**, **Move to ›**, **Put on a route
+›**, **Hide**, **Delete missing…**. With the sidebar hidden (or on a narrow
+window) the same bar sits in the middle of the lower bar instead, its verbs
+as buttons: *N selected* · **Message…** · **Sleep** · **Wake** · **Pause** ·
+**Move to ▾** · **Put on a route ▾** · **Close** · **Delete…** · **⋯**. Never
+both. Each button's tooltip says how many of the selection it applies to and
+names the ones it skips, and why; a button that applies to none is greyed
+with the reason.
 
 - **Message…** opens one line over the panes; Enter sends the same words to
   every selected session (one `POST /api/instances/{title}/send` each — there
@@ -5132,12 +5319,25 @@ skips, and why; a button that applies to none is greyed with the reason.
   each also goes on the `Ctrl+Shift+T` stack. It asks first, once, when a
   picked session is working, asking you something, has files nobody
   committed, or is a lead whose workers are not picked (a box adds them).
-- **⋯** holds **Hide** (their panes leave Terminals while the sessions keep
-  running; toast with **Undo**), then behind a hairline
-  **Delete missing…** (only when a picked session's folder is gone) and
-  **Delete…** (removes their worktrees and branches). Both deletes ask with
-  the row's own wording and name each session's uncommitted or unmerged work;
-  **Keep it** has the focus, and neither has a key of its own.
+- **Delete…** (or **Delete**, and **Backspace** on a Mac, with the keyboard
+  in the rail) asks **one** question. It checks each picked session first —
+  the same checks as one row's Delete, nothing looser: an agent mid-turn or
+  asking you something, files nobody committed, commits never pushed, pushed
+  work not merged, commits that are nowhere else — and names only the
+  sessions that would lose something, each with what. The buttons are
+  **Delete the N safe ones** (the rest stay picked), **Delete all N** and
+  **Keep them**, which has the focus; none answers Enter. When none would lose
+  anything it is **Delete all N** and **Keep them**. The rows leave at the
+  click; the work goes on behind. One that fails comes back and a card says
+  why. The list keeps its scroll position and the keyboard goes to the next
+  row that stays. A session on **another computer** is checked, closed and
+  deleted there, one request each through that computer's own routes, which
+  a 0.24.2 computer has too; a computer that can't be reached or can't check
+  (0.24.2 has no per-session check) is named — *its computer can't check its
+  branch* — so **Delete the N safe ones** keeps it.
+- **⋯** also holds **Hide** (their panes leave Terminals while the sessions
+  keep running; toast with **Undo**) and **Delete missing…** (only when a
+  picked session's folder is gone), which asks with the row's own wording.
 
 Questions are the shared `ui/Confirm`, never a browser `confirm()`. Failures
 are named on a bottom-right card, and a folder another live session holds is
@@ -5178,10 +5378,31 @@ Authentication section. If the token leaks, regenerate it from Settings →
   selected selects it again — back to its terminal, and a narrow window's
   drawer closes — it never starts a rename.) The new name is the session's name everywhere: the rail, the phone page
   (`/m`, via the `name` field on `GET /api/instances`), and notifications — the
-  old one is not kept around in tooltips. Names are unique: a rename to a name
-  another session already has (its title, its rename, or its rail label) is
-  refused inline, and the server refuses it too (`POST /api/aliases` → 409),
+  old one is not kept around in tooltips. **It shows at once**: the new name
+  is on screen in the frame you press Enter, in the rail, the tile, the top
+  box and a pop-out's window title, while the server does its part behind
+  (`lib/renameSession`). Until the server answers, everything this window
+  sends still goes to the title the server knows; then it all moves to the
+  new one, and a listing taken before the rename never brings the old name
+  back (`lib/renameHold`). Renamed again before the first answer (a → b → c),
+  the newest name shows and goes to the server next. A refusal puts the old
+  name back and says why in plain words; a name no session can have, or one
+  another session on that computer has, is said before anything is sent.
+  A session on another computer is renamed there, through the link (a 0.24.2
+  computer too); one that is not connected says to rename it on that computer.
+  Names are unique **on one computer**: a rename to a name
+  another session there already has (its title, its rename, or its rail label) is
+  refused inline, and the server refuses it too (409),
   as it refuses creating a session under a name another session goes by. The
+  same name on two computers is fine (`acme-api` here and `mac-mini::acme-api`).
+  Where both could show without their computer's heading (top box results,
+  notifications, Needs you, toasts, a pop-out's window title, the phone), the
+  computer goes beside the name, only then: "acme-api on mac-mini", "acme-api
+  on this computer" (`lib/windowName` `nameWithComputer`). A move to a computer
+  that has the name keeps it if it can; it cannot (two of one name on one
+  computer), so the copy there takes the first free one (`acme-api-2`): the
+  Move to menu says so before, and the receipt after; Bring back to a computer
+  that has the name says the same. The
   underlying session/tmux/worktree keep their original key, so nothing can
   break. **Notifications use the name you see**:
   a desktop notification and an ntfy push both call a session by its rename, or
@@ -5687,7 +5908,7 @@ and *To send text to a session that's already running, use Prompts.*, with
   (*today 09:00 · 12 min · 3% of 5-hour · 0.6% of week · 41k tokens*, with
   *(window reset)* and *shared* where they apply) and a note when some runs
   shared the limit with other sessions. Before any run: *No runs measured
-  yet*. A saved route's right column on Routes › Saved says it as **Usually**.
+  yet*. A saved route's facts line on Routes › Saved says it as *Usually …*.
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
@@ -5710,12 +5931,15 @@ and *To send text to a session that's already running, use Prompts.*, with
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
 
 <a id="route-starts"></a>**Starts** (`routes/RouteStarts.tsx`, T-044): what starts a saved
-route, edited in its row in the Routes › Saved editor, under the title. The
+route, said as one sentence under the title in the Routes › Saved editor —
+*Starts by hand* · **Change**, *Starts on weekdays at 09:00*, *Starts with each
+new ticket*, *Not scheduled yet* — and edited in place: **Change** opens the
+rows below, **Done** folds them back. The
 "When “<route>” starts" dialog retired into it (SPEC §7.6): every door that
 opened it (a scheduled saved route's **Edit** here, which closes Schedule
 first, and **What starts it…** in a saved route's menu on the shelf or in All
-stops) now opens Routes › Saved on that route with its Starts row scrolled
-into view and focused (`TakeoffDialog.tsx` is that door). Each change saves
+stops) now opens Routes › Saved on that route with its Starts rows open,
+scrolled into view and focused (`TakeoffDialog.tsx` is that door). Each change saves
 the route at once, like the rest of the editor (a typed field after a short
 pause). Labelled rows, label left, the ui/ control right (under its label in
 a narrow column):
@@ -5751,23 +5975,23 @@ a narrow column):
   starts in.
 
 A built-in lane route (Commit · Push · Open a PR · Merge when green) is
-fixed: its Starts reads as words.
+fixed: its Starts is the sentence alone.
 
-<a id="route-side"></a>**The editor's right column** (`routes/RouteSide.tsx`, T-044):
-**What it does** — the route's own description, else one sentence said from
-its stops and when it asks you (*Works, runs the tests, gets a second
-opinion, opens a PR and waits for green CI. Asks you once, at green CI.*);
-**Used by** — *Default at New* (`default_route`), *Default for batches at
-New* (`batch_route`), *New tickets from <source>* (a ticket source whose
-route it is), and the sessions on it now (*1 session on it now: api-auth*,
-or *No session on it now*); **Usually** — from job usage (`GET
-/api/job-usage`, the route's job is `route:<plan id>`): *24 min start to
-green · about 6% of a 5-hour window* (*start to merged* when it ends by
-merging, *per run* when it is scheduled), *From the last 8 runs* under it,
-or *No run timed yet. Runs on a schedule or with Run now are timed.*; and
-**Open on the canvas** for a route with parallel stops or a loop. Below
-1100 px wide the column drops under the editor, its three facts side by
-side.
+<a id="route-side"></a>**What it does and the facts line** (`routes/RouteSide.tsx`, T-044;
+once a right column that mostly said "nothing yet"): under the title, **what
+it does** — the route's own description, else one sentence said from its
+stops and when it asks you (*Works, runs the tests, gets a second opinion,
+opens a PR and waits for green CI. Asks you once, at green CI.*), then the
+picker's words (*5 stops*, and *asks you once, …* when the description does
+not say it). Under that, one quiet line only when there is something to say:
+*Default at New* (`default_route`), *Default for batches at New*
+(`batch_route`), *New tickets from <source>* (a ticket source whose route it
+is), the sessions on it now (*1 session on it now: api-auth*), and *Usually
+24 min start to green · about 6% of a 5-hour window (from the last 8 runs)*
+from job usage (`GET /api/job-usage`, the route's job is `route:<plan id>`;
+*start to merged* when it ends by merging, *per run* when it is scheduled);
+**Open on the canvas** for a route with parallel stops or a loop. Nothing
+when there is nothing to say.
 
 A schedule's **Check first** and **Spread the start** fold under **More
 options** in Schedule's own editors too (**Change schedule**, a template's
@@ -7328,6 +7552,22 @@ path or project folder (a worktree row shows the folder it was cut from, so
 typing a project's name finds everything closed in it), the sort picker
 orders by last used / name / size, and the checkboxes drive the same bulk bar the
 other list dialogs use (**Forget selected** · **Delete from disk**).
+
+**Often used** sits between the filter and the list: up to five projects
+you use often (`GET /api/often-used`), name first and the folder in grey,
+`acme/api` and `rig/api` when two share a name. It ranks by how often and how
+lately you started or worked in sessions there over the last six weeks, each
+use weighing half as much a week later, so this week's project comes before
+last month's. Sessions an agent started do not count; a worktree counts for
+the project it was cut from; General, inbox, temp and missing folders never
+show, and a drive that does not answer in time is left out. Click a project
+to open the New window on its folder (nothing starts by itself). **2 open**
+goes to the newest session open there. The filter button keeps only that
+project's closed sessions in the list ("Nothing closed in acme-api." when
+there are none). ✕ **Don't show** hides it in this browser, with **Undo** in
+the toast. One project or none: no row. `Ctrl+F` matches these projects too.
+Left/Right move along the row, Down goes to the list. Projects on your other
+computers are not shown yet.
 
 Two things are deliberately NOT rows. Protected shared infrastructure (base
 clones, cache refreshers): not yours to delete, and a row whose only ever action

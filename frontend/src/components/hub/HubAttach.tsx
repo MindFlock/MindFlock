@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEv
 import { createPortal } from "react-dom";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { spliceAtCaret } from "../../lib/fileDropTextarea";
+import { api } from "../../api/client";
 import {
   HUB_MIME,
   addFiles,
@@ -42,7 +43,41 @@ interface Opts {
   /** The session this composer belongs to: "Send to session…" and drops on
    * its row can put text into it (useHubUi.insert). */
   title?: string;
+  /** The top box: a code this box uploaded and the person then deleted from
+   * the words (Backspace, Undo) leaves Shared files too, unless something
+   * else still uses it; it comes back if the code does. */
+  takeBack?: boolean;
 }
+
+/** A file on its way into Shared files: its chip shows at once. */
+interface Pending {
+  key: number;
+  name: string;
+  url: string | null;
+  cancelled: boolean;
+}
+
+/** Take a file this box uploaded back out of Shared files — kept when
+ * anything still waiting uses it (DELETE …?unless_used=1). */
+export async function takeBackItem(id: string): Promise<void> {
+  try {
+    await api("/api/hub/items/" + encodeURIComponent(id) + "?unless_used=1", { method: "DELETE" });
+  } catch {
+    /* gone already, or not ours to take: nothing to say */
+  }
+}
+
+async function restoreItem(id: string): Promise<void> {
+  try {
+    await api("/api/hub/items/" + encodeURIComponent(id) + "/restore", { method: "POST" });
+  } catch {
+    /* past its Undo window: the chip says "not in Shared files" */
+  }
+}
+
+/** How long a deleted code waits before its file leaves (an Undo, a cut
+ * and paste inside the box bring it back first). */
+const TAKE_BACK_MS = 4000;
 
 export interface HubComposer {
   /** Call from the textarea's onChange AFTER setting the value. */
@@ -63,10 +98,26 @@ export interface HubComposer {
   chips: ReactNode;
   /** The paperclip (render in the composer's footer). */
   attach: ReactNode;
+  /** A pasted, dropped or picked file is still on its way into Shared files. */
+  busy: boolean;
+  /** Resolves once every file on its way is in (its code in the words):
+   * the words as they are then. A send waits on it, never sends without. */
+  ready(): Promise<string>;
 }
 
-export function useHubComposer({ box, value, setValue, title }: Opts): HubComposer {
+export function useHubComposer({ box, value, setValue, title, takeBack }: Opts): HubComposer {
   const guest = !!useConfig().data?.guest;
+  const [pend, setPend] = useState<Pending[]>([]);
+  const inflight = useRef(new Set<Promise<void>>());
+  const pendKey = useRef(0);
+  // What this box uploaded (id → nothing), and what it took back out.
+  const mine = useRef(new Set<string>());
+  const tookBack = useRef(new Set<string>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const t = timers.current;
+    return () => t.forEach((h) => clearTimeout(h));
+  }, []);
   const [tok, setTok] = useState<{ start: number; prefix: string; query: string } | null>(null);
   const [sel, setSel] = useState(0);
   const [dropping, setDropping] = useState(false);
@@ -97,6 +148,7 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
   valueRef.current = value;
 
   const place = (next: string, caret: number) => {
+    valueRef.current = next; // ready() answers with it before the next render
     setValue(next);
     setTimeout(() => {
       const el = box.current;
@@ -134,24 +186,85 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
     setTok(null);
   };
 
-  const upload = async (files: File[]) => {
-    const r = await addFiles(files);
-    addedToast({ added: [], refused: r.refused });
-    if (r.added.length) {
-      insert(r.added.map((a) => a.ref).join(" "));
-      // The chips above the box show what is attached: no toast over it.
+  // Each file's chip shows at once (its own picture while it uploads); its
+  // code goes into the words when it is in. ✕ meanwhile: it never goes in.
+  const uploadOne = async (f: File) => {
+    const key = ++pendKey.current;
+    const url = /^image\//.test(f.type) && typeof URL.createObjectURL === "function" ? URL.createObjectURL(f) : null;
+    setPend((list) => [...list, { key, name: f.name || "file", url, cancelled: false }]);
+    let refused: Awaited<ReturnType<typeof addFiles>>["refused"] = [];
+    try {
+      const r = await addFiles([f]);
+      refused = r.refused;
+      const gone = !pendRef.current.some((p) => p.key === key && !p.cancelled);
+      for (const a of r.added) {
+        if (gone) void takeBackItem(a.id);
+        else {
+          mine.current.add(a.id);
+          insert(a.ref);
+        }
+      }
+    } finally {
+      setPend((list) => list.filter((p) => p.key !== key));
+      if (url) URL.revokeObjectURL(url);
     }
-    if (r.refused.some((x) => x.secret))
-      useHubUi.getState().setOpen(true);
+    if (refused.length) addedToast({ added: [], refused });
+    if (refused.some((x) => x.secret)) useHubUi.getState().setOpen(true);
+  };
+  const upload = async (files: File[]) => {
+    const runs = files.map((f) => {
+      const run = uploadOne(f).catch(() => undefined);
+      inflight.current.add(run);
+      void run.finally(() => inflight.current.delete(run));
+      return run;
+    });
+    await Promise.all(runs);
+  };
+  const pendRef = useRef(pend);
+  pendRef.current = pend;
+
+  const ready = async (): Promise<string> => {
+    while (inflight.current.size) await Promise.all(Array.from(inflight.current));
+    return valueRef.current;
+  };
+
+  // A code this box uploaded, gone from the words by an edit: its file
+  // leaves after a moment, unless it comes back first (takeBack only).
+  const watchCodes = (text: string) => {
+    if (!takeBack || (!mine.current.size && !tookBack.current.size)) return;
+    const here = new Set(attachedRefs(text));
+    for (const id of mine.current) {
+      const inWords = here.has("file:" + id);
+      const timer = timers.current.get(id);
+      if (inWords) {
+        if (timer) clearTimeout(timer);
+        timers.current.delete(id);
+        if (tookBack.current.delete(id)) void restoreItem(id);
+      } else if (!timer && !tookBack.current.has(id)) {
+        timers.current.set(
+          id,
+          setTimeout(() => {
+            timers.current.delete(id);
+            if (attachedRefs(valueRef.current).includes("file:" + id)) return;
+            tookBack.current.add(id);
+            void takeBackItem(id);
+          }, TAKE_BACK_MS)
+        );
+      }
+    }
   };
 
   const isHub = (e: DragEvent) => Array.from(e.dataTransfer.types || []).includes(HUB_MIME);
+  const isFiles = (e: DragEvent) => Array.from(e.dataTransfer.types || []).includes("Files");
 
   return {
     insert,
     dropping,
+    busy: pend.some((p) => !p.cancelled),
+    ready,
     onInput(el) {
       if (guest) return;
+      watchCodes(el.value);
       const t = refTokenAt(el.value, el.selectionStart ?? el.value.length);
       setTok(t);
       setSel(0);
@@ -192,7 +305,7 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
       void upload(files);
     },
     onDragOver(e) {
-      if (guest || !isHub(e)) return;
+      if (guest || (!isHub(e) && !isFiles(e))) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = "copy";
@@ -202,15 +315,51 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
     },
     onDrop(e) {
-      if (guest || !isHub(e)) return;
+      if (guest) return;
+      if (!isHub(e)) {
+        // Files from the computer: into Shared files, a chip each at once.
+        const files = Array.from(e.dataTransfer.files || []);
+        if (!files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDropping(false);
+        void upload(files);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setDropping(false);
       const items = dragItems(e.dataTransfer);
       if (items.length) insert(items.map((i) => i.ref).join(" "));
     },
-    chips: refsIn.length ? (
+    chips: refsIn.length || pend.some((p) => !p.cancelled) ? (
       <div className="hub-att-chips" aria-label="From Shared files">
+        {pend
+          .filter((p) => !p.cancelled)
+          .map((p) => (
+            <span key={"p" + p.key} className="hub-att-chip is-pending" title={p.name + " — going into Shared files"}>
+              {p.url ? (
+                <img src={p.url} alt="" className="hub-att-thumb" />
+              ) : (
+                <span className="hub-att-ext" aria-hidden="true">
+                  {(p.name.match(/\.([A-Za-z0-9]{1,4})$/) || [])[1] || "file"}
+                </span>
+              )}
+              <span className="hub-att-name">{p.name}</span>
+              <button
+                type="button"
+                className="hub-att-x"
+                aria-label={"Take " + p.name + " out of the message"}
+                title="Take it out of the message"
+                onClick={() => {
+                  setPend((list) => list.map((x) => (x.key === p.key ? { ...x, cancelled: true } : x)));
+                  setTimeout(() => box.current?.focus(), 0);
+                }}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </span>
+          ))}
         {refsIn.map((ref) => {
           const it = findByRef(ref, hub.data?.items || [], remote);
           const on = it?.remote ? " — on " + it.remote.deviceName + " (brought here when it is sent)" : "";
@@ -230,7 +379,13 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
                 aria-label={"Take " + (it ? it.name : ref) + " out of the message"}
                 title="Take it out of the message"
                 onClick={() => {
-                  setValue(removeRef(valueRef.current, ref));
+                  const next = removeRef(valueRef.current, ref);
+                  valueRef.current = next;
+                  setValue(next);
+                  // A file this box put in Shared files leaves with its chip
+                  // (unless something else still uses it).
+                  const id = /^file:([a-z0-9]+)$/.exec(ref)?.[1];
+                  if (id && mine.current.delete(id)) void takeBackItem(id);
                   setTimeout(() => box.current?.focus(), 0);
                 }}
               >

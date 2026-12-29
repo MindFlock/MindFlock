@@ -10,6 +10,7 @@
 
 import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { RepoBranches } from "../../../api/types";
+import { useExperiment } from "../../../lib/experiments";
 import type { deviceApi } from "../../../lib/devices";
 import type { RunDraft } from "../NewList";
 import {
@@ -422,11 +423,11 @@ export function WorksIn({
               // Nothing typed yet: the name comes from the task, so say that
               // rather than preview an "untitled" nobody means to make.
               <BranchLine
-                parts={["New branch ", prefix + "…", " from your task" + (baseLabel ? " · cut from " : ""), baseLabel]}
+                parts={["New branch ", prefix + "…", " from your task" + (baseLabel ? " · from " : ""), baseLabel]}
               />
             ) : name ? (
               <BranchLine
-                parts={["New branch ", name.branch, baseLabel ? " · cut from " : "", baseLabel]}
+                parts={["New branch ", name.branch, baseLabel ? " · from " : "", baseLabel]}
                 muted={name.renumbered ? "“" + name.renumbered + "” is taken, so this one is numbered" : ""}
               />
             ) : null
@@ -571,6 +572,8 @@ export function GitOptions({
   isGit,
   plainFolder = false,
 }: GitOptionsProps) {
+  // Off by default (Settings › Experimental): a session starts from main.
+  const pickStart = useExperiment("start-branch");
   return (
     <div className="nf-git-opts" data-caps="git">
       {offerProvision && (
@@ -611,15 +614,15 @@ export function GitOptions({
         </div>
       )}
 
-      {worktreeMode && isGit && branches === null && (
+      {pickStart && worktreeMode && isGit && branches === null && (
         /* The menu is still on its way: the row is drawn now, so More
            options shows what its summary promises from the first open. */
         <label className="nf-base-branch">
-          Base branch{" "}
-          <span className="muted">— the worktree is cut from it and diffed against it</span>
+          Starts from{" "}
+          <span className="muted">— the branch its own copy is made from</span>
           <Picker
             id="new-base-branch"
-            label="Base branch"
+            label="Starts from"
             disabled
             value=""
             onChange={() => {}}
@@ -627,18 +630,18 @@ export function GitOptions({
           />
         </label>
       )}
-      {worktreeMode && branches?.is_git && branches.branches.length > 0 && (
+      {pickStart && worktreeMode && branches?.is_git && branches.branches.length > 0 && (
         /* Only for a NEW WORKTREE: an in-place session runs on whatever the
            folder has checked out, and the server refuses a base for a
            provisioned one. The first row is the server's own choice, so
            leaving it sends nothing. */
         <>
           <label className="nf-base-branch">
-            Base branch{" "}
-            <span className="muted">— the worktree is cut from it and diffed against it</span>
+            Starts from{" "}
+            <span className="muted">— the branch its own copy is made from</span>
             <Picker
               id="new-base-branch"
-              label="Base branch"
+              label="Starts from"
               value={baseBranch}
               onChange={setBaseBranch}
               searchPlaceholder="Find a branch…"
@@ -647,12 +650,10 @@ export function GitOptions({
               items={[
                 {
                   id: "",
-                  label:
-                    (branches.current || branches.default || "the checked-out branch") +
-                    (branches.current ? " (checked out)" : ""),
+                  label: (branches.default || "main") + " (the project's main branch)",
                 },
                 ...branches.branches
-                  .filter((b) => !b.remote && !b.current)
+                  .filter((b) => !b.remote && b.name !== branches.default)
                   .map((b) => ({ id: b.name, label: b.name, detail: "Local" })),
                 ...branches.branches
                   .filter((b) => b.remote)

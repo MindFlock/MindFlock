@@ -163,9 +163,11 @@ def _quiet_probes(monkeypatch):
     monkeypatch.setattr(activity_markers, "read_activity_marker", lambda name: "idle")
     monkeypatch.setattr(team_runs, "owner_of_title", lambda title, exclude_run="": None)
     sleep._WOKE_AT.clear()
+    sleep._PERSON_WOKE_AT.clear()
     sleep._WAKE_WHY.clear()
     yield
     sleep._WOKE_AT.clear()
+    sleep._PERSON_WOKE_AT.clear()
     sleep._WAKE_WHY.clear()
 
 
@@ -328,6 +330,28 @@ def test_recent_human_input_queue_send_mail_and_wake_veto():
     srv = _Srv(live={"a"})
     sleep._WOKE_AT["a"] = NOW - 60
     assert _veto(srv, _Inst()) == sleep.V_WOKE
+
+
+def test_what_a_person_woke_is_not_slept_for_memory_minutes_later(monkeypatch):
+    """Woken, looked away for ten minutes while memory is low: still awake
+    when they come back. An agent's own wake, critical memory and half an
+    hour gone by leave it to the ordinary wait."""
+    srv = _Srv(live={"a"})
+    level = ["low"]
+    monkeypatch.setattr(sleep.memory_pressure, "level", lambda: level[0])
+
+    def veto(ago):
+        sleep._WOKE_AT["a"] = NOW - ago
+        return sleep.veto(srv, _Inst(), "a", _row("a"), NOW, 5 * 60.0)
+
+    assert veto(600) is None
+    sleep._PERSON_WOKE_AT["a"] = NOW - 600
+    assert veto(600) == sleep.V_WOKE
+    level[0] = "critical"
+    assert veto(600) is None
+    level[0] = "low"
+    sleep._PERSON_WOKE_AT["a"] = NOW - sleep.PERSON_WAKE_KEEP_S - 1
+    assert veto(3600) is None
 
 
 def test_an_open_terminal_vetoes(monkeypatch):
@@ -940,6 +964,7 @@ def test_wake_route(woken):
     c = TestClient(woken.server.app)
     assert c.post("/api/instances/zz/wake").json() == {"title": "zz", "woke": True}
     assert c.post("/api/instances/zz/wake").json() == {"title": "zz", "woke": False}
+    assert sleep._PERSON_WOKE_AT["zz"]  # a person's: kept awake a while
     assert woken.launched == ["zz"]
     assert c.post("/api/instances/nope/wake").status_code == 404
 

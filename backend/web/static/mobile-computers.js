@@ -5,7 +5,9 @@
  *                "work-laptop ▾" (an amber dot while this computer runs
  *                short). It opens Your computers.
  *   Your computers  each one in words: "fine", "memory tight", "CPU busy",
- *                "not connected"; free memory and whether it takes sessions.
+ *                "not connected"; free memory, free disk space ("Disk 35 GB
+ *                free", amber when low, red when almost full) and whether it
+ *                takes sessions.
  *                A row opens that computer's page.
  *   One computer's page  This computer's says the desktop's This computer
  *                lead sentence ("All fine. Nothing to do." / "Memory is
@@ -49,6 +51,17 @@ var MindFlockComputers = (function () {
   function str(v) { return v == null ? "" : String(v); }
   function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
   function gb1(mb) { return (Math.max(0, mb) / 1024).toFixed(1); }
+  // The desktop's one size rule (lib/sessionMemory fmtMb): "215 MB" under
+  // 1 GB, "1.4 GB" under 10 GB, "35 GB", "1.8 TB" from 1000 GB.
+  function fmtMb(mb) {
+    var n = Math.max(0, Number(mb) || 0);
+    if (n < 1000) return Math.round(n) + " MB";
+    var gb = n / 1024;
+    if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
+    if (gb < 999.5) return Math.round(gb) + " GB";
+    var tb = gb / 1024;
+    return (tb < 10 ? tb.toFixed(1).replace(/\.0$/, "") : String(Math.round(tb))) + " TB";
+  }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function andList(names) {
     return names.length <= 1 ? (names[0] || "") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
@@ -85,6 +98,25 @@ var MindFlockComputers = (function () {
     return "fine";
   }
 
+  // A report's free disk space (headroom.disk, core/disk_space.py), as the
+  // desktop's Devices popover says it (bars/items/disk diskDeviceWords):
+  // { text: "Disk 35 GB free", tone: "" | "warn" | "crit", free, total }, or
+  // null when it has no number (an older MindFlock, a disk not read).
+  var DISK_WORD = { low: "low", critical: "almost full" };
+  function diskOf(r) {
+    var d = r && r.headroom && r.headroom.disk;
+    var free = num(d && d.free_mb);
+    if (free == null || free < 0) return null;
+    var total = num(d.total_mb);
+    var word = DISK_WORD[d.level] || "";
+    return {
+      text: "Disk " + fmtMb(free) + " free" + (word ? ", " + word : ""),
+      tone: d.level === "critical" ? "crit" : d.level === "low" ? "warn" : "",
+      free: free,
+      total: total != null && total >= free ? total : null,
+    };
+  }
+
   // Your other computers (thisComputerModel otherComputers): from GET
   // /api/placement/devices (peers' reports), /api/placement/takes (the
   // person's switches) and /api/devices (which are yours). Connected first,
@@ -110,6 +142,7 @@ var MindFlockComputers = (function () {
         connected: connected,
         word: !connected ? "not connected" : reportWord(fresh),
         free: avail != null ? gb1(avail) + " GB free" : "",
+        disk: connected ? diskOf(fresh) : null,
         takes: targets ? !!(t && t.takes) : !!(fresh && fresh.seat && fresh.seat.here),
         alwaysOn: !!(t && t.always_on),
         report: fresh,
@@ -118,9 +151,26 @@ var MindFlockComputers = (function () {
     out.sort(function (a, b) { return Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name); });
     return out;
   }
-  // "fine · 9.8 GB free · takes sessions"
+  // "fine · 9.8 GB free · Disk 35 GB free · takes sessions", as parts: the
+  // disk's part carries its tone (amber low, red almost full).
+  function otherLineParts(c) {
+    var d = c.connected && c.disk ? c.disk : null;
+    return [
+      { text: c.word, tone: "" },
+      { text: c.connected ? c.free : "", tone: "" },
+      { text: d ? d.text : "", tone: d ? d.tone : "" },
+      { text: c.connected && c.takes ? "takes sessions" : "", tone: "" },
+    ].filter(function (p) { return !!p.text; });
+  }
   function otherLine(c) {
-    return [c.word, c.connected ? c.free : "", c.connected && c.takes ? "takes sessions" : ""].filter(Boolean).join(" \u00b7 ");
+    return otherLineParts(c).map(function (p) { return p.text; }).join(" \u00b7 ");
+  }
+  // This computer's line in the list: "fine · Disk 212 GB free".
+  function thisLineParts(reading, selfReport) {
+    var d = diskOf(selfReport);
+    var out = [{ text: thisWord(reading), tone: "" }];
+    if (d) out.push({ text: d.text, tone: d.tone });
+    return out;
   }
 
   // This computer short of memory or CPU (GET /api/system/memory), or null.
@@ -136,8 +186,10 @@ var MindFlockComputers = (function () {
   }
 
   // The meters: "Memory 22.4 of 25.4 GB", "CPU 34%"; only the short one hot.
+  // With this computer's report, a third: "Disk 35 GB free of 228 GB", hot
+  // when low, red ("crit") when almost full.
   var MIB = 1024 * 1024;
-  function meters(reading) {
+  function meters(reading, selfReport) {
     var short = shortNow(reading);
     var total = num(reading && reading.total), avail = num(reading && reading.available);
     var totalMb = total && total > 0 ? Math.floor(total / MIB) : null;
@@ -150,7 +202,19 @@ var MindFlockComputers = (function () {
         text: totalMb && usedMb != null ? gb1(usedMb) + " of " + gb1(totalMb) + " GB" : "not measured", hot: short === "memory" },
       { label: "CPU", pct: pct,
         text: pct != null ? pct + "%" : CPU_SHORT[lvl] === 1 ? "busy" : lvl === "ok" ? "fine" : "not measured", hot: short === "cpu" },
-    ];
+    ].concat(diskMeter(selfReport));
+  }
+  function diskMeter(selfReport) {
+    var d = diskOf(selfReport);
+    if (!d) return [];
+    var word = d.tone === "crit" ? "almost full: " : d.tone === "warn" ? "low: " : "";
+    return [{
+      label: "Disk",
+      pct: d.total ? Math.max(0, Math.min(100, Math.round((d.total - d.free) / d.total * 100))) : null,
+      text: word + fmtMb(d.free) + " free" + (d.total ? " of " + fmtMb(d.total) : ""),
+      hot: d.tone !== "",
+      tone: d.tone,
+    }];
   }
 
   // The This computer lead (thisComputerModel leadOf). input: { reading,
@@ -505,6 +569,16 @@ var MindFlockComputers = (function () {
     sh.appendChild(h);
     C.els.sheet.setAttribute("aria-label", title);
   }
+  // A line made of parts: each toned part in its own span (amber, red).
+  function partsEl(parts) {
+    var span = el("span", "mc-row-sub");
+    parts.forEach(function (p, i) {
+      if (i) span.appendChild(document.createTextNode(" \u00b7 "));
+      if (p.tone) span.appendChild(el("span", "mc-tone-" + p.tone, p.text));
+      else span.appendChild(document.createTextNode(p.text));
+    });
+    return span;
+  }
   function row(main, sub, onClick, opts) {
     opts = opts || {};
     var b = button("mc-row" + (opts.off ? " mc-off" : ""), "", opts.off ? null : onClick);
@@ -514,7 +588,8 @@ var MindFlockComputers = (function () {
     if (opts.detail) top.appendChild(el("span", "mc-row-detail", opts.detail));
     if (opts.chev) top.appendChild(icon("chev-r", 14));
     b.appendChild(top);
-    if (sub) b.appendChild(el("span", "mc-row-sub", sub));
+    if (opts.parts) b.appendChild(partsEl(opts.parts));
+    else if (sub) b.appendChild(el("span", "mc-row-sub", sub));
     return b;
   }
 
@@ -528,11 +603,13 @@ var MindFlockComputers = (function () {
     head(sh, "Your computers");
     var me = here();
     var list = el("div", "mc-list");
-    // In words only (SPEC §11): the chip's dot is the one colour.
-    list.appendChild(row(me + " (this one)", thisWord(C.reading), function () { open("computer", ""); }, { chev: true }));
+    // In words (SPEC §11); the one colour in a row is a disk running low,
+    // which says so in words too ("Disk 6.1 GB free, low").
+    var self = C.placement && C.placement.self;
+    list.appendChild(row(me + " (this one)", "", function () { open("computer", ""); }, { chev: true, parts: thisLineParts(C.reading, self) }));
     var cs = computers();
     cs.forEach(function (c) {
-      list.appendChild(row(c.name, otherLine(c), function () { open("computer", c.key); }, { chev: true }));
+      list.appendChild(row(c.name, "", function () { open("computer", c.key); }, { chev: true, parts: otherLineParts(c) }));
     });
     sh.appendChild(list);
     if (!cs.length && C.devices) sh.appendChild(el("p", "wk-sh-sub", "No other computer of yours is linked yet."));
@@ -568,10 +645,10 @@ var MindFlockComputers = (function () {
     if (!key) {
       head(sh, "This computer \u00b7 " + here(), function () { open("list"); });
       if (!C.sheet.lead) readLead();
-      var ms = meters(C.reading);
+      var ms = meters(C.reading, C.placement && C.placement.self);
       var mbox = el("div", "mc-meters");
       ms.forEach(function (m) {
-        var line = el("div", "mc-meter" + (m.hot ? " mc-hot" : ""));
+        var line = el("div", "mc-meter" + (m.hot ? " mc-hot" : "") + (m.tone === "crit" ? " mc-crit" : ""));
         line.appendChild(el("span", "mc-meter-label", m.label));
         line.appendChild(el("span", "mc-meter-text", m.text));
         var bar = el("span", "mc-bar");
@@ -606,6 +683,7 @@ var MindFlockComputers = (function () {
     sh.appendChild(el("p", "mc-lead", otherLead(c)));
     var facts = [c.connected && c.free ? c.free : "", c.connected ? (c.takes ? "Takes sessions when this computer runs short" : "Does not take sessions") : "", c.alwaysOn ? "Always on" : ""].filter(Boolean);
     facts.forEach(function (f) { sh.appendChild(el("p", "wk-sh-sub", f)); });
+    if (c.connected && c.disk) sh.appendChild(el("p", "wk-sh-sub" + (c.disk.tone ? " mc-tone-" + c.disk.tone : ""), c.disk.text));
   }
   // The facts the lead needs, read when the page opens.
   function readLead() {
@@ -809,6 +887,7 @@ var MindFlockComputers = (function () {
     ".mc-meters { display: grid; gap: var(--s2); } .mc-meter { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s2); font-size: var(--fs-sm); }",
     ".mc-meter-label { color: var(--muted); } .mc-meter-text { text-align: right; color: var(--text); } .mc-hot .mc-meter-text { color: var(--attn-text); }",
     ".mc-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--hair); overflow: hidden; } .mc-fill { display: block; height: 100%; background: var(--muted); } .mc-hot .mc-fill { background: var(--attn); }",
+    ".mc-tone-warn { color: var(--attn-text); } .mc-tone-crit { color: var(--danger-text); } .mc-crit .mc-meter-text { color: var(--danger-text); } .mc-crit .mc-fill { background: var(--danger); }",
     ".mc-lead { margin: 0; font-size: var(--fs-md); line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }",
   ].join("\n");
 
@@ -824,6 +903,7 @@ var MindFlockComputers = (function () {
     gateNow: function () { return C.reading && C.reading.gate && Array.isArray(C.reading.gate.queued) ? C.reading.gate.queued : null; },
     // the pure rules, for the tests
     linked: linked, selfName: selfName, reportWord: reportWord, others: others, otherLine: otherLine,
+    otherLineParts: otherLineParts, thisLineParts: thisLineParts, diskOf: diskOf, fmtMb: fmtMb,
     shortNow: shortNow, thisWord: thisWord, meters: meters, leadOf: leadOf, otherLead: otherLead, nextMove: nextMove,
     hardReason: hardReason, targetsFor: targetsFor, staysHereNote: staysHereNote, isLocal: isLocal, atPause: atPause,
     moveWords: moveWords, moveOf: moveOf, chipOf: chipOf, moveManySplit: moveManySplit, lineOf: lineOf, CALM_LEAD: CALM_LEAD,

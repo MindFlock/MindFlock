@@ -260,6 +260,131 @@ clone` to run there), `via: "bundle"` always bundles.
 
 Not yet: a Send button in Overview (formerly the Sky) or the sidebar (the API, MCP and CLI only).
 
+### When it comes back
+
+A session moved (Move to ›) to a computer without its repository went
+there as a bundle; Bring back sends it home as a bundle too. If it comes
+back to the computer it left, it lands **in its own project, on a new
+branch, in a new folder beside the one it left from**
+(`backend/web/core/come_home.py`), not in a new repository in the inbox.
+The session keeps its title. The words say:
+
+> x is back in its own project, on x-back, in `<folder>-back-<id>`. x
+> itself and `<folder>` are as they were.
+
+**A return changes nothing that exists, and deletes nothing.** Not one byte of the old
+folder's files, its index or its HEAD; not the branch it left on; no other
+ref or folder. It only adds three things:
+
+1. the commits it brought, fetched into the repository under a ref of
+   their own, `refs/mindflock/home/<id>` (objects checked, no hooks, no
+   global config), and written again on the commit it LEFT with, byte for
+   byte bar their parent, with their messages, authors and dates. With the
+   uncommitted work they must make the files that were sent;
+2. one new branch at the result, `<branch>-back` (or `-back-2`, `-back-3`
+   … when that name is taken, also by a name differing only in case, or
+   chosen by an earlier return of it; a second trip of `x-back` gives
+   `x-back-2`), made only if no branch of that name exists;
+3. one new worktree on it (`git worktree add`, no force), beside the top
+   folder of the checkout it left from, with the
+   uncommitted and untracked work laid in (edits unstaged, new files
+   untracked) and its files checked. It then gets what any new worktree
+   session gets: the pin files, the repository's `copy_untracked` list,
+   its setup. The conversation travels as with any move.
+
+**Merging it back.** When `x` did not move while the session was away,
+`x-back` is `x` plus the commits made away: `git merge --ff-only x-back`
+on `x` is a plain fast-forward. When `x` moved on here meanwhile, the
+words say so ("x has 2 commits of its own made here since it left; they
+are not in the new branch") and the merge is an ordinary one.
+
+**What the person needs to know is said, at release:** commits made on
+`x` here since it left; changes made in the old folder since (they stay
+there, not on `x-back`); what is still only in the old folder: files git
+ignores that are nowhere else, compared by their bytes (an edited `.env`
+counts even when setup put the main checkout's `.env` in the new folder;
+rebuilt output such as `node_modules` or `build` does not), bytes a git
+filter changes, a staged version that differs from the file, files kept
+as secrets when it left. Since the tidy keeps a folder for such files but
+Delete folders unused for a week (Recently closed) does not look at files
+git ignores, the words say that too, for a folder MindFlock made. What
+stays on the other computer is said as well: that computer names (never
+sends) the files git ignores that are nowhere else there and the secrets it
+held back ("Still only on mini, in the folder of its copy there, which mini
+removes once it is 14 days old: files git ignores (results/out.csv);
+secrets held back (new.pem)"). A computer with an older MindFlock names
+none of them; the words then say "Files git ignores on mini did not come
+along."
+
+**Where it is said.** Bring back's answer carries the words twice: `short`,
+one line for a toast ("x is back, on x-back. Its old folder is as it
+was."; or "x came back as a separate copy, because …"), and `note`, the
+whole of it, for Details. Both are also in Settings › Your computers ›
+What moved, and why.
+
+**Only the move's own record picks the place.** The repository, branch,
+commit and folder come from what this computer wrote down when the session
+left (`left_repo`, `left_branch`, `left_head`, `left_folder`,
+`left_tree`); nothing in the bundle or its manifest names a path here. It
+has to come from the computer the move went to: the link confirms it, or
+this computer just asked that computer for it back (Bring back).
+
+**When it can't, it comes back as before**, as a separate copy in the
+inbox, and the move's line in Settings › Your computers › What moved, and
+why (and the Bring back answer's `note`) says why: the commit it left with
+is not in the repository any more; the commits that came back don't start
+from the ones it left with, or are not one straight line; a merge was made
+away (a bundle carries a merge as one plain commit, without the commits it
+merged); the commits and the uncommitted work don't make the files that
+were sent; the link could not confirm where it came from; a folder is in
+the way of the new one. What happened here meanwhile is no reason, as
+none of it is touched: the branch moved on, the old folder is on another
+branch or detached, a session works there, a merge is in progress there,
+it is not a folder MindFlock made, the branch is checked out elsewhere.
+
+**A failed step, a stop, an abort, a kill: nothing is deleted.** Every
+check that can fail (the commit it left with, the history, the files, a
+free name, a free folder, room on the disk) runs before the branch and the
+folder are made. A step that fails after that, a stop, an abort or a kill
+leaves what the attempt made (its branch, its folder, its ref) where it is,
+marked on the move as left by a return that stopped (which one, when, why;
+`come_home.left_by` names it for the tidy and the lists), and the words
+name it: "What it made here, the branch x-back and the folder …, stays."
+The next Bring back says it again ("An earlier return of it left …; they
+stay") and takes the next free name. A folder git left locked by a kill
+during `git worktree add` is unlocked then, so the tidy can judge it. "Is
+back in …" is said only once the other computer let go of its copy (the
+move finished). If that computer itself stops the move, the words say it
+still runs there. If instead the copy here is closed, cannot start, or does
+not come back after a restart before the move finished, no word came from
+that computer, so the words say "mini may have closed its copy already;
+what came back is here: <folder>, on x-back": nothing that came back is
+out of sight. A closed copy in a folder a return made is not reopened while
+the session runs elsewhere, and the folder it left from is not reopened
+while a copy of it runs here in such a folder. A computer with an older
+MindFlock can still send it back; it does not say how many merges it made
+away, so that check needs a sender of this version.
+
+**The old folder and its branch keep the rules of any moved session.** It
+stays as it was; the tidy and Disk cleanup treat it as a folder whose
+session moved away, the other place it lives on being the new folder
+here. While its files are exactly as they left, its uncommitted work goes
+with it at its normal time, pinned first under the tidy's own ref
+(`refs/mindflock/tidied/<id>`: a commit of the whole tree on top of its
+HEAD, which gives every file back). It stays when it changed since, when
+the new folder is gone with nothing kept of it, and while it holds files
+git ignores that are nowhere else or bytes a git filter changes that
+differ in the new folder; when git can't say, it stays. Commits made there
+are on its branch, as before. A Reopen of the closed session it left from
+is refused while the session lives on in the new folder (or wherever it
+moved next), and allowed once that folder is gone with nothing kept: then
+the old one is the only copy. Remove from the list keeps the files a tidy
+set aside for it when the session came back, since the words point there.
+
+Not checked by these rules: a history longer than the 200 commits a bundle carries (older commits fold
+into its snapshot, and a return with more than 200 new commits gives a
+separate copy).
+
 ## Send files to another computer
 
 `send_files(device, paths, note, to_session)` (MCP), `mindflock send-files

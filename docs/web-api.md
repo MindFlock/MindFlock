@@ -1033,7 +1033,7 @@ Errors carry one human sentence and leave the form untouched:
 | DELETE | `/api/instances/{title}/jobs/{job_id}/expect` | Clear that expectation (a person's or the agent's; a command's own `MINDFLOCK_EXPECT=` still applies) → the same shape, `ok: false` when none was set. **404** unknown title or job |
 | POST | `/api/instances/{title}/sleep` | Put the agent to sleep now ([session-engine.md](session-engine.md#sleeping-agents)): its CLI and MCP servers stop to free memory; the session, worktree and conversation stay. Every safety rule of the sleep sweep holds — idle with its turn ended, no dialog, no background job, nothing queued or waiting, not in a team run / fast-track chain / busy family, a CLI that can resume, its own workspace, no terminal attached — but not the timing ones. → `{title, sleeping: {since, reason: "manual", freed_mb}}`. **404** unknown; **409** `{error, veto}` (`veto` names the rule, e.g. `not idle`, `open in a terminal`, `prompts queued`) |
 | POST | `/api/instances/{title}/move-to-repo` | Give the session a fresh worktree in another repo (a General session, a plain folder, a wrong guess): `{"repo_path": "<absolute repo>", "force": false}` → **202** `{title, from, to}`, then in the background the engine's `MoveToRepo` stops the agent and cuts `<branch_prefix><title>` in that repo. An agent whose provider carries its conversation (Claude Code, Codex) **resumes the same conversation** there. Any other agent starts fresh with a hand-off (its transcript summary, or its task and last screen lines) as the first prompt. Emits `session.moved {title, from, to, repo, branch, carried}` or `session.move_failed`. A General folder is left for the cleanup sweep; an old worktree source is removed with its branch. Refusals carry `{error, code}`: **404** `unknown_session`; **400** `bad_dest` (empty, relative, missing, not a git repo, no commits, the same repo) and `bad_source` (provisioned, or a worktree with uncommitted or unshipped work); **409** `working` / `in_flight` (yield to `force`), `moving`, `remote`, `peer_share`, `not_ready` |
-| POST | `/api/instances/{title}/rename` | Rename the session: `{to}` → `{title, from}`. The new name IS the title — `ENGINE.instances` and state.json (the old title tombstoned), the tmux sessions (agent + `_sh`, `tmux rename-session`, so a running agent keeps running), the files named after the tmux name (activity/thread/voice markers, the exit marker, the MCP run file) and every title-keyed store in `core.rename_stores` (queue, mailbox, sleep, autopilot, flights, worker order, fences, guest links, …) move at once, under the registration lock. The worktree folder and branch keep their names. A request still naming the old title (`/api/instances/<old>/…`, a running agent's MCP and hooks) is routed to the renamed session while the old title is not live; rows list those names as `renamed_from`. The same name → `{title, from, unchanged: true}`. **400** a name a title cannot be (empty, padded, `/` `\` `::`, control characters, > 120 chars); **404** unknown; **409** `{error, session}` another session has that title, tmux name or shown name — or `{error}` for a remote or shared-folder (peer) row. Emits `session.renamed`. CLI: `mindflock rename OLD NEW` |
+| POST | `/api/instances/{title}/rename` | Rename the session: `{to}` → `{title, from}`. The new name IS the title — `ENGINE.instances` and state.json (the old title tombstoned), the tmux sessions (agent + `_sh`, `tmux rename-session`, so a running agent keeps running), the files named after the tmux name (activity/thread/voice markers, the exit marker, the MCP run file) and every title-keyed store in `core.rename_stores` (queue, mailbox, sleep, autopilot, flights, worker order, fences, guest links, …) move at once, under the registration lock. The worktree folder and branch keep their names. A request still naming the old title (`/api/instances/<old>/…`, a running agent's MCP and hooks) is routed to the renamed session while the old title is not live; rows list those names as `renamed_from`. The same name → `{title, from, unchanged: true}`. **400** a name a title cannot be (empty, padded, `/` `\` `::`, control characters, > 120 chars); **404** unknown; **409** `{error, session}` another session on this computer has that title, tmux name or shown name (a session of that name on another computer is no clash) — or `{error}` for a shared-folder (peer) row. `/api/instances/<device>::<title>/rename` goes to that computer over the link, which renames its session there; its rows are read again before the answer, so the next listing here has the new name. Each rename logs how long each step took (`renamed session a -> b (ms: wait …, tmux …, stores …, save …)`); the agent's and shell's tmux renames run side by side. Emits `session.renamed`. CLI: `mindflock rename OLD NEW` |
 | POST | `/api/instances/{title}/wake` | Wake a sleeping agent — the rail's **Wake**: relaunch it, resuming its conversation, and open the prompt queue's boot grace (nothing is typed before its prompt is drawn). Opening its terminal or sending it anything does the same. → `{title, woke}` (`false` = it wasn't asleep, nothing done). **404** unknown; **409** with the relaunch's reason (`workspace no longer exists`, …). Waking a sleeper while memory is low is **409** `{memory_confirm: true, …}` until resent with `{start_anyway: true}` |
 | POST | `/api/instances/{title}/revive` | Restart an **offline** agent — the rail chip's **Restart** action (the web UI's one session state, [web-ui.md](web-ui.md#one-session-state)). Runs the same lazy revive a terminal attach or `/send` does: a live agent tmux is reused, a dead one is relaunched (resuming the conversation after a crash, fresh after a clean quit). An agent that died mid-turn is also queued a *continue where you left off* at the front of its prompt queue ([session-engine.md](session-engine.md#after-a-restart-asleep-or-held-offline-background-revive-and-nothing-dropped-silently)). Never queued; while memory is low (now or once the agents still starting have grown) it is **409** `{memory_confirm: true, level, message, …}` until resent with body `{start_anyway: true}`, and a session waiting in the launch gate's queue leaves it (this is its start). It is also the **Start** of a session held offline (`held_offline`): the hold is released, then the agent launched; a launch that fails keeps it held. → `{title, revived: true, continued: bool, memory_warning}` (`memory_warning`: the one-line reason when memory is low, else `""`). **404** unknown; **409** `session is paused — resume it instead`, or the revive's own reason (`workspace no longer exists`, a shared folder the agent may not launch in, or `<Agent> isn't installed on this computer. Install it in Settings → Agents, then press Start.` when its last launch exited 127/126 and its CLI is still not on PATH — nothing is launched and a hold stays; *Start all* skips such a session as `agent not installed`) |
 | POST | `/api/instances/{title}/revive-send` | Bring a session back and hand it words — the Decisions view's Steer on a session that isn't up ([web-ui.md](web-ui.md#the-deck-one-card-at-a-time) "Steer never dead-ends"). Body `{text?, start_anyway?}`. A paused session is resumed (`/resume`), a sleeping one woken (`/wake`), an offline or held one restarted (`/revive`), and a closed one reopened from Recently closed (its newest entry with this title); a running one is left as it is. Then `text`, when given, is put on the session's prompt queue and the queue turned on, so the drain types it once the agent is ready. → `{title, how: up\|resumed\|woke\|restarted\|reopened, queued}` (`title` is the reopened session's, which can differ). A start the server refuses comes back as that route's answer (the memory gate's **409** `{memory_confirm: true, …}` until resent with `start_anyway: true`) and queues nothing. **404** `{code: "gone"}` when there is no way back: not a session, nothing in Recently closed, or its folder was wiped |
@@ -1285,9 +1285,28 @@ the likeliest. `state` is one of:
 | `sending` / `undoing` | claimed by one caller (so nothing goes twice) |
 | `sent` | it reached its place; for a session, typed in (`result.typed`) |
 | `queued` | in the session's queue, not typed yet (`result.queued: {title: queue item id}`) |
-| `failed` | it never went (`error`; `memory_confirm: true` when the computer is short of memory) |
+| `failed` | it never went (`error`; `memory_confirm: true` when the computer is short of memory; `maybe_started: true` when another computer did not say whether it started it: look there first, sending again never makes a second) |
+| `later` | for a computer that is off: kept here and sent once when it answers (`to.when_back`); Undo stops it |
 | `stopping` | Undo was pressed while the session it started was still starting: it is removed when it appears (or its queued start is called back), then the piece turns `undone`. Undo is not claimed before then |
 | `undone` | taken back (`reached: true` when it had landed and was removed) |
+
+**Other computers** (wave 1.35; `core/computer_words.py`): a session on
+another computer is a place like one here (`to.title`
+`"<computer>::<name>"`, `to.device_label`); what is sent goes on its queue
+there, so the piece is `queued` and Undo is in that session. New work the
+words put on another computer is `to: {kind: "new", device, device_label,
+repo_here?: {path, name}, repo_path?}`: `repo_here` is the project the words
+mean here, `repo_path` its checkout there (matched by git remote over
+`GET /api/repos/find`, then by folder name over `GET /api/repos/suggest`).
+Every piece whose words said a computer carries `where: {key, label, here}`
+(the preview too). `when_back: true` on a place keeps it (`later`) until
+that computer answers. Held questions: "Which computer: A or B?", "<computer>
+is offline. Start it here, or when it is back?", "<project> isn't on
+<computer>. Start it there in another folder, or here instead?", "<computer>
+has not answered lately. Send it when it is back, or start it here?". The
+start there is that computer's `POST /api/instances` with a request id
+(`core.send_session._create_once`), the name stepped past one taken there
+(`result.renamed`), `result.waiting_for_memory` when it queued for memory.
 
 `result` says what it left: `{typed, queued}` for a session, `{session,
 lineage_id?, since}` for a new session or a ticket's, `{idea}` (its id),
@@ -4814,6 +4833,55 @@ allow-list has no `/api/help` path, so its question never reaches the route).
   **400** without a non-empty string `question` (cut to 400 characters).
   `POST /api/voice/help` is unchanged.
 
+## Paths in the person's words (core.paste_paths)
+
+Every request of the app's own pages carries `X-MindFlock-Person: 1` (the
+MCP, the CLI and agents' messages never do). On such a request, words for a
+session — `POST /api/instances/{t}/send` (not `enter`, not voice/dictation),
+`/queue` (`text`, `texts`), `/queue/edit`, `/answer` (`text`), and a create's
+`prompt` (also `POST /api/devices/{d}/fwd/api/instances`) — are looked at for
+paths (only when they look like one: `~/`, `/a/b`, `C:\`, `\\server`,
+`file://`; text over 16 KB never):
+
+* **The session runs on another computer** (`<device>::<title>`, through the
+  device proxy): a regular file named by a path HERE is put in Shared files
+  (a path that already is a shared file keeps its code), carried to that
+  computer's inbox (`/api/transfers`, there since 0.24.2) and the path in the
+  forwarded words is replaced by its path THERE, written the way it was typed
+  (quoted, escaped, bare). Words that are nothing but paths send any regular
+  file; a path inside other words only a shared file, a shown file (picture,
+  PDF, document, archive, audio, video: `SHOWN_EXT`) or a file outside every
+  git checkout and system folder — else it is forwarded as typed, no note. A
+  file sent alone from a checkout of the repository the target session works
+  in (same origin or project name, from that computer's session list) gets
+  "… is a copy; the agent has its own in <repo>". A shared file's path that is not here is fetched
+  from the one other computer that offers that code under that name, then
+  carried. Other paths are forwarded as typed.
+* **The session runs here:** words stay as typed, except a shared file's
+  path from another computer (fetched here, replaced by the copy's path).
+* **Never copied:** a secret-looking name or folder (the device transfer's
+  filter; a link is judged by what it leads to too), a folder, anything but
+  a regular file, a file over `hub.item_mb`. Those stay as typed.
+
+For a session on another computer a shared-file **code** (`file:k7m2`) is
+treated the same way: expanded here, its file carried, the path there in the
+expanded line. The top box (`POST /api/dispatch`) keeps codes out of its
+split (core.route_codes): a code is no topic word and never cut; it goes back
+into the piece it stood in or next to (all pieces when unclear; a message of
+codes only is one held piece, "Only a picture or file, no words: where should
+it go?"). A new session's first prompt has its codes expanded as it is
+created (core.session_create), and a ticket's session gets the codes on its
+queue.
+
+The answer carries `paste_note` (one line: what was carried, what was not and
+why, "That file isn't on laptop" for a path that is nowhere for a session
+here) and `paste_sent` (`[{name, id, path}]`, `path` being where it is
+there). A copy that fails sends nothing: **409/502** `{"error": "Nothing was
+sent: …", "paste_failed": true}`, and what the request had put in Shared
+files is taken out again. Guests, requests another MindFlock relayed,
+shared-folder (peer) sessions and callers this computer does not lend its
+device credential for are never looked at.
+
 ## Shared files (`/api/hub`)
 
 Shared files (internally "the hub": `core/hub.py`, routes in
@@ -4848,7 +4916,7 @@ reach a guest.
 | GET | `/api/hub/items/{id}/raw?download=1` | Its bytes. Only an allow-listed image is served with its own type, `inline`; everything else (SVG, HTML, scripts, PDFs, text) is `application/octet-stream` as an `attachment`. Always `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, an `ETag` of its SHA-256 and `Cache-Control: private, no-cache` — revalidated every time (**304** while unchanged), so a removed item is **410**, never a cached copy |
 | GET | `/api/hub/items/{id}/text` | `{text, truncated}` of a snippet or text file (**415** `not_text`) |
 | PATCH | `/api/hub/items/{id}` | `{name?, note?, pinned?, local_only?}`; a rename moves the file inside its own folder (the reference never changes); `local_only: true` keeps it on this device (never offered to your other devices) |
-| DELETE | `/api/hub/items/{id}` | Remove (kept 10 minutes for Undo) → `{ok, id, ref, undo_s}` |
+| DELETE | `/api/hub/items/{id}` | Remove (kept 10 minutes for Undo) → `{ok, id, ref, undo_s}`. `?unless_used=1` (a composer's chip ✕): kept, `{ok, id, kept: true}`, while words still waiting name it — a prompt queue, an idea, a reminder, a scheduled task's prompt, a top-box piece not sent yet (core.hub_holds; the same set the expiry never removes) |
 | POST | `/api/hub/items/{id}/restore` | Undo a remove |
 | POST | `/api/hub/clear` | Disk cleanup: remove every unpinned item → `{removed, freed}` |
 | POST | `/api/hub/batch` | Several items in ONE request (the app's selection bar): `{action, ids, session?}` — `action` is `pin`, `unpin`, `remove`, `restore` (Undo of a batch remove), `fetch` (bring other devices' items here: `{ok, item, already}` each) or `copy` (needs `session`: each item is saved in that session's folder at `hub/<name>` or the next free path beside it, never over a file, through the same checks as `copy-to`; a shared-folder session **409**). `ids` are 1–1000 codes (`file:id`, `hub:id` or `id`). Each item is checked exactly as its one-item route checks it and answered on its own — never all-or-nothing, never a silent skip: **200** `{action, results: [{id, ref, ok: true, item? / path?, wanted?, undo_s?} \| {id, ok: false, error, code}], done, failed}`, in the order asked, a repeated id once. pin/unpin/remove/restore change the list under one lock with one write and one `hub.changed`. `ids` may name another device's item (`file@mac-mini:k7m2`): `copy` and `fetch` bring it here first (each answered on its own — `secret`, `device_offline`, `too_large` …); pin/unpin/remove/restore of one is **`read_only`** (it lives on that device). A malformed request **400** `bad_request` |
@@ -5252,7 +5320,14 @@ The capability report, scoring, Auto and live handoff are covered in
   400 `{code: "bad_launch", field: "carried_launch"}`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
-  (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
+  (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`). Each
+  report's `headroom.disk` is `{free_mb, total_mb, level: "ok"|"low"|
+  "critical"|"unknown", where: "this disk"|"Windows drive C:", held_mb}`, the free
+  space where MindFlock keeps its work (`core/disk_space.py`; inside WSL the
+  smaller of the Linux disk and the Windows drive holding it), cached 45 s;
+  `held_mb`: inside WSL, what Linux's disk file holds that Linux no longer
+  uses, from 20 GB, measured hourly (else `null`);
+  `null` in an older MindFlock's report ([placement.md](placement.md)).
 - `POST /api/instances/{title}/move-to` keeps a person's Move to on the
   server until the session's next pause; `…/move-to/cancel`,
   `…/move-to/anyway`, `POST …/never-move` `{pinned}` and
@@ -5703,6 +5778,7 @@ here` otherwise; a caller sees only the sign-ins it opened.
 | GET/POST | `/api/mobile-scroll-speed` | The phone's own touch-scroll speed (`ui.mobile_scroll_speed`). GET → `{speed, default, min, max, desktop, lines_per_tick}` (`speed` = lines per row dragged, default 3; `lines_per_tick` = what tmux scrolls per wheel tick at the desktop `speed`). POST `{speed}` clamps to whole lines 1–8, saves the synced setting and answers as GET; a non-number is 400 |
 | GET/POST | `/api/window-refresh` | The scheduled coding-CLI keepalive: config + per-provider `last_fired` (Settings → Agents) |
 | GET | `/api/repos/suggest` | `{suggestions, home}` — folders to offer instead of a bare tree: the recency ladder (`general.last_repo_path` → live sessions newest-touched → the closed-session undo store), the folder the server was launched from, then a shallow sweep of the usual code directories. `POST /api/session-plan` builds its numbered folder menu from the **same** `server._recent_repo_paths` ladder (plus up to three name lookups drawn from the sentence), so the dialog's suggestion chips and a plan can never offer different folders |
+| GET | `/api/often-used` | `{projects: [{path, name, short, score, also}]}` — the projects the person uses often, best first, at most 12 (Recently closed's **Often used** row shows 5): every session the person started there and the last time they worked in it, each weighing half as much every 7 days and nothing past 6 weeks (live sessions, the Recently closed store, `worktrees_created.jsonl`; `general.last_repo_path` breaks a tie). Left out: sessions an agent started, shared folders, General and MindFlock's own folders (inbox, base clones, copies), temp folders, and a folder not there now — each folder is looked at in a thread of its own and one that does not answer within 0.4 s (a drive not mounted) is left out. A worktree counts for its main checkout. `name` adds the folder above when two share a name; `short` is the `~` form; `also` lists the other folders that counted for it (a worktree, the same folder through a link). Kept 20 s. Owner only: a guest link is refused as for `/api/repos/suggest` (`backend/web/core/often_used.py`) |
 | GET | `/api/repos/recent` | The first run's **Which project?** list: `{repos, home, git}` — the `/api/repos/suggest` folders, each with `branch` (checked out; the short commit when detached), `changed_at` (epoch seconds: the newest of `.git/index`, `.git/logs/HEAD`, `.git/HEAD`) and `github` (its `origin` is on github.com), the git repos most recently changed first. `git` is whether git is installed (without it a session runs in the folder itself). Read from the files under `.git`, no subprocess (`backend/web/core/project_pick.py`) |
 | POST | `/api/repos/clone` | The first run's **Clone from a URL…**: `{url, path}` → **201** one `/api/repos/recent` entry for the new clone. `git clone` never prompts (`GIT_TERMINAL_PROMPT=0`, ssh in batch mode): a URL that needs a password fails with git's words. **400** `{error}` for a URL git would not take, no path, no git or a failed clone (a folder it made is removed); **409** when `path` already holds something. Owner only (403) |
 | GET | `/api/repos/bases` | Settings → Projects & git → **Per-repo branches**' read-only list: `{repos: [{repo, base: {branch, source, why, note, error}, pr: {…}}]}` for each repository MindFlock knows about (live sessions' checkouts, `repository.url`, `repository.repo_branches` rows; at most 12), resolved by `backend/repo_base.py`. `source` is `repo` \| `setting` \| `default` \| `guess`; `why` reads "main · the repository's default". Never an error status (a fault answers `{repos: []}`) |
@@ -5711,7 +5787,7 @@ here` otherwise; a caller sees only the sign-ins it opened.
 | GET | `/api/repos/find?url=` | The local checkouts of the repository `url` names → `{url, matches: [{path, name, remote}]}`, best first (`[]` when there is none): the `/api/repos/suggest` places plus the provisioning base clone for the URL, kept when one of the folder's remotes is the same repository whatever the transport (`git@host:o/r.git` = `https://host/o/r`); `remote` is the matching remote's name, `origin` preferred. Local git config only, no network. What a session sent here from another of your devices starts in ([Send a session to another device](#send-a-session-to-another-device)). **400** without a url |
 | GET | `/api/browse?path=` | Directory listing `{path, parent, is_git, entries}` for the New-session dialog |
 | POST | `/api/mkdir` | Body `{path, name}` (single path segment) → `{path}` |
-| POST | `/api/paste-image?session=&name=` | Save a file pasted or dropped in the browser (raw bytes as the body) → `{path}`, the **absolute** path the UI then types into the PTY. `?session=<title>` stores it in that session's workspace under `.mindflock_pastes/` (git-excluded, so the agent needs no out-of-tree read); **omitting** `session` — the Assistant window, which has no worktree, and the phone UI — stores it under `~/.mindflock/pastes`. `?name=` keeps a sanitized copy of the original filename so the agent sees `report.pdf` rather than a blob; without it the extension comes from the content type (`image/png|jpeg|gif|webp|bmp`, else `.png` for any other `image/*`, else `.bin`). 400 on an empty body, 413 over 20 MB. Transient: each write prunes its own directory to the newest few pastes |
+| POST | `/api/paste-image?session=&name=` | Save a file pasted or dropped in the browser (raw bytes as the body) → `{path}`, the **absolute** path the UI then types into the PTY. `?session=<title>` stores it in that session's workspace under `.mindflock_pastes/` (git-excluded, so the agent needs no out-of-tree read); **omitting** `session` — the Assistant window, which has no worktree, and the phone UI — stores it under `~/.mindflock/pastes`. `?name=` keeps a sanitized copy of the original filename so the agent sees `report.pdf` rather than a blob; without it the extension comes from the content type (`image/png|jpeg|gif|webp|bmp`, else `.png` for any other `image/*`, else `.bin`). 400 on an empty body, 413 over 20 MB. Transient: each write prunes its own directory to the newest few pastes. **A session on another computer** (`?session=<device>::<title>`): only from the owner's own page (`X-MindFlock-Person: 1`, never a guest or a relayed request — else 403); the bytes go into Shared files here and are carried to that computer's inbox (core.paste_paths) → `{path, paste_note, paste_sent}`, `path` being where the file is THERE; Shared files' own per-item limit applies (413 with the size); a secret-looking name is 403; a failed carry is 409/502 `{error, paste_failed: true}` and nothing is kept |
 | GET | `/api/logs` | Tail of the server log (the UI's System-logs pane, 3 s poll) |
 | GET | `/api/addons` | Addon manifests `{addons: [{id, label, managed, frontend}], failed: [{id, file, error, at}]}` — `failed` lists the user extensions skipped at startup (Settings → Extensions and Connections show them) |
 | GET | `/api/doctor` | Dependency preflight: git/tmux/agent-CLI/uv checks with per-platform fixes, plus `gh` reported as **optional** (status `info`, detail "not found (optional — only PR create/merge and PR review need it; pushing uses plain git)" — never `fail`, so it can't trip the required-dependency exit); cached ~30 s, `?refresh=1` re-probes — after first re-reading the server's PATH (`pathenv.refresh()`), so a tool an installer just put in a directory created since boot (Homebrew, `~/.opencode/bin`) is found without a restart. Each check is `{id, label, status, detail, fix, docs, cmd, pkg, install, provider, required}`; `required` (added by the doctor addon, `setup_steps.tag_required`, unless the row already carries one) is whether the row can block getting started — every row but an optional extra (Tailscale, tailnet MTU, bubblewrap, cloudflared, local model, cache seeds, clipboard, gh); the setup checklist's *All checks (N)* lists only these. `provider` names the agent on the `agent-cli` / `assistant-cli` / `agent-auth` rows (what the UI's **Sign in to <agent>** button opens a login terminal for) and is `""` elsewhere. An installed agent CLI's `detail` carries its version (`/path/claude — 2.1.295 (Claude Code)`, from the provider's declared `version_args`). A `node` row appears only when a missing agent CLI installs with npm (cline). A `git-identity` row warns when git has no `user.name`/`user.email` (Setup → Connect GitHub fills them in). One `synced-<name>-cli` row (`warn`, `install: true`, so it joins the install plan) appears per agent CLI that settings sync is holding a synced value back for because it isn't installed here (`settings_sync.deferred_providers()`; Settings → Your computers → *Not applied here* → **Install …**). Also carries `version` (the running engine's version) and `state_notice` |

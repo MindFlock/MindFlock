@@ -25,7 +25,7 @@ import { STATE_WORDS, askWordKey } from "./stateWords";
 import { queryClient } from "../state/queries";
 import type { Instance } from "../api/types";
 import { openSettings } from "./openSettings";
-import { windowName } from "./windowName";
+import { nameWithComputer } from "./windowName";
 import { selectSession } from "./sessionActions";
 import { openAsk } from "./ask";
 import { isPopoutWindow } from "./popout";
@@ -59,7 +59,8 @@ export function openNeedsYouAt(target: string): void {
 /** The session's name, as every notification leads (docs/web-ui.md). Its
  * rail slot ("[3] name") went (judge 2 N9): it showed nowhere else. */
 function slotted(title: string): string {
-  return windowName(title);
+  // With its computer when another computer has a session of that name.
+  return nameWithComputer(title);
 }
 
 function clip(text: string, max = 200): string {

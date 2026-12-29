@@ -163,3 +163,8 @@
   color: var(--muted);
   font-family: inherit;
 }
+
+/* The computers an account runs on, beside its share in the bar. */
+.mf-usage-where {
+  color: var(--muted);
+}

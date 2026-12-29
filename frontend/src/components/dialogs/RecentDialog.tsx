@@ -37,6 +37,8 @@ import { DialogFilter } from "./DialogFilter";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../../icons";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
+import { OftenUsed } from "./OftenUsed";
+import { projectPaths, rowInProject, type OftenProject } from "../../lib/oftenUsed";
 import { SortPicker, useSortPref, type SortOption } from "./SortPicker";
 import {
   dirNote,
@@ -143,6 +145,12 @@ export function pruneLabel(days: number): string {
   return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
 }
 
+/** The list's empty line while an Often used filter is on: "Nothing closed
+ * in acme-api." (with the search, "Nothing in acme-api matches “x”."). */
+export function emptyInProject(name: string, query = ""): string {
+  return query.trim() ? `Nothing in ${name} matches “${query}”.` : `Nothing closed in ${name}.`;
+}
+
 function deletable(e: RecentRow): boolean {
   return e.exists && !e.tidied && !e.in_place && !!e.path && !e.active_session;
 }
@@ -157,6 +165,8 @@ export function RecentDialog() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
+  // The Often used row's filter: only this project's rows (null = all).
+  const [project, setProject] = useState<OftenProject | null>(null);
   // Each question gets a fresh `seq`, which keys the bar: a follow-up (the
   // dirty-worktree one) REMOUNTS it, so focus lands on its harmless answer
   // again instead of staying on the button just pressed — which, by position,
@@ -246,6 +256,7 @@ export function RecentDialog() {
   useEffect(() => {
     if (!open) {
       setQuery("");
+      setProject(null);
       setAsk(null);
     }
   }, [open, setAsk]);
@@ -264,12 +275,15 @@ export function RecentDialog() {
   );
   const shown = useMemo(() => {
     const tokens = searchTokens(query);
-    return sorted.filter((e) => matchesTokens(rowSearchFields(e, aliasOf(e)), tokens));
-  }, [sorted, query, aliasOf]);
+    return sorted.filter(
+      (e) => (!project || rowInProject(e, projectPaths(project))) && matchesTokens(rowSearchFields(e, aliasOf(e)), tokens)
+    );
+  }, [sorted, query, project, aliasOf]);
+  const filtering = !!query.trim() || !!project;
   // Finished workers fold under their parent; a search shows every match.
   const items = useMemo(
-    () => (query.trim() ? shown.map((row) => ({ row })) : foldWorkers(shown)),
-    [shown, query]
+    () => (filtering ? shown.map((row) => ({ row })) : foldWorkers(shown)),
+    [shown, filtering]
   );
   const [openFolds, setOpenFolds] = useState<Set<string>>(() => new Set());
 
@@ -711,6 +725,7 @@ export function RecentDialog() {
           onFlip={sort.flip}
         />
       </div>
+      <OftenUsed query={query} filter={project} onFilter={setProject} onLeave={closeDialog} />
       {!!picked.length && (
         <BulkRowBar
           count={picked.length}
@@ -743,9 +758,11 @@ export function RecentDialog() {
           <p className="muted">Loading…</p>
         ) : !shown.length ? (
           <p className="muted">
-            {query && all.length
-              ? `Nothing matches “${query}”.`
-              : "No closed sessions, and nothing left on disk."}
+            {project && all.length
+              ? emptyInProject(project.name, query)
+              : query && all.length
+                ? `Nothing matches “${query}”.`
+                : "No closed sessions, and nothing left on disk."}
           </p>
         ) : (
           items.map((it) =>
@@ -790,8 +807,8 @@ export function RecentDialog() {
               : ""
           }
         >
-          {query ? `${shown.length} of ${all.length}` : all.length} item
-          {(query ? all.length : shown.length) === 1 ? "" : "s"}
+          {filtering ? `${shown.length} of ${all.length}` : all.length} item
+          {(filtering ? all.length : shown.length) === 1 ? "" : "s"}
           {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
           {hiddenNote ? ` · ${hiddenNote}` : ""}
         </span>

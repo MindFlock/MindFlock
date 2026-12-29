@@ -143,7 +143,8 @@ describe("the selection bar", () => {
     expect(BAR).not.toContain("session(s)");
     // The bar's Delete question says exactly these words for the picked rows.
     // The one Delete question, with the bulk words (sidebar/DeleteConfirm).
-    expect(has(BAR, "<DeleteConfirm titles={titles} rows={rows}")).toBe(true);
+    expect(has(BAR, "<DeleteAsk rows={rows}")).toBe(true);
+    expect(has(normCode("components/sidebar/DeleteConfirm.tsx"), 'deleteManyConfirmText(rows, got ? risks : "checking")')).toBe(true);
     expect(has(normCode("components/sidebar/DeleteConfirm.tsx"), 'deleteManyConfirmText(rows, known ? risks : "checking")')).toBe(true);
     expect(BAR).not.toContain("Removes their worktrees and branches.`");
   });

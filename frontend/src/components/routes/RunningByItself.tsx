@@ -522,7 +522,7 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
                     instances={instances || []}
                     plans={plans}
                     extra={<RowButton row={row} />}
-                    note={row.next ? <div className="rbi-note"><NextLine row={row} /></div> : undefined}
+                    note={row.next ? <NextLine row={row} /> : undefined}
                   />
                 );
               })}

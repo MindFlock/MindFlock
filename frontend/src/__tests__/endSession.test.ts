@@ -427,13 +427,14 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(row).toContain("useUi.getState().pickRow(title, false);");
     const bar = read("components/sidebar/SelectionBar.tsx");
     // Drawn only while something is selected (SPEC §5.2.1).
-    expect(bar).toContain("if (!n) return null;");
+    expect(bar).toContain("if (!n || rail) return null;");
     expect(bar).toContain('<BarVerb id="selbar-close" label="Close"');
+    expect(bar).toContain('id="rail-sel-close"');
     // It asks (a ui/Confirm, never a native confirm) when closing loses something.
     expect(bar).toContain("<Confirm");
     expect(bar).toContain('" on disk. One Undo brings "');
     expect(strip(bar)).not.toMatch(/\bconfirm\(/);
-    // The rail keeps its rows checkbox-free (frontend/src/__tests__/bulkBar.test.ts).
+    // The rail's rows tick with their own box (./rowPick), not 0.24's bulk-cb.
     expect(bar).not.toContain('className="bulk-cb"');
   });
 

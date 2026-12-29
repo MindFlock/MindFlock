@@ -697,6 +697,19 @@ export function pageShown(s: Pick<UiState, "openDialog" | "dialogTarget" | "page
   return s.openDialog ? s.pageUnder : null;
 }
 
+/** The Routes page (its Canvas tab too) is on screen, no page over it. */
+function onRoutes(s: { view: MainView; openDialog?: string | null }): boolean {
+  return (s.view === "routes" || s.view === "sky") && s.openDialog !== "intake" && s.openDialog !== "settings";
+}
+
+/** Whether the session list starts hidden there. Routes is about routes, not
+ * sessions: hidden until you show it (Ctrl+B), and that is kept for Routes
+ * alone. Every other page shares one choice, shown at first. */
+function savedSidebarHidden(view: MainView, openDialog?: string | null): boolean {
+  if (onRoutes({ view, openDialog })) return load<string>("cs_sidebar_routes", "", false) !== "shown";
+  return load<string>("cs_sidebar", "", false) === "hidden";
+}
+
 export const useUi = create<UiState>((set, get) => ({
   focused: null,
   prevFocused: null,
@@ -712,7 +725,7 @@ export const useUi = create<UiState>((set, get) => ({
   setDeckReturn: (r) => set({ deckReturn: r }),
   deckScope: null,
   gridRows: load<string[][]>("cs_gridrows", []),
-  sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden",
+  sidebarHidden: savedSidebarHidden(popoutView() === "sky" ? "sky" : loadView(load<string>("mf_view", "grid", false))),
   sidebarWidth: clampSidebarWidth(load<number>("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
   order: load<string[]>("cs_order", []),
   railSort: loadRailSort(),
@@ -878,7 +891,10 @@ export const useUi = create<UiState>((set, get) => ({
     const hidden = !get().sidebarHidden;
     // A narrow window's overlay opens and closes without touching the saved
     // wide-window choice.
-    if (!get().narrow) save("cs_sidebar", hidden ? "hidden" : "", false);
+    if (!get().narrow) {
+      if (onRoutes(get())) save("cs_sidebar_routes", hidden ? "" : "shown", false);
+      else save("cs_sidebar", hidden ? "hidden" : "", false);
+    }
     set({ sidebarHidden: hidden });
   },
   setSidebarWidth: (px) => {
@@ -1056,7 +1072,7 @@ export const useUi = create<UiState>((set, get) => ({
     // Narrow: the sidebar starts closed (an overlay you open with ▯), and
     // nothing is saved — widen the window and your own choice is back.
     if (on) set({ narrow: true, sidebarHidden: true });
-    else set({ narrow: false, sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden" });
+    else set({ narrow: false, sidebarHidden: savedSidebarHidden(get().view, get().openDialog) });
   },
   setBarOrder: (order) => {
     save("mf_barorder", order);
@@ -1365,3 +1381,10 @@ export function rememberNewSessionChoice(
     /* storage unavailable */
   }
 }
+
+// Going to or from Routes brings that page's own choice for the session list.
+useUi.subscribe((s, before) => {
+  if (s.narrow || onRoutes(s) === onRoutes(before)) return;
+  const hidden = savedSidebarHidden(s.view, s.openDialog);
+  if (hidden !== s.sidebarHidden) useUi.setState({ sidebarHidden: hidden });
+});

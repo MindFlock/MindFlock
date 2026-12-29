@@ -1087,6 +1087,13 @@ def _provisioned_branch_probe(
     return taken_branch
 
 
+def _elsewhere(title: str) -> bool:
+    """Whether ``title`` names a session on another computer (a
+    ``<device>::<title>`` row: one of the person's own devices, or a peer's
+    shared session)."""
+    return "::" in str(title or "")
+
+
 def _tmux_name(title: str) -> str:
     """Mirror of ``tmux.to_mindflock_tmux_name`` (kept local: the MCP server
     must not import the engine)."""
@@ -2116,8 +2123,14 @@ class Toolbox(
         closed or paused worker keeps ``<prefix><title>``, and reusing its
         title would refuse to start (the server answers 409 for that too)."""
         prefix = (_slug(me)[:40] + "-w") if me and _slug(me) else "worker-"
-        taken_titles = set(flock.by_title)
-        taken_tmux = {str(r.get("tmux_name") or "") for r in flock.rows}
+        # Names are unique per computer: another computer's sessions
+        # (``<device>::<title>`` rows) never make a name here taken.
+        taken_titles = {t for t in flock.by_title if not _elsewhere(t)}
+        taken_tmux = {
+            str(r.get("tmux_name") or "")
+            for r in flock.rows
+            if not _elsewhere(str(r.get("title") or ""))
+        }
         n = 1
         while True:
             cand = "%s%d" % (prefix, n)
@@ -2169,10 +2182,15 @@ class Toolbox(
             )
         if title in flock.by_title:
             raise ToolError("a session named %r already exists; pick another" % title)
+        # Another computer's session of this name (``mac-mini::<title>``)
+        # is no clash: names are unique per computer, and its terminal is
+        # on that computer.
         clash = [
             str(r.get("title"))
             for r in flock.rows
-            if r.get("tmux_name") and r.get("tmux_name") == _tmux_name(title)
+            if r.get("tmux_name")
+            and r.get("tmux_name") == _tmux_name(title)
+            and not _elsewhere(str(r.get("title") or ""))
         ]
         if clash:
             raise ToolError(

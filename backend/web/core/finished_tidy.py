@@ -124,6 +124,22 @@ K_MOVED_UNSURE = (
     "it moved to another computer, which can't be asked now whether it still " "has it"
 )
 K_MOVED_PIN = "git couldn't keep its uncommitted work"
+K_CAME_HOME_IGNORED = (
+    "its session came back into a new folder, %s; this folder still holds files "
+    "git ignores that are nowhere else (%s)"
+)
+K_CAME_HOME_GONE = (
+    "its session came back into a new folder, %s, which is gone without its "
+    "work kept: this folder keeps it"
+)
+K_CAME_HOME_FILTERED = (
+    "its session came back into a new folder, %s; this folder holds the "
+    "bytes of files a git filter changes, which differ there (%s)"
+)
+K_CAME_HOME_UNREAD = (
+    "its session came back into a new folder, %s; the files git ignores here "
+    "couldn't all be checked"
+)
 
 _lock = threading.Lock()
 #: Folders just put back by a Reopen → when: the pass leaves them alone
@@ -377,7 +393,97 @@ def unseen_work(path: str, repo: str, branch: str) -> str:
         return K_HIDDEN
     if loose_commits(path, repo, branch) != []:
         return K_LOOSE
-    return ""
+    return came_home_keeps(path, repo)
+
+
+def _came_home(path: str) -> Optional[dict]:
+    """The finished move whose session came back from ``path`` into a new
+    folder (``placement_handoff.came_home_from``), else None."""
+    try:
+        from backend.web.core import placement_handoff as _ph
+
+        return _ph.came_home_from(path)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def came_home_keeps(path: str, repo: str) -> str:
+    """A folder a session left and then came back from into a new folder
+    (core.come_home: its files and index were never touched, only its HEAD
+    let go of the branch) stays while it holds files git ignores that can't
+    be made again and are nowhere else: not rebuilt output (node_modules,
+    .venv, __pycache__, build, dist ...), not the same bytes as in the new
+    folder or the main checkout (a copied ``.env``). Its uncommitted work
+    goes only as moved work (``moved_away``), pinned. When git can't say,
+    it stays. "" = no such move, or nothing held. Read-only."""
+    m = _came_home(path)
+    if not m:
+        return ""
+    new = str((m.get("came_home") or {}).get("folder") or "")
+    risk = gc.at_risk_ignored(path, new, full=True)
+    if not risk["complete"]:
+        return K_CAME_HOME_UNREAD % (new or "?")
+    # Tracked files whose bytes a git filter changes: git calls them clean,
+    # yet those bytes may be only here.
+    try:
+        filtered = filtered_only_here(path, new) if os.path.isdir(new) else []
+    except Exception:  # noqa: BLE001
+        filtered = None
+    if filtered is None:
+        return K_CAME_HOME_UNREAD % (new or "?")
+    if filtered:
+        shown = ", ".join(filtered[:5]) + (
+            " and %d more" % (len(filtered) - 5) if len(filtered) > 5 else ""
+        )
+        return K_CAME_HOME_FILTERED % (new or "?", shown)
+    main = (
+        repo if repo and os.path.isdir(repo) and gc.norm(repo) != gc.norm(path) else ""
+    )
+    files = [
+        rel
+        for rel in risk["files"]
+        if not (
+            main and gc._same_file(os.path.join(path, rel), os.path.join(main, rel))
+        )
+    ]
+    if not files:
+        return ""
+    shown = ", ".join(files[:5]) + (
+        " and %d more" % (len(files) - 5) if len(files) > 5 else ""
+    )
+    return K_CAME_HOME_IGNORED % (new or "?", shown)
+
+
+def filtered_only_here(old: str, new: str) -> Optional[List[str]]:
+    """Tracked files of ``old`` that a git filter covers (a clean filter
+    that drops output, Git LFS) whose bytes are not the same file's in
+    ``new``: git calls them unchanged, yet those bytes are only in ``old``.
+    → their paths, or None when git can't say. Read-only (no locks)."""
+    cp = gc._git(old, "ls-files", "-z")
+    files = [p for p in (cp.stdout or "").split("\0") if p]
+    if cp.returncode != 0 or not files:
+        return None if cp.returncode != 0 else []
+    chk = gc._git(
+        old,
+        "check-attr",
+        "-z",
+        "--stdin",
+        "filter",
+        input=("\0".join(files) + "\0").encode("utf-8", "surrogateescape"),
+        text=False,
+    )
+    if chk.returncode != 0:
+        return None
+    parts = [x.decode("utf-8", "surrogateescape") for x in chk.stdout.split(b"\0")]
+    out: List[str] = []
+    for rel, value in zip(parts[0::3], parts[2::3]):
+        a, b = os.path.join(old, rel), os.path.join(new, rel)
+        if value in ("unspecified", "unset", "") or os.path.islink(a):
+            continue
+        # Unreadable, or not the same bytes there: only here.
+        if os.path.isfile(a) and (os.path.islink(b) or not gc._same_file(a, b)):
+            out.append(rel)
+    return out
 
 
 def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
@@ -473,8 +579,9 @@ def moved_away(entry: dict, path: str) -> Tuple[Optional[dict], str]:
         m = _ph.left_from(path)
     except Exception:  # noqa: BLE001
         return None, ""
-    if not m or not m.get("left_tree"):
-        return None, ""
+    home = str(((m or {}).get("came_home") or {}).get("folder") or "")
+    if not m or not m.get("left_tree") or (home and gc.norm(home) == gc.norm(path)):
+        return None, ""  # (or it came home into this very folder: an older record)
     try:
         tree = _ph.tree_of(path)
     except Exception:  # noqa: BLE001
@@ -487,13 +594,36 @@ def moved_away(entry: dict, path: str) -> Tuple[Optional[dict], str]:
     except Exception:  # noqa: BLE001
         away = None
     if not away:
-        return None, K_MOVED_UNSURE
-    return {"id": m.get("id"), "tree": tree, "where": away.get("where")}, ""
+        # Came back here (core.come_home) into a folder that is gone now
+        # with nothing kept of it: this folder is the only copy left.
+        return None, (K_CAME_HOME_GONE % home) if home else K_MOVED_UNSURE
+    moved = {"id": m.get("id"), "tree": tree, "where": away.get("where")}
+    if home and not away.get("device"):
+        moved["home"] = home
+    return moved, ""
+
+
+def _pinned(repo: str, folder: str) -> bool:
+    """``folder`` was tidied away with its work kept under the tidy's pin."""
+    if not repo:
+        return False
+    cp = gc._git(repo, "rev-parse", "--verify", "-q", REF_PREFIX + gc.item_id(folder))
+    return cp.returncode == 0 and bool((cp.stdout or "").strip())
 
 
 def _pin_moved(repo: str, head: str, moved: dict, title: str) -> str:
     """A commit of the moved folder's whole tree (its uncommitted work, as
     it went) on top of its HEAD → its sha, "" when git couldn't make it."""
+    if moved.get("home"):
+        why = (
+            "MindFlock: %s's uncommitted work as it left this folder (it came "
+            "back into %s)" % (title or "a session", moved["home"])
+        )
+    else:
+        why = "MindFlock: %s's uncommitted work as it moved to %s" % (
+            title or "a session",
+            moved.get("where") or "another computer",
+        )
     cp = gc._git(
         repo,
         "commit-tree",
@@ -501,8 +631,7 @@ def _pin_moved(repo: str, head: str, moved: dict, title: str) -> str:
         "-p",
         head,
         "-m",
-        "MindFlock: %s's uncommitted work as it moved to %s"
-        % (title or "a session", moved.get("where") or "another computer"),
+        why,
     )
     sha = (cp.stdout or "").strip() if cp.returncode == 0 else ""
     return sha if re.fullmatch(r"[0-9a-f]{40,64}", sha) else ""
@@ -791,6 +920,8 @@ def bring_back(entry: dict, srv=None, *, prepare: bool = True) -> bool:
     mark = tidied(entry)
     if not path:
         return False
+    if mark and not os.path.isdir(path):
+        _refuse_came_home(entry, path)
     if not mark:
         with _lock:  # a tidy of this very folder may be under way: wait
             mark = tidied(_current(entry, srv) or entry)
@@ -823,6 +954,25 @@ def bring_back(entry: dict, srv=None, *, prepare: bool = True) -> bool:
         except Exception:  # noqa: BLE001 — the agent can still start
             pass
     return built
+
+
+def _refuse_came_home(entry: dict, path: str) -> None:
+    """Its session came back into a new folder (core.come_home) and lives
+    on (``placement_handoff.still_away``): putting this folder back for a
+    Reopen would make a second agent of one session. Raises
+    :class:`BringBackError` (nothing is changed), with the same words as a
+    Reopen of a folder still there."""
+    if not _came_home(path):
+        return
+    try:
+        from backend.web.core import placement_handoff as _ph
+
+        away = _ph.still_away(str(entry.get("title") or ""), path)
+        words = _ph.still_away_words(away) if away else ""
+    except Exception:  # noqa: BLE001
+        words = ""
+    if words:
+        raise BringBackError(words, 409)
 
 
 #: Where the remains of a removal cut half way are moved, under the kept
@@ -1084,6 +1234,10 @@ def forget(entry: dict) -> None:
         if not mark:
             return
         repo, ref, kept = mark.get("repo"), mark.get("ref"), mark.get("kept")
+        if _came_home(folder_of(entry)):
+            # Its session came back (core.come_home), and the words of that
+            # return point the person to the files set aside here: they stay.
+            return
         if repo and ref and os.path.isdir(repo):
             gc._git(repo, "update-ref", "-d", ref)
         if kept and gc.strictly_under(kept, gc.kept_root()):

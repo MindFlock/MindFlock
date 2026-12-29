@@ -114,6 +114,11 @@ DEFAULT_IDLE_MINUTES = 45
 PRESSURE_IDLE_MINUTES = 5
 #: How often the sweep looks.
 TICK_SECONDS = 60.0
+#: A session a PERSON woke is not slept for memory again this soon, wherever
+#: they look meanwhile: with the pressure wait (five minutes) alone, it was
+#: asleep again before they came back to it. At critical memory the pressure
+#: wait still holds.
+PERSON_WAKE_KEEP_S = 30 * 60.0
 #: At most this many sessions put to sleep per pass (each kill + reap takes a
 #: few seconds, and the next pass is a minute away).
 MAX_PER_PASS = 3
@@ -184,6 +189,8 @@ _LOCK = threading.Lock()
 #: Epoch of each title's last wake (the "woken recently" veto). In memory:
 #: a restart has no recent wakes worth honouring.
 _WOKE_AT: Dict[str, float] = {}
+#: title → when a person woke it (:data:`PERSON_WAKE_KEEP_S`).
+_PERSON_WOKE_AT: Dict[str, float] = {}
 #: Why the pending wake of a title happened, for the log line (set by
 #: :func:`ensure_awake` just before it relaunches).
 _WAKE_WHY: Dict[str, str] = {}
@@ -467,6 +474,7 @@ def drop(title: str) -> None:
     """Forget a removed session (missing is fine): titles are reused, and a
     namesake must not come back asleep."""
     _WOKE_AT.pop(title, None)
+    _PERSON_WOKE_AT.pop(title, None)
     _WAKE_WHY.pop(title, None)
     try:
         with _LOCK:
@@ -494,7 +502,7 @@ def prune(live_titles: Iterable[str]) -> None:
                         recs.pop(t, None)
     except Exception:  # noqa: BLE001
         pass
-    for d in (_WOKE_AT, _WAKE_WHY):
+    for d in (_WOKE_AT, _PERSON_WOKE_AT, _WAKE_WHY):
         for t in [t for t in d if t not in live]:
             d.pop(t, None)
 
@@ -783,6 +791,9 @@ def veto(
         at, why = _quiet_since(srv, title, row)
         if now - at < idle_s:
             return why
+        if now - _PERSON_WOKE_AT.get(title, 0.0) < PERSON_WAKE_KEEP_S:
+            if memory_pressure.level() == "low":
+                return V_WOKE
     try:
         from backend.web.core import team_runs as _team_runs
 
@@ -1176,6 +1187,8 @@ def ensure_awake(
         gated = True
     _WAKE_WHY[title] = why
     _name, err = srv._ensure_agent_session(inst, title)
+    if err is None and person:
+        _PERSON_WOKE_AT[title] = time.time()
     if err is not None:
         _WAKE_WHY.pop(title, None)
         if gated:

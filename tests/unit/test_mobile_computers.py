@@ -525,3 +525,111 @@ def test_more_lists_the_desktops_names_for_a_phone_that_may_act():
     # The words table: never "To-dos" or "Repo stats" on the phone.
     for banned in ('"To-dos"', '"Repo stats"'):
         assert banned not in block
+
+
+# --------------------------------------------------------------------------- #
+# Free disk space beside memory, the desktop's words and colours
+# --------------------------------------------------------------------------- #
+def _disk_placement(mini_disk, work_disk):
+    doc = json.loads(json.dumps(PLACEMENT_DEVICES))
+    for p in doc["peers"]:
+        if p["device"] == "mini" and mini_disk is not None:
+            p["report"]["headroom"]["disk"] = mini_disk
+        if p["device"] == "work" and work_disk is not None:
+            p["report"]["headroom"]["disk"] = work_disk
+    return doc
+
+
+@needs_node
+def test_the_phone_says_each_computers_free_disk_beside_memory():
+    doc = _disk_placement(
+        {
+            "free_mb": 35 * 1024,
+            "total_mb": 228 * 1024,
+            "level": "ok",
+            "where": "this disk",
+        },
+        {
+            "free_mb": 1400,
+            "total_mb": 476 * 1024,
+            "level": "critical",
+            "where": "Windows drive C:",
+        },
+    )
+    got = run(
+        f"C.others({json.dumps(doc)}, {json.dumps(TAKES)}, {json.dumps(DEVICES)})"
+        ".map(c => [c.key, C.otherLine(c), C.otherLineParts(c).filter(p => p.tone).map(p => [p.text, p.tone])])"
+    )
+    assert got == [
+        ["mini", "fine · 9.8 GB free · Disk 35 GB free · takes sessions", []],
+        [
+            "work",
+            "memory tight · 2.0 GB free · Disk 1.4 GB free, almost full",
+            [["Disk 1.4 GB free, almost full", "crit"]],
+        ],
+        ["old", "not connected", []],
+    ]
+
+
+@needs_node
+def test_the_phone_low_disk_is_amber_and_an_older_computer_says_nothing():
+    doc = _disk_placement(
+        {"free_mb": 6250, "total_mb": 256 * 1024, "level": "low", "where": "this disk"},
+        None,
+    )
+    got = run(
+        f"C.others({json.dumps(doc)}, {json.dumps(TAKES)}, {json.dumps(DEVICES)})"
+        ".map(c => [c.key, C.otherLineParts(c).map(p => [p.text, p.tone])])"
+    )
+    assert got[0] == [
+        "mini",
+        [
+            ["fine", ""],
+            ["9.8 GB free", ""],
+            ["Disk 6.1 GB free, low", "warn"],
+            ["takes sessions", ""],
+        ],
+    ]
+    # work's report has no disk (an older MindFlock): no disk words, never "0".
+    assert all("Disk" not in p[0] for p in got[1][1])
+
+
+@needs_node
+def test_the_phone_this_computer_line_and_disk_meter():
+    self_rep = {
+        "headroom": {
+            "disk": {
+                "free_mb": 212 * 1024,
+                "total_mb": 460 * 1024,
+                "level": "ok",
+                "where": "this disk",
+            }
+        }
+    }
+    got = run(
+        f"[C.thisLineParts({{ level: 'ok' }}, {json.dumps(self_rep)}),"
+        f" C.meters({{ total: {int(25.4 * GB)}, available: {int(3 * GB)}, level: 'ok' }}, {json.dumps(self_rep)})[2],"
+        f" C.meters({{ level: 'ok' }}, {{ headroom: {{ disk: {{ free_mb: 900, total_mb: 100000, level: 'critical' }} }} }})[2],"
+        f" C.meters({{ level: 'ok' }}, null).length,"
+        " [C.fmtMb(215), C.fmtMb(1434), C.fmtMb(35 * 1024), C.fmtMb(1900 * 1024)]]"
+    )
+    assert got[0] == [
+        {"text": "fine", "tone": ""},
+        {"text": "Disk 212 GB free", "tone": ""},
+    ]
+    assert got[1] == {
+        "label": "Disk",
+        "pct": 54,
+        "text": "212 GB free of 460 GB",
+        "hot": False,
+        "tone": "",
+    }
+    assert got[2] == {
+        "label": "Disk",
+        "pct": 99,
+        "text": "almost full: 900 MB free of 98 GB",
+        "hot": True,
+        "tone": "crit",
+    }
+    assert got[3] == 2
+    assert got[4] == ["215 MB", "1.4 GB", "35 GB", "1.9 TB"]

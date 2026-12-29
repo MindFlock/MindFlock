@@ -2814,6 +2814,14 @@ def identity(profile) -> Optional[dict]:
     return {"email": found["email"], "plan": found["plan"]}
 
 
+def account_key(spec: HomeSpec, profile=None) -> dict:
+    """``{"email", "key"}`` of a login (``None``: the CLI's own), ``{}`` when
+    it is not signed in or does not say. ``key`` names the account itself, so
+    it is only ever shown as a one-way mark (``usage_api``)."""
+    found = _own_identity(spec) if profile is None else _profile_identity(profile)
+    return {"email": found["email"], "key": found["key"]} if found else {}
+
+
 def same_account_as(profile, profiles=None) -> List[str]:
     """Labels of the other logins of the same agent that are the SAME
     account as ``profile`` (its own login reads ``"your own login"``): a

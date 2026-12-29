@@ -150,7 +150,8 @@ test('restart stops only the MindFlock on its own port', { skip: process.platfor
   const fs = require('fs'); const os = require('os'); const path = require('path')
   const { spawn, spawnSync } = require('child_process')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-stop-'))
-  const listen = "const s = require('net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port))"
+  const listen = "const s = require('net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port)); "
+    + 'setTimeout(() => process.exit(), 60000)' // never outlives an interrupted run
   // Two MindFlocks (by their command line) and something that is not one.
   const start = (rel) => new Promise((resolve) => {
     const file = path.join(root, rel)

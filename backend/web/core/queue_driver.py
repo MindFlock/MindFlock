@@ -1071,8 +1071,9 @@ def _send_consumed(inst, title: str, rec: dict) -> bool:
     * the input box no longer holds the sent text — the CLI submitted it and
       handled it locally (``/clear``, ``/model``: no hook fires, no turn
       starts). One screen capture, only for a provider that can read its box
-      (``BaseProvider.input_holds``); only an EMPTY box counts, since a box
-      holding other text (a human's draft, a placeholder) proves nothing.
+      (``BaseProvider.input_holds``); only an EMPTY box counts, or one that
+      holds nothing but the CLI's suggestion (``input_draft``): a human's
+      draft proves nothing.
 
     False when neither holds; the caller's _QUEUE_REARM_IDLE fallback still
     applies. Never raises."""
@@ -1089,10 +1090,17 @@ def _send_consumed(inst, title: str, rec: dict) -> bool:
         provider = providers.resolve(getattr(inst, "Program", "") or "")
         if type(provider).input_holds is BaseProvider.input_holds:
             return False  # can't read its box: don't pay for a capture
-        screen, err = _agent_io.capture_screen(tmux.to_mindflock_tmux_name(title))
+        name = tmux.to_mindflock_tmux_name(title)
+        screen, err = _agent_io.capture_screen(name)
         if err is not None or not screen:
             return False
-        return provider.input_holds(screen, text) is False
+        holds = provider.input_holds(screen, text)
+        if holds is None and provider.reads_input_box():
+            # Words in the box, but not ours: the CLI's own grey suggestion
+            # for the next prompt means it is empty. Told by its colour.
+            screen, err = _agent_io.capture_screen(name, colors=True)
+            return err is None and provider.input_draft(screen or "") is False
+        return holds is False
     except Exception:  # noqa: BLE001 — no evidence: the fallback re-arms
         return False
 
@@ -1318,6 +1326,10 @@ def _drain_one_queue(title: str) -> None:
     # only once that box is on screen — bounded, so a CLI that redrew its box
     # never stalls the queue for good (_ready_for_prompt).
     if not _ready_for_prompt(inst, name, rec, now):
+        return
+    # A person's unsent words in the box go first: typing now would send
+    # them, unfinished, with this prompt on the end.
+    if _half_written(inst, title, name):
         return
     # Usage-limit gate: if the pane shows a limit that hasn't reset yet, either
     # hold (wait_for_limit on — the UI shows the countdown and a later pass sends
@@ -1740,6 +1752,34 @@ def _human_at_keys(title: str, probe_tmux: bool = True) -> bool:
     return bool(probe_tmux and srv._tmux_client_input_recent(title, srv._HUMAN_HOLD_S))
 
 
+def _half_written(inst, title: str, name: str) -> bool:
+    """Whether the agent's input box holds words a person typed and has not
+    sent, however long ago: typing now would join them, and the Enter after
+    it would send both as one message. :func:`_human_at_keys` alone let that
+    happen to anyone who stopped to think for longer than its hold.
+
+    Read off the screen, by colour (``provider.input_draft``: the CLI's own
+    grey suggestion is no draft). Words MindFlock itself typed whose Enter
+    was lost are no person's: they count only when a person typed here since
+    MindFlock last did. Costs one capture, so it is asked last. Can't tell:
+    False, as before."""
+    srv = _server()
+    ours = max(
+        float((_QUEUE_STATE.get(title) or {}).get("sent_at", 0.0) or 0.0),
+        float((_MAIL_STATE.get(title) or {}).get("sent_at", 0.0) or 0.0),
+    )
+    if float(srv._HUMAN_INPUT_AT.get(title, 0.0) or 0.0) < ours:
+        return False
+    try:
+        provider = providers.resolve(getattr(inst, "Program", "") or "")
+        if not provider.reads_input_box():
+            return False
+        screen, err = _agent_io.capture_screen(name, colors=True)
+        return err is None and provider.input_draft(screen or "") is True
+    except Exception:  # noqa: BLE001 — no evidence of a draft
+        return False
+
+
 def _drain_one_mailbox(title: str) -> None:
     """One delivery decision for one recipient: type at most its oldest pending
     message. Never reboots (but wakes a sleeper), never types into
@@ -1799,6 +1839,8 @@ def _drain_one_mailbox(title: str) -> None:
     if srv._tmux_client_input_recent(title, srv._HUMAN_HOLD_S):
         rec["idle_since"] = None  # typing through a raw tmux client / SSH
         return
+    if _half_written(inst, title, name):
+        return  # a person's unsent words are in the box: after they send them
     _mail_type(inst, title, name, msg, now)
 
 

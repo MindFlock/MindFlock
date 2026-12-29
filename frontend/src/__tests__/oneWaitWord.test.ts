@@ -10,7 +10,7 @@ import { rowStatus } from "../components/sidebar/rowStatus";
 import { agentStep } from "../components/flights/SkyChain";
 import { groupSessions, STATE_GROUPS } from "../components/sidebar/SelectByState";
 import { stateWord, waitTurnWord, waitWord, WAITS } from "../words";
-import { code, css, cssRule } from "./sourceText";
+import { code, css } from "./sourceText";
 
 const queued = (position: number, over: Partial<Instance> = {}) =>
   ({
@@ -62,11 +62,13 @@ describe("one word for a session that waits its turn", () => {
     expect(STATE_GROUPS.find((x) => x.id === "idle")?.label).toBe("All idle or waiting their turn");
   });
 
-  it("the rail's waiting line keeps its words: its two links show on hover and focus", () => {
-    expect(code("components/sidebar/SidebarRow.tsx")).toContain('(ss.waiting && !inst.device ? " links-on-hover" : "")');
+  it("the rail's waiting line keeps its words: its links are always drawn, never only on hover", () => {
+    // Shown only on hover they cut line 2's words under the pointer; on a
+    // narrow line 2 only the first is drawn (the menu and card keep both).
+    expect(code("components/sidebar/SidebarRow.tsx")).not.toContain("links-on-hover");
     const rowCss = css("components/sidebar/SidebarRow.css");
-    expect(cssRule(rowCss, ".inst .row-l2 > .row-l2-links.links-on-hover")).toContain("display: none");
-    expect(cssRule(rowCss, ".inst:hover .row-l2 > .row-l2-links.links-on-hover")).toContain("display: inline-flex");
+    expect(rowCss).not.toContain("links-on-hover");
+    expect(rowCss).toContain(".inst .row-l2 > .row-l2-links > .row-l2-link-wrap:nth-child(n + 2)");
   });
 
   it("the Terminals tile of a start not made yet says the wait, never Provisioning", () => {

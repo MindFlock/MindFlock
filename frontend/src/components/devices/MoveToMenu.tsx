@@ -38,7 +38,7 @@ import { create } from "zustand";
 import { api, ApiError } from "../../api/client";
 import type { DevicesResponse, Instance } from "../../api/types";
 import type { MenuEntry, MenuItem } from "../ui/Menu";
-import { placementApi, uncheckedAsk, type PlacementDecision, type PlacementDevices } from "../../lib/placement";
+import { comeBackLine, nameThereLine, placementApi, uncheckedAsk, type PlacementDecision, type PlacementDevices } from "../../lib/placement";
 import { deriveSessionState } from "../../lib/sessionState";
 import { isRemote } from "../../lib/playbooks";
 import { agentName } from "../../lib/agentNames";
@@ -595,7 +595,12 @@ export async function bringBack(inst: Instance, uncheckedOk = false): Promise<vo
     return;
   }
   try {
-    await placementApi.undo(rec.id, uncheckedOk);
+    const done = (await placementApi.undo(rec.id, uncheckedOk)) as { move?: { remote_title?: unknown } } | undefined;
+    // A session here took its name meanwhile: it came back under a free
+    // one, and that is said (names are unique on one computer).
+    const name = inst.display_title || String(inst.title || "").split("::").pop() || "";
+    const back = typeof done?.move?.remote_title === "string" ? done.move.remote_title : "";
+    if (name && back && back !== name) say("Brought " + name + " back as " + back + ": this computer already has a session named " + name + ".");
     useMoves.getState().drop(inst.title);
     refreshMoves();
     void refreshInstances();
@@ -758,7 +763,24 @@ export function computerMark(key: string): ComputerMark | undefined {
 
 function cachedTargets(inst: Partial<Instance>): MoveTarget[] {
   const decision = queryClient.getQueryData<PlacementDecision>([DECIDE_KEY, inst.title || ""]) ?? null;
-  return moveTargets({ computers: cachedComputers(), decision, on: inst.device || undefined });
+  const rows = queryClient.getQueryData<Instance[]>(["instances"]) || [];
+  return withNameThere(moveTargets({ computers: cachedComputers(), decision, on: inst.device || undefined }), inst, rows);
+}
+
+/** Each computer's row says, before the move, when it already has a
+ * session of this one's name: names are unique on one computer, so the
+ * copy there takes a free one ("mac-mini already has a session named
+ * acme-api: this one will be acme-api-2 there"). The server steps the
+ * same way and the receipt says the name it took. */
+export function withNameThere(targets: MoveTarget[], inst: Partial<Instance>, rows: readonly Instance[]): MoveTarget[] {
+  const title = String(inst.title || "");
+  const name = (inst as { display_title?: string }).display_title || title.split("::").pop() || "";
+  if (!name) return targets;
+  return targets.map((t) => {
+    const taken = rows.filter((r) => r.device === t.key).map((r) => r.display_title || r.title.split("::").pop() || "");
+    const line = nameThereLine(name, t.name, taken);
+    return line && !t.why ? { ...t, note: [t.note, line].filter(Boolean).join(" · ") } : t;
+  });
 }
 
 // ---- the menus --------------------------------------------------------------
@@ -802,6 +824,9 @@ export function moveToEntries(o: {
   here: string;
   /** A finished move from here put it where it is: Bring back can undo it. */
   canBringBack?: boolean;
+  /** This computer's session names: Bring back says, before it, when one
+   * here has this session's name (it then comes back under a free one). */
+  hereNames?: readonly string[];
   onMove(t: MoveTarget): void;
   onCancel(): void;
   onBringBack(): void;
@@ -824,7 +849,13 @@ export function moveToEntries(o: {
     const where = o.inst.device_label || o.inst.device || "the other computer";
     out.push(
       o.canBringBack
-        ? { id: "bring-back", label: BRING_BACK + " to " + o.here, icon: "undo", onSelect: o.onBringBack }
+        ? {
+            id: "bring-back",
+            label: BRING_BACK + " to " + o.here,
+            icon: "undo",
+            sub: comeBackLine(o.inst.display_title || String(o.inst.title || "").split("::").pop() || "", o.hereNames || []) || undefined,
+            onSelect: o.onBringBack,
+          }
         : {
             id: "bring-back",
             label: BRING_BACK + " to " + o.here,
@@ -867,6 +898,9 @@ export function moveToSubmenu(inst: Partial<Instance>): MenuEntry[] {
     line,
     here: selfName(devices),
     canBringBack: !!moveOf(row, moves),
+    hereNames: rows()
+      .filter((r) => !r.device)
+      .map((r) => r.title),
     onMove: (t) => requestMove(title, t.key, t.name),
     onCancel: () => cancelMove(title),
     onBringBack: () => void bringBack(row as Instance),

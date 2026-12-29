@@ -98,15 +98,30 @@ def test_a_name_two_sessions_share_is_low_and_lists_both():
     assert out["text"] == "Run it"
 
 
-def test_remote_pending_hidden_and_quiet_rows_are_not_candidates():
+def test_pending_hidden_and_quiet_rows_are_not_candidates_but_remote_ones_are():
     rows = [
         {"title": "a"},
-        {"title": "mac::b", "device": "mac"},
+        {"title": "mac::b", "device": "mac", "display_title": "b"},
         {"title": "c", "pending": True},
         {"title": "d", "hidden_by": "verify"},
         {"title": "e", "quiet": True},
+        {"title": "peer::f", "device": "peer", "remote_peer": True},
     ]
-    assert [r["title"] for r in pr.candidates(rows)] == ["a"]
+    got = pr.candidates(rows)
+    # Wave 1.35: a session on another computer is one like the rest, called
+    # by its own name; a peer link's is that person's.
+    assert [r["title"] for r in got] == ["a", "mac::b"]
+    assert got[1]["name"] == "b"
+    assert "name" not in rows[1]  # the caller's row is not changed
+
+
+def test_a_quiet_remote_twin_is_no_candidate():
+    rows = [
+        {"title": "b"},
+        {"title": "mac::b", "device": "mac", "device_quiet": True},
+        {"title": "mac::c", "device": "mac", "device_quiet": True},
+    ]
+    assert [r["title"] for r in pr.candidates(rows)] == ["b", "mac::c"]
 
 
 # --------------------------------------------------------------------------- #
@@ -394,13 +409,19 @@ def test_wrong_one_resend_marks_the_first(client):
 def test_new_starts_a_session_named_from_the_task(client):
     r = client.post(
         "/api/router/send",
-        json={"text": "Build a weather app", "new": True, "repo_path": "/r/app"},
+        json={
+            "text": "Build a weather app",
+            "new": True,
+            "repo_path": "/r/app",
+            "from_main": True,
+        },
     )
     assert r.status_code == 200, r.text
     assert client.created[-1] == {
         "title": "build-weather-app",
         "prompt": "Build a weather app",
         "repo_path": "/r/app",
+        "from_main": True,
     }
     assert r.json()["item"]["status"] == "started"
     assert r.json()["item"]["target"] == "build-weather-app"

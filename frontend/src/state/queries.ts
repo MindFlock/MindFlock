@@ -3,6 +3,7 @@
  * something polls, so the cadence is a feature, not laziness). Each poll also
  * feeds window.mindflock.__setSessions so addons see the same snapshot. */
 
+import { withRenames } from "../lib/renameHold";
 import { noteServerHome } from "../lib/serverPaths";
 import { useEffect } from "react";
 import { normalizeFlightRows } from "../lib/flights";
@@ -93,7 +94,9 @@ export function useInstances() {
     queryFn: async () => {
       // A guest link's crossed-out rows go to lib/guest.ts for the rail to
       // draw; nothing else (the grid, the pickers, the bell) ever sees them.
-      const fetched = normalizeFlightRows(splitLockedRows(await api<Instance[]>("/api/instances")));
+      // A session renamed a moment ago keeps its new name even in a listing
+      // taken before the rename (lib/renameHold).
+      const fetched = withRenames(normalizeFlightRows(splitLockedRows(await api<Instance[]>("/api/instances"))));
       window.mindflock?.__setSessions?.(fetched);
       // A launch-gate queue change republishes rows: the wait bar's reading
       // follows at once instead of on its next poll.
@@ -105,7 +108,9 @@ export function useInstances() {
       // of it must not bring it back (`withoutEnding`).
       // …and a session just paused or resumed keeps the status the click
       // gave it until the server's rows agree (`withHeldStatus`).
-      const list = withHeldWorking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now());
+      // …and a session just woken says Starting until its agent is up
+      // (`withWaking`).
+      const list = withHeldWorking(withWaking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now()), Date.now());
       // A session being made is listed only once its snapshot catches up: its
       // optimistic row waits in the cache until then (`mergePending`).
       return mergePending(list, queryClient.getQueryData<Instance[]>(["instances"]), Date.now());
@@ -1012,6 +1017,63 @@ export function holdStatus(title: string, status: string, settle: string[] = [st
  * what the server has). */
 export function releaseStatus(title: string) {
   heldStatus.delete(title);
+}
+
+/* --------------------------------------------------------------------------
+ * Wake: the row says "Starting…" from the click until the agent is up.
+ *
+ * The server ends the sleep only once the agent's window is there, which
+ * takes seconds, and its row reads "offline" for a moment more. A read in
+ * between put "Asleep, Wake it now" (or Restart) back on a session just
+ * woken, and the tile dropped its terminal: it had to be woken again.
+ * ------------------------------------------------------------------------ */
+
+/** The longest a wake is waited for with no answer to its request. */
+export const WAKE_HOLD_MS = 120_000;
+/** And after the server said it is awake, for a row that shows it. */
+export const WAKE_SETTLE_MS = 20_000;
+
+/** title → the `sleeping.since` its click saw, and until when. */
+const heldWake = new Map<string, { since: number; until: number }>();
+
+/** `rows` with each waking row shown as starting. Ends when its agent reads
+ * as up, when it fell asleep AGAIN (a later `since`), or when it lapses: a
+ * wake that did not work must show. */
+export function withWaking(rows: Instance[], now: number, held: Map<string, { since: number; until: number }> = heldWake): Instance[] {
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
+  if (!held.size) return rows;
+  let changed = false;
+  const out = rows.map((r) => {
+    const h = held.get(r.title);
+    if (!h) return r;
+    const same = !!r.sleeping && Number(r.sleeping.since) <= h.since;
+    const coming = !r.sleeping && r.activity === "offline" && r.status === "running" && !r.held_reason && !r.agent_start && !r.start_failed;
+    if (!same && !coming) {
+      held.delete(r.title);
+      return r;
+    }
+    changed = true;
+    return { ...r, sleeping: null, status: "loading", waking: true };
+  });
+  return changed ? out : rows;
+}
+
+/** The click on Wake. */
+export function holdWake(title: string, since: number, now = Date.now()) {
+  heldWake.set(title, { since, until: now + WAKE_HOLD_MS });
+  patchInstance(title, { sleeping: null, status: "loading", waking: true });
+}
+
+/** The server answered: awake. Its rows follow within moments. */
+export function wakeAnswered(title: string, now = Date.now()) {
+  const h = heldWake.get(title);
+  if (h) h.until = now + WAKE_SETTLE_MS;
+  for (const ms of [700, 1_800, 4_000, 9_000]) setTimeout(() => heldWake.has(title) && refreshInstancesSoon(), ms);
+}
+
+/** The wake failed or was cancelled: the row goes back. */
+export function releaseWake(title: string) {
+  heldWake.delete(title);
 }
 
 /* --------------------------------------------------------------------------

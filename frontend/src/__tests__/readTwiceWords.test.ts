@@ -31,8 +31,8 @@ describe("the words a newcomer read twice", () => {
     expect(SLEEP_ON_SCREEN.split(". ")[0]).toBe("Not while it is on screen");
   });
 
-  it("the built-in routes are headed as such, on Routes and in New", () => {
-    expect(OTHER_ROUTES).toBe("Built-in routes");
-    expect(code("components/routes/RouteList.tsx")).toContain('<h2 className="re-group">Built-in routes</h2>');
+  it("the built-in routes have one name, on Routes and in New: Ready-made", () => {
+    expect(OTHER_ROUTES).toBe("Ready-made");
+    expect(code("components/routes/RouteList.tsx")).toContain("export const READY_MADE = OTHER_ROUTES;");
   });
 });

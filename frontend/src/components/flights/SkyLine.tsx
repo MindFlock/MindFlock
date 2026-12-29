@@ -63,7 +63,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { setView, showInSky } from "../../lib/viewMode";
 import { BOX_PRESETS, boxScale, clampBox, lodFor, nearLines } from "../../lib/skyLayout";
-import { nameTakenBy, windowName } from "../../lib/windowName";
+import { windowName } from "../../lib/windowName";
 import { toast } from "../../lib/toast";
 import { renameSession } from "../../lib/renameSession";
 import { useUi } from "../../state/store";
@@ -743,11 +743,8 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
     setNaming(null);
     rootRef.current?.focus({ preventScroll: true });
     if (!save || !next || next === name) return;
-    const taken = nameTakenBy(p.title, next);
-    if (taken) {
-      toast("Another session is already named “" + next + "”", { error: true });
-      return;
-    }
+    // An invalid name, or one taken on its computer, is refused (and said)
+    // by renameSession before anything is sent.
     void renameSession(p.title, next);
   };
 

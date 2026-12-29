@@ -106,7 +106,7 @@ describe("Starts: what starts the route, in the editor", () => {
   });
 
   it("By hand: one row and its line; nothing to switch off", () => {
-    const html = render(createElement(RS.RouteStarts, { plan: plan(), onChange() {} }));
+    const html = render(createElement(RS.RouteStarts, { plan: plan(), onChange() {}, initialOpen: true }));
     expect(html).toContain('<section class="rs-starts" aria-label="What starts it">');
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>By hand</);
     expect(html).toContain(RS.BY_HAND_HINT);
@@ -115,8 +115,22 @@ describe("Starts: what starts the route, in the editor", () => {
 
   it("a built-in route's Starts is words, not controls", () => {
     const html = render(createElement(RS.RouteStarts, { plan: plan({ id: "builtin:lane-pr", lane: "pr" }), fixed: true, onChange() {} }));
-    expect(html).toContain('<span class="re-set-value">By hand</span>');
+    expect(html).toContain('<span class="rs-says">Starts by hand</span>');
     expect(html).not.toContain('role="radio"');
+    expect(html).not.toContain("Change");
+  });
+
+  it("one sentence that opens to edit: Starts by hand · Change; the fields only once opened", () => {
+    const shut = render(createElement(RS.RouteStarts, { plan: plan(), onChange() {} }));
+    expect(shut).toContain('<span class="rs-says">Starts by hand</span>');
+    expect(shut).toMatch(/aria-expanded="false"[^>]*aria-label="Change what starts it"/);
+    expect(shut).toContain(">Change<");
+    expect(shut).not.toContain('role="radio"');
+    expect(RS.startsSentence(plan({ trigger: { kind: "ticket", schedule: null, paused: false } } as never))).toBe("Starts with each new ticket");
+    expect(RS.startsSentence({ trigger: { kind: "schedule", schedule: { at: "09:00", days: "weekdays" }, paused: false } } as never)).toBe("Starts on weekdays at 09:00");
+    expect(RS.startsSentence({ trigger: { kind: "schedule", schedule: { at: "03:00", days: "daily" }, paused: true } } as never)).toBe("Starts every day at 03:00 (paused)");
+    expect(RS.startsSentence({ trigger: { kind: "main_push", schedule: null, paused: false } } as never)).toBe("Starts when main moves");
+    expect(RS.startsSentence({ trigger: { kind: "schedule", schedule: null, paused: true } } as never)).toBe("Not scheduled yet");
   });
 
   it("acceptance: Nightly chores set to Every day at 03:00 is in the scheduled list with 'next tomorrow'", () => {
@@ -143,14 +157,15 @@ describe("Starts: what starts the route, in the editor", () => {
   it("the editor draws it under the title and saves through the editor; the dialog's door focuses it", () => {
     const editor = code("components/routes/RouteEditor.tsx");
     expect(editor).toContain("<RouteStarts key={plan.id} plan={draft} fixed={fixed} onChange={(p, delay) => commit({ ...latest.current, ...p }, delay)} />");
-    expect(editor).toContain("{plan && <RouteSide plan={plan} />}");
+    expect(editor).toContain("<RouteFacts plan={plan} />");
+    expect(editor).not.toContain("RouteSide plan");
     const door = code("components/flights/TakeoffDialog.tsx");
     expect(door).toContain("focusStartsOf(plan.id);");
     expect(code("components/routes/RouteStarts.tsx")).toContain("if (focusNext !== plan.id || !host.current) return;");
   });
 });
 
-// ---- the right column ---------------------------------------------------------
+// ---- the facts line (once a right column) ---------------------------------------
 
 describe("What it does: one sentence", () => {
   it("said from the stops, then when it asks you", () => {
@@ -227,11 +242,11 @@ describe("Usually: time and share of the 5-hour window, from job usage", () => {
     expect(SIDE.usuallyLine(usage({ avg_session_pct: null }), tests)).toBe("24 min");
   });
 
-  it("nothing measured: empty, and the column says how it gets measured", () => {
+  it("nothing measured: empty, and the facts line says nothing of it", () => {
     expect(SIDE.usuallyLine(null, plan())).toBe("");
     expect(SIDE.usuallyLine(usage({ runs: 0 }), plan())).toBe("");
-    const html = render(createElement(SIDE.RouteSideView, { plan: plan(), usedBy: [], usage: null }));
-    expect(html).toContain("No run timed yet.");
+    const html = render(createElement(SIDE.RouteFactsView, { plan: plan(), usedBy: [], usage: null }));
+    expect(html).toBe("");
   });
 
   it("reads the route's job by id (the server keys a route's runs by its plan id)", () => {
@@ -239,24 +254,30 @@ describe("Usually: time and share of the 5-hour window, from job usage", () => {
   });
 });
 
-describe("the column as drawn", () => {
-  it("three headed sections; Open on the canvas only for parallel stops or a loop", () => {
+describe("the facts line as drawn", () => {
+  it("one line, only what has something to say; Open on the canvas only for parallel stops or a loop", () => {
     const html = render(
-      createElement(SIDE.RouteSideView, { plan: plan(), usedBy: [{ icon: "plus", text: "Default at New" }], usage: usage() })
+      createElement(SIDE.RouteFactsView, {
+        plan: plan(),
+        usedBy: [{ icon: "plus", text: "Default at New" }, { icon: "flock", text: "No session on it now", muted: true }],
+        usage: usage(),
+      })
     );
-    const heads = [...html.matchAll(/<h2 class="rs-h">([^<]+)</g)].map((m) => m[1]);
-    expect(heads).toEqual(["What it does", "Used by", "Usually"]);
-    expect(html).toContain("Default at New");
-    expect(html).toContain('<p class="rs-usually">24 min start to green · about 6.2% of a 5-hour window</p>');
+    expect(html).toMatch(/^<p class="rs-facts"/);
+    expect(html).not.toContain("<h2");
+    expect(html).toContain('<span class="rs-fact">Default at New</span>');
+    expect(html).not.toContain("No session on it now");
+    expect(html).toContain("Usually 24 min start to green · about 6.2% of a 5-hour window (from the last 8 runs)");
     expect(html).not.toContain("Open on the canvas");
     const split = plan({ steps: [step("a", "agent", "A"), step("s", "split", "Split"), step("j", "join", "Join")] });
-    expect(render(createElement(SIDE.RouteSideView, { plan: split, usedBy: [], usage: null }))).toContain("Open on the canvas");
+    expect(render(createElement(SIDE.RouteFactsView, { plan: split, usedBy: [], usage: null }))).toContain("Open on the canvas");
   });
 
-  it("styles: tokens only, a third column beside the editor that drops under it when narrow", () => {
+  it("styles: tokens only, two columns (no third), one column when narrow", () => {
     const sheet = css("components/routes/routeSide.css");
-    expect(sheet).toMatch(/\.re-saved\.rs-with-side\s*\{[^}]*grid-template-columns:\s*280px minmax\(0, 1fr\) 280px/);
-    expect(sheet).toMatch(/@media \(max-width: 1100px\)/);
+    expect(sheet).not.toContain("rs-with-side");
+    expect(sheet).not.toContain(".rs-side");
+    expect(sheet).toMatch(/@media \(max-width: 720px\)/);
     expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(sheet).not.toMatch(/text-transform:\s*uppercase/);
   });

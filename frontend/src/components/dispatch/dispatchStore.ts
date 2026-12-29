@@ -33,7 +33,7 @@ import { giveBack, openTopBox, topBoxDraft } from "../../lib/topBoxOpen";
 // --------------------------------------------------------------------------- //
 
 export type DPlace =
-  | { kind: "session"; title: string; also?: string[] }
+  | { kind: "session"; /** Moved ones: name here → "<device>::<name>" where it lives. */ away?: Record<string, string>; title: string; also?: string[] }
   | { kind: "new"; title?: string; repo_path?: string; repo_name?: string }
   | { kind: "idea" }
   | { kind: "remind"; text?: string; due?: string; when?: string }

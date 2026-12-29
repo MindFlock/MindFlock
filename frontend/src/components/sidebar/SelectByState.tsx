@@ -1,26 +1,36 @@
 /** Select ▾ in the sidebar head, and the head while something is selected
  * (SPEC §5.2.1, OD-86).
  *
- *   Select ▾   All waiting on you        2
- *              All stopped or failing    1
+ *   Select ▾   Clean up
  *              All finished              3
+ *              All merged                2
+ *              All crashed or offline    1
+ *              Idle for more than a day  4
+ *              Every session            12
+ *              ─────────  By state
+ *              All waiting on you        2
  *              All sleeping              0   (greyed)
  *              All working               4
  *              All idle or waiting their turn   2
+ *              ─────────  By project
+ *              acme-api                  7
  *              ─────────
- *              Every session            12
- *              Or Ctrl+click rows, Shift+click for a run
+ *              Or tick the rows' boxes, Shift for a run
  *
- * The six state groups split the sessions with nothing left over and
- * nothing counted twice, so they add up to Every session. "All waiting on
- * you" is the sessions in Needs you's Waiting on you group (the server's
- * one list, lib/oneList, band `blocked`): the same number the page shows.
- * A pick selects exactly that group (what was selected before is let go);
- * the selection bar (./SelectionBar) then acts on it.
+ * The useful sets for a clean-up come first. The six state groups
+ * (finished, crashed or offline, and the four under By state) split the
+ * sessions with nothing left over and nothing counted twice, so they add
+ * up to Every session; merged and idle-for-a-day cut across them. "All
+ * waiting on you" is the sessions in Needs you's Waiting on you group (the
+ * server's one list, lib/oneList, band `blocked`): the same number the page
+ * shows. A pick selects exactly that set (what was selected before is let
+ * go); the selection bar (./SelectionBar) then acts on it.
  *
- * While select mode is on, the head reads "3 selected · Select ▾ · ✕"
- * instead of "Sessions 12 · sort · filter": the same row, the same height,
- * so nothing under it moves. Esc (or the ✕) clears the selection. */
+ * While select mode is on, the head IS the selection bar: "4 selected ▾ ·
+ * Close · Delete… · ⋯ · ✕" instead of "Sessions 12 · sort · filter", the
+ * same row at the same height, so nothing under it moves. "4 selected ▾"
+ * opens this menu. Esc (or the ✕) clears the selection; Delete (Backspace
+ * on a Mac) with the keyboard in the rail asks the one Delete question. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Instance } from "../../api/types";
@@ -34,19 +44,26 @@ import { btnClass } from "../ui/Button";
 import { Menu, type MenuEntry } from "../ui/Menu";
 import { Tooltip } from "../ui/Tooltip";
 import { rowStatus } from "./rowStatus";
-import { useSelectionPanel } from "./SelectionBar";
+import { RailSelectionBar, useSelectionPanel } from "./SelectionBar";
 
 export type StateGroupId = "waiting" | "stopped" | "finished" | "sleeping" | "working" | "idle";
 
 /** The groups in the menu's order, with their words. */
 export const STATE_GROUPS: ReadonlyArray<{ id: StateGroupId; label: string }> = [
   { id: "waiting", label: "All waiting on you" },
-  { id: "stopped", label: "All stopped or failing" },
+  { id: "stopped", label: "All crashed or offline" },
   { id: "finished", label: "All finished" },
   { id: "sleeping", label: "All sleeping" },
   { id: "working", label: "All working" },
   { id: "idle", label: "All idle or waiting their turn" },
 ];
+
+/** The clean-up sets first, then the rest by state. */
+const CLEANUP_FIRST: readonly StateGroupId[] = ["finished", "stopped"];
+const BY_STATE: readonly StateGroupId[] = ["waiting", "sleeping", "working", "idle"];
+
+/** A day, in seconds (Instance.since is epoch seconds). */
+const DAY_S = 24 * 3600;
 
 export const EVERY_SESSION = "Every session";
 
@@ -79,7 +96,15 @@ export function bandsBySession(cards: ReadonlyArray<{ band: Band; session: { tit
   return out;
 }
 
-export type StateGroups = Record<StateGroupId, string[]> & { all: string[] };
+export type StateGroups = Record<StateGroupId, string[]> & {
+  all: string[];
+  /** Its pull request merged, or landed. */
+  merged: string[];
+  /** Not working nor asking, and in that state for more than a day. */
+  stale: string[];
+  /** By project (the repo's name), A to Z. */
+  projects: Array<{ name: string; titles: string[] }>;
+};
 
 /** The sessions of every group, in the order given. A row still being
  * made is in none (nothing can act on it yet). Pure but for the state
@@ -89,13 +114,25 @@ export function groupSessions(
   bands: ReadonlyMap<string, Band>,
   haveList: boolean,
   stateOf: (inst: Instance) => StateId = (inst) => rowStatus(inst, deriveSessionState(inst)).state,
+  now: number = Date.now(),
 ): StateGroups {
-  const out: StateGroups = { waiting: [], stopped: [], finished: [], sleeping: [], working: [], idle: [], all: [] };
+  const out: StateGroups = { waiting: [], stopped: [], finished: [], sleeping: [], working: [], idle: [], all: [], merged: [], stale: [], projects: [] };
+  const byRepo = new Map<string, string[]>();
+  const nowS = now / 1000;
   for (const inst of sessions) {
     if (inst.pending) continue;
     out.all.push(inst.title);
-    out[stateGroupOf(stateOf(inst), bands.get(inst.title) ?? null, haveList)].push(inst.title);
+    const st = stateOf(inst);
+    const g = stateGroupOf(st, bands.get(inst.title) ?? null, haveList);
+    out[g].push(inst.title);
+    if (inst.pr_merged || st === "landed") out.merged.push(inst.title);
+    const since = Number(inst.since || 0);
+    if (g !== "working" && g !== "waiting" && since > 0 && nowS - since > DAY_S) out.stale.push(inst.title);
+    const repo = repoOf(inst);
+    if (repo) byRepo.set(repo, [...(byRepo.get(repo) || []), inst.title]);
   }
+  if (byRepo.size > 1)
+    out.projects = [...byRepo.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, titles]) => ({ name, titles }));
   return out;
 }
 
@@ -108,28 +145,35 @@ export function selectExactly(titles: readonly string[]): void {
   });
 }
 
-/** The menu's rows. Pure. */
+/** A session's project: its repo's folder name. */
+function repoOf(inst: Instance): string {
+  const r = String((inst as { repo?: string | null }).repo || "").replace(/[\\/]+$/, "");
+  return r ? r.split(/[\\/]/).pop() || "" : "";
+}
+
+/** The menu's rows: the clean-up sets first. Pure. */
 export function selectEntries(groups: StateGroups, pick: (titles: string[]) => void): MenuEntry[] {
-  const out: MenuEntry[] = [{ kind: "group", label: "Select" }];
-  for (const g of STATE_GROUPS) {
-    const titles = groups[g.id];
-    out.push({
-      id: "select." + g.id,
-      label: g.label,
-      detail: String(titles.length),
-      disabled: titles.length ? undefined : "None now",
-      onSelect: () => pick(titles),
-    });
-  }
-  out.push({ kind: "group" });
-  out.push({
-    id: "select.all",
-    label: EVERY_SESSION,
-    detail: String(groups.all.length),
-    disabled: groups.all.length ? undefined : "None now",
-    onSelect: () => pick(groups.all),
+  const item = (id: string, label: string, titles: string[]): MenuEntry => ({
+    id: "select." + id,
+    label,
+    detail: String(titles.length),
+    disabled: titles.length ? undefined : "None now",
+    onSelect: () => pick(titles),
   });
-  out.push({ kind: "group", label: "Or Ctrl+click rows, Shift+click for a run" });
+  const label = (id: StateGroupId) => STATE_GROUPS.find((g) => g.id === id)!.label;
+  const out: MenuEntry[] = [{ kind: "group", label: "Clean up" }];
+  for (const id of CLEANUP_FIRST.slice(0, 1)) out.push(item(id, label(id), groups[id]));
+  out.push(item("merged", "All merged", groups.merged));
+  for (const id of CLEANUP_FIRST.slice(1)) out.push(item(id, label(id), groups[id]));
+  out.push(item("stale", "Idle for more than a day", groups.stale));
+  out.push(item("all", EVERY_SESSION, groups.all));
+  out.push({ kind: "group", label: "By state" });
+  for (const id of BY_STATE) out.push(item(id, label(id), groups[id]));
+  if (groups.projects.length) {
+    out.push({ kind: "group", label: "By project" });
+    for (const p of groups.projects) out.push(item("project:" + p.name, p.name, p.titles));
+  }
+  out.push({ kind: "group", label: "Or tick the rows' boxes, Shift for a run" });
   return out;
 }
 
@@ -186,15 +230,19 @@ export function selectedWords(n: number): string {
   return n ? n + " selected" : "None selected";
 }
 
-/** The head's own words and ✕ while select mode is on, and Esc: it answers
- * an open message line or question first (./SelectionBar), then clears. */
+/** The head while select mode is on: the selection bar. "4 selected ▾"
+ * (Select ▾), Close · Delete… · ⋯ (./SelectionBar RailSelectionBar) and ✕.
+ * Esc answers an open message line or question first, then clears. */
 export function SelectionHead({ sessions }: { sessions: readonly Instance[] }) {
   const picked = useUi((s) => s.bulkSelected);
   const live = useMemo(() => new Set(sessions.filter((i) => !i.pending).map((i) => i.title)), [sessions]);
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const groups = useStateGroups(sessions);
   let n = 0;
   for (const t of picked) if (live.has(t)) n += 1;
-  // The last pick let go (a Ctrl+click, or an action that closed them all):
-  // select mode ends with it, so a plain click focuses again.
+  // The last pick let go (a box unticked, or an action that closed them
+  // all): select mode ends with it, so a plain click focuses again.
   const was = useRef(n);
   useEffect(() => {
     if (was.current > 0 && n === 0 && useUi.getState().bulkMode) useUi.getState().setBulkMode(false);
@@ -213,11 +261,35 @@ export function SelectionHead({ sessions }: { sessions: readonly Instance[] }) {
   }, []);
   return (
     <>
-      <span className="sb-head-title sb-head-picked" aria-live="polite">
-        {selectedWords(n)}
-      </span>
-      <span className="sb-head-acts">
-        <SelectByState sessions={sessions} />
+      <Tooltip label="Select more: finished, merged, crashed, idle for a day, a project">
+        <button
+          ref={btn}
+          type="button"
+          id="rail-select"
+          className={btnClass("ghost", "sm") + " sb-head-btn sb-head-picked"}
+          aria-label={selectedWords(n) + ". Select sessions by state"}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-live="polite"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="sb-head-picked-n">{n}</span>
+          <span className="sb-head-picked-word">{n ? " selected" : " none"}</span>
+          <Icon name="chev-d" size={12} />
+        </button>
+      </Tooltip>
+      {open && (
+        <Menu
+          label="Select sessions by state"
+          anchor={{ ref: btn }}
+          align="start"
+          width={260}
+          entries={selectEntries(groups, selectExactly)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+      <span className="sb-head-acts mf-railsel" role="toolbar" aria-label={"Act on the " + selectedWords(n)}>
+        <RailSelectionBar />
         <Tooltip label="Clear the selection" kbd="Esc">
           <button
             type="button"

@@ -93,16 +93,20 @@ export const FOLD = {
   aboutWords: 1,
   /** The top box drops its key hint and shrinks to "Tell your agents, or search". */
   topBoxHint: 2,
+  /** The disk item keeps this computer and any low one. */
+  diskSome: 3,
+  /** The disk item keeps the lowest number alone. */
+  diskLeast: 4,
   /** The bottom bar's session facts fold to the branch alone. */
-  sessionFacts: 3,
+  sessionFacts: 5,
   /** The devices item drops the name to the `device` icon. */
-  deviceName: 4,
+  deviceName: 6,
   /** The usage item keeps one agent. */
-  usageOne: 5,
+  usageOne: 7,
   /** The lower bar's middle folds into a ▾ beside the tabs. */
-  lowerMiddle: 6,
+  lowerMiddle: 8,
   /** The view tabs drop their labels to icons (tooltips stay). */
-  viewLabels: 7,
+  viewLabels: 9,
 } as const;
 
 export type FoldStep = (typeof FOLD)[keyof typeof FOLD];
@@ -121,6 +125,9 @@ export type BarItemProps = {
   /** How the item is folded right now, or null at full width. */
   folded: FoldTo | null;
   bar: BarName;
+  /** The step of the rule now in force (an item that folds twice, the disk
+   * item, tells its two short forms apart by it), or null at full width. */
+  foldStep?: FoldStep | null;
 };
 
 export type BarPopoverProps = { ctx: BarContext; close: () => void };
@@ -170,8 +177,9 @@ type BarItemCommon = {
   /** A popover the item's <BarButton> opens: downward from the upper and
    * lower bars, upward from the bottom bar. */
   popover?: BarPopoverSpec;
-  /** How it folds in a narrow window. None: it never folds. */
-  foldAs?: FoldRule;
+  /** How it folds in a narrow window. None: it never folds. A list: it
+   * folds more than once, one rule per step (the disk item). */
+  foldAs?: FoldRule | readonly FoldRule[];
   /** Its row in the lower bar middle's ▾ when folded `to: "menu"`. */
   menuEntry?: (ctx: BarContext) => MenuItem;
 };
@@ -195,6 +203,20 @@ export type BarItemSpec = UpperBarItem | LowerBarItem | BottomBarItem;
 
 /** What is wrong with a set of items, one sentence each; empty when sound.
  * The registry refuses an item that would add a problem. */
+/** An item's fold rules as a list, lowest step first. */
+export function foldRules(it: Pick<BarItemCommon, "foldAs">): FoldRule[] {
+  if (!it.foldAs) return [];
+  const list: readonly FoldRule[] = Array.isArray(it.foldAs) ? it.foldAs : [it.foldAs as FoldRule];
+  return [...list].sort((a, b) => a.step - b.step);
+}
+
+/** The rule in force at a fold level, or null. */
+export function foldRuleAt(it: Pick<BarItemCommon, "foldAs">, level: number): FoldRule | null {
+  let hit: FoldRule | null = null;
+  for (const r of foldRules(it)) if (r.step <= level) hit = r;
+  return hit;
+}
+
 export function validateBarItems(items: readonly BarItemSpec[]): string[] {
   const problems: string[] = [];
   const barOf = new Map<string, BarName>();
@@ -212,10 +234,11 @@ export function validateBarItems(items: readonly BarItemSpec[]): string[] {
     if (it.view !== undefined && !(it.bar === "lower" && it.zone === "middle")) {
       problems.push(`"${it.id}": only the lower bar's middle belongs to a view`);
     }
-    if (it.foldAs?.to === "menu" && !(it.bar === "lower" && it.zone === "middle")) {
+    const toMenu = foldRules(it).some((r) => r.to === "menu");
+    if (toMenu && !(it.bar === "lower" && it.zone === "middle")) {
       problems.push(`"${it.id}": only the lower bar's middle folds into its ▾`);
     }
-    if (it.foldAs?.to === "menu" && !it.menuEntry) {
+    if (toMenu && !it.menuEntry) {
       problems.push(`"${it.id}": folds into the ▾ but has no menuEntry`);
     }
     if (it.defaultShown !== undefined && !it.optional) {
@@ -307,7 +330,7 @@ export function itemInContext(it: BarItemSpec, ctx: BarContext): boolean {
 
 /** The fold steps a bar's items use, lowest first, each once. */
 export function foldSteps(list: readonly BarItemSpec[]): FoldStep[] {
-  return [...new Set(list.flatMap((it) => (it.foldAs ? [it.foldAs.step] : [])))].sort((a, b) => a - b);
+  return [...new Set(list.flatMap((it) => foldRules(it).map((r) => r.step)))].sort((a, b) => a - b);
 }
 
 /** The fold level after `taken` steps of `steps` (0: nothing folded). */
@@ -321,7 +344,7 @@ export function foldLevel(steps: readonly FoldStep[], taken: number): number {
  * the other middle items that have a ▾ row go there meanwhile. */
 export function foldedAs(it: BarItemSpec, level: number, holder: string | null = null): FoldTo | null {
   if (holder && it.bar === "lower" && it.zone === "middle" && it.id !== holder && it.menuEntry) return "menu";
-  return it.foldAs && it.foldAs.step <= level ? it.foldAs.to : null;
+  return foldRuleAt(it, level)?.to ?? null;
 }
 
 /** The id of the drawn item that has the lower bar's middle now, or null. */

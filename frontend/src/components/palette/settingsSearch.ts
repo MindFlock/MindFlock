@@ -649,6 +649,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
       ["joint", "Tasks shared with a linked person", "Split a task, agree what each side delivers, and copy their work into your repo", ["joint task", "contract", "mirror", "shared task"]],
       ["guest-chat", "Session chat for guests", "A guest can send you messages in the session their link opens", ["chat", "guest chat", "session chat", "talk to guest"]],
       ["people-canvas", "People blocks on the Canvas", "A block per linked person on Routes › Canvas", ["people blocks", "person block", "people on canvas"]],
+      ["start-branch", "Pick the starting branch", "New › More options lists your branches; off, work starts from main", ["base branch", "start branch", "cut from", "fork from"]],
       ["trust", "Other ways to trust a computer", "Trusted Tailscale accounts, remote control, or a pasted token", ["trusted accounts", "tailnet trust", "remote control", "pair by token", "pasted token"]],
     ] as const
   ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "experimental", label: "Experimental → " + label, sub, terms: [...terms], anchor: "#experimental-" + id })),

@@ -42,7 +42,7 @@ import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type
 import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
-import { windowName } from "../../lib/windowName";
+import { nameWithComputer, windowName } from "../../lib/windowName";
 import { parseUnifiedDiff } from "../../lib/diff";
 import { isEditingTarget } from "../../lib/keymap";
 import { btnClass } from "../ui/Button";
@@ -166,7 +166,7 @@ function leadOf(card: Pick<Card, "title" | "device">, instances: readonly Instan
 /** Who the card is about, as the head writes it. */
 function whoWords(card: Card): string {
   if (card.todo) return "Your list";
-  if (card.title) return windowName(card.title);
+  if (card.title) return nameWithComputer(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "overlap") return card.where?.repo || "This project";
   if (card.kind === "ask") return card.served?.subject || "MindFlock";

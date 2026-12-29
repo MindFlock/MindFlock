@@ -112,7 +112,9 @@ describe("row density: more of the name fits on the line", () => {
 
   it("pads the row on the spacing scale, one nest step per level", () => {
     const row = rule(ROW_CSS, ".inst-row");
-    expect(row).toContain("padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest))");
+    // The tick box's gutter (--pick-w, ./rowPick) before the status icon.
+    expect(row).toContain("padding: 4px var(--s2) 4px calc(var(--s2) + var(--pick-w) + 14px * var(--nest))");
+    expect(row).toContain("--pick-w: 14px;");
     expect(row).toContain("min-height: var(--row-h)");
     expect(row).toContain("position: relative");
   });

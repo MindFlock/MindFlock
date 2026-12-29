@@ -27,6 +27,14 @@ GB free"); an older device's report lacks them (None / "unknown").
 for CPU. It is a different rule from ``cpu.level`` (the gauge's colour), and
 an older device's report reads ``unknown``.
 
+``disk`` is the free space where MindFlock keeps its work
+(:mod:`backend.web.core.disk_space`): ``{"free_mb", "total_mb", "level",
+"where"}``, level ok / low / critical / unknown, ``where`` "this disk" or
+"Windows drive C:" (inside WSL, when the Windows drive holding the virtual
+disk is the tighter one). An older device's report has none: ``disk`` is
+None there ("this MindFlock doesn't say"), never 0 or full; a disk that could
+not be read is level ``unknown`` with no numbers.
+
 Never raises; every number may be ``None`` (unknown).
 """
 
@@ -35,6 +43,8 @@ from __future__ import annotations
 import re
 import time
 from typing import Any, Dict, Optional
+
+from backend.web.core import disk_space as _disk
 
 #: CPU levels in rising order. fair-share and cpu_pressure name the top one
 #: differently ("high"/"critical" vs "overloaded"); both fold onto these.
@@ -137,6 +147,10 @@ def normalize(raw: Any) -> Dict[str, Any]:
             else None
         ),
         "heavy": heavy,
+        # None: the report has no disk (an older MindFlock): "not known".
+        "disk": (
+            _disk.normalize(raw["disk"]) if isinstance(raw.get("disk"), dict) else None
+        ),
         "at": _num(raw.get("at")) or time.time(),
         "source": str(raw.get("source") or "")[:20],
     }
@@ -228,7 +242,8 @@ def _from_gauges() -> dict:
 
 def headroom() -> dict:
     """This machine's headroom now (fair-share's when it has one), with the
-    ladder's CPU level as ``cpu.ladder``. Never raises."""
+    ladder's CPU level as ``cpu.ladder`` and its free disk space as
+    ``disk``. Never raises."""
     got = _from_fair_share()
     if got is None:
         try:
@@ -241,4 +256,6 @@ def headroom() -> dict:
         got["cpu"]["ladder"] = _cpu.level()
     except Exception:  # noqa: BLE001 — the report never fails over it
         pass
+    # Cached and read in a thread: a hung mount never holds the report.
+    got["disk"] = _disk.reading()
     return got

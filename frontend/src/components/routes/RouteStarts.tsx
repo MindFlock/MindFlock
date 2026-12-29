@@ -1,5 +1,8 @@
 /** Routes › Saved, the editor's **Starts** row (SPEC §7.2, §7.6): what starts
- * a saved route by itself, edited in place. The "When … starts" dialog
+ * a saved route by itself, said as ONE sentence that opens to edit in place:
+ * "Starts by hand · Change", "Starts with each new ticket · Change" (a
+ * built-in route: the sentence alone). Change opens the fields below; Done
+ * folds them back. The "When … starts" dialog
  * (flights/TakeoffDialog) retired into it; its fields are here, drawn with
  * the ui/ controls and laid out as the editor's other settings (label left,
  * control right):
@@ -21,7 +24,7 @@
  * Every change goes to the editor's `onChange`, which saves the route at once
  * (a typed field after a short pause). A built-in route is fixed: its Starts
  * reads as words. `focusStartsOf(id)` makes the next Starts drawn for that
- * route scroll into view with its segment focused (TakeoffDialog's door). */
+ * route open, scroll into view and focus its segment (TakeoffDialog's door). */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
@@ -60,6 +63,20 @@ import { NOT_SCHEDULED, routeStarts } from "./RouteList";
 import "./routeSide.css";
 
 // ---- pure helpers (tested in __tests__/routeStarts.test.ts) -----------------
+
+/** The Starts sentence: "Starts by hand", "Starts every day at 03:00",
+ * "Starts on weekdays at 09:00", "Starts with each new ticket", "Starts
+ * when main moves"; a schedule with no time is "Not scheduled yet"; a paused
+ * trigger says "(paused)". */
+export function startsSentence(plan: Pick<FlightPlan, "trigger">): string {
+  const kind = plan.trigger?.kind || "manual";
+  if (kind === "manual") return "Starts by hand";
+  const w = routeStarts(plan);
+  if (w === NOT_SCHEDULED) return NOT_SCHEDULED;
+  if (/^Each /.test(w)) return "Starts with each " + w.slice(5);
+  if (/^(Weekdays|Cron) /.test(w)) return "Starts on " + w.charAt(0).toLowerCase() + w.slice(1);
+  return "Starts " + w.charAt(0).toLowerCase() + w.slice(1);
+}
 
 /** "By hand"'s line: nothing starts it by itself. */
 export const BY_HAND_HINT = "Nothing starts it by itself: you pick it when you start work.";
@@ -222,28 +239,34 @@ export type RouteStartsProps = {
   /** A built-in route: read-only words. */
   fixed?: boolean;
   onChange: Change;
+  /** The fields open at first (tests); else shut, or open for focusStartsOf. */
+  initialOpen?: boolean;
 };
 
-export function RouteStarts({ plan, fixed, onChange }: RouteStartsProps) {
+export function RouteStarts({ plan, fixed, onChange, initialOpen }: RouteStartsProps) {
   const host = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(() => !!initialOpen || (!fixed && focusNext === plan.id));
   useEffect(() => {
     if (focusNext !== plan.id || !host.current) return;
     focusNext = "";
     host.current.scrollIntoView?.({ block: "nearest" });
-    host.current.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], button')?.focus();
+    host.current.querySelector<HTMLElement>('.rs-fields [role="radio"][aria-checked="true"], .rs-fields button, button')?.focus();
   }, [plan.id]);
-  if (fixed) {
-    return (
-      <section className="rs-starts" aria-label="What starts it" ref={host}>
-        <StartsRow label="Starts">
-          <span className="re-set-value">{routeStarts(plan)}</span>
-        </StartsRow>
-      </section>
-    );
-  }
   return (
     <section className="rs-starts" aria-label="What starts it" ref={host}>
-      <StartsFields plan={withSession(plan)} onChange={onChange} />
+      <p className="rs-sentence">
+        <span className="rs-says">{startsSentence(plan)}</span>
+        {!fixed && (
+          <Button size="sm" variant="quiet" className="rs-change" aria-expanded={open} aria-label={open ? "Done changing what starts it" : "Change what starts it"} onClick={() => setOpen((o) => !o)}>
+            {open ? "Done" : "Change"}
+          </Button>
+        )}
+      </p>
+      {open && !fixed && (
+        <div className="rs-fields">
+          <StartsFields plan={withSession(plan)} onChange={onChange} />
+        </div>
+      )}
     </section>
   );
 }

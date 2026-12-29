@@ -101,6 +101,7 @@ def _sleep(old: str, new: str) -> None:
     from backend.web.core import sleep as m
 
     move_key(m._WOKE_AT, old, new)
+    move_key(m._PERSON_WOKE_AT, old, new)
     move_key(m._WAKE_WHY, old, new)
     with m._LOCK:
         if move_key(m._load(), old, new):

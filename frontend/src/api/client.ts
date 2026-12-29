@@ -2,6 +2,7 @@
  * server's error message when it sent one. A 401 means the access-token gate
  * turned on mid-session: reload so the auth screen takes over. */
 
+import { PERSON_HEADER, sendingWords, withSendingToast } from "../lib/pastePaths";
 import { toast } from "../lib/toast";
 import { guardNoticeText, mayCarryGuard } from "./guardNotice";
 
@@ -20,12 +21,27 @@ export class ApiError extends Error {
  * ApiError (the server's message when it sent one) on non-2xx. Resolves to the
  * raw response text. */
 async function request(path: string, opts?: RequestInit & { json?: unknown }): Promise<string> {
+  // A path in words for a session on another computer: the server carries
+  // the file there first (lib/pastePaths), so the answer may take a moment.
+  return withSendingToast(sendingWords(path, opts || {}), () => send(path, opts));
+}
+
+/** The app's own page says so on every request (lib/pastePaths): only such a
+ * request may make the server read a file the person named. */
+function personHeaders(h: HeadersInit | undefined): Headers {
+  const out = new Headers(h || {});
+  out.set(PERSON_HEADER, "1");
+  return out;
+}
+
+async function send(path: string, opts?: RequestInit & { json?: unknown }): Promise<string> {
   const init: RequestInit = { ...opts };
   if (opts && "json" in opts && opts.json !== undefined) {
     init.method = init.method || "POST";
     init.headers = { "Content-Type": "application/json", ...(init.headers || {}) };
     init.body = JSON.stringify(opts.json);
   }
+  init.headers = personHeaders(init.headers);
   let r: Response;
   try {
     r = await fetch(path, init);
@@ -115,7 +131,7 @@ export function apiText(path: string, opts?: RequestInit & { json?: unknown }): 
  * Response comes back whatever its status — the caller reads the body the way
  * it needs (arrayBuffer, or json for the error). */
 export async function apiRaw(path: string, init?: RequestInit): Promise<Response> {
-  const r = await fetch(path, init);
+  const r = await fetch(path, { ...init, headers: personHeaders(init?.headers) });
   if (r.status === 401) {
     location.reload();
     throw new ApiError(401, "unauthorized", null);

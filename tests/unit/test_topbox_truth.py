@@ -373,19 +373,27 @@ def test_a_held_line_past_the_cap_is_no_refused_place():
 # --------------------------------------------------------------------------- #
 # Found by the owner-style run: three loose messages the router got wrong
 # --------------------------------------------------------------------------- #
-def test_words_naming_a_session_on_another_computer_are_held_not_sent_here():
+def test_words_naming_a_session_on_another_computer_go_to_it_there():
     # The fixture's mac-mini::docs-search: "docs search" shares "search,
-    # index" with search-index's task, which took it.
+    # index" with search-index's task, which once took it. Wave 1.35: that
+    # session is reachable, so it goes to its queue there, never here.
     for split in (_one, _given):
         p = split("the docs search on the mac mini should index the changelog too")
-        assert p["to"] is None
-        assert p["why"] == "docs-search is on mac-mini, not this computer."
-        assert [c["kind"] for c in p["choices"]] == ["new"]
-    # a session here by that name is named, and goes there
+        assert p["to"]["title"] == "mac-mini::docs-search"
+        assert "docs-search on mac-mini" in p["why"]
+        assert p["where"]["key"] == "mac-mini"
+    # a session here by that name too: the same question the router asks
     rows = _rows() + [{"title": "docs-search", "activity": "idle", "path": "/x"}]
-    assert (
-        _one("docs-search: index the changelog", rows)["to"]["title"] == "docs-search"
-    )
+    p = _one("docs-search: index the changelog", rows)
+    assert p["to"] is None
+    assert p["why"] == "Which docs-search: here or on mac-mini?"
+    assert [c["title"] for c in p["choices"]] == [
+        "docs-search",
+        "mac-mini::docs-search",
+    ]
+    # said with "here", it is this computer's
+    p = _one("tell docs-search here to index the changelog", rows)
+    assert p["to"]["title"] == "docs-search"
     # a short remote name names nothing
     assert pr.remote_names(
         [{"title": "mini::api"}, {"title": "mini::docs-search"}]

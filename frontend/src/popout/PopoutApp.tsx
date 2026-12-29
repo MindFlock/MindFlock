@@ -12,6 +12,7 @@
  * (state/store.ts `save`). The keymap keeps only the shortcuts that act on
  * this pane; Ctrl+W here is "Back to main window", never Close. */
 
+import { computerName, nameIsShared } from "../lib/windowName";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Instance } from "../api/types";
 import { queryClient, refreshInstances, useInstances, type EventEnvelope } from "../state/queries";
@@ -301,7 +302,10 @@ export function PopoutApp() {
     if (inst) noteActivity(inst);
   }, [inst]);
 
-  useOwnTitle((name || title) + " — MindFlock");
+  // Its computer beside the name when another computer has a session of
+  // that name: two pop-outs side by side must not read alike.
+  const where = nameIsShared(title) ? computerName(title) || "this computer" : "";
+  useOwnTitle((name || title) + (where ? " on " + where : "") + " — MindFlock");
 
   // The pane draws focused, and the keymap's focused-session shortcuts
   // (Ctrl+K chords, Alt+G) act on it.

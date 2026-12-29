@@ -173,16 +173,20 @@ describe("the page", () => {
     const html = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "saved" }));
     expect(html).toContain('id="routes-page"');
     expect(html).toContain('data-tab="saved"');
-    expect(html).toContain('<span class="re-item-sub">By hand · 1 running</span>');
+    // No "By hand": only what is not by hand.
+    expect(html).not.toContain("By hand");
     // A schedule with no time is not scheduled (judge 8 finding 2).
-    expect(html).toContain('<span class="re-item-sub">Not scheduled yet</span>');
-    // The first route is picked when none is named: the list editor opens it.
-    expect(html).toMatch(/<section class="re-editor" aria-label="Route: Ship it" data-route="builtin:ship">/);
-    expect(html).toContain('value="Ship it"');
-    // Its Starts row and the right column (T-044).
+    expect(html).toContain('<span class="re-item-starts">Not scheduled yet · </span>');
+    // A ready-made route with a session on it stays in sight under the shut
+    // fold, with its small mark.
+    expect(html).toContain('class="re-list-more" aria-expanded="false"');
+    expect(html).toMatch(/data-route="builtin:ship"[\s\S]*?aria-label="1 running"/);
+    // Your own route opens first when none is named.
+    expect(html).toMatch(/<section class="re-editor" aria-label="Route: Nightly chores" data-route="p_2">/);
+    // Its Starts sentence; no right column.
     expect(html).toContain('<section class="rs-starts" aria-label="What starts it">');
-    expect(html).toContain('<aside class="rs-side" aria-label="About Ship it">');
-    expect(html).toContain("1 session on it now: api-auth");
+    expect(html).toContain('<span class="rs-says">Not scheduled yet</span>');
+    expect(html).not.toContain("rs-side");
   });
 
   it("Running by itself draws the server's list: a session on a route, and not one that is idle", async () => {

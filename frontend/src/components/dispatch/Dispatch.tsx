@@ -38,6 +38,7 @@ import { splitThoughts } from "../omnibox/thoughts";
 import type { Instance } from "../../api/types";
 import { busyFor, dropKept, noteFor, undoKeep, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
 import { KEEP_AS_IDEA } from "./sentMove";
+import { WAIT_WORDS, pressEnter, useTopBoxFiles } from "../omnibox/topBoxFiles";
 import "./Dispatch.css";
 
 /** A message becomes at most this many pieces (the engine's PIECES_MAX). */
@@ -112,7 +113,7 @@ export function whenWords(atS: number, now: number = Date.now()): string {
 }
 
 /** What the row says after the place while the server still moves it. */
-export function movingWords(p: Pick<DPiece, "state" | "goes_at" | "seconds_left">, now: number = Date.now()): string {
+export function movingWords(p: Pick<DPiece, "state" | "goes_at" | "seconds_left"> & Partial<Pick<DPiece, "to">>, now: number = Date.now()): string {
   if (p.state === "waiting") {
     const left = p.goes_at ? Math.max(0, Math.ceil(p.goes_at - now / 1000)) : Math.ceil(p.seconds_left || 0);
     return left > 0 ? "goes in " + left + " s" : "going now";
@@ -120,6 +121,8 @@ export function movingWords(p: Pick<DPiece, "state" | "goes_at" | "seconds_left"
   if (p.state === "sending") return "sending…";
   if (p.state === "undoing") return "taking it back…";
   if (p.state === "queued") return "in its queue";
+  // It lives on another computer: the words are left on its queue there.
+  if (p.state === "sent" && p.to?.kind === "session" && Object.keys(p.to.away || {}).length) return "in its queue there";
   return "";
 }
 
@@ -429,7 +432,10 @@ function PanelBody() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Pictures and files: chips at once, a send waits for them (topBoxFiles).
+  const files = useTopBoxFiles(fieldRef, text, setText);
   const send = async () => {
+    if (files.waitThen(() => pressEnter(fieldRef.current))) return;
     const t = text.trim();
     if (!t || d.sending) return;
     setError("");
@@ -445,6 +451,7 @@ function PanelBody() {
 
   const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
+    if (files.composer.onKeyDown(e)) return; // the file: picker took the key
     if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       void send();
@@ -487,12 +494,19 @@ function PanelBody() {
           aria-label="Tell your agents anything"
           value={text}
           spellCheck
+          onPaste={files.composer.onPaste}
+          onDragOver={files.composer.onDragOver}
+          onDragLeave={files.composer.onDragLeave}
+          onDrop={files.composer.onDrop}
           onChange={(e) => {
             setText(e.target.value);
+            files.composer.onInput(e.target);
             if (error) setError("");
           }}
           onKeyDown={onKey}
         />
+        {files.composer.chips}
+        {files.composer.popup}
         {error ? (
           <div className="dsp-extra dsp-warn" role="alert">
             {error}
@@ -500,9 +514,10 @@ function PanelBody() {
         ) : null}
         <div className="dsp-row">
           {micShown ? <Button size="sm" variant="quiet" icon="mic" aria-label="Speak instead" title="Speak instead: the words land in this box" onClick={() => listenInto(fieldRef.current)} /> : null}
-          <span className="dsp-muted">{d.sending ? "Splitting it into thoughts…" : soFar || "Enter sends · Shift+Enter for a new line"}</span>
+          {files.composer.attach}
+          <span className="dsp-muted">{files.composer.busy ? WAIT_WORDS : d.sending ? "Splitting it into thoughts…" : soFar || "Enter sends · Shift+Enter for a new line"}</span>
           <span className="dsp-grow" />
-          <Button size="sm" variant="primary" disabled={!text.trim() || d.sending} onClick={() => void send()}>
+          <Button size="sm" variant="primary" disabled={(!text.trim() && !files.composer.busy) || d.sending} onClick={() => void send()}>
             Send <Kbd>↵</Kbd>
           </Button>
         </div>

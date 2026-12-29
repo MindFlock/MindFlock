@@ -213,16 +213,16 @@ describe("wiring", () => {
     const src = code("lib/renameSession.ts");
     const fn = src.slice(src.indexOf("export async function renameSession"));
     const before = fn.indexOf("let spot = focusSpot(title)");
-    const request = fn.indexOf('instApi<RenameAnswer>(title, "/rename"');
-    const again = fn.indexOf("spot = spot || focusSpot(title) || focusSpot(now) ||");
-    const move = fn.indexOf("moveSessionTitle(title, now)");
+    const request = fn.indexOf('instApi<RenameAnswer>(cur, "/rename"');
+    const again = fn.indexOf("spot = spot || focusSpot(cur) || focusSpot(now) ||");
+    const move = fn.indexOf("moveSessionTitle(cur, now)");
     const keep = fn.indexOf("keepFocusAcrossRename(spot, now)");
     expect(before).toBeGreaterThan(-1);
     expect(before).toBeLessThan(request);
     expect(request).toBeLessThan(again);
     expect(again).toBeLessThan(move);
     expect(move).toBeLessThan(keep);
-    expect(fn).toMatch(/sel === title \|\| sel === now \? PANE_TERMINAL : null/);
+    expect(fn).toMatch(/sel === cur \|\| sel === now \? PANE_TERMINAL : null/);
   });
 
   it("the rail's rename input hands the keyboard back to its row on Enter and Escape", () => {

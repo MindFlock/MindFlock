@@ -1,14 +1,22 @@
 /** Routes › Saved, the editor (SPEC §7.2): a saved route edited as a list of
  * rows, never on a canvas.
  *
- *   title       rename in place
- *   Show in New ★   a switch: the route joins (or leaves) the route
- *               picker's chips (POST /api/flights/plans/starred); under it
- *               the picker's own preview line ("5 stops · asks you once, at
- *               green CI", the server's `needs_you`), so a change shows there
- *   the line    the full ProgressLine at its fixed 96 px pitch, left-aligned:
- *               a 2-stop route draws short, a 5-stop one long
- *   stop rows   drag to reorder, `+` between rows, ⋯ per row (Move up, Move
+ *   title       rename in place, with Show in New ★ (a switch: the route
+ *               joins or leaves the route picker's chips, POST
+ *               /api/flights/plans/starred) and ⋯
+ *   what it does   ONE sentence (lib/routeDoes), then the picker's own
+ *               preview words ("5 stops · asks you once, at green CI", the
+ *               server's `needs_you`), so a star or an edit shows there
+ *   facts       one quiet line when there is something to say: used by
+ *               (default at New, a ticket source, the sessions on it now)
+ *               and how long a run usually takes (RouteSide `RouteFacts`);
+ *               nothing when there is not
+ *   Starts      one sentence that opens to edit: "Starts by hand · Change"
+ *               (RouteStarts)
+ *   stop rows   the stops, drawn ONCE (the line of circles is the Canvas's):
+ *               name and one whole line of what it does, wrapped, never cut;
+ *               the grip and ⋯ show on hover or focus.
+ *               Drag to reorder, `+` between rows, ⋯ per row (Move up, Move
  *               down, Duplicate, Pause before it, Remove). A row opens in
  *               place with what matters: the kind's own first fields (StopField,
  *               shared with the stop dialog), **If it fails** `Stop and ask me
@@ -22,7 +30,8 @@
  * pause): POST /api/flights/plans, the same call the canvas's Save made. The
  * four built-in lane routes are fixed: drawn read-only with Duplicate.
  *
- * `SavedRoutes` is the whole Saved tab: the list (RouteList), the editor, and
+ * `SavedRoutes` is the whole Saved tab: the list (RouteList), the editor
+ * (two columns: the right column of facts went into the facts line), and
  * New route's Blank / Describe it / Duplicate. */
 
 import { pageWords } from "../../words";
@@ -51,7 +60,7 @@ import {
 import { describeSteps, refreshFlights, savePlanResult } from "../../lib/flightsApi";
 import { canFail, stopDoes } from "../../lib/stopEditing";
 import type { CatalogDrop } from "../../lib/stopCatalog";
-import { useConfig, useFlightKinds, useFlightPlans, useInstances } from "../../state/queries";
+import { useFlightKinds, useFlightPlans, useInstances } from "../../state/queries";
 import { StopField, WhenField, choiceLabel, cleanLabel, fieldState, kindName } from "../flights/StopParts";
 import { StopCatalog } from "../flights/StopCatalog";
 import { Button } from "../ui/Button";
@@ -62,11 +71,10 @@ import { Field } from "../ui/Field";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { Switch } from "../ui/Switch";
-import { ProgressLine } from "./ProgressLine";
 import { MAX_CHIPS, routePreview, starredRoutes } from "./RoutePicker";
 import { ImportRoutesDialog, RouteMoreButton } from "./RouteFileIO";
 import { RouteListView, firstShownRoute, isFixedRoute } from "./RouteList";
-import { RouteSide } from "./RouteSide";
+import { RouteFacts, routeDoes } from "./RouteSide";
 import { RouteStarts } from "./RouteStarts";
 import "./routeEditor.css";
 
@@ -235,6 +243,10 @@ export function duplicateOf(p: FlightPlan, plans: readonly Pick<FlightPlan, "nam
   };
 }
 
+/** A session's route that waits on you (a stop, a failure, a pause): the
+ * list's mark says so. */
+const WAITS_ON_YOU = new Set(["halted", "waiting_you", "paused"]);
+
 // ---- the rows -----------------------------------------------------------------
 
 type StepPatch = Partial<FlightStep>;
@@ -372,9 +384,12 @@ export type RouteEditorProps = {
   onDuplicate(id: string): void;
   /** The row open on mount (tests). */
   initialOpen?: string;
+  /** The facts line under the title (RouteSide `RouteFacts`; it reads the
+   * server, so the Saved tab passes it in). */
+  facts?: ReactNode;
 };
 
-export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: RouteEditorProps) {
+export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen, facts }: RouteEditorProps) {
   const fixed = isFixedRoute(plan);
   const [draft, setDraft] = useState<FlightPlan>(plan);
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
@@ -513,7 +528,10 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
     if (over !== drag.over) setDrag({ ...drag, over });
   };
 
+  // The picker's preview: "11 stops · asks you once, at green CI". When the
+  // sentence is said from the stops it already says when it asks.
   const preview = useMemo(() => routePreview(plan.id, plans, kinds), [plan.id, plans, kinds]);
+  const tail = !preview ? "" : (draft.description || "").trim() ? preview.text : preview.text.split(" · ")[0];
   const steps = draft.steps;
   const full = steps.length >= ROUTE_MAX_STOPS;
   const fullWhy = `A route has at most ${ROUTE_MAX_STOPS} stops`;
@@ -536,11 +554,21 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
           // The name is a field: a pencil says so before it is clicked
           // (newcomer judge 4, finding 10). A click on the pencil goes to it.
           <label className="re-title-edit" title="Rename this route">
-            <input
+            {/* A textarea of one line, so a long name wraps, never cut; Enter
+                ends the edit (a name has no line breaks). */}
+            <textarea
               className="re-title re-title-input"
               aria-label="Route name"
+              rows={1}
+              spellCheck={false}
               value={draft.name}
-              onChange={(e) => commit({ ...latest.current, name: e.target.value }, 600)}
+              onChange={(e) => commit({ ...latest.current, name: e.target.value.replace(/[\r\n]+/g, " ") }, 600)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
               onBlur={() => {
                 if (!latest.current.name.trim()) commit({ ...latest.current, name: plan.name || "New route" });
               }}
@@ -558,16 +586,14 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
         </label>
         <RouteMoreButton plan={plan} />
       </header>
-      {preview && (
-        <p className="re-preview" aria-label="The picker's preview">
-          <span className="re-preview-glyphs" aria-hidden="true">
-            {preview.glyphs.map((g, i) => (
-              <Icon key={i} name={g.glyph} size={14} />
-            ))}
-          </span>
-          <span>{preview.text}</span>
-        </p>
-      )}
+      {/* What it does, in one sentence; how many stops and when it asks you
+          after it, as the picker's preview says (a route's own description
+          does not say when it asks). */}
+      <p className="re-does">
+        {routeDoes(draft)}
+        {tail && <span className="re-does-count">{" " + tail + "."}</span>}
+      </p>
+      {facts}
       <RouteStarts key={plan.id} plan={draft} fixed={fixed} onChange={(p, delay) => commit({ ...latest.current, ...p }, delay)} />
       {fixed && (
         <div className="re-fixed">
@@ -582,7 +608,6 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
           {error}
         </p>
       )}
-      {steps.length > 0 && <ProgressLine size="full" plan={{ name: draft.name, steps }} kinds={kinds} className="re-line" />}
       <ol className="re-rows" onDragOver={(e) => drag && e.preventDefault()} onDrop={onDrop}>
         {steps.map((s, i) => {
           const def = kindOf(s.kind);
@@ -620,7 +645,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
                   </span>
                   <span className="re-row-text">
                     <span className="re-row-title">{s.title}</span>
-                    <span className="re-row-help">{stopDoes(s, steps.slice(0, i)) || def?.summary || kindName(def, s.kind)}</span>
+                    <span className="re-row-help">{stopDoes(s, steps.slice(0, i), true) || def?.summary || kindName(def, s.kind)}</span>
                   </span>
                   {you && (
                     <span className="re-row-you">
@@ -716,7 +741,6 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
   const { data: plans, isLoading } = useFlightPlans();
   const { data: kinds } = useFlightKinds();
   const { data: instances } = useInstances();
-  const { data: config } = useConfig();
   const [describing, setDescribing] = useState(false);
   const [importing, setImporting] = useState(false);
   const list = plans || [];
@@ -724,13 +748,15 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
   // not a folded 10-stop route; judge 6 newcomer 6).
   const plan = list.find((p) => p.id === picked) || firstShownRoute(list);
   const running = useMemo(() => {
-    const m = new Map<string, number>();
+    const all = new Map<string, number>();
+    const waiting = new Map<string, number>();
     for (const i of instances || []) {
       if (!i.flight || !isLive(i.flight)) continue;
       const name = i.flight.plan_name || "";
-      m.set(name, (m.get(name) || 0) + 1);
+      all.set(name, (all.get(name) || 0) + 1);
+      if (WAITS_ON_YOU.has(i.flight.state)) waiting.set(name, (waiting.get(name) || 0) + 1);
     }
-    return m;
+    return { all, waiting };
   }, [instances]);
 
   const create = async (p: FlightPlan, what: string) => {
@@ -752,14 +778,13 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
 
   if (plans === null) return <Empty icon="route" title="Routes are not available" line="This server has no routes." />;
   return (
-    <div className={"re-saved" + (plan ? " rs-with-side" : "")}>
+    <div className="re-saved">
       <RouteListView
         plans={list}
-        kinds={kinds}
         picked={plan?.id || ""}
         onPick={onPick}
-        running={running}
-        defaultRoute={config?.default_route}
+        running={running.all}
+        waiting={running.waiting}
         onBlank={blank}
         onDescribe={() => setDescribing(true)}
         onDuplicate={duplicate}
@@ -767,7 +792,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
       />
       <div className="re-col">
         {plan ? (
-          <RouteEditor plan={plan} plans={list} kinds={kinds} onDuplicate={duplicate} />
+          <RouteEditor plan={plan} plans={list} kinds={kinds} onDuplicate={duplicate} facts={<RouteFacts plan={plan} />} />
         ) : (
           !isLoading && (
             <Empty
@@ -778,7 +803,6 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
           )
         )}
       </div>
-      {plan && <RouteSide plan={plan} />}
       {importing && (
         <ImportRoutesDialog
           onCancel={() => setImporting(false)}

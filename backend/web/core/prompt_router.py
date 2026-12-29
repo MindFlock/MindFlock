@@ -65,6 +65,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, read_json
+from backend.web.core import computer_words as _cw
 from backend.web.core import message_kind as _mk
 from backend.web.core import repo_guess as _repo_guess
 from backend.web.core import voice_router as _voice_router
@@ -92,16 +93,52 @@ Ask = Callable[[str], str]
 # Sessions
 # --------------------------------------------------------------------------- #
 def candidates(rows: Iterable) -> List[dict]:
-    """The rows a prompt may go to: this device's titled sessions, not
+    """The rows a prompt may go to: every computer's titled sessions, not
     pending, not hidden by a feature (a Verify checklist), not a quiet
-    agent check — the ones a person types to."""
+    agent check — the ones a person types to. A session on another computer
+    (``<computer>::<name>``) is one like the rest (wave 1.35): it is called
+    by its own name (``name``), and what is sent goes to its queue there.
+    One a peer link shares is not: it is that person's. Nor is one whose
+    computer has not answered lately when a session here has its name: the
+    name then means the one here."""
     out = []
-    for r in _voice_router._listed(rows):
-        title = str(r.get("title") or "")
-        if r.get("device") or "::" in title or r.get("pending") or r.get("quiet"):
+    listed = _voice_router._listed(rows)
+    here = {
+        str(r.get("title") or "").lower()
+        for r in listed
+        if not is_remote(r) and not r.get("pending")
+    }
+    for r in listed:
+        if r.get("pending") or r.get("quiet") or r.get("remote_peer"):
             continue
+        if is_remote(r):
+            title = str(r.get("title") or "")
+            if "::" not in title:
+                continue
+            name = str(r.get("display_title") or title.split("::", 1)[1])
+            if r.get("device_quiet") and name.lower() in here:
+                continue
+            r = dict(r, name=name)
         out.append(r)
     return out
+
+
+def is_remote(row: dict) -> bool:
+    """A session on another computer (``<computer>::<name>``)."""
+    return bool(row.get("device")) or "::" in str(row.get("title") or "")
+
+
+def local_rows(rows: Iterable) -> List[dict]:
+    """``rows`` without the sessions of other computers."""
+    return [r for r in rows or [] if isinstance(r, dict) and not is_remote(r)]
+
+
+def computer_of(row: dict) -> str:
+    """How a person calls the computer a remote row is on ("" here)."""
+    if not is_remote(row):
+        return ""
+    title = str(row.get("title") or "")
+    return str(row.get("device_label") or row.get("device") or title.split("::")[0])
 
 
 #: Days a closed session stays a place a follow-up goes to (wave 1.28:
@@ -970,6 +1007,12 @@ def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
                 "choices": names[:CHOICES_MAX],
             }
         text = "@%s %s" % (names[0], many["body"])  # one session named twice
+    # A name a session here and one on another computer share: said with
+    # its computer ("acme-api on mac-mini", "acme-api here") it is that one;
+    # said plainly, the person picks: never a silent send to the wrong one.
+    which = _which_computer(text, sessions, rows)
+    if which is not None:
+        return which
     got = addressed(text, rows)
     if got is not None:
         if got["row"] is not None:
@@ -1319,9 +1362,12 @@ PLACE_KINDS = ("session", "new", "idea", "schedule", "ticket", "remind")
 #: waits for a person to pick a place; ``sending`` / ``undoing``: claimed by
 #: one caller, so nothing goes twice; ``sent``: it reached its place (for a
 #: session: typed in); ``queued``: in the session's queue, not typed yet;
-#: ``failed``: it never went; ``undone``: taken back.
+#: ``failed``: it never went; ``undone``: taken back; ``later``: for a
+#: computer that is not answering, kept here and sent once when it is back
+#: (:func:`claim_later`).
 PIECE_STATES = (
     "waiting",
+    "later",
     "held",
     "sending",
     "sent",
@@ -1682,8 +1728,16 @@ def place_words(p: Optional[dict]) -> str:
         return "anyone"
     kind = p.get("kind")
     if kind == "session":
-        return ", ".join([p.get("title") or ""] + list(p.get("also") or []))
+        names = [p.get("title") or ""] + list(p.get("also") or [])
+        return ", ".join(
+            "%s on %s" % (n.split("::", 1)[1], p.get("device_label") or n.split("::")[0])
+            if "::" in n
+            else n
+            for n in names
+        )
     if kind == "new":
+        if p.get("device"):
+            return "a new session on %s" % (p.get("device_label") or p["device"])
         return "a new session"
     if kind == "idea":
         return "your ideas"
@@ -1696,6 +1750,8 @@ def place_words(p: Optional[dict]) -> str:
 
 def _same_place(a: Optional[dict], b: Optional[dict]) -> bool:
     if not a or not b or a.get("kind") != b.get("kind"):
+        return False
+    if (a.get("device") or "") != (b.get("device") or ""):
         return False
     kind = a.get("kind")
     if kind == "session":
@@ -1863,13 +1919,14 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     if got is not None:
         if got["row"] is not None:
             title = _name(got["row"])
+            called = str(got["row"].get("name") or title)
             typed = str(got.get("name") or "")
             # A near match is not "You named it": say what was typed
             # (newcomer judge 5: "You named add-dark-mode-toggle." for
             # @add-dark-mod-tog).
             why = (
                 "You named %s." % title
-                if not typed or typed.lower() == title.lower()
+                if not typed or typed.lower() in (title.lower(), called.lower())
                 else "Closest to “%s”: %s." % (typed, title)
             )
             return _piece(
@@ -1959,6 +2016,18 @@ def _named_elsewhere(
             continue
         said = r"(?<![\w-])" + r"[-_\s]+".join(parts) + r"(?![\w-])"
         if re.search(said, t, re.I):
+            title = "%s::%s" % (dev, name)
+            row = next((r for r in rows if _name(r) == title), None)
+            if row is not None:
+                # Reachable (wave 1.35): it goes to its queue there.
+                return _piece(
+                    t,
+                    place_session(title),
+                    "high",
+                    "You named it: %s on %s." % (name, computer_of(row) or dev),
+                    "name",
+                    quote=text,
+                )
             return _held(
                 t,
                 elsewhere_words(name, dev),
@@ -1967,6 +2036,283 @@ def _named_elsewhere(
                 quote=text,
             )
     return None
+
+
+def _said(name: str) -> str:
+    """A pattern for ``name`` as written or with spaces for its dashes."""
+    parts = [re.escape(x) for x in re.split(r"[-_\s]+", name) if x]
+    return r"(?<![\w-])" + r"[-_\s]+".join(parts) + r"(?![\w-])" if parts else ""
+
+
+#: "here", "on this computer", "on this machine" after a name.
+_HERE_RE = r"\s+(?:here|on\s+this\s+(?:computer|machine|one))(?![\w-])"
+
+
+def _remote_twins(sessions: Iterable, rows: List[dict]) -> List[Tuple[str, str, dict]]:
+    """``(name, computer, row)`` for every session on another computer that
+    is reachable now (its computer answered lately); ``computer`` is how a
+    person calls it (its host name, else its key)."""
+    out = []
+    for r in sessions or []:
+        if not isinstance(r, dict) or r.get("device_quiet") or r.get("remote_peer"):
+            continue
+        title = str(r.get("title") or "")
+        if "::" not in title:
+            continue
+        dev, name = title.split("::", 1)
+        name = str(r.get("display_title") or name)
+        if name:
+            out.append((name, str(r.get("device_label") or dev), r))
+    return out
+
+
+def _computer_said(computer: str, key: str) -> str:
+    """A pattern for "on <computer>": its host name or key, dashes or
+    spaces, "the" allowed ("on the mac mini")."""
+    names = {computer, key}
+    alts = [_said(n) for n in names if n and _said(n)]
+    if not alts:
+        return ""
+    return r"\s+on\s+(?:the\s+)?(?:%s)" % "|".join(alts)
+
+
+def _which_computer(text: str, sessions: Iterable, rows: List[dict]) -> Optional[dict]:
+    """The name ``text`` addresses (``tell acme-api to …``, ``@acme-api …``)
+    when another computer has a session of that name: ``acme-api on
+    mac-mini`` → that one (``target`` is ``mac-mini::acme-api``);
+    ``acme-api here`` → this computer's; plainly ``acme-api`` while both
+    exist → nothing sent, the question "Which one: here or on mac-mini?"
+    with one choice for each. None when no such name is addressed."""
+    t = str(text or "")
+    rows = local_rows(rows)
+    here = {_name(r): r for r in rows}
+    for name, computer, rrow in _remote_twins(sessions, rows):
+        said = _said(name)
+        if not said or not re.search(said, t, re.I):
+            continue
+        rtitle = str(rrow.get("title") or "")
+        key = rtitle.split("::", 1)[0]
+        on = _computer_said(computer, key)
+        m = re.search(said + "(?P<on>" + on + ")", t, re.I) if on else None
+        if m:
+            # Named with its computer: that computer's session, standing in
+            # under its plain name for the matcher.
+            plain = t[: m.start("on")] + t[m.end("on") :]
+            stand_in = dict(rrow, title=name, device="", _elsewhere=rtitle)
+            got = addressed(plain, [r for r in rows if _name(r) != name] + [stand_in])
+            if (
+                got is not None
+                and got["row"] is not None
+                and got["row"].get("_elsewhere") == rtitle
+            ):
+                return {
+                    "text": got["body"],
+                    "how": "name",
+                    "target": rtitle,
+                    "new": False,
+                    "confidence": "high",
+                    "reason": "You named it: %s on %s." % (name, computer),
+                    "choices": [rtitle],
+                }
+            continue
+        if name not in here:
+            continue
+        mh = re.search(said + "(?P<here>" + _HERE_RE + ")", t, re.I)
+        plain = t[: mh.start("here")] + t[mh.end("here") :] if mh else t
+        got = addressed(plain, rows)
+        if got is None or got["row"] is None or _name(got["row"]) != name:
+            continue
+        if mh:
+            return {
+                "text": got["body"],
+                "how": "name",
+                "target": name,
+                "new": False,
+                "confidence": "high",
+                "reason": "You named it: %s on this computer." % name,
+                "choices": [name],
+            }
+        return {
+            "text": got["body"],
+            "how": "name",
+            "target": None,
+            "new": False,
+            "confidence": "low",
+            "reason": which_words(name, computer),
+            "choices": [name, rtitle],
+            "which": {
+                "name": name,
+                "here": name,
+                "there": rtitle,
+                "computer": computer,
+            },
+        }
+    return None
+
+
+# --- another computer, said in the words (wave 1.35) ----------------------- #
+def place_on(text: str, comp: dict, guess) -> dict:
+    """New work on another computer (``comp``, core.computer_words): named
+    from the words; ``repo_here`` is the project the words mean HERE (its
+    path and name), for the route to find the same project there (by its
+    git remote, then its name) before it starts."""
+    out = place_new(text)
+    g = guess(text) if guess else None
+    if g and g.get("path"):
+        out["repo_here"] = {
+            "path": str(g["path"]),
+            "name": str(g.get("name") or _folder({"path": g["path"]})),
+        }
+    out["device"] = str(comp.get("key") or "")
+    out["device_label"] = _cw.label(comp)
+    return out
+
+
+def offline_words(comp: dict) -> str:
+    """What a piece for a computer that is not answering asks."""
+    return "%s is offline. Start it here, or when it is back?" % _cw.label(comp)
+
+
+def quiet_words(label: str) -> str:
+    """What a piece for a session on a computer not heard from lately asks."""
+    return (
+        "%s has not answered lately. Send it when it is back, or start it here?"
+        % label
+    )
+
+
+def _taken_names(rows: List[dict], projects) -> List[str]:
+    """Names of sessions and projects here: "<name>:" or "work on <name>"
+    with one of these is that, not a computer of that name."""
+    out = [_name(r) for r in local_rows(rows)]
+    out += [n for n, _p in _known_projects(local_rows(rows), projects or [])]
+    return out
+
+
+def _computer_piece(
+    t: str,
+    rows: List[dict],
+    sessions: List[dict],
+    remote,
+    guess,
+    projects,
+    comps: Optional[List[dict]],
+) -> Optional[dict]:
+    """The piece when its words say which computer (``on ml-rig``,
+    ``ml-rig: …``, ``on my laptop``): those words taken out, it goes to a
+    session there it names, else it is new work there. This computer said:
+    placed here as usual, among this computer's sessions only. Two
+    computers fit: held, asking which. Offline: held, "start it here, or
+    when it is back?". None when no computer is said."""
+    if not comps:
+        return None
+    w = _cw.find(t, comps, _taken_names(rows, projects))
+    if w is None:
+        return None
+    fits = w["computers"]
+    body = _body(w["text"])
+    if not body:
+        return _held(
+            t,
+            "It says where (%s), not what to do there." % w["said"],
+            "name",
+            [],
+            quote=t,
+        )
+    if len(fits) > 1:
+        return _held(
+            body,
+            _cw.which_words(fits),
+            "name",
+            [place_new(body, guess(body)) if c.get("here") else place_on(body, c, guess)
+             for c in fits[:2]],
+            quote=t,
+        )
+    comp = fits[0]
+    where = {"key": comp["key"], "label": _cw.label(comp), "here": bool(comp.get("here"))}
+    if comp.get("here"):
+        mine = local_rows(rows)
+        p = _place_one(body, mine, local_rows(sessions), [], guess, projects)
+        p["quote"] = t
+        p["where"] = where
+        return p
+    key = comp["key"]
+    there = []
+    for r in rows:
+        title = str(r.get("title") or "")
+        if is_remote(r) and title.split("::", 1)[0] == key:
+            there.append(
+                dict(r, title=str(r.get("name") or title), device="", _there=title)
+            )
+    named = _by_name(body, there) if there else None
+    if named is not None and (named.get("to") or {}).get("kind") == "session":
+        by_bare = {_name(r): r for r in there}
+        row = by_bare.get(named["to"]["title"]) or {}
+        title = str(row.get("_there") or "")
+        if title:
+            label = where["label"]
+            p = _piece(
+                named["text"],
+                place_session(title),
+                "high",
+                "You named it: %s on %s." % (_name(row), label),
+                "name",
+                quote=t,
+            )
+            p["where"] = where
+            if row.get("device_quiet"):
+                p = _held(
+                    named["text"],
+                    quiet_words(label),
+                    "name",
+                    [dict(place_session(title), when_back=True),
+                     place_new(named["text"], guess(named["text"]))],
+                    quote=t,
+                )
+                p["where"] = where
+            return p
+    to = place_on(body, comp, guess)
+    if not comp.get("online"):
+        p = _held(
+            body,
+            offline_words(comp),
+            "name",
+            [place_new(body, guess(body)), dict(to, when_back=True)],
+            quote=t,
+        )
+    else:
+        p = _piece(
+            body, to, "high", "New work on %s, as it says." % where["label"], "name",
+            quote=t,
+        )
+    p["where"] = where
+    return p
+
+
+def _remote_twin_piece(t: str, rows: List[dict], sessions: List[dict]) -> Optional[dict]:
+    """A name this computer and another both have, said plainly: held with
+    today's question ("Which acme-api: here or on mac-mini?"); said with its
+    computer or "here": that one (:func:`_which_computer`)."""
+    got = _which_computer(t, sessions, rows)
+    if got is None:
+        return None
+    if got.get("target"):
+        return _piece(
+            got["text"], place_session(got["target"]), "high", got["reason"], "name",
+            quote=t,
+        )
+    return _held(
+        got["text"],
+        got["reason"],
+        "name",
+        [place_session(c) for c in got.get("choices") or []],
+        quote=t,
+    )
+
+
+def which_words(name: str, computer: str) -> str:
+    """The question for a name both this computer and ``computer`` have."""
+    return "Which %s: here or on %s?" % (name, computer)
 
 
 def elsewhere_words(name: str, computer: str) -> str:
@@ -2848,10 +3194,15 @@ def _finish(
     never started in General (judge 10 daily 3)."""
     to = piece.get("to")
     if to and to.get("kind") == "new" and "title" not in to:
-        piece["to"] = to = place_new(piece["text"], guess(piece["text"]))
+        if to.get("device"):
+            comp = {"key": to["device"], "label": to.get("device_label")}
+            piece["to"] = to = place_on(piece["text"], comp, guess)
+        else:
+            piece["to"] = to = place_new(piece["text"], guess(piece["text"]))
     if (
         to
         and to.get("kind") == "new"
+        and not to.get("device")
         and not to.get("repo_path")
         and len(projects or []) >= 2
         and _no_project_clue(guess(piece["text"]))
@@ -2983,6 +3334,8 @@ def _with_your_list(p: dict, rows: List[dict]) -> dict:
     ch = list(p.get("choices") or [])
     if any(c.get("kind") in ("remind", "ticket", "idea", "schedule") for c in ch):
         return p
+    if any(c.get("device") or c.get("when_back") for c in ch):
+        return p  # which computer: its places stay as asked
     mine = place_remind(p["text"], "", "")
     if len(ch) >= 2 and ch[-1].get("kind") != "new":
         return p
@@ -3000,7 +3353,7 @@ def hold_unclear(pieces: List[dict], rows: Iterable, at: dict) -> List[dict]:
     out = []
     for p in pieces:
         to = p.get("to") or {}
-        if to.get("kind") != "new" or p.get("how") == "picked":
+        if to.get("kind") != "new" or p.get("how") == "picked" or to.get("device"):
             out.append(p)
             continue
         t = str(p.get("quote") or p.get("text") or "")
@@ -3624,6 +3977,24 @@ def _place_one(
     p = _no_question_sent(t, p, rows)
     p = _no_command_typed(t, p)
     return _new_needs_a_project(t, p, rows, projects, guess)
+
+
+def _place_where(
+    t: str,
+    rows: List[dict],
+    sessions: List[dict],
+    remote,
+    guess,
+    projects: Optional[List[dict]] = None,
+    computers: Optional[List[dict]] = None,
+) -> dict:
+    """:func:`_place_one`, after the computer the words say (``on ml-rig``)
+    and a name two computers share."""
+    return (
+        _computer_piece(t, rows, sessions, remote, guess, projects, computers)
+        or _remote_twin_piece(t, rows, sessions)
+        or _place_one(t, rows, sessions, remote, guess, projects)
+    )
 
 
 #: A verb MindFlock does to a session, at the start (after "please", "can
@@ -4271,6 +4642,7 @@ def split(
     settings: Optional[dict] = None,
     guess=None,
     projects: Optional[List[dict]] = None,
+    computers: Optional[List[dict]] = None,
 ) -> List[dict]:
     """A stream of thoughts → its pieces, each placed (SPEC §8.3)::
 
@@ -4297,7 +4669,10 @@ def split(
     (the caller's Incoming). ``guess(text)``: where a new session would run
     (``{"path", "name"}`` or None). A message of more than
     :data:`PIECES_MAX` pieces keeps its first ``PIECES_MAX - 1``; the last
-    piece holds the rest, for the person to place."""
+    piece holds the rest, for the person to place. ``computers``
+    (core.computer_words ``computers``): the computers a piece may name
+    ("on ml-rig"); a piece that names one goes there first
+    (:func:`_computer_piece`)."""
     text = str(text or "").strip()[:TEXT_MAX]
     if not text:
         return []
@@ -4325,6 +4700,12 @@ def split(
     if items is not None:
         rest = _over_cap([it["text"] for it in items])
         for it in items[: PIECES_MAX - 1] if rest is not None else items:
+            p = _computer_piece(
+                it["text"], rows, sessions, remote, guess, projects, computers
+            ) or _remote_twin_piece(it["text"], rows, sessions)
+            if p is not None:
+                pieces.append(p)
+                continue
             p = _for_several(it["text"], rows) if _model_sends(it) else None
             if p is not None:
                 pieces.append(p)
@@ -4370,7 +4751,7 @@ def split(
                 pieces.append(several)
                 continue
             for c in _clauses(t, rows, sessions, projects):
-                p = _place_one(c, rows, sessions, remote, guess, projects)
+                p = _place_where(c, rows, sessions, remote, guess, projects, computers)
                 if pieces and _carries_on(c, p, pieces[-1]):
                     _join(pieces[-1], c)
                     continue
@@ -4389,10 +4770,52 @@ def split(
                     seen.append(key)
                     keep.append(c)
             p["choices"] = keep
-        out.append(_with_your_list(p, rows))
+        out.append(_say_computer(_with_your_list(p, rows), rows, guess))
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out
+
+
+def _bare_title(title: str, rows: List[dict]) -> str:
+    """``trainer on ML-Rig-2023`` for ``ml-rig-2023-1::trainer``."""
+    row = next((r for r in rows if _name(r) == title), None)
+    bare = str((row or {}).get("name") or title.split("::", 1)[-1])
+    label = computer_of(row) if row else title.split("::", 1)[0]
+    return "%s on %s" % (bare, label)
+
+
+def _say_computer(p: dict, rows: List[dict], guess) -> dict:
+    """A piece for a session on another computer says so ("trainer on
+    ML-Rig-2023", never its namespaced title) and carries ``where``; one
+    whose computer has not answered lately is held: "send it when it is
+    back, or start it here?"."""
+    to = p.get("to") or {}
+    titles = [to.get("title")] if to.get("kind") == "session" else []
+    titles += [c.get("title") for c in p.get("choices") or [] if c.get("kind") == "session"]
+    why = str(p.get("why") or "")
+    for title in [t for t in titles if t and "::" in t]:
+        why = why.replace(title, _bare_title(title, rows))
+    p["why"] = why
+    title = str(to.get("title") or "") if to.get("kind") == "session" else ""
+    if "::" not in title:
+        return p
+    row = next((r for r in rows if _name(r) == title), None) or {}
+    label = computer_of(row) or title.split("::", 1)[0]
+    p.setdefault(
+        "where", {"key": title.split("::", 1)[0], "label": label, "here": False}
+    )
+    to.setdefault("device_label", label)
+    if row.get("device_quiet") and not to.get("when_back"):
+        held = _held(
+            p["text"],
+            quiet_words(label),
+            p.get("how") or "name",
+            [dict(to, when_back=True), place_new(p["text"], guess(p["text"]))],
+            quote=p.get("quote"),
+        )
+        held["where"] = p["where"]
+        return held
+    return p
 
 
 #: A sentence that opens like this goes on about the one before it ("The
@@ -4430,7 +4853,11 @@ def _join(piece: dict, text: str) -> None:
     piece["quote"] = (str(piece.get("quote") or "") + " " + text).strip()
     to = piece.get("to")
     if to and to.get("kind") == "new":
-        piece["to"] = {"kind": "new"}  # its name is made again from all of it
+        # Its name is made again from all of it; where it runs stays.
+        piece["to"] = {
+            k: v for k, v in to.items() if k in ("device", "device_label", "repo_here")
+        }
+        piece["to"]["kind"] = "new"
 
 
 def split_as_given(
@@ -4439,6 +4866,7 @@ def split_as_given(
     settings: Optional[dict] = None,
     guess=None,
     projects: Optional[List[dict]] = None,
+    computers: Optional[List[dict]] = None,
 ) -> List[dict]:
     """The pieces of a message the person has already seen split: the top
     box's preview, sent as it is once a line's place was changed by hand.
@@ -4455,10 +4883,10 @@ def split_as_given(
     rest = _over_cap(lines)
     out = []
     for t in lines[: PIECES_MAX - 1] if rest is not None else lines:
-        p = _place_one(t, rows, sessions, remote, guess, projects)
+        p = _place_where(t, rows, sessions, remote, guess, projects, computers)
         p["quote"] = t
         p = _finish(p, rows, guess, projects)
-        out.append(_apply_settings(p, rows, settings, guess))
+        out.append(_say_computer(_apply_settings(p, rows, settings, guess), rows, guess))
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out
@@ -4498,6 +4926,20 @@ def _norm_dispatch_settings(raw) -> dict:
     return out
 
 
+def _keeps(b: dict) -> bool:
+    """A batch with a piece that waits for its computer: never trimmed
+    away (nothing is lost while a computer is off)."""
+    return any(p.get("state") == "later" for p in b.get("pieces") or [])
+
+
+def _trim(batches: List[dict]) -> List[dict]:
+    """The newest :data:`BATCHES_MAX` batches, and every one that keeps."""
+    if len(batches) <= BATCHES_MAX:
+        return batches
+    old, new = batches[:-BATCHES_MAX], batches[-BATCHES_MAX:]
+    return [b for b in old if _keeps(b)] + new
+
+
 def _load_all() -> dict:
     """The whole store: the send history, its switch, the batches and the
     dispatch settings. A piece another process left going is held."""
@@ -4521,7 +4963,7 @@ def _load_all() -> dict:
             elif p.get("state") == "undoing":
                 p["state"] = "sent"
         b["process"] = _PROCESS
-    base["batches"] = batches[-BATCHES_MAX:]
+    base["batches"] = _trim(batches)
     base["dispatch"] = _norm_dispatch_settings(base.get("dispatch"))
     base["stops"] = [
         s for s in (base.get("stops") or []) if isinstance(s, dict) and s.get("id")
@@ -4630,7 +5072,7 @@ def new_batch(
             )
             data["requests"] = kept[-REQUESTS_MAX:]
         data["batches"].append(batch)
-        data["batches"] = data["batches"][-BATCHES_MAX:]
+        data["batches"] = _trim(data["batches"])
         _save(data)
     return batch
 
@@ -4657,7 +5099,7 @@ def clear_batches() -> None:
             b
             for b in data["batches"]
             if any(
-                p.get("state") in ("waiting", "sending", "undoing", "stopping")
+                p.get("state") in ("waiting", "later", "sending", "undoing", "stopping")
                 or p.get("stopping")
                 for p in b["pieces"]
             )
@@ -4693,6 +5135,37 @@ def claim(batch_id: str, piece_id: str, now: Optional[float] = None) -> Optional
 
     def fn(p, _b):
         if p.get("state") == "waiting" and float(p.get("goes_at") or 0) <= now:
+            p["state"] = "sending"
+            got["piece"] = dict(p)
+
+    try:
+        change_piece(batch_id, piece_id, fn)
+    except DispatchError:
+        return None
+    return got.get("piece")
+
+
+def later() -> List[Tuple[str, str, str]]:
+    """``[(batch id, piece id, computer key)]`` of every piece that waits
+    for its computer to be back."""
+    with _LOCK:
+        data = _load_all()
+    out = []
+    for b in data["batches"]:
+        for p in b["pieces"]:
+            if p.get("state") == "later":
+                out.append((b["id"], p["id"], str((p.get("to") or {}).get("device") or "")))
+    return out
+
+
+def claim_later(batch_id: str, piece_id: str) -> Optional[dict]:
+    """Claim a piece that waited for its computer (``later`` → ``sending``)
+    → the piece, or None when it was undone, moved or already claimed: it
+    goes once, by one caller."""
+    got = {}
+
+    def fn(p, _b):
+        if p.get("state") == "later":
             p["state"] = "sending"
             got["piece"] = dict(p)
 
@@ -4850,6 +5323,12 @@ def undo_words(piece: dict) -> dict:
     where = place_words(to)
     if state == "waiting":
         return {"can": True, "words": "Undo now and it never reaches %s." % where}
+    if state == "later":
+        return {
+            "can": True,
+            "words": "It goes to %s when %s is back. Undo and it never goes."
+            % (where, to.get("device_label") or to.get("device") or "that computer"),
+        }
     if state == "held":
         return {"can": False, "words": "Nothing was sent. Pick where it goes."}
     if state == "sending":
@@ -4868,6 +5347,14 @@ def undo_words(piece: dict) -> dict:
         if piece.get("reached"):
             return {"can": False, "words": "Taken back from %s." % where}
         return {"can": False, "words": "Taken back · it never reached %s." % where}
+    if state == "queued" and to.get("kind") == "session" and "::" in str(
+        to.get("title") or ""
+    ):
+        return {
+            "can": False,
+            "words": "It waits in %s's queue there. Take it back in that session."
+            % where,
+        }
     if state == "queued":
         return {
             "can": True,
@@ -4887,6 +5374,12 @@ def undo_words(piece: dict) -> dict:
             "can": False,
             "words": "%s already has it: a prompt typed into an agent can't be "
             "taken back. Send a correction instead." % where,
+        }
+    if kind == "new" and to.get("device"):
+        return {
+            "can": False,
+            "words": "%s started on %s. To take it back, close it there."
+            % (title or "The new session", to.get("device_label") or to["device"]),
         }
     if kind == "new":
         return {
@@ -4930,6 +5423,11 @@ def batch_head(b: dict) -> str:
         head += " · %d needs you" % held if held == 1 else " · %d need you" % held
     if failed:
         head += " · %d didn't go" % failed
+    later_n = sum(1 for p in ps if p.get("state") == "later")
+    if later_n:
+        head += " · %d waits for its computer" % later_n if later_n == 1 else (
+            " · %d wait for their computer" % later_n
+        )
     return head
 
 
