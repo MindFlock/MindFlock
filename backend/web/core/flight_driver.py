@@ -382,6 +382,12 @@ def _repo_root(title: str) -> str:
     except Exception:  # noqa: BLE001 — raises before Start finished
         root = ""
     if not root:
+        # Still starting: its worktree knows the repository already.
+        try:
+            root = inst._git_worktree.GetRepoPath() or ""
+        except Exception:  # noqa: BLE001
+            root = ""
+    if not root:
         try:
             root = inst.GetWorktreePath() or ""
         except Exception:  # noqa: BLE001

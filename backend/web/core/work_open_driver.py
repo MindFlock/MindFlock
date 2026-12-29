@@ -214,14 +214,34 @@ def _repo_root(title: str) -> str:
         return ""
     root = ""
     try:
-        root = inst.GetGitWorktree().GetRepoPath() or ""
+        # Not ``GetGitWorktree()``: it raises until the start is done, and
+        # the session's own folder must never be taken for its repository
+        # (the project would look not set up, for good).
+        root = inst._git_worktree.GetRepoPath() or ""
     except Exception:  # noqa: BLE001
         root = ""
-    if not root:
+    if not root and _started(inst):
         try:
             root = inst.GetWorktreePath() or ""
         except Exception:  # noqa: BLE001
             root = ""
+    return _main_of(root)
+
+
+def _started(inst) -> bool:
+    try:
+        return bool(inst.Started())
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _main_of(root: str) -> str:
+    """``root``, or its main checkout when it is a linked worktree (whose
+    ``.git`` is a file)."""
+    if root and os.path.isfile(os.path.join(root, ".git")):
+        from backend.mcp import gitlocal
+
+        return gitlocal.canonical_repo_root(root) or root
     return root
 
 
@@ -589,6 +609,11 @@ def sync(
             item["project"] = item["repo"] or _wo.project_name(item.get("slug") or "")
             if not item.get("repo_root"):
                 item["repo_root"] = str(root_of(title) or "")
+                item["slug"] = ""  # keyed by its name until now
+            else:
+                main = _main_of(str(item["repo_root"]))
+                if main != item["repo_root"]:
+                    item["repo_root"], item["slug"] = main, ""
             if not item.get("slug"):
                 item["slug"] = _wo.project_key(item["repo_root"], item["repo"])
             pr = str(row.get("pr_url") or "")

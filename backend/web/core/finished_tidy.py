@@ -116,6 +116,8 @@ K_IGNORED_BIG = (
     "its ignored files that exist nowhere else are too large to keep aside (%s)"
 )
 K_IGNORED_UNREAD = "its ignored files couldn't all be checked"
+K_HIDDEN = "it has an edit git was told not to look at"
+K_LOOSE = "it has a commit no branch has"
 K_HEAD = "its commit couldn't be read"
 K_MOVED_CHANGED = "it moved to another computer, and changed here since"
 K_MOVED_UNSURE = (
@@ -239,6 +241,87 @@ def _held_elsewhere(repo: str, sha: str) -> bool:
     return cp.returncode == 0 and bool((cp.stdout or "").strip())
 
 
+def _hidden_edits(path: str) -> bool:
+    """A tracked file marked assume-unchanged or skip-worktree holds other
+    bytes than git has (``git status`` never says so). Unsure: True."""
+    cp = gc._git(path, "ls-files", "-v", "-z")
+    if cp.returncode != 0:
+        return True
+    marked = [
+        e[2:]
+        for e in (cp.stdout or "").split("\0")
+        if len(e) > 2 and (e[0].islower() or e[0] == "S")
+    ]
+    # A sparse checkout marks what it leaves out: those are not on disk.
+    marked = [f for f in marked if os.path.lexists(os.path.join(path, f))]
+    if len(marked) > 200:
+        return True
+    for f in marked:
+        listed = gc._git(path, "ls-files", "-s", "-z", "--", ":(literal)" + f)
+        want = (listed.stdout or "").split()
+        if os.path.islink(os.path.join(path, f)):
+            return True
+        have = gc._git(path, "hash-object", "--", f)
+        if listed.returncode != 0 or have.returncode != 0 or len(want) < 2:
+            return True
+        if (have.stdout or "").strip() != want[1]:
+            return True
+    return False
+
+
+#: How the reflog of a worktree's HEAD names a commit made there. What a
+#: rebase picks ("rebase (pick)") is not one: it lands on the branch.
+_MADE_RE = re.compile(r"^(?:commit|cherry-pick|revert|am|merge)\b")
+
+
+def loose_commits(path: str, repo: str, branch: str) -> Optional[List[str]]:
+    """The commits made in this folder that no branch has and that were never
+    on its branch (made on a detached HEAD, or on a branch deleted since),
+    newest first: only this folder's own reflog names them, and that goes
+    with the folder. None when git couldn't say. An amended or rebased commit
+    is on the branch's reflog, which stays."""
+
+    def made(ref: str) -> Optional[List[Tuple[str, str]]]:
+        cp = gc._git(path, "log", "-g", "--format=%H%x09%gs", ref, "--")
+        if cp.returncode != 0:
+            return None
+        return [
+            (ln.split("\t", 1)[0], ln.split("\t", 1)[-1])
+            for ln in (cp.stdout or "").splitlines()
+            if "\t" in ln
+        ]
+
+    here = made("HEAD")
+    if here is None:
+        return None
+    known = {s for s, _ in (made("refs/heads/" + branch) or [])} if branch else set()
+    out = []
+    for sha, what in here:
+        if sha in known or not _MADE_RE.match(what):
+            continue
+        known.add(sha)
+        if not _held_elsewhere(repo, sha):
+            out.append(sha)
+    return out
+
+
+def name_loose_commits(path: str, branch: str) -> List[str]:
+    """Give each such commit a branch before the folder is deleted ("feat"
+    → "feat-loose-1a2b3c4") → the branches made. A commit that another of
+    them holds gets none of its own."""
+    repo = gc.main_repo_of(path)
+    if not repo:
+        return []
+    names = []
+    for sha in loose_commits(path, repo, branch) or []:
+        if _held_elsewhere(repo, sha):
+            continue
+        name = "%s-loose-%s" % (branch or "session", sha[:7])
+        if gc._git(repo, "branch", "--", name, sha).returncode == 0:
+            names.append(name)
+    return names
+
+
 def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
     """Whether ``entry``'s folder may go → ``{"ok", "why", "path", "repo",
     "branch", "head", "keep": [files to keep aside], "keep_bytes"}``. ``why``
@@ -297,7 +380,11 @@ def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
         return keep(K_STASH)
     if gc.nested_checkout(path):
         return keep(K_NESTED)
-    risk = gc.at_risk_ignored(path, repo, full=True)
+    if _hidden_edits(path):
+        return keep(K_HIDDEN)
+    if loose_commits(path, repo, branch) != []:
+        return keep(K_LOOSE)
+    risk = gc.at_risk_ignored(path, repo, full=True, output=True)
     if not risk["complete"]:
         return keep(K_IGNORED_UNREAD)
     files = list(risk["files"])

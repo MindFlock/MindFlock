@@ -285,3 +285,20 @@ def test_two_tells_are_two_messages():
 def test_a_time_in_the_reason_is_no_schedule():
     for p in _one("clean up the old builds, i need the space tonight"):
         assert (p["to"] or {}).get("kind") != "schedule"
+
+
+def test_a_command_by_a_part_of_a_name():
+    rows = [{"title": t} for t in ("flaky-ci", "docs-refresh", "docs-search")]
+    assert mk.command("kill flaky", rows) == {"verb": "close", "title": "flaky-ci"}
+    assert mk.command("bring back the flaky one", rows)["title"] == "flaky-ci"
+    assert mk.command("stop docs", rows) is None  # two fit
+    assert mk.command("close the modal", rows) is None
+    assert mk.command("stop flaky from failing", rows) is None
+    assert mk.command("run search", rows) is None  # as often work
+
+
+def test_a_rename_may_take_a_few_words():
+    rows = [{"title": "usage-report"}]
+    got = mk.command("rename usage-report to finance numbers", rows)
+    assert got == {"verb": "rename", "title": "usage-report", "to": "finance-numbers"}
+    assert mk.command("rename usage-report to something clearer", rows) is None

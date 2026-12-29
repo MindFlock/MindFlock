@@ -968,3 +968,103 @@ def test_something_else_at_a_gone_folders_path_is_still_refused(env):
         ft.bring_back(stored("w1-1"), prepare=False)
     assert err.value.status == 409
     assert open(os.path.join(path, "theirs.txt")).read() == "not ours\n"
+
+
+# ------------------------------------------------------ work git never mentions
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "out/report.csv",
+        "vendor/patch.diff",
+        "dist/notes.md",
+        "build/result.json",
+        "target/numbers.txt",
+        "coverage/summary.txt",
+        "bench.log",
+        "scratch.tmp",
+        "deep/out/a/b.csv",
+    ],
+)
+def test_ignored_output_is_kept_aside_and_put_back(env, rel):
+    entry, path = closed(env, "w1")
+    ignore(env, rel.split("/")[0] + ("/" if "/" in rel else ""))
+    write(os.path.join(path, rel), "only here\n")
+    assert ft.tidy(entry, usage(env))["ok"]
+    assert ft.bring_back(stored("w1-1"), prepare=False)
+    assert open(os.path.join(path, rel)).read() == "only here\n"
+
+
+def test_output_its_tool_marked_is_rebuilt_not_kept(env):
+    entry, path = closed(env, "w1")
+    ignore(env, "target/")
+    ignore(env, "node_modules/")
+    write(os.path.join(path, "target", "CACHEDIR.TAG"), "Signature\n")
+    write(os.path.join(path, "target", "debug", "big.o"), "x" * 5000)
+    write(os.path.join(path, "node_modules", "a", "dist", "x.js"), "x")
+    write(os.path.join(path, "node_modules", "a", "npm.log"), "x")
+    res = ft.check(entry, usage(env))
+    assert res["ok"] and res["keep"] == []
+
+
+def test_large_ignored_output_keeps_the_folder(env, monkeypatch):
+    entry, path = closed(env, "w1")
+    ignore(env, "out/")
+    write(os.path.join(path, "out", "data.bin"), "x" * 100)
+    monkeypatch.setattr(ft, "KEEP_MAX_BYTES", 50)
+    res = ft.tidy(entry, usage(env))
+    assert not res["ok"] and "too large" in res["why"] and os.path.isdir(path)
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_an_edit_git_does_not_look_at_keeps_it(env, flag):
+    entry, path = closed(env, "w1")
+    git(path, "update-index", flag, "README")
+    assert ft.check(entry, usage(env))["ok"]  # marked, not edited
+    write(os.path.join(path, "README"), "my local edit\n")
+    res = ft.tidy(entry, usage(env))
+    assert not res["ok"] and res["why"] == ft.K_HIDDEN
+    assert open(os.path.join(path, "README")).read() == "my local edit\n"
+
+
+def test_a_commit_made_off_the_branch_keeps_it(env):
+    entry, path = closed(env, "w1")
+    git(path, "checkout", "-q", "--detach")
+    commit(path, "try.txt", "an experiment\n")
+    git(path, "checkout", "-q", "u/w1")
+    res = ft.tidy(entry, usage(env))
+    assert not res["ok"] and res["why"] == ft.K_LOOSE
+    # Named by a branch, it is safe: the folder may go.
+    git(path, "branch", "experiment", "HEAD@{1}")
+    assert ft.tidy(entry, usage(env))["ok"]
+
+
+def test_amended_and_rebased_commits_do_not_keep_it(env):
+    entry, path = closed(env, "w1")
+    git(path, "commit", "-q", "--amend", "-m", "better words")
+    commit(env["repo"], "other.txt", "main went on\n")
+    git(path, "rebase", "-q", "main")
+    assert ft.tidy(entry, usage(env))["ok"]
+
+
+def test_delete_names_the_commits_made_off_the_branch(env):
+    _entry, path = closed(env, "w1")
+    git(path, "checkout", "-q", "--detach")
+    commit(path, "a.txt", "one\n")
+    commit(path, "b.txt", "two\n")
+    tip = gc._out(path, "rev-parse", "HEAD")
+    names = ft.name_loose_commits(path, "u/w1")
+    assert names == ["u/w1-loose-" + tip[:7]]  # the tip holds the other
+    assert gc._out(env["repo"], "rev-parse", names[0]) == tip
+    assert ft.name_loose_commits(path, "u/w1") == []
+
+
+def test_an_env_file_like_the_main_checkouts_comes_back_too(env):
+    entry, path = closed(env, "w1")
+    ignore(env, ".env")
+    for where in (env["repo"], path):
+        write(os.path.join(where, ".env"), "TOKEN=1\n")
+    assert ft.tidy(entry, usage(env))["ok"]
+    assert ft.bring_back(stored("w1-1"), prepare=False)
+    assert open(os.path.join(path, ".env")).read() == "TOKEN=1\n"

@@ -586,6 +586,21 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
         if risk is not None:
             _keep.keep_on_kill(inst)
             record.kept_branch = risk
+        if removable:
+            # A commit made off the branch is named by this folder alone.
+            from backend.web.core import finished_tidy as _tidy
+
+            try:
+                named = _tidy.name_loose_commits(wt, str(inst.Branch or ""))
+            except Exception as err:  # noqa: BLE001
+                named = []
+                _warn("teardown %s: loose commits not checked: %v", record.title, err)
+            if named:
+                _warn(
+                    "teardown %s: commits off its branch kept as %s",
+                    record.title,
+                    ", ".join(named),
+                )
     try:
         if inst is not None:
             inst.Kill()

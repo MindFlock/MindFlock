@@ -12593,6 +12593,7 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
         if parent and (parent == title or parent not in ENGINE.instances):
             inst.Parent = ""
         ENGINE.instances[title] = inst
+        _recently_closed.give_children_back(ENGINE, entry, title)
     # A hidden helper (a Verify run) comes back hidden: the flag was stashed
     # with the entry because `_forget_session_state` dropped the live one.
     _shared = entry.get("shared_branch") or {}

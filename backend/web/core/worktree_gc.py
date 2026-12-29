@@ -2382,6 +2382,47 @@ def _regenerable(rel: str) -> bool:
     return name.endswith((".log", ".tmp", ".swp"))
 
 
+#: Names of build output that an agent also writes work into ("out/report.csv",
+#: "bench.log"): :func:`at_risk_ignored` with ``output=True`` counts them.
+_OUTPUT_DIRS = frozenset(
+    {"out", "vendor", "dist", "build", "target", "coverage", "htmlcov"}
+)
+_OUTPUT_FILES = (".log", ".tmp", ".swp")
+
+
+def _tool_made(folder: str) -> bool:
+    """An output folder its tool marks as its own (cargo's ``target``, Go's
+    and Composer's ``vendor``): rebuilt, never work."""
+    return any(
+        os.path.exists(os.path.join(folder, f))
+        for f in ("CACHEDIR.TAG", ".rustc_info.json", "modules.txt", "autoload.php")
+    )
+
+
+def _surely_regenerable(path: str, rel: str) -> bool:
+    """:func:`_regenerable`, but not by an output name alone: a folder so
+    called counts as rebuilt only when its tool marked it."""
+    parts = [p for p in rel.replace("\\", "/").split("/") if p]
+    if not parts:
+        return True
+    rest = []
+    for i, p in enumerate(parts):
+        if p in _OUTPUT_DIRS and (
+            i < len(parts) - 1 or os.path.isdir(os.path.join(path, *parts))
+        ):
+            if _tool_made(os.path.join(path, *parts[: i + 1])):
+                return True
+            continue
+        rest.append(p)
+    if not rest:
+        return False
+    if rest[-1] == parts[-1] and parts[-1].endswith(_OUTPUT_FILES):
+        rest = rest[:-1]
+        if parts[-1].startswith(".mindflock_") or parts[0].startswith(".mindflock_"):
+            return True
+    return bool(rest) and _regenerable("/".join(rest))
+
+
 def _same_file(a: str, b: str) -> bool:
     """Whether ``b`` exists and holds the same bytes as ``a``."""
     try:
@@ -2445,12 +2486,20 @@ def local_settings_no_work(path: str, rel: str, main: str = "") -> bool:
     return False
 
 
-def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
+def at_risk_ignored(
+    path: str, repo: str = "", *, full: bool = False, output: bool = False
+) -> dict:
     """Gitignored files in ``path`` that exist nowhere else →
     ``{"files", "count", "bytes", "complete"}``: ``files`` lists the first
     :data:`AT_RISK_LIST` (all of them with ``full``), ``.env*`` first.
     ``repo`` = the main checkout to compare with ("" = nothing to compare:
-    a clone, whose files exist only in it). Read-only."""
+    a clone, whose files exist only in it). ``output``: files in ``out/``,
+    ``dist/`` … and logs count too (a folder cleared with nobody looking
+    must lose none of them). Read-only."""
+
+    def rebuilt(rel: str) -> bool:
+        return _surely_regenerable(path, rel) if output else _regenerable(rel)
+
     out = {"files": [], "count": 0, "bytes": 0, "complete": True}
     cp = _git(
         path,
@@ -2480,8 +2529,9 @@ def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
         full_path = os.path.join(path, rel)
         if os.path.islink(full_path) or not os.path.isfile(full_path):
             return True
-        if main and _same_file(full_path, os.path.join(main, rel)):
-            return True
+        env = output and os.path.basename(rel).startswith(".env")
+        if main and not env and _same_file(full_path, os.path.join(main, rel)):
+            return True  # (an .env comes back with the folder: it runs on it)
         if local_settings_no_work(path, rel, main):
             return True
         found.append(rel)
@@ -2493,7 +2543,7 @@ def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
 
     for entry in (e for e in (cp.stdout or "").split("\0") if e):
         rel = entry.rstrip("/")
-        if _regenerable(rel):
+        if rebuilt(rel):
             continue
         top = os.path.join(path, rel)
         if os.path.isdir(top) and not os.path.islink(top):
@@ -2503,11 +2553,11 @@ def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
                     d
                     for d in dirnames
                     if not os.path.islink(os.path.join(dirpath, d))
-                    and not _regenerable(d)
+                    and not rebuilt(os.path.relpath(os.path.join(dirpath, d), path))
                 ]
                 for fn in filenames:
                     r = os.path.relpath(os.path.join(dirpath, fn), path)
-                    if _regenerable(r):
+                    if rebuilt(r):
                         continue
                     if not consider(r):
                         going = False

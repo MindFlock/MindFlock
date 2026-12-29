@@ -195,9 +195,18 @@ _CMD_IT_RE = re.compile(
     % _VERB_RE,
     re.I,
 )
-#: "rename usage-report to usage-monthly": the new name, one word.
+#: "rename usage-report to finance numbers": the new name, up to three words
+#: (joined with dashes, as a session's name is written).
 _RENAME_TO_RE = re.compile(
-    r"\s+(?:to|as|into)\s+(?P<to>[A-Za-z0-9][\w.-]{0,59})$", re.I
+    r"\s+(?:to|as|into)\s+(?!(?:something|anything|sth|smth|be|use|a|an|the|its|match)\b)"
+    r"(?P<to>[A-Za-z0-9][\w.-]{0,59}(?:\s+[A-Za-z0-9][\w.-]{0,29}){0,2})$",
+    re.I,
+)
+#: The verbs that may call a session by a part of its name ("kill flaky"):
+#: not "run", "start", "end", "move", which are as often work.
+_NICK_VERBS = frozenset(
+    "stop pause resume unpause restart reboot relaunch close kill reopen wake "
+    "rename".split()
 )
 #: A command, then a tail that only says not to wait ("start nightly-deps
 #: now, don't wait for tonight"): the head is the command.
@@ -243,6 +252,22 @@ def computer_called(said: str, rows: Iterable[dict]) -> str:
     return t
 
 
+def nicknamed(left: List[str], rows: Iterable[dict]) -> Optional[dict]:
+    """The ONE session whose name holds every word of ``left`` ("flaky" →
+    flaky-ci), or None: two that fit is no answer."""
+    if not left or not any(len(w) >= 4 for w in left):
+        return None
+    fit = [
+        r
+        for r in rows
+        if set(left) <= set(_toks(_title(r).split("::", 1)[-1]))
+        and not (
+            r.get("closed") and any(_title(o) == _title(r) for o in rows if o is not r)
+        )
+    ]
+    return fit[0] if len(fit) == 1 else None
+
+
 def _bring_back(t: str, rows: List[dict]) -> Optional[dict]:
     """ "bring back X" → a reopen of X, marked ``back`` when the session named
     moved to another computer (then its moved copy is the one meant)."""
@@ -253,7 +278,7 @@ def _bring_back(t: str, rows: List[dict]) -> Optional[dict]:
     left = [w for w in _toks(said) if w not in _CMD_FILLER]
     if not left or len(left) > 4:
         return None
-    row, how = named(" ".join(left), rows)
+    row = named(" ".join(left), rows)[0] or nicknamed(left, rows)
     if row is None:
         return None
     name_words = _toks(_title(row).split("::", 1)[-1])
@@ -310,7 +335,7 @@ def command(text: str, rows: List[dict]) -> Optional[dict]:
         mm = _RENAME_TO_RE.search(rest)
         if not mm:
             return None
-        dest, rest = mm.group("to"), rest[: mm.start()]
+        dest, rest = re.sub(r"\s+", "-", mm.group("to")), rest[: mm.start()]
     elif verb == "move":
         mm = _MOVE_TO_RE.search(rest)
         if not mm:
@@ -319,7 +344,9 @@ def command(text: str, rows: List[dict]) -> Optional[dict]:
     left = [w for w in _toks(rest) if w not in _CMD_FILLER]
     if not left:
         return None
-    row, how = named(" ".join(left), rows)
+    row = named(" ".join(left), rows)[0]
+    if row is None and m.group("verb").lower() in _NICK_VERBS:
+        row = nicknamed(left, rows)
     if row is None:
         return None
     # Every word left must belong to the name: "stop the flaky-ci retries

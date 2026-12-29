@@ -60,7 +60,7 @@ def role(
     task_words: str = WORDS,
     second_failure: bool = False,
     check_wait: float = 0,
-    fix_wait: float = 0,
+    fix_wait: float = 40,  # long enough for every place to say Being fixed
 ) -> Dict[str, Any]:
     first = ("Show the opening days in the banner", "Open 5 days a week")
     wrong = ("Fix the banner's opening days", "Open 7 days")

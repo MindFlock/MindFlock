@@ -256,6 +256,43 @@ def _shared_branch_of(title: str) -> dict:
         return {}
 
 
+def _children_of(title: str) -> list:
+    """``title``'s live workers → ``[{"title", "lineage_id"}]``."""
+    try:
+        live = dict(_server().ENGINE.instances)
+    except Exception:  # noqa: BLE001 — no engine: none known
+        return []
+    return [
+        {"title": t, "lineage_id": str(getattr(i, "LineageId", "") or "")}
+        for t, i in sorted(live.items())
+        if t != title and (getattr(i, "Parent", "") or "") == title
+    ]
+
+
+def give_children_back(engine, entry: dict, title: str) -> list:
+    """The workers ``entry`` had when it closed are ``title``'s again → their
+    titles. Only the same sessions (by identity), and only where the close
+    left them (its own parent, or none): one given another parent since
+    stays there. The caller holds ``engine.lock`` and saves."""
+    was = str((entry.get("data") or {}).get("parent") or "")
+    out = []
+    for kid in entry.get("children") or []:
+        if not isinstance(kid, dict):
+            continue
+        name = str(kid.get("title") or "")
+        inst = engine.instances.get(name)
+        lid = str(kid.get("lineage_id") or "")
+        if inst is None or name == title or not lid:
+            continue
+        if str(getattr(inst, "LineageId", "") or "") != lid:
+            continue
+        if (getattr(inst, "Parent", "") or "") not in ("", was):
+            continue
+        inst.Parent = title
+        out.append(name)
+    return out
+
+
 def _closed_entry(inst, wiped: bool = False) -> "dict | None":
     """The Recently closed entry for ``inst`` as it is now, or None when it
     does not serialize (logged). Reads the instance and its per-title stores;
@@ -286,6 +323,11 @@ def _closed_entry(inst, wiped: bool = False) -> "dict | None":
         "person": _person_of(inst.Title),
         "data": data,
     }
+    # Its workers, by identity: a reopen gives those still running back
+    # (:func:`give_children_back`).
+    kids = _children_of(inst.Title)
+    if kids:
+        entry["children"] = kids
     # Its chain, as it was before the close cancels it: a reopen of THIS
     # entry brings it back (flight_driver.restore_on_reopen).
     try:

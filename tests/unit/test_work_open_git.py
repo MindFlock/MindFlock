@@ -1022,3 +1022,49 @@ def test_a_merge_its_row_saw_is_the_one_fact_when_nothing_here_can_answer(
     _forget_rate()
     _resolve_all()
     assert wo.read()["items"]["L2"]["merged_at"] == 0.0
+
+
+class _Starting:
+    """A session whose start is not done: its worktree is known already."""
+
+    def __init__(self, repo, folder, started=False):
+        class W:
+            def GetRepoPath(self):
+                return str(repo)
+
+            def GetWorktreePath(self):
+                return str(folder)
+
+        self._git_worktree, self._started = W(), started
+
+    def Started(self):
+        return self._started
+
+    def GetGitWorktree(self):
+        if not self._started:
+            raise RuntimeError("not started")
+        return self._git_worktree
+
+    def GetWorktreePath(self):
+        return self._git_worktree.GetWorktreePath()
+
+
+def test_a_starting_session_is_keyed_by_its_repository(repos, tmp_path, monkeypatch):
+    folder = tmp_path / "wt"
+    _git(repos["work"], "worktree", "add", "-q", "-b", "x", str(folder))
+    live = {"a": _Starting(repos["work"], folder), "b": _Starting("", folder)}
+    srv = type("S", (), {"ENGINE": type("E", (), {"instances": live})})
+    monkeypatch.setattr(drv, "_server", lambda: srv)
+    assert drv._repo_root("a") == str(repos["work"])
+    assert drv._repo_root("b") == ""  # not known yet: asked again next time
+
+
+def test_a_folder_kept_as_the_repository_is_put_right(repos, tmp_path):
+    folder = tmp_path / "wt"
+    _git(repos["work"], "worktree", "add", "-q", "-b", "x", str(folder))
+    row = {"lineage_id": "L1", "title": "feat-work", "branch": "feat", "repo": "acme"}
+    _put(_item(repos, repo_root=str(folder), slug=str(folder)))
+    drv.sync([row], time.time(), roots={}, heads={}, signals={})
+    got = wo.read()["items"]["L1"]
+    assert os.path.realpath(got["repo_root"]) == os.path.realpath(repos["work"])
+    assert got["slug"] == wo.project_key(str(repos["work"]))
