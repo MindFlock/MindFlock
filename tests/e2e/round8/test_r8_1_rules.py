@@ -913,30 +913,50 @@ def test_a_one_yes_takes_one_card_off_every_count(fleet, surface):
     )
 
 
-def test_k_after_going_to_the_corner_card_its_keys_answer(fleet, surface):
-    """P19k: Alt+A goes to the corner card; then Y answers it (or, when its
-    Yes sends work out, plain Y still does not)."""
+def _go_to_corner(page, corner, title):
+    """The corner card of ``title``, gone to with Alt+A and past its guard;
+    other sessions' cards in front of it are put away (Later)."""
+    for _ in range(12):
+        expect(corner).to_be_visible(timeout=20_000)
+        up = (corner.get_attribute("aria-label") or "").replace(" asks you", "")
+        if up == title:
+            page.keyboard.press("Alt+a")
+            expect(corner).to_have_attribute("data-armed", "true")
+            time.sleep(0.6)  # clicks and keys are held for 500 ms after it shows
+            return
+        corner.locator("button.corner-later, button.corner-later-text").first.click()
+        time.sleep(0.4)
+    raise AssertionError("%s's card never came up in the corner" % title)
+
+
+def _card_id(fleet, title):
+    return next(
+        (
+            c["id"]
+            for c in fleet.decisions()["cards"]
+            if (c.get("session") or {}).get("title") == title and c["band"] == "blocked"
+        ),
+        None,
+    )
+
+
+def test_k_y_on_a_corner_card_that_sends_work_out_only_opens_it(fleet, surface):
+    """P19k: a card whose Yes sends work out (search-index's route, paused
+    before Push) has no Yes in the corner: Y opens it in Needs you, and
+    nothing is answered."""
+    mine = _card_id(fleet, "search-index")
+    assert mine
     page = surface("desk", "")
     _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
-    expect(corner).to_be_visible(timeout=15_000)
-    title = (corner.get_attribute("aria-label") or "").replace(" asks you", "")
-    outward = corner.locator(".corner-yes[data-outward=true]").count() > 0
-    n = fleet.decisions()["count"]
-    page.keyboard.press("Alt+a")
-    expect(corner).to_have_attribute("data-armed", "true")
-    time.sleep(0.6)  # clicks and keys are held for 500 ms after it shows
+    _go_to_corner(page, corner, "search-index")
+    expect(corner.locator(".corner-yes")).to_have_count(0)
     page.keyboard.press("y")
-    if outward:
-        time.sleep(1.0)
-        assert fleet.decisions()["count"] == n
-    else:
-        fleet.set_screen(title, "idle")
-        wait_for(
-            lambda: fleet.decisions()["count"] == n - 1,
-            15,
-            what="the corner card's Y to answer %s" % title,
-        )
+    page.wait_for_function(
+        "() => location.hash.startsWith('#needs-you')", timeout=10_000
+    )
+    time.sleep(1.0)
+    assert _card_id(fleet, "search-index") == mine, "Y in the corner answered it"
 
 
 def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):

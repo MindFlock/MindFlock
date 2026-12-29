@@ -1167,3 +1167,17 @@ def _no_real_model_spent(monkeypatch, tmp_path):
     monkeypatch.setattr(
         model_spent, "_path", lambda: str(tmp_path / "model-spent.json")
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_connection_from_an_ended_loop():
+    """core.remote keeps one HTTP session for the server's one event loop. A
+    test that ran its own loop leaves the session tied to a loop that has
+    ended, and the next test's request in the same process fails with
+    "unreachable": each test starts without such a leftover."""
+    remote = sys.modules.get("backend.web.core.remote")
+    http = getattr(remote, "_HTTP", None)
+    loop = getattr(http, "_loop", None)
+    if loop is not None and loop.is_closed():
+        remote._HTTP = None
+    yield
