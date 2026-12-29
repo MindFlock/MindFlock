@@ -215,6 +215,13 @@ def finished(row: dict, now: Optional[float] = None) -> Optional[dict]:
         return None
     title = _name(row)
     closed = row.get("closed")
+    away = row.get("away")
+    if isinstance(away, dict):
+        return {
+            "how": "away",
+            "line": "%s is on %s now; it gets this there."
+            % (title, away.get("where") or "another computer"),
+        }
     if isinstance(closed, dict):
         return {
             "how": "reopen",
@@ -3048,12 +3055,21 @@ def _say_finished(piece: dict, to: dict, rows: List[dict]) -> None:
     (``reopen`` | ``wake`` | ``merged``) and the reason ends with the plain
     sentence ("pdf-receipts was closed 3 days ago; it reopens and gets
     this.")."""
+    names = [to.get("title")] + list(to.get("also") or [])
+    away = {
+        _name(r): r["away"]["title"]
+        for r in rows
+        if _name(r) in names and isinstance(r.get("away"), dict)
+    }
+    if away:
+        to["away"] = away  # moved: it goes to the copy that lives there
     row = next((r for r in rows if _name(r) == to.get("title")), None)
     done = finished(row) if row else None
     if not done:
         return
-    to["revive"] = done["how"]
-    if row.get("closed"):
+    if done["how"] != "away":
+        to["revive"] = done["how"]
+    if row.get("closed") and done["how"] != "away":
         to["closed_id"] = str(row["closed"].get("id") or "")
     why = str(piece.get("why") or "").strip()
     if why and why[-1] not in ".!?":

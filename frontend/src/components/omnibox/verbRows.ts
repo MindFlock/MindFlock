@@ -145,6 +145,9 @@ export function verbRows(
     }
     const id = ACTION[ask.verb];
     const a = sessionAction(id);
+    // "resume docs-refresh", paused or its agent down (not asleep): the row
+    // that starts it again, as "reopen" gives (judge 14).
+    if (ask.verb === "wake" && !a.enabled(c)) return [reopenRow(r, false, why(r), base)];
     if (!a.enabled(c)) return [cant(r, base, a.why?.(c) || "")];
     // "rename usage-report to usage-sql": the new name was said, so Enter
     // renames it, with Undo in the toast (judge 7 daily 1).

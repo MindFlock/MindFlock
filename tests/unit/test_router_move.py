@@ -378,3 +378,69 @@ def test_keep_it_as_an_idea_really_saves_an_idea(client, monkeypatch, tmp_path):
         200,
         {"idea": {"id": "i1", "text": "Try a dark login page"}},
     )
+
+
+# --------------------------------------------------------------------------- #
+# A session that moved to another computer gets its words there
+# --------------------------------------------------------------------------- #
+def _moved_rows():
+    away = {"title": "mac-mini::pdf-receipts", "where": "Mac mini"}
+    return [
+        dict(r, away=away) if r["title"] == "pdf-receipts" else r
+        for r in dc.rows_for(pr)
+    ]
+
+
+@pytest.mark.parametrize("answer", [200, 0, 409])
+def test_words_for_a_moved_session_go_to_where_it_lives(monkeypatch, tmp_path, answer):
+    import asyncio
+
+    from starlette.requests import Request
+
+    from backend.web.core import remote
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setenv("MINDFLOCK_ROUTER_FILE", str(tmp_path / "router.json"))
+    posted = []
+
+    async def fake_post(dev, path, body, **_kw):
+        posted.append((dev["key"], path, body["text"]))
+        return answer, {"error": "it is paused"} if answer == 409 else {"sent": True}
+
+    async def never(*a):
+        raise AssertionError("reopened or typed here")
+
+    monkeypatch.setattr(remote, "find_device", lambda name: {"key": name})
+    monkeypatch.setattr(remote, "post_json", fake_post)
+    monkeypatch.setattr(rt, "_revive_send", never)
+    monkeypatch.setattr(rt, "_send_session", never)
+    monkeypatch.setattr(rt, "_is_live", lambda title: False)
+    [piece] = pr.split(
+        "tell pdf-receipts to use the euro sign",
+        _moved_rows(),
+        settings={"model": "words"},
+    )
+    assert "revive" not in piece["to"], piece
+    assert piece["to"]["away"] == {"pdf-receipts": "mac-mini::pdf-receipts"}
+    assert "pdf-receipts is on Mac mini now" in piece["why"]
+    scope = {"type": "http", "headers": [], "state": {}, "app": None}
+    state, fields = asyncio.run(rt._land(piece, Request(scope)))
+    assert posted[0][:2] == ("mac-mini", "/api/instances/pdf-receipts/send")
+    if answer == 200:
+        assert state == "sent" and fields["result"]["typed"] == ["pdf-receipts"]
+    else:
+        assert state == "failed" and "pdf-receipts" in fields["error"]
+
+
+def test_a_moved_session_picked_by_hand_goes_there_too():
+    from backend.web.routes import dispatch as rt
+
+    place, why = rt._place(
+        {"kind": "session", "title": "pdf-receipts"}, {"text": "x"}, _moved_rows()
+    )
+    assert not why and "revive" not in place
+    assert place["away"] == {"pdf-receipts": "mac-mini::pdf-receipts"}
+    closed, _ = rt._place(
+        {"kind": "session", "title": "pdf-receipts"}, {"text": "x"}, dc.rows_for(pr)
+    )
+    assert closed["revive"] == "reopen"

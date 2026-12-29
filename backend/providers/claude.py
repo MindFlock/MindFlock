@@ -891,7 +891,8 @@ class ClaudeProvider(BaseProvider):
         # The same box as input_holds, read with its colours: the dim text
         # Claude Code puts in an empty box (`Try "fix lint errors"`, a
         # suggested next prompt) is SGR 2; what a person typed is drawn in
-        # the normal colour. Only undimmed text counts.
+        # the normal colour. Only undimmed text counts. 2.1.358 draws the
+        # suggestion in a middle grey instead of dim: that is no draft either.
         from . import dialogs
 
         raw = (screen_ansi or "").replace("\r", "").split("\n")
@@ -903,7 +904,7 @@ class ClaudeProvider(BaseProvider):
         if not plain[lo].strip().startswith(("❯", ">", "!")):
             return None
         glyph = plain[lo].strip()[0]
-        typed = " ".join(dialogs.undimmed_text(ln) for ln in raw[lo:hi])
+        typed = " ".join(dialogs.undimmed_text(ln, grey=True) for ln in raw[lo:hi])
         typed = typed.replace("\xa0", " ").strip()
         if typed.startswith(glyph):
             typed = typed[1:]

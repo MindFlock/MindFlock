@@ -373,11 +373,21 @@ def _day_slot(back_days=1):
     return ts.slot_epoch(day, DAILY)
 
 
+@pytest.mark.parametrize("minute", [-10, 0, 1, 11, 14, 16, 180])
+def test_a_missed_daily_run_is_counted_right_after_its_next_hour(minute):
+    """Between 9:00 and 9:15 yesterday's 9:00 still counts."""
+    due = _day_slot(0)
+    now = due + minute * 60
+    rec = {"armed_at": now - 3 * 86400, "history": []}
+    assert len(U.missed_dues(DAILY, rec, now)) == 1
+
+
 def test_missed_dues_counts_due_times_with_no_run():
     armed = NOW - 3 * 86400
     rec = {"armed_at": armed, "history": []}
     missed = U.missed_dues(DAILY, rec, NOW)
-    assert missed and all(NOW - U.MISSED_WINDOW_S <= d <= NOW for d in missed)
+    first = NOW - U.MISSED_LATE_S - U.MISSED_WINDOW_S
+    assert missed and all(first <= d <= NOW for d in missed)
     ran = {"armed_at": armed, "history": [{"at": d + 30} for d in missed]}
     assert U.missed_dues(DAILY, ran, NOW) == []
     assert U.missed_dues(dict(DAILY, paused=True), rec, NOW) == []

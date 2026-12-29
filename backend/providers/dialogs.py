@@ -245,17 +245,34 @@ def box_draft(screen_ansi: str, prompt_re: str) -> Optional[bool]:
     return bool(" ".join(typed).replace("\xa0", " ").strip())
 
 
-def undimmed_text(raw: str) -> str:
+def _is_grey(params: List[str], i: int) -> bool:
+    """Whether the foreground colour at ``params[i]`` ("38") is a middle
+    grey: 256-colour 236-250, or a true colour with equal parts."""
+    kind = params[i + 1] if i + 1 < len(params) else ""
+    try:
+        if kind == "5":
+            return 236 <= int(params[i + 2]) <= 250
+        if kind == "2":
+            r, g, b = (int(x) for x in params[i + 2 : i + 5])
+            return max(r, g, b) - min(r, g, b) <= 8 and 48 <= r <= 192
+    except (ValueError, IndexError):
+        pass
+    return False
+
+
+def undimmed_text(raw: str, grey: bool = False) -> str:
     """One captured line (``capture-pane -e``) → its text without escapes
     and without the characters drawn DIM (SGR 2): a CLI's placeholder or
     suggestion in its input box (Claude Code's ``Try "…"``) is dim, what a
-    person typed is not."""
+    person typed is not. ``grey``: characters in a middle grey are left out
+    too — Claude Code 2.1.358 draws its suggested next prompt that way
+    (``38;5;240``), what a person typed in the terminal's own colour."""
     out: List[str] = []
-    dim = False
+    dim = faint = False
     pos = 0
     raw = raw or ""
     for m in _ANSI.finditer(raw):
-        if not dim:
+        if not (dim or faint):
             out.append(raw[pos : m.start()])
         pos = m.end()
         seq = m.group(0)
@@ -265,16 +282,24 @@ def undimmed_text(raw: str) -> str:
         i = 0
         while i < len(params):
             p = params[i]
-            if p in ("", "0", "22"):
+            if p in ("", "0"):
+                dim = faint = False
+            elif p == "22":
                 dim = False
             elif p == "2":
                 dim = True
+            elif grey and (
+                p == "39" or (p.isdigit() and (30 <= int(p) < 38 or 90 <= int(p) < 98))
+            ):
+                faint = p == "90"
             elif p in ("38", "48", "58"):
+                if grey and p == "38":
+                    faint = _is_grey(params, i)
                 # A colour's own numbers ("38;5;2") are not attributes.
                 nxt = params[i + 1] if i + 1 < len(params) else ""
                 i += 2 if nxt == "5" else 4 if nxt == "2" else 0
             i += 1
-    if not dim:
+    if not (dim or faint):
         out.append(raw[pos:])
     return "".join(out)
 
