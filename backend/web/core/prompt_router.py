@@ -2835,6 +2835,54 @@ def ask_first() -> bool:
         return _load_all().get("ask_first") is True
 
 
+#: Why new work is held though a project was at hand (:func:`hold_unclear`).
+UNCLEAR_NEW_WHY = "It isn't clear that this is new work for an agent."
+
+
+def _offers(t: str, rows: List[dict]) -> List[str]:
+    """The sessions waiting on you with an option the words hold."""
+    low = t.lower()
+    return [
+        _name(r)
+        for r in rows
+        if not r.get("closed")
+        and busy_words(r) == "waiting on you"
+        and any(
+            c and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(str(c).lower()), low)
+            for c in _asked(r)["choices"]
+        )
+    ]
+
+
+def hold_unclear(pieces: List[dict], rows: Iterable, at: dict) -> List[dict]:
+    """New work for the project at hand (``at``: the one you are in, or your
+    likely one) starts by itself only when the words ask for work. A project
+    at hand says where, never whether: "call the accountant" typed beside a
+    session of acme-web is no new session there. Another project the words
+    call by a nickname ("the api") wins over the one at hand."""
+    rows = [r for r in rows or [] if isinstance(r, dict)]
+    out = []
+    for p in pieces:
+        to = p.get("to") or {}
+        if to.get("kind") != "new" or p.get("how") == "picked":
+            out.append(p)
+            continue
+        t = str(p.get("quote") or p.get("text") or "")
+        said = _project_named(t, rows, [at])
+        if said and said.get("path") and said["path"] != to.get("repo_path"):
+            to = place_new(p["text"], dict(said, kind="repo"))
+            p = dict(p, to=to, why="You said %s." % said["name"])
+        if not _mk.agent_work(t) or _mk.chore(t, rows) or _CHANGE_RE.search(t):
+            # What waits on you comes first when the words hold one of its
+            # options ("ugh just go w sqlite").
+            asks = [place_session(n) for n in _offers(t, rows)]
+            p = _held(
+                p["text"], UNCLEAR_NEW_WHY, "words", _two(asks, [to]), quote=p["quote"]
+            )
+        out.append(p)
+    return out
+
+
 def hold_guesses(pieces: List[dict], guess) -> List[dict]:
     """ "Always ask before sending" is on: a piece for a session you did not
     name is held, that session and new work as its places. A named session,
@@ -3567,6 +3615,15 @@ def _starts_with_name(c: str, rows: List[dict]) -> bool:
     return False
 
 
+#: "tell the worker …, and tell the export one …": two messages.
+_TELLS_RE = re.compile(
+    r"^\s*(?:(?:please|ok|okay|also|can you)[\s,]+)*(?:tell|ask)\b", re.I
+)
+_TELL_OTHER_RE = re.compile(
+    r"^\s*tell\s+(?!(?:me|us|it|them|him|her|everyone|everybody)\b)\S+\s+\S", re.I
+)
+
+
 def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
     """A clause that is a thing of its own: its own kind (a command, a
     reminder, an idea, a time read whole), a session's name first, or
@@ -3577,6 +3634,8 @@ def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
     if _mk.command(c, every) is not None or _COMMAND_LEAD_RE.match(c):
         return True
     if _starts_with_name(c, rows):
+        return True
+    if _TELL_OTHER_RE.match(c) and _TELLS_RE.match(left):
         return True
     if (
         _mk.remind(c) is not None

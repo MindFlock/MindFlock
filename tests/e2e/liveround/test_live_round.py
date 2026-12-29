@@ -288,7 +288,18 @@ def test_the_whole_round_from_merged_to_really_done(live, pages):
         1.0,
         "the fix to be the new round",
     )
-    agree(sb, desk, phone, s["open_stage"])
+    # The agent may finish between two looks (building, then you): every
+    # place must agree on the stage it is in now, not on the one it left.
+    wait_for(
+        lambda: (
+            lambda x: x["open_stage"] in ("building", "you")
+            and x["row_merged"] is False
+            and not disagreements(x, x["open_stage"])
+        )(said(sb, desk, phone)),
+        STAGE_S,
+        1.0,
+        "every place to agree on where the fix is",
+    )
 
     # The person merges the fix; the check runs again and passes.
     sb.merge(item["branch"])

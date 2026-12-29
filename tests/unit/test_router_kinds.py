@@ -235,3 +235,53 @@ def test_one_option_of_an_open_question_with_agreement_is_that_answer():
     # A hold or a no is never a pick.
     for p in _one("hold on w the redis, need to ask ops first", rows):
         assert not (p["to"] or {}).get("choice")
+
+
+# --- a project at hand says where, never whether ------------------------------ #
+_HERE = {"kind": "repo", "path": "/r/acme-web", "name": "acme-web", "why": "here"}
+
+
+def _beside(text, rows=None):
+    """As the desktop's box asks: a session of acme-web is in focus."""
+    rows = _v1() if rows is None else rows
+    new = {"kind": "new", "title": "x", "repo_path": "/r/acme-web"}
+    piece = pr._piece(text, new, "high", "", "words")
+    return pr.hold_unclear([piece], rows, _HERE)[0]
+
+
+def test_unclear_words_beside_a_session_start_nothing():
+    for text in (
+        "call the accountant about the invoice",
+        "the switch should animate softer",
+        "make it faster, it is still too slow",
+        "ugh just go with the small one for now",
+        "use the big one. actually no. the small one",
+    ):
+        p = _beside(text)
+        assert p["to"] is None and p["choices"], text
+
+
+def test_clear_work_beside_a_session_starts_there():
+    for text in (
+        "add a dark mode to the settings page",
+        "put a skip link on every page",
+        "can someone fix the broken footer link",
+    ):
+        assert _beside(text)["to"]["repo_path"] == "/r/acme-web", text
+
+
+def test_a_place_picked_by_hand_stays():
+    new = {"kind": "new", "title": "x", "repo_path": "/r/acme-web"}
+    picked = pr._piece("hmm", new, "high", "", "picked")
+    assert pr.hold_unclear([picked], _v1(), _HERE) == [picked]
+
+
+def test_two_tells_are_two_messages():
+    got = _one("tell the search guy to wait, and tell the docs guy to go on")
+    assert len(got) == 2
+    assert len(_one("tell docs-refresh to finish and tell me when it is done")) == 1
+
+
+def test_a_time_in_the_reason_is_no_schedule():
+    for p in _one("clean up the old builds, i need the space tonight"):
+        assert (p["to"] or {}).get("kind") != "schedule"

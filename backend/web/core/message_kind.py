@@ -494,7 +494,7 @@ def remind(text: str) -> Optional[str]:
 
 #: Words before what is to be done: "could someone please", "ok so".
 _ASK_LEAD_RE = re.compile(
-    r"^(?:(?:ok(?:ay)?|so|um+|uh+|er+|like|hey|hi|and|also|then|please|pls|kindly|just|"
+    r"^(?:(?:ok(?:ay)?|so|um+|uh+|er+|ugh+|argh+|hmm+|well|like|hey|hi|and|also|then|please|pls|kindly|just|"
     r"(?:can|could|would|will)\s+(?:you|u|someone|somebody|anyone|an agent)|"
     r"someone|somebody|i want you to|i'?d like you to|go\s+and|let'?s)[\s,]+)*",
     re.I,
@@ -513,6 +513,13 @@ _WORK_VERBS = frozenset(
     "prepare draft outline plan explore try use switch enable disable turn rotate "
     "vacuum send re-run rebase cleanup reset seed load backfill notify post open "
     "close start stop restart kill email-the".split()
+)
+#: The same, but only as the first word (elsewhere they are nouns: "customer
+#: support emails", "the rate limit").
+_LEAD_WORK_VERBS = frozenset(
+    "put hook wire style center centre increase decrease reduce allow support show "
+    "hide cache rate limit animate handle log paginate simplify have let align "
+    "restyle redesign harden secure teach get throttle batch stream store save".split()
 )
 #: What only the person does: an agent cannot email Sam or buy milk.
 _CHORE_VERBS = frozenset(
@@ -542,6 +549,22 @@ _I_NEED_RE = re.compile(
 )
 
 
+#: "the switch", "my test": a thing, though the word is also a verb.
+_ARTICLES = frozenset("the a an my our your this that these those its".split())
+#: "make it faster", "go with sqlite": what it is about is not said.
+_VAGUE_RE = re.compile(
+    r"^(?:(?:make|fix|change|try|do|redo|move|put|keep|turn|let|use)\s+"
+    r"(?:it|that|this|them|these|those)\b|go\s+(?:w|with|for|ahead)\b)",
+    re.I,
+)
+#: Why, said after the ask: "…, i need that machine tonight".
+_WHY_TAIL_RE = re.compile(
+    r"[,;.]\s*(?:(?:because|since|cause|cuz|as|so)\s+)?(?:i|we|they)(?:'?ll|'?m|'?re)?\s+"
+    r"(?:need|want|have|use|leave|present|got|am|are|will|must)\b.*$",
+    re.I | re.S,
+)
+
+
 def _first_words(text: str) -> List[str]:
     t = re.sub(r"^[\W_]+", "", " ".join(str(text or "").split()))
     t = _ASK_LEAD_RE.sub("", t)
@@ -561,7 +584,12 @@ def agent_work(text: str) -> bool:
     w = _first_words(_I_NEED_RE.sub("", " ".join(w)))
     if not w or w[0] in _CHORE_VERBS:
         return False
-    return any(x in _WORK_VERBS for x in w[:3])
+    if _VAGUE_RE.match(" ".join(w)):
+        return False
+    return w[0] in _LEAD_WORK_VERBS or any(
+        x in _WORK_VERBS and not (i and w[i - 1] in _ARTICLES)
+        for i, x in enumerate(w[:3])
+    )
 
 
 def chore(text: str, rows: Iterable[dict] = ()) -> bool:
@@ -1123,6 +1151,11 @@ def kind_of(
         and hour >= 21
     ):
         got = {"unclear": "tonight"}  # past nine: say it, don't guess
+    if got is not None and not got.get("unclear"):
+        why = _WHY_TAIL_RE.search(t)
+        if why and when(t[: why.start()], now) is None:
+            # The time is in the reason, not in what is asked.
+            got = {"unclear": got["when"]}
     if got is not None and not got.get("unclear"):
         left = time_left(got.get("prompt") or "")
         if left:

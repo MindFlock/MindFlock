@@ -195,6 +195,8 @@ def _split(
     pieces = _pr.split(
         text, rows, tickets=tickets, settings=settings, guess=guess, projects=projects
     )
+    if here or likely:
+        pieces = _pr.hold_unclear(pieces, rows, here or likely)
     return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
 
 
@@ -211,6 +213,8 @@ def _split_given(
     pieces = _pr.split_as_given(
         lines, rows, settings=settings, guess=guess, projects=projects
     )
+    if here or likely:
+        pieces = _pr.hold_unclear(pieces, rows, here or likely)
     return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
 
 
