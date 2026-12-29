@@ -201,6 +201,12 @@ export interface CardFace {
   review?: ServerReview | null;
   /** The served card's id (the chip's `POST /api/carry/cards/<id>`). */
   servedId?: string;
+  /** The card's body: the server's paragraph (backend core.decisions_story),
+   * whole, in reading size. "" from an older server: the card reads as
+   * before. */
+  story?: string;
+  /** Where it came from: report · reply · model · facts. */
+  storyFrom?: string;
 }
 
 /** How many answers a choice card shows as rows before "More…". */
@@ -408,7 +414,17 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return withProduction(withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server), card);
+  return servedStory(withProduction(withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server), card), card, server);
+}
+
+/** The server's paragraph for the card, its body on every reader (backend
+ * core.decisions_story): the served card's, else the copy's own. Pure. */
+export function servedStory(face: CardFace, card: Pick<DecisionCard, "story" | "storyFrom">, server: ServerKeys | null): CardFace {
+  const story = String(server?.served?.story || card.story || "").trim();
+  if (!story) return face;
+  face.story = story;
+  face.storyFrom = String(server?.served?.story_from || card.storyFrom || "");
+  return face;
 }
 
 /** "Where does <project> run once it's merged?" (wave 1.28): none of its

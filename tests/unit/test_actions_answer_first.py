@@ -374,7 +374,7 @@ def renaming(monkeypatch, tmp_path):
     monkeypatch.setattr(aliases, "_ALIASES", None)
     monkeypatch.setattr(rename, "_MAP", None)
     monkeypatch.setattr(rename, "_RENAMING", {})
-    monkeypatch.setattr(rename, "_rename_stores", lambda old, new: [])
+    monkeypatch.setattr(rename, "_rename_stores", lambda old, new, timings=None: [])
     monkeypatch.setattr(rename, "_move_named_files", lambda *a, **k: None)
     monkeypatch.setattr(rename, "_move_exit_marker", lambda *a, **k: None)
     monkeypatch.setattr(rename, "_move_mcp_run_file", lambda *a, **k: None)

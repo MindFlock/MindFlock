@@ -690,7 +690,9 @@ ORIGIN: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
 )
 
 
-async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, dict]:
+async def _create(
+    dev: dict, title: str, body: dict, after: str, repeat: bool = False
+) -> Tuple[str, dict]:
     """POST the create on the device, stepping the title past a name already
     taken there (``tripwire`` → ``tripwire-2``). → ``(title, response)``.
     ``after``: the sentence saying what already happened (``"The branch IS
@@ -708,7 +710,9 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
     # Names are unique on one computer: a name the device already uses is
     # stepped past before the first try (its list, when it answers), so a
     # move to a computer with a session of that name never fails for it.
-    names = await _names_there(dev)
+    # Not on a ``repeat``: the name it finds taken may be the session the
+    # first try started, which the same request then answers with.
+    names = None if repeat else await _names_there(dev)
     for name in _names_to_try(title, names):
         status, resp = await _remote.post_json(
             dev, "/api/instances", dict(body, title=name), CREATE_TIMEOUT_S

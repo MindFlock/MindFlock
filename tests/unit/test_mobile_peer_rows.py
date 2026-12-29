@@ -53,7 +53,10 @@ def test_rows_are_named_by_the_sharer_never_the_raw_title():
     assert "return inst.name || inst.display_title || inst.title;" in _fn(
         js, "rowName(inst) {"
     )
-    assert "return rowName(instances[i]);" in _fn(js, "nameOf(title) {")
+    # Its computer after it only where two rows share the name.
+    assert "return rowName(inst) + (nameShared(inst, instances)" in _fn(
+        js, "nameOf(title) {"
+    )
     row = _fn(js, "sessionRow(inst) {")
     assert "if (isPeerRow(inst)) name.textContent = rowName(inst);" in row
 

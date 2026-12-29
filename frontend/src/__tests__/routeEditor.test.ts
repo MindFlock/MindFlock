@@ -161,6 +161,12 @@ describe("the route drawn once (the owner, 29 Dec: \"the routes page looks busy\
     expect(html.match(/class="re-row"/g)?.length).toBe(5);
   });
 
+  it("a picked route closes back to the list alone", () => {
+    expect(editor(SHIP)).not.toContain("Close this route");
+    const html = renderToStaticMarkup(createElement(RE.RouteEditor, { plan: SHIP, plans: PLANS, kinds: KINDS, onDuplicate: () => {}, onClose: () => {} }));
+    expect(html).toContain('aria-label="Close this route"');
+  });
+
   it("one sentence of what it does, then the picker's words", () => {
     const html = editor(SHIP);
     expect(html).toContain('<p class="re-does">Works, runs the tests, gets a second opinion, opens a PR and waits for green CI. Asks you once, at green CI.<span class="re-does-count"> 5 stops.</span></p>');

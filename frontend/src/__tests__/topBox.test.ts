@@ -268,7 +268,7 @@ describe("Enter sends through Dispatch (T-140)", () => {
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
     const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };");
+    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}), ...choiceField() };");
     expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
   });
   it("after Enter the list is the server's trail, its last row the docked panel", () => {

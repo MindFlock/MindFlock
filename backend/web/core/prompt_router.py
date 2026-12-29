@@ -4820,7 +4820,14 @@ def _say_computer(p: dict, rows: List[dict], guess) -> dict:
     ]
     why = str(p.get("why") or "")
     for title in [t for t in titles if t and "::" in t]:
-        why = why.replace(title, _bare_title(title, rows))
+        said = _bare_title(title, rows)
+        why = why.replace(title, said)
+        # Its computer is said once; after that, the name alone.
+        at = why.find(said)
+        if at >= 0:
+            bare = said.rsplit(" on ", 1)[0]
+            head = why[: at + len(said)]
+            why = head + why[at + len(said) :].replace(said, bare)
     p["why"] = why
     title = str(to.get("title") or "") if to.get("kind") == "session" else ""
     if "::" not in title:

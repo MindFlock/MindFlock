@@ -51,6 +51,7 @@ describe("the one lazy chunk", () => {
       ["components/settings/SettingsSlot.tsx", "usePagesChunk(open || ever)"],
       ["components/routes/RoutesPage.tsx", "usePagesChunk(true)"],
       ["components/grid/CodeMapSlot.tsx", "usePagesChunk(ever || active)"],
+      ["components/reports/ReportsDoor.tsx", "usePagesChunk(true)"],
       ["components/firstrun/FirstRunGate.tsx", "usePagesChunk(showing)"],
     ]) {
       const c = code(door);

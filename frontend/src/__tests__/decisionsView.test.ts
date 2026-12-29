@@ -273,7 +273,7 @@ describe("the view", () => {
       c.setQueryData(["instances"], [inst("busy", { activity: "working", task_headline: "Fix the flaky upload test" }), inst("calm")]);
     });
     // One agent is at work, so the SPEC's words stand.
-    expect(html).toContain("<h2>Nothing needs you. Your agents are working.</h2>");
+    expect(html).toContain("<h2>Nothing waits on you. Your agents are working.</h2>");
     expect(html).toContain('class="dc-flock dc-flock-rest"');
     expect(html).toMatch(/id="dc-empty-yourlist"[^>]*>Open Your list</);
     // No running time in the view but the queue's waits: the working list

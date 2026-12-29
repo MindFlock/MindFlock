@@ -100,17 +100,24 @@ describe("openAskFromStack and the hand-back", () => {
 describe("the choice card", () => {
   const card = () => decisionCards({ instances: [asks("orchestrator")], dialogs: { orchestrator: THREE } })[0];
 
-  it("lists its three answers with keys 1–3, the first filled, then Choose… with ↵", () => {
+  it("while its session is up, the question is answered in the card itself — no window to open (1.35)", () => {
     const c = card();
     expect(c.kind).toBe("choice");
-    const press = vi.fn();
-    const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: cardFace(c), instances: [asks("orchestrator")], now: Date.now(), onPress: press, onOpen: () => {} }));
+    const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: cardFace(c), instances: [asks("orchestrator")], now: Date.now(), onPress: vi.fn(), onOpen: () => {} }));
+    // The question block (QuestionBlock) reads the prompt and draws every
+    // step and answer in place; Choose… and its window are gone.
+    expect(h).toContain("Reading the question…");
+    expect(h).not.toContain("dc-row-more");
+    expect(h).not.toContain("Every answer, in its own window");
+  });
+
+  it("on another computer (no live terminal here), its answers are listed 1–3 with their words, the first filled", () => {
+    const c = { ...card(), device: "mac-mini" };
+    const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: cardFace(c), instances: [asks("orchestrator")], now: Date.now(), onPress: vi.fn(), onOpen: () => {} }));
+    expect(h).not.toContain("Reading the question…");
     expect(h).toMatch(/class="dc-row dc-row-first"[^>]*data-key="1"><kbd>1<\/kbd>/);
     expect(h).toMatch(/data-key="2"><kbd>2<\/kbd>[\s\S]*SQLite FTS5/);
     expect(h).toMatch(/data-key="3"><kbd>3<\/kbd>/);
-    expect(h).toMatch(/<button type="button" class="dc-row dc-row-more" data-key="Enter"><kbd>↵<\/kbd><span class="dc-row-text"><span class="dc-row-label">Choose…<\/span><span class="dc-row-desc">Every answer, in its own window<\/span>/);
-    // Choose… is last: after the third answer.
-    expect(h.indexOf("dc-row-more")).toBeGreaterThan(h.indexOf('data-key="3"'));
   });
 
   it("Choose… opens the pop-up (its press is the popup run)", () => {

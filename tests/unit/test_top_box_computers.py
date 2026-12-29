@@ -132,6 +132,31 @@ def test_two_computers_that_fit_are_both_named():
     assert [c["key"] for c in got["computers"]] == ["ml-rig-2024"]
 
 
+def test_a_whole_name_beats_another_computers_partial_name():
+    comps = [
+        {
+            "key": "mac-mini",
+            "label": "mac-mini",
+            "names": ["mac-mini"],
+            "online": True,
+            "here": False,
+        },
+        {
+            "key": "sams-mac-mini",
+            "label": "sams-mac-mini",
+            "names": ["sams-mac-mini", "sams-mac-mini.local"],
+            "online": True,
+            "here": True,
+        },
+    ]
+    got = cw.find("a new session on mac-mini that adds a toggle", comps, [])
+    assert [c["key"] for c in got["computers"]] == ["mac-mini"]
+    # Both partial: still asked.
+    comps[0]["names"] = ["sams-mac-mini-2"]
+    got = cw.find("a new session on mac-mini that adds a toggle", comps, [])
+    assert len(got["computers"]) == 2
+
+
 def test_a_computer_off_now_is_still_called_by_its_roster_name():
     comps = cw.computers([], {"studio": {"host": "Studio", "dns": "studio.ts.net"}}, ME)
     got = cw.find("on the studio, render the frames", comps)
@@ -492,6 +517,7 @@ def test_a_project_that_computer_has_no_copy_of_is_held(route):
         "title": "fixes-login-page-shop",
         "repo_path": "/r/shop",
         "repo_name": "shop",
+        "here": True,
     }
     assert route.rig.created == []
 
@@ -524,6 +550,17 @@ def test_a_session_there_gets_it_on_its_queue(route):
     ]
     assert p["undo"]["can"] is False
     assert "Take it back in that session" in p["undo"]["words"]
+
+
+def test_a_session_there_that_refuses_says_so_in_words(route, monkeypatch):
+    async def refuse(title, text, *a, **k):
+        return 501, {}
+
+    monkeypatch.setattr(route.rt, "_send_away", refuse)
+    b = _send(route, "trainer: lower the learning rate and run again")
+    [p] = b["pieces"]
+    assert p["state"] == "failed"
+    assert p["error"] == "trainer on ml-rig-2023-1 did not take it (it answered 501)"
 
 
 def test_offline_then_when_it_is_back_it_starts_there_once(route):
@@ -575,6 +612,54 @@ def test_the_preview_says_where_before_enter(route):
     assert p["where"] == {"key": ML, "label": "ML-Rig-2023", "here": False}
     assert p["to"]["device"] == ML
     assert route.rig.created == []  # nothing started
+
+
+def test_the_place_picker_puts_new_work_on_that_computer(route):
+    """The box's picker (``computer``) moves new work the words put nowhere
+    in particular; it does not move a session named."""
+    r = route.post(
+        "/api/dispatch/preview",
+        json={"text": "fix the login page in shop", "computer": ML},
+    )
+    [p] = r.json()["pieces"]
+    assert p["to"]["kind"] == "new" and p["to"]["device"] == ML, p
+    assert p["where"]["key"] == ML
+    b = route.post(
+        "/api/dispatch", json={"text": "fix the login page in shop", "computer": ML}
+    ).json()["batch"]
+    assert [m["repo_path"] for m in route.rig.created] == ["/home/u/code/shop"]
+    assert b["pieces"][0]["state"] == "sent"
+
+
+def _only_here(route, monkeypatch):
+    rows = [r for r in SESSIONS if r["title"] != "ml-rig-2023-1::api-auth"]
+    monkeypatch.setattr(route.rt, "_session_rows", lambda request: rows)
+
+
+def test_the_place_picker_leaves_a_named_session_alone(route, monkeypatch):
+    _only_here(route, monkeypatch)
+    r = route.post(
+        "/api/dispatch/preview",
+        json={"text": "@api-auth check the token refresh", "computer": ML},
+    )
+    [p] = r.json()["pieces"]
+    assert p["to"] == dict(p["to"], kind="session", title="api-auth"), p
+    assert p["to"].get("here") is True  # said: "api-auth on this computer"
+
+
+def test_with_other_computers_this_computer_is_said(route, monkeypatch):
+    _only_here(route, monkeypatch)
+    r = route.post(
+        "/api/dispatch/preview", json={"text": "@api-auth check the token refresh"}
+    )
+    [p] = r.json()["pieces"]
+    assert p["to"]["here"] is True
+    route.state["comps"] = []
+    r = route.post(
+        "/api/dispatch/preview", json={"text": "@api-auth check the token refresh"}
+    )
+    [p] = r.json()["pieces"]
+    assert "here" not in p["to"]  # alone, nothing to say
 
 
 def _request():

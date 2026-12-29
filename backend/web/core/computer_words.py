@@ -311,6 +311,16 @@ def find(
         k = key_of(name)
         fits = [c for f, c in pairs if "".join(f) == k]
         fits = [c for i, c in enumerate(fits) if c not in fits[:i]]
+    if len(fits) > 1:
+        # One computer's whole name beats another's partial form: "mac-mini"
+        # is the computer called mac-mini, not also "sams-mac-mini".
+        whole = [
+            c
+            for c in fits
+            if any(tuple(_tokens(n)) == want for n in c.get("names") or [])
+        ]
+        if len(whole) == 1:
+            fits = whole
     if not fits:
         return None
     left = t[:start] + (" " if start and end < len(t) else "") + t[end:]

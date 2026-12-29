@@ -347,6 +347,23 @@ class TestJsonRpc:
 # tools/list + tools/call
 # --------------------------------------------------------------------------- #
 class TestTools:
+    def test_length_limits_are_checked_but_not_listed(self):
+        from backend.mcp.protocol import public_schema, validate, SchemaError
+
+        schema = {
+            "type": "object",
+            "properties": {
+                "t": {"type": "string", "maxLength": 3},
+                "maxLength": {"type": "integer"},
+            },
+            "additionalProperties": False,
+        }
+        listed = public_schema(schema)
+        assert "maxLength" not in listed["properties"]["t"]
+        assert "maxLength" in listed["properties"]  # a property of that name stays
+        with pytest.raises(SchemaError):
+            validate({"t": "long"}, schema)
+
     def test_tools_list_shape(self, h):
         h.init("2025-06-18")
         tools = h.call("tools/list")["result"]["tools"]
@@ -355,7 +372,9 @@ class TestTools:
         assert echo["description"] == "echoes"
         assert echo["inputSchema"] == _SCHEMA
         assert echo["annotations"]["readOnlyHint"] is True
-        assert echo["annotations"]["title"] == "Echo"
+        # One copy of the title: the top-level one (annotations' only for
+        # clients that predate it).
+        assert "title" not in echo["annotations"]
         assert echo["title"] == "Echo"
 
     def test_tools_list_old_version_has_no_top_level_title(self, h):

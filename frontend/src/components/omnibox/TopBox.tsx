@@ -55,6 +55,8 @@ import { StateChip } from "../ui/StateChip";
 import type { StateTone } from "../../lib/stateWords";
 import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
 import { PastSessionDialog } from "./PastSessionDialog";
+import { PlacePicker } from "./PlacePicker";
+import { bareTitle } from "./placeChoice";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import {
@@ -1177,6 +1179,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
         </div>
         {files.composer.chips}
         {files.composer.popup}
+        <PlacePicker text={text} guest={guest} />
         <div className="tbx-body" id="palette-list">
           {sentOn ? (
             <RecentlySent
@@ -1299,7 +1302,10 @@ export function oneSendWords(one: Piece | null): string {
 function placeLabel(p: Place): string {
   if (p.kind !== "session") return placeWords(p);
   const how = sessionHow(p);
-  return namesLine([p.title, ...(p.also || [])].map(nameWithComputer)) + (how ? " · " + how : "");
+  // With other computers the server says where (`computer`): every line
+  // reads "api-auth on this computer" or "trainer on ML-Rig-2023".
+  const names = p.computer ? namesLine([p.title, ...(p.also || [])].map(bareTitle)) + " on " + p.computer : namesLine([p.title, ...(p.also || [])].map(nameWithComputer));
+  return names + (how ? " · " + how : "");
 }
 
 /** The Enter row's small line: where Enter sends it, the very place the

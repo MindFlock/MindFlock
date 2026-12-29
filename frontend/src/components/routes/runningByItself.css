@@ -14,41 +14,38 @@
   color: var(--text);
 }
 
-/* One line: logo · name · what (+ next) · state · the button. */
+/* One line: logo · name · what (+ next) · state · the button, in the same
+   columns as a route's row (runningList.css). The words wrap; nothing is
+   cut. */
 .rbi-head {
   display: grid;
-  grid-template-columns: 16px minmax(0, 160px) minmax(0, 1fr) 16px auto;
+  grid-template-columns: 16px minmax(0, 180px) minmax(0, 1fr) 16px auto;
   align-items: center;
   gap: var(--s3);
   min-height: 44px;
-  padding: 0 var(--s3);
+  padding: var(--s1) var(--s3);
 }
 
 .rbi-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--text);
 }
 
 .rbi-what {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--s2);
+  gap: 2px var(--s2);
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 .rbi-what > * {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .rbi-sub {
-  flex: none;
-  max-width: 40%;
   color: var(--text);
 }
 .rbi-line {
@@ -103,11 +100,6 @@
     grid-area: what;
     flex-wrap: wrap;
     white-space: normal;
-  }
-  .rbi-what > *,
-  .rbi-sub {
-    max-width: none;
-    overflow: visible;
   }
   .rbi-head > :nth-child(4) {
     grid-area: state;

@@ -227,6 +227,12 @@ describe("narrow, a row's words get their own line (judge 6 daily 8)", () => {
     const narrow = sheet.slice(sheet.indexOf("@container rl-rows (max-width: 560px)"));
     expect(narrow).not.toBe("");
     expect(narrow).toMatch(/\.rl-head > \.rl-what \{\s*grid-column: 2 \/ -1;\s*grid-row: 2;/);
+    // A row is a line, not a box: the card under it is the one box.
+    const row = sheet.slice(sheet.indexOf(".rl-row {"), sheet.indexOf("}", sheet.indexOf(".rl-row {")));
+    expect(row).toContain("border-bottom: 1px solid var(--hair)");
+    expect(row).not.toMatch(/border-radius|background/);
+    // The card's headline and detail wrap in a row, never cut.
+    expect(sheet).toMatch(/\.rl-card :is\(\.dcc-hl, \.dcc-look, \.dcc-eff\) \{[^}]*white-space: normal;/);
     // The words wrap; nothing is cut.
     expect(sheet.slice(sheet.indexOf(".rl-name {"), sheet.indexOf("}", sheet.indexOf(".rl-name {")))).not.toContain("ellipsis");
   });

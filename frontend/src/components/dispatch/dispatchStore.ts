@@ -22,6 +22,7 @@
 
 import { create } from "zustand";
 import { api, ApiError } from "../../api/client";
+import { choiceField, usePlaceChoice } from "../omnibox/placeChoice";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
 import { toast } from "../../lib/toast";
@@ -33,14 +34,17 @@ import { giveBack, openTopBox, topBoxDraft } from "../../lib/topBoxOpen";
 // --------------------------------------------------------------------------- //
 
 export type DPlace =
-  | { kind: "session"; /** Moved ones: name here → "<device>::<name>" where it lives. */ away?: Record<string, string>; title: string; also?: string[] }
-  | { kind: "new"; title?: string; repo_path?: string; repo_name?: string }
+  /** Another computer's session or new work there (`device`,
+   * `device_label`); `here`: this computer, said when there are others;
+   * `when_back`: kept until that computer answers. */
+  | { kind: "session"; /** Moved ones: name here → "<device>::<name>" where it lives. */ away?: Record<string, string>; title: string; also?: string[]; device_label?: string; here?: boolean; when_back?: boolean }
+  | { kind: "new"; title?: string; repo_path?: string; repo_name?: string; repo_here?: { path?: string; name?: string }; device?: string; device_label?: string; here?: boolean; when_back?: boolean }
   | { kind: "idea" }
   | { kind: "remind"; text?: string; due?: string; when?: string }
   | { kind: "schedule"; when?: string; prompt?: string; repo_path?: string; repo_why?: string }
   | { kind: "ticket"; source?: string; id: string; title?: string };
 
-export type DState = "waiting" | "held" | "sending" | "undoing" | "sent" | "queued" | "failed" | "stopping" | "undone";
+export type DState = "waiting" | "later" | "held" | "sending" | "undoing" | "sent" | "queued" | "failed" | "stopping" | "undone";
 
 export type DPiece = {
   id: string;
@@ -57,6 +61,8 @@ export type DPiece = {
   result?: { errors?: string[]; typed?: string[]; queued?: Record<string, string>; session?: string; idea?: string; template?: string } | null;
   error?: string;
   memory_confirm?: boolean;
+  /** Another computer did not say whether it started it: look there first. */
+  maybe_started?: boolean;
   reached?: boolean;
   kept_by?: { place?: DPlace | null; words: string } | null;
   undo_error?: string;
@@ -308,12 +314,13 @@ export const useDispatch = create<DispatchStore>((set, get) => {
       if (!t) throw new Error("Write something first.");
       set({ sending: true });
       try {
-        const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };
+        const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}), ...choiceField() };
         const body = await api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json });
         const b = batchOf(body);
         if (!b) throw new Error("The server did not say where it went.");
         put(b);
         set({ shownId: b.id });
+        usePlaceChoice.getState().reset();
         if (!get().settings) void get().load();
         return b;
       } catch (err) {

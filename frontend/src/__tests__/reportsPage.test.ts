@@ -31,7 +31,7 @@ import { accountChoices } from "../components/reports/UsageTab";
 import { reportsActions } from "../components/reports/actions";
 import { parseViewHash, viewHash } from "../lib/surfaceHash";
 import { runCommand } from "../extensions/host";
-import "../components/reports/ReportsPage";
+import "../components/reports/ReportsDoor";
 
 const NOW = 1_766_000_000;
 
@@ -200,7 +200,7 @@ describe("the doors", () => {
     expect(code("components/palette/CommandPalette.tsx")).toContain("reportsActions()");
     expect(code("components/usage/UsagePopover.tsx")).toMatch(/Am I using my plan well\?[\s\S]{0,120}openReports\("usage"\)/);
     expect(code("components/decisions/DecisionsView.tsx")).toContain('<ReportsLink tab="sent-back"');
-    expect(code("App.tsx")).toContain("<ReportsPage />");
+    expect(code("App.tsx")).toContain("<ReportsSlot />");
     // The one lazy chunk stays the Canvas: Reports is imported statically.
     expect(code("App.tsx")).not.toMatch(/lazy\([^)]*reports/i);
   });

@@ -54,6 +54,12 @@ export function diskFoldOf(step: number | null | undefined): DiskFold {
   return step >= FOLD.diskLeast ? "least" : step >= FOLD.diskSome ? "some" : null;
 }
 
+/** Its name for a screen reader: the words on it first (so saying them
+ * presses it), then the whole of it. */
+export function diskAria(view: DiskItemView): string {
+  return view.parts.map(partText).join(" · ") + (view.more > 0 ? " +" + view.more : "") + ". " + view.label;
+}
+
 /** The words, each computer's part in its own tone. */
 export function DiskWords({ view }: { view: DiskItemView }) {
   return (
@@ -75,7 +81,7 @@ export function DiskItem({ foldStep }: BarItemProps) {
   const view = diskItemView(useDiskRows(), diskFoldOf(foldStep));
   if (!view) return null;
   return (
-    <BarButton label={view.label} ariaLabel={view.label} icon="disk" className="mf-disk-item">
+    <BarButton label={view.label} ariaLabel={diskAria(view)} icon="disk" className="mf-disk-item">
       <DiskWords view={view} />
     </BarButton>
   );

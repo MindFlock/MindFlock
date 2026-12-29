@@ -497,9 +497,13 @@ def test_mcp_rows_carry_owner_driver_viewers_and_whoami_says_who_drives():
     )
     api.top_routes[("GET", "/api/person")] = {"id": A, "name": "Ada"}
     assert box.whoami({}, FakeCtx(clock))["you_drive"] is True
-    rows = box.list_sessions({"filter": "all"}, FakeCtx(clock))["sessions"]
+    rows = box.list_sessions({"filter": "all", "full": True}, FakeCtx(clock))[
+        "sessions"
+    ]
     by = {r["title"]: r for r in rows}
     assert by["w1"]["owner"] == A and by["w1"]["driver"] == B
+    brief = box.list_sessions({"filter": "all"}, FakeCtx(clock))["sessions"]
+    assert {r["title"]: r for r in brief}["w1"]["driver"] == B  # who has its keys
     assert by["w1"]["viewers"] == viewers
     assert "driver" not in by["idle"] and "viewers" not in by["idle"]
     got = box.get_session({"title": "w1"}, FakeCtx(clock))["session"]

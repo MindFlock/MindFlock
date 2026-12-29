@@ -97,18 +97,15 @@ describe("Later: the same ask doesn't come back", () => {
 });
 
 describe("under 1200 px it is the small one", () => {
-  it("drops the plan and the hint, and keeps the look-at line by smallFace", () => {
+  it("is the same compact card at every width now (tune-up 1.35): no plan, no look-at line, no hint", () => {
     expect(CORNER_SMALL_PX).toBe(1200);
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toMatch(/window\.innerWidth < CORNER_SMALL_PX/);
     expect(src).toMatch(/data-size=\{small \? "small" : undefined\}/);
-    // Held-back code (its `trust`) is read on Needs you at any width.
-    expect(src).toMatch(/const sf = small \? smallFace\(card\) : card\.trust\?\.hash \? \{ look: lookLine\(card\.look_at\), read: true \} : null;/);
-    expect(src).toMatch(/const look = sf \? sf\.look : lookLine\(card\.look_at\);/);
+    expect(src).not.toMatch(/<PlanBlock/);
+    expect(src).not.toMatch(/className="corner-look"/);
+    expect(src).not.toMatch(/className="corner-foot"/);
     expect(src).toMatch(/const hint = pulled && !!card && !small && cornerHint/);
-    expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \{\s*width: 300px/);
-    // A kept look-at line wraps to two lines instead of being cut on one.
-    expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \.corner-look \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/);
   });
 });
 
@@ -144,10 +141,11 @@ describe("the small card never offers a Yes for what it can't show (judge 3)", (
     expect(cornerKey({ key: "y" }, yes, true, false)).toEqual({ act: "yes" });
     expect(cornerKey({ key: "n" }, yes, true, true)).toEqual({ act: "no" });
     const src = code("components/decisions/CornerCard.tsx");
-    expect(src).toMatch(/cornerKey\(e, card, armed, !!sf\?\.read\)/);
+    // No plain pair here: Y opens the card (Answer, or Read it), N does nothing.
+    expect(src).toMatch(/cornerKey\(e, pair \? card : \{ \.\.\.card, no: null, yes: card\.yes \|\| \{ label: CORNER_ANSWER, effect: "", op: "open" \} \}, armed, !pair\)/);
     expect(src).toMatch(/if \(a\.act === "read"\) return openCard\(\);/);
-    expect(src).toMatch(/\{yes && sf\?\.read && \([\s\S]{0,200}onClick=\{openCard\}>\s*\{CORNER_READ\}/);
-    expect(src).toMatch(/\{yes && !sf\?\.read && \(/);
+    expect(src).toMatch(/onClick=\{openCard\}>\s*\{q\.fits \? CORNER_ANSWER : CORNER_READ\}/);
+    expect(src).toMatch(/\{pair && yes && \(/);
   });
 });
 

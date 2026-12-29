@@ -1,6 +1,6 @@
 /* Routes › Running by itself (RunningList.tsx) — prefix rl-. Tokens only
  * (styles/tokens.css). Colour only in the status icons and the line's stops
- * (SPEC §4.3): rows are hairline boxes on the panel, no tint, no edge. */
+ * (SPEC §4.3): rows are lines parted by a hairline, no box, no tint. */
 
 .rl-group + .rl-group {
   margin-top: var(--s2);
@@ -12,15 +12,17 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s1);
 }
 
+/* A row is a line on the page, not a box: a card under it is then the one
+   box (no boxes inside boxes). Rows part with a hairline. */
 .rl-row {
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
   font-size: var(--fs-md);
   min-width: 0;
+}
+.rl-row:last-child {
+  border-bottom: 0;
 }
 
 /* One line: logo · session · what (route chip · where · next · since) ·
@@ -130,4 +132,14 @@
    rest of the line. */
 .rl-what > .rbi-next {
   flex: 0 1 auto;
+}
+
+/* The card under a waiting row says its whole headline and detail: words a
+   person decides on wrap here, never cut (the card's own sheet cuts them to
+   one line elsewhere, components/decisions/DecisionCard.css). */
+.rl-card :is(.dcc-hl, .dcc-look, .dcc-eff) {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }

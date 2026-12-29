@@ -360,8 +360,8 @@ describe("empty tabs: one plain line, one column", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const list = render(undefined, false);
     // List is the stack laid wide (T-034): nothing waiting says so once.
-    expect(list).toContain("<h2>Nothing needs you. No agent is working right now.</h2>");
-    expect(list.match(/Nothing needs you/g)).toHaveLength(1);
+    expect(list).toContain("<h2>Nothing waits on you. No agent is working right now.</h2>");
+    expect(list.match(/Nothing waits on you/g)).toHaveLength(1);
     expect(list).not.toContain("todo-detail-pane");
     const cd = render("couldnt", false);
     expect(cd).toContain('class="todo-body cd-body is-empty"');

@@ -18,19 +18,12 @@ __all__ = ["WorkOpenTools", "D_LIST_WORK_OPEN", "S_LIST_WORK_OPEN"]
 STAGES = ("building", "you", "deploy", "checking", "failed", "done")
 
 D_LIST_WORK_OPEN = (
-    "List open work: every session's branch that is not really done, kept "
-    "even when its session closed, sleeps or moved computer. Merged is not "
-    "done: in a project that runs somewhere, work is done once an agent "
-    "checked it live and it works. Each item: {id, title, task, project, "
-    "branch, device, pr_url, stage, since, line, why, session_open, "
-    "evidence, check_id}. stage: building (an agent works or it is not "
-    "merged), you (a Needs you card about it is open), deploy (merged, "
-    "waiting for the deploy), checking (an agent checks it live), failed "
-    "(the live check found something wrong), done (only with "
-    "include_done). line is what the person sees; why is what it waits "
-    "for. Also counts per stage and ask_project (projects whose place to "
-    "run was never set). stage= filters; title= one session's work. "
-    "Read-only: the person answers the cards."
+    "Open work: every session's branch not really done (merged is not "
+    "done: an agent must check it live), kept when its session closed or "
+    "moved. Items {id, title, task, project, branch, device, pr_url, "
+    "stage: building | you | deploy | checking | failed | done, since, "
+    "line, why, evidence}; counts per stage. stage= or title= filter. "
+    "Read-only."
 )
 
 S_LIST_WORK_OPEN: Dict[str, Any] = {

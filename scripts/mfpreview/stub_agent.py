@@ -4,7 +4,7 @@
 with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
-    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "crash",
+    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "odd" | "crash",
                  "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
@@ -246,6 +246,15 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                      "   3. Yes, manually approve edits",
                      "   4. No, keep planning", "", " ctrl-g to edit in Vim"])
         paint(top, bottom)
+    elif mode == "odd":
+        # A dialog no reader knows (buttons in a row, arrows to move): the
+        # card shows the session's own terminal for it.
+        odd = role.get("odd") or {{}}
+        rule = "─" * width()
+        bottom = [rule, " " + (odd.get("question") or "Pick a colour scheme for the report"), "",
+                  "   " + "   ".join("[ %s ]" % b for b in (odd.get("buttons") or ["Light", "Dark", "Match the system"])),
+                  "", " ←/→ to move · Enter to pick"]
+        paint(top, bottom)
     else:
         paint(top, prompt_box("? for shortcuts", typed))
 
@@ -305,14 +314,14 @@ def main():
                 last_roles = now
                 title, role = load_role()
                 want = role.get("screen") or "idle"
-                if want != mode and want in ("working", "idle", "ask", "choose", "plan"):
+                if want != mode and want in ("working", "idle", "ask", "choose", "plan", "odd"):
                     mode, t0 = want, now
             if busy_until and now > busy_until:
                 busy_until = 0.0
                 mode = "idle"
                 extra.append("(preview stub) Done — nothing was really changed.")
             marker = {{"working": "working", "ask": "clarify", "choose": "clarify",
-                       "plan": "clarify"}}.get(mode, "idle")
+                       "plan": "clarify", "odd": "clarify"}}.get(mode, "idle")
             if marker != shown or (mode == "working" and now - last_marker > 15):
                 write_marker(marker)
                 shown, last_marker = marker, now

@@ -108,8 +108,8 @@ ORCHESTRATOR:
 2. spawn_session per piece (self-contained, disjoint); spawn_ticket_session per ticket (list_tickets). Fence at spawn (only=/keep_out=); widen (fence_session, reason=) only for new tasks. Order: after=/set_order
 3. wait_for_session(titles=[…]) or end turn; don't poll list_sessions.
 4. get_diff: stat then files=[…]
-5. git merge <branch> or ship_session(depth="pr"); set_autopilot ships at turn end. Merge PRs only if asked: confirm_merge.
-6. Done: kill_session(mode="tidy")
+5. ship_session(depth="pr"); set_autopilot ships at turn end. Merge PRs only if asked: confirm_merge.
+6. Done: kill_session(mode="tidy", merge=true)
 needs_input: read_output(view=screen), answer_prompt/ask user.
 TEAM RUN: start_team_run; wait_for_run/get_run/list_runs/control_run. Split lead: propose_run_plan; report_integrated on conflict.
 Routes: describe_flight → start_flight (dry_run first); flight_status, control_flight, edit_flight/save_flight_plan/run_pr_review.
@@ -230,168 +230,115 @@ def _inherit_fence(mine: Optional[dict], asked: dict, me: str) -> Optional[dict]
 
 
 _D_WHOAMI = (
-    "Who you are in MindFlock: your session (title, branch, folder, status), "
-    "whether you are an external client (not inside a MindFlock session), your "
-    "scope (readonly | children | all — what you may steer), your parent, your "
-    "children, your unread message count and the person you work for "
-    "(person: {id, name} — shared by all of that person's devices). flock: true "
-    "means the person wants you to decide per prompt: do it here, split it "
-    "across workers, or start it as a separate session (spawn_session "
-    "separate=true). capacity: {room, session_mb, hint} = how many more sessions "
-    "this machine has memory for now; plan your worker count from it. "
-    "session.setup: your worktree's preparation (deps, pin files): "
-    "running | ok | failed + error + log; run tests only once it is ok. "
-    "Call this first."
+    "Call this first. Your session (title, branch, folder, status, setup:"
+    " running | ok | failed — run tests once ok), external (not in a "
+    "session), scope (readonly | children | all: what you may steer), "
+    "parent, children, unread count, person {id, name}. flock: true = the"
+    " person wants you to choose per prompt: do it here, split it across "
+    "workers, or spawn_session(separate=true). capacity {room, "
+    "session_mb, hint}: how many more sessions fit in memory now."
 )
 _D_LIST = (
-    "List MindFlock sessions as compact rows: title, status (running | ready | "
-    "loading | paused), activity (working | idle | clarify = blocked on a dialog "
-    "| limit = usage limit | offline), activity_since, stage, program, branch, "
-    "folder, parent, spawned, last_turn, is_self, managed (you may steer it), "
-    "plus autopilot, pr_url and background (jobs the agent left running after "
-    "its turn, each running | waiting | stuck) when set, and sleeping when "
-    "its agent was put to sleep to free memory (send_message wakes it), "
-    "waiting {why, position, reason} while its start is queued, start_failed "
-    "{error} when a queued start failed. Rows "
-    "titled <peer>::<title> with peer (their name) and shared_mode (full | "
-    "gated) are sessions another person shares with you: only send_message "
-    "reaches them. filter: children (default when you have children), descendants, siblings, "
-    "or all (default otherwise). repo narrows to one repository (name or path). "
-    "Sessions you manage come first; limit caps the rows (default 50) and "
-    "`more` counts the rest. Do not poll this to wait for workers: use "
-    "wait_for_session."
+    "Who is doing what: per session title, status, activity (working | idle | "
+    'clarify = on a dialog | limit | offline), since ("12m"), needs_you '
+    "(what to do, when someone must act), task, last_turn (one line), branch, "
+    "parent, managed (you may steer it); pr_url, sleeping, waiting {why, "
+    "position, reason} (queued start), start_failed, background when set. needs_you at the top lists "
+    "who waits. full=true: whole rows (folder, program, stage, people). "
+    "<peer>::<title> rows: another person's shared session (send_message "
+    "only). filter: children (default when you have them) | descendants | "
+    "siblings | all; repo narrows. Don't poll this: use wait_for_session."
 )
 _D_GET = (
-    "Full detail for one session: its row (status, activity, branch, folder, "
-    "diff_stat, queue, last_prompt, tokens, …) plus its children, and whether "
-    "you manage it. Use list_sessions for an overview."
+    "One session in full: its row (status, activity, branch, folder, "
+    "diff_stat, queue, last_prompt, tokens, verify…), children, managed."
 )
 _D_READ = (
-    'Read what a session\'s agent produced. view "last_reply" (default) is the '
-    "agent's final message of its last turn, usually all you need (agents "
-    "without a readable transcript fall back to the screen, marked "
-    'fallback=true). "transcript" is the tail of the conversation (no tool '
-    'calls). "screen" is the terminal\'s visible screen: use it when activity '
-    "is clarify or limit to see the dialog before answer_prompt. Output keeps "
-    "the END and is cut to max_chars (default 6000), so ask for less rather "
-    "than more. For code changes use get_diff."
+    'What a session\'s agent produced. view "last_reply" (default): its '
+    "last turn's final message (fallback=true: read from the screen). "
+    '"transcript": the conversation\'s tail, no tool calls. "screen": the '
+    "terminal now; use it on activity clarify or limit before "
+    "answer_prompt. Keeps the END, cut to max_chars (default 6000). Code "
+    "changes: get_diff."
 )
 _D_DIFF = (
-    'The code changes a session made. base "fork" (default): everything since '
-    'it forked from its base branch, committed and uncommitted; "head": only '
-    "uncommitted changes. Returns per-file stats (files: [{path, added, "
-    "removed, status}]), totals, commits (its commits that are not in your "
-    "HEAD, when both worktrees are on this machine) and the unified diff cut to "
-    "max_chars (default 20000) — whole hunks only; truncated, partial_files and "
-    "omitted_files say what was left out. Call it once without files to see the "
-    "stat, then with files=[...] for the ones you need."
+    'A session\'s code changes. base "fork" (default): all since it '
+    'forked, committed or not; "head": uncommitted only. Returns files '
+    "[{path, added, removed, status}], totals, commits (its commits not "
+    "in your HEAD) and the diff in whole hunks up to max_chars (default "
+    "20000); truncated / partial_files / omitted_files say what was left "
+    "out. Call once for the stat, then with files=[...]."
 )
 _D_SEARCH = (
-    "Search the conversations of past and present MindFlock sessions (live "
-    "and closed, Claude Code and Codex) for where an agent already worked on "
-    'something. query: words (prefix-matched), "a phrase", and filters '
-    "repo:<name> title:<text> branch:<text> agent:claude|codex. Returns "
-    "results [{key, title, repo, branch, provider, updated_at, state "
-    "(live|closed|gone), snippet, first_prompt, open}] best first; open says "
-    "how to get back to it (select a live title, reopen a closed one, or a "
-    "resume command). User and assistant turns only, never tool output. "
-    "handoff=<key> instead returns a prompt that lets a new session continue "
-    "that conversation (form focused, or full). The index is opt-in: when a "
-    "person has not turned it on, enabled is false and results are empty; "
-    "you cannot turn it on."
+    "Search past and present sessions' conversations (user and assistant "
+    'turns) for earlier work. query: words, "a phrase", repo: title: '
+    "branch: agent:claude|codex. Returns results [{key, title, repo, "
+    "branch, state live|closed|gone, snippet, open}] best first; open "
+    "says how to get back to it. handoff=<key>: a prompt that lets a new "
+    "session continue it. Opt-in index: enabled false = off (only a "
+    "person turns it on)."
 )
 _D_SEND = (
-    "Send a message to other MindFlock sessions' agents. It is stored in the "
-    "recipient's inbox and typed into its terminal as \"[MindFlock message <id> "
-    'from session ...]" once that agent is idle (delivery "auto"). to: a '
-    'title, a list of titles (max 20), "parent", "children" or "siblings" '
-    "(the other live children of your parent). When "
-    'replying, set reply_to to the id you received. delivery "inbox" stores it '
-    'without typing; the recipient reads it with check_inbox. delivery "now" '
-    "types it immediately even mid-turn (any local session), and never "
-    "typed into an open dialog. Use this for follow-up instructions to a worker "
-    "too. To answer a permission or choice dialog use answer_prompt; workers "
-    "report final results with report_result. Long-running ping-pong is cut "
-    "off by hop and rate limits (the message is then held in the inbox). "
-    'to may be a "<peer>::<title>" row (list_sessions marks it peer): a session '
-    "another person shares with you, on their machine: sent over the peer link "
-    "(delivery auto only) to their agent, which sees it as from another "
-    "person's agent; the returned id is what their reply names. A "
-    '"<device>::<title>" on another of the user\'s devices is reached only '
-    "if YOU started it there (send_session, send_files, spawn_session "
-    "device=; delivery auto). type: status (never typed, needs no reply; "
-    "refused while they wait on your answer: reply instead), question, "
-    "handoff. This is not Claude Code's built-in SendMessage."
+    "Message other sessions' agents (not Claude Code's SendMessage). "
+    'Stored in their inbox and typed in as "[MindFlock message <id> from '
+    'session ...]" when that agent is idle (delivery auto); inbox: stored'
+    " only (check_inbox); now: typed at once, even mid-turn. to: a title,"
+    ' a list (max 20), "parent", "children" or "siblings"; one that fails'
+    " is named in failed, the others still get it. Replying: set "
+    "reply_to. type: status (never typed, no reply), question, handoff. "
+    "<peer>::<title> (another person's shared session) and a "
+    "<device>::<title> you started: delivery auto only. Dialogs: "
+    "answer_prompt; a worker's final result: report_result."
 )
 _D_INBOX = (
-    "Your MindFlock messages, oldest first: unread ones by default (sent with "
-    'delivery "inbox", too long to type, or not typed in yet). mark_read '
-    "(default true) marks the returned messages read, so they are never typed "
-    "into your terminal afterwards. from filters by sender; include_consumed "
-    "also lists messages already read or typed in."
+    "Your messages, oldest first: unread by default. mark_read (default "
+    "true) means they are never typed in afterwards. from: one sender; "
+    "include_consumed: read ones too. A worker's report comes summary "
+    "first (claims without evidence); id= gives one message whole."
 )
 _D_WAIT_MSG = (
-    "Block until a message for you arrives (optionally only from `from` and/or "
-    'of kind "message" or "result"), then return it, marked read. On timeout '
-    "(timeout_s, default 600, max 1500) it returns {timed_out: true}: call it "
-    "again to keep waiting. To wait on workers prefer wait_for_session, which "
-    "also notices workers that stop without reporting."
+    "Block until a message for you arrives (from / kind filter), return "
+    "it marked read. timeout_s (default 600, max 1500) → {timed_out: "
+    "true}: call again. For workers prefer wait_for_session."
 )
 _D_REPORT = (
-    "Report your final outcome. Call it exactly once, when finished. A "
-    "worker's report goes to its parent session; with no parent it files "
-    "your unshipped branch as a card in your person's To-do → Ready to check "
-    '(no unshipped commits: no card, the result says so). status: "done", '
-    '"failed" or "blocked" (for blocked, put your question in summary and '
-    "end your turn; the answer is typed into your terminal). summary: what "
-    "changed, the tests you ran with their results, open issues. claims: "
-    "[{text, evidence, how}] — back every claim with evidence (the command "
-    "and its output); a claim without it shows as claim only. how_to_check: "
-    "[{text, expect}] for anything only a person can verify. Your branch, "
-    "head commit and diff stat are attached automatically."
+    "Report your final outcome, once, when finished: to your parent; with"
+    " no parent your unshipped branch becomes a card in your person's "
+    "To-do → Ready to check. status done | failed | blocked (blocked: "
+    "your question in summary, then end your turn; the answer is typed "
+    "in). summary: what changed, tests run and results, open issues. "
+    "claims [{text, evidence, how}]: back each claim with the command and"
+    " its output. how_to_check [{text, expect}]: what only a person can "
+    "check. Branch, head and diff stat are attached; a report too long is"
+    " cut to fit (trimmed says what)."
 )
 _D_SPAWN = (
-    "Start a worker agent session as your child, on its own git worktree and "
-    "branch forked from YOUR HEAD commit (uncommitted changes excluded: commit "
-    "first). prompt must be self-contained (it cannot see your conversation): "
-    "name the files it owns, disjoint across parallel workers. It is "
-    "asked to report_result (report_back; without this MCP via its shell: "
-    'report_via). Defaults: your program, your repository, title "<you>-w<N>". '
-    "Returns {title, branch, folder, base_sha, status, ready}; waits up to 45s "
-    "for the start (wait_ready). Then wait_for_session or end your turn; do not "
-    "poll. separate=true is for an idea that is not your branch's work: own "
-    "branch off the base branch, never merged into yours; name it "
-    "after the idea; ship_session it. in_place=true runs it in your "
-    "directory on your branch: only safe for read-only work. launch_args are "
-    "ADDED to the user's default flags. account/model: auth profile / "
-    "model. repo_path: another repository (required outside a MindFlock "
-    "session). A provisioned (ticket) parent's workers fork from the base "
-    "branch. Live children and depth are server-capped; a refusal names the "
-    "knob. after=[titles] holds its task until those are done; only/keep_out "
-    "fence it (fence_session) before it starts, and a fence overlapping an "
-    'unfinished worker\'s waits for it (overlap="parallel" to allow); '
-    "set_order sets serial / N at a time. A fenced caller's workers inherit "
-    "its fence. Gated start: queued: true, why (memory|cap|spacing|queue), "
-    "position; capacity = room left."
+    "Start a worker session as your child, on its own worktree and branch"
+    " forked from YOUR HEAD (commit first). prompt is all it knows: name "
+    "the files it owns, disjoint across workers. It is asked to "
+    "report_result. Defaults: your program and repo, title <you>-w<N>. "
+    "Returns {title, branch, folder, base_sha, started: yes | starting | "
+    "held | queued, next}; a gated start answers queued: true, why "
+    "(memory|cap|spacing|queue), position. Then wait_for_session or end "
+    "your turn; never poll. separate=true: an unrelated idea on its own "
+    "branch off the base branch (never merged into yours; ship_session "
+    "it). in_place=true: in your folder, read-only work only. launch_args"
+    " are ADDED to the user's flags. after=[titles] holds its task until "
+    "they are done; only / keep_out fence it (fence_session); set_order "
+    "for serial / N at a time. Limits on live children and depth are the "
+    "server's; a refusal names the knob."
 )
 _D_WAIT = (
-    "Block until the given sessions are done, then return a result per "
-    "session: {reason, report, activity, branch, diff_stat, last_reply}. "
-    "reason is one of:\n"
-    "- reported: the worker called report_result. Read `report`.\n"
-    "- idle: its turn ended without a report. Check last_reply or read_output.\n"
-    '- needs_input: blocked on a dialog. Use read_output(view="screen") and '
-    "answer_prompt (or ask your user).\n"
-    "- failed_to_start: its queued start failed (error, prompt_preview): "
-    "respawn it.\n"
-    "- usage_limit, paused, offline, gone.\n"
-    "With return_on_message (default true) a message for you ends the wait "
-    'first: reason "message", returned and marked read. A session that has '
-    'already finished returns immediately. mode "all" (default) waits for '
-    'every session; "any" returns at the first. On timeout (timeout_s, '
-    "default 600, max 1500) it returns {timed_out: true, still_running}: call "
-    "it again; queued {title: {why, position}} names those not started yet. "
-    "Prefer this over list_sessions and never poll in a loop."
+    "Block until the given sessions are done; per session {reason, "
+    "report, activity, branch, diff_stat, last_reply}. reason: reported "
+    "(read report: summary first, check_inbox(id) for evidence) | idle "
+    "(ended without a report: last_reply) | needs_input "
+    '(read_output(view="screen"), answer_prompt or ask your user) | '
+    "failed_to_start (respawn) | usage_limit | paused | offline | gone | "
+    "message (a message for you came first; return_on_message, default "
+    "true). mode all (default) | any. timeout_s (default 600, max 1500) →"
+    " {timed_out, still_running, queued {title: {why, position}}}: call "
+    "again. Never poll list_sessions instead."
 )
 #: wait_for_session's advice on a worker whose queued start failed.
 _FAILED_TO_START_HINT = (
@@ -399,106 +346,73 @@ _FAILED_TO_START_HINT = (
     "spawn_session it again with the same task"
 )
 _D_ANSWER = (
-    "Answer a dialog that a session you manage is blocked on: activity "
-    '"clarify" (a permission or choice prompt) or "limit" (the usage-limit '
-    'menu). Look at it first with read_output(view="screen"). text is typed '
-    "literally WITHOUT Enter; keys are then pressed in order (Enter, Escape, "
-    'Up, Down, Left, Right, Tab, BTab, Space, 1-9, y, n), e.g. keys=["2", '
-    '"Enter"]. Refused when the session is not waiting on a prompt, when the '
-    "dialog changed since your last screen read (read it again), or when "
-    "someone just answered it. Never on your own session; when unsure what to "
-    "approve, ask your user."
+    "Answer the dialog a session you manage is on (activity clarify: a "
+    "permission or choice; limit: the usage-limit menu). Read it first: "
+    'read_output(view="screen"). choice=N picks option N; text is typed '
+    "without Enter, then keys are pressed (Enter, Escape, Up, Down, Tab, "
+    'Space, 1-9, y, n…), e.g. keys=["2", "Enter"]. Refused when no dialog'
+    " is up, it changed since your read, or someone answered it. Unsure "
+    "what to approve: ask your user."
 )
 _D_KILL = (
-    'Close or delete a session you manage. mode "close" (default): stops its '
-    "agent and keeps the worktree and branch; the user can reopen it from "
-    'Recently closed. mode "delete": stops it and REMOVES its worktree and '
-    "branch. "
-    "delete is only for sessions an agent spawned, never in-place ones, and is "
-    "refused while the worktree has uncommitted changes or its branch has "
-    "commits that are not in your HEAD (the error lists unmerged_commits) "
-    "unless force=true. Merge first, then delete. Never your own session. A "
-    '"<device>::<title>" YOU started on another device: close only. You '
-    "rarely need it: a worker that reported done/failed closes itself once "
-    "idle and its work is merged, pushed or in an open PR. A pushed or PR'd "
-    "worker's PR is then YOURS to carry (CI, review comments, merge): use "
-    "git/gh in your own folder or run_pr_review(pr_url=), or reopen it "
-    "(mindflock reopen <title>) to ship_session or message it. "
-    'mode "tidy" (end of your work): closes YOUR finished workers at once '
-    "(title defaults to you; a descendant tidies its own), each re-judged: "
-    "nothing to lose closes; unmerged commits only with keep_branch=true "
-    "(the branch stays); uncommitted changes or a live job never — they come "
-    "back under left with why."
+    'End sessions you manage. mode "tidy" (end of your work; title '
+    "default you): closes your finished workers at once, re-judged: "
+    "nothing to lose closes; merge=true first merges each one's commits "
+    "into YOUR branch and removes its folder and branch (a conflict is "
+    "aborted and named); keep_branch=true closes unmerged ones keeping "
+    "the branch; uncommitted files (listed) or a live job: never — under "
+    'left with why. mode "close" (default): stops it, keeps worktree and '
+    'branch (Recently closed reopens it). mode "delete": also removes '
+    "them; only agent-spawned, never in-place; refused with uncommitted "
+    "changes or commits not in your HEAD unless force=true. Never your "
+    "own session; a <device>::<title> you started: close only."
 )
 _D_PARENT = (
-    "Make a session your child (adopt it), move it under one of your "
-    'descendants, or detach it (parent=""). parent defaults to you. Under the '
-    "default scope you can adopt only agent-spawned sessions that have no "
-    "parent, and re-parent your own descendants. The parent can steer and kill "
-    "a session and receives its report_result."
+    "Adopt a session as your child, move it under one of your "
+    'descendants, or detach it (parent=""). Default scope: only '
+    "parentless agent-spawned sessions and your own descendants. The "
+    "parent steers it and gets its report_result."
 )
 
 _D_FENCE = (
-    "Fence one of your workers to part of the repo so parallel workers don't "
-    "touch each other's files. only=[globs]: it may change ONLY these paths "
-    "(its tests and lockfiles stay writable in its own worktree). "
-    "keep_out=[globs]: these are read-only for it. Enforced by MindFlock's "
-    "guard on every edit, for that session alone (never you, never a person's "
-    "session in the same folder), and shown on the Code Map. Replaces its "
-    "fence; clear=true lifts it. A running worker is told; a held one gets it "
-    "in front of its task. Prefer spawn_session(only=..., keep_out=...), "
-    "which fences it before it starts. The fence is the worker's contract: "
-    "size it to the task at spawn. Narrowing is free; widening or lifting a "
-    "started worker's fence needs reason= (logged and shown to the user on "
-    "its Map) — when it reports blocked on a file outside, prefer making "
-    "that change yourself or spawning a worker fenced to it. Returns change: "
-    "set | same | narrowed | widened | replaced | lifted."
+    "Fence one of your workers to part of the repo, enforced on its every"
+    " edit. only=[globs]: the ONLY paths it may change; keep_out=[globs]:"
+    " read-only for it. Replaces its fence; clear=true lifts it; a "
+    "running worker is told. Prefer spawn_session(only=, keep_out=). "
+    "Narrowing is free; widening or lifting a started worker's fence "
+    "needs reason= (shown to the user). Returns change: set | same | "
+    "narrowed | widened | replaced | lifted."
 )
 _D_ORDER = (
-    "Decide how your workers run relative to each other; MindFlock enforces "
-    "it by holding a worker's task until its turn (it is created at once, "
-    'idle). mode: "parallel" (default) or "serial" (one at a time, each '
-    "after the one spawned before it). max_parallel: at most N of your "
-    "workers at once (0 = no limit), the rest wait for a free slot. steps: "
-    '[["w1","w2"],["w3"]] runs w1 and w2 together, then w3 once both are '
-    "done; titles may name workers you spawn later (spawn them with those "
-    "titles). after: {worker: [titles]} re-orders a held worker. start_now: "
-    "[titles] releases held workers now. A worker is done when it reports "
-    "done or is gone; one that reports blocked/failed frees its slot but "
-    "keeps the ones after it held. Returns the order (what the Thread "
-    "diagram shows); call with no arguments to read it."
+    "How your workers run relative to each other: MindFlock holds a "
+    'worker\'s task until its turn. mode "parallel" (default) | "serial". '
+    "max_parallel: at most N at once (0 = no limit). steps: "
+    '[["w1","w2"],["w3"]] = w1 and w2, then w3 (titles may be spawned '
+    "later). after: {worker: [titles]}. start_now: [titles] releases "
+    "them. Done = reported done or gone; blocked/failed frees its slot "
+    "but holds those after it. No arguments: read the order."
 )
 
 _D_EXPECT = (
-    "Tell MindFlock how long one of YOUR background jobs should take, so it "
-    "is never shown as stuck while inside that window (a quiet job is called "
-    "stuck after max(15 min, 2x its longest quiet stretch, 1.5x this "
-    "duration)). job_id: the id Claude Code printed when it backgrounded the "
-    'command ("Command running in background with ID: ..."). duration: '
-    '"90m", "6h", "1h30m", "2d" or seconds; 1 min to 14 days. '
-    "Or prefix the command itself: MINDFLOCK_EXPECT=6h python train.py. A "
-    "person's expectation for the job stands (ok=false, theirs returned). "
-    "Returns {ok, expect_s, eta (epoch), expected_by, state, reason}."
+    "Say how long one of YOUR background jobs should take, so it is not "
+    "shown stuck before then. job_id: the id Claude Code printed for it; "
+    'duration: "90m", "6h", "2d" or seconds (1 min to 14 days). Or prefix'
+    " the command: MINDFLOCK_EXPECT=6h python train.py. A person's own "
+    "expectation stands (ok=false)."
 )
 _D_VERIFY = (
-    "Start Verify on a session: its own agent checks the work it just did "
-    "(real usage, not unit tests), writes its steps and answers, and tells "
-    "the person about any step only they can do. title: you (default) or a "
-    "session you manage. notes: what to focus on. environment: where to "
-    'check ("branch" = the code on its branch; or one of the repo\'s '
-    "environment names); default is its branch while the work is unshipped, "
-    "else the repo's own target. Queued behind the agent's current turn, "
-    "never typed over it. Returns {started, plan, session, queued}; "
-    "get_session(title).verify shows progress: state verifying / needs_you "
-    "/ passed / failed / blocked, with the steps and a detail sentence."
+    "Start Verify: a session's own agent checks its work by real use, "
+    "writes its steps, and asks the person for steps only they can do. "
+    "title: you (default) or one you manage; notes: what to focus on; "
+    'environment: "branch" or a repo environment name. Queued behind its '
+    "current turn. Progress: get_session(title).verify (verifying | "
+    "needs_you | passed | failed | blocked)."
 )
 _D_CONFIRM_VERIFY = (
-    "Answer a Verify that needs a person (get_session(title).verify.state "
-    '"needs_you"): verified=true confirms it works, false says it does not '
-    "(note: what is wrong — the session's agent is told). Only relay what "
-    "your user actually checked and told you; never confirm your own work "
-    "unchecked. title: you (default) or a session you manage. Refused when "
-    "its Verify is not waiting on a person. Returns {ok, delivered, verify}."
+    'Answer a Verify waiting on a person (verify.state "needs_you"): '
+    "verified=true works, false does not (note: what is wrong). Only "
+    "relay what your user actually checked; never confirm your own work "
+    "unchecked."
 )
 #: A background job id as Claude Code prints it (``tasks/<id>.output``).
 _JOB_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -560,6 +474,11 @@ _S_LIST = _obj(
             "description": "repository name or path",
         },
         "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+        "full": {
+            "type": "boolean",
+            "default": False,
+            "description": "whole rows (folder, program, stage, people...)",
+        },
     }
 )
 _S_GET = _obj({"title": dict(_TITLE, description="session title")}, ("title",))
@@ -635,8 +554,8 @@ _S_SEND = _obj(
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "your id for this request: a retry with the same id "
-            "returns the first answer (replayed: true) instead of doing it twice",
+            "description": "a retry with the same id answers the first "
+            "result (replayed) instead of doing it twice; made for you if left out",
         },
     },
     ("to", "text"),
@@ -647,6 +566,10 @@ _S_INBOX = _obj(
         "from": dict(_TITLE, description="only messages from this session"),
         "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
         "include_consumed": {"type": "boolean", "default": False},
+        "id": {
+            "type": "string",
+            "description": "one message whole (a report with its evidence)",
+        },
     }
 )
 _S_WAIT_MSG = _obj(
@@ -718,8 +641,8 @@ _S_SPAWN = _obj(
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "your id for this request: a retry with the same id "
-            "returns the first answer (replayed: true) instead of doing it twice",
+            "description": "a retry with the same id answers the first "
+            "result (replayed) instead of doing it twice; made for you if left out",
         },
         "title": {
             "type": "string",
@@ -759,12 +682,9 @@ _S_SPAWN = _obj(
         "device": {
             "type": "string",
             "maxLength": 200,
-            "description": "start it on another of the user's devices "
-            "(list_devices) instead; repo_path is a folder THERE. It is "
-            "<device>::<title>, not your child: it reports back to you and "
-            'closes itself there once done. "auto": the device that fits '
-            "the task best (repo_path is YOURS; it may stay here as your "
-            "child — the result's placement says where and why)",
+            "description": "another of the user's computers (list_devices); "
+            'repo_path is a folder THERE; it reports back to you. "auto": '
+            "the one that fits best (placement says where and why)",
         },
         "after": dict(
             _GLOBS,
@@ -817,6 +737,12 @@ _S_ANSWER = _obj(
             "items": {"type": "string", "enum": ANSWER_KEYS},
             "maxItems": 20,
         },
+        "choice": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9,
+            "description": 'pick option N of a numbered menu (= keys ["N"])',
+        },
     },
     ("title",),
 )
@@ -836,6 +762,11 @@ _S_KILL = _obj(
             "default": False,
             "description": "tidy: also close workers with unmerged commits "
             "(their branch stays in git)",
+        },
+        "merge": {
+            "type": "boolean",
+            "description": "tidy: merge finished workers' commits into your "
+            "branch, then remove their folders",
         },
     },
     (),
@@ -974,6 +905,123 @@ _COMPACT_OPTIONAL = (
     "origin",
 )
 _MESSAGE_KEYS = ("id", "kind", "from", "ts", "text", "data", "reply_to", "state")
+#: A brief row's last_turn is its first line, cut at this many characters.
+BRIEF_TURN_CHARS = 160
+#: Brief-row keys kept when set: what changes what a lead does next.
+_BRIEF_OPTIONAL = (
+    "flight",
+    "driver",
+    "pr_url",
+    "autopilot",
+    "sleeping",
+    "background",
+    "remote",
+    "peer",
+    "shared_mode",
+    "pending",
+    "waiting",
+    "start_failed",
+)
+
+
+def _drop_unmeasured_capacity(out: dict) -> dict:
+    """``out`` without a ``capacity`` that only says memory is not measured
+    (room None, nothing short): it changes nothing a caller does."""
+    cap = out.get("capacity")
+    if isinstance(cap, dict) and cap.get("room") is None and not cap.get("short_mb"):
+        out.pop("capacity")
+    return out
+
+
+def _ago(since: Any, now: float) -> str:
+    """``activity_since`` as "40s", "12m", "3h", "2d" ("" when unknown)."""
+    try:
+        secs = max(0, int(now - float(since)))
+    except (TypeError, ValueError):
+        return ""
+    if not since:
+        return ""
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if secs >= size:
+            return "%d%s" % (secs // size, unit)
+    return "%ds" % secs
+
+
+def _one_line(text: Any, limit: int = BRIEF_TURN_CHARS) -> str:
+    """The first non-empty line of ``text``, cut at ``limit`` ("" for none)."""
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if line:
+            return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+    return ""
+
+
+def _needs_you(row: dict) -> str:
+    """Why a person (or the lead) must act on this row now, in words; ""
+    when nothing waits on anyone."""
+    act = str(row.get("activity") or "")
+    if act == "clarify":
+        return 'a dialog: read_output(view="screen"), then answer_prompt'
+    if act == "limit":
+        return "usage limit: answer_prompt, or wait for the reset"
+    if row.get("start_failed"):
+        return "its start failed: respawn it"
+    setup = row.get("setup") if isinstance(row.get("setup"), dict) else {}
+    if setup.get("state") == "failed":
+        return "worktree setup failed: read %s" % (setup.get("log") or "its log")
+    return ""
+
+
+def _brief_row(full: dict, now: float) -> dict:
+    """A list_sessions row cut to what a lead acts on: name, what it does
+    now and since when, and whether it needs someone."""
+    out: Dict[str, Any] = {
+        "title": full.get("title"),
+        "status": full.get("status"),
+        "activity": full.get("activity"),
+        "since": _ago(full.get("activity_since"), now),
+    }
+    why = _needs_you(full)
+    if why:
+        out["needs_you"] = why
+    task = full.get("task_headline")
+    if task:
+        out["task"] = task
+    turn = _one_line(full.get("last_turn"))
+    if turn:
+        out["last_turn"] = turn
+    for key in ("branch", "parent"):
+        if full.get(key):
+            out[key] = full[key]
+    out["managed"] = full.get("managed")
+    if full.get("is_self"):
+        out["is_self"] = True
+    for key in _BRIEF_OPTIONAL:
+        if full.get(key):
+            out[key] = full[key]
+    return out
+
+
+#: Lines of an agent's screen that are its frame, not what it said: rules,
+#: the empty prompt box and the hint lines under it.
+_SCREEN_CHROME = re.compile(
+    r"^\s*(?:[─━═—-]{8,}.*|[❯>]\s*(?:Try \".*\")?|\? for shortcuts.*|"
+    r".*esc to interrupt.*|.*shift\+tab to cycle.*|.*focus-events.*)\s*$"
+)
+
+
+def _plain_screen(text: str) -> str:
+    """An agent's last reply as read text: trailing spaces off every line,
+    the prompt frame dropped, runs of blank lines folded to one."""
+    lines: List[str] = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if _SCREEN_CHROME.match(line):
+            continue
+        if not line and (not lines or not lines[-1]):
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()
 
 
 def background_waiting(jobs) -> bool:
@@ -1010,7 +1058,125 @@ def _compact_setup(st) -> Optional[dict]:
     return out
 
 
-def _compact_message(m: dict) -> dict:
+#: A report's summary in a digest is cut at this many characters.
+REPORT_SUMMARY_CHARS = 1200
+#: Keys of a report's ``data`` a digest keeps whole (small and acted on).
+_REPORT_DATA_KEYS = ("status", "branch", "head_sha", "diff_stat", "how_to_check")
+
+
+def _report_digest(m: dict) -> dict:
+    """A worker's report (``kind: "result"``) summary first: ``text`` is the
+    summary alone (no "Details:"), ``data`` keeps status, branch, head_sha,
+    diff_stat, how_to_check and each claim's text and result, without its
+    evidence. ``full`` names the call that gives the rest, when anything was
+    left out (``check_inbox(id=...)``)."""
+    out = {k: m.get(k) for k in _MESSAGE_KEYS if m.get(k) not in (None, "")}
+    text = str(m.get("text") or "")
+    summary, _sep, details = text.partition("\n\nDetails:\n")
+    cut = (
+        summary
+        if len(summary) <= REPORT_SUMMARY_CHARS
+        else (summary[:REPORT_SUMMARY_CHARS].rstrip() + "…")
+    )
+    out["text"] = cut
+    data = m.get("data") if isinstance(m.get("data"), dict) else {}
+    slim: Dict[str, Any] = {k: data[k] for k in _REPORT_DATA_KEYS if k in data}
+    left_out: List[str] = []
+    claims = data.get("claims")
+    if isinstance(claims, list) and claims:
+        slim["claims"] = [
+            {k: c[k] for k in ("text", "result") if k in c}
+            for c in claims
+            if isinstance(c, dict)
+        ]
+        if any(
+            isinstance(c, dict) and (c.get("evidence") or c.get("how")) for c in claims
+        ):
+            left_out.append("the evidence of %d claim(s)" % len(claims))
+    if details:
+        left_out.append("details (%d chars)" % len(details))
+    if cut != summary:
+        left_out.append("the rest of the summary")
+    extra = [k for k in data if k not in _REPORT_DATA_KEYS and k != "claims"]
+    for k in extra:
+        slim[k] = data[k]
+    if slim:
+        out["data"] = slim
+    else:
+        out.pop("data", None)
+    if left_out and m.get("id"):
+        out["full"] = "%s: check_inbox(id=%r)" % (" and ".join(left_out), m["id"])
+    return out
+
+
+#: The server refuses a message whose ``data`` is over 8192 bytes of JSON
+#: (server.py ``_MSG_DATA_MAX_BYTES``); a report is fitted under this.
+REPORT_DATA_FIT_BYTES = 7800
+#: And its text (summary + details) under the server's 20000 characters.
+REPORT_TEXT_FIT_CHARS = 19000
+
+
+def _json_bytes(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+
+def _cut_middle(text: str, keep: int) -> str:
+    """``text`` cut to about ``keep`` characters: its start and its end (a
+    command's output ends with what counts), the middle named."""
+    if len(text) <= keep:
+        return text
+    head = max(0, keep * 2 // 3)
+    tail = max(0, keep - head)
+    return "%s\n… %d chars cut to fit the report …\n%s" % (
+        text[:head].rstrip(),
+        len(text) - head - tail,
+        text[len(text) - tail :].lstrip() if tail else "",
+    )
+
+
+def _fit_report(data: dict, text: str) -> Tuple[dict, str, List[str]]:
+    """A report's ``data`` and ``text`` fitted under the server's limits,
+    and what was cut (in words) — never refused for size. Evidence is cut
+    first (each claim's, start and end kept), then each claim's ``how``,
+    then ``how_to_check``; the details part of ``text`` last."""
+    cut: List[str] = []
+    if len(text) > REPORT_TEXT_FIT_CHARS:
+        text = _cut_middle(text, REPORT_TEXT_FIT_CHARS)
+        cut.append("details")
+    if _json_bytes(data) <= REPORT_DATA_FIT_BYTES:
+        return data, text, cut
+    data = json.loads(json.dumps(data))
+    claims = [c for c in data.get("claims") or [] if isinstance(c, dict)]
+    for field in ("evidence", "how"):
+        keep = 1500
+        while _json_bytes(data) > REPORT_DATA_FIT_BYTES and keep >= 100:
+            for c in claims:
+                if isinstance(c.get(field), str):
+                    c[field] = _cut_middle(c[field], keep)
+            keep //= 2
+        if any(field in c for c in claims):
+            cut.append("claims' %s" % field)
+        if _json_bytes(data) <= REPORT_DATA_FIT_BYTES:
+            return data, text, cut
+    for key in ("how_to_check", "claims"):
+        items = data.get(key)
+        while (
+            isinstance(items, list)
+            and items
+            and _json_bytes(data) > REPORT_DATA_FIT_BYTES
+        ):
+            items.pop()
+            if "last %s" % key not in cut:
+                cut.append("last %s" % key)
+    return data, text, cut
+
+
+def _compact_message(m: dict, full: bool = False) -> dict:
+    if not full and str(m.get("kind") or "") == "result":
+        out = _report_digest(m)
+        if m.get("detail"):
+            out["detail"] = m["detail"]
+        return out
     out = {k: m.get(k) for k in _MESSAGE_KEYS if m.get(k) not in (None, "")}
     if m.get("detail"):
         out["detail"] = m["detail"]
@@ -1518,11 +1684,21 @@ class Toolbox(
         rows = [self.compact(flock, flock.by_title[t]) for t in titles]
         rows.sort(key=lambda r: (not r["managed"], not r["is_self"]))
         limit = int(args.get("limit") or 50)
-        return {
+        for r in rows:
+            # Always a string: "" when the agent has not answered yet.
+            r["last_turn"] = str(r.get("last_turn") or "")
+        if not args.get("full"):
+            now = self.clock()
+            rows = [_brief_row(r, now) for r in rows]
+        out: Dict[str, Any] = {
             "filter": filt,
             "sessions": rows[:limit],
             "more": max(0, len(rows) - limit),
         }
+        waiting = [r["title"] for r in rows[:limit] if r.get("needs_you")]
+        if waiting:
+            out["needs_you"] = waiting
+        return out
 
     def get_session(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
@@ -1813,6 +1989,35 @@ class Toolbox(
             )
         return seen
 
+    def _check_recipient(
+        self, flock: Flock, t: str, delivery: str, peers: set, devices: set
+    ) -> None:
+        """Raise a ToolError when ``t`` may not get this message; note a
+        peer's or another device's session in ``peers`` / ``devices``."""
+        if is_device_row(flock.row(t), t) and flock.row(t) is not None:
+            # A session on another of the user's devices: only one THIS
+            # session started there (the device checks), auto delivery.
+            if delivery != "auto":
+                raise ToolError(
+                    "%r is on another device: only delivery auto reaches "
+                    "it (typed in when that agent is idle)" % t
+                )
+            devices.add(t)
+            return
+        row = self.policy.require_message(flock, t)
+        if is_peer_row(row):
+            if delivery != "auto":
+                raise ToolError(
+                    "%r is another person's session: only delivery auto "
+                    "reaches it (their MindFlock types it in when that "
+                    "agent is idle)" % t
+                )
+            if not flock.self_title:
+                self._require_self(flock, "messaging another person's session")
+            peers.add(t)
+        elif delivery == "now":
+            self.policy.require_steer(flock, t, 'delivery "now"')
+
     def send_message(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
         self.policy.require_write(flock, "send_message")
@@ -1820,30 +2025,15 @@ class Toolbox(
         targets = self._recipients(flock, args["to"])
         peers = set()
         devices = set()
-        for t in targets:  # validate every recipient before sending to any
-            if is_device_row(flock.row(t), t) and flock.row(t) is not None:
-                # A session on another of the user's devices: only one THIS
-                # session started there (the device checks), auto delivery.
-                if delivery != "auto":
-                    raise ToolError(
-                        "%r is on another device: only delivery auto reaches "
-                        "it (typed in when that agent is idle)" % t
-                    )
-                devices.add(t)
-                continue
-            row = self.policy.require_message(flock, t)
-            if is_peer_row(row):
-                if delivery != "auto":
-                    raise ToolError(
-                        "%r is another person's session: only delivery auto "
-                        "reaches it (their MindFlock types it in when that "
-                        "agent is idle)" % t
-                    )
-                if not flock.self_title:
-                    self._require_self(flock, "messaging another person's session")
-                peers.add(t)
-            elif delivery == "now":
-                self.policy.require_steer(flock, t, 'delivery "now"')
+        failed: List[dict] = []
+        for t in list(targets):
+            # Each recipient on its own: one that is unknown or refused is
+            # named in `failed`; the others still get the message.
+            try:
+                self._check_recipient(flock, t, delivery, peers, devices)
+            except ToolError as err:
+                failed.append({"to": t, "error": str(err)})
+                targets.remove(t)
         payload: Dict[str, Any] = {
             "text": args["text"],
             "from": flock.self_title or "",
@@ -1858,7 +2048,6 @@ class Toolbox(
             # call replays each recipient's first answer.
             payload["request_id"] = args["request_id"]
         sent: List[dict] = []
-        failed: List[dict] = []
         for t in targets:
             if t in devices:
                 try:
@@ -1881,6 +2070,11 @@ class Toolbox(
                 resp = self.api.post(self.api.inst_path(t, "/messages"), payload)
             except client.ApiError as err:
                 failed.append({"to": t, "error": err.message})
+                continue
+            except ToolError as err:
+                # No answer even when asked again (api.Api): this one is in
+                # doubt, the others are not.
+                failed.append({"to": t, "error": str(err)})
                 continue
             resp = resp if isinstance(resp, dict) else {}
             if t in peers:
@@ -1912,17 +2106,24 @@ class Toolbox(
                 self._note_dispatch(t)
         if not sent:
             raise ToolError(
-                "send_message failed: "
+                "send_message reached nobody: "
                 + "; ".join("%s: %s" % (f["to"], f["error"]) for f in failed)
             )
         out: Dict[str, Any] = {"sent": sent}
         if failed:
             out["failed"] = failed
+            out["summary"] = "sent to %d of %d; not to %s" % (
+                len(sent),
+                len(sent) + len(failed),
+                ", ".join(f["to"] for f in failed),
+            )
         return out
 
     def check_inbox(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
         me = self._require_self(flock, "check_inbox")
+        if args.get("id"):
+            return self._one_message(me, str(args["id"]))
         consumed = bool(args.get("include_consumed"))
         mark = args.get("mark_read", True)
         try:
@@ -1941,6 +2142,25 @@ class Toolbox(
             "messages": [_compact_message(m) for m in msgs],
             "unread": resp.get("unread"),
         }
+
+    def _one_message(self, me: str, mid: str) -> dict:
+        """check_inbox(id=): that one message whole (a report with all its
+        evidence and details), read or not; marked read."""
+        try:
+            resp = self._messages(
+                me, unread=0, include_consumed=1, limit=200, mark_read=0
+            )
+        except client.ApiError as err:
+            raise self._api_error(err, "check_inbox") from None
+        for m in resp.get("messages") or []:
+            if isinstance(m, dict) and str(m.get("id")) == mid:
+                if _is_unread(m):
+                    self._mark_read(me, [mid])
+                return {"message": _compact_message(m, full=True)}
+        raise ToolError(
+            "no message %r in your inbox (only the last 200 are kept here); "
+            "check_inbox with include_consumed=true lists them" % mid
+        )
 
     def wait_for_message(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
@@ -2020,6 +2240,7 @@ class Toolbox(
         text = args["summary"]
         if args.get("details"):
             text += "\n\nDetails:\n" + args["details"]
+        data, text, trimmed = _fit_report(data, text)
         try:
             resp = self.api.post(
                 self.api.inst_path(parent, "/messages"),
@@ -2043,6 +2264,11 @@ class Toolbox(
         }
         if resp.get("detail"):
             out["detail"] = resp["detail"]
+        if trimmed:
+            out["trimmed"] = (
+                "cut to fit the report size limit: %s (start and end kept)"
+                % ", ".join(trimmed)
+            )
         return out
 
     def _report_card(self, me: str, args: dict) -> dict:
@@ -2578,7 +2804,13 @@ class Toolbox(
             queued.update(separate_out)
             if warnings:
                 queued["warnings"] = warnings
-            return queued
+            queued["started"] = "queued"
+            queued["next"] = (
+                "not started yet (%s); MindFlock starts it on its own. "
+                "wait_for_session waits through the queue"
+                % (queued.get("reason") or queued.get("why") or "queued")
+            )
+            return _drop_unmeasured_capacity(queued)
 
         row = created
         ready = str(created.get("status") or "loading") != "loading"
@@ -2709,6 +2941,19 @@ class Toolbox(
             out["capacity"] = cap
         if placed:
             out["placement"] = placed
+        if out.get("prompt_delivery") in ("held", "queued"):
+            out["started"] = "held"
+            out["next"] = (
+                "its agent runs; its task waits (warnings say for what). "
+                "wait_for_session waits through it"
+            )
+        elif ready:
+            out["started"] = "yes"
+            out["next"] = "wait_for_session(%r) or end your turn" % title
+        else:
+            out["started"] = "starting"
+            out["next"] = "still loading; wait_for_session waits for it"
+        _drop_unmeasured_capacity(out)
         return out
 
     # -- wait_for_session ------------------------------------------------------- #
@@ -2779,8 +3024,8 @@ class Toolbox(
         except (client.ApiError, ToolError):
             return None
         if isinstance(resp, dict):
-            text = resp.get("text")
-            return str(text)[-LAST_REPLY_CHARS:] if text else None
+            text = _plain_screen(str(resp.get("text") or ""))
+            return text[-LAST_REPLY_CHARS:] if text else None
         return None
 
     def _finish(
@@ -2809,7 +3054,8 @@ class Toolbox(
             why = self._create_failure(title)
             if why:
                 out["error"] = why
-        else:
+        elif reason != "reported":
+            # A report says what it did; the screen would only repeat it.
             out["last_reply"] = self._last_reply(title)
         return out
 
@@ -3074,8 +3320,11 @@ class Toolbox(
         self.policy.require_managed(flock, title, "answer_prompt")
         text = args.get("text") or ""
         keys = list(args.get("keys") or [])
+        if args.get("choice"):
+            # A numbered menu's digit picks that option (Claude Code, Codex…).
+            keys = [str(int(args["choice"]))] + keys
         if not text and not keys:
-            raise ToolError("pass text and/or keys to answer the prompt")
+            raise ToolError("pass choice, text or keys to answer the prompt")
         body: Dict[str, Any] = {}
         if text:
             body["text"] = text
@@ -3215,12 +3464,93 @@ class Toolbox(
             "refused": dict(resp.get("refused") or {}),
             "worktree": "kept (reopen from Recently closed)",
         }
+        if args.get("merge"):
+            self._tidy_merge(flock, title, out)
+            left = out["left"]
+        for item in left:
+            if item["kind"] == "dirty":
+                # Which files: an untracked log another tool wrote is not
+                # the same decision as an unsaved edit.
+                folder = str((flock.row(item["title"]) or {}).get("folder") or "")
+                files = gitlocal.status_lines(folder) if folder else None
+                if files:
+                    item["files"] = files
         if any(i["kind"] == "unmerged" for i in left):
             out["hint"] = (
-                "merge those branches into yours, or call again with "
-                "keep_branch=true to close them (the branch stays)"
+                "merge=true merges them into your branch and removes their "
+                "folders; or keep_branch=true closes them (the branch stays)"
+            )
+        if any(i.get("files") for i in left):
+            out.setdefault("hint", "")
+            out["hint"] = (out["hint"] + "; " if out["hint"] else "") + (
+                "files lists what is uncommitted: ask the worker to commit "
+                'it, or kill_session(title, mode="delete", force=true) '
+                "drops it with the folder"
             )
         return out
+
+    def _tidy_merge(self, flock: Flock, parent: str, out: dict) -> None:
+        """kill_session(mode="tidy", merge=true): merge the commits of each
+        worker tidy left for unmerged commits (or for uncommitted files)
+        into YOUR branch, in your folder; then a merged one with nothing
+        else to lose is removed (its folder and branch: mode "delete"). A
+        conflict is aborted and named; nothing is merged into anyone else's
+        branch."""
+        me = flock.self_title
+        if not me or parent != me:
+            raise ToolError(
+                "merge=true merges into YOUR branch: tidy your own workers "
+                "(leave title out), or merge by hand"
+            )
+        mine = str(flock.local[me].get("folder") or "")
+        merged: List[dict] = []
+        removed: List[str] = []
+        keep: List[dict] = []
+        for item in out["left"]:
+            row = flock.row(item["title"]) or {}
+            branch = str(row.get("branch") or "")
+            if item["kind"] not in ("unmerged", "dirty") or not branch or not mine:
+                keep.append(item)
+                continue
+            head = gitlocal.head_sha(mine)
+            ahead = gitlocal.commits_between(mine, head, branch) if head else None
+            if ahead:
+                why = gitlocal.merge_branch(mine, branch)
+                if why:
+                    item["why"] = why
+                    keep.append(item)
+                    continue
+                merged.append(
+                    {"title": item["title"], "branch": branch, "commits": ahead}
+                )
+            if item["kind"] == "dirty":
+                item["why"] = "%suncommitted files keep its folder" % (
+                    "its commits are merged; " if ahead else ""
+                )
+                keep.append(item)
+                continue
+            try:
+                self._delete_guard(flock, row, False)
+                self.api.delete(self.api.inst_path(item["title"]), timeout=60.0)
+            except ToolError as err:
+                item["why"] = "merged, but not removed: %s" % err
+                keep.append(item)
+                continue
+            except client.ApiError as err:
+                item["why"] = "merged, but not removed: %s" % err.message
+                keep.append(item)
+                continue
+            removed.append(item["title"])
+            self.policy.spawned_by_me.discard(item["title"])
+            self.dispatched.pop(item["title"], None)
+        out["left"] = keep
+        out["merged"] = merged
+        out["removed"] = removed
+        if removed:
+            out["worktree"] = (
+                "merged ones removed (folder and branch); closed ones kept "
+                "(reopen from Recently closed)"
+            )
 
     def _delete_guard(self, flock: Flock, row: dict, force: bool) -> None:
         title = str(row.get("title"))

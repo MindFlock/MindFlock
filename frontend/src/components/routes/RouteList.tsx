@@ -170,6 +170,12 @@ export function rowMark(running: number, waiting: number): { icon: "st-waiting" 
   return null;
 }
 
+/** A session on a route now, for the wide list's "Running now". */
+export type RouteSession = { title: string; where: string; waits: boolean };
+
+/** The wide list's top: the routes a session is on now, once each. */
+export const RUNNING_NOW = "Running now";
+
 export type RouteListViewProps = {
   plans: readonly FlightPlan[];
   /** The picked route's id. */
@@ -179,6 +185,10 @@ export type RouteListViewProps = {
   running?: ReadonlyMap<string, number>;
   /** …of those, the ones that wait for you, by route name. */
   waiting?: ReadonlyMap<string, number>;
+  /** The sessions on each route now, by route name (the wide list says them). */
+  sessions?: ReadonlyMap<string, readonly RouteSession[]>;
+  /** No route picked: the list alone, wide, what runs now on top. */
+  wide?: boolean;
   onBlank(): void;
   onDescribe(): void;
   onDuplicate(id: string): void;
@@ -191,7 +201,7 @@ export type RouteListViewProps = {
 };
 
 export function RouteListView(props: RouteListViewProps) {
-  const { plans, picked, onPick, running, waiting } = props;
+  const { plans, picked, onPick, running, waiting, sessions, wide } = props;
   const [query, setQuery] = useState(props.initialQuery ?? "");
   const [asked, setAsked] = useState(!!props.initialReadyOpen);
   const groups = useMemo(() => routeListGroups(plans, query), [plans, query]);
@@ -224,17 +234,37 @@ export function RouteListView(props: RouteListViewProps) {
           {starts && <span className="re-item-starts">{starts + " · "}</span>}
           {shortDoes(p)}
         </span>
+        {wide &&
+          (sessions?.get(p.name) || []).map((s) => (
+            <span key={s.title} className={"re-item-run" + (s.waits ? " re-item-waits" : "")}>
+              <span className="re-item-run-name">{s.title}</span>
+              {s.where && " · " + s.where}
+            </span>
+          ))}
       </button>
     );
   };
   const none = !groups.yours.length && !groups.ready.length;
+  // Wide: the routes a session is on now first, under Running now; each
+  // route still once.
+  const runsNow = wide ? [...groups.yours, ...groups.ready].filter((p) => running?.get(p.name)) : [];
+  const nowIds = new Set(runsNow.map((p) => p.id));
+  const yours = groups.yours.filter((p) => !nowIds.has(p.id));
+  const readyRows = readyShown.filter((p) => !nowIds.has(p.id));
   return (
     <nav className="re-list" aria-label="Saved routes">
       <div className="re-list-head">
         <Field icon="search" value={query} onChange={setQuery} label="Find a route" placeholder="Find a route" className="re-find" />
         <NewRouteButton plans={plans} onBlank={props.onBlank} onDescribe={props.onDescribe} onDuplicate={props.onDuplicate} onImport={props.onImport} />
       </div>
-      {groups.yours.map(item)}
+      {runsNow.length > 0 && (
+        <>
+          <h2 className="re-group">{RUNNING_NOW}</h2>
+          {runsNow.map(item)}
+          <h2 className="re-group">All routes</h2>
+        </>
+      )}
+      {yours.map(item)}
       {groups.ready.length > 0 && (
         <>
           <button
@@ -247,7 +277,7 @@ export function RouteListView(props: RouteListViewProps) {
             <Icon name={open ? "chev-d" : "chev-r"} size={12} />
             {READY_MADE + " (" + (query.trim() ? groups.ready.length : readyCount) + ")"}
           </button>
-          {readyShown.map(item)}
+          {readyRows.map(item)}
         </>
       )}
       {none && <p className="re-none">No route matches “{query.trim()}”.</p>}

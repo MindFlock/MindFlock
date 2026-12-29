@@ -66,70 +66,43 @@ MAX_RUN_WAIT_S = 1500
 DEFAULT_RUN_WAIT_S = 600
 
 D_START_RUN = (
-    "Start a TEAM RUN: MindFlock works on several things at once for your "
-    "user, one session per item, and carries each one as far as its "
-    "Goes as far as says. items: ticket IDs or links (PAY-412, sc-123, a URL; a line of only "
-    "IDs is that many tickets) and/or task lines (one thing per line). lane "
-    "(Goes as far as): leave or off (no commit) | commit | push | pr (one PR per item) | merge (merges "
-    "once CI is green; needs confirm_merge=true); default: your user's "
-    "Goes as far as setting, which is leave when they never set one. concurrency: how many run at once (1-8, default 3); "
-    "the rest wait in a queue. MindFlock owns these sessions, not you: you "
-    "cannot steer, close or delete them, and they do not report to you. It commits "
-    "with messages written from each diff, retries failed hooks, nudges a "
-    "stalled agent and surfaces only what needs your user (a prompt, a "
-    "repeated failure, the budget). repo_path (default: your session's repo) "
-    "is where task lines run; tickets use their own repository. Unresolvable "
-    "ticket IDs are refused, never turned into tasks. Then wait_for_run "
-    "(until needs_you or done) and get_run."
+    "Start a TEAM RUN: one session per item, each carried as far as its "
+    "Goes as far as (lane) says. items: ticket IDs or links and/or task "
+    "lines (one per line). lane: off | commit | push | pr | merge (needs "
+    "confirm_merge=true); default the user's setting. concurrency 1-8 "
+    "(default 3). MindFlock owns these sessions: you can't steer them and"
+    " they don't report to you. repo_path: where task lines run (tickets "
+    "use their own). Then wait_for_run and get_run."
 )
 D_GET_RUN = (
-    "One team run: its state, counts (queued, active, needs_you, shipped, "
-    "failed), cost, and every task {id, ref, title, state, reason, detail, "
-    "pr_url}. state queued|starting|working|needs_you|shipping|shipped|"
-    "failed|cancelled|skipped; needs_you carries a reason (prompt, stuck, "
-    "blocked, ship_halted, restart, budget, approve) and a one-line detail."
+    "One team run: state, counts, cost, and each task {id, ref, title, "
+    "state, reason, detail, pr_url}; needs_you carries a reason (prompt, "
+    "stuck, blocked, ship_halted, budget, approve…)."
 )
-D_LIST_RUNS = (
-    "List team runs, newest first: {id, name, state, paused, policy, counts, "
-    "cost_usd}. active_only drops finished and cancelled ones."
-)
+D_LIST_RUNS = "Team runs, newest first; active_only drops ended ones."
 D_WAIT_RUN = (
-    "Wait until a team run changes: until needs_you (something waits on your "
-    "user, or the run is done), done (finished or cancelled), or change (any "
-    "update). Long-polls the server in 25s rounds up to timeout_s (max 1500). "
-    "Returns {reason: needs_you|done|change|timeout, run} with the same run "
-    "view as get_run."
+    "Wait until a team run needs your user, is done, or changes; "
+    "timeout_s max 1500. Returns {reason: needs_you|done|change|timeout, "
+    "run}."
 )
 D_CONTROL_RUN = (
-    "Steer a team run you (or your user) started: pause (nothing new starts "
-    "or ships; agents keep working), resume (budget_usd raises the budget "
-    "too), cancel (stop starting and shipping; sessions and branches are "
-    "kept), and per task (task_id): retry (fresh=true starts a new title on a "
-    "new branch and keeps the old), start_now (past the concurrency cap "
-    "once), skip (a queued task is removed; a running one is detached), "
-    "release (a one-for-all team run's one PR, once it is ready). resume and "
-    "release are refused on a team run your user started: those are theirs. "
-    "Never answers an agent's prompt for your user. Returns the run summary."
+    "Steer a team run: pause | resume (budget_usd raises the budget) | "
+    "cancel (sessions kept); per task_id: retry (fresh=true: new branch) "
+    "| start_now | skip | release (a one-PR run's PR). resume and release"
+    " of a run your user started are theirs."
 )
 
 D_PROPOSE_PLAN = (
-    "LEAD of a split only: propose how to cut the run's task into parallel "
-    "pieces. pieces: 2-8 of {title (a few words), prompt (self-contained: "
-    "what to do and how to test it), paths (the path globs it may change, "
-    "e.g. src/auth/tokens*, tests/auth/test_tokens.py)}. Paths must not "
-    "overlap between pieces; commit shared groundwork BEFORE proposing "
-    "(workers fork from your last commit). why: one line on the split. The "
-    "server validates and returns problems to fix; when ok, your user "
-    "approves and MindFlock starts, fences and merges the workers itself — "
-    "do not spawn sessions. An auto-split's lead (its brief says so) may "
-    "instead pass pieces=[] with why: no split — the team run dissolves and you "
-    "do the task yourself."
+    "Split LEAD only: propose the pieces. pieces: 2-8 {title, prompt "
+    "(self-contained, with how to test), paths (globs it may change; no "
+    "overlap)}; commit shared groundwork first; why: one line. The server"
+    " returns problems to fix; once ok your user approves and MindFlock "
+    "starts, fences and merges the workers (don't spawn). An auto-split's"
+    " lead (its brief says so) may instead pass pieces=[] to do it alone."
 )
 D_REPORT_INTEGRATED = (
-    "LEAD of a split only: after MindFlock handed you a merge conflict and "
-    "you merged that worker's branch yourself (resolved, committed), report "
-    "it: run_id, task_id (from the hand-off), head_sha (your new HEAD). The "
-    "server verifies by ancestry: verified=false means the branch is not in "
+    "Split LEAD only: after merging a worker's conflicting branch "
+    "yourself, report run_id, task_id, head_sha; verified=false = not in "
     "your HEAD yet."
 )
 

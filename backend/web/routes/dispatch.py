@@ -380,6 +380,63 @@ async def _repo_there(dev: dict, here: dict) -> Optional[str]:
     return found or ""
 
 
+def _onto(pieces: list, computers: list, key: str) -> list:
+    """The box's place picker set to another computer (``computer`` in the
+    request): new work the words put nowhere in particular runs there. A
+    session named, a computer the words say and anything not new stay as
+    placed."""
+    comp = next((c for c in computers if c.get("key") == key), None)
+    if not key or comp is None or comp.get("here"):
+        return pieces
+    out = []
+    where = {"key": comp["key"], "label": _cw.label(comp), "here": False}
+    for p in pieces:
+        to = p.get("to") or {}
+        p = dict(p)
+        if to.get("kind") == "new" and not to.get("device") and not p.get("where"):
+            here = (
+                {"path": to["repo_path"], "name": to.get("repo_name") or ""}
+                if to.get("repo_path")
+                else None
+            )
+            place = _pr.place_on(p["text"], comp, (lambda _t: here) if here else _guess)
+            p["to"] = place
+            p["why"] = "New work on %s, where the box says." % _cw.label(comp)
+            p["where"] = dict(where)
+        p["choices"] = [
+            (
+                _pr.place_on(p["text"], comp, _guess)
+                if c.get("kind") == "new"
+                and not c.get("device")
+                and not c.get("when_back")
+                and p.get("to") is None
+                and not p.get("where")
+                else c
+            )
+            for c in p.get("choices") or []
+        ]
+        out.append(p)
+    return out
+
+
+def _mark_here(pieces: list, computers: list) -> list:
+    """With other computers, a session or new work on THIS one says so
+    (``here: true`` on its place): every line can say where it goes."""
+    if not computers:
+        return pieces
+    for p in pieces:
+        for place in [p.get("to")] + list(p.get("choices") or []):
+            if not isinstance(place, dict) or place.get("kind") not in (
+                "session",
+                "new",
+            ):
+                continue
+            if place.get("device") or "::" in str(place.get("title") or ""):
+                continue
+            place["here"] = True
+    return pieces
+
+
 def not_there_words(name: str, label: str) -> str:
     """What a piece for a project the other computer has no copy of asks."""
     return "%s isn't on %s. Start it there in another folder, or here instead?" % (
@@ -801,7 +858,12 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                 # there, typed once its agent is free. Its Undo is there.
                 status, body = await _send_away(title, text, request)
                 if status >= 300:
-                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    there, name = title.split("::", 1)
+                    errors.append(
+                        body.get("error")
+                        or "%s on %s did not take it (it answered %s)"
+                        % (name, there, status)
+                    )
                     continue
                 queued[title] = str(body.get("id") or "")
                 _record(piece, title, False, "queued")
@@ -1719,7 +1781,8 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     pieces = await asyncio.to_thread(
         _split, text, rows, tickets, settings, **_with_computers(comps), **extra
     )
-    pieces = await _places_there(pieces, comps)
+    pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
+    pieces = _mark_here(await _places_there(pieces, comps), comps)
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices", "where")
     # The kind's rows (brief w130): a command, Ask, Open a session; only
     # when the router set them.
@@ -1776,7 +1839,8 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         pieces = await asyncio.to_thread(
             _split, text, rows, tickets, settings, **_with_computers(comps), **extra
         )
-    pieces = await _places_there(pieces, comps)
+        pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
+    pieces = _mark_here(await _places_there(pieces, comps), comps)
     if not pieces:
         return _bad("nothing to send")
     try:

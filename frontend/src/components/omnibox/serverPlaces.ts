@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
+import { choiceField, computerOf, usePlaceChoice } from "./placeChoice";
 import { tidyThought, type Piece, type Place } from "./thoughts";
 import { scheduleBody, type ScheduleFields } from "../work/quickSchedule";
 import type { WorkLead } from "../work/WorkBox";
@@ -51,12 +52,26 @@ export function placeOf(raw: unknown, why = ""): Place | null {
       ...(str(r.choice) ? { choice: str(r.choice) } : {}),
       ...(r.deny === true ? { deny: true } : {}),
       ...(str(r.wait) ? { wait: str(r.wait) } : {}),
+      ...(computerOf(r) ? { computer: computerOf(r) } : {}),
+      ...(r.when_back === true ? { whenBack: true } : {}),
       wire,
     };
   }
   if (kind === "new") {
     const path = str(r.repo_path);
-    return { kind: "new", why, ...(path ? { repoPath: path, repoName: str(r.repo_name) || folderName(path) } : {}), wire };
+    // New work on another computer: the project as it is HERE names it
+    // until the path there is known.
+    const here = obj(r.repo_here);
+    const name = path ? str(r.repo_name) || folderName(path) : str(here.name);
+    return {
+      kind: "new",
+      why,
+      ...(path ? { repoPath: path } : {}),
+      ...(name ? { repoName: name } : {}),
+      ...(computerOf(r) ? { computer: computerOf(r) } : {}),
+      ...(r.when_back === true ? { whenBack: true } : {}),
+      wire,
+    };
   }
   if (kind === "idea") return { kind: "idea", why, wire };
   if (kind === "remind") return { kind: "remind", when: str(r.when), why, wire };
@@ -135,11 +150,11 @@ export function piecesOf(body: unknown): Piece[] {
 /** The key one answer is kept under: the words and the session in front
  * (it changes where new work runs). */
 export function previewKey(text: string, here: string | null | undefined): string {
-  return (here || "") + "\n" + text.trim();
+  return (here || "") + "\n" + (usePlaceChoice.getState().computer || "") + "\n" + text.trim();
 }
 
 export async function fetchPreview(text: string, here: string | null | undefined, signal?: AbortSignal): Promise<Piece[]> {
-  return piecesOf(await api("/api/dispatch/preview", { method: "POST", json: { text: text.trim(), ...(here ? { here } : {}) }, signal }));
+  return piecesOf(await api("/api/dispatch/preview", { method: "POST", json: { text: text.trim(), ...(here ? { here } : {}), ...choiceField() }, signal }));
 }
 
 /** One line the person saw, as POST /api/dispatch `pieces` takes it. */
@@ -173,6 +188,8 @@ export type ServerPlaces = {
 /** The server's answer for `text`, asked after typing pauses; answers are
  * kept by their key so going back to earlier words never asks again. */
 export function useServerPlaces(text: string, enabled: boolean, here: string | null | undefined): ServerPlaces {
+  // The place picker changes where new work goes: asked again.
+  usePlaceChoice((s) => s.computer);
   const key = previewKey(text, here);
   const cache = useRef(new Map<string, Piece[]>());
   const [, setTick] = useState(0);

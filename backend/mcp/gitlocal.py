@@ -1,5 +1,7 @@
-"""Read-only git probes the MCP server runs locally, in the folders the
+"""Git probes the MCP server runs locally, in the folders the
 ``/api/instances`` rows report (the server and the agents share a machine).
+All read only but :func:`merge_branch`, which ``kill_session(mode="tidy",
+merge=true)`` runs in the CALLER's own folder (what its agent would type).
 
 Every helper returns ``None`` when the folder cannot be inspected (missing,
 not a repo, git absent, timeout) so callers can tell "clean/none" from
@@ -23,6 +25,8 @@ __all__ = [
     "branch_ref",
     "fetch_branch",
     "set_runner",
+    "status_lines",
+    "merge_branch",
 ]
 
 _GIT_TIMEOUT_S = 20
@@ -192,3 +196,38 @@ def fetch_branch(folder: str, branch: str, timeout: float = _FETCH_TIMEOUT_S) ->
     except (OSError, subprocess.SubprocessError):
         return False
     return cp.returncode == 0
+
+
+def status_lines(folder: str, limit: int = 8) -> Optional[List[str]]:
+    """``git status --porcelain`` lines (``?? notes.log``, `` M a.py``), at
+    most ``limit``; None when not inspectable."""
+    out = git(folder, "status", "--porcelain", "--untracked-files=normal")
+    if out is None:
+        return None
+    return [line for line in out.splitlines() if line.strip()][:limit]
+
+
+def merge_branch(folder: str, branch: str) -> Optional[str]:
+    """Merge ``branch`` into ``folder``'s checked-out branch (``git merge
+    --no-edit``). None when merged; else why not, in words — a conflict is
+    aborted first, so the folder is left as it was."""
+    if not folder or not os.path.isdir(folder):
+        return "your folder is not here"
+    if is_dirty(folder):
+        return "your folder has uncommitted changes: commit them first"
+    try:
+        cp = _RUN(
+            ["git", "-C", folder, "merge", "--no-edit", "--quiet", branch],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_TIMEOUT_S * 3,
+        )
+    except (OSError, subprocess.SubprocessError) as err:
+        return "git merge did not run: %s" % err
+    if cp.returncode == 0:
+        return None
+    clash = git(folder, "diff", "--name-only", "--diff-filter=U") or ""
+    git(folder, "merge", "--abort")
+    if clash:
+        return "merge conflict in %s: merge it by hand" % ", ".join(clash.split())
+    return "git merge failed: %s" % ((cp.stderr or cp.stdout or "").strip()[:300])

@@ -757,6 +757,9 @@ var MindFlockStack = (function () {
     }
     card.appendChild(head);
     card.appendChild(el("h2", "v1s-hl", headline(c)));
+    // The card's paragraph (the server's story, the same on the desktop):
+    // what it was asked, what it did or wants and why, what Yes and No do.
+    if (str(c.story).trim()) card.appendChild(el("p", "v1s-story", str(c.story).trim()));
     // A plan waiting for a go: the plan itself, on the card.
     if (c.kind === "plan" && c.plan) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
     var lookText = lookAtText(c);

@@ -73,7 +73,8 @@ import { Segment } from "../ui/Segment";
 import { Switch } from "../ui/Switch";
 import { MAX_CHIPS, routePreview, starredRoutes } from "./RoutePicker";
 import { ImportRoutesDialog, RouteMoreButton } from "./RouteFileIO";
-import { RouteListView, firstShownRoute, isFixedRoute } from "./RouteList";
+import { RouteListView, isFixedRoute, type RouteSession } from "./RouteList";
+import { runWhere } from "./RunningList";
 import { RouteFacts, routeDoes } from "./RouteSide";
 import { RouteStarts } from "./RouteStarts";
 import "./routeEditor.css";
@@ -387,9 +388,11 @@ export type RouteEditorProps = {
   /** The facts line under the title (RouteSide `RouteFacts`; it reads the
    * server, so the Saved tab passes it in). */
   facts?: ReactNode;
+  /** Close the route: back to the list alone. */
+  onClose?(): void;
 };
 
-export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen, facts }: RouteEditorProps) {
+export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen, facts, onClose }: RouteEditorProps) {
   const fixed = isFixedRoute(plan);
   const [draft, setDraft] = useState<FlightPlan>(plan);
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
@@ -585,6 +588,7 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen, fact
           <Switch label="Show in New" checked={!!plan.starred} onChange={(on) => void toggleStar(on)} />
         </label>
         <RouteMoreButton plan={plan} />
+        {onClose && <Button variant="ghost" size="sm" icon="x" aria-label="Close this route" title="Close this route: back to all routes" className="re-close" onClick={onClose} />}
       </header>
       {/* What it does, in one sentence; how many stops and when it asks you
           after it, as the picker's preview says (a route's own description
@@ -744,19 +748,23 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
   const [describing, setDescribing] = useState(false);
   const [importing, setImporting] = useState(false);
   const list = plans || [];
-  // None picked: the first route the list shows (for a newcomer, Commit,
-  // not a folded 10-stop route; judge 6 newcomer 6).
-  const plan = list.find((p) => p.id === picked) || firstShownRoute(list);
+  // None picked: the list alone, wide, with what runs now on top (the
+  // owner, 29 Dec: "the 3 columns on the routes page looks bad"). Picked:
+  // the list, narrow, and that one route. Never a third part.
+  const plan = list.find((p) => p.id === picked) || null;
   const running = useMemo(() => {
     const all = new Map<string, number>();
     const waiting = new Map<string, number>();
+    const sessions = new Map<string, RouteSession[]>();
     for (const i of instances || []) {
       if (!i.flight || !isLive(i.flight)) continue;
       const name = i.flight.plan_name || "";
+      const waits = WAITS_ON_YOU.has(i.flight.state);
       all.set(name, (all.get(name) || 0) + 1);
-      if (WAITS_ON_YOU.has(i.flight.state)) waiting.set(name, (waiting.get(name) || 0) + 1);
+      if (waits) waiting.set(name, (waiting.get(name) || 0) + 1);
+      sessions.set(name, [...(sessions.get(name) || []), { title: i.title, where: runWhere(i.flight), waits }]);
     }
-    return { all, waiting };
+    return { all, waiting, sessions };
   }, [instances]);
 
   const create = async (p: FlightPlan, what: string) => {
@@ -778,31 +786,29 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
 
   if (plans === null) return <Empty icon="route" title="Routes are not available" line="This server has no routes." />;
   return (
-    <div className="re-saved">
-      <RouteListView
-        plans={list}
-        picked={plan?.id || ""}
-        onPick={onPick}
-        running={running.all}
-        waiting={running.waiting}
-        onBlank={blank}
-        onDescribe={() => setDescribing(true)}
-        onDuplicate={duplicate}
-        onImport={() => setImporting(true)}
-      />
-      <div className="re-col">
-        {plan ? (
-          <RouteEditor plan={plan} plans={list} kinds={kinds} onDuplicate={duplicate} facts={<RouteFacts plan={plan} />} />
-        ) : (
-          !isLoading && (
-            <Empty
-              icon="route"
-              title="No saved routes yet"
-              line={pageWords("routes").for}
-            />
-          )
-        )}
-      </div>
+    <div className={"re-saved" + (plan ? "" : " re-saved-wide")}>
+      {!list.length && !isLoading ? (
+        <Empty icon="route" title="No saved routes yet" line={pageWords("routes").for} />
+      ) : (
+        <RouteListView
+          plans={list}
+          picked={plan?.id || ""}
+          onPick={onPick}
+          running={running.all}
+          waiting={running.waiting}
+          sessions={running.sessions}
+          wide={!plan}
+          onBlank={blank}
+          onDescribe={() => setDescribing(true)}
+          onDuplicate={duplicate}
+          onImport={() => setImporting(true)}
+        />
+      )}
+      {plan && (
+        <div className="re-col">
+          <RouteEditor plan={plan} plans={list} kinds={kinds} onDuplicate={duplicate} onClose={() => onPick("")} facts={<RouteFacts plan={plan} />} />
+        </div>
+      )}
       {importing && (
         <ImportRoutesDialog
           onCancel={() => setImporting(false)}

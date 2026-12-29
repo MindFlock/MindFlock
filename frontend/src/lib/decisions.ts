@@ -305,6 +305,14 @@ export interface DecisionCard {
   /** A card drawn from the server's copy (kind "ask",
    * components/decisions/kinds/served): the served card's facts. */
   served?: Served;
+  /** The server's paragraph (backend core.decisions_story), when the card
+   * was drawn from its copy or the stack matched it to one. */
+  story?: string;
+  storyFrom?: string;
+  /** A dialog MindFlock could not read as data: the card shows the
+   * session's own terminal, live (components/decisions/QuestionBlock
+   * LiveTerm). */
+  unread?: boolean;
 }
 
 /** Whether a card's session can take words now:
@@ -392,6 +400,9 @@ export function dialogWant(d: Pick<Dialog, "question" | "command" | "heading" | 
   if (d.kind === "select") return "Asks you to choose";
   const q = ((d.heading || "") + " " + (d.question || "")).toLowerCase();
   if (/\btrust\b/.test(q)) return "Wants your OK to work in this folder";
+  // A command is a command, whatever its description says (walk F11; the
+  // server's decisions.dialog_want says the same).
+  if (d.command || /\b(bash|shell)\b|\bcommand\b/.test((d.heading || "").toLowerCase())) return "Wants to run a command";
   if (/\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))/.test(q)) return "Wants to change a file";
   if (/\bcreate\b/.test(q)) return "Wants to create a file";
   if (/\b(fetch|web ?search|url|website|browse)\b/.test(q)) return "Wants to look something up on the web";
@@ -496,7 +507,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
     };
   }
   if (!d || !d.parsed) {
-    const why = "MindFlock couldn't read this prompt's buttons — open the session to answer it";
+    const why = "MindFlock could not turn this one into buttons; answer it in its terminal on the card";
     return {
       ...base,
       key,
@@ -507,6 +518,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       approve: off("Yes", why),
       reject: off("No", why),
       steer: { label: TELL, op: null, why, placeholder: "" },
+      unread: true,
     };
   }
   // A plan waiting for a go: the plan on the card, and buttons that name

@@ -159,6 +159,14 @@ def short_of(card: dict) -> str:
     # the list row says the same words as the sidebar and the phone, so it
     # is never calmer than the card ("PR didn't open", "Landed").
     said = card.get("line") if isinstance(card.get("line"), dict) else None
+    if (
+        kind == "review"
+        and card.get("topic")
+        and (said or {}).get("state", "review") == "review"
+    ):
+        # What is ready, not that something is ("CSV export with a
+        # background job"): the group's heading already says "To check".
+        return _clip(str(card["topic"]))
     if said and said.get("word"):
         return _clip(str(said["word"]))
     if kind == "scheduled_failure":

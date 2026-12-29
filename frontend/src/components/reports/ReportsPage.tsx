@@ -10,7 +10,7 @@
  *                scheduled runs cost, with an account switch   ./UsageTab
  *   Couldn't do  the counts by reason and the list             ./CouldntDoTab
  *
- * Doors: the lower bar's Reports (registered below: after Terminals ▾,
+ * Doors: the lower bar's Reports (./ReportsDoor: after Terminals ▾,
  * outside the loop's arrows), the top box (./actions `reportsActions`, read
  * by the palette's catalog), the Usage popover's footer, the Needs you History
  * foot (./ReportsLink), each project's How it's doing card
@@ -19,13 +19,9 @@
  * open the Work and Usage tabs (extensions/host `moveCommand`). */
 
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useUi } from "../../state/store";
 import { Icon } from "../../icons";
 import { btnClass } from "../ui/Button";
 import { toast } from "../../lib/toast";
-import { moveCommand } from "../../extensions/host";
-import { Tooltip } from "../ui/Tooltip";
-import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { REPORTS_LEDE, REPORTS_TABS, REPORTS_TAB_LABEL, REPORTS_TITLE, openReports, useReportsTab, type ReportsTab } from "./address";
 import { exportCsv } from "./reportsData";
 import { useCouldntDo } from "../../lib/couldntDo";
@@ -99,44 +95,3 @@ function TabBody({ tab }: { tab: ReportsTab }) {
   if (tab === "couldnt-do") return <CouldntDoTab />;
   return <ProjectsTab />;
 }
-
-// ---- the lower bar's Reports (after Terminals ▾, outside the loop) ------------------
-
-export function ReportsBarTab({ ctx, folded }: BarItemProps) {
-  const on = ctx.view === "reports" && !useUi((s) => s.openDialog === "intake");
-  const iconOnly = folded === "short";
-  return (
-    <Tooltip label="Reports: how the work and each project are doing">
-      <button
-        type="button"
-        id="view-reports-btn"
-        className={"lb-tab rpt-bar-tab" + (on ? " is-on" : "")}
-        aria-current={on ? "page" : undefined}
-        aria-label={iconOnly ? "Reports" : undefined}
-        data-view="reports"
-        onClick={() => openReports()}
-      >
-        <Icon name="queue" size={14} />
-        {!iconOnly && <span className="lb-label">Reports</span>}
-      </button>
-    </Tooltip>
-  );
-}
-
-registerBarItem({
-  id: "lower.reports",
-  bar: "lower",
-  zone: "left",
-  order: 11,
-  label: "Reports",
-  render: ReportsBarTab,
-  foldAs: { step: FOLD.viewLabels, to: "short" },
-});
-
-// ---- the old doors ------------------------------------------------------------------
-
-// The Workflow and Usage Optimizer dialogs live here now: their commands
-// (the extensions' sidebar bars, palette rows, voice) open the tabs. Their
-// "as a window" commands still open the old panes.
-moveCommand("workflow.open", () => openReports("work"));
-moveCommand("optimizer.open", () => openReports("usage"));

@@ -89,8 +89,8 @@ describe("the Setup chip (one count: N of 3)", () => {
     expect(showSetupChip({ sessions: 3, status: status(), onboarded: false })).toBe(true);
     // SPEC §10.1's words, with what is left (SPEC §10.2): your agent while
     // a required step is to do, then GitHub, your tracker and your phone.
-    expect(chipLabel(partly)).toBe("Finish setting up · 3");
-    expect(chipLabel(status({ tools: { done: true } }))).toBe("Finish setting up · 4");
+    expect(chipLabel(partly)).toBe("Setup · 3: finish setting up");
+    expect(chipLabel(status({ tools: { done: true } }))).toBe("Setup · 4: finish setting up");
   });
 
   it("counts a skipped step as done", () => {

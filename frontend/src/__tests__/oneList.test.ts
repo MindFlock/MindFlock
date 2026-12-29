@@ -162,6 +162,22 @@ describe("the view's cards and the server's", () => {
     expect(out.map((x) => x.group)).toEqual(["waiting", "waiting", "waiting", "stopped", "check"]);
   });
 
+  it("an agent that waits comes first, even before the server lists its ask (walk F10)", () => {
+    // The server's card for s1 is still its check card (the question is not
+    // on the list yet), and an older "two sessions, one file" card is there.
+    const server = [
+      sc(9, "to_check", "overlap", null, { ref: "card:c9", since: NOW - 5000 }),
+      sc(1, "to_check", "review", "s1"),
+    ];
+    const cards = [own("card:c9", ""), own("ask:s1#3", "s1", { kind: "question" })];
+    const out = serverOrder(cards, server, () => "check");
+    expect(out.map((x) => x.card.key)).toEqual(["ask:s1#3", "card:c9"]);
+    expect(out[0].group).toBe("waiting");
+    // A card that does not wait keeps the server's group and place.
+    const calm = serverOrder([own("card:c9", ""), own("rv:s1", "s1", { kind: "ready_to_check" })], server, () => "check");
+    expect(calm.map((x) => x.card.key)).toEqual(["card:c9", "rv:s1"]);
+  });
+
   it("after an answer the next card is the next in the same group", () => {
     const deck = [
       { key: "p1", g: "waiting" },

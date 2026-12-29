@@ -85,11 +85,77 @@ def test_wait_budget_rides_out_a_restart(wire, clock):
 
 def test_post_read_timeout_is_not_retried(wire, clock):
     wire["script"] = [client.RequestTimeout("slow")]
-    with pytest.raises(ToolError, match="may still have done it"):
-        _api(clock).post("/api/instances/x/messages", {"text": "hi"})
+    with pytest.raises(ToolError, match="may still have done it") as exc:
+        _api(clock).post("/api/instances/x/close", {})
     assert [c for c in wire["calls"] if c[0] == "post"] == [
-        ("post", "/api/instances/x/messages")
+        ("post", "/api/instances/x/close")
     ]
+    # ...and it says how to check, instead of leaving the caller to guess.
+    assert "get_session(title='x')" in str(exc.value)
+
+
+def _recording_post(monkeypatch, script):
+    """client.post that records each payload and plays ``script``."""
+    seen = []
+
+    def post(base, path, payload=None, timeout=None):
+        seen.append((path, dict(payload or {})))
+        step = script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    monkeypatch.setattr(client, "post", post)
+    return seen
+
+
+def test_a_timed_out_message_is_asked_again_once_with_the_same_request_id(
+    wire, clock, monkeypatch
+):
+    seen = _recording_post(
+        monkeypatch,
+        [client.RequestTimeout("slow"), {"message": {"id": "m1"}, "replayed": True}],
+    )
+    out = _api(clock).post("/api/instances/w/messages", {"text": "hi"})
+    assert out["message"]["id"] == "m1"
+    assert len(seen) == 2
+    rid = seen[0][1]["request_id"]
+    assert rid.startswith("mcp-") and seen[1][1]["request_id"] == rid
+
+
+def test_the_callers_own_request_id_is_kept(wire, clock, monkeypatch):
+    seen = _recording_post(monkeypatch, [client.RequestTimeout("slow"), {"ok": 1}])
+    _api(clock).post("/api/instances", {"prompt": "x", "request_id": "mine"})
+    assert [p["request_id"] for _, p in seen] == ["mine", "mine"]
+
+
+def test_still_being_handled_is_waited_out(wire, clock, monkeypatch):
+    busy = client.ApiError(409, "still being handled", {"in_progress": True})
+    seen = _recording_post(
+        monkeypatch, [client.RequestTimeout("slow"), busy, busy, {"title": "w1"}]
+    )
+    assert _api(clock).post("/api/instances", {"prompt": "x"}) == {"title": "w1"}
+    assert len(seen) == 4 and clock.naps == [1.0, 1.0]
+
+
+def test_two_timeouts_name_the_request_id_and_how_to_check(wire, clock, monkeypatch):
+    seen = _recording_post(
+        monkeypatch, [client.RequestTimeout("slow"), client.RequestTimeout("slow")]
+    )
+    with pytest.raises(ToolError) as exc:
+        _api(clock).post("/api/instances", {"prompt": "x"})
+    rid = seen[0][1]["request_id"]
+    assert "request_id=%r" % rid in str(exc.value)
+    assert "list_sessions" in str(exc.value)
+    assert len(seen) == 2  # asked again once, never a third time
+
+
+def test_routes_without_receipts_get_no_request_id(wire, clock, monkeypatch):
+    seen = _recording_post(monkeypatch, [{"ok": 1}, {"ok": 1}])
+    api = _api(clock)
+    api.post("/api/instances/w/close", {})
+    api.post("/api/instances/laptop::w/messages", {"text": "x"})
+    assert all("request_id" not in p for _, p in seen)
 
 
 def test_post_refused_connection_is_retried(wire, clock):
@@ -249,9 +315,9 @@ def test_a_post_whose_connection_drops_after_sending_is_not_replayed(no_token, c
         api = Api(env={}, sleep=clock.sleep, clock=clock.mono)
         api._base = "http://127.0.0.1:%d" % srv.port  # skip discovery
         with pytest.raises(ToolError) as exc:
-            api.post("/api/instances/w/messages", {"text": "deploy now"})
+            api.post("/api/instances/w/keys", {"keys": ["Enter"]})
         assert "may still have done it" in str(exc.value)
-        assert srv.requests == ["POST /api/instances/w/messages HTTP/1.1"]
+        assert srv.requests == ["POST /api/instances/w/keys HTTP/1.1"]
     finally:
         srv.close()
 

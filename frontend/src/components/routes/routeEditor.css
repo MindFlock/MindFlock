@@ -43,6 +43,7 @@
   align-items: center;
   gap: var(--s1);
   width: calc(100% - 2 * var(--s3));
+  min-height: 28px;
   margin: var(--s1) var(--s3);
   padding: var(--s1) 0;
   border: 0;
@@ -511,4 +512,31 @@
 .re-open .re-fld .fl-fld-hint {
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+
+/* No route picked: the list alone, wide, what runs now on top. */
+.re-saved.re-saved-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.re-saved-wide > .re-list {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--s5) var(--s4);
+  border-right: 0;
+  box-sizing: border-box;
+}
+/* A session on the route now, under its line (the wide list only). */
+.re-item-run {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.re-item-run-name {
+  color: var(--text);
+}
+.re-item-waits .re-item-run-name {
+  color: var(--attn-text);
+}
+.re-close {
+  flex: none;
 }

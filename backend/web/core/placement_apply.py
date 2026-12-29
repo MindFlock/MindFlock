@@ -2127,7 +2127,7 @@ async def send_once(
         name = title
         try:
             name, resp = await _send._create(
-                dev, title, dict(body, request_id=rid), after
+                dev, title, dict(body, request_id=rid), after, repeat=repeat
             )
         except _send.Refusal as err:
             if err.code not in _NO_ANSWER:

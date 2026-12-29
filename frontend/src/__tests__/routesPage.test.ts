@@ -181,11 +181,10 @@ describe("the page", () => {
     // fold, with its small mark.
     expect(html).toContain('class="re-list-more" aria-expanded="false"');
     expect(html).toMatch(/data-route="builtin:ship"[\s\S]*?aria-label="1 running"/);
-    // Your own route opens first when none is named.
-    expect(html).toMatch(/<section class="re-editor" aria-label="Route: Nightly chores" data-route="p_2">/);
-    // Its Starts sentence; no right column.
-    expect(html).toContain('<section class="rs-starts" aria-label="What starts it">');
-    expect(html).toContain('<span class="rs-says">Not scheduled yet</span>');
+    // None named: the list alone, wide; no editor, never a third part.
+    expect(html).toContain('<div class="re-saved re-saved-wide">');
+    expect(html).not.toContain("re-editor");
+    expect(html).not.toContain("re-col");
     expect(html).not.toContain("rs-side");
   });
 

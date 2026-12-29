@@ -257,12 +257,21 @@ def test_where_each_thought_goes_shows_before_send_with_a_change():
 
 def test_the_line_sits_above_send_and_asks_the_preview_once_per_text():
     src = DISPATCH.read_text(encoding="utf-8")
-    assert 'call("POST", "/api/dispatch/preview", { text: text })' in src
+    # The place picker's computer rides along (wave 1.35).
+    assert (
+        'call("POST", "/api/dispatch/preview", Object.assign({ text: text }, '
+        "D.computer ? { computer: D.computer } : {}))" in src
+    )
     # Built after the field and before the row that holds Send.
     assert src.index('var plan = el("div", "dsp-plan hidden");') < src.index(
         'var row = el("div", "dsp-row");'
     )
-    assert 'if (text === (D.planFor || "")) return;' in src
+    same = 'if (text + "\\n" + (D.computer || "") === (D.planFor || "")) return;'
+    assert same in src
+    # A repaint with the same text leaves the wait running: the timer is
+    # cleared only after that check.
+    body = src[src.index("function planSoon()") :]
+    assert body.index(same) < body.index("clearTimeout(D.planTimer);")
     assert "expandedBody(sendBody(text, D.preview, D.picks))" in src
     # Send pressed before the line has its answer waits for it, not for long.
     assert "D.sendSoon = setTimeout(sendNow, SEND_WAIT_MS);" in src

@@ -270,10 +270,11 @@ export function setupLeft(status: SetupStatus | null | undefined, worked = false
   return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").length;
 }
 
-/** "Finish setting up · 3": the sidebar chip's words (SPEC §5.2, §10.1). */
+/** "Setup · 3: finish setting up": the sidebar chip's name. It starts with
+ * the words on the chip (SPEC §5.2, §10.1). */
 export function chipLabel(status: SetupStatus | null | undefined, worked = false): string {
-  if (!status?.summary) return "Finish setting up";
-  return "Finish setting up · " + setupLeft(status, worked);
+  if (!status?.summary) return "Setup: finish setting up";
+  return "Setup · " + setupLeft(status, worked) + ": finish setting up";
 }
 
 /** What is left, in words: "GitHub, your tracker, phone". */

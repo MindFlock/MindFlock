@@ -133,6 +133,23 @@ your list**. The lower bar's count is that list's count.
   terminal, even one that fills the screen (only the pane you type in moves
   it). It never repeats an ask the page shows itself, such as a Needs you
   row on Routes › Running by itself.
+- Each card's body is a short paragraph in reading size: what it was asked,
+  what it did or wants and why, and what Yes and No each do. The phone shows
+  the same words. A card to check keeps its changed files and checks under
+  **Details**, shut, with one line ("6 files changed, checks: all 2
+  passed"). A command it wants to run stays on the card, whole.
+- A question is answered in its card: every step, every option with its
+  description, the boxes of a multiple choice, *Type something* with its text
+  box, and **1–9** / **Enter**. A dialog MindFlock cannot turn into buttons
+  shows the session's own terminal in the card, under "MindFlock could not
+  turn this one into buttons; answer it here."
+- After an answer the next card shows "Sent to billing-export." With nothing
+  left it says "Nothing waits on you." and which sessions are running.
+- **The corner card** is one small card, 340 px wide: who asks, the question
+  whole in up to three lines, **Answer** (opens it in Needs you at that card)
+  and **Later**. Yes and No are there too only for a plain, safe pair whose
+  labels fit; a push, a PR, a merge or a choice is answered in Needs you. A
+  question too long for three lines says **Read it** and is never shown cut.
 - **Your answers** lists what you answered. An answer you give while it is
   open shows there at once.
 
@@ -309,8 +326,14 @@ stays for 7 days.
 
 **Routes** (Alt+R) has three tabs:
 
-- **Saved:** what are my routes, and what does this one do. The list at the
-  left has each route once: yours first (a small star on the ones shown in
+- **Saved:** what are my routes, and what does this one do. It is never more
+  than two parts. With no route picked, the list is alone and wide, with
+  **Running now** on top: each route a session is on now, with that session
+  and where it is (*flaky-ci · Step 1 of 2 · Failed · Run the tests*). Below
+  that come **All routes**. Picking a route puts the list at the left, narrow, and
+  that route beside it; its **✕** (Close this route) goes back to the list
+  alone. On a phone-width window you see one part at a time: the list, or
+  the picked route. The list has each route once: yours first (a small star on the ones shown in
   New), then the built-in ones under a shut **Ready-made (N)** fold, which
   opens when you search, when you have no route of your own, or when the route
   you picked is in it (a ready-made route shown in New, or with a session on it
@@ -4948,6 +4971,16 @@ anything goes. A plain name both computers have still asks "Which acme-api:
 here or on mac-mini?". Works with a computer on 0.24.2: every call above is
 one 0.24.2 answers (`scripts/qa/topbox_pair.py --b-repo` checks it for real).
 
+Where it goes is always said, before Enter and after: with more than one
+computer, each line and each receipt reads "api-auth on this computer",
+"trainer on ml-rig" or "New session on this computer". Under the field,
+**New sessions start on** (`omnibox/PlacePicker.tsx`) picks the computer for new
+work the words don't place: This computer, unless you pick another for this
+text; it goes back to This computer once the text is sent or the box is
+emptied. Words that say a computer still win for their line, and a session
+you name stays where it is. The phone's Dispatch has the same line above its
+plan, as a list.
+
 **Not sure → it waits for you.** A thought it is not sure about is held, with
 its two best places as buttons (a session, a new session, an idea); a single
 thought also has the work box's **Wrong one?**, which lists every other
@@ -8673,12 +8706,13 @@ good (a Ready to check card gets the **dismiss** verdict; others are kept in
 A remote card's actions go through the forwarding to that computer
 (`/api/instances/<device>::<title>/…`), the same as the rest of the UI.
 
-**Nothing needs you.** With an empty deck, the view shows a small flock (the
+**Nothing waits on you.** With an empty deck, the view shows a small flock (the
 site's bird, `static/bird.png`, gliding; still under reduced motion), says
-**Nothing needs you. Your agents are working.** while some agent is working
-(the bottom bar's "working" count), and **Nothing needs you. No agent is
+**Nothing waits on you. Your agents are working.** while some agent is working
+(the bottom bar's "working" count), and **Nothing waits on you. No agent is
 working right now.** when none is (newcomer judge 4: it said "are working"
-over three idle sessions), then **Open Your list**.
+over three idle sessions), then which are running ("Running now: billing-export,
+docs-refresh and 2 more.") and **Open Your list**.
 
 **Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
 keys, swipes), `lib/decisionsRun.ts` (runs an action),

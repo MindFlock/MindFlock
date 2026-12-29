@@ -465,14 +465,20 @@ reachable".
 **Retries.** A refused connection is retried with backoff for about 5 s (120 s
 inside the waits, so a server restart mid-wait does not read as a failed
 worker). A request that was sent but got no answer (a read timeout, or the
-connection dropped mid-response) is retried only when it is a `GET`. A `POST`
-such as `send_message`, `report_result` or `spawn_session` is never replayed,
-since the server may already have acted on it; the tool says so instead:
-`… did not answer POST …; it may still have done it — check before
-retrying`. `send_message`, `spawn_session` and `ship_session` take a
-`request_id`: retrying with the same id is safe — the server keeps the first
-successful answer for 24 h (in memory) and hands it back with `replayed: true`
-instead of acting twice (a failure is not kept, so a retry runs again).
+connection dropped mid-response) is retried when it is a `GET`, and when it
+is a `POST` to a route that keeps request receipts: creating a session (one or
+a batch) and leaving a message for a local session. Every such request carries
+a `request_id` (the caller's own, or one the MCP makes), so it is asked once
+more with the same id: the server keeps the first successful answer for 24 h
+(in memory) and hands it back with `replayed: true` instead of acting twice,
+and a "still being handled" answer is waited out for up to 20 s. Any other
+`POST` (`report_result` to a card, `answer_prompt`, a close) is never resent;
+the tool says which call tells whether it happened: `… did not answer POST
+/api/instances/w1/close …; it may still have done it: check with
+get_session(title='w1') before trying again`. When even the second ask gets no
+answer, the error gives the id: `… asked twice … call the tool again with
+request_id='mcp-…' and it answers the first result`. `ship_session` takes a
+`request_id` of its own (a failure is not kept, so a retry runs again).
 
 **Refusals say what to do instead.** A server refusal an agent can act on
 gets the next step appended (`tools.next_step`): the live-children cap →
@@ -679,8 +685,20 @@ narrower than configured. Call it first.
 | `filter` | `children` if you have any, else `all` | `children`, `descendants`, `siblings` or `all` |
 | `repo` | — | a repository name or path |
 | `limit` | 50 (max 500) | rows returned |
+| `full` | false | whole rows instead of brief ones |
 
-→ `{filter, sessions: [...], more}`. Each compact row has: `title`, `status`
+→ `{filter, sessions: [...], more, needs_you?}`. A brief row (the default) is
+what a lead acts on: `title`, `status`, `activity`, `since` (how long it has
+been in that activity: `"40s"`, `"12m"`, `"3h"`), `needs_you` when someone
+must act (in words, with the call: a dialog → `read_output(view="screen")`,
+then `answer_prompt`; a usage limit; a failed start; a failed worktree setup),
+`task` (the `task_headline`), `last_turn` as one line (at most 160 characters;
+left out when there is none), `branch`, `parent`, `managed`, `is_self` when
+true, and when set `flight`, `driver`, `pr_url`, `autopilot`, `sleeping`,
+`background`, `remote`, `peer`, `shared_mode`, `pending`, `waiting`,
+`start_failed` (each as below). The top-level `needs_you` lists the titles
+that wait on someone. With `full: true` each row is the whole compact row
+below, `last_turn` always a string (`""` when none). The whole compact row has: `title`, `status`
 (`running|ready|loading|paused`), `activity`
 (`working|idle|clarify|limit|offline`), `activity_since`, `stage`, `program`,
 `branch`, `folder`, `parent`, `spawned`, `last_turn`, `is_self`, `managed`,
@@ -784,13 +802,16 @@ false, `results` is empty and `note` says so. No tool turns it on. Backed by
 | `reply_to` | — | the id of the message you are answering |
 | `delivery` | `auto` | `auto`, `inbox` or `now` (see [Messages](#messages)) |
 | `type` | — | typed mail: `status` (news: stored, never typed, needs no reply), `question` (you wait on an answer: typed with a reply hint at any depth, open until they reply with `reply_to`), `handoff` (the work is theirs now) |
-| `request_id` | — | your id for this send: a retry with the same id returns the first answer (`replayed: true`) per recipient instead of sending twice |
+| `request_id` | made for you | your id for this send: a retry with the same id returns the first answer (`replayed: true`) per recipient instead of sending twice; left out, the MCP makes one so its own retry after no answer is safe |
 
-→ `{sent: [{to, id, delivery, detail?, replayed?}], failed?}`. A bare `status`
+→ `{sent: [{to, id, delivery, detail?, replayed?}], failed?, summary?}`. A bare `status`
 to a session that is waiting on YOUR answer (its open `question` to you) is
 refused — reply to the question instead. The type shows inside the frame the
-recipient sees: `[MindFlock message <id> (question) from session …]`. Every recipient is
-validated before any message is sent. `"children"` and `"siblings"` mean your
+recipient sees: `[MindFlock message <id> (question) from session …]`. Each recipient is
+handled on its own: one that is unknown, refused, or does not answer (even
+when asked again) goes into `failed` as `{to, error}` and the others still get
+the message; `summary` then says `"sent to 5 of 6; not to <title>"`. A call
+that reaches nobody is an error naming each recipient and why. `"children"` and `"siblings"` mean your
 live children, and the other live children of your parent (an epic's story
 workers use it to reach each other); each errors when there are none, and
 `"siblings"` also when you have no parent. `delivery: "now"` reaches any local session
@@ -812,9 +833,18 @@ this is `mcp__mindflock__send_message`, not Claude's built-in `SendMessage`.
 | `from` | — | only from this session |
 | `limit` | 20 (max 200) | |
 | `include_consumed` | false | also list messages already read or typed in |
+| `id` | — | one message whole, read or not (a report with all its evidence) |
 
 → `{messages: [{id, kind, from, ts, text, data, reply_to, state, detail?}],
-unread}`, oldest first. Needs a session identity.
+unread}`, oldest first; with `id`: `{message}`. Needs a session identity.
+
+A worker's report (`kind: "result"`) comes **summary first**, here, in
+`wait_for_message` and in `wait_for_session`'s `report`: `text` is the summary
+alone (cut at 1200 characters), `data` keeps `status`, `branch`, `head_sha`,
+`diff_stat`, `how_to_check` and each claim's `text` and `result`, without its
+`evidence` and `how`; `full` names what was left out and the call that gives
+it, e.g. `"the evidence of 4 claim(s) and details (3100 chars):
+check_inbox(id='m17…')"`. Other messages come as they were sent.
 
 ### `wait_for_message`
 
@@ -839,7 +869,11 @@ A **worker** (it has a parent) sends a `kind: "result"` message to its
 parent, with `data: {status, branch, head_sha, diff_stat, claims?,
 how_to_check?}` filled in automatically (the server re-measures `diff_stat`
 from your worktree as the report is posted, since the listing's value can lag
-your last edit). → `{sent_to, id, delivery, status, detail?}`.
+your last edit). → `{sent_to, id, delivery, status, detail?, trimmed?}`. A
+report the server would refuse for size (its `data` is capped at 8192 bytes,
+its text at 20000 characters) is fitted instead: each claim's `evidence` is
+cut to fit, start and end kept and the middle named, then each `how`, then the
+last `how_to_check` entries; `trimmed` says what was cut.
 
 A **top-level** session (no parent) files its unshipped branch as a card in
 the person's To-do → **Ready to check** (`POST /api/todo/review/report`,
@@ -878,7 +912,12 @@ person-only checks.
 | `overlap` | `wait` | a fence (`only`) that overlaps an unfinished worker's waits for it; `parallel` lets them run together |
 
 → `{title, branch, folder, base_sha, status, ready, report_back, report_via?,
-reason?, separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?}`. `prompt_delivery: "held"` and
+reason?, separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?,
+started, next}`. `started` says in one word whether it started: `yes` (its
+agent is up with its task), `starting` (still loading; `wait_for_session`
+waits for it), `held` (its agent runs, its task waits: `warnings` say for
+what) or `queued` (not created yet: the launch gate holds it); `next` is what
+to do now. `prompt_delivery: "held"` and
 `order: {held, after, why, fence, agent_deferred}` mean MindFlock is holding
 its task — and, with `agent_deferred: true`, its agent: it starts when its
 turn comes (see [Order](#order)).
@@ -1009,7 +1048,8 @@ How the worker is created:
   /api/memory/capacity`): `{room, session_mb, short_mb?, hint}` after this
   spawn (it counts as warming already), as in `whoami`. A result queued for
   memory (`why` memory, warming or none) has a `hint` that adds *One more
-  session needs ~950 MB; 400 MB more would have to be free.*
+  session needs ~950 MB; 400 MB more would have to be free.* Left out when it
+  only says memory is not measured there (`room: null`, nothing short).
 
 **The report-back footer** is appended only when both hold:
 
@@ -1039,7 +1079,10 @@ their footer on the server by the same rule.
 It polls `/api/instances` about every 3 s and returns `{sessions: {title:
 {reason, report, activity, status, branch, diff_stat, last_reply}},
 still_running, queued?}`. `last_reply` is the last ≤ 1500 chars of the agent's final
-message. The `reason`s:
+message, without the terminal's frame (rules, the empty prompt box, hint
+lines, runs of blank lines) when it was read from the screen; a `reported`
+session has no `last_reply` (the report says what it did), and its `report`
+comes summary first (see [`check_inbox`](#check_inbox)). The `reason`s:
 
 - `reported`: a `kind: "result"` from that session arrived after your last
   dispatch to it. A dispatch is a spawn, a message pushed to it (`auto` or
@@ -1089,7 +1132,8 @@ failed worker.
 
 ### `answer_prompt`
 
-`title`, `text?` (≤ 2000 chars), `keys?` (≤ 20 of `Enter Escape Up Down Left
+`title`, `choice?` (1–9: picks option N of a numbered menu, the same as
+`keys: ["N"]`), `text?` (≤ 2000 chars), `keys?` (≤ 20 of `Enter Escape Up Down Left
 Right Tab BTab Space 1`–`9 y n`). Answers a dialog a session **you manage** is
 blocked on. The session's live activity must be `clarify` (a permission or
 choice prompt) or `limit` (the usage-limit menu) — or its provider must parse
@@ -1107,7 +1151,8 @@ your user.
 
 **Close or delete a session** (the name is historical; it stays so existing
 prompts keep working). `title`, `mode` (`close` default, `delete`, or
-`tidy`), `force` (default false), `keep_branch` (tidy only, default false).
+`tidy`), `force` (default false), `keep_branch` and `merge` (tidy only,
+default false).
 Only for sessions you manage, never your own (except `tidy`, below).
 
 - `close` stops the agent and **keeps** the worktree and branch. The user can
@@ -1134,9 +1179,23 @@ Only for sessions you manage, never your own (except `tidy`, below).
   alive is never closed: it comes back under `left` with why, for you to
   merge, commit or tell the user about. A worker that is working, asking,
   blocked, queued or mailed is not touched and not listed. The person gets
-  the usual *Closed N finished workers of …* toast with Undo.
+  the usual *Closed N finished workers of …* toast with Undo. A worker left
+  for uncommitted changes lists them: `files: ["?? notes.log", " M a.py"]`
+  (`git status --porcelain`, at most 8), so a log another tool wrote is told
+  apart from unsaved work; the `hint` says how to drop them
+  (`kill_session(title, mode="delete", force=true)`).
+
+  `merge: true` makes it the whole end of a lead's work in one call (your own
+  workers only: leave `title` out). Each worker tidy left for **unmerged
+  commits** is merged into YOUR branch (`git merge --no-edit` in your folder,
+  which must be clean; a conflict is aborted, the folder left as it was, and
+  the worker stays under `left` with *merge conflict in a.py: merge it by
+  hand*), then removed with its folder and branch (`mode: "delete"`, its
+  guard checked again). One left for uncommitted files gets its commits
+  merged and stays, with its `files`.
   → `{ok, mode: "tidy", parent, closed: [titles], left: [{title, kind,
-  why}], refused: {title: why}, hint?}`.
+  why, files?}], refused: {title: why}, merged?: [{title, branch, commits}],
+  removed?: [titles], hint?}`.
 
 → `{ok, title, mode, worktree}` (close / delete).
 
@@ -1146,7 +1205,7 @@ a pushed or PR'd worker's PR is then yours to carry.
 `kill_session` still works — to close one before its grace window ends, or
 to delete it outright — and `kill_session(mode="tidy")` at the end of your
 work closes every finished worker the sweep keeps for you to decide on. The
-server instructions say so (*Done: kill_session(mode="tidy")*).
+server instructions say so (*Done: kill_session(mode="tidy", merge=true)*).
 
 ### `set_parent`
 
@@ -2254,8 +2313,13 @@ thin call of it, and the CLI's `mindflock send TITLE COMPUTER` is the same.
 ### `list_devices`
 
 `{}` → `{this_device, this_device_name, devices: [{name, device, os,
-online, can_send, linked, sessions, error?}]}` from `GET /api/devices`,
-linked devices first. `name` is the device's host name — what the user
+online, can_send, linked, sessions, error?, quiet_since?, why?}]}` from `GET
+/api/devices`, linked devices first. Discovery forgets a computer about 90 s
+after it stops answering; one of your linked computers (`GET /api/fleet`'s
+roster) that it forgot is still listed, `online: false`, with `quiet_since`
+(when MindFlock last answered there: `"11:46"`, or `"Dec 27 11:46"` past a
+day) and `why` (what the last probe found, e.g. asleep). An offline row
+discovery still has gets `quiet_since` too. `name` is the device's host name — what the user
 calls it ("ML-Rig-2023") — and `device` its key, the MagicDNS label its
 sessions are shown under (`ml-rig-2023-1::<title>`; a `-1` appears when an
 older tailnet node already held the plain label). `linked` = on this
@@ -2302,6 +2366,16 @@ sentence. In order, the server (the `git` way):
    done (commits since its fork point and a diffstat), where it left off (its
    agent's last reply, as `read_output` serves it, trimmed to the tail) and
    the note. ≤ 6000 characters.
+
+**A computer that is not answering is waited for.** When the server refuses
+because the device is unknown (`no_device`) or not answering
+(`device_offline`) and the name is one of your linked computers, the send is
+asked again every 10 s for `wait_s` (default 60, at most 900; 0 = no wait):
+the refusal comes before anything is pushed or sent, so asking again is safe.
+Still quiet after that, the error reads *mac-mini is one of your computers but
+is not answering since 11:46 (asleep); waited 60s. Nothing was sent. Call
+again once it is awake …*. A name that is none of your computers is refused
+at once. `send_files` waits the same way.
 
 Every refusal is a plain sentence with the next step, and nothing is pushed
 unless every check passed: the device asleep or offline,
@@ -3403,10 +3477,12 @@ server's token, or `MINDFLOCK_SETTINGS_FILE` to the `settings.json` it uses
 address. "The remote device refused the request" is a different case: a
 `device::title` session's own device refused, and the local token is fine.
 
-**"… did not answer POST …; it may still have done it".** The server took the
-request and did not answer in time (or the connection dropped). The MCP does
-not resend a write, so look before retrying: `list_sessions` after a spawn,
-`mindflock inbox` after a message.
+**"… did not answer POST …".** The server took the request and did not answer
+in time (or the connection dropped). A spawn or a message was already asked a
+second time with its `request_id`; call the tool again with the
+`request_id` the error names and the server answers the first result instead
+of acting twice. Any other write was not resent: the error names the call that
+checks (`get_session(title=…)`, `list_sessions`).
 
 **A message stays `pending`.** The recipient isn't stably idle (it is working,
 on a dialog, at a usage limit, offline, paused, over budget, or still setting

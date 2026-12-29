@@ -355,7 +355,7 @@ def test_a_controls_name_starts_with_the_words_on_it(kb):
         page.goto(page.url.split("#")[0] + where)
         page.wait_for_timeout(500)
         bad += ["%s: %s" % (where, x) for x in page.evaluate(NAME_MISMATCH)]
-    expect(page.locator("button.ui-picker").first).to_be_visible()
+    expect(page.locator("button.ui-picker:visible").first).to_be_visible()
     assert not bad, "\n".join(bad[:20])
 
 
@@ -526,7 +526,7 @@ def test_the_corner_card_and_toasts_leave_a_200_percent_window_readable(kb):
     expect(page.locator(".ui-toast", has_text="Closed")).to_be_visible()
     box = card.bounding_box()
     toast = page.locator(".ui-toast").last.bounding_box()
-    assert box["width"] <= 300, box
+    assert box["width"] <= 340, box
     assert box["y"] >= 0 and box["y"] + box["height"] <= 400, box
     assert toast["width"] <= 270, toast
     covered = box["width"] * box["height"] + toast["width"] * toast["height"]

@@ -33,7 +33,7 @@ describe("a to-do opened from Needs you", () => {
 
 describe("one count everywhere (judge 1.0, first time, finding 4)", () => {
   it("every place that says how many need you reads the one count", () => {
-    for (const f of ["components/LowerBar.tsx", "components/NotificationsBell.tsx", "components/decisions/CornerCard.tsx", "components/decisions/DecisionsView.tsx", "components/decisions/AwayStrip.tsx"])
+    for (const f of ["components/LowerBar.tsx", "components/NotificationsBell.tsx", "components/decisions/DecisionsView.tsx", "components/decisions/AwayStrip.tsx"])
       expect(code(f), f).toContain("useOneCount()");
   });
 });

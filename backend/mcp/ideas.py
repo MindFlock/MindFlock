@@ -24,16 +24,10 @@ __all__ = ["IdeaTools", "D_ADD_IDEA", "S_ADD_IDEA", "MAX_TEXT"]
 MAX_TEXT = 4000
 
 D_ADD_IDEA = (
-    "Put an idea on your person's idea backlog: something worth building or "
-    "trying later, not now. It waits in their Your list until they start it "
-    "(only if they turned on 'Start ideas by themselves' does MindFlock start "
-    "the top one when plan usage and the machine have room). Use "
-    'it when the person says "put that in my backlog" / "idea for later", '
-    "or to keep a worthwhile side idea you must not chase in this task. "
-    "text: the idea in a few plain sentences, enough for a fresh agent to "
-    "start from (what and why). repo: the folder it belongs in (omit to let "
-    "MindFlock guess from the text). One idea per call. Returns its id. "
-    "Not for steps the person must do by hand: add_todo."
+    "Put an idea on your person's backlog: worth doing later, not now "
+    '("idea for later", or a side idea you must not chase). text: what '
+    "and why, enough for a fresh agent; repo: its folder (omit to guess)."
+    " One per call. Hands-on steps for the person: add_todo."
 )
 S_ADD_IDEA = {
     "type": "object",

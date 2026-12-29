@@ -81,11 +81,30 @@ describe("each route once: yours first, ready-made folded", () => {
     expect(html).toContain('data-route="builtin:ticket"');
   });
 
-  it("opens on the first row shown: your first route, else Commit", () => {
+  it("the first row shown: your first route, else Commit; with none picked the page opens on the list alone", () => {
     expect(firstShownRoute(BUILT)?.id).toBe("builtin:lane-commit");
     expect(firstShownRoute([...BUILT, MINE])?.id).toBe("p_1");
     expect(firstShownRoute([...BUILT, MINE, MY_TICKET])?.id).toBe("p_2");
-    expect(code("components/routes/RouteEditor.tsx")).toContain("const plan = list.find((p) => p.id === picked) || firstShownRoute(list);");
+    // The owner, 29 Dec: "the 3 columns on the routes page looks bad".
+    expect(code("components/routes/RouteEditor.tsx")).toContain("const plan = list.find((p) => p.id === picked) || null;");
+  });
+
+  it("wide (nothing picked): Running now on top with each session and where it is, then all routes, each once", () => {
+    const sessions = new Map([["My route", [{ title: "api-auth", where: "Step 2 of 2 · Let CI settle", waits: false }]]]);
+    const html = view([...BUILT, MINE, MY_TICKET], { wide: true, running: new Map([["My route", 1]]), sessions });
+    const at = (s: string) => html.indexOf(s);
+    expect(at(">Running now</h2>")).toBeLessThan(at('data-route="p_1"'));
+    expect(at('data-route="p_1"')).toBeLessThan(at(">All routes</h2>"));
+    expect(at(">All routes</h2>")).toBeLessThan(at('data-route="p_2"'));
+    expect(html.match(/data-route="p_1"/g)?.length).toBe(1);
+    expect(html).toContain('<span class="re-item-run-name">api-auth</span> · Step 2 of 2 · Let CI settle');
+    // A phone shows one part at a time: a picked route hides the list.
+    const side = code("components/routes/routeSide.css");
+    expect(side).toMatch(/@media \(max-width: 720px\)[\s\S]*\.re-saved:not\(\.re-saved-wide\) > \.re-list \{\s*display: none;/);
+    // Narrow (a route picked): no Running now, no session lines.
+    const narrow = view([...BUILT, MINE], { running: new Map([["My route", 1]]), sessions });
+    expect(narrow).not.toContain("Running now");
+    expect(narrow).not.toContain("re-item-run");
   });
 
   it("the pickers still list every route", () => {

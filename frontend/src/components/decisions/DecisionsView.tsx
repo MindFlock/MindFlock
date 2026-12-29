@@ -103,6 +103,7 @@ import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
 import { CHOOSE_PRESS, DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
+import { inlineQuestionKey, inlineQuestionLive } from "./QuestionBlock";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
 import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, shiftYes, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
@@ -117,7 +118,7 @@ import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
 import { reducedMotion } from "../../lib/viewMode";
 import { openSession } from "../outbox/WaitingRow";
-import { fleetCounts } from "../bars/items/fleet/fleetItemModel";
+import { fleetBucket, fleetCounts } from "../bars/items/fleet/fleetItemModel";
 import { DialogTabs } from "../ui/DialogTabs";
 import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
@@ -427,6 +428,19 @@ function Deck({
   // was, until you leave the view (SPEC §6.4). Every answer is also written
   // down (lib/answerLog) for Your answers.
   const [decided, setDecided] = useState<Decided[]>([]);
+  // "Sent to billing-export." over the next card, for a moment after each
+  // answer (never on an undo: only when the list of answers grows).
+  const [sent, setSent] = useState("");
+  const decidedN = useRef(0);
+  useEffect(() => {
+    const grew = decided.length > decidedN.current;
+    decidedN.current = decided.length;
+    const last = decided[decided.length - 1];
+    if (!grew || !last) return;
+    setSent(sentWords(last.title ? windowName(last.title) : last.name || ""));
+    const t = window.setTimeout(() => setSent(""), 6000);
+    return () => clearTimeout(t);
+  }, [decided]);
   const [reviving, setReviving] = useState<Reviving[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
@@ -1110,6 +1124,20 @@ function Deck({
   useLayoutEffect(() => {
     onKeyNow.current = (e: KeyboardEvent) => {
       if (e.defaultPrevented || overlayOpen()) return;
+      // A question answered in its card takes its own keys (1–9, Enter),
+      // past the same guard as every answer here.
+      if (top && !exit && top.kind === "choice" && inlineQuestionLive(top.title) && (/^[1-9]$/.test(e.key) || e.key === "Enter") && !isEditingTarget(document.activeElement)) {
+        if (pressVerdict(topChange.current) !== "take") {
+          e.preventDefault();
+          e.stopPropagation();
+          return void signChange(topCardEl(), topChange.current);
+        }
+        if (inlineQuestionKey(top.title, e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
       // Enter presses the filled button; → and ← still answer Yes and No
       // for one release, and say once that Y and N are the keys now [OD-35].
       const more = stackKey(e, document.activeElement);
@@ -1268,6 +1296,11 @@ function Deck({
               </button>
             </div>
           )}
+          {sent && !staleNow && (
+            <p className="dc-sent" role="status" aria-live="polite">
+              <Icon name="check" size={12} /> {sent}
+            </p>
+          )}
           <div className={"dc-stack" + (exit ? " dc-advancing" : "") + (staleNow ? " is-changed" : "")} data-changed={staleNow ? "1" : undefined}>
             {!list && deck.slice(1, 3).map((_, i) => <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} aria-hidden="true" />)}
           <DecisionCardFace
@@ -1329,6 +1362,11 @@ function Deck({
         </div>
         ) : (
           <div className="dc-stage dc-stage-empty">
+            {sent && (
+              <p className="dc-sent" role="status" aria-live="polite">
+                <Icon name="check" size={12} /> {sent}
+              </p>
+            )}
             <RevivingLines items={reviving} onClose={(t) => setReviving((l) => l.filter((x) => x.title !== t))} />
             {/* The server lists cards this view draws none of its own for:
                 each opens from its row on the left. */}
@@ -1904,10 +1942,26 @@ function FlockArt() {
 }
 
 /** The words when nothing waits (SPEC §6.4), while an agent is at work. */
-export const EMPTY_WORDS = "Nothing needs you. Your agents are working.";
+export const EMPTY_WORDS = "Nothing waits on you. Your agents are working.";
 /** The same, when no agent is at work: never "are working" over idle
  * sessions (newcomer judge 4). */
-export const EMPTY_IDLE_WORDS = "Nothing needs you. No agent is working right now.";
+export const EMPTY_IDLE_WORDS = "Nothing waits on you. No agent is working right now.";
+
+/** What is running, by name, under the empty deck's head: "Running now:
+ * billing-export, docs-search and 2 more." "" when none. Pure. */
+export function runningWords(titles: readonly string[], max = 3): string {
+  const names = titles.filter(Boolean);
+  if (!names.length) return "";
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  const list = rest > 0 ? shown.join(", ") + " and " + rest + " more" : shown.length > 1 ? shown.slice(0, -1).join(", ") + " and " + shown[shown.length - 1] : shown[0];
+  return "Running now: " + list + ".";
+}
+
+/** The line after an answer, over the next card: "Sent to billing-export." */
+export function sentWords(name: string): string {
+  return name ? "Sent to " + name + "." : "";
+}
 
 /** The empty deck's head: EMPTY_WORDS only while some agent is at work (the
  * bottom bar's own "working" count, `fleetCounts`). */
@@ -1917,11 +1971,14 @@ export function emptyWords(working: number): string {
 
 /** Nothing waits: say so, with the resting flock and the way to Your list. */
 function EmptyDeck({ onYourList }: { onYourList(): void }) {
-  const working = fleetCounts(useInstances().data).working;
+  const rows = useInstances().data;
+  const working = fleetCounts(rows).working;
+  const running = runningWords((rows || []).filter((r) => fleetBucket(r) === "working").map((r) => windowName(r.title)));
   return (
     <div className="dc-empty" id="dc-empty">
       <FlockArt />
       <h2>{emptyWords(working)}</h2>
+      {running && <p className="dc-running">{running}</p>}
       <p className="dc-muted">Questions, stopped agents and work to check land here the moment they come up.</p>
       <button type="button" className={btnClass("secondary", "md")} id="dc-empty-yourlist" onClick={onYourList}>
         Open {YOUR_LIST}

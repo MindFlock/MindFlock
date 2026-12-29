@@ -18,24 +18,18 @@ from backend.mcp.protocol import ToolContext, ToolError
 __all__ = ["FeedbackTools", "D_REPORT_ISSUE", "S_REPORT_ISSUE"]
 
 D_REPORT_ISSUE = (
-    "Draft a report about MindFlock ITSELF (the app, its CLI, this MCP) for "
-    "the MindFlock developers. OFFER it when: a MindFlock tool, CLI or UI "
-    "behaved differently from what its docs or messages say; a MindFlock "
-    "tool returned an internal or server error; the user complains about "
-    'MindFlock ("this is broken", "why does MindFlock keep..."); you had '
-    "to work around a MindFlock limitation; the user voices an idea for "
-    "MindFlock. Offer once per problem, in one line, at a natural pause, "
-    "without derailing the task, and call this only after the user agrees "
-    "(or asks to report). Not for problems in the user's own project or in "
-    "the agent CLI. It only DRAFTS: the app opens the draft for the user, "
-    "who reads, edits and sends it; nothing is posted by you. Sent, it is a "
-    "PUBLIC GitHub issue on MindFlock/MindFlock, so write it for strangers: "
-    "title = one specific line; body = what happened, what was expected, "
-    "steps to reproduce, exact error text. Never include the user's code, "
-    "repository or company names, ticket contents, file paths, host names, "
-    "tokens or anything else private: describe the situation in general "
-    "words. MindFlock adds its version and OS. kind: bug (default) | idea | "
-    "feedback. Returns {drafted, id, tell}: say `tell` to the user."
+    "Draft a report about MindFlock ITSELF (app, CLI, this MCP) for its "
+    "developers. Offer it when a MindFlock tool, CLI or UI behaved "
+    "differently from what its docs or messages say or returned an "
+    'internal or server error, the user complains ("this is broken"), you'
+    " had to work around a MindFlock limitation, or the user has an idea "
+    "for MindFlock. Offer once per problem, in one line, and call this "
+    "only after the user agrees. Not for problems in the user's own "
+    "project or in the agent CLI. It only drafts; nothing is posted by "
+    "you: the user reads, edits and sends it as a PUBLIC GitHub issue. "
+    "Write for strangers: a specific title, what happened, expected, "
+    "steps, exact error; nothing private (code, names, paths, hosts, "
+    "tokens). kind: bug | idea | feedback. Say the returned tell."
 )
 
 S_REPORT_ISSUE: Dict[str, Any] = {

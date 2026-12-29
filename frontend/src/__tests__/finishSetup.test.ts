@@ -105,9 +105,9 @@ describe("one count, three places", () => {
   it("connecting GitHub takes 'Finish setting up · 3' to '· 2' in the chip and the Settings row alike", () => {
     const before = status(READY);
     const after = status([...READY, "github"]);
-    expect(M.chipLabel(before)).toBe("Finish setting up · 3");
+    expect(M.chipLabel(before)).toBe("Setup · 3: finish setting up");
     expect(M.finishLine(before)).toEqual({ title: "Finish setting up · 3 left", sub: "GitHub, your tracker, phone" });
-    expect(M.chipLabel(after)).toBe("Finish setting up · 2");
+    expect(M.chipLabel(after)).toBe("Setup · 2: finish setting up");
     expect(M.finishLine(after)).toEqual({ title: "Finish setting up · 2 left", sub: "Your tracker, phone" });
     expect(M.finishProgress(before)).toBe(0);
     expect(M.finishProgress(after)).toBeCloseTo(1 / 3);

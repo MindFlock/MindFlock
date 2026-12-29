@@ -43,3 +43,29 @@ def test_never_seen_and_cancelled_is_todays_error(world, monkeypatch):  # noqa: 
     assert rx.cancels == 1
     ((status, _b),) = rx.deliver()
     assert status == 409 and world["dev"].created == []
+
+
+def test_a_repeat_asks_under_the_same_name(monkeypatch):
+    """The name a repeat finds in use there may be the session its own first
+    try started: it asks for that name again, never for "-2"."""
+    import asyncio
+
+    from backend.web.core import remote, send_session
+
+    asked = []
+
+    async def get_json(dev, path, timeout=3.0, **kw):
+        return 200, {"instances": [{"title": "tidy"}]}
+
+    async def post_json(dev, path, body, timeout=10.0, **kw):
+        asked.append(body["title"])
+        return 202, {"title": body["title"]}
+
+    monkeypatch.setattr(remote, "get_json", get_json)
+    monkeypatch.setattr(remote, "post_json", post_json)
+    dev = {"key": "mini", "host": "mini"}
+    for repeat in (True, False):
+        asyncio.run(
+            send_session._create(dev, "tidy", {"request_id": "r1"}, "", repeat=repeat)
+        )
+    assert asked == ["tidy", "tidy-2"]

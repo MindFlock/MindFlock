@@ -47,4 +47,8 @@ def test_the_cli_and_mcp_say_run_again_and_finished():
         in cli
     )
     assert "fly an ended" not in cli and "fly it on this session" not in cli
-    assert "again (run an ENDED route — stopped, halted or finished — again" in mcp
+    from backend.mcp.flights import D_CONTROL
+
+    assert (
+        "again (run an ENDED route — stopped, halted or finished — again" in D_CONTROL
+    )

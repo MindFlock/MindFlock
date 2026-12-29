@@ -46,10 +46,22 @@ var MindFlockDispatch = (function () {
     if (p.answer) return " \u00b7 as its answer";
     return "";
   }
+  // Where a place runs, when that needs saying (the top box's
+  // placeChoice.computerOf): "ML-Rig-2023", "this computer" (marked "here"
+  // by the server only when there are other computers), or "".
+  function computerOf(p) {
+    if (!p) return "";
+    if (p.device_label || p.device) return String(p.device_label || p.device);
+    var t = String(p.title || "");
+    if (t.indexOf("::") >= 0) return t.slice(0, t.indexOf("::"));
+    return p.here === true ? "this computer" : "";
+  }
+  function onComputer(p) { var c = computerOf(p); return c ? " on " + c : ""; }
+  function bare(t) { return String(t || "").split("::").pop(); }
   function placeLabel(p) {
     if (!p) return "";
-    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ") + sessionHow(p);
-    if (p.kind === "new") return (p.title ? "New session \u00b7 " + p.title : "New session") + inProject(p);
+    if (p.kind === "session") return [p.title].concat(p.also || []).map(bare).join(", ") + onComputer(p) + sessionHow(p);
+    if (p.kind === "new") return (p.title ? "New session \u00b7 " + p.title : "New session") + onComputer(p) + inProject(p);
     if (p.kind === "idea") return "Saved as an idea";
     // No time: never "Scheduled" (judge 8 finding 2: a schedule without a
     // time must not read as set).
@@ -85,8 +97,9 @@ var MindFlockDispatch = (function () {
   }
   function choiceLabel(p) {
     if (!p) return "";
-    if (p.kind === "session") return "Send to " + p.title;
-    if (p.kind === "new") return projectOf(p) ? "New session in " + projectOf(p) : "Start a new session";
+    if (p.when_back) return p.kind === "new" ? "Start on " + computerOf(p) + " when it is back" : "Send when " + computerOf(p) + " is back";
+    if (p.kind === "session") return "Send to " + bare(p.title) + onComputer(p);
+    if (p.kind === "new") return (projectOf(p) ? "New session in " + projectOf(p) : "Start a new session") + onComputer(p);
     if (p.kind === "idea") return "Save as an idea";
     if (p.kind === "schedule") return p.when ? "Schedule it \u00b7 " + p.when : "Schedule it";
     if (p.kind === "ticket") return "Start " + (p.id || "");
@@ -100,6 +113,8 @@ var MindFlockDispatch = (function () {
     }
     if (p.state === "sending") return "sending\u2026";
     if (p.state === "undoing") return "taking it back\u2026";
+    if (p.state === "later") return "waits for " + (computerOf(p.to) || "its computer");
+    if (p.state === "queued" && p.to && String(p.to.title || "").indexOf("::") >= 0) return "in its queue there";
     if (p.state === "queued") return "in its queue";
     if (p.state === "sent" && Object.keys((p.to && p.to.away) || {}).length) return "in its queue there";
     return "";
@@ -314,8 +329,9 @@ var MindFlockDispatch = (function () {
   // text, each thought with the place it showed (or the one picked), so it
   // goes where you saw it go.
   function sendBody(text, preview, picks) {
-    if (!preview || preview.text !== text || !Array.isArray(preview.pieces) || !preview.pieces.length) return { text: text };
-    return {
+    var where = D.computer ? { computer: D.computer } : {};
+    if (!preview || preview.text !== text || !Array.isArray(preview.pieces) || !preview.pieces.length) return Object.assign({ text: text }, where);
+    return Object.assign(where, {
       text: text,
       pieces: preview.pieces.map(function (p, i) {
         var pick = picks && picks[i];
@@ -326,7 +342,7 @@ var MindFlockDispatch = (function () {
         else one.held = true;
         return one;
       }),
-    };
+    });
   }
 
   // ---- state -----------------------------------------------------------------
@@ -552,6 +568,7 @@ var MindFlockDispatch = (function () {
       D.preview = null;
       D.picks = {};
       D.planMenu = -1;
+      setComputer("");
       put(j.batch);
       scrollEnd();
     }).catch(function (err) {
@@ -573,24 +590,25 @@ var MindFlockDispatch = (function () {
 
   // ---- where it goes, while you type ----------------------------------------
   function planSoon() {
-    clearTimeout(D.planTimer);
     var f = D.els && D.els.field;
     var text = f ? f.value.trim() : "";
     // Asked once per text: a repaint (the trail ticks every 500 ms) never
-    // starts the wait again.
-    if (text === (D.planFor || "")) return;
-    D.planFor = text;
+    // starts the wait again, nor stops it (it used to clear the timer
+    // first, so with anything moving in the trail it never asked).
+    if (text + "\n" + (D.computer || "") === (D.planFor || "")) return;
+    clearTimeout(D.planTimer);
+    D.planFor = text + "\n" + (D.computer || "");
     // Typed on after pressing Send: that press no longer counts.
     if (D.sendSoon) { clearTimeout(D.sendSoon); D.sendSoon = 0; }
-    if (!text) { D.preview = null; D.picks = {}; D.planMenu = -1; D.looking = false; paintPlan(); return; }
-    if (D.preview && D.preview.text === text) { D.looking = false; paintPlan(); return; }
+    if (!text) { D.preview = null; D.picks = {}; D.planMenu = -1; D.looking = false; setComputer(""); paintPlan(); return; }
+    if (D.preview && D.preview.text === text && (D.preview.computer || "") === (D.computer || "")) { D.looking = false; paintPlan(); return; }
     D.looking = true;
     paintPlan();
     D.planAsk = function () {
       clearTimeout(D.planTimer);
       D.planAsk = null;
       var seq = (D.planSeq = (D.planSeq || 0) + 1);
-      call("POST", "/api/dispatch/preview", { text: text }).then(function (j) {
+      call("POST", "/api/dispatch/preview", Object.assign({ text: text }, D.computer ? { computer: D.computer } : {})).then(function (j) {
         if (seq !== D.planSeq) return;
         var now = D.els.field.value.trim();
         if (now !== text) return;
@@ -603,7 +621,7 @@ var MindFlockDispatch = (function () {
         });
         D.picks = kept;
         D.planMenu = -1;
-        D.preview = { text: text, pieces: pieces };
+        D.preview = { text: text, pieces: pieces, computer: D.computer || "" };
         D.looking = false;
         paintPlan();
         sendNow();
@@ -626,9 +644,37 @@ var MindFlockDispatch = (function () {
       paintPlan();
     }).catch(function () { D.sessions = []; paint(); paintPlan(); });
   }
+  // The computers the picker offers: yours that answer now.
+  function otherComputers() {
+    var list = linkedComputers();
+    return list.length ? list : D.devices || [];
+  }
+  function setComputer(key) {
+    D.computer = key || "";
+    if (D.els && D.els.pick) D.els.pick.value = D.computer;
+  }
+  function paintWhere(text) {
+    var w = D.els && D.els.where;
+    if (!w) return;
+    var others = otherComputers();
+    if (!text || !others.length) { w.classList.add("hidden"); return; }
+    var pick = D.els.pick;
+    var want = ["", "This computer"].join("|") + others.map(function (d) { return "|" + d.device + "|" + (d.host || d.device); }).join("");
+    if (pick.getAttribute("data-list") !== want) {
+      pick.textContent = "";
+      var here = el("option", "", "This computer");
+      here.value = "";
+      pick.appendChild(here);
+      others.forEach(function (d) { var o = el("option", "", d.host || d.device); o.value = d.device; pick.appendChild(o); });
+      pick.setAttribute("data-list", want);
+    }
+    pick.value = D.computer || "";
+    w.classList.remove("hidden");
+  }
   function paintPlan() {
     var box = D.els && D.els.plan;
     if (!box) return;
+    paintWhere(D.els.field.value.trim());
     box.textContent = "";
     var pv = D.preview;
     var text = D.els.field.value.trim();
@@ -928,6 +974,14 @@ var MindFlockDispatch = (function () {
     field.addEventListener("input", paintCount);
     field.value = keptDraft();
     form.appendChild(field);
+    // Which computer new work starts on, with more than one (the top box's
+    // place picker): this computer unless you pick another for this text.
+    var where = el("label", "dsp-where hidden");
+    where.appendChild(el("span", "", "New sessions start on"));
+    var pick = el("select", "dsp-where-pick");
+    pick.addEventListener("change", function () { D.computer = pick.value; D.preview = null; planSoon(); });
+    where.appendChild(pick);
+    form.appendChild(where);
     // Where it goes, above Send, as you type (judge 5 daily 2).
     var plan = el("div", "dsp-plan hidden");
     plan.setAttribute("aria-live", "polite");
@@ -961,7 +1015,7 @@ var MindFlockDispatch = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip, plan: plan };
+    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip, plan: plan, where: where, pick: pick };
   }
   function show(withVoice) {
     if (!D.ok) return;
@@ -969,6 +1023,12 @@ var MindFlockDispatch = (function () {
     D.open = true;
     D.els.box.classList.remove("hidden");
     D.toEnd = true;
+    if (!D.devices) {
+      call("GET", "/api/devices").then(function (j) {
+        D.devices = ((j && j.devices) || []).filter(function (d) { return d && d.device && (d.connected || d.member); });
+        paintPlan();
+      }).catch(function () { D.devices = []; });
+    }
     load();
     paint();
     scrollEnd();
@@ -1145,6 +1205,8 @@ var MindFlockDispatch = (function () {
     ".dsp-field { width: 100%; box-sizing: border-box; resize: none; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }",
     ".dsp-field:focus { outline: none; border-color: var(--accent); }",
     ".dsp-plan { display: grid; gap: var(--s1); font-size: var(--fs-md); } .dsp-plan.hidden { display: none; }",
+    ".dsp-where { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--fs-sm); min-width: 0; } .dsp-where.hidden { display: none; }",
+    ".dsp-where-pick { min-width: 0; max-width: 100%; min-height: 36px; padding: 0 var(--s2); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font-size: 16px; }",
     ".dsp-plan-row { display: flex; align-items: center; gap: var(--s2); } .dsp-plan-words { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }",
     ".dsp-plan-words b { font-weight: var(--fw-medium); overflow-wrap: anywhere; } .dsp-plan-q { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".dsp-plan-why { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; } .dsp-plan-change { flex: 0 0 auto; }",

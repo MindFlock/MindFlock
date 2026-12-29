@@ -323,6 +323,19 @@ def test_a_queued_spawn_keeps_its_other_keys_and_does_not_wait():
     assert "orch-w1" in box.policy.spawned_by_me
 
 
+def test_a_queued_spawn_says_started_queued_and_what_next():
+    box, api, clock = _queue_box("spacing")
+    api.top_routes[("GET", "/api/memory/capacity")] = {
+        "room": None,
+        "session_mb": 700,
+        "hint": "memory is not measured here",
+    }
+    out = box.spawn_session({"prompt": "p"}, _ctx(clock))
+    assert out["started"] == "queued"
+    assert out["next"].startswith("not started yet (r)")
+    assert "capacity" not in out  # "not measured" changes nothing a caller does
+
+
 def test_queued_ticket_spawn_has_the_same_keys():
     box, api, clock = make_box(_tree())
     api.top_routes[("GET", "/api/tickets")] = _tickets()

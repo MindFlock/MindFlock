@@ -111,10 +111,13 @@ __all__ = [
     "LAYOUTS",
 ]
 
-#: Ceilings on the text fields a parse returns (the UI shows one line or two).
-MAX_QUESTION_CHARS = 300
-MAX_COMMAND_CHARS = 500
-MAX_DETAIL_CHARS = 200
+#: Ceilings on the text fields a parse returns. A card shows the question,
+#: the command and each answer's line whole (a person decides on them), so
+#: these only stop a runaway screen read; the session row keeps its own
+#: short word (core.asking QUESTION_MAX_CHARS).
+MAX_QUESTION_CHARS = 1200
+MAX_COMMAND_CHARS = 2000
+MAX_DETAIL_CHARS = 600
 MAX_LABEL_CHARS = 120
 #: How far above the option block a dialog's question may sit.
 _REGION_LINES = 40

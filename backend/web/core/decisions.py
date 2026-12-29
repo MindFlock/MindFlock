@@ -585,6 +585,12 @@ def dialog_want(dialog: Optional[dict]) -> str:
     q = ("%s %s" % (dialog.get("heading") or "", dialog.get("question") or "")).lower()
     if re.search(r"\btrust\b", q):
         return "Wants your OK to work in this folder"
+    # A command is a command, whatever its description says ("Write the
+    # invoices to a CSV file" is a Bash command, not a file edit; walk F11).
+    # No edit, write or create prompt carries one (tests/unit/data/dialogs).
+    heading = str(dialog.get("heading") or "").lower()
+    if dialog.get("command") or re.search(r"\b(bash|shell)\b|\bcommand\b", heading):
+        return "Wants to run a command"
     if re.search(
         r"\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))",
         q,
@@ -682,6 +688,16 @@ CHOICE_SEVERAL = "It asks several things at once. Answer them in the session."
 CHOICE_UNREAD = "MindFlock couldn't read its answers. Answer it in the session."
 #: The same for a permission whose buttons could not be read.
 PROMPT_UNREAD = "MindFlock couldn't read its buttons. Answer it in the session."
+#: The headline of a prompt that could not be read at all (its screen's last
+#: line is not its question).
+UNREAD_HEADLINE = "It asks you something on its screen"
+#: The most characters of a question in a headline: past this it is still
+#: whole (a question a person decides on is never cut), this only stops a
+#: runaway screen read.
+HEADLINE_MAX = 2000
+#: A command up to this long is said in the headline too; a longer one only
+#: in its own block below, whole.
+COMMAND_IN_HEADLINE = 80
 #: Answers that take words, not a press ("Type something", "Chat about this").
 _WORDS_KINDS = ("text", "chat")
 
@@ -761,7 +777,9 @@ def _choice_card(
         key,
         title,
         since,
-        _first(question, "It asks you to choose"),
+        # Whole: a question a person decides on is never cut (the list
+        # row's few words are cut there, core.needs_you short_of).
+        _first(question, "It asks you to choose", limit=HEADLINE_MAX),
         "blocked",
         yes=None,
         no=None,
@@ -829,9 +847,14 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     want = dialog_want(dialog or {"question": question})
     command = str((dialog or {}).get("command") or "")
-    headline = want + (": " + _one_line(command, 160) if command else "")
+    # A short command reads in the headline; a long one is only below, whole
+    # (look_at), never cut in the headline.
+    short_cmd = command and len(_one_line(command, 10_000)) <= COMMAND_IN_HEADLINE
+    headline = want + (
+        ": " + _one_line(command, COMMAND_IN_HEADLINE) if short_cmd else ""
+    )
     if not command and question:
-        headline = _first(question)
+        headline = _first(question, limit=HEADLINE_MAX)
     yes_w, no_w = _words("permission", ctx.words)
     yes_opt = next((o for o in options if o.get("kind") == "yes"), None)
     no_opt = next((o for o in options if o.get("kind") == "no"), None)
@@ -855,7 +878,11 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     )
     if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
-        # Unread (or no plain Yes / No): the answer is in the session.
+        # Unread (or no plain Yes / No): the answer is in the session (the
+        # web card shows its terminal). What was read off the screen is a
+        # guess: the headline says what is known.
+        if not (dialog and dialog.get("parsed")):
+            headline = UNREAD_HEADLINE
         return _card(
             ctx,
             "permission",
@@ -920,7 +947,7 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
         "q:%s@%s" % (title, since),
         title,
         since,
-        _first(text, "It asked you a question in its reply"),
+        _first(text, "It asked you a question in its reply", limit=HEADLINE_MAX),
         "blocked",
         yes=_yes("Yes", "Sends “Yes”"),
         no=_no("No…", "Sends No and your why", note=True),
@@ -2080,6 +2107,10 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
             "base": str(c.get("base") or ""),
         },
         line=said,
+        # The paragraph's first source and the list row's words
+        # (core.decisions_story); internal, like _acts.
+        _report=str(c.get("summary") or ""),
+        _topic=str(c.get("title") or ""),
     )
 
 
@@ -2952,6 +2983,14 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
             _overlap.annotate(out, overlaps)
         except Exception:  # noqa: BLE001
             pass
+    try:
+        # Every card's paragraph (core.decisions_story): what is in hand
+        # now, the transcript read behind (a poke redraws when it is in).
+        from backend.web.core import decisions_story as _story
+
+        _story.attach(out, {str(r.get("title") or ""): r for r in rows})
+    except Exception:  # noqa: BLE001 — a card without its paragraph still shows
+        pass
     return out
 
 
@@ -3005,6 +3044,7 @@ def fingerprint(cards: List[dict]) -> str:
             c["id"],
             c["band"],
             c["headline"],
+            c.get("story") or "",
             (c.get("yes") or {}).get("label"),
             (c.get("no") or {}).get("label"),
         ]

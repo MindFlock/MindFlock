@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and that choice is kept for Routes alone.
 - Renaming a session back to its earlier name, or to the name of one deleted
   in the last day, no longer drops it from the list while its agent runs on.
+- The tools agents use to lead other agents say more in less. A spawn or a
+  message that got no answer is asked again once, safely, instead of "check
+  before retrying"; a worker's report arrives summary first, with the
+  evidence one call away, and a long one is cut to fit instead of refused; a
+  message to six sessions reaches the five it can and names the sixth;
+  list_sessions says who does what, since when, and who needs you; a computer
+  that went quiet is waited for instead of "no computer named …"; a spawn
+  says in one word whether it started; kill_session(mode="tidy",
+  merge=true) merges finished workers and removes their folders in one call,
+  and names the files that hold one back; answer_prompt takes choice=N. The
+  tool list costs every session a third less context (about 16.6k tokens
+  instead of 24k), with every tool and field kept.
+- The Usage pop-up lists the accounts of every computer of yours, each as
+  that computer reads them, and the bar shows the focused session's one.
 - A new session starts from the project's main branch, whatever branch the
   folder has open, and New no longer asks for a "base branch". The menu is
   under Settings › Experimental for who wants it.
@@ -28,6 +42,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which; a computer that is off asks "Start it here, or when it is back?" and
   keeps the work until it is. Nothing starts twice: an answer that never comes
   says "may have started there". Works with a computer still on 0.24.2.
+- Every Needs you card says what is going on in a short paragraph, the same
+  on the web and the phone: what it was asked, what it did or wants and why,
+  and what Yes and No each do. Files and checks are under Details, shut, with
+  one line. Headlines are whole, and a card to check says what is ready
+  instead of "Ready to review".
+- A question is answered in its Needs you card, every step and option. One
+  MindFlock cannot turn into buttons shows the session's terminal in the card.
+  The corner card is small: who, the question, Answer and Later. After an
+  answer the next card says "Sent to billing-export".
+  Where each thought goes is said before Enter and after ("api-auth on this
+  computer", "trainer on ml-rig"), and **New sessions start on** under the box
+  picks the computer without words; the phone's Dispatch does the same. The
+  phone's line under its box also asks where again: it stayed on "Looking
+  where it goes…" while anything in its list was moving.
 
 - An agent's message or a queued prompt is never typed into words you have
   not sent yet. It waited only 45 seconds after your last key, so stopping to
@@ -358,6 +386,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gone: what it said is one line under the title, only when there is
   something to say. A running route is one row: where it is, what is next,
   since when.
+- **Routes › Saved is never more than two parts.** With no route picked, the
+  list is alone and wide, with "Running now" on top: each route a session is
+  on, with that session and where it is. Picking a route puts the list at
+  the left, narrow, and the route beside it; its ✕ goes back. On a phone you
+  see one part at a time. On Running by itself the rows are lines with a
+  hairline between them, not boxes, so a card under a row is the only box.
+  The card's headline and detail, and a long name on a row, wrap instead of
+  being cut.
 - **One route picker everywhere.** Your starred routes, in your order;
   digits 0–9 pick while it is open. Picking a route starts it at once, with
   Undo for 10 seconds. "Picked routes wait for Run" is in Settings ›

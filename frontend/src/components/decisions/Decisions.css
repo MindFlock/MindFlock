@@ -1553,15 +1553,29 @@ p.dc-muted {
   font-size: var(--fs-xs);
 }
 
-/* The headline: what happened or what it asks, once. */
+/* The headline: what happened or what it asks, once, whole (a question
+   a person decides on is never cut). */
 .dc-card .dc-want {
   margin: 0;
   font-size: var(--fs-xl);
   line-height: 1.35;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
+}
+/* The card's body: what it was asked, what it did or wants and why, what
+   Yes and No do — in reading size, whole. */
+.dc-card .dc-story {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dc-more-fold {
+  align-self: flex-start;
+}
+.dc-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .dc-card .dc-question {
   margin: 0;
@@ -1573,10 +1587,7 @@ p.dc-muted {
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* The one thing to look at. */
@@ -2309,4 +2320,54 @@ p.dc-muted {
   font-size: var(--fs-sm);
   line-height: 1.35;
   text-align: center;
+}
+
+/* A question answered in its card (QuestionBlock): the pop-up's own steps,
+   whole — every option with its description, wrapped, never cut. */
+.dc-inline-q {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dc-inline-q .ask-sel-nav {
+  margin-top: 2px;
+}
+
+/* A dialog MindFlock could not read: the session's own terminal, live. */
+.dc-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dc-live-line {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+.dc-live-term {
+  height: 340px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--term-bg, var(--panel-2));
+  overflow: hidden;
+}
+.dc-live-state {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+/* After an answer: "Sent to billing-export." over the next card. */
+.dc-sent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dc-running {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
 }
