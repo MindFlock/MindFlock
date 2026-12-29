@@ -32166,6 +32166,32 @@ function subscribeCardWords(fn) {
 //#endregion
 //#region src/lib/topBoxOpen.ts
 var topBoxText = { text: null };
+var DRAFT_KEY = "mf-topbox-draft";
+var draft = null;
+var topBoxDraft = {
+	read() {
+		if (draft === null) try {
+			draft = sessionStorage.getItem(DRAFT_KEY) || "";
+		} catch {
+			draft = "";
+		}
+		return draft;
+	},
+	save(text) {
+		draft = text.trim() ? text : "";
+		try {
+			if (draft) sessionStorage.setItem(DRAFT_KEY, draft);
+			else sessionStorage.removeItem(DRAFT_KEY);
+		} catch {}
+	}
+};
+function boxAllows(t, panel) {
+	const el = t;
+	if (!el || typeof el.closest !== "function") return false;
+	if (panel?.contains(el)) return true;
+	if (el.closest(".xterm")) return false;
+	return !!el.closest(".mf-float, [role='dialog'], [role='alertdialog'], [role='menu']");
+}
 function openTopBox(text) {
 	const ui = useUi.getState();
 	if (text !== void 0) topBoxText.text = text;
@@ -97897,7 +97923,7 @@ function settingsRowLabel(entryLabel) {
 	return "Settings › " + screen + (rest.length ? " · " + rest.join(" · ") : "");
 }
 function footerWords(state, mac) {
-	return platformKeys(state === "sent" ? "Esc closes · each session's tile shows “You sent: …”" : state === "many" ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close" : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close", mac);
+	return platformKeys(state === "sent" ? "Esc closes · Undo stays a few seconds" : state === "many" ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close" : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close", mac);
 }
 var EXAMPLE_TEXT = "the csv export should also handle refunds, the amounts were off in its test. tell api-auth to make the reset tokens last 15 minutes, not 30. can someone look at why the date picker test flakes in safari too. we should add a /health endpoint to acme-api that returns the build version. and eventually dark mode for the invoice pdf. every friday morning, update the dependencies";
 var MAX_LINES = 5;
@@ -127721,15 +127747,28 @@ function pieceOf(raw) {
 	const to = placeOf$1(r.to, why);
 	const choices = (Array.isArray(r.choices) ? r.choices : []).map((c) => placeOf$1(c, "You picked it")).filter((c) => !!c);
 	const ask = str(r.ask);
+	const ship = !to && ask === "command" && str(obj(r.command).verb) === "ship" ? str(obj(r.command).title) : "";
+	if (ship) return {
+		quote,
+		text: str(r.text) || quote,
+		to: null,
+		why,
+		choices: [],
+		ask: "status",
+		look: ship,
+		lookTab: "ship"
+	};
 	return {
 		quote,
 		text: str(r.text) || quote,
 		to,
 		why: to ? "" : why || "Not sure where this goes",
 		choices: to ? [] : choices,
-		...!to && (ask === "command" || ask === "help" || ask === "status") ? { ask } : {},
+		...!to && (ask === "command" || ask === "help" || ask === "status" || ask === "needs_you") ? { ask } : {},
 		...!to && str(r.look) ? { look: str(r.look) } : {},
+		...!to && str(r.look) && (r.look_tab === "diff" || r.look_tab === "question") ? { lookTab: r.look_tab } : {},
 		...!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {},
+		...!to && ask === "command" && str(r.at) ? { timed: true } : {},
 		...!to && r.offer_help === true ? { offerHelp: true } : {}
 	};
 }
@@ -128174,6 +128213,9 @@ var useDispatch = create((set, get) => {
 		hideTrail() {
 			if (get().shownId !== null) set({ shownId: null });
 		},
+		showTrail(id) {
+			set({ shownId: id });
+		},
 		openPanel(opts) {
 			set({
 				panelOpen: true,
@@ -128193,6 +128235,42 @@ var useDispatch = create((set, get) => {
 });
 function shownBatch(s) {
 	return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
+}
+var HELD_FOR_S = 86400;
+function heldBatches(batches, now = Date.now()) {
+	return batches.filter((b) => now / 1e3 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held")).slice(-3).reverse();
+}
+function leaveTrail(now = Date.now()) {
+	const s = useDispatch.getState();
+	const b = shownBatch(s);
+	s.hideTrail();
+	if (!b) return;
+	const held = b.pieces.filter((p) => p.state === "held");
+	const going = b.pieces.filter((p) => p.state === "waiting" && p.undo.can);
+	if (going.length) {
+		const left = Math.max(...going.map((p) => p.goes_at ? p.goes_at - now / 1e3 : p.seconds_left || 0));
+		const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
+		toast((going.length === 1 ? "Sending it" : "Sending " + going.length + " thoughts") + extra, {
+			icon: "st-waiting",
+			duration: Math.max(2e3, Math.ceil(left * 1e3)),
+			action: {
+				label: "Undo",
+				onClick: () => {
+					for (const p of going) useDispatch.getState().undo(b.id, p.id);
+					openTopBox(going.length === b.pieces.length && b.text ? b.text : going.map((p) => p.quote).join("\n"));
+				}
+			}
+		});
+	} else if (held.length) toast(held.length === 1 ? "Not sent yet: it needs a place" : held.length + " thoughts not sent yet: they need a place", {
+		icon: "st-waiting",
+		action: {
+			label: "Choose",
+			onClick: () => {
+				openTopBox("");
+				useDispatch.getState().showTrail(b.id);
+			}
+		}
+	});
 }
 function noteFor(s, batch, piece) {
 	return s.notes[pieceKey(batch, piece)] || "";
@@ -128305,6 +128383,7 @@ function placeLabel$1(p) {
 		case "session": return [p.title, ...p.also || []].map(windowName).join(", ");
 		case "new": return p.title ? "New session · " + windowName(p.title) : "New session";
 		case "idea": return "Saved as an idea";
+		case "remind": return "Your list" + (p.when ? " · " + p.when : "");
 		case "schedule": return p.when ? "Scheduled · " + p.when : "Scheduled";
 		case "ticket": return "Started " + p.id;
 	}
@@ -128314,12 +128393,13 @@ function choiceLabel(p) {
 		case "session": return "Send to " + windowName(p.title);
 		case "new": return "Start a new session";
 		case "idea": return "Save as an idea";
+		case "remind": return "Put it on Your list" + (p.when ? " · " + p.when : "");
 		case "schedule": return p.when ? "Schedule it · " + p.when : "Schedule it";
 		case "ticket": return "Start " + p.id;
 	}
 }
 function placeIcon$1(p) {
-	return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "schedule" ? "schedule" : "incoming";
+	return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "remind" ? "check" : p.kind === "schedule" ? "schedule" : "incoming";
 }
 function whenWords(atS, now = Date.now()) {
 	const s = Math.max(0, now / 1e3 - atS);
@@ -128362,7 +128442,7 @@ function Elsewhere({ piece, batch, held }) {
 	const { data: instances } = useInstances();
 	const d = useDispatch();
 	const here = piece.to?.kind === "session" ? piece.to.title : "";
-	const sessions = (instances || []).filter((i) => i.title && i.title !== here).slice(0, 8);
+	const sessions = (instances || []).filter((i) => i.title && i.title !== here);
 	const go = (to) => held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to);
 	const moves = !held && movesLanded(piece);
 	const entries = [
@@ -128391,6 +128471,12 @@ function Elsewhere({ piece, batch, held }) {
 			label: moves ? KEEP_AS_IDEA : "Save as an idea",
 			icon: "idea",
 			onSelect: () => void go({ kind: "idea" })
+		},
+		{
+			id: "remind",
+			label: "Put it on Your list",
+			icon: "check",
+			onSelect: () => void go({ kind: "remind" })
 		}
 	];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -128549,7 +128635,7 @@ function DispatchTrail({ batch, variant, onCorrect, onMore }) {
 				className: "dsp-head",
 				children: [
 					variant === "box" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "check",
+						name: batch.pieces.some((p) => p.state === "held" || p.state === "failed") ? "st-asks" : anyWaiting ? "st-waiting" : "check",
 						size: 12
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dsp-muted",
@@ -129000,28 +129086,79 @@ function TopBox({ host }) {
 	const fieldRef = (0, import_react.useRef)(null);
 	const panelRef = (0, import_react.useRef)(null);
 	const backTo = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
+	const selectKept = (0, import_react.useRef)(null);
+	const write = (0, import_react.useCallback)((t) => {
+		selectKept.current = null;
+		setText(t);
+		topBoxDraft.save(t);
+	}, []);
+	const writeRef = (0, import_react.useRef)(() => {});
+	writeRef.current = (key) => write(text + key);
+	(0, import_react.useLayoutEffect)(() => {
 		if (open) {
 			backTo.current = document.activeElement;
 			const handed = topBoxText.text;
 			topBoxText.text = null;
-			setText(handed ?? "");
+			const finding = usePaletteScope.getState().scope === "sessions" || useSentView.getState().on;
+			const kept = handed === null && !finding ? topBoxDraft.read() : "";
+			if (handed) topBoxDraft.save(handed);
+			setText(handed ?? kept);
 			setCursor(0);
 			setOnePlace(false);
 			setPicks({});
 			setChanged(/* @__PURE__ */ new Set());
 			setShowAll(false);
-			setTimeout(() => fieldRef.current?.focus(), 0);
+			fieldRef.current?.focus();
+			selectKept.current = kept || null;
+			if (!useDispatch.getState().loaded) useDispatch.getState().load();
 			ensureTemplates().catch(() => {});
 		} else {
 			resetPaletteScope();
-			useDispatch.getState().hideTrail();
+			leaveTrail();
 			useSentView.getState().set(false);
 			const back = backTo.current;
 			backTo.current = null;
 			if (back && back.isConnected && (document.activeElement === document.body || panelRef.current?.contains(document.activeElement))) back.focus?.();
 		}
 	}, [open]);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!open || selectKept.current === null || text !== selectKept.current) return;
+		selectKept.current = null;
+		fieldRef.current?.select();
+	}, [open, text]);
+	(0, import_react.useEffect)(() => {
+		if (!open || pickerOpen) return;
+		const onFocus = (e) => {
+			if (!boxAllows(e.target, panelRef.current)) fieldRef.current?.focus();
+		};
+		const onKeyDown = (e) => {
+			if (document.activeElement === document.body || !boxAllows(e.target, panelRef.current)) {
+				if ([
+					"Shift",
+					"Control",
+					"Alt",
+					"Meta"
+				].includes(e.key)) return;
+				fieldRef.current?.focus();
+				if (e.metaKey || e.ctrlKey) return;
+				e.preventDefault();
+				e.stopImmediatePropagation();
+				if (e.key === "Escape") closeDialog();
+				else if (e.key.length === 1) writeRef.current(e.key);
+			}
+		};
+		document.addEventListener("focusin", onFocus, true);
+		window.addEventListener("keydown", onKeyDown, true);
+		if (!boxAllows(document.activeElement, panelRef.current)) fieldRef.current?.focus();
+		return () => {
+			document.removeEventListener("focusin", onFocus, true);
+			window.removeEventListener("keydown", onKeyDown, true);
+		};
+	}, [
+		open,
+		pickerOpen,
+		closeDialog
+	]);
 	(0, import_react.useEffect)(() => {
 		if (open && sentOn) setText("");
 	}, [open, sentOn]);
@@ -129162,7 +129299,7 @@ function TopBox({ host }) {
 		place: "top",
 		here,
 		onDone: () => {
-			setText("");
+			write("");
 			close();
 		},
 		onUndo: (t) => openTopBox(t),
@@ -129204,7 +129341,7 @@ function TopBox({ host }) {
 				here: hereNow,
 				...plan.pieces ? { pieces: plan.pieces } : {}
 			});
-			setText("");
+			write("");
 			setOnePlace(false);
 			setPicks({});
 			setChanged(/* @__PURE__ */ new Set());
@@ -129215,7 +129352,8 @@ function TopBox({ host }) {
 	}, [
 		picks,
 		server.key,
-		serverPieces
+		serverPieces,
+		write
 	]);
 	const sendPicked = (0, import_react.useCallback)(async (all, title) => {
 		const t = all.trim();
@@ -129232,7 +129370,7 @@ function TopBox({ host }) {
 					picked: true
 				}]
 			});
-			setText("");
+			write("");
 			setOnePlace(false);
 			setPicks({});
 			setChanged(/* @__PURE__ */ new Set());
@@ -129240,7 +129378,7 @@ function TopBox({ host }) {
 		} catch (err) {
 			toast("Couldn't send it: " + err.message);
 		}
-	}, []);
+	}, [write]);
 	const settingsSchema = useSettingsIndexSchema(open && text.trim().length >= 2);
 	const sections = (0, import_react.useMemo)(() => {
 		const out = [];
@@ -129263,6 +129401,23 @@ function TopBox({ host }) {
 				});
 				return out;
 			}
+			const held = guest ? [] : heldBatches(dsp.batches);
+			if (held.length) out.push({
+				id: "held",
+				label: "Not sent yet",
+				rows: held.map((b) => {
+					const p = b.pieces.find((x) => x.state === "held");
+					return {
+						key: "held:" + b.id,
+						kind: "command",
+						label: "Choose where it goes: “" + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
+						sub: p.why || void 0,
+						icon: "st-asks",
+						keepOpen: true,
+						run: () => useDispatch.getState().showTrail(b.id)
+					};
+				})
+			});
 			const menu = rankActions(actions, "", {
 				showAll,
 				allRow: (n) => ({
@@ -129315,10 +129470,11 @@ function TopBox({ host }) {
 			hint: void 0
 		})).filter((r, i, all) => all.findIndex((x) => x.label === r.label) === i);
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-		const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
-		const serverText = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk && onePiece?.ask === "command" ? serverCommandText(onePiece.command) : "";
+		const timed = !!onePiece?.timed || saysTime(text);
+		const verbAsk = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
+		const serverText = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk && onePiece?.ask === "command" ? serverCommandText(onePiece.command) : "";
 		const serverVerb = serverText ? verbOnName(serverText, sessions, computers || [], closed) : null;
-		const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, {
+		const cmd = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, {
 			sessions,
 			computers: computers || [],
 			actions
@@ -129334,7 +129490,7 @@ function TopBox({ host }) {
 		const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length && !serverVerb;
 		const named1 = plain ? placeByCue(text.trim(), names) : null;
 		const serverAsk = plain ? onePiece?.ask : void 0;
-		const lookRow = serverAsk === "status" && onePiece?.look ? sessions.find((r) => r.title === onePiece.look) : void 0;
+		const lookRow = (serverAsk === "status" || onePiece?.lookTab) && onePiece?.look ? sessions.find((r) => r.title === onePiece.look) : void 0;
 		const askFirst = plain && !lookRow && (serverAsk === "help" || named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]));
 		if (cmd) lead = commandRow(cmd, actions, themeLight);
 		else if (openRows.length) lead = null;
@@ -129342,9 +129498,17 @@ function TopBox({ host }) {
 			...sessionRow(lookRow, 0, manyDevices),
 			key: "look:" + lookRow.title,
 			kind: "lead",
-			label: "Open " + lookRow.name,
-			sub: "a question about " + lookRow.name + ": its state · nothing is sent",
-			icon: "chev-r"
+			...lookWords(onePiece?.lookTab, lookRow.name),
+			icon: "chev-r",
+			...onePiece?.lookTab === "question" ? { run: () => useUi.getState().openDecisions({ target: lookRow.title }) } : onePiece?.lookTab ? { run: () => (selectSession(lookRow.title, { open: true }), useUi.getState().openDiff(lookRow.title)) } : {}
+		};
+		else if (serverAsk === "needs_you") lead = {
+			key: "ask:needs-you",
+			kind: "lead",
+			label: "Open Needs you",
+			sub: "everything waiting on you, and what the others are doing",
+			icon: "st-asks",
+			run: () => useUi.getState().openDecisions({ target: "" })
 		};
 		else if (plain && looseStop(text)) lead = {
 			...stopRows({ kind: "all" }, null)[0],
@@ -129448,7 +129612,7 @@ function TopBox({ host }) {
 				rows: [{
 					key: "dispatch",
 					kind: "dispatch",
-					label: mode === "many" ? sendManyWords(placed.pieces.length) : sendAllWords(1),
+					label: mode === "many" ? sendManyWords(placed.pieces.length) : oneSendWords(onePiece),
 					sub: where,
 					icon: "send"
 				}]
@@ -129571,7 +129735,8 @@ function TopBox({ host }) {
 		computers,
 		themeLight,
 		names,
-		wb.data
+		wb.data,
+		dsp.batches
 	]);
 	const rows = (0, import_react.useMemo)(() => sections.flatMap((s) => s.rows), [sections]);
 	(0, import_react.useEffect)(() => {
@@ -129608,6 +129773,7 @@ function TopBox({ host }) {
 			if (!r.moves) setCursor(0);
 			return;
 		}
+		write("");
 		close();
 		r.run?.();
 	};
@@ -129736,7 +129902,7 @@ function TopBox({ host }) {
 						spellCheck: false,
 						value: text,
 						onChange: (e) => {
-							setText(e.target.value);
+							write(e.target.value);
 							if (batch) useDispatch.getState().hideTrail();
 							if (sentOn) useSentView.getState().set(false);
 							if (!e.target.value.trim()) setOnePlace(false);
@@ -129753,7 +129919,7 @@ function TopBox({ host }) {
 				children: sentOn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RecentlySent, {
 					onAgain: (t) => {
 						useSentView.getState().set(false);
-						setText(t);
+						write(t);
 						setCursor(0);
 						fieldRef.current?.focus();
 					},
@@ -129764,7 +129930,7 @@ function TopBox({ host }) {
 				}) : batch && !text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DispatchTrail, {
 					batch,
 					variant: "box",
-					onCorrect: (title) => (setText("@" + title + " "), fieldRef.current?.focus()),
+					onCorrect: (title) => (write("@" + title + " "), fieldRef.current?.focus()),
 					onMore: () => openDispatch()
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 					mode === "empty" && !guest && scope !== "sessions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -129783,7 +129949,7 @@ function TopBox({ host }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								size: "sm",
 								variant: "secondary",
-								onClick: () => (setText(EXAMPLE_TEXT), fieldRef.current?.focus()),
+								onClick: () => (write(EXAMPLE_TEXT), fieldRef.current?.focus()),
 								children: "Try an example"
 							})
 						] })]
@@ -129853,6 +130019,30 @@ function TopBox({ host }) {
 function hiddenDest(mode, piece) {
 	return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
 }
+function saysTime(text) {
+	return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening))/i.test(text);
+}
+function lookWords(tab, name) {
+	if (tab === "diff") return {
+		label: "Open the diff of " + name,
+		sub: "what it changed · nothing is sent"
+	};
+	if (tab === "ship") return {
+		label: "Open " + name + " to ship it",
+		sub: "its diff, with its next step on the tile · nothing ships from here"
+	};
+	if (tab === "question") return {
+		label: "Open the question of " + name,
+		sub: "it waits on your answer · nothing is answered from here"
+	};
+	return {
+		label: "Open " + name,
+		sub: "a question about " + name + ": its state · nothing is sent"
+	};
+}
+function oneSendWords(one) {
+	return one && !one.to && one.choices.length ? "Choose where it goes" : sendAllWords(1);
+}
 function placeLabel(p) {
 	if (p.kind !== "session") return placeWords$2(p);
 	const how = sessionHow(p);
@@ -129861,7 +130051,7 @@ function placeLabel(p) {
 function enterLine(mode, one, ready) {
 	if (mode === "one" && one) {
 		if (one.to) return "→ " + placeLabel(one.to);
-		if (one.choices.length) return "Not sent yet: " + (one.why || "not sure where this goes");
+		if (one.choices.length) return one.why || "Not sure where this goes";
 		return LOOKING;
 	}
 	return ready ? "each goes where its line says" : LOOKING;

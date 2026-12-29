@@ -1448,33 +1448,49 @@ def overlay(rows: List[dict]) -> List[dict]:
             for i in items.values()
             if i.get("carried_to") and not i.get("frozen")
         }
-        for r in rows:
-            if not isinstance(r, dict) or r.get("device"):
-                continue
-            item = items.get(str(r.get("lineage_id") or "")) or carried.get(
-                str(r.get("title") or "")
-            )
-            if item is None or item.get("remote") or not visible(item, items):
-                r["work"] = None
-                continue
-            slug = item.get("slug") or ""
-            if slug not in prods:
-                prods[slug] = production_with_usual(slug, data, settings)
-            d = decide(item, prods[slug], r)
-            r["work"] = {
-                "id": item["id"],
-                "stage": d["stage"],
-                "line": d["line"],
-                "merged": bool(merged_at_of(item, r)),
-            }
-            if row_for(item, r) is not r:
-                # Its Verify is this work's live check: marked, so the row's
-                # words take the work's state ("Live check failed: ...",
-                # "Sent back: ..."), never "Verify failed" (judge 10, daily 1).
-                r["verify"] = dict(r["verify"], live=True)
     except Exception:  # noqa: BLE001 — a row is never lost over this
-        pass
+        return rows
+    for r in rows:
+        if not isinstance(r, dict) or r.get("device"):
+            continue
+        try:
+            _overlay_row(r, items, carried, prods, data, settings)
+        except Exception:  # noqa: BLE001
+            # One row's trouble never takes the others' work away (judge 12
+            # recheck 4: `work` was null on every row after one that raised).
+            r.setdefault("work", None)
     return rows
+
+
+def _overlay_row(r, items, carried, prods, data, settings) -> None:
+    item = items.get(str(r.get("lineage_id") or "")) or carried.get(
+        str(r.get("title") or "")
+    )
+    if item is None or item.get("remote") or not visible(item, items):
+        r["work"] = None
+        return
+    slug = item.get("slug") or ""
+    if slug not in prods:
+        prods[slug] = production_with_usual(slug, data, settings)
+    d = decide(item, prods[slug], r)
+    r["work"] = {
+        "id": item["id"],
+        "stage": d["stage"],
+        "line": d["line"],
+        "merged": bool(merged_at_of(item, r)),
+    }
+    verify = r.get("verify")
+    if isinstance(verify, dict) and is_held_verify(
+        item, str(verify.get("plan") or ""), _f(verify.get("at"))
+    ):
+        # Its Verify is this work's live check: marked, so the row's words
+        # take the work's state ("Live check failed: ...", "Sent back:
+        # ..."), never "Verify failed" (judge 10, daily 1). Asked of the
+        # verify itself: row_for also drops a merged row's old review, and
+        # read as "verify is held" that raised on a row with no verify, so
+        # merged work's rows read "Ready to review" with no work for
+        # seconds (judge 12 recheck 4).
+        r["verify"] = dict(verify, live=True)
 
 
 # --------------------------------------------------------------------------- #

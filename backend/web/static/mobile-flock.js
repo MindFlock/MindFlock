@@ -791,6 +791,15 @@ var MindFlockFlock = (function () {
     if (w.stage === "you" && w.merged === false && inst.ready_to_check) return null;
     return { state: "waiting", line: line, blocksLanded: true };
   }
+  // At work while its work waits (checked live, a deploy): line 2 says what
+  // the work waits on, not the task (the desktop's rowStatus, its
+  // "working" case; judge 12 recheck 4: a live check's verify made the
+  // phone's row say its task for good). "" when the row keeps its line.
+  function busyLine(inst, state) {
+    if (state !== "working") return "";
+    var w = workSays(inst);
+    return w && w.state === "waiting" && w.line ? w.line : "";
+  }
   // Not done yet's groups, in order (the desktop's lib/workOpen WORK_GROUPS).
   var WORK_GROUPS = [
     { stage: "failed", title: "Something's wrong" },
@@ -1158,7 +1167,7 @@ var MindFlockFlock = (function () {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, cardLineOf: cardLineOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, onRouteNow: onRouteNow, laneWords: laneWords, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
-    quietRow: quietRow, heardLine: heardLine, workSays: workSays, groupWork: groupWork, WORK_GROUPS: WORK_GROUPS, workPrimary: workPrimary, WORK_ANSWER_ONLY: WORK_ANSWER_ONLY, workMenu: workMenu, pastReview: pastReview, notDoneSummary: notDoneSummary, oldWork: oldWork, oldLine: oldLine, setAsideLine: setAsideLine,
+    quietRow: quietRow, heardLine: heardLine, workSays: workSays, busyLine: busyLine, groupWork: groupWork, WORK_GROUPS: WORK_GROUPS, workPrimary: workPrimary, WORK_ANSWER_ONLY: WORK_ANSWER_ONLY, workMenu: workMenu, pastReview: pastReview, notDoneSummary: notDoneSummary, oldWork: oldWork, oldLine: oldLine, setAsideLine: setAsideLine,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

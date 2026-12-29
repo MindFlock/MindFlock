@@ -163,12 +163,32 @@ _VERBS = {
     "kick off": "resume",
     "move": "move",
     "rename": "rename",
+    "delete": "delete",
+    "remove": "delete",
+    "ship": "ship",
+    "merge": "ship",
 }
 _VERB_RE = "|".join(sorted(_VERBS, key=len, reverse=True))
 #: Words around a session in a command that are no part of it.
 _CMD_FILLER = frozenset(
     "the a my our this that session sessions agent agents one please now up "
     "it down again back over pls thanks".split()
+)
+#: "merge X into main", "ship X to main": where it lands is the ship choice's.
+_INTO_MAIN_RE = re.compile(
+    r"\s+(?:in)?to\s+(?:the\s+)?(?:main|master|trunk|default)(?:\s+branch)?$", re.I
+)
+_SHOW_ME_RE = re.compile(
+    r"^(?:(?:please|pls|can you|could you|ok|so)[\s,]+)*(?:show(?:\s+me)?|let\s+me\s+see|"
+    r"can\s+i\s+see|open|view|see|give\s+me|pull\s+up)\b",
+    re.I,
+)
+#: "show me the diff for X", "X's diff", "what did X change", "what has X
+#: changed": X's changes, on its Diff tab.
+_DIFF_RE = re.compile(
+    r"\b(?:diff|diffs|changes|changeset|changed\s+files)\b"
+    r"|^(?:so\s+|and\s+|ok\s+)?what\s+(?:did|has|have)\b.*\bchang(?:e|ed)\b",
+    re.I,
 )
 _ALL_RE = re.compile(
     r"^(?:(?:please|pls|ok(?:ay)?|can you|could you)[\s,]+)*"
@@ -336,6 +356,8 @@ def command(text: str, rows: List[dict]) -> Optional[dict]:
         if not mm:
             return None
         dest, rest = re.sub(r"\s+", "-", mm.group("to")), rest[: mm.start()]
+    elif verb == "ship":
+        rest = _INTO_MAIN_RE.sub("", rest)
     elif verb == "move":
         mm = _MOVE_TO_RE.search(rest)
         if not mm:
@@ -440,6 +462,11 @@ def is_question(text: str) -> bool:
     t = unpreface(str(text or "").strip())
     if not t or _REQUEST_RE.match(t):
         return False
+    if not t.endswith("?") and re.match(
+        r"(?i)^(?:have|get)\s+(?:someone|somebody|an?\s+agent|one\s+of\s+them|it)\s+\w",
+        t,
+    ):
+        return False  # "have someone write the release notes": an order
     return (
         t.endswith("?")
         or bool(_QUESTION_RE.match(t))
@@ -834,6 +861,15 @@ def _say(at: _dt.datetime, base: _dt.datetime) -> str:
     return at.strftime("%a %d %b").replace(" 0", " ") + " at " + clock
 
 
+#: A start that is a path, a command line or a web address: kept as typed.
+AS_TYPED_RE = re.compile(
+    r"^(?:https?://|www\.|[\w.-]+\.(?:com|org|net|io|dev|app|sh)\b|[.~]?/|\$\s|"
+    r"[\w.-]+/[\w./-]|[\w-]+\.(?:py|ts|tsx|js|jsx|json|md|toml|yml|yaml|sh|go|rs|css|html)\b|"
+    r"(?:npm|npx|pnpm|yarn|uv|pip|git|gh|cargo|docker|kubectl|python3?|brew|"
+    r"curl|grep|rg|sed|mindflock)\s)",
+)
+
+
 def _strip(t: str, spans: List[Tuple[int, int]]) -> str:
     merged: List[List[int]] = []
     for a, b in sorted(x for x in spans if x[1] > x[0]):
@@ -847,7 +883,17 @@ def _strip(t: str, spans: List[Tuple[int, int]]) -> str:
     out = re.sub(r"\s{2,}", " ", out)
     out = re.sub(r"^[\s,;:\-\u2014]+|[\s,;:\-\u2014]+$", "", out)
     out = re.sub(r"^(?:at|on|by|in)\s+(?=\d)", "", out)
-    return out[:1].upper() + out[1:] if out else out
+    if not out or AS_TYPED_RE.match(out):
+        return out
+    return out[:1].upper() + out[1:]
+
+
+#: "at 6 tonight", "at 9:30 tomorrow": read as "tonight at 6".
+_CLOCK_THEN_DAY_RE = re.compile(
+    r"\b(?:at|around|by)\s+(?P<clock>\d{1,2}(?::\d{2})?)\s+"
+    r"(?P<day>tonight|this\s+(?:morning|afternoon|evening)|tomorrow(?:\s+(?:morning|afternoon|evening|night))?)\b",
+    re.I,
+)
 
 
 def when(text: str, now: Optional[float] = None) -> Optional[dict]:
@@ -859,6 +905,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     already past today moves on a day; "at 9" alone is no time ("look at 3
     tests")."""
     t = str(text or "")
+    t = _CLOCK_THEN_DAY_RE.sub(r"\g<day> at \g<clock>", t)
     base = _dt.datetime.fromtimestamp(time.time() if now is None else now).replace(
         second=0, microsecond=0
     )
@@ -960,6 +1007,10 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
             part = part or "tonight"
         elif w.startswith("this "):
             part = w[5:]
+        if hm and part and not re.search(r"\d\s*[ap]\.?m\b", t, re.I):
+            # "tonight at 8", "this evening at 6": the day's word says which
+            # half of the day.
+            hm = (_hour(hm[0], "", part), hm[1])
         if hm is None:
             if w == "today":
                 return None  # "today" alone: work for now, said casually
@@ -1043,6 +1094,121 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     return None
 
 
+#: A clock with no day: "at 3pm", "3pm", "at 15:00", "at noon", "at 5"
+#: (a bare hour only after "at"/"@", and not before a noun: "look at 3
+#: tests").
+_BARE_CLOCK_RE = re.compile(
+    r"(?:\b(?:at|@|around|by)\s*)?\b(?P<word>noon|midday|midnight)\b"
+    r"|(?:\b(?P<at>at|@|around|by)\s*)?\b(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*"
+    r"(?P<ap>am|pm|a\.m\.|p\.m\.)?(?![\w:])",
+    re.I,
+)
+#: Words after a bare "at 5" that leave it a clock.
+_AFTER_CLOCK_RE = re.compile(
+    r"^\s*(?:$|[,.;:!?\-\u2014]|(?:to|and|then|so|please|pls|sharp|o'?clock|"
+    r"today|tonight|tomorrow|ish|or\s+so|remind|run|check|look)\b)",
+    re.I,
+)
+
+
+def bare_clock(
+    text: str, now: Optional[float] = None, loose: bool = False
+) -> Optional[dict]:
+    """A clock said with no day ("at 3pm", "at 15:00", "at noon", "at 5")
+    → the next time it comes round, as :func:`when` gives it; None when
+    there is none. A bare hour 1 to 7 is the afternoon. ``loose``: a bare
+    "at 5" counts too (a reminder or a time at the start); otherwise only a
+    clock with am/pm or minutes, or noon/midnight."""
+    t = str(text or "")
+    base = _dt.datetime.fromtimestamp(time.time() if now is None else now).replace(
+        second=0, microsecond=0
+    )
+    for c in _BARE_CLOCK_RE.finditer(t):
+        if c.group("word"):
+            w = c.group("word").lower()
+            h, mi = (0, 0) if w == "midnight" else (12, 0)
+        else:
+            h, mi = int(c.group("h")), int(c.group("m") or 0)
+            ap = (c.group("ap") or "").replace(".", "").lower()
+            if h > 23 or mi > 59:
+                continue
+            if not ap and not c.group("m"):
+                if not (loose and c.group("at")) or not _AFTER_CLOCK_RE.match(
+                    t[c.end() :]
+                ):
+                    continue
+                if h > 12:
+                    continue
+            elif not ap and not c.group("at") and not loose:
+                continue
+            if ap == "pm" and h < 12:
+                h += 12
+            elif ap == "am" and h == 12:
+                h = 0
+            elif not ap and 1 <= h <= 7:
+                h += 12  # "at 5": the afternoon
+        at = base.replace(hour=h, minute=mi)
+        if at <= base:
+            at += _dt.timedelta(days=1)
+        return {
+            "when": "Once " + _say(at, base),
+            "schedule": {"once": at.strftime("%Y-%m-%dT%H:%M")},
+            "prompt": _strip(t, [c.span()]),
+            "due": at.strftime("%Y-%m-%dT%H:%M"),
+        }
+    return None
+
+
+_BEFORE_DAY_RE = re.compile(
+    r"\b(?:before|by)\s+(?:(?:this|next|the|this\s+coming)\s+)?(?P<day>%s)\b"
+    % _DAY_WORD,
+    re.I,
+)
+
+
+def _before_day(text: str, now: Optional[float] = None) -> Optional[dict]:
+    """ "before friday" → the working day before it at 9:00, the words kept
+    whole ("Renew the ssl cert before Friday"); None when it says no such
+    thing. A day already past moves to that day itself at 9:00."""
+    t = str(text or "")
+    m = _BEFORE_DAY_RE.search(t)
+    if not m or not m.group(0).lower().startswith("before"):
+        return None
+    base = _dt.datetime.fromtimestamp(time.time() if now is None else now).replace(
+        second=0, microsecond=0
+    )
+    name = m.group("day").lower()
+    name = next((d for d in _DAYS if d.startswith(name[:3])), None)
+    if name is None:
+        return None
+    ahead = (_DAYS.index(name) - base.weekday()) % 7 or 7
+    day = base.date() + _dt.timedelta(days=ahead)
+    prev = day - _dt.timedelta(days=1)
+    while prev.weekday() >= 5:
+        prev -= _dt.timedelta(days=1)
+    at = _dt.datetime(prev.year, prev.month, prev.day, 9, 0)
+    if at <= base:
+        at = _dt.datetime(day.year, day.month, day.day, 9, 0)
+    said = t[: m.start("day")] + name.capitalize() + t[m.end("day") :]
+    said = re.sub(
+        r"^(?:remind\s+me\s+)?(?:to|that|about)\s+", "", said.strip(), flags=re.I
+    )
+    return {
+        "when": "Once " + _say(at, base),
+        "schedule": {"once": at.strftime("%Y-%m-%dT%H:%M")},
+        "prompt": said[:1].upper() + said[1:],
+        "due": at.strftime("%Y-%m-%dT%H:%M"),
+    }
+
+
+#: A time said first: "at 3pm run the tests", "3pm: deploy".
+_CLOCK_FIRST_RE = re.compile(
+    r"^(?:(?:ok(?:ay)?|so|um+|please)[\s,]+)*(?:(?:at|@|around)\s*)?"
+    r"(?:\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?|noon|midnight)\b",
+    re.I,
+)
+
+
 def _clock_span(t: str) -> Tuple[int, int]:
     """Where a clock with am/pm stands in ``t`` (to take it off the task)."""
     c = re.search(
@@ -1076,8 +1242,11 @@ def _day_meant(t: str, m: "re.Match") -> bool:
 #: read at all), the time was only half understood.
 _TIMEY_RE = re.compile(
     r"\b(?:(?:first|last|end|start|beginning|middle)\s+of\s+(?:the\s+)?(?:month|week|day|year|quarter)|"
-    r"noon|midnight|weekdays?|every\s+other|(?:at|by|around)\s+(?:like\s+|about\s+|around\s+)?"
-    r"(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|after\s+(?:lunch|work|dinner|the\s+meeting)|"
+    r"noon|midnight|weekdays?|every\s+other|(?<!off\s)(?:at|by|around)\s+(?:like\s+|about\s+|around\s+)?"
+    r"(?:\d{1,2}(?::\d{2})?"
+    r"(?!\s+(?!(?:am|pm|a\.m|p\.m|o'?clock|tonight|tomorrow|today|and|to|on|or|then|in|"
+    r"sharp|please|pls|ish)\b)[a-z]{2,})(?!\s*(?:%%|x\b|ms\b|mb\b|gb\b|kb\b|px\b))"
+    r"|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|after\s+(?:lunch|work|dinner|the\s+meeting)|"
     r"before\s+(?:lunch|eod|end\s+of\s+day)|eod|eow|\d{1,2}\s*h\b|\d{1,2}\s*(?:am|pm)|"
     r"o'?clock|tonight|tomorrow|tmrw|tmr|this\s+(?:morning|afternoon|evening|week|weekend)|"
     r"next\s+(?:month|week|year|weekend|%s)|%s|end\s+of\s+(?:the\s+)?(?:day|week|month))\b"
@@ -1101,6 +1270,92 @@ def time_left(text: str) -> Optional[str]:
     return m.group(0) if m else None
 
 
+#: A person's own errand by its words: "I need to …", "note to self".
+_OWN_ERRAND_RE = re.compile(
+    r"^(?:(?:ok|so|um+)[\s,]+)*(?:i\s+(?:really\s+)?(?:need|have|gotta|must)\s+(?:to\s+)?|"
+    r"i'?ve\s+got\s+to\s+|ive\s+got\s+to\s+|note\s+to\s+self\b[:,\s]*|"
+    r"don'?t\s+let\s+me\s+forget\s+(?:to\s+)?)",
+    re.I,
+)
+#: "everyone", "all of them", "them all": every session.
+_EVERYONE_RE = re.compile(
+    r"\b(?:everyone|everybody|every\s+(?:session|agent|one)|all\s+of\s+them|them\s+all|"
+    r"all\s+(?:the\s+)?(?:sessions|agents)|all|everything)\b",
+    re.I,
+)
+_HOW_LONG_RE = re.compile(
+    r"\s+(?:(?:un)?'?till?\b.*|for\s+(?:the\s+)?(?:night|day|weekend|evening|now|"
+    r"(?:an?|\d+)\s+(?:hours?|minutes?|mins?|days?))\b.*|over\s*night)$",
+    re.I | re.S,
+)
+_APP_VERB_RE = re.compile(
+    r"^(?:(?:please|pls|ok(?:ay)?|so|can\s+you|could\s+you)[\s,]+)*"
+    r"(?P<verb>pause|un\s*pause|stop|resume|wake(?:\s+up)?|close|kill|end|restart|reboot|"
+    r"start|run|kick\s+off|reopen|ship|merge|delete|remove)\b(?P<rest>.*)$",
+    re.I | re.S,
+)
+
+
+def _timed_order(t: str, rows: List[dict], now: Optional[float]) -> Optional[dict]:
+    """A time next to an order for MindFlock or a session, never a reminder
+    by itself (the person would think it set): ``{"kind": "command", …,
+    "at"}`` for an app command ("pause search-index at 6pm", "at midnight
+    stop all of them"), ``{"kind": "timed_name", "title", "at"}`` for a
+    session's name with only a time ("tomorrow at 9 flaky-ci"); None
+    otherwise (an order to an agent stays a schedule; the person's own
+    errand a reminder)."""
+    if _REMIND_RE.search(t) or _OWN_ERRAND_RE.match(t) or _TODO_RE.match(t):
+        return None
+    got = _before_day(t, now) or when(t, now)
+    if got is None and _CLOCK_FIRST_RE.match(t):
+        got = bare_clock(t, now, loose=True)
+    elif got is None:
+        got = bare_clock(t, now)
+    if not got or got.get("unclear") or not got.get("when"):
+        return None
+    left = (got.get("prompt") or "").strip(" ,.;")
+    # How long ("till morning", "for the night") is no part of whose it is.
+    left = _HOW_LONG_RE.sub("", left).strip(" ,.;") or left
+    due = got.get("due") or ""
+    m = _APP_VERB_RE.match(left)
+    if m:
+        v = re.sub(r"\s+", " ", m.group("verb").lower())
+        rest = m.group("rest")
+        cmd = command(left, rows)
+        if cmd is None and _EVERYONE_RE.search(rest) and len(rest.split()) <= 5:
+            v = {
+                "un pause": "resume",
+                "unpause": "resume",
+                "wake up": "resume",
+                "wake": "resume",
+            }.get(v, v)
+            cmd = {"verb": _VERBS.get(v, v), "title": "", "all": True}
+        if cmd is not None:
+            return dict(cmd, kind="command", at=got["when"], due=due, prompt=left)
+    row, _how = named(left, rows)
+    if row is not None:
+        name_words = _toks(_title(row).split("::", 1)[-1])
+        extra = [
+            w
+            for w in _toks(left)
+            if w not in _CMD_FILLER and not any(_close(w, n) for n in name_words)
+        ]
+        if not extra:
+            return {
+                "kind": "timed_name",
+                "title": _title(row),
+                "at": got["when"],
+                "due": due,
+                "prompt": left,
+            }
+    return None
+
+
+_TODO_RE = re.compile(
+    r"^(?:todo|to\s*-?\s*do)\b\s*[:\-\u2013\u2014]?\s*(?P<rest>\S.*)$", re.I | re.S
+)
+
+
 def kind_of(
     text: str,
     rows: List[dict],
@@ -1121,18 +1376,53 @@ def kind_of(
     t = " ".join(str(text or "").split())
     if not t:
         return None
+    timed = _timed_order(t, rows, now) if not explicit else None
+    if timed is not None:
+        return timed
     cmd = command(t, rows)
     if cmd is not None:
         return dict(cmd, kind="command")
+    if not explicit and _DIFF_RE.search(t) and len(t.split()) <= 12:
+        row, _how = named(t, rows)
+        if row is not None and (not agent_work(t) or _SHOW_ME_RE.match(t)):
+            return {"kind": "status", "title": _title(row), "tab": "diff"}
     if not explicit and asks_help(t, rows, projects):
         return {"kind": "help"}
     if not explicit:
         row = asks_status(t, rows, strong or (lambda _t: None))
         if row is not None:
             return {"kind": "status", "title": _title(row)}
+    todo = _TODO_RE.match(t)
+    if todo and not explicit:
+        # "todo: buy milk", "to do: renew passport": the person's own list.
+        rest = todo.group("rest").strip()
+        got = (
+            _before_day(rest, now)
+            or when(rest, now)
+            or bare_clock(rest, now, loose=True)
+        )
+        if got and not got.get("unclear"):
+            said = got["prompt"] or rest
+            return {
+                "kind": "remind",
+                "text": said[:1].upper() + said[1:],
+                "due": got.get("due") or "",
+                "when": got["when"],
+            }
+        return {
+            "kind": "remind",
+            "text": rest[:1].upper() + rest[1:],
+            "due": "",
+            "when": "",
+        }
     what = remind(t)
     if what is not None:
-        got = when(what, now) or when(t, now)
+        got = (
+            _before_day(what, now)
+            or when(what, now)
+            or when(t, now)
+            or bare_clock(what, now, loose=True)
+        )
         if got and got.get("unclear"):
             return {
                 "kind": "remind",
@@ -1156,7 +1446,7 @@ def kind_of(
             }
         return {"kind": "remind", "text": what or t, "due": "", "when": ""}
     if not explicit and chore(t, rows):
-        got = when(t, now)
+        got = _before_day(t, now) or when(t, now) or bare_clock(t, now)
         if got and not got.get("unclear"):
             return {
                 "kind": "remind",
@@ -1168,7 +1458,13 @@ def kind_of(
     cue = idea(t)
     if cue is not None:
         return {"kind": "idea", "cue": cue}
-    got = when(t, now)
+    got = _before_day(t, now) or when(t, now)
+    if got is None and explicit:
+        pass  # "tell search-index to run at 2am": words for that session
+    elif got is None and _CLOCK_FIRST_RE.match(t):
+        got = bare_clock(t, now, loose=True)  # "at 3pm run the tests on acme-api"
+    elif got is None and not _PAST_RE.search(t) and not is_question(t):
+        got = bare_clock(t, now)  # "run the tests at 3pm", "call the bank at 3pm"
     hour = _dt.datetime.fromtimestamp(now if now is not None else time.time()).hour
     if (
         got is not None
@@ -1194,7 +1490,7 @@ def kind_of(
     if (
         got is not None
         and not got.get("unclear")
-        and not agent_work(got.get("prompt") or t)
+        and (not agent_work(got.get("prompt") or t) or _OWN_ERRAND_RE.match(t))
     ):
         # A time with nothing an agent does: the person's own list.
         return {

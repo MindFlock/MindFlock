@@ -76,10 +76,15 @@ export type Piece = {
   /** The server's kind for a held piece (brief w130): a command for
    * MindFlock, a question about MindFlock (Ask how something works leads),
    * or about a session (`look`: open it). */
-  ask?: "command" | "help" | "status";
+  ask?: "command" | "help" | "status" | "needs_you";
   look?: string;
+  /** Where in `look` it opens: "what did X change" and "ship X" its Diff,
+   * "yes to X" the question it waits on. */
+  lookTab?: "diff" | "question" | "ship";
   /** A command's verb and session, as the server read them. */
   command?: { verb: string; title?: string; to?: string; all?: boolean; back?: boolean };
+  /** A command said with a time ("pause X at 6pm"): Enter never does it now. */
+  timed?: boolean;
   /** A held question: Ask how something works is offered too. */
   offerHelp?: boolean;
 };

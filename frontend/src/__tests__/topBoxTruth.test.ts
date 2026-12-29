@@ -54,7 +54,7 @@ describe("the Enter line is the place Enter uses", () => {
     const p = one("yes");
     expect(p.to).toBeNull();
     expect(p.choices.map((c) => T.choiceWords(c))).toEqual(["Send to worker-schema", "Send to billing-export"]);
-    expect(line("yes")).toBe("Not sent yet: worker-schema and billing-export wait on you. Which one is this for?");
+    expect(line("yes")).toBe("worker-schema and billing-export wait on you. Which one is this for?");
     expect(T.isReply("yes")).toBe(true);
     expect(T.isReply("nope, not redis")).toBe(true);
     expect(T.isReply("yesterday's deploy broke the login")).toBe(false);

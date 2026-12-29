@@ -73,7 +73,12 @@ var MindFlockDispatch = (function () {
   // of MindFlock; a command is done on the session, never typed.
   function kindAction(p) {
     if (!p || p.to) return null;
+    if (p.ask === "needs_you") return { kind: "needs", label: "Open Needs you" };
+    if (p.ask === "status" && p.look && p.look_tab === "diff") return { kind: "open", title: p.look, tab: "diff", label: "Open " + String(p.look).split("::").pop() + "\u2019s diff" };
+    if (p.ask === "status" && p.look && p.look_tab === "question") return { kind: "open", title: p.look, tab: "question", label: "Open " + String(p.look).split("::").pop() + "\u2019s question" };
     if (p.ask === "status" && p.look) return { kind: "open", title: p.look, label: "Open " + String(p.look).split("::").pop() };
+    if (p.ask === "command" && p.command && p.command.verb === "ship" && p.command.title)
+      return { kind: "open", title: p.command.title, tab: "diff", ship: true, label: "Open " + String(p.command.title).split("::").pop() + " to ship it" };
     if (p.ask === "command" && p.command) return { kind: "command", words: serverCommandText(p.command), label: p.why || "A command for MindFlock." };
     if (p.ask === "help" || p.offer_help) return { kind: "ask", label: "Ask MindFlock" };
     return null;
@@ -327,6 +332,20 @@ var MindFlockDispatch = (function () {
     HOOKS.rows = h && h.rows || null; HOOKS.open = h && h.open || null;
     HOOKS.restart = h && h.restart || null; HOOKS.reopened = h && h.reopened || null;
   }
+  // Open a session, on its Diff tab when asked ("show me the diff for X").
+  function openOn(title, tab) {
+    if (HOOKS.open) HOOKS.open(title);
+    if (tab !== "diff") return;
+    setTimeout(function () {
+      var b = document.querySelector('.tab[data-tab="diff"]');
+      if (b && !b.classList.contains("hidden")) b.click();
+    }, 60);
+  }
+  // Needs you, the Home page's list ("which ones are waiting on me").
+  function openNeeds() {
+    var H = typeof window !== "undefined" && window.MindFlockHome;
+    if (H && typeof H.show === "function") H.show("needs");
+  }
   function nameRows() {
     if (HOOKS.rows) return HOOKS.rows() || [];
     return (D.sessions || []).map(function (t) { return { title: t, name: String(t).split("::").pop() }; });
@@ -520,6 +539,7 @@ var MindFlockDispatch = (function () {
     expandedBody(sendBody(text, D.preview, D.picks)).then(function (body) { return call("POST", "/api/dispatch", body); }).then(function (j) {
       D.sending = false;
       f.value = "";
+      keepDraft("");
       D.anyway = "";
       D.preview = null;
       D.picks = {};
@@ -617,7 +637,7 @@ var MindFlockDispatch = (function () {
     if (pv.pieces.length === 1 && !D.picks[0]) {
       // The server read a command: the same rows the words would give.
       var k0 = kindAction(pv.pieces[0]);
-      if (k0 && k0.kind === "command" && k0.words) {
+      if (k0 && k0.kind === "command" && k0.words && !pv.pieces[0].at) {
         var cmd = verbOnName(k0.words, nameRows(), linkedComputers(), D.closed || []);
         if (cmd) { paintVerbAsk(box, cmd, text); return; }
       }
@@ -628,7 +648,11 @@ var MindFlockDispatch = (function () {
       var words = el("div", "dsp-plan-words");
       if (pv.pieces.length > 1) words.appendChild(el("div", "dsp-plan-q", "\u201c" + (p.quote || "") + "\u201d"));
       var kh = D.picks[i] ? null : kindAction(p);
-      var head = kh && kh.kind === "open" ? "A question about " + String(p.look).split("::").pop()
+      var head = kh && kh.kind === "needs" ? "What waits on you"
+        : kh && kh.ship ? "Ship " + String(kh.title).split("::").pop()
+        : kh && kh.kind === "open" && kh.tab === "diff" ? String(kh.title).split("::").pop() + "\u2019s changes"
+        : kh && kh.kind === "open" && kh.tab === "question" ? String(p.look).split("::").pop() + " waits on your answer"
+        : kh && kh.kind === "open" ? "A question about " + String(p.look).split("::").pop()
         : kh && kh.kind === "ask" && p.ask === "help" ? "A question for MindFlock" : "";
       words.appendChild(el("b", line.held && !head ? "dsp-warn" : "", head || line.where));
       if (line.why) words.appendChild(el("div", "dsp-plan-why", line.why));
@@ -646,7 +670,9 @@ var MindFlockDispatch = (function () {
       if (k && k.kind !== "command") {
         var acts = el("div", "dsp-acts dsp-kind-acts");
         if (k.kind === "open")
-          acts.appendChild(button("dsp-act is-primary", k.label, function () { hide(); if (HOOKS.open) HOOKS.open(k.title); }));
+          acts.appendChild(button("dsp-act is-primary", k.label, function () { hide(); openOn(k.title, k.tab); }));
+        if (k.kind === "needs")
+          acts.appendChild(button("dsp-act is-primary", k.label, function () { hide(); openNeeds(); }));
         if (k.kind === "ask")
           acts.appendChild(button("dsp-act" + (p.ask === "help" ? " is-primary" : ""), k.label, function () { askHelp(p.quote || text); }));
         box.appendChild(acts);
@@ -892,6 +918,7 @@ var MindFlockDispatch = (function () {
     field.placeholder = "Tell your agents anything\u2026";
     field.setAttribute("aria-label", "Tell your agents anything");
     field.addEventListener("input", paintCount);
+    field.value = keptDraft();
     form.appendChild(field);
     // Where it goes, above Send, as you type (judge 5 daily 2).
     var plan = el("div", "dsp-plan hidden");
@@ -948,9 +975,22 @@ var MindFlockDispatch = (function () {
   }
   function scrollEnd() { if (D.els) D.els.log.scrollTop = D.els.log.scrollHeight; }
 
+  // The words typed and not yet sent survive a reload (judge 12): only the
+  // text, never an attachment's contents (an attachment is a path in it).
+  var DRAFT_KEY = "mf.dispatch.draft";
+  function keepDraft(v) {
+    try {
+      if (v && v.trim()) localStorage.setItem(DRAFT_KEY, v);
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch (e) { /* private mode: nothing kept */ }
+  }
+  function keptDraft() {
+    try { return localStorage.getItem(DRAFT_KEY) || ""; } catch (e) { return ""; }
+  }
   function paintCount() {
     if (!D.els) return;
     var v = D.els.field.value;
+    keepDraft(v);
     planSoon();
     D.els.count.textContent = D.sendSoon ? "Sending\u2026" : D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
     D.els.go.disabled = !v.trim() || D.sending || !!D.attaching;
@@ -1125,7 +1165,7 @@ var MindFlockDispatch = (function () {
   return {
     mount: mount, show: show, hide: hide, prefill: prefill, hooks: hooks,
     verbOnName: verbOnName, verbQuestion: verbQuestion,
-    kindAction: kindAction, serverCommandText: serverCommandText,
+    kindAction: kindAction, serverCommandText: serverCommandText, keepDraft: keepDraft, keptDraft: keptDraft,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
     readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, moveRowLabel: moveRowLabel, hasRef: hasRef,
     planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,

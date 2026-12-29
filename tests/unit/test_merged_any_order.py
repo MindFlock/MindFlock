@@ -617,3 +617,23 @@ def test_a_sessions_first_commit_is_looked_at_now_not_on_the_next_pass(srv):
     assert drv.rows_moved([row]) is False
     # Another computer's rows are its own business.
     assert drv.rows_moved([dict(row, lineage_id="L-r", device="mac-mini")]) is False
+
+
+def test_merged_work_ready_to_review_keeps_work_on_every_row(tmp_path, srv):
+    """Judge 12 recheck 4: `work` in GET /api/instances was null for 4 to
+    13 s after a merge while the sidebar said Ready to review. A merged row
+    still marked ready_to_check, with no verify, raised in the overlay and
+    every row after it lost its work."""
+    trip = Trip(tmp_path, srv, origin=False)
+    trip.agent_writes()
+    trip.commit_in_session()
+    trip.open_work_pass()
+    trip.merge("merge")
+    trip.open_work_pass()
+    assert trip.item()["merged_at"] > 0
+    first = {"title": trip.title, "lineage_id": trip.lid, "ready_to_check": True}
+    after = {"title": "next", "lineage_id": trip.lid, "verify": None}
+    wo.overlay([first, after])
+    for row in (first, after):
+        assert row["work"] and row["work"]["merged"] is True, row
+        assert row["work"]["stage"] in ("deploy", "checking"), row

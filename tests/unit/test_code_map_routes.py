@@ -924,7 +924,7 @@ def test_delete_forgets_red_zone_state_before_kill():
     # teardown (core.session_teardown) holds the Kill: pin the order there.
     from backend.web.core import session_teardown
 
-    assert "_end_session_response(title, wipe=True)" in inspect.getsource(
+    assert "_end_session_response(title, wipe=True" in inspect.getsource(
         server.delete_instance
     )
     src = inspect.getsource(session_teardown._wipe)

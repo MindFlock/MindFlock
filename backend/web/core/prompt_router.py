@@ -270,12 +270,19 @@ _TELL_SPLIT_RE = re.compile(r"\s+to\s+|\s*[:,]\s+")
 _NAME_WORDS = 6
 
 
+def _cap(t: str) -> str:
+    """The first letter capitalised, unless the text starts with a path, a
+    command or a web address ("npm run build", "src/api/users.ts …")."""
+    if not t or _mk.AS_TYPED_RE.match(t):
+        return t
+    return t[:1].upper() + t[1:]
+
+
 def _body(text: str) -> str:
     """The prompt as sent: trimmed, its first letter capitalised when the
     addressing words took the sentence's start ("tell x to fix it" → "Fix
     it")."""
-    t = text.strip()
-    return t[:1].upper() + t[1:] if t else t
+    return _cap(text.strip())
 
 
 def _match(
@@ -1363,8 +1370,7 @@ _LEAD_RE = re.compile(r"^(?:and|also|plus)\s+", re.I)
 def _tidy(text: str) -> str:
     """A thought as a piece quotes it: trimmed, its first letter capitalised
     (its lines kept: a pasted snippet goes as written)."""
-    t = str(text or "").strip()
-    return t[:1].upper() + t[1:] if t else t
+    return _cap(str(text or "").strip())
 
 
 #: A line that starts a fenced block (or ends one).
@@ -2616,6 +2622,16 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
     if (
         target
         and pick.get("sure")
+        and not _shares_substance(text, by_title.get(target) or {}, rows, reply=True)
+    ):
+        # Only a web address's host or a common word in common: no reason
+        # to name that session (judge 12: a Sentry link "shared words" with
+        # docs-refresh).
+        pick = dict(pick, target=None, new=True, sure=False)
+        target = None
+    if (
+        target
+        and pick.get("sure")
         and _weak(text, said, by_title.get(target) or {}, rows)
     ):
         # One word that other sessions share too, or a project named that
@@ -2793,6 +2809,16 @@ def _finish(
         and len(projects or []) >= 2
         and _no_project_clue(guess(piece["text"]))
     ):
+        waits = _answers_a_wait(str(piece.get("quote") or piece["text"]), rows)
+        if waits:
+            return _held(
+                piece["text"],
+                "%s is waiting on you; is this for it?" % waits[0],
+                piece["how"],
+                [place_session(waits[0])]
+                + [place_new(piece["text"], p) for p in (projects or [])[:1]],
+                quote=piece["quote"],
+            )
         return _held(
             piece["text"],
             WHICH_PROJECT,
@@ -2839,6 +2865,39 @@ def ask_first() -> bool:
 UNCLEAR_NEW_WHY = "It isn't clear that this is new work for an agent."
 
 
+#: Words that point at something already there: an answer to a question.
+_ALREADY_RE = re.compile(
+    r"\b(?:we\s+already|already\s+(?:have|use|got|run)|the\s+existing|existing\s+one|"
+    r"instead|the\s+one\s+we|that\s+one|rather\s+than)\b",
+    re.I,
+)
+
+
+def _answers_a_wait(t: str, rows: List[dict]) -> List[str]:
+    """The sessions waiting on you that words pointing at something already
+    there ("use the cache we already have") answer: their question or last
+    reply shares a word of substance with them."""
+    if not _ALREADY_RE.search(t):
+        return []
+    scored = []
+    for r in rows:
+        if r.get("closed") or busy_words(r) != "waiting on you":
+            continue
+        a = _asked(r)
+        said = " ".join(
+            [a["text"], a["command"]] + list(a["choices"]) + [_reply_tail(r)]
+        )
+        # Its words first, then one that asks to add or install something
+        # (what "we already have" refuses), then any other that waits.
+        rank = (
+            0
+            if _shares_substance(t, dict(r, task_headline=said), rows)
+            else 1 if re.search(r"\b(?:add|install|new|introduce)\b", said, re.I) else 2
+        )
+        scored.append((rank, _name(r)))
+    return [n for _rank, n in sorted(scored)]
+
+
 def _offers(t: str, rows: List[dict]) -> List[str]:
     """The sessions waiting on you with an option the words hold."""
     low = t.lower()
@@ -2852,6 +2911,36 @@ def _offers(t: str, rows: List[dict]) -> List[str]:
             for c in _asked(r)["choices"]
         )
     ]
+
+
+_HOW_IT_SHOULD_RE = re.compile(
+    r"\b(?:should(?:n'?t)?|must|needs?\s+to\s+be|doesn'?t|isn'?t|won'?t|can'?t|fails?|"
+    r"failing|crash(?:es|ing)?|broken|throws?|returns?)\b",
+    re.I,
+)
+
+
+def _with_your_list(p: dict, rows: List[dict]) -> dict:
+    """A held piece that could be the person's own (no agent's work in it,
+    no question, no command) has Your list among its choices: the second,
+    when two are already there."""
+    if p.get("to") is not None or p.get("ask"):
+        return p
+    t = str(p.get("quote") or p.get("text") or "")
+    if not t.strip() or _mk.agent_work(t) or _mk.is_question(t) or "\n" in t.strip():
+        return p
+    if _URL_RE.search(t) or _ERROR_RE.search(t) or _mk._CODE_RE.search(t):
+        return p  # a link, an error, code: never the person's own chore
+    if _HOW_IT_SHOULD_RE.search(t):
+        return p  # how the software should behave: an agent's
+    ch = list(p.get("choices") or [])
+    if any(c.get("kind") in ("remind", "ticket", "idea", "schedule") for c in ch):
+        return p
+    mine = place_remind(p["text"], "", "")
+    if len(ch) >= 2 and ch[-1].get("kind") != "new":
+        return p
+    ch = ch[:1] + [mine] if len(ch) >= 2 else ch + [mine]
+    return dict(p, choices=ch)
 
 
 def hold_unclear(pieces: List[dict], rows: Iterable, at: dict) -> List[dict]:
@@ -2872,14 +2961,25 @@ def hold_unclear(pieces: List[dict], rows: Iterable, at: dict) -> List[dict]:
         if said and said.get("path") and said["path"] != to.get("repo_path"):
             to = place_new(p["text"], dict(said, kind="repo"))
             p = dict(p, to=to, why="You said %s." % said["name"])
-        if not _mk.agent_work(t) or _mk.chore(t, rows) or _CHANGE_RE.search(t):
+        waits = _answers_a_wait(t, rows)
+        if waits:
+            # "use the cache we already have" beside billing-export, which
+            # asks about adding redis: an answer, not new work.
+            p = _held(
+                p["text"],
+                "%s is waiting on you; is this for it?" % waits[0],
+                "words",
+                _two([place_session(n) for n in waits], [to]),
+                quote=p["quote"],
+            )
+        elif not _mk.agent_work(t) or _mk.chore(t, rows) or _CHANGE_RE.search(t):
             # What waits on you comes first when the words hold one of its
             # options ("ugh just go w sqlite").
             asks = [place_session(n) for n in _offers(t, rows)]
             p = _held(
                 p["text"], UNCLEAR_NEW_WHY, "words", _two(asks, [to]), quote=p["quote"]
             )
-        out.append(p)
+        out.append(_with_your_list(p, rows))
     return out
 
 
@@ -3024,6 +3124,7 @@ _COMMAND_WORDS = {
     "reopen": "Reopen",
     "move": "Move",
     "rename": "Rename",
+    "ship": "Ship",
 }
 
 
@@ -3065,6 +3166,66 @@ def _status_piece(text: str, title: str) -> dict:
     return p
 
 
+#: "yes to X", "approve X", "ok for X", "no to X": an answer that names
+#: the session it is for, and nothing else.
+_YES_TO_RE = re.compile(
+    r"^(?:(?:ok(?:ay)?|so|well)[\s,]+)?(?P<say>yes|yep|yeah|yup|ok(?:ay)?|sure|approve[ds]?|"
+    r"accept|allow|lgtm|go\s+ahead|no|nope|nah|deny|reject|decline)\b[\s,]*"
+    r"(?:(?:to|for|on|with|from)\s+)?(?P<rest>.+?)[\s.!]*$",
+    re.I,
+)
+
+
+#: "which ones are waiting on me", "whats going on", "whats everyone doing":
+#: the fleet at a glance, Needs you.
+_NEEDS_YOU_RE = re.compile(
+    r"^(?:(?:ok|so|hey|um+|uh+)[\s,]+)*(?:"
+    r"(?:which|what)(?:\s+ones?|\s+sessions?|\s+agents?)?(?:'?s|\s+is|\s+are)?\s+(?:still\s+)?"
+    r"(?:waiting|blocked)\s+(?:on|for)\s+(?:me|my\s+(?:ok|answer|input))"
+    r"|(?:who|anything|anyone|anybody|is\s+anything|is\s+anyone|does\s+anything|does\s+anyone)"
+    r"(?:'?s|\s+is)?\s+(?:still\s+)?(?:waiting|blocked)\s+(?:on|for)\s+me"
+    r"|(?:what'?s|whats|what\s+is)\s+(?:(?:um|uh)\s+)*(?:what'?s\s+|whats\s+)?(?:waiting|blocked)\s+(?:on|for)\s+me"
+    r"|(?:what'?s|whats|what\s+is)\s+going\s+on|what'?s\s+happening|whats\s+happening"
+    r"|(?:what'?s|whats|what\s+is|what\s+are)\s+(?:everyone|everybody|they|the\s+agents|my\s+agents|all\s+the\s+agents)\s+(?:doing|up\s+to)"
+    r"|what\s+needs\s+me|what\s+needs\s+my\s+(?:attention|ok|answer)"
+    r")(?:\s+(?:right\s+)?now|\s+rn|\s+today|\s+at\s+the\s+moment)?[\s?.!]*$",
+    re.I,
+)
+
+
+def _yes_to_named(text: str, rows: List[dict]) -> Optional[dict]:
+    """ "yes to billing-export" while billing-export waits on you: the answer
+    to THAT question, never a message queued behind it. A yes to a
+    permission, a command or a plan is never pressed from loose words, so
+    it is held with Open its question first and no session choice; None
+    when the words hold more than the name or it waits on nothing."""
+    m = _YES_TO_RE.match(" ".join(str(text or "").split()))
+    if not m:
+        return None
+    left = [w for w in _mk._toks(m.group("rest")) if w not in _mk._CMD_FILLER]
+    if not left:
+        return None
+    row = _mk.named(" ".join(left), rows)[0]
+    if row is None or busy_words(row) != "waiting on you":
+        return None
+    title = _name(row)
+    name_words = _mk._toks(title.split("::", 1)[-1])
+    if any(not any(_mk._close(w, n) for n in name_words) for w in left):
+        return None
+    no = m.group("say").lower() in ("no", "nope", "nah", "deny", "reject", "decline")
+    p = _held(
+        text,
+        "%s waits on your answer: open its question and %s it there."
+        % (title, "refuse" if no else "answer"),
+        "kind",
+        [],
+    )
+    p["ask"] = "status"
+    p["look"] = title
+    p["look_tab"] = "question"
+    return p
+
+
 def _kind_piece(
     text: str,
     rows: List[dict],
@@ -3080,6 +3241,18 @@ def _kind_piece(
     agent and nothing starts; ``ask`` says which row the top box leads with
     (``command`` with its ``command``, ``help``, ``status`` with ``look``)."""
     every = rows + [r for r in sessions if "::" in str(r.get("title") or "")]
+    held = _yes_to_named(text, rows)
+    if held is not None:
+        return held
+    if _NEEDS_YOU_RE.match(" ".join(str(text or "").split())):
+        p = _held(
+            text,
+            "What waits on you and what everyone is doing: Needs you shows it.",
+            "kind",
+            [],
+        )
+        p["ask"] = "needs_you"
+        return p
     k = _mk.kind_of(
         text,
         every,
@@ -3091,6 +3264,61 @@ def _kind_piece(
     if k is None:
         return None
     kind = k["kind"]
+    if kind == "command" and k.get("at"):
+        # MindFlock can't do a command at a set time yet: held, the command
+        # row first, a reminder offered (never the place).
+        what = "all" if k.get("all") else k.get("title") or ""
+        p = _held(
+            text,
+            "MindFlock can't %s %s at a set time yet (%s). Do it now, or keep a "
+            "reminder?"
+            % (
+                _COMMAND_WORDS.get(k["verb"], k["verb"]).lower(),
+                what,
+                _lower_first(re.sub(r"^Once\s+", "", k["at"])),
+            ),
+            "kind",
+            [place_remind(_cap(k.get("prompt") or text), k.get("due") or "", k["at"])],
+        )
+        p["ask"] = "command"
+        p["command"] = {x: k[x] for x in ("verb", "title", "all", "to") if k.get(x)}
+        p["at"] = k["at"]
+        return p
+    if kind == "timed_name":
+        return _held(
+            text,
+            "It names %s and a time (%s), but not what should happen then."
+            % (k["title"], _lower_first(re.sub(r"^Once\s+", "", k["at"]))),
+            "kind",
+            [
+                place_session(k["title"]),
+                place_remind(_cap(k["prompt"]), k.get("due") or "", k["at"]),
+            ],
+        )
+    if kind == "command" and k["verb"] == "delete" and k.get("title"):
+        # Deleting is done by hand in the app; the box offers Close, which
+        # keeps the work. Never typed to the agent.
+        p = _held(
+            text,
+            "Deleting is done by hand in the app. Close %s keeps its work in "
+            "Recently closed." % k["title"],
+            "kind",
+            [],
+        )
+        p["ask"] = "command"
+        p["command"] = {"verb": "close", "title": k["title"]}
+        return p
+    if kind == "command" and k["verb"] == "ship" and k.get("title"):
+        p = _held(
+            text,
+            "Ship %s: its ship choice opens; nothing is shipped from the box."
+            % k["title"],
+            "kind",
+            [],
+        )
+        p["ask"] = "command"
+        p["command"] = {"verb": "ship", "title": k["title"]}
+        return p
     if kind == "command":
         verb = (
             "Bring back"
@@ -3125,6 +3353,11 @@ def _kind_piece(
             [],
         )
         p["ask"] = "help"
+        return p
+    if kind == "status" and k.get("tab") == "diff":
+        p = _status_piece(text, k["title"])
+        p["why"] = "%s's changes: its Diff opens. Nothing is sent." % k["title"]
+        p["look_tab"] = "diff"
         return p
     if kind == "status":
         return _status_piece(text, k["title"])
@@ -3171,7 +3404,8 @@ def _kind_piece(
             "prompt": prompt,
         }
         known = _known_projects(rows, projects) if projects else []
-        here = _project_named(text, rows, projects) if projects else None
+        # A project the words name wins, also over the one at hand.
+        here = _project_named(text, rows, projects or [])
         if here is None and len(known) == 1:
             here = {"name": known[0][0], "path": known[0][1]}
         if here is None and len(known) > 1:
@@ -3427,6 +3661,14 @@ def _new_needs_a_project(t: str, p: dict, rows: List[dict], projects, guess) -> 
         for name, path in known
         if name != to.get("repo_name")
     ]
+    waits = _answers_a_wait(t, rows)
+    if waits:
+        return _held(
+            t,
+            "%s is waiting on you; is this for it?" % waits[0],
+            "words",
+            _two([place_session(waits[0])], [to]),
+        )
     return _held(t, WHICH_PROJECT, "words", _two([to], alts))
 
 
@@ -3509,7 +3751,7 @@ def _placed(
             "New work in %s, as it says." % here["name"],
             "words",
         )
-    named = _project_named(t, rows, projects) if projects else None
+    named = _project_named(t, rows, projects or [])
     if named and _mk.agent_work(t) and named_inside(t, rows)[0] is None:
         # Work in a project the words name: new there, unless a session of
         # that project shares its words (then ask, that session first).
@@ -3518,7 +3760,9 @@ def _placed(
         mine = [
             c
             for c in [pick.get("target")] + list(pick.get("choices") or [])
-            if c and _repo(by_title.get(c) or {}) == named["name"]
+            if c
+            and _repo(by_title.get(c) or {}) == named["name"]
+            and _shares_substance(t, by_title.get(c) or {}, rows)
         ]
         if not mine:
             return _piece(
@@ -3536,6 +3780,47 @@ def _placed(
             [place_session(mine[0]), place_new(t, named)],
         )
     return _piece_by_words(t, rows, guess)
+
+
+_ADDRESS_RE = re.compile(
+    r"\b(?:https?://|www\.)\S+|\b[\w.-]+\.(?:com|org|net|io|dev|app)\b\S*", re.I
+)
+
+
+#: Words (as stemmed) that say nothing of what the work is about.
+_THIN_WORDS = frozenset(
+    "gett get got make mak need want look lot lots thing things stuff since still "
+    "again issue issues problem problems help start starte work working broken break "
+    "new old one ones some these those time times".split()
+)
+
+
+def _shares_substance(
+    text: str, row: dict, rows: List[dict], reply: bool = False
+) -> bool:
+    """The words and ``row``'s name or task share a word of substance: not a
+    common word, not a project's name, not a web address."""
+    t = _ADDRESS_RE.sub(" ", str(text or ""))
+    skip = set()
+    for name, _path in _known_projects(rows, []):
+        skip.update(_repo_guess.words(name))
+    want = {
+        w
+        for w in _repo_guess.words(t)
+        if w not in COMMON_WORDS
+        and w not in _ANSWER_FILLER
+        and w not in skip
+        and w not in _THIN_WORDS
+        and len(w) > 2
+    }
+    have = set(
+        _repo_guess.words(
+            " ".join(
+                [_name(row), _headline(row)] + ([_reply_tail(row)] if reply else [])
+            )
+        )
+    )
+    return bool(want & have)
 
 
 def _model_sends(item: dict) -> bool:
@@ -3646,7 +3931,7 @@ def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
     got = _mk.when(c)
     if got and not got.get("unclear") and _mk.agent_work(got.get("prompt") or ""):
         return True
-    here = _project_named(c, rows, projects) if projects else None
+    here = _project_named(c, rows, projects or [])
     if here and _mk.agent_work(c):
         before = _project_named(left, rows, projects)
         return not before or before["name"] != here["name"]
@@ -3685,7 +3970,7 @@ def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[s
             out[-1] = out[-1] + sep + c
     out = [x.strip(" ,;") for x in out if x.strip(" ,;")]
     if len(out) > 1:
-        out = [x[:1].upper() + x[1:] for x in out]
+        out = [_cap(x) for x in out]
     return out or [t]
 
 
@@ -3912,7 +4197,7 @@ def split(
                     seen.append(key)
                     keep.append(c)
             p["choices"] = keep
-        out.append(p)
+        out.append(_with_your_list(p, rows))
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out

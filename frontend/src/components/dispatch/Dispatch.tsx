@@ -72,6 +72,8 @@ export function placeLabel(p: DPlace): string {
       return p.title ? "New session · " + windowName(p.title) : "New session";
     case "idea":
       return "Saved as an idea";
+    case "remind":
+      return "Your list" + (p.when ? " · " + p.when : "");
     case "schedule":
       return p.when ? "Scheduled · " + p.when : "Scheduled";
     case "ticket":
@@ -88,6 +90,8 @@ export function choiceLabel(p: DPlace): string {
       return "Start a new session";
     case "idea":
       return "Save as an idea";
+    case "remind":
+      return "Put it on Your list" + (p.when ? " · " + p.when : "");
     case "schedule":
       return p.when ? "Schedule it · " + p.when : "Schedule it";
     case "ticket":
@@ -96,7 +100,7 @@ export function choiceLabel(p: DPlace): string {
 }
 
 export function placeIcon(p: DPlace): IconName {
-  return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "schedule" ? "schedule" : "incoming";
+  return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "remind" ? "check" : p.kind === "schedule" ? "schedule" : "incoming";
 }
 
 /** "just now", "4 min ago", "3:40 pm": when a batch was sent. */
@@ -149,7 +153,7 @@ function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held:
   const { data: instances } = useInstances();
   const d = useDispatch();
   const here = piece.to?.kind === "session" ? piece.to.title : "";
-  const sessions = (instances || []).filter((i) => i.title && i.title !== here).slice(0, 8);
+  const sessions = (instances || []).filter((i) => i.title && i.title !== here);
   const go = (to: DPlace) => (held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to));
   const moves = !held && movesLanded(piece);
   const entries: MenuEntry[] = [
@@ -158,6 +162,7 @@ function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held:
     { kind: "group" as const },
     { id: "new", label: "Start a new session", icon: "plus" as IconName, onSelect: () => void go({ kind: "new" }) },
     { id: "idea", label: moves ? KEEP_AS_IDEA : "Save as an idea", icon: "idea" as IconName, onSelect: () => void go({ kind: "idea" }) },
+    { id: "remind", label: "Put it on Your list", icon: "check" as IconName, onSelect: () => void go({ kind: "remind" }) },
   ];
   return (
     <>
@@ -294,7 +299,7 @@ export function DispatchTrail({ batch, variant, onCorrect, onMore }: { batch: DB
   return (
     <div className={"dsp-batch dsp-" + variant} role={variant === "box" ? "status" : undefined} aria-live={variant === "box" ? "polite" : undefined}>
       <div className="dsp-head">
-        {variant === "box" ? <Icon name="check" size={12} /> : <span className="dsp-muted">{whenWords(batch.at)}</span>}
+        {variant === "box" ? <Icon name={batch.pieces.some((p) => p.state === "held" || p.state === "failed") ? "st-asks" : anyWaiting ? "st-waiting" : "check"} size={12} /> : <span className="dsp-muted">{whenWords(batch.at)}</span>}
         <span className="dsp-headline">
           {parts.map((part, i) => (
             <Fragment key={i}>

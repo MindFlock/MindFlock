@@ -583,9 +583,10 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
         from backend.web.core import branch_keep as _keep
 
         risk = _keep.at_risk(inst)
-        if risk is not None:
+        if _keep.holds_branch(risk):
             _keep.keep_on_kill(inst)
             record.kept_branch = risk
+    if inst is not None:
         if removable:
             # A commit made off the branch is named by this folder alone.
             from backend.web.core import finished_tidy as _tidy

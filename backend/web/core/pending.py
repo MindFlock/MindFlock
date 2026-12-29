@@ -376,6 +376,7 @@ def rows(engine=None) -> list:
                 "diff_stat": None,
                 "workspace_missing": False,
                 "sleeping": None,  # nothing launched yet, so nothing asleep
+                "stops_at_turn_end": False,
                 "ready_to_check": None,  # nothing finished yet, so nothing to check
                 # Nothing to branch from until it has started (Branch is
                 # left out for a starting session anyway).

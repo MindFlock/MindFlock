@@ -805,13 +805,28 @@ var MindFlockHome = (function () {
   //       detail, line, dots: [..], route: "Docs review · stop 2 of 5: Push" | "" }
   //   incoming: n | null
   //   needsSig: ""       changes when a card of the Needs you list does }
+  // A row at work while its work waits says the work's line (mobile-flock
+  // busyLine, the desktop's rowStatus): "Checking it live", not the task.
+  function withWorkLines(rows, insts) {
+    if (!FL || typeof FL.busyLine !== "function" || !Array.isArray(insts)) return rows;
+    var by = {};
+    insts.forEach(function (i) { if (i && i.title && !i.device && !by[i.title]) by[i.title] = i; });
+    return rows.map(function (r) {
+      var l = r && !r.quiet && by[r.title] ? FL.busyLine(by[r.title], r.state) : "";
+      if (!l || l === r.line) return r;
+      var c = {};
+      for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) c[k] = r[k];
+      c.line = l;
+      return c;
+    });
+  }
   function paint(m, force) {
     if (!H.els || !m) return;
     H.model = m;
     // The server's one count, or null until it has answered: the page never
     // shows a number of its own.
     var need = needsYouCount(H.decisions);
-    var rows = m.rows || [];
+    var rows = withWorkLines(m.rows || [], m.insts);
     var working = rows.filter(function (r) { return r.group === "working"; });
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
     var quiet = quietRows(rows, H.decisions);

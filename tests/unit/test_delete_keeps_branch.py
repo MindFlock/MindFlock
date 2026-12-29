@@ -215,3 +215,55 @@ def test_every_delete_door_passes_the_word_and_defaults_to_keeping(
         ("many", ["a", "b"], False),
         ("many", ["a", "b"], True),
     ]
+
+
+def _detached_commit(wt, branch):
+    _git(wt, "checkout", "-q", "--detach")
+    (wt / "try.txt").write_text("an experiment\n")
+    _git(wt, "add", "-A")
+    _git(wt, "commit", "-q", "-m", "experiment")
+    sha = _git(wt, "rev-parse", "HEAD")
+    _git(wt, "checkout", "-q", branch)
+    return sha
+
+
+@pytest.mark.parametrize("tick", [True, False])
+def test_a_commit_made_off_the_branch_survives_a_delete_with_or_without_the_tick(
+    w, tmp_path, client, tick
+):
+    """Judge 12, blocker 2: with "Also delete its branch" ticked, a commit
+    made on a detached HEAD was lost, and the count beside the box left it
+    out."""
+    eng, _ = w
+    repo = _repo(tmp_path)
+    inst = _add(eng, GitInst("search-index", repo, tmp_path / "wt", commits=1))
+    sha = _detached_commit(tmp_path / "wt", inst.Branch)
+    r = client.get("/api/delete-check", params={"titles": "search-index"})
+    assert r.json()["commits"] == 2  # the branch's one and the loose one
+    assert r.json()["sessions"][0]["loose"] == 1
+    session_end.end_session(
+        eng, "search-index", wipe=True, scrub=True, delete_branch=tick
+    )
+    assert not (tmp_path / "wt").exists()
+    loose = inst.Branch + "-loose-" + sha[:7]
+    assert loose in _branches(repo)
+    assert _git(repo, "rev-parse", loose) == sha
+    assert (inst.Branch in _branches(repo)) is (not tick)
+
+
+def test_only_a_loose_commit_counts_and_keeps_no_branch_without_work(w, tmp_path):
+    eng, _ = w
+    repo = _repo(tmp_path)
+    inst = _add(eng, GitInst("empty", repo, tmp_path / "wt"))
+    sha = _detached_commit(tmp_path / "wt", inst.Branch)
+    risk = branch_keep.at_risk(inst)
+    assert risk == {
+        "branch": inst.Branch,
+        "commits": 1,
+        "branch_commits": 0,
+        "loose": 1,
+    }
+    assert not branch_keep.holds_branch(risk)
+    session_end.end_session(eng, "empty", wipe=True, scrub=True)
+    assert inst.Branch not in _branches(repo)  # nothing of its own
+    assert _git(repo, "rev-parse", inst.Branch + "-loose-" + sha[:7]) == sha

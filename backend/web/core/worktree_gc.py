@@ -111,7 +111,7 @@ import tempfile
 import threading
 import time
 import zlib
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from backend import gitutil
 from backend.session.git.created import forget_records, load_records
@@ -2136,6 +2136,19 @@ def _classify(
             keep(B_UNTRACKED, _plural(sc["untracked"], "untracked file"))
             holds = True
 
+    if kind == KIND_WORKTREE and sc is not None:
+        # The same rule as "Clear it" (finished_tidy.unseen_work): an edit
+        # git was told not to look at, or a commit no branch has, goes with
+        # the folder, so the folder is never "safe" (judge 12, blocker 1).
+        from backend.web.core import finished_tidy as _ft
+
+        unseen = _ft.unseen_work(
+            path, rec.get("repo") or "", str(rec.get("branch") or "")
+        )
+        if unseen:
+            keep(B_UNCOMMITTED if unseen == _ft.K_HIDDEN else B_UNPUSHED, unseen)
+            holds = True
+
     unsaved_at = -1
     if kind == KIND_CLONE:
         branch = _out(path, "symbolic-ref", "--quiet", "--short", "HEAD") or ""
@@ -2274,7 +2287,11 @@ def _classify(
     # listed on the item, and saved into the kept-work folder before any
     # removal (:func:`save_ignored`). Only when they can't be saved — too
     # many, too large, or the check didn't finish — do they keep the item.
-    risk = at_risk_ignored(path, rec.get("repo") or "" if kind == KIND_WORKTREE else "")
+    # ``output``: as "Clear it" counts them, so a report in out/ is saved
+    # aside here too, never removed with the folder.
+    risk = at_risk_ignored(
+        path, rec.get("repo") or "" if kind == KIND_WORKTREE else "", output=True
+    )
     item["at_risk"] = {k: risk[k] for k in ("files", "count", "bytes", "complete")}
     if not risk["complete"]:
         keep(B_IGNORED_FILES, "couldn't finish checking its gitignored files")
@@ -2390,28 +2407,133 @@ _OUTPUT_DIRS = frozenset(
 _OUTPUT_FILES = (".log", ".tmp", ".swp")
 
 
-def _tool_made(folder: str) -> bool:
-    """An output folder its tool marks as its own (cargo's ``target``, Go's
-    and Composer's ``vendor``): rebuilt, never work."""
-    return any(
-        os.path.exists(os.path.join(folder, f))
-        for f in ("CACHEDIR.TAG", ".rustc_info.json", "modules.txt", "autoload.php")
-    )
+#: The marker files output tools write (cargo, Go, Composer).
+_TOOL_MARKERS = ("CACHEDIR.TAG", ".rustc_info.json", "modules.txt", "autoload.php")
+#: Output folders that a build fills: past either size they are judged as a
+#: build (:func:`_built_apart`), below it their files are saved aside.
+BUILD_BIG_BYTES = 20 * 1024**2
+BUILD_BIG_FILES = 1000
+#: A build writes its files within this span; a file written more than
+#: :data:`BUILD_SLACK_S` outside it was written apart from the build.
+BUILD_SPAN_S = 300.0
+BUILD_SLACK_S = 60.0
+#: An output folder is read at most this far to judge it.
+BUILD_WALK_FILES = 20000
+BUILD_WALK_S = 3.0
+_HASHED_RE = re.compile(r"[.-][0-9a-fA-F_-]{8,}\.[A-Za-z0-9]+$")
+_BUILD_CONFIGS = (
+    "vite.config.",
+    "webpack.config.",
+    "rollup.config.",
+    "next.config.",
+    "svelte.config.",
+    "astro.config.",
+    "tsconfig.json",
+    "Makefile",
+    "CMakeLists.txt",
+    "setup.py",
+    "pyproject.toml",
+)
 
 
-def _surely_regenerable(path: str, rel: str) -> bool:
+def _built_apart(folder: str) -> Optional[frozenset]:
+    """An output folder judged as one build → the files in it written apart
+    from that build (a hand-made file in a tool's ``vendor/``, a report
+    beside the bundles), which are kept aside; or None when it is not
+    judged a build (every file in it counts, as before).
+
+    A build: its tool marked it (the files newer than the marker by more
+    than :data:`BUILD_SLACK_S` are apart), or a big ``dist``/``build``/
+    ``out`` (:data:`BUILD_BIG_BYTES`, :data:`BUILD_BIG_FILES`) whose files
+    have hashed names, or were written within one :data:`BUILD_SPAN_S` with
+    a build config beside it (the files outside that span are apart).
+    A marked folder too large to read in :data:`BUILD_WALK_S` counts as
+    rebuilt whole, as before (judge 12)."""
+    marks = []
+    for m in _TOOL_MARKERS:
+        try:
+            marks.append(os.stat(os.path.join(folder, m)).st_mtime)
+        except OSError:
+            pass
+    name = os.path.basename(folder.rstrip(os.sep))
+    if not marks and name not in ("dist", "build", "out"):
+        return None
+    files: List[Tuple[str, float]] = []
+    total = 0
+    hashed = 0
+    deadline = time.monotonic() + BUILD_WALK_S
+    for dirpath, dirnames, filenames in os.walk(folder):
+        dirnames[:] = [
+            d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))
+        ]
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            files.append((full, st.st_mtime))
+            total += st.st_size
+            hashed += bool(_HASHED_RE.search(fn))
+            if len(files) > BUILD_WALK_FILES or time.monotonic() > deadline:
+                return frozenset() if marks else None
+    if marks:
+        t = max(marks) + BUILD_SLACK_S
+        own = {os.path.join(folder, m) for m in _TOOL_MARKERS}
+        return frozenset(f for f, at in files if at > t and f not in own)
+    if total < BUILD_BIG_BYTES and len(files) < BUILD_BIG_FILES:
+        return None
+    times = sorted(at for _f, at in files)
+    best, lo, j = 0, 0.0, 0
+    for i, at in enumerate(times):
+        while times[j] < at - BUILD_SPAN_S:
+            j += 1
+        if i - j + 1 > best:
+            best, lo = i - j + 1, times[j]
+    parent = os.path.dirname(folder.rstrip(os.sep))
+    try:
+        beside = os.listdir(parent)
+    except OSError:
+        beside = []
+    # Written at once is not enough: a thousand results an agent's script
+    # wrote look the same. The names must be a build's (hashed), or a build
+    # config stand beside it; for "out", which holds results as often as
+    # builds, the config must be the one that builds into it.
+    configs = ("next.config.",) if name == "out" else _BUILD_CONFIGS
+    configured = any(b.startswith(configs) for b in beside)
+    if not (hashed >= 0.3 * len(files) or (configured and best >= 0.9 * len(times))):
+        return None
+    lo, hi = lo - BUILD_SLACK_S, lo + BUILD_SPAN_S + BUILD_SLACK_S
+    return frozenset(f for f, at in files if not lo <= at <= hi)
+
+
+def _surely_regenerable(
+    path: str, rel: str, built: Optional[Dict[str, Optional[frozenset]]] = None
+) -> bool:
     """:func:`_regenerable`, but not by an output name alone: a folder so
-    called counts as rebuilt only when its tool marked it."""
+    called counts as rebuilt only when it was judged one build
+    (:func:`_built_apart`), and then not the files in it written apart from
+    that build. ``built``: the judgements of one look, by folder."""
     parts = [p for p in rel.replace("\\", "/").split("/") if p]
     if not parts:
         return True
+    built = {} if built is None else built
     rest = []
     for i, p in enumerate(parts):
         if p in _OUTPUT_DIRS and (
             i < len(parts) - 1 or os.path.isdir(os.path.join(path, *parts))
         ):
-            if _tool_made(os.path.join(path, *parts[: i + 1])):
-                return True
+            folder = os.path.join(path, *parts[: i + 1])
+            if folder not in built:
+                built[folder] = _built_apart(folder)
+            apart = built[folder]
+            if apart is not None:
+                if i == len(parts) - 1:
+                    # The folder itself: walked only when it holds such files.
+                    return not apart
+                return os.path.join(path, *parts) not in apart and not any(
+                    a.startswith(os.path.join(path, *parts) + os.sep) for a in apart
+                )
             continue
         rest.append(p)
     if not rest:
@@ -2497,8 +2619,10 @@ def at_risk_ignored(
     ``dist/`` … and logs count too (a folder cleared with nobody looking
     must lose none of them). Read-only."""
 
+    built: Dict[str, Optional[frozenset]] = {}
+
     def rebuilt(rel: str) -> bool:
-        return _surely_regenerable(path, rel) if output else _regenerable(rel)
+        return _surely_regenerable(path, rel, built) if output else _regenerable(rel)
 
     out = {"files": [], "count": 0, "bytes": 0, "complete": True}
     cp = _git(
@@ -2527,7 +2651,13 @@ def at_risk_ignored(
             out["complete"] = False
             return False
         full_path = os.path.join(path, rel)
-        if os.path.islink(full_path) or not os.path.isfile(full_path):
+        if os.path.islink(full_path):
+            # An ignored link outside the rebuilt folders is kept as a link
+            # (judge 12): "Clear it" and Disk cleanup put it back as one.
+            if output:
+                found.append(rel)
+            return True
+        if not os.path.isfile(full_path):
             return True
         env = output and os.path.basename(rel).startswith(".env")
         if main and not env and _same_file(full_path, os.path.join(main, rel)):
@@ -2575,6 +2705,14 @@ def at_risk_ignored(
     return out
 
 
+def copy_kept(src: str, dst: str) -> None:
+    """Copy one kept-aside file, a link as the link it is."""
+    if os.path.islink(src):
+        os.symlink(os.readlink(src), dst)
+    else:
+        shutil.copy2(src, dst)
+
+
 def save_ignored(item: dict, dest: str = "", now: Optional[float] = None) -> str:
     """Copy ``item``'s at-risk gitignored files (:func:`at_risk_ignored`,
     looked up afresh) into ``<dest>/ignored/`` — ``dest`` default: a new
@@ -2583,7 +2721,7 @@ def save_ignored(item: dict, dest: str = "", now: Optional[float] = None) -> str
     the caller then removes nothing."""
     path = item["path"]
     repo = item.get("repo") or "" if item.get("kind") == KIND_WORKTREE else ""
-    risk = at_risk_ignored(path, repo, full=True)
+    risk = at_risk_ignored(path, repo, full=True, output=True)
     if not risk["complete"]:
         raise RuntimeError("couldn't finish checking its gitignored files")
     if not risk["count"]:
@@ -2607,7 +2745,7 @@ def save_ignored(item: dict, dest: str = "", now: Optional[float] = None) -> str
         src = os.path.join(path, rel)
         dst = os.path.join(target, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(src, dst)
+        copy_kept(src, dst)
     with open(os.path.join(dest, "ignored-files.txt"), "w", encoding="utf-8") as f:
         f.write(
             "Gitignored files that existed only in %s, copied here before it "

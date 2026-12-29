@@ -821,3 +821,32 @@ def test_the_page_dispatches_each_act_and_a_note_needs_words():
     )
     css = MOBILE_CSS.read_text()
     assert ".fl-go-does {" in css and ".fl-yn.fl-yn-sm {" in css
+
+
+def test_a_row_at_work_while_its_work_is_checked_live_says_so():
+    """Judge 12 recheck 4: the live check's verify ("working", verifying)
+    made the phone's row say its task for good while work said Checking it
+    live. The desktop's rowStatus: at work, line 2 is the work's line."""
+    inst = {
+        "title": "t2",
+        "work": {
+            "id": "w",
+            "stage": "checking",
+            "line": "Checking it live",
+            "merged": True,
+        },
+    }
+    assert run(f"F.busyLine({json.dumps(inst)}, 'working')") == "Checking it live"
+    assert run(f"F.busyLine({json.dumps(inst)}, 'idle')") == ""
+    building = dict(
+        inst,
+        work={"id": "w", "stage": "building", "line": "Being built", "merged": False},
+    )
+    assert run(f"F.busyLine({json.dumps(building)}, 'working')") == ""
+    assert run("F.busyLine({title: 'x'}, 'working')") == ""
+
+
+def test_the_home_list_draws_that_line_on_the_row():
+    home = (ROOT / "backend" / "web" / "static" / "mobile-home.js").read_text()
+    assert "var rows = withWorkLines(m.rows || [], m.insts);" in home
+    assert "FL.busyLine(by[r.title], r.state)" in home

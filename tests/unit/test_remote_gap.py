@@ -152,7 +152,7 @@ def test_paused_before_push_with_no_remote_offers_skip_and_how(tmp_path):
     assert card["yes"]["label"] == "Skip this stop"
     assert (
         card["yes"]["effect"]
-        == "acme-api has no remote: “Push” can't run. Skips it and carries on; nothing is pushed"
+        == "acme-api has no remote: “Push” can't run. Skips it; the route finishes; nothing is pushed"
     )
     assert "origin" not in card["yes"]["effect"].replace("remote add origin", "")
     assert card["_acts"]["yes"] == card["_acts"]["skip"]

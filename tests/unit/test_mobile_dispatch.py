@@ -532,3 +532,39 @@ def test_the_phone_shows_the_kinds_rows_in_the_desktops_words():
         "rename usage-report to usage-monthly",
         None,
     ]
+
+
+@needs_node
+def test_the_phone_shows_judge_12s_kinds_in_the_desktops_words():
+    """Needs you, a diff, a waiting question and a ship are rows of their
+    own; delete is the close question (the words verbOnName reads)."""
+    got = run(
+        "["
+        "D.kindAction({to: null, ask: 'needs_you'}),"
+        "D.kindAction({to: null, ask: 'status', look: 'api-docs', look_tab: 'diff'}).label,"
+        "D.kindAction({to: null, ask: 'status', look: 'billing-export', look_tab: 'question'}).label,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'ship', title: 'docs-refresh'}}).label,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'close', title: 'worker-api'}, why: 'w'}).words"
+        "]"
+    )
+    assert got == [
+        {"kind": "needs", "label": "Open Needs you"},
+        "Open api-docs\u2019s diff",
+        "Open billing-export\u2019s question",
+        "Open docs-refresh to ship it",
+        "close worker-api",
+    ]
+
+
+@needs_node
+def test_the_phone_keeps_the_typed_words_over_a_reload_until_sent():
+    got = run(
+        "(() => { const m = {}; global.localStorage = {"
+        " setItem: (k, v) => { m[k] = String(v); }, getItem: (k) => (k in m ? m[k] : null),"
+        " removeItem: (k) => { delete m[k]; } };"
+        " D.keepDraft('tell flaky-ci to retry'); const a = D.keptDraft();"
+        " D.keepDraft('   '); const b = D.keptDraft();"
+        " D.keepDraft('x'); D.keepDraft(''); const c = D.keptDraft();"
+        " return [a, b, c]; })()"
+    )
+    assert got == ["tell flaky-ci to retry", "", ""]

@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is closed, its folder goes after ten minutes (yours after a day) when
   everything in it is on a branch; Reopen puts it back at the same path, with
   its small ignored files. Anything not committed, or in doubt, stays.
-  Folders from before the update wait for one card: **Clear it**. Finished
+  Disk cleanup and Delete follow the same rule. Folders from before the
+  update wait for one card: **Clear it**. Finished
   workers fold under their parent in Recently closed.
 - **Moving a session.** Between this version and an older one the work goes
   whole and the conversation as a summary, said before the click. A session
@@ -48,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the words are clear (a session's name, an option of an open question, an
   instruction with its project); else it asks, best guess first. The phone
   does the same.
+- **The top box loses nothing.** Words not sent are there again after Esc, a
+  click outside or a reload. Undo stays on screen when the box closes, and
+  gives the words back. A message that has no place yet leads the box's list
+  until you place it. While the box is open no key reaches a terminal.
+  Elsewhere... and Move it... list every session, and Your list.
 - First run: one click picks a folder. A missing folder is said where you
   typed it. Routes shows one number on the desktop and the phone.
 

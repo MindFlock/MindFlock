@@ -1204,7 +1204,7 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices")
     # The kind's rows (brief w130): a command, Ask, Open a session; only
     # when the router set them.
-    extra_keys = ("ask", "look", "command", "offer_help")
+    extra_keys = ("ask", "look", "look_tab", "command", "offer_help", "at")
     return JSONResponse(
         {
             "pieces": [

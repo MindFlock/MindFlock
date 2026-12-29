@@ -108,15 +108,20 @@ export function pieceOf(raw: unknown): Piece {
   const to = placeOf(r.to, why);
   const choices = (Array.isArray(r.choices) ? r.choices : []).map((c) => placeOf(c, "You picked it")).filter((c): c is Place => !!c);
   const ask = str(r.ask);
+  // "ship X": the box never ships; it opens X, where you read it and ship.
+  const ship = !to && ask === "command" && str(obj(r.command).verb) === "ship" ? str(obj(r.command).title) : "";
+  if (ship) return { quote, text: str(r.text) || quote, to: null, why, choices: [], ask: "status", look: ship, lookTab: "ship" };
   return {
     quote,
     text: str(r.text) || quote,
     to,
     why: to ? "" : why || "Not sure where this goes",
     choices: to ? [] : choices,
-    ...(!to && (ask === "command" || ask === "help" || ask === "status") ? { ask } : {}),
+    ...(!to && (ask === "command" || ask === "help" || ask === "status" || ask === "needs_you") ? { ask } : {}),
     ...(!to && str(r.look) ? { look: str(r.look) } : {}),
+    ...(!to && str(r.look) && (r.look_tab === "diff" || r.look_tab === "question") ? { lookTab: r.look_tab } : {}),
     ...(!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {}),
+    ...(!to && ask === "command" && str(r.at) ? { timed: true } : {}),
     ...(!to && r.offer_help === true ? { offerHelp: true } : {}),
   };
 }

@@ -274,7 +274,9 @@ def _hidden_edits(path: str) -> bool:
 _MADE_RE = re.compile(r"^(?:commit|cherry-pick|revert|am|merge)\b")
 
 
-def loose_commits(path: str, repo: str, branch: str) -> Optional[List[str]]:
+def loose_commits(
+    path: str, repo: str, branch: str, landed: Optional[list] = None
+) -> Optional[List[str]]:
     """The commits made in this folder that no branch has and that were never
     on its branch (made on a detached HEAD, or on a branch deleted since),
     newest first: only this folder's own reflog names them, and that goes
@@ -302,7 +304,49 @@ def loose_commits(path: str, repo: str, branch: str) -> Optional[List[str]]:
         known.add(sha)
         if not _held_elsewhere(repo, sha):
             out.append(sha)
+    if out and branch:
+        out = [sha for sha in out if not _work_landed(repo, sha, branch, landed)]
     return out
+
+
+def _work_landed(repo: str, sha: str, branch: str, into: Optional[list]) -> bool:
+    """Whether the work of a commit no branch has is in the branch (or its
+    base) already, byte for byte: amended in the middle of a rebase and
+    rebased again, or a side branch squash-merged into it and deleted
+    (judge 12). Nothing is lost with it; its sha is noted in ``into`` so a
+    ref under our own prefix can keep it anyway (:func:`keep_landed`)."""
+    bases = ["refs/heads/" + branch] + [
+        b for b in gc.base_refs(repo, "") if b != "refs/heads/" + branch
+    ]
+    try:
+        found = bool(gc.merged_into(repo, sha, bases) or gc.landed(repo, sha, bases))
+    except Exception:  # noqa: BLE001 — unsure: it counts
+        return False
+    if found and into is not None:
+        into.append(sha)
+    return found
+
+
+#: Where the commits a folder made whose work landed in its branch are kept
+#: by name when the folder goes (out of the branch list, never pushed).
+LANDED_PREFIX = "refs/mindflock/landed/"
+
+
+def keep_landed(path: str, branch: str) -> List[str]:
+    """Name the commits of ``path`` whose work landed in ``branch``
+    (:func:`loose_commits`' ``landed``) under :data:`LANDED_PREFIX` before
+    the folder goes → the refs made."""
+    repo = gc.main_repo_of(path)
+    if not repo or not branch:
+        return []
+    landed: list = []
+    loose_commits(path, repo, branch, landed)
+    refs = []
+    for sha in landed:
+        ref = LANDED_PREFIX + sha
+        if gc._git(repo, "update-ref", ref, sha).returncode == 0:
+            refs.append(ref)
+    return refs
 
 
 def name_loose_commits(path: str, branch: str) -> List[str]:
@@ -320,6 +364,20 @@ def name_loose_commits(path: str, branch: str) -> List[str]:
         if gc._git(repo, "branch", "--", name, sha).returncode == 0:
             names.append(name)
     return names
+
+
+def unseen_work(path: str, repo: str, branch: str) -> str:
+    """The work in a folder that ``git status`` never shows and that goes
+    with the folder: an edit git was told not to look at, or a commit no
+    branch has → the plain-words reason it stays ("" when there is none).
+    The one rule for every door that deletes a folder: "Clear it"
+    (:func:`check`) and Disk cleanup (``worktree_gc._classify``, the look,
+    the button and the automatic pass)."""
+    if _hidden_edits(path):
+        return K_HIDDEN
+    if loose_commits(path, repo, branch) != []:
+        return K_LOOSE
+    return ""
 
 
 def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
@@ -380,10 +438,9 @@ def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
         return keep(K_STASH)
     if gc.nested_checkout(path):
         return keep(K_NESTED)
-    if _hidden_edits(path):
-        return keep(K_HIDDEN)
-    if loose_commits(path, repo, branch) != []:
-        return keep(K_LOOSE)
+    unseen = unseen_work(path, repo, branch)
+    if unseen:
+        return keep(unseen)
     risk = gc.at_risk_ignored(path, repo, full=True, output=True)
     if not risk["complete"]:
         return keep(K_IGNORED_UNREAD)
@@ -391,7 +448,7 @@ def check(entry: dict, usage: Optional[gc.Usage] = None) -> dict:
     total = 0
     for rel in files:
         try:
-            total += os.path.getsize(os.path.join(path, rel))
+            total += os.lstat(os.path.join(path, rel)).st_size
         except OSError:
             return keep(K_IGNORED_UNREAD)
     if total > KEEP_MAX_BYTES:
@@ -494,7 +551,7 @@ def _keep_aside(path: str, files: Iterable[str]) -> str:
         src = os.path.join(path, rel)
         dst = os.path.join(target, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(src, dst)
+        gc.copy_kept(src, dst)
     with open(os.path.join(dest, "README.txt"), "w", encoding="utf-8") as f:
         f.write(
             "Gitignored files that existed only in %s, kept here when its "
@@ -644,6 +701,11 @@ def _tidy_locked(entry: dict, usage, srv) -> dict:
         _undo(path, repo, ref, kept, srv)
         return {"ok": False, "why": why_late or K_UNCOMMITTED, "path": path}
     size = _freed(path)
+    try:
+        # Its commits whose work landed in the branch keep a name too.
+        keep_landed(path, str(res.get("branch") or ""))
+    except Exception:  # noqa: BLE001
+        pass
     # Moved work has changes git would refuse to remove: they are pinned
     # above and the tree was checked again just now, so --force loses none.
     err = gc._remove_worktree(repo, path, force=bool(moved))
@@ -984,15 +1046,17 @@ def _put_back_files(kept: str, path: str) -> List[str]:
     if not src_root or not os.path.isdir(src_root):
         return []
     done = []
-    for dirpath, _dirs, files in os.walk(src_root):
-        for fn in files:
+    for dirpath, dirs, files in os.walk(src_root):
+        # A kept link to a folder is listed with the folders (never walked).
+        links = [d for d in dirs if os.path.islink(os.path.join(dirpath, d))]
+        for fn in files + links:
             src = os.path.join(dirpath, fn)
             rel = os.path.relpath(src, src_root)
             dst = os.path.join(path, rel)
             if os.path.lexists(dst):
                 continue
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+            gc.copy_kept(src, dst)
             done.append(rel)
     return done
 

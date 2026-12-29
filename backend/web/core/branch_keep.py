@@ -109,14 +109,45 @@ def at_risk(inst: Any) -> Optional[dict]:
         return None
     hint = str(getattr(inst, "BaseBranch", "") or "")
     n = only_here(repo, branch, hint)
-    if n == 0:
-        return None
+    loose = loose_here(inst, repo, branch)
     if n is None:
         # The branch is not there (already gone): nothing to keep.
         if _git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch):
             return {"branch": branch, "commits": None, "unsure": True}
+        n = 0
+    if n == 0 and not loose:
         return None
-    return {"branch": branch, "commits": n}
+    out: dict = {"branch": branch, "commits": n + loose}
+    if loose:
+        # Commits made off the branch in its folder: a Delete names each
+        # (branch-loose-1a2b3c4), with the tick or without (judge 12).
+        out.update(branch_commits=n, loose=loose)
+    return out
+
+
+def loose_here(inst: Any, repo: str, branch: str) -> int:
+    """How many commits the session's folder made off its branch that no
+    branch has (finished_tidy.loose_commits): a Delete keeps each under its
+    own name, so the confirm's count says them. 0 when unknown."""
+    wt = _worktree(inst)
+    path = str(getattr(wt, "worktreePath", "") or getattr(inst, "Path", "") or "")
+    if not path or not os.path.isdir(path):
+        return 0
+    try:
+        from backend.web.core import finished_tidy as _tidy
+
+        return len(_tidy.loose_commits(path, repo, branch) or [])
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def holds_branch(risk: Optional[dict]) -> bool:
+    """Whether :func:`at_risk`'s answer says the branch itself holds work
+    (or can't tell): only then does a Delete without the tick keep it."""
+    if not risk:
+        return False
+    n = risk.get("branch_commits", risk.get("commits"))
+    return n is None or bool(n) or bool(risk.get("unsure"))
 
 
 def keep_on_kill(inst: Any) -> None:

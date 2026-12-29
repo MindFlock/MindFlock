@@ -319,7 +319,7 @@ def test_a_shown_project_is_kept_on_enter(monkeypatch):
     # Placed afresh in acme-api (the session in front changed), the line
     # said acme-web: acme-web it is.
     fresh = _one(
-        "update the README in acme-web",
+        "update the README",
         guess=lambda t: {
             "kind": "repo",
             "path": "/scratch/repos/acme-api",

@@ -212,7 +212,7 @@ describe("which list the box shows", () => {
     expect(M.footerWords("list", false)).toBe("↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close");
     expect(M.footerWords("many", false)).toBe("Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close");
     expect(M.footerWords("many", true)).toBe("Enter sends each to the session it is about, or starts one · ⇧Enter new line · Tab sends it all to one place · Esc close");
-    expect(M.footerWords("sent", false)).toBe("Esc closes · each session's tile shows “You sent: …”");
+    expect(M.footerWords("sent", false)).toBe("Esc closes · Undo stays a few seconds");
   });
 
   it("the field grows to five lines", () => {

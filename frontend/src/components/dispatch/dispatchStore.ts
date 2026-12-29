@@ -24,6 +24,8 @@ import { create } from "zustand";
 import { api, ApiError } from "../../api/client";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
+import { toast } from "../../lib/toast";
+import { openTopBox } from "../../lib/topBoxOpen";
 
 // --------------------------------------------------------------------------- //
 // The server's shapes
@@ -33,6 +35,7 @@ export type DPlace =
   | { kind: "session"; title: string; also?: string[] }
   | { kind: "new"; title?: string; repo_path?: string; repo_name?: string }
   | { kind: "idea" }
+  | { kind: "remind"; text?: string; due?: string; when?: string }
   | { kind: "schedule"; when?: string; prompt?: string; repo_path?: string; repo_why?: string }
   | { kind: "ticket"; source?: string; id: string; title?: string };
 
@@ -162,6 +165,8 @@ type DispatchStore = {
   /** A held piece given one of its two places, or any place. */
   pick(batch: string, piece: string, choice: number | DPlace): Promise<void>;
   hideTrail(): void;
+  /** Show a batch in the top box again (a held one, to place it). */
+  showTrail(id: string): void;
   openPanel(opts?: { text?: string; listen?: boolean }): void;
   closePanel(): void;
   togglePanel(): void;
@@ -321,6 +326,9 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     hideTrail() {
       if (get().shownId !== null) set({ shownId: null });
     },
+    showTrail(id) {
+      set({ shownId: id });
+    },
     openPanel(opts) {
       set({ panelOpen: true, ...(opts?.text !== undefined ? { handed: opts.text } : {}), ...(opts?.listen ? { listen: true } : {}) });
       void get().load();
@@ -338,6 +346,57 @@ export const useDispatch = create<DispatchStore>((set, get) => {
 /** The batch the top box shows, or null. */
 export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatch | null {
   return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
+}
+
+/** A held message is offered in the empty box this long. */
+export const HELD_FOR_S = 24 * 3600;
+const HELD_MAX = 3;
+
+/** The batches with a piece that waits for a place, newest first. */
+export function heldBatches(batches: readonly DBatch[], now: number = Date.now()): DBatch[] {
+  return batches
+    .filter((b) => now / 1000 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held"))
+    .slice(-HELD_MAX)
+    .reverse();
+}
+
+/** The box closes over its trail. What the trail could still do stays on
+ * screen: Undo while a piece has not gone, a held piece's place (judge 12,
+ * blockers 2 and 3). */
+export function leaveTrail(now: number = Date.now()): void {
+  const s = useDispatch.getState();
+  const b = shownBatch(s);
+  s.hideTrail();
+  if (!b) return;
+  const held = b.pieces.filter((p) => p.state === "held");
+  const going = b.pieces.filter((p) => p.state === "waiting" && p.undo.can);
+  if (going.length) {
+    const left = Math.max(...going.map((p) => (p.goes_at ? p.goes_at - now / 1000 : p.seconds_left || 0)));
+    const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
+    toast((going.length === 1 ? "Sending it" : "Sending " + going.length + " thoughts") + extra, {
+      icon: "st-waiting",
+      duration: Math.max(2000, Math.ceil(left * 1000)),
+      action: {
+        label: "Undo",
+        onClick: () => {
+          for (const p of going) void useDispatch.getState().undo(b.id, p.id);
+          // The words come back in the box, to change or send elsewhere.
+          openTopBox(going.length === b.pieces.length && b.text ? b.text : going.map((p) => p.quote).join("\n"));
+        },
+      },
+    });
+  } else if (held.length) {
+    toast(held.length === 1 ? "Not sent yet: it needs a place" : held.length + " thoughts not sent yet: they need a place", {
+      icon: "st-waiting",
+      action: {
+        label: "Choose",
+        onClick: () => {
+          openTopBox("");
+          useDispatch.getState().showTrail(b.id);
+        },
+      },
+    });
+  }
 }
 
 /** Tests: forget everything (and every timer). */
