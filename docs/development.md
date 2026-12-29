@@ -905,7 +905,9 @@ Shots need Chrome: on `PATH`, `$MINDFLOCK_CHROME`, or macOS's
   stay out of it);
 - `claude` is a stub (`scripts/mfpreview/stub_agent.py`) that plays a
   scripted screen per session — working, idle, a permission question, a
-  crash — no login, no tokens; it reacts to a key or a typed line;
+  crash — no login, no tokens; it reacts to a key or a typed line, and
+  writes each key that reaches a prompt screen to `keys.log` in the scratch
+  dir before its screen changes (`Sandbox.keys_heard(title)` reads it);
 - one preview at a time per checkout (a lock in `$XDG_RUNTIME_DIR/mindflock-preview-<checkout>`, so worktrees never share one);
   every process it starts carries `MFPREVIEW_ID`, and teardown — on `down`,
   Ctrl-C, SIGTERM, or the next start after a crash — kills the server's

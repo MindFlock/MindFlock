@@ -1,5 +1,5 @@
-/** "A session is asking you something" (lib/ask.ts, components/dialogs/
- * AskDialog.tsx, lib/askVoice.ts and the channels around them).
+/** "A session is asking you something" (lib/ask.ts, lib/askVoice.ts and
+ * the channels around them; the ask window itself is gone, w138).
  *
  * What is pinned: who is asking and in what order (one pop-up, "1 of N",
  * oldest first); when the pop-up must NOT open by itself (the setting off,
@@ -35,12 +35,11 @@ vi.mock("../lib/sessionActions", () => ({ selectSession: (...a: unknown[]) => se
 const { ApiError } = await import("../api/client");
 const ask = await import("../lib/ask");
 const { askQueue, askSuppressed, AskMemory, askingOf, askKindLabel, nextAfter, stepAsk, openAsk, TYPED_RECENTLY_MS, EVENT_ASK_GRACE_MS } = ask;
-const { askKeyPick, letterOption, sendFailure } = await import("../components/dialogs/AskDialog");
 const { desktopNoteFor, desktopNotify, openNotifyTarget, SESSION_TARGET, DECISIONS_TARGET } = await import("../lib/desktopNotify");
 const { deriveSessionState } = await import("../lib/sessionState");
 const { attentionItems, askedQuestion } = await import("../components/sidebar/ordering");
 const { needsAttention } = await import("../components/outbox/outbox");
-const { AskedInWordsView, primaryIndex } = await import("../components/AnswerStrip");
+const { AskedInWordsView } = await import("../components/AnswerStrip");
 const { answerFresh, normDialog } = await import("../lib/flockActions");
 const { HandsFree, LiveDictation, APPROVE_OFF_LINE, runVoiceCommand, DialogSeen } = await import("../lib/voiceDesktop");
 const { useUi } = await import("../state/store");
@@ -225,7 +224,7 @@ describe("askSuppressed: the open / suppress rules", () => {
     // openAsk is the explicit open: it invites.
     openAsk("p");
     expect(ask.cardQueue([next], ask.askMemory).map((i) => i.title)).toEqual(["p"]);
-    expect(useUi.getState().dialogTarget).toBe("p");
+    expect(useUi.getState().deckStart?.target).toBe("p");
   });
 
   it("not for the focused session you typed into in the last 10 s — but yes for another session", () => {
@@ -294,16 +293,6 @@ describe("askSuppressed: the open / suppress rules", () => {
     expect(m.handled(item, NOW + 1)).toBe(false);
   });
 
-  it("the pop-up leaves on the POST: a one-shot answer remembers the dialog it went into and moves on", () => {
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toContain('onDone("answered", answered?.id || strip.state.dialog?.id)');
-    expect(c).toContain('onDone("answered");');
-    expect(code("components/AnswerStrip.tsx")).toContain("answeredCb.current?.(key, opt.kind, out.dialog)");
-    // Each dialog shown is remembered; a sent select flow is answered at once.
-    expect(c).toContain("askMemory.saw(title, d?.id)");
-    expect(c).toMatch(/targetFlow\?\.sent && !targetFlow\.ended/);
-  });
-
   it("a dialog put off stays put off while its id holds, even re-stamped; a new id asks again", () => {
     const m = new AskMemory();
     const [d1] = askQueue([dlg("x", 1, "idA")], null, null, { activity: (i) => i.activity });
@@ -314,64 +303,17 @@ describe("askSuppressed: the open / suppress rules", () => {
     expect(m.handled(fresh)).toBe(false);
   });
 
-  it("a Reply / toast / notification forgets what was put off, and opens the pop-up on it", () => {
+  it("a Reply / toast / notification forgets what was put off, and opens its card in Needs you (w138: no window)", () => {
     ask.askMemory.handle(item, "later");
     openAsk("s");
     expect(ask.askMemory.handled(item)).toBe(false);
-    expect(useUi.getState().openDialog).toBe("ask");
-    expect(useUi.getState().dialogTarget).toBe("s");
+    expect(useUi.getState().openDialog).not.toBe("ask");
+    expect(useUi.getState().deckStart?.target).toBe("s");
   });
 
-  it("the pop-up is a ui/Dialog M, answers Esc itself (the mic first), ignores scrim presses, and never opens by itself", () => {
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toMatch(/<UiDialog\s+size="M"\s+id="ask-dialog"[\s\S]*?\bdirty\b[\s\S]*?onEscape=\{\(\) => askMic\(\)\?\.cancel\(\) === true\}/);
-    expect(c).not.toContain("top-dialog");
-    // No opening by itself (SPEC §6.6.1): the corner card is that door.
-    expect(c).not.toContain("KEYS_QUIET_MS");
-    expect(c).not.toMatch(/requestIdleCallback/);
-    expect(code("App.tsx")).toContain("<AskDialog />");
-  });
 });
 
 // --- The keys ---------------------------------------------------------------------- //
-
-describe("keys while it is up", () => {
-  const k = (key: string, mods: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });
-
-  it("1–9 pick by the option's own key; Y / N / A by kind", () => {
-    expect(askKeyPick(DIALOG, k("1"), false)).toBe("1");
-    expect(askKeyPick(DIALOG, k("3"), false)).toBe("3");
-    expect(askKeyPick(DIALOG, k("4"), false)).toBeNull();
-    expect(askKeyPick(DIALOG, k("y"), false)).toBe("1");
-    expect(askKeyPick(DIALOG, k("N"), false)).toBe("3");
-    expect(askKeyPick(DIALOG, k("a"), false)).toBe("2");
-    expect(letterOption(DIALOG.options, "x")).toBeNull();
-  });
-
-  it("nothing with a modifier, while typing in a box, or on an unparsed dialog", () => {
-    expect(askKeyPick(DIALOG, k("1", { ctrlKey: true }), false)).toBeNull();
-    expect(askKeyPick(DIALOG, k("y", { altKey: true }), false)).toBeNull();
-    expect(askKeyPick(DIALOG, k("1"), true)).toBeNull();
-    expect(askKeyPick({ ...DIALOG, parsed: false }, k("1"), false)).toBeNull();
-    expect(askKeyPick(null, k("1"), false)).toBeNull();
-  });
-
-  it("Enter presses the highlighted option, which is never 'always'", () => {
-    expect(primaryIndex(DIALOG.options)).toBe(0);
-    expect(primaryIndex([DIALOG.options[1], DIALOG.options[0]])).toBe(-1);
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toMatch(/ref=\{i === prim \? primaryBtn : undefined\}/);
-  });
-
-  it("Esc closes — unless the mic was listening, which it stops first; Later is J (newcomer judge 5)", () => {
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toMatch(/onEscape=\{\(\) => askMic\(\)\?\.cancel\(\) === true\}/);
-    expect(c).toMatch(/onCancel=\{\(\) => closeAsk\(current\.title\)\}/);
-    expect(c).not.toMatch(/onCancel=\{\(\) => laterRef\.current\?\.\(\)\}/);
-    // Enter sends the box, Shift+Enter is a newline.
-    expect(c).toMatch(/e\.key !== "Enter" \|\| e\.shiftKey/);
-  });
-});
 
 // --- The server calls -------------------------------------------------------------- //
 
@@ -388,15 +330,6 @@ describe("answering", () => {
     instApi.mockResolvedValue({});
     await ask.dismissQuestion("s");
     expect(instApi).toHaveBeenCalledWith("s", "/asking/dismiss", { json: {} });
-  });
-
-  it("a refused send says why; in_dialog shows the dialog instead", () => {
-    const e = (body: unknown) => new ApiError(409, "conflict", body);
-    expect(sendFailure(e({ in_dialog: true }), "bot")).toEqual({ line: "bot is showing a dialog now — answer that first", inDialog: true });
-    expect(sendFailure(e({ waking: true }), "bot").line).toMatch(/waking up/);
-    expect(sendFailure(e({ paused: true }), "bot").line).toMatch(/paused/);
-    expect(sendFailure(new Error("boom"), "bot")).toEqual({ line: "Couldn't send: boom", inDialog: false });
-    expect(src("components/dialogs/AskDialog.tsx")).toMatch(/forceActivity\(title, "clarify"\)/);
   });
 
   it("an option's own `keys` go to /answer; a plain one sends its key", async () => {
@@ -537,10 +470,10 @@ describe("the OS notification and the toast", () => {
     expect(selectSession).not.toHaveBeenCalled();
   });
 
-  it("the tray's session:<title> still opens that session, with its ask pop-up", () => {
+  it("the tray's session:<title> still opens that session, and its card in Needs you (w138: no window)", () => {
     openNotifyTarget(SESSION_TARGET + "bot");
     expect(selectSession).toHaveBeenCalledWith("bot", { noKeyboard: true });
-    expect(useUi.getState()).toMatchObject({ openDialog: "ask", dialogTarget: "bot" });
+    expect(useUi.getState().deckStart?.target).toBe("bot");
   });
 
   it("the shell accepts a session target and flashes; the browser addon leaves these to it", () => {
@@ -775,9 +708,6 @@ describe("voice: the pop-up is the one hands-free entry", () => {
     expect(mic).toContain("if (listen) void said.then(() => hands.current?.question(title, ask));");
     expect(mic).not.toMatch(/askPopupOn\(\)\) asksSaid/);
     expect(mic).toMatch(/registerAskMic\(/);
-    const dlgSrc = code("components/dialogs/AskDialog.tsx");
-    expect(dlgSrc).toMatch(/new CustomEvent\(TALK_EVENT, \{ detail: \{ phase \} \}\)/);
-    expect(dlgSrc).toContain('"Hotkey: " + key');
   });
 });
 

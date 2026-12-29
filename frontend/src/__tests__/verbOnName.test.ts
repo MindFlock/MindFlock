@@ -168,6 +168,6 @@ describe("the top box's rows for it", async () => {
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain('const verbAsk = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;');
     expect(box).toContain('out.push({ id: "verb", label: verbAsk.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(verbAsk, computers || [], () => setCursor(1)) });');
-    expect(box.indexOf('id: "verb"')).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
+    expect(box.indexOf('id: "verb"')).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Home",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
   });
 });

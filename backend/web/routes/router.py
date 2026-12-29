@@ -32,8 +32,16 @@ links call them); the window they once served is gone (T-056).
   "line", "how"} | null}``: the quiet line under a session's message box
   when the words clearly belong to another session
   (``core.prompt_router.elsewhere``; words only, nothing sent).
+* ``POST /api/router/fits`` ``{text, here?, repo?, want: "place" | "new" |
+  "tile"}`` → ``{"fits": [{"title", "name", "computer", "state", "sure",
+  "why", "score"}], "here_fits", "new"}``: the sessions the words fit, at
+  most 3, best first, each with a fact from its record
+  (``core.session_topics.fits``; no model, no network, nothing written).
+* ``POST /api/router/learn`` ``{text, away?, to?}``: a correction the person
+  made where no other route sees it (a hint closed, "start new anyway"):
+  the words count less for ``away`` and more for ``to`` next time.
 * ``POST /api/router/settings`` ``{ask_first}`` → the state.
-* ``DELETE /api/router`` → the state, history emptied.
+* ``DELETE /api/router`` → the state, history and corrections emptied.
 
 403 for a guest link. Routes only translate HTTP into core calls.
 """
@@ -52,6 +60,7 @@ from backend.web.core import guests as _guests
 from backend.web.core import prompt_router as _router
 from backend.web.core import repo_guess as _repo_guess
 from backend.web.core import session_create as _session_create
+from backend.web.core import session_topics as _topics
 from backend.web.routes import _server
 
 router = APIRouter()
@@ -264,14 +273,16 @@ async def _answer_no(title: str, note: str, request: Request):
     return 200, dict(body, queued=True, id=queued.get("id") or "")
 
 
-async def _start_new(text: str, repo_path: str, start_anyway: bool, request: Request):
+async def _start_new(
+    text: str, repo_path: str, start_anyway: bool, request: Request, *, name: str = ""
+):
     """``POST /api/instances`` in process → ``(status, body)``: a session
-    named from the task, in ``repo_path`` (else the guess the New dialog
+    named from the task (or ``name``, when the person chose one), in ``repo_path`` (else the guess the New dialog
     pre-selects), the text as its first prompt."""
     # A shared file on another of your computers, named by its code: fetched
     # before the session starts (it expands the codes as it starts).
     await _server()._hub_prefetch(request, None, text)
-    base = _session_create.title_from_prompt(text) or "untitled"
+    base = name or _session_create.title_from_prompt(text) or "untitled"
     title = await asyncio.to_thread(_session_create.free_title, base)
     payload = {"title": title, "prompt": text, "from_main": True}
     if repo_path:
@@ -336,6 +347,19 @@ async def router_send(payload: dict, request: Request) -> JSONResponse:
     if not ok and body.get("memory_confirm"):
         # Nothing happened yet: the caller asks "Start anyway?" and resends.
         return JSONResponse({"result": body}, status_code=status)
+    if ok and entry["corrects"]:
+        was = next(
+            (
+                i
+                for i in (await asyncio.to_thread(_router.state)).get("items") or []
+                if i.get("id") == entry["corrects"]
+            ),
+            None,
+        )
+        if was and was.get("target") and was.get("target") != target:
+            await asyncio.to_thread(
+                _topics.learn, text, str(was["target"]), "" if new else target
+            )
     item = await asyncio.to_thread(_router.record, entry)
     return JSONResponse(
         {"item": item, "result": body}, status_code=200 if ok else status
@@ -425,6 +449,9 @@ async def router_move(payload: dict, request: Request) -> JSONResponse:
         sent_at = float(payload.get("sent_at") or 0)
     except (TypeError, ValueError):
         sent_at = 0.0
+    await asyncio.to_thread(
+        _topics.learn, text, frm, to["title"] if to["kind"] == "session" else ""
+    )
     rows = await asyncio.to_thread(_session_rows, request)
     by_title = {str(r.get("title") or ""): r for r in rows if isinstance(r, dict)}
     to_words = (
@@ -530,6 +557,43 @@ async def router_elsewhere(payload: dict, request: Request) -> JSONResponse:
     return JSONResponse({"hint": hint})
 
 
+@router.post("/api/router/fits")
+async def router_fits(payload: dict, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    payload = payload or {}
+    text = _text(payload)
+    want = str(payload.get("want") or "place")
+    if want not in ("place", "new", "tile"):
+        return _bad("want is place, new or tile")
+    here = str(payload.get("here") or "").strip()
+    if not text:
+        return JSONResponse(
+            {"fits": [], "here_fits": None if not here else False, "new": False}
+        )
+    from backend.web.routes import dispatch as _dispatch
+
+    rows = await asyncio.to_thread(_dispatch._session_rows, request)
+    rows = _router.candidates(rows)
+    return JSONResponse(await asyncio.to_thread(_topics.fits, text, rows, here, want))
+
+
+@router.post("/api/router/learn")
+async def router_learn(payload: dict, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    payload = payload or {}
+    text = _text(payload)
+    away = str(payload.get("away") or "").strip()
+    to = str(payload.get("to") or "").strip()
+    if not text or not (away or to):
+        return _bad("give text and away or to")
+    await asyncio.to_thread(_topics.learn, text, away, to)
+    return JSONResponse({"ok": True})
+
+
 @router.post("/api/router/settings")
 async def router_settings(payload: dict, request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
@@ -547,4 +611,5 @@ async def router_clear(request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
+    await asyncio.to_thread(_topics.clear_signals)
     return JSONResponse(await asyncio.to_thread(_router.clear))

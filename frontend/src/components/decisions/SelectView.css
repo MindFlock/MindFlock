@@ -1,0 +1,221 @@
+/* Claude's question prompt, one step (SelectView.tsx): the fallback for a
+   choice card without the server's answer block. Moved from the ask
+   pop-up's sheet when the pop-up went (w138, round 2). */
+.ask-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ask-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  padding: var(--ctl-pad-lg);
+  min-height: var(--ctl-h-lg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ask-opt:hover:not(:disabled) {
+  border-color: rgba(var(--accent-rgb), 0.7);
+}
+
+.ask-opt:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ask-opt.is-default {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.ask-opt.picked {
+  border-color: var(--green);
+}
+
+.ask-opt:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.ask-opt .k {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.ask-opt-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask-answer {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 64px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ask-answer:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Claude's question prompt (kind "select"): its tabs, the review, the
+   options with their descriptions, ticked boxes, a field for the words. */
+.ask-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-tab {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.ask-tab.done {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--green) 60%, var(--border));
+}
+
+.ask-tab.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+  font-weight: 600;
+}
+
+.ask-review {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.ask-review dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ask-review dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ask-opt-desc {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ask-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--muted);
+  box-sizing: border-box;
+}
+
+.ask-opt[aria-checked="true"] .ask-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--panel-2);
+}
+
+.ask-opt[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.ask-sel-field {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.ask-sel-field .ask-answer {
+  min-height: 44px;
+}
+
+/* Back · Cancel the question … then the step's ONE primary (Next / Submit,
+   or the review's Cancel + Submit answers): the house `.modal-actions`
+   buttons, a little apart from the options above. */
+.ask-sel-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.ask-sel-nav .ask-sel-sp {
+  flex: 1;
+}
+
+
+.ask-sel-nav .ask-cancel-q {
+  border: none;
+  background: none;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ask-sel-nav .ask-cancel-q:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* The review reads as a confirmation: the answers, then the buttons. */
+.ask-select[data-stage="review"] .ask-review {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.ask-select {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

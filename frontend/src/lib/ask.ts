@@ -1,5 +1,5 @@
 /** "A session is asking you something" — the one reading of who is asking
- * what, for the pop-up (components/dialogs/AskDialog), the bell, the rail and
+ * what, for the corner card, the bell, the rail and
  * the toasts.
  *
  * A session asks in one of two ways (the row's `asking`, backend ask-signal):
@@ -37,7 +37,6 @@ import type { Dialog, Instance, OutboxWaiting } from "../api/types";
 import { queryClient } from "../state/queries";
 import { useUi } from "../state/store";
 import { effectiveActivity } from "./sessionState";
-import { askArm } from "./askGuard";
 
 export type AskKind = "dialog" | "question";
 
@@ -484,9 +483,9 @@ export function openAsk(title: string): void {
   if (!title) return;
   askMemory.forget(title);
   askMemory.invite(title);
-  // Opened on purpose: its keys answer (lib/askGuard).
-  askArm.set(true);
-  useUi.getState().openDialogFor("ask", title);
+  // The ask window is gone (w138): the session's card in Needs you, where
+  // the one answer block answers it in place.
+  useUi.getState().openDecisions({ target: title });
 }
 
 // --- The pop-up over Needs you (SPEC §6.5) ------------------------------------------ //

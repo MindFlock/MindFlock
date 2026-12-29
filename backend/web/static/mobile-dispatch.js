@@ -149,7 +149,12 @@ var MindFlockDispatch = (function () {
   function actionsFor(p) {
     var out = [];
     if (p.state === "held") {
-      (p.choices || []).slice(0, 2).forEach(function (c, k) { out.push({ act: "pick", label: choiceLabel(c), primary: k === 0, choice: k }); });
+      // Up to three sessions and a new one, each with what tells it apart.
+      (p.choices || []).slice(0, 4).forEach(function (c, k) { 
+        var a = { act: "pick", label: choiceLabel(c), primary: k === 0, choice: k };
+        if (c && c.why) a.why = c.why;
+        out.push(a);
+      });
       out.push({ act: "elsewhere", label: ELSEWHERE });
     } else if (p.state === "undone") {
       out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: ELSEWHERE });
@@ -1162,6 +1167,7 @@ var MindFlockDispatch = (function () {
     actionsFor(p).forEach(function (a) {
       var bt = button("dsp-act" + (a.primary ? " is-primary" : ""), a.label, function () { run(b, p, a); });
       bt.disabled = !!D.busy[key];
+      if (a.why) { bt.appendChild(el("span", "dsp-act-why", a.why)); bt.classList.add("has-why"); }
       acts.appendChild(bt);
     });
     if (acts.childNodes.length) c.appendChild(acts);
@@ -1232,6 +1238,7 @@ var MindFlockDispatch = (function () {
     ".dsp-acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: 2px; }",
     ".dsp-act { min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--r8); background: var(--bg); color: var(--text); font-size: var(--fs-md); touch-action: manipulation; }",
     ".dsp-act.is-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); } .dsp-act:disabled { opacity: 0.5; }",
+    ".dsp-act.has-why { flex: 1 1 100%; height: auto; padding-top: var(--s2); padding-bottom: var(--s2); border-radius: var(--r8); text-align: left; white-space: normal; } .dsp-act-why { display: block; font-size: var(--fs-sm); font-weight: 400; opacity: 0.85; overflow-wrap: anywhere; }",
     ".dsp-menu { display: grid; gap: 1px; padding: 4px; border: 1px solid var(--hair); border-radius: var(--r8); background: var(--panel-2); }",
     ".dsp-menu-row { min-height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r6); background: transparent; color: var(--text); text-align: left; font-size: var(--fs-md); }",
     ".dsp-box { flex: 0 0 auto; display: grid; gap: var(--s2); padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) calc(var(--s3) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--hair); }",

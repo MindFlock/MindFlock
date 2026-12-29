@@ -20,6 +20,12 @@ const { useUi } = await import("../state/store");
 const { installSurfaceHash } = await import("../lib/surfaceHash");
 const { useRoutesTab } = await import("../components/routes/RoutesPage");
 const { resolvePlace, SECTIONS } = await import("../components/settings/SettingsDialog");
+const { takeHomeNew } = await import("../components/home/homeOpen");
+
+/** New asked for: Home's field with New session chosen (1.0's + New, the
+ * dialog's full form under its Options). Taken, so the next press is read
+ * fresh. */
+const newAsked = () => takeHomeNew() !== null;
 
 // --- §14.1 Places ------------------------------------------------------------
 
@@ -47,6 +53,7 @@ function land(hash: string): { calls: string[]; off: () => void } {
 }
 
 function fresh() {
+  takeHomeNew();
   useUi.getState().closeDialog();
   useUi.setState({ view: "grid", focused: null, skyShelf: null });
   useRoutesTab.setState({ tab: "saved", savedId: "" });
@@ -257,10 +264,10 @@ describe("§14.2: the keys", () => {
 
   it("Alt+N and Ctrl+N: New", () => {
     press("n", ALT);
-    expect(useUi.getState().openDialog).toBe("new-session");
+    expect(newAsked()).toBe(true);
     fresh();
     press("n", CTRL);
-    expect(useUi.getState().openDialog).toBe("new-session");
+    expect(newAsked()).toBe(true);
   });
 
   it("Alt+I: Incoming › Arrived; Alt+S: Incoming › Scheduled", () => {
@@ -361,10 +368,11 @@ describe("a person's own 0.24 keys keep their actions", () => {
       installKeys();
       // Alt+Shift+N: New. The default Alt+N and Ctrl+N gave way to it.
       press("N", { altKey: true, shiftKey: true });
-      expect(useUi.getState().openDialog).toBe("new-session");
+      expect(newAsked()).toBe(true);
       fresh();
       press("n", ALT);
       press("n", CTRL);
+      expect(newAsked()).toBe(false);
       expect(useUi.getState().openDialog).toBeNull();
       // Their other two keys: Alt+D is Needs you, Alt+Shift+T Incoming.
       press("d", ALT);

@@ -142,8 +142,8 @@ describe("a key in a card's first half second is not taken, and the card shows i
     expect(code("components/decisions/DecisionsView.tsx")).toContain('if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);');
     expect(code("components/decisions/CornerCard.tsx")).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
     expect(code("components/AnswerStrip.tsx")).toMatch(/if \(pressVerdict\(showing\.current\) !== "take"\) \{\s*signChange\(root\.current, showing\.current\);\s*return false;/);
-    const ask = code("components/dialogs/AskDialog.tsx");
-    expect(ask.match(/if \(!pastGuard\(\)\) return;/g)?.length).toBe(2);
+    // The answer block, the stack's and the corner's: the same guard.
+    expect(code("components/decisions/AnswerBlock.tsx")).toContain("if (guarded(shownAt.current)) return notYet(root.current, shownAt.current);");
     expect(code("lib/deckHold.ts")).toContain("notYet(el, s.at, now);");
     expect(code("lib/askGuard.ts")).not.toMatch(/setTimeout\([^)]*pick/);
   });

@@ -254,28 +254,24 @@ describe("keys the platform's way (OD-62)", () => {
 
 // --------------------------------------------------------------------------- //
 
-describe("Enter sends through Dispatch (T-140)", () => {
-  // The trail's behaviour (the server's batch, Undo, moves, held pieces) is
+describe("Enter sends to Home", () => {
+  // What happens to the send (Undo, moves, held parts) is Home's leg:
   // dispatch.test.ts; here, the box's side of it.
-  it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
+  it("the whole text goes to POST /api/home/say, kept in the box until the server has it", () => {
     const box = code("components/omnibox/TopBox.tsx");
-    // With the project you are in: new work no project is named for runs there.
-    // What the line showed is what is sent (judge 10 newcomer 1): the
-    // server's lines, awaited a moment when Enter came first.
     expect(box).toContain("const lines = Object.keys(picks).length ? shown : await piecesForEnter(t, hereNow, shown);");
-    expect(box).toContain("await useDispatch.getState().send(t, { here: hereNow, ...(plan.pieces ? { pieces: plan.pieces } : {}) });");
+    expect(box).toContain("await quickSend(t, hereNow, plan.pieces);");
     expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
-    // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
-    const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}), ...choiceField() };");
-    expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
+    const q = code("components/home/quickSend.ts");
+    expect(q).toContain('homeSay({ text, mode: "auto", here, via: "quick", request_id: newRequestId(), pieces, ...choiceField() })');
+    expect(code("components/home/homeSay.ts")).toContain('api<{ entry: HomeEntry }>("/api/home/say", {');
   });
-  it("after Enter the list is the server's trail, its last row the docked panel", () => {
+  it("after Enter the box closes on an empty draft: no trail, no panel", () => {
     const box = code("components/omnibox/TopBox.tsx");
-    expect(box).toContain('<DispatchTrail batch={batch} variant="box"');
-    expect(box).toContain("onMore={() => openDispatch()}");
-    expect(box).not.toContain("dispatchTrail");
+    expect(box).not.toContain("DispatchTrail");
+    expect(box).not.toContain("openDispatch");
+    expect(box).not.toContain("RecentlySent");
   });
   it("past 12 thoughts the row says 11 go and the rest waits", async () => {
     const { sendManyWords } = await import("../components/omnibox/TopBox");
@@ -371,7 +367,7 @@ describe("a request to stop", () => {
     // Its section comes first; Dispatch and the four destinations are left out.
     expect(box).toContain('out.push({ id: "stop", label: stopAsk.kind === "all" ? "Stop" : "Session", rows: stopRows(stopAsk, useUi.getState().focused) });');
     expect(box).toContain("if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
-    expect(box).toContain("const wbText = !guest && !stopAsk &&");
+    expect(box).toContain("const wbText = !guest && !newOn && !stopAsk &&");
     expect(box).toContain("if (stopRequest(t, finderRows())) return;");
     // Enter opens Routes › Running by itself and asks its own Stop all.
     const { stopRows } = await import("../components/omnibox/TopBox");
@@ -507,8 +503,8 @@ describe("each thought's place, before Send", () => {
     const src = code("components/omnibox/TopBox.tsx");
     expect(src).toContain("<ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />");
     expect(src).toContain("const plan = sendPlan(t, picks, lines, pickedFrom.current);");
-    expect(src).toContain("...(plan.pieces ? { pieces: plan.pieces } : {})");
-    expect(code("components/dispatch/dispatchStore.ts")).toContain("...(opts?.pieces?.length ? { pieces: opts.pieces } : {})");
+    expect(src).toContain("await quickSend(t, hereNow, plan.pieces);");
+    expect(code("components/home/homeSay.ts")).toContain("pieces: b.pieces?.length ? b.pieces : null");
   });
 
   it("New, the top box and Settings › Keyboard say the same about several lines", async () => {
@@ -613,7 +609,7 @@ describe("an @name that matches nothing", () => {
     expect(box).toContain("} else if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
     expect(box).toMatch(/if \(r\.kind === "dispatch"\) \{\s*(\/\/[^\n]*\s*)?if \(atWaiting\) return;/);
     // The picked session gets the line as written, picked by hand.
-    expect(box).toContain('pieces: [{ quote: t, to: { kind: "session", title }, picked: true }]');
+    expect(box).toContain('await quickSend(t, useUi.getState().focused, [{ quote: t, to: { kind: "session", title }, picked: true }]);');
   });
 });
 
@@ -718,7 +714,7 @@ describe("a word from a session's name opens it (judge 5 daily 1)", () => {
     // The Open rows come before the Dispatch section, so Enter opens.
     const at = box.indexOf('out.push({ id: "open", label: "Open a session", rows: openRows });');
     expect(at).toBeGreaterThan(0);
-    expect(at).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
+    expect(at).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Home",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
     expect(box).toContain("if (cmd) lead = commandRow(cmd, actions, themeLight);\n    else if (openRows.length) lead = null;");
   });
 });
@@ -738,10 +734,16 @@ describe("the top box's words for a task (judge 9, finding 6)", () => {
   it("one start line: Send it going to a new session leaves Start a new session out", async () => {
     const { hiddenDest } = await import("../components/omnibox/TopBox");
     expect(hiddenDest("one", { to: { kind: "new" } as never })).toBe("new");
-    expect(hiddenDest("one", { to: { kind: "session", title: "x" } as never })).toBe("");
+    // The Enter row names the session: the second "Send to x" goes.
+    expect(hiddenDest("one", { to: { kind: "session", title: "x" } as never })).toBe("send");
     expect(hiddenDest("many", { to: { kind: "new" } as never })).toBe("");
     expect(hiddenDest("one", null)).toBe("");
     const src = code("components/omnibox/TopBox.tsx");
+    // Wrong one? sits on the one row that names the session, and sends there.
+    expect(src).toContain('{s.id === "dispatch" && !many && onePiece?.to?.kind === "session" ? (');
+    expect(src).toContain("onPick={(o) => void sendPicked(text, o.title)}");
+    // …and only there: the list under it draws none for the row it left out.
+    expect(code("components/work/WorkBox.tsx")).toContain("const wrong = !!send && sendAt !== hideAt && (!!send.session || props.others.length > 0);");
     expect(src).toContain(".filter((r) => r.label !== hidden)");
     expect(src).toContain("hide={destHidden || undefined}");
     // the cursor finds a destination by its index, never by counting from the first

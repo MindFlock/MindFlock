@@ -298,16 +298,17 @@ def test_with_nothing_in_focus_a_plainly_general_task_stays_general(placed):
     assert body["schedule"]["repo"]["path"] == "/w/todo-app"
 
 
-def test_shared_words_offer_a_working_session_but_start_a_new_one(client):
-    # Judge 5 daily 2: api-auth is mid-turn, so its shared words only offer
-    # it; Enter starts a new session. Its own row says what it is doing, not
-    # "so this starts a new session": that row sends to it.
+def test_shared_words_sure_of_a_working_session_go_there(client):
+    # Judge 5 daily 2 once started a new session here because api-auth was
+    # mid-turn. Busy is a note, not a reason for a second session for its
+    # work (wave 1.36): sure words preselect it (the send is dialog-safe and
+    # queues), and its row says what it is doing.
     body = client.post(
         "/api/work/destinations", json={"text": "password reset tokens expire too soon"}
     ).json()
     assert body["match"]["title"] == "api-auth"
-    assert body["match"]["confidence"] == "low"
-    assert body["preselect"] == "new"
+    assert body["match"]["confidence"] == "high"
+    assert body["preselect"] == "send"
     why = body["match"]["why"]
-    assert why.startswith("api-auth is in the middle of a turn (shares: ")
+    assert why.endswith("api-auth is in the middle of a turn.")
     assert "starts a new session" not in why

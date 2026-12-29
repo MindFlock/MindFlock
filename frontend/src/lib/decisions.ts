@@ -52,6 +52,7 @@
  * A provider that doesn't classify a prompt never shows one (no `asking`,
  * no clarify) — so its card simply doesn't appear. */
 
+import type { AnswerModel } from "./answerBlock";
 import type { Dialog, DialogOption, Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { ReviewCard } from "../components/todo/review/types";
 import { laneEffect } from "../components/todo/review/model";
@@ -305,6 +306,8 @@ export interface DecisionCard {
   /** A card drawn from the server's copy (kind "ask",
    * components/decisions/kinds/served): the served card's facts. */
   served?: Served;
+  /** The answer block's model (lib/answerBlock), when the server sent one. */
+  answer?: AnswerModel | null;
   /** The server's paragraph (backend core.decisions_story), when the card
    * was drawn from its copy or the stack matched it to one. */
   story?: string;
@@ -1638,6 +1641,17 @@ export function deckOrder(
   const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key)! - back.get(b.key)!);
   const at = start ? front.findIndex((c) => c.key === start) : -1;
   return startAt(front, at).concat(rear);
+}
+
+/** The keys off the deck: the cards answered or put off here (`done`), and
+ * the server card of every prompt answered anywhere (`answered`: its ids,
+ * lib/oneList noteAnswered / session.answered), keyed as the deck draws one
+ * (`card:<id>`). Without the second, a card's own copy flew off and the
+ * server's card for the same prompt came up behind it for half a second,
+ * until the list dropped it. */
+export function offDeck(done: ReadonlySet<string>, answered: ReadonlySet<string>): ReadonlySet<string> {
+  if (!answered.size) return done;
+  return new Set([...done, ...[...answered].map((id) => "card:" + id)]);
 }
 
 /** The card a door names — a row or card key (`rowKey`, or the card's own

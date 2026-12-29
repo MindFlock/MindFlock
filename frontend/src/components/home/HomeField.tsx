@@ -1,0 +1,253 @@
+/** Home's field: where you say what you want done. The same draft as the
+ * top box (lib/topBoxOpen's topBoxDraft): words typed in one are in the
+ * other, and kept until sent. Typing never waits for the server: Enter
+ * clears the field and the send shows under the thread at once ("Sending"),
+ * then becomes the server's entry; one that didn't go stays, with its words,
+ * one press from going again. */
+
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { homeSay } from "./homeSay";
+import { Button } from "../ui/Button";
+import { useUi } from "../../state/store";
+import { topBoxDraft } from "../../lib/topBoxOpen";
+import { putEntry } from "./useHome";
+import { giveBackToField, refusalWords } from "./homeActs";
+import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
+import { onHomeNew, takeHomeNew } from "./homeOpen";
+import { NewStart } from "./NewStart";
+
+/** A send on its way, or one that didn't go. */
+export interface PendingSend {
+  request_id: string;
+  text: string;
+  mode: HomeMode;
+  here: string | null;
+  state: "sending" | "failed";
+  error?: string;
+  at: number;
+}
+
+let pending: PendingSend[] = [];
+const subs = new Set<() => void>();
+function setPending(next: PendingSend[]): void {
+  pending = next;
+  for (const f of [...subs]) f();
+}
+const pendingNow = () => pending;
+function subscribePending(f: () => void): () => void {
+  subs.add(f);
+  return () => void subs.delete(f);
+}
+
+/** Send to Home (POST /api/home/say). Sent again with the same request id,
+ * the server answers the first entry and nothing goes twice. */
+export function sendSay(p: Pick<PendingSend, "text" | "mode" | "here"> & { request_id?: string }): void {
+  const request_id = p.request_id || newRequestId();
+  const one: PendingSend = { request_id, text: p.text, mode: p.mode, here: p.here, state: "sending", at: Date.now() / 1000 };
+  setPending([...pending.filter((x) => x.request_id !== request_id), one]);
+  homeSay({ text: p.text, mode: p.mode, here: p.here, via: "home", request_id }).then(
+    (entry) => {
+      putEntry(entry);
+      setPending(pending.filter((x) => x.request_id !== request_id));
+    },
+    (err) => {
+      setPending(pending.map((x) => (x.request_id === request_id ? { ...x, state: "failed", error: refusalWords(err) } : x)));
+    }
+  );
+}
+
+/** The sends not in the thread yet, newest last. */
+export function PendingSends() {
+  const list = useSyncExternalStore(subscribePending, pendingNow, pendingNow);
+  if (!list.length) return null;
+  return (
+    <>
+      {list.map((p) => (
+        <article key={p.request_id} className="home-entry is-pending" aria-label={p.state === "sending" ? "Sending" : "Didn't go"}>
+          <span className="home-time" />
+          <div className="home-said">
+            <div className="home-text">{p.text}</div>
+          </div>
+          <div className="home-legs">
+            {p.state === "sending" ? (
+              <div className="home-muted">Sending…</div>
+            ) : (
+              <div className="home-leg is-failed">
+                <div className="home-leg-head">
+                  <b>Didn't go</b>
+                </div>
+                {p.error ? <div className="home-leg-why">{p.error}</div> : null}
+                <div className="home-leg-acts">
+                  <Button size="sm" variant="primary" onClick={() => sendSay(p)}>
+                    Send again
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => {
+                      giveBackToField(p.text);
+                      setPending(pending.filter((x) => x.request_id !== p.request_id));
+                    }}
+                  >
+                    Back in the field
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}
+
+const MODES: Array<{ mode: HomeMode; label: string; hint: string }> = [
+  { mode: "auto", label: "Best place", hint: "Home sends each part to the session that has it, or starts one" },
+  { mode: "new", label: "New session", hint: "Each line starts a new session" },
+  { mode: "ask", label: "Ask Home", hint: "Home's agent answers about your sessions and computers" },
+];
+
+/** The words the field shows before you type, for each choice. */
+export function fieldPlaceholder(mode: HomeMode): string {
+  if (mode === "new") return "What should the new session do?";
+  if (mode === "ask") return "Ask about your sessions and computers";
+  return "Say what you want done";
+}
+
+/** The choices a person has: Ask Home only while Home's agent is on (the
+ * Assistant setting); with it off Home still sends. */
+export function fieldModes(agent: Pick<HomeAgent, "enabled">): HomeMode[] {
+  return MODES.filter((m) => m.mode !== "ask" || agent.enabled).map((m) => m.mode);
+}
+
+export interface HomeFieldProps {
+  agent: Pick<HomeAgent, "enabled">;
+  computers?: HomeComputer[];
+  /** The choice changed (Home folds its thread for New session). */
+  onMode?: (mode: HomeMode) => void;
+  /** Escape in the field: true when it was used (the thread came back). */
+  onEscape?: () => boolean;
+}
+
+export function HomeField({ agent, computers = [], onMode, onEscape }: HomeFieldProps) {
+  const [text, setText] = useState(() => topBoxDraft.read());
+  const mine = useRef(text);
+  mine.current = text;
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const here = useUi((s) => s.focused);
+  const [mode, setMode] = useState<HomeMode>("auto");
+  const modes = fieldModes(agent);
+  useEffect(() => {
+    if (!modes.includes(mode)) setMode("auto");
+  }, [modes.join(), mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onMode?.(mode), [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The top box's words, as they change there (and Undo's words back).
+  useEffect(
+    () =>
+      topBoxDraft.subscribe(() => {
+        const d = topBoxDraft.read();
+        if (d !== (mine.current.trim() ? mine.current : "")) setText(d);
+      }),
+    []
+  );
+
+  const write = (t: string) => {
+    setText(t);
+    topBoxDraft.save(t);
+  };
+
+  // + New: New session chosen, with its words or its project.
+  const [repoFirst, setRepoFirst] = useState<string>("");
+  useEffect(() => {
+    const take = () => {
+      const w = takeHomeNew();
+      if (!w) return;
+      setMode("new");
+      if (w.text) write(w.text);
+      setRepoFirst(w.repo || "");
+      requestAnimationFrame(() => box.current?.focus());
+    };
+    take();
+    return onHomeNew(take);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startNow = useRef<(() => void) | null>(null);
+
+  const send = () => {
+    const t = text.trim();
+    if (!t) return;
+    // A typed @name is an order: it goes, in New too.
+    if (mode === "new" && !t.startsWith("@")) return startNow.current?.();
+    sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null });
+    write("");
+    box.current?.focus();
+  };
+  const newMode = mode === "new" && !text.trim().startsWith("@");
+  const onKey = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (ev.key === "Escape" && onEscape?.()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey && !ev.nativeEvent.isComposing) {
+      ev.preventDefault();
+      send();
+    }
+  };
+
+  return (
+    <div className={"home-field" + (text.trim() ? " has-text" : "")}>
+      <div className="home-modes" role="radiogroup" aria-label="Where it goes">
+        {MODES.filter((m) => modes.includes(m.mode)).map((m) => (
+          <button
+            key={m.mode}
+            type="button"
+            role="radio"
+            aria-checked={mode === m.mode}
+            className={"home-mode" + (mode === m.mode ? " is-on" : "")}
+            title={m.hint}
+            onClick={() => {
+              setMode(m.mode);
+              box.current?.focus();
+            }}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <textarea
+        ref={box}
+        className="home-input"
+        rows={2}
+        value={text}
+        placeholder={fieldPlaceholder(mode)}
+        aria-label="Say what you want done"
+        onChange={(e) => write(e.target.value)}
+        onKeyDown={onKey}
+      />
+      {newMode ? (
+        <NewStart
+          text={text}
+          here={here || null}
+          repoFirst={repoFirst}
+          computers={computers}
+          hint="Enter starts · Shift+Enter: one more session"
+          bind={(f) => (startNow.current = f)}
+          onDone={() => {
+            setRepoFirst("");
+            write("");
+            box.current?.focus();
+          }}
+        />
+      ) : (
+        <div className="home-field-foot">
+          <span className="home-hint">Enter sends · Shift+Enter for a new line</span>
+          <Button size="sm" variant="primary" disabled={!text.trim()} onClick={send}>
+            Send
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

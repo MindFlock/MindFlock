@@ -233,3 +233,11 @@
 .corner-card[data-fold="true"] .corner-when {
   flex: 1;
 }
+
+/* The answer block's slim line, a short prompt answered here (w138). */
+.corner-card .corner-block {
+  margin-top: var(--sp-3);
+}
+.corner-card .corner-block .ab {
+  padding: var(--sp-3);
+}

@@ -781,7 +781,11 @@ agent pane's shell sources your own rc files after the session env. What an
 agent TYPES is gated instead, where the CLI allows it: the
 [heavy-job gate](session-engine.md#heavy-job-gate) runs a Claude Code
 agent's `pytest` / `tsc` / `vitest` / `npm ci` / `npm run build` through
-`mindflock slot --pool heavy` and caps its `pytest -n`.
+`mindflock slot --pool heavy` and caps its `pytest -n`, in a mode that asks
+nobody (`bypassPermissions`): heavy commands take turns only in sessions
+that don't ask for permission. In a session that asks they run as written,
+and `mindflock slot --status` says per day and mode how many did, and how
+many of those ran while another heavy job held a slot.
 
 ## Session commands
 

@@ -31,6 +31,13 @@ function store(key: string, text: string): void {
 
 let aside: string | null = null;
 
+// Who shows the draft as it changes (Home's field: the top box and Home's
+// field are one draft, so words typed in one are in the other).
+const draftSubs = new Set<() => void>();
+function draftChanged(): void {
+  for (const f of [...draftSubs]) f();
+}
+
 /** The words typed and not sent yet: kept when the box closes (Esc, a click
  * outside) and over a reload of this window, given back when it opens
  * (judge 12, blocker 1). Sending them, or running a row, clears them. */
@@ -55,10 +62,18 @@ export const topBoxDraft = {
     draft = "";
     store(ASIDE_KEY, now);
     store(DRAFT_KEY, "");
+    draftChanged();
   },
   save(text: string): void {
+    const was = draft;
     draft = text.trim() ? text : "";
     store(DRAFT_KEY, draft);
+    if (draft !== was) draftChanged();
+  },
+  /** Be told when the draft changes; returns the way to stop. */
+  subscribe(f: () => void): () => void {
+    draftSubs.add(f);
+    return () => void draftSubs.delete(f);
   },
 };
 
@@ -76,6 +91,10 @@ export function boxAllows(t: EventTarget | null, panel: { contains(n: Node | nul
 
 /** While the box is open it takes handed text itself (TopBox sets this). */
 export const topBoxTake: { now: ((text: string) => void) | null } = { now: null };
+
+/** The open box's New session switch: Ctrl+N / Alt+N while it is open
+ * (viewMode's newSession) switches the box to New instead of opening Home. */
+export const topBoxNew: { now: (() => void) | null } = { now: null };
 
 /** Words taken back by Undo: in the box again, above any newer words not
  * sent, so neither is lost (judge 13). */

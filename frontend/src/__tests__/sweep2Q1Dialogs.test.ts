@@ -110,15 +110,6 @@ describe("#1 Assistant instructions", () => {
 });
 
 describe("#24 A failed send keeps focus in the box", () => {
-  it("Ask: readOnly while sending, a guard in send, refocus on failure", () => {
-    const src = code("components/dialogs/AskDialog.tsx");
-    const box = tagsWithId(src, "ask-answer")[0].text;
-    expect(box).toContain("readOnly={sending}");
-    expect(box).not.toContain("disabled={sending}");
-    const body = norm(src);
-    expect(body).toContain("if (sendingRef.current) return");
-    expect(body).toContain("field.current?.focus(); return { ok: false, line: f.line };");
-  });
 
   it("Verify's start form: readOnly while starting, refocus on failure, and says Starting…", () => {
     const body = normCode("components/behaviors/VerifyStartForm.tsx");

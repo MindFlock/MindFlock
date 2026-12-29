@@ -140,6 +140,7 @@ export type FamilyInst = Pick<Instance, "title"> &
       | "provider"
       | "stage"
       | "order"
+      | "last_turn"
     >
   >;
 
@@ -216,6 +217,8 @@ export interface WorkerRow {
   stage: string;
   /** What its held task waits on ("after w1"), "" when it is not held. */
   waitDetail: string;
+  /** Its agent's last words (the row's last turn), "" none. */
+  said?: string;
 }
 
 /** Where each state sorts: needs-you first, then the reported ones (what you
@@ -256,6 +259,7 @@ export function workerRows(
       baseSha: m?.base_sha ?? null,
       stage: c.stage || "",
       waitDetail: c.order?.state === "held" ? String(c.order.detail || "") : "",
+      said: String(c.last_turn || "").trim(),
     };
   });
   return rows
@@ -385,7 +389,9 @@ export function workerStatus(
     case "waiting":
       return { word: "waiting its turn", cls: "idle", detail: row.waitDetail || "MindFlock starts it when its turn comes" };
     default:
-      return { word: "idle", cls: "idle", detail: "stopped without a report" };
+      // Its last words when it left any; "without a report" only when it
+      // really said nothing.
+      return { word: "idle", cls: "idle", detail: row.said ? "stopped · it said: “" + row.said + "”" : "stopped without a report" };
   }
 }
 

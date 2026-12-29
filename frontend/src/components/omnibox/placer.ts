@@ -10,13 +10,13 @@
  * api-auth" with Undo for 4 s, and nothing reaches the agent until the 4 s
  * are up, so Undo truly pulls it back unread (SPEC §8.2 "After sending"). */
 
-import { create } from "zustand";
 import { api } from "../../api/client";
 import { noteSent } from "../../lib/tileState";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { holdWorking, releaseWorking } from "../../state/queries";
 import { useUi } from "../../state/store";
+import { openHome } from "../home/homeOpen";
 
 /** Longest prompt typed (the server cuts at 20000). */
 export const TEXT_MAX = 20000;
@@ -155,15 +155,6 @@ export function whyLine(item: Pick<SentItem, "how" | "reason">): string {
   return [lead, reason].filter(Boolean).join(" — ");
 }
 
-/** What happened to a send, after "to <session>"; "" for a plain send. */
-export function statusWord(item: Pick<SentItem, "status" | "error" | "wrong">): string {
-  if (item.wrong) return "wrong one";
-  if (item.status === "queued") return "waiting its turn";
-  if (item.status === "started") return "new session";
-  if (item.status === "failed") return "didn't send: " + (item.error || "error");
-  return "";
-}
-
 /** "just now", "4 min ago", "2 h ago", "3 days ago": when, from epoch
  * seconds. */
 export function agoWords(atSec: number, nowMs: number = Date.now()): string {
@@ -174,12 +165,6 @@ export function agoWords(atSec: number, nowMs: number = Date.now()): string {
   if (s < 86400) return Math.floor(s / 3600) + " h ago";
   const d = Math.floor(s / 86400);
   return d === 1 ? "yesterday" : d + " days ago";
-}
-
-/** Whether a send can still be called the wrong one and sent elsewhere: a
- * delivered (or queued) send to a running session, not already corrected. */
-export function canCorrect(item: Pick<SentItem, "new" | "status" | "wrong" | "target">): boolean {
-  return !!item.target && !item.new && !item.wrong && item.status !== "failed";
 }
 
 /** The first words of a sent text, for a toast's muted line. */
@@ -216,19 +201,6 @@ export async function sendRouted(body: SendBody): Promise<SentItem | null> {
 
 export async function setAskFirst(on: boolean): Promise<SentState> {
   return toState(await api("/api/router/settings", { method: "POST", json: { ask_first: on } }));
-}
-
-export async function clearSent(): Promise<SentState> {
-  return toState(await api("/api/router", { method: "DELETE" }));
-}
-
-/** A 409 from a new session's start while memory is low: the server's
- * sentence, or "" when the error is something else. */
-export function memoryConfirmText(body: unknown): string {
-  const b = obj(body);
-  const res = obj(b.result);
-  if (res.memory_confirm === true) return str(res.message) || "Memory is low.";
-  return "";
 }
 
 // --- Send to a session, with Undo --------------------------------------------
@@ -299,22 +271,11 @@ export function undoSend(id: number): boolean {
   return true;
 }
 
-// --- Recently sent in the top box ----------------------------------------------
-interface SentView {
-  /** The top box shows Recently sent in place of its list. */
-  on: boolean;
-  set(on: boolean): void;
-}
-
-export const useSentView = create<SentView>((set) => ({
-  on: false,
-  set: (on) => set({ on }),
-}));
-
-/** Open the top box on Recently sent ("Everything you have sent…", the
- * palette's Recently sent…, What's new). */
+// --- Recently sent --------------------------------------------------------------
+/** "Everything you have sent…" (the palette's Recently sent…, What's new):
+ * Home is that list now, on every computer, with Send again on each. */
 export function openRecentlySent(): void {
-  useSentView.getState().set(true);
   const ui = useUi.getState();
-  if (ui.openDialog !== "palette") ui.openDialogFor("palette");
+  if (ui.openDialog === "palette") ui.closeDialog();
+  openHome();
 }

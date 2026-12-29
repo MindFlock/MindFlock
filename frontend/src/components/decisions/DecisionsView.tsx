@@ -60,6 +60,7 @@ import {
   decisionCards,
   deckKey,
   deckOrder,
+  offDeck,
   FAMILY_OF,
   FAMILY_WORDS,
   cardSubject,
@@ -97,6 +98,7 @@ import {
 import { errMsg } from "../../lib/format";
 import { notYet } from "../../lib/askGuard";
 import { READ_FIRST_LINE, wasRead } from "../../lib/approvalRead";
+import { selectFlows } from "../../lib/askSelect";
 import { CHANGED_EXACT, CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { useFromPaint } from "../../lib/fromPaint";
 import { chainColor } from "../../lib/skyGraph";
@@ -104,6 +106,7 @@ import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
 import { CHOOSE_PRESS, DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
 import { inlineQuestionKey, inlineQuestionLive } from "./QuestionBlock";
+import { digitOf } from "../../lib/answerBlock";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
 import { cardFace, DECK_KEYS_HELP, keyHints, outwardKeyLine, shiftYes, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
@@ -491,6 +494,11 @@ function Deck({
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
   const doneSetRef = useRef(doneSet);
   doneSetRef.current = doneSet;
+  // A server card whose prompt was answered (here or anywhere) is off the
+  // deck too: its own card flew off, and the server's card for the same
+  // prompt must not come up behind it (lib/decisions offDeck).
+  const answeredHere = useAnsweredCards();
+  const offDeckSet = useMemo(() => offDeck(doneSet, answeredHere), [doneSet, answeredHere]);
   // The start card stays on top through a key change (lib/decisions
   // followStartKey): before this, a door to a session asking permission
   // showed its card for a moment, then the deck's first card once the
@@ -507,11 +515,14 @@ function Deck({
     // Followed here too, not only in the effect, so a read prompt never shows
     // the deck's first card for a frame.
     const s = startCard.current;
-    const at = s && s.key === startKey ? followStartKey(cards, s, (k) => doneSet.has(k) || later.includes(k)) || startKey : startKey;
-    return deckOrder(cards, later, doneSet, at);
-  }, [cards, later, doneSet, startKey]);
+    const at = s && s.key === startKey ? followStartKey(cards, s, (k) => offDeckSet.has(k) || later.includes(k)) || startKey : startKey;
+    return deckOrder(cards, later, offDeckSet, at);
+  }, [cards, later, offDeckSet, startKey]);
   // The hold: the card shown stays on top whatever arrives.
-  const heldNow = heldKey(natural, held);
+  // A question being answered step by step here: its next step is the same
+  // card going on, never "changed", never another card on top (item 6).
+  const stepping = (t: string) => selectFlows.active(t);
+  const heldNow = heldKey(natural, held, stepping);
   const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
   // The card shown never turns into another question under the hand (lib/
   // deckHold `changedUnder`, judge 2 finding D4: a review card became
@@ -526,7 +537,7 @@ function Deck({
   const acted = (k: string) => doneSet.has(k) || later.includes(k) || decided.some((d) => d.key === k) || letGo.current.has(k);
   const [stale, setStale] = useState<DecisionCard | null>(null);
   let staleNow = stale && !acted(stale.key) && !natural.some((c) => c.key === stale.key) ? stale : null;
-  if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid)) staleNow = shownTop.current.card;
+  if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid, stepping)) staleNow = shownTop.current.card;
   if (staleNow !== stale) setStale(staleNow);
   // The rest of the top card's group comes next (lib/oneList groupNext): the
   // "Next:" line, Not now and an answer agree on the card after this one.
@@ -1126,7 +1137,7 @@ function Deck({
       if (e.defaultPrevented || overlayOpen()) return;
       // A question answered in its card takes its own keys (1–9, Enter),
       // past the same guard as every answer here.
-      if (top && !exit && top.kind === "choice" && inlineQuestionLive(top.title) && (/^[1-9]$/.test(e.key) || e.key === "Enter") && !isEditingTarget(document.activeElement)) {
+      if (top && !exit && inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter" || e.key === "Escape") && !isEditingTarget(document.activeElement)) {
         if (pressVerdict(topChange.current) !== "take") {
           e.preventDefault();
           e.stopPropagation();
@@ -1231,7 +1242,6 @@ function Deck({
     } else if (c.ref.startsWith("todo:")) onTodo(c.ref);
     else toast(c.headline);
   };
-  const answeredHere = useAnsweredCards();
   const serverRows = oneList ? oneList.cards.length : 0;
   // The rows whose session is closed say so, as their card does.
   const closedRefs = new Set(queued.filter((c) => c.presence === "closed").flatMap((c) => refsOf(c)));

@@ -946,6 +946,14 @@ def _outward_question(card: dict, row: dict) -> str:
     """What will leave this computer, in one sentence ("This pushes
     feat/csv-export and opens a PR into main. Go on?")."""
     yes = card.get("yes") or {}
+    if card.get("kind") == "permission":
+        # A permission held by its command (answer_block.key_rule): the
+        # command and what it can't take back, not a check that failed.
+        ans = card.get("answer") or {}
+        cmd = _one_line((ans.get("what") or {}).get("command"))
+        risk = _one_line(ans.get("risk"))
+        said = ("This runs %s." % cmd) if cmd else "This answers Yes."
+        return said + (" " + risk if risk else "") + " Go on?"
     effect = _one_line(yes.get("effect"))
     far = str((card.get("review") or {}).get("far") or "")
     branch = str(row.get("branch") or "")

@@ -276,6 +276,13 @@
   text-overflow: ellipsis;
 }
 
+/* Wrong one? under the Enter row that names a session. */
+.tbx-wrong {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--s2);
+  margin-top: calc(-1 * var(--s1));
+}
 .tbx-more {
   display: flex;
   align-items: center;
@@ -350,4 +357,15 @@
 #palette > .hub-att-chips {
   margin: 0;
   padding: 6px 12px 0;
+}
+
+.tbx-new {
+  flex: none;
+  margin-top: 1px;
+}
+.tbx-newstart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
 }

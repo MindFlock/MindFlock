@@ -67,6 +67,7 @@ from backend.web.core import guests as _guests
 from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import message_kind as _mk
 from backend.web.core import prompt_router as _pr
+from backend.web.core import session_topics as _topics
 from backend.web.core import route_codes as _route_codes
 from backend.web.core import work_place as _work_place
 from backend.web.routes import _server
@@ -189,6 +190,30 @@ async def _where(payload: dict, rows: list) -> dict:
         return {"likely": likely}
     projects = await asyncio.to_thread(_projects)
     return {"projects": projects} if len(projects) >= 2 else {}
+
+
+def _focus(payload: dict) -> str:
+    """The session in focus (``here``): the scorer's sign of the one you
+    were just in (core.session_topics)."""
+    return str((payload or {}).get("here") or "").strip()
+
+
+def _learn(text: str, was: Optional[dict], now: Optional[dict]) -> None:
+    """A place changed by hand: the words count less for the session it
+    showed and more for the one picked (core.session_topics ``learn``)."""
+    was, now = was or {}, now or {}
+    away = str(was.get("title") or "") if was.get("kind") == "session" else ""
+    to = str(now.get("title") or "") if now.get("kind") == "session" else ""
+    if away != to and (away or to):
+        try:
+            _topics.learn(text, away, to)
+        except Exception:  # noqa: BLE001 — a lesson never fails a send
+            pass
+
+
+def _shown(piece: dict) -> Optional[dict]:
+    """Where a piece showed: its place, else its first choice."""
+    return piece.get("to") or next(iter(piece.get("choices") or []), None)
 
 
 def _guess_for(here: Optional[dict] = None, likely: Optional[dict] = None):
@@ -740,10 +765,19 @@ async def _answer_no(title: str, note: str, request) -> Tuple[int, dict]:
     return await _router_routes._answer_no(title, note, request)
 
 
+def _named(place: dict, raw: dict) -> None:
+    """The name the person gave the new session, kept on its place."""
+    name = str(raw.get("name") or "").strip()[:200]
+    if name:
+        place.update(title=name, named=True)
+
+
 async def _start_new(
-    text: str, repo_path: str, start_anyway: bool, request
+    text: str, repo_path: str, start_anyway: bool, request, **chosen
 ) -> Tuple[int, dict]:
-    return await _router_routes._start_new(text, repo_path, start_anyway, request)
+    return await _router_routes._start_new(
+        text, repo_path, start_anyway, request, **chosen
+    )
 
 
 def _queue_ids(title: str) -> List[str]:
@@ -1058,6 +1092,8 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                 str(to.get("repo_path") or ""),
                 piece.get("start_anyway") is True,
                 request,
+                # A name the person chose (+ New's name chip), else the task's.
+                **({"name": to["title"]} if to.get("named") else {}),
             )
         else:
             status, body = await _start_ticket(to, request)
@@ -1671,6 +1707,8 @@ def _with_places(
         place, why = _place(to, piece, rows, computers)
         if place is None:
             return [], why
+        if picked:
+            _learn(piece.get("text") or "", _shown(piece), place)
         out.append(
             dict(
                 piece,
@@ -1726,6 +1764,7 @@ def _place(
             raw = {k: v for k, v in raw.items() if k not in ("device", "device_label")}
         else:
             place = _pr.place_on(text, comp, None)
+            _named(place, raw)
             for k in ("repo_path", "repo_name"):
                 if raw.get(k):
                     place[k] = str(raw[k])
@@ -1739,6 +1778,7 @@ def _place(
             return place, ""
     if kind == "new":
         place = _pr.place_new(text, _guess(text))
+        _named(place, raw)
         if raw.get("repo_path"):
             place["repo_path"] = str(raw["repo_path"])
             place["repo_name"] = str(raw.get("repo_name") or "") or os.path.basename(
@@ -1881,9 +1921,10 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     rows = await asyncio.to_thread(_session_rows, request)
     extra = await _where(payload, rows)
     comps = await asyncio.to_thread(_computers)
-    pieces = await asyncio.to_thread(
-        _split, text, rows, tickets, settings, **_with_computers(comps), **extra
-    )
+    with _topics.context(here=_focus(payload)):
+        pieces = await asyncio.to_thread(
+            _split, text, rows, tickets, settings, **_with_computers(comps), **extra
+        )
     pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
     pieces = _mark_here(await _places_there(pieces, comps), comps)
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices", "where")
@@ -1932,16 +1973,18 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         lines, places, why = _given_pieces(payload.get("pieces"))
         if why:
             return _bad(why)
-        pieces = await asyncio.to_thread(
-            _split_given, lines, rows, settings, **_with_computers(comps), **extra
-        )
+        with _topics.context(here=_focus(payload)):
+            pieces = await asyncio.to_thread(
+                _split_given, lines, rows, settings, **_with_computers(comps), **extra
+            )
         pieces, why = _with_places(pieces, places, rows, comps)
         if why:
             return _bad(why)
     else:
-        pieces = await asyncio.to_thread(
-            _split, text, rows, tickets, settings, **_with_computers(comps), **extra
-        )
+        with _topics.context(here=_focus(payload)):
+            pieces = await asyncio.to_thread(
+                _split, text, rows, tickets, settings, **_with_computers(comps), **extra
+            )
         pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
     pieces = _mark_here(await _places_there(pieces, comps), comps)
     if not pieces:
@@ -2110,6 +2153,7 @@ async def _move(
         place, why = _place(to_raw, piece, rows)
         if place is None:
             return _bad(why)
+        await asyncio.to_thread(_learn, piece.get("text") or "", _shown(piece), place)
     plans = {} if held_only else _typed_plans(piece, rows)
     acted = [t for t, plan in plans.items() if plan == "acted"]
     if acted and not anyway and not _pr._same_place(place, piece.get("to")):

@@ -456,10 +456,6 @@ describe("the mic is still: the level is an opacity in three steps", () => {
     expect(paint).toContain("const v = String(STEP_OPACITY[step]);");
     expect(paint).toContain("if (v === painted) return;");
     expect(paint.match(/setProperty\(/g)).toHaveLength(1);
-    // The ask pop-up's mic is still too.
-    const ask = src("components/dialogs/AskDialog.css");
-    expect(ask).not.toContain("mic-pulse");
-    expect(cssRule(ask, ".ask-mic.listening")).not.toContain("animation");
   });
 });
 

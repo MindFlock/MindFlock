@@ -1780,6 +1780,25 @@ def _half_written(inst, title: str, name: str) -> bool:
         return False
 
 
+#: How long the lane's last look that found messages held behind unsent words
+#: stays true without another: three drain passes. The lane looks again on
+#: every pass while messages are pending; once it stops (they were typed, the
+#: agent got busy, the session went away) the row stops claiming it.
+MAIL_HELD_FRESH_S = 3 * _QUEUE_DRAIN_INTERVAL
+
+
+def mail_held(title: str, now: Optional[float] = None) -> int:
+    """How many messages for ``title`` wait behind words a person left unsent
+    in its box (:func:`_drain_one_mailbox`), 0 when none or not seen lately
+    (walk F14: right to wait, but nothing on the tile said so)."""
+    rec = _MAIL_STATE.get(title) or {}
+    at = float(rec.get("held_draft_at") or 0.0)
+    now = time.time() if now is None else now
+    if not at or now - at > MAIL_HELD_FRESH_S:
+        return 0
+    return int(rec.get("held_n") or 0)
+
+
 def _drain_one_mailbox(title: str) -> None:
     """One delivery decision for one recipient: type at most its oldest pending
     message. Never reboots (but wakes a sleeper), never types into
@@ -1817,6 +1836,7 @@ def _drain_one_mailbox(title: str) -> None:
     activity = srv._agent_activity(inst, title)
     if activity != "idle":
         rec["idle_since"] = None  # working / clarify / limit / offline: wait
+        rec.pop("held_draft_at", None)  # held for its turn, not for words
         return
     if _human_at_keys(title, probe_tmux=False):
         rec["idle_since"] = None  # someone is mid-composition in this pane
@@ -1840,7 +1860,12 @@ def _drain_one_mailbox(title: str) -> None:
         rec["idle_since"] = None  # typing through a raw tmux client / SSH
         return
     if _half_written(inst, title, name):
-        return  # a person's unsent words are in the box: after they send them
+        # A person's unsent words are in the box: after they send them. The
+        # row says how many wait for that (mail_held), so the tile can.
+        rec["held_draft_at"] = now
+        rec["held_n"] = _mailbox.pending_count(title)
+        return
+    rec.pop("held_draft_at", None)
     _mail_type(inst, title, name, msg, now)
 
 

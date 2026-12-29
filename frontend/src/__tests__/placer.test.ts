@@ -14,8 +14,6 @@
  * and nothing reaches the agent before then. */
 
 /// <reference types="vite/client" />
-import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_CODE, SRC, code } from "./sourceText";
 
@@ -33,11 +31,11 @@ vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toastMock(...a) }))
 
 const m = await import("../components/omnibox/placer");
 const T = await import("../components/omnibox/thoughts");
-const DSP = await import("../components/dispatch/Dispatch");
+const { enterLine } = await import("../components/omnibox/TopBox");
+const { pieceOf } = await import("../components/omnibox/serverPlaces");
 const { sentLine } = await import("../lib/tileState");
 const { useUi } = await import("../state/store");
 const { KEYMAP } = await import("../lib/keymap");
-const R = await import("../components/work/RecentlySent");
 
 const item = (over: Partial<import("../components/omnibox/placer").SentItem> = {}) =>
   m.toItem({ id: "i1", text: "Add a FAQ", target: "docs", how: "model", status: "sent", at: 1000, ...over })!;
@@ -74,13 +72,8 @@ describe("Recently sent's words", () => {
     expect(m.whyLine({ how: "model", reason: "about speech" })).toBe("Picked by a small model — about speech");
     expect(m.whyLine({ how: "corrected", reason: "" })).toBe("You picked it after a wrong one");
   });
-  it("says what happened to it", () => {
-    expect(m.statusWord({ status: "sent", error: "", wrong: false })).toBe("");
-    expect(m.statusWord({ status: "queued", error: "", wrong: false })).toBe("waiting its turn");
-    expect(m.statusWord({ status: "started", error: "", wrong: false })).toBe("new session");
-    expect(m.statusWord({ status: "failed", error: "paused", wrong: false })).toBe("didn't send: paused");
-    expect(m.statusWord({ status: "sent", error: "", wrong: true })).toBe("wrong one");
-  });
+  // What happened to a send is its Home leg's words now (legMoving and
+  // legPlace: topBoxComputers.test, dispatch.test "Home's legs").
   it("says when", () => {
     const now = 10_000_000_000;
     expect(m.agoWords(now / 1000 - 5, now)).toBe("just now");
@@ -89,47 +82,21 @@ describe("Recently sent's words", () => {
     expect(m.agoWords(now / 1000 - 86400, now)).toBe("yesterday");
     expect(m.agoWords(now / 1000 - 3 * 86400, now)).toBe("3 days ago");
     expect(m.agoWords(0, now)).toBe("");
-    expect(R.rowMeta(item({ at: now / 1000 - 4 * 60, status: "queued" }), now)).toEqual(["4 min ago", "waiting its turn"]);
   });
-  it("offers Wrong one? only for a send that reached a running session", () => {
-    expect(m.canCorrect(item())).toBe(true);
-    expect(m.canCorrect(item({ status: "queued" }))).toBe(true);
-    expect(m.canCorrect(item({ new: true, status: "started" }))).toBe(false);
-    expect(m.canCorrect(item({ status: "failed" }))).toBe(false);
-    expect(m.canCorrect(item({ wrong: true }))).toBe(false);
-    expect(m.canCorrect(item({ target: "" }))).toBe(false);
-  });
+  // Wrong one? is Home's Move it… (dispatch.test "Move it… lists …").
   it("clips a long text for the toast", () => {
     expect(m.firstWords("  make   it\nfast ")).toBe("make it fast");
     expect(m.firstWords("x".repeat(80))).toHaveLength(60);
     expect(m.firstWords("x".repeat(80)).endsWith("…")).toBe(true);
   });
-  it("Wrong one? lists this computer's shown sessions, never the one it went to", async () => {
-    const { queryClient } = await import("../state/queries");
-    queryClient.setQueryData(["instances"], [
-      { title: "docs", provider: "claude" },
-      { title: "api-auth", provider: "codex" },
-      { title: "mac-mini::far", provider: "claude", device: "mac-mini" },
-      { title: "helper", provider: "claude", hidden_by: "voice" },
-      { title: "shh", provider: "claude", quiet: true },
-      { title: "cloning", provider: "claude", pending: true },
-    ]);
-    expect(R.otherSessions("docs")).toEqual([{ title: "api-auth", agent: "codex" }]);
-    queryClient.setQueryData(["instances"], []);
-  });
-  it("draws its head with the switch, and nothing else before the list loads", () => {
-    apiMock.mockReturnValue(new Promise(() => {}));
-    const html = renderToStaticMarkup(h(R.RecentlySent, { onAgain: () => {}, onOpen: () => {} }));
-    expect(html).toContain("Recently sent");
-    expect(html).toContain('role="switch"');
-    expect(html).toContain("Always ask before sending");
-    expect(html).not.toContain("Nothing sent yet");
-  });
+  // Its list (Wrong one?, the switch, the rows) is Home's thread now: every
+  // send on every computer, with Send again and Move it… (homePane.test,
+  // dispatch.test "Home's legs").
 });
 
 describe("requests", () => {
   beforeEach(() => apiMock.mockReset());
-  it("route, send, history, the switch and Clear go to the router routes", async () => {
+  it("route, send, history and the switch go to the router routes", async () => {
     apiMock.mockResolvedValueOnce({ target: "docs", confidence: "high", how: "name", text: "Add a FAQ" });
     const p = await m.routePrompt("@docs add a FAQ");
     expect(apiMock).toHaveBeenLastCalledWith("/api/router/route", expect.objectContaining({ method: "POST", json: { text: "@docs add a FAQ" } }));
@@ -143,14 +110,9 @@ describe("requests", () => {
     apiMock.mockResolvedValueOnce({ items: [], ask_first: true });
     expect((await m.setAskFirst(true)).ask_first).toBe(true);
     expect(apiMock).toHaveBeenLastCalledWith("/api/router/settings", { method: "POST", json: { ask_first: true } });
-    apiMock.mockResolvedValueOnce({ items: [], ask_first: false });
-    await m.clearSent();
-    expect(apiMock).toHaveBeenLastCalledWith("/api/router", { method: "DELETE" });
   });
-  it("reads a low-memory refusal", () => {
-    expect(m.memoryConfirmText({ result: { memory_confirm: true, message: "Memory is low" } })).toBe("Memory is low");
-    expect(m.memoryConfirmText({ error: "x" })).toBe("");
-  });
+  // A low-memory refusal: Home's leg offers Start anyway (memoryRefusal,
+  // dispatch.test "failed for memory").
 });
 
 describe("Send to a session: 4 s with Undo, then it goes", () => {
@@ -232,9 +194,9 @@ describe("one thought for several named sessions goes to each", () => {
     expect(p.to).toMatchObject({ kind: "session", title: "api-auth", also: ["billing-export"], how: "name" });
     expect(p.text).toBe("Pull the latest main");
     expect(T.placeWords(p.to!)).toBe("api-auth and billing-export");
-    // Dispatch's server place for it is {kind: "session", title, also}: the
-    // trail's row says both.
-    expect(DSP.placeLabel({ kind: "session", title: "api-auth", also: ["billing-export"] })).toBe("api-auth, billing-export");
+    // The server's place for it is {kind: "session", title, also}: the
+    // Enter row says both.
+    expect(enterLine("one", pieceOf({ quote: "pull", to: { kind: "session", title: "api-auth", also: ["billing-export"] } }), true)).toMatch(/^Goes to api-auth and billing-export/);
   });
   it("the router's several targets become one place too", () => {
     const p = T.placeFromPick("@a @b pull", m.toPick({ target: "a", targets: ["a", "b"], confidence: "high", how: "name", text: "pull" }, "@a @b pull"));
@@ -244,14 +206,18 @@ describe("one thought for several named sessions goes to each", () => {
   });
 });
 
-describe("Recently sent opens in the top box", () => {
-  it("from anywhere: the box opens on it", () => {
-    useUi.getState().closeDialog();
+describe("Recently sent opens Home", () => {
+  it("from anywhere: the palette closes and Home opens", async () => {
+    const O = await import("../components/home/homeOpen");
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    useUi.getState().openDialogFor("palette");
     m.openRecentlySent();
-    expect(m.useSentView.getState().on).toBe(true);
-    expect(useUi.getState().openDialog).toBe("palette");
-    useUi.getState().closeDialog();
-    m.useSentView.getState().set(false);
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(O.homeOnScreen()).toBe(true);
+    O.closeHomeOver();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -275,18 +241,12 @@ describe("no Router window, no Router word (T-056)", () => {
     expect(entry).toContain("run: () => _host?.togglePalette(),");
     expect(entry).toContain('"The top box, to tell your agents anything"');
   });
-  it("Recently sent is in the palette and What's new, the trail's last row opens Dispatch; the upper bar has no Router button", () => {
+  it("Recently sent is in the palette and What's new, and opens Home; the upper bar has no Router button", () => {
     expect(code("components/TopBar.tsx")).not.toContain('id="router-btn"');
     const pal = code("components/palette/CommandPalette.tsx");
     expect(pal).toContain('label: "Recently sent…",');
     expect(pal).toContain("run: () => openRecentlySent(),");
-    const box = code("components/omnibox/TopBox.tsx");
-    // The trail's last row opens Dispatch's docked panel (T-140); Recently
-    // sent stays in the box for the palette row and What's new.
-    expect(box).toContain("onMore={() => openDispatch()}");
-    expect(code("components/dispatch/Dispatch.tsx")).toContain('<button type="button" className="tbx-more" onClick={onMore}>');
-    expect(box).toContain("<RecentlySent");
-    expect(box).toContain("onUndo: (t) => giveBack(t),");
+    expect(code("components/omnibox/placer.ts")).toContain("openHome();");
     expect(code("components/whatsNew/actions.ts")).toContain("router: () => openRecentlySent(),");
   });
   it("the work box's Send waits 4 s with Undo (sendLater), never a bare send", () => {

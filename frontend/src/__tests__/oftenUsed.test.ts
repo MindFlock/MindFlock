@@ -172,14 +172,12 @@ describe("what the buttons do", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
-  it("New opens through the store's one way to open it on a folder", () => {
+  it("New opens Home's field with New session, every card on the folder", async () => {
+    const { takeHomeNew } = await import("../components/home/homeOpen");
     lib.openNewIn(three[0]);
-    const s = useUi.getState();
-    expect(s.openDialog).toBe("new-session");
-    expect(s.newPrefillForm).toEqual({ repo: "/home/me/code/acme-api", program: "", model: "" });
-    expect(s.newPrefill).toBe("");
-    s.closeDialog();
-    s.takeNewPrefillForm();
+    expect(takeHomeNew()).toEqual({ repo: "/home/me/code/acme-api" });
+    // Nothing starts by itself, and New's dialog stays closed.
+    expect(useUi.getState().openDialog).not.toBe("new-session");
   });
 
   it('"2 open" goes to the newest of them', () => {

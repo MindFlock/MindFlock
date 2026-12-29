@@ -6,13 +6,12 @@ const toasts: { msg: string; opts?: { action?: { label: string; onClick: () => v
 vi.mock("../lib/toast", async (orig) => ({ ...(await orig<object>()), toast: (msg: string, opts?: never) => void toasts.push({ msg, opts }) }));
 
 import { boxAllows, giveBack, openTopBox, topBoxDraft, topBoxTake, topBoxText } from "../lib/topBoxOpen";
-import { dropKept, undoKeep, heldBatches, leaveTrail, resetDispatch, useDispatch, type DBatch, type DPiece } from "../components/dispatch/dispatchStore";
+import { resetDispatch } from "../components/dispatch/dispatchStore";
+import { code } from "./sourceText";
 import { enterLine, keepsWords, lookWords, oneSendWords, saysTime } from "../components/omnibox/TopBox";
 import { useUi } from "../state/store";
 import { pieceOf } from "../components/omnibox/serverPlaces";
 
-const piece = (over: Partial<DPiece>): DPiece => ({ id: "p1", quote: "Fix the form", text: "Fix the form", to: null, state: "held", undo: { can: false, words: "" }, ...over });
-const batch = (over: Partial<DBatch>): DBatch => ({ id: "b1", at: Date.now() / 1000, head: "", pieces: [piece({})], ...over });
 
 beforeEach(() => {
   toasts.length = 0;
@@ -67,87 +66,21 @@ describe("words are never overwritten", () => {
   });
 });
 
-describe("closing over the trail", () => {
-  it("keeps Undo while a message has not gone, and gives the words back", async () => {
-    const undo = vi.fn(async () => {
-      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "undone" }] }] });
-    });
-    const b: DBatch = batch({ pieces: [piece({ state: "waiting", to: { kind: "session", title: "a" }, seconds_left: 4, undo: { can: true, words: "" } })] });
-    useDispatch.setState({ batches: [b], shownId: "b1", undo });
-    leaveTrail();
-    expect(useDispatch.getState().shownId).toBeNull();
-    expect(toasts[0].opts?.action?.label).toBe("Undo");
-    toasts[0].opts!.action!.onClick();
-    await Promise.resolve();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(undo).toHaveBeenCalledWith("b1", "p1");
-    expect(topBoxDraft.read()).toBe("Fix the form");
-  });
-
-  it("Undo too late says so and gives nothing back", async () => {
-    const b = batch({ pieces: [piece({ state: "waiting", to: { kind: "session", title: "a" }, seconds_left: 0.2, undo: { can: true, words: "" } })] });
-    const undo = vi.fn(async () => {
-      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "sent" }] }] });
-    });
-    useDispatch.setState({ batches: [b], shownId: "b1", undo });
-    leaveTrail();
-    toasts[0].opts!.action!.onClick();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(topBoxDraft.read()).toBe("");
-    expect(toasts[1].msg).toContain("Couldn't undo it");
-    expect(toasts[1].opts!.action!.label).toBe("Correct it");
-  });
-
-  it("Undo in the box keeps the words for its next opening, until they are sent again", async () => {
-    const b = batch({ pieces: [piece({ state: "waiting", quote: "add a footer", to: { kind: "session", title: "a" }, undo: { can: true, words: "" } })] });
-    const undo = vi.fn(async () => {
-      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "undone" }] }] });
-    });
-    useDispatch.setState({ batches: [b], shownId: "b1", undo });
-    await undoKeep("b1", b.pieces[0]);
-    expect(topBoxDraft.read()).toBe("add a footer");
-    dropKept(b.pieces[0]);
-    expect(topBoxDraft.read()).toBe("");
-  });
-
-  it("a message that did not go is said, and stays in Not sent yet", () => {
-    const b = batch({ at: Date.now() / 1000, pieces: [piece({ state: "failed", to: { kind: "session", title: "docs-refresh" }, undo: { can: false, words: "It never went: docs-refresh: session is paused — resume it first" } })] });
-    useDispatch.setState({ batches: [b], shownId: "b1" });
-    leaveTrail();
-    expect(toasts[0].msg).toBe("Your message didn't go to docs-refresh: session is paused — resume it first");
-    expect(toasts[0].opts!.action!.label).toBe("See it");
-    expect(heldBatches([b])).toHaveLength(1);
-  });
-
-  it("Choose keeps the words typed since", () => {
-    useDispatch.setState({ batches: [batch({})], shownId: "b1" });
-    leaveTrail();
-    topBoxDraft.save("newer words");
-    toasts[0].opts!.action!.onClick();
-    topBoxDraft.save("and others");
-    topBoxDraft.save("");
-    expect(topBoxDraft.read()).toBe("newer words");
-  });
-
-  it("says a held message still needs a place, and shows it again", () => {
-    useDispatch.setState({ batches: [batch({})], shownId: "b1" });
-    leaveTrail();
-    expect(toasts[0].msg).toContain("Not sent yet");
-    toasts[0].opts!.action!.onClick();
-    expect(useDispatch.getState().shownId).toBe("b1");
-  });
-
-  it("says nothing when everything went", () => {
-    useDispatch.setState({ batches: [batch({ pieces: [piece({ state: "sent" })] })], shownId: "b1" });
-    leaveTrail();
-    expect(toasts).toEqual([]);
-  });
-
-  it("lists held messages for a day, newest first", () => {
-    const now = Date.now();
-    const old = batch({ id: "old", at: now / 1000 - 90_000 });
-    const list = [old, batch({ id: "x" }), batch({ id: "y" }), batch({ id: "sent", pieces: [piece({ state: "sent" })] })];
-    expect(heldBatches(list, now).map((b) => b.id)).toEqual(["y", "x"]);
+// Closing over the trail, Undo after Esc, a message that did not go, Choose:
+// now one notice after a quick send (dispatch.test "one notice while Home is
+// not on screen"), and Home's thread keeps every held part with its words.
+describe("Lately in Home, where Not sent yet was", () => {
+  it("the empty box reads the three newest entries, each to Home, and Open in Home", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('label: "Lately in Home"');
+    // Newest first: what was just sent heads the list, with where it went.
+    expect(box).toContain("...[...lately].sort((a, b) => b.at - a.at).map((e): Row => {");
+    expect(box).toContain('label: "Open in Home"');
+    expect(box).toContain('sub: held ? "Not sent yet: choose where it goes"');
+    expect(box).not.toContain("Not sent yet\"");
+    expect(code("components/home/homeSay.ts")).toContain('api<HomePage>("/api/home?limit=3")');
+    expect(code("components/home/homeSay.ts")).toContain("enabled: on,");
+    expect(box).toContain("const lately = useHomeLately(open && !guest);");
   });
 });
 

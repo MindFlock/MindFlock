@@ -12,7 +12,9 @@ vi.mock("../api/client", () => ({ api, ApiError: class extends Error {} }));
 const SP = await import("../components/omnibox/serverPlaces");
 const T = await import("../components/omnibox/thoughts");
 const PC = await import("../components/omnibox/placeChoice");
-const DSP = await import("../components/dispatch/Dispatch");
+const HT = await import("../components/home/HomeThread");
+type HomeLeg = import("../components/home/homeApi").HomeLeg;
+const leg = (over: Partial<HomeLeg>): HomeLeg => ({ id: "l1", text: "x", kind: "session", session: "trainer", computer: "ML-Rig-2023", this_computer: false, state: "sent", ...over });
 
 describe("a line says where it goes", () => {
   it("a session on another computer: its own name and its computer", () => {
@@ -41,24 +43,22 @@ describe("the box's Enter line says the computer", () => {
   it("for a session here and one there", async () => {
     const TB = await import("../components/omnibox/TopBox");
     const here = { quote: "x", text: "x", to: SP.placeOf({ kind: "session", title: "flaky-ci", here: true })!, why: "", choices: [] };
-    expect(TB.enterLine("one", here as never, true)).toBe("→ flaky-ci on this computer");
+    expect(TB.enterLine("one", here as never, true)).toBe("Goes to flaky-ci on this computer");
     const there = { quote: "x", text: "x", to: SP.placeOf({ kind: "session", title: "mac-mini::docs-search", device_label: "mac-mini" })!, why: "", choices: [] };
-    expect(TB.enterLine("one", there as never, true)).toBe("→ docs-search on mac-mini");
+    expect(TB.enterLine("one", there as never, true)).toBe("Goes to docs-search on mac-mini");
   });
 });
 
-describe("the receipt says where it went", () => {
-  it("names the computer", () => {
-    expect(DSP.placeLabel({ kind: "session", title: "ml-rig-2023-1::trainer", device_label: "ML-Rig-2023" })).toBe("trainer on ML-Rig-2023");
-    expect(DSP.choiceLabel({ kind: "session", title: "ml-rig-2023-1::trainer", device_label: "ML-Rig-2023" })).toBe("Send to trainer on ML-Rig-2023");
-    expect(DSP.placeLabel({ kind: "new", device: "ml-rig-2023-1", device_label: "ML-Rig-2023" })).toBe("New session on ML-Rig-2023");
-    expect(DSP.placeLabel({ kind: "new", here: true })).toBe("New session on this computer");
-    expect(DSP.choiceLabel({ kind: "new", device: "old-rig", device_label: "old-rig", when_back: true })).toBe("Start on old-rig when it is back");
+describe("Home's leg says where it went", () => {
+  it("names the computer (the server's words for a held leg's choices)", () => {
+    expect(HT.legPlace(leg({}))).toBe("trainer · ML-Rig-2023");
+    expect(HT.legPlace(leg({ kind: "new", session: null }))).toBe("A new session on ML-Rig-2023");
+    expect(HT.legPlace(leg({ kind: "new", session: null, computer: "laptop", this_computer: true }))).toBe("A new session on laptop (this one)");
   });
-  it("a piece that waits for its computer, and one on a queue there", () => {
-    expect(DSP.movingWords({ state: "later", to: { kind: "new", device: "old-rig", device_label: "old-rig" } })).toBe("waits for old-rig");
-    expect(DSP.movingWords({ state: "queued", to: { kind: "session", title: "ml-rig-2023-1::trainer" } })).toBe("in its queue there");
-    expect(DSP.movingWords({ state: "queued", to: { kind: "session", title: "api-auth" } })).toBe("in its queue");
+  it("a leg that waits for its computer, and one on a queue there", () => {
+    expect(HT.legMoving(leg({ kind: "new", session: null, computer: "old-rig", state: "later" }))).toBe("waits for old-rig");
+    expect(HT.legMoving(leg({ state: "queued" }))).toBe("in its queue there");
+    expect(HT.legMoving(leg({ state: "queued", this_computer: true }))).toBe("in its queue");
   });
 });
 
@@ -71,7 +71,7 @@ describe("the place picker", () => {
     expect(PC.choiceField()).toEqual({});
     expect(SP.previewKey("fix it", null)).not.toBe(there);
     expect(code("components/omnibox/serverPlaces.ts")).toContain("...choiceField() }, signal }");
-    expect(code("components/dispatch/dispatchStore.ts")).toContain("usePlaceChoice.getState().reset();");
+    expect(code("components/home/quickSend.ts")).toContain("usePlaceChoice.getState().reset();");
   });
   it("sits under the field, outside its row, and only with other computers", () => {
     const box = code("components/omnibox/TopBox.tsx");

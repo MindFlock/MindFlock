@@ -4,7 +4,7 @@
  *                  whole: every question of the ask as steps (its tabs),
  *                  each option with its full description, boxes for a
  *                  multiple choice, "Type something" with a text box, the
- *                  review with Submit — the pop-up's own SelectView, driven
+ *                  review with Submit — SelectView (./SelectView), driven
  *                  by the same flow (`selectFlows`), so a step answered in
  *                  the pop-up, the pane or by voice shows here too. Keys:
  *                  1–9 press, tick or open a field; Enter is Next on a
@@ -28,7 +28,7 @@ import { logAnswer } from "../../lib/answerLog";
 import { useWsTerm } from "../../lib/wsTerm";
 import { windowName } from "../../lib/windowName";
 import { questionText } from "../AnswerStrip";
-import { SelectView, selectSaid } from "../dialogs/AskDialog";
+import { SelectView, selectSaid } from "./SelectView";
 import { termStateText } from "../dialogs/AgentSignIn";
 
 /** The line over a dialog MindFlock could not read as data. */
@@ -40,6 +40,16 @@ let keysNow: { title: string; onKey: (e: KeyboardEvent) => boolean } | null = nu
 /** Does the stack's top card show a question answered in place? */
 export function inlineQuestionLive(title: string): boolean {
   return !!keysNow && keysNow.title === title;
+}
+
+/** An answer block takes the keys for `title` (the stack's top card): the
+ * stack hands it 1–9, Enter and Esc first. Returns its release. */
+export function claimInlineKeys(title: string, onKey: (e: KeyboardEvent) => boolean): () => void {
+  const mine = { title, onKey };
+  keysNow = mine;
+  return () => {
+    if (keysNow === mine) keysNow = null;
+  };
 }
 
 /** The stack hands a key to the inline question on its top card first:

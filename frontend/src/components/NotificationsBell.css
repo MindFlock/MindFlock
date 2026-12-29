@@ -21,31 +21,28 @@
   display: block;
 }
 
+/* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
+   counted. Beside the bell, not on it: a light pill on a light bell hid
+   both. */
 .notif-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border-radius: var(--radius-md);
-  background: var(--red);
-  color: var(--red-ink);
-  font-size: 9px;
-  line-height: 15px;
-  text-align: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: var(--s1);
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
 }
 
-/* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
-   counted. The accent, never the red or the amber of To-do's "act now"; the
-   hairline in the region's text colour keeps it legible on a tinted bar. */
-/* Unread alerts: neutral, never the accent (SPEC §4.3: counts carry no
-   colour; the accent is + New, the focus ring and the open view's line). */
+/* Neutral, never the accent (SPEC §4.3: counts carry no colour). Its ink is
+   the BAR's own colour (--panel is rebound there, styles/regions.css): the
+   window's --bg made it white on white under a dark bar in light mode. */
 .notif-badge.unread {
   background: var(--text);
-  color: var(--bg);
-  box-shadow: 0 0 0 1px var(--panel);
+  color: var(--panel);
 }
 
 .notif-badge.hidden {

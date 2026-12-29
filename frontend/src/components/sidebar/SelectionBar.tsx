@@ -51,7 +51,8 @@
  *                     the next row (./railPlace).
  *                     It asks first, once, when closing would lose something
  *                     a single Close asks about: an agent mid-turn or asking
- *                     you, changes nobody committed, a lead whose workers
+ *                     you, changes nobody committed, words typed in its box
+ *                     and not sent, a lead whose workers
  *                     are not selected (they keep running unless ticked).
  *   Delete…           the ONE question (./DeleteConfirm DeleteAsk), also
  *                     the Delete key (Backspace on a Mac) with the keyboard
@@ -344,6 +345,10 @@ export function closeRisks(rows: readonly Instance[], stateOf: (i: Instance) => 
     if (st === "working") parts.push("is working: its turn stops");
     else if (st === "asks") parts.push("is asking you something: the question goes unanswered");
     if (files > 0) parts.push((parts.length ? "and has " : "has ") + files + (files === 1 ? " file" : " files") + " nobody committed (kept in its folder)");
+    // Words typed into its box and not sent (backend core/draft.py): the
+    // agent's process ends with the session, and they with it (walk F20).
+    if (i.draft && Number(i.draft.at) > 0)
+      parts.push((files > 0 ? "and " : parts.length ? "and has " : "has ") + "words typed in its box and not sent (they go with it)");
     if (parts.length) out.push(displayName(i.title) + " " + parts.join(" "));
   }
   return out;
@@ -440,6 +445,9 @@ export function moreEntries(
 // ---- doing it -----------------------------------------------------------------------
 
 const UNDO_MS = 10_000;
+/** Closing several: long enough to read whose sessions went and decide to
+ * bring them back (walk F21: gone in ~10 s while you looked). */
+const CLOSE_UNDO_MS = 30_000;
 
 /** Sessions waiting for their turn to end, to be paused then. */
 const pauseAtTurnEnd = new Set<string>();
@@ -654,7 +662,7 @@ export async function closeMany(
         ariaLabel: "Undo closing " + sessionsWord(closed.length),
       },
       title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
-      duration: UNDO_MS,
+      duration: CLOSE_UNDO_MS,
     });
   const said = bulkEndText("Closed", list.length, list.length, null);
   for (const t of list) rememberClosed(t);

@@ -23,6 +23,10 @@ export interface QueueSummary {
    * (backend core/send_outcome.py): Enter was pressed anyway and it is never
    * resent. Gone once the agent is seen working after it. */
   unconfirmed?: UnconfirmedSend | null;
+  /** Messages from other sessions waiting behind words a person left unsent
+   * in the agent's box (backend core/queue_driver.py mail_held): they are
+   * typed after those words are sent or cleared. Absent when none. */
+  mail_held?: number;
 }
 
 /** A send the server could not confirm landed (`queue.unconfirmed`). */
@@ -874,6 +878,9 @@ export interface Dialog {
   /** A plan waiting for a go (core/plan_card.py): the plan itself and the
    * agent's own ways to start, read from the prompt's words. */
   plan?: DialogPlan;
+  /** The answer block's model of this prompt (backend core/answer_block.py,
+   * lib/answerBlock normAnswer): every answer with what it allows. */
+  answer?: import("../lib/answerBlock").AnswerModel;
 }
 
 /** One way a plan prompt can be answered: `manual` (starts, asks before each

@@ -100,7 +100,8 @@ def build_server(
     from backend.mcp.identity import Identity
     from backend.mcp.policy import Policy
     from backend.mcp.protocol import McpServer
-    from backend.mcp.tools import INSTRUCTIONS, Toolbox, build_tools
+    from backend.mcp.home import is_home
+    from backend.mcp.tools import INSTRUCTIONS, Toolbox, build_tools, home_tools
 
     env = os.environ if env is None else env
     identity = Identity(env)
@@ -121,8 +122,11 @@ def build_server(
         )
     api = Api(host, port, env)
     box = Toolbox(api, identity, policy)
+    tools = build_tools(box)
+    if is_home(env):
+        tools += home_tools(box)
     return McpServer(
-        build_tools(box),
+        tools,
         stdin,
         stdout,
         name=SERVER_NAME,
@@ -141,6 +145,12 @@ def main(
     stderr, so a stray ``print`` (ours or a library's, or a child process
     inheriting fd 1) can never corrupt the JSON-RPC stream."""
     args = parser(prog).parse_args(argv)
+    # Every request this process makes says it is an agent's (and whose):
+    # the server never takes one for a person's press.
+    from backend import client as _client
+    from backend.mcp.home import agent_marker
+
+    _client.set_agent_marker(agent_marker(os.environ))
     proto_out = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     sys.stdout.flush()
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())

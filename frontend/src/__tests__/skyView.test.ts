@@ -127,19 +127,27 @@ describe("the isomorphism", () => {
     expect(v).toContain("onFitFocused={() => fitFocused()}");
   });
 
-  it("New is the Overview's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the Overview, the dialog in Terminals", () => {
+  it("New is the Overview's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the Overview; elsewhere Home's field with New session, and the dialog on a phone-narrow window", async () => {
+    const { takeHomeNew } = await import("../components/home/homeOpen");
     const here = vi.fn();
     const off = registerSkyHost({ newHere: here, ready: () => true, lineRects: () => new Map() });
     newSession();
-    expect(useUi.getState().openDialog).toBe("new-session");
-    useUi.getState().closeDialog();
+    expect(takeHomeNew()).toEqual({});
+    expect(useUi.getState().openDialog).toBeNull();
     setView("sky");
     newSession();
     expect(here).toHaveBeenCalledTimes(1);
+    expect(takeHomeNew()).toBeNull();
     expect(useUi.getState().openDialog).toBeNull();
     off();
     newSession();
+    expect(takeHomeNew()).toEqual({});
+    useUi.setState({ narrow: true });
+    newSession();
     expect(useUi.getState().openDialog).toBe("new-session");
+    expect(takeHomeNew()).toBeNull();
+    useUi.setState({ narrow: false });
+    setView("sky");
     for (const k of KEYMAP.filter((e) => e.id === "new" || e.aliasOf === "new")) {
       useUi.getState().closeDialog();
       here.mockClear();

@@ -13,6 +13,7 @@
  * Normalizers never throw: a half-built response renders as "less", not a
  * crash — the same rule codemapApi.ts follows. */
 
+import { normAnswer } from "./answerBlock";
 import { instApi } from "../api/client";
 import type { Dialog, DialogOption, DialogPlan, DialogPlanChoice } from "../api/types";
 import { useUi } from "../state/store";
@@ -85,6 +86,8 @@ export function normDialog(v: unknown): Dialog {
   // reading, for the plan card. Only for a prompt whose answers it names.
   const plan = d.parsed && d.kind !== "select" ? normPlan(o.plan, d.options) : null;
   if (plan) d.plan = plan;
+  const answer = normAnswer(o.answer);
+  if (answer) d.answer = answer;
   return d;
 }
 

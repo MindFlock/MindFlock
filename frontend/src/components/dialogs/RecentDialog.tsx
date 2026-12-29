@@ -23,7 +23,7 @@ import type { ClosedReason } from "../../api/types";
 import { api } from "../../api/client";
 import { refreshInstances, refreshRecentlyClosed } from "../../state/queries";
 import { useUi } from "../../state/store";
-import { reopenFromList } from "../../lib/sessionActions";
+import { reopenFromList, reopenManyFromList } from "../../lib/sessionActions";
 import { errorPop } from "../../lib/errorPop";
 import { humanSize } from "../../lib/format";
 import { matchesTokens, searchTokens } from "../../lib/rowSearch";
@@ -383,6 +383,19 @@ export function RecentDialog() {
     });
   };
 
+  // The ticked rows a Reopen can bring back: closed sessions whose folder is
+  // there (a shared folder reopens from People).
+  const reopenable = picked.filter((e) => e.source === "closed" && e.exists && !isPeerShareRow(e));
+  /** Reopen the ticked ones in one go (walk F21): the list goes and their
+   * rows show at the click, as one row's Reopen does. */
+  const reopenSelected = () => {
+    if (!reopenable.length) return;
+    const ents = reopenable.map((e) => ({ id: e.id, title: e.title || "" }));
+    sel.clear();
+    closeDialog();
+    void reopenManyFromList(ents);
+  };
+
   const forgetSelected = async () => {
     const targets = picked.filter((e) => e.source === "closed");
     if (!targets.length) {
@@ -733,6 +746,19 @@ export function RecentDialog() {
           noun="row"
           onClear={sel.clear}
         >
+          <button
+            className="btn btn-primary btn-sm"
+            type="button"
+            title={
+              reopenable.length
+                ? "Bring the selected closed sessions back, each where it was"
+                : "None of the selected rows can be reopened here: it is not a closed session, its folder is gone, or it is a shared folder (reopen it from People)"
+            }
+            disabled={busy || !reopenable.length}
+            onClick={reopenSelected}
+          >
+            {reopenable.length === picked.length || !reopenable.length ? "Reopen" : "Reopen " + reopenable.length}
+          </button>
           <button
             className="btn btn-secondary btn-sm"
             type="button"

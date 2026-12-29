@@ -445,7 +445,7 @@ var MindFlockWork = (function () {
     moves: null, movesAt: 0, movesBusy: false, movesOk: true, notes: {}, noteBusy: {},
     starts: null, startsAt: 0, startsBusy: false, startsOk: true, startOpen: "", startBusy: {}, startErr: {},
     frames: [], sock: null, sockBackoff: 2000, noticeSig: "",
-    nw: null, dest: null, destSeq: 0, destTimer: null, nwBusy: false,
+    nw: null, dest: null, destSeq: 0, destTimer: null, nwBusy: false, fit: null, fitSeq: 0, noFits: false,
     // The answer guard (guard:begin above): the card shown and since when,
     // and the cards answered here (their leaving is no change under a thumb).
     shown: NOTHING_SHOWN, mine: {}, holdTimer: null,
@@ -1293,17 +1293,62 @@ var MindFlockWork = (function () {
     var ruleWords = S.dest && S.dest.idea && S.dest.idea.rule ? str(S.dest.idea.rule) : "Kept in Your list until you start it";
     n.idea.title = ruleWords;
     n.rule.textContent = p.kind ? p.idea + ": " + ruleWords.charAt(0).toLowerCase() + ruleWords.slice(1) : "";
-    // A confident match: "This looks like api-auth's work. Send it there instead".
+    // A session already on this (wave 1.36, POST /api/router/fits): "api-auth
+    // is on this: you asked about the CSV header there 20 min ago" with
+    // Continue there (Reopen for a closed one). Start stays as it is.
     n.hint.textContent = "";
-    var m = S.dest && S.dest.text === n.field.value.trim() && S.dest.match;
-    if (m && m.title && m.confidence === "high" && p.kind === "one") {
-      n.hint.appendChild(el("span", "", "This looks like " + nameOf(m.title) + "\u2019s work."));
-      n.hint.appendChild(button("wk-link-btn", "Send it there instead", function () {
-        n.field.value = "@" + m.title + " " + n.field.value.trim();
-        paintNew();
-        n.field.focus();
-      }));
+    var f = p.kind === "one" ? fitFor(n.field.value.trim()) : null;
+    if (f) {
+      var why = f.why ? f.why.charAt(0).toLowerCase() + f.why.slice(1) : "";
+      n.hint.appendChild(el("span", "wk-hint-text", f.name + " is on this" + (f.computer ? ", on " + f.computer : "") + (why ? ": " + why : "")));
+      n.hint.appendChild(button("wk-qbtn wk-continue", f.state === "closed" ? "Reopen" : "Continue there", function () { continueThere(f); }));
     }
+  }
+  // The session the box's words continue, when sure: /fits' answer, or (a
+  // computer without /fits) /api/work/destinations' confident match.
+  function fitFor(text) {
+    if (!text) return null;
+    if (S.fit && S.fit.text === text) {
+      var top = S.fit.fits[0];
+      return top && top.title && top.sure === "yes" ? {
+        title: str(top.title), name: str(top.name) || nameOf(top.title), computer: str(top.computer),
+        state: str(top.state), why: str(top.why)
+      } : null;
+    }
+    var m = S.noFits && S.dest && S.dest.text === text && S.dest.match;
+    return m && m.title && m.confidence === "high" ? { title: str(m.title), name: nameOf(m.title), computer: "", state: "", why: "" } : null;
+  }
+  function askFits(t) {
+    if (S.noFits) return;
+    var mine = ++S.fitSeq;
+    call("POST", "/api/router/fits", { text: t, want: "new" }).then(function (res) {
+      if (mine !== S.fitSeq) return;
+      if (res.status === 404 || res.status === 405) { S.noFits = true; paintNew(); return; }
+      if (res.status !== 200) return;
+      S.fit = { text: t, fits: (res.j && res.j.fits) || [] };
+      paintNew();
+    });
+  }
+  // Continue there: the words go to that session (woken if asleep, queued if
+  // busy, reopened if closed) instead of a new one.
+  function continueThere(f) {
+    var n = S.nw, text = n.field.value.trim();
+    if (!text || S.nwBusy) return;
+    busyNew(true);
+    n.err.textContent = "";
+    var req = f.state === "closed"
+      ? call("POST", "/api/instances/" + encodeURIComponent(f.title) + "/revive-send", { text: text })
+      : call("POST", "/api/router/send", { text: text, target: f.title, how: "continue", reason: f.why.slice(0, 200) });
+    req.then(function (res) {
+      busyNew(false);
+      if (res.status >= 200 && res.status < 300 && res.j.ok !== false) {
+        n.field.value = "";
+        closeNew();
+        hook("toast")((f.state === "closed" ? "Reopened " : "Sent to ") + f.name + (f.computer ? " on " + f.computer : ""));
+        return;
+      }
+      n.err.textContent = res.status === 0 ? "Couldn\u2019t reach your computer. Nothing was sent." : "Couldn\u2019t send it: " + (str(res.j.error) || "the computer said no");
+    });
   }
   // Where the task could go (POST /api/work/destinations, the desktop New's
   // read): the match for the hint line and the Ideas rule. Nothing is sent.
@@ -1312,6 +1357,7 @@ var MindFlockWork = (function () {
     var t = S.nw ? S.nw.field.value.trim() : "";
     if (!t || addressed(t) || taskLines(t).length > 1) return;
     S.destTimer = setTimeout(function () {
+      askFits(t);
       var mine = ++S.destSeq;
       call("POST", "/api/work/destinations", { text: t, place: "new" }).then(function (res) {
         if (mine !== S.destSeq || res.status !== 200) return;
@@ -1344,6 +1390,10 @@ var MindFlockWork = (function () {
     n.err.textContent = "";
     n.anyway.hidden = true;
     if (p.kind === "one") {
+      // Start past "X is on this": the router learns the words were not X's
+      // (POST /api/router/learn; an older computer answers 404, no harm).
+      var f = fitFor(text);
+      if (f) call("POST", "/api/router/learn", { text: text, away: f.title });
       // One task: New session step by step (its name, folder and agent).
       closeNew();
       n.field.value = "";
@@ -1453,6 +1503,7 @@ var MindFlockWork = (function () {
     ".wk-sh-word, .wk-sh-sub, .wk-rule { margin: 0; font-size: var(--fs-sm); color: var(--muted); } .wk-sh-text { margin: 0; font-size: var(--fs-md); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }",
     ".wk-err { margin: 0; font-size: var(--fs-sm); color: var(--danger-text); } .wk-err:empty { display: none; } .wk-anyway[hidden] { display: none; }",
     ".wk-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); color: var(--muted); } .wk-hint:empty { display: none; }",
+    ".wk-hint-text { flex: 1 1 12em; min-width: 0; color: var(--text); overflow-wrap: anywhere; } .wk-continue { flex: none; }",
     ".wk-link-btn { min-height: 36px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 2px; }",
     // A short screen (360 x 640): the effect lines are read out but not shown,
     // so the card and the whole line fit; an outward Yes keeps its line.

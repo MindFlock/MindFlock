@@ -54,6 +54,13 @@ import { Icon } from "../../icons";
 import { AgentLogo } from "../ui/AgentLogo";
 import { btnClass } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
+import { AnswerBlock } from "./AnswerBlock";
+import { inlineQuestionKey } from "./QuestionBlock";
+import { normAnswer, type AnswerModel } from "../../lib/answerBlock";
+import { answerFresh, fetchDialog } from "../../lib/flockActions";
+
+/** A No sent at the prompt found it gone or changed: said on the card. */
+class PromptMoved extends Error {}
 import "./CornerCard.css";
 
 // --- Words -------------------------------------------------------------------------
@@ -217,14 +224,56 @@ export function cornerQuestion(headline: string, max: number = CORNER_Q_CHARS): 
 
 /** Whether the pop-up offers the card's own Yes and No: only a plain pair
  * that is safe from here — the whole question shown, a Yes that sends
- * nothing out and is not careful, a No that needs no why, no held-back
- * code, and both labels short enough for one row. Pure. */
-export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind">, fits: boolean): boolean {
+ * nothing out and is not careful (a push, an rm or a deploy opens the card),
+ * a No that needs no why, no held-back code, and both labels short enough
+ * for one row. A permission's No takes its why only if one is given: here
+ * it is answered at the prompt with none (`cornerNoAtPrompt`). An edit (its
+ * diff) opens the card. Pure. */
+export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind" | "answer">, fits: boolean): boolean {
   const { yes, no } = card;
   if (!fits || !yes?.op || !no?.op || card.trust?.hash) return false;
   if (card.kind === "plan" || card.kind === "choice") return false;
-  if (yes.outward || yes.careful || no.note_required) return false;
-  return (yes.label || "").length + (no.label || "").length <= 28;
+  if (yes.outward || yes.careful) return false;
+  if (no.note_required && !cornerNoAtPrompt(card)) return false;
+  return (yes.label || "").length + (no.label || "").length <= CORNER_PAIR_CHARS;
+}
+
+/** The pair's two labels together, at most, for one row beside Answer
+ * (Later sits on the head's line): "Sure, just this once" and "No thanks…"
+ * fit. */
+export const CORNER_PAIR_CHARS = 36;
+
+/** The prompt's own No row, when the pop-up answers a permission's No at
+ * the prompt with no why (the why is optional; the card's op takes one).
+ * null for anything else, an edit included. Pure. */
+export function cornerNoAtPrompt(card: Pick<ServerCard, "kind" | "answer">): AnswerModel["answers"][number] | null {
+  if (card.kind !== "permission") return null;
+  const m = normAnswer(card.answer);
+  if (!m || m.shape !== "permission") return null;
+  return m.answers.find((a) => a.kind === "no") || null;
+}
+
+/** The longest command, and all the answers' words together, the pop-up
+ * answers in place (w138): longer opens Needs you on the card. */
+export const CORNER_BLOCK_CMD = 120;
+export const CORNER_BLOCK_WORDS = 200;
+
+/** The answer block the pop-up answers in place, or null (its Answer opens
+ * Needs you on the card): a short prompt only — a permission, a folder to
+ * trust, a one-step question or a question in words, whose command, answers
+ * or question fit. An edit (its
+ * diff), a plan, steps or boxes go to Needs you. Pure. */
+export function cornerBlock(card: { answer?: unknown }): AnswerModel | null {
+  const m = normAnswer(card.answer);
+  if (!m) return null;
+  // A question in words: its box, when the question fits the pop-up whole.
+  if (m.shape === "text") return cornerQuestion(m.title).fits ? m : null;
+  if (!m.answers.length) return null;
+  if (!(m.shape === "permission" || m.shape === "trust" || m.shape === "question")) return null;
+  if (m.shape === "question" && (m.multi || (m.steps && m.steps.of > 1))) return null;
+  if ((m.what.command || "").length > CORNER_BLOCK_CMD) return null;
+  const words = m.answers.reduce((n, a) => n + a.label.length, 0);
+  return words > CORNER_BLOCK_WORDS ? null : m;
 }
 
 /** The tours_seen entry (synced per person, lib/prefs) once the foot's hint
@@ -677,7 +726,9 @@ export function CornerCard() {
     const btn = op === "yes" ? yes : no;
     if (!btn) return;
     // A No that hands work back needs its why: the note form is in Needs you.
-    if (op === "no" && no?.note_required) {
+    // A permission's No answers its prompt with none (the why is optional).
+    const atPrompt = op === "no" && no?.note_required ? cornerNoAtPrompt(card) : null;
+    if (op === "no" && no?.note_required && !atPrompt) {
       useUi.getState().openDecisions({ target: title });
       return;
     }
@@ -688,6 +739,15 @@ export function CornerCard() {
     noteAnswered(refs);
     if (armed) disarm(true);
     try {
+      if (atPrompt) {
+        const at = Date.now();
+        const d = await fetchDialog(title);
+        const res = d ? await answerFresh(title, atPrompt.key, d, at) : { kind: "already" as const };
+        if (res.kind !== "answered") throw new PromptMoved(res.kind === "failed" ? "" : "That prompt changed or was answered somewhere else. Nothing was pressed.");
+        toast(atPrompt.label + " — " + title);
+        refreshAnswers();
+        return;
+      }
       // A card about held-back code names the hash of the text it showed.
       const out = await api<{ ok?: boolean; effect?: string; said?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
       // What it did when the server says so ("Skipped Push; the route
@@ -710,7 +770,8 @@ export function CornerCard() {
       // The server's sentence goes on the card when the answer went nowhere
       // because the question moved on (`gone`: answered or changed; a prompt
       // that changed under it: `changed`), or could not be recorded just now.
-      if (cornerSays(body)) setLine(String(body?.error));
+      if (e instanceof PromptMoved && e.message) setLine(e.message);
+      else if (cornerSays(body)) setLine(String(body?.error));
       else toast("Not sent: " + errMsg(e), { error: true });
     } finally {
       setBusy(false);
@@ -726,12 +787,21 @@ export function CornerCard() {
   // when a plain pair is safe from here (held-back code, a No that needs
   // its why, an outward or careful Yes: Answer opens the card in Needs you).
   const q = cornerQuestion(card.headline);
+  // A plain pair first (Yes, No: the keys Y and N), else the block.
   const pair = cornerPair(card, q.fits);
+  const block = pair ? null : cornerBlock(card);
   const openCard = () => {
     if (armed) disarm(false);
     useUi.getState().openDecisions({ target: title });
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    // The block takes its number keys, Enter and Esc in a box (w138).
+    if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (block && e.key !== "Escape") return;
     const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);
     if (!a) return;
     e.preventDefault();
@@ -778,9 +848,14 @@ export function CornerCard() {
         <b className="corner-title">{title}</b>
         <span className="corner-when">asks you · {agoWords(card.since)}</span>
         {fold && answerBtn}
-        {fold && (
+        {/* Later on the head's line: the buttons' row is the answers'. */}
+        {fold ? (
           <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
             <Icon name="x" size={12} />
+          </button>
+        ) : (
+          <button type="button" className={btnClass("ghost", "sm") + " corner-later-text"} title={CORNER_LATER} onClick={putAway}>
+            Later
           </button>
         )}
       </div>
@@ -789,11 +864,13 @@ export function CornerCard() {
           {q.text}
         </div>
       )}
+      {!fold && block && (
+        <div className="corner-block">
+          <AnswerBlock title={title} model={block} cardKey={card.id} size="slim" active={armed} headline={card.headline} onSent={() => setAnswered((s) => new Set(s).add(card.id))} />
+        </div>
+      )}
       {!fold && (
         <div className="corner-buttons">
-          <button type="button" className={btnClass("ghost", "sm") + " corner-later-text"} title={CORNER_LATER} onClick={putAway}>
-            Later
-          </button>
           <span className="corner-sp" />
           {pair && no && (
             <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
@@ -815,7 +892,7 @@ export function CornerCard() {
               {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
             </button>
           )}
-          {answerBtn}
+          {!block && answerBtn}
         </div>
       )}
       {!fold && line && (

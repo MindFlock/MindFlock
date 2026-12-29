@@ -25,7 +25,6 @@ vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), instApi: vi.fn(a
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { askSuppressed, openAskFromStack, stackAsk } = await import("../lib/ask");
-const { askArm } = await import("../lib/askGuard");
 const { useUi } = await import("../state/store");
 const { decisionCards } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
@@ -65,11 +64,9 @@ describe("the rule it lifts: never over Needs you — except the ask the stack o
 });
 
 describe("openAskFromStack and the hand-back", () => {
-  it("opens the pop-up on that session, armed, and remembers the card it came from", () => {
-    askArm.set(false);
+  it("opens that session's card in Needs you (w138: no window) and remembers the card it came from", () => {
     openAskFromStack("orchestrator", "ask:orchestrator#4");
-    expect(useUi.getState()).toMatchObject({ openDialog: "ask", dialogTarget: "orchestrator" });
-    expect(askArm.get()).toBe(true);
+    expect(useUi.getState().deckStart?.target).toBe("orchestrator");
     expect(stackAsk.get()).toEqual({ title: "orchestrator", card: "ask:orchestrator#4" });
     useUi.getState().closeDialog();
     stackAsk.end("orchestrator", "later");
@@ -127,7 +124,6 @@ describe("the choice card", () => {
 
 describe("wired in the stack and the pop-up", () => {
   const view = code("components/decisions/DecisionsView.tsx");
-  const dlg = code("components/dialogs/AskDialog.tsx");
 
   it("Enter on a choice card is Choose… while its prompt is up; 1–n still pick on the card", () => {
     expect(view).toMatch(/if \(face && !face\.yes && face\.rows\.length\) return press\(!top\.presence \|\| top\.presence === "up" \? CHOOSE_PRESS : face\.rows\[0\]\);/);
@@ -140,13 +136,4 @@ describe("wired in the stack and the pop-up", () => {
     expect(view).toMatch(/setDone\(\(m\) => new Map\(m\)\.set\(a\.card, Date\.now\(\)\)\);/);
   });
 
-  it("over the stack the pop-up shows that ask alone and closes after it — never on to another session", () => {
-    // It never opens by itself any more (T-179), so the stack's own pop-up is
-    // the only one that can be up over Needs you.
-    expect(dlg).not.toContain("askArm.set(false)");
-    expect(dlg).toMatch(/if \(overStackRef\.current\) \{\s*stackAsk\.end\(target, "answered"\);\s*useUi\.getState\(\)\.closeDialog\(\);\s*return;\s*\}\s*const next = nextAfter/);
-    expect(dlg).toMatch(/if \(overStack\) \{\s*stackAsk\.end\(current\.title, how\);\s*useUi\.getState\(\)\.closeDialog\(\);\s*\}/);
-    expect(dlg).toMatch(/count=\{overStack \|\| at < 0 \? 1 : queue\.length\}/);
-    expect(dlg).toMatch(/onStep=\{\(delta\) => \{\s*if \(overStack\) return;/);
-  });
 });

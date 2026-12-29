@@ -395,7 +395,8 @@ export function WorkBoxView(props: WorkBoxViewProps) {
   const grid = destGridRows(rows.length, selected, extras, hideAt);
   const sendAt = rows.findIndex((r) => r.id === "send");
   const send = rows[sendAt];
-  const wrong = !!send && (!!send.session || props.others.length > 0);
+  // Left out (the top box's Enter row names the session and wears it).
+  const wrong = !!send && sendAt !== hideAt && (!!send.session || props.others.length > 0);
   // The listbox holds only its four options; "Wrong one?" and the selected
   // row's chips or fields are siblings laid on the same grid (the listbox is
   // `display: contents`), so no control sits inside an option.

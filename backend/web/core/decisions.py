@@ -59,6 +59,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
 from backend.words import state_word as _state_word
+from backend.web.core import answer_block as _ab
 from backend.web.core import carry as _carry
 from backend.web.core import prompt_truth as _truth
 from backend.web.core import remote_gap as _gap
@@ -850,7 +851,8 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
             details=details,
         )
     want = dialog_want(dialog or {"question": question})
-    command = str((dialog or {}).get("command") or "")
+    # The command the agent asked for: never MindFlock's own slot in front.
+    command = _ab.real_command((dialog or {}).get("command"))
     # A short command reads in the headline; a long one is only below, whole
     # (look_at), never cut in the headline.
     short_cmd = command and len(_one_line(command, 10_000)) <= COMMAND_IN_HEADLINE
@@ -859,6 +861,13 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
     )
     if not command and question:
         headline = _first(question, limit=HEADLINE_MAX)
+    # An edit names its file, a folder to trust its folder, never the
+    # prompt's own "Edit file — …. Do you want to make this edit to …?" (the
+    # block below shows the change).
+    what = (_ab.model(dialog).get("what") or {}) if dialog else {}
+    named = what.get("file") or what.get("folder") or ""
+    if named and not command:
+        headline = want + ": " + _one_line(str(named), HEADLINE_MAX)
     yes_w, no_w = _words("permission", ctx.words)
     yes_opt = next((o for o in options if o.get("kind") == "yes"), None)
     no_opt = next((o for o in options if o.get("kind") == "no"), None)
@@ -906,7 +915,15 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
-    yes = _yes(yes_w, "Runs this one command" if command else "Answers Yes, this once")
+    # The command's key rule (answer_block.key_rule): a push takes Shift+Y,
+    # a deploy or an rm no key at all, here and in the block's numbers.
+    rule = _ab.key_rule(command)
+    yes = _yes(
+        yes_w,
+        "Runs this one command" if command else "Answers Yes, this once",
+        outward=rule == "outward",
+        careful=rule == "careful",
+    )
     no = _no(no_w, "Answers No and tells it why", note=True)
     if _truth.is_trust(dialog, yes_opt):
         # A folder-trust gate: its Yes lasts, its No may quit the agent.
@@ -2379,9 +2396,45 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
 # --------------------------------------------------------------------------- #
 # The list
 # --------------------------------------------------------------------------- #
+def _with_answer(fn: Callable[[_Ctx, dict], dict]) -> Callable[[_Ctx, dict], dict]:
+    """``fn``'s card with ``answer``: the one answer block's model
+    (core.answer_block), what every reader draws the prompt from."""
+
+    def build_one(ctx: _Ctx, w: dict) -> dict:
+        card = fn(ctx, w)
+        if not isinstance(card, dict):
+            return card
+        title = str(w.get("title") or "")
+        row = ctx.by_title.get(title) or {}
+        asking = row.get("asking") if isinstance(row.get("asking"), dict) else {}
+        dialog = (
+            asking.get("dialog") if isinstance(asking.get("dialog"), dict) else None
+        )
+        text = str(w.get("text") or asking.get("text") or card.get("headline") or "")
+        if w.get("kind") == "question" or (
+            dialog is None and asking.get("kind") != "dialog"
+        ):
+            # A question in its reply: answered by typing.
+            dialog = {
+                "kind": "question",
+                "question": text,
+                "parsed": False,
+                "options": [],
+            }
+        elif dialog is None:
+            # A prompt whose answers MindFlock could not read: unread (its
+            # terminal, or the session), never a box to type into a menu.
+            dialog = {"question": text, "parsed": False, "options": []}
+        path = str(row.get("path") or "")
+        card["answer"] = _ab.model(dialog, folder=path, where=row.get("repo") or "")
+        return card
+
+    return build_one
+
+
 _WAITING_BUILDERS: Dict[str, Callable[[_Ctx, dict], Optional[dict]]] = {
-    "prompt": _prompt_card,
-    "question": _question_card,
+    "prompt": _with_answer(_prompt_card),
+    "question": _with_answer(_question_card),
     "approve": _ship_card,
     "flight_you": _stop_card,
     "helper_memory": _helper_card,
@@ -2608,11 +2661,41 @@ def build(
             held.add(title)
         seen_ids.add(c["id"])
         out.append(c)
+    _same_asks(out)
     if session:
         out = [
             c for c in out if ((c.get("session") or {}).get("title") or "") == session
         ]
     return out
+
+
+def _same_asks(cards: List[dict]) -> None:
+    """Name, on each permission card, the other cards asking the very same
+    command (``answer.also``: ``[{title, id}]``), so one press can answer
+    them all, each through its own card's op (w138). In place."""
+    groups: Dict[str, List[dict]] = {}
+    for c in cards:
+        a = c.get("answer")
+        if c.get("kind") != "permission" or not isinstance(a, dict):
+            continue
+        cmd = str((a.get("what") or {}).get("command") or "")
+        if a.get("shape") == "permission" and cmd and (c.get("yes") or {}).get("op"):
+            groups.setdefault(cmd, []).append(c)
+    for same in groups.values():
+        if len(same) < 2:
+            continue
+        for c in same:
+            c["answer"] = dict(
+                c["answer"],
+                also=[
+                    {
+                        "title": (o.get("session") or {}).get("title") or "",
+                        "id": o["id"],
+                    }
+                    for o in same
+                    if o is not c
+                ],
+            )
 
 
 def _halt_point(flight: dict) -> bool:

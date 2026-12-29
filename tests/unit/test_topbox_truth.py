@@ -142,7 +142,11 @@ def test_a_yes_to_a_permission_is_never_given_for_you():
 def test_a_reply_naming_nothing_asked_offers_a_new_session_too():
     p = _one("don't forget to update the changelog")
     assert p["to"] is None
-    assert [c["kind"] for c in p["choices"]] == ["session", "new"]
+    # Asked quickly: at most three sessions, each with its fact, then new.
+    kinds = [c["kind"] for c in p["choices"]]
+    assert kinds[0] == "session" and kinds[-1] == "new", kinds
+    assert 1 <= kinds.count("session") <= 3
+    assert all(c.get("why") for c in p["choices"] if c["kind"] == "session")
 
 
 # --------------------------------------------------------------------------- #

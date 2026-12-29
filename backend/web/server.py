@@ -230,6 +230,7 @@ from backend.workspace_setup import is_refresher_dirname as _is_refresher_dirnam
 from backend.web.core import aliases as _aliases
 from backend.web.core import paste_paths as _paste_paths
 from backend.web.core import session_view as _session_view
+from backend.web.core import session_topics as _session_topics
 from backend.web.core import rename as _rename
 from backend.web.core import unhandled as _unhandled
 from backend.web.core import (
@@ -738,6 +739,7 @@ from backend.web.core.queue_driver import (
     _drain_prompt_queues,
     _half_written,
     _human_at_keys,
+    mail_held as _mail_held,
     gate_full_reason as _queue_gate_full_reason,
     wait_why as _queue_wait_why,
     wait_since as _queue_wait_since,
@@ -1015,6 +1017,9 @@ async def lifespan(app: FastAPI):
     if _team_run_loop_enabled():
         _flight_driver.subscribe()
         _register_task(_flight_driver.run_loop())
+        # What each session is about (core.session_topics): read once a
+        # turn ends, never polled.
+        _session_topics.subscribe()
     # Unattended runs (core.unattended): a scheduled / automatic run that
     # didn't succeed is told once, with why; the missed-run watchdog; the
     # linked devices' own items. Off under pytest like the flight loop.
@@ -1615,6 +1620,13 @@ app.add_middleware(_remote.RemoteProxyMiddleware)
 # device proxy.
 app.add_middleware(_peer_session_routes.PeerRowsMiddleware)
 
+# Home's agent asks, the person presses (core.home_agent): a close, delete,
+# merge or push from Home's agent's tools is refused before any route or
+# proxy runs. Inside the auth gate, outside the device and peer routers.
+from backend.web.core import home_agent as _home_agent  # noqa: E402
+
+app.add_middleware(_home_agent.Guard)
+
 # Bearer-token auth gate (covers HTTP + websockets). Added AFTER the cache
 # middleware so it sits OUTERMOST — auth is checked before anything else runs.
 # No-op unless enabled (tailnet exposure / configured token / MINDFLOCK_AUTH=1).
@@ -1828,6 +1840,8 @@ def _session_branch_name(title: str) -> str:
 ENGINE.add_removal_listener(_on_session_removed)
 # A removed session's saved scrollback goes with it (core.scrollback_store).
 _SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
+# Its record (core.session_topics): kept 14 days when closed, gone when deleted.
+_SESSION_REMOVED_HOOKS.append(_session_topics.on_removed)
 
 
 def _drop_find_index(title: str) -> None:
@@ -2465,14 +2479,19 @@ def raise_budget(title: str, payload: dict) -> JSONResponse:
 def _queue_summary(title: str, queues: dict) -> dict:
     """One session's prompt-queue summary (badge + drain state) — cheap."""
     q = queues.get(title)
+    # Agents' messages waiting behind words a person left unsent (F14).
+    held = _mail_held(title)
     if not q:
-        return {
+        out = {
             "pending": 0,
             "enabled": True,
             "loop": False,
             "wait_for_limit": True,
             "limited_until": 0.0,
         }
+        if held:
+            out["mail_held"] = held
+        return out
     out = {
         "pending": len(q["items"]),
         "enabled": q["enabled"],
@@ -2491,6 +2510,8 @@ def _queue_summary(title: str, queues: dict) -> dict:
         if _queue_wait_why(title):
             out["waits"] = _queue_wait_why(title)
             out["waits_since"] = _queue_wait_since(title)
+    if held:
+        out["mail_held"] = held
     # The newest send MindFlock could not confirm (core.send_outcome).
     out.update(_send_outcome.row_fields(title))
     return out
@@ -2909,7 +2930,13 @@ def list_instances(request: Request) -> JSONResponse:
 
 def _guest_rows(request: Request, rows: list) -> list:
     """A guest link (backend.web.core.guests) sees its own sessions whole and
-    every other row as a crossed-out stub; the owner sees the list as is."""
+    every other row as a crossed-out stub; the owner sees the list as is.
+    Another of the person's computers asking (the device link) gets each
+    session's record too (``topics``, core.session_topics): its router then
+    knows what these sessions are about. Browsers never get it."""
+    if _remote.from_remote(request):
+        return _session_topics.attach(rows)
+    rows = _session_topics.without(rows)
     guest = _guests.scope_guest(request)
     return _guests.stub_rows(rows, guest) if guest is not None else rows
 
@@ -14306,10 +14333,18 @@ app.include_router(_job_usage_routes.router)
 from backend.web.routes import router as _router_routes  # noqa: E402
 
 app.include_router(_router_routes.router)
+# --- The words in a tile's input box (wave 1.36): routes/tile_draft.py -----
+from backend.web.routes import tile_draft as _tile_draft_routes  # noqa: E402
+
+app.include_router(_tile_draft_routes.router)
 # --- Dispatch (one message, each thought placed): routes/dispatch.py -------
 from backend.web.routes import dispatch as _dispatch_routes  # noqa: E402
 
 app.include_router(_dispatch_routes.router)
+# --- Home (one thread of what was sent, every computer): routes/home.py ---
+from backend.web.routes import home as _home_routes  # noqa: E402
+
+app.include_router(_home_routes.router)
 # --- The work box's four destinations: routes/work.py -----------------------
 from backend.web.routes import work as _work_routes  # noqa: E402
 
@@ -18830,7 +18865,61 @@ async def instance_dialog(title: str, quiet: Optional[str] = None):
     seq = _agent_io.ask_seq(title, out)
     if seq is not None:
         out["seq"] = seq
+    out["answer"] = _dialog_answer(inst, out)
     return JSONResponse(out)
+
+
+def _dialog_answer(inst, dialog: dict) -> dict:
+    """The one answer block's model of ``dialog`` (core.answer_block): its
+    grants matched to the session's own folder, its place the repo's name."""
+    from backend.web.core import answer_block as _ab
+
+    try:
+        folder = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001 — no folder: the words stay as the prompt's
+        folder = ""
+    repo = ""
+    try:
+        repo = os.path.basename(str(getattr(inst, "Path", "") or "").rstrip("/"))
+    except Exception:  # noqa: BLE001
+        repo = ""
+    return _ab.model(dialog, folder=folder, where=repo)
+
+
+@app.get("/api/instances/{title}/pending-change")
+async def instance_pending_change(title: str):
+    """The edit the session's agent asks to make now, read from its own
+    transcript (core.transcript_blocks → core.answer_block.pending_change):
+    ``{path, created, hunks: [{old_start, old_lines, new_start, new_lines,
+    lines}], more_lines}`` — the whole change, for the answer block's diff.
+    204 when there is none (no transcript, or the newest edit has its result
+    already); 404 unknown session."""
+    from backend.web.core import answer_block as _ab
+    from backend.web.core import transcript_blocks as _tb
+
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    program = getattr(inst, "Program", "") or ""
+    kind = _tb.provider_kind(program)
+    wt = inst.GetWorktreePath() or ""
+    path = _tb.session_transcript(program, wt, tmux.to_mindflock_tmux_name(title))
+    if not kind or not path:
+        return Response(status_code=204)
+
+    def read() -> Optional[dict]:
+        size = os.path.getsize(path)
+        tail = 512 * 1024
+        got = _tb.read_blocks(path, kind, max(0, size - tail), tail + 1024)
+        return _ab.pending_change(got.get("blocks") or [])
+
+    try:
+        change = await asyncio.to_thread(read)
+    except OSError:
+        return Response(status_code=204)
+    if not change:
+        return Response(status_code=204)
+    return JSONResponse(change)
 
 
 @app.post("/api/instances/{title}/asking/dismiss")

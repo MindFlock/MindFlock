@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as inspectorDef, $a as itemFacts, $c as LANDING_KEY, $d as removedToast, $f as shareClosed, $h as keepPreviousData, $i as onWakeStatus, $l as renameSkyLine, $m as useWsTerm, $n as PICK_ANOTHER, $o as headChip, $p as SettingSwitchRow, $r as SEARCH_LIMIT, $s as sameCombo, $t as toggleLine, $u as SignInWindow, A as nextStepText, Aa as useProjects, Ac as drawnCanvas, Ad as admitToast, Af as connectedText, Ah as inShell, Ai as failSentence$1, Al as easeOut, Am as reprobeDoctor, An as agentRowFor, Ao as setAskFirst, Ap as logLine$1, Ar as isRemoveKey, As as saveAskPopup, At as pushUndo, Au as startFlightOn, B as MessageThread, Ba as SPLIT_ROWS, Bc as BLOCK_W, Bd as keyConflicts, Bf as isoSeconds, Bh as PICKED_STARTS_ON, Bi as nextPassText, Bl as intakeSize, Bm as useGithubStatus, Bn as HeadAction, Bo as OVERVIEW_EMPTY_ACTION, Bp as ModalPortal, Br as triggerHeadFor, Bs as chordShadowedBy, Bt as loadSkyTool, Bu as tackOnSteps, C as guardPill, Ca as wakeName, Cc as SPRITE_W, Cd as takePendingPeerJoin, Cf as farConfirmLabel, Ch as openBehaviors, Ci as STATE_LABEL, Cl as boundsOf, Cm as refreshAuthProfiles, Cn as setCapped, Co as weeklyFacts, Cp as usagePopoverModel, Cr as groundedIdOf, Cs as runFailText, Ct as useChainMenu, Cu as patchStop, D as keepOutWarn, Da as exportCsv, Dc as atHaltPoint, Dd as SYNC_RESUME, Df as PEER_LIVE_EVENTS, Dh as experimentOn, Di as cleanupModeOf, Dl as clearRightColumn, Dm as refreshProviders, Dn as defaultAgentName, Do as workKpis, Dp as capsHeadline, Dr as isDefaultEditor, Ds as updateStateLine, Dt as useShelfPick, Du as saveStop, E as isTestPath, Ea as startWavRecording, Ec as startSavedRoute, Ed as ROTATE_TOKENS_LABEL, Ef as CONTRACT_TEMPLATE, Eh as viewPopoutSupported, Ei as canRemove, El as clampZoom, Em as refreshInstances, En as MANAGE_KEY, Eo as workEmptyLine, Ep as linkedDevices, Er as handoffLinks, Es as updateModeOf, Et as sessionDragData, Eu as savePlan, F as scopeRequests, Fa as OPT_HOW, Fc as sessionDiagram, Fd as formatCode, Ff as exportErrorText, Fh as ApiError, Fi as kindLabel, Fl as fitSelection, Fm as useExtensions, Fn as RepoEditor, Fo as FIRST_RUN_QUESTIONS, Fp as AgentLogo, Fr as readRouteEdits, Fs as onSessionRenamed, Ft as addSelection, Fu as stepSkip, G as FIT_MIN_Z, Ga as checksCell, Gc as INTAKE_KEY, Gd as memberUpdateChips, Gf as listenText, Gh as toneClass, Gi as splitDismissed, Gl as lodFor, Gm as useTraffic, Gn as StopCatalogBody, Go as VIEWS_LINE, Gp as Menu, Gr as JUST_THE_AGENT$1, Gs as hasOverrides, Gt as rectFrom, Gu as InstallMissing, H as SkySelectionBar, Ha as USAGE_RANGES, Hc as FLYWAY_MIME, Hd as liveInvite, Hf as joinedText, Hh as canFixStep, Hi as scanNote, Hl as lineLayout, Hm as usePeerLinks, Hn as useAutosave, Ho as OVERVIEW_EMPTY_LEAD, Hp as trapTab, Hr as NODE_H, Hs as comboProblem, Ht as nodeById, Hu as GuestLinks, I as sessionsOnWorktree, Ia as RANGE_WORDS, Ic as askOffers, Id as joinLine, If as inviteExpiryText, Ih as api, Ii as ledgerRowFacts, Il as groundedLanding, Im as useFlightKinds, In as IntakeLane, Io as FIRST_RUN_STEPS, Ip as agentPickerItem, Ir as runChip, Is as markCodemapSeen, It as clickSelect, Iu as tackOn, J as legibleFit, Ja as fmtDay, Jc as INTAKE_MIN_H, Jd as pinChoices, Jf as openProposals, Jh as firstLine, Ji as usedAgo, Jl as objectFrame, Jm as moveErrorText, Jn as GO_ON_ANYWAY, Jo as clampStep, Jp as btnClass, Jr as landOnHit, Js as overlayOpen, Jt as screenToPlane, Ju as runTest, K as atFit, Ka as fmtClock, Kc as INTAKE_MAX_H, Kd as pasteJoinBody, Kf as mirrorStatusText, Kh as stateWord, Ki as summaryLine, Kl as menuSpot, Km as useUsage, Kn as TakeoffDialog, Ko as VISION_BREATH, Kp as useMenuTrigger, Kr as StateChip, Ks as keyOverridesSnapshot, Kt as removableBox, Ku as Connections, L as snapStale, La as SB_ADVICE, Lc as askRetries, Ld as joinSettingsNote, Lf as inviteMessage, Lh as apiRaw, Li as logLine, Ll as grownOver, Lm as useFlightPlans, Ln as openDefaultEditor, Lo as FIRST_RUN_WELCOME, Lp as revealInSettings, Lr as savedStopOrder, Ls as serverNow, Lt as deleteFor, Lu as tackOnNew, M as planProgress, Ma as AFTER_PHASES, Mc as firstStepOf, Md as candidateBlocker, Mf as defaultMirrorBranch, Mh as create, Mi as groupItems, Ml as fillWidth, Mm as useConfig, Mn as Modal, Mo as SkyGuideButton, Mp as peerHeadline, Mr as needsSession, Ms as useAskPopup, Mt as MARQUEE_MIN, Mu as stepDone, N as planScope, Na as HINT_OFF, Nc as loopSlotAfter, Nd as candidateNote, Nf as disableConfirmText, Nh as isMemoryCancel, Ni as humanBytes, Nl as fitCamera, Nm as useDevices, Nn as LEGACY_SCREEN_TABS, No as SHOW_WELCOME_AGAIN, Np as placementApi, Nr as perchWhy, Ns as useProseQuestions, Nt as NO_SELECTION, Nu as stepFix, O as liveAllowState, Oa as setReportCsv, Oc as birdPerch, Od as addPairedNote, Of as baseName, Oh as useExperiment, Oi as collectedText, Ol as closeSkyWindows, Om as refreshTraffic, On as StepAgent, Oo as workQuery, Op as credChips, Or as isFreeRun, Os as vLabel, Ot as popRedo, Ou as setHalt, P as reverseIndex, Pa as HINT_ON, Pc as loopStepTo, Pd as fmtCountdown, Pf as exportDoneText, Ph as withMemoryConfirm, Pi as isUnchecked, Pl as fitRoute, Pm as useDoctor, Pn as AddRepoFlow, Po as showWelcome, Pp as powerLine, Pr as planToSave, Ps as viewTearProps, Pt as SKY_TOOLS, Pu as stepRetry, Q as NEW_ROUTE_STARTS_ON, Qa as fmtWhen, Qc as LANDING_H, Qd as removeConfirmText, Qf as sasChanged, Qh as useQuery, Qi as useVoiceWords, Ql as pinnedPositions, Qm as windowName, Qn as NOT_GIT_LINE, Qo as flightChip, Qp as SettingNumberRow, Qr as SCHEMA_KEY, Qs as restoreKeyOverrides, Qt as stopSelection, Qu as useSetup, R as zoneAddTell, Ra as SB_INTRO, Rc as flightAsk, Rd as joinableCandidates, Rf as inviteOpensText, Rh as instApi, Ri as needsConfirm, Rl as inSky, Rm as useFlights, Rn as useWaiting, Ro as FIRST_RUN_WELCOME_LINE, Rp as Popover, Rr as savedWords$1, Rs as CHORDS, Rt as gestureFor, Ru as tackOnParallel, S as findPattern, Sa as wakeError, Sc as SPRITE_H, Sd as PEER_JOIN_EVENT, Sf as farConfirmBody, Sh as findPlan, Si as KIND_ONE, Sl as assignSpots, Sm as queryClient, Sn as ProductionForm, So as verifyCell, Sp as resetWord, Sr as groundedFlights, Ss as restartLanded, St as pillAimer, Su as moveStop, T as isGreenDeny, Ta as MIC_CONSTRAINTS, Tc as prefersReducedMotion$1, Td as MAKE_REACHABLE_TEXT, Tf as farSafetyLine, Th as deriveSessionState, Ti as atRiskLine, Tl as centerOn, Tm as refreshExtensions, Tn as CodingCli, To as workCsv, Tp as otherComputers$1, Tr as groundedShown, Ts as updateButtonLabel, Tt as StopShelf, Tu as renameFlight, U as moveSelectedStops, Ua as WORK_RANGES, Uc as FULL_DETAIL_LODS, Ud as matchText, Uf as jointPath, Uh as isShown, Ui as sessionLabel, Ul as linePerched, Um as useSettingsDoc, Un as useCardWordSet, Uo as SKY_LINE, Up as useModalFocus, Ur as PITCH_X, Us as defaultCombosFor, Ut as planeToScreen, Uu as errText$1, V as Loading, Va as STATUS_WORDS, Vc as CAM_EASE_MS, Vd as leftLines, Vf as joinPeerCode, Vh as STOP_MIME, Vi as removedText, Vl as lerpCamera, Vm as useInstances, Vn as WorkGroup, Vo as OVERVIEW_EMPTY_DETAIL, Vp as enterRunsVerb, Vr as BIRD_LANE, Vs as comboLabel, Vt as mergeTargetAt, Vu as ungroupStops, W as SkyLine, Wa as basisNote, Wc as GROUNDED_HIDDEN_LINE, Wd as memberStatus, Wf as jointPhase, Wh as newStep, Wi as sizeText, Wl as loadSkyLayout, Wm as useTestPlans, Wn as Empty, Wo as STOP_TEST, Wp as Tooltip, Wr as chainGraph, Ws as getKeyOverride, Wt as pruneSelection, Wu as useAct, X as shortNote, Xa as fmtHours, Xc as INTAKE_OPEN_W, Xd as readmittedLines, Xf as rememberSas, Xh as relTime, Xi as micDiagnostics, Xl as patchSkyLine, Xm as popOutView, Xn as MADE_PROJECT_LINE, Xo as needsIdentity, Xp as ChoiceControl, Xr as openTarget, Xs as resetChordOverride, Xt as selectLines, Xu as isRequiredCheck, Y as lineShown, Ya as fmtDur, Yc as INTAKE_MIN_W, Yd as plausibleCode, Yf as reconnectKind, Yh as pathBasename, Yi as whyLine, Yl as paletteFrame$1, Ym as moveRefusal, Yn as HOME_NOT_GIT_LINE, Yo as hasSyncedAgentStep, Yp as setExperiment, Yr as openSettingRow, Ys as resetAllOverrides, Yt as select, Yu as checkLabel, Z as shownCount, Za as fmtTokensShort, Zc as INTAKE_W, Zd as removalLines, Zf as roleText, Zh as agentName, Zi as talkHotkey, Zl as pickThisSession, Zm as selectSession, Zn as MAKE_PROJECT, Zo as readinessLine$1, Zp as SettingChoiceRow, Zr as searchIndex, Zs as resetKeyOverride, Zt as selectionEmpty, Zu as SETUP_KEY, _ as classifyPath, _a as PHRASE_KINDS, _c as useNeedsYou, _d as openAddComputer, _f as FAR_TURN_ON_BODY, _h as showSettingsPlace, _i as removeZone, _l as SKY_GAP, _m as Chip, _n as COME_BACK_KEY, _o as sentBackCell, _p as watchMotion, _r as defaultStepFor, _s as openWhatsNew, _t as useTourHooks, _u as controlFlight, a as birdSprite, aa as DEFAULT_VOICE_CFG, ac as doorIcon, ad as sameAccountText, af as syncDeviceLine, ag as require_react, ah as nextNeedingYou, ai as searchStatusText, al as NOTE_H, am as SettingsCtx, an as REASON_LABEL, ao as optHead, ap as fetchJobUsage, ar as kindName, as as storedAnswer, at as stopToOpen, au as skyLineTitles, b as exemptSet, ba as phraseError, bc as Bird, bd as joinPeerInvite, bf as anywherePollMs, bh as pageShown, bi as waiveZone, bl as ZOOM_MAX, bm as InfoTip, bn as IDEAS_KEY, bo as stateLabel$1, bp as fiveHourOf, br as editorTitle, bs as UPDATE_MODES, bt as stopTileBoxes, bu as dropStop, c as TOUR_REVEAL, ca as loadVoicePrefs, cc as inDoorOrder, cd as termStateText, cf as unpinReplaces, ch as planName, ci as buildSheet, cl as NOTE_W, cm as flashSaved, cn as triesLabel, co as pct, cp as REPORTS_TABS, cr as catalogMatch, cs as MODE_CHOICES, ct as ChainPanels, cu as toPlane, d as KIND_GLYPH, da as saveVoicePrefs, dc as ASK_WORKERS_KEYS, dd as hostVersion, df as ANYWHERE_LABEL, dh as WORD_SETS, di as askPlan, dl as PALETTE_MIN, dm as Kbd, dn as CodeTreeRow, do as prsFailingCell, dp as openReports, dr as toggleShelf, ds as isPeerRow, dt as HEAD, du as OverflowMenu, ea as wakeStatus, ec as setChordKey, ed as agentDisplayName, ef as requestNote, eg as QueryClientContext, eh as humanSize, ei as changedSettings, el as LANDING_MAX, em as SettingTextRow, en as undoAt, eo as itemLead, ep as shareErrorText, er as homeOrAbove, es as PRODUCTION_WORDS, et as orderedPlans, eu as rightColumn, f as anchoredZonePath, fa as voiceAudioCtx, fc as DEFAULT_WORKERS_MODEL, fd as subscribeHost, ff as FAR_ADD_HINT, fh as WORD_SET_LABELS, fi as fetchFileView, fl as PALETTE_W$1, fm as Switch, fn as FinishSetupCount, fo as sbEmptyLine, fp as useReportsTab, fr as ROUTE_EDITS_KEY, fs as mineLine, ft as runWireIntent, fu as BehaviorsCard, g as changedUnder, ga as BUILTIN_VOICE_WORDS, gc as needsYouTitles, gd as Confirm, gf as FAR_REACHABLE_LABEL, gh as openSettings, gi as previewZone, gl as SKY_DRAWER_KEY, gm as RowExtrasContext, gn as JointCheck, go as scoreNote, gp as motionReduced, gr as defaultChanged, gs as withdrawPeerSession, gt as useSkyWiring, gu as attachGrounded, h as blastRows, ha as normalizePronounce, hc as Appearance, hd as turnGateOn, hf as FAR_REACHABLE_HINT, hh as DEFAULT_SETTINGS_SCREEN, hi as goPlan, hl as ROUTE_FIT_MIN, hm as Row, hn as takeAccountsIntent, ho as sbVerdict, hp as registerSkyHost, hr as chainRunFor, hs as theirsLine, ht as useNodeMoves, hu as DEFAULT_SESSION, i as Flock, ia as rememberSettingsScreen, ic as addsText, id as loginTerminalPath, if as routeCode, ig as require_react_dom, ih as behaviorSummary, ii as searchStatus, il as NEW_SESSION_MIME, im as SettingField, in as tokenize, io as miniLine, ip as ScheduledJobsTable, ir as StopPalette, is as saveProduction, it as optimisticDelete, iu as skyIsNarrow, j as peeksOf, ja as useSentBack, jc as findNode, jd as automationLine, jf as contractLineDiff, jh as isDevShell, ji as groupFreesText, jl as estimateLine, jm as useAuthProfiles, jn as loadAgentRows, jo as SkyGuide, jp as moveWithAsk, jr as lastRunWords, js as saveProseQuestions, jt as undoAction, ju as startGrounded, k as nextStep, ka as useOptimizer, kc as collapseGroups, kd as admitLine, kf as carrierText, kh as useExperiments, ki as confirmText, kl as crowded, km as refreshUsage, kn as AgentCard$1, ko as loadSent, kp as gpuLine, kr as isGroundedKey, ks as ONE_LIST_KEY, kt as popUndo, ku as setIntakeDefault, l as findTarget, la as localVoice, lc as openDoor, ld as useAccountLoginWatch, lf as updateAllLine, lh as useNotifyConfig, li as addZone, ll as PALETTE_H$1, lm as noteTouched, ln as tryAgain, lo as phaseLabels, lp as REPORTS_TAB_LABEL, lr as onShelf, ls as canShare, lt as SkyWires, lu as withLiveFlights, m as blastFrom, ma as PRONOUNCE_MAX_CHARS, mc as FLOCK_KEYS, md as GATE_ON_NOTE, mf as FAR_CONFIRM_TITLE, mh as copyText, mi as fetchSnapshot, ml as QUICK_ADD_SIZE, mm as Field, mn as CheckRow, mo as sbShare, mp as reducedMotion$1, mr as buildingRoute, ms as shareableSessions, mt as useChainRegistry, mu as fetchVerifyRepos, n as SkyDrawer, na as wakeSwitchLabel, nc as setRebindCapturing, nd as identityLine, nf as rolloutRowText, ng as useQueryClient, nh as useHub, ni as scopeChip, nl as LANDING_W, nm as storedOn, nn as registerLandingHost, no as lastMergeCell, np as UsageHistoryBody, nr as PathField, ns as defaultAnswer, nt as StopDialog, nu as screenBoxCovers, o as tinted, oa as REPLIES_CHOICES, oc as doorLine, od as signInLink, of as syncLabel, oh as orphanPlans, oi as setSearchEnabled, ol as NOTE_MAX, om as useSettings, on as fixableNote, oo as paceTone, op as scheduledJobRows, or as ChipRow, os as useProjectProduction, ot as withSteps, ou as spotNear, p as autoMode, pa as PRONOUNCE_MAX, pc as DEFAULT_WORKERS_TEMPLATE, pd as openConnectGitHub, pf as FAR_ADD_LABEL, ph as setCardWordSet, pi as fetchLive, pl as PLACE_GAP, pm as Segment, pn as FinishSetupRow, po as sbNoteMeta, pp as openRoutesView, pr as addedToRouteText, ps as sharePeerSession, pt as useChainEntry, pu as askBehaviorsForBranch, q as atGlance, qa as fmtDate$1, qc as INTAKE_MAX_W, qd as phoneLinkLine, qf as newOpId, qh as errMsg, qi as uncheckedConfirm, ql as nearLines, qm as instances, qn as DIRECT_LINE, qo as VISION_PARTS, qp as Button, qr as DRILL_EVENT, qs as keymapVersion, qt as saveSkyTool, qu as notifyConnectionsChanged, r as FolderBrowser, ra as lastSettingsScreen, rc as subscribeKeymap, rd as loginClosePath, rf as rotatedToast, rg as require_jsx_runtime, rh as useHubUi, ri as withBrowserValues, rl as LINES_LEFT, rm as SECRET_MASK, rn as joinTokens, ro as liveFacts, rp as UsagePopoverBody, rr as useClickOrDouble, rs as productionQuestion, rt as optimistic, ru as skyDrawerOpen, s as CoachTour, sa as dictHint, sc as doorName, sd as signInSteps, sf as thisDeviceLine, sh as planForSession, si as browserOrder, sl as NOTE_MIN, sm as useSettingsModel, sn as markDone, so as paceWords, sp as REPORTS_LEDE, sr as TextField, ss as pinFairShare, st as withoutSteps, su as tidySkyLayout, t as DrawerBandTab, ta as wakeSwitchHint, tc as setKeyCombos, td as closeLoginTerminal, tf as rolloutLine, tg as QueryClientProvider, th as refreshHub, ti as fetchSettingsSchema, tl as LANDING_MIN, tm as savedAt, tn as armLanding, to as itemTitle, tp as syncedText, tr as titleFromPrompt, ts as answerLine, tt as shelfPlanFor, tu as sameCamera, u as JoinFlock, ua as onVoicePrefs, uc as opensInReports, ud as extActivationError, uf as ANYWHERE_HINT, uh as useOutbox, ui as allowPath, ul as PALETTE_MAX, um as Picker, un as useCouldntDo, uo as projectsCsv, up as REPORTS_TITLE, ur as savedChainLabel, us as fetchPeerSessions, ut as handoffWires, uu as zoomAt, v as currentBreaches, va as applyVoiceView, vc as liveBoxParts, vd as useAddComputerOpen, vf as FAR_TURN_ON_TITLE, vh as displayName, vi as searchCode, vl as SKY_MARGIN, vm as Card, vn as useComeBack, vo as sentBackCsv, vp as useNow, vr as editedPlanOf, vs as clearUpdateRestart, vt as groupByDevice, vu as deleteFlight, w as isGreen, wa as wordsFrom, wc as StopIcon, wd as FAR_SUMMARY, wf as farInviteLine, wh as useBehaviorsFocus, wi as agoText, wl as catalogFrame, wm as refreshConfig, wn as AgentFlagsField, wo as workBasisNote, wp as weekOf, wr as groundedKey, ws as updateAvailable, wt as SaveRouteAsk, wu as patchStopGroup, x as feedState, xa as quoted, xc as HINGE, xd as takePendingDevicesFocus, xf as anywhereWarn, xh as useUi, xi as CLEANUP_MODES, xl as ZOOM_MIN, xm as fetchSettingsDoc, xn as IDEAS_PATH, xo as usageCsv, xp as poolsOf, xr as groundedDiagram, xs as installPath, xt as TileIcon, xu as getIntakeDefault, y as effectiveTests, ya as normPhrase, yc as useCancelAsk, yd as DEVICES_FOCUS_EVENT, yf as anywhereLine, yh as effectiveViewMode, yi as setExempt, yl as SKY_MODES, ym as Icon, yn as openRoutes, yo as stackPieces, yp as USAGE_HOT, yr as editorLabel, ys as expectUpdateRestart, yt as SkyChain, yu as dropGroup, z as zoneDoc, za as SPLIT_LABEL, zc as BLOCK_H, zd as joinedToast, zf as isCutOffInvite, zh as toast, zi as needsPersonText, zl as intakeFrame, zm as useGithubConnected, zn as AutomationSwitch, zo as GRID_LINE, zp as Dialog, zr as sourcePlanId, zs as chordKeyFor, zt as isStopNode, zu as tackOnPlan } from "../../app.js";
+import { $ as NEW_ROUTE_STARTS_ON, $_ as SettingChoiceRow, $a as StopPalette, $c as liveFacts, $d as tackOnPlan, $f as leftLines, $g as DEFAULT_WORKERS_MODEL, $h as PALETTE_W$1, $i as DESCRIBE_MAX_CHARS, $l as headChip, $m as setKeyCombos, $n as legRowTitle, $o as openSettingRow, $p as joinPeerCode, $r as WorkGroup, $s as kindLabel, $t as stopSelection, $u as answerLog, $v as splitGate, $y as inShell, A as nextStep, A_ as revealInSettings, Aa as planFolderReducer, Ab as pathLeaf, Ac as HINT_ON, Ad as attachGrounded, Af as useAddComputerOpen, Ag as linePerched, Ah as FULL_DETAIL_LODS, Ai as addressedBody, Al as SkyGuide, Am as closeHomeOver, An as markDone, Ao as needsSession, Ap as FAR_TURN_ON_TITLE, Ar as CONCURRENCY_DEFAULT, As as fetchFileView, At as popUndo, Au as DEFAULT_VOICE_CFG, Av as refreshExtensions, Ay as topBoxDraft, B as zoneDoc, B_ as useMenuTrigger, Ba as remoteBranchName, Bc as basisNote, Bd as savePlan, Bf as addPairedNote, Bg as renameSkyLine, Bh as LANDING_KEY, Bi as unknownName, Bl as OVERVIEW_EMPTY_DETAIL, Bm as comboProblem, Bn as FinishSetupCount, Bo as NODE_H, Bp as baseName$1, Br as localItems, Bs as KIND_ONE, Bt as isStopNode, Bu as normalizePronounce, Bv as useDoctor, By as effectiveViewMode, C as findPattern, C_ as logLine$1, Ca as leafName, Cb as stateWord, Cc as exportCsv, Cd as prefersReducedMotion$1, Cf as termStateText, Cg as groundedLanding, Ch as askOffers, Ci as NO_DEFAULT_ROUTE, Cl as workKpis, Cm as openReports, Cn as selectedChip, Co as groundedShown, Cp as ANYWHERE_LABEL, Cr as SKIP_PERMS_TITLE, Cs as scheduleWords, Ct as pillAimer, Cu as runFailText, Cv as Card, Cy as ASK_FIRST_LABEL, D as isTestPath, D_ as powerLine, Da as newFolderGate, Db as relTime, Dc as useSentBack, Dd as askBehaviorsForBranch, Df as turnGateOn, Dg as intakeSize, Dh as BLOCK_W, Di as SEND_PURPOSE, Dl as setAskFirst, Dm as reducedMotion$1, Dn as tokenize, Do as isGroundedKey, Dp as FAR_REACHABLE_HINT, Dr as AddRepoFlow, Ds as addZone, Dt as sessionDragData, Du as updateStateLine, Dv as queryClient, Dy as teamRunCaps, E as isGreenDeny, E_ as placementApi, Ea as newFolderBlockReason, Eb as pathBasename, Ec as useProjects, Ed as BehaviorsCard, Ef as GATE_ON_NOTE, Eg as intakeFrame, Eh as BLOCK_H, Ei as ROUTE_SAYS, El as recentFirst, Em as openRoutesView, En as joinTokens, Eo as isFreeRun, Ep as FAR_CONFIRM_TITLE, Er as NewTicketPane, Es as buildSheet, Et as StopShelf, Eu as updateModeOf, Ev as fetchSettingsDoc, Ey as askFirstApplies, F as reverseIndex, F_ as enterRunsVerb, Fa as prNeedsGithubReason, Fb as QueryClientProvider, Fc as SPLIT_LABEL, Fd as getIntakeDefault, Ff as takePendingPeerJoin, Fg as objectFrame, Fh as INTAKE_MIN_H, Fi as routeSaysShown, Fl as FIRST_RUN_STEPS, Fm as useHomeOver, Fn as roomPickFor, Fo as savedStopOrder, Fp as farConfirmLabel, Fr as clampConcurrency, Fs as removeZone, Ft as SKY_TOOLS, Fu as onVoicePrefs, Fv as reprobeDoctor, Fy as copyText, G as SkyLine, G_ as runInfoFor, Ga as startPlanRun, Gc as fmtDur, Gd as startGrounded, Gf as candidateNote, Gg as skyIsNarrow, Gh as NEW_SESSION_MIME, Gi as FolderField, Gl as VISION_BREATH, Gm as keymapVersion, Gn as COME_BACK_KEY, Go as scheduledActions, Gp as disableConfirmText, Gr as runRepoOptions, Gs as cleanupModeOf, Gt as pruneSelection, Gu as phraseError, Gv as useGithubConnected, Gy as findPlan, H as Loading, H_ as btnClass, Ha as sessionsInFolder, Hc as fmtClock, Hd as setHalt, Hf as admitToast, Hg as sameCamera, Hh as LANDING_MIN, Hi as TaskField, Hl as SKY_LINE, Hm as getKeyOverride, Hn as CheckRow, Ho as chainGraph, Hp as connectedText, Hr as removeItem, Hs as agoText, Ht as mergeTargetAt, Hu as PHRASE_KINDS, Hv as useFlightKinds, Hy as lastNewSessionChoice, I as scopeRequests, I_ as trapTab, Ia as preferInstalled, Ib as useQueryClient, Ic as SPLIT_ROWS, Id as moveStop, If as FAR_SUMMARY, Ig as paletteFrame$1, Ih as INTAKE_MIN_W, Ii as routeWhose, Il as FIRST_RUN_WELCOME, Im as CHORDS, In as shownProfile, Io as savedWords$1, Ip as farInviteLine, Ir as clampSplit, Is as searchCode, It as addSelection, Iu as saveVoicePrefs, Iv as useAgentChoices, Iy as DEFAULT_SETTINGS_SCREEN, J as atGlance, J_ as templateScheduleLine, Ja as templateNameTaken, Jc as fmtWhen, Jd as stepRetry, Jf as joinLine, Jg as tidySkyLayout, Jh as NOTE_MIN, Ji as useFolderLookups, Jl as hasSyncedAgentStep, Jm as resetChordOverride, Jn as HOME_LIMIT, Jo as JUST_THE_AGENT$1, Jp as inviteExpiryText, Jr as IntakeLane, Js as failSentence$1, Jt as saveSkyTool, Ju as wakeName, Jv as usePeerLinks, Jy as deriveSessionState, K as FIT_MIN_Z, K_ as runProblem, Ka as takenNames, Kc as fmtHours, Kd as stepDone, Kf as fmtCountdown, Kg as skyLineTitles, Kh as NOTE_H, Ki as MissingFolderRow, Kl as VISION_PARTS, Km as overlayOpen, Kn as useComeBack, Ko as openFolderPicker, Kp as exportDoneText, Kr as startLabel, Ks as collectedText, Kt as rectFrom, Ku as quoted, Kv as useGithubStatus, Ky as openBehaviors, L as sessionsOnWorktree, L_ as useModalFocus, La as provisionBlockReason, Lb as require_jsx_runtime, Lc as STATUS_WORDS, Ld as patchStop, Lf as MAKE_REACHABLE_TEXT, Lg as patchSkyLine, Lh as INTAKE_OPEN_W, Li as sendInsteadText, Ll as FIRST_RUN_WELCOME_LINE, Lm as chordKeyFor, Ln as CodeTreeRow, Lo as sourcePlanId, Lp as farSafetyLine, Lr as defaultLaneFor, Ls as setExempt, Lt as clickSelect, Lu as voiceAudioCtx, Lv as useAuthProfiles, Ly as openSettings, M as peeksOf, M_ as Dialog, Ma as planInPlace, Mb as useQuery, Mc as RANGE_WORDS, Md as deleteFlight, Mf as joinPeerInvite, Mg as lodFor, Mh as INTAKE_KEY, Mi as defaultRouteFor, Ml as SHOW_WELCOME_AGAIN, Mm as onHomeNew, Mn as tryAgain, Mo as planToSave, Mp as anywherePollMs, Mr as CONCURRENCY_MIN, Ms as fetchSnapshot, Mt as undoAction, Mu as dictHint, Mv as refreshProviders, My as WORD_SET_LABELS, N as planProgress, N_ as ModalFocus, Na as planNoteFor, Nb as keepPreviousData, Nc as SB_ADVICE, Nd as dropGroup, Nf as takePendingDevicesFocus, Ng as menuSpot, Nh as INTAKE_MAX_H, Ni as newRouteWhy, Nl as showWelcome, Nm as openHome, Nn as useCouldntDo, No as readRouteEdits, Np as anywhereWarn, Nr as SPLIT_DEFAULT, Ns as goPlan, Nt as MARQUEE_MIN, Nu as loadVoicePrefs, Nv as refreshTraffic, Ny as setCardWordSet, O as keepOutWarn, O_ as AgentLogo, Oa as newSessionResume, Ob as agentName, Oc as AFTER_PHASES, Od as fetchVerifyRepos, Of as Confirm, Og as lerpCamera, Oh as CAM_EASE_MS, Oi as SEND_TITLE, Ol as clockWords, Om as registerSkyHost, On as REASON_LABEL, Oo as isRemoveKey, Op as FAR_REACHABLE_LABEL, Or as RepoEditor, Os as allowPath, Ot as useShelfPick, Ou as vLabel, Ov as refreshAuthProfiles, Oy as useNotifyConfig, P as planScope, P_ as ModalPortal, Pa as plannedName, Pb as QueryClientContext, Pc as SB_INTRO, Pd as dropStop, Pf as PEER_JOIN_EVENT, Pg as nearLines, Ph as INTAKE_MAX_W, Pi as routeName, Pl as FIRST_RUN_QUESTIONS, Pm as takeHomeNew, Pn as accountFace, Po as runChip, Pp as farConfirmBody, Pr as SPLIT_MIN, Ps as previewZone, Pt as NO_SELECTION, Pu as localVoice, Pv as refreshUsage, Py as errorPop, Q as shownCount, Q_ as ChoiceControl, Qa as useClickOrDouble, Qc as lastMergeCell, Qd as tackOnParallel, Qf as keyConflicts, Qg as ASK_WORKERS_KEYS, Qh as PALETTE_MIN, Qi as DESCRIBE_CAP_MS, Ql as flightChip, Qm as setChordKey, Qn as homeRowLine, Qo as landOnHit, Qp as isoSeconds, Qr as HeadAction, Qs as isUnchecked, Qt as selectionEmpty, Qu as useServerCards, Qv as useUsage, Qy as useExperiments, R as snapStale, R_ as Tooltip, Ra as readyAgentFor, Rb as require_react_dom, Rc as USAGE_RANGES, Rd as patchStopGroup, Rf as ROTATE_TOKENS_LABEL, Rg as pickThisSession, Rh as INTAKE_W, Ri as sentToWords, Rl as GRID_LINE, Rm as chordShadowedBy, Rn as fetchFits, Ro as triggerHeadFor, Rp as CONTRACT_TEMPLATE, Rr as fallbackName, Rs as waiveZone, Rt as deleteFor, Ru as PRONOUNCE_MAX, Rv as useConfig, Ry as showSettingsPlace, S as feedState, S_ as gpuLine, Sa as keptStill, Sb as toneClass, Sc as rememberSettingsScreen, Sd as StopIcon, Sf as signInSteps, Sg as fitSelection, Sh as sessionDiagram, Si as NOT_GIT_LINE, Sl as workEmptyLine, Sm as REPORTS_TITLE, Sn as placeChips, So as groundedKey, Sp as ANYWHERE_HINT, Sr as SKIP_PERMS_LABEL, Ss as scheduleProblem, St as TileIcon, Su as restartLanded, Sv as chipClass, Sy as ASK_FIRST_DESC, T as isGreen, T_ as peerHeadline, Ta as mayTakeOpeningFocus, Tb as firstLine, Tc as useOptimizer, Td as OverflowMenu, Tf as openConnectGitHub, Tg as inSky, Th as flightAsk, Ti as ROUTE_SAID_KEY, Tl as loadSent, Tm as leavePageOver, Tn as FlagChips, To as isDefaultEditor, Tp as FAR_ADD_LABEL, Tr as LEGACY_SCREEN_TABS, Ts as browserOrder, Tt as SaveRouteAsk, Tu as updateButtonLabel, Tv as InfoTip, Ty as SERVER_NO_TOGETHER, U as SkySelectionBar, U_ as ensureTemplates, Ua as sessionsInRepo, Uc as fmtDate$1, Ud as setIntakeDefault, Uf as automationLine, Ug as screenBoxCovers, Uh as LANDING_W, Ui as insertSaved, Ul as STOP_TEST, Um as hasOverrides, Un as takeAccountsIntent, Uo as ScheduleWhen, Up as contractLineDiff, Ur as requestItems, Us as atRiskLine, Ut as nodeById, Uu as applyVoiceView, Uv as useFlightPlans, Uy as pageShown, V as MessageThread, V_ as Button, Va as selectAllText, Vc as checksCell, Vd as saveStop, Vf as admitLine, Vg as rightColumn, Vh as LANDING_MAX, Vi as PlanFirstRow, Vl as OVERVIEW_EMPTY_LEAD, Vm as defaultCombosFor, Vn as FinishSetupRow, Vo as PITCH_X, Vp as carrierText, Vr as oneForAllLane, Vs as STATE_LABEL, Vt as loadSkyTool, Vu as BUILTIN_VOICE_WORDS, Vv as useExtensions, Vy as forgetNewSessionProfile, W as moveSelectedStops, W_ as hasSchedule, Wa as shortPath, Wc as fmtDay, Wd as startFlightOn, Wf as candidateBlocker, Wg as skyDrawerOpen, Wh as LINES_LEFT, Wi as FolderAids, Wl as VIEWS_LINE, Wm as keyOverridesSnapshot, Wn as JointCheck, Wo as scheduleName, Wp as defaultMirrorBranch, Wr as runBody, Ws as canRemove, Wt as planeToScreen, Wu as normPhrase, Wv as useFlights, Wy as useUi, X as lineShown, X_ as templatesTarget, Xa as worktreeClampReason, Xc as itemLead, Xd as tackOn, Xf as joinableCandidates, Xg as withLiveFlights, Xh as PALETTE_H$1, Xi as ModelRow$1, Xl as readinessLine$1, Xm as restoreKeyOverrides, Xn as askingWords, Xo as StateChip, Xp as inviteOpensText, Xr as useWaiting, Xs as groupItems, Xt as select, Xu as MIC_CONSTRAINTS, Xv as useTestPlans, Xy as experimentOn, Y as legibleFit, Y_ as templatesNow, Ya as titleFromPrompt, Yc as itemFacts, Yd as stepSkip, Yf as joinSettingsNote, Yg as toPlane, Yh as NOTE_W, Yi as AgentFields, Yl as needsIdentity, Ym as resetKeyOverride, Yn as applyLive, Yo as RoutePickerView, Yp as inviteMessage, Yr as openDefaultEditor, Ys as groupFreesText, Yt as screenToPlane, Yu as wordsFrom, Yv as useSettingsDoc, Yy as viewPopoutSupported, Z as shortNote, Z_ as setExperiment, Za as PathField, Zc as itemTitle, Zd as tackOnNew, Zf as joinedToast, Zg as zoomAt, Zh as PALETTE_MAX, Zi as accountSetter, Zl as runTemplateNow, Zm as sameCombo, Zn as confirmButton, Zo as DRILL_EVENT, Zp as isCutOffInvite, Zr as AutomationSwitch, Zs as humanBytes, Zt as selectLines, Zu as startWavRecording, Zv as useTraffic, Zy as useExperiment, _ as changedUnder, __ as askedHereBody, _a as enterAction, _b as LANE_ORDER, _c as onWakeStatus, _d as useCancelAsk, _f as identityLine, _g as easeOut, _h as drawnCanvas, _i as MADE_PROJECT_LINE, _l as usageCsv, _m as fetchJobUsage, _n as placeWords$1, _o as editorLabel, _p as syncDeviceLine, _r as defaultAgentName, _s as setSearchEnabled, _t as useSkyWiring, _u as openWhatsNew, _v as Segment, _y as behaviorSummary, a as Flock, a_ as USAGE_HOT, aa as advancedSummary, ab as sleptLine, ac as removedText, ad as saveProseQuestions, af as useAct, ag as SKY_MARGIN, ah as doorName, ai as hasOwnRoute, al as phaseLabels, am as newOpId, an as dropLanding, ao as LaneRoutePicker, ap as phoneLinkLine, ar as stampEntry, as as fetchSettingsSchema, at as optimisticDelete, au as storedAnswer, av as SECRET_MASK, ay as instances, b as effectiveTests, b_ as capsHeadline, ba as homeOrAbove, bb as routeOfLane, bc as wakeSwitchLabel, bd as SPRITE_H, bf as sameAccountText, bg as fitCamera, bh as loopSlotAfter, bi as NEW_PURPOSE_PLAIN, bl as workBasisNote, bm as REPORTS_TABS, bn as GUESS_DEBOUNCE_MS, bo as groundedFlights, bp as unpinReplaces, br as agentRowFor, bs as scheduleBody, bt as SkyChain, bu as UPDATE_MODES, bv as RowExtrasContext, by as planForSession, c as CoachTour, c_ as resetWord, ca as agentPickNote, cb as api, cc as sizeText, cd as viewTearProps, cf as notifyConnectionsChanged, cg as ZOOM_MIN, ch as opensInReports, ci as WorksIn, cl as sbEmptyLine, cm as rememberSas, cn as ManyLines, co as savedChainLabel, cp as readmittedLines, cr as homeSay, cs as CONTINUE_LABEL, ct as withoutSteps, cu as MODE_CHOICES, cv as useSettings, cy as popOutView, d as JoinFlock, d_ as otherComputers$1, da as cancelPlanRun, db as toast, dc as uncheckedConfirm, dd as serverNow, df as isRequiredCheck, dg as catalogFrame, dh as subscribeHost, di as BOX_HINT_LINES, dl as sbVerdict, dm as shareClosed, dn as overMaxWords, do as addedToRouteText, dp as removedToast, dr as IDEAS_PATH, ds as closePastSession, dt as handoffWires, du as isPeerRow, dv as noteTouched, dy as windowName, e_ as DEFAULT_WORKERS_TEMPLATE, ea as DESCRIBE_SLOW_MS, eb as isDevShell, ec as ledgerRowFacts, ed as subscribeAnswers, ef as tackOnSteps, eg as PLACE_GAP, eh as setRebindCapturing, ei as useAutosave, el as miniLine, em as joinedText, en as toggleLine, eo as kindName, ep as liveInvite, er as mergeEntries, es as openTarget, et as inspectorDef, eu as PRODUCTION_WORDS, ev as SettingNumberRow, ey as splitSuggestion, f as KIND_GLYPH, f_ as linkedDevices, fa as caretToEnd, fb as PICKED_STARTS_ON, fc as usedAgo, fd as BUILTIN_PRESETS, ff as SETUP_KEY, fg as centerOn, fh as needsYouTitles, fi as BOX_HINT_NAME, fl as scoreNote, fm as shareErrorText, fn as useManyLines, fo as buildingRoute, fp as requestNote, fr as ProductionForm, fs as fetchHandoff, ft as HEAD, fu as mineLine, fv as Picker, fy as useWsTerm, g as blastRows, g_ as AUTO, ga as elapsedLabel, gb as newStep, gc as useVoiceWords, gd as liveBoxParts, gf as closeLoginTerminal, gg as crowded, gh as collapseGroups, gi as HOME_NOT_GIT_LINE, gl as stateLabel$1, gm as ScheduledJobsTable, gn as otherPlace, go as editedPlanOf, gp as routeCode, gr as MANAGE_KEY, gs as searchStatusText, gt as useNodeMoves, gu as withdrawPeerSession, gv as Switch, gy as useHubUi, h as blastFrom, h_ as startableDevices, ha as effectiveProfileId, hb as isShown, hc as talkHotkey, hd as Appearance, hf as agentDisplayName, hg as closeSkyWindows, hh as birdPerch, hi as GO_ON_ANYWAY, hl as stackPieces, hm as UsagePopoverBody, hn as looksLike, ho as defaultStepFor, hp as rotatedToast, hr as CodingCli, hs as searchStatus, ht as useChainRegistry, hu as theirsLine, hv as platformKeys, hy as useHub, i as folderErrorText, i_ as useNow, ia as SUBMIT_ARM_MS, ib as memoryConfirmDeps, ic as nextPassText, id as saveAskPopup, if as errText$1, ig as SKY_GAP, ih as doorLine, ii as TakeoffDialog, il as pct, im as mirrorStatusText, in as armLanding, io as Seg, ip as pasteJoinBody, ir as placeWords, is as changedSettings, it as optimistic, iu as saveProduction, iv as storedOn, iy as hasPrSupport, j as nextStepText, j_ as Popover, ja as planGatePath, jb as splitPath, jc as OPT_HOW, jd as controlFlight, jf as DEVICES_FOCUS_EVENT, jg as loadSkyLayout, jh as GROUNDED_HIDDEN_LINE, ji as boxHintShown, jl as SkyGuideButton, jm as dockHome, jn as triesLabel, jo as perchWhy, jp as anywhereLine, jr as CONCURRENCY_MAX, js as fetchLive, jt as pushUndo, ju as REPLIES_CHOICES, jv as refreshInstances, jy as WORD_SETS, k as liveAllowState, k_ as agentPickerItem, ka as openingMode, kb as noteServerHome, kc as HINT_OFF, kd as DEFAULT_SESSION, kf as openAddComputer, kg as lineLayout, kh as FLYWAY_MIME, ki as addressedAll, kl as noteSent, km as HOME_WINDOW, kn as fixableNote, ko as lastRunWords, kp as FAR_TURN_ON_BODY, kr as BROWSE_VALUE, ks as askPlan, kt as popRedo, ku as AnswerBlock, kv as refreshConfig, ky as useOutbox, l as TOUR_REVEAL, l_ as usagePopoverModel, la as agentSignedOutLine, lb as apiRaw, lc as splitDismissed, ld as onSessionRenamed, lf as runTest, lg as assignSpots, lh as extActivationError, li as nameClashText, ll as sbNoteMeta, lm as roleText, ln as manyStartLabel, lo as toggleShelf, lp as removalLines, lr as openRoutes, ls as CONTINUE_TITLE, lt as ChainPanels, lu as canShare, lv as useSettingsModel, ly as reopenFromList, m as autoMode, m_ as deviceLabel, ma as describeBlockReason, mb as canFixStep, mc as micDiagnostics, md as loadUserPresets, mf as SignInWindow, mg as clearRightColumn, mh as atHaltPoint, mi as DIRECT_LINE, ml as sentBackCsv, mm as UsageHistoryBody, mn as batchTasks, mo as defaultChanged, mp as rolloutRowText, mr as AgentFlagsField, ms as oneLine, mt as useChainEntry, mu as shareableSessions, mv as onMac, my as refreshHub, n as SkyDrawer, n_ as motionReduced, na as PLAN_FOLDER_NONE, nb as normAnswer, nc as needsConfirm, nd as ONE_LIST_KEY, nf as hereSession, ng as ROUTE_FIT_MIN, nh as addsText, ni as Empty, nl as paceTone, nm as jointPhase, nn as KEEP_AS_IDEA, no as TextField, np as memberStatus, nr as needsYou, ns as SCHEMA_KEY, nt as shelfPlanFor, nu as defaultAnswer, nv as SettingTextRow, ny as MAX_TITLE_LEN, o as birdSprite, o_ as fiveHourOf, oa as agentMissingReason, ob as withMemoryConfirm, oc as scanNote, od as useAskPopup, of as InstallMissing, og as SKY_MODES, oh as inDoorOrder, oi as GitOptions, ol as projectsCsv, om as openProposals, on as registerLandingHost, oo as catalogMatch, op as pinChoices, or as withGivenBack, os as scopeChip, ot as stopToOpen, ou as useProjectProduction, ov as SettingField, oy as moveErrorText, p as anchoredZonePath, p_ as deviceApi, pa as ctrlEnterAction, pb as STOP_MIME, pc as whyLine, pd as PRESETS_CHANGED, pf as useSetup, pg as clampZoom, ph as useNeedsYou, pi as BOX_PLACEHOLDER, pl as sentBackCell, pm as syncedText, pn as useRoom, po as chainRunFor, pp as rolloutLine, pr as setCapped, ps as handoffCreateBody, pt as runWireIntent, pu as sharePeerSession, pv as Kbd, py as humanSize, q as atFit, q_ as saveTemplate, qa as templateFromForm, qc as fmtTokensShort, qd as stepFix, qf as formatCode, qg as spotNear, qh as NOTE_MAX, qi as matchPicker, ql as clampStep, qm as resetAllOverrides, qn as useFileDropTextarea, qo as useFolderPickerWhile, qp as exportErrorText, qr as summarySentence, qs as confirmText, qt as removableBox, qu as wakeError, qv as useInstances, qy as useBehaviorsFocus, r as FolderBrowser, r_ as watchMotion, ra as START_LABEL, rb as isMemoryCancel, rc as needsPersonText, rd as openAsk, rf as GuestLinks, rg as SKY_DRAWER_KEY, rh as doorIcon, ri as StopCatalogBody, rl as paceWords, rm as listenText, rn as newSessionSubmit, ro as FastTrackChoice, rp as memberUpdateChips, rr as newRequestId, rs as SEARCH_LIMIT, rt as StopDialog, ru as productionQuestion, rv as savedAt, ry as PR_FALLBACK_HINT, s as tinted, s_ as poolsOf, sa as agentModelChoices, sb as ApiError, sc as sessionLabel, sd as useProseQuestions, sf as Connections, sg as ZOOM_MAX, sh as openDoor, si as PlainFolderAsk, sl as prsFailingCell, sm as reconnectKind, sn as MANY_PURPOSE, so as onShelf, sp as plausibleCode, sr as LATELY_KEY, ss as withBrowserValues, st as withSteps, su as pinFairShare, sv as SettingsCtx, sy as moveRefusal, t as DrawerBandTab, t_ as FLOCK_KEYS, ta as FOLDER_INIT, tb as create, tc as logLine, td as ANSWERED_HOLD_MS, tf as ungroupStops, tg as QUICK_ADD_SIZE, th as subscribeKeymap, ti as useCardWordSet, tl as optHead, tm as jointPath, tn as undoAt, to as ChipRow, tp as matchText, tr as needsWords, ts as searchIndex, tt as orderedPlans, tu as answerLine, tv as SettingSwitchRow, ty as suggestionPill, u as findTarget, u_ as weekOf, ua as agentSwapLine, ub as instApi, uc as summaryLine, ud as markCodemapSeen, uf as checkLabel, ug as boundsOf, uh as hostVersion, ui as useBaseBranches, ul as sbShare, um as sasChanged, un as manyTitle, uo as ROUTE_EDITS_KEY, up as removeConfirmText, ur as IDEAS_KEY, us as ageText, ut as SkyWires, uu as fetchPeerSessions, uv as flashSaved, uy as selectSession, v as classifyPath, v_ as autoLine, va as folderReducer, vb as ROUTE_LABEL, vc as wakeStatus, vd as Bird, vf as loginClosePath, vg as estimateLine, vh as findNode, vi as MAKE_PROJECT, vl as verifyCell, vm as scheduledJobRows, vn as useLineGuesses, vo as editorTitle, vp as syncLabel, vr as StepAgent, vs as usePastSession, vt as useTourHooks, vu as clearUpdateRestart, vv as Field, vy as nextNeedingYou, w as guardPill, w_ as moveWithAsk, wa as matchFolderInSentence, wb as errMsg, wc as setReportCsv, wd as startSavedRoute, wf as useAccountLoginWatch, wg as grownOver, wh as askRetries, wi as PICK_ANOTHER, wl as workQuery, wm as useReportsTab, wn as shouldGuess, wo as handoffLinks, wp as FAR_ADD_HINT, wr as Modal, ws as scheduledLine, wt as useChainMenu, wu as updateAvailable, wv as Icon, wy as SERVER_NO_SPLIT, x as exemptSet, x_ as credChips, xa as homeRelative, xb as NEED_YOU_COUNT_CLASS, xc as lastSettingsScreen, xd as SPRITE_W, xf as signInLink, xg as fitRoute, xh as loopStepTo, xi as NEW_TITLE, xl as workCsv, xm as REPORTS_TAB_LABEL, xn as guessMayApply, xo as groundedIdOf, xp as updateAllLine, xr as loadAgentRows, xs as scheduleFromText, xt as stopTileBoxes, xu as installPath, xv as Chip, xy as planName, y as currentBreaches, y_ as autoTaskText, ya as hasTypedDraft, yb as laneOfRoute, yc as wakeSwitchHint, yd as HINGE, yf as loginTerminalPath, yg as fillWidth, yh as firstStepOf, yi as NEW_PURPOSE, yl as weeklyFacts, ym as REPORTS_LEDE, yn as GENERAL_SAYS, yo as groundedDiagram, yp as thisDeviceLine, yr as AgentCard$1, ys as defaultSchedule, yt as groupByDevice, yu as expectUpdateRestart, yv as Row, yy as orphanPlans, z as zoneAddTell, z_ as Menu, za as rememberedProfileVerdict, zb as require_react, zc as WORK_RANGES, zd as renameFlight, zf as SYNC_RESUME, zg as pinnedPositions, zh as LANDING_H, zi as startNote, zl as OVERVIEW_EMPTY_ACTION, zm as comboLabel, zn as learnRouter, zo as BIRD_LANE, zp as PEER_LIVE_EVENTS, zr as itemRows, zs as CLEANUP_MODES, zt as gestureFor, zu as PRONOUNCE_MAX_CHARS, zv as useDevices, zy as displayName } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -13172,7 +13172,7 @@ function JointActive(props) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-hint",
-							children: [mine.repo_path ? baseName(mine.repo_path) + (mine.branch ? " · " + mine.branch : "") : "No folder from your side", mine.program ? " · " + mine.program : ""]
+							children: [mine.repo_path ? baseName$1(mine.repo_path) + (mine.branch ? " · " + mine.branch : "") : "No folder from your side", mine.program ? " · " + mine.program : ""]
 						}),
 						mine.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 							className: "error peer-half-error",
@@ -24603,7 +24603,7 @@ function CopyButton({ text, what }) {
 		children: "Copy"
 	});
 }
-function Snippet({ text, what }) {
+function Snippet$1({ text, what }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sl-snippet",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: text }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyButton, {
@@ -24888,7 +24888,7 @@ function StepFix({ step, shared, qrSvg }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "tailscale serve" }),
 					" as you. Run once in a terminal, then press Re-check:"
 				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet, {
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet$1, {
 				text: shared.operator_fix || "sudo tailscale set --operator=$USER",
 				what: "Command"
 			})] });
@@ -24965,7 +24965,7 @@ function StepFix({ step, shared, qrSvg }) {
 					" in your policy yet? Paste it whole. Already have one? Move the lines inside it into yours: a key can't appear twice."
 				]
 			}),
-			shared.policy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet, {
+			shared.policy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet$1, {
 				text: shared.policy,
 				what: "Policy"
 			}),
@@ -34474,7 +34474,7 @@ function tailPath(p) {
 	const last = segs[segs.length - 1];
 	return last.length <= 6 && segs.length > 1 ? segs[segs.length - 2] + "/" + last : last;
 }
-function clip$2(s, n = 22) {
+function clip$3(s, n = 22) {
 	return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 function trunkPath(M, T) {
@@ -35947,13 +35947,13 @@ function renderOverlay(v, now) {
 		}
 		g.globalAlpha = alpha;
 		drawBird(g, sx, sy, birdPx, A.ag.color, pose, now, !v.reducedMotion);
-		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
+		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
 		g.font = `600 10.5px ${P.font}`;
 		const th = 16;
 		let tag = tag0, tw = 0, bx = 0, by = 0, far = false, placedTag = false;
 		const zd = terrs.filter((T) => !(A.file && isUnder(A.file.node, T.n)));
 		const offZones = (x0, y0, x1, y1) => zd.every((T) => T.polys.every((poly) => rectPolyDist(x0, y0, x1, y1, poly) > 0));
-		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
+		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
 		const tries = tag0 === bare ? [
 			[
 				tag0,
@@ -37909,7 +37909,7 @@ function drawColumnRows(v, g, S, want, fits) {
 		g.restore();
 		const x0 = r.R[0] + LEAF_PAD;
 		g.font = `${changer ? 600 : 400} 10.5px ${P.font}`;
-		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$2(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
+		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$3(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
 		labelBack(g, P, x0, r.y - LEAF_H / 2, r.R[2] - r.R[0] - 2 * LEAF_PAD);
 		g.strokeStyle = P.halo;
 		g.lineWidth = 3;
@@ -38902,7 +38902,7 @@ function dispName(M, f) {
 	if ((M.nameCount.get(f.name) || 0) > 1 && f.path.includes("/")) return baseOf(dirOf(f.path)) + "/" + f.name;
 	return f.name;
 }
-var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$2 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 function BirdIcon({ color }) {
 	const ref = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
@@ -39228,7 +39228,7 @@ function ActivityCard(p) {
 						children: [r.A && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "who",
 							style: { color: r.A.ag.color },
-							children: [clip$1(r.A.ag.short || r.A.ag.name, 18), " "]
+							children: [clip$2(r.A.ag.short || r.A.ag.name, 18), " "]
 						}), r.text]
 					})
 				]
@@ -39269,7 +39269,7 @@ function outline(fv) {
 		routes
 	};
 }
-function Chips({ items, max = 12, onPick }) {
+function Chips$1({ items, max = 12, onPick }) {
 	if (!items.length) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ct-chips",
@@ -39313,7 +39313,7 @@ function FileCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -39378,17 +39378,17 @@ function FileCard(p) {
 			className: "ct-muted",
 			children: "Reading its outline…"
 		}) : null,
-		cls.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Classes" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, { items: cls })] }),
+		cls.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Classes" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips$1, { items: cls })] }),
 		fns.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h5", { children: ["Functions ", fns.some((x) => !/^_/.test(x)) && fns.some((x) => /^_/.test(x)) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "ct-h5-note",
 			children: "· public first"
-		}) : null] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, { items: fns })] }),
-		routes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Routes" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, {
+		}) : null] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips$1, { items: fns })] }),
+		routes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Routes" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips$1, {
 			items: routes,
 			max: 10
 		})] }),
-		f.test && f.tests && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Tests" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, { items: [f.tests.path] })] }),
-		p.fv && p.fv.tested_by && p.fv.tested_by.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Tested by" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, {
+		f.test && f.tests && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Tests" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips$1, { items: [f.tests.path] })] }),
+		p.fv && p.fv.tested_by && p.fv.tested_by.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Tested by" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips$1, {
 			items: p.fv.tested_by,
 			max: 6,
 			onPick: p.onFile
@@ -39421,7 +39421,7 @@ function FileCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
+					children: ["Folder: ", clip$2(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
 				}),
 				p.changed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -39497,7 +39497,7 @@ function NodeCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -39575,7 +39575,7 @@ function NodeCard(p) {
 						children: [
 							A.ag.glyph,
 							" ",
-							clip$1(A.ag.name)
+							clip$2(A.ag.name)
 						]
 					}),
 					" ",
@@ -39734,7 +39734,7 @@ function BlastCard(p) {
 					children: [
 						bd.ag.glyph,
 						" ",
-						clip$1(bd.ag.name)
+						clip$2(bd.ag.name)
 					]
 				}),
 				" ",
@@ -39773,13 +39773,13 @@ function BlastCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(where || "", 18)]
+					children: ["Folder: ", clip$2(where || "", 18)]
 				}),
 				srcs.length === 1 && srcs[0].leaf && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: () => p.onFile(srcs[0]),
-					children: ["Go to ", clip$1(srcs[0].name, 18)]
+					children: ["Go to ", clip$2(srcs[0].name, 18)]
 				})
 			]
 		})
@@ -39813,7 +39813,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 					children: [
 						A.created.has(f.id) ? "created" : "edited",
 						" by ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -39823,13 +39823,13 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				style: { color: A.ag.color },
 				children: [
 					"bud: ",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					" plans to touch it"
 				]
 			}, "p" + A.ag.id));
 			else if (A.reads.has(f.id)) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				style: { color: A.ag.color },
-				children: ["read by ", clip$1(A.ag.name)]
+				children: ["read by ", clip$2(A.ag.name)]
 			}, "r" + A.ag.id));
 			const dep = depOf(M, A, f.id);
 			if (dep) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
@@ -39840,7 +39840,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				" ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 					"(",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					"'s edit — could break)"
 				] })
 			] }, "g" + A.ag.id));
@@ -39962,7 +39962,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
 				style: { color: A.ag.color },
-				children: [clip$1(A.ag.name), "'s nest"]
+				children: [clip$2(A.ag.name), "'s nest"]
 			}),
 			" ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: A.nest === M.crown ? "trunk" : A.nest ? A.nest.path : "" }),
@@ -39986,7 +39986,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			files,
 			bd.ag ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 				" (",
-				clip$1(bd.ag.name),
+				clip$2(bd.ag.name),
 				"'s edit",
 				bd.files.size > 1 ? "s" : "",
 				")"
@@ -40021,7 +40021,7 @@ var MapGuideContext = (0, import_react.createContext)({
 });
 //#endregion
 //#region src/components/grid/codemap/BirdIndex.tsx
-var clip = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 var plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 var EXPANDED = /* @__PURE__ */ new Map();
 var RISK_DONE = /* @__PURE__ */ new Map();
@@ -40337,7 +40337,7 @@ function RailRow({ A, sub, following, n, onFollow }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "nm",
-				children: clip(A.ag.short || A.ag.name, n)
+				children: clip$1(A.ag.short || A.ag.name, n)
 			}),
 			A.edits.size > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "n",
@@ -40403,7 +40403,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 							children: [
 								A.ag.glyph,
 								" ",
-								clip(A.ag.name, 18)
+								clip$1(A.ag.name, 18)
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -40471,7 +40471,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 						" ",
 						"· ",
-						area.slice(0, 2).map(([k, n]) => `${clip(k, 16)} ${n}`).join(", "),
+						area.slice(0, 2).map(([k, n]) => `${clip$1(k, 16)} ${n}`).join(", "),
 						area.length > 2 ? "…" : ""
 					] })
 				]
@@ -40495,7 +40495,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "nm",
-							children: clip(S.ag.short || S.ag.name, 20)
+							children: clip$1(S.ag.short || S.ag.name, 20)
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "st " + S.status,
@@ -40696,7 +40696,7 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 				className: "ct-bix-sum",
 				children: sum.tops.map(([k, n], i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 					i ? " · " : "",
-					clip(k, 18),
+					clip$1(k, 18),
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: n })
 				] }, k))
@@ -48595,4 +48595,6777 @@ function TabBody({ tab }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectsTab, {});
 }
 //#endregion
-export { CodeMap, FirstRun, ReportsPage, SettingsPage, SkyView };
+//#region src/components/home/useHome.ts
+var HOME_KEY = ["home"];
+async function fetchHome() {
+	try {
+		const page = await api("/api/home?limit=" + HOME_LIMIT);
+		const now = Date.now();
+		return {
+			...page,
+			entries: page.entries.map((e) => stampEntry(e, now))
+		};
+	} catch (err) {
+		if (err instanceof ApiError && (err.status === 404 || err.status === 403)) return null;
+		throw err;
+	}
+}
+async function fetchEarlier(before) {
+	const page = await api("/api/home?limit=100&before=" + encodeURIComponent(before));
+	queryClient.setQueryData(HOME_KEY, (cur) => cur ? {
+		...cur,
+		entries: mergeEntries(page.entries, cur.entries),
+		more: page.more
+	} : cur);
+}
+function putEntry(entry) {
+	queryClient.setQueryData(HOME_KEY, (cur) => cur ? applyLive(cur, {
+		type: "entry",
+		entry: stampEntry(entry)
+	}) : cur);
+}
+var readers = 0;
+var sock = null;
+var retry;
+var dropped = false;
+function connect() {
+	if (sock || typeof WebSocket === "undefined") return;
+	const proto = location.protocol === "https:" ? "wss" : "ws";
+	const s = new WebSocket(proto + "://" + location.host + "/api/home/live");
+	sock = s;
+	s.onopen = () => {
+		if (dropped) queryClient.invalidateQueries({ queryKey: HOME_KEY });
+		dropped = false;
+	};
+	s.onmessage = (ev) => {
+		let msg;
+		try {
+			msg = JSON.parse(String(ev.data));
+		} catch {
+			return;
+		}
+		if (msg.type === "entry") msg = {
+			type: "entry",
+			entry: stampEntry(msg.entry)
+		};
+		queryClient.setQueryData(HOME_KEY, (cur) => cur ? applyLive(cur, msg) : cur);
+	};
+	s.onclose = () => {
+		if (sock === s) sock = null;
+		if (readers > 0) dropped = true;
+		if (readers > 0) retry = setTimeout(connect, 3e3);
+	};
+}
+function open() {
+	readers++;
+	if (readers === 1) {
+		clearTimeout(retry);
+		connect();
+	}
+	return () => {
+		readers--;
+		if (readers === 0) {
+			clearTimeout(retry);
+			const s = sock;
+			sock = null;
+			s?.close();
+		}
+	};
+}
+function useHome(live = true) {
+	const q = useQuery({
+		queryKey: HOME_KEY,
+		queryFn: fetchHome,
+		staleTime: Infinity,
+		retry: 1
+	});
+	const has = !!q.data;
+	(0, import_react.useEffect)(() => live && has ? open() : void 0, [live, has]);
+	return q;
+}
+//#endregion
+//#region src/components/home/HomeThread.tsx
+function sessionChip(s) {
+	switch (s) {
+		case "working": return {
+			label: stateWord("working"),
+			tone: "working"
+		};
+		case "asks": return {
+			label: stateWord("asks"),
+			tone: "attention"
+		};
+		case "idle": return {
+			label: stateWord("idle"),
+			tone: "quiet"
+		};
+		case "asleep": return {
+			label: stateWord("asleep"),
+			tone: "quiet"
+		};
+		case "done": return {
+			label: stateWord("review"),
+			tone: "attention"
+		};
+		case "closed": return {
+			label: stateWord("offline"),
+			tone: "quiet"
+		};
+		default: return null;
+	}
+}
+function legPlace(leg) {
+	switch (leg.kind) {
+		case "home": return "Home's agent";
+		case "new": return leg.session ? placeWords(leg.session, leg.computer, leg.this_computer) : "A new session" + (leg.computer ? " on " + leg.computer + (leg.this_computer ? " (this one)" : "") : "");
+		case "idea": return "Kept as an idea";
+		case "schedule": return "Scheduled";
+		case "ticket": return "A ticket";
+		case "remind": return "A reminder";
+		default: return placeWords(leg.session, leg.computer, leg.this_computer);
+	}
+}
+function legMoving(leg, now = Date.now()) {
+	if (leg.state === "later") return "waits for " + (leg.computer || "its computer");
+	if (leg.state === "stopping") return leg.undo?.words || "";
+	if (leg.state === "waiting") {
+		const left = leg.goes_at ? Math.max(0, Math.ceil(leg.goes_at - now / 1e3)) : Math.ceil(leg.seconds_left || 0);
+		return left > 0 ? "goes in " + left + " s" : "going now";
+	}
+	if (leg.state === "sending") return "sending…";
+	if (leg.state === "undoing") return "taking it back…";
+	if (leg.state === "queued") return leg.this_computer ? "in its queue" : "in its queue there";
+	return "";
+}
+function legWell(leg) {
+	return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error;
+}
+function wellWords(leg) {
+	return {
+		where: leg.session ? leg.session + (leg.computer ? " on " + leg.computer : "") : legPlace(leg),
+		state: (sessionChip(leg.session_state)?.label || legMoving(leg)).toLowerCase()
+	};
+}
+function LegView({ leg, acts, answer, compact }) {
+	if (compact) {
+		const w = wellWords(leg);
+		const at = legRowTitle(leg);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-leg is-compact",
+			"data-state": leg.state,
+			children: [leg.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-part",
+				children: leg.text
+			}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-leg-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: leg.kind === "new" ? "plus" : "terminal",
+						size: 12
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "home-leg-place",
+						title: leg.named ? "You named it." : leg.why || void 0,
+						children: w.where
+					}),
+					w.state ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "home-muted",
+						children: ["· ", w.state]
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "home-leg-tools",
+						children: [at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
+							title: "Open " + w.where,
+							onClick: () => selectSession(at),
+							children: "Open"
+						}) : null, acts]
+					})
+				]
+			})]
+		});
+	}
+	const held = leg.state === "held";
+	const failed = leg.state === "failed";
+	const gone = leg.state === "undone";
+	const chip = !held && !failed && !gone && (leg.state === "sent" || leg.state === "queued") ? sessionChip(leg.session_state) : null;
+	const moving = held || failed || gone ? "" : legMoving(leg);
+	const row = legRowTitle(leg);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-leg" + (held ? " is-held" : "") + (failed ? " is-failed" : "") + (gone ? " is-gone" : ""),
+		"data-state": leg.state,
+		children: [
+			leg.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-part",
+				children: leg.text
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-leg-head",
+				children: [held ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "st-asks",
+					size: 12
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+					className: "home-leg-warn",
+					children: "Not sure where this goes"
+				})] }) : failed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Didn't go" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "home-leg-place",
+						children: legPlace(leg)
+					})
+				] }) : gone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-muted",
+					children: leg.undo?.words || "Taken back."
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: leg.kind === "home" ? "flock" : leg.kind === "new" ? "plus" : "terminal",
+						size: 12
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+						className: "home-leg-place",
+						children: legPlace(leg)
+					}),
+					chip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip, {
+						label: chip.label,
+						tone: chip.tone
+					}) : null,
+					moving ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "home-muted",
+						children: moving
+					}) : null
+				] }), row && !held && !gone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					className: "home-leg-open",
+					title: "Open " + legPlace(leg),
+					onClick: () => selectSession(row),
+					children: "Open"
+				}) : null]
+			}),
+			leg.line && !held && !gone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-line",
+				children: leg.line
+			}) : null,
+			held && leg.why ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-why",
+				children: leg.why
+			}) : null,
+			failed && leg.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-why",
+				children: leg.error
+			}) : null,
+			!held && !failed && leg.why ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-why",
+				children: leg.named ? "You named it." : leg.why
+			}) : null,
+			held && leg.choices?.length && !acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "home-held",
+				children: leg.choices.slice(0, 4).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "home-held-row",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "home-held-n",
+							children: i + 1
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "home-held-label",
+							children: c.label
+						}),
+						c.to?.why ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "home-held-why",
+							children: c.to.why
+						}) : null
+					]
+				}, i))
+			}) : null,
+			leg.asking ? answer ?? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskingNote, { asking: leg.asking }) : null,
+			acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-acts",
+				children: acts
+			}) : null
+		]
+	});
+}
+function AskingNote({ asking }) {
+	const q = askingWords(asking);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-leg-asks",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip, {
+			label: stateWord("asks"),
+			tone: "attention"
+		}), q ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "home-leg-q",
+			children: q
+		}) : null]
+	});
+}
+function ReplyView({ reply, confirm }) {
+	const line = reply.state === "waiting" ? "Home's agent has it next." : reply.state === "waking" ? "Waking Home's agent…" : reply.state === "answering" ? "Home's agent is answering." : reply.state === "off" ? "Questions for Home's agent wait for its computer." : "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-reply" + (reply.state === "failed" ? " is-failed" : ""),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-reply-who",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "flock",
+					size: 12
+				}), " Home"]
+			}),
+			line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-muted",
+				children: line
+			}) : null,
+			reply.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-reply-text",
+				children: reply.text
+			}) : null,
+			reply.rows && reply.rows.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+				className: "home-rows",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: reply.rows[0].map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: h }, i)) }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: reply.rows.slice(1).map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: r.map((c, j) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: c }, j)) }, i)) })]
+			}) : null,
+			reply.confirm ? confirm ?? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-confirm-words",
+				children: reply.confirm.words
+			}) : null
+		]
+	});
+}
+function sameWords(a, b) {
+	const n = (t) => String(t || "").toLowerCase().replace(/[\s.!?]+/g, " ").trim();
+	return n(a) === n(b);
+}
+function fromWords(e) {
+	const by = e.from.via === "phone" ? "the phone" : e.from.this_computer ? "" : e.from.computer;
+	const how = e.from.via === "quick" ? "the top box" : e.from.via === "new" ? "New" : "";
+	if (by && how) return "From " + by + ", in " + how;
+	if (by) return "From " + by;
+	if (how) return "In " + how;
+	return "";
+}
+function EntryView({ entry, current, needs = entry.state === "needs_you", legActs, legAnswer, confirm }) {
+	const from = fromWords(entry);
+	const legs = entry.legs.filter((l) => !(l.kind === "home" && entry.reply)).map((l) => entry.legs.length === 1 && sameWords(l.text, entry.text) ? {
+		...l,
+		text: ""
+	} : l);
+	const compact = !needs && !entry.reply && legs.length > 0 && legs.every(legWell);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		className: "home-entry" + (needs ? " needs-you" : "") + (current ? " is-current" : "") + (compact ? " is-compact" : ""),
+		"data-id": entry.id,
+		"aria-label": "You at " + clockWords(entry.at),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", {
+				className: "home-time",
+				dateTime: (/* @__PURE__ */ new Date(entry.at * 1e3)).toISOString(),
+				title: compact ? from || void 0 : void 0,
+				children: clockWords(entry.at)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-said",
+				children: [
+					from && !compact ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "home-from",
+						children: from
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "home-text",
+						children: entry.text
+					}),
+					entry.files?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "home-files",
+						children: entry.files.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "home-file",
+							title: f.path,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "folder",
+									size: 12
+								}),
+								" ",
+								f.name
+							]
+						}, f.path))
+					}) : null,
+					entry.kept === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "home-muted",
+						children: "Sent from this computer. Joins Home's thread when its computer is back."
+					}) : null
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-legs",
+				children: [legs.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LegView, {
+					leg: l,
+					compact,
+					acts: legActs?.(l, entry),
+					answer: legAnswer?.(l)
+				}, l.id)), entry.reply ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReplyView, {
+					reply: entry.reply,
+					confirm: confirm?.(entry)
+				}) : null]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/home/homeActs.tsx
+function refusalWords(err) {
+	if (err instanceof ApiError) {
+		const b = err.body;
+		if (b && typeof b.error === "string" && b.error) return b.error;
+		if (err.status === 0) return "Home's computer can't be reached. Try again in a moment.";
+		return err.message || "Home said no (" + err.status + ").";
+	}
+	return "Home can't be reached. Try again in a moment.";
+}
+async function legAct(entry, leg, a) {
+	const res = await api("/api/home/leg", {
+		method: "POST",
+		json: {
+			entry,
+			leg,
+			...a
+		}
+	});
+	putEntry(res.entry);
+	return res.entry;
+}
+function giveBackToField(words) {
+	topBoxDraft.save(withGivenBack(words, topBoxDraft.read()));
+}
+function answeredKey(now = Date.now()) {
+	const titles = /* @__PURE__ */ new Set();
+	for (const a of answerLog()) {
+		if (now - a.at > ANSWERED_HOLD_MS) break;
+		if (!a.undone && a.title) titles.add(a.title);
+	}
+	return [...titles].sort().join("\n");
+}
+function useAnsweredHere() {
+	const key = (0, import_react.useSyncExternalStore)(subscribeAnswers, answeredKey, answeredKey);
+	const set = new Set(key ? key.split("\n") : []);
+	return (row) => !!row && set.has(row);
+}
+function memoryRefusal(err) {
+	return err instanceof ApiError && err.status === 409 && !!err.body?.memory_confirm;
+}
+function againOffer(err, a) {
+	if (memoryRefusal(err)) return {
+		label: "Start anyway",
+		act: {
+			...a,
+			act: a.act === "undo" ? "move" : a.act,
+			start_anyway: true
+		}
+	};
+	if (err instanceof ApiError && err.status === 409 && err.body?.acted && a.act !== "undo") return {
+		label: "Send it anyway",
+		act: {
+			...a,
+			anyway: true
+		}
+	};
+	return null;
+}
+function typedPrompt(leg) {
+	return leg.kind === "session" && (leg.state === "sent" || leg.state === "queued") && !leg.undo?.can;
+}
+function correctIn(leg) {
+	const name = leg.this_computer || !leg.computer ? leg.session : leg.session + " on " + leg.computer;
+	topBoxDraft.save("@" + name + " ");
+	document.querySelector(".home-input")?.focus();
+}
+function canMove(leg) {
+	if (leg.kind === "home") return false;
+	return [
+		"held",
+		"undone",
+		"failed",
+		"waiting",
+		"sent",
+		"queued"
+	].includes(leg.state);
+}
+function moveEntries(leg, sessions) {
+	const landed = leg.state === "waiting" || leg.state === "sent" || leg.state === "queued";
+	return [
+		...sessions.filter((t) => t && t !== leg.session).map((t) => ({
+			id: "s:" + t,
+			label: windowName(t),
+			to: {
+				kind: "session",
+				title: t
+			}
+		})),
+		{
+			id: "new",
+			label: "Start a new session",
+			to: { kind: "new" }
+		},
+		{
+			id: "idea",
+			label: landed ? KEEP_AS_IDEA : "Save as an idea",
+			to: { kind: "idea" }
+		},
+		{
+			id: "remind",
+			label: "Put it on Your list",
+			to: { kind: "remind" }
+		}
+	];
+}
+function LegMove({ leg, busy, go }) {
+	const m = useMenuTrigger();
+	const instances = m.open ? queryClient.getQueryData(["instances"]) : null;
+	const landed = leg.state === "waiting" || leg.state === "sent" || leg.state === "queued";
+	const list = moveEntries(leg, (instances || []).map((i) => i.title));
+	const icon = (id) => id.startsWith("s:") ? "terminal" : id === "new" ? "plus" : id === "idea" ? "idea" : "check";
+	const item = (e) => ({
+		id: e.id,
+		label: e.label,
+		icon: icon(e.id),
+		onSelect: () => go(e.to)
+	});
+	const sessions = list.filter((e) => e.id.startsWith("s:"));
+	const entries = [...sessions.length ? [
+		{
+			kind: "group",
+			label: "Sessions"
+		},
+		...sessions.map(item),
+		{ kind: "group" }
+	] : [], ...list.filter((e) => !e.id.startsWith("s:")).map(item)];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "quiet",
+		disabled: busy,
+		...m.triggerProps,
+		children: landed ? "Move it…" : "Elsewhere…"
+	}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: landed ? "Move it to" : "Send it elsewhere",
+		side: "bottom",
+		align: "end",
+		entries
+	}) : null] });
+}
+var HELD_MAX = 4;
+function heldChoices(leg) {
+	return (leg.choices || []).slice(0, HELD_MAX);
+}
+function heldKey(e, shown) {
+	if (e.altKey || e.ctrlKey || e.metaKey || !/^[1-9]$/.test(e.key)) return -1;
+	const n = Number(e.key);
+	return n <= shown ? n - 1 : -1;
+}
+function HeldChoices({ leg, busy, pick }) {
+	const list = heldChoices(leg);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "home-held",
+		"aria-label": "Where it could go",
+		onKeyDown: (e) => {
+			const i = heldKey(e, list.length);
+			if (i < 0 || busy) return;
+			e.preventDefault();
+			pick(i);
+		},
+		children: list.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: "home-held-row",
+			disabled: busy,
+			onClick: () => pick(i),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+					className: "home-held-n",
+					children: i + 1
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-held-label",
+					children: c.label
+				}),
+				c.to?.why ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-held-why",
+					children: c.to.why
+				}) : null
+			]
+		}) }, i))
+	});
+}
+function LegActs({ entry, leg }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [said, setSaid] = (0, import_react.useState)("");
+	const [offer, setOffer] = (0, import_react.useState)(null);
+	const run = (a, after) => {
+		if (busy) return;
+		setBusy(true);
+		setSaid("");
+		setOffer(null);
+		legAct(entry.id, leg.id, a).then(() => {
+			setBusy(false);
+			after?.();
+		}, (err) => {
+			setBusy(false);
+			setSaid(refusalWords(err));
+			setOffer(againOffer(err, a));
+		});
+	};
+	const undo = () => run({ act: "undo" }, () => giveBackToField(leg.text || entry.text));
+	const canUndo = !!leg.undo?.can && (leg.state === "waiting" || leg.state === "held" || leg.state === "later" || leg.state === "queued");
+	let buttons = [];
+	if (leg.state === "held") buttons = [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeldChoices, {
+		leg,
+		busy,
+		pick: (i) => run({
+			act: "pick",
+			choice: i
+		})
+	}, "held")];
+	else if (leg.state === "failed" || leg.state === "undone") buttons = [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "secondary",
+		disabled: busy,
+		onClick: () => run({ act: "move" }),
+		children: "Send it again"
+	}, "again")];
+	else if (typedPrompt(leg)) buttons = [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "quiet",
+		title: leg.undo?.words || "",
+		onClick: () => correctIn(leg),
+		children: "Send a correction…"
+	}, "fix")];
+	if (offer) buttons.unshift(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "primary",
+		disabled: busy,
+		onClick: () => run(offer.act),
+		children: offer.label
+	}, "anyway"));
+	if (canUndo) buttons.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "quiet",
+		disabled: busy,
+		title: leg.undo?.words || "Take it back",
+		onClick: undo,
+		children: "Undo"
+	}, "undo"));
+	if (canMove(leg)) buttons.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LegMove, {
+		leg,
+		busy,
+		go: (to) => run(leg.state === "held" ? {
+			act: "pick",
+			to
+		} : {
+			act: "move",
+			to
+		})
+	}, "move"));
+	if (!buttons.length && !said) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [buttons, said ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "home-leg-said",
+		role: "status",
+		children: said
+	}) : null] });
+}
+function legAnswerModel(cards, leg) {
+	if (!cards || !leg.session) return null;
+	const row = legRowTitle(leg);
+	const here = leg.this_computer || !leg.computer;
+	for (const c of cards) {
+		const s = c.session;
+		if (!s || !c.answer) continue;
+		if (s.title === row || s.title === leg.session && (here ? !s.device : s.device === leg.computer)) return normAnswer(c.answer);
+	}
+	return null;
+}
+function LegAnswer({ leg }) {
+	const cards = useServerCards();
+	const model = (0, import_react.useMemo)(() => legAnswerModel(cards, leg), [cards, leg]);
+	const asking = leg.asking;
+	if (!asking) return null;
+	const row = legRowTitle(leg);
+	if (model && row) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "home-leg-asks home-leg-block",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerBlock, {
+			title: row,
+			model,
+			active: false
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-leg-asks",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip, {
+				label: stateWord("asks"),
+				tone: "attention"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "home-leg-q",
+				children: askingWords(asking)
+			}),
+			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => openAsk(row),
+				children: "Open the question"
+			}) : null
+		]
+	});
+}
+function personPressed(ev) {
+	return ev.isTrusted === true;
+}
+function ConfirmBlock({ entry }) {
+	const c = entry.reply?.confirm;
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [said, setSaid] = (0, import_react.useState)("");
+	if (!c) return null;
+	const press = (yes) => (ev) => {
+		if (busy || !personPressed(ev)) return;
+		setBusy(true);
+		setSaid("");
+		api("/api/home/confirm", {
+			method: "POST",
+			json: {
+				entry: entry.id,
+				confirm: c.id,
+				yes
+			}
+		}).then((res) => {
+			setBusy(false);
+			putEntry(res.entry);
+		}, (err) => {
+			setBusy(false);
+			setSaid(refusalWords(err));
+		});
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-confirm",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-confirm-words",
+				children: c.words
+			}),
+			c.state === "asked" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-leg-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "primary",
+					disabled: busy,
+					onClick: press(true),
+					children: confirmButton(c)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					disabled: busy,
+					onClick: press(false),
+					children: "Not now"
+				})]
+			}) : c.state === "doing" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-muted",
+				children: "Doing it now."
+			}) : c.state === "declined" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-muted",
+				children: "Not done: you said not now."
+			}) : null,
+			c.results?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "home-confirm-results",
+				children: c.results.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: r.ok ? "" : "is-failed",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: r.session }),
+						" · ",
+						r.computer,
+						": ",
+						r.words
+					]
+				}, r.computer + "::" + r.session))
+			}) : null,
+			said ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-leg-said",
+				role: "status",
+				children: said
+			}) : null
+		]
+	});
+}
+//#endregion
+//#region src/components/home/newPlan.ts
+function fetchPlan(text, here, signal) {
+	return api("/api/home/plan", {
+		method: "POST",
+		json: here ? {
+			text,
+			here
+		} : { text },
+		signal
+	}).then((p) => ({
+		items: Array.isArray(p?.items) ? p.items : [],
+		button: String(p?.button || "")
+	}));
+}
+function withChanges(items, changes, firstRepo) {
+	return items.map((it) => {
+		const c = firstRepo && changes[it.line]?.repo === void 0 && it.repo?.path !== firstRepo.path ? {
+			...changes[it.line],
+			repo: firstRepo
+		} : changes[it.line];
+		if (!c) return it;
+		const out = {
+			...it,
+			...c
+		};
+		if (out.action === "continue" && !it.fits.length) out.action = "new";
+		if (c.repo !== void 0) out.stops = it.stops.filter((s) => s.kind !== "plain_folder");
+		if (c.agent !== void 0 && c.agent !== it.agent) out.stops = out.stops.filter((s) => s.kind !== "no_agent");
+		return out;
+	});
+}
+function planButton(items) {
+	const fresh = items.filter((i) => i.action === "new").length;
+	const cont = items.length - fresh;
+	if (!items.length) return "Start";
+	if (!cont) return fresh === 1 ? "Start" : "Start " + fresh;
+	const there = cont === 1 ? "send 1 to a session that fits" : "send " + cont + " to sessions that fit";
+	if (!fresh) return cont === 1 ? "Continue there" : "Send " + cont + " to sessions that fit";
+	return "Start " + fresh + ", " + there;
+}
+function planStops(items) {
+	return items.filter((i) => i.action === "new").flatMap((i) => i.stops);
+}
+function fitPlace(fit, thisComputer) {
+	const name = fit.name || fit.title;
+	return fit.computer && fit.computer !== thisComputer ? name + " on " + fit.computer : name;
+}
+function startItems(items) {
+	return items.map((it) => {
+		const fit = it.fits[0];
+		if (it.action === "continue" && fit) return {
+			line: it.line,
+			action: "continue",
+			to: fit.title,
+			computer: fit.computer
+		};
+		return {
+			line: it.line,
+			action: "new",
+			repo: it.repo?.path || "",
+			computer: it.computer.this_computer ? "" : it.computer.name,
+			name: it.name,
+			agent: it.agent,
+			route: it.route.id,
+			options: {}
+		};
+	});
+}
+async function startPlan(text, items, opts = {}) {
+	const res = await api("/api/home/start", {
+		method: "POST",
+		json: {
+			text,
+			via: "new",
+			request_id: opts.request_id || newRequestId(),
+			items: startItems(items),
+			...opts.start_anyway ? { start_anyway: true } : {}
+		}
+	});
+	queryClient.invalidateQueries({ queryKey: LATELY_KEY });
+	return res.entry;
+}
+function memoryLow(err) {
+	if (!(err instanceof ApiError) || err.status !== 409) return "";
+	const b = err.body || {};
+	if (!b.memory_confirm) return "";
+	return String(b.message || b.error || "Memory is low on this computer.");
+}
+function baseName(path) {
+	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
+	return parts[parts.length - 1] || path;
+}
+async function saveIdeas(text) {
+	const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+	for (const t of lines) await api("/api/ideas", { json: { text: t } });
+	return lines.length;
+}
+//#endregion
+//#region src/components/home/PlanCards.tsx
+function MenuChip({ icon, label, title, entries }) {
+	const m = useMenuTrigger();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: chipClass() + " home-plan-chip",
+		title,
+		...m.triggerProps,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: icon,
+			size: 12
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-chip-label",
+			children: label
+		})]
+	}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: title,
+		side: "bottom",
+		align: "start",
+		entries: entries()
+	}) : null] });
+}
+function NameChip({ name, onName }) {
+	const [edit, setEdit] = (0, import_react.useState)(false);
+	const [v, setV] = (0, import_react.useState)(name);
+	const done = (0, import_react.useRef)(false);
+	if (!edit) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: chipClass() + " home-plan-chip",
+		title: "Change the session's name",
+		onClick: () => {
+			setV(name);
+			done.current = false;
+			setEdit(true);
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "edit",
+			size: 12
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ui-chip-label",
+			children: name
+		})]
+	});
+	const keep = () => {
+		if (done.current) return;
+		done.current = true;
+		const n = v.trim().replace(/\s+/g, "-");
+		if (n && n !== name) onName(n);
+		setEdit(false);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		className: "home-plan-name",
+		"aria-label": "The session's name",
+		autoFocus: true,
+		value: v,
+		onChange: (e) => setV(e.target.value),
+		onBlur: keep,
+		onKeyDown: (e) => {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				e.stopPropagation();
+				keep();
+			} else if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				done.current = true;
+				setEdit(false);
+			}
+		}
+	});
+}
+function Chips({ item, computers, change }) {
+	const recent = useRecentRepos();
+	const agents = useAgentChoices();
+	const plans = useFlightPlans();
+	const project = () => {
+		const repos = (recent.data?.repos || []).filter((r) => r.path !== item.repo?.path).slice(0, 8);
+		return [
+			...item.repo ? [{
+				id: "now",
+				label: item.repo.name,
+				checked: true,
+				sub: item.repo.why || void 0,
+				onSelect: () => {}
+			}] : [],
+			...repos.map((r) => ({
+				id: "r:" + r.path,
+				label: r.name,
+				sub: r.path,
+				onSelect: () => change({ repo: {
+					path: r.path,
+					name: r.name
+				} })
+			})),
+			{ kind: "group" },
+			{
+				id: "none",
+				label: "No project",
+				checked: !item.repo,
+				onSelect: () => change({ repo: null })
+			},
+			{
+				id: "other",
+				label: "Another folder…",
+				onSelect: () => openFolderPicker({
+					title: "Pick a project",
+					start: item.repo?.path || recent.data?.home || "",
+					onPick: (p) => change({ repo: {
+						path: p,
+						name: baseName(p)
+					} })
+				})
+			}
+		];
+	};
+	const computer = () => computers.filter((c) => c.can_host !== false).map((c) => ({
+		id: "c:" + c.name,
+		label: c.this_computer ? "This computer" : c.name,
+		checked: c.name === item.computer.name,
+		disabled: c.on ? void 0 : "off now",
+		onSelect: () => change({ computer: {
+			name: c.name,
+			this_computer: c.this_computer
+		} })
+	}));
+	const agent = () => (agents.data?.names || [item.agent]).map((a) => ({
+		id: "a:" + a,
+		label: a,
+		checked: a === item.agent,
+		onSelect: () => change({ agent: a })
+	}));
+	const route = () => [{
+		id: "r:",
+		label: "Just the agent",
+		checked: !item.route.id,
+		onSelect: () => change({ route: {
+			id: "",
+			label: "Just the agent"
+		} })
+	}, ...(plans.data || []).map((p) => ({
+		id: "r:" + p.id,
+		label: p.name,
+		checked: p.id === item.route.id,
+		onSelect: () => change({ route: {
+			id: p.id,
+			label: p.name
+		} })
+	}))];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-plan-chips",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuChip, {
+				icon: "folder",
+				label: item.repo ? item.repo.name : "No project",
+				title: "Project",
+				entries: project
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuChip, {
+				icon: "device",
+				label: item.computer.this_computer ? "This computer" : item.computer.name,
+				title: "Computer",
+				entries: computer
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NameChip, {
+				name: item.name,
+				onName: (name) => change({ name })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuChip, {
+				icon: "agent",
+				label: item.agent || "Agent",
+				title: "Agent",
+				entries: agent
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuChip, {
+				icon: "route",
+				label: item.route.label || "Just the agent",
+				title: "Route",
+				entries: route
+			})
+		]
+	});
+}
+function PlanCard({ item, computers, thisComputer, change, lone }) {
+	const fit = item.fits[0];
+	if (item.action === "continue" && fit) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-plan is-continue",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "home-plan-line",
+			children: item.line
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-plan-fit",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+				"Continue in ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fitPlace(fit, thisComputer) }),
+				fit.why ? " · " + fit.why : ""
+			] }), lone ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => change({ action: "new" }),
+				children: "Start a new one"
+			})]
+		})]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-plan",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-plan-line",
+				children: item.line
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chips, {
+				item,
+				computers,
+				change
+			}),
+			fit ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-plan-fit is-maybe",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+					fitPlace(fit, thisComputer),
+					" may do this already",
+					fit.why ? " · " + fit.why : ""
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => change({ action: "continue" }),
+					children: "Continue there"
+				})]
+			}) : null,
+			item.stops.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-plan-stop",
+				children: s.words
+			}, s.kind))
+		]
+	});
+}
+function PlanOptions({ text, first, onSaved }) {
+	const m = useMenuTrigger();
+	const words = text.trim();
+	const ui = () => useUi.getState();
+	const entries = () => [
+		{
+			id: "form",
+			label: "All of New's choices…",
+			sub: "Folder, branch, model, account, plan first, launch flags",
+			icon: "gear",
+			onSelect: () => ui().openNewWith(words, {
+				batch: false,
+				form: {
+					repo: first?.repo?.path || "",
+					program: first?.agent || "",
+					model: ""
+				}
+			})
+		},
+		{
+			id: "idea",
+			label: "Save as an idea",
+			sub: "In Your list; nothing starts",
+			icon: "idea",
+			onSelect: () => void saveIdeas(words).then((n) => {
+				toast(n > 1 ? "Saved " + n + " ideas in Your list" : "Saved as an idea in Your list");
+				onSaved();
+			}, (err) => toast("Couldn't save it: " + (err instanceof Error ? err.message : String(err)), { error: true }))
+		},
+		{
+			id: "more",
+			label: "Schedule it, save the setup or file a ticket…",
+			sub: "In New's window, with these words",
+			icon: "schedule",
+			onSelect: () => ui().openNewWith(words, { batch: false })
+		}
+	];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		variant: "quiet",
+		disabled: !words,
+		title: words ? "New's other choices" : "Write the task first",
+		...m.triggerProps,
+		children: "Options"
+	}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: "Options",
+		side: "top",
+		align: "end",
+		entries: entries()
+	}) : null] });
+}
+//#endregion
+//#region src/components/home/NewStart.tsx
+var PLAN_WAIT_MS = 250;
+function usePlan(text, here, repoFirst) {
+	const [items, setItems] = (0, import_react.useState)(null);
+	const [changes, setChanges] = (0, import_react.useState)({});
+	const t = text.trim();
+	(0, import_react.useEffect)(() => {
+		if (!t) {
+			setItems(null);
+			return;
+		}
+		const ctl = new AbortController();
+		const timer = setTimeout(() => {
+			fetchPlan(t, here, ctl.signal).then((p) => setItems(p.items), () => {});
+		}, PLAN_WAIT_MS);
+		return () => {
+			clearTimeout(timer);
+			ctl.abort();
+		};
+	}, [t, here]);
+	const change = (line, c) => setChanges((cur) => ({
+		...cur,
+		[line]: {
+			...cur[line],
+			...c
+		}
+	}));
+	const reset = () => {
+		setItems(null);
+		setChanges({});
+	};
+	const first = repoFirst ? {
+		path: repoFirst,
+		name: baseName(repoFirst)
+	} : null;
+	return {
+		items: items ? withChanges(items, changes, first) : null,
+		change,
+		reset
+	};
+}
+function NewStart({ text, here, repoFirst = "", hint, onDone, bind, computers }) {
+	const page = useHome(false).data;
+	const comps = computers || page?.host.computers || [];
+	const plan = usePlan(text, here, repoFirst);
+	const items = plan.items;
+	const [starting, setStarting] = (0, import_react.useState)(false);
+	const [err, setErr] = (0, import_react.useState)(null);
+	const stops = items ? planStops(items) : [];
+	const thisComputer = comps.find((c) => c.this_computer)?.name || "";
+	const lone = items && items.length === 1 && items[0].action === "continue" ? items[0] : null;
+	const can = !!text.trim() && !!items?.length && !starting && !stops.length;
+	const start = (anyway = false) => {
+		if (!can || !items) return;
+		setStarting(true);
+		setErr(null);
+		startPlan(text.trim(), items, { start_anyway: anyway }).then((entry) => {
+			putEntry(entry);
+			setStarting(false);
+			plan.reset();
+			onDone(entry);
+		}, (e) => {
+			setStarting(false);
+			const low = memoryLow(e);
+			setErr({
+				words: low || refusalWords(e),
+				memory: !!low
+			});
+		});
+	};
+	(0, import_react.useEffect)(() => {
+		bind(can ? () => start() : null);
+		return () => bind(null);
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		items?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "home-plans",
+			"aria-label": "What starts",
+			children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanCard, {
+				item: it,
+				computers: comps,
+				thisComputer,
+				lone: !!lone,
+				change: (c) => plan.change(it.line, c)
+			}, it.line))
+		}) : null,
+		err ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-plan-stop",
+			role: "alert",
+			children: [err.words, err.memory ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: () => start(true),
+				children: "Start anyway"
+			}) : null]
+		}) : null,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-field-foot",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-hint",
+					children: hint
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanOptions, {
+					text,
+					first: items?.[0] || null,
+					onSaved: () => {
+						plan.reset();
+						onDone();
+					}
+				}),
+				lone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					onClick: () => plan.change(lone.line, { action: "new" }),
+					children: "Start a new one"
+				}) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "primary",
+					disabled: !can,
+					onClick: () => start(),
+					children: starting ? "Starting…" : planButton(items || [{ action: "new" }])
+				})
+			]
+		})
+	] });
+}
+//#endregion
+//#region src/components/home/HomeField.tsx
+var pending = [];
+var subs = /* @__PURE__ */ new Set();
+function setPending(next) {
+	pending = next;
+	for (const f of [...subs]) f();
+}
+var pendingNow = () => pending;
+function subscribePending(f) {
+	subs.add(f);
+	return () => void subs.delete(f);
+}
+function sendSay(p) {
+	const request_id = p.request_id || newRequestId();
+	const one = {
+		request_id,
+		text: p.text,
+		mode: p.mode,
+		here: p.here,
+		state: "sending",
+		at: Date.now() / 1e3
+	};
+	setPending([...pending.filter((x) => x.request_id !== request_id), one]);
+	homeSay({
+		text: p.text,
+		mode: p.mode,
+		here: p.here,
+		via: "home",
+		request_id
+	}).then((entry) => {
+		putEntry(entry);
+		setPending(pending.filter((x) => x.request_id !== request_id));
+	}, (err) => {
+		setPending(pending.map((x) => x.request_id === request_id ? {
+			...x,
+			state: "failed",
+			error: refusalWords(err)
+		} : x));
+	});
+}
+function PendingSends() {
+	const list = (0, import_react.useSyncExternalStore)(subscribePending, pendingNow, pendingNow);
+	if (!list.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: list.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		className: "home-entry is-pending",
+		"aria-label": p.state === "sending" ? "Sending" : "Didn't go",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "home-time" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-said",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "home-text",
+					children: p.text
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-legs",
+				children: p.state === "sending" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "home-muted",
+					children: "Sending…"
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "home-leg is-failed",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "home-leg-head",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Didn't go" })
+						}),
+						p.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "home-leg-why",
+							children: p.error
+						}) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "home-leg-acts",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "primary",
+								onClick: () => sendSay(p),
+								children: "Send again"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "quiet",
+								onClick: () => {
+									giveBackToField(p.text);
+									setPending(pending.filter((x) => x.request_id !== p.request_id));
+								},
+								children: "Back in the field"
+							})]
+						})
+					]
+				})
+			})
+		]
+	}, p.request_id)) });
+}
+var MODES = [
+	{
+		mode: "auto",
+		label: "Best place",
+		hint: "Home sends each part to the session that has it, or starts one"
+	},
+	{
+		mode: "new",
+		label: "New session",
+		hint: "Each line starts a new session"
+	},
+	{
+		mode: "ask",
+		label: "Ask Home",
+		hint: "Home's agent answers about your sessions and computers"
+	}
+];
+function fieldPlaceholder(mode) {
+	if (mode === "new") return "What should the new session do?";
+	if (mode === "ask") return "Ask about your sessions and computers";
+	return "Say what you want done";
+}
+function fieldModes(agent) {
+	return MODES.filter((m) => m.mode !== "ask" || agent.enabled).map((m) => m.mode);
+}
+function HomeField({ agent, computers = [], onMode, onEscape }) {
+	const [text, setText] = (0, import_react.useState)(() => topBoxDraft.read());
+	const mine = (0, import_react.useRef)(text);
+	mine.current = text;
+	const box = (0, import_react.useRef)(null);
+	const here = useUi((s) => s.focused);
+	const [mode, setMode] = (0, import_react.useState)("auto");
+	const modes = fieldModes(agent);
+	(0, import_react.useEffect)(() => {
+		if (!modes.includes(mode)) setMode("auto");
+	}, [modes.join(), mode]);
+	(0, import_react.useEffect)(() => onMode?.(mode), [mode]);
+	(0, import_react.useEffect)(() => topBoxDraft.subscribe(() => {
+		const d = topBoxDraft.read();
+		if (d !== (mine.current.trim() ? mine.current : "")) setText(d);
+	}), []);
+	const write = (t) => {
+		setText(t);
+		topBoxDraft.save(t);
+	};
+	const [repoFirst, setRepoFirst] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		const take = () => {
+			const w = takeHomeNew();
+			if (!w) return;
+			setMode("new");
+			if (w.text) write(w.text);
+			setRepoFirst(w.repo || "");
+			requestAnimationFrame(() => box.current?.focus());
+		};
+		take();
+		return onHomeNew(take);
+	}, []);
+	const startNow = (0, import_react.useRef)(null);
+	const send = () => {
+		const t = text.trim();
+		if (!t) return;
+		if (mode === "new" && !t.startsWith("@")) return startNow.current?.();
+		sendSay({
+			text: t,
+			mode: mode === "new" ? "auto" : mode,
+			here: here || null
+		});
+		write("");
+		box.current?.focus();
+	};
+	const newMode = mode === "new" && !text.trim().startsWith("@");
+	const onKey = (ev) => {
+		if (ev.key === "Escape" && onEscape?.()) {
+			ev.preventDefault();
+			ev.stopPropagation();
+			return;
+		}
+		if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey && !ev.nativeEvent.isComposing) {
+			ev.preventDefault();
+			send();
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-field" + (text.trim() ? " has-text" : ""),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-modes",
+				role: "radiogroup",
+				"aria-label": "Where it goes",
+				children: MODES.filter((m) => modes.includes(m.mode)).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": mode === m.mode,
+					className: "home-mode" + (mode === m.mode ? " is-on" : ""),
+					title: m.hint,
+					onClick: () => {
+						setMode(m.mode);
+						box.current?.focus();
+					},
+					children: m.label
+				}, m.mode))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				ref: box,
+				className: "home-input",
+				rows: 2,
+				value: text,
+				placeholder: fieldPlaceholder(mode),
+				"aria-label": "Say what you want done",
+				onChange: (e) => write(e.target.value),
+				onKeyDown: onKey
+			}),
+			newMode ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewStart, {
+				text,
+				here: here || null,
+				repoFirst,
+				computers,
+				hint: "Enter starts · Shift+Enter: one more session",
+				bind: (f) => startNow.current = f,
+				onDone: () => {
+					setRepoFirst("");
+					write("");
+					box.current?.focus();
+				}
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "home-field-foot",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-hint",
+					children: "Enter sends · Shift+Enter for a new line"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "primary",
+					disabled: !text.trim(),
+					onClick: send,
+					children: "Send"
+				})]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/home/HomePane.tsx
+function homeComputers(host) {
+	const list = host.computers.slice();
+	if (!list.some((c) => c.name === host.computer)) list.unshift({
+		name: host.computer,
+		this_computer: host.this_computer,
+		on: host.on,
+		can_host: true
+	});
+	return list.sort((a, b) => a.name === host.computer ? -1 : b.name === host.computer ? 1 : 0);
+}
+function HomeTop({ host, agent }) {
+	const all = homeComputers(host);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-top",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-comps",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "home-comps-home" + (host.on ? "" : " is-off"),
+				children: [
+					"Lives on ",
+					host.computer,
+					host.this_computer ? " (this one)" : "",
+					host.on ? "" : " · off"
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "home-comps-all",
+				children: all.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "home-comp" + (c.on ? "" : " is-off"),
+					title: c.name + (c.on ? "" : " is off") + (c.version ? " · MindFlock " + c.version : ""),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "home-comp-dot",
+							"aria-hidden": "true"
+						}),
+						c.name,
+						c.can_host === false && c.version ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "home-comp-ver",
+							children: c.version
+						}) : null
+					]
+				}, c.name))
+			})]
+		}), agent.enabled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "home-agent",
+			children: agent.line
+		}) : null]
+	});
+}
+function OffBanner({ host }) {
+	if (host.read_only && host.moved_to) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-off",
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "moon",
+			size: 14
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-off-text",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+					"Home moved to ",
+					host.moved_to,
+					"."
+				] }),
+				" This is the copy from before the move; what you send goes to ",
+				host.moved_to,
+				"'s Home."
+			]
+		})]
+	});
+	if (host.on) return null;
+	const here = host.computers.find((c) => c.this_computer)?.name || "this computer";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-off",
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "moon",
+			size: 14
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "home-off-text",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [host.computer, " is off."] }),
+				" Home lives there, so above is its last copy",
+				host.copy_at ? " (" + clockWords(host.copy_at) + ")" : "",
+				". What you send now goes straight from ",
+				here,
+				" to the session, and joins Home's thread when ",
+				host.computer,
+				" is back. Questions for Home's agent wait for it.",
+				host.pending ? " " + host.pending + " sent from here wait to join." : ""
+			]
+		})]
+	});
+}
+function NeedsLine({ count, onStep }) {
+	if (!count) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "home-needs",
+		onClick: onStep,
+		title: "Show the next one that needs you",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "home-needs-dot",
+				"aria-hidden": "true"
+			}),
+			needsWords(count, true),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "home-muted",
+				children: "· show"
+			})
+		]
+	});
+}
+function FirstDay() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home-first",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Say what you want done" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Type it below. Home finds the session that already has it, on any of your computers, or starts one. What you typed stays here, with where it went and what came of it, so you never need to remember which session has it." })]
+	});
+}
+var SHOWN_STEP = 80;
+function foldState(newOn, opened) {
+	return newOn && !opened;
+}
+function answerFor(answered) {
+	return (leg) => answered(legRowTitle(leg)) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "home-muted",
+		children: "Answered."
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LegAnswer, { leg });
+}
+function HomePane() {
+	const { data, isError } = useHome();
+	const answered = useAnsweredHere();
+	const [newOn, setNewOn] = (0, import_react.useState)(false);
+	const [opened, setOpened] = (0, import_react.useState)(false);
+	const folded = foldState(newOn, opened);
+	if (data === void 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "home",
+		children: isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "home-note",
+			children: "Home can't be read right now. It tries again by itself."
+		}) : null
+	});
+	if (data === null) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "home",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "home-note",
+			children: "This MindFlock has no Home yet: it comes with the next update."
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HomeView, {
+		page: data,
+		answered,
+		folded,
+		onUnfold: () => setOpened(true),
+		field: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HomeField, {
+			agent: data.agent,
+			computers: data.host.computers,
+			onMode: (m) => {
+				setNewOn(m === "new");
+				setOpened(false);
+			},
+			onEscape: () => folded ? (setOpened(true), true) : false
+		}),
+		after: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PendingSends, {}),
+		legActs: (leg, entry) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LegActs, {
+			entry,
+			leg
+		}),
+		legAnswer: answerFor(answered),
+		confirm: (entry) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConfirmBlock, { entry })
+	});
+}
+function HomeView({ page, field, after, answered, folded = false, onUnfold, ...entryHooks }) {
+	const { entries, host, agent, more } = page;
+	const waiting = (0, import_react.useMemo)(() => entries.filter((e) => needsYou(e, answered)).map((e) => e.id), [entries, answered]);
+	const counting = entries.some((e) => e.legs.some((l) => l.state === "waiting"));
+	const [, tick] = (0, import_react.useState)(0);
+	(0, import_react.useEffect)(() => {
+		if (!counting) return;
+		const t = setInterval(() => tick((n) => n + 1), 1e3);
+		return () => clearInterval(t);
+	}, [counting]);
+	const [current, setCurrent] = (0, import_react.useState)(null);
+	const scroller = (0, import_react.useRef)(null);
+	const [earlier, setEarlier] = (0, import_react.useState)("");
+	const step = (0, import_react.useCallback)(() => {
+		if (!waiting.length) return;
+		const order = waiting.slice().reverse();
+		const next = order[((current ? order.indexOf(current) : -1) + 1) % order.length];
+		setCurrent(next);
+		const el = scroller.current?.querySelector("[data-id=\"" + CSS.escape(next) + "\"]");
+		el?.scrollIntoView({ block: "center" });
+		el?.querySelector("button.home-held-row")?.focus({ preventScroll: true });
+	}, [waiting, current]);
+	(0, import_react.useEffect)(() => {
+		if (current && !waiting.includes(current)) setCurrent(null);
+	}, [waiting, current]);
+	const kept = entries.filter((e) => e.kept === "waiting");
+	const all = kept.length ? entries.filter((e) => e.kept !== "waiting") : entries;
+	const [shown, setShown] = (0, import_react.useState)(SHOWN_STEP);
+	const thread = all.length > shown ? all.slice(-shown) : all;
+	const hidden = all.length - thread.length;
+	const loadEarlier = () => {
+		if (hidden > 0) {
+			setShown((n) => n + SHOWN_STEP);
+			return;
+		}
+		if (!entries.length) return;
+		setEarlier("busy");
+		fetchEarlier(entries[0].id).then(() => setEarlier(""), () => setEarlier("failed"));
+	};
+	const unfoldTo = () => {
+		onUnfold?.();
+		requestAnimationFrame(step);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "home" + (folded ? " is-folded" : ""),
+		"aria-label": "Home",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HomeTop, {
+				host,
+				agent
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NeedsLine, {
+				count: waiting.length,
+				onStep: folded ? unfoldTo : step
+			}),
+			folded && !waiting.length && entries.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "home-fold",
+				onClick: onUnfold,
+				title: "Escape",
+				children: "Your thread · show"
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "home-scroll",
+				ref: scroller,
+				hidden: folded,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "home-thread",
+					children: [
+						more || hidden > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "home-earlier",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "sm",
+								variant: "quiet",
+								disabled: earlier === "busy",
+								onClick: loadEarlier,
+								children: earlier === "failed" ? "Couldn't load, try again" : "Earlier"
+							})
+						}) : null,
+						entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FirstDay, {}) : null,
+						thread.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EntryView, {
+							entry: e,
+							current: e.id === current,
+							needs: waiting.includes(e.id),
+							...entryHooks
+						}, e.id)),
+						!host.on || host.read_only ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OffBanner, { host }) : null,
+						kept.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EntryView, {
+							entry: e,
+							current: e.id === current,
+							needs: waiting.includes(e.id),
+							...entryHooks
+						}, e.id)),
+						after
+					]
+				})
+			}),
+			field
+		]
+	});
+}
+//#endregion
+//#region src/components/home/HomeRow.tsx
+function HomeRow() {
+	const { data } = useHome();
+	const answered = useAnsweredHere();
+	const tile = useUi((s) => s.specialOpen.includes("home") && s.view === "grid" && s.mru[0] === HOME_WINDOW);
+	const onScreen = useHomeOver() || tile;
+	if (!data) return null;
+	const needs = data.entries.reduce((n, e) => n + (needsYou(e, answered) ? 1 : 0), 0);
+	const line = homeRowLine(data.entries, answered) || (data.host.on ? "Say what you want done" : data.host.computer + " is off");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+		className: "inst home-row" + (onScreen ? " active" : ""),
+		"data-title": HOME_WINDOW,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "inst-row",
+			role: "button",
+			tabIndex: 0,
+			onClick: openHome,
+			onKeyDown: (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					openHome();
+				}
+			},
+			title: "Home: one place to tell any of your agents anything",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-row-icon",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "flock",
+						size: 14
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "meta",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "title",
+						children: "Home"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "home-row-line",
+						children: line
+					})]
+				}),
+				needs ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "home-row-count " + NEED_YOU_COUNT_CLASS,
+					children: needs
+				}) : null
+			]
+		})
+	});
+}
+//#endregion
+//#region src/components/home/HomeOverView.tsx
+function HomeOverView() {
+	const box = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		box.current?.querySelector(".home-input")?.focus();
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		ref: box,
+		className: "pane home-pane home-over",
+		role: "dialog",
+		"aria-label": "Home",
+		onKeyDown: (e) => {
+			if (e.key === "Escape" && !e.defaultPrevented) closeHomeOver();
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "pane-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "title",
+				children: "Home"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "head-tail",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "act home-place",
+					title: "Give Home a place in the grid from now on",
+					onClick: dockHome,
+					children: "Dock as a tile"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "act pane-close",
+					type: "button",
+					"aria-label": "Close Home",
+					title: "Close Home",
+					onClick: closeHomeOver,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
+				})]
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "pane-body",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HomePane, {})
+		})]
+	});
+}
+//#endregion
+//#region src/components/omnibox/PastSessionDialog.tsx
+function Snippet({ hit }) {
+	const text = hit.snippet || hit.first_prompt || "";
+	if (!hit.marks?.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: oneLine(text) });
+	const parts = [];
+	let at = 0;
+	hit.marks.forEach(([s, e], i) => {
+		if (s > at) parts.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: text.slice(at, s) }, "t" + i));
+		parts.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(s, e) }, "m" + i));
+		at = e;
+	});
+	if (at < text.length) parts.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: text.slice(at) }, "end"));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: parts });
+}
+function PastSessionDialog() {
+	const view = usePastSession();
+	const [form, setForm] = (0, import_react.useState)("focused");
+	const [handoff, setHandoff] = (0, import_react.useState)(null);
+	const [prompt, setPrompt] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)("");
+	const [loading, setLoading] = (0, import_react.useState)(false);
+	const [agents, setAgents] = (0, import_react.useState)([]);
+	const [agent, setAgent] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [memoryAsk, setMemoryAsk] = (0, import_react.useState)("");
+	const target = view?.target;
+	const targetKey = target ? JSON.stringify(target) : "";
+	(0, import_react.useEffect)(() => {
+		if (!target) return;
+		let live = true;
+		setLoading(true);
+		setError("");
+		fetchHandoff(target, form).then((h) => {
+			if (!live) return;
+			setHandoff(h);
+			setPrompt(h.prompt);
+			setAgent((a) => a || h.source.provider || "");
+		}).catch((err) => {
+			if (!live) return;
+			setHandoff(null);
+			setPrompt("");
+			setError(err.message);
+		}).finally(() => live && setLoading(false));
+		return () => {
+			live = false;
+		};
+	}, [targetKey, form]);
+	(0, import_react.useEffect)(() => {
+		if (!target) return;
+		setMemoryAsk("");
+		api("/api/providers/status").then((d) => setAgents((d.providers || []).filter((p) => p.installed !== false).map((p) => p.name))).catch(() => setAgents([]));
+	}, [targetKey]);
+	(0, import_react.useEffect)(() => {
+		if (!view) {
+			setForm("focused");
+			setHandoff(null);
+			setPrompt("");
+			setAgent("");
+			setError("");
+		}
+	}, [view]);
+	if (!view) return null;
+	const hit = view.hit;
+	const title = hit?.title || handoff?.source.title || view.title || "Past session";
+	const src = handoff?.source;
+	const reopen = (closedId) => {
+		closePastSession();
+		reopenFromList({
+			id: closedId,
+			title: hit?.title || handoff?.source.title || view.title || ""
+		});
+	};
+	const start = async (anyway = false) => {
+		if (!src) return;
+		setBusy(true);
+		try {
+			const body = handoffCreateBody(src, agent || src.provider, prompt);
+			const inst = await api("/api/instances", { json: anyway ? {
+				...body,
+				start_anyway: true
+			} : body });
+			closePastSession();
+			await refreshInstances();
+			if (inst?.title) selectSession(inst.title);
+			toast("Started " + (inst?.title || "a new session") + " — it picks up where the old one left off");
+		} catch (err) {
+			const b = err instanceof ApiError ? err.body : null;
+			if (b && b.memory_confirm) setMemoryAsk(err.message);
+			else errorPop("Couldn't start the session", err.message);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const open = hit?.open;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
+		id: "past-session",
+		className: "past-session",
+		title,
+		purpose: "Go back to it, or continue it in a new session.",
+		onCancel: closePastSession,
+		dirty: !!handoff && prompt !== handoff.prompt,
+		verb: {
+			label: "Start new session",
+			onRun: () => void start(false),
+			disabled: !prompt || loading || !src || !src.folder_exists && !src.repo,
+			busy
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "past-meta muted",
+				children: [
+					hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
+					hit?.branch || src?.branch,
+					hit?.provider || src?.provider,
+					hit ? ageText(hit.updated_at) : ""
+				].filter(Boolean).join(" · ")
+			}),
+			hit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "past-snippet",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Snippet, { hit })
+			}),
+			open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "past-open",
+				children: [
+					open.kind === "select" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-primary btn-sm",
+						type: "button",
+						onClick: () => {
+							closePastSession();
+							selectSession(open.title);
+						},
+						children: "Open session"
+					}),
+					open.kind === "reopen" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-primary btn-sm",
+						type: "button",
+						disabled: busy || open.exists === false,
+						onClick: () => void reopen(open.closed_id),
+						children: "Reopen"
+					}),
+					open.kind === "resume" && open.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "btn btn-secondary btn-sm",
+						type: "button",
+						title: (open.folder ? "cd " + open.folder + " && " : "") + open.command,
+						onClick: () => void copyText((open.folder ? "cd " + JSON.stringify(open.folder) + " && " : "") + open.command).then((ok) => toast(ok ? "Resume command copied" : "Couldn't copy")),
+						children: "Copy resume command"
+					}),
+					open.kind === "reopen" && open.exists === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: " Its folder is gone; continue it in a new session instead."
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "past-handoff",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "past-handoff-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+							title: CONTINUE_TITLE,
+							children: CONTINUE_LABEL
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "past-forms",
+							role: "radiogroup",
+							"aria-label": "Prompt length",
+							children: ["focused", "full"].map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								role: "radio",
+								"aria-checked": form === f,
+								className: "past-form-opt" + (form === f ? " active" : ""),
+								onClick: () => setForm(f),
+								children: f === "focused" ? "Short" : "Full"
+							}, f))
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "muted past-help",
+						children: "The task, what was done, what is still open and the files it touched. The old conversation is quoted as history, not orders. Edit it before you send it if you like."
+					}),
+					error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "error",
+						role: "alert",
+						children: error
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						className: "past-prompt",
+						"aria-label": "Prompt for the new session",
+						value: loading && !prompt ? "Writing the prompt…" : prompt,
+						readOnly: loading,
+						onChange: (e) => setPrompt(e.target.value),
+						spellCheck: false
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "past-actions",
+						children: [
+							handoff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "muted past-count",
+								children: [
+									prompt.length.toLocaleString(),
+									" characters",
+									src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh copy of the repo" : ""
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-secondary btn-sm past-copy",
+								type: "button",
+								disabled: !prompt || loading,
+								onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy")),
+								children: "Copy"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "past-agent",
+								children: [
+									"Start it in",
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+										label: "Agent for the new session",
+										value: agent,
+										onChange: setAgent,
+										searchPlaceholder: "Find an agent…",
+										items: [...new Set([agent, ...agents].filter(Boolean))].map((a) => agentPickerItem(a))
+									})
+								]
+							})
+						]
+					}),
+					memoryAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "past-memory",
+						children: [
+							memoryAsk,
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "btn btn-secondary btn-sm",
+								type: "button",
+								disabled: busy,
+								onClick: () => void start(true),
+								children: "Start anyway"
+							})
+						]
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/lib/projectRoute.ts
+var PROJECT_ROUTE_DEBOUNCE_MS = 300;
+var NONE = {
+	route: "",
+	project: ""
+};
+function useProjectRoute(open, repoPath, fetcher) {
+	const [found, setFound] = (0, import_react.useState)(NONE);
+	(0, import_react.useEffect)(() => {
+		const path = repoPath.trim();
+		if (!open || !path || !/[/\\~]/.test(path)) {
+			setFound(NONE);
+			return;
+		}
+		let live = true;
+		const h = setTimeout(async () => {
+			try {
+				const r = await fetcher("/api/repos/project?path=" + encodeURIComponent(path));
+				const route = typeof r?.route === "string" ? r.route : "";
+				const repo = typeof r?.repo === "string" ? r.repo : "";
+				const gap = r?.gap && typeof r.gap.says === "string" ? {
+					kind: String(r.gap.kind || ""),
+					says: r.gap.says
+				} : null;
+				if (live) setFound({
+					...route ? {
+						route,
+						project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo
+					} : NONE,
+					gap
+				});
+			} catch {
+				if (live) setFound(NONE);
+			}
+		}, PROJECT_ROUTE_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			clearTimeout(h);
+		};
+	}, [
+		open,
+		repoPath,
+		fetcher
+	]);
+	return found;
+}
+function routeForNew(projectRoute, yourDefault) {
+	return projectRoute || yourDefault;
+}
+//#endregion
+//#region src/components/work/NewWorkWindow.tsx
+var BOX_MAX_ROWS = 6;
+var BOX_MIN_ROWS = 2;
+function boxRows(text) {
+	return Math.min(BOX_MAX_ROWS, Math.max(BOX_MIN_ROWS, text.split("\n").length));
+}
+function boxKey(e) {
+	if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing) return null;
+	return "start";
+}
+function recentDetail(r, nowMs = Date.now()) {
+	const to = r.isNew || !r.target ? "new session" : "to " + r.target;
+	const mins = Math.max(0, Math.round((nowMs - r.at * 1e3) / 6e4));
+	const ago = mins < 1 ? "just now" : mins < 60 ? mins + " min ago" : mins < 1440 ? Math.round(mins / 60) + " h ago" : Math.round(mins / 1440) + " d ago";
+	return to + " · " + ago;
+}
+function NewWorkHead({ title, purpose, onClose, titleId, help }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ui-dlg-head nw-head",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ui-dlg-titles",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					id: titleId,
+					className: "ui-dlg-title",
+					children: title
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "ui-dlg-purpose",
+					children: purpose
+				})]
+			}),
+			help,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "new-close",
+				className: "ui-dlg-x",
+				"aria-label": "Close",
+				title: "Close · Esc",
+				onClick: onClose,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 16
+				})
+			})
+		]
+	});
+}
+var PICK_ROWS = "#new-chips, #new-route-row";
+function backToText(box, doc = document) {
+	setTimeout(() => {
+		if (!box || !box.isConnected) return;
+		const a = doc.activeElement;
+		if (a && a !== doc.body && !a.closest(PICK_ROWS)) return;
+		box.focus({ preventScroll: true });
+	}, 0);
+}
+function entriesBackToText(entries, box) {
+	return entries.map((e) => {
+		if (e.kind === "group") return e;
+		if (e.submenu) return {
+			...e,
+			submenu: entriesBackToText(e.submenu, box)
+		};
+		if (!e.onSelect || e.keepOpen) return e;
+		const pick = e.onSelect;
+		return {
+			...e,
+			onSelect: () => {
+				pick();
+				backToText(box());
+			}
+		};
+	});
+}
+function ChipMenu({ id, label, icon, lead, title, menuLabel, entries }) {
+	const m = useMenuTrigger();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+		id,
+		className: "nw-chip",
+		icon: lead ? void 0 : icon,
+		title,
+		...m.triggerProps,
+		children: [
+			lead,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nw-chip-label",
+				children: label
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
+		]
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: menuLabel,
+		entries,
+		width: 300
+	})] });
+}
+var SHORT_HERE = "memory tight here";
+var SHORT_HERE_TITLE = "Click to start it on this computer anyway";
+function NewWorkWindow(p) {
+	const [sched, setSchedNow] = (0, import_react.useState)(p.scheduleFirst ? defaultSchedule() : null);
+	const split = useMenuTrigger();
+	const has = !!p.text.trim();
+	const sending = !!p.sendTo;
+	const n = p.many?.tasks.length ?? 0;
+	const several = !sending && !!p.many?.many;
+	const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
+	const localBox = (0, import_react.useRef)(null);
+	const boxRef = p.boxRef ?? localBox;
+	const box = () => boxRef.current;
+	const touched = (0, import_react.useRef)(false);
+	const setSched = (s) => {
+		touched.current = !!s;
+		setSchedNow(s);
+	};
+	const cue = sending ? null : scheduleFromText(p.text);
+	const cueKey = cue ? JSON.stringify(cue.fields) : "";
+	const putAside = (0, import_react.useRef)("");
+	(0, import_react.useEffect)(() => {
+		if (!cue || touched.current || cueKey === putAside.current) return;
+		setSchedNow(cue.fields);
+	}, [cueKey]);
+	const hadText = (0, import_react.useRef)(has);
+	(0, import_react.useEffect)(() => {
+		if (!has && hadText.current) {
+			setSched(null);
+			putAside.current = "";
+		}
+		hadText.current = has;
+	}, [has]);
+	const schedProblem = sched && has ? scheduleProblem(sched) : "";
+	const canSchedule = canGo && !schedProblem;
+	const backToStart = () => {
+		putAside.current = cueKey;
+		setSched(null);
+	};
+	const onKey = (e) => {
+		if (boxKey({
+			...e,
+			isComposing: e.nativeEvent.isComposing
+		}) !== "start") return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (sched) {
+			if (canSchedule) p.onSchedule(sched);
+		} else if (canGo) p.onStart();
+	};
+	const [saidBefore] = (0, import_react.useState)(routeSaidBefore);
+	const ownRoute = Array.isArray(p.plans) ? hasOwnRoute(p.plans) : null;
+	const routeSays = routeSaysShown({
+		ownRoute,
+		saidBefore
+	});
+	(0, import_react.useEffect)(() => {
+		if (routeSays) markRouteSaid();
+	}, [routeSays]);
+	const whoseShown = p.routeWhose && (routeSays || p.routeWhose !== NO_DEFAULT_ROUTE) ? p.routeWhose : "";
+	const sendTargets = p.sendTo ? [{
+		title: p.sendTo,
+		agent: p.sendToAgent || ""
+	}, ...p.sendAlso || []] : [];
+	const startLabel = sending ? sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
+	const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
+	const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : p.purpose || NEW_PURPOSE;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
+			title,
+			purpose,
+			onClose: p.onClose,
+			titleId: p.titleId,
+			help: p.help
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nf-body nw-body",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					id: "new-box",
+					"data-tour": "new-task",
+					ref: boxRef,
+					className: "nw-box",
+					"aria-label": "Your task",
+					placeholder: BOX_PLACEHOLDER,
+					rows: boxRows(p.text),
+					value: p.text,
+					onChange: (e) => p.setText(e.target.value),
+					onPaste: p.many?.onPaste,
+					onKeyDown: onKey,
+					"aria-describedby": "new-box-hint"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-boxfoot",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "nw-boxhint",
+						id: "new-box-hint",
+						children: [
+							platformKeys(BOX_HINT_LINES, onMac()),
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: boxHintShown(p.text) ? void 0 : "mf-sr-only",
+								children: BOX_HINT_NAME
+							})
+						]
+					}), !sending && p.boxTools]
+				}),
+				!sending && p.kept,
+				sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-hintline",
+					id: "new-sendto",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "send",
+						size: 14
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+							"Goes to",
+							" ",
+							sendTargets.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+								i === 0 ? "" : i === sendTargets.length - 1 ? " and " : ", ",
+								t.agent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-logo",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+										agent: t.agent,
+										size: 14,
+										decorative: true
+									})
+								}) : null,
+								" ",
+								t.title
+							] }, t.title)),
+							"."
+						] }),
+						" ",
+						"No new session starts."
+					] })]
+				}) : p.unknownName ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-hintline nw-bad",
+					id: "new-sendto",
+					role: "alert",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.unknownName })]
+				}) : p.many?.shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManyLines, {
+					state: p.many,
+					names: p.manyNames ?? [],
+					room: p.manyRoom ?? null,
+					places: p.linePlaces,
+					onPlace: p.onPlaceLine
+				}) : p.onePlace ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-hintline",
+					id: "new-line-place",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "folder",
+							size: 14
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "nw-grow",
+							children: looksLike(p.onePlace.name)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							id: "new-line-place-pick",
+							onClick: p.onePlace.onPick,
+							children: placeWords$1(p.onePlace.name)
+						})
+					]
+				}) : p.hint ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-hintline",
+					id: "new-match",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "send",
+							size: 14
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "nw-grow",
+							children: [
+								"This looks like",
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-logo",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+										agent: p.hint.agent,
+										size: 14,
+										decorative: true
+									})
+								}),
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: p.hint.title }),
+								"'s work",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "muted",
+									children: [" · ", p.hint.why.toLowerCase()]
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							id: "new-send-instead",
+							onClick: () => p.onSendInstead(p.hint.title),
+							children: "Send it there instead"
+						})
+					]
+				}) : null,
+				!sending && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "nw-chips",
+						id: "new-chips",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+								id: "new-agent-chip",
+								label: p.agent.label,
+								lead: p.agent.program ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+									agent: p.agent.program,
+									size: 14,
+									decorative: true
+								}) : void 0,
+								icon: "agent",
+								title: p.agent.title,
+								menuLabel: "Agent",
+								entries: entriesBackToText(p.agent.entries, box)
+							}),
+							p.account && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+								id: "new-account-chip",
+								label: p.account.label,
+								icon: "account",
+								title: p.account.title,
+								menuLabel: "Account",
+								entries: entriesBackToText(p.account.entries, box)
+							}),
+							p.setups,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+								id: "new-folder-chip",
+								label: p.folder.label,
+								icon: p.folder.general ? "terminal" : "branch",
+								title: p.folder.title,
+								menuLabel: "Project folder",
+								entries: entriesBackToText(p.folder.entries, box)
+							}),
+							p.computer?.short ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								id: "new-computer-chip",
+								className: "nw-chip nw-chip-short",
+								icon: "device",
+								title: SHORT_HERE_TITLE,
+								onClick: p.computer.short.onHere,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-chip-label",
+									children: p.computer.label
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "nw-chip-why",
+									children: ["· ", p.computer.short.why]
+								})]
+							}) : p.computer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+								id: "new-computer-chip",
+								label: p.computer.label,
+								icon: "device",
+								title: p.computer.title,
+								menuLabel: "Computer",
+								entries: entriesBackToText(p.computer.entries, box)
+							})
+						]
+					}),
+					p.note,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "nw-route",
+						id: "new-route-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "nw-route-label",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+								title: routeSays ? void 0 : ROUTE_SAYS + (p.routeWhose ? " " + p.routeWhose : ""),
+								children: "Route"
+							}), routeSays || whoseShown ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "muted nw-route-says",
+								children: [routeSays ? ROUTE_SAYS : null, whoseShown ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [routeSays ? " " : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									id: "new-route-whose",
+									children: whoseShown
+								})] }) : null]
+							}) : null]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
+							value: p.route,
+							onChange: (id) => (p.onRoute(id), backToText(boxRef.current)),
+							plans: p.plans,
+							kinds: p.kinds,
+							why: p.routeWhy,
+							onNewRoute: p.onNewRoute,
+							label: "Route"
+						})]
+					})
+				] }),
+				p.recent.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+					className: "nw-recent",
+					id: "new-recent",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "chev-r",
+							size: 12
+						}),
+						" Recently sent · ",
+						p.recent.length
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "nw-recent-list",
+						children: p.recent.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "nw-recent-row",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "send",
+									size: 14
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-recent-text",
+									children: r.text
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "muted nw-recent-to",
+									children: recentDetail(r)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+									size: "sm",
+									variant: "quiet",
+									title: "Puts it back in the box",
+									onClick: () => p.onRecent(r),
+									children: "Send again"
+								})
+							]
+						}, r.id))
+					})]
+				}),
+				sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "nw-sched",
+					id: "new-schedule",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleWhen, {
+							value: sched,
+							onChange: setSched,
+							className: "nw"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "quiet",
+							onClick: backToStart,
+							children: "Back to Start"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							size: "sm",
+							variant: "primary",
+							id: "new-schedule-go",
+							disabled: !canSchedule,
+							onClick: () => p.onSchedule(sched),
+							children: [
+								several ? "Schedule them" : "Schedule it",
+								" · ",
+								scheduleWords(sched),
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "↵" })
+							]
+						}),
+						schedProblem ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "nw-sched-problem",
+							role: "alert",
+							children: schedProblem
+						}) : null
+					]
+				}),
+				!sending && p.below,
+				p.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "nw-error",
+					id: "new-error",
+					role: "alert",
+					children: p.error
+				}) : null
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-dlg-foot nw-foot",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					id: "new-describe-skip",
+					"data-tour": "new-more",
+					className: "ui-dlg-quiet",
+					onClick: p.onMore,
+					title: "The folder's details, the model, a name, plan first, launch flags, templates",
+					children: "More options"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
+				!sending && p.startNote ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "nw-startnote",
+					id: "new-startnote",
+					title: "Pick Just the agent if you only want the agent to work and stop",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "push",
+							size: 14
+						}),
+						" ",
+						p.startNote
+					]
+				}) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					onClick: p.onCancel,
+					id: "new-cancel",
+					children: "Cancel"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "nw-split",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						variant: sched ? "secondary" : "primary",
+						id: "new-describe-start",
+						"data-tour": "new-start",
+						disabled: !canGo,
+						onClick: p.onStart,
+						children: [
+							p.busy ? "Starting…" : startLabel,
+							" ",
+							sched ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "↵" })
+						]
+					}), !sending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: sched ? "secondary" : "primary",
+						icon: "chev-d",
+						id: "new-start-more",
+						"aria-label": "Other ways to keep it",
+						disabled: !has || !!p.busy,
+						...split.triggerProps
+					})]
+				}),
+				split.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+					...split.menuProps,
+					label: "Other ways to keep it",
+					align: "end",
+					width: 300,
+					entries: [
+						{
+							id: "idea",
+							label: several ? "Save them as ideas in Your list instead" : "Save as an idea in Your list instead",
+							icon: "idea",
+							onSelect: p.onIdea
+						},
+						{
+							id: "schedule",
+							label: several ? "Schedule them instead…" : "Schedule it instead…",
+							icon: "schedule",
+							onSelect: () => setSched(cue ? cue.fields : defaultSchedule())
+						},
+						...p.keepMore || []
+					]
+				})
+			]
+		})
+	] });
+}
+function routeSaidBefore() {
+	try {
+		return typeof localStorage !== "undefined" && localStorage.getItem(ROUTE_SAID_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function markRouteSaid() {
+	try {
+		localStorage.setItem(ROUTE_SAID_KEY, "1");
+	} catch {}
+}
+//#endregion
+//#region src/components/work/SavedSetups.tsx
+function setupDetail(t) {
+	return [(t.repo_path || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "no project", t.program || ""].filter(Boolean).join(" · ");
+}
+function setupTimer(t) {
+	return hasSchedule(t) ? templateScheduleLine(t) || "on a timer" : void 0;
+}
+function setupEntries(templates, active, onPick, onManage) {
+	const rows = templates.map((t) => ({
+		id: "setup:" + t.name,
+		label: t.name,
+		detail: setupDetail(t),
+		sub: setupTimer(t),
+		checked: t.name === active,
+		onSelect: () => onPick(t)
+	}));
+	if (!rows.length) rows.push({
+		id: "none",
+		label: "No saved setups yet",
+		disabled: "Save this setup… (in the menu beside Start) keeps the one in New"
+	});
+	return [
+		...rows,
+		{ kind: "group" },
+		{
+			id: "manage",
+			label: "Manage saved setups…",
+			icon: "gear",
+			onSelect: onManage
+		}
+	];
+}
+function SavedSetupsChip({ templates, active, onPick, onManage }) {
+	const on = templates.some((t) => t.name === active);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipMenu, {
+		id: "new-setups-chip",
+		label: on ? active : "Saved setups",
+		icon: "star",
+		title: "Start from a setup you saved: its agent, folder, task and route",
+		menuLabel: "Saved setups",
+		entries: setupEntries(templates, active, onPick, onManage)
+	});
+}
+function setupNameProblem(name, templates) {
+	const n = name.trim();
+	if (!n) return "Give it a name.";
+	if (templates.some((t) => t.name.toLowerCase() === n.toLowerCase())) return "Another saved setup has that name.";
+	return "";
+}
+function SaveSetupRow({ name, setName, problem, busy, onSave, onCancel }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nw-sched ss-save",
+		id: "new-save-setup",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+				label: "Save this setup as",
+				className: "ss-name",
+				value: name,
+				onChange: setName,
+				placeholder: "e.g. Docs fix in acme-api",
+				autoFocus: true
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nw-grow muted ss-why",
+				children: name.trim() ? problem : "The agent, the folder, the task and the route"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: onCancel,
+				children: "Cancel"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "primary",
+				id: "new-save-setup-go",
+				disabled: !!problem || busy,
+				onClick: onSave,
+				children: busy ? "Saving…" : "Save setup"
+			})
+		]
+	});
+}
+function clip(text) {
+	const one = text.replace(/\s+/g, " ").trim();
+	return one.length > 64 ? one.slice(0, 63) + "…" : one;
+}
+function savedTextEntries(saved, onInsert) {
+	const row = (p, k) => ({
+		id: k + p.name,
+		label: p.name,
+		sub: clip(p.prompt),
+		onSelect: () => onInsert(p)
+	});
+	const out = saved.map((p) => row(p, "u:"));
+	if (saved.length && BUILTIN_PRESETS.length) out.push({ kind: "group" });
+	return [...out, ...BUILTIN_PRESETS.map((p) => row(p, "b:"))];
+}
+function BoxTools({ boxRef, text, setText, saved, onInserted }) {
+	const savedMenu = useMenuTrigger();
+	const filesMenu = useMenuTrigger();
+	const hub = useHub(filesMenu.open);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!err) return;
+		const t = window.setTimeout(() => setErr(""), 5e3);
+		return () => window.clearTimeout(t);
+	}, [err]);
+	const insert = (words) => {
+		const el = boxRef.current;
+		const caret = el && document.activeElement === el ? {
+			start: el.selectionStart,
+			end: el.selectionEnd
+		} : null;
+		onInserted?.();
+		setText(insertSaved(text, words, caret));
+		window.setTimeout(() => boxRef.current?.focus(), 0);
+	};
+	const attach = async (ref) => {
+		try {
+			const r = await api("/api/hub/expand", { json: { text: ref } });
+			insert(r.text || ref);
+		} catch {
+			setErr("Couldn't read that shared file; its code is in the box instead.");
+			insert(ref);
+		}
+	};
+	const items = (hub.data?.items || []).slice(0, 10);
+	const fileEntries = items.length ? items.map((it) => ({
+		id: it.id,
+		label: it.name,
+		detail: it.ref,
+		onSelect: () => void attach(it.ref)
+	})) : [{
+		id: "none",
+		label: hub.data ? "Nothing in Shared files yet" : "Reading Shared files…",
+		disabled: hub.data ? "empty" : "a moment"
+	}];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "ss-tools",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				icon: "edit",
+				id: "new-saved-text",
+				"aria-label": "Insert a saved prompt",
+				title: "Put one of your saved prompts in the box, where the caret is",
+				...savedMenu.triggerProps,
+				children: "Saved prompts"
+			}),
+			savedMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...savedMenu.menuProps,
+				label: "Insert a saved prompt",
+				align: "end",
+				width: 340,
+				entries: savedTextEntries(saved, (p) => insert(p.prompt))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				icon: "shared",
+				id: "new-shared-files",
+				"aria-label": "Attach from Shared files",
+				title: "Attach from Shared files: the agent gets its path",
+				...filesMenu.triggerProps,
+				children: "Shared files"
+			}),
+			filesMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...filesMenu.menuProps,
+				label: "Attach from Shared files",
+				align: "end",
+				width: 300,
+				entries: fileEntries
+			}),
+			err ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "ss-err",
+				role: "alert",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 12
+					}),
+					" ",
+					err
+				]
+			}) : null
+		]
+	});
+}
+function keepEntries(o) {
+	return [
+		{ kind: "group" },
+		{
+			id: "save-setup",
+			label: "Save this setup…",
+			icon: "star",
+			onSelect: o.onSaveSetup
+		},
+		...o.several ? [] : [{
+			id: "ticket",
+			label: "File it as a ticket…",
+			icon: "incoming",
+			onSelect: o.onFileTicket
+		}]
+	];
+}
+//#endregion
+//#region src/components/dialogs/SplitCheck.tsx
+function SplitCheck({ id, split, onSplit, gate, maxPieces, onMaxPieces, limit, text }) {
+	if (!gate.ok && gate.reason === SERVER_NO_SPLIT) return null;
+	const why = gate.ok ? "" : gate.reason;
+	const ok = !why;
+	const on = split && ok;
+	const sug = ok ? splitSuggestion(text) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-split" + (ok ? "" : " disabled"),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check" + (ok ? "" : " disabled"),
+				htmlFor: id,
+				title: ok ? "Its agent reads the code first and decides. Not worth it: it just does the task. Worth it: it proposes the workers, each with its own paths — you approve, MindFlock starts the workers and merges them back." : why,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					id,
+					checked: on,
+					disabled: !ok,
+					onChange: (e) => onSplit(e.target.checked)
+				}), "Let it split into up to"]
+			}),
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "rt-step nf-split-n",
+				role: "group",
+				"aria-label": "Most workers",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "rt-step-btn",
+						type: "button",
+						"aria-label": "Fewer workers",
+						disabled: !ok || maxPieces <= SPLIT_MIN,
+						onClick: () => onMaxPieces(maxPieces - 1),
+						children: "−"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						id: id + "-n",
+						"aria-live": "polite",
+						children: maxPieces
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						className: "rt-step-btn",
+						type: "button",
+						"aria-label": "More workers",
+						disabled: !ok || maxPieces >= limit,
+						onClick: () => onMaxPieces(maxPieces + 1),
+						children: "+"
+					})
+				]
+			}),
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: ok ? "" : "muted",
+				children: "workers if it's worth it"
+			}),
+			sug && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nf-split-pill",
+				title: "Your sentence lists separate tasks. Nothing is ticked for you.",
+				children: suggestionPill(sug)
+			}),
+			why && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "muted",
+				children: [
+					" (",
+					why,
+					")"
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/dialogs/NewList.tsx
+var PREVIEW_DEBOUNCE_MS = 300;
+function prettySource(key) {
+	const k = String(key || "");
+	const i = k.indexOf("-");
+	const head = i > 0 ? k.slice(0, i) : k;
+	const rest = i > 0 ? k.slice(i + 1) : "";
+	const cap = head.charAt(0).toUpperCase() + head.slice(1);
+	return rest ? cap + " · " + rest : cap;
+}
+function useRunDraft(o) {
+	const { open, text, repoPath, program } = o;
+	const items = (0, import_react.useMemo)(() => localItems(text), [text]);
+	const listMode = o.batch && items.length > 0;
+	const asked = text.trim();
+	const [preview, setPreview] = (0, import_react.useState)(null);
+	const [laneChoice, setLaneChoice] = (0, import_react.useState)(null);
+	const [askFirst, setAskFirst] = (0, import_react.useState)(o.askFirstDefault === true);
+	const askDefault = (0, import_react.useRef)(o.askFirstDefault === true);
+	askDefault.current = o.askFirstDefault === true;
+	const [groupingRaw, setGrouping] = (0, import_react.useState)("each");
+	const togetherOk = o.togetherOk === true;
+	const grouping = togetherOk ? groupingRaw : "each";
+	const [concurrency, setConcurrencyRaw] = (0, import_react.useState)(CONCURRENCY_DEFAULT);
+	const [name, setNameRaw] = (0, import_react.useState)("");
+	const nameTouched = (0, import_react.useRef)(false);
+	const [starting, setStarting] = (0, import_react.useState)(false);
+	const reset = (0, import_react.useCallback)(() => {
+		setPreview(null);
+		setLaneChoice(null);
+		setAskFirst(askDefault.current);
+		setGrouping("each");
+		setConcurrencyRaw(CONCURRENCY_DEFAULT);
+		setNameRaw("");
+		nameTouched.current = false;
+		setStarting(false);
+	}, []);
+	const ask = (0, import_react.useCallback)(async (t, repo) => api("/api/runs/preview", { json: {
+		text: t,
+		repo_path: repo,
+		program
+	} }), [program]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !listMode || !asked) return;
+		if (preview && preview.asked === asked && preview.repo === repoPath) return;
+		let live = true;
+		const timer = window.setTimeout(async () => {
+			try {
+				const data = await ask(asked, repoPath);
+				if (live) setPreview({
+					asked,
+					repo: repoPath,
+					data,
+					error: ""
+				});
+			} catch (err) {
+				if (live) setPreview({
+					asked,
+					repo: repoPath,
+					data: null,
+					error: errMsg(err)
+				});
+			}
+		}, PREVIEW_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			window.clearTimeout(timer);
+		};
+	}, [
+		open,
+		listMode,
+		asked,
+		repoPath,
+		ask
+	]);
+	const fresh = preview && preview.asked === asked && preview.repo === repoPath ? preview : null;
+	(0, import_react.useEffect)(() => {
+		if (nameTouched.current || !listMode) return;
+		const sug = fresh?.data?.name_suggestion || "";
+		if (sug) setNameRaw(sug);
+		else setNameRaw((cur) => cur || fallbackName(items));
+	}, [
+		fresh?.data?.name_suggestion,
+		listMode,
+		items
+	]);
+	const repoLabel = pathLeaf(repoPath);
+	const rows = (0, import_react.useMemo)(() => listMode ? itemRows(items, fresh?.data ?? null, repoLabel, prettySource) : [], [
+		listMode,
+		items,
+		fresh,
+		repoLabel
+	]);
+	const oneForAll = o.split || listMode && grouping === "together" && (rows.length || items.length) >= 2;
+	const batch = !o.single && (listMode || o.split);
+	const chosen = laneChoice ?? defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute);
+	const lane = oneForAll ? oneForAllLane(chosen) : chosen;
+	const start = async ({ split, maxPieces, name: splitName, initRepo }) => {
+		if (starting) return {
+			ok: false,
+			error: ""
+		};
+		setStarting(true);
+		try {
+			if (split) {
+				if (!asked) return {
+					ok: false,
+					error: "Nothing to start — describe the task first."
+				};
+				const body = runBody({
+					name: splitName || "",
+					items: [{
+						kind: "task",
+						text: asked
+					}],
+					lane,
+					askFirst,
+					grouping: "together",
+					concurrency,
+					program,
+					repoPath,
+					split: true,
+					maxPieces,
+					initRepo
+				});
+				try {
+					return {
+						ok: true,
+						body,
+						run: (await api("/api/runs", { json: body }))?.run ?? null
+					};
+				} catch (err) {
+					return {
+						ok: false,
+						error: errMsg(err)
+					};
+				}
+			}
+			let data = fresh?.data ?? null;
+			if (!data) try {
+				data = await ask(asked, repoPath);
+				setPreview({
+					asked,
+					repo: repoPath,
+					data,
+					error: ""
+				});
+			} catch (err) {
+				return {
+					ok: false,
+					error: "Couldn't read the list: " + errMsg(err)
+				};
+			}
+			const bad = data.items.filter((i) => i.error);
+			if (bad.length) return {
+				ok: false,
+				error: `${bad.map((b) => b.ref || b.id || b.text || "?").join(", ")} couldn't be found — remove ${bad.length === 1 ? "it" : "them"} or fix the ID first.`
+			};
+			const req = requestItems(data);
+			if (!req.length) return {
+				ok: false,
+				error: "Nothing to start — type a line or a ticket ID."
+			};
+			const body = runBody({
+				name: name || fallbackName(items),
+				items: req,
+				lane,
+				askFirst,
+				grouping: req.length >= 2 ? grouping : "each",
+				concurrency,
+				program,
+				repoPath,
+				split: false
+			});
+			try {
+				return {
+					ok: true,
+					body,
+					run: (await api("/api/runs", { json: body }))?.run ?? null
+				};
+			} catch (err) {
+				return {
+					ok: false,
+					error: errMsg(err)
+				};
+			}
+		} finally {
+			setStarting(false);
+		}
+	};
+	return {
+		items,
+		listMode,
+		rows,
+		count: rows.length || items.length,
+		previewError: listMode && fresh?.error ? fresh.error : "",
+		warnings: fresh?.data?.warnings || [],
+		lane,
+		setLane: setLaneChoice,
+		defaultLane: defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute),
+		askFirst: oneForAll ? false : askFirst,
+		setAskFirst,
+		grouping,
+		setGrouping,
+		togetherOk,
+		oneForAll,
+		concurrency,
+		setConcurrency: (n) => setConcurrencyRaw(clampConcurrency(n)),
+		name,
+		setName: (n) => {
+			nameTouched.current = true;
+			setNameRaw(n);
+		},
+		starting,
+		start,
+		reset
+	};
+}
+function RunItems({ rows, onRemove }) {
+	if (!rows.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rt-items",
+		role: "list",
+		"aria-label": "What will start",
+		children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			role: "listitem",
+			className: "rt-item rt-" + r.kind + (r.error ? " rt-err" : "") + (r.pending ? " rt-pending" : ""),
+			title: r.error || void 0,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-kind",
+					children: r.kind === "ticket" ? "TICKET" : "TASK"
+				}),
+				r.kind === "ticket" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-ref",
+					children: r.ref
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-title",
+					children: r.error ? r.error : r.pending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "looking it up…"
+					}) : r.title
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-where",
+					children: r.where
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "rt-x",
+					"aria-label": "Remove " + (r.ref || r.title),
+					title: "Take this one out of the list",
+					onClick: () => onRemove(r),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 12
+					})
+				})
+			]
+		}, r.key))
+	});
+}
+var OPTIONS_OPEN_KEY = "mf_new_options_open";
+function readOptionsOpen() {
+	try {
+		return localStorage.getItem(OPTIONS_OPEN_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function rememberOptionsOpen(on) {
+	try {
+		localStorage.setItem(OPTIONS_OPEN_KEY, on ? "1" : "0");
+	} catch {}
+}
+function optionsSummary(lane, askFirst) {
+	return "Options · Route: " + ROUTE_LABEL[lane] + (askFirst ? ", asks first" : "");
+}
+function RunOptions({ draft, n, split, maxPieces, splitBox, repoPicker }) {
+	const many = n >= 2 && !split;
+	const single = n < 2 && !split;
+	const offDefault = draft.lane !== draft.defaultLane;
+	const [foldOpen, setFoldOpen] = (0, import_react.useState)(readOptionsOpen);
+	(0, import_react.useEffect)(() => {
+		if (single && offDefault) setFoldOpen(true);
+	}, [single, offDefault]);
+	const oneForAll = split || n >= 2 && draft.grouping === "together";
+	const sum = summarySentence({
+		n,
+		concurrency: draft.concurrency,
+		lane: draft.lane,
+		askFirst: draft.askFirst,
+		grouping: draft.grouping,
+		split,
+		maxPieces
+	});
+	const body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-row rt-row-top",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-label",
+				children: many ? "Each one's route" : "Route"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rt-ctl",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastTrackChoice, {
+					routes: true,
+					id: "new-lane",
+					label: many ? "Each one's route" : "Route",
+					value: draft.lane,
+					onChange: draft.setLane,
+					askFirst: draft.askFirst,
+					onAskFirst: draft.setAskFirst,
+					disabledReason: oneForAll ? { leave: "One PR for all commits each line into the team run's branch — Commit keeps it all on this machine" } : void 0,
+					askReason: oneForAll ? "One PR for all always asks you before the one PR — its lines are committed into the team run's branch as they finish" : void 0
+				})
+			})]
+		}),
+		many && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rt-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-label",
+					children: "PRs"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rt-ctl",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+						id: "new-grouping",
+						label: "PRs",
+						value: draft.grouping,
+						options: [{
+							v: "each",
+							label: "One per line"
+						}, {
+							v: "together",
+							label: "One for all",
+							disabled: !draft.togetherOk,
+							title: draft.togetherOk ? "Merge them into one branch first, then open one PR" : SERVER_NO_TOGETHER
+						}],
+						onChange: draft.setGrouping
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rt-hint",
+						children: draft.togetherOk ? "one-for-all merges them into one branch first" : SERVER_NO_TOGETHER
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rt-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-label",
+					children: "At a time"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rt-ctl",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rt-step",
+						role: "group",
+						"aria-label": "At a time",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "rt-step-btn",
+								type: "button",
+								"aria-label": "Fewer at a time",
+								disabled: draft.concurrency <= CONCURRENCY_MIN,
+								onClick: () => draft.setConcurrency(draft.concurrency - 1),
+								children: "−"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								id: "new-concurrency",
+								"aria-live": "polite",
+								children: draft.concurrency
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								className: "rt-step-btn",
+								type: "button",
+								"aria-label": "More at a time",
+								disabled: draft.concurrency >= CONCURRENCY_MAX,
+								onClick: () => draft.setConcurrency(draft.concurrency + 1),
+								children: "+"
+							})
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rt-hint",
+						children: "the rest wait in the team run, not in your grid"
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rt-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-label",
+					children: "Team run name"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rt-ctl",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						id: "new-group-name",
+						className: "rt-name",
+						type: "text",
+						value: draft.name,
+						maxLength: 60,
+						spellCheck: false,
+						autoComplete: "off",
+						onChange: (e) => draft.setName(e.target.value)
+					}), repoPicker && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rt-hint",
+						children: "tasks start in"
+					}), repoPicker] })]
+				})]
+			})
+		] }),
+		split && repoPicker && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-label",
+				children: "Starts in"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rt-ctl",
+				children: [repoPicker, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-hint",
+					children: "it gets a new worktree there"
+				})]
+			})]
+		}),
+		splitBox,
+		sum && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "rt-sum",
+			"aria-live": "polite",
+			children: [
+				sum.lead,
+				" ",
+				sum.tail && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: sum.tail
+				})
+			]
+		})
+	] });
+	if (many) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rt-opts",
+		children: body
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rt-opts",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+			id: "new-options",
+			className: "rt-fold",
+			open: split || foldOpen,
+			onToggle: (e) => {
+				if (!split) setFoldOpen(e.currentTarget.open);
+			},
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+				title: split ? "Stays open while “Let it split into workers” is ticked" : void 0,
+				onClick: (e) => {
+					if (split) {
+						e.preventDefault();
+						return;
+					}
+					rememberOptionsOpen(!foldOpen);
+				},
+				children: optionsSummary(draft.lane, draft.askFirst)
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rt-fold-body",
+				children: body
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/WhereRow.tsx
+function WhereRow({ guess, general, folder, guessing, onPick }) {
+	const chips = placeChips(guess);
+	const sel = selectedChip(chips, general, folder);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-where-row",
+		className: "rt-row rt-row-top nf-where",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rt-label",
+			children: "Where"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-ctl nf-where-chips",
+			role: "radiogroup",
+			"aria-label": "Where the session runs",
+			children: [chips.map((c) => {
+				const on = sel === c;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": on,
+					className: "nt-chip nf-where-chip" + (on ? " active" : "") + (c.guessed ? " guessed" : ""),
+					"data-kind": c.kind,
+					title: c.kind === "general" ? GENERAL_SAYS + " — no repo, a folder of its own" : c.path,
+					onClick: () => onPick(c),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "nf-where-name",
+						children: c.label
+					}), c.why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "nf-where-why",
+						children: c.why
+					})]
+				}, c.kind + ":" + c.path);
+			}), guessing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nf-where-wait muted",
+				"aria-live": "polite",
+				children: "guessing…"
+			})]
+		})]
+	});
+}
+function GeneralPlace({ onChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-general-place",
+		className: "nf-general-place",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nf-general-title",
+				children: "General"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "nf-general-says",
+				children: [GENERAL_SAYS, ". No repo, no branch — it works in a folder of its own, and you can move it to a repo later."]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linkish",
+				id: "new-general-change",
+				onClick: onChange,
+				children: "Pick a folder instead"
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/FooterActions.tsx
+function Elapsed({ since }) {
+	const [now, setNow] = (0, import_react.useState)(() => Date.now());
+	(0, import_react.useEffect)(() => {
+		const h = window.setInterval(() => setNow(Date.now()), 1e3);
+		return () => window.clearInterval(h);
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "nf-elapsed",
+		children: elapsedLabel((now - since) / 1e3)
+	});
+}
+function Reading({ slow }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "btn-spin",
+			"aria-hidden": "true"
+		}),
+		" ",
+		slow ? "Still asking…" : "Asking…"
+	] });
+}
+function FooterActions({ error, page, setPage, runMode, describing, describeSlow, draft, startRun, startReview, setUpMyself, startBlocked = "" }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "modal-actions nf-actions",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			id: "new-error",
+			className: "error",
+			role: "alert",
+			children: error
+		}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "new-describe-skip",
+			className: "btn btn-ghost nf-quiet",
+			"data-tour": "new-more",
+			title: "The full form — folder, agent, task, name and how far it goes — with what you typed as the task",
+			onClick: setUpMyself,
+			children: "Set it up myself"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			className: "btn btn-primary",
+			type: "button",
+			id: "new-describe-start",
+			"data-tour": "new-start",
+			disabled: draft.starting || describing,
+			"aria-busy": describing || draft.starting || void 0,
+			title: runMode ? "Start them now. MindFlock queues the rest and ships each one as chosen above, and the bell shows anything that needs you." : "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)",
+			onClick: runMode ? () => void startRun() : startReview,
+			children: describing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Reading, { slow: describeSlow }) : draft.starting ? "Starting…" : draft.listMode && draft.count >= 2 ? startLabel(draft.count) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				START_LABEL,
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-key",
+					"aria-hidden": "true",
+					children: "↵"
+				})
+			] })
+		})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "new-back",
+			className: "btn btn-ghost nf-quiet",
+			onClick: () => setPage(1),
+			children: "← Back"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			className: "btn btn-primary",
+			type: "submit",
+			id: "new-create",
+			"data-tour": "new-start",
+			disabled: draft.starting || describing || !!startBlocked,
+			"aria-busy": draft.starting || void 0,
+			title: describing ? "Waiting for the agent to fill in the details" : startBlocked || "Start it now (Enter)",
+			children: draft.starting ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				START_LABEL,
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-key",
+					"aria-hidden": "true",
+					children: "↵"
+				})
+			] })
+		})] })]
+	}) });
+}
+function SaveTemplateRow({ saveTpl }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "nf-save-tpl-wrap",
+		children: saveTpl.name === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "new-save-tpl",
+			className: "linklike",
+			"aria-expanded": false,
+			title: "Save this whole setup — folder, agent, where it works, task and how far it goes — to start again in one click or on a schedule",
+			onClick: () => saveTpl.setName(""),
+			children: "Save as template…"
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nf-save-tpl",
+			id: "new-save-tpl-row",
+			role: "group",
+			"aria-label": "Save as template",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					id: "new-save-tpl-name",
+					type: "text",
+					autoFocus: true,
+					autoComplete: "off",
+					spellCheck: false,
+					placeholder: "Template name, e.g. nightly-deps",
+					"aria-label": "Template name",
+					value: saveTpl.name,
+					onChange: (e) => saveTpl.setName(e.target.value),
+					onKeyDown: (e) => {
+						e.stopPropagation();
+						if (e.key === "Enter") {
+							e.preventDefault();
+							if (!saveTpl.blocked && !saveTpl.busy) saveTpl.save();
+						} else if (e.key === "Escape") {
+							e.preventDefault();
+							saveTpl.setName(null);
+						}
+					}
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-secondary btn-sm",
+					onClick: () => saveTpl.setName(null),
+					children: "Cancel"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "new-save-tpl-save",
+					className: "btn btn-primary btn-sm",
+					disabled: !!saveTpl.blocked || saveTpl.busy,
+					onClick: saveTpl.save,
+					children: saveTpl.busy ? "Saving…" : "Save"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted nf-save-tpl-hint",
+					children: saveTpl.blocked || "Saves the folder, agent, where it works, task and how far it goes. Run it from Templates, now or on a schedule."
+				})
+			]
+		})
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/DescribeSection.tsx
+function describeFlow(ctx) {
+	const { describe, prompt, carried, describing, suggestions, startFromMatch, dapi, planRun, lastAnswer, submitArmAt, focusFolderNext, foldOpenedByPlan, folderDo, planFolderDo, setError, setTitle, setPrompt, setInPlace, setInitRepo, setNewFolderOk, setProvision, setAdvancedOpen, setPromptOpen, setPlanError, setPlanNote, setDescribing, setDescribeSlow, setDescribeSince, setDescribeFailed, setPage } = ctx;
+	const applyPlan = (a) => {
+		setError("");
+		folderDo({
+			t: "user-set",
+			path: a.repo_path
+		});
+		if (a.title) setTitle(a.title);
+		setPrompt(a.prompt || "");
+		setInPlace(planInPlace(a));
+		setInitRepo(!!a.init_repo);
+		planFolderDo({
+			t: "answer",
+			plan: a
+		});
+		setNewFolderOk(false);
+		setProvision(false);
+		setAdvancedOpen(true);
+		if (a.prompt) {
+			foldOpenedByPlan.current = true;
+			setPromptOpen(true);
+		}
+	};
+	const startReview = () => {
+		const cached = lastAnswer.current;
+		if (cached && cached.sentence === describe.trim()) {
+			setPlanError("");
+			setPage(2);
+			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+			focusFolderNext.current = true;
+			return;
+		}
+		const text = describe.trim();
+		const hit = text && !describing ? matchFolderInSentence(text, suggestions) : null;
+		if (hit) {
+			setPlanError("");
+			startFromMatch(hit, text);
+			return;
+		}
+		runDescribe();
+	};
+	const cancelDescribe = () => {
+		cancelPlanRun(planRun.current);
+		setDescribing(false);
+		setDescribeSlow(false);
+	};
+	const setUpMyself = () => {
+		cancelPlanRun(planRun.current);
+		setDescribing(false);
+		setDescribeSlow(false);
+		setDescribeFailed(false);
+		setPlanError("");
+		const text = describe.trim();
+		if (text && (!prompt.trim() || prompt.trim() === carried.current)) {
+			setPrompt(text);
+			carried.current = text;
+		}
+		setPage(2);
+	};
+	const runDescribe = async () => {
+		const started = startPlanRun(planRun.current, describing);
+		if (!started) return;
+		const { seq, ctl } = started;
+		const blocked = describeBlockReason({
+			text: describe,
+			busy: describing
+		});
+		if (blocked) {
+			setPlanError(blocked);
+			return;
+		}
+		setDescribing(true);
+		setDescribeSlow(false);
+		setDescribeSince(Date.now());
+		setDescribeFailed(false);
+		setPlanError("");
+		setPlanNote("");
+		const slow = window.setTimeout(() => {
+			if (planRun.current.seq === seq) setDescribeSlow(true);
+		}, DESCRIBE_SLOW_MS);
+		const cap = window.setTimeout(() => {
+			if (planRun.current.seq !== seq) return;
+			cancelPlanRun(planRun.current);
+			setDescribing(false);
+			setDescribeSlow(false);
+			setPlanError("The agent didn't answer within " + Math.round(DESCRIBE_CAP_MS / 1e3) + " seconds.");
+			setDescribeFailed(true);
+		}, DESCRIBE_CAP_MS);
+		try {
+			const a = await dapi("/api/session-plan", {
+				json: { text: describe.trim().slice(0, DESCRIBE_MAX_CHARS) },
+				signal: ctl.signal
+			});
+			if (planRun.current.seq !== seq) return;
+			applyPlan(a);
+			setPlanNote(a.note || "");
+			lastAnswer.current = {
+				sentence: describe.trim(),
+				answer: a
+			};
+			setPage(2);
+			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+			focusFolderNext.current = true;
+		} catch (err) {
+			if (planRun.current.seq !== seq) return;
+			if (err?.name === "AbortError") return;
+			setPlanError(errMsg(err));
+			setDescribeFailed(true);
+		} finally {
+			window.clearTimeout(slow);
+			window.clearTimeout(cap);
+			if (planRun.current.seq === seq) {
+				setDescribing(false);
+				setDescribeSlow(false);
+				planRun.current.abort = null;
+			}
+		}
+	};
+	return {
+		applyPlan,
+		startReview,
+		cancelDescribe,
+		runDescribe,
+		setUpMyself,
+		fillFormInstead: setUpMyself
+	};
+}
+function useDescribeFocus({ open, page, focusFolderNext, focusOpeningNext, openedFocus, openedPage, repoRef, titleRef, describeRef }) {
+	(0, import_react.useEffect)(() => {
+		if (page !== 2 || !focusFolderNext.current) return;
+		focusFolderNext.current = false;
+		const el = repoRef.current;
+		if (!el) return;
+		const body = el.closest(".nf-body");
+		if (body) body.scrollTop = 0;
+		el.focus({ preventScroll: true });
+		el.setSelectionRange(el.value.length, el.value.length);
+	}, [page]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !focusOpeningNext.current || page !== openedPage.current) return;
+		const el = openedFocus.current === "title" ? titleRef.current : describeRef.current;
+		if (!el) return;
+		focusOpeningNext.current = false;
+		el.focus();
+		caretToEnd(el);
+	}, [open, page]);
+}
+function DescribeSection({ batch, describe, setDescribe, describing, describeRef, runMode, cancelDescribe, draft, planNoteShown, planError, setPlanError, describeFailed, fillFormInstead, newFolderRow, runBrowse, setRunBrowse, repoPath, folderDo, suggestions, device, homePath, onClear, agentNote, agentLabel, describeSince, onEnterStart }) {
+	const browseFrom = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		browseFrom.current = runBrowse ? repoPath : null;
+	}, [runBrowse]);
+	useFolderPickerWhile(runBrowse, () => ({
+		title: "Pick the folder the tasks start in",
+		device,
+		start: repoPath || homePath || "",
+		selected: repoPath,
+		anchor: document.querySelector("#new-run-repo"),
+		onSelect: (p) => folderDo({
+			t: "user-set",
+			path: p
+		}),
+		onPick: (p) => {
+			folderDo({
+				t: "user-set",
+				path: p
+			});
+			browseFrom.current = null;
+			setRunBrowse(false);
+		},
+		onCancel: () => {
+			const from = browseFrom.current;
+			browseFrom.current = null;
+			if (from !== null && from !== repoPath) folderDo({
+				t: "user-set",
+				path: from
+			});
+			setRunBrowse(false);
+		}
+	}));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-describe",
+		className: "new-templates nf-describe",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "nt-head",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: "new-describe-label",
+					children: batch ? "Starting together — one session per line or ticket ID" : "What do you want to work on?"
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "nf-describe-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						id: "new-describe-text",
+						"aria-labelledby": "new-describe-label",
+						"aria-describedby": runMode ? void 0 : "new-describe-help",
+						ref: describeRef,
+						rows: Math.min(8, Math.max(3, describe.split("\n").length)),
+						value: describe,
+						maxLength: DESCRIBE_MAX_CHARS,
+						autoComplete: "off",
+						spellCheck: false,
+						readOnly: describing,
+						"data-tour": "new-task",
+						placeholder: "e.g. fix the login bug in acme-api",
+						onChange: (e) => {
+							setDescribe(e.target.value);
+							folderDo({ t: "keep" });
+							setPlanError("");
+						},
+						onKeyDown: (e) => {
+							if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+							if (enterAction({
+								field: "describe",
+								shift: e.shiftKey,
+								runMode
+							}) === "newline") {
+								e.stopPropagation();
+								return;
+							}
+							e.preventDefault();
+							e.stopPropagation();
+							onEnterStart();
+						}
+					}),
+					describing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "new-describe-cancel",
+						className: "linklike",
+						onClick: cancelDescribe,
+						children: "Cancel"
+					}),
+					!describing && onClear && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "new-clear",
+						className: "linklike",
+						title: "Empty the box and the form, and start over",
+						onClick: onClear,
+						children: "Clear"
+					})
+				]
+			}),
+			!runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "nf-describe-help",
+				id: "new-describe-help",
+				children: [
+					"Name a project (repo) and it starts there now, on a new branch. Otherwise ",
+					agentLabel,
+					" suggests a folder and ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "asks you first." })
+				]
+			}), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "nf-describe-eg",
+				id: "new-intake-door",
+				children: [
+					"Starting from a ticket, pull request or issue?",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						onClick: () => useUi.getState().openDialogFor("intake"),
+						children: "Open Incoming"
+					})
+				]
+			})] }),
+			draft.listMode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunItems, {
+				rows: draft.rows,
+				onRemove: (row) => {
+					setDescribe((d) => removeItem(d, row));
+					setPlanError("");
+				}
+			}),
+			draft.listMode && draft.previewError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rt-note error",
+				"aria-live": "polite",
+				children: ["Couldn't read the list: ", draft.previewError]
+			}),
+			draft.listMode && draft.warnings.map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "rt-note",
+				children: w
+			}, w)),
+			batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunOptions, {
+				draft,
+				n: draft.listMode ? draft.count : 1,
+				split: false,
+				repoPicker: runMode && draft.items.some((i) => i.kind === "task") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rt-repo-pick",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+						id: "new-run-repo",
+						className: "rt-repo",
+						label: "Tasks start in",
+						value: runBrowse ? BROWSE_VALUE : repoPath,
+						title: repoPath + " — each gets its own worktree there",
+						onChange: (v) => {
+							if (v === BROWSE_VALUE) {
+								setRunBrowse(true);
+								return;
+							}
+							setRunBrowse(false);
+							folderDo({
+								t: "user-set",
+								path: v
+							});
+						},
+						items: runRepoOptions(repoPath, suggestions, leafName).map((o) => ({
+							id: o.value,
+							label: o.label
+						}))
+					})
+				}) : null,
+				splitBox: null
+			}),
+			planNoteShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "nf-describe-note",
+				"aria-live": "polite",
+				children: planNoteShown
+			}),
+			describing && !runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "nf-describe-wait",
+				id: "new-describe-wait",
+				role: "status",
+				children: [
+					"Asking ",
+					agentLabel,
+					" to fill in the details… ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Elapsed, { since: describeSince }),
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "muted",
+						children: [
+							"(up to ",
+							Math.round(DESCRIBE_CAP_MS / 1e3),
+							" s)"
+						]
+					})
+				]
+			}),
+			planError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				id: "new-describe-error",
+				className: "error",
+				"aria-live": "polite",
+				children: [planError, describeFailed && !runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "new-describe-fallback",
+					className: "btn btn-secondary btn-sm nf-fallback",
+					onClick: fillFormInstead,
+					children: "Set it up myself"
+				})] })]
+			}),
+			newFolderRow,
+			agentNote
+		]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/TemplatesStrip.tsx
+var LANES = [
+	"leave",
+	"commit",
+	"push",
+	"pr",
+	"merge"
+];
+function templateFiller(ctx) {
+	const { setAgent, folderDo, setPrompt, setProvision, setStrategy, setInPlace, setInitRepo, setActiveTemplate, setAdvancedOpen, setLane, setAskFirst } = ctx;
+	const fillFromTemplate = (t, opts = {}) => {
+		if (t.program) setAgent(t.program);
+		if (t.repo_path) folderDo({
+			t: "user-set",
+			path: t.repo_path
+		});
+		if (t.prompt) setPrompt(t.prompt);
+		setProvision(!!t.provisioned);
+		if (t.workspace_strategy) setStrategy(t.workspace_strategy);
+		setInPlace(!!t.in_place && !t.provisioned);
+		setInitRepo(!!t.init_repo);
+		const ft = t.autopilot;
+		setLane(ft && LANES.includes(ft) ? ft : "leave");
+		setAskFirst(false);
+		setActiveTemplate(t.name);
+		if (opts.quiet) return;
+		setAdvancedOpen(!!(t.provisioned || t.init_repo || ft));
+	};
+	return fillFromTemplate;
+}
+function chipScheduleText(t, line = templateScheduleLine(t)) {
+	if (!hasSchedule(t)) return "";
+	if (t.schedule?.paused || runInfoFor(t.name).paused) return "paused";
+	const hm = /\b\d\d:\d\d\b/.exec(line || "") || /\b\d\d:\d\d\b/.exec(t.schedule?.at || "");
+	return hm ? hm[0] : "on";
+}
+function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, landing }) {
+	if (!templates.length) return null;
+	const acts = !!(onRun || onSchedule);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-templates",
+		className: "new-templates" + (landing ? " nt-landing" : ""),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nt-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				title: "Your templates — one list on every computer",
+				children: [
+					"Templates",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							"— ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							}),
+							" runs one now · ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}),
+							" schedules it · its name fills the form"
+						] }) : "— click one to fill the form"
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "new-templates-manage",
+				className: "linklike",
+				title: "Run, schedule, edit and delete templates in Schedule — you come back here on Close",
+				onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
+					fromNew: true,
+					schedule: null
+				})),
+				children: "Open Schedule…"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "new-templates-list",
+			className: "nt-list",
+			children: templates.map((t) => {
+				const problem = runProblem(t);
+				const line = templateScheduleLine(t);
+				const sched = chipScheduleText(t, line);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "nt-tpl" + (acts ? " nt-tpl-acts" : ""),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-chip" + (activeTemplate === t.name ? " active" : ""),
+							"data-name": t.name,
+							"aria-pressed": activeTemplate === t.name,
+							title: "Fill the form from “" + t.name + "”" + (t.prompt ? ": " + t.prompt : ""),
+							onClick: () => onPick(t),
+							children: t.name
+						}),
+						onRun && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-act nt-run",
+							"aria-label": "Run “" + t.name + "” now",
+							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
+							disabled: !!problem,
+							onClick: () => onRun(t),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							})
+						}),
+						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "nt-act nt-sched" + (sched ? " on" : ""),
+							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
+							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
+							onClick: () => onSchedule(t),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "nt-sched-at",
+								children: [" ", sched]
+							})]
+						})
+					]
+				}, t.name);
+			})
+		})]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/LaunchFold.tsx
+var SKIP_PERMS_FLAGS = [
+	"--dangerously-skip-permissions",
+	"--dangerously-bypass-approvals-and-sandbox",
+	"--yes-always",
+	"--auto"
+];
+function skipsPermissions(args) {
+	return tokenize(args).some((t) => SKIP_PERMS_FLAGS.includes(t));
+}
+function LaunchFold({ launchOpen, setLaunchOpen, launchArgs, setLaunchArgs, program }) {
+	const launchRef = (0, import_react.useRef)(null);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		id: "new-launch-advanced",
+		className: "nf-advanced",
+		ref: launchRef,
+		open: launchOpen,
+		onToggle: (e) => {
+			const open = e.target.open;
+			setLaunchOpen(open);
+			if (open) launchRef.current?.scrollIntoView({
+				behavior: "smooth",
+				block: "end"
+			});
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: ["Launch flags ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "muted",
+			children: "— extra CLI flags for this session"
+		})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nf-advanced-body",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+					"Flags",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "— appended after the agent's saved defaults"
+					})
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "text",
+					id: "new-launch-args",
+					autoComplete: "off",
+					placeholder: "e.g. --verbose",
+					value: launchArgs,
+					onChange: (e) => setLaunchArgs(e.target.value)
+				})] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlagChips, {
+					provider: program,
+					value: launchArgs,
+					onChange: setLaunchArgs
+				}),
+				skipsPermissions(launchArgs) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "nf-git-nudge nf-skip-perms",
+					id: "new-skip-perms-warn",
+					role: "status",
+					children: [
+						SKIP_PERMS_LABEL,
+						" — ",
+						SKIP_PERMS_TITLE.charAt(0).toLowerCase() + SKIP_PERMS_TITLE.slice(1),
+						"."
+					]
+				})
+			]
+		})]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/ContinueThere.tsx
+var CONTINUE_WAIT_MS = 600;
+var CONTINUE_MIN_CHARS = 12;
+function offerFor(fits, rows, repoPath) {
+	const top = fits[0];
+	if (!top) return null;
+	if (top.sure === "yes") return {
+		fit: top,
+		tone: "sure"
+	};
+	const repo = String(repoPath || "").replace(/\/+$/, "");
+	if (!repo) return null;
+	const mine = rows.filter((r) => r.title && !r.device && String(r.path || "").replace(/\/+$/, "") === repo);
+	return mine.length === 1 && mine[0].title === top.title ? {
+		fit: top,
+		tone: "muted"
+	} : null;
+}
+function continueWords(f) {
+	const why = f.why ? f.why.charAt(0).toLowerCase() + f.why.slice(1) : "";
+	return f.name + " is on this" + (f.computer ? ", on " + f.computer : "") + (why ? ": " + why : "");
+}
+async function continueThere(fit, text) {
+	if (fit.state === "closed") {
+		const b = await api("/api/instances/" + encodeURIComponent(fit.title) + "/revive-send", {
+			method: "POST",
+			json: { text }
+		});
+		return String(b?.title || fit.title);
+	}
+	await api("/api/router/send", {
+		method: "POST",
+		json: {
+			text,
+			target: fit.title,
+			how: "continue",
+			reason: fit.why.slice(0, 200)
+		}
+	});
+	return fit.title;
+}
+var shown = null;
+function noteStartedAnyway(text) {
+	const t = String(text || "").trim();
+	if (!shown || !t || shown.text !== t) return;
+	const away = shown.title;
+	shown = null;
+	learnRouter({
+		text: t,
+		away
+	});
+}
+function setShownOffer(o) {
+	shown = o;
+}
+function ContinueThere({ text, repoPath, rows, onDone }) {
+	const [got, setGot] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const t = String(text || "").trim();
+	(0, import_react.useEffect)(() => {
+		if (t.length < CONTINUE_MIN_CHARS) return;
+		let live = true;
+		const id = setTimeout(() => {
+			fetchFits({
+				text: t,
+				want: "new",
+				...repoPath ? { repo: repoPath } : {}
+			}, rows).then((r) => {
+				if (live) setGot({
+					text: t,
+					fits: r.fits
+				});
+			});
+		}, CONTINUE_WAIT_MS);
+		return () => {
+			live = false;
+			clearTimeout(id);
+		};
+	}, [t, repoPath]);
+	const offer = got && got.text === t ? offerFor(got.fits, rows, repoPath) : null;
+	const offered = offer ? offer.fit.title : "";
+	(0, import_react.useEffect)(() => {
+		if (!offered) return;
+		setShownOffer({
+			text: t,
+			title: offered
+		});
+		return () => {
+			if (shown && shown.text === t && shown.title === offered) setShownOffer(null);
+		};
+	}, [t, offered]);
+	if (!offer) return null;
+	const f = offer.fit;
+	const verb = f.state === "closed" ? "Reopen" : "Continue there";
+	const go = async () => {
+		if (busy) return;
+		setBusy(true);
+		try {
+			setShownOffer(null);
+			const landed = await continueThere(f, t);
+			noteSent(landed, t);
+			toast((f.state === "closed" ? "Reopened " : "Sent to ") + f.name + (f.computer ? " on " + f.computer : ""));
+			onDone();
+			selectSession(landed, { open: true });
+		} catch (err) {
+			toast("Couldn't send it to " + f.name + ": " + errMsg(err), { error: true });
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-continue" + (offer.tone === "muted" ? " nf-continue-muted" : ""),
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "nf-continue-text",
+			children: continueWords(f)
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: offer.tone === "sure" ? "secondary" : "quiet",
+			disabled: busy,
+			title: verb + ": the words go to " + f.name + " instead of a new session",
+			onClick: () => void go(),
+			children: verb
+		})]
+	});
+}
+//#endregion
+//#region src/components/dialogs/NewSessionDialog.tsx
+var FOLD_WORDS = "Name, model, templates and more";
+function NewSessionDialog() {
+	const open = useUi((s) => s.openDialog === "new-session");
+	const scheduleFirst = useUi((s) => s.openDialog === "new-session" && s.dialogTarget === "schedule");
+	const closeDialog = useUi((s) => s.closeDialog);
+	const [route, setRouteState] = (0, import_react.useState)("none");
+	const routeTouched = (0, import_react.useRef)(false);
+	const [boxMatch, setBoxMatch] = (0, import_react.useState)(null);
+	const [recent, setRecent] = (0, import_react.useState)([]);
+	const [keeping, setKeeping] = (0, import_react.useState)(false);
+	const [title, setTitle] = (0, import_react.useState)("");
+	const [program, setProgram] = (0, import_react.useState)("");
+	const [providers, setProviders] = (0, import_react.useState)([]);
+	const [prompt, setPrompt] = (0, import_react.useState)("");
+	const [general, setGeneral] = (0, import_react.useState)(false);
+	const [placeGuess, setPlaceGuess] = (0, import_react.useState)(null);
+	const [guessing, setGuessing] = (0, import_react.useState)(false);
+	const placePicked = (0, import_react.useRef)(false);
+	const guessMoved = (0, import_react.useRef)(null);
+	const [linePicks, setLinePicks] = (0, import_react.useState)({});
+	const dropZoneRef = useFileDropTextarea({ onInsert: (text) => setDescribe((prev) => {
+		const next = (prev && !/\s$/.test(prev) ? prev + " " : prev) + text + " ";
+		return next.length > DESCRIBE_MAX_CHARS ? next.slice(0, DESCRIBE_MAX_CHARS) : next;
+	}) });
+	const [launchArgs, setLaunchArgs] = (0, import_react.useState)("");
+	const [provision, setProvision] = (0, import_react.useState)(false);
+	const [strategy, setStrategy] = (0, import_react.useState)("worktree");
+	const [inPlace, setInPlace] = (0, import_react.useState)(false);
+	const [initRepo, setInitRepo] = (0, import_react.useState)(false);
+	const [keptLine, setKeptLine] = (0, import_react.useState)(false);
+	const keptText = (0, import_react.useRef)("");
+	const keptSelect = (0, import_react.useRef)(false);
+	const [plainOk, setPlainOk] = (0, import_react.useState)("");
+	const [planFirst, setPlanFirst] = (0, import_react.useState)(false);
+	const [split, setSplit] = (0, import_react.useState)(false);
+	const [maxPieces, setMaxPieces] = (0, import_react.useState)(SPLIT_DEFAULT);
+	const [batch, setBatch] = (0, import_react.useState)(false);
+	const [runBrowse, setRunBrowse] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)("");
+	const [advancedOpen, setAdvancedOpen] = (0, import_react.useState)(true);
+	const [launchOpen, setLaunchOpen] = (0, import_react.useState)(false);
+	const [deepOpen, setDeepOpen] = (0, import_react.useState)(false);
+	const [mkBusy, setMkBusy] = (0, import_react.useState)(false);
+	const [mkError, setMkError] = (0, import_react.useState)("");
+	const setPromptOpen = () => {};
+	const [templates, setTemplates] = (0, import_react.useState)([]);
+	const [activeTemplate, setActiveTemplate] = (0, import_react.useState)("");
+	const [baseBranch, setBaseBranch] = (0, import_react.useState)("");
+	const [continueOn, setContinueOn] = (0, import_react.useState)("");
+	const [branches, setBranches] = (0, import_react.useState)(null);
+	const [page, setPage] = (0, import_react.useState)(1);
+	const openedPage = (0, import_react.useRef)(1);
+	const openedFocus = (0, import_react.useRef)("describe");
+	const focusOpeningNext = (0, import_react.useRef)(false);
+	const [describe, setDescribe] = (0, import_react.useState)("");
+	const [describing, setDescribing] = (0, import_react.useState)(false);
+	const [describeSlow, setDescribeSlow] = (0, import_react.useState)(false);
+	const [describeSince, setDescribeSince] = (0, import_react.useState)(0);
+	const [describeFailed, setDescribeFailed] = (0, import_react.useState)(false);
+	const [installed, setInstalled] = (0, import_react.useState)(null);
+	const [saveTplName, setSaveTplName] = (0, import_react.useState)(null);
+	const [saveTplBusy, setSaveTplBusy] = (0, import_react.useState)(false);
+	const [planNote, setPlanNote] = (0, import_react.useState)("");
+	const [planError, setPlanError] = (0, import_react.useState)("");
+	const [planFolder, planFolderDo] = (0, import_react.useReducer)(planFolderReducer, PLAN_FOLDER_NONE);
+	const [newFolderOk, setNewFolderOk] = (0, import_react.useState)(false);
+	const lastAnswer = (0, import_react.useRef)(null);
+	const focusFolderNext = (0, import_react.useRef)(false);
+	const foldOpenedByPlan = (0, import_react.useRef)(false);
+	const [provisioningAvailable, setProvisioningAvailable] = (0, import_react.useState)(false);
+	const [homePath, setHomePath] = (0, import_react.useState)("");
+	const [suggestions, setSuggestions] = (0, import_react.useState)([]);
+	const [folderCheck, setFolderCheck] = (0, import_react.useState)(null);
+	const [search, setSearch] = (0, import_react.useState)(null);
+	const [searchOpen, setSearchOpen] = (0, import_react.useState)(true);
+	const [searchSel, setSearchSel] = (0, import_react.useState)(0);
+	const [presetValue, setPresetValue] = (0, import_react.useState)("");
+	const [savedPresets, setSavedPresets] = (0, import_react.useState)([]);
+	const [profileId, setProfileId] = (0, import_react.useState)("");
+	const [profileModel, setProfileModel] = (0, import_react.useState)("");
+	const [profileModels, setProfileModels] = (0, import_react.useState)({});
+	const authProfiles = useAuthProfiles().data;
+	const pendingProfile = (0, import_react.useRef)(null);
+	const selectedProfile = (authProfiles?.profiles || []).find((p) => p.id === profileId);
+	const launchDefaults = (0, import_react.useRef)({});
+	const titleRef = (0, import_react.useRef)(null);
+	const describeRef = (0, import_react.useRef)(null);
+	const repoRef = (0, import_react.useRef)(null);
+	const planRun = (0, import_react.useRef)({
+		seq: 0,
+		abort: null
+	});
+	const submitArmAt = (0, import_react.useRef)(0);
+	const searchListRef = (0, import_react.useRef)(null);
+	const rootRef = (0, import_react.useRef)(null);
+	const failedReopen = (0, import_react.useRef)(false);
+	const draftSpent = (0, import_react.useRef)(false);
+	const carried = (0, import_react.useRef)("");
+	const formAgent = (0, import_react.useRef)(null);
+	const prefilledPrompt = (0, import_react.useRef)("");
+	const prefillBatch = (0, import_react.useRef)(true);
+	const loadCleanup = (0, import_react.useRef)(null);
+	const loadDone = (0, import_react.useRef)(false);
+	const [signedOut, setSignedOut] = (0, import_react.useState)({});
+	const [signedIn, setSignedIn] = (0, import_react.useState)({});
+	const agentChosen = (0, import_react.useRef)(false);
+	const [agentSwap, setAgentSwap] = (0, import_react.useState)(null);
+	const [signInFor, setSignInFor] = (0, import_react.useState)("");
+	const [folder, folderDo] = (0, import_react.useReducer)(folderReducer, FOLDER_INIT);
+	const repoPath = folder.path;
+	const browserOpen = folder.browsing;
+	const { data: devicesResp } = useDevices();
+	const startable = (0, import_react.useMemo)(() => startableDevices(devicesResp), [devicesResp]);
+	const [devicePick, setDevicePick] = (0, import_react.useState)("");
+	const [autoActive, setAutoActive] = (0, import_react.useState)(false);
+	const [autoPicked, setAutoPicked] = (0, import_react.useState)(true);
+	const [decision, setDecision] = (0, import_react.useState)(null);
+	const [deciding, setDeciding] = (0, import_react.useState)(false);
+	const [shortThere, setShortThere] = (0, import_react.useState)(null);
+	const shortReopen = (0, import_react.useRef)(false);
+	const startAnyway = (0, import_react.useRef)(false);
+	const placementDetails = useExperiment("placement");
+	const device = batch || autoActive && autoPicked || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+	const auto = !batch && autoActive && autoPicked;
+	const autoRef = (0, import_react.useRef)(auto);
+	autoRef.current = auto;
+	const dapi = (0, import_react.useMemo)(() => deviceApi(device), [device]);
+	const deviceRef = (0, import_react.useRef)(device);
+	deviceRef.current = device;
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let live = true;
+		placementApi.devices().then((r) => live && setAutoActive(!!r?.active)).catch(() => live && setAutoActive(false));
+		return () => {
+			live = false;
+		};
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !auto) {
+			if (decision) setDecision(null);
+			return;
+		}
+		let live = true;
+		if (!deciding) setDeciding(true);
+		const t = setTimeout(() => {
+			placementApi.decide({
+				prompt: autoTaskText(prompt, describe),
+				repo_path: general ? "" : repoPath,
+				general,
+				program,
+				...askedHereBody({
+					launchArgs: tokenize(launchArgs),
+					profileId,
+					profileModel,
+					general,
+					provision,
+					inPlace,
+					initRepo,
+					baseBranch
+				})
+			}).then((d) => live && setDecision(d)).catch(() => live && setDecision(null)).finally(() => live && setDeciding(false));
+		}, 500);
+		return () => {
+			live = false;
+			clearTimeout(t);
+		};
+	}, [
+		open,
+		auto,
+		prompt,
+		describe,
+		repoPath,
+		general,
+		program,
+		launchArgs,
+		profileId,
+		profileModel,
+		provision,
+		inPlace,
+		initRepo,
+		baseBranch
+	]);
+	const loadedDevice = (0, import_react.useRef)(null);
+	const refreshAgentState = () => {
+		if (deviceRef.current) return;
+		const here = () => !deviceRef.current;
+		deviceApi("")("/api/setup").then((st) => {
+			if (!here()) return;
+			const out = {};
+			const yes = {};
+			for (const l of st.logins || []) if (l.logged_in === false) out[l.name] = true;
+			else if (l.logged_in === true) yes[l.name] = true;
+			setSignedOut(out);
+			setSignedIn(yes);
+		}).catch(() => {});
+		deviceApi("")("/api/providers/status").then((d) => {
+			if (!here()) return;
+			const have = {};
+			for (const x of d.providers || []) if (typeof x.installed === "boolean") have[x.name] = x.installed;
+			setInstalled(have);
+		}).catch(() => {});
+	};
+	const loadFor = (dev) => {
+		const dapi = deviceApi(dev);
+		let live = true;
+		loadDone.current = false;
+		const here = () => live && deviceRef.current === dev;
+		(async () => {
+			try {
+				const d = await dapi("/api/repos/suggest");
+				if (!here()) return;
+				const sug = d.suggestions || [];
+				setSuggestions(sug);
+				folderDo({
+					t: "suggested",
+					path: sug[0]?.path || ""
+				});
+			} catch {
+				if (here()) setSuggestions([]);
+			}
+		})();
+		if (!dev) (async () => {
+			try {
+				const st = await dapi("/api/setup");
+				if (!here()) return;
+				const out = {};
+				const yes = {};
+				for (const l of st.logins || []) if (l.logged_in === false) out[l.name] = true;
+				else if (l.logged_in === true) yes[l.name] = true;
+				setSignedOut(out);
+				setSignedIn(yes);
+			} catch {
+				if (here()) {
+					setSignedOut({});
+					setSignedIn({});
+				}
+			}
+		})();
+		(async () => {
+			const [cfgR, setR, tplR] = await Promise.allSettled([
+				dev ? dapi("/api/config") : refreshConfig().then(() => queryClient.getQueryData(["config"])),
+				dapi("/api/settings"),
+				dev ? dapi("/api/templates").then((d) => d.templates || []) : ensureTemplates(true)
+			]);
+			if (!here()) return;
+			const cfg = cfgR.status === "fulfilled" ? cfgR.value : void 0;
+			setHomePath(cfg?.home || "");
+			noteServerHome(cfg?.home);
+			folderDo({
+				t: "fallback",
+				path: cfg?.home || ""
+			});
+			setProvisioningAvailable(!!cfg?.provisioning_available);
+			let provs = [];
+			let have = null;
+			const [manageR, statusR] = await Promise.allSettled([dapi("/api/providers/manage"), dev ? Promise.reject(/* @__PURE__ */ new Error("remote")) : dapi("/api/providers/status")]);
+			if (manageR.status === "fulfilled") provs = manageR.value.providers || [];
+			if (statusR.status === "fulfilled") {
+				have = {};
+				for (const p of statusR.value.providers || []) if (typeof p.installed === "boolean") have[p.name] = p.installed;
+			}
+			if (!here()) return;
+			setProviders(provs);
+			setInstalled(have);
+			const prev = cfg?.default_program || "";
+			const lower = prev.toLowerCase();
+			const match = provs.find((p) => (p.name || "").toLowerCase() === lower || (p.aliases || []).some((a) => String(a).toLowerCase() === lower) || String(p.command || "").toLowerCase() === lower);
+			const agent = preferInstalled(match ? match.name : prev, provs.map((p) => p.name), have);
+			setProgram(agent);
+			const raw = setR.status === "fulfilled" && setR.value?.settings?.coding_cli?.default_launch_args || {};
+			launchDefaults.current = {};
+			for (const k of Object.keys(raw)) launchDefaults.current[k.toLowerCase()] = String(raw[k] || "");
+			setLaunchArgs((launchDefaults.current[agent.trim().toLowerCase()] || "").trim());
+			const tpls = tplR.status === "fulfilled" ? tplR.value || [] : [];
+			setTemplates(tpls);
+			if (!dev) applyLastUsed.current(tpls, provs);
+			const fa = formAgent.current;
+			formAgent.current = null;
+			if (fa && !dev && fa.program && provs.some((p) => p.name === fa.program)) {
+				agentChosen.current = true;
+				setAgent(fa.program);
+				if (fa.model) setProfileModel(fa.model);
+			}
+			loadDone.current = true;
+		})();
+		return () => {
+			live = false;
+		};
+	};
+	const resetForm = (prefill) => {
+		newSessionResume.keep = false;
+		newSessionResume.prompt = void 0;
+		draftSpent.current = false;
+		carried.current = "";
+		prefilledPrompt.current = "";
+		openedFocus.current = "describe";
+		routeTouched.current = false;
+		agentChosen.current = false;
+		setAgentSwap(null);
+		setBoxMatch(null);
+		setKeeping(false);
+		setTitle("");
+		setError("");
+		setPrompt("");
+		setGeneral(false);
+		setPlaceGuess(null);
+		setGuessing(false);
+		placePicked.current = false;
+		guessMoved.current = null;
+		setLinePicks({});
+		setLaunchArgs("");
+		setDescribe(prefill);
+		setBatch(!!prefill && prefillBatch.current);
+		setBaseBranch("");
+		setContinueOn("");
+		setStrategy("worktree");
+		setBranches(null);
+		setDescribing(false);
+		setDescribeSlow(false);
+		setDescribeFailed(false);
+		setSaveTplName(null);
+		setSaveTplBusy(false);
+		setPlanNote("");
+		setPlanError("");
+		openedPage.current = 1;
+		setPage(1);
+		setNewFolderOk(false);
+		planFolderDo({ t: "reopen" });
+		cancelPlanRun(planRun.current);
+		lastAnswer.current = null;
+		submitArmAt.current = 0;
+		setProvision(false);
+		setInPlace(false);
+		setInitRepo(false);
+		setPlainOk("");
+		setKeptLine(false);
+		setPlanFirst(false);
+		setSplit(false);
+		setMaxPieces(SPLIT_DEFAULT);
+		setAdvancedOpen(false);
+		setLaunchOpen(false);
+		setDeepOpen(false);
+		setMkBusy(false);
+		setMkError("");
+		folderDo({ t: "reopen" });
+		setSearch(null);
+		setSearchOpen(true);
+		setSearchSel(0);
+		setActiveTemplate("");
+		setPresetValue("");
+		setProfileId("");
+		setProfileModel("");
+		setProfileModels({});
+		setSavedPresets(loadUserPresets());
+		draft.reset();
+		loadedDevice.current = deviceRef.current;
+		loadCleanup.current?.();
+		loadCleanup.current = loadFor(deviceRef.current);
+	};
+	(0, import_react.useEffect)(() => {
+		if (!open) {
+			cancelPlanRun(planRun.current);
+			loadCleanup.current?.();
+			loadCleanup.current = null;
+			return;
+		}
+		if (failedReopen.current && shortReopen.current) {
+			failedReopen.current = false;
+			shortReopen.current = false;
+			newSessionResume.keep = false;
+			openedPage.current = 1;
+			openedFocus.current = "describe";
+			refreshAgentState();
+			return;
+		}
+		if (failedReopen.current) {
+			failedReopen.current = false;
+			newSessionResume.keep = false;
+			openedPage.current = 2;
+			openedFocus.current = "title";
+			setAdvancedOpen(true);
+			refreshAgentState();
+			return;
+		}
+		const moved = guessMoved.current;
+		guessMoved.current = null;
+		if (moved && !placePicked.current && !folderTouched.current) {
+			setGeneral(moved.general);
+			folderDo({
+				t: "suggested",
+				path: moved.path
+			});
+		}
+		keptSelect.current = false;
+		setShortThere(null);
+		startAnyway.current = false;
+		prefillBatch.current = useUi.getState().newPrefillBatch;
+		const prefill = useUi.getState().takeNewPrefill();
+		const form = useUi.getState().takeNewPrefillForm();
+		if (form && prefill) {
+			resetForm("");
+			formAgent.current = {
+				program: form.program,
+				model: form.model
+			};
+			if (form.repo) folderDo({
+				t: "user-set",
+				path: form.repo
+			});
+			setPrompt(prefill);
+			carried.current = prefill;
+			openedPage.current = 2;
+			openedFocus.current = "title";
+			setPage(2);
+			return;
+		}
+		if (form?.repo) {
+			if (!hasTypedDraft({
+				describe,
+				title,
+				prompt,
+				prefilledPrompt: prefilledPrompt.current
+			})) resetForm("");
+			newSessionResume.keep = false;
+			setGeneral(false);
+			folderDo({
+				t: "user-set",
+				path: form.repo
+			});
+			placePicked.current = true;
+			openedPage.current = 1;
+			openedFocus.current = "describe";
+			setPage(1);
+			refreshAgentState();
+			return;
+		}
+		if (openingMode({
+			failedReopen: false,
+			resume: newSessionResume.keep,
+			prefill: !!prefill,
+			draft: hasTypedDraft({
+				describe,
+				title,
+				prompt,
+				prefilledPrompt: prefilledPrompt.current
+			}),
+			spent: draftSpent.current
+		}) === "resume") {
+			setKeptLine(!newSessionResume.keep && !!describe.trim());
+			keptSelect.current = !newSessionResume.keep && !!describe.trim();
+			keptText.current = keptSelect.current ? describe : "";
+			newSessionResume.keep = false;
+			const picked = newSessionResume.prompt;
+			newSessionResume.prompt = void 0;
+			if (picked !== void 0) {
+				setPrompt(picked);
+				setPresetValue("");
+			}
+			openedPage.current = page;
+			openedFocus.current = page === 2 ? "title" : "describe";
+			setDescribing(false);
+			setDescribeSlow(false);
+			setSaveTplName(null);
+			setSavedPresets(loadUserPresets());
+			if (!loadDone.current) {
+				loadCleanup.current = loadFor(deviceRef.current);
+				return;
+			}
+			if (!deviceRef.current) ensureTemplates(true).then((list) => setTemplates(list)).catch(() => {});
+			refreshAgentState();
+			return;
+		}
+		resetForm(prefill);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const reload = () => {
+			setSavedPresets(loadUserPresets());
+			if (!deviceRef.current) setTemplates(templatesNow());
+		};
+		document.addEventListener(PRESETS_CHANGED, reload);
+		return () => document.removeEventListener(PRESETS_CHANGED, reload);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open || loadedDevice.current === device) return;
+		loadedDevice.current = device;
+		folderDo({ t: "device" });
+		setSuggestions([]);
+		setSearch(null);
+		setFolderCheck(null);
+		setProfileId("");
+		setProfileModel("");
+		return loadFor(device);
+	}, [open, device]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const toTitle = openedFocus.current === "title";
+		const el = page === openedPage.current ? toTitle ? titleRef.current : describeRef.current : null;
+		const active = document.activeElement;
+		if (!el) {
+			focusOpeningNext.current = true;
+			return;
+		}
+		if (mayTakeOpeningFocus({
+			activeIsTarget: active === el,
+			activeInsideDialog: !!active && !!rootRef.current?.contains(active)
+		})) {
+			el.focus();
+			if (keptSelect.current && el === describeRef.current) selectAllText(el);
+			else caretToEnd(el);
+			keptSelect.current = false;
+		}
+	}, [open]);
+	useFolderLookups({
+		open,
+		repoPath,
+		dapi,
+		setFolderCheck,
+		setSearch,
+		setSearchSel,
+		searchListRef,
+		searchSel,
+		search,
+		searchOpen
+	});
+	const setAgent = (0, import_react.useCallback)((value) => {
+		const v = (value || "").trim();
+		setProgram(v);
+		setLaunchArgs((launchDefaults.current[v.toLowerCase()] || "").trim());
+		setProfileModel("");
+	}, []);
+	const chooseAgent = (0, import_react.useCallback)((value) => {
+		agentChosen.current = true;
+		setAgentSwap(null);
+		setAgent(value);
+	}, [setAgent]);
+	const canonAgent = (0, import_react.useCallback)((raw) => {
+		const tok = (raw.trim().split(/\s+/)[0] || "").toLowerCase();
+		const base = pathLeaf(tok).replace(/\.(exe|cmd|bat|com)$/, "") || tok;
+		const m = providers.find((p) => p.name.toLowerCase() === base || (p.aliases || []).some((a) => String(a).toLowerCase() === base) || String(p.command || "").toLowerCase() === base);
+		return m ? m.name : base;
+	}, [providers]);
+	const planOk = (0, import_react.useMemo)(() => {
+		const name = canonAgent(program);
+		const prov = providers.find((p) => p.name === name);
+		return !prov || prov.plan_supported !== false;
+	}, [
+		canonAgent,
+		program,
+		providers
+	]);
+	const { data: config } = useConfig();
+	const mcpOk = (0, import_react.useMemo)(() => device ? {
+		ok: false,
+		reason: "Splitting into workers only starts sessions on this computer"
+	} : teamRunCaps(config?.caps).split ? splitGate(config?.caps, canonAgent(program)) : {
+		ok: false,
+		reason: SERVER_NO_SPLIT
+	}, [
+		config?.caps,
+		canonAgent,
+		program,
+		device
+	]);
+	const togetherOk = teamRunCaps(config?.caps).together;
+	const splitLimit = teamRunCaps(config?.caps).maxPieces;
+	const plans = useFlightPlans();
+	const kinds = useFlightKinds();
+	const { route: projectRoute, project: routeProject, gap: repoGap } = useProjectRoute(open, repoPath, dapi);
+	const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
+	const draft = useRunDraft({
+		open,
+		text: page === 1 ? describe : prompt,
+		repoPath,
+		program: canonAgent(program),
+		fasttrackDefault: config?.fasttrack_default,
+		defaultRoute: routeForNew(projectRoute, config?.default_route),
+		askFirstDefault: config?.ship_ask_first,
+		single: page !== 1,
+		batch: page === 1 && batch,
+		split: page === 2 && split && mcpOk.ok,
+		togetherOk
+	});
+	const splitOn = page === 2 && split && mcpOk.ok;
+	const runMode = page === 1 && draft.listMode || splitOn;
+	const oneScreen = page === 1 && !batch;
+	const splitSum = splitOn ? summarySentence({
+		n: 1,
+		concurrency: draft.concurrency,
+		lane: draft.lane,
+		askFirst: draft.askFirst,
+		grouping: draft.grouping,
+		split: true,
+		maxPieces: clampSplit(maxPieces, splitLimit)
+	}) : null;
+	const toggleSplit = (on) => setSplit(on);
+	(0, import_react.useEffect)(() => {
+		if (!open) setRunBrowse(false);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open) dropLanding();
+	}, [open]);
+	const setRoute = (0, import_react.useCallback)((id, touched = true) => {
+		if (touched) routeTouched.current = true;
+		setRouteState(id);
+		draft.setLane(laneOfRoute(id) || "leave");
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!open || routeTouched.current) return;
+		setRouteState(defaultRoute);
+	}, [open, defaultRoute]);
+	(0, import_react.useEffect)(() => {
+		if (general && laneOfRoute(route) && laneOfRoute(route) !== "leave") setRoute("none", false);
+	}, [
+		general,
+		route,
+		setRoute
+	]);
+	const laneAtPress = (0, import_react.useRef)({
+		lane: "leave",
+		askFirst: false,
+		route: "none",
+		routeName: ""
+	});
+	laneAtPress.current = {
+		lane: draft.lane,
+		askFirst: draft.askFirst,
+		route,
+		routeName: routeName(route, plans.data)
+	};
+	const laneNeedsWorktree = draft.lane !== "leave";
+	const setAccount = accountSetter({
+		authProfiles,
+		program,
+		profileModels,
+		canonAgent,
+		setAgent,
+		setProfileId,
+		setProfileModel,
+		setProfileModels
+	});
+	const fillFromTemplate = templateFiller({
+		setAgent,
+		folderDo,
+		setPrompt,
+		setProvision,
+		setStrategy,
+		setInPlace,
+		setInitRepo,
+		setActiveTemplate,
+		setAdvancedOpen,
+		setLane: (l) => setRoute(routeOfLane(l)),
+		setAskFirst: draft.setAskFirst
+	});
+	const applyLastUsed = (0, import_react.useRef)(() => {});
+	applyLastUsed.current = (tpls, provs) => {
+		const { choice } = lastNewSessionChoice(repoPath);
+		if (!choice) return;
+		if (prompt.trim() || title.trim()) return;
+		const t = choice.template ? tpls.find((x) => x.name === choice.template) : null;
+		if (t) {
+			fillFromTemplate(t, { quiet: true });
+			prefilledPrompt.current = t.prompt || "";
+		}
+		if (choice.program && provs.some((p) => p.name === choice.program)) setAgent(choice.program);
+		pendingProfile.current = choice.profile_id ? {
+			repo: repoPath,
+			id: choice.profile_id,
+			program: choice.program || void 0
+		} : null;
+		settleProfile.current();
+	};
+	const settleProfile = (0, import_react.useRef)(() => {});
+	settleProfile.current = () => {
+		const pend = pendingProfile.current;
+		if (!pend) return;
+		const verdict = rememberedProfileVerdict(pend.id, authProfiles ? authProfiles.profiles || [] : null);
+		if (verdict === "wait") return;
+		pendingProfile.current = null;
+		if (verdict === "apply") setAccount(pend.id, pend.program);
+		else if (verdict === "drop") forgetNewSessionProfile(pend.repo);
+	};
+	(0, import_react.useEffect)(() => {
+		settleProfile.current();
+	}, [authProfiles]);
+	useDescribeFocus({
+		open,
+		page,
+		focusFolderNext,
+		focusOpeningNext,
+		openedFocus,
+		openedPage,
+		repoRef,
+		titleRef,
+		describeRef
+	});
+	useBaseBranches({
+		open,
+		page,
+		repoPath,
+		dapi,
+		setBaseBranch,
+		setBranches
+	});
+	const armInitRepo = () => {
+		setInitRepo(true);
+		setAdvancedOpen(true);
+	};
+	const { data: liveRows } = useInstances();
+	const aliases = useUi((s) => s.aliases);
+	const folderTouched = (0, import_react.useRef)(false);
+	folderTouched.current = folder.touched;
+	const folderNow = (0, import_react.useRef)({
+		path: "",
+		general: false
+	});
+	folderNow.current = {
+		path: folder.path,
+		general
+	};
+	(0, import_react.useEffect)(() => {
+		if (!open || runMode || batch || page === 1) return;
+		const text = prompt;
+		if (!shouldGuess(text)) {
+			if (guessing) setGuessing(false);
+			return;
+		}
+		let live = true;
+		const t = window.setTimeout(() => {
+			setGuessing(true);
+			dapi("/api/repo-guess", { json: { prompt: text } }).then((g) => {
+				if (!live) return;
+				setPlaceGuess(g);
+				if (guessMayApply(placePicked.current || folderTouched.current, g)) {
+					if (!guessMoved.current) guessMoved.current = { ...folderNow.current };
+					if (g.kind === "general") setGeneral(true);
+					else {
+						setGeneral(false);
+						folderDo({
+							t: "suggested",
+							path: g.path
+						});
+					}
+				}
+			}).catch(() => void 0).finally(() => live && setGuessing(false));
+		}, GUESS_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			window.clearTimeout(t);
+		};
+	}, [
+		open,
+		page,
+		prompt,
+		dapi,
+		runMode,
+		batch
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!open || page !== 1 || batch || device) {
+			if (boxMatch) setBoxMatch(null);
+			return;
+		}
+		const text = describe.trim();
+		if (text.length < 8 && !text.startsWith("@")) {
+			if (boxMatch) setBoxMatch(null);
+			return;
+		}
+		let live = true;
+		const t = window.setTimeout(() => {
+			api("/api/work/destinations", { json: {
+				text,
+				place: "new"
+			} }).then((d) => live && setBoxMatch(d.match || null)).catch(() => live && setBoxMatch(null));
+		}, GUESS_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			window.clearTimeout(t);
+		};
+	}, [
+		open,
+		page,
+		batch,
+		device,
+		describe
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let live = true;
+		loadSent().then((st) => {
+			if (!live) return;
+			const rows = recentFirst(st.items.filter((i) => i.text.trim())).map((i) => ({
+				id: i.id,
+				text: i.text,
+				target: i.target,
+				isNew: i.new,
+				at: i.at
+			}));
+			setRecent(rows);
+		}).catch(() => live && setRecent([]));
+		return () => {
+			live = false;
+		};
+	}, [open]);
+	const many = useManyLines(describe, !open || page !== 1 || batch);
+	const readRoom = (0, import_react.useCallback)(() => dapi("/api/memory/capacity"), [dapi]);
+	const manyRoom = useRoom(open && many.shown, readRoom);
+	const manyRequest = (0, import_react.useRef)({
+		key: "",
+		id: ""
+	});
+	const boxLines = many.shown ? many.tasks : describe.trim() ? [describe.trim()] : [];
+	const askPlace = (0, import_react.useCallback)((t) => dapi("/api/repo-guess", { json: { prompt: t } }), [dapi]);
+	const lineGuesses = useLineGuesses(boxLines, open && page === 1 && !batch && !describe.trimStart().startsWith("@"), askPlace);
+	const [setupName, setSetupName] = (0, import_react.useState)(null);
+	const [setupBusy, setSetupBusy] = (0, import_react.useState)(false);
+	const [ticketBrief, setTicketBrief] = (0, import_react.useState)(null);
+	const startAfterSleep = (0, import_react.useRef)(false);
+	const startNowRef = (0, import_react.useRef)(() => {});
+	(0, import_react.useEffect)(() => {
+		if (!startAfterSleep.current || device || auto) return;
+		startAfterSleep.current = false;
+		startNowRef.current();
+	}, [device, auto]);
+	(0, import_react.useEffect)(() => {
+		if (open) return;
+		setSetupName(null);
+		setTicketBrief(null);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open || device || agentChosen.current) return;
+		const cur = canonAgent(program);
+		const to = readyAgentFor(cur, providers.map((p) => p.name), installed, signedOut, signedIn, canonAgent(config?.default_program || ""));
+		if (!to) return;
+		setAgent(to);
+		setAgentSwap({
+			from: cur,
+			to
+		});
+	}, [
+		open,
+		device,
+		program,
+		providers,
+		installed,
+		signedOut,
+		signedIn
+	]);
+	if (!open) return null;
+	const folderPath = repoPath.trim();
+	const offerProvision = provisioningAvailable || !!folderPath;
+	const plainFolder = folderCheck?.asked === folderPath && !!folderCheck?.plain;
+	const plainAnswer = !plainFolder ? "" : initRepo ? "make" : plainOk === folderPath ? "direct" : "";
+	const plainAsk = plainFolder && !general && !plainAnswer;
+	const searchHits = search && search.asked === folderPath && searchOpen && !browserOpen ? search : null;
+	const selIndex = searchHits && searchHits.matches.length ? Math.min(searchSel, searchHits.matches.length - 1) : -1;
+	const provisionOn = offerProvision && provision;
+	const worktreeMode = (!inPlace || laneNeedsWorktree) && !provisionOn;
+	const baseIsRemote = !!(branches?.branches || []).find((b) => b.name === baseBranch)?.remote;
+	const canContinue = baseIsRemote && baseBranch.startsWith("origin/");
+	const isGit = folderCheck?.asked === folderPath && !!folderCheck?.isGit;
+	const sharers = device ? [] : sessionsInFolder(liveRows || [], [folderPath, folderCheck?.asked === folderPath ? folderCheck.resolved || "" : ""]);
+	const continueBranch = !!baseBranch && continueOn === baseBranch && canContinue ? remoteBranchName(baseBranch) : "";
+	const planned = plannedName({
+		prefix: folderCheck?.asked === folderPath && folderCheck?.branchPrefix || "",
+		title,
+		prompt,
+		taken: device ? /* @__PURE__ */ new Set() : takenNames(liveRows || [], aliases),
+		folder: folderPath
+	});
+	const branchKnown = isGit && folderCheck?.branchPrefix !== void 0;
+	const others = device ? [] : sessionsInRepo(liveRows || [], [folderPath, folderCheck?.asked === folderPath ? folderCheck.resolved || "" : ""]);
+	const baseLabel = baseBranch;
+	const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
+	const roomPick = device ? null : roomPickFor(authProfiles, canonAgent(program));
+	const effectiveProfile = device ? void 0 : (authProfiles?.profiles || []).find((p) => p.id === effectiveProfileId(shownProfile(profileId, roomPick), authProfiles?.default_profile));
+	const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
+	const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
+	const agentSwapped = !device && agentSwap && canonAgent(program) === agentSwap.to ? agentSwap : null;
+	const swapNote = agentSwapped ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "nf-git-nudge nf-agent-swap",
+		id: "new-agent-swap",
+		role: "status",
+		children: agentSwapLine(agentSwapped.from, agentSwapped.to)
+	}) : null;
+	const moreBits = [];
+	if (title.trim()) moreBits.push("named " + title.trim());
+	if (splitOn) moreBits.push("split into workers");
+	if (provisionOn) moreBits.push("provisioned");
+	if (baseBranch) moreBits.push("from " + baseBranch);
+	if (planFirst && planOk) moreBits.push("plan first");
+	if (launchArgs.trim()) moreBits.push("flags");
+	if (profileModel) moreBits.unshift("model " + profileModel);
+	const moreSummary = moreBits.join(" · ");
+	const gitOn = config?.caps?.git !== false && !general;
+	const prOk = !!device || hasPrSupport(config?.caps);
+	const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
+	const laneWhy = (lane) => plainFolder && !initRepo && lane !== "leave" ? "Not a git project, so nothing to commit — pick “Make it a project” to go further than Just the agent" : splitOn && lane === "leave" ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine" : !prOk && (lane === "pr" || lane === "merge") ? prWhy : "";
+	const askWhy = splitOn ? "Splitting into workers always asks you before anything leaves this machine" : askFirstApplies(draft.lane) ? "" : "Just the agent: nothing is committed, pushed or merged for you";
+	const deepSummary = advancedSummary([
+		["ask me first", gitOn],
+		["workers", gitOn && mcpOk.reason !== SERVER_NO_SPLIT],
+		["provisioning", gitOn && offerProvision],
+		["base branch", gitOn && worktreeMode && isGit && (branches === null || !!branches.is_git && branches.branches.length > 0)],
+		["plan first", true],
+		["launch flags", true]
+	]);
+	const provisionBlocked = provisionBlockReason({
+		provision: provisionOn,
+		plainFolder,
+		initRepo,
+		folderPath
+	});
+	const worktreeClamped = worktreeClampReason({
+		inPlace,
+		provisionOn,
+		plainFolder,
+		initRepo
+	});
+	const newFolderAsk = newFolderGate({
+		planPath: planGatePath(planFolder),
+		planDisplay: planFolder.display,
+		folderPath
+	});
+	const newFolderBlocked = newFolderBlockReason({
+		gate: newFolderAsk,
+		confirmed: newFolderOk
+	});
+	const planNoteShown = planNoteFor({
+		note: planNote,
+		planPath: planFolder.path,
+		folderPath
+	});
+	const pickMatch = matchPicker(folderDo, setSearchOpen);
+	const folderMissing = folderCheck?.asked === folderPath && !!folderCheck?.missing;
+	const missingLabel = homeRelative(folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath, homePath);
+	const askFolder = newFolderAsk && !newFolderOk ? newFolderAsk : folderMissing ? missingLabel : "";
+	const startBlocked = runMode ? "" : askFolder && !general ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists." : plainAsk ? "This folder is not a git project. Pick another folder, make it a project, or go on anyway." : planned.clash ? nameClashText(planned.title) : agentMissing ? "Can't start yet — pick an agent that's installed." : "";
+	const createFolder = async () => {
+		const full = folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath;
+		const { parent, name } = splitPath(full.trim());
+		if (!parent || !name || mkBusy) return;
+		setMkBusy(true);
+		setMkError("");
+		try {
+			const r = await dapi("/api/mkdir", { json: {
+				path: parent,
+				name
+			} });
+			setFolderCheck({
+				asked: folderPath,
+				plain: true,
+				isGit: false,
+				missing: false,
+				resolved: r.path || full
+			});
+			if (newFolderAsk) setNewFolderOk(true);
+			setError("");
+			setPlanError("");
+			(page === 2 ? repoRef.current : describeRef.current)?.focus({ preventScroll: true });
+		} catch (err) {
+			setMkError(folderErrorText(errMsg(err), "field"));
+		} finally {
+			setMkBusy(false);
+		}
+	};
+	const missingRow = askFolder ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissingFolderRow, {
+		label: askFolder,
+		onCreate: () => void createFolder(),
+		busy: mkBusy,
+		error: mkError
+	}) : null;
+	const plainAskProps = {
+		answer: plainAnswer,
+		top: homeOrAbove(folderPath, homePath) || folderCheck?.asked === folderPath && !!folderCheck.resolved && homeOrAbove(folderCheck.resolved, homePath),
+		onAnother: () => {
+			setPlainOk("");
+			setError("");
+			if (page !== 2) setPage(2);
+			setTimeout(() => {
+				const el = document.getElementById("new-repo-path");
+				el?.focus();
+				el?.select();
+			}, 0);
+		},
+		onMake: () => {
+			setInitRepo(true);
+			setInPlace(false);
+			setError("");
+		},
+		onDirect: () => {
+			setInitRepo(false);
+			setInPlace(true);
+			setPlainOk(folderPath);
+			setError("");
+			if (laneNeedsWorktree) draft.setLane("leave");
+		},
+		onChange: () => {
+			setInitRepo(false);
+			setPlainOk("");
+		}
+	};
+	const plainNote = plainFolder && !general ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainFolderAsk, { ...plainAskProps }) : null;
+	const { buildBody, postCreate, startRun, submit: submitRaw } = newSessionSubmit({
+		title,
+		repoPath,
+		general,
+		prompt,
+		program,
+		planFirst,
+		planOk,
+		launchArgs,
+		profileId,
+		roomProfileId: roomPick?.profile_id || "",
+		profileModel,
+		strategy,
+		inPlace,
+		initRepo,
+		provision,
+		baseBranch,
+		baseIsRemote,
+		continueOn,
+		activeTemplate,
+		maxPieces,
+		splitLimit,
+		runMode,
+		splitOn,
+		laneNeedsWorktree,
+		newFolderBlocked,
+		provisionBlocked,
+		draft,
+		laneAtPress,
+		deviceRef,
+		autoRef,
+		failedReopen,
+		submitArmAt,
+		setError,
+		setPlanError,
+		setPromptOpen,
+		setPage,
+		planFolderDo,
+		startAnywayRef: startAnyway,
+		onNoFolder: (path) => {
+			if (!folderPath || general) return false;
+			setFolderCheck({
+				asked: folderPath,
+				plain: false,
+				isGit: false,
+				missing: true,
+				resolved: path || folderPath
+			});
+			shortReopen.current = true;
+			return true;
+		},
+		onShort: (there) => {
+			if (!startable.some((d) => d.device === there.device)) return false;
+			shortReopen.current = true;
+			setAutoPicked(false);
+			setDevicePick(there.device);
+			setShortThere(there);
+			return true;
+		},
+		closeDialog: () => {
+			draftSpent.current = true;
+			closeDialog();
+			leavePageOver();
+		}
+	});
+	const openGeneral = () => {
+		placePicked.current = true;
+		setGeneral(true);
+		setError("");
+		if (describe.trim() && !prompt.trim()) setPrompt(describe.trim());
+		setPage(2);
+		setTimeout(() => document.getElementById("new-prompt")?.focus(), 0);
+	};
+	const pickPlace = (c) => {
+		placePicked.current = true;
+		if (c.kind === "general") {
+			setGeneral(true);
+			return;
+		}
+		setGeneral(false);
+		folderDo({
+			t: "user-set",
+			path: c.path
+		});
+	};
+	const submit = (over = {}) => {
+		if (startBlocked) {
+			setError(startBlocked);
+			return;
+		}
+		if (agentMissing && !runMode) {
+			setError("Can't start yet — pick an agent that's installed.");
+			return;
+		}
+		noteStartedAnyway(over.prompt ?? prompt);
+		submitRaw(over);
+	};
+	const submitMany = async (m) => {
+		if (startBlocked) {
+			setError(startBlocked);
+			return false;
+		}
+		if (agentMissing && !runMode) {
+			setError("Can't start yet — pick an agent that's installed.");
+			return false;
+		}
+		return submitRaw({ many: m });
+	};
+	const saveTplBlocked = !(saveTplName || "").trim() ? "Give it a name." : templateNameTaken(saveTplName || "", device ? templates : templatesNow()) || (!folderPath && !prompt.trim() ? "Pick a folder or write a task first." : "");
+	const saveAsTemplate = async () => {
+		if (saveTplBlocked || saveTplName === null) return;
+		const body = templateFromForm({
+			name: saveTplName,
+			program: canonAgent(program),
+			repoPath: folderPath,
+			prompt,
+			inPlace: inPlace && !laneNeedsWorktree,
+			provision: provisionOn,
+			strategy,
+			initRepo,
+			lane: draft.lane,
+			askFirst: draft.askFirst
+		}, device ? templates : templatesNow());
+		setSaveTplBusy(true);
+		try {
+			if (device) {
+				const d = await dapi("/api/templates", { json: body });
+				setTemplates(d.templates || []);
+			} else setTemplates(await saveTemplate(body));
+			setActiveTemplate(String(body.name));
+			setSaveTplName(null);
+			toast(`Saved template “${body.name}” — Run on its chip at the top of New runs it, Schedule schedules it. Click to open Schedule.`, { onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
+				fromNew: true,
+				schedule: null
+			})) });
+		} catch (err) {
+			setError("Couldn't save the template: " + errMsg(err));
+		} finally {
+			setSaveTplBusy(false);
+		}
+	};
+	const clearDraft = () => {
+		resetForm("");
+		window.setTimeout(() => describeRef.current?.focus(), 0);
+	};
+	const draftTyped = hasTypedDraft({
+		describe,
+		title,
+		prompt,
+		prefilledPrompt: prefilledPrompt.current
+	});
+	const startFromMatch = (f, text) => {
+		setPlanNote("");
+		setError("");
+		folderDo({
+			t: "user-set",
+			path: f.path
+		});
+		setPrompt(text);
+		carried.current = text;
+		const label = f.name || leafName(f.path);
+		if (!f.is_git || agentMissing || agentSignedOut) {
+			setPage(2);
+			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+			focusFolderNext.current = true;
+			return;
+		}
+		const body = buildBody({
+			title: "",
+			repoPath: f.path,
+			prompt: text,
+			inPlace: false,
+			initRepo: false,
+			provisioned: false
+		});
+		delete body.profile_model;
+		postCreate(body).then((made) => {
+			if (made) toast(`Started in ${label} on a new branch`, { duration: 5e3 });
+		});
+	};
+	const { startReview, cancelDescribe, setUpMyself } = describeFlow({
+		describe,
+		prompt,
+		carried,
+		describing,
+		suggestions,
+		startFromMatch,
+		dapi,
+		planRun,
+		lastAnswer,
+		submitArmAt,
+		focusFolderNext,
+		foldOpenedByPlan,
+		folderDo,
+		planFolderDo,
+		setError,
+		setTitle,
+		setPrompt,
+		setInPlace,
+		setInitRepo,
+		setNewFolderOk,
+		setProvision,
+		setAdvancedOpen,
+		setPromptOpen,
+		setPlanError,
+		setPlanNote,
+		setDescribing,
+		setDescribeSlow,
+		setDescribeSince,
+		setDescribeFailed,
+		setPage
+	});
+	const liveTitles = (liveRows || []).map((r) => r.title);
+	const sendAll = page === 1 && !batch ? addressedAll(boxMatch, describe, liveTitles) : [];
+	const sendTo = sendAll[0] || null;
+	const agentOf = (t) => (liveRows || []).find((r) => r.title === t)?.program || "";
+	const sendToAgent = sendTo ? agentOf(sendTo) || boxMatch?.agent || "" : "";
+	const sendAlso = sendAll.slice(1).map((t) => ({
+		title: t,
+		agent: agentOf(t)
+	}));
+	const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
+	const manyOn = many.many && !sendTo && !badName;
+	const manyOver = manyOn ? overMaxWords(many.tasks.length) : "";
+	const manyNames = (() => {
+		if (!many.shown) return [];
+		const taken = new Set(device ? [] : takenNames(liveRows || [], aliases));
+		const prefix = folderCheck?.asked === folderPath && folderCheck?.branchPrefix || "";
+		const git = isGit && !general;
+		return many.tasks.map((task) => {
+			const nm = plannedName({
+				prefix,
+				title: "",
+				prompt: task,
+				taken,
+				folder: general ? "" : folderPath
+			});
+			taken.add(nm.title);
+			return git ? nm.branch : nm.title;
+		});
+	})();
+	const linePlaces = boxLines.map((t) => ({
+		other: otherPlace(lineGuesses[t], folderPath, general),
+		picked: linePicks[t] || null
+	}));
+	const placeLine = (i, pick) => {
+		const t = boxLines[i];
+		if (!t) return;
+		setLinePicks((m) => {
+			const next = { ...m };
+			if (pick) next[t] = pick;
+			else delete next[t];
+			return next;
+		});
+	};
+	const onePlace = !many.shown && !sendTo && !badName && linePlaces[0]?.other ? {
+		name: linePlaces[0].other.name,
+		onPick: () => {
+			const o = linePlaces[0].other;
+			pickPlace({
+				kind: "repo",
+				path: o.path,
+				label: o.name,
+				why: "",
+				guessed: false
+			});
+			describeRef.current?.focus();
+		}
+	} : null;
+	const startNow = () => {
+		const text = describe.trim();
+		if (!text || keeping) return;
+		if (sendAll.length > 1) {
+			sendToSessions(sendAll, addressedBody(describe));
+			return;
+		}
+		if (sendTo) {
+			sendToSession(sendTo, addressedBody(describe));
+			return;
+		}
+		if (badName) {
+			setError(badName);
+			return;
+		}
+		setError("");
+		noteStartedAnyway(text);
+		setPrompt(text);
+		carried.current = text;
+		if (manyOn) {
+			if (manyOver) {
+				setError(manyOver);
+				return;
+			}
+			const tasks = batchTasks(many.tasks, linePicks);
+			const key = JSON.stringify([device, tasks]);
+			if (manyRequest.current.key !== key) manyRequest.current = {
+				key,
+				id: "new-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)
+			};
+			setKeeping(true);
+			submitMany({
+				tasks,
+				requestId: manyRequest.current.id
+			}).finally(() => setKeeping(false));
+			return;
+		}
+		submit({ prompt: text });
+	};
+	startNowRef.current = startNow;
+	const sendToSession = async (target, words) => {
+		if (!words) {
+			setError("Write what " + target + " should do after its name.");
+			return;
+		}
+		setKeeping(true);
+		setError("");
+		try {
+			const r = await api("/api/router/send", { json: {
+				text: words,
+				target,
+				how: "name",
+				reason: "You named it",
+				confidence: "high"
+			} });
+			toast((r.item?.status === "queued" ? "Queued for " : "Sent to ") + target);
+			draftSpent.current = true;
+			closeDialog();
+		} catch (err) {
+			setError("Couldn't send it to " + target + ": " + errMsg(err));
+		} finally {
+			setKeeping(false);
+		}
+	};
+	const sendToSessions = async (targets, words) => {
+		if (!words) {
+			setError("Write what " + targets.join(" and ") + " should do after their names.");
+			return;
+		}
+		setKeeping(true);
+		setError("");
+		const outcomes = await Promise.allSettled(targets.map((target) => api("/api/router/send", { json: {
+			text: words,
+			target,
+			how: "name",
+			reason: "You named them",
+			confidence: "high"
+		} })));
+		const got = targets.filter((_, i) => outcomes[i].status === "fulfilled");
+		const failed = outcomes.flatMap((o, i) => o.status === "rejected" ? [{
+			title: targets[i],
+			error: errMsg(o.reason)
+		}] : []);
+		setKeeping(false);
+		if (!got.length) {
+			setError(sentToWords(got, failed));
+			return;
+		}
+		toast(sentToWords(got, failed), failed.length ? { error: true } : void 0);
+		draftSpent.current = true;
+		closeDialog();
+	};
+	const keepAsIdea = async () => {
+		const text = describe.trim();
+		if (!text || keeping) return;
+		setKeeping(true);
+		setError("");
+		try {
+			const texts = manyOn ? many.tasks : [text];
+			for (const t of texts) await api("/api/ideas", { json: { text: t } });
+			toast(texts.length > 1 ? "Saved " + texts.length + " ideas in Your list" : "Saved as an idea in Your list");
+			draftSpent.current = true;
+			closeDialog();
+		} catch (err) {
+			setError("Couldn't save it: " + errMsg(err));
+		} finally {
+			setKeeping(false);
+		}
+	};
+	const keepScheduled = async (sched) => {
+		const raw = describe.trim();
+		if (!raw || keeping) return;
+		const used = /* @__PURE__ */ new Set();
+		const bodies = (manyOn ? many.tasks : [raw]).map((said) => {
+			const task = scheduleFromText(said)?.prompt || said;
+			let name = scheduleName(task);
+			for (let k = 2; used.has(name); k++) name = scheduleName(task) + " " + k;
+			used.add(name);
+			return {
+				...templateFromForm({
+					name,
+					program: canonAgent(program),
+					repoPath: general ? "" : folderPath,
+					prompt: task,
+					inPlace: false,
+					provision: false,
+					strategy,
+					initRepo: false,
+					lane: draft.lane,
+					askFirst: draft.askFirst
+				}, device ? templates : templatesNow()),
+				schedule: scheduleBody(sched)
+			};
+		});
+		const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];
+		setKeeping(true);
+		setError("");
+		try {
+			const saved = [];
+			const asked = [...used];
+			for (const [i, body] of bodies.entries()) {
+				const r = await dapi("/api/templates", { json: body });
+				saved.push(String(r?.template?.name || asked[i] || ""));
+			}
+			if (!device) ensureTemplates(true);
+			toast(scheduledLine(sched), {
+				message: name,
+				...scheduledActions(saved, dapi, !device)
+			});
+			draftSpent.current = true;
+			closeDialog();
+		} catch (err) {
+			setError("Couldn't schedule it: " + errMsg(err));
+		} finally {
+			setKeeping(false);
+		}
+	};
+	const agentEntries = (() => {
+		const rows = providers.filter((p) => !installed || installed[p.name] !== false || p.name === program).map((p) => ({
+			id: p.name,
+			label: agentName(p.name),
+			checked: canonAgent(program) === p.name,
+			detail: agentPickNote(p.name, installed, device ? null : signedOut) || void 0,
+			onSelect: () => chooseAgent(p.name)
+		}));
+		return rows.length ? rows : [{
+			label: "No agent found",
+			disabled: "install one in Setup"
+		}];
+	})();
+	const accountChip = !device && (authProfiles?.profiles || []).length > 0 ? (() => {
+		const profs = authProfiles?.profiles || [];
+		const { label, title, nowOn } = accountFace(profs, authProfiles?.default_profile, profileId, roomPick);
+		const roomRow = (id) => !profileId && roomPick?.profile_id === id ? "next with room" : void 0;
+		return {
+			label,
+			entries: [
+				{
+					id: "",
+					label: "The next one with room",
+					detail: nowOn ? "now " + nowOn : void 0,
+					checked: !profileId,
+					onSelect: () => setAccount("")
+				},
+				{
+					id: "default",
+					label: "CLI's own login",
+					detail: roomRow("default"),
+					checked: profileId === "default",
+					onSelect: () => setAccount("default")
+				},
+				{ kind: "group" },
+				...profs.map((p) => ({
+					id: p.id,
+					label: p.label || p.id,
+					detail: roomRow(p.id),
+					checked: profileId === p.id,
+					onSelect: () => setAccount(p.id)
+				}))
+			],
+			title
+		};
+	})() : null;
+	const anotherFolder = () => {
+		openFolderPicker({
+			title: "Where should it start?",
+			device: device || "",
+			start: !general && folderPath || homePath || "",
+			anchor: typeof document !== "undefined" ? document.getElementById("new-folder-chip") : null,
+			onPick: (path) => pickPlace({
+				kind: "repo",
+				path,
+				label: leafName(path),
+				why: "",
+				guessed: false
+			})
+		});
+	};
+	const folderChip = {
+		general,
+		label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
+		title: general ? "No folder, no git: ask or do anything on this computer" : folderPath,
+		entries: [
+			{
+				id: "general",
+				label: "No project",
+				detail: "no folder, no git",
+				icon: "terminal",
+				checked: general,
+				onSelect: () => pickPlace({
+					kind: "general",
+					path: "",
+					label: GENERAL_SAYS,
+					why: "",
+					guessed: false
+				})
+			},
+			{ kind: "group" },
+			...suggestions.slice(0, 8).map((f) => ({
+				id: f.path,
+				label: f.name || leafName(f.path),
+				sub: shortPath(f.path, homePath),
+				title: f.path,
+				checked: !general && f.path === folderPath,
+				onSelect: () => pickPlace({
+					kind: "repo",
+					path: f.path,
+					label: f.name || leafName(f.path),
+					why: "",
+					guessed: false
+				})
+			})),
+			...folderPath && !general && !suggestions.some((f) => f.path === folderPath) ? [{
+				id: folderPath,
+				label: leafName(folderPath),
+				sub: shortPath(folderPath, homePath),
+				title: folderPath,
+				checked: true
+			}] : [],
+			{ kind: "group" },
+			{
+				id: "other",
+				label: "Another folder…",
+				icon: "folder",
+				onSelect: () => anotherFolder()
+			}
+		]
+	};
+	const idleHere = (liveRows || []).filter((r) => !r.title.includes("::") && hereSession(r).state === "idle").map((r) => r.title);
+	const sleepThenStart = async () => {
+		try {
+			toast(sleptLine(await memoryConfirmDeps.sleepIdle()));
+		} catch (err) {
+			setError("Couldn't put idle sessions to sleep: " + errMsg(err));
+			return;
+		}
+		if (!device && !auto) {
+			startNow();
+			return;
+		}
+		startAfterSleep.current = true;
+		setAutoPicked(false);
+		setDevicePick("");
+	};
+	const pickSetup = (t) => {
+		fillFromTemplate(t);
+		if (t.repo_path) {
+			placePicked.current = true;
+			setGeneral(false);
+		}
+		if (t.prompt) setDescribe(t.prompt);
+		setError("");
+		window.setTimeout(() => describeRef.current?.focus(), 0);
+	};
+	const setupTemplates = device ? templates : templatesNow();
+	const setupProblem = setupName === null ? "" : setupNameProblem(setupName, setupTemplates) || (!folderPath && !general && !describe.trim() ? "Pick a folder or write a task first." : "");
+	const saveSetup = async () => {
+		if (setupName === null || setupProblem || setupBusy) return;
+		const lane = laneOfRoute(route);
+		const body = templateFromForm({
+			name: setupName.trim(),
+			program: canonAgent(program),
+			repoPath: general ? "" : folderPath,
+			prompt: describe.trim(),
+			inPlace: inPlace && !laneNeedsWorktree,
+			provision: provisionOn,
+			strategy,
+			initRepo,
+			lane: lane || draft.lane,
+			askFirst: draft.askFirst
+		}, setupTemplates);
+		setSetupBusy(true);
+		try {
+			if (device) {
+				const d = await dapi("/api/templates", { json: body });
+				setTemplates(d.templates || []);
+			} else setTemplates(await saveTemplate(body));
+			setActiveTemplate(String(body.name));
+			setSetupName(null);
+			toast("Saved setup “" + body.name + "”: it is under Saved setups next time");
+		} catch (err) {
+			setError("Couldn't save the setup: " + errMsg(err));
+		} finally {
+			setSetupBusy(false);
+		}
+	};
+	const short = shortThere && !auto && device === shortThere.device ? shortThere : null;
+	const startHereAnyway = () => {
+		setShortThere(null);
+		startAnyway.current = true;
+		if (describe.trim()) startAfterSleep.current = true;
+		setAutoPicked(false);
+		setDevicePick("");
+	};
+	const computerChip = startable.length > 0 || autoActive ? {
+		short: short ? {
+			why: SHORT_HERE,
+			onHere: startHereAnyway
+		} : void 0,
+		label: auto ? "Auto" : device ? (short ? "on " : "") + deviceLabel(startable.find((d) => d.device === device), startable, devicesResp?.self?.host || "") : "this computer",
+		title: auto ? autoLine(decision, deciding) : "The computer the session lives on: its folders, its agents, its accounts",
+		entries: [
+			...autoActive ? [{
+				id: AUTO,
+				label: "Auto",
+				detail: "the computer with the most room",
+				checked: auto,
+				onSelect: () => setAutoPicked(true)
+			}] : [],
+			{
+				id: "here",
+				label: "This computer",
+				detail: devicesResp?.self?.host || void 0,
+				checked: !auto && !device,
+				onSelect: () => {
+					setAutoPicked(false);
+					setDevicePick("");
+				}
+			},
+			...startable.map((d) => ({
+				id: d.device,
+				label: deviceLabel(d, startable, devicesResp?.self?.host || ""),
+				checked: !auto && device === d.device,
+				onSelect: () => {
+					setAutoPicked(false);
+					setDevicePick(d.device);
+				}
+			})),
+			...idleHere.length ? [{ kind: "group" }, {
+				id: "sleep-start",
+				label: "Start here after sleeping idle sessions",
+				icon: "moon",
+				disabled: describe.trim() ? void 0 : "write the task first",
+				onSelect: () => void sleepThenStart()
+			}] : []
+		]
+	} : null;
+	const routeWhy = (id) => newRouteWhy(id, plans.data, {
+		git: config?.caps?.git !== false,
+		general,
+		prOk,
+		prWhy
+	});
+	const signedOutNote = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "nf-git-nudge nf-agent-missing",
+		id: "new-agent-signin",
+		role: "status",
+		children: [
+			agentSignedOutLine(canonAgent(program)),
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				id: "new-agent-signin-btn",
+				onClick: () => setSignInFor(canonAgent(program)),
+				children: "Sign in…"
+			})
+		]
+	});
+	const missingNote = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "nf-git-nudge nf-agent-missing",
+		id: "new-agent-missing",
+		role: "status",
+		children: [
+			agentMissing,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				id: "new-agent-open-setup",
+				onClick: () => {
+					closeDialog();
+					useUi.getState().openDialogFor("setup");
+				},
+				children: "Open Setup"
+			})
+		]
+	});
+	const describeProps = {
+		batch,
+		describe,
+		setDescribe,
+		describing,
+		describeRef,
+		runMode,
+		cancelDescribe,
+		draft,
+		planNoteShown,
+		planError,
+		setPlanError,
+		describeFailed,
+		fillFormInstead: setUpMyself,
+		newFolderRow: missingRow,
+		runBrowse,
+		setRunBrowse,
+		repoPath,
+		folderDo,
+		suggestions,
+		device,
+		homePath,
+		onClear: draftTyped ? clearDraft : void 0,
+		agentNote: agentMissing ? missingNote : agentSignedOut ? signedOutNote : null,
+		agentLabel: agentName(canonAgent(program)),
+		describeSince,
+		onEnterStart: startReview
+	};
+	const runTpl = device ? void 0 : (t) => {
+		closeDialog();
+		runTemplateNow(t.name);
+	};
+	const scheduleTpl = device ? void 0 : (t) => useUi.getState().openDialogFor("templates", templatesTarget({
+		fromNew: true,
+		schedule: t.name
+	}));
+	const pickTpl = (t) => {
+		fillFromTemplate(t);
+		if (page === 1) {
+			if (!t.prompt && describe.trim()) {
+				setPrompt(describe.trim());
+				carried.current = describe.trim();
+			}
+			setPage(2);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-dialog",
+		className: "modal top-dialog",
+		ref: rootRef,
+		onClick: (e) => {
+			if (e.target === e.currentTarget) closeDialog();
+		},
+		onKeyDown: (e) => {
+			if (e.key === "Tab" && rootRef.current) trapTab(e, rootRef.current);
+			if (e.key === "Escape") {
+				e.preventDefault();
+				if (browserOpen) folderDo({ t: "browse-cancel" });
+				else closeDialog();
+			} else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+				e.preventDefault();
+				if (oneScreen) {
+					startNow();
+					return;
+				}
+				if (ctrlEnterAction({
+					page,
+					runMode
+				}) === "start") startReview();
+				else submit();
+			}
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalFocus, { panel: rootRef }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("form", {
+				id: "new-form",
+				ref: dropZoneRef,
+				className: "ta-drop" + (oneScreen ? " nw-form" : ""),
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-labelledby": "new-dialog-title",
+				onSubmit: (e) => {
+					e.preventDefault();
+					if (oneScreen) startNow();
+					else submit();
+				},
+				children: oneScreen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkWindow, {
+					titleId: "new-dialog-title",
+					text: describe,
+					setText: (t) => {
+						setDescribe(t);
+						if (error) setError("");
+					},
+					boxRef: describeRef,
+					onStart: startNow,
+					busy: keeping || error === "Creating…",
+					sendTo,
+					sendToAgent,
+					sendAlso,
+					unknownName: badName,
+					hint: null,
+					many: sendTo || badName ? void 0 : many,
+					manyNames,
+					manyRoom,
+					linePlaces,
+					onPlaceLine: placeLine,
+					onePlace,
+					setups: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedSetupsChip, {
+						templates: setupTemplates,
+						active: activeTemplate,
+						onPick: pickSetup,
+						onManage: () => useUi.getState().openDialogFor("templates", templatesTarget({
+							fromNew: true,
+							schedule: null
+						}))
+					}),
+					boxTools: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoxTools, {
+						boxRef: describeRef,
+						text: describe,
+						setText: setDescribe,
+						saved: savedPresets,
+						onInserted: many.keepOne
+					}),
+					kept: keptLine && keptStill(describe, keptText.current) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "nw-kept",
+						id: "new-kept",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "undo",
+								size: 14
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Kept from last time" }),
+							" · typing replaces it ·",
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "linklike",
+								id: "new-kept-clear",
+								title: "Empty the box and start again",
+								onClick: clearDraft,
+								children: "Clear"
+							})
+						]
+					}) : null,
+					keepMore: keepEntries({
+						onSaveSetup: () => setSetupName(""),
+						onFileTicket: () => setTicketBrief(describe.trim()),
+						several: manyOn
+					}),
+					below: setupName !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveSetupRow, {
+						name: setupName,
+						setName: setSetupName,
+						problem: setupProblem,
+						busy: setupBusy,
+						onSave: () => void saveSetup(),
+						onCancel: () => setSetupName(null)
+					}) : !sendTo && !badName && !many.shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContinueThere, {
+						text: describe,
+						repoPath: general ? "" : repoPath,
+						rows: liveRows || [],
+						onDone: () => {
+							draftSpent.current = true;
+							closeDialog();
+						}
+					}) : null,
+					onSendInstead: (t) => {
+						setDescribe(sendInsteadText(t, describe));
+						describeRef.current?.focus();
+					},
+					agent: {
+						program: canonAgent(program),
+						label: program ? agentName(canonAgent(program)) : "Pick an agent",
+						title: "The agent that does the work",
+						entries: agentEntries
+					},
+					account: accountChip,
+					folder: folderChip,
+					computer: computerChip,
+					note: agentMissing ? missingNote : agentSignedOut ? signedOutNote : swapNote || missingRow || plainNote,
+					purpose: plainFolder && !general && !initRepo ? NEW_PURPOSE_PLAIN : void 0,
+					route,
+					onRoute: (id) => setRoute(id),
+					plans: plans.data,
+					kinds: kinds.data,
+					routeWhy,
+					routeWhose: routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : ""),
+					startNote: startNote(route, plans.data, {
+						askFirst: draft.askFirst,
+						gap: general ? null : repoGap
+					}),
+					recent,
+					onRecent: (r) => {
+						setDescribe(r.isNew || !r.target ? r.text : sendInsteadText(r.target, r.text));
+						describeRef.current?.focus();
+					},
+					error: error === "Creating…" ? "" : error,
+					onMore: setUpMyself,
+					onCancel: closeDialog,
+					onClose: closeDialog,
+					onIdea: () => void keepAsIdea(),
+					onSchedule: (sc) => void keepScheduled(sc),
+					scheduleFirst
+				}), ticketBrief !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+					size: "M",
+					title: "File it as a ticket",
+					purpose: "Your words become the ticket's brief, written into the tracker you pick.",
+					onCancel: () => setTicketBrief(null),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewTicketPane, {
+						brief: ticketBrief,
+						onClose: () => setTicketBrief(null)
+					})
+				}) : null] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, {
+						onClose: closeDialog,
+						plain: plainFolder && !general && !initRepo
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "nf-body",
+						children: [(startable.length > 0 || autoActive) && !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							id: "new-device-row",
+							className: "rt-row rt-row-top",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rt-label",
+								children: "Runs on"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rt-ctl",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									id: "new-device",
+									label: "Runs on",
+									value: auto ? AUTO : device,
+									onChange: (v) => {
+										setAutoPicked(v === AUTO);
+										if (v !== AUTO) setDevicePick(v);
+									},
+									title: "The computer the session lives on — its folders, its agents, its accounts",
+									items: [
+										...autoActive ? [{
+											id: AUTO,
+											label: "Auto"
+										}] : [],
+										{
+											id: "",
+											label: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"
+										},
+										...startable.map((d) => ({
+											id: d.device,
+											label: deviceLabel(d, startable, devicesResp?.self?.host || "")
+										}))
+									]
+								}), auto && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									id: "new-auto-line",
+									className: "nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : ""),
+									title: placementDetails ? (decision?.candidates || []).map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`).join("\n") : void 0,
+									children: autoLine(decision, deciding)
+								})]
+							})]
+						}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DescribeSection, { ...describeProps }),
+							!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								id: "new-general-door",
+								className: "nf-general-door",
+								onClick: openGeneral,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nf-general-door-title",
+									children: GENERAL_SAYS
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nf-general-door-says muted",
+									children: "General — no project needed: no repo, no git. Type what you want and go."
+								})]
+							}),
+							!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
+								landing: true,
+								templates,
+								activeTemplate,
+								onPick: pickTpl,
+								onRun: runTpl,
+								onSchedule: scheduleTpl
+							})
+						] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskField, {
+								prompt,
+								setPrompt,
+								presetValue,
+								setPresetValue,
+								savedPresets
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhereRow, {
+								guess: placeGuess,
+								general,
+								folder: repoPath,
+								guessing,
+								onPick: pickPlace
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "nf-quick",
+								children: [general ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GeneralPlace, { onChange: () => {
+									placePicked.current = true;
+									setGeneral(false);
+								} }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderField, {
+									device,
+									repoRef,
+									repoPath,
+									folderPath,
+									folderDo,
+									search,
+									searchHits,
+									searchSel,
+									setSearchSel,
+									setSearchOpen,
+									selIndex,
+									browserOpen,
+									pickMatch
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentFields, {
+									program,
+									providers,
+									installed,
+									signedOut: device ? null : signedOut,
+									setAgent: chooseAgent,
+									device,
+									authProfiles,
+									profileId,
+									pendingProfile,
+									setAccount,
+									closeDialog,
+									foldMissing: true
+								})]
+							}),
+							agentMissing && missingNote,
+							agentSignedOut && signedOutNote,
+							!agentMissing && !agentSignedOut && swapNote,
+							!general && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderAids, {
+								searchHits,
+								selIndex,
+								searchListRef,
+								setSearchSel,
+								pickMatch,
+								homePath,
+								newFolderRow: missingRow,
+								gitAsked: config?.caps?.git !== false,
+								plainFolder,
+								initRepo,
+								armInitRepo,
+								suggestions,
+								folderPath,
+								folderDo,
+								browserOpen,
+								device
+							}),
+							gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksIn, {
+								inPlace,
+								setInPlace,
+								setProvision,
+								provisionOn,
+								laneNeedsWorktree,
+								draft,
+								splitOn,
+								setSplit,
+								worktreeClamped,
+								isGit,
+								name: branchKnown ? planned : null,
+								prefix: folderCheck?.branchPrefix || "",
+								baseLabel,
+								continueBranch,
+								sharers,
+								others,
+								plainFolder,
+								plain: plainAskProps
+							}),
+							gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								id: "new-ft-row",
+								className: "rt-row rt-row-top",
+								"data-caps": "git",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "rt-label",
+									children: "Route"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rt-ctl",
+									children: [splitOn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaneRoutePicker, {
+										id: "new-lane-form",
+										label: "Route",
+										value: draft.lane,
+										onChange: (l) => setRoute(routeOfLane(l)),
+										disabledReason: Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										id: "new-lane-form",
+										className: "lane-route-picker",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
+											label: "Route",
+											value: route,
+											onChange: (id) => setRoute(id),
+											plans: plans.data,
+											kinds: kinds.data,
+											why: (id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")
+										})
+									}), !prOk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "nf-opt-help muted",
+										id: "new-ft-github",
+										title: prWhy,
+										children: [
+											"Open a PR and Merge when green need GitHub — connect it in",
+											" ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "linklike",
+												id: "new-ft-github-connect",
+												title: "Open Settings → Connections (what you typed here stays)",
+												onClick: () => {
+													closeDialog();
+													openSettings("connections");
+												},
+												children: "Settings → Connections"
+											}),
+											"."
+										]
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+								id: "new-advanced",
+								className: "nf-advanced",
+								open: advancedOpen,
+								onToggle: (e) => {
+									const el = e.target;
+									setAdvancedOpen(el.open);
+									if (el.open && typeof el.scrollIntoView === "function") el.scrollIntoView({
+										behavior: "smooth",
+										block: "start"
+									});
+								},
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [FOLD_WORDS, moreSummary ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "nf-fold-sum",
+									id: "new-advanced-sum",
+									children: ["— ", moreSummary]
+								}) : null] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "nf-advanced-body",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
+											templates,
+											activeTemplate,
+											onPick: pickTpl,
+											onRun: runTpl,
+											onSchedule: scheduleTpl
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "nf-tpl-hint muted",
+											id: "new-templates-hint",
+											children: "Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule."
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelRow$1, {
+											agentModels,
+											accountPin: !device && effectiveProfile?.model || "",
+											selectedProfile,
+											profileId,
+											profileModel,
+											setProfileModel,
+											profileModels,
+											program,
+											canonAgent
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+											"Name",
+											" ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "muted",
+												children: "— optional; empty names it from the task"
+											})
+										] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											id: "new-title",
+											ref: titleRef,
+											autoComplete: "off",
+											maxLength: MAX_TITLE_LEN,
+											placeholder: planned.from === "none" ? "named from the task" : planned.title,
+											value: title,
+											onChange: (e) => setTitle(e.target.value)
+										})] }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveTemplateRow, { saveTpl: {
+											name: saveTplName,
+											setName: setSaveTplName,
+											busy: saveTplBusy,
+											save: () => void saveAsTemplate(),
+											blocked: saveTplBlocked
+										} }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+											id: "new-deep",
+											className: "nf-advanced nf-deep",
+											open: deepOpen,
+											onToggle: (e) => {
+												const el = e.target;
+												e.stopPropagation();
+												setDeepOpen(el.open);
+												if (el.open && typeof el.scrollIntoView === "function") el.scrollIntoView({
+													behavior: "smooth",
+													block: "nearest"
+												});
+											},
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: ["Advanced", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+												className: "nf-fold-sum",
+												id: "new-deep-sum",
+												children: ["— ", deepSummary]
+											})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "nf-advanced-body",
+												children: [
+													gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+														className: "check rt-ask" + (askWhy ? " disabled" : ""),
+														id: "new-ask-row",
+														title: askWhy || ASK_FIRST_DESC,
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "checkbox",
+																id: "new-lane-form-ask",
+																checked: !askWhy && draft.askFirst,
+																disabled: !!askWhy,
+																onChange: (e) => draft.setAskFirst(e.target.checked)
+															}),
+															ASK_FIRST_LABEL,
+															askWhy && !splitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "muted",
+																children: " (needs Commit or further)"
+															})
+														]
+													}),
+													gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														id: "new-split-row",
+														"data-caps": "git",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SplitCheck, {
+																id: "new-split",
+																split,
+																onSplit: toggleSplit,
+																gate: mcpOk,
+																maxPieces: clampSplit(maxPieces, splitLimit),
+																onMaxPieces: (n) => setMaxPieces(clampSplit(n, splitLimit)),
+																limit: splitLimit,
+																text: prompt || describe
+															}),
+															!splitOn && mcpOk.reason !== SERVER_NO_SPLIT && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																className: "nf-opt-help muted",
+																id: "new-split-help",
+																children: [
+																	"Lets the agent break a big task into up to ",
+																	clampSplit(maxPieces, splitLimit),
+																	" parallel workers — you approve the split first."
+																]
+															}),
+															splitSum && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																className: "rt-sum",
+																"aria-live": "polite",
+																children: [
+																	splitSum.lead,
+																	" ",
+																	splitSum.tail && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "muted",
+																		children: splitSum.tail
+																	}),
+																	" ",
+																	/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "muted",
+																		children: "The account, plan-first, launch flags and git options don't apply to a split."
+																	})
+																]
+															})
+														]
+													}),
+													gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GitOptions, {
+														provision,
+														setProvision,
+														setInPlace,
+														provisionOn,
+														offerProvision,
+														provisionBlocked,
+														armInitRepo,
+														strategy,
+														setStrategy,
+														worktreeMode,
+														branches,
+														baseBranch,
+														setBaseBranch,
+														canContinue,
+														continueOn,
+														setContinueOn,
+														initRepo,
+														setInitRepo,
+														isGit,
+														plainFolder
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanFirstRow, {
+														prompt,
+														planOk,
+														planFirst,
+														setPlanFirst
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaunchFold, {
+														launchOpen,
+														setLaunchOpen,
+														launchArgs,
+														setLaunchArgs,
+														program
+													})
+												]
+											})]
+										})
+									]
+								})]
+							})
+						] })]
+					}),
+					!runMode && open && page === 2 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContinueThere, {
+						text: prompt,
+						repoPath: general ? "" : repoPath,
+						rows: liveRows || [],
+						onDone: () => {
+							draftSpent.current = true;
+							closeDialog();
+						}
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FooterActions, {
+						error,
+						page,
+						setPage,
+						runMode,
+						describing,
+						describeSlow,
+						draft,
+						startRun,
+						startReview,
+						setUpMyself,
+						startBlocked
+					})
+				] })
+			}),
+			signInFor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "nf-signin-host",
+				onKeyDown: (e) => e.stopPropagation(),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInWindow, {
+					provider: signInFor,
+					onClose: () => {
+						setSignInFor("");
+						notifyConnectionsChanged();
+						refreshAgentState();
+					}
+				})
+			})
+		]
+	});
+}
+function NewHead({ onClose, help, plain }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
+		title: NEW_TITLE,
+		purpose: plain ? NEW_PURPOSE_PLAIN : NEW_PURPOSE,
+		onClose,
+		titleId: "new-dialog-title",
+		help
+	});
+}
+//#endregion
+export { CodeMap, FirstRun, HomeOverView, HomePane, HomeRow, NewSessionDialog, NewStart, PastSessionDialog, ReportsPage, SettingsPage, SkyView };

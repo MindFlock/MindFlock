@@ -114,12 +114,12 @@
 .dcc-glyph .dc-icon {
   color: inherit;
 }
+/* What a person decides from is never cut: the headline and its line wrap
+   (a tile showed "does it loo…"). */
 .dcc-hl {
   grid-area: hl;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-weight: var(--fw-medium);
 }
 .dcc-more {
@@ -138,9 +138,7 @@
   grid-area: look;
   padding-top: var(--sp-1);
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -156,22 +154,26 @@
   color: var(--muted);
   font-size: var(--fs-micro);
 }
+/* The answers wrap onto another line rather than run off the card: in a
+   2x2 grid a right-aligned row that did not fit lost its start ("t
+   quite…"). A button keeps its words whole; a label longer than the card
+   wraps inside its button. */
 .dcc-acts {
   grid-area: acts;
   display: inline-flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
   min-width: 0;
 }
 .dcc-acts .btn {
-  max-width: 260px;
-  min-width: 0;
-  /* Cut sideways only: the 28 px hit area (styles/base.css) reaches above
-     and below the 24 px button. */
-  overflow-x: clip;
-  overflow-y: visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 0 0 auto;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--ctl-h-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 /* The card's ⋯ sits 0 to 2 px above its answers, and the card ends 7 px
    below them: the ⋯ reaches 4 px up and the answers 4 px down, neither
@@ -235,7 +237,7 @@
   }
 }
 /* Narrow (a phone list, a small tile): the buttons take their own row,
-   right-aligned, so both stay whole. */
+   from the left, wrapping, so every one stays whole. */
 @container (max-width: 380px) {
   .dcc {
     grid-template-areas:
@@ -246,9 +248,8 @@
       ". said said"
       ". note note";
   }
-  .dcc-acts .btn {
-    max-width: none;
-    flex: 0 1 auto;
+  .dcc-acts {
+    justify-content: flex-start;
   }
 }
 
@@ -494,9 +495,7 @@
 }
 .dcc-look-exact .dcc-look-text {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .dcc-look-exact .dcc-plan-toggle {
   flex: none;

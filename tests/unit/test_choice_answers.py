@@ -280,12 +280,13 @@ def test_the_phone_card_has_the_answers_as_rows(monkeypatch):
     got = _phone(card, PHONE_LOOK)
     assert got == {
         "rows": True,
-        # Each answer with its one-line explanation, as on the desktop.
+        # Each answer, numbered as the terminal numbers it, with its one-line
+        # explanation, as on the desktop (w138: the terminal's own answers,
+        # every one; none sent to the session).
         "btns": [
-            "Postgreswhat the API already uses",
-            "SQLiteone file, no server",
-            "Redisfast, but not kept on disk",
-            "More\u2026Every answer, in the session",
+            "1. Postgreswhat the API already uses",
+            "2. SQLiteone file, no server",
+            "3. Redisfast, but not kept on disk",
         ],
         "why": None,
         "hint": "Tap an answer \u00b7 Swipe \u2191 next",

@@ -134,7 +134,14 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
         if c.get("kind") not in ("choice", "overlap") and _title(c)
     ]
     outward = [c for c in cards if (c.get("yes") or {}).get("outward")]
-    stays = [c for c in cards if not (c.get("yes") or {}).get("outward")]
+    # A careful Yes (round 2: a permission to run rm -rf, a deploy) takes no
+    # key whether or not it sends work out.
+    stays = [
+        c
+        for c in cards
+        if not (c.get("yes") or {}).get("outward")
+        and not (c.get("yes") or {}).get("careful")
+    ]
     assert len(outward) >= 3 and stays, (
         [_title(c) for c in outward],
         [_title(c) for c in stays],
@@ -154,9 +161,37 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
         _hash(page, "#needs-you/" + t)
         card = _card(page)
         expect(card.locator(".dc-session")).to_contain_text(t, timeout=10_000)
+        held = bool(
+            (c.get("yes") or {}).get("outward") or (c.get("yes") or {}).get("careful")
+        )
+        block = card.locator("section.ab")
+        if c.get("answer") and block.count():
+            # A prompt drawn as the answer block (w138): its numbers follow
+            # the same rule (round 2) — "1" on a held Yes says why, answers
+            # nothing; a plain one keeps its number.
+            if held:
+                line = block.locator(".ab-line")
+                for i in range(4):
+                    time.sleep(0.6)
+                    page.keyboard.press("1")
+                    try:
+                        line.wait_for(timeout=1_000)
+                        break
+                    except Exception:  # noqa: BLE001
+                        continue
+                presses[t] = i + 1
+                expect(line).to_contain_text(
+                    (
+                        "No key answers this"
+                        if c["yes"].get("careful")
+                        else "A plain number is off here"
+                    ),
+                    timeout=2_000,
+                )
+            continue
         yes = card.locator("button.dc-yes")
         kbd = [k.strip() for k in yes.locator("kbd").all_inner_texts()]
-        if (c.get("yes") or {}).get("outward"):
+        if (c.get("yes") or {}).get("outward") or (c.get("yes") or {}).get("careful"):
             careful = bool(c["yes"].get("careful"))
             assert "Y" not in kbd, (t, kbd)
             if careful:
@@ -980,3 +1015,42 @@ def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):
         "Looks great: commit, push, open PR"
     )
     assert fleet.get("/api/carry").get("rules") == rules_before
+
+
+def test_k_y_on_a_plain_permission_in_the_corner_answers_it(fleet, surface):
+    """Round 2: a plain permission is answered in the corner with Yes and No
+    (its No's why is optional). worker-api asks ``ls build/corner``; Alt+A,
+    then Y: the stub agent hears the key on its question screen (its record
+    is written before the screen changes), and the card is gone."""
+    page = surface("desk", "")
+    _one_calm_pane(page)
+    corner = page.locator("aside.corner-card")
+    roles = json.loads(fleet.roles_path.read_text())
+    calm = dict(roles.get("worker-api") or {})
+    roles["worker-api"] = {
+        **calm,
+        "screen": "ask",
+        "ask": {"tool": "Bash command", "command": "ls build/corner"},
+    }
+    fleet.set_roles(roles)
+    try:
+        wait_for(lambda: _card_id(fleet, "worker-api"), 30, what="worker-api's ask")
+        _go_to_corner(page, corner, "worker-api")
+        expect(corner.locator(".corner-yes")).to_be_visible()
+        expect(corner.locator(".corner-no")).to_be_visible()
+        before = len(fleet.keys_heard("worker-api"))
+        page.keyboard.press("y")
+        wait_for(
+            lambda: len(fleet.keys_heard("worker-api")) > before,
+            15,
+            what="Y to reach worker-api",
+        )
+        heard = fleet.keys_heard("worker-api")[before:]
+        assert heard[0]["screen"] == "ask", heard
+        wait_for(lambda: not _card_id(fleet, "worker-api"), 20, what="its card to go")
+        expect(
+            page.locator("aside.corner-card[aria-label='worker-api asks you']")
+        ).to_have_count(0, timeout=10_000)
+    finally:
+        roles["worker-api"] = calm
+        fleet.set_roles(roles)

@@ -1,4 +1,4 @@
-/** Pictures in the top box and the Dispatch panel (omnibox/topBoxFiles,
+/** Pictures in the top box and Home (omnibox/topBoxFiles,
  * hub/HubAttach useHubComposer): a chip at once, Enter waits for the
  * upload and never sends without it, pictures alone are asked about, ✕
  * takes a file back unless something else uses it. */
@@ -80,7 +80,7 @@ describe("a send waits for its pictures", () => {
 
 describe("wired into both boxes", () => {
   const top = SRC("components/omnibox/TopBox.tsx");
-  const dsp = SRC("components/dispatch/Dispatch.tsx");
+  const home = SRC("components/home/HomeField.tsx");
   it("the top box: paste, drop, chips, paperclip; Enter and a row click wait; alone is asked", () => {
     expect(top).toContain("const files = useTopBoxFiles(fieldRef, text, write);");
     for (const w of ["onPaste={files.composer.onPaste}", "onDrop={files.composer.onDrop}", "{files.composer.chips}", "{files.composer.attach}", "files.composer.onInput(e.target);"])
@@ -92,12 +92,10 @@ describe("wired into both boxes", () => {
     expect(top).toMatch(/onClick=\{\(\) => \{\s*if \(files\.waitThen\(/);
     expect(ALONE_WORDS.length).toBeLessThanOrEqual(80);
   });
-  it("the Dispatch panel: the same, and its line says it is sending the picture", () => {
-    expect(dsp).toContain("const files = useTopBoxFiles(fieldRef, text, setText);");
-    expect(dsp).toContain("if (files.waitThen(() => pressEnter(fieldRef.current))) return;");
-    expect(dsp).toContain("files.composer.busy ? WAIT_WORDS");
-    expect(dsp).toContain("{files.composer.chips}");
+  it("Home's field: the same draft, so a picture's code typed in either goes with it", () => {
+    expect(home).toContain("topBoxDraft");
   });
+
 });
 
 describe("the composer's chips", () => {

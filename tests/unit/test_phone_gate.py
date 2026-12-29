@@ -72,6 +72,8 @@ PINNED_ALLOW_LIST = [
     ("GET", "<agent logos>"),
     ("GET", "<fonts>"),
     ("GET", "/api/decisions"),
+    ("GET", "/api/home"),
+    ("WS", "/api/home/live"),
     ("POST", "/api/decisions/[^/]+/[^/]+"),
     ("POST", "/api/mobile/cards/answer"),
     ("GET", "/api/mobile/summary"),
@@ -257,6 +259,8 @@ def test_every_route_the_app_serves_is_refused_unless_allow_listed():
     assert passed == {
         "GET /m",
         "GET /api/decisions",
+        "GET /api/home",
+        "WS /api/home/live",
         "POST /api/decisions/{card_id}/{op}",
         "POST /api/mobile/cards/answer",
         "GET /api/mobile/summary",

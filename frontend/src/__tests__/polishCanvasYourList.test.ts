@@ -103,9 +103,8 @@ describe("the notifications nudge waits for Needs you", () => {
     // Asked here, or for this person on any address (the synced mark).
     expect(chip).toContain("asked: nudgeAsked(readFlag(NUDGE_ASKED_KEY), toursSeen), view, dialog })");
     expect(chip).toContain("}, [needs, view, dialog, pulled, toursSeen]);");
-    // The Dispatch panel counts as one: its writing box is in that corner.
-    expect(chip).toContain('openDialog || (panel ? "dispatch" : null)');
-    expect(chip).toContain("toastStore.dismiss(NUDGE_TOAST);");
+    // The docked panel is gone (Home opens over the grid): the open dialog alone.
+    expect(chip).toContain("const dialog = openDialog;");
   });
 });
 

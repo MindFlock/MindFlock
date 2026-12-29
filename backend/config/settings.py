@@ -1682,7 +1682,8 @@ class GeneralSettings:
     ``shed_idle`` (default true: when memory stays
     critical, :mod:`backend.web.core.memory_shield` puts idle agents to
     sleep; false turns that off), ``heavy_gate`` (default true: agents' test
-    runs and builds go through ``mindflock slot``, :mod:`backend.heavy_gate`)
+    runs and builds go through ``mindflock slot`` and take turns, only in
+    sessions that don't ask for permission; :mod:`backend.heavy_gate`)
     and ``test_workers`` (the ``pytest -n`` cap; 0 = by CPU count). ``fleet_high`` (default ``"65%"``) is the
     share of RAM all agents together may use before the kernel throttles
     them as one (``MemoryHigh`` on the agents' slice). ``{}`` (the default)

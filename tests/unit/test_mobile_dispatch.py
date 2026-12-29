@@ -601,3 +601,29 @@ def test_the_phones_picker_agrees_with_its_lines():
     ]
     assert "pick.value = view.key;" in paint
     assert 'here.value = "here";' in paint
+
+
+def test_a_held_piece_offers_every_place_with_its_reason():
+    """Up to three sessions and a new one, as the desktop (Dispatch.tsx
+    HELD_CHOICES), each with the fact that tells it apart."""
+    held = {
+        "state": "held",
+        "to": None,
+        "undo": {"can": False},
+        "choices": [
+            {"kind": "session", "title": "a", "why": "changed cart.py 5 min ago"},
+            {"kind": "session", "title": "b", "why": "waits on you"},
+            {"kind": "session", "title": "c", "why": "its PR is open"},
+            {"kind": "new"},
+        ],
+    }
+    got = run(f"D.actionsFor({json.dumps(held)})")
+    picks = [a for a in got if a["act"] == "pick"]
+    assert [a["choice"] for a in picks] == [0, 1, 2, 3]
+    assert [a.get("why", "") for a in picks] == [
+        "changed cart.py 5 min ago",
+        "waits on you",
+        "its PR is open",
+        "",
+    ]
+    assert [a["primary"] for a in picks] == [True, False, False, False]

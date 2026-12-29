@@ -140,7 +140,12 @@ def test_both_phone_cards_draw_the_plan_as_text_and_it_scrolls_inside_the_card()
     assert "innerHTML" not in fn and "insertAdjacentHTML" not in fn
     assert '"Show all " + lines + " lines"' in fn
     assert '"Open the session"' in fn
-    assert 'if (c.kind === "plan" && c.plan) card.appendChild(planEl(' in src
+    # The plan once: drawn by the card unless its answer block already shows
+    # it (w138: the block carries the plan text).
+    assert (
+        'if (c.kind === "plan" && c.plan && !(abm && abm.what && abm.what.plan)) card.appendChild(planEl('
+        in src
+    )
     assert (
         'if (c.kind === "plan" && c.plan && stp && stp.planEl) card.appendChild(stp.planEl('
         in WORK.read_text()

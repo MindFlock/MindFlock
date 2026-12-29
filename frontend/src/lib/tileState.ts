@@ -16,6 +16,7 @@
  *   asleep                         st-waiting   Asleep             "Asleep. Wakes on your next message"
  *   asleep, with work to check     st-review    Review it          "Ready to review · asleep. Wakes on your next message"
  *   idle                           st-idle      Idle               "Idle. Ready for your next message"
+ *   idle, messages held            st-idle      Idle               "Idle. 2 messages wait until you send what you typed"
  *   landed                         st-landed    Landed             "Landed: PR #312 merged"
  *
  * The word is the icon's tooltip and screen-reader label; the sentence is
@@ -308,6 +309,14 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   // answers in the big card's words (SPEC §6.7, judge 7 daily 3); the line
   // stays while the card is not built yet.
   if (ss.readyToCheck) return make("st-review", "Done. Look over its work", { tip: aboutLine(inst), needsYou: true });
+  // Agents' messages held behind words you left in its box (walk F14): right
+  // to wait, so say why they do and what lets them in. Below every line
+  // that needs you or says what came of its work; above the plain idle ones.
+  const held = inst.queue?.mail_held || 0;
+  if (held > 0)
+    return make("st-idle", IDLE + ". " + heldLine(held), {
+      tip: "Messages from other sessions are typed in after the words in its box are sent or cleared.",
+    });
   // Idle says the state's own word first, as the rail, the Canvas and the
   // legend do (judge N9: "Done. Your turn" against "Idle"; SPEC §17.4
   // retires "Your turn").
@@ -319,6 +328,11 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   }
   if (fl?.state === "paused") return make("st-paused", stop ? "Route paused at " + stop : "Route paused", { word: "Paused", tip: ss.hint || "" });
   return make("st-idle", IDLE_LINE, { tip: aboutLine(inst) });
+}
+
+/** "2 messages wait until you send what you typed". */
+export function heldLine(n: number): string {
+  return (n === 1 ? "1 message waits" : n + " messages wait") + " until you send what you typed";
 }
 
 /** A route parked on you (waiting for you, failed) or paused: its strip

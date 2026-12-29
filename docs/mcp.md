@@ -521,6 +521,14 @@ JSON string, and a lone value where a list belongs (`keys: "1"` reads as
 `"--model opus"` is refused rather than turned into one token with a space in
 it.
 
+Home's agent (the Assistant, launched with `MINDFLOCK_MCP_ROLE=home`) gets
+one more, `home_reply(entry, text, rows?, confirm?)`: its answer to a Home
+entry, shown in the thread. Every call from it carries
+`X-MindFlock-Agent: home`, and the server refuses that agent any close,
+delete, merge or push (403 `home_confirm`). It asks instead with
+`confirm={act, targets, words}`, and the person's press in Home does it
+(see web-api.md "Home").
+
 | Tool | Kind | Auto-approved |
 |---|---|---|
 | `whoami` | read | yes |
@@ -2676,6 +2684,13 @@ message per pass, oldest first, and only when every gate passes:
   it would edit a buffer or run the line on another host. The message waits.
 - **Nobody is typing**: no keystrokes in that session for 45 s, from the web
   terminal or a raw `tmux attach`.
+- **No unsent words**: the input box holds no words a person typed and left
+  there, however long ago (read off the screen; the CLI's own grey suggestion
+  is no draft). Typing would join them, and the Enter would send both as one
+  prompt. While that holds the messages, the session row's `queue.mail_held`
+  counts them, and the Terminals tile says "Idle. 2 messages wait until you
+  send what you typed". Once the words are sent or cleared the lane types
+  them in turn and the count goes.
 - **No dialog on screen** (the screen-evidence guard, checked last on a fresh
   capture): the session's provider sees no live dialog at the bottom of the
   screen — a parse, or its waiting-prompt / trust phrases in the bottom 15

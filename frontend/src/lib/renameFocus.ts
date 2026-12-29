@@ -10,7 +10,12 @@
  *
  * `focusSpot` notes which of the session's elements has the keyboard;
  * `keepFocusAcrossRename` puts it back on the same kind of element under the
- * new title once that is mounted — unless the person has moved on by then. */
+ * new title once that is mounted — unless the person has moved on by then.
+ * A rescue (lib/focusHome: the focused row went, so focus went to the list's
+ * first row — another session's) is not the person moving on (walk F19: after
+ * Rename… from a row's menu the keyboard landed on the top row). */
+
+import { focusWasRescued } from "./focusHome";
 
 /** The attributes that tie an element to a session's title. */
 const ATTRS = ["data-title", "data-line"] as const;
@@ -25,11 +30,12 @@ export interface FocusSpot {
   term: boolean;
 }
 
-/** Which of `title`'s elements has the keyboard now, or null (none of them,
- * or no DOM at all). */
-export function focusSpot(title: string): FocusSpot | null {
+/** Which of `title`'s elements has the keyboard now — or holds `from`, when
+ * given (a dialog's opener: the dialog has the keyboard while it is open) —
+ * or null (none of them, or no DOM at all). */
+export function focusSpot(title: string, from?: Element | null): FocusSpot | null {
   if (!title || typeof document === "undefined") return null;
-  const active = document.activeElement as HTMLElement | null;
+  const active = (from ?? document.activeElement) as HTMLElement | null;
   if (!active || active === document.body) return null;
   // The nearest ancestor naming THIS title: a pane holds rows naming other
   // sessions (its Thread's workers), so the first [data-title] is not enough.
@@ -73,7 +79,7 @@ export function keepFocusAcrossRename(spot: FocusSpot | null, to: string, budget
   const tick = () => {
     if (Date.now() > until) return;
     const active = document.activeElement as HTMLElement | null;
-    const lost = !active || active === document.body || !active.isConnected;
+    const lost = !active || active === document.body || !active.isConnected || focusWasRescued(active);
     // Somewhere else on purpose (another row, a dialog, the composer): theirs.
     if (!lost && active !== was) return;
     const target = findSpot(spot, to);

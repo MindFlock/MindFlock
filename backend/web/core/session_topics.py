@@ -1,0 +1,1050 @@
+"""What each session is about, and how well a prompt fits it.
+
+A person thinks "the one where I asked about the header", not "csv-export".
+So the router keeps, per session (open, asleep, and closed for
+:data:`KEEP_DAYS` days), a small bounded record of what came up there:
+
+``{"words": {stem: [times, at]}, "said": {stem: [times, at]},
+"asked": [[at, "csv header wrong order"]], "files": {path: [op, times, at]},
+"pr": [number, title], "at"}``
+
+* the person's own prompts to it, as WORDS (the content words, and a gist of
+  the first few as typed); never the text, never a secret (core.feedback's
+  ``scrub`` runs first and key-like tokens are dropped);
+* what the agent said it did when a turn ended (``said``), as words too;
+* the files it changed (``e``) or read (``r``) most, from the tool feed the
+  hooks already write (core.code_map ``read_feed``);
+* its pull request, from its row. (Its branch, computer, team and state
+  are on the row already; to-dos and tickets were tried and moved nothing.)
+
+It is updated when a turn ends (``session.turn_ended`` on the event bus;
+never a poll), renamed with its session (core.rename_stores), kept
+:data:`KEEP_DAYS` days when it is closed and dropped when it is deleted.
+Bounded: :data:`WORDS_MAX` common and :data:`RARE_MAX` rare words of each
+kind, :data:`ASKED_MAX` gists, :data:`FILES_MAX` files a session,
+:data:`RECORDS_MAX` sessions, in memory and in
+``<config dir>/session_topics.json`` (``$MINDFLOCK_TOPICS_FILE`` in tests).
+Another computer's server sends its records inside the rows it serves over
+the device link (``topics``); a row without one (an older server) is scored
+on its title, task line, branch and last reply, as before.
+
+The same file keeps the person's corrections (:func:`learn`): a prompt moved
+from one session to another, "start new anyway", a hint closed. Each is a
+small signal on the words of that prompt for those sessions, bounded
+(:data:`SIGNALS_MAX`) and cleared with Recently sent.
+
+:func:`rank` is the one scorer behind ``POST /api/router/fits``,
+``/elsewhere``, Dispatch's split and the top box (core.prompt_router): rare
+words over common ones, files and symbols named, the PR number, recency,
+"it / that / also / again" as a sign of the session in focus, a typo-tolerant
+match, the person's corrections. Its ``why`` is a fact from the record. No
+model, no network, no text logged.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import difflib
+import math
+import os
+import re
+import threading
+import time
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from backend.web.core import repo_guess as _rg
+
+KEEP_DAYS = 14
+#: Common words (in more than :data:`COMMON_SHARE` of the records) go first;
+#: rare ones (a file, a feature, an error, a name) are kept for the session's
+#: life, up to :data:`RARE_MAX`. The same for what the agent said. Every word
+#: fades with age (``_recent``): an old rare word kept at full weight beat
+#: the session in focus with 40 sessions open (the replay's last 30 days,
+#: follow-ups 71% right first against 78% fading; seen after that part was
+#: scored, so it is no longer untouched).
+#: As large as still answers in about 20 ms for 30 full sessions (the bar is
+#: 50 ms: tests/unit/test_session_topics.py).
+WORDS_MAX = 120
+RARE_MAX = 400
+COMMON_SHARE = 0.15
+ASKED_MAX = 20
+GIST_WORDS = 6
+SAID_CHARS = 2000
+FILES_MAX = 30
+RECORDS_MAX = 300
+SIGNALS_MAX = 400
+#: A pick this strong, this far ahead, with two facts behind it: "yes".
+SURE_MIN = 3.0
+SURE_AHEAD = 1.7
+#: Below this the words fit no session: new work, or ask.
+LIKELY_MIN = 1.5
+#: One word only one session has is worth this much at most: a pick needs
+#: two facts, or one file, PR or name, to be sure.
+IDF_MAX = 2.0
+#: A session used lately leads a tie: this much, halving every few hours.
+RECENT_WEIGHT = 1.0
+RECENT_HALF_H = 3.0
+#: What each fact is worth, before the word's rarity: a word of the
+#: session's name or task line, of its last reply, of the gist of a prompt
+#: the person typed there, any word of those prompts, a file it changed
+#: (named in the prompt) and a word of that file's path, its PR's number;
+#: ``typo``: a word one slip away from one of those; ``here``: the session
+#: in focus. Each one earns its place on the replay (scripts/qa/
+#: router_replay.py); branch words, the project's name, the PR's title, the
+#: to-dos and "also / it" as a bonus moved nothing, and went.
+W = {
+    "name": 1.0,
+    "task": 1.0,
+    "reply": 0.5,
+    "asked": 1.1,
+    "words": 1.0,
+    "file": 3.0,
+    "file_words": 0.8,
+    "pr": 4.0,
+    "typo": 0.8,
+    "here": 0.8,
+    "said": 0.5,
+}
+
+_FileName = "session_topics.json"
+_LOCK = threading.Lock()
+_DATA: Optional[dict] = None
+#: How many records each word went into, and how many records there are:
+#: what makes a word common (:func:`common`). Rebuilt when the file loads.
+_DF: Dict[str, int] = {}
+_NRECS = [0]
+
+
+# --------------------------------------------------------------------------- #
+# Words
+# --------------------------------------------------------------------------- #
+#: Words that say nothing about which work it is (stems).
+WEAK = frozenset(_rg._stem(w) for w in """
+    write rewrite create run rerun check review improve implement support handle
+    show build make add remove clean tidy bump test tests bug bugs code doc docs
+    small quick simple better proper today tonight tomorrow error errors fix
+    fixes change changes update file files work working broken break still again
+    look need want get got lot thing things stuff issue issues problem problems
+    help start new old one ones some time times please thank thanks good great
+    nice right wrong done yes yeah okay sure maybe also now then just think try
+    see can could would should will mean said say tell ask know going let
+    open close push pull merge commit pass fail fails failing left right last
+    first next end top bottom same different everything something
+    status progress long taking slow far going doing happening
+    """.split())
+#: Words a session's name often holds without saying what it works on
+#: ("docs-refresh", "rate-limit-plan"): from the name alone they say nothing;
+#: in its task they count.
+GENERIC_TITLE_WORDS = frozenset(_rg._stem(w) for w in """
+    refresh update updates polish plan plans report notes note cleanup fix
+    fixes tweak tweaks misc stuff spike wip followup
+    """.split())
+_KEYISH_RE = re.compile(r"^(?=.*\d)[a-z0-9]{20,}$")
+_FILE_RE = re.compile(
+    r"(?<![\w/.-])((?:[\w.-]+/)*[\w-]+\.[A-Za-z][A-Za-z0-9]{0,6})(?![\w/])"
+)
+_SYMBOL_RE = re.compile(r"\b([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+|[a-z]+_[a-z_]+)\b")
+_PR_RE = re.compile(r"(?:\bpr\s*#?\s*|#)(\d{1,6})\b", re.I)
+#: A prompt that opens like this goes on with what is in focus.
+_GOES_ON_RE = re.compile(
+    r"^\s*(?:it|its|it's|that|this|those|these|they|also|and|plus|again|now|ok|"
+    r"okay|yes|yeah|yep|no|nope|sure|still|same|then|so|but|great|nice|perfect|"
+    r"cool|thanks|go|do|keep|commit|push|merge|continue|try|run|what|whats|"
+    r"how|why|can|could|did|does|is|are)\b",
+    re.I,
+)
+_POINTS_RE = re.compile(r"\b(?:it|again|also|same|still|too)\b", re.I)
+_MAKES_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:add|create|write|build|make|set up|setup|implement|draft|design|start)\s+(?:a|an|another|new|some)\b",
+    re.I,
+)
+
+
+def _scrub(text: str) -> str:
+    try:
+        from backend.web.core import feedback
+
+        return feedback.scrub(text)[0]
+    except Exception:  # noqa: BLE001 — words only, below
+        return str(text or "")
+
+
+def terms(text: str) -> List[str]:
+    """The content words of ``text``, stemmed, no key-like tokens."""
+    return [w for w in _rg.words(text or "") if not _KEYISH_RE.match(w)]
+
+
+def _file_keys(path: str) -> List[str]:
+    base = re.split(r"[\\/]", str(path or ""))[-1].lower()
+    stem = base.rsplit(".", 1)[0]
+    return [k for k in {base, stem} if len(k) >= 3]
+
+
+def _gist(text: str) -> str:
+    """The first :data:`GIST_WORDS` content words as typed, lower-cased."""
+    out = []
+    for raw in _rg._WORD_RE.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")):
+        w = raw.lower()
+        if len(w) < 3 or w in _rg.STOPWORDS or _KEYISH_RE.match(w):
+            continue
+        if _rg._stem(w) in WEAK:
+            continue
+        if w not in out:
+            out.append(w)
+        if len(out) >= GIST_WORDS:
+            break
+    return " ".join(out)
+
+
+# --------------------------------------------------------------------------- #
+# A record
+# --------------------------------------------------------------------------- #
+def blank() -> dict:
+    return {"words": {}, "asked": [], "files": {}, "at": 0.0}
+
+
+def common(w: str) -> bool:
+    """Whether ``w`` is in more than :data:`COMMON_SHARE` of the records."""
+    return _DF.get(w, 0) > max(3, COMMON_SHARE * _NRECS[0])
+
+
+def _count(rec: dict, w: str) -> None:
+    if not (rec.get("words") or rec.get("said")):
+        _NRECS[0] += 1
+    if w not in (rec.get("words") or {}) and w not in (rec.get("said") or {}):
+        _DF[w] = _DF.get(w, 0) + 1
+
+
+def _keep(words: dict) -> dict:
+    """At most :data:`WORDS_MAX` common words, the newest, and
+    :data:`RARE_MAX` rare ones, the newest."""
+    if len(words) <= WORDS_MAX:
+        return words
+    rare = [kv for kv in words.items() if not common(kv[0])]
+    usual = [kv for kv in words.items() if common(kv[0])]
+    if len(rare) <= RARE_MAX and len(usual) <= WORDS_MAX:
+        return words
+    newest = lambda kv: (-kv[1][1], -kv[1][0])  # noqa: E731
+    return dict(
+        sorted(rare, key=newest)[:RARE_MAX] + sorted(usual, key=newest)[:WORDS_MAX]
+    )
+
+
+def _note_words(rec: dict, key: str, text: str, at: float) -> None:
+    words = rec.setdefault(key, {})
+    for w in set(terms(text)):
+        _count(rec, w)
+        n = words.get(w, [0, 0])[0]
+        words[w] = [n + 1, at]
+    rec[key] = _keep(words)
+
+
+def note_prompt(rec: dict, text: str, at: float) -> dict:
+    """The person's prompt ``text`` at ``at``, as words and a gist."""
+    clean = _scrub(text)
+    _note_words(rec, "words", clean, at)
+    gist = _gist(clean)
+    if gist:
+        asked = [a for a in rec.setdefault("asked", []) if a[1] != gist]
+        asked.append([at, gist])
+        rec["asked"] = asked[-ASKED_MAX:]
+    rec["at"] = max(float(rec.get("at") or 0), at)
+    return rec
+
+
+def note_said(rec: dict, text: str, at: float) -> dict:
+    """What the agent said it did when its turn ended, as words (the end of
+    it: :data:`SAID_CHARS`)."""
+    clean = _scrub(str(text or "")[-SAID_CHARS:])
+    _note_words(rec, "said", clean, at)
+    rec["at"] = max(float(rec.get("at") or 0), at)
+    return rec
+
+
+def note_file(rec: dict, op: str, path: str, at: float) -> dict:
+    """A file the session changed (``op`` "e") or read ("r")."""
+    path = _scrub(str(path or "")).strip()
+    if not path:
+        return rec
+    files = rec.setdefault("files", {})
+    old = files.get(path) or ["r", 0, 0]
+    files[path] = ["e" if "e" in (op[:1], old[0]) else "r", old[1] + 1, at]
+    if len(files) > FILES_MAX:
+        keep = sorted(
+            files.items(), key=lambda kv: (kv[1][0] != "e", -kv[1][2], -kv[1][1])
+        )[:FILES_MAX]
+        rec["files"] = dict(keep)
+    return rec
+
+
+def note_pr(rec: dict, number, title: str = "") -> dict:
+    """Its pull request: number and title."""
+    if str(number or "").isdigit():
+        rec["pr"] = [int(number), _scrub(str(title or ""))[:120]]
+    return rec
+
+
+# --------------------------------------------------------------------------- #
+# The store
+# --------------------------------------------------------------------------- #
+def store_path() -> str:
+    env = os.environ.get("MINDFLOCK_TOPICS_FILE")
+    if env:
+        return env
+    from backend.config.config import GetConfigDir
+
+    return os.path.join(GetConfigDir(), _FileName)
+
+
+def _load() -> dict:
+    global _DATA
+    if _DATA is None:
+        data = {}
+        try:
+            from backend.fsutil import read_json
+
+            data = read_json(store_path()) or {}
+        except Exception:  # noqa: BLE001 — a lost file is an empty memory
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data.setdefault("records", {})
+        data.setdefault("signals", {})
+        _DATA = data
+        _DF.clear()
+        _NRECS[0] = 0
+        for r in data["records"].values():
+            seen = set(r.get("words") or {}) | set(r.get("said") or {})
+            _NRECS[0] += bool(seen)
+            for w in seen:
+                _DF[w] = _DF.get(w, 0) + 1
+    return _DATA
+
+
+def _save() -> None:
+    data = _load()
+    now = time.time()
+    recs = data["records"]
+    for t in [
+        t
+        for t, r in recs.items()
+        if r.get("closed_at") and now - float(r["closed_at"]) > KEEP_DAYS * 86400
+    ]:
+        recs.pop(t, None)
+    if len(recs) > RECORDS_MAX:
+        keep = sorted(recs.items(), key=lambda kv: -float(kv[1].get("at") or 0))
+        data["records"] = dict(keep[:RECORDS_MAX])
+    path = store_path()
+    if path == os.devnull:
+        return
+    try:
+        from backend.config.home_guard import guard
+        from backend.fsutil import atomic_write_json
+
+        guard(path)
+        atomic_write_json(path, data)
+    except Exception:  # noqa: BLE001 — memory is a help, never a failure
+        pass
+
+
+def reset() -> None:
+    """Forget what was loaded (tests)."""
+    global _DATA
+    with _LOCK:
+        _DATA = None
+        _DF.clear()
+        _NRECS[0] = 0
+
+
+def record(title: str) -> Optional[dict]:
+    """The record of the session called ``title`` here, or None."""
+    with _LOCK:
+        r = _load()["records"].get(str(title or ""))
+        return dict(r) if r else None
+
+
+def update(title: str, fn) -> dict:
+    """``fn(record)`` under the lock, then saved. Returns the record."""
+    title = str(title or "")
+    with _LOCK:
+        recs = _load()["records"]
+        rec = recs.get(title) or blank()
+        rec.pop("closed_at", None)
+        fn(rec)
+        recs[title] = rec
+        _save()
+        return dict(rec)
+
+
+def rename_session(old: str, new: str) -> None:
+    with _LOCK:
+        data = _load()
+        if old in data["records"]:
+            data["records"][new] = data["records"].pop(old)
+        sig = data["signals"]
+        for k in [k for k in sig if k.split("\t", 1)[0] == old]:
+            sig[new + "\t" + k.split("\t", 1)[1]] = sig.pop(k)
+        _save()
+
+
+def on_removed(title: str, kept: Optional[bool] = None) -> None:
+    """A session left: closed, its record stays :data:`KEEP_DAYS` days (a
+    follow-up reopens it); deleted, it goes."""
+    if kept is None:
+        try:
+            from backend.web.core import session_removal
+
+            kept = session_removal._closed_just_now(title)
+        except Exception:  # noqa: BLE001
+            kept = True
+    with _LOCK:
+        recs = _load()["records"]
+        if title not in recs:
+            return
+        if kept:
+            recs[title]["closed_at"] = time.time()
+        else:
+            recs.pop(title, None)
+        _save()
+
+
+def attach(rows: Iterable) -> List[dict]:
+    """``rows`` (this computer's) as copies carrying ``topics``: what the
+    device link sends, so another computer's router knows them too."""
+    with _LOCK:
+        recs = _load()["records"]
+        out = []
+        for r in rows or []:
+            if (
+                isinstance(r, dict)
+                and r.get("title") in recs
+                and "::" not in str(r["title"])
+            ):
+                r = dict(r, topics=recs[r["title"]])
+            out.append(r)
+        return out
+
+
+def facts(row: dict, now: Optional[float] = None) -> dict:
+    """What the model step is told of ``row``'s record (words, never text):
+    what the person asked there lately, the files it changed most, its PR."""
+    t = _topics_of(row)
+    now = time.time() if now is None else now
+    out = {}
+    asked = ["%s (%s)" % (g, _ago(at, now)) for at, g in (t.get("asked") or [])[-3:]]
+    if asked:
+        out["you_asked"] = asked
+    files = sorted(
+        (t.get("files") or {}).items(), key=lambda kv: (kv[1][0] != "e", -kv[1][1])
+    )
+    if files:
+        out["files"] = [p for p, _v in files[:5]]
+    if t.get("pr"):
+        out["pr"] = "#%s %s" % tuple(t["pr"][:2])
+    return out
+
+
+def without(rows: Iterable) -> List[dict]:
+    """``rows`` with no ``topics`` (what a browser gets: the records of
+    another computer's sessions came over the device link for the router
+    only)."""
+    return [
+        (
+            {k: v for k, v in r.items() if k != "topics"}
+            if isinstance(r, dict) and "topics" in r
+            else r
+        )
+        for r in rows or []
+    ]
+
+
+def _linked() -> Dict[str, dict]:
+    """``{"<device>::<title>": record}`` from the linked computers' last
+    session lists (core.remote's cache: no network)."""
+    try:
+        from backend.web.core import remote
+
+        return {
+            str(r.get("title")): r["topics"]
+            for r in remote.merged_instances()
+            if isinstance(r.get("topics"), dict)
+        }
+    except Exception:  # noqa: BLE001 — none known: today's facts
+        return {}
+
+
+# --------------------------------------------------------------------------- #
+# Updating when a turn ends
+# --------------------------------------------------------------------------- #
+_UNSUB = None
+_FEED_SEEN: Dict[str, float] = {}
+
+
+def refresh(title: str, now: Optional[float] = None) -> None:
+    """Read what the server already has for ``title`` after a turn: its last
+    prompt, the tool feed since the last read, its row's branch and PR."""
+    from backend.web import server as srv
+    from backend.web.core import code_map
+    from backend.session import tmux
+
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return
+    now = time.time() if now is None else now
+    prompt = said = None
+    try:
+        prompt = srv._session_last_prompt_full_cached(inst)
+    except Exception:  # noqa: BLE001
+        prompt = None
+    try:
+        said = srv._session_last_turn_cached(inst)
+    except Exception:  # noqa: BLE001
+        said = None
+    since = _FEED_SEEN.get(title, 0.0)
+    feed = code_map.read_feed(
+        tmux.to_mindflock_tmux_name(title), since=since, limit=300
+    )
+    if feed:
+        _FEED_SEEN[title] = float(feed[-1].get("ts") or since)
+    wt = str(getattr(inst, "Path", "") or "")
+    row = next(
+        (r for r in srv._events.sessions_snapshot() if r.get("title") == title), {}
+    )
+
+    def fill(rec: dict) -> None:
+        if prompt and rec.get("last_prompt") != hash(prompt):
+            note_prompt(rec, prompt, now)
+            rec["last_prompt"] = hash(prompt)
+        if said and rec.get("last_said") != hash(said):
+            note_said(rec, said, now)
+            rec["last_said"] = hash(said)
+        for f in feed:
+            at = float(f.get("ts") or now)
+            for op, key in (("e", "writes"), ("r", "reads")):
+                for p in f.get(key) or []:
+                    rel = code_map._rel_in_wt(p, wt) if wt else None
+                    if rel:
+                        note_file(rec, op, rel, at)
+        m = re.search(r"/pull/(\d+)", str(row.get("pr_url") or ""))
+        if m:
+            note_pr(rec, m.group(1), row.get("pr_title") or "")
+
+    update(title, fill)
+
+
+def _on_event(env: dict) -> None:
+    try:
+        if env.get("event") != "session.turn_ended":
+            return
+        title = str(env.get("session") or "")
+        if title and "::" not in title:
+            threading.Thread(
+                target=_refresh_quietly, args=(title,), daemon=True, name="topics"
+            ).start()
+    except Exception:  # noqa: BLE001 — a subscriber never breaks an emit
+        pass
+
+
+def _refresh_quietly(title: str) -> None:
+    try:
+        refresh(title)
+    except Exception:  # noqa: BLE001 — memory is a help, never a failure
+        pass
+
+
+def subscribe() -> None:
+    """Tap the bus (idempotent). The lifespan calls it."""
+    global _UNSUB
+    if _UNSUB is None:
+        from backend.web.core import events
+
+        _UNSUB = events.BUS.subscribe(_on_event)
+
+
+# --------------------------------------------------------------------------- #
+# Corrections the person makes
+# --------------------------------------------------------------------------- #
+SIGNAL_STEP = 0.6
+SIGNAL_CAP = 2.0
+
+
+def learn(text: str, away: str = "", to: str = "") -> None:
+    """A correction: ``text`` did not belong in ``away`` (Change, Move, a
+    hint closed, "start new anyway") and did in ``to``. Each telling word of
+    it weighs a little less for ``away`` and more for ``to`` next time."""
+    ws = [w for w in set(terms(_scrub(text))) if w not in WEAK][:12]
+    if not ws or not (away or to):
+        return
+    with _LOCK:
+        sig = _load()["signals"]
+        for w in ws:
+            for title, step in ((away, -SIGNAL_STEP), (to, SIGNAL_STEP)):
+                if not title:
+                    continue
+                k = "%s\t%s" % (title, w)
+                v = max(-SIGNAL_CAP, min(SIGNAL_CAP, float(sig.get(k, 0)) + step))
+                sig.pop(k, None)
+                sig[k] = v  # newest last: the oldest go first
+        while len(sig) > SIGNALS_MAX:
+            sig.pop(next(iter(sig)))
+        _save()
+
+
+def clear_signals() -> None:
+    with _LOCK:
+        _load()["signals"] = {}
+        _save()
+
+
+def signals() -> Dict[str, float]:
+    with _LOCK:
+        return dict(_load()["signals"])
+
+
+# --------------------------------------------------------------------------- #
+# The scorer
+# --------------------------------------------------------------------------- #
+_CTX: contextvars.ContextVar = contextvars.ContextVar("topics_ctx", default=None)
+
+
+@contextlib.contextmanager
+def context(
+    here: str = "", now: Optional[float] = None, signals_: Optional[dict] = None
+):
+    """Who is in focus and what time it is, for every :func:`rank` inside
+    (Dispatch's split passes them through many helpers)."""
+    tok = _CTX.set({"here": here or "", "now": now, "signals": signals_})
+    try:
+        yield
+    finally:
+        _CTX.reset(tok)
+
+
+def here_now() -> str:
+    c = _CTX.get()
+    return (c or {}).get("here") or ""
+
+
+def _ago(at: float, now: float) -> str:
+    secs = max(0, int(now - float(at or 0)))
+    if secs < 120:
+        return "just now"
+    if secs < 7200:
+        return "%d min ago" % (secs // 60)
+    if secs < 2 * 86400:
+        return "%d h ago" % (secs // 3600)
+    return "%d days ago" % (secs // 86400)
+
+
+def _recent(at: float, now: float, half_h: float = 12.0) -> float:
+    if not at:
+        return 0.5
+    return 0.5 + 0.5 * math.exp(-max(0.0, now - float(at)) / (half_h * 3600))
+
+
+def _put(doc: dict, key: str, weight: float, fact: tuple, fade: float = 1.0) -> None:
+    """``doc[key] = (weight, fact, fade)``, the strongest fact kept. ``fade``
+    (at most 1) is how far it has faded with age."""
+    old = doc.get(key)
+    if old is None or weight * fade > old[0] * old[2]:
+        doc[key] = (weight, fact, fade)
+
+
+def _name_of(row: dict) -> str:
+    return str(row.get("name") or str(row.get("title") or "").split("::")[-1])
+
+
+def _topics_of(row: dict, linked: Optional[dict] = None) -> dict:
+    """``row``'s record: carried on it, else this computer's store, else
+    (``linked``) what its own computer sent over the device link. A row
+    from a server that sends none: {} (its title, task and reply still
+    count)."""
+    t = row.get("topics")
+    if isinstance(t, dict):
+        return t
+    title = str(row.get("title") or "")
+    if title and "::" not in title and not row.get("device"):
+        with _LOCK:
+            return _load()["records"].get(title) or {}
+    return (linked or {}).get(title) or {}
+
+
+def doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
+    """``{term: (weight, fact)}``: what ``row`` is known by."""
+    doc: dict = {}
+    name = _name_of(row)
+    for w in terms(name.replace("-", " ").replace("_", " ")):
+        if w not in GENERIC_TITLE_WORDS:
+            _put(doc, w, W["name"], ("name",))
+    head = str(row.get("task_headline") or row.get("purpose") or row.get("task") or "")
+    for w in terms(head):
+        _put(doc, w, W["task"], ("task", head))
+    reply = " ".join(str(row.get("last_turn") or row.get("last_say") or "").split())[
+        -400:
+    ]
+    for w in terms(reply):
+        _put(doc, w, W["reply"], ("reply",))
+    t = _topics_of(row, linked)
+    for at, gist in t.get("asked") or []:
+        for w in terms(gist):
+            _put(doc, w, W["asked"], ("asked", at, gist), _recent(at, now))
+    for w, (n, at) in (t.get("words") or {}).items():
+        _put(
+            doc,
+            w,
+            W["words"] * min(1.0, 0.6 + 0.2 * n),
+            ("asked", at, ""),
+            _recent(at, now),
+        )
+    for w, (n, at) in (t.get("said") or {}).items():
+        _put(
+            doc, w, W["said"] * min(1.0, 0.6 + 0.2 * n), ("said", at), _recent(at, now)
+        )
+    for path, (op, n, at) in (t.get("files") or {}).items():
+        for k in _file_keys(path):
+            _put(
+                doc,
+                "file:" + k,
+                W["file"] * (1.0 if op == "e" else 0.67),
+                ("file", path, op, at),
+            )
+        for w in terms(re.sub(r"[/_.-]", " ", path.rsplit(".", 1)[0])):
+            _put(
+                doc,
+                w,
+                W["file_words"] * (1.0 if op == "e" else 0.6),
+                ("file", path, op, at),
+            )
+    pr = t.get("pr")
+    m = re.search(r"/pull/(\d+)", str(row.get("pr_url") or ""))
+    if not pr and m:
+        pr = [int(m.group(1)), ""]
+    if pr:
+        _put(doc, "pr:%s" % pr[0], W["pr"], ("pr", pr[0], pr[1] if len(pr) > 1 else ""))
+    return doc
+
+
+def _said(text: str) -> List[str]:
+    """The prompt's terms plus ``file:`` and ``pr:`` keys."""
+    out = terms(text)
+    for m in _FILE_RE.finditer(text or ""):
+        out += ["file:" + k for k in _file_keys(m.group(1))]
+    for m in _SYMBOL_RE.finditer(text or ""):
+        out.append("file:" + m.group(1).lower())
+    for m in _PR_RE.finditer(text or ""):
+        out.append("pr:%s" % int(m.group(1)))
+    seen, keep = set(), []
+    for w in out:
+        if w not in seen:
+            seen.add(w)
+            keep.append(w)
+    return keep
+
+
+def goes_on(text: str) -> bool:
+    """Words that go on with what is in focus: "also make it faster",
+    "commit it", "and the empty case", "whats the val loss now"."""
+    t = str(text or "")
+    if _MAKES_RE.match(t):
+        return False
+    return bool(_GOES_ON_RE.match(t)) or (
+        len(_rg._WORD_RE.findall(t)) <= 8 and bool(_POINTS_RE.search(t))
+    )
+
+
+def why_line(fact: tuple, now: float, said: str = "") -> str:
+    """A fact a person can check."""
+    kind = fact[0]
+    if kind == "asked":
+        what = fact[2] or said
+        return ("You asked about %s there %s" % (what, _ago(fact[1], now))).strip()
+    if kind == "file":
+        verb = "changed" if fact[2] == "e" else "read"
+        return "It %s %s %s" % (verb, fact[1], _ago(fact[3], now))
+    if kind == "pr":
+        return "Its PR is #%s%s" % (fact[1], ", " + fact[2] if fact[2] else "")
+    if kind == "task":
+        return "Its task: %s" % fact[1]
+    if kind == "said":
+        return ("It wrote about %s %s" % (said, _ago(fact[1], now))).strip()
+    if kind == "here":
+        return "You were just typing there"
+    if kind == "reply":
+        return "Its last reply was about %s" % said
+    if kind == "name":
+        return "Its name matches: %s" % said
+    return ""
+
+
+def rank(
+    text: str,
+    rows: List[dict],
+    here: Optional[str] = None,
+    now: Optional[float] = None,
+    learned: Optional[dict] = None,
+) -> List[dict]:
+    """Every row scored for ``text``, best first: ``[{"row", "score",
+    "evidence", "sure", "why", "facts"}]``. ``evidence`` counts the words and
+    facts only; ``score`` adds the session in focus (``here``, the
+    :func:`context`'s by default), recency and the person's corrections."""
+    ctx = _CTX.get() or {}
+    here = ctx.get("here", "") if here is None else here
+    now = (ctx.get("now") or time.time()) if now is None else now
+    if learned is None:
+        learned = ctx.get("signals")
+        if learned is None:
+            learned = signals()
+    rows = [r for r in rows or [] if isinstance(r, dict) and r.get("title")]
+    if not rows:
+        return []
+    linked = (
+        _linked()
+        if any(
+            not isinstance(r.get("topics"), dict) and "::" in str(r["title"])
+            for r in rows
+        )
+        else {}
+    )
+    docs = [doc_of(r, now, linked) for r in rows]
+    n = len(rows)
+    said = _said(text)
+    typed = _as_typed(text)
+    vocab = set()
+    for d in docs:
+        vocab.update(k for k in d if ":" not in k)
+    by_first: Dict[str, List[str]] = {}
+    for v in vocab:
+        by_first.setdefault(v[:1], []).append(v)
+    fixed = []
+    for w in said:
+        if w in vocab or ":" in w or len(w) < 5 or w in WEAK:
+            fixed.append((w, w, 1.0))
+            continue
+        like = [v for v in by_first.get(w[:1], ()) if abs(len(v) - len(w)) <= 2]
+        near = difflib.get_close_matches(w, like, n=1, cutoff=0.84)
+        fixed.append((w, near[0], W["typo"]) if near and W["typo"] else (w, w, 1.0))
+    df = {}
+    for _w, key, _f in fixed:
+        df[key] = sum(1 for d in docs if key in d)
+    out = []
+    for r, d in zip(rows, docs):
+        title = str(r["title"])
+        ev, facts, keys = 0.0, [], 0
+        for w, key, factor in fixed:
+            hit = d.get(key)
+            if not hit:
+                continue
+            idf = math.log((n + 1) / df[key], 2) if df[key] else 0.0
+            idf = max(min(idf, IDF_MAX), 0.6 if ":" in key else 0.15)
+            weak = 0.25 if key in WEAK else 1.0
+            c = hit[0] * hit[2] * idf * weak * factor
+            ev += c
+            if weak == 1.0 and idf >= 0.9:
+                keys += 2 if ":" in key else 1
+            facts.append((c, hit[1], w))
+        score = ev
+        if title == here and here:
+            score += W["here"]
+            facts.append((W["here"], ("here",), ""))
+        t = _topics_of(r, linked)
+        last = max(float(t.get("at") or 0), float(r.get("activity_since") or 0))
+        if last:
+            score += RECENT_WEIGHT * math.exp(
+                -max(0.0, now - last) / (RECENT_HALF_H * 3600)
+            )
+        if learned:
+            score += sum(
+                float(learned.get("%s\t%s" % (title, key), 0)) for _w, key, _f in fixed
+            )
+        facts.sort(key=lambda f: -f[0])
+        out.append(
+            {
+                "row": r,
+                "score": round(score, 3),
+                "evidence": round(ev, 3),
+                "keys": keys,
+                "facts": facts,
+                "typed": typed,
+            }
+        )
+    out.sort(key=lambda x: -x["score"])
+    for i, f in enumerate(out):
+        second = (
+            out[1]["score"]
+            if len(out) > 1 and i == 0
+            else (out[0]["score"] if i else 0.0)
+        )
+        # Two telling keys at least: one rare word alone (only that session
+        # has it) made 3 more false tile hints on the replay for 1 more catch.
+        f["sure"] = bool(
+            i == 0
+            and f["evidence"] >= SURE_MIN
+            and f["score"] >= SURE_AHEAD * max(second, 0.01)
+            and f["keys"] >= 2
+        )
+        f["why"] = _why(f, now)
+    return out
+
+
+def _as_typed(text: str) -> Dict[str, str]:
+    """``{stem: the word as typed}``: a reason shows the person's own words
+    ("export billing"), never the stems they are compared by."""
+    out: Dict[str, str] = {}
+    for raw in _rg._WORD_RE.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")):
+        out.setdefault(_rg._stem(raw.lower()), raw.lower())
+    return out
+
+
+def _facts_as_typed(f: dict) -> list:
+    typed = f.get("typed") or {}
+    return [(x[0], x[1], typed.get(x[2], x[2])) for x in f["facts"]]
+
+
+def _why(f: dict, now: float) -> str:
+    facts = _facts_as_typed(f)
+    if not facts:
+        return ""
+    best = facts[0]
+    if best[1][0] in ("reply", "name") and len(facts) > 1:
+        better = [x for x in facts if x[1][0] not in ("reply", "name")]
+        if better and better[0][0] >= best[0] * 0.5:
+            best = better[0]
+    if best[1][0] == "asked" and not best[1][2]:
+        words = [x[2] for x in facts if x[1][0] == "asked"][:3]
+        return why_line(("asked", best[1][1], " ".join(words)), now)
+    if best[1][0] == "said":
+        words = [x[2] for x in facts if x[1][0] == "said"][:3]
+        return why_line(best[1], now, " ".join(words))
+    words = " ".join(x[2] for x in facts if x[1] == best[1])[:60]
+    return why_line(best[1], now, words)
+
+
+def apart(offered: List[dict], now: Optional[float] = None) -> Dict[str, str]:
+    """For each of ``offered`` (entries of :func:`rank`), the fact that tells
+    it from the others: its best fact on a word none of the others has, else
+    "you were just typing there", else its task, else when it was last used;
+    never a fact another one offered already shows. ``{title: why}``."""
+    now = time.time() if now is None else now
+    out: Dict[str, str] = {}
+    for f in offered:
+        row = f["row"]
+        others = set()
+        for g in offered:
+            if g is not f:
+                others.update(x[2] for x in g["facts"] if x[2])
+        own = [
+            x for x in f["facts"] if x[2] and x[2] not in others and x[1][0] != "here"
+        ]
+        t = row.get("topics") if isinstance(row.get("topics"), dict) else {}
+        last = max(float(t.get("at") or 0), float(row.get("activity_since") or 0))
+        head = str(row.get("task_headline") or row.get("purpose") or "")
+        tries = [
+            _why(dict(f, facts=own), now) if own else "",
+            (
+                why_line(("here",), now)
+                if any(x[1][0] == "here" for x in f["facts"])
+                else ""
+            ),
+            "Its task: %s" % head if head else "",
+            "Last used %s" % _ago(last, now) if last else "",
+        ]
+        shown = set(out.values())
+        out[str(row.get("title") or "")] = next(
+            (w for w in tries if w and w not in shown), ""
+        )
+    return out
+
+
+def own_rare(text: str, ranked: List[dict]) -> List[str]:
+    """Words of ``text`` that could name work (not weak, not short) and that
+    no session in ``ranked`` has: when it has some and no session shares a
+    rare word, it reads as new."""
+    known = set()
+    for f in ranked:
+        known.update(x[2] for x in f["facts"] if x[2])
+    return [w for w in terms(text) if len(w) >= 4 and w not in WEAK and w not in known]
+
+
+def state_of(row: dict) -> str:
+    """working | idle | asleep | closed | waiting, as /fits says it."""
+    if row.get("closed"):
+        return "closed"
+    if row.get("sleeping"):
+        return "asleep"
+    act = str(row.get("activity") or "")
+    if row.get("asking") or row.get("dialog") or act in ("asking", "clarify", "dialog"):
+        return "waiting"
+    if act in ("working", "starting"):
+        return "working"
+    return "idle"
+
+
+def computer_of(row: dict) -> str:
+    title = str(row.get("title") or "")
+    if not (row.get("device") or "::" in title):
+        return ""
+    return str(row.get("device_label") or row.get("device") or title.split("::")[0])
+
+
+def fits(
+    text: str,
+    rows: List[dict],
+    here: str = "",
+    want: str = "place",
+    now: Optional[float] = None,
+) -> dict:
+    """``POST /api/router/fits``: the sessions ``text`` fits, at most 3, best
+    first, each with a fact; whether ``here`` fits; whether it reads as new.
+    ``want``: "place" (the top box), "new" (the New dialog: closed sessions
+    count too), "tile" (a terminal: answers only when sure and ``here``
+    does not fit)."""
+    now = time.time() if now is None else now
+    pool = [r for r in rows if want == "new" or not r.get("closed")]
+    ranked = rank(text, pool, here=here, now=now)
+    here_f = (
+        next((f for f in ranked if f["row"].get("title") == here), None)
+        if here
+        else None
+    )
+    here_fits = None
+    if here:
+        here_fits = bool(
+            here_f
+            and (
+                here_f["evidence"] >= LIKELY_MIN
+                or (goes_on(text) and here_f["evidence"] >= 0)
+            )
+        )
+        if (
+            here_f
+            and ranked
+            and ranked[0] is not here_f
+            and ranked[0]["sure"]
+            and here_f["evidence"] < LIKELY_MIN
+        ):
+            here_fits = False
+    good = [
+        f for f in ranked if f["evidence"] >= LIKELY_MIN or (f is here_f and here_fits)
+    ]
+    out = []
+    for f in good[:3]:
+        r = f["row"]
+        out.append(
+            {
+                "title": str(r["title"]),
+                "name": _name_of(r),
+                "computer": computer_of(r),
+                "state": state_of(r),
+                "sure": "yes" if f["sure"] else "likely",
+                "why": f["why"],
+                "score": f["score"],
+            }
+        )
+    if want == "tile":
+        out = (
+            []
+            if here_fits
+            else [f for f in out[:1] if f["sure"] == "yes" and f["title"] != here]
+        )
+    return {"fits": out, "here_fits": here_fits, "new": not good}

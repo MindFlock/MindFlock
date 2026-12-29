@@ -13,7 +13,8 @@ import { code } from "./sourceText";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { ANSWER_GUARD_MS, guarded, keysLive, isGoToAsk, askArm, ARM_HINT } = await import("../lib/askGuard");
+const { ANSWER_GUARD_MS, guarded, keysLive, isGoToAsk, ARM_HINT } = await import("../lib/askGuard");
+const { useUi } = await import("../state/store");
 const { TOP_SETTLE_MS, tooSoon } = await import("../lib/deckHold");
 const { openAsk } = await import("../lib/ask");
 
@@ -49,46 +50,13 @@ describe("armed", () => {
     expect(isGoToAsk(k({ ctrlKey: true }))).toBe(false);
     expect(isGoToAsk(k({ code: "KeyY", key: "y" }))).toBe(false);
   });
-  it("opened by hand (Reply, the bell, a toast) is armed", () => {
-    askArm.set(false);
+  it("opened by hand (Reply, the bell, a toast): its card in Needs you, never a window (w138)", () => {
     openAsk("api-auth");
-    expect(askArm.get()).toBe(true);
+    expect(useUi.getState().deckStart?.target).toBe("api-auth");
+    expect(useUi.getState().openDialog).not.toBe("ask");
   });
   it("the hint says how", () => {
     expect(ARM_HINT).toMatch(/Click here or press Alt\+A/);
-  });
-});
-
-describe("the pop-up (AskDialog)", () => {
-  const ask = code("components/dialogs/AskDialog.tsx");
-  it("never opens by itself: an ask you can't see is the corner card (SPEC §6.6.1, T-179)", () => {
-    expect(ask).not.toContain("askArm.set(false)");
-    expect(ask).not.toContain('openDialogFor("ask", item.title)');
-    expect(ask).not.toContain("askSuppressed(");
-    expect(code("App.tsx")).toContain("<CornerCard />");
-  });
-  it("takes no focus while not armed", () => {
-    expect(ask).toContain("keepFocus={!armed}");
-    expect(ask).toContain("if (armed && d?.parsed) primaryBtn.current?.focus(");
-    expect(ask).toContain("if (armed && !isDialog) setTimeout(() => field.current?.focus(");
-    // No focus call that does not ask `armed` first, the select field aside
-    // (it opens on a click or a key of an armed card).
-    expect(ask).not.toMatch(/if \(d\?\.parsed\) primaryBtn\.current\?\.focus/);
-  });
-  it("takes no key while not armed, and none inside the guard", () => {
-    expect(ask).toContain("if (!armedRef.current) return;");
-    // Inside the guard (lib/deckHold `pressVerdict`): not taken, never held;
-    // the card's buttons dim, and say so when it had just changed.
-    expect(ask.match(/if \(!pastGuard\(\)\) return;/g)?.length).toBe(2);
-    expect(ask).toContain('signChange(document.getElementById("ask-dialog"), showing.current);');
-  });
-  it("a click inside the guard is refused too; a click on the card arms it", () => {
-    expect(ask).toMatch(/const mayAnswer = \(e\?: \{ detail\?: number \}\): boolean => \{\s*if \(!\(armedRef\.current \|\| !e \|\| e\.detail !== 0\)\) return false;\s*return pastGuard\(\);/);
-    expect(ask).toMatch(/onPointerDownCapture=\{\(e\) => \{\s*askArm\.set\(true\);/);
-    expect(ask).toContain("onFocusCapture={() => askArm.set(true)}");
-  });
-  it("says how to answer by key while not armed", () => {
-    expect(ask).toMatch(/\{!armed && \(\s*<div className="ask-arm"/);
   });
 });
 
@@ -103,12 +71,9 @@ describe("the sidebar row's digits", () => {
 });
 
 describe("Alt+A goes to the corner card, and opens no pop-up (SPEC §14.2, round 8)", () => {
-  it("with no corner card it puts no Yes under the keyboard: it only arms a pop-up already up", async () => {
+  it("with no corner card it puts no Yes under the keyboard: no ask window exists (w138)", async () => {
     const { code } = await import("./sourceText");
-    const dlg = code("components/dialogs/AskDialog.tsx");
-    expect(dlg).toContain('if (!isGoToAsk(e) || useUi.getState().openDialog !== "ask" || askArm.get()) return;');
-    expect(dlg).not.toContain("openAsk(");
-    expect(dlg).not.toContain("firstAsk");
+    expect(code("App.tsx")).not.toContain("AskDialog");
     // The corner card keeps the key.
     expect(code("components/decisions/CornerCard.tsx")).toContain("if (!isGoToAsk(e) || useUi.getState().openDialog || off) return;");
   });

@@ -36,6 +36,7 @@
  *    outward, so nothing gets a key it did not have.
  *  - The line under a button is plain in every word set. */
 
+import { normAnswer, type AnswerModel } from "./answerBlock";
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionExtra, type DecisionKind, type DecisionOp } from "./decisions";
 import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
@@ -207,6 +208,9 @@ export interface CardFace {
   story?: string;
   /** Where it came from: report · reply · model · facts. */
   storyFrom?: string;
+  /** The answer block's model (lib/answerBlock): the served card's, else
+   * the copy's own. Drawn instead of the pair and the rows on an ask. */
+  answer?: AnswerModel | null;
 }
 
 /** How many answers a choice card shows as rows before "More…". */
@@ -419,7 +423,8 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: 
 
 /** The server's paragraph for the card, its body on every reader (backend
  * core.decisions_story): the served card's, else the copy's own. Pure. */
-export function servedStory(face: CardFace, card: Pick<DecisionCard, "story" | "storyFrom">, server: ServerKeys | null): CardFace {
+export function servedStory(face: CardFace, card: Pick<DecisionCard, "story" | "storyFrom" | "answer">, server: ServerKeys | null): CardFace {
+  face.answer = normAnswer(server?.served?.answer) || card.answer || null;
   const story = String(server?.served?.story || card.story || "").trim();
   if (!story) return face;
   face.story = story;

@@ -18917,6 +18917,9 @@
         window.MindFlockStack.mount(document.getElementById("home"), {
           name: function (t) { return nameOf(t); },
           open: function (t) { if (instByTitle(t)) select(t); },
+          // A question with steps or boxes: the phone's question sheet
+          // (askRenderSelect), over the stack (w138). → whether it opened.
+          ask: function (t) { return askOpenFor(t, "row"); },
           // A view the phone does not have: the computer's page has it.
           view: function (v) {
             var hash = { scheduled: "incoming/scheduled", "your-list": "your-list" }[String(v)];

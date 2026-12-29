@@ -290,6 +290,102 @@ def test_the_real_hook_rewrites_a_test_run(gate_env, tmp_path):
     assert _fire("pre-gate", payload, env).stdout.strip() == b""
 
 
+def test_only_a_mode_that_never_asks_is_rewritten(gate_env, tmp_path):
+    """Walk F32: the rewrite came back in the permission question — "Yes, and
+    don't ask again for: …/mindflock-slot *", one rule allowing every wrapped
+    command — because Claude Code judges the REWRITTEN input. The hook payload
+    carries ``permission_mode`` (checked on 2.1.358: manual reads "default",
+    the others their own names). Only bypassPermissions asks nobody, so only
+    there is the command rewritten; in every other mode it runs as written
+    (dontAsk too: a rewritten command no longer matches the person's own
+    allow rules), and is counted."""
+    al.write_heavy_gate(al.config({"test_workers": 2}))
+    env = _hook_env(tmp_path, gate_env)
+    payload = {
+        "session_id": "sid",
+        "cwd": str(tmp_path),
+        "tool_name": "Bash",
+        "tool_input": {"command": "npm test"},
+        "tool_use_id": "tu1",
+        "hook_event_name": "PreToolUse",
+    }
+    for mode in ("default", "acceptEdits", "auto", "dontAsk", "plan"):
+        cp = _fire("pre-gate", dict(payload, permission_mode=mode), env)
+        assert cp.stdout.strip() == b"", mode
+    cp = _fire("pre-gate", dict(payload, permission_mode="bypassPermissions"), env)
+    out = json.loads(cp.stdout.decode())["hookSpecificOutput"]
+    assert "mindflock-slot --pool heavy" in out["updatedInput"]["command"]
+    # An older CLI that sends no mode: as before, rewritten.
+    assert b"mindflock-slot" in _fire("pre-gate", payload, env).stdout
+    # Each run left as written is counted per day and mode — numbers only.
+    seen = hg.ungated_summary(str(gate_env))
+    assert seen["count"] == 5 and seen["busy"] == 0
+    assert sorted(r["mode"] for r in seen["days"]) == sorted(
+        ["default", "acceptEdits", "auto", "dontAsk", "plan"]
+    )
+    assert all(r["n"] == 1 and r["busy"] == 0 for r in seen["days"])
+    assert "npm" not in (gate_env / hg.UNGATED_FILE).read_text()
+    # Another heavy job holding a slot (a live pid in the heavy pool): counted
+    # as such. A dead holder's file is not.
+    pool = gate_env / "slots" / "heavy"
+    pool.mkdir(parents=True)
+    (pool / "slot-1.json").write_text(json.dumps({"pid": 2**22 + 12345}))
+    _fire("pre-gate", dict(payload, permission_mode="default"), env)
+    (pool / "slot-0.json").write_text(json.dumps({"pid": os.getpid()}))
+    _fire("pre-gate", dict(payload, permission_mode="default"), env)
+    seen = hg.ungated_summary(str(gate_env))
+    assert seen["count"] == 7 and seen["busy"] == 1
+    assert [r for r in seen["days"] if r["mode"] == "default"][0] == dict(
+        seen["days"][0], mode="default", n=3, busy=1
+    )
+    # Not a heavy command: nothing counted.
+    _fire(
+        "pre-gate",
+        dict(payload, permission_mode="default", tool_input={"command": "git status"}),
+        env,
+    )
+    assert hg.ungated_summary(str(gate_env))["count"] == 7
+
+
+def test_the_ungated_count_is_per_day_and_kept_small(tmp_path):
+    import time
+
+    day0 = time.mktime((2026, 1, 1, 12, 0, 0, 0, 0, -1))
+    for i in range(90):
+        for _ in range(3):
+            hg.note_ungated(str(tmp_path), "default", i % 3 == 0, now=day0 + i * 86400)
+        hg.note_ungated(str(tmp_path), "acceptEdits", False, now=day0 + i * 86400)
+    seen = hg.ungated_summary(str(tmp_path))
+    days = sorted({r["day"] for r in seen["days"]})
+    assert len(days) == hg.UNGATED_DAYS
+    assert days[-1] == time.strftime("%Y-%m-%d", time.localtime(day0 + 89 * 86400))
+    assert seen["days"][0]["mode"] == "default" and seen["days"][0]["n"] == 3
+    assert seen["count"] == 4 * hg.UNGATED_DAYS
+    assert seen["last"] == day0 + 89 * 86400
+    assert hg.ungated_summary(str(tmp_path / "none"))["count"] == 0
+
+
+def test_slot_status_says_how_many_did_not_take_turns(gate_env, capsys):
+    from backend import slot
+
+    slot._print_status(sys.stdout)
+    assert "did not take turns" not in capsys.readouterr().out
+    gate_env.mkdir(parents=True, exist_ok=True)
+    for mode, busy in (("default", True), ("default", False), ("acceptEdits", False)):
+        hg.note_ungated(str(gate_env), mode, busy)
+    slot._print_status(sys.stdout)
+    out = capsys.readouterr().out
+    assert (
+        "heavy commands that did not take turns (the session asks for "
+        "permission): 3, 1 of them while another heavy job ran" in out
+    )
+    lines = [x.split() for x in out.splitlines() if x.startswith("  20")]
+    assert [x[1:3] + x[4:5] for x in lines] == [
+        ["default", "2", "1"],
+        ["acceptEdits", "1", "0"],
+    ]
+
+
 def test_a_rewritten_command_runs_through_the_real_slot(gate_env, tmp_path):
     """The shim the launch wrote runs ``backend.slot`` with this package, and
     the command it gates runs with the pool held and -n lowered."""
@@ -342,3 +438,46 @@ def test_the_hook_prefilter_only_wakes_for_heavy_words(cmd, hit):
     from backend.providers import _tool_hook_src as th
 
     assert bool(re.search(th._MF_HEAVY_WORDS, cmd)) is hit
+
+
+def test_a_saved_allow_rule_for_the_wrapper_is_found_never_edited(tmp_path):
+    """Before 1.35 the permission question showed the wrapper, and "Yes, and
+    don't ask again" saved ``Bash(…/mindflock-slot *)``: one rule that lets
+    any command behind the wrapper run unasked. MindFlock never edits a
+    person's settings; it finds the rule, says what it allows, once."""
+    home = tmp_path / "home"
+    proj = tmp_path / "acme-api"
+    (home / ".claude").mkdir(parents=True)
+    (proj / ".claude").mkdir(parents=True)
+    shim = "/Users/me/.mindflock/run/bin/mindflock-slot"
+    user = home / ".claude" / "settings.json"
+    user.write_text(
+        json.dumps(
+            {"permissions": {"allow": ["Bash(git status)", "Bash(%s *)" % shim]}}
+        )
+    )
+    local = proj / ".claude" / ("settings" + ".local.json")
+    local.write_text(
+        json.dumps({"permissions": {"allow": ["Bash(%s:*)" % shim, "Read(**)"]}})
+    )
+    (proj / ".claude" / "settings.json").write_text("{not json")
+    before = {p: p.read_bytes() for p in (user, local)}
+    rules = hg.saved_slot_rules([str(proj), str(proj)], home=str(home))
+    assert [(r["file"], r["rule"]) for r in rules] == [
+        (str(user), "Bash(%s *)" % shim),
+        (str(local), "Bash(%s:*)" % shim),
+    ]
+    for r in rules:
+        assert "any command" in r["allows"] and "without asking" in r["allows"]
+    assert rules[0]["scope"] == "everywhere" and rules[1]["scope"] == "acme-api"
+    # Never edited.
+    assert {p: p.read_bytes() for p in (user, local)} == before
+    # Shown once: a rule already shown is not new again; a new one is.
+    run = tmp_path / "run"
+    run.mkdir()
+    assert len(hg.new_slot_rules(str(run), rules)) == 2
+    assert hg.new_slot_rules(str(run), rules) == []
+    more = rules + [dict(rules[0], rule="Bash(%s pytest *)" % shim)]
+    assert [r["rule"] for r in hg.new_slot_rules(str(run), more)] == [
+        "Bash(%s pytest *)" % shim
+    ]

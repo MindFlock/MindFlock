@@ -202,4 +202,12 @@ describe("a check's line is never cut (walk F12)", () => {
     for (const sel of ["\\.dc-next", "\\.dc-next-text"])
       for (const m of css.matchAll(new RegExp("(?:^|\\n)" + sel + " \\{([^}]*)\\}", "g"))) expect(m[1]).not.toMatch(/text-overflow|white-space: nowrap/);
   });
+  it("the tile's card says its headline and its line whole (\"does it loo…\" in a tile)", () => {
+    const css = code("components/decisions/DecisionCard.css");
+    for (const sel of ["\\.dcc-hl", "\\.dcc-look", "\\.dcc-look-exact \\.dcc-look-text"]) {
+      const rules = [...css.matchAll(new RegExp("(?:^|\\n)" + sel + " \\{([^}]*)\\}", "g"))];
+      expect(rules.length).toBeGreaterThan(0);
+      for (const m of rules) expect(m[1]).not.toMatch(/text-overflow|white-space: nowrap/);
+    }
+  });
 });

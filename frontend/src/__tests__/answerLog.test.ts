@@ -92,10 +92,11 @@ describe("History lists what you answered", () => {
     expect(hist).toContain('export const ANSWERS_HEAD = "What you answered";');
     for (const cls of ["ans-when", "ans-who", "ans-want", "ans-said"]) expect(hist).toContain('className="' + cls + '"');
   });
-  it("answers on the pop-up and on a row are written down too", () => {
+  it("answers in the block and on a row are written down too", () => {
     const strip = code("components/AnswerStrip.tsx");
     expect(strip).toContain('logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from });');
-    expect(code("components/dialogs/AskDialog.tsx")).toContain('from: "popup",');
+    // The answer block (w138: the pop-up is gone) writes its answers down.
+    expect(code("components/decisions/AnswerBlock.tsx")).toContain("logAnswer(");
   });
 });
 

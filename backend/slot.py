@@ -1192,11 +1192,39 @@ def status(
     return out
 
 
+def _ungated_lines() -> List[str]:
+    """Per day and mode, how many agents' heavy commands ran ungated because
+    their session asks for permission, and how many of those ran while a
+    heavy slot was held (``heavy_gate.note_ungated``). Empty when none."""
+    try:
+        from backend import heavy_gate
+        from backend.providers.agent_limits import _run_dir
+
+        seen = heavy_gate.ungated_summary(_run_dir())
+    except Exception:  # noqa: BLE001 — a status line never breaks --status
+        return []
+    if not seen["count"]:
+        return []
+    out = [
+        "heavy commands that did not take turns (the session asks for "
+        "permission): %d, %d of them while another heavy job ran; last at %s"
+        % (seen["count"], seen["busy"], _clock(seen["last"]))
+    ]
+    for r in seen["days"][:30]:
+        out.append(
+            "  %s  %-18s %4d ungated  %4d with another heavy job"
+            % (r["day"], r["mode"], r["n"], r["busy"])
+        )
+    return out
+
+
 def _print_status(out) -> int:
     st = status()
     print("heavy-job slots: %d (%s)" % (st["slots"], st["source"]), file=out)
     if not st["pools"]:
         print("nothing running or waiting", file=out)
+    for line in _ungated_lines():
+        print(line, file=out)
     for p in st["pools"]:
         print("pool %s:" % p["name"], file=out)
         for h in p["holders"]:

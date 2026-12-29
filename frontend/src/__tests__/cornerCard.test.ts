@@ -145,13 +145,9 @@ describe("the card", () => {
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toContain("const hidden = cornerHidden({ on, view, overlay: !!dialog || overlayOpen(), narrow });");
   });
-  it("is in the app, beside the pop-up that now opens only when asked for", () => {
+  it("is in the app; the ask window is gone (w138), so Alt+A is the corner card's alone", () => {
     expect(code("App.tsx")).toContain("<CornerCard />");
-    const ask = code("components/dialogs/AskDialog.tsx");
-    expect(ask).not.toContain("askArm.set(false)");
-    expect(ask).not.toContain('openDialogFor("ask", item.title)');
-    // Alt+A is the corner card's alone: the pop-up never opens on it.
-    expect(ask).not.toContain("openAsk(");
+    expect(code("App.tsx")).not.toContain("AskDialog");
   });
   it("answers through the server's card op, never with a key before you went to it", () => {
     const src = code("components/decisions/CornerCard.tsx");
@@ -317,7 +313,7 @@ describe("tune-up 1.35: small and out of the way", () => {
     expect(cornerPair(like({ yes: { ...plainOver.yes, careful: true } }), true)).toBe(false);
     expect(cornerPair(like({ trust: { hash: "h" } }), true)).toBe(false);
     expect(cornerPair(like({ kind: "choice" }), true)).toBe(false);
-    expect(cornerPair(like({ yes: { ...plainOver.yes, label: "Yes, move it to mac-mini now" } }), true)).toBe(false);
+    expect(cornerPair(like({ yes: { ...plainOver.yes, label: "Yes, move every session to mac-mini now" } }), true)).toBe(false);
   });
   it("about 340 px, the question never clamped", () => {
     const css = code("components/decisions/CornerCard.css");

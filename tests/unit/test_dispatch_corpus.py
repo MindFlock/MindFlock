@@ -40,6 +40,12 @@ import pytest
 from backend.web.core import message_kind as _mk
 
 
+def _bare(place):
+    """A choice without its ``why`` (the fact that tells it from the other
+    sessions offered: prompt_router ``_ask_three``)."""
+    return {k: v for k, v in place.items() if k != "why"}
+
+
 @pytest.fixture(autouse=True)
 def _daytime(monkeypatch):
     """A clock at 10:00: "tonight" read after nine at night asks instead
@@ -187,7 +193,7 @@ def test_one_telling_word_holds_with_the_session_first_never_a_new_session():
         "tell nobody, the flaky stuff again", rows, settings={"model": "words"}
     )
     assert p["to"] is None
-    assert p["choices"][0] == {"kind": "session", "title": "flaky-ci"}
+    assert _bare(p["choices"][0]) == {"kind": "session", "title": "flaky-ci"}
     # One word two sessions have ("csv") is held, a session first.
     [p] = pr.split(
         "Quote the CSV fields that contain newlines.", rows, settings={"model": "words"}

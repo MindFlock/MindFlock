@@ -32,7 +32,7 @@ const MV = await import("../components/dispatch/sentMove");
 const MS = await import("../components/dispatch/MoveSent");
 const EW = await import("../components/dispatch/elsewhere");
 const S = await import("../components/dispatch/dispatchStore");
-const DSP = await import("../components/dispatch/Dispatch");
+const Acts = await import("../components/home/homeActs");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 (globalThis as Record<string, unknown>).document ??= {
@@ -116,24 +116,22 @@ describe("Move it… (dispatch/sentMove)", () => {
   });
 });
 
-describe("Dispatch: Send without undoing", () => {
-  it("a move refused because the agent acted offers to send anyway", async () => {
+describe("Home's leg: Send without undoing", () => {
+  it("a move refused because the agent acted offers to send anyway, to the same place", async () => {
     const words = "api-auth already acted on it. Nothing there is undone. Send it to your ideas anyway?";
-    apiMock.mockRejectedValueOnce(new FakeApiError(409, words, { acted: true, error: words }));
-    apiMock.mockResolvedValueOnce({ batch: { id: "b1", text: "", at: 0, pieces: [], head: "" } });
-    await S.useDispatch.getState().move("b1", "p1", { kind: "idea" });
-    const st = S.useDispatch.getState();
-    expect(S.noteFor(st, "b1", "p1")).toBe(words);
-    expect(S.offerFor(st, "b1", "p1")).toEqual({ kind: "idea" });
-    apiMock.mockResolvedValueOnce({ batch: { id: "b1", text: "", at: 0, pieces: [], head: "" } });
-    await S.useDispatch.getState().move("b1", "p1", { kind: "idea" }, false, true);
-    expect(apiMock).toHaveBeenLastCalledWith("/api/dispatch/b1/p1/move", { method: "POST", json: { to: { kind: "idea" }, anyway: true } });
-    expect(S.offerFor(S.useDispatch.getState(), "b1", "p1")).toBeNull();
+    const err = new FakeApiError(409, words, { acted: true, error: words });
+    expect(Acts.againOffer(err, { act: "move", to: { kind: "idea" } })).toEqual({ label: "Send it anyway", act: { act: "move", to: { kind: "idea" }, anyway: true } });
+    expect(Acts.againOffer(err, { act: "undo" })).toBeNull();
+    expect(Acts.againOffer(new FakeApiError(409, "Conflict", {}), { act: "move" })).toBeNull();
+    apiMock.mockResolvedValueOnce({ entry: { id: "e1", legs: [] } });
+    await Acts.legAct("e1", "l1", { act: "move", to: { kind: "idea" }, anyway: true });
+    expect(apiMock).toHaveBeenLastCalledWith("/api/home/leg", { method: "POST", json: { entry: "e1", leg: "l1", act: "move", to: { kind: "idea" }, anyway: true } });
   });
 
-  it("the piece row draws the offer under the server's words", () => {
-    expect(code("components/dispatch/Dispatch.tsx")).toContain("d.move(batch, p.id, offer, false, true)");
-    expect(DSP.PieceRow).toBeTypeOf("function");
+  it("the leg draws the offer as its first press, under the server's words", () => {
+    const acts = code("components/home/homeActs.tsx");
+    expect(acts).toContain("setOffer(againOffer(err, a));");
+    expect(acts).toContain("setSaid(refusalWords(err));");
   });
 });
 

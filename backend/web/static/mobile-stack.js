@@ -321,6 +321,9 @@ var MindFlockStack = (function () {
       // exact text is one tap away under "What would run".
       exact: !!exactOf(card),
       answerOnly: !!answerOnly,
+      // A question in words (w138): typed in the question sheet, never a
+      // swiped Yes or No.
+      reply: !!(card.answer && card.answer.shape === "text"),
     };
   }
 
@@ -337,7 +340,7 @@ var MindFlockStack = (function () {
   function act(f, dir) {
     if (dir === "up") return { act: "next" };
     if (dir === "down") return { act: "back" };
-    if (f.exact && (dir === "right" || dir === "left")) return { act: "none" };
+    if ((f.exact || f.reply) && (dir === "right" || dir === "left")) return { act: "none" };
     if (dir === "right") {
       if (!f.yes || f.rows.length) return { act: "none" };
       return f.outward ? { act: "confirm" } : { act: "send", op: str(f.yes.op) };
@@ -351,6 +354,7 @@ var MindFlockStack = (function () {
   // The hint line under the card: what each swipe does here.
   function hint(f) {
     if (f.rows.length || f.production) return "Tap an answer \u00b7 Swipe \u2191 next";
+    if (f.reply) return "Tap Answer to type it \u00b7 Swipe \u2191 next";
     if (f.exact) return "Read \u201cWhat would run\u201d, then tap an answer \u00b7 Swipe \u2191 next";
     var sw = [];
     if (f.yes && !f.outward) sw.push("\u2192 " + word(f.yes.label));
@@ -494,6 +498,8 @@ var MindFlockStack = (function () {
     root: null, els: null, hooks: {}, isOpen: false, body: null, id: null,
     want: null, answerOnly: false, phoneRead: false, busy: "", sheet: null,
     confirm: "", fold: "", say: null, diff: null, timer: null, seq: 0,
+    // The answer block: each card's pending change and "what it said", by id.
+    abChange: {}, abSaid: {},
     pushed: false, popping: false, sig: "", mine: {}, toastTimer: null,
     // The answer guard (guard:begin above): the card shown, since when, and
     // the cards the person passed by hand (Not now, a swipe up), which are
@@ -757,13 +763,17 @@ var MindFlockStack = (function () {
       head.appendChild(more);
     }
     card.appendChild(head);
-    card.appendChild(el("h2", "v1s-hl", headline(c)));
+    var abm = abModel(c);
+    // Each fact once (answerBlock.ts headWords): the block's box shows the
+    // command, so the headline does not.
+    card.appendChild(el("h2", "v1s-hl", abm ? abHeadWords(headline(c), abm) : headline(c)));
     // The card's paragraph (the server's story, the same on the desktop):
     // what it was asked, what it did or wants and why, what Yes and No do.
     if (str(c.story).trim()) card.appendChild(el("p", "v1s-story", str(c.story).trim()));
+    if (abm) card.appendChild(abEl(c, abm));
     // A plan waiting for a go: the plan itself, on the card.
-    if (c.kind === "plan" && c.plan) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
-    var lookText = lookAtText(c);
+    if (c.kind === "plan" && c.plan && !(abm && abm.what && abm.what.plan)) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
+    var lookText = abm ? "" : lookAtText(c);
     var url = c.look_at ? safeUrl(c.look_at.open_url) : "";
     if (lookText || url) {
       var look = el("div", "v1s-look");
@@ -851,7 +861,7 @@ var MindFlockStack = (function () {
       });
       card.appendChild(q);
     }
-    if (f.why) card.appendChild(el("p", "v1s-why", f.why));
+    if (f.why && !(abSheet(abm) && S.hooks.ask)) card.appendChild(el("p", "v1s-why", f.why));
     if (f.computer) card.appendChild(el("p", "v1s-computer", f.computer));
     card.appendChild(el("p", "v1s-hint", hint(f)));
     if (S.say && S.say.id === c.id && S.say.text) {
@@ -936,6 +946,180 @@ var MindFlockStack = (function () {
   }
 
   // The two thumb buttons (No left, Yes right), or a choice's answers.
+  // ---- the one answer block (w138: backend core/answer_block.py) ------------
+  // Every answer the terminal offers, in its order, with its number, its full
+  // words and what it allows; a permission and a question told apart at a
+  // glance; the command, or the file's change, whole. The desktop's
+  // AnswerBlock draws the same model.
+  var AB_SHAPES = { permission: 1, edit: 1, plan: 1, trust: 1, question: 1 };
+  function abModel(c) {
+    var m = c && c.answer;
+    if (!m || !AB_SHAPES[m.shape] || !Array.isArray(m.answers) || !m.answers.length) return null;
+    return m;
+  }
+  /** Several steps, or boxes to tick: answered in the phone's question sheet
+   * (mobile.js askRenderSelect), never "in the session". */
+  function abSheet(m) {
+    return !!m && m.shape === "question" && (!!m.multi || !!(m.steps && m.steps.of > 1));
+  }
+  /** Each answer row's card op (the same ops the card serves, so the phone's
+   * answer-only rules hold): "" = not answered from this card. */
+  function abOps(c, f, m) {
+    var allowed = {}, byKey = {};
+    if (f.yes) allowed[str(f.yes.op)] = 1;
+    if (f.no) allowed[str(f.no.op)] = 1;
+    f.extras.concat(f.rows).forEach(function (x) {
+      allowed[str(x.op)] = 1;
+      if (x.key != null && /^start_/.test(str(x.op))) byKey[str(x.key)] = str(x.op);
+    });
+    var pick = 0, yesUsed = false;
+    return m.answers.map(function (a) {
+      var op = "";
+      if (byKey[str(a.key)]) op = byKey[str(a.key)];
+      else if (a.kind === "always" && m.shape !== "plan") op = "allow_always";
+      else if (a.kind === "no") op = "no";
+      else if (a.kind === "choice") op = "pick_" + (++pick);
+      else if ((a.kind === "yes" || a.kind === "always") && !yesUsed) { op = "yes"; yesUsed = true; }
+      return allowed[op] ? op : "";
+    });
+  }
+  function abDiff(c, host) {
+    var t = c.session && c.session.title;
+    if (!t) return;
+    var have = S.abChange[str(c.id)];
+    function draw(ch) {
+      host.textContent = "";
+      if (!ch || !Array.isArray(ch.hunks) || !ch.hunks.length) { host.hidden = true; return; }
+      host.hidden = false;
+      ch.hunks.forEach(function (h) {
+        host.appendChild(el("div", "v1s-ab-at", "line " + str(h.new_start)));
+        (h.lines || []).forEach(function (l) {
+          l = str(l);
+          var tone = l.charAt(0) === "+" ? "add" : l.charAt(0) === "-" ? "del" : "same";
+          host.appendChild(el("div", "v1s-ab-dl v1s-ab-dl-" + tone, (tone === "same" ? "  " : l.charAt(0) + " ") + (l.slice(1) || " ")));
+        });
+      });
+    }
+    if (have !== undefined) return draw(have);
+    host.appendChild(el("div", "v1s-ab-at", "Reading the change\u2026"));
+    fetch("/api/instances/" + encodeURIComponent(t) + "/pending-change")
+      .then(function (r) { return r.status === 200 ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (ch) { S.abChange[str(c.id)] = ch; draw(ch); });
+  }
+  // The headline without the command the block shows (answerBlock.ts
+  // headWords): "Wants to run a command: uv add redis" -> "Wants to run a
+  // command".
+  function abHeadWords(hl, m) {
+    var nm = function (x) { return str(x).trim().replace(/[\s.?!\u2026:]+$/, "").toLowerCase(); };
+    if (m && m.shape === "question" && (m.steps || nm(m.title) === nm(hl))) return "Has a question for you";
+    var cmd = str(m && m.what && m.what.command);
+    var i = hl.indexOf(": ");
+    if (!cmd || i < 0) return hl;
+    var tail = hl.slice(i + 2).replace(/\u2026$/, "");
+    return tail && cmd.indexOf(tail) === 0 ? hl.slice(0, i) : hl;
+  }
+  // The block's why and risk, each only when the card's paragraph does not
+  // say it already (answerBlock.ts metaShown).
+  var AB_STOP = "a an and as at by for from in into it its of on or the to with this that add adds use run runs make install installs dependency dependencies package packages command file files project new need needs so can".split(" ");
+  function abStems(x) {
+    var out = {};
+    str(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").forEach(function (w) {
+      if (w && AB_STOP.indexOf(w) < 0) out[w.slice(0, 4)] = 1;
+    });
+    return out;
+  }
+  function abMetaShown(m, said) {
+    var flat = function (x) { return str(x).toLowerCase().replace(/\s+/g, " ").trim(); };
+    var risk = m.risk && said && flat(said).indexOf(flat(m.risk)) >= 0 ? "" : str(m.risk);
+    var why = str(m.why);
+    if (why && said) {
+      var mine = Object.keys(abStems(why)), theirs = abStems(said);
+      var shared = mine.filter(function (w) { return theirs[w]; }).length;
+      if (mine.length && shared * 3 >= mine.length * 2) why = "";
+    }
+    return { why: why, risk: risk };
+  }
+  // "Yes in all 3" and whom it runs in, when other sessions ask the very
+  // same command (the server's answer.also); null when only this one asks.
+  function abAlso(c, m) {
+    if (!m || m.shape !== "permission" || !Array.isArray(m.also) || !m.also.length) return null;
+    var names = [nameOf(c)].concat(m.also.map(function (o) { return str(o.title); }));
+    var list = names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    return { label: "Yes in all " + names.length, says: "Runs it once in each: " + list + "." };
+  }
+  function abEl(c, m) {
+    var q = m.shape === "question";
+    var box = el("section", "v1s-ab " + (q ? "v1s-ab-q" : "v1s-ab-ask"));
+    var head = el("div", "v1s-ab-head");
+    // A permission's mark; a question is its own title (no lone "?").
+    if (!q) head.appendChild(el("span", "v1s-ab-kind", "!"));
+    // Said once (answerBlock.ts stepTitle): a question's headline is it,
+    // except on a later step, whose question is new.
+    var norm = function (x) { return str(x).trim().replace(/[\s.?!\u2026:]+$/, "").toLowerCase(); };
+    // The card's headline left the question to the block (abHeadWords).
+    var titled = q || norm(m.title) !== norm(headline(c));
+    if (titled) head.appendChild(el("b", "v1s-ab-title", str(m.title)));
+    var st = m.steps && m.steps.of > 1 && !m.steps.review ? str(m.steps.at) + " of " + str(m.steps.of) : "";
+    if (st) head.appendChild(el("span", "v1s-ab-step", st));
+    if (titled || st || !q) box.appendChild(head);
+    // A question for the sheet: its choices, ticked or not, so the card says
+    // what it asks before the sheet opens.
+    if (abSheet(m)) {
+      var ul = el("ul", "v1s-ab-choices");
+      m.answers.forEach(function (a) {
+        if (a.kind === "chat" || a.kind === "text") return;
+        ul.appendChild(el("li", a.checked ? "v1s-ab-on" : "", (m.multi ? (a.checked ? "\u2611 " : "\u2610 ") : str(a.n) + ". ") + str(a.label) + (a.says ? " \u2014 " + str(a.says) : "")));
+      });
+      box.appendChild(ul);
+    }
+    var w = m.what || {};
+    if (w.command) box.appendChild(el("pre", "v1s-ab-cmd", "$ " + str(w.command)));
+    if (w.tool) {
+      box.appendChild(el("b", "v1s-ab-tool", str(w.tool)));
+      if (w.detail) box.appendChild(el("p", "v1s-ab-detail", str(w.detail)));
+    } else if (!w.command && w.detail) box.appendChild(el("p", "v1s-ab-detail", str(w.detail)));
+    if (w.file) {
+      box.appendChild(el("div", "v1s-ab-file", (w.created ? "New file " : "") + str(w.file)));
+      var diff = el("div", "v1s-ab-diff");
+      box.appendChild(diff);
+      abDiff(c, diff);
+    }
+    if (w.folder) box.appendChild(el("div", "v1s-ab-file", str(w.folder)));
+    if (w.plan) box.appendChild(el("div", "v1s-ab-plan", str(w.plan)));
+    var meta = [];
+    var shown = abMetaShown(m, str(c.story));
+    if (shown.why) meta.push(["", "It says why: " + shown.why + "."]);
+    // Where (answerBlock.ts whereWords): a command runs there, an edit or a
+    // plan works there; a question or a folder to trust says none.
+    if (m.where && m.shape === "permission") meta.push(["", "Runs in " + str(m.where)]);
+    else if (m.where && (m.shape === "edit" || m.shape === "plan")) meta.push(["", "In " + str(m.where)]);
+    if (shown.risk) meta.push(["v1s-ab-risk", shown.risk]);
+    if (meta.length) {
+      var mp = el("p", "v1s-ab-meta");
+      meta.forEach(function (x) { mp.appendChild(el("span", x[0], x[1])); });
+      box.appendChild(mp);
+    }
+    var t = c.session && c.session.title;
+    if (t) {
+      var said = S.abSaid[str(c.id)];
+      var tog = el("button", "v1s-ab-link", said !== undefined ? "Hide what it said" : "What it said before it asked");
+      tog.type = "button";
+      tog.addEventListener("click", function () {
+        if (S.abSaid[str(c.id)] !== undefined) { delete S.abSaid[str(c.id)]; paint(true); return; }
+        S.abSaid[str(c.id)] = null;
+        paint(true);
+        fetch("/api/instances/" + encodeURIComponent(t) + "/output?view=last_reply")
+          .then(function (r) { return r.ok ? r.json() : {}; })
+          .catch(function () { return {}; })
+          .then(function (j) { if (S.abSaid[str(c.id)] !== undefined) { S.abSaid[str(c.id)] = str(j && j.text).trim(); paint(true); } });
+      });
+      box.appendChild(tog);
+      if (said !== undefined) box.appendChild(el("div", "v1s-ab-said", said === null ? "Reading\u2026" : said || "It left no message before this."));
+    }
+    return box;
+  }
+
   function thumbs(btns, c, f) {
     function btn(cls, glyph, label, effect, fn) {
       var b = el("button", "v1s-btn " + cls);
@@ -949,6 +1133,53 @@ var MindFlockStack = (function () {
       return b;
     }
     btns.className = "v1s-btns";
+    var abm = abModel(c);
+    if (abSheet(abm) && c.session && c.session.title && S.hooks.ask) {
+      btns.classList.add("v1s-rows", "v1s-ab-rows");
+      btn("v1s-answer v1s-yes", "", "Answer here", abm.multi ? "Tick the boxes, then Next or Submit" : "Pick, then the next question", function () {
+        if (!S.hooks.ask(c.session.title)) openSession(c);
+      });
+      return;
+    }
+    if (f.reply && c.session && c.session.title) {
+      btns.classList.add("v1s-rows", "v1s-ab-rows");
+      btn("v1s-answer v1s-yes", "", "Answer\u2026", "Type your answer; it goes to the agent", function () {
+        if (!(S.hooks.ask && S.hooks.ask(c.session.title))) openSession(c);
+      });
+      return;
+    }
+    var abo = abm && !abSheet(abm) ? abOps(c, f, abm) : [];
+    if (abm && abo.some(Boolean)) {
+      btns.classList.add("v1s-rows", "v1s-ab-rows");
+      var sheet = c.session && c.session.title && S.hooks.ask ? function () { if (!S.hooks.ask(c.session.title)) openSession(c); } : null;
+      abm.answers.forEach(function (a, i) {
+        var op = abo[i];
+        // "Type something else" and "Chat about this": the question sheet,
+        // where the field and the chat row live.
+        if (!op && sheet && (a.field === "text" || a.kind === "chat")) {
+          btn("v1s-answer v1s-ab-row v1s-ab-" + str(a.kind), "", str(a.n) + ". " + str(a.label), str(a.says) || "Type your own answer", sheet).setAttribute("data-key", str(a.n));
+          return;
+        }
+        if (!op) return;
+        var b = btn("v1s-answer v1s-ab-row v1s-ab-" + str(a.kind), "", str(a.n) + ". " + str(a.label), str(a.says), function () {
+          if (a.field === "why" && f.note) noteSheet(c); else press(c, op, str(a.label));
+        });
+        b.setAttribute("data-key", str(a.n));
+      });
+      // The same command asked by other sessions: Yes in each, named
+      // (answerBlock.ts alsoWords), as on the desktop.
+      var all = abAlso(c, abm);
+      if (all && f.yes) {
+        btn("v1s-answer v1s-ab-all", "", all.label, all.says, function () {
+          if (S.busy) return;
+          abm.also.forEach(function (o) {
+            fetch("/api/decisions/" + encodeURIComponent(str(o.id)) + "/yes", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(function () {});
+          });
+          press(c, f.yes.op, all.label);
+        });
+      }
+      return;
+    }
     if (f.production) {
       btns.classList.add("v1s-rows");
       btn("v1s-answer", "", "Not now", "Merged is done for now; ask again from Settings", function () {

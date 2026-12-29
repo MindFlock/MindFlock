@@ -23,12 +23,12 @@ words taken off). Three steps, the first that answers wins:
    (``commit_message.pick_argv`` + ``_run``: the provider owns the CLI
    flags), on the CLI's cheapest model, with a timeout. It answers strict
    JSON; anything else falls through.
-3. **Word overlap**, deterministic: the prompt's content words
-   (``repo_guess.words``) against each session's title, repo, branch and
-   headline, rarer words worth more. Shared words alone never pick a
-   session that waits on you or is mid-turn (:func:`busy_words`): the text
-   reads as new work (``new: true``, ``busy`` says why) and that session is
-   the ``target`` offered as a choice, never the default.
+3. **The scorer** (core.session_topics ``rank``), deterministic: what each
+   session is known by (name, task line, last reply, and its record: the
+   person's own prompts there, the files it changed, its PR), rarer words
+   worth more, the session in focus leading when nothing fits better. A
+   session that waits on you or is mid-turn is still the place for its own
+   work (``busy`` says so; the prompt queues there).
 
 ``new: true`` means the prompt reads like new work no session is on — the
 top box then starts a new session for it. Everything above but the model call is pure; tests pass
@@ -68,12 +68,15 @@ from backend.fsutil import atomic_write_json, read_json
 from backend.web.core import computer_words as _cw
 from backend.web.core import message_kind as _mk
 from backend.web.core import repo_guess as _repo_guess
+from backend.web.core import session_topics as _topics
 from backend.web.core import voice_router as _voice_router
 
 #: Seconds the model gets before the word overlap answers instead.
 MODEL_TIMEOUT_S = 15.0
 #: Choices shown when the pick is not sure.
 CHOICES_MAX = 3
+#: A question names at most this many sessions, then "new session".
+ASK_SESSIONS = 3
 #: Sessions described to the model (the most recently active first).
 MODEL_SESSIONS_MAX = 30
 #: Characters of a session's last reply the model sees.
@@ -81,7 +84,7 @@ REPLY_TAIL_CHARS = 160
 #: Longest prompt routed or sent.
 TEXT_MAX = 20000
 #: Least word-overlap score that points at a session (one rare word).
-MIN_SCORE = 0.9
+MIN_SCORE = _topics.LIKELY_MIN
 #: History lines kept.
 HISTORY_MAX = 200
 
@@ -479,6 +482,7 @@ def describe(row: dict) -> dict:
     ):
         if val:
             out[key] = val
+    out.update(_topics.facts(row))
     return out
 
 
@@ -615,38 +619,12 @@ def words_only(prompt: str) -> str:
 # --------------------------------------------------------------------------- #
 # Step 3: word overlap
 # --------------------------------------------------------------------------- #
-def _row_words(row: dict) -> set:
-    parts = [
-        " ".join(_voice_router._toks(_name(row))),
-        _repo(row),
-        str(row.get("branch") or "")
-        .replace("/", " ")
-        .replace("-", " ")
-        .replace("_", " "),
-        _headline(row),
-        str(row.get("purpose") or ""),
-    ]
-    return set(_repo_guess.words(" ".join(parts)))
-
-
 def overlap(text: str, rows: List[dict]) -> List[Tuple[float, dict]]:
-    """``[(score, row)]`` best first: the prompt's content words found in each
-    session's title, repo, branch and headline, each worth its rarity across
-    the sessions: ``log2((n + 1) / df)`` — 1 with one session, about 2.3 for
-    a word only one of four has, about 0.3 for one all four share. Stable
-    for equal scores."""
-    said = set(_repo_guess.words(text))
-    docs = [_row_words(r) for r in rows]
-    n = len(rows)
-    scored = []
-    for i, (r, d) in enumerate(zip(rows, docs)):
-        s = 0.0
-        for w in said & d:
-            df = sum(1 for x in docs if w in x)
-            s += math.log((n + 1) / df, 2) if df else 0.0
-        scored.append((round(s, 4), i, r))
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    return [(s, r) for s, _, r in scored]
+    """``[(evidence, row)]`` best first: how much of ``text`` each session is
+    known by (core.session_topics ``rank``, the words and facts only)."""
+    ranked = _topics.rank(text, rows, here="")
+    ranked.sort(key=lambda f: -f["evidence"])
+    return [(f["evidence"], f["row"]) for f in ranked]
 
 
 #: Words almost every task says ("write", "api", "tests"): they never tie a
@@ -661,69 +639,6 @@ COMMON_WORDS = frozenset(_repo_guess._stem(w) for w in """
     tonight tomorrow daily weekly monthly endpoint endpoints page pages
     error errors report reporting
     """.split())
-
-
-#: Words a session's NAME often carries that say little about its work
-#: ("docs-refresh", "csv-polish", "rate-limit-plan"): they tell only when
-#: the task itself says them too ("dark mode doesnt stick when i refresh"
-#: is not docs-refresh's work).
-GENERIC_TITLE_WORDS = frozenset(_repo_guess._stem(w) for w in """
-    refresh update updates polish plan plans report notes note cleanup fix
-    fixes tweak tweaks misc stuff spike wip followup
-    """.split())
-
-
-def _telling(text: str, row: dict) -> List[str]:
-    """The words ``text`` shares with ``row``'s task that are not
-    :data:`COMMON_WORDS` nor a word of its project's name ("web" of
-    acme-web, which half the sessions share), nor a generic word of its
-    title only (:data:`GENERIC_TITLE_WORDS`): the ones that can say which
-    session it is."""
-    project = set(_repo_guess.words(_repo(row).replace("-", " ").replace("_", " ")))
-    task = set(_repo_guess.words(_headline(row) + " " + str(row.get("purpose") or "")))
-    return [
-        w
-        for w in _shared(text, row)
-        if w not in COMMON_WORDS
-        and w not in project
-        and (w not in GENERIC_TITLE_WORDS or w in task)
-    ]
-
-
-def _own_words(text: str, row: dict, rows: List[dict]) -> List[str]:
-    """The telling words ``text`` shares with ``row`` that no other session
-    in the fleet has ("receipts", "migration", "limiter"): weighed by how
-    few sessions have a word, one of these is a strong sign on its own."""
-    tell = _telling(text, row)
-    if not tell:
-        return []
-    others = [_row_words(r) for r in rows if r is not row and _name(r) != _name(row)]
-    return [w for w in tell if not any(w in d for d in others)]
-
-
-def _sure(text: str, row: dict, top: float, second: float, rows: List[dict]) -> bool:
-    """Whether the best word match is sure enough to send without asking:
-    it shares :data:`WORDS_SURE` telling words with ``row``'s task and
-    clearly more than any other session, or one word that ONLY ``row`` has
-    in the whole fleet, clearly ahead, in words that do not open new work
-    ("write a blog post about the csv export", "make a slack notification
-    when a payment fails" merely mention a word)."""
-    if top < 2.0 or top < 2 * second:
-        return False
-    if len(_telling(text, row)) >= WORDS_SURE:
-        return True
-    if opens_new_work(text):
-        return False
-    own = _own_words(text, row, rows)
-    t = str(text or "").strip()
-    m = _WORK_VERB_RE.match(t)
-    if own and m:
-        # "make the reset tokens last 15 minutes": the thing it points at
-        # must be the session's ("make the login page remember the email"
-        # is about the login page, whoever else says "email").
-        thing = _repo_guess._WORD_RE.findall(t[m.end() :])[1:4]
-        return bool(set(own) & set(_repo_guess.words(" ".join(thing))))
-    return bool(own)
 
 
 #: Work verbs that make something new whatever follows ("write the usage
@@ -785,87 +700,71 @@ def _as_written(text: str, stems: List[str]) -> List[str]:
     return out
 
 
-#: What :func:`_busy_reason` says comes of it; a row that offers the busy
-#: session itself leaves it out (routes/work.py).
-SO_NEW = ", so this starts a new session"
-
-
-def _busy_reason(text: str, row: dict, busy: str) -> str:
-    shared = ", ".join(_as_written(text, _shared(text, row))[:3])
-    return "%s is %s%s%s." % (
-        _name(row),
-        busy,
-        SO_NEW,
-        " (shares: %s)" % shared if shared else "",
-    )
-
-
 def _by_words(text: str, rows: List[dict]) -> dict:
-    ranked = overlap(text, rows)
-    # A word most sessions share (their common repo's name) names none, and
-    # neither do words every task says: a session must share a telling word.
-    hits = [(s, r) for s, r in ranked if s >= MIN_SCORE and _telling(text, r)]
-    if not hits:
+    """Step 3: the scorer (core.session_topics ``rank``): what each session
+    is known by (its name, task, branch, last reply, and its record: the
+    person's own prompts there, the files it changed, its PR), rare words
+    over common ones, the session in focus when the words go on with it.
+    Below :data:`session_topics.LIKELY_MIN` no session fits: new work. A
+    busy session is a note (``busy``: the prompt can queue there), never a
+    reason to start a new one."""
+    ranked = _topics.rank(text, rows)
+    here = _topics.here_now()
+    fits = [
+        f
+        for i, f in enumerate(ranked)
+        if f["evidence"] >= _topics.LIKELY_MIN
+        or (i == 0 and _name(f["row"]) == here and _topics.goes_on(text))
+    ]
+    if not fits and here and any(_name(r) == here for r in rows):
+        if not (opens_new_work(text) and len(_repo_guess.words(text)) >= 3):
+            # Nothing fits it, and it does not open new work: most likely
+            # it goes on with the session in focus. Asked, that one first.
+            return {
+                "target": here,
+                "new": False,
+                "confidence": "low",
+                "sure": False,
+                "reason": "Nothing else fits it; you were just typing in %s." % here,
+                "choices": [here],
+            }
+    if not fits:
         return {
             "target": None,
             "new": True,
             "confidence": "low",
             "reason": "No session is on this. Start a new one?",
-            "choices": [_name(r) for r in _recent_first(rows)[:CHOICES_MAX]],
+            "choices": [_name(f["row"]) for f in ranked[:CHOICES_MAX]],
         }
-    top, row = hits[0]
-    second = hits[1][0] if len(hits) > 1 else 0.0
-    # One rare word in common ("tests" in "run the tests" against "Write
-    # tests for the delete button") is a weak match, never a sure one: a sure
-    # pick shares at least WORDS_SURE content words with the session's task,
-    # so a plain task defaults to a new session and the match is offered
-    # second.
-    # Common words (write, api) never count towards a sure pick.
-    sure = _sure(text, row, top, second, rows)
-    busy = busy_words(row)
-    if busy and sure and opens_new_work(text):
-        # New work for a busy session's queue ("make a cli command that
-        # exports invoices"): not sure enough to wait there. Asked.
-        sure = False
-    if busy and sure:
-        # A sure match to a session mid-turn or waiting on you: it goes there
-        # and waits on its prompt queue (the end of the turn, the answer to
-        # its question). Undo and Move it... cover a miss: it never reached
-        # the agent yet. For route()'s other callers nothing changes (a new
-        # session, the busy one offered: the work box and New never
-        # pre-select it); Dispatch reads ``sure`` and queues it.
-        return {
-            "target": _name(row),
-            "new": True,
-            "confidence": "low",
-            "sure": True,
-            "busy": busy,
-            "reason": _busy_reason(text, row, busy),
-            "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
-        }
-    if busy:
-        # Shared words alone never put new work into a session that waits on
-        # you or is mid-turn: a new session, the match offered as a choice.
-        return {
-            "target": _name(row),
-            "new": True,
-            "confidence": "low",
-            "busy": busy,
-            "reason": _busy_reason(text, row, busy),
-            "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
-        }
-    return {
+    top = fits[0]
+    row = top["row"]
+    sure = top["sure"] and not (busy_words(row) and opens_new_work(text))
+    out = {
         "target": _name(row),
         "new": False,
         "confidence": "high" if sure else "low",
         "sure": sure,
-        "reason": "Shares words with its task: " + ", ".join(_shared(text, row)[:3]),
-        "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
+        "reason": top["why"] or "It fits its work.",
+        "choices": [_name(f["row"]) for f in fits[:CHOICES_MAX]],
     }
+    if (
+        not top["sure"]
+        and _name(row) != here
+        and _CREATE_RE.match(_ASKS_FOR_RE.sub("", text, count=1))
+    ):
+        # "add a cookie consent banner": a word in common with login-fix's
+        # cookie work, but it makes something new. New first, it second.
+        out["lean_new"] = True
+    busy = busy_words(row)
+    if busy:
+        out["busy"] = busy
+        out["reason"] = "%s. %s is %s." % (out["reason"].rstrip("."), _name(row), busy)
+    return out
 
 
 def _shared(text: str, row: dict) -> List[str]:
-    d = _row_words(row)
+    """The words of ``text`` ``row`` is known by (its name, task, record)."""
+    d = _topics.doc_of(row, time.time())
     out = []
     for w in _repo_guess.words(text):
         if w in d and w not in out:
@@ -1162,11 +1061,11 @@ def moved_words(frm: str, plan: str, to_words: str) -> str:
 def elsewhere(text: str, here: str, rows: Iterable) -> Optional[dict]:
     """A quiet hint for a message box of ONE session (wave 1.28): when the
     words clearly belong to another session and not to ``here`` →
-    ``{"title", "line", "how"}``, else None. Never for a guess: the other
-    session is named ("@api-auth …", "tell api-auth …", its name in the
-    words), or it shares at least :data:`WORDS_SURE` telling words with the
-    message, clearly more than any other session, while ``here`` shares
-    none. A vague message ("go ahead") is never moved."""
+    ``{"title", "line", "how", "why"}``, else None. Never for a guess: the
+    other session is named ("@api-auth …", "tell api-auth …", its name in
+    the words), or the scorer is sure of it (core.session_topics ``rank``)
+    while ``here`` does not fit. A vague message ("go ahead") is never
+    moved."""
     t = str(text or "").strip()[:TEXT_MAX]
     listed = candidates(list(rows or []))
     by_title = {_name(r): r for r in listed}
@@ -1185,29 +1084,23 @@ def elsewhere(text: str, here: str, rows: Iterable) -> Optional[dict]:
             if _name(row) == here:
                 return None
             target, how = row, "name"
+    why = "Its name is in what you wrote"
     if target is None:
         if vague(t):
             return None
-        said = _without_projects(t, listed)
-        if _telling(said, here_row):
+        ranked = _topics.rank(_without_projects(t, listed), listed, here=here)
+        if not ranked or ranked[0]["row"] is here_row or not ranked[0]["sure"]:
             return None
-        hits = [
-            (sc, r)
-            for sc, r in overlap(said, listed)
-            if sc >= MIN_SCORE and _telling(said, r)
-        ]
-        if not hits or _name(hits[0][1]) == here:
+        mine = next((f for f in ranked if f["row"] is here_row), None)
+        if mine and mine["evidence"] >= _topics.LIKELY_MIN:
             return None
-        top, row = hits[0]
-        second = hits[1][0] if len(hits) > 1 else 0.0
-        if not _sure(said, row, top, second, listed):
-            return None
-        target, how = row, "words"
+        target, how, why = ranked[0]["row"], "words", ranked[0]["why"]
     title = _name(target)
     return {
         "title": title,
         "line": "This looks like %s's work. Send it there instead" % title,
         "how": how,
+        "why": why,
     }
 
 
@@ -1340,9 +1233,10 @@ GRACE_MAX_S = 60
 #: Share of the message's content words the model's pieces must keep, or
 #: its split is not trusted (a thought must never be dropped silently).
 SPLIT_KEEPS = 0.6
-#: Words a piece must share with one session's task for the words alone to
-#: send it there; fewer is held with its two best places.
-WORDS_SURE = 2
+#: What 0.x reasons said of a busy session ("…, so this starts a new
+#: session"). No reason says it any more (busy is a note, wave 1.36); the
+#: work box (routes/work.py) still strips it from a busy row's line.
+SO_NEW = ", so this starts a new session"
 
 #: Dispatch's settings (Settings › New work › Dispatch) and their defaults.
 DISPATCH_DEFAULTS = {
@@ -1957,6 +1851,59 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     return None
 
 
+def _spoken_of(p: dict, rows: List[dict]) -> dict:
+    """A piece sent by a name that is spoken OF, not to: written in quotes
+    or inside a long message ('what did "acme-api" change …'), or a worker
+    named beside the session that leads it ("router-memory looks done,
+    merge it" typed in its lead). Held, the session in focus and the named
+    one as places, the scorer's pick first. Addressed ("@acme-api …",
+    "acme-api: …") it still goes. On the replay of real use every such send
+    went to the wrong session."""
+    to = p.get("to") or {}
+    if p.get("how") != "name" or to.get("kind") != "session" or to.get("also"):
+        return p
+    title = str(to.get("title") or "")
+    row = next((r for r in rows if _name(r) == title), None)
+    focus = _topics.here_now()
+    if row is None or focus == title:
+        return p
+    text = str(p.get("quote") or p.get("text") or "")
+    got = addressed(text, rows)
+    if got is not None and got.get("row") is row:
+        return p
+    bare = str(row.get("name") or title)
+    if not (_mentions(text, bare) or (focus and str(row.get("parent") or "") == focus)):
+        return p
+    order = [place_session(t) for t in (focus, title) if t]
+    ranked = _topics.rank(text, rows)
+    if ranked and _name(ranked[0]["row"]) == title:
+        order.reverse()
+    first = str(order[0].get("title") or "")
+    return _held(
+        p["text"],
+        "It speaks of %s. Is it for %s?" % (bare, first.split("::")[-1]),
+        "name",
+        order,
+        quote=p.get("quote"),
+    )
+
+
+#: A message this long speaks of the sessions it names; a short one may be
+#: for them ("is flaky-ci done?").
+MENTION_WORDS = 30
+
+
+def _mentions(text: str, title: str) -> bool:
+    """``title`` is spoken of, not spoken to: written in quotes, or inside a
+    long message."""
+    t = str(text or "")
+    if re.search(
+        r"[\"'`\u201c\u2018]@?%s[\"'`\u201d\u2019]" % re.escape(title), t, re.I
+    ):
+        return True
+    return len(_repo_guess._WORD_RE.findall(t)) > MENTION_WORDS
+
+
 def closest_names(name: str, rows: List[dict], n: int = 1) -> List[str]:
     """The ``n`` session names spelled most like ``name``, closest first: to
     offer, never to send to."""
@@ -2506,17 +2453,21 @@ SHORT_WORDS = 6
 
 
 def _said_lately(text: str, rows: List[dict]) -> List[dict]:
-    """The sessions a vague thought most likely means, as places: one whose
-    last reply shares its words ("use Redis" ↔ the session that asked about
-    Redis), then one waiting on you, then the most recently active."""
-    said = set(_repo_guess.words(text))
-    out: List[dict] = []
-    if said:
-        for r in rows:
-            if said & set(_repo_guess.words(_reply_tail(r))):
-                out.append(r)
-    out += [r for r in _recent_first(rows) if busy_words(r) == "waiting on you"]
-    out += _recent_first([r for r in rows if not r.get("closed")])
+    """The sessions a vague thought most likely means, as places, by the
+    scorer: the one in focus when the words go on with it ("commit it"),
+    one whose last reply or record shares its words ("use Redis" ↔ the
+    session that asked about Redis), then one waiting on you, then the most
+    recently active. A closed one only when its words fit."""
+    scored = _topics.rank(text, rows)
+    # Only a session the words fit leads: one that is merely the most
+    # recent would turn "whats the status" into a question about it.
+    lead = [f["row"] for f in scored[:1] if f["evidence"] >= _topics.LIKELY_MIN]
+    out = lead + [r for r in _recent_first(rows) if busy_words(r) == "waiting on you"]
+    out += [
+        f["row"]
+        for f in scored
+        if not f["row"].get("closed") or f["evidence"] >= _topics.LIKELY_MIN
+    ]
     places: List[dict] = []
     for r in out:
         p = place_session(_name(r))
@@ -2984,6 +2935,13 @@ def _weak(text: str, said: str, row: dict, rows: List[dict]) -> bool:
     return False
 
 
+def _a_new_one(text: str, title: str) -> bool:
+    """The words of ``title`` follow "a", "an", "another" or "new": a new
+    thing like it, not that session ("add a dark mode to the emails")."""
+    words = r"[\s_-]+".join(re.escape(w) for w in re.split(r"[-_\s]+", title) if w)
+    return bool(re.search(r"\b(?:a|an|another|new)\s+%s\b" % words, text, re.I))
+
+
 def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
     """Step 3, per piece: the session's name in the words, then the router's
     word overlap. A sure session takes it; nothing that fits is a new
@@ -3006,6 +2964,15 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
     row, how = named_inside(text, rows)
     if row is not None:
         title = _name(row)
+        if how == "words" and _a_new_one(text, title):
+            # "add a dark mode to the admin emails": a new one like it.
+            return _held(
+                text,
+                "It asks for a new %s. Start a new session, or send it to %s?"
+                % (title.replace("-", " "), title),
+                "words",
+                [place_new(text, guess(text)), place_session(title)],
+            )
         if how == "words" and _more_than(text, row):
             # "write tests for the csv export and the api docs examples":
             # the name is one of two things; neither half is lost.
@@ -3116,6 +3083,13 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             "New work: no session has it yet.",
             "words",
         )
+    if target and pick.get("lean_new") and not pick.get("sure"):
+        return _held(
+            text,
+            "It reads like new work. %s has some of its words." % target,
+            "words",
+            [place_new(text, guess(text)), place_session(target)],
+        )
     if target and pick.get("how") == "words":
         # A weak word match is not enough to hand a task to a running agent,
         # nor is any word match to one that waits on you or is mid-turn. Nor
@@ -3124,8 +3098,12 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
         # for the same work without asking"). It is held, the session first.
         shared = _as_written(said, _shared(said, by_title.get(target) or {}))
         busy = pick.get("busy")
+        first = place_session(target)
         if busy:
-            why = "%s is %s; send it there, or start a new session?" % (target, busy)
+            # Busy is a note, never a reason for a second session: picked,
+            # it waits for the turn or behind the question.
+            first["wait"] = "question" if busy == "waiting on you" else "turn"
+            why = "%s Is it for %s?" % (wait_words(target, first["wait"]), target)
         elif shared:
             why = "Only “%s” matches %s's task." % (", ".join(shared[:3]), target)
         else:
@@ -3135,7 +3113,7 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             text,
             why,
             "words",
-            _two([place_session(target)], others + [place_new(text, guess(text))]),
+            _two([first], others + [place_new(text, guess(text))]),
         )
     why = pick.get("reason") or "Not sure where this goes."
     if target and pick.get("confidence") == "high":
@@ -3355,7 +3333,7 @@ def _asks_work(t: str) -> bool:
 def _with_your_list(p: dict, rows: List[dict]) -> dict:
     """A held piece that could be the person's own (no agent's work in it,
     no question, no command) has Your list among its choices: the second,
-    when two are already there."""
+    when two or more are already there."""
     if p.get("to") is not None or p.get("ask"):
         return p
     t = str(p.get("quote") or p.get("text") or "")
@@ -3371,9 +3349,11 @@ def _with_your_list(p: dict, rows: List[dict]) -> dict:
     if any(c.get("device") or c.get("when_back") for c in ch):
         return p  # which computer: its places stay as asked
     mine = place_remind(p["text"], "", "")
-    if len(ch) >= 2 and ch[-1].get("kind") != "new":
+    if len(ch) >= 2 and not any(c.get("kind") == "new" for c in ch):
         return p
-    ch = ch[:1] + [mine] if len(ch) >= 2 else ch + [mine]
+    # Second, where a card that shows two shows it; the other sessions and
+    # a new session stay after it (_ask_three).
+    ch = ch[:1] + [mine] + ch[1:] if len(ch) >= 2 else ch + [mine]
     return dict(p, choices=ch)
 
 
@@ -4144,6 +4124,64 @@ def _new_needs_a_project(t: str, p: dict, rows: List[dict], projects, guess) -> 
     return _held(t, WHICH_PROJECT, "words", _two([to], alts))
 
 
+def _ask_three(p: dict, rows: List[dict], guess) -> dict:
+    """A piece held on words asks quickly: at most :data:`ASK_SESSIONS`
+    sessions, best first, each with the fact that tells it from the others
+    (its ``why``), and a new session as the last choice. New comes first
+    when no session shares a rare word with it and it has words of its own
+    that could name work (and does not go on with the session in focus, and
+    no session offered waits on you: the words may answer it)."""
+    if p.get("to") or p.get("how") != "words" or p.get("ask") is not None:
+        return p
+    ch = p.get("choices") or []
+    if not ch or any(c.get("kind") not in ("session", "new", "idea") for c in ch):
+        return p
+    news = [c for c in ch if c.get("kind") == "new"]
+    if len(news) >= 2 or (
+        not news and sum(c.get("kind") == "session" for c in ch) >= 2
+    ):
+        return p  # which project, or which of these sessions: asked as it is
+    text = str(p.get("text") or "")
+    ranked = _topics.rank(text, rows)
+    pool = [
+        f
+        for f in ranked
+        if not f["row"].get("closed") or f["evidence"] >= _topics.LIKELY_MIN
+    ]
+    by = {_name(f["row"]): f for f in ranked}
+    sessions = [dict(c) for c in ch if c.get("kind") == "session"][:ASK_SESSIONS]
+    names = [c.get("title") for c in sessions]
+    for f in pool:
+        if len(sessions) >= ASK_SESSIONS:
+            break
+        if _name(f["row"]) not in names:
+            sessions.append(place_session(_name(f["row"])))
+            names.append(_name(f["row"]))
+    offered = [by[n] for n in names if n in by]
+    facts = _topics.apart(offered)
+    for c in sessions:
+        f = by.get(c.get("title"))
+        why = facts.get(str(f["row"].get("title"))) if f else ""
+        if why:
+            c["why"] = why
+    new = next((c for c in ch if c.get("kind") == "new"), None) or place_new(
+        text, guess(text)
+    )
+    by_title = {_name(r): r for r in rows}
+    new_first = ch[0].get("kind") == "new" or (
+        not any(f["keys"] >= 1 for f in pool)
+        and bool(_topics.own_rare(text, ranked))
+        and not _topics.goes_on(text)
+        # A session waiting on you may be asking for exactly these words.
+        and not any(
+            busy_words(by_title.get(c.get("title")) or {}) == "waiting on you"
+            for c in sessions
+        )
+    )
+    p["choices"] = [new] + sessions if new_first else sessions + [new]
+    return p
+
+
 def _no_question_sent(t: str, p: dict, rows: List[dict]) -> dict:
     """A question that would be typed into a session (its name, a word of its
     task) is about that session: show its state instead (brief w130: never a
@@ -4294,6 +4332,10 @@ def _shares_substance(
             )
         )
     )
+    t = _topics._topics_of(row)
+    have.update((t.get("words") or {}).keys())
+    for p in t.get("files") or {}:
+        have.update(_repo_guess.words(re.sub(r"[/_.-]", " ", p)))
     return bool(want & have)
 
 
@@ -4790,11 +4832,12 @@ def split(
                     _join(pieces[-1], c)
                     continue
                 pieces.append(p)
-    pieces = _once_per_session(pieces)
+    pieces = _once_per_session([_spoken_of(p, rows) for p in pieces])
     out = []
     for p in pieces:
         p = _finish(p, rows, guess, projects)
         p = _apply_settings(p, rows, settings, guess)
+        p = _ask_three(p, rows, guess)
         if p.get("choices"):
             # Two identical choices never show.
             seen, keep = [], []

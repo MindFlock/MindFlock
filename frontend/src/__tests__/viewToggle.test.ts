@@ -276,6 +276,10 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     // The bell's count is neutral too (SPEC §4.3: no count in colour).
     expect(css("components/NotificationsBell.css")).toMatch(/\.notif-badge\.unread \{[^}]*background: var\(--text\);/);
     expect(css("components/NotificationsBell.css")).not.toMatch(/\.notif-badge\.unread \{[^}]*accent/);
+    // Both colours are the bar's own: the window's --bg is white under a
+    // coloured bar in light mode, and the number was white on white.
+    expect(css("components/NotificationsBell.css")).toMatch(/\.notif-badge\.unread \{[^}]*[^-]color: var\(--panel\);/);
+    expect(css("components/NotificationsBell.css")).not.toMatch(/\.notif-badge[^{]*\{[^}]*(position: absolute|var\(--bg\))/);
   });
 
   it("is mounted under the upper bar, and the Routes page draws no stand-in", () => {

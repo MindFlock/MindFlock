@@ -443,14 +443,12 @@ describe("the caption: what it hears before what it types", () => {
 
 describe("wiring: warm, measured, and off React's render path", () => {
   const MIC = code("components/TopBarMic.tsx");
-  const ASK = code("components/dialogs/AskDialog.tsx");
 
-  it("the mic warms on the options, on the press and for the ask pop-up (permission only)", () => {
+  it("the mic warms on the options and on the press", () => {
     expect(MIC).toMatch(/const openMenu = \(\) => \{\s*setMenuOpen\(true\);\s*warmMic\(true\);/);
     expect(MIC).toMatch(/onPointerDown=\{\(e\) => \{[\s\S]{0,600}if \(!live\.current\) warmMic\(true\);/);
     expect(MIC).toContain("warm: () => warmMic(false)");
     expect(MIC).toContain("void serverRec.mic.warm(!gesture)");
-    expect(ASK).toContain("useEffect(() => askMic()?.warm?.(), [title]);");
   });
 
   it("each block feeds the meter, never React state; the ring is one shared class", () => {
@@ -459,8 +457,6 @@ describe("wiring: warm, measured, and off React's render path", () => {
     expect(onLevel).not.toMatch(/\bset[A-Z]|\bsay\(/);
     expect(MIC).toContain("useEffect(() => meterRef(btnRef.current), []);");
     expect(MIC).toContain('"mic-ring"');
-    expect(ASK).toContain('"ask-mic tb-item mic-ring"');
-    expect(ASK).toContain("ref={meterRef}");
     const css = src("components/TopBarMic.css");
     // Still: the ring's opacity is the level's step, eased; never a size.
     expect(cssRule(css, ".mic-ring.listening::after")).toContain("opacity: var(--mic-step, 0.45)");

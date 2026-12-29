@@ -364,6 +364,17 @@ when it came from `PermissionRequest` (the hook fires a beat before its box)
 and 0.5 s otherwise. A new prompt writes a new marker (a new file stamp), so
 it is never hidden by the answer to the one before.
 
+The opposite holds too: **a dialog no reader knows does not read idle at
+45 s.** Past the trust window a `clarify` marker is re-checked against the
+screen, and a dialog neither the parser nor the waiting patterns recognise
+used to fall to the pane, which read the still screen as idle — its card left
+Needs you with the dialog still up. While the marker is fresh and no input
+box is drawn, the bottom of the screen is remembered
+(`agent_state._note_ask_held`); past the window, the same marker with the same
+bottom and still no box stays `clarify` (`_ask_still_held`). Any change at the
+bottom drops the hold for good and the pane decides, so it cannot get stuck; a
+server that first looks after the window (a restart) holds nothing.
+
 **Voice mode rides the same hook script.** One script serves every event, and
 two branches of it are keyed on the payload's `hook_event_name` for the
 phone's voice mode ([web-ui.md](web-ui.md#voice-talking-to-a-session)),
@@ -847,8 +858,12 @@ the very next tool call.
   `pre-gate` is `pre` plus the
   [heavy-job gate](session-engine.md#heavy-job-gate): a Bash test run or
   build is answered with a rewritten command (`updatedInput`) that goes
-  through `mindflock slot --pool heavy`. Map PreToolUse to it only for a CLI
-  whose PreToolUse hook takes a rewritten command (Claude does).
+  through `mindflock slot --pool heavy`, only when the payload's
+  `permission_mode` asks nobody (`bypassPermissions`, or no mode sent); in a
+  mode that asks, the command runs as written and is counted: heavy commands
+  take turns only in sessions that don't ask for permission. Map PreToolUse
+  to it only for a CLI whose PreToolUse hook takes a rewritten command
+  (Claude does).
 
 **Green zones ("only here").** The same hook enforces the inverse: while the
 worktree has a green zone, an edit to anything outside every green zone (and

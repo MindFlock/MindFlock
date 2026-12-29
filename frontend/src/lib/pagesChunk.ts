@@ -66,7 +66,12 @@ export function usePagesChunk(wanted: boolean): PagesChunk | null {
 
 /** The doors: the top bar's Settings, the lower bar's Routes, the Routes
  * page's tabs (Canvas), a pane's Code map tab. */
-const DOORS = '#settings-btn, #view-routes-btn, #view-reports-btn, .rp-tab, .tile-tab[data-tab="map"]';
+const DOORS = '#settings-btn, #view-routes-btn, #view-reports-btn, .rp-tab, .tile-tab[data-tab="map"], .home-row';
+
+/** How long after the page settles the chunk is fetched anyway: Home is in
+ * it, and Home may be the first pane, so it is ready before the first press
+ * while the first screen still loads app.js alone. */
+const IDLE_WARM_MS = 2000;
 
 /** One listener for the whole page; returns its removal. */
 export function installPageWarming(): () => void {
@@ -77,7 +82,16 @@ export function installPageWarming(): () => void {
   };
   document.addEventListener("pointerover", near, { passive: true });
   document.addEventListener("focusin", near);
+  const idle = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  const warm = () => void loadPages().catch(() => {});
+  let idleId: number | undefined;
+  const t = setTimeout(() => {
+    if (idle.requestIdleCallback) idleId = idle.requestIdleCallback(warm, { timeout: IDLE_WARM_MS });
+    else warm();
+  }, IDLE_WARM_MS);
   return () => {
+    clearTimeout(t);
+    if (idleId !== undefined) idle.cancelIdleCallback?.(idleId);
     document.removeEventListener("pointerover", near);
     document.removeEventListener("focusin", near);
   };

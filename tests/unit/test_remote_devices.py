@@ -464,6 +464,26 @@ def test_fwd_reopens_a_closed_session_on_its_device(_captured_proxy, monkeypatch
     assert fetched == ["otherbox"]
 
 
+def test_a_session_started_there_is_listed_before_the_answer(
+    _captured_proxy, monkeypatch
+):
+    """A create answers 202, not 200: its row was a poll late here."""
+    fetched = []
+
+    async def fake_fetch(dev):
+        fetched.append(dev["key"])
+
+    async def starting(self, scope, receive, send, *_a, **_k):
+        await remote.JSONResponse({"title": "x"}, status_code=202)(scope, receive, send)
+
+    monkeypatch.setattr(remote, "_fetch_instances", fake_fetch)
+    monkeypatch.setattr(remote.RemoteProxyMiddleware, "_proxy_http", starting)
+    c = TestClient(server.app)
+    r = c.post("/api/devices/otherbox/fwd/api/instances", json={"title": "x"})
+    assert r.status_code == 202
+    assert fetched == ["otherbox"]
+
+
 def test_fwd_reopen_id_is_requoted_as_one_segment(_captured_proxy):
     c = TestClient(server.app)
     r = c.post(

@@ -111,12 +111,24 @@ export function sameAsk(was: AskFace, now: AskFace, ids: { was?: string; now?: s
 /** Where the held card is now in `cards`: its key, the key of the same
  * session's card for the same ask (its key changed: `sameAsk`), or "" when
  * it is gone. */
-export function heldKey(cards: readonly AskFace[], held: Held | null): string {
+export function heldKey(cards: readonly AskFace[], held: Held | null, stepping: (title: string) => boolean = () => false): string {
   if (!held || !held.key) return "";
   if (cards.some((c) => c.key === held.key)) return held.key;
   if (!held.title) return "";
-  const same = cards.find((c) => c.title === held.title && sameAsk(held, c));
+  const same = cards.find((c) => c.title === held.title && (sameAsk(held, c) || nextStep(held, c, stepping)));
   return same ? same.key : "";
+}
+
+/** The kinds a question with steps is read as: its next step is one of them. */
+const STEP_KINDS: ReadonlySet<string> = new Set(["question", "choice", "ask"]);
+
+/** Is `now` the next step of the question `was`, which the person is
+ * answering here right now (`stepping`: the answer block's flow is between
+ * its steps)? The server numbers each step as a new ask; on the card it is
+ * the same question going on, shown in place (the owner's first update,
+ * item 6). A permission or any other kind of ask is still news. */
+function nextStep(was: AskFace, now: AskFace, stepping: (title: string) => boolean): boolean {
+  return !!was.title && was.title === now.title && STEP_KINDS.has(was.kind) && STEP_KINDS.has(now.kind) && stepping(was.title);
 }
 
 /** The card shown is gone and its session asks something else now: that new
@@ -124,11 +136,19 @@ export function heldKey(cards: readonly AskFace[], held: Held | null): string {
  * key the person answered, put off or let go of here (a card that left
  * because of the person is not a change under their hand); `idOf` / `shownId`:
  * the server card each stands for (`sameAsk`). Pure. */
-export function changedUnder<T extends AskFace>(shown: AskFace | null, cards: readonly T[], acted: (key: string) => boolean, idOf: (c: T) => string = () => "", shownId = ""): T | null {
+export function changedUnder<T extends AskFace>(
+  shown: AskFace | null,
+  cards: readonly T[],
+  acted: (key: string) => boolean,
+  idOf: (c: T) => string = () => "",
+  shownId = "",
+  stepping: (title: string) => boolean = () => false
+): T | null {
   if (!shown || !shown.title || acted(shown.key)) return null;
   if (cards.some((c) => c.key === shown.key)) return null;
   const next = cards.find((c) => c.title === shown.title && !acted(c.key));
   if (!next) return null;
+  if (nextStep(shown, next, stepping)) return null;
   return sameAsk(shown, next, { was: shownId, now: idOf(next) }) ? null : next;
 }
 

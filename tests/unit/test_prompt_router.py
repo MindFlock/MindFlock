@@ -173,7 +173,8 @@ def test_a_model_failure_falls_back_to_words():
     assert out["how"] == "words"
     assert out["target"] == "voice-pronounce"
     assert out["confidence"] == "high"
-    assert "pronounce" in out["reason"]
+    # The reason is a fact a person can check (wave 1.36): its task.
+    assert out["reason"] == "Its task: Shape spoken text for TTS"
 
 
 def test_parse_answer_matches_titles_case_blind():
@@ -638,14 +639,14 @@ def test_shared_words_never_send_into_a_session_that_waits_or_works(state, busy)
     rows = [dict(BUSY_ROWS[0], **state), BUSY_ROWS[1]]
     text = "Add a CSV header row test for the invoices export"
     out = pr.route(text, rows, ask=no_model)
-    # A new session, and the busy one is offered, never the default.
-    assert out["new"] is True
+    # Never sent on words alone (low), and busy is a note, not a reason for a
+    # second session for its work (wave 1.36): it stays the place, and a
+    # pick of it waits for the turn or behind the question.
+    assert out["new"] is False
     assert out["confidence"] == "low"
     assert out["target"] == "billing-export"
     assert out["busy"] == busy
-    assert out["reason"].startswith(
-        "billing-export is %s, so this starts a new session (shares: " % busy
-    )
+    assert out["reason"].endswith("billing-export is %s." % busy)
     assert pr.busy_words(rows[0]) == busy
 
 
@@ -663,14 +664,13 @@ def test_an_idle_session_still_takes_shared_words_and_a_name_still_reaches_a_bus
     assert (named["target"], named["confidence"]) == ("billing-export", "high")
 
 
-def test_the_busy_reason_says_the_shared_words_as_typed():
+def test_the_busy_reason_says_the_fact_and_the_state():
     rows = [dict(BUSY_ROWS[0], activity="working"), BUSY_ROWS[1]]
     out = pr.route(
         "Add a CSV header row test for the invoices export", rows, ask=no_model
     )
     assert out["reason"] == (
-        "billing-export is in the middle of a turn, so this starts a new "
-        "session (shares: csv, invoices, export)."
+        "Its task: Export invoices as CSV. billing-export is in the middle of a turn."
     )
 
 

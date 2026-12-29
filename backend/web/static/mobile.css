@@ -5046,3 +5046,68 @@ html.v1 .v1-work-old-all {
   border: 1px solid var(--border); border-radius: var(--r12); background: var(--panel);
   color: var(--text); font: inherit; font-size: 15px; cursor: pointer;
 }
+
+/* The one answer block (mobile-stack.js abEl, w138): a permission amber, a
+   question the accent; the command or the change whole, wrapping or
+   scrolling in its box, never cut. */
+html.v1 .v1s-ab {
+  --ab: var(--attn);
+  display: flex; flex-direction: column; gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid color-mix(in srgb, var(--ab) 45%, var(--hair));
+  border-left: 3px solid var(--ab);
+  border-radius: var(--r8);
+  background: color-mix(in srgb, var(--ab) 6%, var(--panel));
+  -webkit-user-select: text; user-select: text;
+}
+html.v1 .v1s-ab-q { --ab: var(--accent); }
+html.v1 .v1s-ab-head { display: flex; align-items: center; gap: var(--s2); }
+html.v1 .v1s-ab-kind {
+  flex: none; width: 22px; height: 22px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  background: var(--ab); color: var(--attn-ink); font-weight: 700; font-size: 13px;
+}
+html.v1 .v1s-ab-q .v1s-ab-kind { color: var(--accent-ink); }
+html.v1 .v1s-ab-title { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+html.v1 .v1s-ab-cmd {
+  margin: 0; padding: var(--s2) var(--s3);
+  background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r8);
+  font-family: ui-monospace, monospace; font-size: 13px;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow: auto;
+}
+html.v1 .v1s-ab-tool { font-size: 15px; }
+html.v1 .v1s-ab-detail { margin: 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+html.v1 .v1s-ab-file { font-family: ui-monospace, monospace; font-size: 13px; overflow-wrap: anywhere; }
+html.v1 .v1s-ab-diff {
+  max-height: 16em; overflow: auto;
+  background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r8);
+  font-family: ui-monospace, monospace; font-size: 12px;
+}
+html.v1 .v1s-ab-at { padding: 2px var(--s2); color: var(--muted); font-size: 11px; }
+html.v1 .v1s-ab-dl { padding: 0 var(--s2); white-space: pre-wrap; overflow-wrap: anywhere; }
+html.v1 .v1s-ab-dl-add { background: color-mix(in srgb, var(--done) 18%, transparent); }
+html.v1 .v1s-ab-dl-del { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+html.v1 .v1s-ab-plan {
+  max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: var(--s2) var(--s3); background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r8);
+}
+html.v1 .v1s-ab-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: 13px; color: var(--muted); }
+html.v1 .v1s-ab-risk { color: var(--attn-text, var(--attn)); font-weight: 600; }
+html.v1 .v1s-ab-link {
+  align-self: flex-start; background: none; border: 0; padding: 4px 0;
+  color: var(--accent); font-size: 14px; text-decoration: underline; text-underline-offset: 2px;
+}
+html.v1 .v1s-ab-said {
+  max-height: 18em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: var(--s2) var(--s3); background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r8);
+  font-size: 14px;
+}
+html.v1 .v1s-ab-rows .v1s-ab-row > b { font-weight: var(--fw-medium); }
+html.v1 .v1s-ab-rows .v1s-ab-no { border-style: dashed; }
+html.v1 .v1s-ab-step {
+  margin-left: auto; flex: none; padding: 1px var(--s2);
+  border: 1px solid var(--hair); border-radius: 999px; font-size: 12px; color: var(--muted);
+}
+html.v1 .v1s-ab-choices { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+html.v1 .v1s-ab-choices li { overflow-wrap: anywhere; color: var(--muted); }
+html.v1 .v1s-ab-choices li.v1s-ab-on { color: var(--text); }

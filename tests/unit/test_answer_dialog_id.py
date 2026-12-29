@@ -122,8 +122,12 @@ def test_dialog_parsed_claude_bash(env):
         "command",
         "options",
         "seq",
+        "answer",
     }
     assert body["kind"] == "dialog" and isinstance(body["seq"], int)
+    # The one answer block's model rides along (core.answer_block).
+    assert body["answer"]["shape"] == "permission"
+    assert body["answer"]["what"] == {"command": "uv add redis"}
 
 
 def test_dialog_codex_uses_the_codex_parser(env):
@@ -215,6 +219,7 @@ def test_dialog_unparsed_falls_back_to_the_question_line(env):
     env.tm.screen = "Some CLI\nOverwrite config.yaml? [y/N]\n"
     body = _dialog("aid").json()
     assert isinstance(body.pop("seq"), int)
+    assert body.pop("answer")["shape"] == "unread"
     assert body == {
         "id": dialogs.dialog_id(None, env.tm.screen),
         "kind": "dialog",

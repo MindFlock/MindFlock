@@ -34,6 +34,7 @@
  * doctor run, the first session, a GitHub credential, the first ticket source,
  * a QR fetch). The only writes are the Skips. */
 
+import { newSession } from "../../lib/viewMode";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
@@ -272,7 +273,8 @@ export function SetupChecklist() {
   };
   const go = (name: "new-session" | "settings" | "intake", target?: string) => {
     closeSetup();
-    useUi.getState().openDialogFor(name, target);
+    if (name === "new-session" && !target) newSession();
+    else useUi.getState().openDialogFor(name, target);
   };
 
   const tools = step("tools");

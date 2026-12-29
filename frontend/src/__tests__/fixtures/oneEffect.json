@@ -1253,6 +1253,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "command": "npm test -- --watch=false"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -1336,6 +1390,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "detail": "Do you want to proceed?"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -1418,6 +1526,21 @@
   {
    "card": {
     "age_text": "10 min ago",
+    "answer": {
+     "answers": [],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": true,
+     "review": [],
+     "risk": "",
+     "shape": "text",
+     "steps": null,
+     "title": "Should the index skip archived projects too?",
+     "what": {},
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -2915,6 +3038,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "command": "npm test -- --watch=false"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -2998,6 +3175,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "detail": "Do you want to proceed?"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -3080,6 +3311,21 @@
   {
    "card": {
     "age_text": "10 min ago",
+    "answer": {
+     "answers": [],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": true,
+     "review": [],
+     "risk": "",
+     "shape": "text",
+     "steps": null,
+     "title": "Should the index skip archived projects too?",
+     "what": {},
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -4577,6 +4823,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "command": "npm test -- --watch=false"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -4660,6 +4960,60 @@
   {
    "card": {
     "age_text": "2 min ago",
+    "answer": {
+     "answers": [
+      {
+       "checked": null,
+       "field": null,
+       "key": "1",
+       "keys": [
+        "1"
+       ],
+       "kind": "yes",
+       "label": "Yes",
+       "n": "1",
+       "says": "Runs this one command."
+      },
+      {
+       "checked": null,
+       "field": null,
+       "key": "2",
+       "keys": [
+        "2"
+       ],
+       "kind": "always",
+       "label": "Yes, and don't ask again",
+       "n": "2",
+       "says": "From now on, it won't ask about this again."
+      },
+      {
+       "checked": null,
+       "field": "why",
+       "key": "3",
+       "keys": [
+        "3"
+       ],
+       "kind": "no",
+       "label": "No",
+       "n": "3",
+       "says": "It does not run it. Say what to do instead, or leave the box empty."
+      }
+     ],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": false,
+     "review": [],
+     "risk": "",
+     "shape": "permission",
+     "steps": null,
+     "title": "Allow this?",
+     "what": {
+      "detail": "Do you want to proceed?"
+     },
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {
@@ -4742,6 +5096,21 @@
   {
    "card": {
     "age_text": "10 min ago",
+    "answer": {
+     "answers": [],
+     "button": null,
+     "care": "",
+     "multi": false,
+     "reply": true,
+     "review": [],
+     "risk": "",
+     "shape": "text",
+     "steps": null,
+     "title": "Should the index skip archived projects too?",
+     "what": {},
+     "where": "/src/acme-api",
+     "why": ""
+    },
     "band": "blocked",
     "extras": [
      {

@@ -1,0 +1,35 @@
+/* The tile's "This looks like …" line (TileHint): it stands in the status
+   row's place (grid/PaneStatus.css .tile-status: 28 px, one row), so the
+   terminal under it never moves. Muted words with the session's name and
+   its computer in the text colour; quiet buttons; no colour that says
+   "stop". */
+.tile-hint {
+  color: var(--muted);
+}
+
+.tile-hint-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-hint-name,
+.tile-hint-computer {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tile-hint-move,
+.tile-hint-x {
+  flex: none;
+}
+
+/* A narrow tile keeps the two names whole: the lead-in goes first
+   ("billing-export's work, on rig"). The full sentence is the tooltip. */
+@container (max-width: 520px) {
+  .tile-hint-long {
+    display: none;
+  }
+}

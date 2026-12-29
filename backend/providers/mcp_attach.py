@@ -267,6 +267,10 @@ class McpSpec:
     scope: str = DEFAULT_SCOPE
     settings_file: str = ""
     managed: bool = True
+    #: ``"home"`` for Home's agent (the Assistant): its MCP serves
+    #: ``home_reply`` and marks its requests so the server asks the person
+    #: before a close, delete, merge or push. "" for everyone else.
+    role: str = ""
 
     def command(self) -> str:
         """The interpreter that runs the MCP server (absolute path)."""
@@ -295,6 +299,8 @@ class McpSpec:
                     env[session_key.ENV] = session_key.key_for(self.title)
                 except Exception:  # noqa: BLE001 — a launch never fails over it
                     pass
+        if self.role:
+            env["MINDFLOCK_MCP_ROLE"] = self.role
         if self.pythonpath:
             env["PYTHONPATH"] = self.pythonpath
         if self.settings_file:
@@ -409,7 +415,11 @@ def mcp_pythonpath() -> str:
 
 
 def build_spec(
-    title: str, tmux_name: str, workdir: str = "", managed: bool = True
+    title: str,
+    tmux_name: str,
+    workdir: str = "",
+    managed: bool = True,
+    role: str = "",
 ) -> McpSpec:
     """The :class:`McpSpec` for one launch, resolved from this process's env and
     the settings file."""
@@ -424,6 +434,7 @@ def build_spec(
         scope=configured_scope(),
         settings_file=(os.environ.get("MINDFLOCK_SETTINGS_FILE") or "").strip(),
         managed=managed,
+        role=role,
     )
 
 
@@ -438,6 +449,7 @@ def attach_args(
     workdir: str = "",
     managed: bool = True,
     base_branch: str = "",
+    role: str = "",
 ) -> tuple:
     """argv tokens MindFlock adds to this launch: first the tree guard's (a
     tree nobody here vouched for runs with its own configuration switched off,
@@ -459,6 +471,7 @@ def attach_args(
         workdir=workdir,
         managed=managed,
         base_branch=base_branch,
+        role=role,
     )
     return guard + mcp
 
@@ -471,6 +484,7 @@ def attach_parts(
     workdir: str = "",
     managed: bool = True,
     base_branch: str = "",
+    role: str = "",
 ) -> Tuple[tuple, tuple]:
     """``(tree guard tokens, MCP tokens)`` — :func:`attach_args` in its two
     halves, for a caller that records whether the MCP itself is attached."""
@@ -486,15 +500,22 @@ def attach_parts(
         base_branch=base_branch,
     )
     return guard, _mcp_args(
-        provider, title=title, tmux_name=tmux_name, workdir=workdir, managed=managed
+        provider,
+        title=title,
+        tmux_name=tmux_name,
+        workdir=workdir,
+        managed=managed,
+        role=role,
     )
 
 
-def _mcp_args(provider, *, title: str, tmux_name: str, workdir: str, managed: bool):
+def _mcp_args(
+    provider, *, title: str, tmux_name: str, workdir: str, managed: bool, role: str = ""
+):
     try:
         if not enabled():
             return ()
-        spec = build_spec(title, tmux_name, workdir, managed=managed)
+        spec = build_spec(title, tmux_name, workdir, managed=managed, role=role)
         return tuple(str(a) for a in (provider.mcp_launch_args(spec) or ()))
     except Exception:  # noqa: BLE001 — attachment is best-effort
         return ()
