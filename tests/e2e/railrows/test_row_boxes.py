@@ -114,8 +114,25 @@ def _measure(page, title):
     return page.evaluate(MEASURE, title)
 
 
+def _texts(measured):
+    return {p["key"]: p["text"] for p in (measured or {}).get("pieces", [])}
+
+
 def _check_row(page, title, density, where):
-    """The problems of one row: at rest, then hovered against rest."""
+    """The problems of one row: at rest, then hovered against rest. A row
+    whose words changed by themselves meanwhile (its time went from "now" to
+    "1 min": the row reads differently at rest too) is measured again."""
+    for _ in range(3):
+        _away(page)
+        before = _texts(_measure(page, title))
+        bad = _check_row_once(page, title, density, where)
+        page.wait_for_timeout(60)
+        if not bad or _texts(_measure(page, title)) == before:
+            break
+    return bad
+
+
+def _check_row_once(page, title, density, where):
     bad = []
     _away(page)
     rest = _measure(page, title)

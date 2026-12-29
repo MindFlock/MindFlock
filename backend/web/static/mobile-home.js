@@ -498,11 +498,11 @@ var MindFlockHome = (function () {
       return false;
     });
     if (!gone) return body;
-    var out = {};
+    var out = {}, all = needsYouCount(body);
     for (k in body) if (k !== "parts") out[k] = body[k];
     out.cards = cards;
     out.counts = counts;
-    out.count = Math.max(0, (typeof body.count === "number" ? body.count : cards.length + gone) - gone);
+    out.count = Math.max(0, (all === null ? cards.length + gone : all) - gone);
     return out;
   }
   function answered(title) {

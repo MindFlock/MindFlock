@@ -638,7 +638,7 @@ def test_the_count_is_read_in_one_place():
     assert got == [12, None, None]
     src = HOME.read_text()
     # needsYouCount is the only reader of the answer's count.
-    lines = [ln for ln in src.splitlines() if re.search(r"\.count\b", ln)]
+    lines = [ln for ln in src.splitlines() if re.search(r"\bbody\.count\b", ln)]
     assert lines == [
         '    return body && typeof body.count === "number" ? body.count : null;'
     ]

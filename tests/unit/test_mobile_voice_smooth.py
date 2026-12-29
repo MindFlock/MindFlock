@@ -1832,7 +1832,8 @@ out.gone = "a" in voice.dialogSeen;
     # And the event handler calls it on clarify for this session.
     on = _js()
     start = on.index("  voice.onEvent = function (f) {")
-    assert 'else if (f.new === "clarify") voiceDialog();' in on[start : start + 600]
+    body = on[start : on.index("\n  };\n", start)]
+    assert 'else if (f.new === "clarify") voiceDialog();' in body
 
 
 @needs_node
