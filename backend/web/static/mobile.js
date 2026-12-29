@@ -5491,7 +5491,7 @@
         .then(function (j) {
           risk = (j && j.sessions && j.sessions[0]) || null;
           msg.textContent = deleteStripText(risk);
-          if (risk) { tickWords.textContent = " Also delete its branch (" + nowhereElse(risk.commits) + ")"; box.hidden = false; }
+          if (risk) { tickWords.textContent = onlyLoose(risk) ? " Also delete its branch" : " Also delete its branch (" + nowhereElse(risk.commits) + ")"; box.hidden = false; }
         })
         .catch(function () {});
     }
@@ -5512,7 +5512,7 @@
       var name = nameOf(title);
       var dropBranch = !!(risk && tick.checked);
       beginEnd(title);
-      flashStatus("Deleted " + name + (risk && !dropBranch ? " — its branch stays (" + nowhereElse(risk.commits) + ")" : " — removing its worktree and branch"));
+      flashStatus("Deleted " + name + (onlyLoose(risk) ? " \u2014 " + looseKept(risk.commits) : risk && !dropBranch ? " \u2014 its branch stays (" + nowhereElse(risk.commits) + ")" : " — removing its worktree and branch"));
       postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})
         .then(function (j) {
           var kept = keptRunningText(j);
@@ -5543,9 +5543,14 @@
     if (!(n > 0)) return "its commits may be nowhere else";
     return n + (n === 1 ? " commit is" : " commits are") + " nowhere else";
   }
+  // Only commits made off the branch: Delete keeps each on a branch of its
+  // own, ticked or not (the desktop's lib/deleteCheck onlyLoose).
+  function onlyLoose(r) { return !!(r && r.loose && r.branch_commits === 0); }
+  function looseKept(n) { return n + (n === 1 ? " commit" : " commits") + " made off its branch " + (n === 1 ? "is kept on a branch of its own" : "are kept on a branch of their own"); }
   // The strip's words once the check is back (the desktop's deleteConfirmText).
   function deleteStripText(r) {
     if (!r) return "Deletes the folder and branch, including uncommitted changes. This can't be undone \u2014 use Close to keep it.";
+    if (onlyLoose(r)) return "Deletes the folder and branch, including uncommitted changes. " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". This can't be undone \u2014 use Close to keep it.";
     var has = r.commits > 0 ? "has " + r.commits + (r.commits === 1 ? " commit that is" : " commits that are") + " not merged or pushed" : "may have commits that are not merged or pushed";
     return "Deletes the folder, including uncommitted changes. Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. This can't be undone \u2014 use Close to keep it.";
   }

@@ -11,6 +11,9 @@ import { api } from "../api/client";
 
 /** One session whose branch holds commits that are nowhere else. */
 export interface BranchRisk {
+  /** Commits on the branch itself, when some were made off it (`loose`). */
+  branch_commits?: number;
+  loose?: number;
   title: string;
   branch: string;
   /** null: git could not tell (the branch is kept all the same). */
@@ -35,6 +38,12 @@ export async function fetchDeleteCheck(titles: readonly string[]): Promise<Delet
   } catch {
     return null;
   }
+}
+
+/** Only commits made off the branch are at stake: Delete gives each a branch
+ * of its own, with the tick or without. */
+export function onlyLoose(r: BranchRisk): boolean {
+  return !!r.loose && r.branch_commits === 0;
 }
 
 /** "1 commit" · "2 commits". */
@@ -62,6 +71,7 @@ export function riskLine(risks: readonly BranchRisk[], many = false): string {
   if (!risks.length) return "";
   if (!many && risks.length === 1) {
     const r = risks[0];
+    if (onlyLoose(r)) return commitsWord(r.commits || 0) + " made off its branch " + (r.commits === 1 ? "is" : "are") + " kept on a branch of " + (r.commits === 1 ? "its" : "their") + " own.";
     const has = r.commits ? "has " + commitsWord(r.commits) + " that " + (r.commits === 1 ? "is" : "are") + " not merged or pushed" : "may have commits that are not merged or pushed";
     return "Its branch “" + r.branch + "” " + has + ", so it stays unless you tick the box.";
   }
@@ -72,6 +82,7 @@ export function riskLine(risks: readonly BranchRisk[], many = false): string {
 
 /** The tick's words: "Also delete its branch (2 commits are nowhere else)". */
 export function boxLabel(risks: readonly BranchRisk[], many = false): string {
+  if (!many && risks.length === 1 && onlyLoose(risks[0])) return "Also delete its branch";
   if (!many && risks.length === 1) return "Also delete its branch (" + nowhereElse(risks[0].commits) + ")";
   const n = total(risks);
   const what = risks.length === 1 ? "that branch" : "those " + risks.length + " branches";
@@ -82,6 +93,7 @@ export function boxLabel(risks: readonly BranchRisk[], many = false): string {
  * the branch): "its branch stays (2 commits are nowhere else)" · "2 branches stay (5 commits are nowhere else)"; "" when
  * none did. */
 export function keptBranchText(risks: readonly BranchRisk[], deleted: boolean): string {
+  if (risks.length === 1 && onlyLoose(risks[0])) return commitsWord(risks[0].commits || 0) + " kept on a branch of " + (risks[0].commits === 1 ? "its" : "their") + " own";
   if (deleted || !risks.length) return "";
   if (risks.length === 1) return "its branch stays (" + nowhereElse(risks[0].commits) + ")";
   const n = total(risks);

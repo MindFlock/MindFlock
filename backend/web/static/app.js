@@ -36346,6 +36346,9 @@ async function fetchDeleteCheck(titles) {
 		return null;
 	}
 }
+function onlyLoose(r) {
+	return !!r.loose && r.branch_commits === 0;
+}
 function commitsWord(n) {
 	return n + (n === 1 ? " commit" : " commits");
 }
@@ -36360,6 +36363,7 @@ function riskLine(risks, many = false) {
 	if (!risks.length) return "";
 	if (!many && risks.length === 1) {
 		const r = risks[0];
+		if (onlyLoose(r)) return commitsWord(r.commits || 0) + " made off its branch " + (r.commits === 1 ? "is" : "are") + " kept on a branch of " + (r.commits === 1 ? "its" : "their") + " own.";
 		const has = r.commits ? "has " + commitsWord(r.commits) + " that " + (r.commits === 1 ? "is" : "are") + " not merged or pushed" : "may have commits that are not merged or pushed";
 		return "Its branch “" + r.branch + "” " + has + ", so it stays unless you tick the box.";
 	}
@@ -36367,11 +36371,13 @@ function riskLine(risks, many = false) {
 	return (risks.length === 1 ? "1 of their branches has " : risks.length + " of their branches have ") + (n ? commitsWord(n) : "commits") + " that " + (n === 1 ? "is" : "are") + " not merged or pushed, so " + (risks.length === 1 ? "it stays" : "they stay") + " unless you tick the box.";
 }
 function boxLabel(risks, many = false) {
+	if (!many && risks.length === 1 && onlyLoose(risks[0])) return "Also delete its branch";
 	if (!many && risks.length === 1) return "Also delete its branch (" + nowhereElse(risks[0].commits) + ")";
 	const n = total(risks);
 	return "Also delete " + (risks.length === 1 ? "that branch" : "those " + risks.length + " branches") + " (" + (n ? nowhereElse(n) : "their commits may be nowhere else") + ")";
 }
 function keptBranchText(risks, deleted) {
+	if (risks.length === 1 && onlyLoose(risks[0])) return commitsWord(risks[0].commits || 0) + " kept on a branch of " + (risks[0].commits === 1 ? "its" : "their") + " own";
 	if (deleted || !risks.length) return "";
 	if (risks.length === 1) return "its branch stays (" + nowhereElse(risks[0].commits) + ")";
 	const n = total(risks);

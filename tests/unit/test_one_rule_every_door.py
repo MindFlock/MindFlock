@@ -120,7 +120,7 @@ def test_a_side_branch_squash_merged_and_deleted_lets_the_folder_go(env):
 def _files(folder, n, at, size=10):
     os.makedirs(folder, exist_ok=True)
     for k in range(n):
-        f = os.path.join(folder, "chunk-%d.%08x.js" % (k, k))
+        f = os.path.join(folder, "chunk-%d.%08x.js" % (k, (k + 1) * 2654435761 % 2**32))
         with open(f, "w") as fh:
             fh.write("x" * size)
         os.utime(f, (at, at))
@@ -204,3 +204,100 @@ def test_an_ignored_link_comes_back_as_a_link(env):
     assert ft.bring_back(stored("w1-1"), prepare=False) is True
     link = os.path.join(path, "data")
     assert os.path.islink(link) and os.readlink(link) == "/nowhere/shared-data"
+
+
+def _made(folder, names, at, size=4):
+    os.makedirs(folder, exist_ok=True)
+    for k, name in enumerate(names):
+        f = os.path.join(folder, name)
+        with open(f, "w") as fh:
+            fh.write("x" * size)
+        os.utime(f, (at + k * 0.05, at + k * 0.05))
+
+
+@pytest.mark.parametrize("folder", ["out", "build", "dist"])
+@pytest.mark.parametrize("beside", ["", "pyproject.toml", "Makefile", "next.config.js"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "case-%08d.csv",
+        "run-2026-12-29-%04d.json",
+        "user-1234567%04d.jsonl",
+        "plot-a1b2c3%04d.png",
+        "page.%04dabcdef.html",
+        "trace-%04dDEADbeef.txt",
+    ],
+)
+def test_results_are_never_a_build_whatever_they_are_called(
+    tmp_path, folder, beside, name
+):
+    out = tmp_path / folder
+    if beside:
+        (tmp_path / beside).write_text("")
+    _made(str(out), [name % k for k in range(1100)], time.time() - 7200)
+    assert ft.gc._built_apart(str(out)) is None
+
+
+def test_data_beside_a_real_bundle_is_kept_aside_even_written_with_it(tmp_path):
+    dist = tmp_path / "dist"
+    _files(str(dist / "assets"), 1100, time.time() - 7200)
+    _made(str(dist), ["numbers-20261229.csv", "notes.txt"], time.time() - 7200)
+    apart = ft.gc._built_apart(str(dist))
+    assert {os.path.basename(f) for f in apart} == {"numbers-20261229.csv", "notes.txt"}
+
+
+def test_a_word_a_date_and_a_number_are_no_hash():
+    names = ["a-20261229.js", "a-components.js", "a-2026-12-29.js", "a.12345678.js"]
+    assert [ft.gc._hashed_name(n) for n in names] == [False] * 4
+    real = [
+        "index-BxY3k_9a.js",
+        "index-DiwrgTda.css",
+        "main.3f2a91bc.js",
+        "x-C0ffee12.js",
+    ]
+    assert [ft.gc._hashed_name(n) for n in real] == [True] * 4
+
+
+def test_cargo_keeps_what_stands_outside_its_profiles(tmp_path):
+    t = tmp_path / "target"
+    old = time.time() - 7200
+    _made(str(t), ["CACHEDIR.TAG", ".rustc_info.json"], old)
+    _made(str(t / "debug" / "deps"), ["app-1a2b3c4d.rlib", "app"], old + 3600)
+    _made(str(t), ["bench.csv"], old + 3600)
+    apart = ft.gc._built_apart(str(t))
+    assert {os.path.basename(f) for f in apart} == {"bench.csv"}
+
+
+def test_no_name_makes_a_result_part_of_a_real_build(tmp_path):
+    dist = tmp_path / "dist"
+    _files(str(dist / "assets"), 1100, time.time() - 7200)
+    mine = {
+        "report-20261229T0134.csv",
+        "shot-Run12Final.png",
+        "notes-Release2.md",
+        "summary-a1b2c3d4.json",
+    }
+    _made(str(dist), sorted(mine), time.time() - 7200)
+    assert {os.path.basename(f) for f in ft.gc._built_apart(str(dist))} == mine
+
+
+def test_generated_fonts_and_pictures_alone_are_no_build(tmp_path):
+    out = tmp_path / "out"
+    _made(str(out), ["Brand%d-BoldItalic0.ttf" % k for k in range(1100)], 1e9)
+    assert ft.gc._built_apart(str(out)) is None
+
+
+def test_results_in_a_tools_folder_are_apart_even_older_than_its_marker(tmp_path):
+    old = time.time() - 7200
+    v = tmp_path / "vendor"
+    _made(str(v / "x"), ["lib.go", "bench.csv"], old - 3600)
+    _made(str(v), ["modules.txt"], old)
+    assert {os.path.basename(f) for f in ft.gc._built_apart(str(v))} == {"bench.csv"}
+    t = tmp_path / "target"
+    _made(str(t / "results"), ["mine.txt"], old - 3600)
+    _made(str(t / "release"), ["app", "app.d", "speed.csv"], old - 3600)
+    _made(str(t / "x86_64-apple-darwin" / "release" / "deps"), ["a.rlib"], old)
+    _made(str(t / "bench" / "x" / "debug"), ["log.txt"], old - 3600)
+    _made(str(t), ["CACHEDIR.TAG", ".rustc_info.json"], old)
+    apart = {os.path.basename(f) for f in ft.gc._built_apart(str(t))}
+    assert apart == {"mine.txt", "speed.csv", "log.txt"}

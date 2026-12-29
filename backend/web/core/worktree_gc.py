@@ -2416,11 +2416,58 @@ BUILD_BIG_FILES = 1000
 #: A build writes its files within this span; a file written more than
 #: :data:`BUILD_SLACK_S` outside it was written apart from the build.
 BUILD_SPAN_S = 300.0
-BUILD_SLACK_S = 60.0
+BUILD_SLACK_S = 5.0
 #: An output folder is read at most this far to judge it.
-BUILD_WALK_FILES = 20000
-BUILD_WALK_S = 3.0
-_HASHED_RE = re.compile(r"[.-][0-9a-fA-F_-]{8,}\.[A-Za-z0-9]+$")
+BUILD_WALK_FILES = 200000
+BUILD_WALK_S = 10.0
+#: What only a build writes: scripts, styles, their maps, compiled objects.
+#: Data (csv, json, txt, pictures, pages) never decides that a folder is a
+#: build and never goes with one by its type.
+_BUILD_EXT = (
+    ".js .mjs .cjs .css .map .d.ts .d.mts .wasm .o .obj .a "
+    ".so .dylib .class .pyc .rlib .rmeta"
+).split()
+_HASHED_RE = re.compile(r"[.-]([A-Za-z0-9_-]{8,})\.[A-Za-z0-9.]+$")
+#: Results by their type: kept aside from any output folder, a tool's own
+#: too, whatever their name or age.
+_DATA_EXT = (
+    ".csv .tsv .jsonl .ndjson .parquet .feather .arrow .xlsx .xls .ipynb "
+    ".sqlite .sqlite3 .db .npy .npz .pkl .pickle .h5 .hdf5 .pt .safetensors .pdf"
+).split()
+#: Where cargo builds inside ``target/`` (``target/release``,
+#: ``target/<triple>/release``); what stands elsewhere is not its build.
+_CARGO_DIRS = frozenset(("debug", "release", "doc", "package", "tmp"))
+_CARGO_OWN = re.compile(r"^(?:\.\w[\w.-]*|CACHEDIR\.TAG)$")
+
+
+def _build_type(fn: str) -> bool:
+    return fn.lower().endswith(tuple(_BUILD_EXT))
+
+
+def _data_type(fn: str) -> bool:
+    return fn.lower().endswith(tuple(_DATA_EXT))
+
+
+def _cargos_own(rel: str) -> bool:
+    parts = rel.split(os.sep)
+    return bool(_CARGO_DIRS & set(parts[:-1][:2])) or bool(_CARGO_OWN.match(parts[-1]))
+
+
+def _hashed_name(fn: str) -> bool:
+    """``index-BxY3k_9a.js``: a bundler's hash, never a date, a number or a
+    word (digits with letters, or capitals inside)."""
+    m = _HASHED_RE.search(fn)
+    if not m:
+        return False
+    h = re.split(r"[-_]", m.group(1))[-1] if "-" in m.group(1) else m.group(1)
+    letters = [c for c in h if c.isalpha()]
+    return (
+        len(h) >= 6
+        and bool(letters)
+        and (any(c.isdigit() for c in h) or any(c.isupper() for c in h[1:]))
+    )
+
+
 _BUILD_CONFIGS = (
     "vite.config.",
     "webpack.config.",
@@ -2442,13 +2489,17 @@ def _built_apart(folder: str) -> Optional[frozenset]:
     beside the bundles), which are kept aside; or None when it is not
     judged a build (every file in it counts, as before).
 
-    A build: its tool marked it (the files newer than the marker by more
-    than :data:`BUILD_SLACK_S` are apart), or a big ``dist``/``build``/
-    ``out`` (:data:`BUILD_BIG_BYTES`, :data:`BUILD_BIG_FILES`) whose files
-    have hashed names, or were written within one :data:`BUILD_SPAN_S` with
-    a build config beside it (the files outside that span are apart).
-    A marked folder too large to read in :data:`BUILD_WALK_S` counts as
-    rebuilt whole, as before (judge 12)."""
+    A build: its tool marked it, or a big ``dist``/``build``/``out``
+    (:data:`BUILD_BIG_BYTES`, :data:`BUILD_BIG_FILES`) that holds mostly
+    :data:`_BUILD_EXT` files, with a bundler's hashed names, or written
+    within one :data:`BUILD_SPAN_S` with a build config beside it.
+
+    Apart, whatever its name (judge 12: names look like hashes and dates):
+    in a build, every file not of :data:`_BUILD_EXT` and those outside its
+    span; in a tool's folder, results (:data:`_DATA_EXT`), what stands
+    outside cargo's own folders, and elsewhere what is newer than the
+    marker by more than :data:`BUILD_SLACK_S`. In doubt a file is apart, so
+    it is kept. A folder too large to read whole is not judged (it stays)."""
     marks = []
     for m in _TOOL_MARKERS:
         try:
@@ -2460,7 +2511,7 @@ def _built_apart(folder: str) -> Optional[frozenset]:
         return None
     files: List[Tuple[str, float]] = []
     total = 0
-    hashed = 0
+    hashed = typed = 0
     deadline = time.monotonic() + BUILD_WALK_S
     for dirpath, dirnames, filenames in os.walk(folder):
         dirnames[:] = [
@@ -2474,13 +2525,23 @@ def _built_apart(folder: str) -> Optional[frozenset]:
                 continue
             files.append((full, st.st_mtime))
             total += st.st_size
-            hashed += bool(_HASHED_RE.search(fn))
+            typed += _build_type(fn)
+            hashed += _build_type(fn) and _hashed_name(fn)
             if len(files) > BUILD_WALK_FILES or time.monotonic() > deadline:
-                return frozenset() if marks else None
+                return None  # not read whole: nothing is said to be rebuilt
     if marks:
         t = max(marks) + BUILD_SLACK_S
         own = {os.path.join(folder, m) for m in _TOOL_MARKERS}
-        return frozenset(f for f, at in files if at > t and f not in own)
+        cargo = os.path.exists(os.path.join(folder, ".rustc_info.json"))
+        return frozenset(
+            f
+            for f, at in files
+            if f not in own
+            and (
+                _data_type(f)
+                or (not _cargos_own(os.path.relpath(f, folder)) if cargo else at > t)
+            )
+        )
     if total < BUILD_BIG_BYTES and len(files) < BUILD_BIG_FILES:
         return None
     times = sorted(at for _f, at in files)
@@ -2495,16 +2556,16 @@ def _built_apart(folder: str) -> Optional[frozenset]:
         beside = os.listdir(parent)
     except OSError:
         beside = []
-    # Written at once is not enough: a thousand results an agent's script
-    # wrote look the same. The names must be a build's (hashed), or a build
-    # config stand beside it; for "out", which holds results as often as
-    # builds, the config must be the one that builds into it.
+    # Written at once is not enough, nor a name: a thousand results an
+    # agent's script wrote look the same. What the files ARE decides.
     configs = ("next.config.",) if name == "out" else _BUILD_CONFIGS
     configured = any(b.startswith(configs) for b in beside)
-    if not (hashed >= 0.3 * len(files) or (configured and best >= 0.9 * len(times))):
+    if typed < 0.5 * len(files) or not (
+        hashed >= 0.3 * typed or (configured and best >= 0.9 * len(times))
+    ):
         return None
     lo, hi = lo - BUILD_SLACK_S, lo + BUILD_SPAN_S + BUILD_SLACK_S
-    return frozenset(f for f, at in files if not lo <= at <= hi)
+    return frozenset(f for f, at in files if not lo <= at <= hi or not _build_type(f))
 
 
 def _surely_regenerable(
