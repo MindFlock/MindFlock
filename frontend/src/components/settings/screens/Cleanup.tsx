@@ -286,7 +286,7 @@ export function CleanupView(p: {
             />
           </span>
         </Row>
-        <Row id="cleanup.after_days" label="Unused for" help="Days before a worktree or temp folder counts as safe" default={14}>
+        <Row id="cleanup.after_days" label="Unused for" help="Days before a leftover worktree or temp folder counts as safe. A session you closed is sooner: its folder goes a day later (10 minutes for an agent's), once its work is safe on a branch. Reopen puts it back" default={14}>
           <Field
             id="cleanup-days"
             className="set-num"

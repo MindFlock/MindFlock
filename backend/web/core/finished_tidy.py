@@ -599,7 +599,12 @@ def _live_user(path: str, srv) -> str:
     want = gc.norm(path)
     for title, inst in list(getattr(engine, "instances", {}).items()):
         try:
-            if gc.norm(inst.GetWorktreePath() or "") == want:
+            at = inst.GetWorktreePath() or ""
+            if not at and getattr(inst, "InPlace", False):
+                # Not started yet (queued behind others): it will work in
+                # its Path, which may be the folder it once left.
+                at = getattr(inst, "Path", "") or ""
+            if at and gc.norm(at) == want:
                 return "session '%s'" % title
         except Exception:  # noqa: BLE001
             continue

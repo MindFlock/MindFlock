@@ -241,8 +241,10 @@ def _split_given(
 
 
 async def _send_away(title: str, text: str) -> Tuple[int, dict]:
-    """``POST /api/instances/{title}/send`` on the computer the session
-    ``<device>::<title>`` lives on → ``(status, body)``."""
+    """Leave ``text`` on the prompt queue of the session ``<device>::<title>``,
+    on the computer it lives on → ``(status, body)``. Its queue, not its
+    terminal: the queue types once the agent is free, and what is typed into
+    an agent still starting its first turn after a move was lost."""
     from urllib.parse import quote
 
     from backend.web.core import remote as _remote
@@ -253,8 +255,8 @@ async def _send_away(title: str, text: str) -> Tuple[int, dict]:
         return 503, {"error": "%s is not answering now" % device}
     status, body = await _remote.post_json(
         dev,
-        "/api/instances/%s/send" % quote(there, safe=""),
-        {"text": text, "dialog_safe": True},
+        "/api/instances/%s/queue" % quote(there, safe=""),
+        {"text": text},
     )
     if not status:  # asleep, or the link dropped
         return 503, {"error": "%s did not answer; look there before resending" % device}

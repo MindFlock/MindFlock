@@ -501,6 +501,31 @@ def list_transfers() -> List[dict]:
     return out
 
 
+def bundle_at(path: str) -> Optional[dict]:
+    """The received bundle whose checkout is the folder ``path`` (a record
+    of this inbox, kind ``bundle``) → its record, else None. What lets a
+    session that comes back by bundle be matched to the move that took it
+    away (core.come_home); the folder is always one this inbox made."""
+    if not path:
+        return None
+    try:
+        base = os.path.realpath(root())
+        want = os.path.realpath(path)
+    except (OSError, ValueError):
+        return None
+    if not want.startswith(base + os.sep):
+        return None
+    for rec in list_transfers():
+        if rec.get("kind") != "bundle" or not rec.get("path"):
+            continue
+        try:
+            if os.path.realpath(str(rec["path"])) == want:
+                return dict(rec)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 # --------------------------------------------------------------------------- #
 # a transfer
 # --------------------------------------------------------------------------- #

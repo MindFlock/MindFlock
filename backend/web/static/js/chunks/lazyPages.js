@@ -20392,7 +20392,7 @@ function CleanupView(p) {
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 				id: "cleanup.after_days",
 				label: "Unused for",
-				help: "Days before a worktree or temp folder counts as safe",
+				help: "Days before a leftover worktree or temp folder counts as safe. A session you closed is sooner: its folder goes a day later (10 minutes for an agent's), once its work is safe on a branch. Reopen puts it back",
 				default: 14,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
 					id: "cleanup-days",

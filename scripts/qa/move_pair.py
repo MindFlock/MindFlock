@@ -40,6 +40,11 @@ record are the same afterwards, and that nothing is lost when it fails:
 * ``back-stopped``  the laptop stops halfway through a Bring back: the
                session is still on the mac-mini with its work, and Bring
                back works once the laptop is back.
+* ``noremote``  a project with no remote at all goes there as a bundle,
+               gets a commit there, and Bring back lands it in its OWN
+               folder on its own branch: the commits it left with keep
+               their hashes, the one made there is on top, its uncommitted
+               edit and untracked file are back.
 
 Exit 0 when every check passed. ``--json`` writes the transcript.
 """
@@ -90,6 +95,7 @@ CASES = (
     "asking",
     "conversation",
     "reopen",
+    "noremote",
 )
 #: Made-up tailnet addresses: only what identifies each node in the stand-in.
 TS_IPS = {LAPTOP: "100.90.0.1", MINI: "100.90.0.2"}
@@ -1339,6 +1345,116 @@ def case_gone_home(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     )
 
 
+def loose_project(dev: PortDevice) -> Path:
+    """A project with no remote at all on ``dev``: one commit, ``seed``."""
+    repo = dev.home / "loose"
+    env = dev.git_env()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, env=env)
+    (repo / "README.md").write_text("# demo\n")
+    (repo / "app.py").write_text("print('hello')\n")
+    g = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "user.name=qa",
+        "-c",
+        "user.email=qa@example.invalid",
+    ]
+    subprocess.run(g + ["add", "-A"], check=True, env=env)
+    subprocess.run(g + ["commit", "-q", "-m", "seed"], check=True, env=env)
+    return repo
+
+
+def case_noremote(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The project has no remote: it can only travel as a bundle, both ways.
+    Brought back, it must land in its own folder, not a new repository."""
+    t = "noremote-one"
+    repo = loose_project(laptop)
+    laptop.set_roles({t: {"screen": "idle", "lines": ["Working on %s." % t]}})
+    st, body = laptop.api(
+        "POST",
+        "/api/instances",
+        {
+            "title": t,
+            "repo_path": str(repo),
+            "prompt": "Work on it",
+            "program": "claude",
+        },
+    )
+    if st not in (200, 201, 202):
+        raise RuntimeError("create %s: %s %s" % (t, st, body))
+    wait("%s settled" % t, lambda: settled(laptop, t), 120)
+    before = give_work(laptop, t)
+    was = folder(laptop, t)
+    left_head = laptop.git(was, "rev-parse", "HEAD")
+    m = go_there(laptop, mini, t)
+    where = copies([laptop, mini], t)
+    there = folder(mini, t)
+    r.step(
+        "noremote: a project with no remote moves there as a bundle",
+        m.get("state") == "done"
+        and m.get("via") == "bundle"
+        and not differs(before, fingerprint(mini, t))
+        and one_live(where, MINI),
+        move=brief(m),
+        via=m.get("via"),
+        where=where,
+        there=there,
+    )
+    if m.get("state") != "done" or not there:
+        return
+    # Work done there: a commit on the branch, in the copy's own folder.
+    (Path(there) / "made_there.txt").write_text("made on the mac-mini\n")
+    mini.git(there, "add", "made_there.txt")
+    mini.git(
+        there,
+        "-c",
+        "user.name=qa there",
+        "-c",
+        "user.email=there@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "Made on the mac-mini",
+    )
+    st, body, answers = bring_back(laptop, m["id"])
+    home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
+    where = copies([laptop, mini], t)
+    back = fingerprint(laptop, t) if home else {}
+    now = folder(laptop, t)
+    head = laptop.git(now, "rev-parse", "HEAD") if now else ""
+    facts = {
+        "folder": now,
+        "own_folder": bool(now) and Path(now).resolve() == Path(was).resolve(),
+        "commit_left_with_kept": bool(head)
+        and laptop.git(now, "rev-parse", "HEAD~1") == left_head,
+        "top_commit": laptop.git(now, "log", "-1", "--format=%s|%an") if now else "",
+        "branch_here": laptop.git(str(repo), "rev-parse", before.get("branch") or "?"),
+        "edit": back.get("files", {}).get(UNCOMMITTED[0]),
+        "untracked": back.get("files", {}).get(UNTRACKED[0]),
+        "status": back.get("status"),
+        "note": (body or {}).get("note"),
+    }
+    r.step(
+        "noremote: Bring back lands it in its own folder, its commits kept, the "
+        "one made there on top, its uncommitted work back",
+        st == 200
+        and facts["own_folder"]
+        and facts["commit_left_with_kept"]
+        and facts["top_commit"] == "Made on the mac-mini|qa there"
+        and facts["branch_here"] == head
+        and facts["edit"] == UNCOMMITTED[1]
+        and facts["untracked"] == UNTRACKED[1]
+        and facts["status"] == before["status"]
+        and "back in its own folder" in str(facts["note"] or "")
+        and one_live(where, LAPTOP),
+        answers=answers,
+        where=where,
+        **facts,
+    )
+
+
 # --------------------------------------------------------------------------- #
 def relinked(a: PortDevice, b: PortDevice) -> bool:
     for d in (a, b):
@@ -1439,6 +1555,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "asking": case_asking,
         "conversation": case_conversation,
         "reopen": case_reopen,
+        "noremote": case_noremote,
     }
     try:
         laptop.start()

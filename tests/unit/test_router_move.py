@@ -425,7 +425,7 @@ def test_words_for_a_moved_session_go_to_where_it_lives(monkeypatch, tmp_path, a
     assert "pdf-receipts is on Mac mini now" in piece["why"]
     scope = {"type": "http", "headers": [], "state": {}, "app": None}
     state, fields = asyncio.run(rt._land(piece, Request(scope)))
-    assert posted[0][:2] == ("mac-mini", "/api/instances/pdf-receipts/send")
+    assert posted[0][:2] == ("mac-mini", "/api/instances/pdf-receipts/queue")
     if answer == 200:
         assert state == "sent" and fields["result"]["typed"] == ["pdf-receipts"]
     else:
