@@ -520,6 +520,37 @@ def test_pause_waits_for_the_end_of_the_turn(templates, switches, monkeypatch):
     assert row["what"] == "Paused: its work stays"
 
 
+def test_a_turn_that_ends_before_its_row_says_so_still_pauses_at_once(
+    templates, switches, monkeypatch
+):
+    """The turn's end is heard while the published row still reads "working":
+    the pause looks again, it doesn't wait for the next tick. A new turn that
+    really goes on is left alone."""
+    sessions = [_sess("worker-1", "working"), _sess("worker-2", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    paused, naps = [], []
+
+    async def pause(title):
+        paused.append(title)
+        return True
+
+    def nap(s):
+        naps.append(s)
+        if len(naps) == 2:
+            sessions[0]["activity"] = "idle"
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    monkeypatch.setattr(U.time, "sleep", nap)
+    for t in ("worker-1", "worker-2"):
+        asyncio.run(U.stop_row("agent:" + t, NOW))
+    U._settle_quietly("worker-1")
+    assert paused == ["worker-1"] and len(naps) <= 3
+    naps.clear()
+    naps.extend([0, 0, 0])
+    U._settle_quietly("worker-2")
+    assert paused == ["worker-1"] and len(naps) == 3 + U.SETTLE_TRIES
+
+
 def test_stop_all_stops_every_row_and_leaves_no_agent_working(
     templates, switches, monkeypatch
 ):

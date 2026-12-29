@@ -1850,14 +1850,31 @@ def _forget_quietly(title: str) -> None:
 _UNSUB: Optional[Callable[[], None]] = None
 
 
-def _settle_quietly() -> None:
-    try:
-        import asyncio
+#: A turn's end can be said a moment before the session's published row stops
+#: reading "working": look again this many times, this far apart, instead of
+#: leaving the pause to the next tick.
+SETTLE_TRIES = 8
+SETTLE_AGAIN_S = 0.5
 
-        if any(
-            k.startswith("agent:") and e.get("pending") for k, e in load_stops().items()
-        ):
+
+def _settle_quietly(title: str = "") -> None:
+    """Pause what was marked to pause at the end of its turn, now that
+    ``title``'s turn ended."""
+    import asyncio
+
+    try:
+        for n in range(SETTLE_TRIES):
+            waiting = [
+                str(e.get("title") or k.partition(":")[2])
+                for k, e in load_stops().items()
+                if k.startswith("agent:") and e.get("pending")
+            ]
+            if not waiting or (n and title not in waiting):
+                return
             asyncio.run(settle_pauses())
+            if title not in waiting:
+                return
+            time.sleep(SETTLE_AGAIN_S)
     except Exception:  # noqa: BLE001
         pass
 
@@ -1887,6 +1904,7 @@ def subscribe() -> None:
                 # Running by itself's Pause: a turn that ends pauses it now.
                 threading.Thread(
                     target=_settle_quietly,
+                    args=(str(env["session"]),),
                     name="unattended-pause",
                     daemon=True,
                 ).start()
