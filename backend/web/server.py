@@ -12844,7 +12844,7 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
             "repo_path", ""
         )
         await asyncio.to_thread(_remove_worktree_path, folder, repo_path)
-    _finished_tidy.forget(entry)
+    _finished_tidy.forget(entry, wiped=wipe)
     # Re-read: `items` was loaded before the delete above, and a page deleting
     # several rows at once fires these concurrently — writing the stale snapshot
     # back would resurrect the sibling entries whose directories just went, each

@@ -547,10 +547,40 @@ def test_forgetting_a_tidied_entry_drops_its_pin_and_copies(env):
     assert ft.tidy(entry, usage(env))["ok"]
     e = stored("w1-1")
     assert os.path.isdir(e[ft.MARK]["kept"])
-    ft.forget(e)
+    ft.forget(e, wiped=True)
     assert not git(env["repo"], "for-each-ref", ft.REF_PREFIX)
     assert not os.path.exists(e[ft.MARK]["kept"])
     assert git(env["repo"], "branch", "--list", "u/w1")  # the branch stays
+
+
+def test_remove_from_the_list_takes_the_row_only(env):
+    """ "Remove from the list" says nothing on disk goes: the pin and the only
+    copy of the folder's own .env stay."""
+    entry, path = closed(env, "w1")
+    ignore(env, ".env")
+    write(os.path.join(path, ".env"), "TOKEN=1\n")
+    assert ft.tidy(entry, usage(env))["ok"]
+    e = stored("w1-1")
+    ft.forget(e)
+    assert git(env["repo"], "for-each-ref", ft.REF_PREFIX)
+    found = [f for _d, _s, fs in os.walk(e[ft.MARK]["kept"]) for f in fs]
+    assert ".env" in found
+
+
+def test_deleting_one_of_two_entries_of_a_folder_leaves_the_other_its_work(env):
+    from backend.web.core import recently_closed as rc
+
+    entry, path = closed(env, "w1")
+    ignore(env, ".env")
+    write(os.path.join(path, ".env"), "TOKEN=1\n")
+    rc.update(lambda items: items + [dict(entry, id="twin-1", title="twin")])
+    assert ft.tidy(entry, usage(env))["ok"]
+    ft.forget(stored("w1-1"), wiped=True)
+    rc.remove("w1-1")
+    assert ft.bring_back(stored("twin-1"), prepare=False)
+    with open(os.path.join(path, ".env")) as f:
+        assert f.read() == "TOKEN=1\n"
+    ft.forget(stored("twin-1"), wiped=True)  # the last one: now they go
 
 
 # ------------------------------------------------------------------ every door
@@ -866,7 +896,7 @@ def test_only_the_persons_forget_drops_the_pin_and_copies():
     src = (root / "web" / "server.py").read_text()
     route = src[src.index("async def forget_recently_closed") :]
     route = route[: route.index("\n@app.")]
-    assert "_finished_tidy.forget(entry)" in route
+    assert "_finished_tidy.forget(entry, wiped=wipe)" in route
 
 
 def test_an_entry_dropped_any_other_way_keeps_its_pin_and_copies(env):

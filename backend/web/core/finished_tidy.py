@@ -1266,13 +1266,24 @@ def _drop_registration(repo: str, path: str) -> None:
         gc._git(repo, "worktree", "remove", "--force", path)
 
 
-def forget(entry: dict) -> None:
-    """A tidied entry was forgotten for good: drop its pin and kept files
-    once no other entry needs them. Never raises."""
+def forget(entry: dict, *, wiped: bool = False) -> None:
+    """A tidied entry leaves the list. "Remove from the list" (``wiped``
+    False) takes away its row only: the pin and the kept files (its own
+    ``.env``) stay, they may be the only copy. ``wiped``: the person asked to
+    delete the folder too, so they go with it, unless another entry of the
+    same folder still needs them. Never raises."""
     try:
         mark = tidied(entry)
-        if not mark:
+        if not mark or not wiped:
             return
+        from backend.web.core import recently_closed as rc
+
+        mine, folder = str(entry.get("id") or ""), gc.norm(folder_of(entry))
+        for e in rc._io()[0]():
+            if not isinstance(e, dict) or str(e.get("id") or "") == mine:
+                continue
+            if tidied(e) and gc.norm(folder_of(e)) == folder:
+                return
         repo, ref, kept = mark.get("repo"), mark.get("ref"), mark.get("kept")
         if _came_home(folder_of(entry)):
             # Its session came back (core.come_home), and the words of that

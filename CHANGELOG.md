@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other untracked files back, even when the project's checkout hook had just
   made a fresh one; a copy that can't go back stays kept. It no longer touches
   git's note of your other worktrees (one on an unplugged drive).
+- "Remove from the list" on a closed session takes away its line only. What
+  was kept from a tidied folder (its last commit, its own `.env`) stays on
+  disk; it goes when you delete the folder too, and only once no other closed
+  session shares it.
 - One account is one line, however many of your computers use it. The bar's
   usage shows the accounts in use now and on which computer ("41% laptop,
   63% ml-rig"); the pop-up lists each account once with where it is used.
