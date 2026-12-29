@@ -374,7 +374,12 @@ export async function undoAndGiveBack(b: DBatch, going: readonly DPiece[]): Prom
   const gone = going.filter((p) => !back.includes(p));
   if (!gone.length) return;
   const why = noteFor(s, b.id, gone[0].id);
-  toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), { error: true });
+  const to = gone[0].to;
+  toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), {
+    error: true,
+    // Something to press also keeps it on screen beside a question's card.
+    ...(to?.kind === "session" && to.title ? { action: { label: "Correct it", onClick: () => openTopBox("@" + to.title + " ") } } : {}),
+  });
 }
 
 /** The box closes over its trail. What the trail could still do stays on

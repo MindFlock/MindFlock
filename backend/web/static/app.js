@@ -128292,7 +128292,14 @@ async function undoAndGiveBack(b, going) {
 	const gone = going.filter((p) => !back.includes(p));
 	if (!gone.length) return;
 	const why = noteFor(s, b.id, gone[0].id);
-	toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), { error: true });
+	const to = gone[0].to;
+	toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), {
+		error: true,
+		...to?.kind === "session" && to.title ? { action: {
+			label: "Correct it",
+			onClick: () => openTopBox("@" + to.title + " ")
+		} } : {}
+	});
 }
 function leaveTrail(now = Date.now()) {
 	const s = useDispatch.getState();

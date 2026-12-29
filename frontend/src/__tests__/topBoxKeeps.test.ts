@@ -95,6 +95,7 @@ describe("closing over the trail", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(topBoxDraft.read()).toBe("");
     expect(toasts[1].msg).toContain("Couldn't undo it");
+    expect(toasts[1].opts!.action!.label).toBe("Correct it");
   });
 
   it("Choose keeps the words typed since", () => {

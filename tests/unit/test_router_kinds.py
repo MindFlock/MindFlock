@@ -632,6 +632,19 @@ def test_an_order_that_ends_with_a_wait_is_for_then():
         ("tomorrow at 9 that lunch is at noon", "T09:00", "Lunch is at noon"),
         ("friday morning that the flight is at 6", "T09:00", "The flight is at 6"),
         ("tomorrow that the meeting is at 3", "T09:00", "The meeting is at 3"),
+        ("tomorrow that the dentist is at 3pm", "T09:00", "The dentist is at 3pm"),
+        ("friday that school starts at 8:30am", "T09:00", "School starts at 8:30am"),
+        # When to do it, not a fact.
+        ("tomorrow to leave at 7", "T07:00", "Leave"),
+        (
+            "tomorrow to leave for the airport at 6:30am",
+            "T06:30",
+            "Leave for the airport",
+        ),
+        ("tomorrow to start the oven at 5", "T17:00", "Start the oven"),
+        ("tomorrow to get up at 6", "T06:00", "Get up"),
+        ("jan 5 to call at 14:00", "-01-05T14:00", "Call"),
+        ("friday to close the shop at 17:30", "T17:30", "Close the shop"),
         # A clock at the end is the day's.
         ("tomorrow to call at 15:00", "T15:00", "Call"),
         ("friday to be at the station at 18:30", "T18:30", "Be at the station"),

@@ -781,7 +781,8 @@ _IN_RE = re.compile(
 )
 _ON_DATE_RE = re.compile(
     r"\b(?:on\s+)?(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)(?:\s+of\s+(?P<mon>%s))?\b"
-    r"|\bon\s+(?P<mon2>%s)\s+(?P<d2>\d{1,2})(?:st|nd|rd|th)?\b"
+    r"|\b(?P<on>on\s+)?(?P<mon2>%s)\s+(?P<d2>\d{1,2})(?:st|nd|rd|th)?\b"
+    r"(?(on)|(?=\s*(?:[,:]|to\b|at\b|$)))"
     r"|\bon\s+(?P<d3>\d{1,2})\s+(?P<mon3>%s)\b" % (_MON_WORD, _MON_WORD, _MON_WORD),
     re.I,
 )
@@ -835,7 +836,9 @@ def _hour(h: int, ap: str, part: str) -> int:
     return h
 
 
-def _clock_after(t: str, start: int) -> Tuple[Optional[Tuple[int, int]], str, int]:
+def _clock_after(
+    t: str, start: int, far: bool = True
+) -> Tuple[Optional[Tuple[int, int]], str, int]:
     """The time of day said with a day word → ``((h, m) | None, part,
     end)``: a part of the day and a clock right after ``start`` (" morning",
     " at 3pm", ", 9:30"), else a clock with am/pm anywhere ("9am tomorrow",
@@ -857,7 +860,7 @@ def _clock_after(t: str, start: int) -> Tuple[Optional[Tuple[int, int]], str, in
     if c and (c.group(1) or c.group(3) or c.group(4)):
         hm = (int(c.group(2)), int(c.group(3) or 0), c.group(4) or "")
         end += c.end()
-    if hm is None:
+    if hm is None and far:
         c = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", t, re.I)
         if c:
             hm = (int(c.group(1)), int(c.group(2) or 0), c.group(3))
@@ -914,9 +917,13 @@ _FAR_CLOCK_RE = re.compile(
     r"(?P<h>\d{1,2})(?P<m>:\d{2})?(?=\s*[.!?]*$))",
     re.I,
 )
-#: "…that the flight is at 6": the clock is part of what is said.
+#: "…that the flight is at 6", "the train leaves from york at 7": the clock
+#: is part of what is said. Not "to leave at 7", which is when to do it.
 _FACT_RE = re.compile(
-    r"\b(?:that|is|are|was|starts?|begins?|leaves?|lands?|opens?|closes?|ends?)\b", re.I
+    r"\b(?:(?:is|are|was)(?:\s+(?:open|closed|due|on|back|over))?|"
+    r"(?:starts|begins|leaves|lands|opens|closes|ends|arrives)(?:\s+\w+){0,3}?)\s+"
+    r"(?:(?:at|around|by)\s+)?(?:noon|midday|midnight|\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m)?)\b",
+    re.I,
 )
 
 
@@ -926,7 +933,7 @@ def _far_clock(t: str, start: int) -> str:
     clock that ends the words: 1 to 6 is the afternoon, 7 to 11 the morning,
     unless the words name the part of the day; "at 15:00" as it is."""
     m = _FAR_CLOCK_RE.search(t, start)
-    if not m or _FACT_RE.search(t[start : m.start()]):
+    if not m:
         return t
     if m.group("word"):
         said = "11:59pm" if m.group("word").lower() == "midnight" else "12pm"
@@ -937,7 +944,7 @@ def _far_clock(t: str, start: int) -> str:
         if h > 12 or h == 0:
             said = "%d%s%s" % (h - 12 if h > 12 else 12, mi, "pm" if h > 12 else "am")
         else:
-            early = re.search(r"\bmorning\b", t, re.I)
+            early = re.search(r"\b(?:morning|wake|get\s+up|breakfast|alarm)\b", t, re.I)
             late = re.search(r"\b(?:tonight|evening|night|afternoon)\b", t, re.I)
             pm = not early and (h == 12 or h <= 6 or bool(late))
             said = "%d%s%s" % (h, mi, "pm" if pm else "am")
@@ -971,7 +978,8 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         None,
     )
     own = said is not None and bool(_OWN_CLOCK_RE.match(t[said.end() :]))
-    if said is not None and not own:
+    fact = said is not None and not own and bool(_FACT_RE.search(t))
+    if said is not None and not own and not fact:
         # "tomorrow at noon", "tomorrow to call at 3", "friday at 18:30":
         # the clock that belongs to the day. A day with its own clock keeps
         # every other word ("tomorrow at 9 to call sam at 3").
@@ -987,7 +995,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     m = _EVERY_RE.search(t)
     if m:
         unit = (m.group("unit") or m.group("plural") or "").lower()
-        hm, part, end = _clock_after(t, m.end())
+        hm, part, end = _clock_after(t, m.end(), not fact)
         if hm is None:
             p = (
                 part
@@ -1056,9 +1064,11 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         at = base + delta
         end = m.end()
         if delta >= _dt.timedelta(days=1):
-            hm, part, end = _clock_after(t, m.end())
+            hm, part, end = _clock_after(t, m.end(), not fact)
             at = at.replace(hour=hm[0] if hm else 9, minute=hm[1] if hm else 0)
-            return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
+            return once(
+                at, [(m.start(), end), (0, 0) if own or fact else _clock_span(t)]
+            )
         return once(at, [(m.start(), end)])
     m = _TOMORROW_RE.search(t)
     if m:
@@ -1074,7 +1084,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
                     [m.span()],
                 )
             )
-        hm, part, end = _clock_after(t, m.end())
+        hm, part, end = _clock_after(t, m.end(), not fact)
         if w == "tonight":
             part = part or "tonight"
         elif w.startswith("this "):
@@ -1093,7 +1103,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         at = _dt.datetime(day.year, day.month, day.day, hm[0], hm[1])
         if at <= base and w not in ("tomorrow", "tmrw", "tmr"):
             at += _dt.timedelta(days=1)
-        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own or fact else _clock_span(t)])
     m = _NEXT_WEEK_RE.search(t)
     day_m = _WEEKDAY_RE.search(t)
     if day_m and _day_meant(t, day_m):
@@ -1106,7 +1116,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
             else name
         )
         pre = (day_m.group("pre") or "").lower()
-        hm, part, end = _clock_after(t, day_m.end())
+        hm, part, end = _clock_after(t, day_m.end(), not fact)
         if hm is None:
             hm = (_PART_AT.get(part, 9), 0)
         ahead = (_DAYS.index(name) - base.weekday()) % 7
@@ -1121,10 +1131,10 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         spans = [(day_m.start(), end)]
         if m:
             spans.append(m.span())
-        return once(at, spans + [(0, 0) if own else _clock_span(t)])
+        return once(at, spans + [(0, 0) if own or fact else _clock_span(t)])
     if m:
         w = m.group(0).lower()
-        hm, part, end = _clock_after(t, m.end())
+        hm, part, end = _clock_after(t, m.end(), not fact)
         if "weekend" in w:
             ahead = (5 - base.weekday()) % 7 or (7 if w.startswith("next") else 0)
             day = base.date() + _dt.timedelta(days=ahead)
@@ -1135,14 +1145,14 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         at = _dt.datetime(day.year, day.month, day.day, hm[0], hm[1])
         if at <= base:
             at += _dt.timedelta(days=7)
-        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own or fact else _clock_span(t)])
     m = _ON_DATE_RE.search(t)
     if m:
         d = int(m.group("d") or m.group("d2") or m.group("d3"))
         mon = (m.group("mon") or m.group("mon2") or m.group("mon3") or "").lower()
         if not 1 <= d <= 31:
             return None
-        hm, part, end = _clock_after(t, m.end())
+        hm, part, end = _clock_after(t, m.end(), not fact)
         if hm is None:
             hm = (_PART_AT.get(part, 9), 0)
         try:
@@ -1162,7 +1172,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
                     at = _dt.datetime(y, mo, d, hm[0], hm[1])
         except ValueError:
             return {"unclear": m.group(0)}
-        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own or fact else _clock_span(t)])
     return None
 
 
