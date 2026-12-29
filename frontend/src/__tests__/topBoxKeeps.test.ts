@@ -110,6 +110,15 @@ describe("closing over the trail", () => {
     expect(topBoxDraft.read()).toBe("");
   });
 
+  it("a message that did not go is said, and stays in Not sent yet", () => {
+    const b = batch({ at: Date.now() / 1000, pieces: [piece({ state: "failed", to: { kind: "session", title: "docs-refresh" }, undo: { can: false, words: "It never went: docs-refresh: session is paused — resume it first" } })] });
+    useDispatch.setState({ batches: [b], shownId: "b1" });
+    leaveTrail();
+    expect(toasts[0].msg).toBe("Your message didn't go to docs-refresh: session is paused — resume it first");
+    expect(toasts[0].opts!.action!.label).toBe("See it");
+    expect(heldBatches([b])).toHaveLength(1);
+  });
+
   it("Choose keeps the words typed since", () => {
     useDispatch.setState({ batches: [batch({})], shownId: "b1" });
     leaveTrail();

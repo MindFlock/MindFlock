@@ -128129,7 +128129,10 @@ var useDispatch = create((set, get) => {
 		const list = get().batches;
 		const i = list.findIndex((x) => x.id === b.id);
 		noteReached(i >= 0 ? list[i] : void 0, b);
-		set({ batches: i >= 0 ? list.map((x, k) => k === i ? b : x) : [...list, b] });
+		const next = i >= 0 ? list.map((x, k) => k === i ? b : x) : [...list, b];
+		const was = i >= 0 ? list[i] : void 0;
+		set({ batches: next });
+		if (was && get().shownId !== b.id) sayFailed(b, b.pieces.filter((p) => p.state === "failed" && was.pieces.find((q) => q.id === p.id)?.state !== "failed"));
 		watch(b);
 	};
 	const watch = (b) => {
@@ -128277,8 +128280,27 @@ function shownBatch(s) {
 	return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
 }
 var HELD_FOR_S = 86400;
+function sayFailed(b, failed) {
+	if (!failed.length) return;
+	const p = failed[0];
+	const to = p.to?.kind === "session" ? " to " + windowName(p.to.title) : "";
+	const title = p.to?.kind === "session" ? p.to.title : "";
+	let why = (p.undo.words || p.why || "").replace(/^It never went:\s*/, "");
+	if (title && why.startsWith(title + ": ")) why = why.slice(title.length + 2);
+	toast(failed.length === 1 ? "Your message didn't go" + to + (why ? ": " + why : "") : failed.length + " messages didn't go", {
+		id: "dispatch-failed-" + b.id,
+		error: true,
+		action: {
+			label: "See it",
+			onClick: () => {
+				openTopBox("");
+				useDispatch.getState().showTrail(b.id);
+			}
+		}
+	});
+}
 function heldBatches(batches, now = Date.now()) {
-	return batches.filter((b) => now / 1e3 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held")).slice(-3).reverse();
+	return batches.filter((b) => now / 1e3 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held" || p.state === "failed")).slice(-3).reverse();
 }
 async function undoKeep(batch, p) {
 	await useDispatch.getState().undo(batch, p.id);
@@ -128317,6 +128339,7 @@ function leaveTrail(now = Date.now()) {
 	s.hideTrail();
 	if (!b) return;
 	const held = b.pieces.filter((p) => p.state === "held");
+	sayFailed(b, b.pieces.filter((p) => p.state === "failed"));
 	const going = b.pieces.filter((p) => p.state === "waiting" && p.undo.can);
 	if (going.length) {
 		const left = Math.max(...going.map((p) => p.goes_at ? p.goes_at - now / 1e3 : p.seconds_left || 0));
@@ -129496,13 +129519,14 @@ function TopBox({ host }) {
 				id: "held",
 				label: "Not sent yet",
 				rows: held.map((b) => {
-					const p = b.pieces.find((x) => x.state === "held");
+					const p = b.pieces.find((x) => x.state === "held") || b.pieces.find((x) => x.state === "failed");
+					const failed = p.state === "failed";
 					return {
 						key: "held:" + b.id,
 						kind: "command",
-						label: "Choose where it goes: “" + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
-						sub: p.why || void 0,
-						icon: "st-asks",
+						label: (failed ? "Didn't go: “" : "Choose where it goes: “") + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
+						sub: (failed ? p.undo.words : "") || p.why || void 0,
+						icon: failed ? "st-failed" : "st-asks",
 						keepOpen: true,
 						run: () => useDispatch.getState().showTrail(b.id)
 					};

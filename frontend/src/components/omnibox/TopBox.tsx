@@ -706,13 +706,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
           id: "held",
           label: "Not sent yet",
           rows: held.map((b): Row => {
-            const p = b.pieces.find((x) => x.state === "held")!;
+            const p = b.pieces.find((x) => x.state === "held") || b.pieces.find((x) => x.state === "failed")!;
+            const failed = p.state === "failed";
             return {
               key: "held:" + b.id,
               kind: "command",
-              label: "Choose where it goes: “" + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
-              sub: p.why || undefined,
-              icon: "st-asks",
+              label: (failed ? "Didn't go: “" : "Choose where it goes: “") + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
+              sub: (failed ? p.undo.words : "") || p.why || undefined,
+              icon: failed ? "st-failed" : "st-asks",
               keepOpen: true,
               run: () => useDispatch.getState().showTrail(b.id),
             };

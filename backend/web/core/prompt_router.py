@@ -3594,6 +3594,13 @@ def _place_one(
     """One piece placed in the brief's order: its kind (a command, a
     question, a reminder, an idea, a time), then a session named, then an
     answer to what waits, then shared words, then new work."""
+    if _ALL_BUT_RE.search(t):
+        return _held(
+            t,
+            "It says all but some. Name the sessions it is for.",
+            "kind",
+            [],
+        )
     p = _kind_piece(t, rows, sessions, guess, projects)
     if p is not None:
         return p
@@ -3996,8 +4003,22 @@ def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
 
 
 _SEVERAL_LEAD = (
-    r"^(?:(?:please|pls|ok|okay|also|hey|can\s+you)[\s,]+)*"
-    r"(?P<lead>(?:tell|ask|get|have|let)\s+)?(?P<both>both\s+)?"
+    r"^(?:(?:please|pls|ok|okay|also|hey|(?:can|could|would|will)\s+(?:you|u))[\s,]+)*"
+    r"(?P<lead>(?:tell|ask)\s+)?(?P<both>both\s+)?"
+)
+#: Other openings of one request ("make a and b use …", "can a and b …"): the
+#: whole sentence goes to each. A verb of the app's own is never one.
+_ASK_LEAD_RE = re.compile(
+    r"^(?:(?:please|pls|ok|okay|also|hey|so|and)[\s,]+)*"
+    r"(?:ping|nudge|message|make(?:\s+sure)?|let|have|get|remind|can|could|would|should|need|"
+    r"(?:i|we)\s+(?:want|need|would\s+like|think)|i'?d\s+like|see\s+(?:if|that))\s+(?:that\s+)?(?=\S)",
+    re.I,
+)
+#: "everyone except flaky ci", "all but docs-refresh".
+_ALL_BUT_RE = re.compile(
+    r"\b(?:everyone|everybody|everything|every\s+(?:session|agent|one)|all(?:\s+(?:of\s+them|"
+    r"(?:the\s+)?(?:sessions|agents|others)))?)\s+(?:except|but|besides|apart\s+from|other\s+than)\b",
+    re.I,
 )
 
 
@@ -4010,15 +4031,27 @@ def _name_re(rows: List[dict]) -> str:
     )
 
 
+_SEVERAL_ASK_RE = re.compile(
+    r"^(?:(?:please|ok|hey)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:tell|ask)\b",
+    re.I,
+)
+
+
 def _for_several(t: str, rows: List[dict]) -> Optional[dict]:
     """ "ask flaky ci and search index to rebase on main", "billing-export and
     usage-report both need utc dates" → one piece for them all, whole. None:
     it does not begin with two sessions or more (judge 14: it was cut at the
     "and", and the first got only its own name)."""
     live = [r for r in rows if not r.get("closed")]
-    if len(live) < 2 or _mk.is_question(t):
+    if len(live) < 2:
         return None
     one = _name_re(live)
+    whole = t.strip()
+    opening = _ASK_LEAD_RE.match(whole)
+    if opening and not _SEVERAL_ASK_RE.match(whole):
+        t = whole[opening.end() :]
+    elif _mk.is_question(whole) and not _SEVERAL_ASK_RE.match(whole):
+        return None
     m = re.match(
         _SEVERAL_LEAD
         + r"(?P<names>%s(?:\s*,\s*%s)*\s*,?\s*(?:and|&|\+|plus)\s+%s)\s*[:,]?\s+(?P<rest>\S+\s+\S.*)$"
@@ -4041,14 +4074,17 @@ def _for_several(t: str, rows: List[dict]) -> Optional[dict]:
             names.append(_name(row))
     if len(names) < 2:
         return None
-    text = re.sub(r"(?i)^to\s+", "", rest) if m.group("lead") else rest
+    if not m.group("lead") and t != whole:
+        text = whole  # "make a and b use the new logo": said to each, whole
+    else:
+        text = re.sub(r"(?i)^to\s+", "", rest) if m.group("lead") else rest
     return _piece(
         _cap(text),
         place_session(names[0], names[1:]),
         "high",
         "You named %s and %s." % (", ".join(names[:-1]), names[-1]),
         "name",
-        quote=t,
+        quote=whole,
     )
 
 
@@ -4057,10 +4093,12 @@ def _only_names(left: str, rows: List[dict]) -> bool:
     flaky ci", "both theme-toggle"): not a thought of its own."""
     if not any(_mk._distinct(_name(r)) for r in rows):
         return False
-    return (
-        re.match(_SEVERAL_LEAD + _name_re(rows) + r"\s*$", left.strip(), re.I)
-        is not None
+    m = re.match(
+        r"(?P<before>.*?)" + _name_re(rows) + r"\s*$", left.strip(), re.I | re.S
     )
+    # A name at its end, and before it at most an opening ("make release
+    # notes", "i want flaky ci"), whatever the opening is.
+    return bool(m) and len(m.group("before").split()) <= 3
 
 
 def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[str]:
@@ -4083,15 +4121,18 @@ def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[s
             re.I,
         ):
             return False
-        if _only_names(left, rows):
-            return False
         got = _mk.when(left)
         if got is not None and len((got.get("prompt") or "").split()) < 2:
             return False
         return True
 
     for sep, c in zip(bits[1::2], bits[2::2]):
-        if _whole(out[-1]) and _stands_alone(c, out[-1], rows, every, projects):
+        listed = _only_names(out[-1], rows) and _starts_with_name(c, rows)
+        if (
+            not listed
+            and _whole(out[-1])
+            and _stands_alone(c, out[-1], rows, every, projects)
+        ):
             out.append(c)
         else:
             out[-1] = out[-1] + sep + c

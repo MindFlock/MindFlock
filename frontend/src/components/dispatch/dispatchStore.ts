@@ -25,6 +25,7 @@ import { api, ApiError } from "../../api/client";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
 import { toast } from "../../lib/toast";
+import { windowName } from "../../lib/windowName";
 import { giveBack, openTopBox, topBoxDraft } from "../../lib/topBoxOpen";
 
 // --------------------------------------------------------------------------- //
@@ -212,7 +213,10 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     const i = list.findIndex((x) => x.id === b.id);
     noteReached(i >= 0 ? list[i] : undefined, b);
     const next = i >= 0 ? list.map((x, k) => (k === i ? b : x)) : [...list, b];
+    const was = i >= 0 ? list[i] : undefined;
     set({ batches: next });
+    // It failed with the box closed over it: said, never only in the log.
+    if (was && get().shownId !== b.id) sayFailed(b, b.pieces.filter((p) => p.state === "failed" && was.pieces.find((q) => q.id === p.id)?.state !== "failed"));
     watch(b);
   };
 
@@ -352,10 +356,32 @@ export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatc
 export const HELD_FOR_S = 24 * 3600;
 const HELD_MAX = 3;
 
-/** The batches with a piece that waits for a place, newest first. */
+/** A message that did not go, after its box closed (judge 14): where to, why,
+ * and the way back to it. */
+export function sayFailed(b: DBatch, failed: readonly DPiece[]): void {
+  if (!failed.length) return;
+  const p = failed[0];
+  const to = p.to?.kind === "session" ? " to " + windowName(p.to.title) : "";
+  const title = p.to?.kind === "session" ? p.to.title : "";
+  let why = (p.undo.words || p.why || "").replace(/^It never went:\s*/, "");
+  if (title && why.startsWith(title + ": ")) why = why.slice(title.length + 2);
+  toast(failed.length === 1 ? "Your message didn't go" + to + (why ? ": " + why : "") : failed.length + " messages didn't go", {
+    id: "dispatch-failed-" + b.id,
+    error: true,
+    action: {
+      label: "See it",
+      onClick: () => {
+        openTopBox("");
+        useDispatch.getState().showTrail(b.id);
+      },
+    },
+  });
+}
+
+/** The batches with a piece that waits for a place or did not go, newest first. */
 export function heldBatches(batches: readonly DBatch[], now: number = Date.now()): DBatch[] {
   return batches
-    .filter((b) => now / 1000 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held"))
+    .filter((b) => now / 1000 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held" || p.state === "failed"))
     .slice(-HELD_MAX)
     .reverse();
 }
@@ -406,6 +432,7 @@ export function leaveTrail(now: number = Date.now()): void {
   s.hideTrail();
   if (!b) return;
   const held = b.pieces.filter((p) => p.state === "held");
+  sayFailed(b, b.pieces.filter((p) => p.state === "failed"));
   const going = b.pieces.filter((p) => p.state === "waiting" && p.undo.can);
   if (going.length) {
     const left = Math.max(...going.map((p) => (p.goes_at ? p.goes_at - now / 1000 : p.seconds_left || 0)));

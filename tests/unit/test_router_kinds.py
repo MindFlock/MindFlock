@@ -835,3 +835,45 @@ def test_one_request_for_several_sessions_goes_whole_to_each(words, names, text)
 def test_two_requests_for_two_sessions_are_still_two():
     got = _one("flaky-ci fix the seed and docs-refresh add an index")
     assert [p["to"]["title"] for p in got] == ["flaky-ci", "docs-refresh"]
+
+
+@pytest.mark.parametrize(
+    "a, b", [("release notes", "flaky ci"), ("theme-toggle", "usage-report")]
+)
+@pytest.mark.parametrize("joined", ["{a} and {b}", "{a} & {b}", "both {a} and {b}"])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "%s should use the new logo",
+        "make %s use the new logo",
+        "can %s mention the new logo?",
+        "should %s rebase on main",
+        "remind %s to rebase on main",
+        "i want %s to rebase on main",
+        "we need %s on the new api",
+        "get %s to rebase on main",
+        "could you ask %s to rebase on main",
+        "ping %s about the freeze",
+        "let %s know the freeze is on friday",
+        "merge %s into main",
+        "close %s",
+        "compare %s for me",
+        "are %s done?",
+    ],
+)
+def test_two_sessions_named_together_are_never_cut_apart(words, joined, a, b):
+    """Whole to both, or asked: one alone never gets half of it."""
+    got = _one(words % joined.format(a=a, b=b))
+    assert len(got) == 1, [p["text"] for p in got]
+    to = got[0]["to"]
+    if to is not None:
+        assert to["kind"] == "session" and len(to.get("also") or []) == 1, got
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["tell everyone except flaky ci to rebase", "close everything except flaky-ci"],
+)
+def test_all_but_one_is_asked(words):
+    [p] = _one(words)
+    assert p["to"] is None and p.get("ask") != "command", p

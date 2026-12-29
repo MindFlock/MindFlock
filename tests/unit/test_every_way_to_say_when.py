@@ -113,6 +113,11 @@ def test_the_time_said_or_a_question(orders, do, lead):
         ("in half an hour", "14:40"),
         ("in an hour and a half", "15:40"),
         ("in 2 hours", "16:10"),
+        ("in 1 hour 15 min", "15:25"),
+        ("in an hour and 15", "15:25"),
+        ("in 2 hours and 30 minutes", "16:40"),
+        ("in 2h30", "16:40"),
+        ("in 90m", "15:40"),
     ],
 )
 @pytest.mark.parametrize(

@@ -1538,6 +1538,29 @@ def _wait_first(t: str) -> str:
     return "%s, %s" % (m.group("in"), m.group("do")) if m else t
 
 
+#: "in 1 hour 15 min", "in an hour and 15", "in 2h30", "in 90m".
+_HOURS_MIN_RE = re.compile(
+    r"\bin\s+(?:(?P<h>\d{1,2}|an?|one|two|three|four|five|ten)\s*(?:hours?|hrs?|h)"
+    r"(?:\s*,?\s*(?:and\s+)?(?:(?P<m>\d{1,2})\s*(?:minutes?|mins?|m)?|(?P<q>a\s+quarter)))?"
+    r"|(?P<only>\d{1,3})\s*m)(?![\w:./])(?!\s*(?:[ap]m|people|files|tests)\b)",
+    re.I,
+)
+
+
+def _in_minutes(m: "re.Match") -> str:
+    if m.group("only"):
+        return "in %s min" % m.group("only")
+    if (
+        not m.group("m")
+        and not m.group("q")
+        and re.search(r"\shours?$|\shrs?$", m.group(0), re.I)
+    ):
+        return m.group(0)
+    h = _NUM.get(m.group("h").lower())
+    h = int(m.group("h")) if h is None else int(h)
+    return "in %d min" % (h * 60 + (15 if m.group("q") else int(m.group("m") or 0)))
+
+
 def _plain_times(t: str, now: Optional[float]) -> str:
     """``t`` with the ways of saying a time written the plain way."""
 
@@ -1560,6 +1583,7 @@ def _plain_times(t: str, now: Optional[float]) -> str:
     )
     t = _PAST_TO_RE.sub(past_to, t)
     t = _BARE_NOON_RE.sub(r"at \g<0>", t)
+    t = _HOURS_MIN_RE.sub(_in_minutes, t)
     if _ANY_CLOCK_RE.search(t):
         # "in 2 days at 3": that date, so its clock is read with it.
         t = _IN_DAYS_RE.sub(lambda m: _that_date(m, now), t)
