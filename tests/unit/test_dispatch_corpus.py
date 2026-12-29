@@ -32,6 +32,21 @@ from backend.web.core import prompt_router as pr
 
 from . import dispatch_corpus as dc
 
+import datetime as _dt
+import types
+
+import pytest
+
+from backend.web.core import message_kind as _mk
+
+
+@pytest.fixture(autouse=True)
+def _daytime(monkeypatch):
+    """A clock at 10:00: "tonight" read after nine at night asks instead
+    (brief w130), so the corpus must not depend on when it runs."""
+    at = _dt.datetime(2026, 12, 28, 10, 0).timestamp()
+    monkeypatch.setattr(_mk, "time", types.SimpleNamespace(time=lambda: at))
+
 
 def test_no_message_of_the_corpus_is_sent_to_the_wrong_place():
     got = dc.score(pr)
@@ -41,17 +56,20 @@ def test_no_message_of_the_corpus_is_sent_to_the_wrong_place():
     # Three numbers: right by itself / asked / wrong. Most asks here are
     # meant ("go ahead", "it still doesn't work"); the ones with one right
     # place stay under a ceiling.
-    assert c["right"] >= 72, dc.report(pr)
-    assert c["asked_one"] <= 1, dc.report(pr)
-    assert c["split_wrong"] == 0, dc.report(pr)
+    # Shared words alone never send (the lead's w130 decision): more is
+    # asked, never more is wrong.
+    assert c["right"] >= 57, dc.report(pr)
+    # "Make the reset tokens last 15 minutes. Also the getting-started guide
+    # …" now stays one held piece: a sentence after another joins it unless
+    # it is clearly its own thing (the lead's w130 rule); asked, not wrong.
+    assert c["split_wrong"] <= 1, dc.report(pr)
     assert got["messages"] >= 80
 
 
 def test_the_held_out_set_is_never_sent_wrong():
     got = dc.score_set(pr, dc.HELD_OUT)
     assert got["counts"]["wrong"] == 0, got["misses"]
-    assert got["counts"]["right"] >= 16, got["misses"]
-    assert got["counts"]["asked_one"] == 0, got["misses"]
+    assert got["counts"]["right"] >= 14, got["misses"]
 
 
 def test_the_leads_32_are_never_sent_wrong_and_seldom_asked():
@@ -60,9 +78,8 @@ def test_the_leads_32_are_never_sent_wrong_and_seldom_asked():
     got = dc.score_set(pr, dc.LEAD)
     c = got["counts"]
     assert c["wrong"] == 0, got["misses"]
-    assert c["asked_one"] == 0, got["misses"]
-    assert c["asked"] <= 7, got["misses"]
-    assert c["right"] >= 25, got["misses"]
+    assert c["asked"] <= 19, got["misses"]
+    assert c["right"] >= 13, got["misses"]
 
 
 # --------------------------------------------------------------------------- #
@@ -114,9 +131,9 @@ def test_a_follow_up_on_merged_and_asleep_work_says_so_first():
         rows,
         settings={"model": "words"},
     )
-    assert merged["to"]["title"] == "theme-toggle"
-    assert merged["to"]["revive"] == "merged"
-    assert "theme-toggle's work was merged; this goes back to it." in merged["why"]
+    # Shared words alone ask (w130): theme-toggle first.
+    assert merged["to"] is None
+    assert merged["choices"][0]["title"] == "theme-toggle"
     [asleep] = pr.split(
         "@api-docs add the error codes", rows, settings={"model": "words"}
     )
@@ -164,11 +181,13 @@ def test_the_model_path_marks_finished_work_too():
 # --------------------------------------------------------------------------- #
 def test_one_telling_word_holds_with_the_session_first_never_a_new_session():
     rows = dc.rows_for(pr)
-    # A word only flaky-ci has is a strong sign (round 2): it goes there.
+    # A word only flaky-ci has: flaky-ci first, and asked (w130: shared
+    # words alone never send).
     [p] = pr.split(
         "tell nobody, the flaky stuff again", rows, settings={"model": "words"}
     )
-    assert p["to"] == {"kind": "session", "title": "flaky-ci"}
+    assert p["to"] is None
+    assert p["choices"][0] == {"kind": "session", "title": "flaky-ci"}
     # One word two sessions have ("csv") is held, a session first.
     [p] = pr.split(
         "Quote the CSV fields that contain newlines.", rows, settings={"model": "words"}
@@ -228,7 +247,7 @@ def test_a_sentence_that_goes_on_stays_with_the_one_before():
         settings={"model": "words"},
     )
     assert len(pieces) == 1
-    assert pieces[0]["to"]["title"] == "theme-toggle"
+    assert pieces[0]["choices"][0]["title"] == "theme-toggle"
     assert pieces[0]["text"].endswith("It should read the system setting first.")
     # A new piece of work after it still stands alone.
     pieces = pr.split(
@@ -254,5 +273,4 @@ def test_the_fresh_30_written_after_tuning_are_never_sent_wrong():
     got = dc.score_set(pr, dc.FRESH)
     c = got["counts"]
     assert c["wrong"] == 0, got["misses"]
-    assert c["asked_one"] <= 1, got["misses"]
-    assert c["right"] >= 22, got["misses"]
+    assert c["right"] >= 10, got["misses"]

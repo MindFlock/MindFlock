@@ -24,6 +24,9 @@ import { create } from "zustand";
 import { api, ApiError } from "../../api/client";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
+import { toast } from "../../lib/toast";
+import { windowName } from "../../lib/windowName";
+import { giveBack, openTopBox, topBoxDraft } from "../../lib/topBoxOpen";
 
 // --------------------------------------------------------------------------- //
 // The server's shapes
@@ -33,6 +36,7 @@ export type DPlace =
   | { kind: "session"; title: string; also?: string[] }
   | { kind: "new"; title?: string; repo_path?: string; repo_name?: string }
   | { kind: "idea" }
+  | { kind: "remind"; text?: string; due?: string; when?: string }
   | { kind: "schedule"; when?: string; prompt?: string; repo_path?: string; repo_why?: string }
   | { kind: "ticket"; source?: string; id: string; title?: string };
 
@@ -99,6 +103,17 @@ export function reachedSessions(p: Pick<DPiece, "to" | "state" | "result">): str
   return named.length ? named : [p.to.title, ...(p.to.also || [])];
 }
 
+/** The sessions whose tiles offer Move it… for a piece: the ones it
+ * reached, or the new session it started (a wrong start is often seen only
+ * in that session, judge 10 D3). */
+export function landedSessions(p: Pick<DPiece, "to" | "state" | "result">): string[] {
+  if (p.state === "sent" && p.to?.kind === "new") {
+    const t = p.result?.session || p.to.title || "";
+    return t ? [t] : [];
+  }
+  return reachedSessions(p);
+}
+
 /** The piece as one string that changes when anything drawn of it does. */
 function pieceKey(b: string, p: string): string {
   return b + ":" + p;
@@ -151,6 +166,8 @@ type DispatchStore = {
   /** A held piece given one of its two places, or any place. */
   pick(batch: string, piece: string, choice: number | DPlace): Promise<void>;
   hideTrail(): void;
+  /** Show a batch in the top box again (a held one, to place it). */
+  showTrail(id: string): void;
   openPanel(opts?: { text?: string; listen?: boolean }): void;
   closePanel(): void;
   togglePanel(): void;
@@ -172,16 +189,19 @@ function batchOf(body: unknown): DBatch | null {
 }
 
 export const useDispatch = create<DispatchStore>((set, get) => {
-  /** A piece just reached a session: its tile says "You sent: …". */
+  /** A piece just reached a session, or started one: its tile says "You
+   * sent: …" and offers Move it…, which moves this very piece. A batch seen
+   * for the first time (a reload) keeps its own time, so an old send
+   * shows no line and Move it… only while it is recent. */
   const noteReached = (before: DBatch | undefined, after: DBatch) => {
     for (const p of after.pieces) {
       const was = before?.pieces.find((q) => q.id === p.id);
-      const now = reachedSessions(p);
+      const now = landedSessions(p);
       if (!now.length) continue;
-      const had = was ? reachedSessions(was) : [];
+      const had = was ? landedSessions(was) : [];
       for (const title of now) {
         if (had.includes(title)) continue;
-        noteSent(title, p.text);
+        noteSent(title, p.text, before ? Date.now() : after.at * 1000, { batch: after.id, piece: p.id });
         if (p.state === "sent") holdWorking(title);
       }
     }
@@ -193,7 +213,10 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     const i = list.findIndex((x) => x.id === b.id);
     noteReached(i >= 0 ? list[i] : undefined, b);
     const next = i >= 0 ? list.map((x, k) => (k === i ? b : x)) : [...list, b];
+    const was = i >= 0 ? list[i] : undefined;
     set({ batches: next });
+    // It failed with the box closed over it: said, never only in the log.
+    if (was && get().shownId !== b.id) sayFailed(b, b.pieces.filter((p) => p.state === "failed" && was.pieces.find((q) => q.id === p.id)?.state !== "failed"));
     watch(b);
   };
 
@@ -307,6 +330,9 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     hideTrail() {
       if (get().shownId !== null) set({ shownId: null });
     },
+    showTrail(id) {
+      set({ shownId: id });
+    },
     openPanel(opts) {
       set({ panelOpen: true, ...(opts?.text !== undefined ? { handed: opts.text } : {}), ...(opts?.listen ? { listen: true } : {}) });
       void get().load();
@@ -324,6 +350,117 @@ export const useDispatch = create<DispatchStore>((set, get) => {
 /** The batch the top box shows, or null. */
 export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatch | null {
   return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
+}
+
+/** A held message is offered in the empty box this long. */
+export const HELD_FOR_S = 24 * 3600;
+const HELD_MAX = 3;
+
+/** A message that did not go, after its box closed (judge 14): where to, why,
+ * and the way back to it. */
+export function sayFailed(b: DBatch, failed: readonly DPiece[]): void {
+  if (!failed.length) return;
+  const p = failed[0];
+  const to = p.to?.kind === "session" ? " to " + windowName(p.to.title) : "";
+  const title = p.to?.kind === "session" ? p.to.title : "";
+  let why = (p.undo.words || p.why || "").replace(/^It never went:\s*/, "");
+  if (title && why.startsWith(title + ": ")) why = why.slice(title.length + 2);
+  toast(failed.length === 1 ? "Your message didn't go" + to + (why ? ": " + why : "") : failed.length + " messages didn't go", {
+    id: "dispatch-failed-" + b.id,
+    error: true,
+    action: {
+      label: "See it",
+      onClick: () => {
+        openTopBox("");
+        useDispatch.getState().showTrail(b.id);
+      },
+    },
+  });
+}
+
+/** The batches with a piece that waits for a place or did not go, newest first. */
+export function heldBatches(batches: readonly DBatch[], now: number = Date.now()): DBatch[] {
+  return batches
+    .filter((b) => now / 1000 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held" || p.state === "failed"))
+    .slice(-HELD_MAX)
+    .reverse();
+}
+
+/** Undo on the trail in the box: the words are there again when the box
+ * opens next, unless they were sent again from the trail (judge 14). */
+export async function undoKeep(batch: string, p: Pick<DPiece, "id" | "quote">): Promise<void> {
+  await useDispatch.getState().undo(batch, p.id);
+  const q = useDispatch.getState().batches.find((b) => b.id === batch)?.pieces.find((x) => x.id === p.id);
+  if (q?.state !== "undone" && q?.state !== "undoing" && q?.state !== "stopping") return;
+  const newer = topBoxDraft.read();
+  if (!newer.includes(p.quote)) topBoxDraft.save(newer ? p.quote + "\n" + newer : p.quote);
+}
+
+/** Sent again after all: the kept words go. */
+export function dropKept(p: Pick<DPiece, "quote">): void {
+  if (topBoxDraft.read() === p.quote) topBoxDraft.save("");
+}
+
+/** Undo in the notice: the words come back only when the server took them
+ * back; pressed too late, it says so (judge 13). */
+export async function undoAndGiveBack(b: DBatch, going: readonly DPiece[]): Promise<void> {
+  await Promise.all(going.map((p) => useDispatch.getState().undo(b.id, p.id)));
+  const s = useDispatch.getState();
+  const now = s.batches.find((x) => x.id === b.id);
+  const back = going.filter((p) => {
+    const q = now?.pieces.find((x) => x.id === p.id);
+    return !!q && (q.state === "undone" || q.state === "undoing" || q.state === "stopping");
+  });
+  if (back.length) giveBack(back.length === b.pieces.length && b.text ? b.text : back.map((p) => p.quote).join("\n"));
+  const gone = going.filter((p) => !back.includes(p));
+  if (!gone.length) return;
+  const why = noteFor(s, b.id, gone[0].id);
+  const to = gone[0].to;
+  toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), {
+    error: true,
+    // Something to press also keeps it on screen beside a question's card.
+    ...(to?.kind === "session" && to.title ? { action: { label: "Correct it", onClick: () => openTopBox("@" + to.title + " ") } } : {}),
+  });
+}
+
+/** The box closes over its trail. What the trail could still do stays on
+ * screen: Undo while a piece has not gone, a held piece's place (judge 12,
+ * blockers 2 and 3). */
+export function leaveTrail(now: number = Date.now()): void {
+  const s = useDispatch.getState();
+  const b = shownBatch(s);
+  s.hideTrail();
+  if (!b) return;
+  const held = b.pieces.filter((p) => p.state === "held");
+  sayFailed(b, b.pieces.filter((p) => p.state === "failed"));
+  const going = b.pieces.filter((p) => p.state === "waiting" && p.undo.can);
+  if (going.length) {
+    const left = Math.max(...going.map((p) => (p.goes_at ? p.goes_at - now / 1000 : p.seconds_left || 0)));
+    const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
+    const one = going[0].to;
+    const what = one?.kind === "remind" ? (one.when ? "Reminder: " + one.when.replace(/^Once\s+/, "") : "To Your list, with no date") : "Sending it";
+    toast((going.length === 1 ? what : "Sending " + going.length + " thoughts") + extra, {
+      icon: "st-waiting",
+      duration: Math.max(1000, Math.ceil(left * 1000)),
+      action: {
+        label: "Undo",
+        onClick: () => {
+          void undoAndGiveBack(b, going);
+        },
+      },
+    });
+  } else if (held.length) {
+    toast(held.length === 1 ? "Not sent yet: it needs a place" : held.length + " thoughts not sent yet: they need a place", {
+      icon: "st-waiting",
+      action: {
+        label: "Choose",
+        onClick: () => {
+          openTopBox("");
+          useDispatch.getState().showTrail(b.id);
+        },
+      },
+    });
+  }
 }
 
 /** Tests: forget everything (and every timer). */

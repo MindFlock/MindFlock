@@ -13,8 +13,8 @@ DEVELOPMENT_TEAM =
 // Placeholder: the owner picks the real id before the identifiers are made.
 MF_BUNDLE_ID = ai.mindflock.app
 
-// The name under the icon. (The App Store listing needs another name: see
-// notes/iphone-spikes.md, "For the owner" item 1.)
+// The name under the icon. (The App Store listing is "MindFlock: Coding
+// Agents": see ios/APP-STORE.md.)
 MF_DISPLAY_NAME = MindFlock
 
 // The push relay (relay/CONTRACT.md §4: must be changeable, so a self-built

@@ -282,6 +282,12 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_SLEEP_FILE", str(tmp_path / "mindflock" / "sleeping.json")
     )
+    # Running by itself's stops (``~/.mindflock/unattended_stopped.json``,
+    # core.unattended): every row reads its turn-end mark (stops_at_turn_end).
+    monkeypatch.setenv(
+        "MINDFLOCK_UNATTENDED_STOPPED_FILE",
+        str(tmp_path / "mindflock" / "unattended_stopped.json"),
+    )
     # The auto-close records (``~/.mindflock/auto_close.json``, core.
     # auto_close): every agent-spawned row reads them (Keep open, orphans).
     monkeypatch.setenv(

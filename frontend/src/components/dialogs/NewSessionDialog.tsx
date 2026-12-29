@@ -1840,6 +1840,14 @@ export function NewSessionDialog() {
     setPage,
     planFolderDo,
     startAnywayRef: startAnyway,
+    onNoFolder: (path) => {
+      // Not for a typed name or a run: those have their own form.
+      if (!folderPath || general) return false;
+      const gone = { asked: folderPath, plain: false, isGit: false, missing: true, resolved: path || folderPath };
+      setFolderCheck(gone);
+      shortReopen.current = true;
+      return true;
+    },
     onShort: (there) => {
       if (!startable.some((d) => d.device === there.device)) return false;
       shortReopen.current = true;

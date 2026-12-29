@@ -2617,8 +2617,11 @@ def _canned(clean: str) -> Optional[Headline]:
 def _render_word(t: _Tok) -> str:
     if t.key in _ACRONYMS and t.text.lower() == t.key:
         return _ACRONYMS[t.key]
-    if t.key in ("i", "im", "ive", "id", "ill") and t.text.lower() == t.key:
-        return {"i": "I", "im": "I'm", "ive": "I've", "id": "I'd", "ill": "I'll"}[t.key]
+    # Only where it is certain: a bare "id" is a request id far more often
+    # than an "I'd", and "ill" is a word ("ill-formed"). Never change the
+    # person's words (judge 10 daily 11: "request id" became "request I'd").
+    if t.key in ("i", "im", "ive") and t.text.lower() == t.key:
+        return {"i": "I", "im": "I'm", "ive": "I've"}[t.key]
     return t.text
 
 

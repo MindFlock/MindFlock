@@ -41,7 +41,9 @@ import { NOT_DONE, opensProductionForm, wantProductionForm } from "../../lib/wor
 import { GroupedList } from "./GroupedList";
 import { keepsCard, overlapCards } from "./kinds/extra";
 import { hasOwnLater, reconcileDeck, stillFresh } from "./kinds/served";
-import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { CHANGE_THIS, changeAt, changeLine } from "../../lib/changeAt";
+import { openSettings } from "../../lib/openSettings";
+import { groupNext, groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -340,7 +342,7 @@ function Deck({
   onTodo(ref: string): void;
   /** The deck's live cards' sessions and the one on top (the rail follows
    * it; a pick reads what is live). */
-  onDeck(titles: readonly string[], top: string): void;
+  onDeck(titles: readonly string[], top: string, topKey: string): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
@@ -465,7 +467,12 @@ function Deck({
   const [returned, setReturned] = useState<Returned[]>([]);
   // → or ← said once per visit that Y and N are the keys now.
   const arrowHinted = useRef(false);
-  const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> }>>([]);
+  // The kind of the card last answered here (Z: lib/changeAt).
+  const lastAnswered = useRef("");
+  // Every press goes on the stack, also an answer that can't be taken back
+  // ("said"): Z speaks to the LAST thing done, never an older one first
+  // (judge 11, finding 9: J, then N, then Z brought the J's card back).
+  const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> } | { kind: "said"; key: string; served: string }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
   const doneSetRef = useRef(doneSet);
@@ -507,7 +514,21 @@ function Deck({
   let staleNow = stale && !acted(stale.key) && !natural.some((c) => c.key === stale.key) ? stale : null;
   if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid)) staleNow = shownTop.current.card;
   if (staleNow !== stale) setStale(staleNow);
-  const deck = useMemo(() => (staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey)), [natural, holdKey, staleNow]);
+  // The rest of the top card's group comes next (lib/oneList groupNext): the
+  // "Next:" line, Not now and an answer agree on the card after this one.
+  const deck = useMemo(() => {
+    const d = staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey);
+    const byKey = new Map(cards.map((c) => [c.key, c] as const));
+    const g = (k: string) => {
+      const c = byKey.get(k);
+      return c ? String(groupFor(c) || "") : "";
+    };
+    return groupNext(d, cards, g, new Set(later));
+  }, [natural, holdKey, staleNow, cards, groupFor, later]);
+  const deckRef = useRef(deck);
+  deckRef.current = deck;
+  const laterRef = useRef(later);
+  laterRef.current = later;
   const top = deck[0] || null;
   const topKey = top?.key || "";
   if (!staleNow) shownTop.current = top ? { card: top, sid: sidOf(top) } : null;
@@ -552,7 +573,7 @@ function Deck({
   const ahead = useMemo(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
   const liveSig = deck.map((c) => c.title).join("\n");
   useEffect(() => {
-    onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
+    onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "", top?.key || "");
   }, [liveSig, top?.title, onDeck]);
 
   // A new top card starts closed — but the SAME card under another key (its
@@ -669,6 +690,7 @@ function Deck({
     (card: DecisionCard, op: DecisionOp, text: string, revive: boolean, line: string, word: string) => {
       const d = dialogsRef.current[card.title];
       let why = "";
+      let follows = false;
       let outcome: { line?: string; undo?: () => Promise<void> } | null = null;
       const state = { failed: false };
       // One toast for this answer: the press, the reply, the outcome.
@@ -681,12 +703,14 @@ function Deck({
         revive,
         onGone: (t) => setGone((g) => new Set(g).add(t)),
         onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), { title: r.title, how: r.how, queued: r.queued, at: Date.now() }]),
-        onFail: (w) => (why = w),
+        onFail: (w, changed) => ((why = w), (follows = !!changed)),
         onDone: (o) => (outcome = o),
       }).then((ok) => {
         if (ok) {
+          // The last answer's kind: Z says where an answer no agent took is changed.
+          lastAnswered.current = card.served?.kind || card.kind;
           // Written down: what was asked, what you said, to whom, when.
-          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck" });
+          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card" });
           if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
@@ -712,11 +736,14 @@ function Deck({
                 }),
             });
             toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line)
-            // What really happened ("Committed and pushed. Not done: open the
-            // PR …"), with the session it happened to: in the bell its row is
-            // headed by that name (judge 8, finding 4).
-            toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });
+          } else {
+            undoStack.current.push({ kind: "said", key: card.key, served: card.served?.kind || card.kind });
+            if (o?.line)
+              // What really happened ("Committed and pushed. Not done: open the
+              // PR …"), with the session it happened to: in the bell its row is
+              // headed by that name (judge 8, finding 4).
+              toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });
+          }
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -734,7 +761,7 @@ function Deck({
           next.delete(card.key);
           return next;
         });
-        setReturned((l) => withReturned(l, { key: card.key, title: card.title, why: why || NOT_SENT, at: Date.now() }));
+        setReturned((l) => withReturned(l, { key: card.key, title: card.title, why: why || NOT_SENT, at: Date.now(), follows }));
         if (why) toast(notSentToast(cardSubject(card, windowName), why), { id: tid, error: true });
       });
       return { sent, state };
@@ -748,6 +775,13 @@ function Deck({
     if (last.kind === "later") {
       setLater((l) => l.filter((k) => k !== last.key));
       toast("Back on top");
+      return true;
+    }
+    if (last.kind === "said") {
+      // Gone to its agent or its setting: said where to change it.
+      const p = changeAt(last.served);
+      if (p) toast(changeLine(p), { action: { label: CHANGE_THIS, ariaLabel: CHANGE_THIS + " in " + p.where, onClick: () => openSettings(p.screen) } });
+      else toast(NOTHING_TO_UNDO);
       return true;
     }
     // Sent already: the server takes it back (lib/deckSend lists which).
@@ -811,7 +845,14 @@ function Deck({
       // as the person sees it: by the end of the card's flight its own
       // session's list may already have dropped it, and then nothing says
       // where it was (lib/oneList nextAfterAnswer).
-      const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+      // Cards put off with Not now are not next; and after the group, the
+      // card the "Next:" line named (the deck's second).
+      const queue = keep
+        ? []
+        : [
+            ...sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k) || laterRef.current.includes(k)),
+            ...(deckRef.current[0]?.key === card.key && deckRef.current[1] ? [deckRef.current[1]] : []),
+          ];
       // Off every Needs you number now (lib/oneList): noted at the press, while
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
@@ -1094,12 +1135,21 @@ function Deck({
       }
       const c = deckKey(e, isEditingTarget(document.activeElement));
       if (!c) return;
+      const lastDone = undoStack.current[undoStack.current.length - 1];
+      // Ctrl+Z over an answer that can't be taken back stays the keymap's.
+      if (c.cmd === "undo" && lastDone?.kind === "said" && (e.ctrlKey || e.metaKey)) return;
       if (c.cmd === "undo" && !undoStack.current.length) {
         // Ctrl+Z with nothing here is the keymap's (reopen the last-closed
-        // session); plain Z says what it can take back.
+        // session); plain Z says what it can take back. After a question no
+        // agent asked, there is no agent to tell: it says where to change it.
         if (e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         e.stopPropagation();
+        const p = changeAt(lastAnswered.current);
+        if (p)
+          return void toast(changeLine(p), {
+            action: { label: CHANGE_THIS, ariaLabel: CHANGE_THIS + " in " + p.where, onClick: () => openSettings(p.screen) },
+          });
         return void toast(NOTHING_TO_UNDO);
       }
       e.preventDefault();
@@ -1416,7 +1466,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   // session has nothing waiting goes back to where Needs you was left
   // (lib/decisionsPick doorStart): its page and the session in front.
   const doorAt = (d: NonNullable<typeof deckStart>) =>
-    doorStart({ target: d.target, tab: d.tab, back: d.back }, (t) => startIndex(all.items, t) >= 0);
+    doorStart({ target: d.target, tab: d.tab, back: d.back, resume: d.resume }, (t) => startIndex(all.items, t) >= 0);
   // The door that opened the view, read from the store as it mounts.
   const [opened] = useState(() => useUi.getState().deckStart);
   const [req, setReq] = useState(() =>
@@ -1475,9 +1525,12 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     picking.current = null;
     setWaitingFront(top);
   }, []);
+  // The card on top of the stack, by key: the Needs you tab comes back to it.
+  const topCard = useRef("");
   const onDeck = useCallback(
-    (titles: readonly string[], top: string) => {
+    (titles: readonly string[], top: string, topKey: string) => {
       deckLive.current = titles;
+      if (topKey) topCard.current = topKey;
       reportFront(top);
     },
     [reportFront]
@@ -1535,12 +1588,13 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     return () => setDecisionsPicker(null);
   }, [windowed]);
 
-  // Leaving: remember the page and the session in front (store deckReturn).
+  // Leaving: remember the page, the session in front and the card on top
+  // (store deckReturn).
   const here = useRef({ tab: storeTab, front });
   here.current = { tab: storeTab, front };
   useEffect(
     () => () => {
-      if (!windowed) useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front });
+      if (!windowed) useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front, card: topCard.current || undefined });
     },
     [windowed]
   );

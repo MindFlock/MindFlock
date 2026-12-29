@@ -91,7 +91,9 @@ describe("the top card is held", () => {
 
   it("the deck applies both rules", () => {
     const view = squash(code("components/decisions/DecisionsView.tsx"));
-    expect(view).toContain("const deck = useMemo(() => (staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey)), [natural, holdKey, staleNow]);");
+    expect(view).toContain("const d = staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey);");
+    // Then the top card's group comes next (queuePlace.test.ts).
+    expect(view).toContain("return groupNext(d, cards, g, new Set(later));");
     expect(view).toContain('if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);');
     // The time of the change is taken in render, before any key can arrive,
     // and watched by what the card shows, not only its key (a prompt read

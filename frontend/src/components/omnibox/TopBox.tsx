@@ -25,7 +25,7 @@
  * check keep working), and the panel keeps the palette's element ids
  * (`#palette`, `#palette-input`). */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
 import { displayName, useUi } from "../../state/store";
 import { useConfig, useDevices, useExtensions, useFlightPlans } from "../../state/queries";
@@ -86,16 +86,16 @@ import {
 import { openStopAll } from "../../lib/stopAllOpen";
 import { openAskHelp } from "../../lib/helpAsk";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
-import { noSessionCalled, placeByCue, sendAllWords, placeWords, splitThoughts, unknownAtName, type Piece, type Place } from "./thoughts";
-import { usePlacements } from "./usePlacements";
+import { isReply, noSessionCalled, placeByCue, sendAllWords, placeWords, sessionHow, splitThoughts, unknownAtName, waitingPiece, type Piece, type Place } from "./thoughts";
+import { LOOKING, leadOf, serverCommandText, piecesForEnter, previewKey, seenPieces, useServerPlaces, wireOf, type SeenPiece } from "./serverPlaces";
 import { namesLine, useSentView } from "./placer";
 import { RecentlySent } from "../work/RecentlySent";
 import { DispatchTrail, openDispatch, PIECES_MAX } from "../dispatch/Dispatch";
-import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
+import { heldBatches, leaveTrail, shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
 import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
-import { openTopBox, toggleTopBox, topBoxText } from "../../lib/topBoxOpen";
+import { boxAllows, openTopBox, toggleTopBox, topBoxDraft, topBoxTake, topBoxText, giveBack } from "../../lib/topBoxOpen";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -369,23 +369,41 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
 
-  // Opening: a fresh box (or the text handed over), focus in the field.
-  useEffect(() => {
+  /** Kept words to select once they are drawn. */
+  const selectKept = useRef<string | null>(null);
+  /** What the person writes: shown, and kept until it is sent. */
+  const write = useCallback((t: string) => {
+    selectKept.current = null;
+    setText(t);
+    topBoxDraft.save(t);
+  }, []);
+  const writeRef = useRef<(key: string) => void>(() => {});
+  writeRef.current = (key) => write(text + key);
+
+  // Opening: the text handed over, or the words typed last and not sent
+  // (selected: typing starts afresh), focus in the field at once: a key
+  // pressed right after the box opened is the box's.
+  useLayoutEffect(() => {
     if (open) {
       backTo.current = document.activeElement as HTMLElement | null;
       const handed = topBoxText.text;
       topBoxText.text = null;
-      setText(handed ?? "");
+      const finding = usePaletteScope.getState().scope === "sessions" || useSentView.getState().on;
+      const kept = handed === null && !finding ? topBoxDraft.read() : "";
+      if (handed) topBoxDraft.save(handed);
+      setText(handed ?? kept);
       setCursor(0);
       setOnePlace(false);
       setPicks({});
       setChanged(new Set());
       setShowAll(false);
-      setTimeout(() => fieldRef.current?.focus(), 0);
+      fieldRef.current?.focus();
+      selectKept.current = kept || null;
+      if (!useDispatch.getState().loaded) void useDispatch.getState().load();
       void ensureTemplates().catch(() => {});
     } else {
       resetPaletteScope();
-      useDispatch.getState().hideTrail();
+      leaveTrail();
       useSentView.getState().set(false);
       const back = backTo.current;
       backTo.current = null;
@@ -393,6 +411,58 @@ export function TopBox({ host }: { host: KeymapHost }) {
       if (back && back.isConnected && (document.activeElement === document.body || panelRef.current?.contains(document.activeElement))) back.focus?.();
     }
   }, [open]);
+
+  // The kept words are selected as soon as they are drawn, never later: a
+  // late select would take the first letters typed with it. After the opening
+  // effect, so words already in the field are selected in that same pass.
+  useLayoutEffect(() => {
+    if (!open || selectKept.current === null || text !== selectKept.current) return;
+    selectKept.current = null;
+    fieldRef.current?.select();
+  }, [open, text]);
+
+  // Text handed over while it is open (Undo in a notice, "Choose"): "" shows
+  // the trail; the words typed so far stay kept.
+  useEffect(() => {
+    if (!open) return;
+    topBoxTake.now = (t) => {
+      if (t) write(t);
+      else setText("");
+      setCursor(0);
+      fieldRef.current?.focus();
+    };
+    return () => {
+      topBoxTake.now = null;
+    };
+  }, [open, write]);
+
+  // While it is open the keyboard is the box's. A session just clicked gives
+  // its terminal the focus a moment later: the box takes it back, and a key
+  // aimed at anything under the box never gets there.
+  useEffect(() => {
+    if (!open || pickerOpen) return;
+    const onFocus = (e: FocusEvent) => {
+      if (!boxAllows(e.target, panelRef.current)) fieldRef.current?.focus();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (document.activeElement === document.body || !boxAllows(e.target, panelRef.current)) {
+        if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+        fieldRef.current?.focus();
+        if (e.metaKey || e.ctrlKey) return; // the app's own keys, ⌘V too
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.key === "Escape") closeDialog();
+        else if (e.key.length === 1) writeRef.current(e.key);
+      }
+    };
+    document.addEventListener("focusin", onFocus, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    if (!boxAllows(document.activeElement, panelRef.current)) fieldRef.current?.focus();
+    return () => {
+      document.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, pickerOpen, closeDialog]);
 
   // Recently sent asked for (its palette row, "Everything you have sent…"):
   // the box is empty, room to write more.
@@ -422,7 +492,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t || panelRef.current?.contains(t)) return;
-      if (t.closest?.(".mf-float, #tb-box, [role='dialog']:not(#palette)")) return;
+      if (t.closest?.(".mf-float, #tb-box, .ui-toasts, [role='dialog']:not(#palette)")) return;
       closeDialog();
     };
     document.addEventListener("mousedown", onDown, true);
@@ -493,8 +563,18 @@ export function TopBox({ host }: { host: KeymapHost }) {
     };
   }, [open, findText, searchTick]);
 
-  // Where each thought goes (several thoughts), and the work box (one).
-  const placedRaw = usePlacements(text, open && mode === "many", names);
+  // The project you are in: the session in focus (new work and schedules
+  // the text names no project for run there).
+  const here = useUi((s) => s.focused);
+  // Where each thought goes, one thought or several: the server's split and
+  // places (POST /api/dispatch/preview), the very ones Enter sends. Until it
+  // has answered, each line is still looking (judge 10 newcomer 1).
+  const server = useServerPlaces(text, open && !guest && !stopAsk && (mode === "one" || mode === "many"), here);
+  const serverPieces = server.pieces;
+  const placedRaw = useMemo(
+    () => ({ pieces: serverPieces ?? splitThoughts(text).map(waitingPiece), ready: !!serverPieces, failed: server.failed }),
+    [serverPieces, text, server.failed]
+  );
   const placed = useMemo(
     () => {
       const keys = lineKeys(placedRaw.pieces.map((p) => p.quote));
@@ -502,29 +582,29 @@ export function TopBox({ host }: { host: KeymapHost }) {
     },
     [placedRaw, picks]
   );
-  const resolve = useCallback(
-    (p: Piece): Piece => {
-      if (p.to?.kind !== "session") return p;
-      const title = (n: string) => nameToTitle.get(n) ?? n;
-      return { ...p, to: { ...p.to, title: title(p.to.title), ...(p.to.also ? { also: p.to.also.map(title) } : {}) } };
-    },
-    [nameToTitle]
-  );
+  // The one thought's place: the server's (an answer to an open question,
+  // a name, a project named in the words, a held "which one?"), the place
+  // Enter uses. Looking until it has answered.
+  const onePiece = useMemo<Piece | null>(() => {
+    if (mode !== "one" || guest || !text.trim()) return null;
+    if (!serverPieces) return { ...waitingPiece(text.trim()), why: LOOKING };
+    return serverPieces.length === 1 ? serverPieces[0] : null;
+  }, [mode, guest, text, serverPieces]);
+  // The four rows below say what Enter says (one decision, one source).
+  const lead = useMemo(() => leadOf(onePiece), [onePiece]);
   const close = useCallback(() => closeDialog(), [closeDialog]);
   const wbText = !guest && !stopAsk && (mode === "one" || (mode === "many" && onePlace)) ? text : "";
-  // The project you are in: the session in focus (new work and schedules
-  // the text names no project for run there).
-  const here = useUi((s) => s.focused);
   const wb = useWorkBox({
     text: wbText,
     place: "top",
     here,
     onDone: () => {
-      setText("");
+      write("");
       close();
     },
     // The send's toast Undo: the words come back in the box, to send elsewhere.
-    onUndo: (t) => openTopBox(t),
+    onUndo: (t) => giveBack(t),
+    lead,
   });
 
   // "@zebra fix the header" with no session called zebra: pick a session
@@ -548,21 +628,6 @@ export function TopBox({ host }: { host: KeymapHost }) {
   wbNow.current = wb;
   const newDetail = wb.viewProps.rows[DEST_ORDER.indexOf("new")]?.detail;
 
-  // The one thought's place: a cue (a name, "eventually", "every Friday"),
-  // else the work box's pick (a sure session, else a new session).
-  const onePiece = useMemo<Piece | null>(() => {
-    if (mode !== "one" || guest || !text.trim()) return null;
-    const cue = placeByCue(text.trim(), names);
-    if (cue) return resolve(cue);
-    const d = wb.data;
-    const quote = text.trim();
-    if (!d) return { quote, text: quote, to: null, why: "", choices: [] };
-    if (d.preselect === "send" && d.match && !d.ask_first)
-      return { quote, text: d.text || quote, to: { kind: "session", title: d.match.title, how: d.match.how, why: d.match.why, confidence: d.match.confidence }, why: "", choices: [] };
-    if (d.ask_first && d.match)
-      return { quote, text: d.text || quote, to: null, why: "You asked to pick every time", choices: [{ kind: "session", title: d.match.title, how: "picked", why: "You picked it", confidence: "" }, { kind: "new", repoPath: d.repo?.path, repoName: d.repo?.name, why: "" }] };
-    return { quote, text: quote, to: { kind: "new", repoPath: d.repo?.path, repoName: d.repo?.name, why: "No session is on this" }, why: "", choices: [] };
-  }, [mode, guest, text, names, resolve, wb.data]);
 
   // Enter: the whole text goes to Dispatch, which splits and places it
   // (at most 12 pieces). The text stays in the box until the server has it.
@@ -571,18 +636,23 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (!t || useDispatch.getState().sending) return;
     // A request to stop never goes to an agent and never starts a session.
     if (stopRequest(t, finderRows())) return;
-    // A line's place changed by hand: what the person saw is what is sent
-    // (the previewed lines with their places, taken as they are). An edit
+    // What the line showed is what is sent: the server's lines with their
+    // places, a line placed by hand with its pick. Pressed before the
+    // answer came: it is asked now and awaited a moment; none came, the
+    // text goes alone and the trail says where each piece went. An edit
     // that left a pick on no line sends nothing: the lines to check say so.
-    const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);
+    const hereNow = useUi.getState().focused;
+    const shown = server.key === previewKey(t, hereNow) ? serverPieces : null;
+    const lines = Object.keys(picks).length ? shown : await piecesForEnter(t, hereNow, shown);
+    const plan = sendPlan(t, picks, lines, pickedFrom.current);
     if (!plan.go) {
       setPicks(plan.picks);
       setChanged(new Set(plan.changed));
       return;
     }
     try {
-      await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(plan.pieces ? { pieces: plan.pieces } : {}) });
-      setText("");
+      await useDispatch.getState().send(t, { here: hereNow, ...(plan.pieces ? { pieces: plan.pieces } : {}) });
+      write("");
       setOnePlace(false);
       setPicks({});
       setChanged(new Set());
@@ -590,7 +660,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     } catch (err) {
       toast("Couldn't send it: " + (err as Error).message);
     }
-  }, [picks, placedRaw.pieces]);
+  }, [picks, server.key, serverPieces, write]);
 
   // A session picked for an "@name" that is no session: the line goes there
   // as written (the server takes the name off and sends the rest).
@@ -599,7 +669,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (!t || useDispatch.getState().sending) return;
     try {
       await useDispatch.getState().send(t, { here: useUi.getState().focused, pieces: [{ quote: t, to: { kind: "session", title }, picked: true }] });
-      setText("");
+      write("");
       setOnePlace(false);
       setPicks({});
       setChanged(new Set());
@@ -607,7 +677,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     } catch (err) {
       toast("Couldn't send it: " + (err as Error).message);
     }
-  }, []);
+  }, [write]);
 
   // --- the list ---------------------------------------------------------------
   // The registry, read once someone types (the settings rows' index).
@@ -630,6 +700,25 @@ export function TopBox({ host }: { host: KeymapHost }) {
         out.push({ id: "sessions", label: "Sessions", rows: findSessions(sessions, "", needsYouNow()).map((r, i) => sessionRow(r, i, manyDevices)) });
         return out;
       }
+      const held = guest ? [] : heldBatches(dsp.batches);
+      if (held.length)
+        out.push({
+          id: "held",
+          label: "Not sent yet",
+          rows: held.map((b): Row => {
+            const p = b.pieces.find((x) => x.state === "held") || b.pieces.find((x) => x.state === "failed")!;
+            const failed = p.state === "failed";
+            return {
+              key: "held:" + b.id,
+              kind: "command",
+              label: (failed ? "Didn't go: “" : "Choose where it goes: “") + p.quote.slice(0, 80) + (p.quote.length > 80 ? "…" : "") + "”",
+              sub: (failed ? p.undo.words : "") || p.why || undefined,
+              icon: failed ? "st-failed" : "st-asks",
+              keepOpen: true,
+              run: () => useDispatch.getState().showTrail(b.id),
+            };
+          }),
+        });
       const menu = rankActions(actions, "", {
         showAll,
         allRow: (n) => ({ label: "All commands…", hint: n + " — or type to search", keepOpen: true, run: () => setShowAll(true) }),
@@ -678,8 +767,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
     // A command word and part of a name ("close add-health", "move flaky-ci
     // to mac-mini"): that command on that session leads (judge 6 daily 2).
-    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
-    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
+    // "pause X at 6pm": never now. The server says what it can do instead.
+    const timed = !!onePiece?.timed || saysTime(text);
+    const verbAsk = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || [], closed) : null;
+    // A command the server read in other words ("db migration agent
+    // closed? restart it"): its command rows lead, as if typed plainly.
+    const serverText = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk && onePiece?.ask === "command" ? serverCommandText(onePiece.command) : "";
+    const serverVerb = serverText ? verbOnName(serverText, sessions, computers || [], closed) : null;
+    const cmd = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
     // One or two words that are part of open sessions' names (judge 5
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes
     // after them, so a name search never starts an agent.
@@ -697,11 +792,38 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // Enter row and "Send it" comes second (judge 6 newcomer 1). A session's
     // name in the text still sends it there; a question about the person's
     // code holds no MindFlock word and stays a send.
-    const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length;
+    const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length && !serverVerb;
     const named1 = plain ? placeByCue(text.trim(), names) : null;
-    const askFirst = plain && named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]);
+    // The server decided the kind (brief w130): a question about MindFlock
+    // leads with Ask; a question about a session leads with that session.
+    const serverAsk = plain ? onePiece?.ask : undefined;
+    const lookRow = (serverAsk === "status" || onePiece?.lookTab) && onePiece?.look ? sessions.find((r) => r.title === onePiece.look) : undefined;
+    const askFirst =
+      plain && !lookRow && (serverAsk === "help" || (named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""])));
     if (cmd) lead = commandRow(cmd, actions, themeLight);
     else if (openRows.length) lead = null;
+    else if (lookRow)
+      lead = {
+        ...sessionRow(lookRow, 0, manyDevices),
+        key: "look:" + lookRow.title,
+        kind: "lead",
+        ...lookWords(onePiece?.lookTab, lookRow.name),
+        icon: "chev-r",
+        ...(onePiece?.lookTab === "question"
+          ? { run: () => useUi.getState().openDecisions({ target: lookRow.title }) }
+          : onePiece?.lookTab
+            ? { run: () => (selectSession(lookRow.title, { open: true }), useUi.getState().openDiff(lookRow.title)) }
+            : {}),
+      };
+    else if (serverAsk === "needs_you")
+      lead = {
+        key: "ask:needs-you",
+        kind: "lead",
+        label: "Open Needs you",
+        sub: "everything waiting on you, and what the others are doing",
+        icon: "st-asks",
+        run: () => useUi.getState().openDecisions({ target: "" }),
+      };
     else if (plain && looseStop(text)) lead = { ...stopRows({ kind: "all" }, null)[0], key: "stop:loose" };
     else if (askFirst)
       lead = {
@@ -713,7 +835,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
         run: () => openAskHelp(text.trim()),
       };
     else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
-    else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
+    // A reply ("yes", "no, don't…") is for a session, never a search or a
+    // settings page (judge 10 newcomer 1: "yes" led with Settings).
+    else if (!hit && !closedHit && (guest || (looksLikeFind(text) && !isReply(text)))) {
       const strongSetting =
         settings[0]?.strong ||
         searchSettings(q, 1).find((e) => {
@@ -739,6 +863,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });
     } else if (verbAsk) {
       out.push({ id: "verb", label: verbAsk.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(verbAsk, computers || [], () => setCursor(1)) });
+    } else if (serverVerb) {
+      out.push({ id: "verb", label: serverVerb.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(serverVerb, computers || [], () => setCursor(1)) });
     } else if (openRows.length) {
       out.push({ id: "open", label: "Open a session", rows: openRows });
     } else if (lead) {
@@ -757,11 +883,11 @@ export function TopBox({ host }: { host: KeymapHost }) {
         }),
       });
     } else if (!guest && !stopAsk && (mode === "one" || mode === "many")) {
-      const where = onePiece?.to ? "→ " + placeLabel(onePiece.to) : onePiece && onePiece.choices.length ? "held until you pick a place" : "each goes to the right session, or starts one";
+      const where = enterLine(mode, onePiece, placedRaw.ready);
       out.push({
         id: "dispatch",
         label: "Dispatch",
-        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendManyWords(placed.pieces.length) : sendAllWords(1), sub: where, icon: "send" }],
+        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendManyWords(placed.pieces.length) : oneSendWords(onePiece), sub: where, icon: "send" }],
       });
       // Send it already starts a new session: "Start a new session" is not
       // listed twice (judge 9, finding 6). Each row keeps its DEST_ORDER index.
@@ -773,6 +899,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
         rows: DEST_ORDER.map((id, i): Row => ({ key: "dest:" + id, kind: "dest", label: id, dest: i })).filter((r) => r.label !== hidden),
       });
     }
+    // A held question: Ask how something works is always offered (brief
+    // w130), one row under the places; never the Enter row here.
+    if (mode === "one" && !guest && !askFirst && onePiece?.offerHelp && !onePiece.to)
+      out.push({
+        id: "ask",
+        label: "Or ask MindFlock",
+        rows: [{ key: "ask:offer", kind: "command", label: askRowLabel(text), icon: "help", run: () => openAskHelp(text.trim()) }],
+      });
     if (onePlace) return out;
     const sessionRows = foundSessions
       .filter((r) => !(lead?.kind === "lead" && lead.key.startsWith("s:" + r.title + ":")))
@@ -831,7 +965,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight, names, wb.data]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight, names, wb.data, dsp.batches]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {
@@ -877,6 +1011,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
       if (!r.moves) setCursor(0);
       return;
     }
+    // A whole sentence that only opened something is not done with: it stays
+    // for the next opening (judge 13: a request that began like a question).
+    if (!keepsWords(r.key, text)) write("");
     close();
     r.run?.();
   };
@@ -988,8 +1125,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
             spellCheck={false}
             value={text}
             onChange={(e) => {
-              setText(e.target.value);
-              if (batch) useDispatch.getState().hideTrail();
+              write(e.target.value);
+              if (batch) leaveTrail(); // Undo stays, in a notice
               if (sentOn) useSentView.getState().set(false);
               if (!e.target.value.trim()) setOnePlace(false);
               setCursor(0);
@@ -1003,7 +1140,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
             <RecentlySent
               onAgain={(t) => {
                 useSentView.getState().set(false);
-                setText(t);
+                write(t);
                 setCursor(0);
                 fieldRef.current?.focus();
               }}
@@ -1013,7 +1150,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
               }}
             />
           ) : batch && !text ? (
-            <DispatchTrail batch={batch} variant="box" onCorrect={(title) => (setText("@" + title + " "), fieldRef.current?.focus())} onMore={() => openDispatch()} />
+            <DispatchTrail batch={batch} variant="box" onCorrect={(title) => (write("@" + title + " "), fieldRef.current?.focus())} onMore={() => openDispatch()} />
           ) : (
             <>
               {mode === "empty" && !guest && scope !== "sessions" ? (
@@ -1021,7 +1158,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
                   <Icon name="send" size={14} />
                   <span>
                     <b>Write as much as you like.</b> Enter sends it; with {SEVERAL_LINES_TOP}. {platformKey("Shift+Enter", onMac())} adds a line. Type a session's name to open it.{" "}
-                    <Button size="sm" variant="secondary" onClick={() => (setText(EXAMPLE_TEXT), fieldRef.current?.focus())}>
+                    <Button size="sm" variant="secondary" onClick={() => (write(EXAMPLE_TEXT), fieldRef.current?.focus())}>
                       Try an example
                     </Button>
                   </span>
@@ -1092,12 +1229,53 @@ export function hiddenDest(mode: string, piece: Pick<Piece, "to"> | null | undef
   return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
 }
 
+/** Rows that only open a place, and words long enough to be a message. */
+export function keepsWords(rowKey: string, text: string): boolean {
+  return /^(?:look:|ask:needs-you|s:)/.test(rowKey) && text.trim().split(/\s+/).length >= 4;
+}
+
+/** The words name a time of day or a day near: a command in them is for
+ * then, not for now. */
+export function saysTime(text: string): boolean {
+  return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening)|in (?:an?|half an|\d+|two|three|five|ten) (?:min(?:ute)?s?|hours?|hrs?))\b/i.test(text);
+}
+
+/** The row that opens a session for what was asked about it. */
+export function lookWords(tab: Piece["lookTab"], name: string): { label: string; sub: string } {
+  if (tab === "diff") return { label: "Open the diff of " + name, sub: "what it changed · nothing is sent" };
+  if (tab === "ship") return { label: "Open " + name + " to ship it", sub: "its diff, with its next step on the tile · nothing ships from here" };
+  if (tab === "question") return { label: "Open the question of " + name, sub: "it waits on your answer · nothing is answered from here" };
+  return { label: "Open " + name, sub: "a question about " + name + ": its state · nothing is sent" };
+}
+
+/** The Enter row's words for one thought: a held one is not sent by Enter,
+ * it asks where it goes ("Send it · Not sent yet" said two things). */
+export function oneSendWords(one: Piece | null): string {
+  return one && !one.to && one.choices.length ? "Choose where it goes" : sendAllWords(1);
+}
+
 function placeLabel(p: Place): string {
-  return p.kind === "session" ? namesLine([p.title, ...(p.also || [])].map(windowName)) : placeWords(p);
+  if (p.kind !== "session") return placeWords(p);
+  const how = sessionHow(p);
+  return namesLine([p.title, ...(p.also || [])].map(windowName)) + (how ? " · " + how : "");
+}
+
+/** The Enter row's small line: where Enter sends it, the very place the
+ * server gave ("→ worker-schema · as its answer: Postgres", "→ New session
+ * · in acme-web"); held, why; not known yet, still looking. Several
+ * thoughts: each line below says its own. */
+export function enterLine(mode: string, one: Piece | null, ready: boolean): string {
+  if (mode === "one" && one) {
+    if (one.to) return "→ " + placeLabel(one.to);
+    // Its reason, also when it holds no place to offer; "Looking…" is only
+    // for a thought the server has not answered yet.
+    return one.why || "Not sure where this goes";
+  }
+  return ready ? "each goes where its line says" : LOOKING;
 }
 
 function placeIcon(p: Place): IconName {
-  return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : "schedule";
+  return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : p.kind === "remind" ? "check" : "schedule";
 }
 
 /** "Send all 6 thoughts"; past 12, Dispatch sends 11 and holds the rest as
@@ -1129,33 +1307,28 @@ export function lineKeys(lines: readonly string[]): string[] {
   });
 }
 
-/** A place as POST /api/dispatch takes it (a schedule's time is read again
- * from the line's own words). */
-export function wirePlace(p: Place): Record<string, unknown> {
-  if (p.kind === "session") return { kind: "session", title: p.title, ...(p.also?.length ? { also: p.also } : {}) };
-  if (p.kind === "new") return { kind: "new", ...(p.repoPath ? { repo_path: p.repoPath } : {}) };
-  if (p.kind === "schedule") return { kind: "schedule", ...(p.repoPath ? { repo_path: p.repoPath } : {}) };
-  return { kind: p.kind };
-}
+/** A place as POST /api/dispatch takes it: the server's own when it gave
+ * it, else what a pick by hand says (a schedule's time is read again from
+ * the line's own words). */
+export const wirePlace = wireOf;
 
-/** One line of the split the person saw, as POST /api/dispatch `pieces`. */
-export type SeenPiece = { quote: string; to?: Record<string, unknown>; picked?: boolean };
-
-/** What Enter does with the box's text. No line placed by hand: the text
- * alone (Dispatch splits it). A line placed by hand: every previewed line,
- * in order, with the place it showed (`picked` for the hand-placed ones),
- * which the server takes as it is. A pick that fits no line any more (the
- * text was edited after it): nothing is sent; the pick is dropped and
- * `changed` names the lines to check ("*" when the line is gone). */
+/** What Enter does with the box's text. The server's lines known
+ * (`preview`): every line, in order, with the place it showed (a held one
+ * stays held), which the server takes as it is, so what the line said is
+ * what is sent. Not known (null): the text alone (Dispatch splits it). A
+ * line placed by hand goes with its pick (`picked`). A pick that fits no
+ * line any more (the text was edited after it): nothing is sent; the pick
+ * is dropped and `changed` names the lines to check ("*" when the line is
+ * gone). */
 export function sendPlan(
   text: string,
   picks: Readonly<Record<string, Place>>,
-  preview: readonly Piece[],
+  preview: readonly Piece[] | null,
   pickedFrom: ReadonlySet<string>
 ): { go: true; pieces: SeenPiece[] | null } | { go: false; picks: Record<string, Place>; changed: string[] } {
   const picked = Object.keys(picks);
-  if (!picked.length) return { go: true, pieces: null };
-  const lines = splitThoughts(text);
+  if (!picked.length) return { go: true, pieces: preview && preview.length ? seenPieces(preview) : null };
+  const lines = preview && preview.length ? preview.map((p) => p.quote) : splitThoughts(text);
   const keys = lineKeys(lines);
   if (picked.some((k) => !keys.includes(k))) {
     const kept: Record<string, Place> = {};
@@ -1163,14 +1336,16 @@ export function sendPlan(
     const changed = keys.filter((k) => !kept[k] && !pickedFrom.has(k));
     return { go: false, picks: kept, changed: changed.length ? changed : ["*"] };
   }
-  const shown = new Map(lineKeys(preview.map((p) => p.quote)).map((k, i) => [k, preview[i]] as const));
+  const seen = preview || [];
+  const shown = new Map(lineKeys(seen.map((p) => p.quote)).map((k, i) => [k, seen[i]] as const));
   return {
     go: true,
     pieces: lines.map((quote, i): SeenPiece => {
       const mine = picks[keys[i]];
       if (mine) return { quote, to: wirePlace(mine), picked: true };
-      const seen = shown.get(keys[i])?.to;
-      return seen ? { quote, to: wirePlace(seen) } : { quote };
+      const line = shown.get(keys[i]);
+      if (!line) return { quote };
+      return line.to ? { quote, to: wirePlace(line.to) } : { quote, held: true };
     }),
   };
 }
@@ -1242,10 +1417,10 @@ function Previews({
             ) : p.choices.length ? (
               <>
                 <Icon name="st-asks" size={12} className="tbx-mark" />
-                <span className="tbx-warn">held until you pick a place</span>
+                <span className="tbx-warn">{p.why || "held until you pick a place"}</span>
               </>
             ) : (
-              <span className="tbx-muted">finding its place…</span>
+              <span className="tbx-muted">{LOOKING}</span>
             )}
             <ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />
           </span>

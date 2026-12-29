@@ -529,7 +529,9 @@ var MindFlockHome = (function () {
   function openWork(i) {
     if (!i.title) return;
     if (i.stage === "you" && window.MindFlockStack && typeof window.MindFlockStack.open === "function") {
-      window.MindFlockStack.open({ session: workRef(i) });
+      // Its own card by its id (a closed session's card is no session's),
+      // else its session's card (the desktop's NotDone cardTarget).
+      window.MindFlockStack.open(i.card_id ? { id: String(i.card_id) } : { session: workRef(i) });
       return;
     }
     if (i.session_open) { hook("open")(workRef(i)); return; }
@@ -562,7 +564,12 @@ var MindFlockHome = (function () {
     back(list, "Not done yet");
     var groups = H.work && FL ? FL.groupWork(H.work.items) : [];
     var old = H.work && FL && FL.oldWork ? FL.oldWork(H.work.items) : [];
-    if (!groups.length && !old.length) { list.appendChild(el("p", "v1-work-done", ALL_DONE)); return; }
+    var aside = H.work && Array.isArray(H.work.set_aside) ? H.work.set_aside.filter(function (i) { return i && i.id; }) : [];
+    if (!groups.length && !old.length) {
+      list.appendChild(el("p", "v1-work-done", ALL_DONE));
+      if (aside.length) list.appendChild(asideFold(aside));
+      return;
+    }
     list.appendChild(el("p", "v1-work-note", NOT_DONE_LINE));
     groups.forEach(function (g) {
       var h = el("h3", "v1-work-head", g.title);
@@ -573,6 +580,23 @@ var MindFlockHome = (function () {
       list.appendChild(ul);
     });
     if (old.length) list.appendChild(oldFold(old));
+    if (aside.length) list.appendChild(asideFold(aside));
+  }
+  // "Set aside (3)": quiet, at the end, opens in place; a row's sheet has
+  // Reopen first, so set-aside work comes back after its Undo is gone.
+  function asideFold(items) {
+    var box = el("div", "v1-work-old v1-work-aside");
+    var t = el("button", "v1-work-old-toggle", FL.setAsideLine ? FL.setAsideLine(items.length) : "Set aside (" + items.length + ")");
+    t.type = "button";
+    t.id = "v1-work-aside";
+    t.setAttribute("aria-expanded", H.asideOpen ? "true" : "false");
+    t.addEventListener("click", function () { H.asideOpen = !H.asideOpen; H.sig = ""; if (H.model) paint(H.model, true); });
+    box.appendChild(t);
+    if (!H.asideOpen) return box;
+    var ul = el("ul", "v1-work-list");
+    items.forEach(function (i) { ul.appendChild(workRow(i)); });
+    box.appendChild(ul);
+    return box;
   }
   // "12 older, not merged": one line that opens in place, with Set them
   // all aside (one call) and one Undo (the call the server names).
@@ -704,6 +728,11 @@ var MindFlockHome = (function () {
     }
     if (p) act(p.label, true, function () {
       if (p.action === "open_card") { closeWorkSheet(); openWork(i); return; }
+      if (p.action === "reopen") {
+        closeWorkSheet();
+        workAct(i, "reopen").then(function (ok) { if (ok) workToast("Reopened: " + name); });
+        return;
+      }
       // Without the server's send_back a note is needed: ask for it.
       if ((i.actions || []).indexOf("send_back") < 0) { workSheet(i, "wrong"); return; }
       closeWorkSheet();
@@ -722,16 +751,18 @@ var MindFlockHome = (function () {
     });
     sh.appendChild(cancelRow());
   }
-  // A short line at the foot with one action (Set aside's Undo).
+  // A short line at the foot with one action (Set aside's Undo), or none.
   function workToast(text, label, fn) {
     if (H.workToast) H.workToast.remove();
     var t = el("div", "v1-work-toast");
     t.setAttribute("role", "status");
     t.appendChild(el("span", "", text));
-    var b = el("button", "v1-work-toast-btn", label);
-    b.type = "button";
-    b.addEventListener("click", function () { t.remove(); H.workToast = null; fn(); });
-    t.appendChild(b);
+    if (label && fn) {
+      var b = el("button", "v1-work-toast-btn", label);
+      b.type = "button";
+      b.addEventListener("click", function () { t.remove(); H.workToast = null; fn(); });
+      t.appendChild(b);
+    }
     document.body.appendChild(t);
     H.workToast = t;
     setTimeout(function () { if (H.workToast === t) { t.remove(); H.workToast = null; } }, 8000);
@@ -774,17 +805,35 @@ var MindFlockHome = (function () {
   //       detail, line, dots: [..], route: "Docs review · stop 2 of 5: Push" | "" }
   //   incoming: n | null
   //   needsSig: ""       changes when a card of the Needs you list does }
+  // A row at work while its work waits says the work's line (mobile-flock
+  // busyLine, the desktop's rowStatus): "Checking it live", not the task.
+  function withWorkLines(rows, insts) {
+    if (!FL || typeof FL.busyLine !== "function" || !Array.isArray(insts)) return rows;
+    var by = {};
+    insts.forEach(function (i) { if (i && i.title && !i.device && !by[i.title]) by[i.title] = i; });
+    return rows.map(function (r) {
+      var l = r && !r.quiet && by[r.title] ? FL.busyLine(by[r.title], r.state) : "";
+      if (!l || l === r.line) return r;
+      var c = {};
+      for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) c[k] = r[k];
+      c.line = l;
+      return c;
+    });
+  }
   function paint(m, force) {
     if (!H.els || !m) return;
     H.model = m;
     // The server's one count, or null until it has answered: the page never
     // shows a number of its own.
     var need = needsYouCount(H.decisions);
-    var rows = m.rows || [];
+    var rows = withWorkLines(m.rows || [], m.insts);
     var working = rows.filter(function (r) { return r.group === "working"; });
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
     var quiet = quietRows(rows, H.decisions);
-    var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
+    // On a route now, by the desktop's rule (mobile-flock onRouteNow): a live
+    // route, or Commit / Push / Open a PR / Merge not at its end — the same
+    // number as the desktop's Routes door (judge 10 daily 6).
+    var routes = rows.filter(function (r) { return r.onRoute != null ? r.onRoute : !!(r.dots && r.dots.length); });
     var counts = m.counts || { working: working.length, queued: 0, held: 0 };
     paintHead(need, counts, routes.length, m.incoming, m.insts);
     var a = away();
@@ -848,6 +897,8 @@ var MindFlockHome = (function () {
             b.appendChild(document.createTextNode(" " + p.text.replace(/^\d+ /, "")));
           } else b.textContent = p.text;
           b.setAttribute("aria-label", p.text + ": open the list");
+          // What the number counts, as the desktop's door says it.
+          if (p.key === "routes") b.title = (p.n === 1 ? "1 session is" : p.n + " sessions are") + " on a route now: a route, or Commit, Push, Open a PR or Merge after the agent";
           b.addEventListener("click", function () { show((stackOpen() ? "needs" : H.view) === p.key ? "home" : p.key); });
           loopEl.appendChild(b);
         });

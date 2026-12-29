@@ -855,7 +855,12 @@ def _setup_holds(setup: dict) -> bool:
 
 
 def _verify_needs_you(inst: dict) -> Optional[str]:
-    state = _d(inst.get("verify")).get("state")
+    verify = _d(inst.get("verify"))
+    if verify.get("live"):
+        # Open work's live check (core.work_open ``overlay``): the work's
+        # state speaks ("Live check failed: ..."), not a Verify reason.
+        return None
+    state = verify.get("state")
     return {
         "needs_you": "verify_confirm",
         "failed": "verify_failed",
@@ -1064,7 +1069,9 @@ def row_status(inst: dict) -> dict:
     if ss["state"] == "working":
         return out("working")
     work = _d(inst.get("work"))
-    if inst.get("pr_merged") or work.get("merged"):
+    # One fact decides merged: the work's, when the row has work (judge 10,
+    # daily 7); the row's pull request only without it.
+    if _work_merged(work) if work.get("id") else inst.get("pr_merged"):
         # Merged is not done (wave 1.28, core.work_open): work still waiting
         # for its deploy or its live check says so, a failed live check is
         # failed, and only done work has landed. Merged is read from the
@@ -1079,6 +1086,14 @@ def row_status(inst: dict) -> dict:
     if ss.get("ready_to_check"):
         return out("review", True, "Ready to review")
     return out("idle")
+
+
+def _work_merged(work: dict) -> bool:
+    """A row's ``work`` is merged: its ``merged``; a work record without it
+    (an older server) by its stage, which only merged work reaches."""
+    if "merged" in work:
+        return bool(work.get("merged"))
+    return str(work.get("stage") or "") in ("deploy", "checking", "failed", "done")
 
 
 def state_of(inst: dict) -> str:

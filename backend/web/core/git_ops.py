@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from backend import git_auth_hints
-from typing import Dict
+from typing import Dict, Optional
 
 
 def git_available() -> bool:
@@ -284,3 +284,177 @@ def _make_initial_commit(path: str) -> None:
         raise ValueError(
             "failed to create initial commit: " + (r.stderr or r.stdout).strip()
         )
+
+
+#: The reflog entries that are a commit made on the branch itself (by its
+#: agent or by hand, rebased or amended), never one it took from elsewhere (a
+#: pull, a merge of its base, a reset, a checkout, a rebase's start or finish).
+_OWN_REFLOG = (
+    "commit:",
+    "commit (amend):",
+    "commit (initial):",
+    "cherry-pick:",
+    "rebase (pick):",
+    "rebase (reword):",
+    "rebase (squash):",
+    "rebase (fixup):",
+    "rebase (edit):",
+    "rebase -i (pick):",
+    "rebase -i (reword):",
+    "rebase -i (squash):",
+    "rebase -i (fixup):",
+    "rebase -i (edit):",
+)
+#: Branches that are never a session's own work, whatever their reflog says.
+_TRUNKS = frozenset({"main", "master", "trunk", "develop", "development"})
+#: The newest reflog entries read, per reflog.
+_REFLOG_MAX = 50
+#: How many of the newest candidates are asked about (one git call each).
+_ASK_MAX = 3
+#: (worktree, branch, since, base, the two reflogs' (mtime, size)) → answer.
+_OWN_MEMO: Dict[tuple, str] = {}
+_OWN_MEMO_MAX = 512
+
+
+def _git_dirs(wt: str):
+    """``(gitdir, commondir)`` of a worktree or a clone, read from disk."""
+    import os
+
+    dot = os.path.join(wt, ".git")
+    if os.path.isdir(dot):
+        return dot, dot
+    try:
+        with open(dot, encoding="utf-8") as fh:
+            line = fh.read().strip()
+    except OSError:
+        return "", ""
+    if not line.startswith("gitdir:"):
+        return "", ""
+    gitdir = line[len("gitdir:") :].strip()
+    if not os.path.isabs(gitdir):
+        gitdir = os.path.normpath(os.path.join(wt, gitdir))
+    common = gitdir
+    try:
+        with open(os.path.join(gitdir, "commondir"), encoding="utf-8") as fh:
+            c = fh.read().strip()
+        common = c if os.path.isabs(c) else os.path.normpath(os.path.join(gitdir, c))
+    except OSError:
+        pass
+    return gitdir, common
+
+
+def _reflog(path: str, since: float):
+    """The newest :data:`_REFLOG_MAX` entries of one reflog file that are a
+    commit made on it at or after ``since`` → shas, newest first."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()[-_REFLOG_MAX:]
+    except OSError:
+        return []
+    out = []
+    for line in reversed(lines):
+        head, _tab, what = line.partition("\t")
+        parts = head.split()
+        if len(parts) < 4 or not what.startswith(_OWN_REFLOG):
+            continue
+        try:
+            at = float(parts[-2])
+        except ValueError:
+            continue
+        if at + 1 < since:
+            continue
+        out.append(parts[1])
+    return out
+
+
+def _stat(path: str):
+    import os
+
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _head_branch(gitdir: str) -> str:
+    """The branch a worktree's HEAD is on, read from disk ("" detached)."""
+    import os
+
+    try:
+        with open(os.path.join(gitdir, "HEAD"), encoding="utf-8") as fh:
+            head = fh.read().strip()
+    except OSError:
+        return ""
+    return (
+        head[len("ref: refs/heads/") :] if head.startswith("ref: refs/heads/") else ""
+    )
+
+
+def _own_work_head(
+    wt: str, branch: Optional[str] = None, since: float = 0.0, base: str = ""
+) -> str:
+    """The newest commit MADE on the session's branch since the session began
+    (``since``, its creation time) that its HEAD still has → its sha, or ""
+    (none, or it can't be read).
+
+    Why: "commits beyond the base" is 0 as soon as the work is merged into
+    the base, by hand, fast-forward or by a merge commit, so a merge that came
+    before anything noted the work read "no work" (judge 11, finding 2: the
+    item left Not done yet, the Yes said "the agent finished without changing
+    anything", the live check never ran). The reflogs remember the commits
+    made on the branch, merged or not, rebased (the worktree's HEAD log has
+    each pick) or amended; one taken in from the base by a pull is not one of
+    :data:`_OWN_REFLOG`, so it never counts.
+
+    Never work: a session on its base or a trunk branch (in place on main),
+    or commits older than the session (a branch reused, opened on old work
+    merged long ago). Cheap: the reflogs are read from disk, and git is asked
+    (at most :data:`_ASK_MAX` ``merge-base`` calls) only when one changed."""
+    if not wt or since <= 0:
+        return ""
+    gitdir, common = _git_dirs(wt)
+    if not gitdir:
+        return ""
+    if branch is None:
+        branch = _head_branch(gitdir)
+    if not branch or branch == base or branch in _TRUNKS:
+        return ""
+    import os
+
+    logs = (
+        os.path.join(common, "logs", "refs", "heads", *branch.split("/")),
+        os.path.join(gitdir, "logs", "HEAD"),
+    )
+    key = (wt, branch, int(since), base) + tuple(_stat(p) for p in logs)
+    if key in _OWN_MEMO:
+        return _OWN_MEMO[key]
+    seen: list = []
+    for path in logs:
+        for sha in _reflog(path, since):
+            if sha not in seen:
+                seen.append(sha)
+    found = ""
+    for sha in seen[:_ASK_MAX]:
+        ok = _run_git(
+            ["-C", wt, "merge-base", "--is-ancestor", sha, "HEAD"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        if ok is not None and ok.returncode == 0:
+            found = sha
+            break
+    if len(_OWN_MEMO) >= _OWN_MEMO_MAX:
+        _OWN_MEMO.clear()
+    _OWN_MEMO[key] = found
+    return found
+
+
+def _created_ts(inst) -> float:
+    """An instance's creation time as a unix time (0 when unknown)."""
+    created = getattr(inst, "CreatedAt", None)
+    try:
+        return float(created.timestamp()) if created is not None else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0

@@ -15,6 +15,7 @@ vi.mock("../api/client", async (orig) => ({
 }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("../lib/sessionActions", () => ({
+  setAskDelete: vi.fn(),
   PR_FALLBACK_HINT: "",
   cleanupMissing: vi.fn(),
   commitSession: vi.fn(),

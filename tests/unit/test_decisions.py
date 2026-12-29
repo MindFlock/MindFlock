@@ -587,10 +587,92 @@ def test_a_paused_route_before_push_is_an_outward_yes():
     assert card["yes"]["effect"] == "Commits and pushes it to origin"
     assert card["yes"]["outward"] is True
     assert card["no"]["note_required"] is True
+    # Push is the last stop: skipping it finishes the route, so nothing is
+    # resumed after it (a Carry on there was refused: judge 10 daily 2).
     assert [c["path"] for c in card["_acts"]["skip"]] == [
         "/api/flights/f1/steps/s3/skip",
-        "/api/flights/f1/resume",
     ]
+    assert card["_said"]["skip"] == "Skipped Push; the route finished"
+
+
+def _search_index_flight():
+    """The route GET /api/flights served for search-index in the v1-fleet
+    scratch app: paused before its last stop, Push, a halt point."""
+    return {
+        "id": "f_7d4feb",
+        "session": "search-index",
+        "plan_name": "Reindex and push",
+        "state": "paused",
+        "reason": "halt point",
+        "cursor": 1,
+        "updated": NOW - 60,
+        "steps": [
+            {"id": "s1", "kind": "command", "title": "Rebuild the index"},
+            {
+                "id": "s2",
+                "kind": "ship",
+                "title": "Push",
+                "halt": True,
+                "config": {"lane": "push"},
+            },
+        ],
+        "step_states": {
+            "s1": {"state": "done", "since": NOW - 70, "note": "exit 0", "detail": {}},
+            "s2": {
+                "state": "pending",
+                "since": 0.0,
+                "note": "",
+                "detail": {"halt_hit": True},
+            },
+        },
+    }
+
+
+def test_skipping_the_last_stop_with_no_remote_is_one_call_and_says_it_finished(
+    tmp_path,
+):
+    import subprocess
+
+    from backend.web.core import flights as F
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    row = _row("search-index", repo="acme-api", path=str(tmp_path))
+    (card,) = D.build([row], [], now=NOW, flights=[_search_index_flight()])
+    assert card["kind"] == "paused" and card["yes"]["label"] == "Skip this stop"
+    assert card["_acts"]["yes"] == card["_acts"]["skip"]
+    assert [c["path"] for c in card["_acts"]["yes"]] == [
+        "/api/flights/f_7d4feb/steps/s2/skip"
+    ]
+    assert "Skips it; the route finishes" in card["yes"]["effect"]
+    assert "carries on" not in card["yes"]["effect"]
+    assert card["_said"] == {
+        "skip": "Skipped Push; the route finished",
+        "yes": "Skipped Push; the route finished",
+    }
+    # Why no resume may follow: the real skip finishes this route, and a
+    # Carry on on a finished route is refused.
+    after = F.op_skip(dict(_search_index_flight(), history=[]), "s2", now=NOW)
+    assert after["state"] in F.FINAL
+    with pytest.raises(F.FlightError):
+        F._not_final(after)
+
+
+def test_a_skip_carries_on_only_into_a_stop_that_is_no_halt_point():
+    fl = _search_index_flight()
+    fl["steps"].append({"id": "s3", "kind": "command", "title": "Tell the team"})
+    fl["step_states"]["s3"] = {"state": "pending", "since": 0.0, "detail": {}}
+    (card,) = D.build([_row("search-index")], [], now=NOW, flights=[fl])
+    assert [c["path"] for c in card["_acts"]["skip"]] == [
+        "/api/flights/f_7d4feb/steps/s2/skip",
+        "/api/flights/f_7d4feb/resume",
+    ]
+    assert card["_said"]["skip"] == "Skipped Push; on to Tell the team"
+    fl["steps"][2]["halt"] = True
+    (card,) = D.build([_row("search-index")], [], now=NOW, flights=[fl])
+    assert [c["path"] for c in card["_acts"]["skip"]] == [
+        "/api/flights/f_7d4feb/steps/s2/skip"
+    ]
+    assert card["_said"]["skip"] == "Skipped Push; paused before Tell the team"
 
 
 def test_a_scheduled_failure_is_mindflocks_own_question_no_note():
@@ -764,6 +846,54 @@ def test_post_yes_runs_the_cards_own_endpoint(client, seven, calls):
     assert seen == [
         ("POST", "/api/todo/review/c_csv/verdict", {"verdict": "looks_good"})
     ]
+
+
+def test_a_skip_that_finishes_the_route_says_so_and_sends_nothing_more(
+    client, monkeypatch, calls, tmp_path
+):
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    row = _row("search-index", repo="acme-api", path=str(tmp_path))
+    cards = D.build([row], [], now=NOW, flights=[_search_index_flight()])
+    monkeypatch.setattr(D, "decisions", lambda session="": cards)
+    monkeypatch.setattr(D, "poke", lambda: None)
+    seen, status = calls
+    # Any resume after the skip is refused the way the real route refuses it.
+    status["/api/flights/f_7d4feb/resume"] = 409
+    r = client.post("/api/decisions/%s/yes" % cards[0]["id"], json={})
+    assert r.status_code == 200, r.text
+    assert [p for _, p, _ in seen] == ["/api/flights/f_7d4feb/steps/s2/skip"]
+    assert r.json()["said"] == "Skipped Push; the route finished"
+
+
+def test_a_steps_own_said_is_passed_on_and_written_down(client, seven, monkeypatch):
+    """Open work's actions answer with what they did, with the work's name
+    ("Set aside: rate-limits"): the route passes it on, so the phone and
+    the web print it after the answer, and Your answers keeps it."""
+    from backend.web.routes import decisions as R
+
+    async def said(request, method, path, body):
+        return 200, {"ok": True, "said": "  Set aside: rate-limits  "}
+
+    monkeypatch.setattr(R, "_call", said)
+    kept = []
+    monkeypatch.setattr(
+        R._needs_you, "record_card", lambda card, op, **kw: kept.append(kw)
+    )
+    review = next(c for c in seven if c["kind"] == "review")
+    r = client.post("/api/decisions/%s/yes" % review["id"], json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["said"] == "Set aside: rate-limits"
+    assert r.json()["effect"] == "Marks it reviewed — nothing ships"
+    assert kept[0]["outcome"] == "Set aside: rate-limits"
+
+
+def test_no_said_from_a_step_or_the_card_sends_none(client, seven, calls):
+    review = next(c for c in seven if c["kind"] == "review")
+    r = client.post("/api/decisions/%s/yes" % review["id"], json={})
+    assert r.status_code == 200, r.text
+    assert "said" not in r.json()
 
 
 def test_an_agent_bound_no_needs_a_note(client, seven, calls):

@@ -106,6 +106,66 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("Delete keeps a branch whose commits are nowhere else (judge 10 daily 5)", () => {
+  // What GET /api/delete-check answers for a branch with 2 unmerged commits.
+  const check = { sessions: [{ title: "a", branch: "me/a", commits: 2 }], commits: 2 };
+
+  it("the question says the number, and the box says what ticking it loses", async () => {
+    const { deleteConfirmText, deleteManyConfirmText } = await import("../lib/sessionActions");
+    const { boxLabel, keptBranchText } = await import("../lib/deleteCheck");
+    expect(deleteConfirmText({ branch: "me/a" }, check.sessions[0])).toBe(
+      "Deletes the folder, including uncommitted changes. Its branch “me/a” has 2 commits that are not merged or pushed, so it stays unless you tick the box. This can't be undone — use Close to keep it."
+    );
+    expect(boxLabel(check.sessions)).toBe("Also delete its branch (2 commits are nowhere else)");
+    expect(keptBranchText(check.sessions, false)).toBe("its branch stays (2 commits are nowhere else)");
+    expect(keptBranchText(check.sessions, true)).toBe("");
+    // Not known yet: it never promises the branch goes.
+    expect(deleteConfirmText({ branch: "me/a" }, "checking")).toBe(
+      "Deletes the folder, including uncommitted changes. Its branch “me/a” goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it."
+    );
+    const two = [check.sessions[0], { title: "b", branch: "me/b", commits: 3 }];
+    expect(deleteManyConfirmText([{}, {}], two)).toBe(
+      "Deletes their folders, including uncommitted changes. 2 of their branches have 5 commits that are not merged or pushed, so they stay unless you tick the box. This can't be undone — use Close to keep them."
+    );
+    expect(boxLabel(two, true)).toBe("Also delete those 2 branches (5 commits are nowhere else)");
+    expect(boxLabel([{ title: "a", branch: "me/a", commits: 1 }])).toBe("Also delete its branch (1 commit is nowhere else)");
+  });
+
+  it("the check is read from the server for local sessions only", async () => {
+    const { fetchDeleteCheck } = await import("../lib/deleteCheck");
+    api.mockResolvedValueOnce(check);
+    expect(await fetchDeleteCheck(["a", "mini::x"])).toEqual(check);
+    expect(api).toHaveBeenCalledWith("/api/delete-check?titles=a");
+    api.mockRejectedValueOnce(new ApiError(500, "boom", null));
+    expect(await fetchDeleteCheck(["a"])).toBeNull();
+  });
+
+  it("without the tick the Delete says the branch stays and sends no word; with it, delete_branch", async () => {
+    instApi.mockResolvedValue({ ok: true, wiped: true });
+    await deleteSession("a", true, { deleteBranch: false, risks: check.sessions });
+    expect(instApi).toHaveBeenLastCalledWith("a", "/cleanup", { method: "POST" });
+    expect(toast).toHaveBeenCalledWith("Deleted a — its branch stays (2 commits are nowhere else)");
+    server = [row("b"), row("c")];
+    await deleteSession("b", true, { deleteBranch: true, risks: [{ title: "b", branch: "me/b", commits: 1 }] });
+    expect(instApi).toHaveBeenLastCalledWith("b", "/cleanup", { method: "POST", json: { delete_branch: true } });
+    expect(toast).toHaveBeenCalledWith("Deleted b — removing its worktree and branch");
+  });
+
+  it("the bulk Delete carries the word only when it was ticked", async () => {
+    api.mockResolvedValue({ ended: [{ title: "a" }, { title: "b" }], in_use: {}, failed: {} });
+    await endMany("delete", ["a", "b"]);
+    expect(api).toHaveBeenLastCalledWith("/api/instances/end", { json: { titles: ["a", "b"], wipe: true, scrub: true } });
+    await endMany("delete", ["a", "b"], true);
+    expect(api).toHaveBeenLastCalledWith("/api/instances/end", { json: { titles: ["a", "b"], wipe: true, scrub: true, delete_branch: true } });
+  });
+
+  it("the phone asks the same check and sends the word only with the tick", () => {
+    expect(MOBILE).toContain('fetch("/api/delete-check?titles=" + encodeURIComponent(title))');
+    expect(MOBILE).toContain('" Also delete its branch (" + nowhereElse(risk.commits) + ")"');
+    expect(MOBILE).toContain('postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})');
+  });
+});
+
 describe("Close", () => {
   it("takes the row out, releases its pane and shows Undo before the server answers", async () => {
     const req = deferred<unknown>();

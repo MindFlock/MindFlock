@@ -635,3 +635,25 @@ export function cleanupNoticeText(d: Record<string, unknown> | undefined): strin
   const n = Number(d?.count) || 0;
   return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can be removed safely.";
 }
+
+/** Finished work's folders (backend core/finished_tidy_driver): the one
+ * offer for what was there before this version ("139 GB of finished work
+ * can go." over "Everything is saved in git."), split for the toast. */
+export function finishedOfferText(d: Record<string, unknown> | undefined): { title: string; message: string } {
+  const detail = String(d?.detail || "");
+  const i = detail.indexOf(". ");
+  if (i > 0) return { title: detail.slice(0, i + 1), message: detail.slice(i + 2) };
+  const n = Number(d?.count) || 0;
+  return { title: n + (n === 1 ? " folder" : " folders") + " of finished work can go.", message: "Everything is saved in git." };
+}
+
+/** GET /api/cleanup/finished, as far as the progress line needs it. */
+export interface FinishedStatus {
+  line: string;
+  clearing?: { running?: boolean; done?: number; total?: number; bytes?: number; tidied?: number; error?: string };
+}
+
+/** Whether a Clear it is still going (the toast keeps asking while so). */
+export function finishedStillClearing(s: FinishedStatus | null | undefined): boolean {
+  return !!s?.clearing?.running;
+}

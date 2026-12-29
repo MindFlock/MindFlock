@@ -317,7 +317,8 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(STOP_LINES.pause).toMatch(/Stops the agent.*Resume/);
     expect(STOP_LINES.sleep).toMatch(/free memory.*wakes/);
     expect(STOP_LINES.close).toMatch(/Recently closed/);
-    expect(STOP_LINES.delete).toMatch(/folder and branch.*No way back/);
+    // Delete keeps a branch whose commits are nowhere else (judge 10 daily 5).
+    expect(STOP_LINES.delete).toMatch(/folder.*unsaved work too.*Unmerged commits stay/);
     // A session working in place keeps its folder: Delete never says otherwise.
     expect(danger({ in_place: true })[1].sub).toBe(STOP_LINES.deleteInPlace);
     // Short enough for the menu's width; drawn as the row's second line.
@@ -347,7 +348,7 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(del.confirm).toContain("Deletes the folder and branch");
     expect(del.confirm).toContain("including uncommitted changes. This can't be undone — use Close to keep it.");
     // Already asked (the strip): it deletes for real.
-    expect(read("lib/sessionMenu.ts")).toContain("run: () => deleteSession(title, true)");
+    expect(read("lib/sessionMenu.ts")).toContain("run: (how?: DeleteHow) => deleteSession(title, true, how)");
     // It asks in a ui/Confirm (T-024): the question names the session, the
     // body is the line above, the verb is red, and focus lands on "Keep it":
     // a second Enter after the menu's never deletes.
@@ -358,7 +359,12 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(ask).toContain("destructive");
     expect(ask).toContain("initialFocus={keep}");
     expect(ask).toContain('".ui-confirm .ui-dlg-cancel"');
-    expect(menuSrc).toContain("if (it.confirm) confirmDelete(it, name, () => go(it));");
+    expect(menuSrc).toContain("if (it.confirm) confirmDelete(it, name, (how) => go(it, how), it.row);");
+    // A session's Delete asks the one Delete question (./DeleteConfirm): the
+    // branch's unmerged commits and the box; the same focus on "Keep it".
+    expect(ask).toContain('if (item.key === "delete" && row) {');
+    expect(ask).toContain("askDelete([row.title], [row],");
+    expect(read("components/sidebar/DeleteConfirm.tsx")).toContain("initialFocus={KEEP_FOCUS}");
     expect(strip(menuSrc)).not.toMatch(/\bconfirm\(/);
   });
 
@@ -513,7 +519,11 @@ describe("confirmations and failures", () => {
   it("questions go on the neutral confirm card, failures on the error card, successes on a toast", () => {
     expect(acts).toMatch(/confirmPop\(\s*"Merge this PR\?"/);
     expect(acts).toMatch(/confirmPop\(\s*"Delete “"/);
-    expect(acts).toMatch(/confirmPop\(\s*"Delete " \+ displayName\(title\) \+ "\?"/);
+    // A session's Delete asks the one Delete question (sidebar/DeleteConfirm:
+    // the branch's unmerged commits and its box), never an error card.
+    expect(acts).toMatch(/askDeleteNow\(\[title\], \[row \|\| \{ title \}\], "Delete " \+ displayName\(title\) \+ "\?"/);
+    // Registered by the component, never imported by the lib (lazyChunk).
+    expect(read("components/sidebar/DeleteConfirm.tsx")).toContain("setAskDelete(askDelete);");
     for (const title of ["Push failed", "Open PR failed", "Merge failed", "Pause failed", "Resume failed", "Delete failed", "Reopen failed", "Close failed"]) {
       expect(acts, title).toContain(`errorPop("${title}"`);
       expect(acts, title).not.toContain(`toast("${title}`);

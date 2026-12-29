@@ -760,7 +760,65 @@ preview sandbox: one hour). `MINDFLOCK_DISK_LEDGER=0` leaves them out.
 | Key | Values | Notes |
 |---|---|---|
 | `mode` | `auto` \| `ask` \| `off` \| `""` | `auto`: a background pass (15 min after start, then every 6 h) removes the provably safe leftovers by itself, at most 25 per pass. `ask` (and `""`, never chosen): the pass only looks, and the first time the safe set is worth reclaiming (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — the Settings list and `mindflock clean` still work on demand |
-| `after_days` | integer 1–3650 (unset = 14) | How long a worktree must sit unused before it can count as safe. "Used" is read only from signals a read cannot move: the newest entry of the worktree's own HEAD reflog (a commit, checkout, reset, the `worktree add` itself; else its HEAD commit's time), its creation record, and MindFlock's session records (a close, a session's last update). Never the folder's or the git index's mtime: anyone's `git status` rewrites the index, and that would reset the clock on every scan. Work that never reached a commit shows as uncommitted and keeps the worktree anyway. A session closed within this many days keeps its folder, since it can still be reopened |
+| `after_days` | integer 1–3650 (unset = 14) | How long a worktree must sit unused before it can count as safe. "Used" is read only from signals a read cannot move: the newest entry of the worktree's own HEAD reflog (a commit, checkout, reset, the `worktree add` itself; else its HEAD commit's time), its creation record, and MindFlock's session records (a close, a session's last update). Never the folder's or the git index's mtime: anyone's `git status` rewrites the index, and that would reset the clock on every scan. Work that never reached a commit shows as uncommitted and keeps the worktree anyway. A session closed within this many days keeps its folder for Disk cleanup, since it can still be reopened; a clean one whose commits are on its branch goes sooner and Reopen rebuilds it (below) |
+
+#### Finished work's folders, and the one rule for what goes
+
+A closed session no longer keeps its folder for days so that it can be
+reopened: the folder goes, and **Reopen puts it back at the same path** from
+its branch (`backend/web/core/finished_tidy.py`, the pass in
+`finished_tidy_driver.py`, every 2 minutes). The agent's conversation is
+found again because the path is the same. Every way back uses it: Recently
+closed, Undo, a follow-up to a closed session, Not done yet, sent-back work,
+`mindflock reopen`, MCP and the phone all go through the one reopen
+(`server._reopen_closed_entry`). `cleanup.mode = off` turns it off.
+
+New work follows this by itself. Work closed before this version first ran
+does not: unless the person chose `auto`, one quiet card says how much of it
+can go ("139 GB of finished work can go. Everything is saved in git.") with
+**Clear it** and the list one click away (`GET /api/cleanup/finished`);
+Clear it takes all of it at once in the background with one progress line
+(`POST /api/cleanup/finished/clear`; letting the card go, or `POST
+/api/cleanup/finished/not-now`, is Not now).
+
+| What | When it goes | What stays | What keeps it |
+|---|---|---|---|
+| A session an agent started (worker, ticket, PR review, judge, team-run task), once closed | 10 minutes after the close (an Undo inside that finds it untouched) | Its branch, its conversation, its Recently closed entry, and its commit pinned under `refs/mindflock/tidied/` | Any of the "never touched" list below |
+| A session you started, once closed | A day after the close | The same | The same |
+| A sleeping, paused or running session, or one a route, team run, queued prompt or queued launch names | Never: it is not finished | Everything | — |
+| Gitignored files that exist only in that folder (`.env`, notes) | With the folder, kept aside first in `~/.mindflock/kept-work/tidied/`; Reopen puts them back | — | More than 20 MB of them, or a file that can't be read: the folder stays and says why |
+| `.venv`, `node_modules`, caches, build output | With the folder; the worktree's preparation rebuilds them on Reopen | — | Never counted as work |
+| The agent CLI's local settings file (`.claude/settings.local.*`) holding only what MindFlock wrote (its hooks and status line) or copied from your checkout | With the folder | — | A setting someone added: kept aside and put back |
+| A `*.clone-tmp` a crashed clone left | An hour after its last change | — | A process in it |
+| An empty folder of the worktrees root's own levels (`~/.mindflock/worktrees/<owner>/…`) | An hour after its last change | — | Anything in it, a session, closed entry or creation record naming it; the inside of a worktree is never looked at |
+| A `git worktree list` entry whose MindFlock folder is gone | On the next pass (`git worktree prune`) | The branch | A stale entry of that repository outside MindFlock's folders |
+| A merged branch MindFlock cut | Only with Disk cleanup's own removal of its worktree, as before | — | Not merged, or not cut by MindFlock |
+| Preview sandboxes, agents' temp folders and clones | Disk cleanup's pass, as before (one hour for a preview sandbox) | — | A process in it |
+
+**Never touched**, whatever the mode: uncommitted changes or untracked files,
+a detached HEAD with commits no branch has, a stash made on its branch, a
+folder a live process works in, another git checkout inside it, in-place
+sessions, General folders, full clones, folders MindFlock didn't make (not
+under the worktrees root, not a worktree its repository lists, or locked).
+The branch always stays. When unsure, it keeps the folder and says why. The
+removal is plain `git worktree remove` (never `--force`), re-checked right
+before; a crash at any point leaves either the folder or everything needed
+to rebuild it.
+
+**Putting it back** refuses, with the reason and nothing changed, when its
+path is taken by something else, its repository is gone or the disk is
+nearly full; a branch deleted meanwhile comes back from the pinned commit,
+and a branch that moved on comes back at its new tip. A removal cut half way
+(killed, power) is recognised by its mark: when the folder still has its
+`.git` and only tracked files are missing, those files are written back from
+git and the folder is used where it is (anything changed there since is left
+as it is); when its `.git` went too, what was left is moved to
+`~/.mindflock/kept-work/left-behind/` (never deleted) and the folder is
+rebuilt.
+
+The pin (`refs/mindflock/tidied/<id>`) and the kept-aside files stay until
+the person removes the entry from Recently closed or deletes it there.
+Recently closed has no cap, and nothing else drops them.
 
 ### Transfers (`transfers`, settings store only)
 

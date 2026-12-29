@@ -49,6 +49,13 @@ describe("the moved-hints registry", () => {
     }
   });
 
+  it("names the place by its 1.0 name, the right way round (judge 10, daily 12)", () => {
+    const bell = MOVED_HINTS.find((h) => h.id === "bell-needs-you")!;
+    expect(bell.text).toBe("What waits on you moved to Needs you.");
+    expect(bell.link).toBe("Open Needs you");
+    for (const h of MOVED_HINTS) expect(h.text + h.link).not.toMatch(/Decisions/);
+  });
+
   it("copy is one quiet line: no exclamation mark", () => {
     for (const h of MOVED_HINTS) {
       expect(h.text + h.link).not.toMatch(/!/);

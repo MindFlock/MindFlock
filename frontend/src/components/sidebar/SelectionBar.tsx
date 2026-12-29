@@ -69,7 +69,6 @@ import { isRemote } from "../../lib/playbooks";
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import {
   beginEnd,
-  deleteManyConfirmText,
   endMany,
   endRefused,
   folderInUseText,
@@ -93,6 +92,8 @@ import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, starredRoutes } from "../routes/RoutePicker";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
+import { DeleteConfirm } from "./DeleteConfirm";
+import { keptBranchText, type BranchRisk } from "../../lib/deleteCheck";
 import { Field } from "../ui/Field";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Popover } from "../ui/Popover";
@@ -690,12 +691,14 @@ export function hideMany(a: Applies, n: number) {
  * the rows go at the click and one request ends them all. No Undo: the
  * question said so. A folder another session holds keeps its row and is
  * named on a card. */
-export async function deleteMany(kind: "delete" | "cleanmissing", titles: readonly string[]) {
+export async function deleteMany(kind: "delete" | "cleanmissing", titles: readonly string[], deleteBranch = false, risks: BranchRisk[] = []) {
   const list = titles.slice();
   if (!list.length) return;
   const before = beginEnd(list);
-  const request = endMany(kind, list);
-  const said = bulkEndText("Deleted", list.length, list.length, null);
+  const request = endMany(kind, list, deleteBranch);
+  // A branch whose commits are nowhere else stays without the tick: said.
+  const stays = keptBranchText(risks, deleteBranch);
+  const said = bulkEndText("Deleted", list.length, list.length, null) + (stays ? " · " + stays.charAt(0).toUpperCase() + stays.slice(1) : "");
   toast(said);
   useUi.getState().setBulk(list, false);
   const res = await request;
@@ -929,27 +932,28 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
         />
       )}
       {panel === "delete" && (
-        <Confirm
+        // The one Delete question (./DeleteConfirm, the same words as
+        // deleteManyConfirmText(rows)): branches with commits that are
+        // nowhere else stay unless its box is ticked.
+        <DeleteConfirm
+          titles={titles}
+          rows={rows}
           title={"Delete " + sessionsWord(n) + "?"}
-          body={
-            <>
-              {deleteManyConfirmText(rows)}
-              {deleteRisks(rows).length > 0 && (
-                <ul className="mf-selbar-risks">
-                  {deleteRisks(rows).map((r) => (
-                    <li key={r}>{r}.</li>
-                  ))}
-                </ul>
-              )}
-            </>
+          extra={
+            deleteRisks(rows).length > 0 && (
+              <ul className="mf-selbar-risks">
+                {deleteRisks(rows).map((r) => (
+                  <li key={r}>{r}.</li>
+                ))}
+              </ul>
+            )
           }
           verb={"Delete " + sessionsWord(n)}
-          destructive
           initialFocus={KEEP_FOCUS}
           onCancel={() => setPanel(null)}
-          onConfirm={() => {
+          onConfirm={(deleteBranch, risks) => {
             setPanel(null);
-            void deleteMany("delete", titles);
+            void deleteMany("delete", titles, deleteBranch, risks);
           }}
         />
       )}

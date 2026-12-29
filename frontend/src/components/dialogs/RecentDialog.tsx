@@ -35,6 +35,7 @@ import { isPeerShareRow, PEER_SCREEN } from "../../lib/peer";
 import { CONTINUE_LABEL, CONTINUE_TITLE, openPastSession } from "../../lib/sessionSearch";
 import { DialogFilter } from "./DialogFilter";
 import { Dialog } from "../ui/Dialog";
+import { Icon } from "../../icons";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
 import { SortPicker, useSortPref, type SortOption } from "./SortPicker";
 import {
@@ -42,6 +43,8 @@ import {
   dirtyChoices,
   dirtyMessage,
   entryLabel,
+  foldLine,
+  foldWorkers,
   nothingMessage,
   pruneMessage,
   prunedMessage,
@@ -55,6 +58,8 @@ import {
   type PruneResult,
   type RecentData,
   type RecentRow,
+  branchStaysLine,
+  closedRisks,
   refreshNote,
 } from "./recentRows";
 
@@ -139,7 +144,7 @@ export function pruneLabel(days: number): string {
 }
 
 function deletable(e: RecentRow): boolean {
-  return e.exists && !e.in_place && !!e.path && !e.active_session;
+  return e.exists && !e.tidied && !e.in_place && !!e.path && !e.active_session;
 }
 
 export function RecentDialog() {
@@ -261,6 +266,12 @@ export function RecentDialog() {
     const tokens = searchTokens(query);
     return sorted.filter((e) => matchesTokens(rowSearchFields(e, aliasOf(e)), tokens));
   }, [sorted, query, aliasOf]);
+  // Finished workers fold under their parent; a search shows every match.
+  const items = useMemo(
+    () => (query.trim() ? shown.map((row) => ({ row })) : foldWorkers(shown)),
+    [shown, query]
+  );
+  const [openFolds, setOpenFolds] = useState<Set<string>>(() => new Set());
 
   const byId = useMemo(() => new Map(all.map((e) => [e.id, e])), [all]);
   // Both key lists follow the DISPLAY order: shift-ranges have to match what the
@@ -333,6 +344,7 @@ export function RecentDialog() {
     }
     const sized = targets.filter((e) => e.size_bytes != null);
     const sum = sumBytes(sized);
+    const risks = await closedRisks(targets);
     const msg =
       `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` +
       (sized.length ? ` (${humanSize(sum)}${sized.length < targets.length ? "+" : ""})` : "") +
@@ -347,6 +359,7 @@ export function RecentDialog() {
       (targets.every((e) => e.worktree)
         ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n"
         : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") +
+      (risks.length ? "\n" + branchStaysLine(targets, risks) : "") +
       "\nThis cannot be undone.";
     setAsk({
       text: msg,
@@ -445,6 +458,228 @@ export function RecentDialog() {
     refreshRecentlyClosed();
   };
 
+  // One row of the list (a fold opens into these too).
+  const renderRow = (e: RecentRow) => {
+    const gone = !e.exists;
+    const a = aliasOf(e);
+    const days = e.stale ? staleDays(e) : null;
+    return (
+      <div
+        className={"recent-row" + (sel.has(e.id) ? " picked" : "")}
+        key={e.id}
+      >
+        <RowCheck
+          checked={sel.has(e.id)}
+          title="Select (Shift-click to extend the range)"
+          onToggle={(shift) => sel.toggle(e.id, shift)}
+        />
+        <div className="recent-info">
+          {/* The saved name (rename alias) is the headline when there is
+              one — it is the name the user gave this work, and it survives
+              the session on purpose (see clearStaleAlias). Otherwise the
+              session's name, then its branch under it (judge 5 daily 11:
+              the cut-off branch led the row); then the directory's own
+              name, which is all a row that was never a session has.
+              The branch is NOT run through displayBranch() — that strips
+              the prefix, and here the whole name is the point. */}
+          <span
+            className="recent-name"
+            title={[
+              a ? "Saved name: " + a : "",
+              e.branch ? "Branch: " + e.branch : "",
+              e.title ? "Session: " + e.title : "",
+              e.repo ? "Folder: " + e.repo : "",
+              e.path || "",
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          >
+            {label(e)}
+          </span>
+          <span className="recent-sub">
+            {/* Keep the identities the headline displaced visible: the
+                branch says what the work was, the title is what Reopen
+                acts on and what a delete confirmation names. */}
+            {e.branch && e.branch !== label(e) && (
+              <span className="recent-slug muted">{e.branch}</span>
+            )}
+            {a && e.title && (
+              <span className="recent-slug muted">{e.title}</span>
+            )}
+            {/* Which directory — an in-place session's branch is
+                whatever its repo had checked out, so a column of them
+                all say "main" without this. */}
+            {dirNote(e, a) && (
+              <span className="recent-slug muted">{dirNote(e, a)}</span>
+            )}
+            {/* Which project a worktree was for: its own path names
+                the branch, so this is the only place the folder shows
+                (and the filter finds the row by it). */}
+            {projectNote(e) && projectNote(e) !== dirNote(e, a) && (
+              <span className="recent-slug muted" title={"Folder: " + e.repo}>
+                {projectNote(e)}
+              </span>
+            )}
+            {/* The directory's kind, then the flags. `in-place` is a
+                flag, so it is skipped here even if a payload puts it
+                in `kind` — two identical badges read as a bug. */}
+            {e.kind && e.kind !== "in-place" && (
+              <span className="ws-badge kind">{e.kind}</span>
+            )}
+            {e.in_place && <span className="ws-badge kind">in-place</span>}
+            {e.provisioned && <span className="ws-badge kind">provisioned</span>}
+            {gone && <span className="ws-badge gone">copy of the repo gone</span>}
+            {e.tidied && (
+              <span
+                className="ws-badge kind"
+                title="Its folder was tidied away after it finished. Everything is in git: Reopen puts the folder back where it was."
+              >
+                saved in git
+              </span>
+            )}
+            {/* Only ever a CLOSED row: the server withholds the disk
+                rows a live session is using. It means a still-running
+                session shares this directory, which is why there is no
+                Delete on this row. */}
+            {e.active_session && (
+              <span
+                className="ws-badge active"
+                title="A running session is still working in this directory"
+              >
+                in use: {e.active_session}
+              </span>
+            )}
+            {/* The rows the sweep would take, marked — so the button in
+                the header is checkable against the list instead of being
+                a number you have to trust. */}
+            {e.stale && (
+              <span
+                className="ws-badge stale"
+                title={"No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it"}
+              >
+                unused {days}d
+              </span>
+            )}
+            <span className="recent-when muted" title={whenTitle(e)}>
+              {whenText(e)}
+            </span>
+            {e.size_bytes != null && (
+              <span className="recent-size muted">{humanSize(e.size_bytes)}</span>
+            )}
+          </span>
+          {reasonText(e as RecentRow & ClosedReason) && (
+            <span className="recent-sub recent-reason muted">
+              {reasonText(e as RecentRow & ClosedReason)}
+            </span>
+          )}
+        </div>
+        <div className="recent-actions">
+          {/* A shared folder (People) reopens from its card — the
+              generic Reopen is refused for it. */}
+          {e.source === "closed" && isPeerShareRow(e) && (
+            <button
+              className="btn btn-secondary btn-sm recent-reopen recent-reopen-peer"
+              title="A shared folder reopens from its card in People"
+              onClick={() => openSettings(PEER_SCREEN)}
+            >
+              Reopen from People
+            </button>
+          )}
+          {e.source === "closed" && !isPeerShareRow(e) && (
+            <button
+              className="btn btn-primary btn-sm recent-reopen"
+              disabled={gone || busy}
+              onClick={() => {
+                // The pop-up goes and the row shows at the click;
+                // a reopen the server refuses takes the row back
+                // and says why (lib/sessionActions reopenFromList).
+                closeDialog();
+                void reopenFromList({ id: e.id, title: e.title || "" });
+              }}
+            >
+              Reopen
+            </button>
+          )}
+          {/* Continue it in a NEW session (same or another CLI)
+              from a hand-off prompt built off its conversation —
+              for when Reopen is not what you want: its CLI is out
+              of usage, or the work should move to another agent. */}
+          {e.source === "closed" && !isPeerShareRow(e) && (
+            <button
+              className="btn btn-secondary btn-sm recent-handoff"
+              disabled={busy}
+              title={CONTINUE_TITLE}
+              onClick={() => openPastSession({ target: { closed_id: e.id }, title: label(e) })}
+            >
+              {CONTINUE_LABEL + "…"}
+            </button>
+          )}
+          {deletable(e) && (
+            <button
+              className="btn btn-ghost btn-sm recent-wipe"
+              disabled={busy}
+              title={
+                e.worktree
+                  ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)"
+                  : "Permanently delete this directory"
+              }
+              onClick={async () => {
+                // Its branch stays (judge 10 daily 5): said, with the
+                // commits on it that are nowhere else.
+                const risks = await closedRisks([e]);
+                setAsk({
+                  text:
+                    `Permanently delete '${label(e)}'` +
+                    (e.size_bytes != null ? ` (${humanSize(e.size_bytes)})` : "") +
+                    "?\n" +
+                    branchStaysLine([e], risks) +
+                    "This cannot be undone.",
+                  okLabel: "Delete",
+                  danger: true,
+                  run: async () => {
+                    try {
+                      await removeOne(e);
+                    } catch (err) {
+                      errorPop("Delete failed", (err as Error).message);
+                      return;
+                    }
+                    load();
+                    refreshInstances();
+                    refreshRecentlyClosed();
+                  },
+                });
+              }}
+            >
+              Delete from disk
+            </button>
+          )}
+          {e.source === "closed" && (
+            <button
+              className="btn btn-ghost btn-sm recent-forget"
+              disabled={busy}
+              title="Drop this closed session from the list (its directory stays on disk)"
+              onClick={async () => {
+                try {
+                  await api(
+                    `/api/recently-closed/${encodeURIComponent(e.id)}/forget`,
+                    { json: { wipe: false } }
+                  );
+                } catch (err) {
+                  errorPop("Forget failed", (err as Error).message);
+                  return;
+                }
+                load();
+                refreshRecentlyClosed();
+              }}
+            >
+              Remove from the list
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Dialog
       size="L"
@@ -513,213 +748,31 @@ export function RecentDialog() {
               : "No closed sessions, and nothing left on disk."}
           </p>
         ) : (
-          shown.map((e) => {
-            const gone = !e.exists;
-            const a = aliasOf(e);
-            const days = e.stale ? staleDays(e) : null;
-            return (
-              <div
-                className={"recent-row" + (sel.has(e.id) ? " picked" : "")}
-                key={e.id}
-              >
-                <RowCheck
-                  checked={sel.has(e.id)}
-                  title="Select (Shift-click to extend the range)"
-                  onToggle={(shift) => sel.toggle(e.id, shift)}
-                />
-                <div className="recent-info">
-                  {/* The saved name (rename alias) is the headline when there is
-                      one — it is the name the user gave this work, and it survives
-                      the session on purpose (see clearStaleAlias). Otherwise the
-                      session's name, then its branch under it (judge 5 daily 11:
-                      the cut-off branch led the row); then the directory's own
-                      name, which is all a row that was never a session has.
-                      The branch is NOT run through displayBranch() — that strips
-                      the prefix, and here the whole name is the point. */}
-                  <span
-                    className="recent-name"
-                    title={[
-                      a ? "Saved name: " + a : "",
-                      e.branch ? "Branch: " + e.branch : "",
-                      e.title ? "Session: " + e.title : "",
-                      e.repo ? "Folder: " + e.repo : "",
-                      e.path || "",
-                    ]
-                      .filter(Boolean)
-                      .join("\n")}
-                  >
-                    {label(e)}
-                  </span>
-                  <span className="recent-sub">
-                    {/* Keep the identities the headline displaced visible: the
-                        branch says what the work was, the title is what Reopen
-                        acts on and what a delete confirmation names. */}
-                    {e.branch && e.branch !== label(e) && (
-                      <span className="recent-slug muted">{e.branch}</span>
-                    )}
-                    {a && e.title && (
-                      <span className="recent-slug muted">{e.title}</span>
-                    )}
-                    {/* Which directory — an in-place session's branch is
-                        whatever its repo had checked out, so a column of them
-                        all say "main" without this. */}
-                    {dirNote(e, a) && (
-                      <span className="recent-slug muted">{dirNote(e, a)}</span>
-                    )}
-                    {/* Which project a worktree was for: its own path names
-                        the branch, so this is the only place the folder shows
-                        (and the filter finds the row by it). */}
-                    {projectNote(e) && projectNote(e) !== dirNote(e, a) && (
-                      <span className="recent-slug muted" title={"Folder: " + e.repo}>
-                        {projectNote(e)}
-                      </span>
-                    )}
-                    {/* The directory's kind, then the flags. `in-place` is a
-                        flag, so it is skipped here even if a payload puts it
-                        in `kind` — two identical badges read as a bug. */}
-                    {e.kind && e.kind !== "in-place" && (
-                      <span className="ws-badge kind">{e.kind}</span>
-                    )}
-                    {e.in_place && <span className="ws-badge kind">in-place</span>}
-                    {e.provisioned && <span className="ws-badge kind">provisioned</span>}
-                    {gone && <span className="ws-badge gone">copy of the repo gone</span>}
-                    {/* Only ever a CLOSED row: the server withholds the disk
-                        rows a live session is using. It means a still-running
-                        session shares this directory, which is why there is no
-                        Delete on this row. */}
-                    {e.active_session && (
-                      <span
-                        className="ws-badge active"
-                        title="A running session is still working in this directory"
-                      >
-                        in use: {e.active_session}
-                      </span>
-                    )}
-                    {/* The rows the sweep would take, marked — so the button in
-                        the header is checkable against the list instead of being
-                        a number you have to trust. */}
-                    {e.stale && (
-                      <span
-                        className="ws-badge stale"
-                        title={"No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it"}
-                      >
-                        unused {days}d
-                      </span>
-                    )}
-                    <span className="recent-when muted" title={whenTitle(e)}>
-                      {whenText(e)}
-                    </span>
-                    {e.size_bytes != null && (
-                      <span className="recent-size muted">{humanSize(e.size_bytes)}</span>
-                    )}
-                  </span>
-                  {reasonText(e as RecentRow & ClosedReason) && (
-                    <span className="recent-sub recent-reason muted">
-                      {reasonText(e as RecentRow & ClosedReason)}
-                    </span>
-                  )}
-                </div>
-                <div className="recent-actions">
-                  {/* A shared folder (People) reopens from its card — the
-                      generic Reopen is refused for it. */}
-                  {e.source === "closed" && isPeerShareRow(e) && (
-                    <button
-                      className="btn btn-secondary btn-sm recent-reopen recent-reopen-peer"
-                      title="A shared folder reopens from its card in People"
-                      onClick={() => openSettings(PEER_SCREEN)}
-                    >
-                      Reopen from People
-                    </button>
-                  )}
-                  {e.source === "closed" && !isPeerShareRow(e) && (
-                    <button
-                      className="btn btn-primary btn-sm recent-reopen"
-                      disabled={gone || busy}
-                      onClick={() => {
-                        // The pop-up goes and the row shows at the click;
-                        // a reopen the server refuses takes the row back
-                        // and says why (lib/sessionActions reopenFromList).
-                        closeDialog();
-                        void reopenFromList({ id: e.id, title: e.title || "" });
-                      }}
-                    >
-                      Reopen
-                    </button>
-                  )}
-                  {/* Continue it in a NEW session (same or another CLI)
-                      from a hand-off prompt built off its conversation —
-                      for when Reopen is not what you want: its CLI is out
-                      of usage, or the work should move to another agent. */}
-                  {e.source === "closed" && !isPeerShareRow(e) && (
-                    <button
-                      className="btn btn-secondary btn-sm recent-handoff"
-                      disabled={busy}
-                      title={CONTINUE_TITLE}
-                      onClick={() => openPastSession({ target: { closed_id: e.id }, title: label(e) })}
-                    >
-                      {CONTINUE_LABEL + "…"}
-                    </button>
-                  )}
-                  {deletable(e) && (
-                    <button
-                      className="btn btn-ghost btn-sm recent-wipe"
-                      disabled={busy}
-                      title={
-                        e.worktree
-                          ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)"
-                          : "Permanently delete this directory"
-                      }
-                      onClick={() =>
-                        setAsk({
-                          text:
-                            `Permanently delete '${label(e)}'` +
-                            (e.size_bytes != null ? ` (${humanSize(e.size_bytes)})` : "") +
-                            "?\nThis cannot be undone.",
-                          okLabel: "Delete",
-                          danger: true,
-                          run: async () => {
-                            try {
-                              await removeOne(e);
-                            } catch (err) {
-                              errorPop("Delete failed", (err as Error).message);
-                              return;
-                            }
-                            load();
-                            refreshInstances();
-                            refreshRecentlyClosed();
-                          },
-                        })
-                      }
-                    >
-                      Delete from disk
-                    </button>
-                  )}
-                  {e.source === "closed" && (
-                    <button
-                      className="btn btn-ghost btn-sm recent-forget"
-                      disabled={busy}
-                      title="Drop this closed session from the list (its directory stays on disk)"
-                      onClick={async () => {
-                        try {
-                          await api(
-                            `/api/recently-closed/${encodeURIComponent(e.id)}/forget`,
-                            { json: { wipe: false } }
-                          );
-                        } catch (err) {
-                          errorPop("Forget failed", (err as Error).message);
-                          return;
-                        }
-                        load();
-                        refreshRecentlyClosed();
-                      }}
-                    >
-                      Remove from the list
-                    </button>
-                  )}
-                </div>
+          items.map((it) =>
+            "fold" in it ? (
+              <div className="recent-fold" key={"fold:" + it.fold}>
+                <button
+                  className="btn btn-ghost btn-sm recent-fold-toggle"
+                  aria-expanded={openFolds.has(it.fold)}
+                  title="Everything they did is in git; open to reopen one"
+                  onClick={() =>
+                    setOpenFolds((was) => {
+                      const next = new Set(was);
+                      if (next.has(it.fold)) next.delete(it.fold);
+                      else next.add(it.fold);
+                      return next;
+                    })
+                  }
+                >
+                  <Icon name={openFolds.has(it.fold) ? "chev-d" : "chev-r"} size={12} />{" "}
+                  {foldLine(it.fold, it.rows.length)}
+                </button>
+                {openFolds.has(it.fold) && it.rows.map((e) => renderRow(e))}
               </div>
-            );
-          })
+            ) : (
+              renderRow(it.row)
+            )
+          )
         )}
       </div>
       {/* The sizes and the clean-up come after the list, quiet: the list

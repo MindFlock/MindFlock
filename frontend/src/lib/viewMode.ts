@@ -98,7 +98,7 @@ export function setView(v: MainView) {
   leavePageOver();
   // Into Needs you from elsewhere: a plain door — it starts at the oldest
   // card of the first group (SPEC §6.6), like the lower bar's tab.
-  if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
+  if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "", resume: true });
   useUi.getState().setView(v);
 }
 

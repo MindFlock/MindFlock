@@ -6,6 +6,7 @@
  * the only place the copy of a destructive, irreversible action can be pinned by
  * a test. See __tests__/recentRows.test.ts. */
 
+import { api } from "../../api/client";
 import { humanSize, pathBasename, relTime } from "../../lib/format";
 import { previewList } from "../../lib/rowSelection";
 
@@ -43,6 +44,57 @@ export interface RecentRow {
   active_session?: string | null;
   /** True when the sweep would take this row right now. */
   stale?: boolean;
+  /** Its folder was tidied away after it finished (backend
+   * core/finished_tidy): everything is in git and Reopen puts it back. */
+  tidied?: boolean;
+  /** The session that started it, and whether an agent did. */
+  parent?: string;
+  spawned?: boolean;
+}
+
+/** A row of the list, or a parent's finished workers folded into one. */
+export type RecentItem = { row: RecentRow } | { fold: string; rows: RecentRow[] };
+
+/** Finished workers fold under their parent: two or more closed sessions an
+ * agent started under the same parent become one fold, placed right after
+ * the parent's own row (or where the first of them was, when the parent is
+ * not in the list). A lone worker stays a row. Order is kept otherwise. */
+export function foldWorkers(rows: RecentRow[]): RecentItem[] {
+  const parentOf = (r: RecentRow) => (r.source === "closed" && r.spawned && r.parent ? r.parent : "");
+  const kids = new Map<string, RecentRow[]>();
+  for (const r of rows) {
+    const p = parentOf(r);
+    if (p) kids.set(p, [...(kids.get(p) || []), r]);
+  }
+  const folded = (p: string) => (kids.get(p)?.length || 0) >= 2;
+  const foldedAway = (r: RecentRow) => !!parentOf(r) && folded(parentOf(r));
+  const parentsListed = new Set(
+    rows.filter((r) => r.source === "closed" && r.title && !foldedAway(r)).map((r) => r.title || "")
+  );
+  const out: RecentItem[] = [];
+  const placed = new Set<string>();
+  for (const r of rows) {
+    const p = parentOf(r);
+    if (foldedAway(r)) {
+      if (!parentsListed.has(p) && !placed.has(p)) {
+        out.push({ fold: p, rows: kids.get(p) || [] });
+        placed.add(p);
+      }
+      continue;
+    }
+    out.push({ row: r });
+    const t = r.source === "closed" ? r.title || "" : "";
+    if (t && folded(t) && !placed.has(t)) {
+      out.push({ fold: t, rows: kids.get(t) || [] });
+      placed.add(t);
+    }
+  }
+  return out;
+}
+
+/** "12 finished workers of api-lead" — the fold's line. */
+export function foldLine(parent: string, n: number): string {
+  return `${n} finished worker${n === 1 ? "" : "s"} of ${parent}`;
 }
 
 export interface RecentData {
@@ -337,4 +389,44 @@ export function refreshNote(before: readonly RecentRow[] | null | undefined, aft
   const gone = before.filter((r) => !has.has(r.id)).length;
   if (!added && !gone) return "Up to date";
   return [added ? added + " new" : "", gone ? gone + " gone" : ""].filter(Boolean).join(" · ");
+}
+
+/** A Recently closed entry whose branch holds commits that are nowhere else
+ * (`GET /api/delete-check?closed=…`, backend routes/delete_check). */
+export interface ClosedRisk {
+  id: string;
+  title: string;
+  branch: string;
+  commits: number;
+}
+
+/** The entries among `rows` whose branch holds such commits ([] when the
+ * check could not be read: the branch stays all the same). */
+export async function closedRisks(rows: readonly RecentRow[]): Promise<ClosedRisk[]> {
+  const ids = rows.filter((r) => r.source === "closed").map((r) => r.id);
+  if (!ids.length) return [];
+  try {
+    const r = await api<{ closed?: ClosedRisk[] }>("/api/delete-check?closed=" + encodeURIComponent(ids.join(",")));
+    return Array.isArray(r?.closed) ? r.closed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Deleting from disk never removes a branch: the question says so, with
+ * the commits on it that are nowhere else (judge 10 daily 5). One row:
+ * "Its branch “me/x” stays, with its 2 commits that are nowhere else.\n";
+ * one plain copy: "Its branch and commits stay in the repository it came
+ * from.\n"; several: "2 of their branches stay, with 5 commits that are
+ * nowhere else.\n"; "" for anything else. */
+export function branchStaysLine(rows: readonly RecentRow[], risks: readonly ClosedRisk[]): string {
+  const n = risks.reduce((s, r) => s + r.commits, 0);
+  const commits = n + (n === 1 ? " commit that is" : " commits that are");
+  if (rows.length === 1) {
+    const r = risks[0];
+    if (r) return "Its branch “" + r.branch + "” stays, with its " + commits + " nowhere else.\n";
+    return rows[0].worktree ? "Its branch and commits stay in the repository it came from.\n" : "";
+  }
+  if (!risks.length) return "";
+  return (risks.length === 1 ? "1 of their branches stays" : risks.length + " of their branches stay") + ", with " + commits + " nowhere else.\n";
 }

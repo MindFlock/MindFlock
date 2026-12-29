@@ -56,7 +56,7 @@ describe("after Yes, the next card is the next of the same group (SPEC §6.3, wa
 
   it("the deck takes the queue at the press, before the answer goes out", () => {
     const src = code("components/decisions/DecisionsView.tsx");
-    const press = src.indexOf("const queue = keep ? [] : sameGroupQueue(cardsRef.current");
+    const press = src.indexOf("...sameGroupQueue(cardsRef.current, card.key, groupForRef.current");
     expect(press).toBeGreaterThan(0);
     expect(press).toBeLessThan(src.indexOf("const { state } = send(card, op, text, revive, line, word);"));
     expect(src).toContain("nextAfterAnswer(queue, cardsRef.current");

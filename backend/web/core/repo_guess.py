@@ -242,6 +242,19 @@ def _quote(text: str, limit: int = 32) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _written(path: str, lowered: str) -> bool:
+    """Whether the folder's own name stands in ``lowered`` as written,
+    hyphens and dots kept ("acme-web" in "bump the deps in acme-web"): the
+    whole name, not just its words (judge 10 newcomer 2: "acme" alone made
+    acme-api as likely, and its history won)."""
+    base = os.path.basename(os.path.normpath(path or "")).lower() if path else ""
+    if len(base) < 4:
+        return False
+    return bool(
+        re.search(r"(?<![a-z0-9_.-])%s(?![a-z0-9_-])" % re.escape(base), lowered)
+    )
+
+
 def guess(
     prompt: str,
     repos: List[str],
@@ -308,7 +321,11 @@ def guess(
             if not parts:
                 continue
             whole = max(parts, key=len)
-            if len(whole) >= 4 and whole in squashed and _said(whole):
+            if (
+                len(whole) >= 4
+                and whole in squashed
+                and (_said(whole) or _written(repo if whole_w == 5.0 else "", lowered))
+            ):
                 name_score += whole_w
                 named.append(whole)
                 continue

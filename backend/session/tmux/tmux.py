@@ -104,6 +104,18 @@ def exact_session_target(name: str) -> str:
     return "=" + name
 
 
+#: The session option that names the MindFlock which started a session.
+OWNER_OPTION = "@mindflock_home"
+
+
+def owner_id() -> str:
+    """This MindFlock, as :data:`OWNER_OPTION` names it: the real path of its
+    config folder (two MindFlocks never share one)."""
+    from backend.config import config as _config
+
+    return os.path.realpath(_config.GetConfigDir())
+
+
 def exact_pane_target(name: str) -> str:
     """``=name:``: the active pane of session ``name``, matched EXACTLY.
 
@@ -240,6 +252,29 @@ class TmuxSession:
                 err,
             )
 
+    def _record_owner(self) -> None:
+        """Note on the new tmux session which MindFlock started it
+        (:data:`OWNER_OPTION`: its config folder), so that MindFlock's sweep
+        of agents left with no session (``core.launch_guard``) only ever
+        stops its own — never another MindFlock's on the same tmux server,
+        and never a person's own tmux session. Best effort."""
+        try:
+            owner = owner_id()
+        except Exception:  # noqa: BLE001
+            return
+        if not owner:
+            return
+        self._cmd_exec.run(
+            cmd_pkg.command(
+                "tmux",
+                "set-option",
+                "-t",
+                exact_pane_target(self.sanitized_name),
+                OWNER_OPTION,
+                owner,
+            )
+        )
+
     # --- Start --------------------------------------------------------------
     def start(self, work_dir: str) -> Optional[Exception]:
         """Create, start, and attach to a new tmux session (mirrors ``Start``)."""
@@ -367,6 +402,7 @@ class TmuxSession:
                     eerr,
                 )
         self._record_launch_profile()
+        self._record_owner()
 
         # Set history limit to enable scrollback (hardcoded 10000).
         history_cmd = cmd_pkg.command(

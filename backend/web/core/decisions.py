@@ -936,8 +936,43 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
 _LANE_YES = {"commit": "Commit", "push": "Push", "pr": "Open the PR", "merge": "Merge"}
 
 
-def _lane_effect(lane: str, base: str, branch: str) -> str:
+def merged(row: Optional[dict]) -> bool:
+    """Whether the session's work is merged: its work's ``merged`` when the
+    row has work (core.work_open, the one fact), else its pull request's
+    (judge 10, daily 7: "Already landed" on the card while the list said
+    "Not merged yet")."""
+    row = row or {}
+    work = row.get("work") if isinstance(row.get("work"), dict) else {}
+    if work.get("id"):
+        from backend import words as _words
+
+        return _words._work_merged(work)
+    return bool(row.get("pr_merged"))
+
+
+def committed(row: Optional[dict]) -> bool:
+    """The session's work is committed, nothing left uncommitted (its row's
+    ``stage`` and ``diff_stat``): a Yes has nothing to commit (judge 10,
+    daily 4: "Looks great: commit" on work the agent had committed itself)."""
+    row = row or {}
+    if str(row.get("stage") or "") not in ("committed", "pushed", "pr"):
+        return False
+    d = row.get("diff_stat") if isinstance(row.get("diff_stat"), dict) else {}
+    left = d.get("uncommitted") if isinstance(d.get("uncommitted"), dict) else {}
+    return not int(_num(left.get("files")))
+
+
+def _lane_effect(lane: str, base: str, branch: str, done: bool = False) -> str:
     into = base or "its base branch"
+    if done and lane in ("commit", "push", "pr", "merge"):
+        # Already committed: the commit is not done again, the rest goes on.
+        return {
+            "commit": "Already committed" + (" on %s" % branch if branch else ""),
+            "push": "Already committed; pushes it to origin",
+            "pr": "Already committed; pushes it and opens a PR into %s" % into,
+            "merge": "Already committed; pushes it, opens a PR into %s and "
+            "merges it when checks pass" % into,
+        }[lane]
     if lane == "commit":
         return "Commits the work" + (" on %s" % branch if branch else "")
     if lane == "push":
@@ -1337,12 +1372,17 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         effect = _lane_effect(lane, "", str(row.get("branch") or ""))
     else:
         effect = "Runs “%s”" % stitle
+    # A skip keeps the route paused; it carries on only when a stop is left
+    # ahead that is not a halt point of its own. Skipping the last stop
+    # finishes the route, and a Carry on after it was refused ("this route
+    # has already finished") although the skip worked (judge 10 daily 2).
+    after = _after_skip(flight, sid)
+    skip = [_post("/api/flights/%s/steps/%s/skip" % (_enc(fid), _enc(sid)))]
+    if after is not None and not after.get("halt"):
+        skip.append(_post("/api/flights/%s/resume" % _enc(fid)))
     acts: Dict[str, List[dict]] = {
         "yes": [_post("/api/flights/%s/resume" % _enc(fid))],
-        "skip": [
-            _post("/api/flights/%s/steps/%s/skip" % (_enc(fid), _enc(sid))),
-            _post("/api/flights/%s/resume" % _enc(fid)),
-        ],
+        "skip": skip,
     }
     if title:
         acts["no"] = [_send(title, "Wait before “%s”: %s" % (stitle, NOTE))]
@@ -1352,11 +1392,12 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
     # daily 2): Carry on would only fail. Skip this stop is the Yes, and the
     # card says how to add a remote.
     gap = _gap.of_row(row) if lane in OUTWARD else None
+    skipped = _skip_said(stitle, after)
     if gap:
         yes = _yes(
             "Skip this stop",
-            "%s: “%s” can't run. Skips it and carries on; nothing is pushed"
-            % (gap["why"], stitle),
+            "%s: “%s” can't run. %s; nothing is pushed"
+            % (gap["why"], stitle, _skip_goes(after)),
         )
         acts["yes"] = acts["skip"]
         extras = [{"label": "Open session", "op": "open"}] if title else []
@@ -1388,8 +1429,46 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         folds=[_details(row, [("Route", flight.get("plan_name") or "")])],
         extras=extras,
         subject=title or str(flight.get("plan_name") or ""),
+        # What a skip did, said after it worked (routes/decisions ``said``).
+        _said={"skip": skipped, **({"yes": skipped} if gap else {})},
         **({"gap": gap} if gap else {}),
     )
+
+
+def _after_skip(flight: dict, sid: str) -> Optional[dict]:
+    """The stop a skip of ``sid`` moves the route to: the first one after it
+    that is not done or skipped yet (None: the skip finishes the route)."""
+    steps = flight.get("steps") or []
+    states = flight.get("step_states") or {}
+    i = next((k for k, s in enumerate(steps) if s.get("id") == sid), -1)
+    if i < 0:
+        return None
+    for s in steps[i + 1 :]:
+        st = (states.get(s.get("id")) or {}).get("state")
+        if st not in ("done", "skipped"):
+            return s
+    return None
+
+
+def _skip_goes(after: Optional[dict]) -> str:
+    """What a skip does next, for the button's small print."""
+    if after is None:
+        return "Skips it; the route finishes"
+    if after.get("halt"):
+        return "Skips it; it stops again before “%s”" % (
+            after.get("title") or "the next stop"
+        )
+    return "Skips it and carries on"
+
+
+def _skip_said(stitle: str, after: Optional[dict]) -> str:
+    """What a skip did, once it worked: "Skipped Push; the route finished"."""
+    if after is None:
+        return "Skipped %s; the route finished" % stitle
+    nxt = str(after.get("title") or "the next stop")
+    if after.get("halt"):
+        return "Skipped %s; paused before %s" % (stitle, nxt)
+    return "Skipped %s; on to %s" % (stitle, nxt)
 
 
 def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
@@ -1732,7 +1811,7 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
     # very commit (``pr_merged``: no new commit, no change since), so there
     # is nothing left to commit, push or open. A change after the merge
     # clears ``pr_merged`` and the card offers to carry it again.
-    landed = bool(live and row.get("pr_merged"))
+    landed = bool(live and merged(row))
     if landed:
         half = None
     failed = any(k["passed"] is False for k in _review_checks(c, ctx))
@@ -1769,18 +1848,25 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
             )
         far = r["far"]
         word = yes_w if far else REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
+        done = bool(live and committed(row))
+        label = _carry.label(far, word, failed)
+        if done and far == "commit":
+            label = "%s: already committed" % (_carry.ANYWAY if failed else word)
         out = dict(
             r,
-            label=_carry.label(far, word, failed),
+            label=label,
             effect=(
                 "Marks it reviewed — it already landed"
                 if landed
-                else _carry.effect(far, base, branch)
+                else _carry.effect(far, base, branch, done=done)
             ),
             half=None,
         )
     out["key"] = key
     out["outward"] = far in OUTWARD
+    # Nothing to commit: the press says "Already committed", never "Nothing
+    # was done" (review.py ``_looks_good``).
+    out["committed"] = bool(live and committed(row))
     # A failed check: no key and not the filled button, unless nothing
     # leaves the card (OD-97).
     out["careful"] = bool(failed) and bool(far)
@@ -2204,6 +2290,7 @@ def build(
     carry: Optional[dict] = None,
     routes: Optional[Dict[str, dict]] = None,
     trust: Iterable[dict] = (),
+    narrow: Optional[Callable[[List[dict]], List[dict]]] = None,
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -2233,7 +2320,12 @@ def build(
     ``trust``: the open requests of core.setup_trust (``public`` form): one
     card each (:func:`decision_kinds.trust_card`), plus any a row's setup or
     check status carries that the list lacks. A route stop parked on one is
-    that card, never a second "stop" card beside it."""
+    that card, never a second "stop" card beside it.
+    ``narrow``: drops the cards another card speaks for
+    (``work_open_cards.one_card_per_work``), BEFORE one card per session is
+    kept: else a card it drops could take its session's place and leave the
+    session with none (judge 10, daily 1: a failed live check's own Verify
+    card won the place, then went, and Needs you was empty)."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -2371,6 +2463,11 @@ def build(
     except Exception:  # noqa: BLE001
         gap("plans")
 
+    if narrow is not None:
+        try:
+            cards = list(narrow(cards))
+        except Exception:  # noqa: BLE001 — never empties the list
+            gap("narrow")
     gone = set(dismissed or ())
     seen_ids = set()
     order = {b: i for i, b in enumerate(BANDS)}
@@ -2786,10 +2883,12 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("limit_switch")
         pass
+    narrow = None
     try:  # Open work's two cards (wave 1.28): core.work_open_cards.
         from backend.web.core import work_open_cards as _work_open_cards
 
-        device_asks = list(device_asks) + _work_open_cards.cards()
+        device_asks = list(device_asks) + _work_open_cards.cards(rows=rows)
+        narrow = _work_open_cards.one_card_per_work
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -2843,13 +2942,9 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         routes=routes,
         carry=carry,
         trust=trust,
+        # One card: a live check's checklist speaks through live_check.
+        narrow=narrow,
     )
-    try:  # One card: a live check's checklist speaks through live_check.
-        from backend.web.core import work_open_cards as _work_open_cards
-
-        out = _work_open_cards.one_card_per_work(out)
-    except Exception:  # noqa: BLE001
-        pass
     if overlaps:
         try:
             from backend.web.core import overlap as _overlap

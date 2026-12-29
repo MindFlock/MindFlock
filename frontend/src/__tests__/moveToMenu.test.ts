@@ -23,7 +23,7 @@ vi.mock("../lib/toast", () => ({ toast: toastMock, retractToast: vi.fn(), looksL
 
 import { ApiError } from "../api/client";
 import type { Instance, MoveWait } from "../api/types";
-import type { OtherComputer } from "../components/bars/items/memory/thisComputerModel";
+import { OLDER_MOVE_NOTE, otherComputers, type OtherComputer } from "../components/bars/items/memory/thisComputerModel";
 import type { PlacementDecision } from "../lib/placement";
 import { queryClient } from "../state/queries";
 import { toastStore } from "../components/ui/Toast";
@@ -119,6 +119,17 @@ describe("Move to › rows", () => {
     expect(by["old-laptop"]).toMatchObject({ why: "not connected", room: "" });
     expect(by["air"].why).toBe("on battery");
     expect(by["full"].why).toBe("no room");
+  });
+
+  it("says before the click what an older MindFlock there can't carry", () => {
+    const rows = moveTargets({
+      computers: [computer("mac-mini", { moveNote: OLDER_MOVE_NOTE }), computer("work-pc")],
+      decision: decision([{ device: "mac-mini", excluded: "has no checkout of acme-api" }]),
+    });
+    const by = Object.fromEntries(rows.map((r) => [r.key, r]));
+    expect(by["mac-mini"]).toMatchObject({ why: "", note: "acme-api isn't there yet · it is copied over first · older MindFlock · the conversation goes as a summary" });
+    expect(by["work-pc"].note).toBe("");
+    expect(otherComputers(null, null, { devices: [{ device: "mac-mini", connected: true, has_token: true, move_note: "mac-mini runs an older MindFlock" }] } as never).find((c) => c.key === "mac-mini")?.moveNote).toBe(OLDER_MOVE_NOTE);
   });
 
   it("leaves out the computer the session is on", () => {

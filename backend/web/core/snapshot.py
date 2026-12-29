@@ -33,6 +33,7 @@ from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import held as _held
 from backend.web.core import ready_to_check as _ready_to_check
 from backend.web.core import sleep as _sleep
+from backend.web.core import unattended as _unattended
 
 
 def _server():
@@ -556,6 +557,10 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
         # restarted" | "out of memory (killed)" | "the agent crashed").
         # Omitted when not held.
         **_held.row_fields(inst.Title),
+        # Told to pause at the end of its turn (Stop all, Running by
+        # itself's Pause) and still in it: the row says "stops when its turn
+        # ends" with Stop it now (core.unattended). A cached file read.
+        "stops_at_turn_end": _unattended.stops_at_turn_end(inst.Title),
         # Finished work waiting on a look (core.ready_to_check): {"card",
         # "since"} when the session has an OPEN check card — the cards To-do's
         # "Ready to check" lists and "N to check" counts — else null. The

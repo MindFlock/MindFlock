@@ -21,6 +21,7 @@ import TASK_SRC from "../components/firstrun/StepTask.tsx?raw";
 import PROJECT_CSS from "../components/firstrun/stepProject.css?raw";
 import TASK_CSS from "../components/firstrun/stepTask.css?raw";
 import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
+import NEW_CSS from "../components/dialogs/NewSessionDialog.css?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -457,5 +458,33 @@ describe("step 3: What should it do first?", () => {
       expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       expect(css).not.toMatch(/rgba?\(/);
     }
+  });
+});
+
+describe("Choose another folder… works like New's picker (newcomer judge 10, finding 6)", () => {
+  it("Enter on the picked folder goes on; on another folder it picks that one first", () => {
+    expect(P.folderEnter("/Users/me/code/webapp", "/Users/me/code/webapp", true)).toBe("next");
+    expect(P.folderEnter("/Users/me/code/api", "/Users/me/code/webapp", true)).toBe("choose");
+    expect(P.folderEnter("/Users/me/code/webapp", "", true)).toBe("choose");
+    expect(P.folderEnter("/Users/me/code/webapp", "/Users/me/code/webapp", false)).toBe("choose");
+  });
+
+  it("one click picks (Continue lights) and the browser stays open; Enter is wired to Continue", () => {
+    // The click: FolderBrowser's onSelect is the pick, not only the highlight.
+    expect(PROJECT_SRC).toContain("onSelect={(p) => void choose(p)}");
+    expect(PROJECT_SRC).toContain("if (r) onChoose(r);");
+    // The step sets the pick without closing the panel, and hands Continue down.
+    expect(PROJECT_SRC).toContain("onChoose={(r) => setPick(pickOf(r))}");
+    expect(PROJECT_SRC).toContain("onNext={next}");
+    expect(PROJECT_SRC).toContain('<div className="fr-browse" onKeyDown={onKeyDown}>');
+    expect(PROJECT_SRC).toContain("if (folderEnter(path, picked, !!onNext) === \"next\") onNext?.();");
+    // An older click's slow answer never lands over a newer one.
+    expect(PROJECT_SRC).toContain("if (asked.current !== path) return null;");
+  });
+
+  it("a long path never widens the card: the path line and the browser may shrink", () => {
+    expect(PROJECT_CSS).toMatch(/\.fr-browse \{\s*min-width: 0;\s*\}/);
+    expect(PROJECT_CSS).toMatch(/\.fr-browse #repo-browser \{\s*min-width: 0;/);
+    expect(NEW_CSS).toMatch(/\.rb-cwd \{[^}]*min-width: 0;/);
   });
 });

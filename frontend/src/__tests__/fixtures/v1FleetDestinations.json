@@ -1,0 +1,650 @@
+{
+ "no, don't add redis, use the cache we already have": {
+  "text": "no, don't add redis, use the cache we already have",
+  "lines": 1,
+  "match": null,
+  "others": [
+   {
+    "title": "worker-schema",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "search-index",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "new",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "repo": {
+   "kind": "general",
+   "path": "",
+   "name": "General",
+   "why": "no project folder",
+   "confident": false
+  },
+  "schedule": {
+   "repo": null,
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ },
+ "yes": {
+  "text": "yes",
+  "lines": 1,
+  "match": null,
+  "others": [
+   {
+    "title": "worker-schema",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "search-index",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "new",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "repo": {
+   "kind": "general",
+   "path": "",
+   "name": "General",
+   "why": "no project folder",
+   "confident": false
+  },
+  "schedule": {
+   "repo": null,
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ },
+ "fix the typo in the README footer": {
+  "text": "fix the typo in the README footer",
+  "lines": 1,
+  "match": null,
+  "others": [
+   {
+    "title": "worker-schema",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "search-index",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "new",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "repo": {
+   "kind": "general",
+   "path": "",
+   "name": "General",
+   "why": "no project folder",
+   "confident": false
+  },
+  "schedule": {
+   "repo": null,
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ },
+ "tomorrow morning, bump the dependencies in acme-web": {
+  "text": "tomorrow morning, bump the dependencies in acme-web",
+  "lines": 1,
+  "match": null,
+  "others": [
+   {
+    "title": "worker-schema",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "search-index",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "new",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "repo": {
+   "kind": "repo",
+   "path": "/scratch/repos/acme-web",
+   "name": "acme-web",
+   "why": "\u201cacmeweb\u201d is named in the prompt",
+   "confident": true
+  },
+  "schedule": {
+   "repo": {
+    "kind": "repo",
+    "path": "/scratch/repos/acme-web",
+    "name": "acme-web",
+    "why": "\u201cacmeweb\u201d is named in the prompt"
+   },
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ },
+ "use postgres for the dashboard stats": {
+  "text": "use postgres for the dashboard stats",
+  "lines": 1,
+  "match": {
+   "title": "worker-schema",
+   "agent": "claude",
+   "activity": "clarify",
+   "limited_until": 0.0,
+   "how": "words",
+   "why": "worker-schema is waiting on you (shares: dashboard, stats).",
+   "confidence": "low"
+  },
+  "others": [
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "search-index",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "new",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "repo": {
+   "kind": "repo",
+   "path": "/scratch/repos/acme-web",
+   "name": "acme-web",
+   "why": "like \u201cAdd the dashboard stats endpoin\u2026\u201d",
+   "confident": true
+  },
+  "schedule": {
+   "repo": {
+    "kind": "repo",
+    "path": "/scratch/repos/acme-web",
+    "name": "acme-web",
+    "why": "like \u201cAdd the dashboard stats endpoin\u2026\u201d"
+   },
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ },
+ "the docs search on the mac mini should index the changelog too": {
+  "text": "the docs search on the mac mini should index the changelog too",
+  "lines": 1,
+  "match": {
+   "title": "search-index",
+   "agent": "claude",
+   "activity": "idle",
+   "limited_until": 0.0,
+   "how": "words",
+   "why": "Matched on its task's words",
+   "confidence": "high"
+  },
+  "others": [
+   {
+    "title": "orchestrator",
+    "agent": "claude",
+    "activity": "working",
+    "limited_until": 0.0
+   },
+   {
+    "title": "billing-export",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "release-notes",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "docs-refresh",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "flaky-ci",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "db-migration",
+    "agent": "claude",
+    "activity": "offline",
+    "limited_until": 0.0
+   },
+   {
+    "title": "usage-report",
+    "agent": "claude",
+    "activity": "limit",
+    "limited_until": 0.0
+   },
+   {
+    "title": "api-docs",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "theme-toggle",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-schema",
+    "agent": "claude",
+    "activity": "clarify",
+    "limited_until": 0.0
+   },
+   {
+    "title": "worker-api",
+    "agent": "claude",
+    "activity": "idle",
+    "limited_until": 0.0
+   }
+  ],
+  "preselect": "send",
+  "ask_first": false,
+  "idea": {
+   "auto": false,
+   "rule": "Kept in Your list until you start it"
+  },
+  "agent": "claude",
+  "schedule": {
+   "repo": {
+    "kind": "repo",
+    "path": "/scratch/repos/acme-api",
+    "name": "acme-api",
+    "why": "like \u201cRebuild the search index nightly\u201d"
+   },
+   "folders": [
+    {
+     "path": "/scratch/repos/acme-web",
+     "name": "acme-web"
+    },
+    {
+     "path": "/scratch/repos/acme-api",
+     "name": "acme-api"
+    }
+   ]
+  }
+ }
+}

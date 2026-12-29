@@ -442,7 +442,38 @@ def hello_json() -> dict:
         "remote_login": _remote_login_proto(),
         # Whether THIS device runs PR review + issue handling for the group.
         "automation": _automation_here(),
+        # How a session moves in here (MOVE_PROTO): what a sender may hand
+        # over, and what it must say it can't before it sends.
+        "moves": MOVE_PROTO,
     }
+
+
+#: How a session moves INTO this build (``hello.moves``). 2: its conversation
+#: travels whole and its agent resumes it there (T-103). 0: a MindFlock from
+#: before that (0.24.x, whose hello has no ``moves``): it starts the copy
+#: from a summary and drops a conversation sent to it. Its version number
+#: does not tell (the v1 line still said 0.24.2 when this came in).
+MOVE_PROTO = 2
+
+
+def takes_conversation(dev: Optional[dict]) -> bool:
+    """Whether ``dev`` continues a moved session's own conversation."""
+    try:
+        return int((dev or {}).get("moves") or 0) >= MOVE_PROTO
+    except (TypeError, ValueError):
+        return False
+
+
+def older_move_words(dev: Optional[dict]) -> str:
+    """What a move to an older ``dev`` can't carry, in plain words ("" when
+    it takes everything): said before the move and on the finished move."""
+    if takes_conversation(dev):
+        return ""
+    name = str((dev or {}).get("host") or (dev or {}).get("key") or "it")
+    return (
+        "%s runs an older MindFlock: the conversation goes as a summary, not "
+        "whole" % name
+    )
 
 
 def _remote_login_proto() -> int:
@@ -745,6 +776,9 @@ def _device_state(key: str) -> dict:
             "fleet_proto": 0,
             # Its hello's remote sign-in protocol (0 = it can't take one).
             "remote_login": 0,
+            # How a session moves into it (hello.moves, MOVE_PROTO; 0 = an
+            # older MindFlock that takes only a summary).
+            "moves": 0,
             "ips": [],
             # How it was reached: "tailnet", or "tunnel" (Reach my devices
             # from anywhere, core.devices_anywhere); "" before any answer.
@@ -794,6 +828,10 @@ def _apply_probe(
         login_proto = max(0, min(int(hello.get("remote_login") or 0), 99))
     except (TypeError, ValueError):
         login_proto = 0
+    try:
+        move_proto = max(0, min(int(hello.get("moves") or 0), 99))
+    except (TypeError, ValueError):
+        move_proto = 0
     dev.update(
         base_url=base,
         reachable=True,
@@ -814,6 +852,7 @@ def _apply_probe(
         fleet=str(hello.get("fleet") or ""),
         fleet_proto=proto,
         remote_login=login_proto,
+        moves=move_proto,
         automation=(
             hello["automation"] if isinstance(hello.get("automation"), bool) else None
         ),
@@ -1594,6 +1633,10 @@ def devices_json() -> dict:
                 # speaks; whether it is in ANY fleet; whether in this one.
                 "member": member,
                 "fleet_proto": int(dev.get("fleet_proto") or 0),
+                # What a move there can't carry ("" = everything): an older
+                # MindFlock takes the conversation only as a summary.
+                "moves": int(dev.get("moves") or 0),
+                "move_note": older_move_words(dev) if dev.get("version") else "",
                 # It can run a sign-in of its own accounts for this computer
                 # (core.remote_login): a member, on this key, that says so.
                 "remote_login": bool(

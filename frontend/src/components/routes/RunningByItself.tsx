@@ -85,6 +85,9 @@ export type UnattendedRow = {
   why?: string;
   task?: string;
   flight?: string;
+  /** An agent told to stop whose turn has not ended yet: still going, with
+   * Stop it now (newcomer judge 10, finding 3). Older servers: absent. */
+  finishing?: boolean;
 };
 
 export type StopAllParts = { route: number; working: number; schedules: number; sources: number; helpers: number; total: number };
@@ -140,9 +143,35 @@ export function groupRows(rows: readonly UnattendedRow[]): Record<RunGroupId, Un
   return out;
 }
 
-/** The page's number: the rows still going by themselves. */
+/** The page's number: the rows still going by themselves — an agent told
+ * to stop counts until its turn ends, so a 0 never heads a working row
+ * (newcomer judge 10, findings 3 and 10). */
 export function liveCount(rows: readonly UnattendedRow[] | null | undefined): number {
-  return (rows || []).filter((r) => r.state === "running").length;
+  return (rows || []).filter((r) => r.state === "running" || r.finishing).length;
+}
+
+/** The button on a row told to stop that still works: pauses it at once. */
+export const STOP_NOW = "Stop it now";
+
+/** What Stop all could not stop at once, from its answer's `finishing`:
+ * "api-auth stops when its turn ends (it is still working)". Pure. */
+export function finishingLine(titles: readonly string[]): string {
+  const names = titles.map((t) => windowName(t)).filter(Boolean);
+  if (!names.length) return "";
+  if (names.length === 1) return names[0] + " stops when its turn ends (it is still working)";
+  const who = names.length <= 3 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.length + " agents";
+  return who + " stop when their turns end (they are still working)";
+}
+
+/** Stop all's toast, as it is: what stopped, and who is still in a turn.
+ * `working`: how many of the `n` were agents with no route — each one still
+ * in its turn is not counted as stopped (a route's agent is: its route
+ * ended). Pure. */
+export function stopAllToast(n: number, finishing: readonly string[], working = n): string {
+  const still = finishingLine(finishing);
+  if (!still) return "Stopped all " + n + ". Each one is kept with Start again";
+  const stopped = n - Math.min(finishing.length, working);
+  return (stopped === n ? "Stopped all " + n + ". " : stopped > 0 ? "Stopped " + stopped + " of " + n + ". " : "") + still;
 }
 
 /** What a stopped row says before Start again: the server's words, else
@@ -162,7 +191,7 @@ export function stoppedToast(r: Pick<UnattendedRow, "group" | "name" | "title">)
     case "route":
       return "Took " + who + " off " + r.name + ". Its work and branch stay";
     case "working":
-      return who + " pauses at the end of its turn";
+      return who + " stops when its turn ends (it is still working)";
     case "helpers":
       return "Closed " + who + ". Recently closed can bring it back";
     default:
@@ -229,20 +258,39 @@ function refusal(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function act(row: UnattendedRow, verb: "stop" | "start"): Promise<boolean> {
+async function act(row: Pick<UnattendedRow, "id" | "title" | "name">, verb: "stop" | "start" | "now"): Promise<UnattendedRow | false> {
   try {
-    await api("/api/unattended/running/" + encodeURIComponent(row.id) + "/" + verb, { method: "POST" });
-    return true;
+    const out = await api<{ row?: UnattendedRow }>("/api/unattended/running/" + encodeURIComponent(row.id) + "/" + verb, { method: "POST" });
+    return out?.row || (row as UnattendedRow);
   } catch (err) {
-    toast((verb === "stop" ? "Couldn't stop " : "Couldn't start ") + (row.title ? windowName(row.title) : row.name) + ": " + refusal(err), { error: true });
+    toast((verb === "start" ? "Couldn't start " : "Couldn't stop ") + (row.title ? windowName(row.title) : row.name) + ": " + refusal(err), { error: true });
     return false;
   } finally {
     refresh();
   }
 }
 
+/** Stop it now: the agent pauses at once, mid-turn; its work stays. */
+async function stopNow(rows: ReadonlyArray<Pick<UnattendedRow, "id" | "title" | "name">>) {
+  const done = await Promise.all(rows.map((r) => act(r, "now")));
+  const names = rows.filter((_, i) => done[i]).map((r) => windowName(r.title) || r.name);
+  if (names.length) toast((names.length === 1 ? names[0] + " is" : names.join(", ") + " are") + " paused now. Its work stays, with Start again");
+}
+
+/** The "Stop it now" button a toast carries for agents still in a turn. */
+function stopNowAction(rows: ReadonlyArray<Pick<UnattendedRow, "id" | "title" | "name">>) {
+  return { label: STOP_NOW, ariaLabel: "Stop it now: pause " + rows.map((r) => windowName(r.title) || r.name).join(", ") + " at once; the work stays", onClick: () => void stopNow(rows) };
+}
+
 async function stopOne(row: UnattendedRow) {
-  if (!(await act(row, "stop"))) return;
+  const after = await act(row, "stop");
+  if (!after) return;
+  if (row.group === "working") {
+    // Stopped already (it was between turns), or still in its turn: said as it is.
+    if (after.finishing) toast(stoppedToast(row), { duration: UNDO_MS, action: stopNowAction([row]) });
+    else toast(windowName(row.title) + " is paused. Its work stays, with Start again");
+    return;
+  }
   toast(stoppedToast(row), {
     duration: row.group === "route" ? UNDO_MS : undefined,
     action:
@@ -260,14 +308,20 @@ async function startAgain(row: UnattendedRow) {
   if (await act(row, "start")) toast((row.title ? windowName(row.title) : row.name) + " started again");
 }
 
-async function stopAll(n: number) {
+async function stopAll(n: number, working = n) {
   try {
-    const out = await api<{ failed?: Array<{ id: string; detail: string }>; computers?: UnheardComputer[]; not_reached?: string }>("/api/unattended/running/stop-all", { method: "POST" });
+    const out = await api<{ failed?: Array<{ id: string; detail: string }>; computers?: UnheardComputer[]; not_reached?: string; finishing?: Array<{ id: string; title: string }> }>("/api/unattended/running/stop-all", { method: "POST" });
     const failed = out?.failed || [];
     const unheard = out?.not_reached || unheardText(out?.computers);
-    if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
-    else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard, { error: true });
-    else toast("Stopped all " + n + ". Each one is kept with Start again");
+    // An agent in a turn stops when the turn ends: said, with Stop it now,
+    // never "Stopped all" over a working agent (newcomer judge 10, finding 3).
+    const still = (out?.finishing || []).map((f) => ({ id: f.id, title: f.title, name: f.title }));
+    const nowAct = still.length ? { duration: UNDO_MS * 3, action: stopNowAction(still) } : {};
+    // Whatever else went wrong, the agents still in a turn are said too.
+    const tail = still.length ? ". " + finishingLine(still.map((f) => f.title)) : "";
+    if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; ") + tail, { error: true, ...nowAct });
+    else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard + (tail ? " " + tail.slice(2) : ""), { error: true, ...nowAct });
+    else toast(stopAllToast(n, still.map((f) => f.title), working), nowAct);
   } catch (err) {
     toast("Stop all didn't go through: " + refusal(err), { error: true });
   } finally {
@@ -306,6 +360,13 @@ export function rowStopWord(row: Pick<UnattendedRow, "group" | "stop">): string 
 
 /** End route · Pause · Stop · Close, or Start again on a stopped row. */
 function RowButton({ row }: { row: UnattendedRow }) {
+  if (row.finishing) {
+    return (
+      <Button size="sm" variant="quiet" title="Pauses it at once, mid-turn. Its work stays" onClick={() => void stopNow([row])}>
+        {STOP_NOW}
+      </Button>
+    );
+  }
   if (row.state === "stopped") {
     return row.can_start ? (
       <Button size="sm" variant="quiet" onClick={() => void startAgain(row)}>
@@ -328,7 +389,8 @@ function NextLine({ row }: { row: UnattendedRow }) {
 
 /** Every row that is not a live route drawn by RunningList: one line. */
 function PlainRow({ row }: { row: UnattendedRow }) {
-  const stopped = row.state === "stopped";
+  // Told to stop but still in its turn: drawn working, its line says so.
+  const stopped = row.state === "stopped" && !row.finishing;
   const who = row.title ? windowName(row.title) : row.name;
   const line = stopped ? stoppedWord(row) : row.group === "helpers" ? row.why || row.what : row.what;
   const sub = row.group === "route" ? row.name : row.group === "helpers" ? row.what : row.group === "working" ? row.task || "" : "";
@@ -412,7 +474,7 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
   useEffect(() => {
     if (!stopAsked || data === undefined) return;
     useStopAllAsk.setState((s) => ({ done: s.asked }));
-    if (n > 0 && parts) setAsking(true);
+    if (parts && parts.total > 0) setAsking(true);
     else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.", { icon: "st-idle" });
   }, [stopAsked, data, n, parts]);
 
@@ -422,9 +484,9 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
         <h1 className="rp-title">
           Running by itself <span className="rp-count">{n}</span>
         </h1>
-        {n > 0 && (
+        {(parts?.total || 0) > 0 && (
           <Button size="sm" variant="secondary" onClick={() => setAsking(true)}>
-            {"Stop all " + n + "…"}
+            {"Stop all " + parts!.total + "…"}
           </Button>
         )}
       </div>
@@ -483,7 +545,7 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
-            void stopAll(parts.total);
+            void stopAll(parts.total, parts.working);
           }}
         />
       )}

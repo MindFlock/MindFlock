@@ -113,7 +113,7 @@ describe("the Enter row", () => {
 
   it("leads the list, above Dispatch (sending stays one row down)", () => {
     const src = code("components/omnibox/TopBox.tsx");
-    expect(src).toMatch(/const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk \? commandFor\(text,/);
+    expect(src).toMatch(/const cmd = !timed && mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk \? commandFor\(text,/);
     expect(src).toMatch(/if \(cmd\) lead = commandRow\(cmd, actions, themeLight\);/);
     // "Best match" is pushed before the Dispatch section.
     expect(src.indexOf('out.push({ id: "lead", label: "Best match", rows: [lead] });')).toBeLessThan(src.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));

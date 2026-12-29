@@ -410,8 +410,9 @@ class GitWorktreeOpsMixin:
                 RuntimeError("failed to check worktree path: {}".format(stat_err))
             )
 
-        # Delete the branch using git CLI, but skip if pre-existing.
-        if not self.isExistingBranch:
+        # Delete the branch using git CLI, but skip if pre-existing, or kept
+        # on purpose (its commits are nowhere else: core.branch_keep).
+        if not self.isExistingBranch and not getattr(self, "keepBranch", False):
             try:
                 self.run_git_command(self.repoPath, "branch", "-D", self.branchName)
             except Exception as err:  # noqa: BLE001

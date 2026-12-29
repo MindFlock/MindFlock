@@ -94,15 +94,15 @@ def test_a_schedule_with_no_time_never_reads_as_scheduled_on_the_phone():
 @needs_node
 def test_the_actions_follow_the_servers_state_and_undo_can():
     session = {"kind": "session", "title": "api-auth"}
-    # Inside the grace: Undo, Elsewhere.
+    # Inside the grace: Undo, Move it.
     assert labels({"state": "waiting", "to": session, "undo": {"can": True}}) == [
         "Undo",
-        "Elsewhere…",
+        "Move it…",
     ]
     # Typed into an agent: it cannot be taken back.
     assert labels({"state": "sent", "to": session, "undo": {"can": False}}) == [
         "Send a correction…",
-        "Elsewhere…",
+        "Move it…",
     ]
     # A new session still starting: no action until the server says more.
     assert (
@@ -400,3 +400,171 @@ def test_send_asks_instead_of_dispatching_a_command_on_a_session():
     assert 'button("dsp-act is-primary", "Open " + r.name' in src
     mobile = (STATIC / "mobile.js").read_text()
     assert "window.MindFlockDispatch.hooks({" in mobile
+
+
+#: What the scratch app's POST /api/dispatch/preview answered for v1-fleet
+#: (the desktop's vitest reads the same file).
+PREVIEWS = json.loads(
+    (ROOT / "frontend/src/__tests__/fixtures/v1FleetPreviews.json").read_text("utf-8")
+)
+
+
+@needs_node
+def test_the_phone_line_says_what_is_sent_for_the_real_previews():
+    """judge 10 newcomer 1-2, daily 3: the line names the place Send uses,
+    a reply's kind and the project; a held line is sent held."""
+    texts = [
+        "use postgres for the dashboard stats",
+        "no, don't add redis, use the cache we already have",
+        "update the README in acme-web",
+        "tomorrow morning, bump the dependencies in acme-web",
+        "later: bump the node version in CI",
+        "fix the typo in the README footer",
+    ]
+    pieces = [PREVIEWS[t]["pieces"][0] for t in texts]
+    got = run(
+        "[" + ",".join(f"D.planLine({json.dumps(p)}).where" for p in pieces) + "]"
+    )
+    assert got == [
+        "→ worker-schema · as its answer: Postgres",
+        "→ billing-export · answers No, with your words",
+        "→ New session · update-readme-acme-web · in acme-web",
+        "→ Scheduled · Once tomorrow at 9:00 · in acme-web",
+        "→ Saved as an idea",
+        "Not sure where this goes",
+    ]
+    held = pieces[-1]
+    assert run(
+        "[" + ",".join(f"D.choiceLabel({json.dumps(c)})" for c in held["choices"]) + "]"
+    ) == ["New session in acme-web", "New session in acme-api"]
+    preview = {"text": texts[-1], "pieces": [held]}
+    body = run(f"D.sendBody({json.dumps(texts[-1])}, {json.dumps(preview)}, {{}})")
+    assert body["pieces"] == [{"quote": held["quote"], "held": True}]
+
+
+@needs_node
+def test_move_it_stays_on_what_you_sent_and_keeps_it_as_an_idea():
+    """Judge 10 D3: a session a piece wrongly started is still moved once its
+    Undo has passed, and the move offers Keep it as an idea beside the
+    sessions. Held pieces are sent elsewhere, not moved."""
+    started = {"state": "sent", "to": {"kind": "new", "title": "fix-footer"}}
+    assert labels(dict(started, undo={"can": False})) == ["Move it…"]
+    got = run(
+        "[D.moveRowLabel({state: 'sent'}, false, {kind: 'idea'}),"
+        " D.moveRowLabel({state: 'sent'}, false, {kind: 'session', title: 'api-auth'}),"
+        " D.moveRowLabel({state: 'held'}, true, {kind: 'idea'})]"
+    )
+    assert got == ["Keep it as an idea", "Send to api-auth", "Save as an idea"]
+
+
+@needs_node
+def test_the_phone_finds_a_computer_however_it_is_spaced_or_cased():
+    """The top box's rule (pass-sessions): "move flaky-ci to mac mini" in any
+    spelling of the computer; any other "to …" is still a task."""
+    data = json.loads(VERB_CASES.read_text())
+    s, c = json.dumps(data["sessions"]), json.dumps(data["computers"])
+    got = run(
+        "['mac mini', 'Mac-Mini', 'macmini', 'ethans mac mini', 'the cloud', 'pc']"
+        f".map(w => {{ const a = D.verbOnName('move flaky-ci to ' + w, {s}, {c}); return a && a.computer; }})"
+    )
+    assert got == ["mac-mini", "mac-mini", "mac-mini", "mac-mini", None, None]
+
+
+@needs_node
+def test_bring_back_on_a_moved_session_is_bring_back_not_a_reopen():
+    data = json.loads(VERB_CASES.read_text())
+    away = data["sessions"] + [
+        {
+            "name": "ledger-sync",
+            "title": "mac-mini::ledger-sync",
+            "device_label": "mac-mini",
+        }
+    ]
+    closed = data["closed"] + [
+        {"name": "ledger-sync", "title": "ledger-sync", "id": "c9", "exists": True}
+    ]
+    a, s, c = json.dumps(away), json.dumps(closed), json.dumps(data["computers"])
+    got = run(
+        f"(() => {{ const b = D.verbOnName('bring back ledger-sync', {a}, [], {s});"
+        f" const r = D.verbOnName('reopen ledger-sync', {a}, [], {s});"
+        " return [b.bringBack, b.tie, b.hits.map(h => h.title), b.closed, D.verbQuestion(b),"
+        " !!r.bringBack, r.hits.map(h => h.title)]; })()"
+    )
+    assert got[:5] == [
+        True,
+        False,
+        ["mac-mini::ledger-sync"],
+        [False],
+        "Bring back ledger-sync to this computer?",
+    ]
+    # "reopen" says what it says: the closed one comes first, as before.
+    assert got[5] is False
+    assert got[6][0] == "ledger-sync"
+
+
+@needs_node
+def test_the_phone_shows_the_kinds_rows_in_the_desktops_words():
+    """brief w130: a reminder, a question about a session, a question to the
+    tool and a command show on the phone as on the desktop."""
+    got = run(
+        "["
+        "D.placeLabel({kind: 'remind', when: 'Once tomorrow at 9:00'}),"
+        "D.placeLabel({kind: 'remind', when: ''}),"
+        "D.choiceLabel({kind: 'remind', when: 'Once Thu 31 Dec at 9:00'}),"
+        "D.kindAction({to: null, ask: 'status', look: 'search-index'}),"
+        "D.kindAction({to: null, ask: 'help'}),"
+        "D.kindAction({to: null, offer_help: true}).kind,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'restart', title: 'db-migration'}, why: 'w'}).words,"
+        "D.serverCommandText({verb: 'reopen', title: 'mac-mini::ledger-sync', back: true}),"
+        "D.serverCommandText({verb: 'rename', title: 'usage-report', to: 'usage-monthly'}),"
+        "D.kindAction({to: {kind: 'idea'}, ask: 'help'})"
+        "]"
+    )
+    assert got == [
+        "Your list · remind you tomorrow at 9:00",
+        "Your list · remind you with no date",
+        "Add to your list · Thu 31 Dec at 9:00",
+        {"kind": "open", "title": "search-index", "label": "Open search-index"},
+        {"kind": "ask", "label": "Ask MindFlock"},
+        "ask",
+        "restart db-migration",
+        "bring back ledger-sync",
+        "rename usage-report to usage-monthly",
+        None,
+    ]
+
+
+@needs_node
+def test_the_phone_shows_judge_12s_kinds_in_the_desktops_words():
+    """Needs you, a diff, a waiting question and a ship are rows of their
+    own; delete is the close question (the words verbOnName reads)."""
+    got = run(
+        "["
+        "D.kindAction({to: null, ask: 'needs_you'}),"
+        "D.kindAction({to: null, ask: 'status', look: 'api-docs', look_tab: 'diff'}).label,"
+        "D.kindAction({to: null, ask: 'status', look: 'billing-export', look_tab: 'question'}).label,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'ship', title: 'docs-refresh'}}).label,"
+        "D.kindAction({to: null, ask: 'command', command: {verb: 'close', title: 'worker-api'}, why: 'w'}).words"
+        "]"
+    )
+    assert got == [
+        {"kind": "needs", "label": "Open Needs you"},
+        "Open api-docs\u2019s diff",
+        "Open billing-export\u2019s question",
+        "Open docs-refresh to ship it",
+        "close worker-api",
+    ]
+
+
+@needs_node
+def test_the_phone_keeps_the_typed_words_over_a_reload_until_sent():
+    got = run(
+        "(() => { const m = {}; global.localStorage = {"
+        " setItem: (k, v) => { m[k] = String(v); }, getItem: (k) => (k in m ? m[k] : null),"
+        " removeItem: (k) => { delete m[k]; } };"
+        " D.keepDraft('tell flaky-ci to retry'); const a = D.keptDraft();"
+        " D.keepDraft('   '); const b = D.keptDraft();"
+        " D.keepDraft('x'); D.keepDraft(''); const c = D.keptDraft();"
+        " return [a, b, c]; })()"
+    )
+    assert got == ["tell flaky-ci to retry", "", ""]

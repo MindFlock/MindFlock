@@ -119,6 +119,11 @@ describe("the keys", () => {
     expect(cardKey({ key: "Enter", isComposing: true })).toBeNull();
     expect(cardKey({ key: "a" })).toBeNull();
   });
+  it("Enter on the agent card just clicked continues (judge 11, finding 11); on one not picked it does not", () => {
+    const tile = (checked: string) => ({ tagName: "BUTTON", getAttribute: (n: string) => (n === "role" ? "radio" : n === "aria-checked" ? checked : null) });
+    expect(cardKey({ key: "Enter", target: tile("true") })).toBe("next");
+    expect(cardKey({ key: "Enter", target: tile("false") })).toBeNull();
+  });
 });
 
 describe("when it opens", () => {

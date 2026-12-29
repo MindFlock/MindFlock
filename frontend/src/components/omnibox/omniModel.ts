@@ -354,7 +354,7 @@ export type FootState = "list" | "many" | "sent";
 export function footerWords(state: FootState, mac: boolean): string {
   const words =
     state === "sent"
-      ? "Esc closes · each session's tile shows “You sent: …”"
+      ? "Esc closes · Undo stays a few seconds"
       : state === "many"
         ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close"
         : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close";

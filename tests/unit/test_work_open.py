@@ -245,7 +245,7 @@ def test_listing_has_the_contract_shape_and_hides_done():
         _item("D", merged_at=NOW, check={"state": "failed", "detail": "bad"}),
     )
     got = wo.listing(rows=[])
-    assert set(got) == {"items", "counts", "ask_project"}
+    assert set(got) == {"items", "counts", "ask_project", "set_aside"}
     assert set(got["counts"]) == {
         "building",
         "you",
@@ -267,9 +267,11 @@ def test_listing_has_the_contract_shape_and_hides_done():
         "since",
         "line",
         "why",
+        "merged",
         "session_open",
         "evidence",
         "check_id",
+        "card_id",
         "actions",
         "wait_text",
         "old",
@@ -833,7 +835,11 @@ def test_the_check_prompt_only_looks():
     assert text.startswith("It runs at: https://acme.test.")
     for word in ("sign-ups", "purchases", "messages", "deploys", "real data"):
         assert word in text
-    assert "project's own notes" in text
+    # It names the section the verify prompt really has (read cold in the
+    # live round: "the project's own notes above" named nothing there), and
+    # it overrides the person-step rules' "do any setup their step needs".
+    assert "the repository's standing instructions above" in text
+    assert "no setting things up for a person's step" in text
     assert "Never ask for, use or write down a sign-in" in text
     assert len(text) <= 2000
 

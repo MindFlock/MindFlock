@@ -647,3 +647,16 @@ def test_a_standing_jobs_role_is_its_task():
 )
 def test_the_good_ones_stay_good(prompt, want):
     assert task_headline(prompt) == want
+
+
+# --------------------------------------------------------------------------- #
+# D11: the person's words are kept
+# --------------------------------------------------------------------------- #
+def test_a_request_id_stays_a_request_id():
+    assert task_headline("add a request id header to acme-api responses") == (
+        "Add a request id header to acme-api responses"
+    )
+    assert "id" in task_headline("the user id is wrong on the profile page").split()
+    assert "ill-formed" in task_headline("im not sure the ill-formed json is handled")
+    # A written "I'd" is kept as written.
+    assert task_headline("I'd like the toolbar on the right") == "Put toolbar on right"

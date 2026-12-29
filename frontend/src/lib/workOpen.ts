@@ -65,6 +65,10 @@ export interface WorkItem {
   session_open: boolean;
   evidence: string;
   check_id: string | null;
+  /** Its own card in Needs you (the server's card id), "" when it has none
+   * of its own (its session's card speaks): Open card opens THAT card,
+   * also when its session is closed or gone. */
+  card_id?: string;
   actions: WorkAction[];
 }
 
@@ -83,6 +87,9 @@ export interface WorkOpenList {
   counts: WorkCounts;
   /** Projects to ask "Where does it run once it's merged?" about. */
   ask_project: Array<{ slug: string; project: string }>;
+  /** Set aside by the person (not deleted), newest first: the quiet
+   * "Set aside (n)" fold at the end, with Reopen. Absent on an older server. */
+  set_aside?: WorkItem[];
 }
 
 export const NOT_DONE = "Not done yet";
@@ -132,6 +139,11 @@ export function openCount(list: Pick<WorkOpenList, "items"> | null | undefined):
 /** The old items, oldest first: one folded line under the groups. Pure. */
 export function oldWork(items: readonly WorkItem[]): WorkItem[] {
   return items.filter((i) => i.old && isOpenStage(i.stage)).sort((a, b) => (a.since || 0) - (b.since || 0));
+}
+
+/** The set-aside fold's words: "Set aside (3)". */
+export function setAsideLine(n: number): string {
+  return "Set aside (" + n + ")";
 }
 
 /** The folded line's words: "12 older, not merged". */
@@ -234,7 +246,9 @@ export function workSays(inst: { work?: WorkRef | null; pr_merged?: boolean | nu
   if (w.stage === "failed") return { state: "failed", line, blocksLanded: true };
   // Being built and not merged: the session's own state says it all; only
   // Landed is ruled out.
-  if (w.stage === "building" && !inst?.pr_merged) return null;
+  // Merged is the work's own fact when it says (judge 10, daily 7).
+  const merged = typeof w.merged === "boolean" ? w.merged : !!inst?.pr_merged;
+  if (w.stage === "building" && !merged) return null;
   // Ready for your review, not merged: the row says that itself.
   if (w.stage === "you" && w.merged === false && inst?.ready_to_check) return null;
   return { state: "waiting", line, blocksLanded: true };
@@ -251,7 +265,7 @@ export function mayLand(inst: { work?: WorkRef | null } | null | undefined): boo
 
 export const WORK_OPEN_KEY = ["work-open"] as const;
 const POLL_MS = 30_000;
-export const EMPTY_WORK: WorkOpenList = { items: [], counts: { building: 0, you: 0, deploy: 0, checking: 0, failed: 0, old: 0 }, ask_project: [] };
+export const EMPTY_WORK: WorkOpenList = { items: [], counts: { building: 0, you: 0, deploy: 0, checking: 0, failed: 0, old: 0 }, ask_project: [], set_aside: [] };
 
 /** Read a body as the list, tolerating an older or partial server. Pure. */
 export function parseWorkOpen(body: unknown): WorkOpenList {
@@ -259,25 +273,29 @@ export function parseWorkOpen(body: unknown): WorkOpenList {
   const items = Array.isArray(b.items) ? b.items.filter((i) => i && typeof i === "object" && i.id) : [];
   const c = (b.counts || {}) as Partial<WorkCounts>;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const aside = Array.isArray(b.set_aside) ? b.set_aside.filter((i) => i && typeof i === "object" && i.id) : [];
+  const one = (i: WorkItem): WorkItem => ({
+    ...i,
+    title: clean(i.title),
+    task: String(i.task || ""),
+    repo: clean(i.repo),
+    project: clean(i.project),
+    branch: clean(i.branch),
+    device: clean(i.device),
+    pr_url: clean(i.pr_url),
+    line: clean(i.line),
+    why: clean(i.why),
+    evidence: String(i.evidence || ""),
+    since: num(i.since),
+    session_open: !!i.session_open,
+    check_id: i.check_id || null,
+    card_id: clean(i.card_id),
+    actions: Array.isArray(i.actions) ? i.actions : [],
+    old: i.old === true,
+  });
   return {
-    items: items.map((i) => ({
-      ...i,
-      title: clean(i.title),
-      task: String(i.task || ""),
-      repo: clean(i.repo),
-      project: clean(i.project),
-      branch: clean(i.branch),
-      device: clean(i.device),
-      pr_url: clean(i.pr_url),
-      line: clean(i.line),
-      why: clean(i.why),
-      evidence: String(i.evidence || ""),
-      since: num(i.since),
-      session_open: !!i.session_open,
-      check_id: i.check_id || null,
-      actions: Array.isArray(i.actions) ? i.actions : [],
-      old: i.old === true,
-    })),
+    items: items.map(one),
+    set_aside: aside.map(one),
     counts: { building: num(c.building), you: num(c.you), deploy: num(c.deploy), checking: num(c.checking), failed: num(c.failed), old: num(c.old) },
     ask_project: Array.isArray(b.ask_project) ? b.ask_project.filter((p) => p && p.slug) : [],
   };
@@ -352,6 +370,16 @@ export interface ProductionAnswer {
 
 /** The sensible default: wait ten minutes after the merge. */
 export const DEFAULT_MINUTES = 10;
+
+/** What saving where a project runs did, with its name (judge 10, newcomer
+ * 11): "acme-web: checks web.acme.test after each deploy". Pure. */
+export function productionSaid(project: string, a: Pick<ProductionAnswer, "kind" | "where">): string {
+  const name = project.trim() || "This project";
+  if (a.kind === "nothing") return name + ": nothing to deploy, merged is done";
+  if (a.kind === "later") return name + ": merged is done for now. Say where it runs from Settings";
+  const where = a.where.trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  return where ? name + ": checks " + where + " after each deploy" : name + ": checked live after each deploy";
+}
 
 export function defaultAnswer(slug: string, kind: ProductionKind = "runs"): ProductionAnswer {
   return { slug, kind, where: "", ready: "minutes", minutes: DEFAULT_MINUTES, version_url: "" };

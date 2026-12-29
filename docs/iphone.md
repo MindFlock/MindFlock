@@ -449,12 +449,12 @@ load, and neither the demo nor the last-seen view opens a page.
 ## For the owner: what only your Apple account can do
 
 In this order. Nothing below has been done; every file named is in the
-repository, ready. The App Store details (name candidates, export
+repository, ready. The App Store details (the name, export
 compliance, likely refusals, every blank) are in
 [ios/APP-STORE.md](../ios/APP-STORE.md).
 
-1. **Pick the store name (OD-75).** "MindFlock" is taken on the App Store.
-   Write the choice in `ios/fastlane/metadata/en-US/name.txt`.
+1. **The store name (OD-75)** is chosen: "MindFlock: Coding Agents", in
+   `ios/fastlane/metadata/en-US/name.txt`. Step 7 shows whether it is free.
 2. **Choose the bundle id** under a domain you control and write it in
    `MF_BUNDLE_ID` (`ios/Config/MindFlock.xcconfig`; `ai.mindflock.app` is a
    placeholder). The extensions follow it: `<id>.NotificationService`,

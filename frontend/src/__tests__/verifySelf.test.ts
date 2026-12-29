@@ -107,6 +107,12 @@ describe("the verify pill", () => {
     expect(needsYouAction(s)?.act).toBe("verify");
   });
 
+  it("open work's live check (verify.live): no Verify reason, the row's work speaks (judge 10, daily 1)", () => {
+    const s = ss({ verify: verify({ state: "failed", failed_steps: FAILED, live: true }) });
+    expect(s.reason).not.toBe("verify_failed");
+    expect(s.label).not.toBe("Verify failed");
+  });
+
   it("blocked: Verify blocked, with why", () => {
     const s = ss({ verify: verify({ state: "blocked", detail: "no browser on this machine" }) });
     expect(s).toMatchObject({ state: "needs_you", reason: "verify_blocked", label: "Verify blocked", inBell: true });

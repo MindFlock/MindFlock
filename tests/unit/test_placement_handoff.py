@@ -298,7 +298,8 @@ class _World:
         self.aborted = []
         self.abort_bodies = []
         self.there_queue = []
-        dev = {"key": "rig", "host": "ML-Rig-2023"}
+        # A computer on this MindFlock (its hello says how a session moves in).
+        dev = {"key": "rig", "host": "ML-Rig-2023", "moves": R.MOVE_PROTO}
         monkeypatch.setattr(SS, "resolve_device", lambda d: dev)
         monkeypatch.setattr(
             SS,
@@ -421,6 +422,19 @@ class TestMove:
         # No account, no login, no transcript in what was sent.
         assert not {"profile_id", "launch_args", "auth", "token"} & set(body)
         assert L.rows()[0]["kind"] == "move.done"
+
+    def test_a_done_move_names_the_folder_it_left_and_its_tree(
+        self, tmp_path, monkeypatch
+    ):
+        """What the finished-session cleanup reads: the folder this side
+        kept (closed, not wiped) and its tree as it went — a folder still at
+        that tree holds nothing the other computer lacks."""
+        w = _World(tmp_path, monkeypatch)
+        wt = w.src
+        res = w.move(reason="moved by hand")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        assert res["left_folder"] == wt
+        assert res["left_tree"] == Hd.tree_of(wt)
 
     def test_the_copy_there_is_the_same_session(self, tmp_path, monkeypatch):
         """T-107: the create carries the session's lineage_id and why it

@@ -444,6 +444,9 @@ CASES: List[Tuple[str, List[str], str]] = [
 
 def _where(piece: dict) -> str:
     to = piece.get("to")
+    if not to and piece.get("ask") == "status":
+        # A question about a session opens that session (brief w130).
+        return str(piece.get("look") or "")
     if not to:
         return "ask"
     kind = to.get("kind")
@@ -453,7 +456,7 @@ def _where(piece: dict) -> str:
 
 
 def _kind_of_wrong(got: str, want: List[str]) -> str:
-    places = {"new", "idea", "schedule", "ask", "ticket"}
+    places = {"new", "idea", "schedule", "ask", "ticket", "remind"}
     want_sessions = [w for w in want if w not in places]
     if got == "new" and want_sessions:
         return "duplicate"
@@ -672,8 +675,8 @@ LEAD: List[Tuple[str, List[str], str]] = [
     ),
     (
         "remind me tomorrow to call the accountant",
-        ["schedule|idea|ask"],
-        "not work",
+        ["remind|schedule|idea|ask"],
+        "not work: the person's own list (brief w130)",
     ),
     (
         "rate limiter should be 100 a minute not 60",

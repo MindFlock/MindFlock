@@ -129,6 +129,17 @@ export interface NewSessionSubmitCtx {
   /** The Where chip's "start here anyway": the next create here carries
    * `start_anyway`, once, so no question follows the click. */
   startAnywayRef?: MutableRefObject<boolean>;
+  /** The server found no folder at `path` (400 `reason: "no_folder"`): mark
+   * the folder missing, so the line under it says so with Create this
+   * folder, and say true to come back on the short form (newcomer judge 10,
+   * finding 12: it opened the long one, the folder half off the top). */
+  onNoFolder?: (path: string) => boolean;
+}
+
+/** A refusal that is about the folder alone: the server found nothing there. */
+export function noFolderPath(err: unknown): string {
+  const body = err instanceof ApiError ? (err as ApiError & { body?: { reason?: string; path?: string } }).body : null;
+  return body && typeof body === "object" && body.reason === "no_folder" ? String(body.path || "") || " " : "";
 }
 
 /** A start this computer is too short for, with a computer of yours that has
@@ -230,7 +241,8 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
    * impossible to be scrolled away from. */
   const failCreate = (msg: string) => {
     setError(msg);
-    toast(msg, { duration: 9000 });
+    // An error, marked as one: never the plain toast's tick beside it.
+    toast(msg, { duration: 9000, error: true });
   };
 
   /** The create body for one session.
@@ -413,6 +425,20 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
         // Not a failure: the same form, on page 1 where the Where chip is,
         // with the task still in the box. Nothing to fix, so no error line.
         setError("");
+        const ui = useUi.getState();
+        if (ui.openDialog !== "new-session") {
+          failedReopen.current = true;
+          setPage(1);
+          ui.openDialogFor("new-session");
+        }
+        return false;
+      }
+      // No folder there: the same short form, the line under the folder
+      // saying so with Create this folder — nothing else to fix.
+      const missing = noFolderPath(err);
+      if (missing && ctx.onNoFolder?.(missing.trim())) {
+        setError("");
+        toast((err as Error).message, { duration: 9000, error: true });
         const ui = useUi.getState();
         if (ui.openDialog !== "new-session") {
           failedReopen.current = true;

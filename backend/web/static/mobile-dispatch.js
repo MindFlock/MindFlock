@@ -28,24 +28,69 @@ var MindFlockDispatch = (function () {
   var MOVING = { waiting: 1, sending: 1, undoing: 1, stopping: 1, queued: 1 };
 
   // ---- pure rules (tests/unit/test_mobile_dispatch.py runs them in node) ----
+  // The project a new session or a schedule runs in ("acme-web"), "" when
+  // none is set (judge 10 newcomer 2: the line must say it).
+  function projectOf(p) {
+    if (p.repo_name) return String(p.repo_name);
+    var path = String(p.repo_path || "").replace(/[\\/]+$/, "");
+    return path ? path.split(/[\\/]/).pop() : "";
+  }
+  function inProject(p) {
+    var name = projectOf(p);
+    return name ? " \u00b7 in " + name : "";
+  }
+  // What a reply does at its session ("as its answer", "answers No").
+  function sessionHow(p) {
+    if (p.deny) return p.note ? " \u00b7 answers No, with your words" : " \u00b7 answers No";
+    if (p.choice) return " \u00b7 as its answer: " + p.choice;
+    if (p.answer) return " \u00b7 as its answer";
+    return "";
+  }
   function placeLabel(p) {
     if (!p) return "";
-    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ");
-    if (p.kind === "new") return p.title ? "New session \u00b7 " + p.title : "New session";
+    if (p.kind === "session") return [p.title].concat(p.also || []).join(", ") + sessionHow(p);
+    if (p.kind === "new") return (p.title ? "New session \u00b7 " + p.title : "New session") + inProject(p);
     if (p.kind === "idea") return "Saved as an idea";
     // No time: never "Scheduled" (judge 8 finding 2: a schedule without a
     // time must not read as set).
-    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when : "Not scheduled yet";
+    if (p.kind === "schedule") return p.when ? "Scheduled \u00b7 " + p.when + inProject(p) : "Not scheduled yet";
     if (p.kind === "ticket") return "Started " + (p.id || "");
+    if (p.kind === "remind") return "Your list \u00b7 remind you " + (remindWhen(p) || "with no date");
     return "";
+  }
+  // A reminder's date in the top box's words (thoughts.ts placeWords).
+  function remindWhen(p) { return String(p.when || "").replace(/^Once /, ""); }
+  // The server's command as words the verb rule reads (the top box's
+  // serverCommandText): "restart db-migration", "move X to Y", "bring back X".
+  function serverCommandText(c) {
+    if (!c || !c.title) return "";
+    if (c.back) return "bring back " + String(c.title).split("::").pop();
+    if (c.verb === "move" || c.verb === "rename") return c.to ? c.verb + " " + c.title + " to " + c.to : "";
+    return (c.verb === "resume" ? "wake" : c.verb) + " " + c.title;
+  }
+  // What a held piece's kind offers (brief w130), the desktop's words:
+  // a question about a session opens it; a question to the tool is asked
+  // of MindFlock; a command is done on the session, never typed.
+  function kindAction(p) {
+    if (!p || p.to) return null;
+    if (p.ask === "needs_you") return { kind: "needs", label: "Open Needs you" };
+    if (p.ask === "status" && p.look && p.look_tab === "diff") return { kind: "open", title: p.look, tab: "diff", label: "Open " + String(p.look).split("::").pop() + "\u2019s diff" };
+    if (p.ask === "status" && p.look && p.look_tab === "question") return { kind: "open", title: p.look, tab: "question", label: "Open " + String(p.look).split("::").pop() + "\u2019s question" };
+    if (p.ask === "status" && p.look) return { kind: "open", title: p.look, label: "Open " + String(p.look).split("::").pop() };
+    if (p.ask === "command" && p.command && p.command.verb === "ship" && p.command.title)
+      return { kind: "open", title: p.command.title, tab: "diff", ship: true, label: "Open " + String(p.command.title).split("::").pop() + " to ship it" };
+    if (p.ask === "command" && p.command) return { kind: "command", words: serverCommandText(p.command), label: p.why || "A command for MindFlock." };
+    if (p.ask === "help" || p.offer_help) return { kind: "ask", label: "Ask MindFlock" };
+    return null;
   }
   function choiceLabel(p) {
     if (!p) return "";
     if (p.kind === "session") return "Send to " + p.title;
-    if (p.kind === "new") return "Start a new session";
+    if (p.kind === "new") return projectOf(p) ? "New session in " + projectOf(p) : "Start a new session";
     if (p.kind === "idea") return "Save as an idea";
     if (p.kind === "schedule") return p.when ? "Schedule it \u00b7 " + p.when : "Schedule it";
     if (p.kind === "ticket") return "Start " + (p.id || "");
+    if (p.kind === "remind") return "Add to your list" + (remindWhen(p) ? " \u00b7 " + remindWhen(p) : "");
     return "";
   }
   function movingWords(p, nowMs) {
@@ -76,22 +121,32 @@ var MindFlockDispatch = (function () {
     n = Math.min(PIECES_MAX, n);
     return n ? n + (n === 1 ? " thought" : " thoughts") + " so far" : "";
   }
+  // A piece that landed somewhere (going, sent, in a queue) is moved, with
+  // the desktop's words: "Move it…", "Keep it as an idea" (judge 10, D3); a
+  // held, taken-back or failed one is sent elsewhere.
+  var MOVE_IT = "Move it\u2026", ELSEWHERE = "Elsewhere\u2026", KEEP_AS_IDEA = "Keep it as an idea";
+  function landed(p) { return p.state === "waiting" || p.state === "sent" || p.state === "queued"; }
+  // A row of the menu a piece's Move it… / Elsewhere… opens.
+  function moveRowLabel(p, held, to) { return !held && landed(p) && to.kind === "idea" ? KEEP_AS_IDEA : choiceLabel(to); }
   // The actions a piece offers now, from the server's state and undo.can.
   // [{act, label, primary?, choice?}]
   function actionsFor(p) {
     var out = [];
     if (p.state === "held") {
       (p.choices || []).slice(0, 2).forEach(function (c, k) { out.push({ act: "pick", label: choiceLabel(c), primary: k === 0, choice: k }); });
-      out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "elsewhere", label: ELSEWHERE });
     } else if (p.state === "undone") {
-      out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "again", label: "Send it again" }, { act: "elsewhere", label: ELSEWHERE });
     } else if (p.state === "failed") {
-      out.push({ act: "again", label: p.memory_confirm ? "Start anyway" : "Try again" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "again", label: p.memory_confirm ? "Start anyway" : "Try again" }, { act: "elsewhere", label: ELSEWHERE });
     } else if (p.undo && p.undo.can) {
       out.push({ act: "undo", label: "Undo" });
-      if (p.state === "waiting" || p.state === "sent" || p.state === "queued") out.push({ act: "elsewhere", label: "Elsewhere\u2026" });
+      if (landed(p)) out.push({ act: "elsewhere", label: MOVE_IT });
     } else if (p.to && p.to.kind === "session" && (p.state === "sent" || p.state === "queued")) {
-      out.push({ act: "correct", label: "Send a correction\u2026" }, { act: "elsewhere", label: "Elsewhere\u2026" });
+      out.push({ act: "correct", label: "Send a correction\u2026" }, { act: "elsewhere", label: MOVE_IT });
+    } else if (p.to && p.to.kind === "new" && p.state === "sent") {
+      // The session it started, past Undo: still moved (it is stopped).
+      out.push({ act: "elsewhere", label: MOVE_IT });
     }
     return out;
   }
@@ -141,14 +196,30 @@ var MindFlockDispatch = (function () {
     if (name.indexOf(word) >= 0) return 3;
     return -1;
   }
+  // A computer's name with its spaces, dashes and dots taken out: "mac mini",
+  // "Mac-Mini" and "macmini" all name mac-mini (the top box's computerCalled).
+  function squash(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function computerNames(d) {
+    var host = String(d.host || "").toLowerCase();
+    return [String(d.device || "").toLowerCase(), host, host.replace(/\.local$/, "")].filter(Boolean);
+  }
+  function computerCalled(computers, said) {
+    var list = computers || [];
+    var exact = list.filter(function (d) { return computerNames(d).indexOf(said) >= 0; })[0];
+    if (exact) return exact;
+    var want = squash(said);
+    var hits = want.length >= 3 ? list.filter(function (d) { return computerNames(d).some(function (n) { return squash(n) === want; }); }) : [];
+    return hits.length === 1 ? hits[0] : null;
+  }
   function verbOnName(text, sessions, computers, closed) {
     var t = String(text || "").trim();
     if (!t || t.indexOf("\n") >= 0 || t.length > 80) return null;
     var said = t.replace(/[.!?\u2026]+$/, "").replace(/[,\s]+please$/i, "").trim();
     t = t.toLowerCase().replace(/[.!?\u2026]+$/, "")
       .replace(/^(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|hey|now)[,\s]+)+/, "")
-      .replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim()
-      .replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
+      .replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+    var back = /^bring back |^bring .+ back$/.test(t);
+    t = t.replace(/^bring back /, "reopen ").replace(/^bring (.+) back$/, "reopen $1");
     var m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
     if (!m || !Object.prototype.hasOwnProperty.call(NAME_VERBS, m[1])) return null;
     var verb = NAME_VERBS[m[1]];
@@ -157,10 +228,7 @@ var MindFlockDispatch = (function () {
     if (verb === "move") {
       var to = /^(.+?) (?:over )?to (?:the )?(.+?)(?: (?:computer|machine|mac|pc))?$/.exec(rest);
       if (to) {
-        var c = (computers || []).filter(function (d) {
-          var host = String(d.host || "").toLowerCase();
-          return [String(d.device || "").toLowerCase(), host, host.replace(/\.local$/, "")].indexOf(to[2]) >= 0;
-        })[0];
+        var c = computerCalled(computers, to[2]);
         if (!c) return null;
         computer = c.device;
         rest = to[1];
@@ -193,17 +261,31 @@ var MindFlockDispatch = (function () {
       scored.push({ r: r, s: s, i: i });
     });
     if (!scored.length) return null;
+    // "bring back X" where X moved to another computer: Bring back that copy,
+    // never reopen the original it left here (that would be a second copy).
+    if (back) {
+      var away = {};
+      scored.forEach(function (x) { if (x.i >= shut.length && String(x.r.title || "").indexOf("::") >= 0) away[String(x.r.title).split("::").pop().toLowerCase()] = 1; });
+      scored = scored.filter(function (x) { return !(x.i < shut.length && away[String(x.r.name || x.r.title || "").split("::").pop().toLowerCase()]); });
+    }
     scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
     var top = scored.slice(0, 3);
-    return {
+    var out = {
       verb: verb, query: rest, computer: computer, to: to,
       hits: top.map(function (x) { return x.r; }),
       closed: top.map(function (x) { return x.i < shut.length; }),
       tie: scored.length > 1 && scored[0].s === scored[1].s,
     };
+    if (back && verb === "reopen") out.bringBack = true;
+    return out;
   }
   // The question the phone asks instead of sending: "Close add-health-
   // endpoint-returns?", or "Close which one?" when two fit equally.
+  // Said as "bring back …" on a session that moved to another computer: that
+  // is Bring back (the move home), not a reopen.
+  function movedAway(ask, i) {
+    return !!(ask && ask.bringBack && ask.verb === "reopen" && !ask.closed[i] && String((ask.hits[i] || {}).title || "").indexOf("::") >= 0);
+  }
   function verbQuestion(ask) {
     if (!ask) return "";
     var who = ask.tie ? "which one" : ask.hits[0].name;
@@ -211,6 +293,8 @@ var MindFlockDispatch = (function () {
     // Reopen: a closed one comes back; an open one whose agent is down
     // restarts (its row's `offer`: Restart, Start, Wake); one that runs is
     // only opened, and the question says so.
+    if (movedAway(ask, 0) && !ask.tie)
+      return "Bring back " + who + " to this computer?";
     if (ask.verb === "reopen" && !ask.tie && !ask.closed[0])
       return ask.hits[0].offer ? ask.hits[0].offer + " " + who + "?" : who + " is open and running. Open it?";
     if (ask.verb === "sleep") return "Put " + who + " to sleep?";
@@ -230,6 +314,8 @@ var MindFlockDispatch = (function () {
         var to = pick || p.to || null;
         var one = { quote: p.quote };
         if (to) { one.to = to; if (pick) one.picked = true; }
+        // Shown held, it stays held: never sent on a place it didn't show.
+        else one.held = true;
         return one;
       }),
     };
@@ -245,6 +331,20 @@ var MindFlockDispatch = (function () {
   function hooks(h) {
     HOOKS.rows = h && h.rows || null; HOOKS.open = h && h.open || null;
     HOOKS.restart = h && h.restart || null; HOOKS.reopened = h && h.reopened || null;
+  }
+  // Open a session, on its Diff tab when asked ("show me the diff for X").
+  function openOn(title, tab) {
+    if (HOOKS.open) HOOKS.open(title);
+    if (tab !== "diff") return;
+    setTimeout(function () {
+      var b = document.querySelector('.tab[data-tab="diff"]');
+      if (b && !b.classList.contains("hidden")) b.click();
+    }, 60);
+  }
+  // Needs you, the Home page's list ("which ones are waiting on me").
+  function openNeeds() {
+    var H = typeof window !== "undefined" && window.MindFlockHome;
+    if (H && typeof H.show === "function") H.show("needs");
   }
   function nameRows() {
     if (HOOKS.rows) return HOOKS.rows() || [];
@@ -439,6 +539,7 @@ var MindFlockDispatch = (function () {
     expandedBody(sendBody(text, D.preview, D.picks)).then(function (body) { return call("POST", "/api/dispatch", body); }).then(function (j) {
       D.sending = false;
       f.value = "";
+      keepDraft("");
       D.anyway = "";
       D.preview = null;
       D.picks = {};
@@ -533,12 +634,27 @@ var MindFlockDispatch = (function () {
       box.appendChild(el("div", "dsp-plan-why", D.looking ? "Looking where it goes\u2026" : ""));
       return;
     }
+    if (pv.pieces.length === 1 && !D.picks[0]) {
+      // The server read a command: the same rows the words would give.
+      var k0 = kindAction(pv.pieces[0]);
+      if (k0 && k0.kind === "command" && k0.words && !pv.pieces[0].at) {
+        var cmd = verbOnName(k0.words, nameRows(), linkedComputers(), D.closed || []);
+        if (cmd) { paintVerbAsk(box, cmd, text); return; }
+      }
+    }
     pv.pieces.forEach(function (p, i) {
       var line = planLine(p, D.picks[i]);
       var row = el("div", "dsp-plan-row" + (line.held ? " is-held" : ""));
       var words = el("div", "dsp-plan-words");
       if (pv.pieces.length > 1) words.appendChild(el("div", "dsp-plan-q", "\u201c" + (p.quote || "") + "\u201d"));
-      words.appendChild(el("b", line.held ? "dsp-warn" : "", line.where));
+      var kh = D.picks[i] ? null : kindAction(p);
+      var head = kh && kh.kind === "needs" ? "What waits on you"
+        : kh && kh.ship ? "Ship " + String(kh.title).split("::").pop()
+        : kh && kh.kind === "open" && kh.tab === "diff" ? String(kh.title).split("::").pop() + "\u2019s changes"
+        : kh && kh.kind === "open" && kh.tab === "question" ? String(p.look).split("::").pop() + " waits on your answer"
+        : kh && kh.kind === "open" ? "A question about " + String(p.look).split("::").pop()
+        : kh && kh.kind === "ask" && p.ask === "help" ? "A question for MindFlock" : "";
+      words.appendChild(el("b", line.held && !head ? "dsp-warn" : "", head || line.where));
       if (line.why) words.appendChild(el("div", "dsp-plan-why", line.why));
       row.appendChild(words);
       var ch = button("dsp-act dsp-plan-change", "Change", function () {
@@ -550,6 +666,18 @@ var MindFlockDispatch = (function () {
       ch.setAttribute("aria-label", "Change where this goes");
       row.appendChild(ch);
       box.appendChild(row);
+      var k = D.picks[i] ? null : kindAction(p);
+      if (k && k.kind !== "command") {
+        var acts = el("div", "dsp-acts dsp-kind-acts");
+        if (k.kind === "open")
+          acts.appendChild(button("dsp-act is-primary", k.label, function () { hide(); openOn(k.title, k.tab); }));
+        if (k.kind === "needs")
+          acts.appendChild(button("dsp-act is-primary", k.label, function () { hide(); openNeeds(); }));
+        if (k.kind === "ask")
+          acts.appendChild(button("dsp-act" + (p.ask === "help" ? " is-primary" : ""), k.label, function () { askHelp(p.quote || text); }));
+        box.appendChild(acts);
+      }
+      if (D.helpAnswer && D.helpAnswer.q === (p.quote || text)) box.appendChild(el("div", "dsp-plan-why dsp-help-answer", D.helpAnswer.a));
       if (D.planMenu === i) {
         var m = el("div", "dsp-menu");
         m.setAttribute("role", "group");
@@ -595,6 +723,8 @@ var MindFlockDispatch = (function () {
       var to = ask.to;
       return button("dsp-act is-primary", "Rename " + r.name + " to " + to, function () { renameTo(r.title, to, r.title); });
     }
+    if (movedAway(ask, i))
+      return button("dsp-act is-primary", "Bring back " + r.name + " to this computer", function () { bringBackFrom(r); });
     if (ask.verb === "reopen" && ask.closed[i] && r.exists !== false)
       return button("dsp-act is-primary", "Reopen " + r.name, function () { reopenFrom(r); });
     if (ask.verb === "reopen" && !ask.closed[i] && r.offer && HOOKS.restart)
@@ -626,6 +756,32 @@ var MindFlockDispatch = (function () {
       hide();
       if (HOOKS.reopened) HOOKS.reopened((j && j.title) || r.title);
     }).catch(function (err) { verbFailed("Couldn\u2019t reopen it: " + err.message); });
+  }
+  // Bring back: the server's undo of the move that took it there
+  // (GET /api/placement/moves finds it; the top box's bringBack).
+  function bringBackFrom(r) {
+    var title = String(r.title || "");
+    var dev = r.device || title.split("::")[0];
+    var name = title.split("::").pop();
+    call("GET", "/api/placement/moves").then(function (j) {
+      var rec = ((j && j.moves) || []).filter(function (m) {
+        return m.state === "done" && (m.namespaced === title || (m.device === dev && m.remote_title === name));
+      })[0];
+      if (!rec || !rec.id) throw new Error("this computer has no record of moving it there");
+      return call("POST", "/api/placement/moves/" + encodeURIComponent(rec.id) + "/undo", {});
+    }).then(function () {
+      if (D.els) { D.els.field.value = ""; paintCount(); }
+      hide();
+    }).catch(function (err) { verbFailed("Couldn\u2019t bring it back: " + err.message); });
+  }
+  // Ask how something works: the docs' answer, shown under the question.
+  function askHelp(q) {
+    D.helpAnswer = { q: q, a: "Asking MindFlock\u2026" };
+    paintPlan();
+    call("POST", "/api/help/ask", { question: q }).then(function (j) {
+      D.helpAnswer = { q: q, a: String((j && (j.answer || j.text)) || "No answer in the docs.") };
+      paintPlan();
+    }).catch(function (err) { D.helpAnswer = { q: q, a: "Couldn\u2019t ask: " + err.message }; paintPlan(); });
   }
   // "Renamed to usage-sql", with Undo, once the box is empty again.
   function paintVerbDone(box) {
@@ -762,6 +918,7 @@ var MindFlockDispatch = (function () {
     field.placeholder = "Tell your agents anything\u2026";
     field.setAttribute("aria-label", "Tell your agents anything");
     field.addEventListener("input", paintCount);
+    field.value = keptDraft();
     form.appendChild(field);
     // Where it goes, above Send, as you type (judge 5 daily 2).
     var plan = el("div", "dsp-plan hidden");
@@ -818,9 +975,22 @@ var MindFlockDispatch = (function () {
   }
   function scrollEnd() { if (D.els) D.els.log.scrollTop = D.els.log.scrollHeight; }
 
+  // The words typed and not yet sent survive a reload (judge 12): only the
+  // text, never an attachment's contents (an attachment is a path in it).
+  var DRAFT_KEY = "mf.dispatch.draft";
+  function keepDraft(v) {
+    try {
+      if (v && v.trim()) localStorage.setItem(DRAFT_KEY, v);
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch (e) { /* private mode: nothing kept */ }
+  }
+  function keptDraft() {
+    try { return localStorage.getItem(DRAFT_KEY) || ""; } catch (e) { return ""; }
+  }
   function paintCount() {
     if (!D.els) return;
     var v = D.els.field.value;
+    keepDraft(v);
     planSoon();
     D.els.count.textContent = D.sendSoon ? "Sending\u2026" : D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
     D.els.go.disabled = !v.trim() || D.sending || !!D.attaching;
@@ -921,13 +1091,14 @@ var MindFlockDispatch = (function () {
   function menuEl(b, p, held) {
     var m = el("div", "dsp-menu");
     m.setAttribute("role", "group");
-    m.setAttribute("aria-label", "Send it elsewhere");
+    var moves = !held && landed(p);
+    m.setAttribute("aria-label", moves ? "Move it to" : "Send it elsewhere");
     var here = p.to && p.to.kind === "session" ? p.to.title : "";
     var places = (D.sessions || []).filter(function (t) { return t !== here; }).slice(0, 8)
       .map(function (t) { return { kind: "session", title: t }; })
       .concat([{ kind: "new" }, { kind: "idea" }]);
     places.forEach(function (to) {
-      m.appendChild(button("dsp-menu-row", choiceLabel(to), function () {
+      m.appendChild(button("dsp-menu-row", moveRowLabel(p, held, to), function () {
         D.menu = "";
         act(b, p, held ? "pick" : "move", { to: to });
       }));
@@ -994,8 +1165,9 @@ var MindFlockDispatch = (function () {
   return {
     mount: mount, show: show, hide: hide, prefill: prefill, hooks: hooks,
     verbOnName: verbOnName, verbQuestion: verbQuestion,
+    kindAction: kindAction, serverCommandText: serverCommandText, keepDraft: keepDraft, keptDraft: keptDraft,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
-    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
+    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, moveRowLabel: moveRowLabel, hasRef: hasRef,
     planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,
   };
 })();

@@ -37879,6 +37879,7 @@ button.ct-chip:hover {
   direction: rtl;
   text-align: left;
   flex: 1;
+  min-width: 0;
 }
 #rb-list {
   overflow-y: auto;
@@ -39507,6 +39508,18 @@ button.ct-chip:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
+}
+.recent-fold {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.recent-fold-toggle {
+  align-self: flex-start;
+  color: var(--text-muted);
+}
+.recent-fold > .recent-row {
+  margin-left: 18px;
 }
 .recent-info {
   flex: 1;
@@ -50976,7 +50989,11 @@ span.acct-grip {
   flex: 1;
   min-width: 0;
 }
+.fr-browse {
+  min-width: 0;
+}
 .fr-browse #repo-browser {
+  min-width: 0;
   max-height: 240px;
   padding: 0;
   border: 0;

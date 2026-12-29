@@ -1,0 +1,160 @@
+{
+ "use postgres for the dashboard stats": {
+  "pieces": [
+   {
+    "quote": "Use postgres for the dashboard stats",
+    "text": "Use postgres for the dashboard stats",
+    "to": {
+     "kind": "session",
+     "title": "worker-schema",
+     "answer": true,
+     "choice": "Postgres"
+    },
+    "confidence": "high",
+    "why": "worker-schema asked \u201cWhich database should the dashboard stats use?\u201d; this goes to it as your answer.",
+    "how": "words",
+    "choices": []
+   }
+  ]
+ },
+ "yes": {
+  "pieces": [
+   {
+    "quote": "Yes",
+    "text": "Yes",
+    "to": null,
+    "confidence": "low",
+    "why": "worker-schema and billing-export wait on you. Which one is this for?",
+    "how": "words",
+    "choices": [
+     {
+      "kind": "session",
+      "title": "worker-schema"
+     },
+     {
+      "kind": "session",
+      "title": "billing-export"
+     }
+    ]
+   }
+  ]
+ },
+ "no, don't add redis, use the cache we already have": {
+  "pieces": [
+   {
+    "quote": "No, don't add redis, use the cache we already have",
+    "text": "No, don't add redis, use the cache we already have",
+    "to": {
+     "kind": "session",
+     "title": "billing-export",
+     "deny": true,
+     "note": true
+    },
+    "confidence": "high",
+    "why": "billing-export asked \u201cBash command \u2014 Add redis as a dependency. Do you want to\u2026\u201d; this answers No and tells it why.",
+    "how": "words",
+    "choices": []
+   }
+  ]
+ },
+ "later: bump the node version in CI": {
+  "pieces": [
+   {
+    "quote": "Later: bump the node version in CI",
+    "text": "Later: bump the node version in CI",
+    "to": {
+     "kind": "idea"
+    },
+    "confidence": "high",
+    "why": "\u201clater\u201d reads like an idea for later.",
+    "how": "cue",
+    "choices": []
+   }
+  ]
+ },
+ "fix the typo in the README footer": {
+  "pieces": [
+   {
+    "quote": "Fix the typo in the README footer",
+    "text": "Fix the typo in the README footer",
+    "to": null,
+    "confidence": "low",
+    "why": "It doesn't say which project. Where should it run?",
+    "how": "words",
+    "choices": [
+     {
+      "kind": "new",
+      "title": "fix-typo-readme-footer",
+      "repo_path": "/scratch/repos/acme-web",
+      "repo_name": "acme-web"
+     },
+     {
+      "kind": "new",
+      "title": "fix-typo-readme-footer",
+      "repo_path": "/scratch/repos/acme-api",
+      "repo_name": "acme-api"
+     }
+    ]
+   }
+  ]
+ },
+ "tomorrow morning, bump the dependencies in acme-web": {
+  "pieces": [
+   {
+    "quote": "Tomorrow morning, bump the dependencies in acme-web",
+    "text": "Bump the dependencies in acme-web",
+    "to": {
+     "kind": "schedule",
+     "when": "Once tomorrow at 9:00",
+     "schedule": {
+      "once": "2026-12-29T09:00"
+     },
+     "prompt": "Bump the dependencies in acme-web",
+     "repo_path": "/scratch/repos/acme-web"
+    },
+    "confidence": "high",
+    "why": "It says when: once tomorrow at 9:00.",
+    "how": "cue",
+    "choices": []
+   }
+  ]
+ },
+ "update the README in acme-web": {
+  "pieces": [
+   {
+    "quote": "Update the README in acme-web",
+    "text": "Update the README in acme-web",
+    "to": {
+     "kind": "new",
+     "title": "update-readme-acme-web",
+     "repo_path": "/scratch/repos/acme-web",
+     "repo_name": "acme-web"
+    },
+    "confidence": "high",
+    "why": "New work: no session has it yet.",
+    "how": "words",
+    "choices": []
+   }
+  ]
+ },
+ "the docs search on the mac mini should index the changelog too": {
+  "pieces": [
+   {
+    "quote": "The docs search on the mac mini should index the changelog too",
+    "text": "The docs search on the mac mini should index the changelog too",
+    "to": null,
+    "confidence": "low",
+    "why": "docs-search is on mac-mini, not this computer.",
+    "how": "name",
+    "choices": [
+     {
+      "kind": "new",
+      "title": "docs-search-mac-mini-should",
+      "repo_path": "/scratch/repos/acme-api",
+      "repo_name": "acme-api"
+     }
+    ]
+   }
+  ]
+ }
+}

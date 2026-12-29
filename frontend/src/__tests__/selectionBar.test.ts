@@ -381,13 +381,14 @@ describe("⋯ for several: Hide, Delete missing…, Delete…", () => {
   it("asks with 0.24's words, Keep it focused; Delete never gets a key and is never the default", () => {
     const src = code("components/sidebar/SelectionBar.tsx");
     const q = src.slice(src.indexOf('{panel === "delete" && ('));
-    const ask = q.slice(0, q.indexOf("</>"));
+    const ask = q.slice(0, q.indexOf("/>\n      )}"));
+    expect(ask).toContain("<DeleteConfirm");
     expect(ask).toContain('title={"Delete " + sessionsWord(n) + "?"}');
-    expect(ask).toContain("{deleteManyConfirmText(rows)}");
     expect(ask).toContain("deleteRisks(rows)");
-    const conf = q.slice(0, q.indexOf("/>\n      )}"));
-    expect(conf).toContain("destructive");
-    expect(conf).toContain("initialFocus={KEEP_FOCUS}");
+    expect(ask).toContain("initialFocus={KEEP_FOCUS}");
+    const one = code("components/sidebar/DeleteConfirm.tsx");
+    expect(one).toContain("deleteManyConfirmText(");
+    expect(one).toContain("destructive");
     const missing = src.slice(src.indexOf('{panel === "cleanmissing" &&'));
     expect(missing.slice(0, missing.indexOf("/>\n      )}"))).toContain("initialFocus={KEEP_FOCUS}");
     expect(src).toContain('document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel")');

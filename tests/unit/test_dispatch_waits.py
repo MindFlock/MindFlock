@@ -49,11 +49,18 @@ def test_a_sure_match_to_a_working_session_waits_for_its_turn_and_says_so():
         "the password reset email goes to spam",
         "can you also do reset links that work only once",
     ):
+        # Shared words alone ask (w130): api-auth first, and picked it waits
+        # for the end of its turn.
         p = _one(text)
-        assert p["to"] == {"kind": "session", "title": "api-auth", "wait": "turn"}, text
-        assert p["why"] == "api-auth is working; it gets this next."
+        assert p["to"] is None, text
+        assert p["choices"][0] == {
+            "kind": "session",
+            "title": "api-auth",
+            "wait": "turn",
+        }
+        assert p["why"].startswith("api-auth is working; it gets this next.")
     p = _one("the dashboard cards look squished on my ipad")
-    assert p["to"] == {"kind": "session", "title": "worker-ui", "wait": "turn"}
+    assert p["choices"][0] == {"kind": "session", "title": "worker-ui", "wait": "turn"}
 
 
 def test_ask_before_sending_to_a_working_session_still_asks():
@@ -62,7 +69,7 @@ def test_ask_before_sending_to_a_working_session_still_asks():
         settings={"model": "words", "ask_if_working": True},
     )
     assert p["to"] is None
-    assert p["why"] == "api-auth is working: you asked to be asked first."
+    assert "api-auth" in p["why"]
     assert p["choices"][0]["title"] == "api-auth"
 
 
@@ -154,13 +161,15 @@ def test_a_menu_reply_that_names_no_option_is_held():
 
 def test_a_new_instruction_for_a_session_that_waits_on_you_waits_behind_its_question():
     p = _one("rate limiter should be 100 a minute not 60")
-    assert p["to"] == {
+    # Shared words alone ask (w130); picked, it waits behind the question.
+    assert p["to"] is None
+    assert p["choices"][0] == {
         "kind": "session",
         "title": "rate-limit-plan",
         "wait": "question",
     }
-    assert (
-        p["why"] == "rate-limit-plan is waiting on you; this waits behind its question."
+    assert p["why"].startswith(
+        "rate-limit-plan is waiting on you; this waits behind its question."
     )
 
 
@@ -168,14 +177,17 @@ def test_a_new_instruction_for_a_session_that_waits_on_you_waits_behind_its_ques
 # 3. a word only one session has
 # --------------------------------------------------------------------------- #
 def test_a_word_only_one_session_has_goes_there():
+    # Shared words alone never send (w130): that session is the first
+    # choice, one key away; a question about it opens it.
     for text, title in (
-        ("did the migration finish?", "db-migration"),
         ("receipts should go out for refunds too", "pdf-receipts"),
         ("usage numbers for october look wrong", "usage-report"),
         ("Make the reset tokens last 15 minutes.", "api-auth"),
     ):
         p = _one(text)
-        assert p["to"] and p["to"]["title"] == title, (text, p["why"])
+        assert p["to"] is None and p["choices"][0]["title"] == title, (text, p["why"])
+    p = _one("did the migration finish?")
+    assert p["ask"] == "status" and p["look"] == "db-migration"
 
 
 def test_new_work_that_merely_mentions_a_word_does_not_go_there():
@@ -238,6 +250,7 @@ def test_a_piece_for_a_working_session_lands_on_its_queue_not_its_box(
     monkeypatch, tmp_path
 ):
     piece = _one("the password reset email goes to spam")
+    piece = dict(piece, to=piece["choices"][0])  # the person picks api-auth
     state, fields, calls = _land(monkeypatch, tmp_path, piece)
     assert calls["send"] == [] and calls["answer"] == []
     assert calls["queue"] == [("api-auth", piece["text"])]

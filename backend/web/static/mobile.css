@@ -1298,6 +1298,10 @@ html, body {
   font-size: 13px;
 }
 .delete-strip-btns { display: flex; justify-content: flex-end; gap: 8px; }
+/* "Also delete its branch (2 commits are nowhere else)" (mobile.js askDelete). */
+.delete-strip-branch { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.delete-strip-branch[hidden] { display: none; }
+.delete-strip-branch input { margin-top: 3px; flex: none; }
 .delete-strip-btns button {
   background: var(--panel-2);
   color: var(--text);
@@ -4927,6 +4931,9 @@ html.v1 .v1s-btn {
 html.v1 .v1s-btns.v1s-rows .v1s-btn { min-height: 48px; }
 /* A choice's answers: no glyph, none filled, each with its explanation under it. */
 html.v1 .v1s-btn.v1s-answer { grid-template-columns: minmax(0, 1fr); }
+/* Open work's It works beside Yes: quiet (no fill, no glyph), never the No's cross. */
+html.v1 .v1s-btn.v1s-beside { grid-template-columns: minmax(0, 1fr); background: transparent; }
+html.v1 .v1s-beside .v1s-eff { grid-column: 1; }
 html.v1 .v1s-answer .v1s-eff { grid-column: 1; }
 html.v1 .v1s-btn > b { font-size: 15px; font-weight: var(--fw-semibold); line-height: 1.25; overflow-wrap: anywhere; }
 html.v1 .v1s-eff { grid-column: 2; font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }

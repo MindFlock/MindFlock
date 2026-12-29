@@ -1471,6 +1471,10 @@ export interface Device {
   member?: boolean;
   /** The "Your devices" join protocol it speaks (0 = too old to join). */
   fleet_proto?: number;
+  /** How a session moves into it (core.remote MOVE_PROTO; 0 = an older
+   * MindFlock) and what a move there can't carry, in words ("" = all). */
+  moves?: number;
+  move_note?: string;
   /** It can run a sign-in of its own accounts for this computer: one of your
    * computers, on this key, whose MindFlock says so (core.remote_login). */
   remote_login?: boolean;
@@ -2190,6 +2194,10 @@ export interface SessionVerify {
   queued?: boolean;
   /** One sentence: the agent's results file couldn't be read (and why). */
   file_error?: string;
+  /** This Verify is its work's live check after the merge (backend
+   * core/work_open `overlay`): the row's work says where it stands ("Live
+   * check failed: ..."), so it is never a "Verify failed" reason. */
+  live?: boolean;
 }
 
 /** `POST /api/instances/{title}/verify` → 202. `queued`: the session's

@@ -152,6 +152,10 @@ describe("D8: MindFlock's own questions name what they are about", () => {
     logAnswer({ title: "", subject: "mac-mini", want: "Can mac-mini take sessions?", answer: "Yes, it can", key: "card:device_takes-1", from: "deck" });
     // The server wrote it down when it carried the answer out.
     expect(posted.filter((p) => p.path === "/api/decisions/answers")).toEqual([]);
+    // A served card's op the server carried out (`kept`): once, not twice
+    // (judge 11, finding 8: one Skip listed twice).
+    logAnswer({ title: "search-index", want: "Paused before Push", answer: "Skip this stop", key: "halted:search-index@1", from: "deck", kept: true });
+    expect(posted.filter((p) => p.path === "/api/decisions/answers")).toEqual([]);
     logAnswer({ title: "", subject: "mac-mini", want: "Can mac-mini take sessions?", answer: "Yes, it can", key: "wait:x@1", from: "deck" });
     expect(posted.find((p) => p.path === "/api/decisions/answers")?.json).toMatchObject({ subject: "mac-mini", said: "Yes, it can" });
     delete (globalThis as { window?: unknown }).window;

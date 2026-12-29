@@ -72,8 +72,9 @@ LOOK_ONLY = (
     "This is a LIVE CHECK of work that is already merged and deployed: look "
     "at the running product and report what you see. Only LOOK. Do not write "
     "or change anything: no sign-ups, no purchases, no messages or emails to "
-    "anyone, no deploys, no changes to real data, no commits, no pushes. The "
-    "only exception is a step the project's own notes above allow by name. "
+    "anyone, no deploys, no changes to real data, no commits, no pushes, and "
+    "no setting things up for a person's step. The only exception is a step "
+    "the repository's standing instructions above allow by name. "
     "Never ask for, use or write down a sign-in, password, token or key: a "
     "step that needs one is a step for the person, say so and move on. Give "
     "evidence for every step (what you opened or ran and what came back). If "
@@ -191,7 +192,13 @@ def _is_work_row(row: dict) -> bool:
     try:
         from backend.web.core import test_plans as _tp
 
-        if _tp.find_by_run_session(str(row.get("title") or "")):
+        title = str(row.get("title") or "")
+        plan = _tp.find_by_run_session(title)
+        # A checker runs ANOTHER session's checklist. A live check run in
+        # the work's own session (its plan is its own, and keeps it as
+        # ``run_session`` after) leaves it work: else the work read closed
+        # and a note's turn was never seen to end ("Sent back" for good).
+        if plan and plan != title:
             return False
     except Exception:  # noqa: BLE001
         pass
@@ -207,14 +214,34 @@ def _repo_root(title: str) -> str:
         return ""
     root = ""
     try:
-        root = inst.GetGitWorktree().GetRepoPath() or ""
+        # Not ``GetGitWorktree()``: it raises until the start is done, and
+        # the session's own folder must never be taken for its repository
+        # (the project would look not set up, for good).
+        root = inst._git_worktree.GetRepoPath() or ""
     except Exception:  # noqa: BLE001
         root = ""
-    if not root:
+    if not root and _started(inst):
         try:
             root = inst.GetWorktreePath() or ""
         except Exception:  # noqa: BLE001
             root = ""
+    return _main_of(root)
+
+
+def _started(inst) -> bool:
+    try:
+        return bool(inst.Started())
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _main_of(root: str) -> str:
+    """``root``, or its main checkout when it is a linked worktree (whose
+    ``.git`` is a file)."""
+    if root and os.path.isfile(os.path.join(root, ".git")):
+        from backend.mcp import gitlocal
+
+        return gitlocal.canonical_repo_root(root) or root
     return root
 
 
@@ -243,7 +270,9 @@ def _as_fn(given, default: Callable[[str], object]) -> Callable[[str], object]:
 def _session_signal(title: str) -> dict:
     """Whether an open session has work of its own → ``{"own": commits
     beyond its base, "dirty": uncommitted changes, "base": its base branch,
-    "program"}`` (``{}`` when it can't be read: nothing is concluded)."""
+    "program", "made": the newest commit made on its branch that HEAD still
+    has, when nothing is beyond the base (its work merged before anything
+    noted it)}`` (``{}`` when it can't be read: nothing is concluded)."""
     try:
         srv = _server()
         inst = srv.ENGINE.instances.get(title)
@@ -253,11 +282,22 @@ def _session_signal(title: str) -> dict:
         if not wt or not os.path.isdir(wt):
             return {}
         base = srv._session_base_branch(inst)
+        own = int(srv._commits_beyond_base(wt, base) or 0)
+        made = ""
+        if not own:
+            # Nothing beyond the base: merged already, or never any work.
+            # The branch's own commits tell them apart (git_ops).
+            from backend.web.core import git_ops as _git_ops
+
+            made = _git_ops._own_work_head(
+                wt, since=_git_ops._created_ts(inst), base=str(base or "")
+            )
         return {
-            "own": int(srv._commits_beyond_base(wt, base) or 0),
+            "own": own,
             "dirty": bool(srv._is_dirty(wt)),
             "base": str(base or ""),
             "program": str(getattr(inst, "Program", "") or ""),
+            "made": made,
         }
     except Exception:  # noqa: BLE001
         return {}
@@ -335,6 +375,8 @@ def _watch_answer(item: dict, row: Optional[dict], now: float) -> None:
         return
     if _wo._f(ans.get("finished_at")):
         return
+    if row is not None:
+        row = _wo.row_for(item, row)
     a = dict(ans)
     head = str(item.get("head_sha") or "")
     if not a.get("sent_head") and head:
@@ -348,8 +390,17 @@ def _watch_answer(item: dict, row: Optional[dict], now: float) -> None:
     elif not _wo._row_needs_you(row) and same:
         sent_at = _wo._f(a.get("sent_at"))
         since = _wo._f(row.get("activity_since"))
-        if _wo._f(a.get("worked_at")) or (
-            sent_at and since >= sent_at + _wo.ANSWER_SETTLE_S
+        short_turn = (
+            a.get("told") == "sent"
+            and not a.get("reopened")
+            and sent_at
+            and since > sent_at
+            and now - since >= _wo.ANSWER_IDLE_S
+        )
+        if (
+            _wo._f(a.get("worked_at"))
+            or (sent_at and since >= sent_at + _wo.ANSWER_SETTLE_S)
+            or short_turn
         ):
             a["finished_at"] = now
     if a != ans:
@@ -468,7 +519,9 @@ def sync(
         if not sig or int(sig.get("own") or 0) > 0 or sig.get("dirty"):
             continue
         prev = snap.get(carried.get(title) or str(row["lineage_id"])) or {}
-        wh = str(prev.get("work_head") or "")
+        # Its work merged before a pass noted it: the commits made on its
+        # branch are the work (judge 11, finding 2: the item vanished).
+        wh = str(prev.get("work_head") or sig.get("made") or "")
         wt, sha = heads_now.get(title) or ("", "")
         if not wh:
             kept_work[title] = False
@@ -556,6 +609,11 @@ def sync(
             item["project"] = item["repo"] or _wo.project_name(item.get("slug") or "")
             if not item.get("repo_root"):
                 item["repo_root"] = str(root_of(title) or "")
+                item["slug"] = ""  # keyed by its name until now
+            else:
+                main = _main_of(str(item["repo_root"]))
+                if main != item["repo_root"]:
+                    item["repo_root"], item["slug"] = main, ""
             if not item.get("slug"):
                 item["slug"] = _wo.project_key(item["repo_root"], item["repo"])
             pr = str(row.get("pr_url") or "")
@@ -581,6 +639,8 @@ def sync(
                 item["dirty"] = bool(sig.get("dirty"))
                 if own > 0 and sha:
                     item["work_head"] = sha
+                elif sig.get("made") and not item.get("work_head"):
+                    item["work_head"] = str(sig["made"])
                 item["has_work"] = (
                     own > 0 or item["dirty"] or bool(kept_work.get(title))
                 )
@@ -818,7 +878,7 @@ def _contained(root: str, sha: str, ref: str) -> Optional[bool]:
     return None
 
 
-def git_merge(item: dict) -> dict:
+def git_merge(item: dict, fetch: bool = True) -> dict:
     """The merge by the branch's commit, for work with no pull request to
     ask → ``{"merged_at", "merge_sha", "merged_head"}``, ``{"off_live":
     True}`` while its work is not on the live branch, or ``{}``. Blocking.
@@ -826,7 +886,10 @@ def git_merge(item: dict) -> dict:
     Ancestry finds a merge commit and a fast-forward (the time is when the
     commit reached the live branch's mainline); the content test finds a
     squash. Only work seen OFF the live branch first counts: a branch with no
-    commits of its own is on it from the start and is not a merge."""
+    commits of its own is on it from the start and is not a merge (commits
+    of its own beyond its base, ``own_commits``, were off it too).
+    ``fetch`` False: the refs this computer has, no network (the local
+    watch, :func:`watch_refs`)."""
     from backend.web.core import test_plans as _tp
 
     root = str(item.get("repo_root") or "")
@@ -834,19 +897,33 @@ def git_merge(item: dict) -> dict:
     if not root or not head:
         return {}
     live = _tp.resolve_live_branch(root)
-    try:
-        _tp.fetch_all_heads(root)
-    except Exception:  # noqa: BLE001 — offline: the refs we have
-        pass
+    if fetch:
+        try:
+            _tp.fetch_all_heads(root)
+        except Exception:  # noqa: BLE001 — offline: the refs we have
+            pass
     ref = _live_ref(root, live)
     if not ref:
         return {}
     on = _contained(root, head, ref)
     if on is False:
         shipped = False
-        if item.get("off_live") and ref.startswith("origin/"):
+        # Off the live branch now, and its commits were its own: a squash
+        # made before any look counts too (judge 11, finding 2).
+        if (
+            item.get("off_live")
+            or int(item.get("own_commits") or 0) > 0
+            or item.get("work_head")
+        ):
+            # A squash: the change is there, its commits are not. A
+            # repository with no remote is looked at on its own live branch.
             try:
-                shipped = _tp.probe_content_shipped(root, head, live)
+                shipped = _tp.probe_content_shipped(
+                    root,
+                    head,
+                    live,
+                    ref="" if ref.startswith("origin/") else "refs/heads/" + ref,
+                )
             except Exception:  # noqa: BLE001
                 shipped = False
         if not shipped:
@@ -858,7 +935,14 @@ def git_merge(item: dict) -> dict:
             "merge_sha": tip if code == 0 else "",
             "merged_head": head,
         }
-    if on is None or not item.get("off_live"):
+    # Work merged before anything saw it off the live branch: commits made
+    # on its branch (``work_head``, core.git_ops) were off it, so it counts.
+    seen_off = (
+        item.get("off_live")
+        or int(item.get("own_commits") or 0) > 0
+        or bool(item.get("work_head"))
+    )
+    if on is None or not seen_off:
         return {}
     try:
         landing, at = _tp._landed_on(root, head, ref)
@@ -869,6 +953,179 @@ def git_merge(item: dict) -> dict:
         "merge_sha": str(landing or head),
         "merged_head": head,
     }
+
+
+#: How often the live branches' refs on this computer are looked at (one
+#: ``git for-each-ref`` per repository with unmerged work; no network).
+REF_EVERY_S = 5.0
+#: How long a repository's live branch name is kept between looks.
+LIVE_NAME_S = 60.0
+_REF_TIPS: Dict[str, str] = {}
+_LIVE_NAME: Dict[str, Tuple[float, str]] = {}
+#: Items whose repository's live branch moved here: looked at on the next
+#: pass, locally, past the network look's wait.
+_REF_MOVED: set = set()
+#: The items each repository's watch has looked at (repo root → ids).
+_REF_SEEN: Dict[str, set] = {}
+
+
+def _live_name(root: str, now: float) -> str:
+    got = _LIVE_NAME.get(root)
+    if got and now - got[0] < LIVE_NAME_S:
+        return got[1]
+    from backend.web.core import test_plans as _tp
+
+    live = _tp.resolve_live_branch(root) or ""
+    _LIVE_NAME[root] = (now, live)
+    return live
+
+
+def refs_moved(items: Optional[List[dict]] = None, now: Optional[float] = None) -> set:
+    """The unmerged items whose repository's live branch moved on this
+    computer since the last look (a merge by hand, a pull): read from the
+    refs (``refs/heads/<live>``, ``refs/remotes/origin/<live>``), one git
+    call per repository, no network. An item it has not watched before is
+    in too, once (its merge may have come first). Never raises."""
+    now = _now() if now is None else now
+    try:
+        items = _wo.all_items() if items is None else items
+    except Exception:  # noqa: BLE001
+        return set()
+    by_id = {i["id"]: i for i in items}
+    roots: Dict[str, List[str]] = {}
+    for i in items:
+        root = str(i.get("repo_root") or "")
+        if (
+            not root
+            or i.get("remote")
+            or i.get("frozen")
+            or _wo._f(i.get("merged_at"))
+            or _wo._f(i.get("set_aside_at"))
+            or not _wo.visible(i, by_id)
+        ):
+            continue
+        roots.setdefault(root, []).append(i["id"])
+    moved: set = set()
+    for root, ids in roots.items():
+        try:
+            live = _live_name(root, now)
+            if not live:
+                continue
+            code, out = _git(
+                root,
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "refs/heads/" + live,
+                "refs/remotes/origin/" + live,
+                timeout=5,
+            )
+        except Exception:  # noqa: BLE001
+            continue
+        if code != 0:
+            continue
+        before = _REF_TIPS.get(root)
+        _REF_TIPS[root] = out
+        seen = _REF_SEEN.get(root) or set()
+        _REF_SEEN[root] = set(ids)
+        if before is not None and before != out:
+            moved.update(ids)
+        else:
+            # Work it hasn't watched yet gets one local look too: merged
+            # just before its item appeared, or while MindFlock was down,
+            # the tip had already moved (seen in the scratch app).
+            moved.update(set(ids) - seen)
+    for root in list(_REF_TIPS):
+        if root not in roots:
+            _REF_TIPS.pop(root, None)
+            _REF_SEEN.pop(root, None)
+    return moved
+
+
+#: Each local work row's last (stage, committed files) seen by the watch.
+_ROW_SIG: Dict[str, tuple] = {}
+
+
+def rows_moved(rows: Optional[List[dict]] = None) -> bool:
+    """Whether a session's row moved since the last look in a way open work
+    must see now: a session with a branch it has no item for yet, or one
+    whose stage changed (a first commit, a push). Read from the published
+    rows in memory: no git (the lead, live-round: work merged within a
+    minute of its first commit was looked at only on the next pass)."""
+    try:
+        if rows is None:
+            from backend.web.core import events as _events
+
+            rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+    except Exception:  # noqa: BLE001
+        return False
+    items: Optional[dict] = None
+    moved = False
+    seen = set()
+    for r in rows:
+        lid = str(r.get("lineage_id") or "")
+        if not lid or r.get("device") or r.get("pending") or not r.get("branch"):
+            continue
+        if r.get("quiet") or r.get("general") or r.get("git_repo") is False:
+            continue
+        seen.add(lid)
+        d = r.get("diff_stat") if isinstance(r.get("diff_stat"), dict) else {}
+        sig = (str(r.get("stage") or ""), int(d.get("files") or 0))
+        before = _ROW_SIG.get(lid)
+        _ROW_SIG[lid] = sig
+        if before is None:
+            # New to the watch: due only when open work has no item for it
+            # and it has something of its own (a commit, a change).
+            if sig[0] not in ("", "agent") or sig[1]:
+                if items is None:
+                    try:
+                        items = _wo.read().get("items") or {}
+                    except Exception:  # noqa: BLE001
+                        items = {}
+                moved = moved or lid not in items
+        elif before[0] != sig[0] or bool(before[1]) != bool(sig[1]):
+            # Its stage, or its first change: never each file an agent
+            # touches (a busy fleet would keep open work looking all day).
+            moved = True
+    for lid in list(_ROW_SIG):
+        if lid not in seen:
+            _ROW_SIG.pop(lid, None)
+    return moved
+
+
+def watch_refs() -> bool:
+    """The local watch (between passes, every :data:`REF_EVERY_S`): when a
+    live branch moved, its items are looked at on a pass now; when a
+    session's row moved (:func:`rows_moved`), a pass notes it now → whether
+    one is due. Blocking; never raises."""
+    moved = refs_moved()
+    rows = rows_moved()
+    if not moved and not rows:
+        return False
+    _REF_MOVED.update(moved)
+    wake()
+    return True
+
+
+async def nap(seconds: float) -> bool:
+    """Sleep ``seconds``, watching the live branches' refs every
+    :data:`REF_EVERY_S`; back early (True) when one moved, so a merge made
+    on this computer is seen within seconds (judge 10, daily 4: "Ready to
+    review" stayed five minutes after a merge by hand)."""
+    end = time.monotonic() + max(0.0, seconds)
+    while True:
+        left = end - time.monotonic()
+        if left <= 0:
+            return False
+        await asyncio.sleep(min(REF_EVERY_S, left))
+        if _WAKE.is_set():
+            # Asked for a pass (an action, a Yes on merged work): within
+            # seconds, not at the next minute (judge 11, finding 2).
+            return True
+        try:
+            if await asyncio.to_thread(watch_refs):
+                return True
+        except Exception:  # noqa: BLE001 — the loop must never die
+            pass
 
 
 def _local_sha(item: dict) -> str:
@@ -937,6 +1194,8 @@ async def resolve_merge(item: dict, now: Optional[float] = None) -> dict:
             _went_offline(now)
         elif status == 200:
             _back_online()
+            # It answered: its state is believed over a row's hint.
+            out["_answered"] = True
             if pr.get("state") == "merged":
                 return {
                     "merged_at": pr.get("merged_at") or now,
@@ -945,9 +1204,9 @@ async def resolve_merge(item: dict, now: Optional[float] = None) -> dict:
                     "pr_state": "merged",
                 }
             if pr.get("state") == "closed":
-                out = {"pr_state": "closed", "pr_closed_at": pr.get("closed_at") or now}
+                out.update(pr_state="closed", pr_closed_at=pr.get("closed_at") or now)
             elif item.get("pr_state") == "closed":
-                out = {"pr_state": "open", "pr_closed_at": 0.0}
+                out.update(pr_state="open", pr_closed_at=0.0)
     got = await asyncio.to_thread(git_merge, item)
     if got.get("merged_at"):
         return dict(got, pr_state="merged")
@@ -980,6 +1239,20 @@ async def _resolve_merges(
                 _PR_CACHE.pop(str(i["pr_url"]), None)
         budget = max(budget, sum(1 for i in todo if i.get("pr_url")))
     todo.sort(key=lambda i: (-_wo._f(i.get("merge_hint_at")), _wo._f(i.get("seen_at"))))
+    # Their live branch moved here (watch_refs): looked at now, locally, past
+    # the network look's wait and outside its budget.
+    local = set(_REF_MOVED)
+    _REF_MOVED.difference_update(local)
+    for item in todo:
+        if item["id"] not in local:
+            continue
+        got = await asyncio.to_thread(git_merge, item, False)
+        if got.get("merged_at"):
+            _record_merge(item, dict(got, pr_state="merged"), now)
+            _MERGE_NEXT.pop(item["id"], None)
+        elif got.get("off_live") and not item.get("off_live"):
+            _store_item(item["id"], off_live=True)
+    todo = [i for i in todo if not (i["id"] in local and _merged_now(i["id"]))]
     asked = 0
     for item in todo:
         if asked >= budget:
@@ -994,16 +1267,26 @@ async def _resolve_merges(
             continue
         asked += 1
         got = await resolve_merge(item, now)
+        answered = bool(got.pop("_answered", False))
         _merge_later(item["id"], now, bool(got), bool(item.get("pr_url")))
         if got.get("merged_at"):
             _record_merge(item, got, now)
+        elif hinted and not answered:
+            # Its row read its pull request merged (gh) and nothing here
+            # could answer otherwise (no pull request state came back: no
+            # token, offline): the row's fact is the one fact, so every
+            # place agrees (judge 10, daily 7: "Landed" in one place, "Not
+            # merged yet" in another). The time it was seen is the best
+            # there is.
+            _record_merge(item, {"merged_at": hinted, "pr_state": "merged"}, now)
         elif got:
             _store_item(item["id"], **got)
-        elif hinted and not (item.get("pr_url") or item.get("repo_root")):
-            # A row said merged and there is nothing to ask: the time it
-            # was seen is the best there is.
-            _record_merge(item, {"merged_at": hinted, "pr_state": "merged"}, now)
     return asked
+
+
+def _merged_now(iid: str) -> bool:
+    item = _wo.get(iid) or {}
+    return bool(_wo._f(item.get("merged_at")))
 
 
 def _record_merge(item: dict, got: dict, now: float) -> None:
@@ -1643,27 +1926,64 @@ def read_check(check: dict, now: Optional[float] = None) -> dict:
 # --------------------------------------------------------------------------- #
 # 6. "Something's wrong": back to the session
 # --------------------------------------------------------------------------- #
-def wrong_prompt(item: dict, note: str) -> str:
+def wrong_prompt(item: dict, note: str, new_session: bool = False) -> str:
+    """The note a session gets for work that does not work live (Send it
+    back: what the live check saw, and the person's words if any;
+    Something's wrong: the person's words). Read cold it must say what the
+    work was for, where it runs, where to commit the fix and how it gets
+    out, and what not to touch (the live round, tests/e2e/liveround).
+    ``new_session``: it goes to a new session on the live branch, since the
+    work's own could not be reopened."""
     answer = item.get("answer") or {}
     saw = str(answer.get("saw") or "").strip()
+    branch = str(item.get("branch") or "") or "its branch"
+    task = " ".join(str(item.get("task") or "").split())[:500]
+    where = ""
+    try:
+        where = str(_wo.production(str(item.get("slug") or "")).get("where") or "")
+    except Exception:  # noqa: BLE001
+        where = ""
+    where = " ".join(where.split())[:500]
     if answer.get("how") == "send_back":
+        head = "was merged, but it does not work live."
         said = "The live check, run on the live site, saw:\n\n%s" % (
             saw or "that it does not work"
         )
         if note:
             said += "\n\nThe person adds:\n\n%s" % note
-        return (
-            "Your work on branch %s was merged, but it does not work live. %s"
-            "\n\nFind the cause, fix it, and open a new pull request for the "
-            "fix. Say plainly what you changed."
-            % (item.get("branch") or "this branch", said)
+    else:
+        head = "was merged and is live, but something is wrong with it there."
+        said = "The person says:\n\n%s" % note
+    if new_session:
+        parts = [
+            "The work on branch %s %s Its own session could not be reopened, "
+            "so this new session, on the live branch, carries it on." % (branch, head)
+        ]
+        commit = (
+            "Find the cause and fix it in this worktree. Commit the fix on this "
+            "session's branch and open a pull request for it"
         )
-    return (
-        "Your work on branch %s was merged and is live, but something is "
-        "wrong with it there. The person says:\n\n%s\n\nFind the cause, fix "
-        "it, and open a new pull request for the fix. Say plainly what you "
-        "changed." % (item.get("branch") or "this branch", note)
-    )
+    else:
+        parts = ["Your work on branch %s %s" % (branch, head)]
+        commit = (
+            "Find the cause and fix it in this worktree. Commit the fix on %s "
+            "and open a new pull request for it from that branch" % branch
+        )
+    if task:
+        parts.append("It was for: %s" % task)
+    if where:
+        parts.append("It runs at: %s" % where)
+    parts += [
+        "",
+        said,
+        "",
+        commit + "; if you cannot open one, say so and the person merges it.",
+        "Do not deploy the fix yourself and do not change anything on the live "
+        "site: once the fix is merged and deployed, MindFlock checks it live "
+        "again.",
+        "Say plainly what you changed.",
+    ]
+    return "\n".join(parts)
 
 
 def _closed_entry_id(item: dict) -> str:
@@ -1790,7 +2110,7 @@ async def deliver_note(item_id: str, now: Optional[float] = None) -> dict:
     result = dict(got)
     if not got.get("told") and got.get("reopen_failed"):
         note = str((item.get("answer") or {}).get("note") or "")
-        fix = await start_fix_session(item, wrong_prompt(item, note))
+        fix = await start_fix_session(item, wrong_prompt(item, note, new_session=True))
         if fix.get("title"):
             result = {"carried_to": fix["title"], "told": "new_session"}
         else:
@@ -2070,3 +2390,51 @@ async def after_action(item_id: str, action: str) -> dict:
         return {"check": new.get("state") or ""}
     wake()
     return {}
+
+
+def merged_here(title: str) -> bool:
+    """Whether an open session's work is in its base already (merged by hand,
+    fast-forward, or a merge commit) while nothing noted it yet: nothing
+    beyond its base, nothing uncommitted, and commits made on its branch
+    that HEAD still has (core.git_ops). When it is, the merge is looked at
+    on a pass now. Blocking; never raises."""
+    try:
+        srv = _server()
+        inst = srv.ENGINE.instances.get(title)
+        wt = inst.GetWorktreePath() if inst is not None else ""
+        if not wt or not os.path.isdir(wt):
+            return False
+        base = srv._session_base_branch(inst)
+        if not base or srv._commits_beyond_base(wt, base) or srv._is_dirty(wt):
+            return False
+        from backend.web.core import git_ops as _git_ops
+
+        if not _git_ops._own_work_head(
+            wt, since=_git_ops._created_ts(inst), base=str(base or "")
+        ):
+            return False
+        lid = str(getattr(inst, "lineage_id", "") or "")
+        if lid:
+            _REF_MOVED.add(lid)
+        wake()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def already_merged_line(title: str, item: Optional[dict] = None) -> str:
+    """What a Yes on work already merged says: "Already merged", and where it
+    goes on to (its live check, or nothing when its project runs nowhere)."""
+    name = title or "it"
+    try:
+        if item is None:
+            inst = _server().ENGINE.instances.get(title)
+            lid = str(getattr(inst, "lineage_id", "") or "") if inst else ""
+            item = _wo.get(lid) if lid else None
+        slug = str((item or {}).get("slug") or "")
+        kind = _wo.production(slug).get("kind") if slug else ""
+    except Exception:  # noqa: BLE001
+        kind = ""
+    if kind == "runs":
+        return "Already merged: %s goes on to its live check" % name
+    return "Already merged: %s" % name

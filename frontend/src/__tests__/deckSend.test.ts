@@ -173,7 +173,7 @@ describe("a refusal comes back as one plain line", () => {
 
   it("the line stays with the card, and with its session when the prompt (and so the key) changed", () => {
     const at = 1_000_000;
-    let list = withReturned([], { key: "ask:api@d1", title: "api", why: PROMPT_CHANGED, at });
+    let list = withReturned([], { key: "ask:api@d1", title: "api", why: PROMPT_CHANGED, at, follows: true });
     expect(returnedLine(list, { key: "ask:api@d1", title: "api" }, at + 1)).toBe(PROMPT_CHANGED);
     expect(returnedLine(list, { key: "ask:api@d2", title: "api" }, at + 1)).toBe(PROMPT_CHANGED);
     expect(returnedLine(list, { key: "ask:web@d9", title: "web" }, at + 1)).toBe("");
@@ -182,6 +182,34 @@ describe("a refusal comes back as one plain line", () => {
     list = withoutReturned(list, { key: "ask:api@d2", title: "api" });
     expect(list).toEqual([]);
     expect(notSentToast("api", "tmux refused the keys")).toBe("Not sent to api: tmux refused the keys");
+  });
+
+  it("any other refusal stays on its own card: never on the session's next card (judge 10 daily 2)", () => {
+    const at = 1_000_000;
+    // The server's own words for the route that a skip had just finished.
+    const why = "this route has already finished";
+    let list = withReturned([], { key: "card:paused-a328acf2a8f5", title: "search-index", why, at });
+    expect(returnedLine(list, { key: "card:paused-a328acf2a8f5", title: "search-index" }, at + 1)).toBe(why);
+    expect(returnedLine(list, { key: "card:review-9f1c", title: "search-index" }, at + 1)).toBe("");
+    expect(returnedLine(list, { key: "flight:f_7d4feb:s2", title: "search-index" }, at + 1)).toBe("");
+    // Answering another card of the session leaves that card's line alone.
+    list = withoutReturned(list, { key: "card:review-9f1c", title: "search-index" });
+    expect(list).toHaveLength(1);
+  });
+
+  it("a 409 because the prompt moved on follows the session; a route's 409 does not", async () => {
+    let follows: boolean | undefined;
+    respond = () => {
+      throw new ApiError(409, "this route has already finished", { error: "this route has already finished", ok: false, step: "/api/flights/f/resume" });
+    };
+    const [c] = decisionCards({ instances: [asking], dialogs: { api: permission } });
+    await runDecision(c, { op: "extra", act: "card", id: "paused-1", answer: "yes" } as never, { onFail: (_w, changed) => (follows = changed) });
+    expect(follows).toBe(false);
+    respond = () => {
+      throw new ApiError(409, "The prompt changed", { error: "The prompt changed", code: "changed", ok: false });
+    };
+    await runDecision(c, { op: "extra", act: "card", id: "perm-1", answer: "yes" } as never, { onFail: (_w, changed) => (follows = changed) });
+    expect(follows).toBe(true);
   });
 });
 

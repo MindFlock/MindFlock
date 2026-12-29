@@ -236,3 +236,30 @@ def test_history_rows_reads_live_and_closed(tmp_path):
     assert rows[0]["repo"] == "/r/app" and not rows[0]["general"]
     assert rows[1]["general"] and rows[1]["repo"] == ""
     assert rows[2]["repo"] == "/r/site" and rows[2]["at"] > 0
+
+
+# --------------------------------------------------------------------------- #
+# N2: a project named in the words is the project
+# --------------------------------------------------------------------------- #
+def test_a_hyphenated_project_named_in_full_beats_one_used_more(tmp_path):
+    web = tmp_path / "acme-web"
+    api = tmp_path / "acme-api"
+    web.mkdir()
+    api.mkdir()
+    # acme-api has the recent history (the scratch app's sessions).
+    history = [
+        {
+            "title": "bump-deps",
+            "task": "bump the dependencies",
+            "repo": str(api),
+            "at": 0,
+        }
+        for _ in range(6)
+    ]
+    for text in (
+        "tomorrow morning, bump the dependencies in acme-web",
+        "update the README in acme-web",
+    ):
+        g = rg.guess(text, [str(api), str(web)], history, readme_of=lambda r: [])
+        assert g["name"] == "acme-web", text
+        assert g["confident"] is True, text

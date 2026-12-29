@@ -459,6 +459,21 @@
   background: var(--bg);
 }
 
+/* A parent's finished workers, folded into one quiet line (recentRows
+   foldWorkers); opened, their rows sit indented under it. */
+.recent-fold {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.recent-fold-toggle {
+  align-self: flex-start;
+  color: var(--text-muted);
+}
+.recent-fold > .recent-row {
+  margin-left: 18px;
+}
+
 /* Two lines: the branch on its own, then the identity/badges/timestamp beneath.
    Stacking is what lets a 60-character branch name actually be READ — on one line
    next to badges and a timestamp it just ellipsised away, which is the whole thing

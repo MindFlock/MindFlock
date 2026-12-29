@@ -39,6 +39,7 @@ import { deviceOfTitle } from "../../../lib/needsYou";
 import type { OneList, ServerCard } from "../../../lib/oneList";
 import { BUTTON_WORDS, EXTRA_WORDS } from "../../../lib/buttonWords";
 import type { ProductionAnswer, ProductionKind } from "../../../lib/workOpen";
+import type { Served } from "./served";
 
 // --- The kinds --------------------------------------------------------------------
 
@@ -417,7 +418,15 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
       if (s?.trust && face.no) face.no = { ...face.no, readFirst: true };
       face.rows = (s?.rows || []).map((r, i) => ({ key: String(i + 1), label: r.label, desc: "", run: { do: "op", op: { op: "extra", act: "card", id: s!.id, answer: r.op } } }));
       face.extras.push(...withNote);
-      face.extras.push(...(card.extras || []).filter((x) => x.op).map((x): FaceButton => ({ label: x.label, effect: x.why || "", key: "", run: { do: "op", op: x.op! } })));
+      for (const x of card.extras || []) {
+        if (!x.op) continue;
+        const b: FaceButton = { label: x.label, effect: x.why || "", key: "", run: { do: "op", op: x.op } };
+        // Open work's "It works" (it overrides what went wrong): a quiet
+        // answer in sight, never the No with its cross, nor hidden in ⋯
+        // (judge 10, newcomer 9).
+        if (quietWorks(s, x.op)) face.quiet.push(b);
+        else face.extras.push(b);
+      }
       // Its only door is its session, when it has one: no words to send here.
       face.extras.push(...more.filter((b) => b.run.do === "open"));
       return face;
@@ -425,6 +434,13 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
   }
   face.extras.push(...more);
   return face;
+}
+
+/** Is this served extra open work's "It works" (`live_check` card, answer
+ * `works`)? Drawn quiet, in sight, without a glyph. Pure. */
+export function quietWorks(s: Pick<Served, "kind"> | null | undefined, op: unknown): boolean {
+  const o = op as { op?: string; act?: string; answer?: string } | null;
+  return s?.kind === "live_check" && !!o && o.op === "extra" && o.act === "card" && o.answer === "works";
 }
 
 /** The budget card's Yes ▾: its other raises, from the face's ⋯ items. */

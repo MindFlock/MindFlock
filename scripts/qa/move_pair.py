@@ -65,14 +65,32 @@ from mfpreview.sandbox import Sandbox  # noqa: E402
 from placement_pair import (  # noqa: E402
     LAPTOP,
     MINI,
+    REPO_URL,
     Device,
     Run,
+    screen,
     seed_repo,
     settled,
     wait,
 )
 
-CASES = ("idle", "working", "cancel", "stopped", "stopped-late", "back-stopped")
+CASES = (
+    "idle",
+    "working",
+    "cancel",
+    "stopped",
+    "stopped-late",
+    "back-stopped",
+    "twice",
+    "two",
+    "asleep",
+    "cut",
+    "noproject",
+    "gone-home",
+    "asking",
+    "conversation",
+    "reopen",
+)
 #: Made-up tailnet addresses: only what identifies each node in the stand-in.
 TS_IPS = {LAPTOP: "100.90.0.1", MINI: "100.90.0.2"}
 
@@ -88,13 +106,138 @@ def free_port() -> int:
     raise RuntimeError("no free port")
 
 
+#: The loopback stand-in for a tailnet address (``MindFlockPreviewURL``,
+#: core.remote) came after 0.24.2. A checkout older than that is given it by
+#: this ``sitecustomize`` on its PYTHONPATH, in the scratch folder: after
+#: ``backend.web.core.remote`` loads, its ``_node_entry`` also takes a
+#: ``http://127.0.0.1:<port>`` URL as the peer's address — the same rule the
+#: newer code has, and nothing else of the old checkout changes.
+ADDRESS_SHIM = r"""
+import importlib.abc, importlib.util, re, sys
+
+_URL = re.compile(r"^http://127\.0\.0\.1:\d{1,5}$")
+_NAME = "backend.web.core.remote"
+
+
+def _patch(mod):
+    orig = mod._node_entry
+
+    def _node_entry(node):
+        entry = orig(node)
+        url = str(node.get("MindFlockPreviewURL") or "")
+        if _URL.match(url) and not entry.get("base_url"):
+            entry["base_url"] = url
+        return entry
+
+    mod._node_entry = _node_entry
+
+
+class _Finder(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path, target=None):
+        if name != _NAME:
+            return None
+        sys.meta_path.remove(self)
+        try:
+            spec = importlib.util.find_spec(name)
+        finally:
+            sys.meta_path.insert(0, self)
+        if spec is None or spec.loader is None:
+            return spec
+        run = spec.loader.exec_module
+
+        def exec_module(module):
+            run(module)
+            _patch(module)
+
+        spec.loader.exec_module = exec_module
+        return spec
+
+
+sys.meta_path.insert(0, _Finder())
+"""
+
+
+def checkout_facts(repo: Optional[Path]) -> Dict[str, Any]:
+    """Which MindFlock ``repo`` is (None: this checkout) and the Python that
+    runs it (its own ``.venv`` when it has one)."""
+    root = (repo or HERE.parent.parent).resolve()
+    py = root / ".venv" / "bin" / "python"
+    remote = root / "backend" / "web" / "core" / "remote.py"
+    version = ""
+    try:
+        version = subprocess.run(
+            [
+                str(py if py.exists() else sys.executable),
+                "-c",
+                "import backend; print(backend.__version__)",
+            ],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=dict(os.environ, PYTHONPATH=str(root)),
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    commit = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return {
+        "root": root,
+        "python": str(py) if repo is not None and py.exists() else sys.executable,
+        # The version number alone does not tell v1 from 0.24.2 (the v1
+        # branch still says 0.24.2): the commit does.
+        "version": "%s@%s" % (version or "?", commit or "?"),
+        "needs_shim": "MindFlockPreviewURL" not in remote.read_text(),
+    }
+
+
 class PortDevice(Device):
     """A :class:`placement_pair.Device` on 127.0.0.1 and its own port; the
-    other computer is reached at ``MindFlockPreviewURL``."""
+    other computer is reached at ``MindFlockPreviewURL``. ``repo``: the
+    MindFlock checkout this computer runs (default this one) — two computers
+    on two versions, the way a person upgrades one first."""
 
-    def __init__(self, name: str, peer: str, *, port: int, peer_port: int, **kw):
+    def __init__(
+        self,
+        name: str,
+        peer: str,
+        *,
+        port: int,
+        peer_port: int,
+        repo: Optional[Path] = None,
+        **kw,
+    ):
         super().__init__(name, peer, listen="127.0.0.1", **kw)
         self.own_port, self.peer_port = port, peer_port
+        self.facts = checkout_facts(repo)
+
+    @property
+    def version(self) -> str:
+        return str(self.facts.get("version") or "")
+
+    @property
+    def keeps_moves(self) -> bool:
+        """Whether its Move to keeps a move until the session's pause
+        (``/move-to``, after 0.24.2). An older MindFlock refuses a move of a
+        session mid-turn, in words, and has no Cancel the move."""
+        if "keeps" not in self.facts:
+            st, _ = self.api("GET", "/api/placement/waiting")
+            self.facts["keeps"] = st == 200
+        return bool(self.facts["keeps"])
+
+    def build_env(self) -> Dict[str, str]:  # noqa: D102
+        env = super().build_env()
+        paths = [str(self.facts["root"])]
+        if self.facts["needs_shim"]:
+            shim = self.scratch / "address-shim"
+            shim.mkdir(parents=True, exist_ok=True)
+            (shim / "sitecustomize.py").write_text(ADDRESS_SHIM)
+            paths.insert(0, str(shim))
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+        return env
 
     def lay_out(self) -> None:
         super().lay_out()
@@ -125,8 +268,14 @@ class PortDevice(Device):
         self.start_at(self.own_port, timeout)
 
     def _boot(self, timeout: float) -> None:
-        # Its own port: run.py's double-launch guard sees nothing there.
-        Sandbox._boot(self, timeout)
+        # Its own port: run.py's double-launch guard sees nothing there. Its
+        # own checkout's Python (Sandbox._boot runs ``sys.executable``).
+        real = sys.executable
+        sys.executable = self.facts["python"]
+        try:
+            Sandbox._boot(self, timeout)
+        finally:
+            sys.executable = real
 
     def git_env(self) -> Dict[str, str]:
         return dict(
@@ -275,11 +424,13 @@ def move_ended(dev: PortDevice, title: str, after: float) -> Optional[dict]:
 
 
 def move_to(src: PortDevice, title: str, dst: str) -> tuple:
-    st, body = src.api(
-        "POST",
-        "/api/instances/%s/move-to" % urllib.parse.quote(title, safe=""),
-        {"device": dst},
-    )
+    """The app's Move to…: ``/move-to`` (it waits for the session's pause);
+    a MindFlock older than that (0.24.x) moves with ``/handoff``, which its
+    own Move to… called."""
+    q = urllib.parse.quote(title, safe="")
+    st, body = src.api("POST", "/api/instances/%s/move-to" % q, {"device": dst})
+    if st in (404, 405) and not (body or {}).get("move"):
+        st, body = src.api("POST", "/api/instances/%s/handoff" % q, {"device": dst})
     return st, body
 
 
@@ -341,7 +492,10 @@ def case_idle(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     bad = differs(before, after) if there else ["not there"]
     r.step(
         "idle: moved to the mac-mini with its branch, commit, edit and new file",
-        st == 202 and m.get("state") == "done" and not bad and laptop.row(t) is None,
+        st == 202
+        and m.get("state") == "done"
+        and not bad
+        and one_live(copies([laptop, mini], t), MINI),
         request=[st, body],
         move=brief(m),
         differs=bad,
@@ -362,7 +516,7 @@ def case_idle(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     bad = differs(before, back) if home else ["not back"]
     r.step(
         "idle: Bring back brings it home the same",
-        st == 200 and not bad and mini.row(t) is None,
+        st == 200 and not bad and one_live(copies([laptop, mini], t), LAPTOP),
         answers=answers,
         move=brief((body or {}).get("move")),
         differs=bad,
@@ -379,15 +533,34 @@ def case_working(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     time.sleep(8)
     waiting = (laptop.row(t) or {}).get("move") or {}
     _w, waits = laptop.api("GET", "/api/placement/waiting")
-    still = laptop.row(t) is not None and mini.row(t) is None
-    r.step(
-        "working: the move waits for its pause, the session stays here meanwhile",
-        st == 202 and still and t in ((waits or {}).get("waits") or {}),
-        request=[st, body],
-        row_move=waiting,
-        waits=list(((waits or {}).get("waits") or {}).keys()),
-    )
+    where = copies([laptop, mini], t)
+    if laptop.keeps_moves:
+        r.step(
+            "working: the move waits for its pause, the session stays here "
+            "meanwhile",
+            st == 202
+            and one_live(where, LAPTOP)
+            and t in ((waits or {}).get("waits") or {}),
+            request=[st, body],
+            row_move=waiting,
+            waits=list(((waits or {}).get("waits") or {}).keys()),
+        )
+    else:
+        r.step(
+            "working: an older MindFlock refuses a move mid-turn, says why in "
+            "words, and the session stays here untouched",
+            st == 409
+            and "mid-turn" in str((body or {}).get("error") or "")
+            and one_live(where, LAPTOP)
+            and not differs(before, fingerprint(laptop, t)),
+            request=[st, body],
+            where=where,
+        )
     laptop.set_roles({t: {"screen": "idle", "lines": ["Done for now."]}})
+    if not laptop.keeps_moves:  # the person presses Move to again, idle now
+        wait("it settled", lambda: settled(laptop, t), 60)
+        t0 = time.time()
+        move_to(laptop, t, MINI)
     m = wait("the move to end", lambda: move_ended(laptop, t, t0), 300, 1)
     there = (
         wait("it on the mac-mini", lambda: arrived(mini, t), 120)
@@ -419,12 +592,13 @@ def case_cancel(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     _w, waits = laptop.api("GET", "/api/placement/waiting")
     now = fingerprint(laptop, t)
     bad = differs(before, now)
+    # An older MindFlock keeps no move to cancel: it refused it mid-turn, so
+    # what must hold is the same: it never goes.
+    asked = (st == 202 and cst == 200) if laptop.keeps_moves else st == 409
     r.step(
         "cancel: a waiting move cancelled stays here, untouched, and never goes",
-        st == 202
-        and cst == 200
-        and laptop.row(t) is not None
-        and mini.row(t) is None
+        asked
+        and one_live(copies([laptop, mini], t), LAPTOP)
         and t not in ((waits or {}).get("waits") or {})
         and not bad,
         request=[st, body],
@@ -584,6 +758,16 @@ def case_back_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     laptop.restart()
     wait("the devices to see each other again", lambda: relinked(laptop, mini), 120)
     st, body, answers = bring_back(laptop, mid)
+    if st != 200 and not laptop.keeps_moves:
+        # An older MindFlock keeps its finished moves in memory only: after
+        # its restart Bring back is gone there ("no finished move … to
+        # undo"). The person moves it home from where it is instead.
+        t2 = time.time()
+        st2, body2 = move_to(mini, t, LAPTOP)
+        mm = wait("the move home to end", lambda: move_ended(mini, t, t2), 300, 1)
+        answers.append(["moved home from the mac-mini", st2, brief(mm)])
+        st = 200 if mm.get("state") == "done" else st2
+        body = {"move": mm}
     home = wait("it back home", lambda: arrived(laptop, t), 180) if st == 200 else None
     back = fingerprint(laptop, t) if home else {}
     bad = differs(before, back) if home else ["not back"]
@@ -592,6 +776,565 @@ def case_back_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         st == 200 and not bad and mini.row(t) is None,
         answers=answers,
         move=brief((body or {}).get("move")),
+        differs=bad,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Round trips and failures: after each, exactly one live copy, nothing lost,
+# and the person told where it is.
+# --------------------------------------------------------------------------- #
+def copies(devs: List[PortDevice], title: str) -> Dict[str, Dict[str, bool]]:
+    """Where ``title`` is: a row in the list, its agent running."""
+    return {
+        d.name: {"row": d.row(title) is not None, "agent": d.agent_running(title)}
+        for d in devs
+    }
+
+
+def one_live(where: Dict[str, Dict[str, bool]], on: str) -> bool:
+    """Exactly one copy, on ``on``: listed and running there, neither listed
+    nor running anywhere else."""
+    return all(
+        (w["row"] and w["agent"]) if name == on else not (w["row"] or w["agent"])
+        for name, w in where.items()
+    )
+
+
+def told(src: PortDevice, title: str, m: Optional[dict]) -> Dict[str, Any]:
+    """What the person is told about where it is: the move record's words,
+    and the line the session's row (or the moved hint) carries."""
+    row = src.row(title) or {}
+    return {
+        "move": brief(m),
+        "row_move": row.get("move") or row.get("moved") or "",
+    }
+
+
+def go_there(src: PortDevice, dst: PortDevice, title: str) -> Optional[dict]:
+    """Move ``title`` from ``src`` to ``dst`` and wait for it to land →
+    the finished move record."""
+    t0 = time.time()
+    st, body = move_to(src, title, dst.name)
+    # An older MindFlock keeps no move for the pause: "can't move now … try
+    # again when it is idle" — the person presses Move to again.
+    for _ in range(40):
+        if src.keeps_moves or (body or {}).get("code") != "not_at_turn_boundary":
+            break
+        time.sleep(3)
+        t0 = time.time()
+        st, body = move_to(src, title, dst.name)
+    m = wait("the move to end", lambda: move_ended(src, title, t0), 300, 1)
+    if m.get("state") == "done":
+        wait("it on " + dst.name, lambda: arrived(dst, title), 120)
+    return m
+
+
+def case_twice(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    t = "twice-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    for n in (1, 2):
+        m = go_there(laptop, mini, t)
+        where = copies([laptop, mini], t)
+        after = fingerprint(mini, t) if m.get("state") == "done" else {}
+        bad = differs(before, after) if after else ["not there"]
+        r.step(
+            "twice: move %d to the mac-mini: one live copy there, the same" % n,
+            m.get("state") == "done" and not bad and one_live(where, MINI),
+            move=brief(m),
+            where=where,
+            differs=bad,
+        )
+        if m.get("state") != "done":
+            return
+        away = folder(mini, t)
+        st, body, answers = bring_back(laptop, m["id"])
+        home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
+        where = copies([laptop, mini], t)
+        back = fingerprint(laptop, t) if home else {}
+        bad = differs(before, back) if home else ["not back"]
+        r.step(
+            "twice: Bring back %d: one live copy here, the same" % n,
+            st == 200 and not bad and one_live(where, LAPTOP),
+            answers=answers,
+            where=where,
+            differs=bad,
+            # Point 4: what the mac-mini keeps of a session that left it.
+            folder_left_there=bool(away) and Path(away).exists(),
+        )
+
+
+def case_two(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    ts = ("pair-a", "pair-b")
+    before = {}
+    for t in ts:
+        make(laptop, t)
+        before[t] = give_work(laptop, t)
+    t0 = time.time()
+    got: Dict[str, Any] = {}
+    threads = [
+        threading.Thread(
+            target=lambda t=t: got.update({t: move_to(laptop, t, MINI)}), daemon=True
+        )
+        for t in ts
+    ]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(120)
+    for t in ts:
+        m = wait("%s's move to end" % t, lambda t=t: move_ended(laptop, t, t0), 400, 1)
+        if m.get("state") == "done":
+            wait("%s there" % t, lambda t=t: arrived(mini, t), 120)
+        where = copies([laptop, mini], t)
+        after = fingerprint(mini, t) if m.get("state") == "done" else {}
+        bad = differs(before[t], after) if after else ["not there"]
+        r.step(
+            "two: %s moved at the same time as the other: one live copy, the same" % t,
+            m.get("state") == "done" and not bad and one_live(where, MINI),
+            request=got.get(t),
+            move=brief(m),
+            where=where,
+            differs=bad,
+        )
+
+
+def freeze(dev: PortDevice, on: bool) -> None:
+    """The computer falls asleep (its server stops answering, its agents
+    stop too: SIGSTOP to its process group) or wakes (SIGCONT)."""
+    import signal as _signal
+
+    if dev.proc is not None and dev.proc.poll() is None:
+        os.killpg(dev.proc.pid, _signal.SIGSTOP if on else _signal.SIGCONT)
+
+
+def case_asleep(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    t = "sleepy-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    freeze(mini, True)
+    t0 = time.time()
+    try:
+        st, body = move_to(laptop, t, MINI)
+        m = wait("the move to end", lambda: move_ended(laptop, t, t0), 400, 1)
+    finally:
+        freeze(mini, False)
+    took = round(time.time() - t0, 1)
+    time.sleep(10)  # awake again: nothing of it may start there now
+    where = copies([laptop, mini], t)
+    now = fingerprint(laptop, t)
+    bad = differs(before, now)
+    r.step(
+        "asleep: a move to a computer that is asleep does not go; it stays here "
+        "with its work, and the person is told why",
+        m.get("state") in ("rolled_back", "refused")
+        and not bad
+        and one_live(where, LAPTOP)
+        and bool(m.get("error")),
+        request=[st, body],
+        took_s=took,
+        told=told(laptop, t, m),
+        where=where,
+        differs=bad,
+    )
+    wait("the devices to see each other again", lambda: relinked(laptop, mini), 120)
+    m = go_there(laptop, mini, t)
+    where = copies([laptop, mini], t)
+    after = fingerprint(mini, t) if m.get("state") == "done" else {}
+    bad = differs(before, after) if after else ["not there"]
+    r.step(
+        "asleep: once it wakes, the move goes, the same",
+        m.get("state") == "done" and not bad and one_live(where, MINI),
+        move=brief(m),
+        where=where,
+        differs=bad,
+    )
+
+
+def case_cut(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The link goes in the middle: the mac-mini stops answering once its
+    copy exists (asleep, not dead: it wakes later still holding it)."""
+    t = "cut-mid"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    t0 = time.time()
+    done: Dict[str, Any] = {}
+    th = threading.Thread(
+        target=lambda: done.update(r=move_to(laptop, t, MINI)), daemon=True
+    )
+    th.start()
+
+    def copy_there() -> Optional[dict]:
+        m = last_move(laptop, t)
+        if m and float(m.get("started") or 0) >= t0 - 1 and m.get("remote_title"):
+            return m
+        if (
+            m
+            and float(m.get("started") or 0) >= t0 - 1
+            and m.get("state")
+            in (
+                "done",
+                "rolled_back",
+                "refused",
+            )
+        ):
+            raise RuntimeError("the move ended before the copy: %r" % (m,))
+        return None
+
+    wait("the copy started there", copy_there, 240, 0.1)
+    freeze(mini, True)
+    try:
+        m = wait("the move to end", lambda: move_ended(laptop, t, t0), 500, 1)
+    finally:
+        freeze(mini, False)
+    # Awake: it must notice the copy it held was given up, and not run it.
+    one = None
+    seen: List[Any] = []
+    if m.get("state") != "done":
+        end = time.time() + 180
+        while time.time() < end:
+            w = copies([laptop, mini], t)
+            if not seen or seen[-1][1] != w:
+                seen.append([round(time.time() - t0), w])
+            if one_live(w, LAPTOP):
+                one = w
+                break
+            time.sleep(3)
+    where = copies([laptop, mini], t)
+    if m.get("state") == "done":
+        after = fingerprint(mini, t) if arrived(mini, t) else {}
+        ok = one_live(where, MINI) and after and not differs(before, after)
+        bad = differs(before, after) if after else ["not there"]
+    else:
+        now = fingerprint(laptop, t)
+        bad = differs(before, now)
+        ok = bool(one) and not bad
+    r.step(
+        "cut: the link went mid-move; once it is back there is exactly one live "
+        "copy, with its work, and the person is told where",
+        bool(ok) and bool(m.get("error") or m.get("state") == "done"),
+        request=done.get("r"),
+        told=told(laptop, t, m),
+        where=where,
+        seen=seen,
+        there=[
+            {k: x.get(k) for k in ("title", "status", "activity", "move", "path")}
+            for x in mini.rows()
+            if str(x.get("title") or "").startswith(t)
+        ],
+        mini_moves=[brief(x) for x in mini.moves() if x.get("title") == t],
+        differs=bad,
+    )
+
+
+#: A conversation for the session, as Claude Code would have left it: the
+#: thread marker naming it and its transcript under the scratch home's
+#: ~/.claude (run with the laptop's own environment and checkout).
+SEED_CONVERSATION = r"""
+import json, os, sys, uuid
+from backend.providers import claude, thread_markers
+from backend.session.tmux import to_mindflock_tmux_name
+title, folder = sys.argv[1], sys.argv[2]
+tid = str(uuid.uuid4())
+thread_markers.record(to_mindflock_tmux_name(title), tid)
+d = os.path.join(claude.conversation_config_dir(""), "projects",
+                 claude._project_slug(folder))
+os.makedirs(d, exist_ok=True)
+with open(os.path.join(d, tid + ".jsonl"), "w") as f:
+    for role, text in (("user", "Work on it"), ("assistant", "On it: step one done.")):
+        f.write(json.dumps({"type": role, "sessionId": tid, "cwd": folder,
+                            "message": {"role": role, "content": text}}) + "\n")
+print(tid)
+"""
+
+
+def seed_conversation(dev: PortDevice, title: str) -> str:
+    """Give ``title`` on ``dev`` a conversation → its id ("" when the
+    checkout there can't say one: an older MindFlock carries none)."""
+    out = subprocess.run(
+        [dev.facts["python"], "-c", SEED_CONVERSATION, title, folder(dev, title)],
+        cwd=str(dev.scratch / "cwd"),
+        env=dev.env,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def files_named(dev: PortDevice, name: str) -> List[str]:
+    """Every file called ``name`` under ``dev``'s scratch home."""
+    return [str(p) for p in dev.home.rglob(name)]
+
+
+def case_conversation(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The conversation goes whole to a MindFlock that takes it; to an
+    older one the move says, in words, that it goes as a summary, and
+    nothing of it is left half-sent there."""
+    t = "talky-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    tid = seed_conversation(laptop, t) if laptop.keeps_moves else ""
+    m = go_there(laptop, mini, t)
+    where = copies([laptop, mini], t)
+    after = fingerprint(mini, t) if m.get("state") == "done" else {}
+    bad = differs(before, after) if after else ["not there"]
+    landed = files_named(mini, tid + ".jsonl") if tid else []
+    _st, devs = laptop.api("GET", "/api/devices")
+    note = next(
+        (
+            d.get("move_note")
+            for d in (devs or {}).get("devices") or []
+            if d.get("device") == MINI
+        ),
+        None,
+    )
+    reason = str(m.get("conversation_reason") or "")
+    if not laptop.keeps_moves:
+        # An older sender carries no conversation at all: a summary.
+        conv_ok = not m.get("conversation") or m.get("conversation") == "summary"
+        said = "the older laptop sends a summary"
+    elif mini.keeps_moves:
+        # The stub agent never shows it resumed a conversation, so the move
+        # may end "summary" for that reason alone, with the transcript
+        # placed there: that much is proven, the resume needs a real agent.
+        conv_ok = (
+            bool(tid)
+            and bool(landed)
+            and (
+                m.get("conversation") != "summary"
+                or "had resumed the conversation" in reason
+            )
+        )
+        said = "the conversation went whole (its transcript is there)"
+    else:
+        conv_ok = (
+            bool(tid)
+            and m.get("conversation") == "summary"
+            and "older MindFlock" in reason
+            and not landed
+            and "older MindFlock" in str(note or "")
+        )
+        said = "the move said first and after that it goes as a summary"
+    r.step(
+        "conversation: %s; branch and work the same, one live copy" % said,
+        m.get("state") == "done" and not bad and one_live(where, MINI) and conv_ok,
+        conversation_id=tid,
+        move=brief(m),
+        move_note_before=note,
+        transcript_there=landed,
+        where=where,
+        differs=bad,
+    )
+
+
+def case_reopen(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """After a move the original is in Recently closed here. Reopen (or
+    "bring back X" in the top box, which reopens) must not start a second
+    copy while the session runs on the other computer."""
+    t = "reopened-one"
+    make(laptop, t)
+    give_work(laptop, t)
+    m = go_there(laptop, mini, t)
+    if m.get("state") != "done":
+        r.step("reopen: the first move", False, move=brief(m))
+        return
+    wait("the devices to see each other again", lambda: relinked(laptop, mini), 60)
+    _st, items = laptop.api("GET", "/api/recently-closed")
+    rows = items if isinstance(items, list) else (items or {}).get("items") or []
+    entry = next((e for e in rows if e.get("title") == t), None)
+    st, body = (
+        laptop.api("POST", "/api/recently-closed/%s/reopen" % entry["id"])
+        if entry
+        else (0, {})
+    )
+    time.sleep(5)
+    where = copies([laptop, mini], t)
+    live_here = [x for x in laptop.rows() if str(x.get("title") or "").startswith(t)]
+    r.step(
+        "reopen: the moved original is not reopened here while it runs on the "
+        "mac-mini; the person is told where it is",
+        bool(entry)
+        and st == 409
+        and (body or {}).get("code") == "moved_away"
+        and "runs there now" in str((body or {}).get("error") or "")
+        and one_live(where, MINI)
+        and not live_here,
+        entry=bool(entry),
+        reopen=[st, (body or {}).get("error") or body],
+        where=where,
+        here=[x.get("title") for x in live_here],
+    )
+
+
+def cards(dev: PortDevice, title: str) -> List[dict]:
+    """The questions waiting on the person for ``title`` on ``dev`` (a
+    MindFlock without the Decisions list answers 404: none known)."""
+    st, body = dev.api(
+        "GET", "/api/decisions?session=%s" % urllib.parse.quote(title, safe="")
+    )
+    return list((body or {}).get("cards") or []) if st == 200 else []
+
+
+def case_asking(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """A session waiting on a question when the move is asked for: it does
+    not go with the question open, the question is answered once, here, and
+    is not asked again there."""
+    t = "asking-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    laptop.set_roles({t: {"screen": "ask", "lines": ["I need to add a dependency."]}})
+    asking = wait(
+        "the question shown",
+        lambda: (laptop.row(t) or {}).get("activity") not in (None, "", "idle")
+        and (laptop.row(t) or {}).get("activity"),
+        60,
+    )
+    t0 = time.time()
+    st, body = move_to(laptop, t, MINI)
+    time.sleep(12)
+    where = copies([laptop, mini], t)
+    m = last_move(laptop, t)
+    ended = m if m and float(m.get("started") or 0) >= t0 - 1 else None
+    r.step(
+        "asking: with a question open it does not go; it stays here and says so",
+        one_live(where, LAPTOP)
+        and (st == 202 or st >= 400)
+        and not (ended and ended.get("state") == "done"),
+        activity=asking,
+        request=[st, body],
+        move=brief(ended),
+        where=where,
+        cards_here=len(cards(laptop, t)),
+    )
+    # The person answers it here (the stub moves on), then the move goes:
+    # kept by a newer MindFlock until this pause, asked again on an older one.
+    laptop.set_roles({t: {"screen": "idle", "lines": ["Added it."]}})
+    wait("it settled", lambda: settled(laptop, t), 60)
+    if st != 202:
+        t0 = time.time()
+        st, body = move_to(laptop, t, MINI)
+    m = wait("the move to end", lambda: move_ended(laptop, t, t0), 300, 1)
+    there = (
+        wait("it there", lambda: arrived(mini, t), 120)
+        if m.get("state") == "done"
+        else None
+    )
+    time.sleep(5)
+    shown = screen(mini, t) if there else ""
+    asked_there = "Do you want to proceed" in shown and "❯ 1. Yes" in shown
+    left = {"here": cards(laptop, t), "there": cards(mini, t)}
+    where = copies([laptop, mini], t)
+    after = fingerprint(mini, t) if there else {}
+    bad = differs(before, after) if there else ["not there"]
+    r.step(
+        "asking: once answered here it moved; the question is not asked again "
+        "there and no card for it is left on either side",
+        m.get("state") == "done"
+        and not bad
+        and one_live(where, MINI)
+        and not asked_there
+        and not left["here"]
+        and not left["there"],
+        request=[st, body],
+        move=brief(m),
+        where=where,
+        differs=bad,
+        asked_there=asked_there,
+        proceed_lines=[
+            ln.strip()[:160] for ln in shown.split("\\n") if "proceed" in ln.lower()
+        ][:4],
+        cards_left={
+            k: [[c.get("kind"), c.get("title") or c.get("session")] for c in v]
+            for k, v in left.items()
+        },
+    )
+
+
+def case_noproject(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """The mac-mini has no checkout of the project at all."""
+    t = "lone-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    subprocess.run(["rm", "-rf", str(mini.checkout)], check=True)
+    try:
+        _noproject(r, laptop, mini, t, before)
+    finally:
+        if not mini.checkout.exists():  # the next cases expect it
+            subprocess.run(
+                ["git", "clone", "-q", REPO_URL, str(mini.checkout)],
+                env=mini.git_env(),
+                check=False,
+            )
+
+
+def _noproject(
+    r: Run, laptop: PortDevice, mini: PortDevice, t: str, before: Dict[str, Any]
+) -> None:
+    m = go_there(laptop, mini, t)
+    where = copies([laptop, mini], t)
+    if m.get("state") == "done":
+        after = fingerprint(mini, t)
+        bad = differs(before, after)
+        ok = not bad and one_live(where, MINI)
+    else:
+        bad = differs(before, fingerprint(laptop, t))
+        ok = not bad and one_live(where, LAPTOP) and bool(m.get("error"))
+    r.step(
+        "noproject: to a computer without the project it moves, or stays here "
+        "whole with a plain reason",
+        ok,
+        move=brief(m),
+        told=told(laptop, t, m),
+        where=where,
+        differs=bad,
+    )
+    if m.get("state") == "done":
+        st, body, answers = bring_back(laptop, m["id"])
+        home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
+        where = copies([laptop, mini], t)
+        back = fingerprint(laptop, t) if home else {}
+        bad = differs(before, back) if home else ["not back"]
+        r.step(
+            "noproject: and Bring back brings it home the same",
+            st == 200 and not bad and one_live(where, LAPTOP),
+            answers=answers,
+            where=where,
+            differs=bad,
+        )
+
+
+def case_gone_home(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    """Point 4: after the move the laptop's folder for it is cleaned up (as
+    the finished-session tidy does); Bring back must still bring it home."""
+    t = "tidied-one"
+    make(laptop, t)
+    before = give_work(laptop, t)
+    was = folder(laptop, t)
+    m = go_there(laptop, mini, t)
+    if m.get("state") != "done":
+        r.step("gone-home: the first move", False, move=brief(m))
+        return
+    kept = bool(was) and Path(was).exists()
+    branch = before.get("branch") or ""
+    if kept:
+        laptop.git(str(laptop.checkout), "worktree", "remove", "--force", was)
+        subprocess.run(["rm", "-rf", was], check=False)
+    st, body, answers = bring_back(laptop, m["id"])
+    home = wait("it home", lambda: arrived(laptop, t), 180) if st == 200 else None
+    where = copies([laptop, mini], t)
+    back = fingerprint(laptop, t) if home else {}
+    bad = differs(before, back) if home else ["not back"]
+    r.step(
+        "gone-home: its old folder here was removed after it left; Bring back "
+        "still brings it home the same",
+        st == 200 and not bad and one_live(where, LAPTOP),
+        folder_kept_after_move=kept,
+        branch_kept_after_move=bool(
+            laptop.git(str(laptop.checkout), "branch", "--list", branch)
+        ),
+        answers=answers,
+        where=where,
         differs=bad,
     )
 
@@ -635,6 +1378,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--keep", action="store_true", help="leave both running")
     ap.add_argument("--json", help="write the transcript here")
     ap.add_argument("--only", default="", help="a comma list of: " + ", ".join(CASES))
+    ap.add_argument(
+        "--a-repo",
+        type=Path,
+        help="the MindFlock checkout the laptop runs (default: this one; its "
+        ".venv's Python when it has one)",
+    )
+    ap.add_argument(
+        "--b-repo", type=Path, help="the MindFlock checkout the mac-mini runs"
+    )
     a = ap.parse_args(argv)
     cases = [c for c in (a.only.split(",") if a.only else CASES) if c]
     unknown = [c for c in cases if c not in CASES]
@@ -658,6 +1410,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         bare=bare,
         run_dir=run_dir / "laptop",
         scratch_parent=str(shared),
+        repo=a.a_repo,
     )
     mini = PortDevice(
         MINI,
@@ -667,6 +1420,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         bare=bare,
         run_dir=run_dir / "mini",
         scratch_parent=str(shared),
+        repo=a.b_repo,
     )
     r = Run()
     runners = {
@@ -676,13 +1430,35 @@ def main(argv: Optional[List[str]] = None) -> int:
         "stopped": case_stopped,
         "stopped-late": case_stopped_late,
         "back-stopped": case_back_stopped,
+        "twice": case_twice,
+        "two": case_two,
+        "asleep": case_asleep,
+        "cut": case_cut,
+        "noproject": case_noproject,
+        "gone-home": case_gone_home,
+        "asking": case_asking,
+        "conversation": case_conversation,
+        "reopen": case_reopen,
     }
     try:
         laptop.start()
         mini.start()
-        print("laptop %s · mac-mini %s" % (laptop.base_url, mini.base_url))
+        print(
+            "laptop %s (%s) · mac-mini %s (%s)"
+            % (laptop.base_url, laptop.version, mini.base_url, mini.version)
+        )
         pair(laptop, mini)
-        r.step("linked: two computers of one person", True)
+        r.step(
+            "linked: two computers of one person",
+            True,
+            versions={LAPTOP: laptop.version, MINI: mini.version},
+            # Proof each runs the checkout it was given: ``/move-to`` came
+            # after 0.24.2 (404 there).
+            move_to_route={
+                d.name: d.api("GET", "/api/placement/waiting")[0]
+                for d in (laptop, mini)
+            },
+        )
         for c in cases:
             try:
                 runners[c](r, laptop, mini)

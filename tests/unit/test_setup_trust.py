@@ -368,6 +368,79 @@ def test_approve_route(repo, client):
     assert again.status_code == 404
 
 
+def test_approved_said_names_what_happened_not_the_buttons_small_print():
+    req = {"kind": "setup", "repo": "/src/acme-api", "repo_label": "acme-api"}
+    assert st.approved_said(req, ["api-auth"]) == "acme-api setup is running"
+    assert (
+        st.approved_said(dict(req, kind="check"), ["a"]) == "acme-api check is running"
+    )
+    assert st.approved_said(dict(req, kind="script"), ["a"]) == (
+        "acme-api script is running"
+    )
+    # Nothing waited on it: nothing runs now, and it says so.
+    assert st.approved_said(req, []) == "acme-api setup is approved"
+    # The repository's own name: a forge's owner/name, a checkout's path.
+    assert st.approved_said(dict(req, repo_label="acme/acme-api"), ["a"]) == (
+        "acme-api setup is running"
+    )
+    assert st.approved_said({"kind": "setup", "repo": "path:/src/billing/"}, ["a"]) == (
+        "billing setup is running"
+    )
+    assert st.approved_said({"kind": "setup"}, ["a"]) == "The setup is running"
+    # Kinds it does not word keep the button's effect.
+    assert st.approved_said(dict(req, kind="install"), ["a"]) == ""
+    assert st.approved_said(dict(req, kind="command"), ["a"]) == ""
+
+
+def test_the_approve_route_says_what_happened(repo, client, monkeypatch):
+    req = st.gate("setup", "touch r", str(repo))
+    r = client.post(
+        "/api/setup-trust/approve", json={"id": req["id"], "hash": req["hash"]}
+    )
+    assert r.status_code == 200
+    assert r.json()["resumed"] == []
+    assert r.json()["said"] == "repo setup is approved"
+    req2 = st.gate("setup", "touch s", str(repo))
+    monkeypatch.setattr(st, "resume", lambda srv, q: ["api-auth"])
+    r = client.post(
+        "/api/setup-trust/approve", json={"id": req2["id"], "hash": req2["hash"]}
+    )
+    assert r.json()["said"] == "repo setup is running"
+
+
+def test_a_needs_you_approve_and_run_says_the_setup_is_running(
+    repo, client, monkeypatch
+):
+    """The setup card's Approve and run, answered through Needs you: the
+    answer's line is what happened with the name, not "Runs it now; this
+    exact text never asks again for ..." (the button's small print)."""
+    from backend.web.core import decisions as D
+
+    req = st.gate("setup", "npm ci", str(repo))
+    row = {
+        "title": "api-auth",
+        "repo": str(repo),
+        "branch": "feat/api-auth",
+        "provider": "claude",
+        "program": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+        "activity_since": time.time() - 300,
+        "setup": {"state": "approval", "approval": st.public(req)},
+    }
+    (card,) = [c for c in D.build([row], [], now=time.time()) if c["kind"] == "setup"]
+    assert card["yes"]["effect"].startswith("Runs it now; this exact text")
+    monkeypatch.setattr(D, "decisions", lambda session="": [card])
+    monkeypatch.setattr(D, "poke", lambda: None)
+    monkeypatch.setattr(st, "resume", lambda srv, q: ["api-auth"])
+    r = client.post(
+        "/api/decisions/%s/yes" % card["id"], json={"hash": card["trust"]["hash"]}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["said"] == "repo setup is running"
+
+
 def test_no_mcp_tool_reaches_the_approval_routes():
     root = Path(__file__).resolve().parents[2] / "backend" / "mcp"
     for p in glob.glob(str(root / "**" / "*.py"), recursive=True):

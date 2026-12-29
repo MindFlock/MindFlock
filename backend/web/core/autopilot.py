@@ -1133,6 +1133,11 @@ def _agent_action(rec: dict, snap: dict, depth: str) -> Tuple[str, dict]:
         if int(beyond) > 0:
             # Work is already committed; the stage just still reads "agent".
             return "done", {}
+        if snap.get("work_committed"):
+            # Committed by its agent before this run, and in its base since
+            # (merged, by hand or anywhere): done, never "the agent finished
+            # without changing anything" (judge 10, daily 4).
+            return "done", {}
         # HAS THIS RUN ALREADY DONE SOMETHING? If so, the sentence below is a lie
         # and must never be reached. A session on its BASE branch lands here
         # permanently — `_session_stage` collapses to "agent" whenever

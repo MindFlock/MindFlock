@@ -361,3 +361,13 @@ describe("+ Schedule a task, and the old Schedule window's doors", () => {
     }
   });
 });
+
+describe("every scheduled row shows its project (judge 10 newcomer 2)", () => {
+  it("a task the top box scheduled says where it runs, on its row", () => {
+    // As the scratch app's session_templates.json holds a Dispatch schedule.
+    const bump = { name: "bump-dependencies-acme-web", prompt: "Bump the dependencies in acme-web", repo_path: "/scratch/repos/acme-web", schedule: { once: "2026-10-15T09:00" } };
+    const html = view({ templates: [bump, NIGHTLY] });
+    expect(html).toContain('<span class="scd-kind scd-in" title="/scratch/repos/acme-web">in acme-web</span>');
+    expect(html).toContain('<span class="scd-kind scd-in" title="/home/me/app">in app</span>');
+  });
+});

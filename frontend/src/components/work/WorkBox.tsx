@@ -178,9 +178,26 @@ export type DestRow = {
   session?: WorkSession | null;
 };
 
+/** Where the top box's Enter sends the words (the server's own place,
+ * POST /api/dispatch/preview), so these rows never say otherwise: one
+ * decision, one source. `session`: the session Enter answers or sends to;
+ * `choices`: the sessions it asks between; `repo`: the project a new
+ * session or schedule runs in, null when it asks which project. */
+export type WorkLead = {
+  session?: string;
+  why?: string;
+  choices?: string[];
+  repo?: WorkFolder | null;
+};
+
+/** The words under "Start a new session" when it asks which project. */
+export const PICK_PROJECT = "you pick the project";
+
 export type DestRowOpts = {
   /** The session picked under "Wrong one?", over the server's match. */
   picked?: WorkSession | null;
+  /** Where Enter sends it, over the work box's own guess. */
+  lead?: WorkLead;
   /** The new session's route name ("Ship it"; Just the agent by default). */
   routeName?: string;
   schedule?: ScheduleFields;
@@ -192,11 +209,16 @@ export type DestRowOpts = {
 
 /** The four rows, in their fixed order, with their words. */
 export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}): DestRow[] {
-  const session: WorkSession | null = opts.picked ?? data?.match ?? null;
-  const why = opts.picked ? "You picked it" : data?.match?.why || "";
+  const lead = opts.lead;
+  const asks = !opts.picked && !lead?.session && !!lead?.choices?.length;
+  // Enter holds it with no session to pick: no session here either.
+  const none = !opts.picked && !lead?.session && lead?.choices?.length === 0;
+  const session: WorkSession | null = opts.picked ?? (lead?.session ? leadSession(data, lead.session) : asks || none ? null : data?.match ?? null);
+  const why = opts.picked ? "You picked it" : lead?.session ? lead.why || "Where Enter sends it" : data?.match?.why || "";
   const lines = opts.text !== undefined ? taskLines(opts.text).length : data?.lines ?? 0;
   const agent = data?.agent ? agentName(data.agent) : "";
-  const where = data?.repo?.name ? " in " + data.repo.name : "";
+  const repo = newRepo(data, lead);
+  const where = repo ? " in " + repo.name : lead?.repo === null ? " · " + PICK_PROJECT : "";
   const newDetail = [(agent || "The default agent") + where, opts.routeName || JUST_THE_AGENT_LABEL, "this computer"].join(" · ");
   return [
     {
@@ -205,7 +227,13 @@ export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}):
       label: session ? "Send to " + session.title : "Send to a session",
       // The button beside it says "Pick one" (judge 9, finding 6: "Wrong
       // one?" beside a line that says nothing matched).
-      detail: session ? why : data && (data.others.length || data.match) ? "No session matches these words" : "No session is running",
+      detail: session
+        ? why
+        : asks
+          ? "Which one? " + lead!.choices!.join(" or ")
+          : data && (data.others.length || data.match)
+            ? "No session matches these words"
+            : "No session is running",
       session,
     },
     { id: "new", icon: "plus", label: "Start a new session", detail: newDetail },
@@ -222,6 +250,20 @@ export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}):
       detail: scheduleWords(opts.schedule ?? defaultSchedule()) + (opts.scheduleIn ? " · in " + opts.scheduleIn : ""),
     },
   ];
+}
+
+/** The session `title` as the box draws it: the server's own row when it
+ * listed it, else just its name. */
+function leadSession(data: WorkDestinations | null, title: string): WorkSession {
+  const known = [data?.match, ...(data?.others || [])].find((s) => s && s.title === title);
+  return known ? { title: known.title, agent: known.agent, activity: known.activity, limited_until: known.limited_until } : { title, agent: "", activity: "", limited_until: 0 };
+}
+
+/** Where a new session starts: Enter's project when it named one, none
+ * when Enter asks which, else the work box's own guess. */
+export function newRepo(data: WorkDestinations | null, lead?: WorkLead): WorkFolder | null {
+  if (lead && lead.repo !== undefined) return lead.repo;
+  return data?.repo?.path ? { path: data.repo.path, name: data.repo.name || folderName(data.repo.path) } : null;
 }
 
 /** The row Enter does when the answer arrives. */
@@ -507,6 +549,8 @@ export type UseWorkBoxOpts = {
   /** Send's toast Undo was pressed in its 4 s: nothing reached the session;
    * `text` is what was typed (the top box puts it back, to send elsewhere). */
   onUndo?(text: string): void;
+  /** Where Enter sends it (the top box): the rows say the same. */
+  lead?: WorkLead;
 };
 
 function errText(err: unknown): string {
@@ -515,7 +559,7 @@ function errText(err: unknown): string {
 
 type Confirm = { text: string; yes: string; go(): void };
 
-export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, here }: UseWorkBoxOpts) {
+export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, here, lead }: UseWorkBoxOpts) {
   const [data, setData] = useState<WorkDestinations | null>(null);
   const [selected, setSelected] = useState(1);
   const [picked, setPicked] = useState<WorkSession | null>(null);
@@ -576,13 +620,15 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     };
   }, [trimmed, place, debounceMs, here]);
 
-  // Where the schedule runs: the folder picked here, else the server's.
-  const folderNow: WorkFolder | null = schedFolder ?? (data?.schedule?.repo?.path ? { path: data.schedule.repo.path, name: data.schedule.repo.name || folderName(data.schedule.repo.path) } : null);
+  // Where the schedule runs: the folder picked here, else Enter's project,
+  // else the server's.
+  const folderNow: WorkFolder | null =
+    schedFolder ?? lead?.repo ?? (data?.schedule?.repo?.path ? { path: data.schedule.repo.path, name: data.schedule.repo.name || folderName(data.schedule.repo.path) } : null);
 
   const routeName = useMemo(() => (route === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name), [route, plans.data]);
   const rows = useMemo(
-    () => destRows(data, { picked, routeName, schedule, text, scheduleIn: folderNow?.name || "" }),
-    [data, picked, routeName, schedule, text, folderNow?.name]
+    () => destRows(data, { picked, lead, routeName, schedule, text, scheduleIn: folderNow?.name || "" }),
+    [data, picked, lead, routeName, schedule, text, folderNow?.name]
   );
 
   const select = useCallback((i: number) => {
@@ -629,11 +675,11 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
   );
 
   const startNew = useCallback(
-    async (startAnyway = false) => {
+    async (startAnyway = false, repoPath?: string) => {
       setBusy(true);
       try {
         const r = await api<{ result?: { title?: string }; item?: { target?: string } }>("/api/router/send", {
-          json: { text: trimmed, new: true, repo_path: data?.repo?.path || undefined, start_anyway: startAnyway || undefined },
+          json: { text: trimmed, new: true, repo_path: repoPath || newRepo(data, lead)?.path || undefined, start_anyway: startAnyway || undefined },
         });
         const title = r.item?.target || r.result?.title || "";
         if (title && route !== JUST_THE_AGENT) {
@@ -649,14 +695,25 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
         setBusy(false);
         const body = err instanceof ApiError ? (err.body as { result?: { memory_confirm?: boolean; message?: string } } | null) : null;
         if (body?.result?.memory_confirm) {
-          setConfirm({ text: (body.result.message || "This computer is short of memory") + " — start anyway?", yes: "Start anyway", go: () => void startNew(true) });
+          setConfirm({ text: (body.result.message || "This computer is short of memory") + " — start anyway?", yes: "Start anyway", go: () => void startNew(true, repoPath) });
           return;
         }
         setError("Couldn't start it: " + errText(err));
       }
     },
-    [data, trimmed, route, finish]
+    [data, lead, trimmed, route, finish]
   );
+
+  // The words name no project and there are several: ask where, then start
+  // there; never General.
+  const askNewFolder = useCallback(() => {
+    openFolderPicker({
+      title: "Where should it run?",
+      start: data?.schedule?.folders?.[0]?.path || "",
+      anchor: null,
+      onPick: (path) => void startNew(false, path),
+    });
+  }, [data, startNew]);
 
   const saveIdeas = useCallback(async () => {
     const lines = taskLines(text);
@@ -736,11 +793,14 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
           return;
         }
         void sendTo(s);
-      } else if (row.id === "new") void startNew();
+      } else if (row.id === "new") {
+        if (lead?.repo === null) askNewFolder();
+        else void startNew();
+      }
       else if (row.id === "idea") void saveIdeas();
       else void saveSchedule();
     },
-    [trimmed, busy, rows, sendTo, startNew, saveIdeas, saveSchedule]
+    [trimmed, busy, rows, lead, sendTo, startNew, askNewFolder, saveIdeas, saveSchedule]
   );
 
   const doRow = useCallback(
@@ -781,7 +841,7 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     others: data ? [...(picked && data.match && data.match.title !== picked.title ? [data.match] : []), ...data.others.filter((o) => o.title !== picked?.title)] : [],
     onPick: pick,
     agent: data?.agent,
-    project: data?.repo?.name,
+    project: newRepo(data, lead)?.name,
     route,
     onRoute: setRoute,
     plans: plans.data,

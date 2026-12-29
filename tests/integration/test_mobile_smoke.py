@@ -396,9 +396,10 @@ def test_mobile_session_actions_sheet(server, chrome):
     ]
     # Delete asks on its own inline strip, focus on Cancel; no native dialog.
     # Round 5: the Delete strip says what is lost, like the desktop's.
-    assert flow["strip"].startswith(
-        "Deletes the folder and branch, including uncommitted changes."
-    )
+    # Judge 10 daily 5: before its branch check answers it never promises the
+    # branch goes; after, a branch with nothing to lose goes with the folder.
+    assert flow["strip"].startswith("Deletes the folder")
+    assert "including uncommitted changes" in flow["strip"]
     assert flow["focusIsCancel"] is True
     assert flow["dialogs"] == 0
     assert not result["exceptions"], "uncaught JS exceptions: %r" % (

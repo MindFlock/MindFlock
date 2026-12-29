@@ -13,8 +13,9 @@
   subject?, asked?, outcome?, note?}`` writes down an answer the web gave
   through another endpoint; ``{card, undone: true}`` marks one taken back.
 * ``POST /api/decisions/{id}/{op}`` ``{note?}`` → ``{ok, id, op, steps,
-  effect, outcome}`` (``outcome``: the last step's own ``detail``, "" when
-  it gave none): carry one of the card's actions out — ``yes``, ``no``, or an
+  effect, outcome, said?}`` (``outcome``: the last step's own ``detail``, ""
+  when it gave none; ``said``: what it did, where a step or the card
+  knows): carry one of the card's actions out — ``yes``, ``no``, or an
   extra's / a choice row's ``op``. Each op runs through the endpoint every
   other surface already uses for it (the card's plan, posted in-process with
   the caller's own credentials), so what a card says it does is what that
@@ -449,6 +450,9 @@ async def _run(
     # for a reader that prints the outcome after the effect (`mindflock
     # answer`): the last step's ``detail``.
     outcome = ""
+    # What a step did, in its own words, with its name (open work's actions:
+    # "Set aside: rate-limits"): said after the answer, before the card's own.
+    step_said = ""
     for call in calls:
         call = _decisions.fill_note(call, note)
         method = call["method"]
@@ -494,17 +498,20 @@ async def _run(
             return status, out
         if isinstance(answer, dict) and isinstance(answer.get("detail"), str):
             outcome = answer["detail"].strip()[:400] or outcome
+        if isinstance(answer, dict) and isinstance(answer.get("said"), str):
+            step_said = answer["said"].strip()[:400] or step_said
     # Your answers: what was said, to whom, what it does (core.needs_you).
     # Written down before the list is looked at again, so a page that
     # refetches on ``decisions.changed`` (Your answers, open) finds the new
     # row (newcomer judge 4, finding 9).
+    said = step_said or str(((card.get("_said") or {}).get(op)) or "")
     await asyncio.to_thread(
         lambda: _needs_you.record_card(
-            card, op, note=note, outcome=effect, source=_source(request)
+            card, op, note=note, outcome=said or effect, source=_source(request)
         )
     )
     _decisions.poke()
-    return 200, {
+    out = {
         "ok": True,
         "id": card_id,
         "op": op,
@@ -512,6 +519,12 @@ async def _run(
         "effect": effect,
         "outcome": outcome,
     }
+    # What it did, in its own words, where a step or the card knows them
+    # ("Set aside: rate-limits", "Skipped Push; the route finished"): every
+    # surface says it after the answer, not the button's effect again.
+    if said:
+        out["said"] = said
+    return 200, out
 
 
 @router.post("/api/decisions/{card_id}/{op}")

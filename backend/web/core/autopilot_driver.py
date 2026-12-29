@@ -28,6 +28,7 @@ import asyncio
 import json
 import os
 import re
+import subprocess
 import time
 
 from backend import session
@@ -201,6 +202,41 @@ def _precommit_retry_hooks() -> list:
     return out[:8]
 
 
+def _work_committed(inst, wt: str) -> bool:
+    """The session's own commits are still in its HEAD: open work
+    (``core.work_open``) saw commits of its own (``work_head``) and HEAD has
+    them. True after its work was merged into its base, when nothing is
+    beyond the base any more and the tree is clean."""
+    from backend.web.core import work_open as _wo
+
+    if not wt:
+        return False
+    lid = str(getattr(inst, "lineage_id", "") or "")
+    item = _wo.get(lid) if lid else None
+    head = str((item or {}).get("work_head") or "")
+    if not head:
+        # Merged before open work's pass noted it (judge 11, finding 2: the
+        # Yes said "the agent finished without changing anything" over
+        # merged work): the commits made on its branch say it.
+        from backend.web.core import git_ops as _git_ops
+
+        return bool(
+            _git_ops._own_work_head(
+                wt,
+                since=_git_ops._created_ts(inst),
+                base=str(getattr(inst, "BaseBranch", "") or ""),
+            )
+        )
+    cp = subprocess.run(
+        ["git", "-C", wt, "merge-base", "--is-ancestor", head, "HEAD"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
+        timeout=10,
+    )
+    return cp.returncode == 0
+
+
 def _autopilot_snapshot(inst, title: str, wt: str, stage: dict) -> dict:
     """The observation :func:`autopilot.next_action` decides from.
 
@@ -308,7 +344,12 @@ def _autopilot_snapshot(inst, title: str, wt: str, stage: dict) -> dict:
         )
     except Exception:  # noqa: BLE001 — detection must never break a pass
         background_waiting = False
+    try:
+        work_committed = _work_committed(inst, wt)
+    except Exception:  # noqa: BLE001
+        work_committed = False
     return {
+        "work_committed": work_committed,
         "stage": stage.get("stage") or "",
         "failed_step": stage.get("failed_step") or "",
         "failed_hook": stage.get("failed_hook") or "",

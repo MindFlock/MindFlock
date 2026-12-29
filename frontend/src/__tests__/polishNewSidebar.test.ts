@@ -142,7 +142,9 @@ describe("the selection bar", () => {
     );
     expect(BAR).not.toContain("session(s)");
     // The bar's Delete question says exactly these words for the picked rows.
-    expect(has(BAR, "{deleteManyConfirmText(rows)}")).toBe(true);
+    // The one Delete question, with the bulk words (sidebar/DeleteConfirm).
+    expect(has(BAR, "<DeleteConfirm titles={titles} rows={rows}")).toBe(true);
+    expect(has(normCode("components/sidebar/DeleteConfirm.tsx"), 'deleteManyConfirmText(rows, known ? risks : "checking")')).toBe(true);
     expect(BAR).not.toContain("Removes their worktrees and branches.`");
   });
 
@@ -207,7 +209,7 @@ describe("a row's Close / Delete in flight", () => {
   it("close and delete go through it; the row shows it and turns its ✕ off", () => {
     const acts = normCode("lib/sessionActions.ts");
     expect(has(acts, 'await whileEnding(title, "closing", () => closeNow(title));')).toBe(true);
-    expect(has(acts, 'return (await whileEnding(title, "deleting", () => deleteNow(title))) ?? null;')).toBe(true);
+    expect(has(acts, 'return (await whileEnding(title, "deleting", () => deleteNow(title, how))) ?? null;')).toBe(true);
     const row = normCode("components/sidebar/SidebarRow.tsx");
     // The chips are built once (chipEl) and drawn on the name's line or at
     // the head of the sub-line (rail-row layout, 2026-12-15).

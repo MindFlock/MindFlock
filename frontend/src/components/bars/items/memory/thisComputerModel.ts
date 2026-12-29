@@ -98,6 +98,10 @@ export interface ThisComputerInput {
 
 // ---- the other computers -----------------------------------------------------
 
+/** A Move to row's second line for a computer on an older MindFlock (GET
+ * /api/devices `move_note`): what does not travel, before the click. */
+export const OLDER_MOVE_NOTE = "older MindFlock · the conversation goes as a summary";
+
 export interface OtherComputer {
   key: string;
   name: string;
@@ -109,6 +113,9 @@ export interface OtherComputer {
   takes: boolean;
   alwaysOn: boolean;
   report: CapabilityReport | null;
+  /** What a move there can't carry, said before the move ("" = all of it):
+   * an older MindFlock takes the conversation only as a summary. */
+  moveNote?: string;
 }
 
 function reportWord(r: CapabilityReport | null): string {
@@ -158,6 +165,7 @@ export function otherComputers(
       takes: targets ? !!targets[key]?.takes : !!fresh?.seat?.here,
       alwaysOn: !!targets?.[key]?.always_on,
       report: fresh,
+      moveNote: d?.move_note ? OLDER_MOVE_NOTE : "",
     };
   });
   out.sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));

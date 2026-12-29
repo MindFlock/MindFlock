@@ -284,6 +284,9 @@ interface UiState {
      * Alt+J, the View row): where Decisions was left, to go back to when the
      * session you are on has nothing waiting (lib/decisionsPick doorStart). */
     back?: DeckReturn | null;
+    /** The lower bar's Needs you or Alt+J, from another view: back on the
+     * card that was on top (`back.card`) while it still waits. */
+    resume?: boolean;
     /** The door named what to show (a link, a notification): when that has
      * nothing waiting any more, the view says so (decisionsPick goneLine). */
     named?: boolean;
@@ -536,6 +539,8 @@ interface UiState {
     /** Open on one of your list's views (or Not done yet) instead of what
      * needs you. */
     tab?: "todo" | "couldnt" | "leftovers" | "history" | "notdone";
+    /** The lower bar's Needs you, Alt+J: back on the card left on top. */
+    resume?: boolean;
   }): void;
   setDeckScope(scope: { device?: string; repo?: string } | null): void;
   setGridRows(rows: string[][]): void;
@@ -847,6 +852,9 @@ export const useUi = create<UiState>((set, get) => ({
       ...(opts.tab ? { tab: opts.tab } : {}),
       ...(opts.target && !opts.tab ? { named: true } : {}),
       ...(plain && get().deckReturn ? { back: get().deckReturn } : {}),
+      // From another view only: on Needs you already, its tab stays a door
+      // to the deck's first card.
+      ...(opts.resume && !opts.tab && get().view !== "decisions" && get().deckReturn?.card ? { back: get().deckReturn, resume: true } : {}),
     };
     // Decisions in a window of its own (lib/popout "todo"): that window
     // comes forward on the same start.

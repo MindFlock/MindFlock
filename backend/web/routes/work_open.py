@@ -165,10 +165,55 @@ async def work_open_action(item_id: str, action: str, request: Request) -> JSONR
         )
     delivered = await _deliver(item_id, action)
     listed = await asyncio.to_thread(_one, item_id)
-    out = {"ok": True, "item": listed}
+    # What it did, with the work's name: a card's answer prints it.
+    said = _work_open.said_line(action, item, note)
+    failed = _note_failed(action, item, delivered)
+    if failed:
+        # The note did not go: no tick, and the toast says why (judge 11,
+        # finding 5: "Send it back ✓" over a note that could not be given).
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": failed,
+                "said": failed,
+                "code": "not_delivered",
+                "item": listed,
+                "delivered": delivered,
+            },
+            status_code=409,
+        )
+    out = {"ok": True, "item": listed, "said": said}
     if delivered:
+        if delivered.get("carried_to"):
+            out["said"] = "%s is closed: a new session, %s, takes your note" % (
+                _name(item),
+                delivered["carried_to"],
+            )
+        elif delivered.get("reason") and not delivered.get("told"):
+            out["said"] = "Your note for %s waits: %s. It is tried again soon" % (
+                _name(item),
+                str(delivered["reason"]).rstrip("."),
+            )
         out["delivered"] = delivered
     return JSONResponse(out)
+
+
+def _name(item: dict) -> str:
+    title = str(item.get("title") or "")
+    return title.split("::", 1)[-1] or str(item.get("branch") or "") or "the work"
+
+
+def _note_failed(action: str, item: dict, delivered: dict) -> str:
+    """Why a note-carrying action's note could not be given ("" = it went,
+    waits for a retry, or the action carries no note)."""
+    if action not in ("wrong", "send_back", "resend"):
+        return ""
+    stuck = str((delivered or {}).get("stuck") or "")
+    if not stuck and (delivered or {}).get("error"):
+        stuck = str(delivered["error"])
+    if not stuck:
+        return ""
+    return "Couldn't give the note to %s: %s" % (_name(item), stuck.rstrip("."))
 
 
 def _one(item_id: str) -> Optional[dict]:

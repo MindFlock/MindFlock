@@ -12,6 +12,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { ANSWERS_KEY, type ServerAnswer } from "../../lib/oneList";
 import { answeredWhen } from "../../lib/answerLog";
+import { CHANGE_THIS, changeAt } from "../../lib/changeAt";
+import { openSettings } from "../../lib/openSettings";
 import { btnClass } from "../ui/Button";
 import { Icon } from "../../icons";
 import { AnswerHistory } from "./AnswerHistory";
@@ -55,6 +57,18 @@ async function fetchAnswers(): Promise<ServerAnswer[] | null> {
   }
 }
 
+/** A question no agent asked (Can mac-mini take sessions…?): the answer is
+ * changed where its own No line said, in Settings (lib/changeAt). */
+function ChangeThis({ kind }: { kind: string }) {
+  const p = changeAt(kind);
+  if (!p) return <span />;
+  return (
+    <button type="button" className={btnClass("ghost", "sm") + " ans-change"} onClick={() => openSettings(p.screen)} title={"Change it in " + p.where}>
+      {CHANGE_THIS}
+    </button>
+  );
+}
+
 export function YourAnswers({ nameOf, onOpen }: { nameOf(t: string): string; onOpen(t: string): void }) {
   const q = useQuery({ queryKey: ANSWERS_KEY, queryFn: fetchAnswers, staleTime: 5_000 });
   if (q.isLoading) return null;
@@ -88,7 +102,7 @@ export function YourAnswers({ nameOf, onOpen }: { nameOf(t: string): string; onO
                     Open
                   </button>
                 ) : (
-                  <span />
+                  <ChangeThis kind={a.kind} />
                 )}
               </li>
             );

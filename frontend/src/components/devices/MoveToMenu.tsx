@@ -148,7 +148,7 @@ export function moveTargets(o: {
         name: c.name,
         room: c.connected ? [c.free, always ? "always on" : ""].filter(Boolean).join(" · ") : "",
         why,
-        note: why ? "" : rule.note,
+        note: why ? "" : [rule.note, c.moveNote || ""].filter(Boolean).join(" · "),
       };
     });
 }

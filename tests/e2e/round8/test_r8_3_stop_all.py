@@ -89,13 +89,20 @@ def test_g_stop_takes_one_off_and_stop_all_leaves_no_agent_working(fleet, surfac
         expect(dlg).to_contain_text(line)
     dlg.get_by_role("button", name="Stop all %d" % n, exact=True).click()
     wait_for(
-        lambda: fleet.get("/api/unattended/running")["count"] == 0,
+        lambda: fleet.get("/api/unattended/running")["parts"]["total"] == 0,
         20,
-        what="nothing running by itself",
+        what="nothing left for Stop all",
     )
-    rows = fleet.get("/api/unattended/running")["rows"]
+    answer = fleet.get("/api/unattended/running")
+    rows = answer["rows"]
     assert rows and all(r.get("state") != "running" for r in rows), rows
-    expect(sec.locator(".rp-count").first).to_have_text("0", timeout=10_000)
+    # An agent still in its turn is counted until it pauses: never 0 above a
+    # working row (newcomer judge 10, findings 3 and 10).
+    still_in_turn = [r for r in rows if r.get("finishing")]
+    assert answer["count"] == len(still_in_turn), answer["count"]
+    expect(sec.locator(".rp-count").first).to_have_text(
+        str(len(still_in_turn)), timeout=10_000
+    )
     # Every row stays on the page; a stopped schedule or agent says Start again.
     assert sec.locator("li[data-state=stopped]").count() >= 1
 
@@ -105,7 +112,9 @@ def test_g_stop_takes_one_off_and_stop_all_leaves_no_agent_working(fleet, surfac
     agents = {r["id"]: r for r in rows if r["id"].startswith("agent:")}
     assert {"agent:" + t for t in working} <= set(agents), (working, list(agents))
     assert all(
-        r.get("what") == "Pauses at the end of its turn" for r in agents.values()
+        r.get("what") == "Stops when its turn ends (it is still working)"
+        and r.get("finishing")
+        for r in agents.values()
     ), agents
     for t in working:
         fleet.set_screen(t, "idle")

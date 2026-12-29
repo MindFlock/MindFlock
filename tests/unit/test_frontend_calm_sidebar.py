@@ -96,7 +96,9 @@ def test_delete_asks_inline_in_two_steps():
     row = _code("components/sidebar/SidebarRow.tsx")
     assert "<SessionMenu" in row
     # Picking Delete… asks; it never runs on the first click.
-    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
+    assert (
+        "if (it.confirm) confirmDelete(it, name, (how) => go(it, how), it.row);" in menu
+    )
     assert 'label: sessionAction("delete").short!,' in model
     assert 'short: "Delete…",' in table
     # Round 5: the confirm names the branch and says uncommitted work is lost.
@@ -400,13 +402,19 @@ def test_delete_only_fires_from_the_armed_state_and_closing_disarms():
     assert "onCancel={done}" in ask
     yes = ask[ask.index("onConfirm={() => {") :]
     assert yes.index("done();") < yes.index("onYes();")
-    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
+    assert (
+        "if (it.confirm) confirmDelete(it, name, (how) => go(it, how), it.row);" in menu
+    )
     # The POST /cleanup itself lives in lib/sessionActions.deleteSession.
     assert model.count("deleteSession(") == 1
-    assert "run: () => deleteSession(title, true)," in model
+    assert "run: (how?: DeleteHow) => deleteSession(title, true, how)," in model
     assert '"/cleanup"' not in row and '"/cleanup"' not in model
     actions = _code("lib/sessionActions.ts")
-    assert 'instApi<EndResult>(title, "/cleanup", { method: "POST" })' in actions
+    # The branch goes with unmerged commits only when the box was ticked.
+    assert (
+        'instApi<EndResult>(title, "/cleanup", how.deleteBranch ? '
+        '{ method: "POST", json: { delete_branch: true } } : { method: "POST" })'
+    ) in actions
     # A 409 "folder in use" is drawn on the row (setInUse), not swallowed.
     assert "if (inUse) onInUse?.(inUse);" in menu
     assert "onInUse={setInUse}" in row

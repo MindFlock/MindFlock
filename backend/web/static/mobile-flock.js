@@ -785,9 +785,20 @@ var MindFlockFlock = (function () {
     var line = oneLine(w.line);
     if (w.stage === "done") return { state: "landed", line: line, blocksLanded: false };
     if (w.stage === "failed") return { state: "failed", line: line, blocksLanded: true };
-    if (w.stage === "building" && !inst.pr_merged) return null;
+    // Merged is the work's own fact when it says (judge 10, daily 7).
+    var merged = typeof w.merged === "boolean" ? w.merged : !!inst.pr_merged;
+    if (w.stage === "building" && !merged) return null;
     if (w.stage === "you" && w.merged === false && inst.ready_to_check) return null;
     return { state: "waiting", line: line, blocksLanded: true };
+  }
+  // At work while its work waits (checked live, a deploy): line 2 says what
+  // the work waits on, not the task (the desktop's rowStatus, its
+  // "working" case; judge 12 recheck 4: a live check's verify made the
+  // phone's row say its task for good). "" when the row keeps its line.
+  function busyLine(inst, state) {
+    if (state !== "working") return "";
+    var w = workSays(inst);
+    return w && w.state === "waiting" && w.line ? w.line : "";
   }
   // Not done yet's groups, in order (the desktop's lib/workOpen WORK_GROUPS).
   var WORK_GROUPS = [
@@ -817,8 +828,10 @@ var MindFlockFlock = (function () {
   // card or "Ready for a PR" for it, anywhere.
   function pastReview(inst) {
     if (!inst) return false;
-    if (inst.pr_merged) return true;
     var w = inst.work;
+    // One fact decides merged: the work's, when the row has work.
+    if (w && w.id && w.stage && typeof w.merged === "boolean") return w.merged;
+    if (inst.pr_merged) return true;
     if (!w || !w.id || !w.stage) return false;
     // Ready for your review waits for you too: only `merged` tells.
     if (w.stage === "you" && w.merged === false) return false;
@@ -831,6 +844,8 @@ var MindFlockFlock = (function () {
   var WORK_ANSWER_ONLY = ["works", "set_aside", "reopen", "keep_waiting", "open"];
   function workPrimary(i, answerOnly) {
     var acts = (i && i.actions) || [];
+    // Set aside: it comes back (the desktop's rowPrimary).
+    if (i && i.stage === "done" && acts.indexOf("reopen") >= 0) return { action: "reopen", label: "Reopen" };
     if (i && i.stage === "failed" && (acts.indexOf("send_back") >= 0 || acts.indexOf("wrong") >= 0))
       return answerOnly ? (i.title ? { action: "open_card", label: "Open card" } : null)
                         : { action: "send_back", label: "Send it back" };
@@ -854,6 +869,7 @@ var MindFlockFlock = (function () {
     var p = workPrimary(i, answerOnly);
     var failed = !!p && p.action === "send_back";
     return WORK_MENU.filter(function (a) {
+      if (p && a.action === p.action) return false;
       if (answerOnly && WORK_ANSWER_ONLY.indexOf(a.action) < 0) return false;
       if (a.action === "note") return failed;
       if (a.action === "wrong") return !failed && acts.indexOf("wrong") >= 0;
@@ -871,6 +887,9 @@ var MindFlockFlock = (function () {
       .sort(function (a, b) { return (Number(a.since) || 0) - (Number(b.since) || 0); });
   }
   function oldLine(n) { return n + " older, not merged"; }
+  // Set aside work, kept its days: the quiet fold at the end of Not done
+  // yet (the server's set_aside), each with Reopen.
+  function setAsideLine(n) { return "Set aside (" + n + ")"; }
   function notDoneSummary(items) {
     var open = (items || []).filter(function (i) { return i && i.id && i.stage && i.stage !== "done" && i.old !== true; });
     var wrong = open.filter(function (i) { return i.stage === "failed"; }).length;
@@ -898,6 +917,30 @@ var MindFlockFlock = (function () {
     return out;
   }
   function onRoute(fl) { return !!(fl && fl.id && fl.state !== "done"); }
+
+  // On a route now, by the desktop's rule (frontend PaneRouteStrip
+  // onRouteNow, the server's Running by itself "On a route"): a live route,
+  // or a short route — Commit, Push, Open a PR, Merge — not at its end yet.
+  // The Routes pill counts these, so the phone and the desktop say the same
+  // number (judge 10 daily 6: "Routes 6" there, "2 on routes" here).
+  var LIVE_ROUTE = { running: 1, waiting_you: 1, paused: 1, halted: 1 };
+  var LANE_NAME = { commit: "Commit", push: "Push", pr: "Open a PR", merge: "Merge" };
+  function laneOf(inst) {
+    var l = (inst && inst.lane) || {};
+    var t = String(l.target || "").trim().toLowerCase();
+    if (!LANE_NAME[t] || (l.owner && l.owner !== inst.title)) return "";
+    return t;
+  }
+  function onRouteNow(inst) {
+    if (!inst) return false;
+    if (inst.flight && LIVE_ROUTE[inst.flight.state]) return true;
+    return !!laneOf(inst) && !(inst.autopilot && inst.autopilot.state === "done");
+  }
+  // A short route's line on the On a route list: "Open a PR when the agent is done".
+  function laneWords(inst) {
+    var t = laneOf(inst);
+    return t ? LANE_NAME[t] + " when the agent is done" : "";
+  }
 
   // The head's loop, three pills (SPEC §11): "4 incoming › 5 on routes › 8
   // need you", each opening its list. c: { incoming: n | null (no count to
@@ -1122,9 +1165,9 @@ var MindFlockFlock = (function () {
 
   return {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, cardLineOf: cardLineOf, stateWord: stateWord, stateIcon: stateIcon,
-    iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
+    iconTone: iconTone, dots: dots, onRoute: onRoute, onRouteNow: onRouteNow, laneWords: laneWords, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
-    quietRow: quietRow, heardLine: heardLine, workSays: workSays, groupWork: groupWork, WORK_GROUPS: WORK_GROUPS, workPrimary: workPrimary, WORK_ANSWER_ONLY: WORK_ANSWER_ONLY, workMenu: workMenu, pastReview: pastReview, notDoneSummary: notDoneSummary, oldWork: oldWork, oldLine: oldLine,
+    quietRow: quietRow, heardLine: heardLine, workSays: workSays, busyLine: busyLine, groupWork: groupWork, WORK_GROUPS: WORK_GROUPS, workPrimary: workPrimary, WORK_ANSWER_ONLY: WORK_ANSWER_ONLY, workMenu: workMenu, pastReview: pastReview, notDoneSummary: notDoneSummary, oldWork: oldWork, oldLine: oldLine, setAsideLine: setAsideLine,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

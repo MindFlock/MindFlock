@@ -355,3 +355,48 @@ describe("the wiring", () => {
     expect(lib.cleanupNoticeText({ detail: "12 leftover worktrees (31 GB) can be removed safely." })).toContain("31 GB");
   });
 });
+
+import { finishedOfferText, finishedStillClearing } from "../lib/cleanup";
+
+describe("finished work's one offer", () => {
+  it("says the size in bold and that git has it all under it", () => {
+    expect(
+      finishedOfferText({ detail: "139.0 GB of finished work can go. Everything is saved in git.", count: 173 })
+    ).toEqual({ title: "139.0 GB of finished work can go.", message: "Everything is saved in git." });
+  });
+  it("falls back to a count", () => {
+    expect(finishedOfferText({ count: 3 }).title).toBe("3 folders of finished work can go.");
+  });
+  it("keeps asking only while a clear runs", () => {
+    expect(finishedStillClearing({ line: "x", clearing: { running: true } })).toBe(true);
+    expect(finishedStillClearing({ line: "Cleared 3 folders", clearing: { running: false } })).toBe(false);
+    expect(finishedStillClearing(null)).toBe(false);
+  });
+});
+
+import { foldLine, foldWorkers, type RecentRow } from "../components/dialogs/recentRows";
+
+function row(id: string, extra: Partial<RecentRow> = {}): RecentRow {
+  return { id, source: "closed", title: id, name: id, path: "/w/" + id, folder: "/w/" + id, kind: "", worktree: true, exists: true, ...extra };
+}
+
+describe("finished workers fold under their parent in Recently closed", () => {
+  it("folds two or more workers right after their parent's row", () => {
+    const rows = [row("w1", { spawned: true, parent: "lead" }), row("lead"), row("w2", { spawned: true, parent: "lead" }), row("mine")];
+    const items = foldWorkers(rows);
+    expect(items.map((i) => ("fold" in i ? "fold:" + i.fold + ":" + i.rows.length : i.row.id))).toEqual(["lead", "fold:lead:2", "mine"]);
+  });
+  it("puts the fold where the first worker was when the parent is still open", () => {
+    const rows = [row("mine"), row("w1", { spawned: true, parent: "live" }), row("w2", { spawned: true, parent: "live" })];
+    expect(foldWorkers(rows).map((i) => ("fold" in i ? "fold" : i.row.id))).toEqual(["mine", "fold"]);
+  });
+  it("keeps a lone worker, a person's session and disk rows as rows", () => {
+    const rows = [row("w1", { spawned: true, parent: "lead" }), row("p", { parent: "lead" }), row("d", { source: "disk" })];
+    expect(foldWorkers(rows).every((i) => "row" in i)).toBe(true);
+  });
+  it("forty closed workers of one lead take two lines", () => {
+    const rows = [row("lead"), ...Array.from({ length: 40 }, (_, i) => row("w" + i, { spawned: true, parent: "lead" }))];
+    expect(foldWorkers(rows)).toHaveLength(2);
+    expect(foldLine("lead", 40)).toBe("40 finished workers of lead");
+  });
+});

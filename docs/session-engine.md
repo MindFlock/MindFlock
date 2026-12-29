@@ -2248,6 +2248,13 @@ action for each, and closable in bulk there or by the parent agent
 (`kill_session(mode="tidy")`), always re-judged at close time and never when
 the folder has uncommitted changes.
 
+**After the close** the folder goes too: 10 minutes after an agent's session
+closes (a day for one you started), a clean folder whose commits are all on
+its branch is removed and Reopen rebuilds it at the same path from the branch
+(`backend/web/core/finished_tidy.py`; the rule table is in
+[configuration.md](configuration.md#finished-works-folders-and-the-one-rule-for-what-goes)).
+The branch, the conversation and the Recently closed entry stay.
+
 ## Known quirks
 
 - `config.toml`'s engine section must be `[mindflock]`; sections under older

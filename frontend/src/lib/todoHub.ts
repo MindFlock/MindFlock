@@ -257,10 +257,11 @@ export function openTodo(): void {
 }
 
 /** Open what waits on you — Needs you — at `target`'s card (the bell's
- * line, a rail chip, a notification); with none (the lower bar's tab,
- * Alt+J) at the oldest card of the first group (SPEC §6.6). */
+ * line, a rail chip, a notification); with none (the lower bar's tab) on
+ * the card you were on when you left, while it still waits, else at the
+ * oldest card of the first group (SPEC §6.6; judge 10 daily, finding 10). */
 export function openWaiting(target?: string | null): void {
-  useUi.getState().openDecisions({ target: target || "" });
+  useUi.getState().openDecisions(target ? { target } : { target: "", resume: true });
 }
 
 /** Pin as pane: remember it, open the grid pane. */

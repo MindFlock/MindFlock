@@ -646,6 +646,15 @@
     word.textContent = ss.reason === "flight_halted" ? haltedWords(inst) : haltPoint ? pausedAtWords(inst) : ss.label;
     if (ss.reason === "flight_halted" || haltPoint) word.title = ss.hint;
     sub.appendChild(word);
+    var lastTurn = turnEndWords(inst);
+    if (lastTurn) {
+      // Stop all (or a Pause) waits for this turn to end: said, never a bare
+      // "Working" (newcomer judge 10, finding 3); ⋯ offers Stop it now.
+      var te = document.createElement("span");
+      te.className = "sess-turn-end";
+      te.textContent = " · " + lastTurn;
+      sub.appendChild(te);
+    }
     if (needsYouKind(inst) === "halted" && ss.reason !== "flight_halted") {
       // A halted route needs you whatever the agent does (lib/needsYou.ts) —
       // said beside a state that outranks it (a failed setup).
@@ -1311,6 +1320,8 @@
   // Confirm verified / Not verified… are on the session's card and under its
   // row in the Sessions sheet (verifyConfirmEl).
   function verifyNeedsYou(v) {
+    // Open work's live check (`live`): the row's work speaks (sessionState.ts).
+    if (v.live) return null;
     if (v.state === "needs_you") {
       var list = verifyLines(v.human_steps, "expect");
       var n = (v.human_steps || []).length || Number(v.steps && v.steps.human) || 0;
@@ -1493,7 +1504,7 @@
     var verify = verifyOf(inst);
     // A verify waiting on a person: the agent's reply IS the person's steps,
     // so a question in it reads Confirm verified (sessionState.ts), not Question.
-    var verifyWaits = !!verify && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
+    var verifyWaits = !!verify && !verify.live && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
     // A tool-approval dialog and a prose question both say "Asks you": the
     // desktop's words (lib/stateWords.ts), the Sessions sheet, the header
     // chip and Home alike; the hint says which.
@@ -4705,6 +4716,27 @@
     sub.textContent = text;
     return sub;
   }
+  // Told to pause at the end of its turn (Stop all, Running by itself's
+  // Pause) and still in it (core/unattended stops_at_turn_end): its line.
+  function turnEndWords(inst) {
+    return inst && inst.stops_at_turn_end && inst.status !== "paused" ? "stops when its turn ends" : "";
+  }
+  // Stop it now: the marked session pauses at once, mid-turn; its work
+  // stays (POST /api/unattended/running/agent:<title>/now, the desktop's).
+  function stopNowRow(title) {
+    return actRow("Stop it now", "pauses it at once, mid-turn; its work stays", function () {
+      closeActSheet();
+      fetch("/api/unattended/running/" + encodeURIComponent("agent:" + title) + "/now", { method: "POST" })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok) throw apiError(String(j.detail || j.error || "it didn't pause"), r.status, j);
+            flashStatus(nameOf(title) + " is paused now. Its work stays");
+            poll();
+          });
+        }, function () { throw unreachableError(); })
+        .catch(function (err) { flashStatus("Couldn't stop " + nameOf(title) + ": " + errText(err, "it didn't pause"), 5000); });
+    }, "act-danger");
+  }
   function actRow(label, hint, run, extraCls) {
     var b = document.createElement("button");
     b.type = "button";
@@ -4881,6 +4913,7 @@
         // which Chat does not show). Without it the only stop-like row was
         // Close session, and the usability sweep (2026-12-14) found all 20
         // personas would tap that to stop a working agent; with it, Stop.
+        if (turnEndWords(inst)) actListEl.appendChild(stopNowRow(title));
         if (stopOffered(title, inst, ss)) actListEl.appendChild(stopRow(title));
         // No Pause here, as on the desktop's menus (the palette, the CLI and the
         // API still pause); a paused session is resumed from this sheet.
@@ -5439,7 +5472,29 @@
     var strip = document.createElement("div");
     strip.className = "delete-strip";
     var msg = document.createElement("div");
-    msg.textContent = "Deletes the folder and branch, including uncommitted changes. This can't be undone — use Close to keep it.";
+    // The branch goes only when nothing on it is lost (judge 10 daily 5):
+    // GET /api/delete-check says whether its commits are nowhere else, and
+    // then it stays unless the box is ticked (the server keeps it anyway).
+    msg.textContent = DELETE_CHECKING;
+    var box = document.createElement("label");
+    box.className = "delete-strip-branch";
+    box.hidden = true;
+    var tick = document.createElement("input");
+    tick.type = "checkbox";
+    var tickWords = document.createElement("span");
+    box.appendChild(tick);
+    box.appendChild(tickWords);
+    var risk = null;
+    if (title.indexOf("::") < 0) {
+      fetch("/api/delete-check?titles=" + encodeURIComponent(title))
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          risk = (j && j.sessions && j.sessions[0]) || null;
+          msg.textContent = deleteStripText(risk);
+          if (risk) { tickWords.textContent = onlyLoose(risk) ? " Also delete its branch" : " Also delete its branch (" + nowhereElse(risk.commits) + ")"; box.hidden = false; }
+        })
+        .catch(function () {});
+    }
     var btns = document.createElement("div");
     btns.className = "delete-strip-btns";
     var cancel = document.createElement("button");
@@ -5455,9 +5510,10 @@
       // Asked and answered: from here it is Close's road — the row goes at
       // the tap, the folder and branch are removed behind the answer.
       var name = nameOf(title);
+      var dropBranch = !!(risk && tick.checked);
       beginEnd(title);
-      flashStatus("Deleted " + name + " — removing its worktree and branch");
-      postFor(title, "cleanup", {})
+      flashStatus("Deleted " + name + (onlyLoose(risk) ? " \u2014 " + looseKept(risk.commits) : risk && !dropBranch ? " \u2014 its branch stays (" + nowhereElse(risk.commits) + ")" : " — removing its worktree and branch"));
+      postFor(title, "cleanup", dropBranch ? { delete_branch: true } : {})
         .then(function (j) {
           var kept = keptRunningText(j);
           if (kept) flashStatus("Deleted " + name + kept, 5000);
@@ -5476,9 +5532,27 @@
     btns.appendChild(cancel);
     btns.appendChild(del);
     strip.appendChild(msg);
+    strip.appendChild(box);
     strip.appendChild(btns);
     btn.parentNode.replaceChild(strip, btn);
     cancel.focus();
+  }
+  var DELETE_CHECKING = "Deletes the folder, including uncommitted changes. Its branch goes too, unless it has commits that are not merged or pushed. This can't be undone \u2014 use Close to keep it.";
+  // "2 commits are nowhere else" (the desktop's lib/deleteCheck nowhereElse).
+  function nowhereElse(n) {
+    if (!(n > 0)) return "its commits may be nowhere else";
+    return n + (n === 1 ? " commit is" : " commits are") + " nowhere else";
+  }
+  // Only commits made off the branch: Delete keeps each on a branch of its
+  // own, ticked or not (the desktop's lib/deleteCheck onlyLoose).
+  function onlyLoose(r) { return !!(r && r.loose && r.branch_commits === 0); }
+  function looseKept(n) { return n + (n === 1 ? " commit" : " commits") + " made off its branch " + (n === 1 ? "is kept on a branch of its own" : "are kept on a branch of their own"); }
+  // The strip's words once the check is back (the desktop's deleteConfirmText).
+  function deleteStripText(r) {
+    if (!r) return "Deletes the folder and branch, including uncommitted changes. This can't be undone \u2014 use Close to keep it.";
+    if (onlyLoose(r)) return "Deletes the folder and branch, including uncommitted changes. " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". This can't be undone \u2014 use Close to keep it.";
+    var has = r.commits > 0 ? "has " + r.commits + (r.commits === 1 ? " commit that is" : " commits that are") + " not merged or pushed" : "may have commits that are not merged or pushed";
+    return "Deletes the folder, including uncommitted changes. Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. This can't be undone \u2014 use Close to keep it.";
   }
 
   // --- recently closed ---
@@ -17778,7 +17852,9 @@
       // A move or Bring back that failed: the row wraps its whole reason.
       moveFailed: moveFailed,
       dots: FL.dots(fl),
-      route: FL.onRoute(fl) ? flockRouteAt(inst, step).replace(/\u00a0/g, " ") : "",
+      route: FL.onRoute(fl) ? flockRouteAt(inst, step).replace(/\u00a0/g, " ") : FL.laneWords ? FL.laneWords(inst) : "",
+      // On a route now, the desktop's rule: what the Routes pill counts.
+      onRoute: FL.onRouteNow ? FL.onRouteNow(inst) : !!(FL.dots(fl) || []).length,
     };
   }
   function v1Paint(rows, all, others) {

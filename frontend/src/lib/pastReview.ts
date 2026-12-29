@@ -13,8 +13,11 @@
  * Pure, and free of imports so sessionState can read it. */
 export function pastReview(inst: { pr_merged?: boolean | null; work?: { id?: string; stage?: string; merged?: boolean } | null } | null | undefined): boolean {
   if (!inst) return false;
-  if (inst.pr_merged) return true;
   const w = inst.work;
+  // One fact decides merged (judge 10, daily 7): the work's, when the row
+  // has work; its pull request's only without it.
+  if (w && w.id && w.stage && typeof w.merged === "boolean") return w.merged;
+  if (inst.pr_merged) return true;
   if (!w || !w.id || !w.stage) return false;
   if (w.stage === "you" && w.merged === false) return false;
   return w.stage !== "building";

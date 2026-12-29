@@ -218,6 +218,7 @@ def test_an_answer_only_phone_gets_no_button_that_would_403():
     for kind, f in faces:
         ops = [b["op"] for b in [f["yes"], f["no"]] if b]
         ops += [r["op"] for r in f["rows"]] + [x["op"] for x in f["quiet"]]
+        ops += [x["op"] for x in f["beside"]]
         # An "open" extra opens the session in the page; nothing is posted.
         ops += [x["op"] for x in f["extras"] if x["op"] != "open"]
         for op in ops:
@@ -365,48 +366,84 @@ def test_after_an_answer_the_next_card_is_the_next_of_the_same_group():
 
 
 def test_the_counter_is_the_servers_count():
+    """Home's number: "7 need you" on the first card, nothing on a card the
+    list no longer has, nothing without the server's count."""
     body = {"count": 7, "cards": [{"id": "a"}, {"id": "b"}]}
+    one = {"count": 1, "cards": [{"id": "a"}]}
     assert stack(
-        f"[S.counter({json.dumps(body)}, 'b', {{a: true}}), S.counter({json.dumps(body)}, 'x'), S.counter({{cards: [{{id: 'a'}}]}}, 'a')]"
+        f"[S.counter({json.dumps(body)}, 'b', {{a: true}}), S.counter({json.dumps(body)}, 'x'),"
+        f" S.counter({{cards: [{{id: 'a'}}]}}, 'a'), S.counter({json.dumps(one)}, 'a')]"
     ) == [
-        "2 of 7",
+        "7 need you",
         "",
         "",
+        "1 needs you",
     ]
 
 
 def test_the_counter_never_counts_backwards():
     """Judge 3: the phone's "1 of 7" went backwards as answered cards left
     the list (the next one moved up a place) and when Not now went round to
-    the first card. It counts the cards this walk has shown."""
+    the first card. It counts the answers given in this walk, and what still
+    waits."""
     walk = [
-        # 1 of 7 on a; answered, a leaves: b is now first of 6.
-        ({"count": 7, "cards": [{"id": x} for x in "abcdefg"]}, "a", {}),
-        ({"count": 6, "cards": [{"id": x} for x in "bcdefg"]}, "b", {"a": True}),
-        # The agent asks again (a new card at the top): one more to go.
+        # On a, nothing answered yet: Home's number.
+        ({"count": 7, "cards": [{"id": x} for x in "abcdefg"]}, "a", {}, {}),
+        # a answered: it left, b is first of 6.
         (
-            {"count": 6, "cards": [{"id": x} for x in "hcdefg"]},
+            {"count": 6, "cards": [{"id": x} for x in "bcdefg"]},
+            "b",
+            {"a": True},
+            {"a": True},
+        ),
+        # b put off with Not now, and the agent asks again (a new card at the
+        # top): one more waits, nothing more is answered.
+        (
+            {"count": 7, "cards": [{"id": x} for x in "hbcdefg"]},
             "c",
             {"a": True, "b": True},
+            {"a": True},
         ),
         # Not now from the last card goes round to the first one seen.
         (
             {"count": 2, "cards": [{"id": "c"}, {"id": "h"}]},
             "c",
-            {"a": True, "b": True, "c": True, "h": True},
+            {"a": True, "b": True, "c": True, "h": True, "d": True},
+            {"a": True, "d": True},
         ),
     ]
     got = stack(
         "["
         + ", ".join(
-            f"S.counter({json.dumps(b)}, {json.dumps(i)}, {json.dumps(s)})"
-            for b, i, s in walk
+            f"S.counter({json.dumps(b)}, {json.dumps(i)}, {json.dumps(s)}, {json.dumps(m)})"
+            for b, i, s, m in walk
         )
         + "]"
     )
-    assert got == ["1 of 7", "2 of 7", "3 of 8", "4 of 4"]
-    nums = [int(x.split(" of ")[0]) for x in got]
-    assert nums == sorted(nums)
+    assert got == [
+        "7 need you",
+        "1 answered \u00b7 6 left",
+        "1 answered \u00b7 7 left",
+        "2 answered \u00b7 2 left",
+    ]
+    done = [0] + [int(x.split(" answered")[0]) for x in got[1:]]
+    assert done == sorted(done)
+
+
+def test_the_counter_agrees_with_need_you():
+    """Judge 10 daily, finding 10: "6 of 11" beside "6 need you" — the walk
+    had answered 5 and counted them in. What the counter says still waits is
+    the server's count, the number Home's pill and the desktop show."""
+    body = {"count": 6, "cards": [{"id": x} for x in "fghijk"]}
+    seen = {x: True for x in "abcdef"}
+    mine = {x: True for x in "abcde"}
+    got = stack(
+        f"S.counter({json.dumps(body)}, 'f', {json.dumps(seen)}, {json.dumps(mine)})"
+    )
+    assert got == "5 answered \u00b7 6 left"
+    assert "of 11" not in got
+    src = (ROOT / "backend/web/static/mobile-stack.js").read_text()
+    assert "counter(S.body, c.id, S.walk, S.mine)" in src
 
 
 def test_a_push_link_names_the_session_also_by_its_device():
@@ -564,7 +601,7 @@ def test_a_right_swipe_sends_the_yes_and_shows_the_outcome():
         "out.html = made.html;\n"
         "done(out);",
     )
-    assert got["of"] == "1 of 2"
+    assert got["of"] == "2 need you"
     assert got["hl"] == "Drafted the release notes"
     assert got["btns"] == [
         "Not quite\u2026You say why and the agent fixes it",
@@ -687,6 +724,49 @@ def test_a_send_back_toast_says_what_happened_not_only_what_no_promised():
     ]
     assert got["toast"].endswith(line)
     assert "You say why" not in got["toast"]
+
+
+def test_a_skip_that_finished_the_route_says_so_on_the_phone():
+    """Judge 10 daily 2: Skip on the last stop worked, yet the answer read as
+    failed. The server's answer now carries ``said``, and the phone says it."""
+    paused = _card(
+        kind="paused",
+        cid="paused-1",
+        session={"title": "search-index", "agent": "claude"},
+        yes={
+            "label": "Skip this stop",
+            "effect": "acme-api has no remote: “Push” can't run. Skips it; "
+            "the route finishes; nothing is pushed",
+            "op": "yes",
+            "outward": False,
+            "careful": False,
+        },
+    )
+    answer = {
+        "ok": True,
+        "id": "paused-1",
+        "op": "yes",
+        "steps": [{"path": "/api/flights/f_7d4feb/steps/s2/skip", "status": 200}],
+        "effect": paused["yes"]["effect"],
+        "outcome": "",
+        "said": "Skipped Push; the route finished",
+    }
+    got = screen(
+        _body(paused),
+        "const old = global.fetch;\n"
+        "global.fetch = (u, init) => init && init.method === 'POST'\n"
+        "  ? (made.posts.push({ url: u }), Promise.resolve({ status: 200, json: () => Promise.resolve("
+        + json.dumps(answer)
+        + ") }))\n"
+        "  : old(u, init);\n"
+        "S.open(); await tick(); await tick();\n"
+        "swipeOn(S, 160, 0); await tick(); await tick();\n"
+        "done({ posts: made.posts, toast: all(home, cls('v1s-toast'))[0].textContent,\n"
+        "  say: all(home, cls('v1s-say')).map((x) => x.textContent) });",
+    )
+    assert got["posts"] == [{"url": "/api/decisions/paused-1/yes"}]
+    assert got["toast"].endswith("Skipped Push; the route finished")
+    assert not any("Not sent" in x for x in got["say"])
 
 
 def test_the_push_no_link_opens_that_sessions_note_sheet():
@@ -1099,3 +1179,60 @@ def test_the_exact_text_scrolls_inside_the_card_on_the_phone():
     assert "overflow: auto" in rule and "max-width: 100%" in rule
     assert "white-space: pre" in rule
     assert '.v1s-card[data-kind="setup"] .v1s-fold { min-height: 44px; }' in css
+
+
+# --------------------------------------------------------------------------- #
+# Open work's It works: a quiet button beside Yes, not under More, no cross
+# --------------------------------------------------------------------------- #
+def _live(**kw):
+    base = {
+        "id": "w-1",
+        "kind": "live_check",
+        "subject": "webhook-retry",
+        "session": {"title": "webhook-retry"},
+        "yes": {
+            "label": "Try again",
+            "effect": "Tries to give it your note again",
+            "op": "yes",
+        },
+        "no": None,
+        "extras": [
+            {"label": "It works", "op": "works"},
+            {"label": "Set it aside", "op": "set_aside"},
+        ],
+    }
+    base.update(kw)
+    return base
+
+
+def test_it_works_is_beside_yes_not_under_more():
+    f = stack(f"S.face({json.dumps(_live())}, false)")
+    assert [x["label"] for x in f["beside"]] == ["It works"]
+    assert [x["op"] for x in f["extras"]] == ["set_aside"]
+    assert f["no"] is None and f["yes"]["label"] == "Try again"
+    # A swipe is still only Yes: It works is a press, never a swipe.
+    assert stack(f"S.hint(S.face({json.dumps(_live())}, false))") == (
+        "Swipe \u2192 Try again \u00b7 \u2191 next"
+    )
+    assert stack(f"S.act(S.face({json.dumps(_live())}, false), 'left')") == {
+        "act": "none"
+    }
+
+
+def test_works_on_another_kind_stays_where_it_was():
+    card = _live(kind="review", extras=[{"label": "It works", "op": "works"}])
+    f = stack(f"S.face({json.dumps(card)}, false)")
+    assert f["beside"] == [] and [x["op"] for x in f["extras"]] == ["works"]
+
+
+def test_it_works_draws_quiet_beside_yes_in_the_bar():
+    """The bar the page paints: It works left of Try again, no glyph, the
+    quiet class; the card's More holds only Set it aside."""
+    css = (STACK.parent / "mobile.css").read_text()
+    assert "html.v1 .v1s-btn.v1s-beside" in css
+    assert "background: transparent" in css.split(".v1s-btn.v1s-beside", 1)[1][:120]
+    src = STACK.read_text()
+    bar = src[src.index("  function thumbs(") :]
+    bar = bar[: bar.index("\n  }\n")]
+    assert bar.index("f.beside.forEach") < bar.index("if (f.yes) {")
+    assert 'btn("v1s-beside", "",' in bar

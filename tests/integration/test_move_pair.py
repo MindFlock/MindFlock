@@ -49,6 +49,12 @@ GROUPS = [
     (("stopped",), 3),
     (("stopped-late",), 3),
     (("back-stopped",), 3),
+    (("twice",), 5),
+    (("two", "asking"), 5),
+    (("asleep",), 3),
+    (("cut",), 2),
+    (("noproject", "gone-home"), 4),
+    (("conversation", "reopen"), 3),
 ]
 
 
@@ -95,9 +101,66 @@ def test_move_and_bring_back(tmp_path, cases, checks):
     assert len(steps) == checks, names
 
 
+#: An older MindFlock checkout with its own .venv (a clone of tag v0.24.2:
+#: ``git clone -b v0.24.2 … && uv sync --group web``), to move sessions
+#: between two versions the way a person upgrades one computer first.
+OLD = os.environ.get("MINDFLOCK_OLD_CHECKOUT", "")
+MIXED = ("idle", "working", "cancel", "conversation", "asking")
+
+
+@pytest.mark.skipif(
+    not OLD or not Path(OLD, ".venv", "bin", "python").exists(),
+    reason="MINDFLOCK_OLD_CHECKOUT names no older checkout with a .venv",
+)
+@pytest.mark.parametrize("side", ["--b-repo", "--a-repo"], ids=["to-old", "from-old"])
+def test_move_between_versions(tmp_path, side):
+    out = tmp_path / "transcript.json"
+    run = Path(tempfile.mkdtemp(prefix="mfmx-", dir="/tmp"))
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("CS_WEB_MODE", "TMUX", "TMUX_PANE")
+    }
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "qa" / "move_pair.py"),
+                "--run-dir",
+                str(run),
+                "--json",
+                str(out),
+                "--only",
+                ",".join(MIXED),
+                side,
+                OLD,
+            ],
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=560,
+        )
+    finally:
+        shutil.rmtree(run, ignore_errors=True)
+    steps = json.loads(out.read_text()) if out.exists() else []
+    failed = [s for s in steps if not s["ok"]]
+    assert proc.returncode == 0 and steps and not failed, (
+        proc.stdout[-6000:] + proc.stderr[-3000:]
+    )
+    versions = steps[0].get("versions") or {}
+    assert len(set(versions.values())) == 2, versions  # two checkouts, really
+
+
 def test_every_case_is_in_a_group():
-    src = (ROOT / "scripts" / "qa" / "move_pair.py").read_text()
-    line = next(ln for ln in src.splitlines() if ln.startswith("CASES = "))
-    assert sorted(ast.literal_eval(line[len("CASES = ") :])) == sorted(
-        c for cases, _n in GROUPS for c in cases
+    tree = ast.parse((ROOT / "scripts" / "qa" / "move_pair.py").read_text())
+    node = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "CASES" for t in n.targets)
+    )
+    groups = [g.values[0] if hasattr(g, "values") else g[0] for g in GROUPS]
+    assert sorted(ast.literal_eval(node.value)) == sorted(
+        c for cases in groups for c in cases
     )

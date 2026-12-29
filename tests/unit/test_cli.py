@@ -1600,7 +1600,12 @@ class TestRmCommand:
             "/api/instances/docs/cleanup",
         ]
         assert "[y/N]" in seen["prompt"]
-        assert "DELETES the worktree and branch" in seen["prompt"]
+        # Judge 10 daily 5: the loss named is the worktree's; a branch with
+        # commits that are nowhere else stays (the server keeps it).
+        assert "DELETES the worktree — uncommitted work is lost" in seen["prompt"]
+        assert "A branch with commits that are not merged or pushed stays" in (
+            seen["prompt"]
+        )
         assert "'fix-auth'" in seen["prompt"] and "'docs'" in seen["prompt"]
 
     def test_wipe_declined_wipes_nothing(self, posted, monkeypatch, tty_stdin, capsys):
@@ -1704,6 +1709,27 @@ class TestCloseDeleteCommands:
         assert cli.main(["delete", "do", "--yes"]) == 0
         assert posted == ["/api/instances/docs/cleanup"]
         assert "deleted session docs" in capsys.readouterr().out
+
+    def test_delete_keeps_an_unmerged_branch_unless_told(self, monkeypatch, capsys):
+        """Judge 10 daily 5: the server keeps a branch whose commits are
+        nowhere else; --delete-branch is the explicit word."""
+        sent = []
+        monkeypatch.setattr(client, "discover", lambda *a, **k: "http://x")
+        monkeypatch.setattr(
+            client, "get", lambda base, path, timeout=None: self._LISTING
+        )
+        monkeypatch.setattr(
+            client,
+            "post",
+            lambda base, path, payload=None, timeout=None: sent.append((path, payload))
+            or {"ok": True},
+        )
+        assert cli.main(["delete", "docs", "--yes"]) == 0
+        assert cli.main(["delete", "docs", "--yes", "--delete-branch"]) == 0
+        assert sent == [
+            ("/api/instances/docs/cleanup", None),
+            ("/api/instances/docs/cleanup", {"delete_branch": True}),
+        ]
 
     def test_delete_without_tty_names_close_not_wipe(
         self, posted, no_tty_stdin, capsys

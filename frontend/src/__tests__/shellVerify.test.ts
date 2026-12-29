@@ -13,7 +13,7 @@ import {
   planStatus,
   planVerdict,
 } from "../components/dialogs/verify";
-import type { EventEnvelope } from "../state/queries";
+import { checkedToastText, type EventEnvelope } from "../state/queries";
 import type { TestPlan } from "../api/types";
 
 const env = (e: Partial<EventEnvelope>): EventEnvelope => ({
@@ -49,6 +49,17 @@ describe("the bell's Verify rows", () => {
     expect(bad).toMatchObject({ rule: "verify_run_failed", verify: "p3", verifyTitle: "Verify failed", text: "2 steps failed" });
     expect(verifyNotifTitle(bad, "T")).toBe("Verify failed — T");
     expect(notifFromEvent(env({ event: "session.test_plan_checked", new: "", data: { plan: "p3" } }))).toBeNull();
+  });
+
+  it("open work's live check, after the merge, is \"Live check failed\", never Verify failed (judge 10, daily 1)", () => {
+    const live = notifFromEvent(
+      env({ event: "session.test_plan_checked", new: "failed", data: { plan: "trip-export", title: "trip-export", failed: 1, live: true, before_merge: false } })
+    )!;
+    expect(verifyNotifTitle(live, "trip-export")).toBe("Live check failed — trip-export");
+    expect(checkedToastText({ title: "trip-export", failed: 1, live: true, before_merge: false })).toBe(
+      "trip-export: live check failed — 1 step failed"
+    );
+    expect(checkedToastText({ title: "trip-export", failed: 1, live: true })).not.toMatch(/branch|Verify|behavior/);
   });
 
   it("a person's Fail that turned Verify red is news too (round 5, M5)", () => {

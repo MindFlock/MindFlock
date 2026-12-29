@@ -322,3 +322,39 @@ def test_the_store_is_written_whole_by_one_encoder_call(store, monkeypatch):
     assert calls == [1]
     assert store.read_text() == real(items)
     assert rc._load_recently_closed() == items
+
+
+def test_a_reopened_parent_gets_its_running_workers_back():
+    import types
+
+    from backend.web.core import recently_closed as rc
+
+    def ses(lid, parent=""):
+        return types.SimpleNamespace(LineageId=lid, Parent=parent)
+
+    eng = types.SimpleNamespace(
+        instances={
+            "a": ses("1"),
+            "b": ses("2", "boss"),
+            "moved": ses("3", "other"),
+            "again": ses("99"),
+            "orch": ses("0", "boss"),
+        }
+    )
+    entry = {
+        "data": {"parent": "boss"},
+        "children": [
+            {"title": "a", "lineage_id": "1"},
+            {"title": "b", "lineage_id": "2"},
+            {"title": "moved", "lineage_id": "3"},  # given another parent since
+            {"title": "again", "lineage_id": "4"},  # a new session of that name
+            {"title": "gone", "lineage_id": "5"},
+        ],
+    }
+    assert rc.give_children_back(eng, entry, "orch") == ["a", "b"]
+    assert [eng.instances[t].Parent for t in ("a", "b", "moved", "again")] == [
+        "orch",
+        "orch",
+        "other",
+        "",
+    ]

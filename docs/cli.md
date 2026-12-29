@@ -1084,7 +1084,7 @@ it regardless.
 CI) it exits 1 with ``attach needs a real terminal (running in a script? use
 `mindflock ls --json`)`` instead of letting tmux fail cryptically.
 
-### `mindflock close TITLE... [--yes]` / `mindflock delete TITLE... [--yes]`
+### `mindflock close TITLE... [--yes]` / `mindflock delete TITLE... [--yes] [--delete-branch]`
 
 **Close** keeps your work: `close` calls `POST /api/instances/{title}/close`,
 which stops the agent and moves the session to **Recently closed** (under the
@@ -1096,10 +1096,13 @@ session can be reopened later as a fresh agent on the same files. It asks
 see Recently closed)`.
 
 **Delete** is the destructive form: `delete` calls `POST
-/api/instances/{title}/cleanup`, which deletes the worktree **and** the branch,
-so unpushed work in them is gone. On a terminal it asks `Delete session
-'<title>'? This stops the agent and DELETES the worktree and branch — unpushed
-work is lost. [y/N]`; `--yes` skips the question. When stdin is **not** a
+/api/instances/{title}/cleanup`, which deletes the worktree, so uncommitted
+work in it is gone. The branch goes too, unless it has commits that are not
+merged or pushed: such a branch stays (the server keeps it whoever asks),
+unless `--delete-branch` is passed (`{"delete_branch": true}`). On a terminal
+it asks `Delete session '<title>'? This stops the agent and DELETES the
+worktree — uncommitted work is lost. A branch with commits that are not merged
+or pushed stays. [y/N]`; `--yes` skips the question. When stdin is **not** a
 terminal (a pipe, a script, CI) and `--yes` is absent it refuses with exit 1
 and says so, instead of guessing. If the server answers 409 because another
 session still uses the same folder (a copy session, say), the refusal names

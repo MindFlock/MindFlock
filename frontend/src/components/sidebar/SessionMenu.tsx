@@ -14,6 +14,8 @@ import { createRoot } from "react-dom/client";
 import type { MenuItem as SessionItem, SessionMenuModel } from "../../lib/sessionMenu";
 import type { EndingKind } from "../../state/store";
 import { Confirm } from "../ui/Confirm";
+import { askDelete } from "./DeleteConfirm";
+import type { DeleteHow } from "../../lib/sessionActions";
 import { MenuRowContent, menuRowClass, type MenuEntry, type MenuItem } from "../ui/Menu";
 
 /** "Closing…" / "Deleting…": what a row says while its end is in flight. */
@@ -55,9 +57,18 @@ export { shortReason };
 const DETAIL_MAX = 24;
 
 /** Ask before Delete: a ui/Confirm in a root of its own, so it stays up
- * after the menu that opened it has closed. */
-export function confirmDelete(item: SessionItem, name: string | undefined, onYes: () => void) {
+ * after the menu that opened it has closed. A session's Delete asks the one
+ * Delete question (./DeleteConfirm: the branch's unmerged commits and the
+ * box to delete it anyway); anything else asks with its own line. */
+export function confirmDelete(item: SessionItem, name: string | undefined, onYes: (how?: DeleteHow) => void, row?: { title: string; branch?: string; in_place?: boolean }) {
   if (typeof document === "undefined") return;
+  const verb = item.label.replace(/…$/, "");
+  if (item.key === "delete" && row) {
+    askDelete([row.title], [row], name ? verb + " " + name + "?" : verb + " this session?", verb === "Delete" ? "Delete session" : verb, (deleteBranch, risks) =>
+      onYes({ deleteBranch, risks })
+    );
+    return;
+  }
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -65,7 +76,6 @@ export function confirmDelete(item: SessionItem, name: string | undefined, onYes
     root.unmount();
     host.remove();
   };
-  const verb = item.label.replace(/…$/, "");
   // Focus lands on "Keep it", never on the dialog (where Enter runs the
   // verb): a second Enter after the menu's never deletes.
   const keep = {
@@ -93,8 +103,8 @@ export function confirmDelete(item: SessionItem, name: string | undefined, onYes
 /** Runs an item: Delete asks first; a refused Delete names who holds the
  * folder (onInUse). */
 function runner({ onInUse, onDone, name }: Pick<SessionMenuProps, "onInUse" | "onDone" | "name">) {
-  const go = (it: SessionItem) => {
-    const r = it.run();
+  const go = (it: SessionItem, how?: DeleteHow) => {
+    const r = it.run(how);
     if (it.key === "delete" && r && typeof (r as Promise<unknown>).then === "function")
       void (r as Promise<unknown>).then((res) => {
         const inUse = (res as { inUse?: string[] } | null)?.inUse;
@@ -104,7 +114,7 @@ function runner({ onInUse, onDone, name }: Pick<SessionMenuProps, "onInUse" | "o
   return (it: SessionItem) => {
     if (it.disabled) return;
     onDone?.();
-    if (it.confirm) confirmDelete(it, name, () => go(it));
+    if (it.confirm) confirmDelete(it, name, (how) => go(it, how), it.row);
     else go(it);
   };
 }

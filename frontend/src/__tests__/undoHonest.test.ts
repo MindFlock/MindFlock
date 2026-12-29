@@ -53,7 +53,18 @@ describe("the help says that list, and how to take back the rest", () => {
     expect(NOTHING_TO_UNDO).toBe("Nothing to take back. To change an answer, tell the agent something (S).");
     expect(NOTHING_TO_UNDO.split(/(?<=\.) /).length).toBeLessThanOrEqual(2);
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toMatch(/c\.cmd === "undo" && !undoStack\.current\.length\) \{\s*if \(e\.ctrlKey \|\| e\.metaKey\) return;[\s\S]{0,120}toast\(NOTHING_TO_UNDO\)/);
+    // After a question no agent asked, it says where to change it instead
+    // (newcomer judge 10, finding 7; changeAnswer.test.ts).
+    expect(view).toMatch(/c\.cmd === "undo" && !undoStack\.current\.length\) \{\s*if \(e\.ctrlKey \|\| e\.metaKey\) return;[\s\S]{0,120}const p = changeAt\(lastAnswered\.current\);[\s\S]{0,300}toast\(NOTHING_TO_UNDO\)/);
+  });
+  it("Z speaks to the LAST thing done: an answer that can't be taken back goes on the stack too (judge 11, finding 9)", () => {
+    const view = code("components/decisions/DecisionsView.tsx");
+    // J, then N, then Z: the N is on top, and Z says where to change it
+    // rather than bringing the J's card back.
+    expect(view).toMatch(/undoStack\.current\.push\(\{ kind: "said", key: card\.key, served: card\.served\?\.kind \|\| card\.kind \}\)/);
+    expect(view).toMatch(/if \(last\.kind === "said"\) \{[\s\S]{0,120}const p = changeAt\(last\.served\);[\s\S]{0,300}toast\(NOTHING_TO_UNDO\)/);
+    // Ctrl+Z over such an answer stays the keymap's (reopen the last closed).
+    expect(view).toMatch(/lastDone\?\.kind === "said" && \(e\.ctrlKey \|\| e\.metaKey\)\) return;/);
   });
   it("a local Leave it gets the toast's Undo, which puts the card back on the list", () => {
     const view = code("components/decisions/DecisionsView.tsx");

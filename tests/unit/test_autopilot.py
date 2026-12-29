@@ -715,3 +715,16 @@ def test_a_branch_that_reads_committed_mid_turn_is_not_pushed():
     assert (
         ap.next_action(acted, _snap(stage="committed", activity="working"))[0] == "push"
     )
+
+
+def test_work_committed_before_and_merged_since_is_done_not_nothing_changed():
+    """Judge 10, daily 4: Yes on work the agent had committed, then a merge
+    by hand: nothing beyond the base, a clean tree, and the run said "the
+    agent finished without changing anything" ("Nothing was done", "Not
+    committed"). Its own commits are still in its HEAD: done."""
+    rec = _rec(depth="commit", worked_at=9_000.0, commits=0)
+    snap = _snap(dirty=False, beyond_base=0)
+    action, detail = ap.next_action(rec, snap)
+    assert action == "stop" and "without changing anything" in detail["reason"]
+    action, _ = ap.next_action(rec, dict(snap, work_committed=True))
+    assert action == "done"
