@@ -643,3 +643,37 @@ def test_an_order_that_ends_with_a_wait_is_for_then():
 def test_no_time_is_lost_from_a_reminder(words, due, text):
     [p] = _one("remind me " + words)
     assert p["to"]["due"].endswith(due) and p["to"]["text"] == text, p["to"]
+
+
+def test_an_order_that_starts_with_dont_never_presses_no():
+    [p] = _one("dont touch the invoices table til i say so")
+    assert p["to"] is None
+    assert [c["title"] for c in p["choices"]] == ["db-migration", "billing-export"]
+
+
+@pytest.mark.parametrize(
+    "words", ["don't add redis", "no, don't add redis, use the cache we already have"]
+)
+def test_a_no_to_what_was_asked_still_answers_it(words):
+    [p] = _one(words)
+    assert p["to"]["title"] == "billing-export" and p["to"]["deny"] is True
+
+
+def test_and_tell_another_session_is_a_second_message():
+    got = _one(
+        "flaky-ci try running it 50 times in a loop and tell the release notes one "
+        "to hold off till its fixed"
+    )
+    assert [p["to"]["title"] for p in got] == ["flaky-ci", "release-notes"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "flaky-ci tidy the logs and tell the user what failed",
+        "release-notes add the export and tell people how to use it",
+        "flaky-ci add a test and tell me when it is done",
+    ],
+)
+def test_and_tell_someone_is_part_of_the_work(words):
+    assert len(_one(words)) == 1

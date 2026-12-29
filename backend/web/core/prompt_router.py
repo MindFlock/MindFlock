@@ -2374,6 +2374,42 @@ def _asks_about(row: dict, a: dict) -> set:
     return set(_repo_guess.words(said.replace("-", " ")))
 
 
+#: "don't touch …", "do not …": as often an order for another session as a
+#: no to the one that asks.
+_DONT_RE = re.compile(r"^\s*(?:don['\u2019]?t|do not)\b", re.I)
+
+
+def _order_not_reply(text: str, words: List[str], asks, rows, guess) -> Optional[dict]:
+    """ "dont touch the invoices table til i say so" while billing-export
+    asks to add redis → held with the sessions it could be for: only its
+    task has the word, not what it asks, so its No is never pressed
+    (judge 13). None: the words are about an ask."""
+    said = set(words)
+
+    def _about(a: dict) -> set:
+        t = " ".join([a["text"], a["command"]] + a["choices"])
+        return set(_repo_guess.words(t.replace("-", " ")))
+
+    if not said or any(said & _about(a) for _, a in asks):
+        return None
+    near = []
+    for r in _recent_first([r for r in rows if not r.get("closed")]):
+        own = (_name(r) + " " + _headline(r)).replace("-", " ")
+        n = len(said & set(_repo_guess.words(own)))
+        if n:
+            near.append((n, _name(r)))
+    if not near:
+        return None
+    near.sort(key=lambda x: -x[0])
+    names = [n for _, n in near[:2]]
+    return _held(
+        text,
+        "It could be for %s. Which one is this for?" % " or ".join(names),
+        "words",
+        _two([place_session(n) for n in names], [place_new(text, guess(text))]),
+    )
+
+
 def _reply_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     """A reply that starts with yes / no / nope / don't while sessions wait
     on you → that session's piece, or a question, never a new session (SPEC
@@ -2398,6 +2434,10 @@ def _reply_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
         return None
     words = _reply_words(t)
     asks = [(r, _asked(r)) for r in _recent_first(waiting)]
+    if _DONT_RE.match(t):
+        other = _order_not_reply(text, words, asks, rows, guess)
+        if other is not None:
+            return other
     hits = [(r, a) for r, a in asks if set(words) & _asks_about(r, a)] if words else []
     if len(hits) > 1 and _NO_RE.match(t):
         # A no picks nothing from a menu: "no, don't add redis" is not
@@ -3922,11 +3962,22 @@ def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
         return True
     if _starts_with_name(c, rows):
         return True
-    if _TELL_OTHER_RE.match(c) and _TELLS_RE.match(left):
-        return True
+    if _TELL_OTHER_RE.match(c):
+        if _TELLS_RE.match(left):
+            return True
+        # "flaky-ci try it 50 times and tell the release notes one to hold
+        # off": the one told is a session, and not the one before it.
+        told = _mk.named(" ".join(c.split()[1:6]), rows)[0]
+        if told is not None and _mk.named(left, rows)[0] is not told:
+            return True
     if (
         _mk.remind(c) is not None
-        or (_mk.chore(c, every) and not _mk._MYSELF_RE.search(c))
+        or (
+            _mk.chore(c, every)
+            and not _mk._MYSELF_RE.search(c)
+            # "… and tell people how to use it" is part of the work.
+            and not _TELL_OTHER_RE.match(c)
+        )
         or _mk.idea(c) is not None
     ):
         return True
