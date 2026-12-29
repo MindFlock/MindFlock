@@ -1850,40 +1850,57 @@ def _forget_quietly(title: str) -> None:
 _UNSUB: Optional[Callable[[], None]] = None
 
 
-#: A turn's end can be said a moment before the session's published row stops
-#: reading "working": look again this many times, this far apart, instead of
-#: leaving the pause to the next tick.
-SETTLE_TRIES = 8
-SETTLE_AGAIN_S = 0.5
+#: While a session is marked to pause at the end of its turn, how often it is
+#: looked at. ``session.turn_ended`` alone is not enough: it is gated (state
+#: events) and can come a moment before the published row stops saying
+#: "working"; the next tick is up to :data:`TICK_S` away.
+PAUSE_LOOK_S = 1.0
+
+_PAUSE_LOCK = threading.Lock()
+_pause_watch: Optional[threading.Thread] = None
 
 
-def _settle_quietly(title: str = "") -> None:
-    """Pause what was marked to pause at the end of its turn, now that
-    ``title``'s turn ended."""
+def _pauses_pending() -> bool:
+    return any(
+        k.startswith("agent:") and e.get("pending") for k, e in load_stops().items()
+    )
+
+
+def _watch_pauses() -> None:
+    """Settle the marked pauses until none is left, then end."""
+    global _pause_watch
     import asyncio
 
-    try:
-        for n in range(SETTLE_TRIES):
-            waiting = [
-                str(e.get("title") or k.partition(":")[2])
-                for k, e in load_stops().items()
-                if k.startswith("agent:") and e.get("pending")
-            ]
-            if not waiting or (n and title not in waiting):
-                return
-            asyncio.run(settle_pauses())
-            if title not in waiting:
-                return
-            time.sleep(SETTLE_AGAIN_S)
-    except Exception:  # noqa: BLE001
-        pass
+    while True:
+        try:
+            if _pauses_pending():
+                asyncio.run(settle_pauses())
+            with _PAUSE_LOCK:
+                if not _pauses_pending():
+                    _pause_watch = None
+                    return
+        except Exception:  # noqa: BLE001 — the tick settles what is left
+            with _PAUSE_LOCK:
+                _pause_watch = None
+            return
+        time.sleep(PAUSE_LOOK_S)
+
+
+def watch_pauses() -> None:
+    """Start :func:`_watch_pauses` unless it runs (one thread at most)."""
+    global _pause_watch
+    with _PAUSE_LOCK:
+        if _pause_watch is not None and _pause_watch.is_alive():
+            return
+        _pause_watch = threading.Thread(
+            target=_watch_pauses, name="unattended-pause", daemon=True
+        )
+        _pause_watch.start()
 
 
 def subscribe() -> None:
-    """Close a deleted session's items (``session.deleted`` on the bus), and
-    pause a session marked to pause at the end of its turn when that turn
-    ends (``session.turn_ended``; :func:`settle_pauses`). Idempotent — the
-    server calls it once at start."""
+    """Close a deleted session's items (``session.deleted`` on the bus).
+    Idempotent — the server calls it once at start."""
     global _UNSUB
     if _UNSUB is not None:
         return
@@ -1898,14 +1915,6 @@ def subscribe() -> None:
                     target=_forget_quietly,
                     args=(str(env["session"]),),
                     name="unattended-forget",
-                    daemon=True,
-                ).start()
-            elif env.get("event") == "session.turn_ended" and env.get("session"):
-                # Running by itself's Pause: a turn that ends pauses it now.
-                threading.Thread(
-                    target=_settle_quietly,
-                    args=(str(env["session"]),),
-                    name="unattended-pause",
                     daemon=True,
                 ).start()
 
@@ -2574,7 +2583,7 @@ async def tick(now: Optional[float] = None) -> List[dict]:
         raised += await scan_remote(now)
     except Exception:  # noqa: BLE001
         pass
-    # Running by itself's Pause, for a turn whose end the bus didn't say.
+    # Running by itself's Pause: also what a restart left marked.
     await settle_pauses(now)
     _TICKS.append(now)
     del _TICKS[:-200]
@@ -3413,8 +3422,8 @@ async def _pause_now(title: str) -> bool:
 
 async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
     """Pause ``title`` at the end of its turn: at once when its agent is not
-    working, else marked so the turn's end pauses it (:func:`settle_pauses`,
-    ``session.turn_ended``). Returns the stopped entry."""
+    working, else marked and watched until its turn ends
+    (:func:`watch_pauses`). Returns the stopped entry."""
     import asyncio
 
     entry = await asyncio.to_thread(
@@ -3431,6 +3440,8 @@ async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
                 {"kind": "agent", "title": title, "pending": False},
                 now,
             )
+    if entry.get("pending"):
+        watch_pauses()
     return entry
 
 

@@ -520,35 +520,38 @@ def test_pause_waits_for_the_end_of_the_turn(templates, switches, monkeypatch):
     assert row["what"] == "Paused: its work stays"
 
 
-def test_a_turn_that_ends_before_its_row_says_so_still_pauses_at_once(
+def test_a_marked_pause_needs_no_signal_and_leaves_a_working_agent_alone(
     templates, switches, monkeypatch
 ):
-    """The turn's end is heard while the published row still reads "working":
-    the pause looks again, it doesn't wait for the next tick. A new turn that
-    really goes on is left alone."""
+    """A turn that ends with no ``session.turn_ended``: the watch sees it and
+    pauses it. One still working is not touched, and is watched on."""
+    import time as _time
+
     sessions = [_sess("worker-1", "working"), _sess("worker-2", "working")]
     monkeypatch.setattr(U, "_snapshot", lambda: sessions)
-    paused, naps = [], []
+    monkeypatch.setattr(U, "PAUSE_LOOK_S", 0.01)
+    paused = []
 
     async def pause(title):
         paused.append(title)
         return True
 
-    def nap(s):
-        naps.append(s)
-        if len(naps) == 2:
-            sessions[0]["activity"] = "idle"
+    def soon(pred):
+        end = _time.time() + 5
+        while _time.time() < end and not pred():
+            _time.sleep(0.01)
+        return pred()
 
     monkeypatch.setattr(U, "_pause_now", pause)
-    monkeypatch.setattr(U.time, "sleep", nap)
     for t in ("worker-1", "worker-2"):
         asyncio.run(U.stop_row("agent:" + t, NOW))
-    U._settle_quietly("worker-1")
-    assert paused == ["worker-1"] and len(naps) <= 3
-    naps.clear()
-    naps.extend([0, 0, 0])
-    U._settle_quietly("worker-2")
-    assert paused == ["worker-1"] and len(naps) == 3 + U.SETTLE_TRIES
+    assert paused == []
+    sessions[0]["activity"] = "idle"
+    assert soon(lambda: paused == ["worker-1"])
+    assert U._pause_watch is not None  # worker-2 is still on its turn
+    sessions[1]["activity"] = "idle"
+    assert soon(lambda: U._pause_watch is None)
+    assert paused == ["worker-1", "worker-2"]
 
 
 def test_stop_all_stops_every_row_and_leaves_no_agent_working(
