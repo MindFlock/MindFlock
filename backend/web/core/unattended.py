@@ -1957,7 +1957,9 @@ def missed_dues(
     armed = float(rec.get("armed_at") or 0)
     if not armed:
         return []
-    start = max(armed, now - window)
+    # The window ends MISSED_LATE_S ago, so it starts that much earlier too:
+    # else a daily slot is out of it for the first minutes after its hour.
+    start = max(armed, now - MISSED_LATE_S - window)
     dues = due_times(sched, start, now - MISSED_LATE_S)
     if not dues:
         return []
@@ -2161,8 +2163,8 @@ def scan_missed(
             dues = due_times(
                 sched or {},
                 max(
-                    now - MISSED_WINDOW_S,
-                    float(rec.get("armed_at") or 0) or now - MISSED_WINDOW_S,
+                    now - MISSED_LATE_S - MISSED_WINDOW_S,
+                    float(rec.get("armed_at") or 0),
                 ),
                 now - MISSED_LATE_S,
             )

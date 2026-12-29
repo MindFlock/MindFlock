@@ -98096,6 +98096,7 @@ function verbRows(ask, computers, choose) {
 		}
 		const id = ACTION[ask.verb];
 		const a = sessionAction(id);
+		if (ask.verb === "wake" && !a.enabled(c)) return [reopenRow$1(r, false, why(r), base)];
 		if (!a.enabled(c)) return [cant(r, base, a.why?.(c) || "")];
 		const to = ask.to;
 		if (id === "rename" && to) return [{
@@ -128132,6 +128133,7 @@ var useDispatch = create((set, get) => {
 		const next = i >= 0 ? list.map((x, k) => k === i ? b : x) : [...list, b];
 		const was = i >= 0 ? list[i] : void 0;
 		set({ batches: next });
+		if (was) sayPartly(b, was);
 		if (was && get().shownId !== b.id) sayFailed(b, b.pieces.filter((p) => p.state === "failed" && was.pieces.find((q) => q.id === p.id)?.state !== "failed"));
 		watch(b);
 	};
@@ -128280,6 +128282,23 @@ function shownBatch(s) {
 	return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
 }
 var HELD_FOR_S = 86400;
+function sayPartly(b, was) {
+	for (const p of b.pieces) {
+		const errors = p.result?.errors || [];
+		if (p.state === "failed" || !errors.length || was.pieces.find((q) => q.id === p.id)?.result?.errors?.length) continue;
+		const missed = (p.to?.kind === "session" ? [p.to.title, ...p.to.also || []] : []).filter((t) => errors.some((x) => x.startsWith(t + ": ")));
+		if (!missed.length) continue;
+		const why = errors.find((x) => x.startsWith(missed[0] + ": ")).slice(missed[0].length + 2).replace(missed[0] + ": ", "");
+		toast("Your message didn't go to " + missed.map(windowName).join(", ") + ": " + why, {
+			id: "dispatch-missed-" + p.id,
+			error: true,
+			action: {
+				label: "Send it there",
+				onClick: () => openTopBox("@" + missed[0] + " " + p.text)
+			}
+		});
+	}
+}
 function sayFailed(b, failed) {
 	if (!failed.length) return;
 	const p = failed[0];

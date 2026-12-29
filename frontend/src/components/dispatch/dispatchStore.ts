@@ -54,7 +54,7 @@ export type DPiece = {
   state: DState;
   goes_at?: number;
   seconds_left?: number;
-  result?: { typed?: string[]; queued?: Record<string, string>; session?: string; idea?: string; template?: string } | null;
+  result?: { errors?: string[]; typed?: string[]; queued?: Record<string, string>; session?: string; idea?: string; template?: string } | null;
   error?: string;
   memory_confirm?: boolean;
   reached?: boolean;
@@ -216,6 +216,7 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     const was = i >= 0 ? list[i] : undefined;
     set({ batches: next });
     // It failed with the box closed over it: said, never only in the log.
+    if (was) sayPartly(b, was);
     if (was && get().shownId !== b.id) sayFailed(b, b.pieces.filter((p) => p.state === "failed" && was.pieces.find((q) => q.id === p.id)?.state !== "failed"));
     watch(b);
   };
@@ -355,6 +356,25 @@ export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatc
 /** A held message is offered in the empty box this long. */
 export const HELD_FOR_S = 24 * 3600;
 const HELD_MAX = 3;
+
+/** One message to two sessions reached one and not the other: said, with the
+ * one it missed (its line says "sent"). */
+function sayPartly(b: DBatch, was: DBatch): void {
+  for (const p of b.pieces) {
+    // Each is "title: why", as the server writes it.
+    const errors = p.result?.errors || [];
+    if (p.state === "failed" || !errors.length || was.pieces.find((q) => q.id === p.id)?.result?.errors?.length) continue;
+    const titles = p.to?.kind === "session" ? [p.to.title, ...(p.to.also || [])] : [];
+    const missed = titles.filter((t) => errors.some((x) => x.startsWith(t + ": ")));
+    if (!missed.length) continue;
+    const why = errors.find((x) => x.startsWith(missed[0] + ": "))!.slice(missed[0].length + 2).replace(missed[0] + ": ", "");
+    toast("Your message didn't go to " + missed.map(windowName).join(", ") + ": " + why, {
+      id: "dispatch-missed-" + p.id,
+      error: true,
+      action: { label: "Send it there", onClick: () => openTopBox("@" + missed[0] + " " + p.text) },
+    });
+  }
+}
 
 /** A message that did not go, after its box closed (judge 14): where to, why,
  * and the way back to it. */

@@ -98,6 +98,15 @@ describe("the top box's rows for it", async () => {
     expect(did.pop()).toBe("restart flaky-ci");
   });
 
+  it("resume theme-toggle while it is paused: Enter resumes it (judge 14)", () => {
+    const list = queryClient.getQueryData<{ title: string }[]>(["instances"])!;
+    queryClient.setQueryData(["instances"], list.map((i) => (i.title.endsWith("theme-toggle") ? { ...i, status: "paused" } : i)));
+    const rows = verbRows(ask("wake up theme-toggle"), CASES.computers, () => {});
+    queryClient.setQueryData(["instances"], list);
+    expect(rows[0]).toMatchObject({ kind: "lead", label: "Resume theme-toggle" });
+    expect(rows[0].sub).toContain("Paused");
+  });
+
   it("reopen theme-toggle while it runs: the row only opens it, and says so", () => {
     const rows = verbRows(ask("reopen theme-toggle"), CASES.computers, () => {});
     expect(rows[0]).toMatchObject({ kind: "lead", label: "Open theme-toggle", sub: "It is open and its agent is running · Enter opens it" });
