@@ -451,11 +451,19 @@ def _mid_move(
     th = threading.Thread(target=lambda: done.update(r=start()), daemon=True)
     th.start()
 
+    quiet = [time.time()]
+
     def copy_there() -> Optional[dict]:
         m = last_move(src, t)
         if m and float(m.get("started") or 0) >= t0 - 1 and m.get("remote_title"):
             return m
-        if "r" in done and not (m and m.get("state") == "running"):
+        # "waiting": asked for before the pause was seen, it goes at the pause.
+        # (Its own record: the session's row is a snapshot that comes later.)
+        kept = (src.api("GET", "/api/placement/waiting")[1] or {}).get("waits") or {}
+        waits = (kept.get(t) or {}).get("stage") in ("waiting", "moving")
+        if waits or "r" not in done or (m and m.get("state") == "running"):
+            quiet[:] = [time.time()]
+        elif time.time() - quiet[0] > 5:  # not just between two records
             raise RuntimeError("the move ended early: %r %r" % (done["r"], m))
         return None
 

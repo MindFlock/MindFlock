@@ -38,6 +38,10 @@ import { CHANGED_CHIP } from "../kit/ScopeChip";
 import { Segment } from "../../ui/Segment";
 import { repoName, useKnownRepos } from "../SettingsNav";
 import { useSettings } from "../useSettings";
+import { queryClient } from "../../../state/queries";
+import { errMsg } from "../../../lib/format";
+import { answerLine, defaultAnswer, PRODUCTION_WORDS, productionQuestion, saveProduction, storedAnswer, useProjectProduction, type ProductionAnswer } from "../../../lib/workOpen";
+import { ProductionForm } from "../../decisions/WorkCards";
 import { openIntakeAt } from "./NewWork";
 import { JUST_THE_AGENT } from "./RoutesChecks";
 
@@ -157,7 +161,7 @@ export function overridesWords(n: number): string {
 
 /** The cards of a project's page, in SPEC §9.3 order. `looks-good` is
  * T-177's ("When you say it looks good"), drawn first. */
-export const PROJECT_CARDS = ["looks-good", "branches", "route", "agent", "incoming", "verify", "worktree"] as const;
+export const PROJECT_CARDS = ["looks-good", "branches", "route", "agent", "incoming", "verify", "production", "worktree"] as const;
 
 function chipFor(own: boolean, repo: string): string[] | undefined {
   return own ? ["Project: " + repoName(repo)] : undefined;
@@ -339,6 +343,95 @@ function VerifyCard({ repo, get }: { repo: string; get: Get }) {
   );
 }
 
+const LOCAL_PATH = /^(\/|~|[A-Za-z]:[\\/])/;
+const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+
+/** The project's key as the server stores it (backend core/work_open
+ * project_key: the GitHub owner/name, lowercased, else the folder's name).
+ * A local folder is named by its folder here: its origin is not known on
+ * this page (productionEntry finds an owner/name entry for it). Pure. */
+export function projectSlug(repo: string): string {
+  const r = repo.trim();
+  if (LOCAL_PATH.test(r)) return folderName(r).toLowerCase();
+  return (normalizeRepo(r) || r).toLowerCase();
+}
+
+/** The stored Verify block that holds the project's answer, and its key: the
+ * entry under its own key, else, for a local folder, the owner/name entry of
+ * a repo of the same name (a checkout of a GitHub repo). Pure. */
+export function productionEntry(map: unknown, repo: string): { key: string; block: unknown } | null {
+  if (!map || typeof map !== "object") return null;
+  const m = map as Record<string, unknown>;
+  const slug = projectSlug(repo);
+  const keys = Object.keys(m);
+  const own = keys.find((k) => k.trim().toLowerCase() === slug);
+  if (own) return { key: own, block: m[own] };
+  if (!LOCAL_PATH.test(repo.trim())) return null;
+  const same = keys.find((k) => normalizeRepo(k) && normalizeRepo(k).split("/")[1].toLowerCase() === slug);
+  return same ? { key: same, block: m[same] } : null;
+}
+
+/** Where the project runs once it's merged (wave 1.28): the same answer the
+ * Needs you card "Where does it run once it's merged?" asks for, shown and
+ * changed here (lib/workOpen; PUT /api/projects/production). */
+function ProductionCard({ repo, get }: { repo: string; get: Get }) {
+  // The key is the server's (GET /api/projects/production?repo=): never
+  // worked out here. Only a server without that read falls back to the
+  // stored map, looked up the server's way (projectSlug).
+  const server = useProjectProduction(repo);
+  const entry = server.missing ? productionEntry(get("repository", "verify_repo_settings"), repo) : null;
+  const slug = server.data ? server.data.slug : entry ? entry.key.trim().toLowerCase() : server.missing ? projectSlug(repo) : "";
+  const stored = server.data ? server.data.answer : storedAnswer(slug, entry?.block);
+  const suggest = server.data?.suggest || null;
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  const save = async (a: ProductionAnswer) => {
+    setBusy(true);
+    setSaid("");
+    try {
+      await saveProduction(a, repo);
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setEditing(false);
+      setSaid("Saved");
+    } catch (e) {
+      setSaid("Couldn't save it: " + errMsg(e));
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const name = repoName(repo);
+  return (
+    <Card title="Where it runs" sub={productionQuestion(name)} id="project-production">
+      <Row id="project-production-answer" label="Once it's merged" help={answerLine(stored)}>
+        {!editing && (
+          <span className="wc-set-acts">
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)} disabled={busy || !slug}>
+              {stored?.kind === "runs" ? "Change..." : PRODUCTION_WORDS.runs.label}
+            </Button>
+            {stored?.kind !== "nothing" && (
+              <Button size="sm" variant="quiet" onClick={() => void save(defaultAnswer(slug, "nothing")).catch(() => undefined)} disabled={busy || !slug}>
+                {PRODUCTION_WORDS.nothing.label}
+              </Button>
+            )}
+          </span>
+        )}
+      </Row>
+      {editing && (
+        <div className="wc-set-form">
+          <ProductionForm slug={slug} project={name} initial={stored} suggest={suggest} onSave={save} onCancel={() => setEditing(false)} />
+        </div>
+      )}
+      {said && (
+        <p className="wc-set-said" role="status">
+          {said}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 /** A list of short strings as rows, each with Remove, and one to add. */
 function ListSetting({ id, setting, label, help, items, placeholder, onSave, repo }: { id: string; setting: string; label: string; help: string; items: string[]; placeholder: string; onSave(v: string[]): void; repo: string }) {
   const [draft, setDraft] = useState("");
@@ -448,6 +541,7 @@ export function ProjectScreen({ repo }: { repo: string }) {
     agent: <AgentCard key="agent" repo={repo} get={get} />,
     incoming: <IncomingCard key="incoming" repo={repo} get={get} />,
     verify: <VerifyCard key="verify" repo={repo} get={get} />,
+    production: <ProductionCard key="production" repo={repo} get={get} />,
     worktree: <WorktreeCard key="worktree" repo={repo} get={get} save={save} />,
   };
   return (

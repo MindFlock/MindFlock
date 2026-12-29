@@ -203,7 +203,9 @@ export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}):
       id: "send",
       icon: "send",
       label: session ? "Send to " + session.title : "Send to a session",
-      detail: session ? why : data && (data.others.length || data.match) ? "No session matches these words · pick one" : "No session is running",
+      // The button beside it says "Pick one" (judge 9, finding 6: "Wrong
+      // one?" beside a line that says nothing matched).
+      detail: session ? why : data && (data.others.length || data.match) ? "No session matches these words" : "No session is running",
       session,
     },
     { id: "new", icon: "plus", label: "Start a new session", detail: newDetail },
@@ -284,9 +286,13 @@ export type WorkBoxViewProps = {
   /** The key hints under the rows; a place with its own footer (the top
    * box) leaves them out. Default on. */
   foot?: boolean;
+  /** A destination left out (its index kept): the top box drops "Start a
+   * new session" while its Send it already starts one (judge 9, finding 6). */
+  hide?: string;
 };
 
-export function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: WorkSession): void }) {
+/** "Wrong one?" beside a matched session; "Pick one" when none matched. */
+export function WrongOne({ others, onPick, label = "Wrong one?" }: { others: WorkSession[]; onPick(s: WorkSession): void; label?: string }) {
   const m = useMenuTrigger<HTMLButtonElement>();
   const entries: MenuEntry[] = others.length
     ? others.map((s) => ({ id: s.title, label: s.title, detail: agentName(s.agent), onSelect: () => onPick(s) }))
@@ -294,7 +300,7 @@ export function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: 
   return (
     <>
       <button type="button" className="wb-wrong" {...m.triggerProps}>
-        Wrong one?
+        {label}
         <Icon name="chev-d" size={12} />
       </button>
       {m.open && <Menu {...m.menuProps} label="Send to another session" entries={entries} />}
@@ -321,12 +327,17 @@ export function scheduleFieldKey(e: { key: string; shiftKey?: boolean; altKey?: 
 }
 
 /** The grid row each destination sits on, and the row its extras (the new
- * session's chips, the schedule fields) open on under the selected one. */
-function destGridRows(n: number, selected: number, extras: boolean): { rows: number[]; extra: number } {
+ * session's chips, the schedule fields) open on under the selected one. A
+ * hidden one (`skip`) takes no row. */
+export function destGridRows(n: number, selected: number, extras: boolean, skip = -1): { rows: number[]; extra: number } {
   const rows: number[] = [];
   let r = 1;
   let extra = 0;
   for (let i = 0; i < n; i++) {
+    if (i === skip) {
+      rows.push(0);
+      continue;
+    }
     rows.push(r++);
     if (i === selected && extras) extra = r++;
   }
@@ -338,7 +349,8 @@ export function WorkBoxView(props: WorkBoxViewProps) {
   const listId = (props.id || "wb") + "-dests";
   const sel = rows[selected];
   const extras = !!sel && (sel.id === "new" || sel.id === "schedule");
-  const grid = destGridRows(rows.length, selected, extras);
+  const hideAt = props.hide ? rows.findIndex((r) => r.id === props.hide) : -1;
+  const grid = destGridRows(rows.length, selected, extras, hideAt);
   const sendAt = rows.findIndex((r) => r.id === "send");
   const send = rows[sendAt];
   const wrong = !!send && (!!send.session || props.others.length > 0);
@@ -354,6 +366,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
       <div className="wb-grid" onMouseDown={keepTyping}>
         <div className="wb-dests" role="listbox" id={listId} aria-labelledby={listId + "-label"} aria-activedescendant={sel ? listId + "-" + sel.id : undefined}>
           {rows.map((r, i) => {
+            if (i === hideAt) return null;
             const on = i === selected;
             return (
               <div
@@ -376,7 +389,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
         </div>
         {wrong ? (
           <span className="wb-wrong-at" style={{ gridRow: grid.rows[sendAt] }}>
-            <WrongOne others={props.others} onPick={props.onPick} />
+            <WrongOne others={props.others} onPick={props.onPick} label={send.session ? "Wrong one?" : "Pick one"} />
           </span>
         ) : null}
         {extras && sel.id === "new" ? (

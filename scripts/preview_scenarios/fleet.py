@@ -130,6 +130,7 @@ REMOTE: List[tuple] = [
     ),
 ]
 
+
 def register(scenarios) -> None:
     scenarios.SESSIONS.update(LOCAL_SESSIONS)
     sky = scenarios.SCENARIOS["sky"]
@@ -187,7 +188,9 @@ def _remote_rows(rows: List[dict]) -> List[dict]:
                 r[key] = "/Users/ethan/acme/" + title
         if r.get("asking") and template == "billing-export":
             a = r["asking"]
-            a["text"] = "Bash command — Run the Gradle release build. Do you want to proceed?"
+            a["text"] = (
+                "Bash command — Run the Gradle release build. Do you want to proceed?"
+            )
         out.append(r)
     return out
 
@@ -240,7 +243,10 @@ def seed_device(sb, scenarios, log: List[str]) -> Dict[str, Any]:
     try:
         _serve(sb.port, hello, remote)
     except OSError as err:
-        log.append("fleet: could not serve %s on %s:%d (%s)" % (DEVICE, DEVICE_IP, sb.port, err))
+        log.append(
+            "fleet: could not serve %s on %s:%d (%s)"
+            % (DEVICE, DEVICE_IP, sb.port, err)
+        )
         return {"device": DEVICE, "sessions": []}
     status_doc = {
         "BackendState": "Running",

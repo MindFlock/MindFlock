@@ -1151,6 +1151,37 @@ class BaseProvider:
         prog = self.program_aliases[0] if self.program_aliases else self.name
         return prog or None
 
+    # --- a tree nobody here vouched for (providers/tree_guard) ------------ #
+    def tree_config(self) -> Optional[Tuple[str, ...]]:
+        """The files this CLI loads from the folder it starts in that can make
+        it run something by itself (hooks, MCP servers, plugins, settings that
+        name commands), as git pathspecs (a file, or a folder and everything
+        under it). ``()``: it loads none. None (the default): MindFlock doesn't
+        know, so in a tree nobody here vouched for it never starts without the
+        person's approval (:mod:`backend.providers.tree_guard`). Instruction
+        files (``AGENTS.md`` and the like) are text, not listed."""
+        return None
+
+    def tree_config_off_args(self, session_name: str = "") -> Optional[Tuple[str, ...]]:
+        """argv tokens that make this CLI ignore :meth:`tree_config` (the
+        person's own and MindFlock's settings still load), with no question
+        asked, for the session ``session_name`` (its tmux name); None (the
+        default): it has no such switch. A launch line without every one of
+        these tokens is refused (:func:`backend.providers.tree_guard.refusal`)."""
+        return None
+
+    def prepare_tree_off(self, workdir: str, session_name: str) -> None:
+        """Before a launch with :meth:`tree_config_off_args` in a tree nobody
+        vouched for: put MindFlock's own settings where the switch still
+        reads them (outside the tree). Raises when it can't: the launch is
+        then held. Default: nothing."""
+        return None
+
+    def tree_own_files(self) -> Tuple[str, ...]:
+        """Files among :meth:`tree_config` MindFlock itself writes into the
+        tree (its hooks file): compared without MindFlock's own entries."""
+        return ()
+
     # --- headless one-shot ------------------------------------------------ #
     def oneshot_argv(self, prompt: str) -> Optional[list[str]]:
         """argv that asks this CLI ONE question and prints the answer, or None.

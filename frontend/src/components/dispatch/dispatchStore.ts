@@ -123,6 +123,10 @@ type DispatchStore = {
   notes: Record<string, string>;
   /** Pieces with an action in flight, by "batch:piece". */
   busy: Record<string, boolean>;
+  /** A move refused because the first agent already acted on the words
+   * (409 `acted`): the place it was going to, by "batch:piece", so the
+   * piece offers "Send without undoing" (wave 1.28). */
+  offers: Record<string, DPlace>;
   /** The docked panel (desktop) is open. */
   panelOpen: boolean;
   /** Words handed to the panel's box (openDispatch({text})); it takes them
@@ -143,7 +147,7 @@ type DispatchStore = {
   undo(batch: string, piece: string): Promise<void>;
   /** Elsewhere (`to`), or the same place again (no `to`: Send it again,
    * Try again, Start anyway with `startAnyway`). */
-  move(batch: string, piece: string, to?: DPlace, startAnyway?: boolean): Promise<void>;
+  move(batch: string, piece: string, to?: DPlace, startAnyway?: boolean, anyway?: boolean): Promise<void>;
   /** A held piece given one of its two places, or any place. */
   pick(batch: string, piece: string, choice: number | DPlace): Promise<void>;
   hideTrail(): void;
@@ -224,13 +228,17 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     if (get().busy[key]) return;
     set({ busy: { ...get().busy, [key]: true } });
     const { [key]: _gone, ...notes } = get().notes;
-    set({ notes });
+    const { [key]: _offer, ...offers } = get().offers;
+    set({ notes, offers });
     try {
       const body = await api<{ batch?: DBatch }>("/api/dispatch/" + encodeURIComponent(batch) + "/" + encodeURIComponent(piece) + "/" + path, { method: "POST", json });
       const nb = batchOf(body);
       if (nb) put(nb);
     } catch (err) {
       set({ notes: { ...get().notes, [key]: errWords(err) } });
+      const to = (json as { to?: DPlace } | null)?.to;
+      if (err instanceof ApiError && err.status === 409 && (err.body as { acted?: boolean } | null)?.acted && to)
+        set({ offers: { ...get().offers, [key]: to } });
       try {
         const nb = batchOf(await api("/api/dispatch/" + encodeURIComponent(batch)));
         if (nb) put(nb);
@@ -251,6 +259,7 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     shownId: null,
     notes: {},
     busy: {},
+    offers: {},
     panelOpen: false,
     handed: null,
     listen: false,
@@ -291,7 +300,8 @@ export const useDispatch = create<DispatchStore>((set, get) => {
     },
 
     undo: (batch, piece) => act(batch, piece, "undo", {}),
-    move: (batch, piece, to, startAnyway) => act(batch, piece, "move", { ...(to ? { to } : {}), ...(startAnyway ? { start_anyway: true } : {}) }),
+    move: (batch, piece, to, startAnyway, anyway) =>
+      act(batch, piece, "move", { ...(to ? { to } : {}), ...(startAnyway ? { start_anyway: true } : {}), ...(anyway ? { anyway: true } : {}) }),
     pick: (batch, piece, choice) => act(batch, piece, "pick", typeof choice === "number" ? { choice } : { to: choice }),
 
     hideTrail() {
@@ -320,7 +330,7 @@ export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatc
 export function resetDispatch(): void {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
-  useDispatch.setState({ batches: [], settings: null, loaded: false, sending: false, shownId: null, notes: {}, busy: {}, panelOpen: false, handed: null, listen: false });
+  useDispatch.setState({ batches: [], settings: null, loaded: false, sending: false, shownId: null, notes: {}, busy: {}, offers: {}, panelOpen: false, handed: null, listen: false });
 }
 
 /** What the trail's rows read for a piece's action notes. */
@@ -348,4 +358,9 @@ export function dockedRows(rows: string[][], focused: string | null | undefined)
     keep.add(t);
   }
   return all.filter((t) => keep.has(t)).map((t) => [t]);
+}
+
+/** The place a refused move offers to send to without undoing, or null. */
+export function offerFor(s: Pick<DispatchStore, "offers">, batch: string, piece: string): DPlace | null {
+  return s.offers[pieceKey(batch, piece)] || null;
 }

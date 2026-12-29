@@ -736,13 +736,22 @@ var MindFlockFlock = (function () {
     if (s.needs === "halted" || s.needs === "broken" || s.needs === "checks") return "failed";
     // Its Needs you card decided its line (backend core.decisions
     // session_line, judge 8 daily 5): never calmer than the card. Not while
-    // it works, is down or asleep (a sleeping finished session stays Asleep).
-    if (s.card && s.card.state && !s.offline && !s.moving && !BUSY[s.state] && !s.asleep) return s.card.state;
+    // it works or is down. Asleep, the card still leads ("Ready to review ·
+    // asleep", judge 9 finding 3: Needs you and the row agree).
+    // Its work (workSays, wave 1.28): a card's "Landed" never stands over
+    // work that is not done.
+    var w = s.work || null;
+    var cardLanded = s.card && s.card.state === "landed";
+    if (s.card && s.card.state && !(cardLanded && w) && !s.offline && !s.moving && !BUSY[s.state]) return s.card.state;
     if (s.needs) return "review";   // ready to ship, what Verify found: work to look at
     if (s.offline) return "offline";
     if (s.moving) return "moving";
     if (s.state === "limit") return "waiting";
     if (BUSY[s.state]) return "working";
+    if (s.asleep && s.checkable) return "review";
+    // Merged is not done: Waits with the server's line, Failed when the live
+    // check found something wrong, Landed only once the stage is done.
+    if (w && (w.state !== "landed" || !s.asleep)) return w.state;
     if (s.asleep) return "asleep";
     if (s.landed) return "landed";
     if (s.checkable) return "review";
@@ -763,6 +772,109 @@ var MindFlockFlock = (function () {
       return l && l.word && CARD_LINE_STATES[l.state] ? { state: l.state, word: String(l.word) } : null;
     }
     return null;
+  }
+  // A session's piece of work (wave 1.28 "really done": merged is not
+  // done). THE phone's copy of the desktop's one rule, lib/workOpen
+  // workSays (src/__tests__/workOpen.test.ts feeds both the same rows):
+  // null when the work changes nothing on the row (no work; being built and
+  // not merged); else { state: "landed" | "failed" | "waiting", line,
+  // blocksLanded }.
+  function workSays(inst) {
+    var w = inst && inst.work;
+    if (!w || !w.id || !w.stage) return null;
+    var line = oneLine(w.line);
+    if (w.stage === "done") return { state: "landed", line: line, blocksLanded: false };
+    if (w.stage === "failed") return { state: "failed", line: line, blocksLanded: true };
+    if (w.stage === "building" && !inst.pr_merged) return null;
+    if (w.stage === "you" && w.merged === false && inst.ready_to_check) return null;
+    return { state: "waiting", line: line, blocksLanded: true };
+  }
+  // Not done yet's groups, in order (the desktop's lib/workOpen WORK_GROUPS).
+  var WORK_GROUPS = [
+    { stage: "failed", title: "Something's wrong" },
+    { stage: "you", title: "Waits for you" },
+    { stage: "checking", title: "Checking it live" },
+    { stage: "deploy", title: "Waits for the deploy" },
+    { stage: "building", title: "Being built" },
+  ];
+  // The open items of GET /api/work-open grouped in that order, oldest
+  // first in each, empty groups left out; an unknown stage is Being built.
+  function groupWork(items) {
+    var known = {};
+    WORK_GROUPS.forEach(function (g) { known[g.stage] = true; });
+    var out = [];
+    WORK_GROUPS.forEach(function (g) {
+      var rows = (items || []).filter(function (i) {
+        if (!i || !i.id || !i.stage || i.stage === "done" || i.old === true) return false;
+        return (known[i.stage] ? i.stage : "building") === g.stage;
+      }).sort(function (a, b) { return (Number(a.since) || 0) - (Number(b.since) || 0); });
+      if (rows.length) out.push({ stage: g.stage, title: g.title, items: rows });
+    });
+    return out;
+  }
+  // Merged work is past review (the desktop's lib/pastReview): merged, or
+  // the server follows it past the merge. No "Ready to review", review
+  // card or "Ready for a PR" for it, anywhere.
+  function pastReview(inst) {
+    if (!inst) return false;
+    if (inst.pr_merged) return true;
+    var w = inst.work;
+    if (!w || !w.id || !w.stage) return false;
+    // Ready for your review waits for you too: only `merged` tells.
+    if (w.stage === "you" && w.merged === false) return false;
+    return w.stage !== "building";
+  }
+  // A row's one action (the desktop's NotDone rowPrimary): failed work is
+  // sent back, a card waiting on you opens, work on its way has none.
+  // An answer-only phone (core/phone_gate.py) may post only these to open
+  // work; it sends work back, or checks it, through the work's card.
+  var WORK_ANSWER_ONLY = ["works", "set_aside", "reopen", "keep_waiting", "open"];
+  function workPrimary(i, answerOnly) {
+    var acts = (i && i.actions) || [];
+    if (i && i.stage === "failed" && (acts.indexOf("send_back") >= 0 || acts.indexOf("wrong") >= 0))
+      return answerOnly ? (i.title ? { action: "open_card", label: "Open card" } : null)
+                        : { action: "send_back", label: "Send it back" };
+    if (i && i.stage === "you" && i.title) return { action: "open_card", label: "Open card" };
+    return null;
+  }
+  // The rest, in order (the desktop's rowMenu): "It works" never on work
+  // that is not live yet.
+  var WORK_MENU = [
+    { action: "check_now", label: "Check now" },
+    { action: "works", label: "It works" },
+    { action: "wrong", label: "Something's wrong..." },
+    { action: "note", label: "Send it back with a note..." },
+    { action: "keep_waiting", label: "Keep waiting" },
+    { action: "reopen", label: "Reopen" },
+    { action: "set_aside", label: "Set aside" },
+    { action: "open", label: "Open session" },
+  ];
+  function workMenu(i, answerOnly) {
+    var acts = (i && i.actions) || [];
+    var p = workPrimary(i, answerOnly);
+    var failed = !!p && p.action === "send_back";
+    return WORK_MENU.filter(function (a) {
+      if (answerOnly && WORK_ANSWER_ONLY.indexOf(a.action) < 0) return false;
+      if (a.action === "note") return failed;
+      if (a.action === "wrong") return !failed && acts.indexOf("wrong") >= 0;
+      if (a.action === "works" && (i.stage === "deploy" || i.stage === "building")) return false;
+      if (a.action === "open") return !!i.title && !(p && p.action === "open_card") && acts.indexOf("open") >= 0;
+      return acts.indexOf(a.action) >= 0;
+    });
+  }
+  // Home's one row: "Not done yet · 5", with "1 went wrong" beside it.
+  // Old work (the server's `old`: not merged, closed, over a week, among
+  // many) is one folded line under the groups (the desktop's oldWork), in
+  // no count.
+  function oldWork(items) {
+    return (items || []).filter(function (i) { return i && i.id && i.stage && i.stage !== "done" && i.old === true; })
+      .sort(function (a, b) { return (Number(a.since) || 0) - (Number(b.since) || 0); });
+  }
+  function oldLine(n) { return n + " older, not merged"; }
+  function notDoneSummary(items) {
+    var open = (items || []).filter(function (i) { return i && i.id && i.stage && i.stage !== "done" && i.old !== true; });
+    var wrong = open.filter(function (i) { return i.stage === "failed"; }).length;
+    return { n: open.length, wrong: wrong, wrongText: wrong ? wrong + " went wrong" : "" };
   }
   function stateWord(id) { return STATE_WORD[id] || STATE_WORD.idle; }
   function stateIcon(id) { return STATE_ICON[id] || STATE_ICON.idle; }
@@ -1012,7 +1124,7 @@ var MindFlockFlock = (function () {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, cardLineOf: cardLineOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
-    quietRow: quietRow, heardLine: heardLine,
+    quietRow: quietRow, heardLine: heardLine, workSays: workSays, groupWork: groupWork, WORK_GROUPS: WORK_GROUPS, workPrimary: workPrimary, WORK_ANSWER_ONLY: WORK_ANSWER_ONLY, workMenu: workMenu, pastReview: pastReview, notDoneSummary: notDoneSummary, oldWork: oldWork, oldLine: oldLine,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

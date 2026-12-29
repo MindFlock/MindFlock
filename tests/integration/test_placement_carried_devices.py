@@ -6,7 +6,8 @@ sealed servers on its own port): a lost answer, a lost request, a restart of
 either computer, the other computer full, two computers sending to a third,
 Move to and Bring back. What each step checks is in the script.
 
-Linux only (127.0.0.x aliases), needs tmux and git; slow.
+Linux (an address per device) and macOS (a port per device); needs tmux and
+git; slow.
 ``MINDFLOCK_SKIP_E2E=1`` skips.
 """
 
@@ -24,12 +25,11 @@ import pytest
 
 pytestmark = [
     pytest.mark.skipif(
-        sys.platform != "linux"
+        sys.platform not in ("linux", "darwin")
         or os.environ.get("MINDFLOCK_SKIP_E2E") == "1"
         or not shutil.which("tmux")
         or not shutil.which("git"),
-        reason="needs Linux loopback aliases, tmux and git "
-        "(MINDFLOCK_SKIP_E2E=1 skips)",
+        reason="needs Linux or macOS, tmux and git " "(MINDFLOCK_SKIP_E2E=1 skips)",
     ),
     # Up to ~4 min a part: CI's own limit is 5 min a test.
     pytest.mark.timeout(900),
@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
     "part, steps",
     [
         ("routes", ["R%d." % n for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)]),
-        ("tickets", ["T%d." % n for n in range(1, 8)]),
+        ("tickets", ["T%d." % n for n in range(1, 10)]),
         ("three", ["W%d." % n for n in range(1, 6)]),
     ],
 )

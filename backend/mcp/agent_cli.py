@@ -815,9 +815,9 @@ _SECTION_PREFIXES = (
     ("Also ", "orchestrator"),
     ("Devices", "orchestrator"),
     ("Long job", "common"),
-    ("Result later", "common"),
+    ("Later?", "common"),
     ("Person must act", "common"),
-    ("MindFlock fault", "common"),
+    ("Fault/idea", "common"),
 )
 
 GUIDE_TOPICS = {

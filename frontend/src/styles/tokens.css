@@ -255,6 +255,10 @@
   --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
   --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
   --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 50%, var(--text));
+  /* A route's stop still to come (routes/progressLine.css): solid, quieter
+     than a skipped one (--muted) but an icon's 3:1 on every surface
+     (judge 9, finding 9: --border was all but invisible in dark). */
+  --route-future: color-mix(in srgb, var(--muted) 85%, var(--bg));
 
   /* Type: --fs-xs was the 11px step. */
   --fs-xs: var(--fs-micro);

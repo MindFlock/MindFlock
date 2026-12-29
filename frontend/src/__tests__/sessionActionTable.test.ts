@@ -91,6 +91,12 @@ describe("enable rules and words", () => {
     expect(sessionAction("close").enabled(c)).toBe(true);
   });
 
+  it("Show in herdr only when this computer's sessions run in herdr", () => {
+    expect(sessionAction("herdr").enabled(ctx({}))).toBe(false);
+    expect(sessionAction("herdr").enabled({ ...ctx({}), herdr: true })).toBe(true);
+    expect(sessionAction("herdr").enabled({ ...ctx({ device: "laptop" } as never), herdr: true })).toBe(false);
+  });
+
   it("without gh or a token, the PR verbs still run and say where they end", () => {
     const c = ctx({ stage: "pr" }, { ...CAPS, github: false });
     expect(SESSION_ACTIONS.pr.enabled(c)).toBe(true);

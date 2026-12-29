@@ -12,8 +12,10 @@ has the whole check (the live run, the page, going back to 0.24)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -246,6 +248,32 @@ def test_notes_rename_and_recently_closed_are_kept(home, monkeypatch):
     assert [[n["file"], n["text"]] for n in notes] == EXPECT["review_notes"]
     rc = json.loads((home / "recently_closed.json").read_text())
     assert [[e["title"], e["branch"]] for e in rc] == EXPECT["recently_closed"]
+
+
+def test_what_0_24_1_allowed_is_not_a_yes_to_run_code(tmp_path, monkeypatch):
+    """0.24.1's ``allow-pr`` answers sit in the same store (kind
+    ``pull_request``): read past without an error, and never a yes to a pull
+    request's own commands."""
+    from backend.web.core import setup_trust
+
+    store = tmp_path / "setup_trust.json"
+    monkeypatch.setenv("MINDFLOCK_SETUP_TRUST_FILE", str(store))
+    text = "pull requests by maya"
+    digest = hashlib.sha256(("mindflock-pull_request\n" + text).encode()).hexdigest()
+    entry = {"hash": digest, "text": text, "at": 1.0, "how": "approved", "by": "person"}
+    store.write_text(
+        json.dumps({"repos": {"origin:acme/api": {"pull_request": [entry]}}})
+    )
+    repo = tmp_path / "api"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    url = "https://github.com/acme/api.git"
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+    assert setup_trust.repo_key(str(repo))[0] == "origin:acme/api"
+    assert "pull_request" not in setup_trust.KINDS
+    for asked in (text, "npm install"):
+        waits = setup_trust.gate("setup", asked, str(repo), title="pr-7")
+        assert waits and waits["kind"] == "setup"
+    assert len(setup_trust.pending_for("pr-7")) == 2
 
 
 def test_a_hidden_auto_switch_does_not_start_switching(monkeypatch):

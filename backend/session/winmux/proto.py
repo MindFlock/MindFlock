@@ -46,6 +46,8 @@ __all__ = [
 ]
 
 PROTO = 1
+#: tmux's default ``history-limit``.
+DEFAULT_HISTORY = 2000
 VERSION = "3.4"
 VERSION_LINE = "tmux %s (winmux)" % VERSION
 

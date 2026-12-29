@@ -60,7 +60,9 @@ way the source checkout has them — `uv sync --frozen` from uv's cache,
 `node_modules` cloned (copy-on-write, or a hard-link tree on ext4) when the
 lockfile matches the source's, else `npm ci` / `yarn` / `pnpm install`. That
 runs in the background and never holds prompts; the agent's first prompt
-says so.
+says so. An install runs the branch's code (a build backend, `preinstall`),
+so it runs as is only when the branch's install is one you already trust —
+see **Trust: installs** below.
 
 ```toml
 [workspace]
@@ -135,7 +137,13 @@ worktree can change `.mindflock.toml`. So `setup_commands` and
 unattended ticket intake's) run only when the SHA-256 of their exact text
 is one you approved for that repository (`backend/web/core/setup_trust.py`).
 Every earlier approval is remembered, so going back to a branch with an
-approved version never asks again. Until you approve:
+approved version never asks again. That holds for your own work only: in a
+folder that holds someone else's code (the pull request rows below) `npm
+test` runs whatever that pull request put behind it, so the approval there
+names the folder's exact content (its commit's git tree and a hash of the
+files as they are, uncommitted changes included) and covers nothing else — not the next push, not another pull
+request, not your own branches — and a check never starts there by itself
+after a commit. Until you approve:
 
 - the worktree is made and the automatic preparation runs, but nothing of the
   repository's runs: the setup status reads `state: "approval"` with the text
@@ -159,9 +167,99 @@ is `~/.mindflock/setup_trust.json` (`MINDFLOCK_SETUP_TRUST_FILE` overrides).
 
 Needs no approval: the commands in **your own** `repository.worktree_setup`
 block (and `config.toml`'s `[workspace]`), and the automatic preparation (pin
-files, a lockfile's install — MindFlock's own fixed recipe; the package
-managers still run the repo's install scripts with your permissions, as the
-agent runs the repo's code anyway).
+files, a lockfile's install) — both only in a tree whose install is trusted
+(next).
+
+**Trust: installs.** The install commands are MindFlock's, but what they run
+is the tree's: `uv sync` builds the project with whatever build backend
+`pyproject.toml` names (an in-tree one is plain Python from the branch),
+`npm ci` runs `preinstall` / `postinstall`, a `.pnpmfile.cjs` or a `.yarnrc`
+`yarn-path` loads, a `.python-version` that names a path or a committed
+`.venv` is executed, and `uv run … pre-commit install` syncs first. So an
+install (and any setup command after it, yours included) runs as is only
+when nothing that decides what it runs differs from what you already
+trust — `backend/worktree_prepare.py` `install_trust`:
+
+| Situation | What runs | What waits | Sentence shown |
+|---|---|---|---|
+| Your own worktree: the manifests, lock files, build-backend files, the files a setting names as code (a hatch build hook's `path`, yarn's `yarnPath` / `yarn-path`, pnpm's `pnpmfile`), package-manager settings (`.npmrc`, `.yarnrc*`, `.pnpmfile.*`, `pnpm-workspace.yaml`, `uv.toml`, `.python-version`), anything committed named `.venv` and the pre-commit config are the same as in the checkout you installed from, or the commit is reachable from that checkout's branch / the remote's default branch with nothing changed since. Names count in any case (a case-insensitive disk reads `PYPROJECT.toml`); a file that is a link counts by what it points at | everything, as before | nothing | none |
+| A provisioned workspace (ticket, warm workspace) whose files match the base branch (`origin/<base>`), or whose commit is on it | everything, as before | nothing | none |
+| Any of those files differ (a branch that changed `pyproject.toml`, a lock file, `.npmrc` …) | the **safe install**: `uv sync --frozen --no-build --no-install-project --no-install-workspace --no-install-local --no-python-downloads`, `npm ci --ignore-scripts`, `pnpm install --ignore-scripts --ignore-pnpmfile`, `yarn install --ignore-scripts` (yarn 2+: `--mode=skip-build`) — no code of the repository runs | the full install, and the setup commands after it (in a provisioned workspace also `auto_fix_precommit_hook.py`, `pre-commit install` and opening the IDE) | "The full install waits for your approval because uv.lock is not the same as in /path/to/checkout; MindFlock installed the dependencies with scripts and builds switched off, so none of the repository's code ran." |
+| A pull request review whose author is not you (or can't be told: no GitHub login, no author) — a fork's too — and any session in that folder, built on any commit its folder was at (a force-push keeps the earlier ones), or made from that folder (a folder found so stays so, whatever a rebase, an amend or a merge makes of its commits, until you answer that its code is yours; the question names the commits, and a yes covers those, so more of the pull request brought in later asks again): a child session, or a Verify checkout made from the pull request's worktree (that worktree never vouches for anything) | uv's safe install only; **no npm, pnpm or yarn install at all** (a package can run code with scripts off — a git dependency's `prepare` — and a lock file names one more ways than a reader can be sure to see), whatever the files say | as above | "… because pull request #7 is by alice, not you; …" |
+| A pull request review made by an earlier MindFlock (titled `pr-<repo>-<number>`; it recorded no author): marked once per home at the first start, with no network call | as for someone else's pull request | as above, plus one question per folder: "Is the code in <folder> yours?" — a yes takes the mark away | "… because it was made before MindFlock recorded whose pull request it is; …" and, on the question, "pr-repo-12 was made before MindFlock recorded whose pull request it is. Is the code in <folder> yours?" |
+| A deciding file is a link to outside the repository | the safe install | as above | "… because pyproject.toml is a link to somewhere MindFlock can't compare; …" |
+| The safe install can't be shown to run nothing of the tree — it is an allow-list: every package each lock file the tool reads (`uv.lock`; npm: `npm-shrinkwrap.json` and `package-lock.json`, parsed; `pnpm-lock.yaml`; `yarn.lock`) must come from a registry over https (a registry tarball for node, whatever the entry's `inBundle` / `bundled` flags say: a git dependency's `prepare` runs even with scripts off; a lockfile v1 entry with no `resolved` a plain version), `package.json` and every workspace's (its own file and its lock entry) must ask for registry versions only, and nothing may choose the interpreter or environment: anything committed named `.venv` (any case, a folder or a link), a `.python-version` naming an interpreter inside the tree (or, changed, any path), a changed `uv.toml` / `[tool.uv]` setting a key MindFlock doesn't know as harmless (`cache-dir`, `python-install-mirror`, `keyring-provider` …), a changed `.npmrc` / `.yarnrc*` / `pnpm-workspace.yaml` / yarn 2+ release or plugin / file a setting names as code, a `packageManager` or `devEngines.packageManager` that isn't a plain version | nothing for that step | the full install | "… MindFlock installed nothing: npm (.) (package.json takes dep from git+ssh://…, not a registry)." |
+| MindFlock's trust record (`setup_trust.json` in the config folder) can't be read | the first launch or install that looks repairs it: the unreadable copy is kept beside it as `setup_trust.json.unreadable-<time>` and a new record starts. Your own checkout (one MindFlock didn't make) and folders made after from your base branch are judged as usual; a folder MindFlock made before, or one made since from such a folder's work, gets uv's safe install and its agent starts with the folder's own configuration off | **one question per folder**, "Is the code in <folder> yours?" (kind `folder`, the only card for that folder's setup); a yes clears it for good, for its agents and installs alike, and runs what waited | "MindFlock lost its record of whose pull requests are whose (it kept the unreadable copy as …), and this folder was made before that, so it can't tell whether it is yours. Is the code in <folder> yours?" |
+| Exactly this content was approved before (any session, any branch) | everything, as before | nothing | none |
+
+The session starts either way and the agent can read code; its prompts are
+held only when declared setup commands wait (as before). The request is kind
+`install`, its text is the commands plus each deciding file's git blob id, so
+a changed file asks again; approving it also approves the repository's
+`setup_commands` text it named (in someone else's folder it names the
+folder's whole content instead, and approves that alone). An approval is checked again when it is
+released: the setup, check and install kinds work their text out again
+before they run, and the pre-commit script and a held agent start only when
+the folder still holds what was approved (otherwise a new request asks for
+what is there now). A session's pane and To-do show it like the
+others. Every value of the tree in an approval text, a sentence, a To-do or
+a log line (a command, a file name, a lock-file value) is shown on one line:
+a command or file name with a newline or another control character in it is
+shown as a JSON string, so it can't pass for two lines or hide one. MindFlock
+never writes through a link a tree commits: its log and status files in the
+worktree are opened without following links (a link under one of their names
+is taken away first, and a status file goes through a temporary file whose
+name can't be guessed), and a file carried over from your checkout
+(`copy_untracked`) is skipped when the folder it would land in is a link. No
+setting changes this; `dependencies = "off"` still skips the step.
+
+**Trust: commands MindFlock runs by itself.** A route's Command, Test and
+Preview stops, a schedule's precheck and ticket intake's setup commands run
+a shell in a folder. In a folder whose code isn't yours (the same marks:
+someone else's pull request, a tree built on one) none of them runs until
+you approve that command with exactly the code in the folder now (kind
+`command`, `setup_trust.ask_command`): a route stop waits on you and goes on
+by itself once you approve (declining ends the route), a precheck's or a
+setup's run is skipped with the reason and the next one due after your
+approval goes ahead. A Preview's `stop_command` is never run there;
+MindFlock stops the process group it started instead. The editor never
+opens by itself on such a folder (`open_cursor`), even with nothing to
+install. Your own work runs these as before, with no question; docs/flights.md
+"Someone else's code".
+
+**Trust: agents.** The agent itself is the next thing that would run the
+tree: Claude Code runs a project's hooks, status line and `.mcp.json`
+servers, Codex its `.codex/` MCP servers, and so on, and MindFlock answers
+their folder-trust questions for you. In a tree whose code nobody here
+vouched for (the pull request rows above, and any session that keeps that
+folder or is built on that commit before your base branch has it):
+
+| Situation | What happens | What you see |
+|---|---|---|
+| Claude Code | starts with none of the tree's settings files read (`--setting-sources=user`): not its `.claude/settings.json`, not a `.claude/settings.local.json` it commits or a later pull brings, not its `.mcp.json`. Your user-level settings and MCP servers and MindFlock's still load, and MindFlock's own hooks and status line come from a file outside the tree (`<config>/tree_guard/settings/`). The tree's `.claude` is never written to | nothing different |
+| A CLI with no such switch in a folder with none of its configuration files (and none removed) | starts as today | nothing different |
+| Such a CLI in a folder that has any (changed by the pull request, or the base branch's own: an unchanged `.codex/config.toml` can start a script the pull request did change), or a CLI MindFlock knows no file list for | the terminal says it waits and the agent does not start | a To-do item (Needs you): "Codex waits for your approval before it starts in this folder because pull request #7 is by alice, not you, and it changes .codex/config.toml, which Codex runs by itself; nothing of the folder has run." Approving starts it as usual, but only if the folder is still what you approved; otherwise a new item shows them as they are now. Declining leaves it unstarted |
+| A launch that couldn't be built with the switch on (a launcher that couldn't be written) | the agent does not start | the start fails with "MindFlock didn't start this agent: …", and the terminal says so |
+
+"Your base branch" here means a branch you already have: the base branches
+Settings name for the repository, or the remote's default branch. It is
+never the session's own base, which for a child of a pull request is the
+pull request itself. Deleting a session frees its name, but a session built
+on the pull request's commits stays marked until your base branch has them.
+
+MindFlock never answers the agent's trust or new-MCP-server question there
+unless the tree's configuration is switched off, there is none, or you
+approved it. Git run by MindFlock in or from such a tree (a child
+worktree, a checkout, a flight's sync) runs with `core.hooksPath` pointed at
+the null device, so a relative hooks path (`.husky/_`, `.githooks`) can't
+run the tree's scripts; so do the terminals of such a session, its agent's
+own git included. MindFlock's background git (`status`, `diff`, `fetch` …)
+runs no hook in any repository (`backend/git_quiet.py`). The per-CLI lists and what was checked against the
+real CLIs are in [providers.md](providers.md#someone-elses-code-tree_config-tree_config_off_args).
+`CLAUDE.md` / `AGENTS.md` are read as usual: they are text, but they can
+steer the agent. MindFlock's own hooks and status line run Python in
+isolated mode (`python3 -I`), so a `json.py` the tree puts at its root is
+never imported.
 
 **Upgrading.** Once per home, two things are approved as they stand, each
 with `how: "migrated"` and one WARNING log line naming the session or
@@ -1169,6 +1267,7 @@ how to turn it off:
 | `MINDFLOCK_AUTO_CLOSE` | on | `0` starts the server without the auto-close sweep ([mcp.md](mcp.md#finished-workers-close-themselves)) — no finished worker is closed by itself, whatever `general.auto_close_children` says (sandboxed or scratch servers) |
 | `MINDFLOCK_MODEL_DOWNSHIFT` | on | `0` starts the server without the model-downshift sweep ([session-engine.md](session-engine.md#one-model-runs-out)) — no session is switched to another model by itself, whatever `general.model_downshift` says (sandboxed or scratch servers) |
 | `MINDFLOCK_SLEEP` | on | `0` starts the server without the sleep sweep ([session-engine.md](session-engine.md#sleeping-agents)) — no idle agent is put to sleep, whatever `general.sleep_idle_minutes` says (sandboxed or scratch servers). Sleepers already recorded still wake normally |
+| `MINDFLOCK_MULTIPLEXER` | the setting | `auto` \| `tmux` \| `herdr`: what sessions run in on Linux and macOS; wins over `general.multiplexer` ([herdr.md](herdr.md)) |
 | `MINDFLOCK_SCROLLBACK` | on | `0` stops saving agent panes' scrollback to `~/.mindflock/scrollback/` and replaying it into a revived pane; `1` forces it on — whatever `general.save_scrollback` says |
 | `MINDFLOCK_KEEP_AWAKE` | off | `off` / `auto` / `on`: the server's sleep lock while agents work ([above](#web-exposed-settings) `general.keep_awake`), whatever the setting says |
 | `MINDFLOCK_SERVICE` | unset | Set to `1` by the login service (`mindflock serve service install`): the server prints the redacted phone banner (no token, no QR) to stdout, which is the journal there |
@@ -1186,6 +1285,7 @@ how to turn it off:
 | `MINDFLOCK_MCP_SCOPE` | `children` | The MindFlock MCP server's scope (`readonly`, `children` or `all`) when `--scope` isn't given. Auto-attach sets it from `general.agent_mcp_scope`. An unknown value runs `readonly` |
 | `MINDFLOCK_SESSION_TITLE` | — | Set by auto-attach in each session's MCP environment: the session the MCP acts as. Unset, the MCP falls back to the tmux pane's session, else it is an external client |
 | `MINDFLOCK_MCP_MANAGED` | — | Set to `1` by auto-attach. An MCP that MindFlock attached but that can't confirm its session then fails closed to `readonly` |
+| `MINDFLOCK_MCP_PLUGIN` | — | Set to `1` by the Claude Code plugin's server entry (`plugins/mindflock/.mcp.json`). A MindFlock MCP server started with it inside a MindFlock session or the Assistant window serves no tools, so the plugin never adds a second copy next to the attached one. See [mcp.md](mcp.md#add-it-from-inside-claude-code) |
 | `MINDFLOCK_MCP_LOG` | `WARNING` | Log level of the MindFlock MCP server (to stderr) |
 | `MINDFLOCK_MCP_PYTHON` | the server's own interpreter | Interpreter auto-attach starts the MCP with. The web server hands its own to the ticket-pipeline child, which may run another venv |
 | `MINDFLOCK_MCP_PYTHONPATH` | the directory holding the running `backend/` | `PYTHONPATH` auto-attach gives the MCP. Travels with `MINDFLOCK_MCP_PYTHON` to the pipeline child |
@@ -1620,6 +1720,14 @@ Settable from the Settings page (the gear) and persisted server-side:
   only when it changed; a file is capped at 512 KB. Settings → General →
   Cost, restarts, memory and sleep → **Keep each agent's earlier output after a
   restart**. Per device (never synced). `MINDFLOCK_SCROLLBACK` wins.
+- **Run sessions in** (`general.multiplexer`: `auto` | `tmux` | `herdr`;
+  unset = **auto**, tmux if it is installed, otherwise herdr): what sessions
+  run in on Linux and macOS ([herdr.md](herdr.md)). With tmux installed,
+  automatic keeps tmux whatever else is there. Read once when MindFlock
+  starts (from `settings.json` itself, so a hook or the MCP server learns it
+  without loading the settings code); running sessions are not moved.
+  Settings → Health → This computer → **Run sessions in**. Per device (never
+  synced). `MINDFLOCK_MULTIPLEXER` wins.
 - **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
   unset = **off**): `auto` holds a sleep lock while any local session is
   working, released 90 s after the last working turn; `on` holds it while the

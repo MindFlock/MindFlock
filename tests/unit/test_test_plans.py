@@ -958,7 +958,7 @@ def _stub_cli(monkeypatch, stdout="", returncode=0, capture=None, raises=None):
             raise raises
         return subprocess.CompletedProcess(argv, returncode, stdout.encode(), b"")
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
 
 
 def _seed(plan_id, work_repo, **over):
@@ -1270,7 +1270,7 @@ def test_a_generation_whose_plan_moved_to_a_new_branch_stores_nothing(
         out = ("<testplan>%s</testplan>" % _ONE_STEP).encode()
         return subprocess.CompletedProcess(argv, 0, out, b"")
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
     tp.upsert(_plan("sc-1", repo_root=str(work_repo), branch="feature/B1", steps=[]))
     assert tp.generate("sc-1", program="claude", worktree=str(work_repo)) == {}
     moved = tp.get("sc-1")
@@ -1321,7 +1321,7 @@ def test_a_plan_this_process_is_still_generating_is_never_stalled(
             argv, 0, ("<testplan>%s</testplan>" % _ONE_STEP).encode(), b""
         )
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
     tp.upsert(_plan("sc-1", repo_root=str(work_repo), state="generating", steps=[]))
     tp.generate("sc-1", program="claude", worktree=str(work_repo))
     assert seen["stalled"] is False
@@ -1448,7 +1448,7 @@ def test_a_failure_does_not_touch_a_plan_that_moved_on(store, work_repo, monkeyp
         tp.ensure_plan_for("sc-1", "feature/B2", "b" * 40, str(work_repo), "main")
         raise FileNotFoundError()
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
     tp.upsert(_plan("sc-1", repo_root=str(work_repo), branch="feature/B1", steps=[]))
     assert tp.generate("sc-1", program="claude", worktree=str(work_repo)) == {}
     moved = tp.get("sc-1")

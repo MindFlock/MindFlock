@@ -1986,12 +1986,72 @@ class TestRound4:
         why = asyncio.run(Hd._still_wanted_there({"key": "rig"}, "abc123def456"))
         assert why == "a person on rig cancelled the move"
 
+    def test_right_before_the_close_a_restart_there_is_waited_for(self, monkeypatch):
+        """No answer may be a restart (its record of the copy survives one):
+        giving up at once undid the move while nothing there could be asked to
+        close the copy, which stayed running beside the original."""
+        from backend.web.core import remote as R
+
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.0)
+        answers = [
+            (0, None),
+            (0, None),
+            (200, {"state": "pending"}),
+            (200, {"state": "ok"}),
+        ]
+
+        async def get_json(dev, path, timeout=0):
+            return answers.pop(0)
+
+        monkeypatch.setattr(R, "get_json", get_json)
+        assert asyncio.run(Hd._still_wanted_there({"key": "rig"}, "a" * 12)) == ""
+        assert answers == []
+        # Gone for good: given up on after the silence, in plain words.
+        monkeypatch.setattr(Hd, "VERIFY_SILENCE_S", 0.05)
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.01)
+
+        async def silent(dev, path, timeout=0):
+            return 0, None
+
+        monkeypatch.setattr(R, "get_json", silent)
+        why = asyncio.run(Hd._still_wanted_there({"key": "rig"}, "a" * 12))
+        assert why == "rig stopped confirming the copy (no answer)"
+
     def test_a_cancel_right_before_the_close_keeps_it_here(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch)
         w.there_now = "a person on rig cancelled the move"
         res = w.move()
         assert res["state"] == "rolled_back" and res["code"] == "cancelled_there"
         assert w.closed_here == []
+
+    def test_a_target_that_never_answers_again_never_closes_the_original(
+        self, tmp_path, monkeypatch
+    ):
+        """The whole move, with the REAL last look: the copy was verified,
+        then the other computer goes silent for good. Nothing closes here,
+        and the reason is the silence, not a person's cancel."""
+        from backend.web.core import remote as R
+
+        real = Hd._still_wanted_there
+        w = _World(tmp_path, monkeypatch)
+        monkeypatch.setattr(Hd, "_still_wanted_there", real)
+        monkeypatch.setattr(Hd, "VERIFY_SILENCE_S", 0.05)
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.01)
+        asked = []
+        before = R.get_json
+
+        async def silent(dev, path, timeout=0):
+            if path.startswith("/api/placement/handoff/") and w.created:
+                asked.append(path)
+                return 0, None
+            return await before(dev, path, timeout)
+
+        monkeypatch.setattr(R, "get_json", silent)
+        res = w.move()
+        assert len(asked) > 1, asked
+        assert res["state"] == "rolled_back" and res["code"] == "not_confirmed"
+        assert "stopped confirming the copy (no answer)" in res["error"]
+        assert w.closed_here == [] and w.released == []
 
     # -- R7: launches while held ------------------------------------------
     def test_a_received_copy_may_launch_held_but_not_seed(self, arriving, monkeypatch):
@@ -3182,3 +3242,14 @@ class TestDiscardSent:
         monkeypatch.setattr(Hd, "received", lambda hid: None)
         assert Hd.discard_sent("abc123def456", [tid, "../x", 5], "laptop") == [tid]
         assert not os.path.exists(mine)
+
+
+def test_a_folder_shared_with_another_person_never_moves(tmp_path, monkeypatch):
+    """Only the sandbox here holds what runs in it: the copy on the other
+    computer would run as the owner."""
+    w = _World(tmp_path, monkeypatch)
+    inst = w.srv.ENGINE.instances["build"]
+    inst.PeerShare = "a" * 20
+    r = w.move(reason="moved by hand")
+    assert r["state"] != "moved" and r.get("code") == "peer_share", r
+    assert not w.created

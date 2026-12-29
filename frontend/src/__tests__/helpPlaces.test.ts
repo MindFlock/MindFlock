@@ -238,6 +238,31 @@ describe("pointers from the server are registry places, or nothing", () => {
     expect(pointersFor("where is the bell", undefined).map((p) => p.id)).toContain("topbar.bell");
   });
 
+  it("a question about the colours points at the legend and nothing else (judge 9, finding 1)", () => {
+    for (const q of ["what do the colours mean", "what does the dot next to a session mean", "what do the icons mean?", "colours"]) {
+      expect(pointersFor(q, undefined).map((p) => p.id), q).toEqual(["about.legend"]);
+      // a model's unrelated pick (a branch setting, the Spending switch) is not offered
+      expect(pointersFor(q, ["settings.spending", "upper.help"]).map((p) => p.id), q).toEqual(["about.legend"]);
+    }
+    const legend = placeById("about.legend")!;
+    expect(legend.reach).toEqual({ kind: "about", page: "terminals" });
+    expect(legend.target).toContain("#about-page-card .about-legend");
+    // other questions are untouched
+    expect(pointersFor("where is the bell", undefined).map((p) => p.id)).not.toContain("about.legend");
+  });
+
+  it("an answer the docs don't have offers no places guessed from its words, but a where-question still finds its place (judge 9, finding 1)", () => {
+    const q = "how do I make a route run every night?";
+    expect(pointersFor(q, undefined).length).toBeGreaterThan(0); // the words alone match something
+    expect(toAnswer(q, { text: "The MindFlock docs don't cover that.", found: false }).places).toEqual([]);
+    // the model's own pick still shows
+    expect(toAnswer(q, { text: "x", found: false, pointers: ["topbar.bell"] }).places.map((p) => p.id)).toEqual(["topbar.bell"]);
+    // "where is …": the place is the answer
+    expect(toAnswer("where is the bell", { text: "", found: false }).places.map((p) => p.id)).toContain("topbar.bell");
+    // an answer the docs have keeps its word matches
+    expect(toAnswer(q, { text: "Give it a schedule.", found: true }).places.length).toBeGreaterThan(0);
+  });
+
   it("toAnswer reads only strings and booleans, and resolves pointers through the registry", () => {
     const a = toAnswer("where is the bell", {
       text: "Click the bell.",
@@ -266,8 +291,11 @@ describe("pointers from the server are registry places, or nothing", () => {
   });
 
   it("holding Enter sends nothing more while one is asked, nor the same question again", () => {
-    expect(ASK_SRC).toMatch(/if \(!text \|\| phase\.kind === "asking"\) return;/);
-    expect(ASK_SRC).toContain('phase.kind === "answer" && phase.answer.question.toLowerCase() === text.toLowerCase()');
+    // (only a question asked as the box opens, `fresh`, skips this: the
+    // render it runs in still holds the last open's answer)
+    expect(ASK_SRC).toMatch(/if \(!text \|\| \(!fresh && phase\.kind === "asking"\)\) return;/);
+    expect(ASK_SRC).toContain('!fresh && phase.kind === "answer" && phase.answer.question.toLowerCase() === text.toLowerCase()');
+    expect(ASK_SRC).toContain("void askRef.current?.(pending, true);");
   });
 });
 
@@ -280,6 +308,32 @@ describe("the pop-up", () => {
     expect(html).toContain("<ol><li>Click &lt;b&gt;Appearance&lt;/b&gt;</li><li>Pick a <code>Mode</code></li></ol>");
     expect(html).toContain("<p>Done.</p>");
     expect(html).not.toContain("<b>");
+  });
+
+  it("draws a docs passage's marks as text: **bold** bold, links as their words, a lone ** dropped (judge 9, finding 1)", () => {
+    const html = renderToStaticMarkup(
+      createElement(AnswerText, {
+        text:
+          "Click **Let your phone reach this computer** there, see [the phone page](javascript:alert).\n" +
+          "- **Working:** the agent is in a turn.\n- **Idle:** nothing to do.\n" +
+          "Cut inside **bold",
+      })
+    );
+    expect(html).toContain("<p>Click <strong>Let your phone reach this computer</strong> there, see the phone page.</p>");
+    expect(html).toContain("<ul><li><strong>Working:</strong> the agent is in a turn.</li><li><strong>Idle:</strong> nothing to do.</li></ul>");
+    expect(html).toContain("<p>Cut inside bold</p>");
+    expect(html).not.toContain("**");
+    expect(html).not.toContain("<a");
+    expect(html).not.toContain("javascript");
+  });
+
+  it("each open starts with an empty box, and a new question puts the old spotlight away (judge 9, finding 1)", () => {
+    const reset = ASK_SRC.slice(ASK_SRC.indexOf("// Each open starts clean"), ASK_SRC.indexOf("}, [open, n]);"));
+    expect(reset).toContain('setQ("");');
+    expect(reset).toContain('setPhase({ kind: "idle" });');
+    expect(reset).toContain("setCoach(null);");
+    const ask = ASK_SRC.slice(ASK_SRC.indexOf("const ask = async"), ASK_SRC.indexOf("askRef.current = ask;"));
+    expect(ask).toContain("setCoach(null);");
   });
 
   it("a pointer is a one-step coach mark: no '1 of 1', no dots, no Back — just the card and Done", async () => {

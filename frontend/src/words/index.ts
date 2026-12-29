@@ -51,7 +51,7 @@ export type GroupId = "waiting" | "stopped" | "check" | "yours";
 /** Why a session waits (SPEC §17.1 `waiting`): its word is the state's word,
  * then the reason, "Waits · account limit". Short enough for a Canvas lane
  * head and a rail chip. */
-export type WaitId = "limit" | "memory" | "slot" | "warming" | "spacing" | "queue" | "turn" | "drive" | "signin";
+export type WaitId = "limit" | "memory" | "slot" | "warming" | "spacing" | "queue" | "turn" | "drive" | "signin" | "approval";
 
 /** A computer that runs short (SPEC §13.1, OD-63): one name per kind. */
 export type PressureId = "memory" | "cpu";

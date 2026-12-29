@@ -160,7 +160,7 @@ var MindFlockHome = (function () {
 
   var FL = typeof window !== "undefined" ? window.MindFlockFlock : null;
   var SVG = "http://www.w3.org/2000/svg";
-  var DECISIONS_MS = 5000, USAGE_MS = 60000, AWAY_MS = 60000, HERE_MS = 60000;
+  var DECISIONS_MS = 5000, USAGE_MS = 60000, AWAY_MS = 60000, HERE_MS = 60000, WORK_MS = 30000;
 
   // ---- the one count ------------------------------------------------------
   // How many need you, as the server counts it (GET /api/decisions `count`,
@@ -243,6 +243,7 @@ var MindFlockHome = (function () {
     decisions: null, decisionsAt: 0, decisionsBusy: false,
     usage: null, usageAt: 0, usageBusy: false, sig: "",
     away: null, awayAt: 0, awayBusy: false, awayFilter: "", hereAt: 0,
+    work: null, workAt: 0, workBusy: false, wrongOpen: "", wrongText: "", workBusyId: "",
   };
 
   // els: { loop, status, list }; hooks (mobile.js):
@@ -285,6 +286,7 @@ var MindFlockHome = (function () {
     // Away and usage on their minute clocks, never while the page is hidden.
     var shown = !(typeof document !== "undefined" && document.hidden);
     if (!H.awayBusy && (force || (shown && now - H.awayAt > AWAY_MS))) readAway();
+    if (!H.workBusy && (force || (shown && now - H.workAt > WORK_MS))) readWork();
     if (!H.usageBusy && (force || (shown && now - H.usageAt > USAGE_MS))) {
       H.usageBusy = true;
       // An answer-only phone may not read usage (core/phone_gate.py): the
@@ -475,6 +477,266 @@ var MindFlockHome = (function () {
     return c ? String(c.id || "") + ":" + String(c.headline || "") : "";
   }
 
+  // ---- Not done yet (wave 1.28 "really done") -----------------------------------
+  // GET /api/work-open: every piece of work the person started that is not
+  // done. Home shows it as one row, "Not done yet · 5" (with "1 went wrong"
+  // beside it), never cards under the thing one came for; the row opens the
+  // list, grouped (mobile-flock.js groupWork, the desktop's order). A list
+  // row is the name, the server's line and how long; a tap opens a sheet
+  // with its actions (mobile-flock.js workPrimary, workMenu: the desktop's).
+  // Never a colour on the need-you pill: most of it needs nothing from the
+  // person.
+  var ALL_DONE = "Everything you started is done.";
+  var NOT_DONE_LINE = "Everything you started that isn't live and checked yet.";
+  function readWork() {
+    H.workBusy = true;
+    read("/api/work-open", function (body) {
+      H.workBusy = false;
+      H.workAt = Date.now();
+      // A server without the list (404): none, and no section.
+      var next = body && Array.isArray(body.items) ? body : null;
+      var changed = JSON.stringify(next) !== JSON.stringify(H.work);
+      H.work = next;
+      if (changed) hook("changed")();
+    });
+  }
+  function workName(i) {
+    var t = String(i.title || "");
+    return t ? hook("name")(t) || (t.indexOf("::") >= 0 ? t.slice(t.indexOf("::") + 2) : t) : String(i.branch || "Work");
+  }
+  function workRef(i) {
+    var t = String(i.title || "");
+    return i.device && t.indexOf("::") < 0 ? i.device + "::" + t : t;
+  }
+  // True only when this phone is known to be answer-only (mobile-work.js).
+  function workAnswerOnly() {
+    var W = window.MindFlockWork;
+    return !!(W && typeof W.answerOnly === "function" && W.answerOnly() === true);
+  }
+  function workAct(i, action, note) {
+    H.workBusyId = i.id;
+    hook("changed")();
+    var body = note ? { note: note } : {};
+    return fetch("/api/work-open/" + encodeURIComponent(i.id) + "/" + action, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).then(function (r) { return r.ok; }).catch(function () { return false; }).then(function (ok) {
+      H.workBusyId = "";
+      readWork();
+      if (!ok) hook("changed")();
+      return ok;
+    });
+  }
+  function openWork(i) {
+    if (!i.title) return;
+    if (i.stage === "you" && window.MindFlockStack && typeof window.MindFlockStack.open === "function") {
+      window.MindFlockStack.open({ session: workRef(i) });
+      return;
+    }
+    if (i.session_open) { hook("open")(workRef(i)); return; }
+    if ((i.actions || []).indexOf("open") >= 0) workAct(i, "open").then(function (ok) { if (ok) hook("open")(workRef(i)); });
+  }
+  // Home's one row.
+  function notDone() {
+    if (!H.work || !FL || typeof FL.notDoneSummary !== "function") return null;
+    var sum = FL.notDoneSummary(H.work.items);
+    var b = el("button", "v1-row v1-list-row v1-nd-row");
+    b.type = "button";
+    b.id = "v1-notdone";
+    b.setAttribute("aria-label", "Not done yet, " + sum.n + (sum.wrong ? ", " + sum.wrongText : "") + ": open the list");
+    var st = el("span", "v1-st");
+    st.appendChild(icon(sum.wrong ? "st-failed" : "st-waiting", 18));
+    b.appendChild(st);
+    var nm = el("span", "v1-name", "Not done yet");
+    nm.appendChild(el("span", "v1-list-n", " \u00b7 " + sum.n));
+    b.appendChild(nm);
+    if (sum.wrong) b.appendChild(el("span", "v1-nd-wrong", sum.wrongText));
+    var chev = el("span", "v1-dots");
+    chev.setAttribute("aria-hidden", "true");
+    chev.appendChild(icon("chev-r", 14));
+    b.appendChild(chev);
+    b.addEventListener("click", function () { show("notdone"); });
+    return b;
+  }
+  // The list: name, status, age; a tap opens its sheet.
+  function paintNotDone(list) {
+    back(list, "Not done yet");
+    var groups = H.work && FL ? FL.groupWork(H.work.items) : [];
+    var old = H.work && FL && FL.oldWork ? FL.oldWork(H.work.items) : [];
+    if (!groups.length && !old.length) { list.appendChild(el("p", "v1-work-done", ALL_DONE)); return; }
+    list.appendChild(el("p", "v1-work-note", NOT_DONE_LINE));
+    groups.forEach(function (g) {
+      var h = el("h3", "v1-work-head", g.title);
+      h.appendChild(el("span", "v1-work-n", " \u00b7 " + g.items.length));
+      list.appendChild(h);
+      var ul = el("ul", "v1-work-list");
+      g.items.forEach(function (i) { ul.appendChild(workRow(i)); });
+      list.appendChild(ul);
+    });
+    if (old.length) list.appendChild(oldFold(old));
+  }
+  // "12 older, not merged": one line that opens in place, with Set them
+  // all aside (one call) and one Undo (the call the server names).
+  function oldFold(items) {
+    var box = el("div", "v1-work-old");
+    var t = el("button", "v1-work-old-toggle", FL.oldLine(items.length));
+    t.type = "button";
+    t.id = "v1-work-old";
+    t.setAttribute("aria-expanded", H.oldOpen ? "true" : "false");
+    t.addEventListener("click", function () { H.oldOpen = !H.oldOpen; H.sig = ""; if (H.model) paint(H.model, true); });
+    box.appendChild(t);
+    if (!H.oldOpen) return box;
+    var ul = el("ul", "v1-work-list");
+    items.forEach(function (i) { ul.appendChild(workRow(i)); });
+    box.appendChild(ul);
+    var all = el("button", "v1-work-old-all", "Set them all aside");
+    all.type = "button";
+    all.id = "v1-work-old-all";
+    all.addEventListener("click", function () {
+      all.disabled = true;
+      setAsideMany(items.map(function (i) { return i.id; })).then(function (r) {
+        readWork();
+        if (!r) { workToast("Couldn't set them aside", "Try again", function () { all.click(); }); return; }
+        var n = (r.done || []).length;
+        var undo = r.undo && String(r.undo.method || "").toUpperCase() === "POST" && /^\/api\/work-open\/[a-z_]+$/.test(String(r.undo.path || "")) ? r.undo : null;
+        var said = n === 1 ? "Set aside 1 older piece of work" : "Set aside " + n + " older pieces of work";
+        if (undo) workToast(said, "Undo", function () {
+          fetch(undo.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(undo.json || {}) })
+            .catch(function () {}).then(function () { readWork(); });
+        });
+      });
+    });
+    box.appendChild(all);
+    return box;
+  }
+  function setAsideMany(ids) {
+    return fetch("/api/work-open/set_aside", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids }),
+    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  function workRow(i) {
+    var li = el("li", "v1-work-row");
+    li.setAttribute("data-stage", String(i.stage || ""));
+    var top = el("button", "v1-work-main");
+    top.type = "button";
+    top.disabled = H.workBusyId === i.id;
+    var name = workName(i);
+    var age = FL && i.since ? waitedWords(Number(i.since)) : "";
+    var said = String(i.line || "") + (i.wait_text ? " \u00b7 " + i.wait_text : "");
+    top.setAttribute("aria-label", name + ": " + said + (age ? ", for " + age : "") + ". Its actions");
+    top.setAttribute("aria-haspopup", "dialog");
+    top.appendChild(el("span", "v1-name", name));
+    if (age) top.appendChild(el("span", "v1-work-age", age));
+    var line = el("span", "v1-work-line", String(i.line || ""));
+    if (i.wait_text) line.appendChild(el("span", "v1-work-wait", " \u00b7 " + i.wait_text));
+    top.appendChild(line);
+    top.addEventListener("click", function () { workSheet(i); });
+    li.appendChild(top);
+    return li;
+  }
+  // The sheet: the why, the row's one action first (filled), the rest,
+  // Cancel. A note (Send it back with a note..., Something's wrong...)
+  // opens in the same sheet.
+  function closeWorkSheet() {
+    if (H.workSheet) { H.workSheet.layer.remove(); H.workSheet.sheet.remove(); H.workSheet = null; }
+  }
+  function workSheet(i, noteMode) {
+    closeWorkSheet();
+    var name = workName(i);
+    var layer = el("div", "v1s-layer");
+    var sh = el("div", "v1s-sheet v1-work-sheet");
+    sh.setAttribute("role", "dialog");
+    sh.setAttribute("aria-label", name);
+    layer.addEventListener("click", closeWorkSheet);
+    sh.appendChild(el("div", "v1s-grab"));
+    sh.appendChild(el("b", "v1s-sh-title", name));
+    sh.appendChild(el("p", "v1s-sh-ask", String(i.why || i.line || "")));
+    document.body.appendChild(layer);
+    document.body.appendChild(sh);
+    H.workSheet = { layer: layer, sheet: sh, id: i.id };
+    function cancelRow() {
+      var row = el("div", "v1s-sh-row");
+      var cancel = el("button", "v1s-sh-btn", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", closeWorkSheet);
+      row.appendChild(cancel);
+      return row;
+    }
+    if (noteMode) {
+      var needs = noteMode === "wrong";
+      var lab = el("label", "v1s-sh-ask", needs ? "What is wrong? Your words go to " + name + "." : "Your note goes to " + name + " with what the check saw. You can leave it empty.");
+      lab.setAttribute("for", "v1-work-note");
+      sh.appendChild(lab);
+      var ta = el("textarea", "v1s-note");
+      ta.id = "v1-work-note";
+      ta.rows = 3;
+      sh.appendChild(ta);
+      var err = el("p", "v1s-err");
+      sh.appendChild(err);
+      var row = cancelRow();
+      row.appendChild(el("span", "v1s-grow"));
+      var send = el("button", "v1s-sh-btn v1s-sh-send", needs ? "Send" : "Send it back");
+      send.type = "button";
+      send.disabled = needs;
+      ta.addEventListener("input", function () { send.disabled = needs && !ta.value.trim(); });
+      send.addEventListener("click", function () {
+        var note = ta.value.trim();
+        if (needs && !note) return;
+        var how = !needs && (i.actions || []).indexOf("send_back") >= 0 ? "send_back" : "wrong";
+        if (how === "wrong" && !note) { err.textContent = "Say what is wrong first"; return; }
+        send.disabled = true;
+        workAct(i, how, note).then(function (ok) {
+          if (ok) closeWorkSheet(); else { err.textContent = "Couldn't send it. Try again."; send.disabled = false; }
+        });
+      });
+      row.appendChild(send);
+      sh.appendChild(row);
+      setTimeout(function () { try { ta.focus(); } catch (e) { /* gone */ } }, 0);
+      return;
+    }
+    var only = workAnswerOnly();
+    var p = FL.workPrimary(i, only);
+    function act(label, main, fn) {
+      var b = el("button", main ? "v1s-sh-btn v1s-sh-send v1-work-main-act" : "v1s-sh-row-btn", label);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      sh.appendChild(b);
+      return b;
+    }
+    if (p) act(p.label, true, function () {
+      if (p.action === "open_card") { closeWorkSheet(); openWork(i); return; }
+      // Without the server's send_back a note is needed: ask for it.
+      if ((i.actions || []).indexOf("send_back") < 0) { workSheet(i, "wrong"); return; }
+      closeWorkSheet();
+      workAct(i, "send_back");
+    });
+    FL.workMenu(i, only).forEach(function (a) {
+      act(a.label, false, function () {
+        if (a.action === "note") { workSheet(i, "send_back"); return; }
+        if (a.action === "wrong") { workSheet(i, "wrong"); return; }
+        closeWorkSheet();
+        if (a.action === "open") { openWork(Object.assign({}, i, { stage: "" })); return; }
+        workAct(i, a.action).then(function (ok) {
+          if (ok && a.action === "set_aside") workToast("Set aside: " + name, "Undo", function () { workAct(i, "reopen"); });
+        });
+      });
+    });
+    sh.appendChild(cancelRow());
+  }
+  // A short line at the foot with one action (Set aside's Undo).
+  function workToast(text, label, fn) {
+    if (H.workToast) H.workToast.remove();
+    var t = el("div", "v1-work-toast");
+    t.setAttribute("role", "status");
+    t.appendChild(el("span", "", text));
+    var b = el("button", "v1-work-toast-btn", label);
+    b.type = "button";
+    b.addEventListener("click", function () { t.remove(); H.workToast = null; fn(); });
+    t.appendChild(b);
+    document.body.appendChild(t);
+    H.workToast = t;
+    setTimeout(function () { if (H.workToast === t) { t.remove(); H.workToast = null; } }, 8000);
+  }
+
   // ---- the view: Home, or one of the loop's lists ----------------------------
   // "home" | "needs" | "routes". Incoming has no list on the phone yet: its
   // pill opens the computer's page (hooks.incoming).
@@ -485,7 +747,7 @@ var MindFlockHome = (function () {
       return;
     }
     if (stackOpen() && typeof window.MindFlockStack.close === "function") window.MindFlockStack.close();
-    H.view = view === "needs" || view === "routes" || view === "list" || (view === "away" && away()) ? view : "home";
+    H.view = view === "needs" || view === "routes" || view === "list" || view === "notdone" || (view === "away" && away()) ? view : "home";
     H.sig = "";
     if (H.model) paint(H.model, true);
     if (H.els && H.els.list) H.els.list.scrollTop = 0;
@@ -526,7 +788,7 @@ var MindFlockHome = (function () {
     var counts = m.counts || { working: working.length, queued: 0, held: 0 };
     paintHead(need, counts, routes.length, m.incoming, m.insts);
     var a = away();
-    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount()]);
+    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount(), H.work, H.workBusyId]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -535,6 +797,7 @@ var MindFlockHome = (function () {
     if (H.view === "needs") { paintNeeds(list, need); return; }
     if (H.view === "routes") { paintRoutes(list, routes); return; }
     if (H.view === "list") { paintList(list); return; }
+    if (H.view === "notdone") { paintNotDone(list); return; }
     if (H.view === "away" && a) { paintAway(list, a); return; }
     if (!rows.length && need == null) { skeleton(list); return; }
     if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
@@ -544,6 +807,9 @@ var MindFlockHome = (function () {
     // Your list (SPEC §12.2 PH4): under the block, while it holds anything.
     var yl = yourList();
     if (yl) list.appendChild(yl);
+    // Not done yet: one row that opens the list (wave 1.28).
+    var nd = notDone();
+    if (nd) list.appendChild(nd);
     group(list, "Working" /*w:state.working*/, working);
     // With them, the starts waiting to hear from another computer whether it
     // began them (mobile-work.js): each opens to its Start it here.
@@ -782,7 +1048,7 @@ var MindFlockHome = (function () {
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
     needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, quietRows: quietRows,
-    away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway,
+    away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway, readWork: readWork, notDone: notDone, paintNotDone: paintNotDone,
     icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };
 })();

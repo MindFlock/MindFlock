@@ -29,6 +29,7 @@ import contextlib
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.web.core import auth as _auth
 from backend.web.core import placement as _placement
 from backend.web.core import placement_handoff as _handoff
 from backend.web.core import placement_offload as _offload
@@ -82,6 +83,16 @@ def _refusal(request: Request, msg: str = "") -> "JSONResponse | None":
             status_code=403,
         )
     return None
+
+
+async def _start_refusal(request: Request) -> "JSONResponse | None":
+    """:func:`_refusal`, and a stranger may not start a move either: it acts
+    on another computer with this one's key, so on a computer that asks for
+    no sign-in the caller must be the owner's (``auth.may_configure``)."""
+    refused = _refusal(request)
+    if refused is None and not await _auth.may_configure(request.scope):
+        refused = _auth.configure_refused()
+    return refused
 
 
 def _verified_move_back(request: Request, title: str, inst, device: str) -> bool:
@@ -175,7 +186,7 @@ async def post_undo(mid: str, request: Request) -> JSONResponse:
     """Move it back. ``{unchecked_ok}`` — the person here said move anyway
     to what the other device couldn't check — counts only from the person at
     this device."""
-    refused = _refusal(request)
+    refused = await _start_refusal(request)
     if refused is not None:
         return refused
     body = await _body(request)
@@ -225,7 +236,7 @@ async def get_proposals() -> JSONResponse:
 
 @router.post("/api/placement/proposals/{pid}/accept")
 async def post_accept(pid: str, request: Request) -> JSONResponse:
-    refused = _refusal(request)
+    refused = await _start_refusal(request)
     if refused is not None:
         return refused
     body = await _body(request)
@@ -498,8 +509,12 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
         )
     if _remote.from_remote(request):
         refused = _move_back_refusal(request, title, inst, device)
-        if refused is not None:
-            return refused
+        if refused is None:
+            _auth.caller_vouched()
+    else:
+        refused = await _start_refusal(request)
+    if refused is not None:
+        return refused
     # The person saw what couldn't be checked (409 "unchecked") and said
     # move anyway — counted only from the person at this device, or from the
     # verified device asking to have its own session back (Move it back:

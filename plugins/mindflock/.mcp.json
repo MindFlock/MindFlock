@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "mindflock": {
+      "command": "mindflock",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "MINDFLOCK_MCP_PLUGIN": "1"
+      },
+      "timeout": 1620000
+    }
+  }
+}

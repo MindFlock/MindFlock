@@ -69,6 +69,7 @@ import { failureLine, isScheduledRun, rowFailure, runHeadline, type RunFailure }
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
 import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
 import { isPlanDialog, planPromptCard } from "./planPrompt";
+import { pastReview } from "./pastReview";
 import {
   EXTRA_FAMILY,
   EXTRA_KIND_WORDS,
@@ -1516,7 +1517,8 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
         push(planCard(r, inst));
         break;
       case "ready":
-        if (inst) push(readyForPrCard(inst), later);
+        // Merged work is past a PR (lib/pastReview).
+        if (inst && !pastReview(inst)) push(readyForPrCard(inst), later);
         break;
       default:
         break;
@@ -1574,6 +1576,8 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   const down = troubleTitles(trouble);
   for (const c of list.checks) {
     if (c.session && down.has(c.session)) continue;
+    // Merged work is past review: no "does it look right?" card for it.
+    if (pastReview(byTitle.get(c.session))) continue;
     rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));
     push({ ...rc, where: { repo: "", repoPath: "", branch: c.branch || "", provider: "" } });

@@ -78,6 +78,7 @@ import {
   fieldRows,
   footerWords,
   looksLikeFind,
+  readsAsTask,
   nameMatches,
   OPEN_ROWS_MAX,
   settingsRowLabel,
@@ -662,7 +663,15 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // The settings index (lib/settingsSearch): sections, every registry row
     // and the curated entries, each landing on its row.
     const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
-    const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
+    // Words that read as a task (a send: not a short search) list no
+    // settings, and two hits that read the same are one row (judge 9,
+    // finding 6: "Settings › Updates" and "Settings › Updates · Updates"
+    // under "Update the README").
+    const settingRows: Row[] = readsAsTask(text, mode)
+      ? []
+      : settings
+          .map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear" as const, hint: undefined }))
+          .filter((r, i, all) => all.findIndex((x) => x.label === r.label) === i);
     const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
     // Words that ARE a command or a setting MindFlock has ("switch to
     // light", "move billing-export to mac-mini"): that is the Enter row,
@@ -754,7 +763,15 @@ export function TopBox({ host }: { host: KeymapHost }) {
         label: "Dispatch",
         rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendManyWords(placed.pieces.length) : sendAllWords(1), sub: where, icon: "send" }],
       });
-      out.push({ id: "dests", label: "Where should your task go?", dests: true, rows: DEST_ORDER.map((id, i) => ({ key: "dest:" + id, kind: "dest", label: id, dest: i })) });
+      // Send it already starts a new session: "Start a new session" is not
+      // listed twice (judge 9, finding 6). Each row keeps its DEST_ORDER index.
+      const hidden = hiddenDest(mode, onePiece);
+      out.push({
+        id: "dests",
+        label: "Where should your task go?",
+        dests: true,
+        rows: DEST_ORDER.map((id, i): Row => ({ key: "dest:" + id, kind: "dest", label: id, dest: i })).filter((r) => r.label !== hidden),
+      });
     }
     if (onePlace) return out;
     const sessionRows = foundSessions
@@ -830,6 +847,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const active = rows[cursor];
   const destSel = active?.kind === "dest" ? active.dest! : -1;
   const destStart = rows.findIndex((r) => r.kind === "dest");
+  /** The cursor of destination `i` (a DEST_ORDER index): a hidden one is not
+   * in the rows, so the place is looked up, never counted from the first. */
+  const destAt = (i: number) => rows.findIndex((r) => r.kind === "dest" && r.dest === i);
+  const destHidden = hiddenDest(mode, onePiece);
 
   useEffect(() => {
     if (!active) return;
@@ -895,8 +916,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
       }
       if (destStart >= 0) {
         e.preventDefault();
-        const next = destSel < 0 ? (e.shiftKey ? DEST_ORDER.length - 1 : 0) : cycleDest(destSel, e.shiftKey ? -1 : 1);
-        setCursor(destStart + next);
+        let next = destSel < 0 ? (e.shiftKey ? DEST_ORDER.length - 1 : 0) : cycleDest(destSel, e.shiftKey ? -1 : 1);
+        if (DEST_ORDER[next] === destHidden) next = cycleDest(next, e.shiftKey ? -1 : 1);
+        setCursor(destAt(next));
         wb.viewProps.onSelect(next);
         return;
       }
@@ -1013,12 +1035,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
                       id="tbx"
                       selected={destSel}
                       foot={false}
+                      hide={destHidden || undefined}
                       onSelect={(i) => {
                         wb.viewProps.onSelect(i);
-                        setCursor(destStart + i);
+                        setCursor(destAt(i));
                       }}
                       onDo={(i) => {
-                        setCursor(destStart + i);
+                        setCursor(destAt(i));
                         wb.viewProps.onDo(i);
                       }}
                     />
@@ -1062,6 +1085,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
 
 /** "csv-export", "New session · in acme-api": a place, sessions by the name
  * their row shows. */
+/** The destination the top box leaves out: "new" while one thought's Send
+ * it already starts a new session (its row says "→ New session"), so the
+ * same start is never listed twice (judge 9, finding 6). */
+export function hiddenDest(mode: string, piece: Pick<Piece, "to"> | null | undefined): string {
+  return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
+}
+
 function placeLabel(p: Place): string {
   return p.kind === "session" ? namesLine([p.title, ...(p.also || [])].map(windowName)) : placeWords(p);
 }

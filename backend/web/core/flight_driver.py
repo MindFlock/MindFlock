@@ -44,6 +44,7 @@ from backend.web.core import flight_when as _when
 from backend.web.core import flights as _flights
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import rework as _rework
+from backend.web.core.flight_kinds import Parked as _Parked
 from backend.web.core.flight_kinds import StepFailed as _StepFailed
 
 __all__ = [
@@ -2049,6 +2050,114 @@ def worktree_of(flight: dict) -> str:
     return str(_session_obs(flight, time.time(), False).get("folder") or "")
 
 
+#: ``detail.ask`` of a stop parked until a person approves its command.
+ASK_APPROVAL = "approval"
+#: What declining a stop's command does to the route (the cancel's reason).
+DECLINED = "you declined to run its command on code that isn't yours"
+
+
+def shell_gate(flight: dict, step: dict, cmd: str, folder: str) -> Optional[dict]:
+    """``None`` when ``cmd`` may run in ``folder`` now, else the ``you``
+    verdict the stop parks on: the folder holds code nobody here vouched for
+    (:func:`setup_trust.ask_command`: someone else's pull request, a tree
+    built on one, a folder from before a lost record) and no person approved
+    this command with exactly that code. The person's own work: one cached
+    look, nothing else. Approving starts the stop again by itself, declining
+    stops the route (:func:`command_answered`); both survive a restart (the
+    park is the flight's, the question the trust store's). Blocking."""
+    from backend.web.core import setup_trust as _trust
+
+    title = str(flight.get("session") or "")
+    req = _trust.ask_command(
+        cmd,
+        folder,
+        title=title,
+        what="The route stop %s"
+        % _trust._one_line(step.get("title") or step.get("kind") or "here"),
+        then="; declining stops the route",
+        extra={"flight": flight["id"], "step": step["id"]},
+    )
+    if req is None:
+        return None
+    return {
+        "action": "you",
+        "note": str(req.get("why") or "waiting for you to approve its command"),
+        "detail": {
+            "ask": ASK_APPROVAL,
+            "approval": str(req.get("id") or ""),
+            "items": [
+                "Approve or decline its command (the To-do, or the session's "
+                "card) — or Skip this stop"
+            ],
+        },
+    }
+
+
+def command_answered(fid: str, sid: str, yes: bool, pid: str = "") -> bool:
+    """A person answered the question stop ``sid`` of flight ``fid`` parked
+    on (:func:`shell_gate`; ``pid`` the request, when known). Approved: the
+    stop starts again by itself (a paused route's once the person resumes
+    it), and its start asks the gate again, so
+    content changed since asks anew. Declined: the route stops as a
+    person's Stop does. False when the stop no longer waits on it (skipped,
+    moved on, the route ended). Blocking."""
+
+    def parked(f: dict) -> bool:
+        cur = _flights._current(f)
+        ss = f["step_states"].get(sid) or {}
+        d = ss.get("detail") or {}
+        return (
+            f["state"] not in _flights.FINAL
+            and cur is not None
+            and cur["id"] == sid
+            and ss.get("state") == "waiting_you"
+            and d.get("ask") == ASK_APPROVAL
+            and (not pid or not d.get("approval") or d.get("approval") == pid)
+        )
+
+    before = _flights.get(fid)
+    if before is None or not parked(before):
+        return False
+    hit: List[bool] = []
+
+    def _do(f: dict) -> None:
+        if not parked(f):
+            return
+        hit.append(True)
+        paused = f["state"] == "paused"
+        if yes:
+            f["step_states"][sid]["state"] = "failed"  # what op_retry restarts
+            _flights.op_retry(f, sid)
+            f["step_states"][sid]["detail"][_flights.AGAIN] = "you approved its command"
+            if paused:  # held by the person: it starts when they resume it
+                f["state"] = "paused"
+        else:
+            _flights.op_cancel(f, DECLINED)
+
+    after = _flights.mutate(fid, _do)
+    if after is None or not hit:
+        return False
+    _close_abandoned_reviewers(before, after)
+    _announce(before, after)
+    wake()
+    return True
+
+
+def _foreign(flight: dict, folder: str) -> bool:
+    """Whether ``folder`` holds code nobody here vouched for (the same cached
+    look :func:`shell_gate` just made: no git call)."""
+    if not folder:
+        return False
+    try:
+        from backend.providers import tree_guard as _tg
+
+        return bool(
+            _tg.untrusted(title=str(flight.get("session") or ""), workdir=folder)
+        )
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def run_shell(
     flight: dict,
     step: dict,
@@ -2057,15 +2166,32 @@ def run_shell(
     folder: str,
     env_extra: Optional[dict] = None,
     keep: int = 2000,
+    ask: bool = True,
 ) -> None:
     """Run ``cmd`` with ``/bin/sh -c`` in ``folder`` on a thread, as the
     ``command`` kind does; :func:`job_of` reads the job and the loop is woken
     when it ends. One job per (flight, step): a second call replaces the
     record (the earlier process runs on to its end). ``keep`` is how much of
-    the output's tail the job keeps."""
+    the output's tail the job keeps.
+
+    ``ask`` (the default): in a folder whose code isn't the person's, a
+    command no person approved with exactly that code doesn't start —
+    :class:`flight_kinds.Parked` is raised with the verdict to park on
+    (:func:`shell_gate`). An approved one runs in a process group of its
+    own, recorded as the job's ``pgid`` (with ``foreign``), so what it left
+    running can be stopped without running anything of the tree. Pass
+    ``ask=False`` only for MindFlock's own script (a sync's git)."""
+    foreign = False
+    if ask:
+        held = shell_gate(flight, step, cmd, folder)
+        if held is not None:
+            raise _Parked(held)
+        foreign = _foreign(flight, folder)
     key = (flight["id"], step["id"])
     timeout = float(timeout_s)
     job = {"running": True, "exit": None, "output": ""}
+    if foreign:
+        job["foreign"] = True
     with _JOBS_LOCK:
         _JOBS[key] = job
     env = dict(os.environ)
@@ -2075,6 +2201,9 @@ def run_shell(
         env.update({str(k): str(v) for k, v in env_extra.items()})
 
     def _work() -> None:
+        if foreign:
+            _work_grouped()
+            return
         try:
             cp = subprocess.run(
                 [compat.posix_shell(), "-c", cmd],
@@ -2098,9 +2227,143 @@ def run_shell(
             job.update(running=False, exit=code, output=out[-keep:])
         wake()
 
+    def _work_grouped() -> None:
+        # Someone else's code, approved: its own process group, so a server
+        # it leaves behind (a preview) is stopped by MindFlock, never by a
+        # script of the tree.
+        try:
+            proc = subprocess.Popen(
+                [compat.posix_shell(), "-c", cmd],
+                cwd=folder or None,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                start_new_session=os.name != "nt",
+            )
+        except OSError as err:
+            with _JOBS_LOCK:
+                job.update(running=False, exit=-1, output="could not run it: %s" % err)
+            wake()
+            return
+        with _JOBS_LOCK:
+            job["pgid"] = proc.pid
+            _GROUPS[proc.pid] = float("inf")
+        try:
+            raw, _ = proc.communicate(timeout=timeout)
+            out = (raw or b"").decode("utf-8", "replace")
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            stop_group(proc.pid, flight["id"])
+            raw, _ = proc.communicate()
+            out = (raw or b"").decode("utf-8", "replace")
+            out += "\n(timed out after %d min)" % int(timeout // 60)
+            code = -1
+        with _JOBS_LOCK:
+            _GROUPS[proc.pid] = time.time()
+            job.update(running=False, exit=code, output=out[-keep:])
+        wake()
+
     threading.Thread(
         target=_work, name="mf-flight-cmd-%s" % flight["id"], daemon=True
     ).start()
+
+
+def _group_is_ours(pgid: int, fid: str) -> bool:
+    """Whether process group ``pgid`` still holds a process MindFlock started
+    for flight ``fid`` (its environment carries ``MINDFLOCK_FLIGHT=<fid>``),
+    so a group id reused after a restart is never signalled. Where processes
+    can't be read (no ``/proc``) only a group this server run started
+    counts, while it holds a process from before its command ended: one all
+    newer may be another program's, given the same number."""
+    proc = "/proc"
+    if not os.path.isdir(proc):
+        ended = _GROUPS.get(pgid)
+        if ended is None:
+            return False
+        return any(t <= ended + 1.0 for t in _group_started(pgid))
+    mark = ("MINDFLOCK_FLIGHT=%s" % fid).encode()
+    for name in os.listdir(proc):
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, name, "stat"), "rb") as fh:
+                fields = fh.read().rsplit(b")", 1)[-1].split()
+            if int(fields[2]) != pgid:
+                continue
+            with open(os.path.join(proc, name, "environ"), "rb") as fh:
+                if mark in fh.read().split(b"\0"):
+                    return True
+        except (OSError, ValueError, IndexError):
+            continue
+    return False
+
+
+def _group_started(pgid: int) -> List[float]:
+    """When each process of group ``pgid`` started (``ps``, for a computer
+    without ``/proc``); [] when it holds none or that can't be read."""
+    try:
+        cp = subprocess.run(
+            ["ps", "-axo", "pgid=,etime="],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    now, out = time.time(), []
+    for line in cp.stdout.splitlines():
+        got = line.split()
+        if len(got) != 2 or got[0] != str(pgid):
+            continue
+        days, _, clock = got[1].rpartition("-")  # [[dd-]hh:]mm:ss
+        try:
+            secs = 0
+            for part in clock.split(":"):
+                secs = secs * 60 + int(part)
+            age = secs + int(days or 0) * 86400
+            # Some ps wrap around for one just born: that is no age.
+            out.append(now - (age if age < 10 * 365 * 86400 else 0))
+        except ValueError:
+            continue
+    return out
+
+
+#: Process groups :func:`run_shell` started this server run, each with when
+#: its command ended (infinity while it runs) — see :func:`_group_is_ours`.
+_GROUPS: Dict[int, float] = {}
+
+
+def stop_group(pgid, fid: str) -> bool:
+    """Stop process group ``pgid`` that :func:`run_shell` started for flight
+    ``fid`` (TERM, then KILL what is left after a moment): how MindFlock
+    takes down what an approved command in someone else's folder left
+    running, with no script of the tree. False when there is no such group
+    (gone, or not ours). Blocking (up to ~3 s); never raises."""
+    import signal
+
+    try:
+        pgid = int(pgid)
+    except (TypeError, ValueError):
+        return False
+    if pgid <= 1 or not hasattr(os, "killpg") or not _group_is_ours(pgid, fid):
+        return False
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except OSError:
+        return False
+    for _ in range(30):
+        time.sleep(0.1)
+        try:
+            os.killpg(pgid, 0)
+        except OSError:
+            return True
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+    return True
 
 
 async def _run_ticket(flight: dict, step: dict) -> str:
@@ -2785,6 +3048,9 @@ async def _perform(flight: dict, action: dict, now: float) -> dict:
         plug = _kinds.get(sk)
         if plug is not None:
             return await plug.run(flight, step, action, now)
+    except _Parked as held:
+        # Waits for a person's approval (someone else's code in the folder).
+        return held.action
     except _StepFailed as err:
         out = _flights.fail_action(
             flight, str(err), {"session": {"present": bool(flight["session"])}}

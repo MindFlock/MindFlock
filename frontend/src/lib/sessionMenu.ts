@@ -479,6 +479,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     // Only when the editor is there (or nobody can tell): an "Open in
     // Cursor" for an editor this machine doesn't have is a dead end.
     (remote || ideInstalled() !== false) && fromTable("ide", { note: actionNote("ide", ctx) }),
+    fromTable("herdr", { note: actionNote("herdr", ctx) }),
     !!inst.ports?.base && {
       key: "preview",
       label: "Open preview",

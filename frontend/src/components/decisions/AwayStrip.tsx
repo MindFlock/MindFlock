@@ -36,7 +36,7 @@
  *
  * Pure helpers first, for vitest in node. */
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { Icon, isIconName } from "../../icons";
@@ -54,6 +54,7 @@ import { AgentLogo } from "../ui/AgentLogo";
 import { Tooltip } from "../ui/Tooltip";
 import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { openSession } from "../outbox/WaitingRow";
+import { checkedLive, mayLand, pastReview, useWorkWithDone, type WorkItem } from "../../lib/workOpen";
 import "./AwayStrip.css";
 
 // ---- the server's numbers ----------------------------------------------------
@@ -338,7 +339,38 @@ export function useAway(): AwayNumbers | null {
   });
   const gone = useSyncExternalStore(subscribePutAway, putAwaySnap, putAwaySnap);
   const a = q.data || null;
-  return a && a.id !== gone ? a : null;
+  // Merged is not done (wave 1.28): work checked live while away counts as
+  // finished, work merged and not checked yet does not.
+  const work = useWorkWithDone(!!a);
+  const { data: rows } = useInstances();
+  const counted = useMemo(() => (a && work ? withCheckedLive(a, work.items, rows) : a), [a, work, rows]);
+  return counted && counted.id !== gone ? counted : null;
+}
+
+/** The numbers with "finished" as wave 1.28 counts it: a session the server
+ * counted as landed whose work is not done (merged, waiting for the deploy
+ * or its live check) is taken off, and so is a card to check about merged
+ * work (past review); work checked live during the absence
+ * (lib/workOpen checkedLive) is a finished row, once per session. Pure. */
+export function withCheckedLive(
+  a: AwayNumbers,
+  items: readonly Pick<WorkItem, "title" | "stage" | "line" | "since">[],
+  rows?: readonly Pick<Instance, "title" | "work" | "pr_merged">[] | null,
+): AwayNumbers {
+  const notDone = new Set((rows || []).filter((r) => !mayLand(r)).map((r) => r.title));
+  // A card to check about merged work is no card to check: merged work is
+  // past review (lib/pastReview).
+  const past = new Set((rows || []).filter((r) => pastReview(r)).map((r) => r.title));
+  const end = a.end || Number.POSITIVE_INFINITY;
+  const finished = a.finished.filter((r) => (r.card ? !past.has(r.session) : !notDone.has(r.session)));
+  const have = new Set(finished.map((r) => r.session));
+  for (const i of items) {
+    if (!checkedLive(i) || !i.title || have.has(i.title)) continue;
+    if (!(i.since >= a.start && i.since <= end)) continue;
+    have.add(i.title);
+    finished.push({ card: "", session: i.title, subject: i.title, short: i.line, glyph: "st-landed", at: i.since });
+  }
+  return finished.length === a.finished.length && finished.every((r, k) => r === a.finished[k]) ? a : { ...a, finished };
 }
 
 // ---- the person's own input --------------------------------------------------------

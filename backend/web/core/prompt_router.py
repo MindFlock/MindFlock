@@ -103,6 +103,133 @@ def candidates(rows: Iterable) -> List[dict]:
     return out
 
 
+#: Days a closed session stays a place a follow-up goes to (wave 1.28:
+#: finished work is still a place). Older, it is gone: new work.
+CLOSED_KEEP_DAYS = 14
+
+
+def _closed_at(entry: dict) -> float:
+    """When a Recently closed entry was closed (epoch seconds), or 0."""
+    try:
+        at = float(entry.get("closed_at_s") or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    if at > 0:
+        return at
+    import datetime as _dt
+
+    try:
+        return _dt.datetime.fromisoformat(str(entry.get("closed_at") or "")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _closed_folder(entry: dict) -> str:
+    """The folder a reopen brings a closed session back in (the server's
+    ``_reopen_closed_entry`` reads the same)."""
+    data = entry.get("data") if isinstance(entry.get("data"), dict) else {}
+    wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+    return str(wt.get("worktree_path") or entry.get("folder") or "")
+
+
+def closed_rows(
+    entries: Iterable,
+    now: Optional[float] = None,
+    live: Iterable[str] = (),
+    exists: Optional[Callable[[str], bool]] = None,
+) -> List[dict]:
+    """Recently closed entries (``core.recently_closed``) closed in the last
+    :data:`CLOSED_KEEP_DAYS` days → rows the placer reads like live ones,
+    each with ``closed: {"id", "at"}``: a follow-up on that work goes back to
+    it (reopened through the entry's own reopen), never to a second session.
+    The newest entry per title; none for a title that is live again
+    (``live``), for a Verify checker or one hidden by a feature, and none
+    for a session that was deleted (``wiped``) or whose folder is gone
+    (``exists(folder)`` false): it can't be reopened, so it is no place."""
+    now = time.time() if now is None else now
+    live = {str(t) for t in live}
+    newest: Dict[str, dict] = {}
+    for e in entries or ():
+        if not isinstance(e, dict):
+            continue
+        title = str(e.get("title") or "")
+        at = _closed_at(e)
+        if (
+            not title
+            or title in live
+            or title.startswith("verify-")
+            or e.get("hidden_by")
+            or e.get("wiped")
+            or (exists is not None and not exists(_closed_folder(e)))
+            or at <= 0
+            or now - at > CLOSED_KEEP_DAYS * 86400
+        ):
+            continue
+        if title not in newest or at > _closed_at(newest[title]):
+            newest[title] = e
+    out = []
+    for title, e in newest.items():
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        path = str(e.get("folder") or data.get("path") or "")
+        out.append(
+            {
+                "title": title,
+                "path": path,
+                "repo": _folder({"path": str(data.get("path") or path)}),
+                "branch": str(e.get("branch") or data.get("branch") or ""),
+                "task_headline": str(
+                    data.get("task_headline")
+                    or data.get("purpose")
+                    or data.get("prompt")
+                    or data.get("task")
+                    or ""
+                ),
+                "activity": "closed",
+                "activity_since": _closed_at(e),
+                "closed": {"id": str(e.get("id") or ""), "at": _closed_at(e)},
+            }
+        )
+    return out
+
+
+def _ago(at: float, now: Optional[float] = None) -> str:
+    """ "3 days ago", "5 h ago", "just now"."""
+    secs = max(0, int((time.time() if now is None else now) - float(at or 0)))
+    if secs < 120:
+        return "just now"
+    if secs < 7200:
+        return "%d min ago" % (secs // 60)
+    if secs < 2 * 86400:
+        return "%d h ago" % (secs // 3600)
+    return "%d days ago" % (secs // 86400)
+
+
+def finished(row: dict, now: Optional[float] = None) -> Optional[dict]:
+    """How a session whose work is finished takes a follow-up → ``{"how":
+    "reopen" | "wake" | "merged", "line"}``, or None for a session that is
+    simply there. Said BEFORE the piece goes (the trail's reason): closed →
+    reopened from Recently closed; asleep → woken; merged → it gets it on
+    its own branch again."""
+    if not isinstance(row, dict):
+        return None
+    title = _name(row)
+    closed = row.get("closed")
+    if isinstance(closed, dict):
+        return {
+            "how": "reopen",
+            "line": "%s was closed %s; it reopens and gets this."
+            % (title, _ago(closed.get("at") or 0, now)),
+        }
+    if row.get("sleeping"):
+        return {"how": "wake", "line": "%s is asleep; it wakes and gets this." % title}
+    if row.get("pr_merged"):
+        return {
+            "how": "merged",
+            "line": "%s's work was merged; this goes back to it." % title,
+        }
+    return None
+
+
 def _folder(row: dict) -> str:
     path = str(row.get("path") or row.get("folder") or "").rstrip("/\\")
     return re.split(r"[\\/]", path)[-1] if path else ""
@@ -173,8 +300,11 @@ _AROUND_NAME = frozenset("the my our this that session agent one".split())
 def _names_it(name: str, row: dict) -> bool:
     """Whether every word of the typed ``name`` is in ``row``'s name, or
     starts one of its words ("flaky" and "ci flaky" name flaky-ci), or it is
-    the name written as one word ("flakyci")."""
-    said = _voice_router._toks(name)
+    the name written as one word ("flakyci"). The words around a name
+    ("the flaky one") are dropped before the name is read: the matcher
+    turns "one" into "1", which no name has."""
+    bare = [w for w in str(name or "").split() if w.lower() not in _AROUND_NAME]
+    said = _voice_router._toks(" ".join(bare) or name)
     said = [w for w in said if w not in _AROUND_NAME] or said
     joined = "".join(said)
     for title in (_name(row), str(row.get("title") or "")):
@@ -458,14 +588,99 @@ COMMON_WORDS = frozenset(_repo_guess._stem(w) for w in """
     write rewrite create run rerun check review improve implement support
     handle show build make add remove clean tidy bump api apis test tests
     bug bugs code doc docs readme small quick simple better proper today
-    tonight tomorrow daily weekly monthly
+    tonight tomorrow daily weekly monthly endpoint endpoints page pages
+    error errors report reporting
+    """.split())
+
+
+#: Words a session's NAME often carries that say little about its work
+#: ("docs-refresh", "csv-polish", "rate-limit-plan"): they tell only when
+#: the task itself says them too ("dark mode doesnt stick when i refresh"
+#: is not docs-refresh's work).
+GENERIC_TITLE_WORDS = frozenset(_repo_guess._stem(w) for w in """
+    refresh update updates polish plan plans report notes note cleanup fix
+    fixes tweak tweaks misc stuff spike wip followup
     """.split())
 
 
 def _telling(text: str, row: dict) -> List[str]:
     """The words ``text`` shares with ``row``'s task that are not
-    :data:`COMMON_WORDS`: the ones that can say which session it is."""
-    return [w for w in _shared(text, row) if w not in COMMON_WORDS]
+    :data:`COMMON_WORDS` nor a word of its project's name ("web" of
+    acme-web, which half the sessions share), nor a generic word of its
+    title only (:data:`GENERIC_TITLE_WORDS`): the ones that can say which
+    session it is."""
+    project = set(_repo_guess.words(_repo(row).replace("-", " ").replace("_", " ")))
+    task = set(_repo_guess.words(_headline(row) + " " + str(row.get("purpose") or "")))
+    return [
+        w
+        for w in _shared(text, row)
+        if w not in COMMON_WORDS
+        and w not in project
+        and (w not in GENERIC_TITLE_WORDS or w in task)
+    ]
+
+
+def _own_words(text: str, row: dict, rows: List[dict]) -> List[str]:
+    """The telling words ``text`` shares with ``row`` that no other session
+    in the fleet has ("receipts", "migration", "limiter"): weighed by how
+    few sessions have a word, one of these is a strong sign on its own."""
+    tell = _telling(text, row)
+    if not tell:
+        return []
+    others = [_row_words(r) for r in rows if r is not row and _name(r) != _name(row)]
+    return [w for w in tell if not any(w in d for d in others)]
+
+
+def _sure(text: str, row: dict, top: float, second: float, rows: List[dict]) -> bool:
+    """Whether the best word match is sure enough to send without asking:
+    it shares :data:`WORDS_SURE` telling words with ``row``'s task and
+    clearly more than any other session, or one word that ONLY ``row`` has
+    in the whole fleet, clearly ahead, in words that do not open new work
+    ("write a blog post about the csv export", "make a slack notification
+    when a payment fails" merely mention a word)."""
+    if top < 2.0 or top < 2 * second:
+        return False
+    if len(_telling(text, row)) >= WORDS_SURE:
+        return True
+    if opens_new_work(text):
+        return False
+    own = _own_words(text, row, rows)
+    t = str(text or "").strip()
+    m = _WORK_VERB_RE.match(t)
+    if own and m:
+        # "make the reset tokens last 15 minutes": the thing it points at
+        # must be the session's ("make the login page remember the email"
+        # is about the login page, whoever else says "email").
+        thing = _repo_guess._WORD_RE.findall(t[m.end() :])[1:4]
+        return bool(set(own) & set(_repo_guess.words(" ".join(thing))))
+    return bool(own)
+
+
+#: Work verbs that make something new whatever follows ("write the usage
+#: alerts"); the others change what exists when they point at it ("make the
+#: reset tokens last 15 minutes", "rename the export").
+_CREATE_RE = re.compile(
+    r"^(?:please\s+)?(?:add|create|write|build|set up|setup|implement|"
+    r"introduce|generate|draft|design)\b",
+    re.I,
+)
+
+
+def opens_new_work(text: str) -> bool:
+    """Whether ``text`` opens a new piece of work ("add a login with google
+    button", "write the usage alerts", "upgrade react"): a verb that makes
+    something, or another work verb not followed by "the"/"this"/"its",
+    which point at something that exists ("make the reset tokens last 15
+    minutes")."""
+    t = str(text or "").strip()
+    m = _WORK_VERB_RE.match(t)
+    if not m:
+        return False
+    if _CREATE_RE.match(t):
+        return True
+    return not re.match(
+        r"\s+(?:the|this|that|these|those|its|our)\b", t[m.end() :], re.I
+    )
 
 
 #: Activities of a session that is waiting on the person (a question, a
@@ -536,8 +751,28 @@ def _by_words(text: str, rows: List[dict]) -> dict:
     # so a plain task defaults to a new session and the match is offered
     # second.
     # Common words (write, api) never count towards a sure pick.
-    sure = top >= 2.0 and top >= 2 * second and len(_telling(text, row)) >= WORDS_SURE
+    sure = _sure(text, row, top, second, rows)
     busy = busy_words(row)
+    if busy and sure and opens_new_work(text):
+        # New work for a busy session's queue ("make a cli command that
+        # exports invoices"): not sure enough to wait there. Asked.
+        sure = False
+    if busy and sure:
+        # A sure match to a session mid-turn or waiting on you: it goes there
+        # and waits on its prompt queue (the end of the turn, the answer to
+        # its question). Undo and Move it... cover a miss: it never reached
+        # the agent yet. For route()'s other callers nothing changes (a new
+        # session, the busy one offered: the work box and New never
+        # pre-select it); Dispatch reads ``sure`` and queues it.
+        return {
+            "target": _name(row),
+            "new": True,
+            "confidence": "low",
+            "sure": True,
+            "busy": busy,
+            "reason": _busy_reason(text, row, busy),
+            "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
+        }
     if busy:
         # Shared words alone never put new work into a session that waits on
         # you or is mid-turn: a new session, the match offered as a choice.
@@ -553,6 +788,7 @@ def _by_words(text: str, rows: List[dict]) -> dict:
         "target": _name(row),
         "new": False,
         "confidence": "high" if sure else "low",
+        "sure": sure,
         "reason": "Shares words with its task: " + ", ".join(_shared(text, row)[:3]),
         "choices": [_name(r) for _, r in hits[:CHOICES_MAX]],
     }
@@ -769,6 +1005,137 @@ def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Wrong session: moving what was sent
+# --------------------------------------------------------------------------- #
+def first_words(text: str, most: int = 48) -> str:
+    """The first words of ``text``, cut at a word with "…" (the tile's
+    "You sent: <first words>", lib/tileSent)."""
+    t = " ".join(str(text or "").split())
+    if len(t) <= most:
+        return t
+    cut = t[:most]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > most // 2 else cut).rstrip(" ,.;:") + "…"
+
+
+#: Activities of an agent still on a turn (it hasn't finished with what it
+#: was sent).
+_ON_IT = frozenset({"working", "starting", "asking", "clarify", "dialog"})
+
+
+def move_plan(row: Optional[dict], sent_at: float = 0.0) -> str:
+    """What moving words already typed into ``row``'s agent does to it:
+
+    * ``"tell"``  — it hasn't finished with them (mid-turn, or not yet
+      started on them): it is told to disregard them (:func:`disregard_words`);
+    * ``"acted"`` — it has finished its turn since they were sent (or it is
+      asleep, merged or closed): it already acted on them. Nothing is
+      undone; the person is asked before they go elsewhere too;
+    * ``"gone"``  — no such session: nothing to tell.
+
+    ``sent_at``: when they were sent (epoch s); unknown, a finished agent is
+    taken to have acted (never told to disregard what it already did)."""
+    if not isinstance(row, dict) or not row.get("title"):
+        return "gone"
+    if row.get("closed") or row.get("sleeping") or row.get("pr_merged"):
+        return "acted"
+    act = str(row.get("activity") or "")
+    if act in _ON_IT or row.get("asking") or row.get("dialog"):
+        return "tell"
+    try:
+        since = float(row.get("activity_since") or 0)
+    except (TypeError, ValueError):
+        since = 0.0
+    if sent_at and since and since < sent_at:
+        return "tell"  # it has not moved since they went in: not on it yet
+    return "acted"
+
+
+def disregard_words(text: str) -> str:
+    """What the first agent is told when what it was sent goes elsewhere:
+    stop, and never undo by itself (MindFlock never undoes files)."""
+    return (
+        "Please disregard my last message (“%s”): it was meant for another "
+        "session. Stop working on it. Don't undo anything you already changed; "
+        "if you changed something for it, tell me what." % first_words(text)
+    )
+
+
+def acted_words(frm: str, to_words: str) -> str:
+    """What the person is told when the first agent already acted."""
+    return "%s already acted on it. Nothing there is undone. Send it to %s anyway?" % (
+        frm,
+        to_words,
+    )
+
+
+def moved_words(frm: str, plan: str, to_words: str) -> str:
+    """The line once moved."""
+    if plan == "unqueued":
+        return "Moved to %s. It never reached %s." % (to_words, frm)
+    if plan == "tell":
+        return "Moved to %s. %s was told to disregard it." % (to_words, frm)
+    if plan == "acted":
+        return "Sent to %s too. %s already acted on it; nothing there is undone." % (
+            to_words,
+            frm,
+        )
+    return "Moved to %s." % to_words
+
+
+def elsewhere(text: str, here: str, rows: Iterable) -> Optional[dict]:
+    """A quiet hint for a message box of ONE session (wave 1.28): when the
+    words clearly belong to another session and not to ``here`` →
+    ``{"title", "line", "how"}``, else None. Never for a guess: the other
+    session is named ("@api-auth …", "tell api-auth …", its name in the
+    words), or it shares at least :data:`WORDS_SURE` telling words with the
+    message, clearly more than any other session, while ``here`` shares
+    none. A vague message ("go ahead") is never moved."""
+    t = str(text or "").strip()[:TEXT_MAX]
+    listed = candidates(list(rows or []))
+    by_title = {_name(r): r for r in listed}
+    here_row = by_title.get(str(here or ""))
+    if not t or here_row is None or len(listed) < 2:
+        return None
+    target, how = None, ""
+    got = addressed(t, listed)
+    if got is not None:
+        if got["row"] is None or _name(got["row"]) == here:
+            return None
+        target, how = got["row"], "name"
+    else:
+        row, found = named_inside(t, listed)
+        if row is not None and found == "name":
+            if _name(row) == here:
+                return None
+            target, how = row, "name"
+    if target is None:
+        if vague(t):
+            return None
+        said = _without_projects(t, listed)
+        if _telling(said, here_row):
+            return None
+        hits = [
+            (sc, r)
+            for sc, r in overlap(said, listed)
+            if sc >= MIN_SCORE and _telling(said, r)
+        ]
+        if not hits or _name(hits[0][1]) == here:
+            return None
+        top, row = hits[0]
+        second = hits[1][0] if len(hits) > 1 else 0.0
+        if not _sure(said, row, top, second, listed):
+            return None
+        target, how = row, "words"
+    title = _name(target)
+    return {
+        "title": title,
+        "line": "This looks like %s's work. Send it there instead" % title,
+        "how": how,
+    }
+
+
+# --------------------------------------------------------------------------- #
 # History
 # --------------------------------------------------------------------------- #
 _FileName = "router.json"
@@ -933,7 +1300,9 @@ PIECE_STATES = (
 )
 
 _IDEA_RE = re.compile(
-    r"\b(eventually|someday|some day|one day|maybe|at some point)\b", re.I
+    r"\b(eventually|someday|some day|one day|maybe|at some point)\b"
+    r"|^\s*(idea)\s*[:,\u2013\u2014-]",
+    re.I,
 )
 _DAY_NUM = {
     "sunday": 0,
@@ -1099,6 +1468,13 @@ def _clock(words: str) -> str:
             h += 12
         if ap == "am" and h == 12:
             h = 0
+        low = words.lower()
+        if not ap and (
+            (1 <= h < 12 and re.search(r"\b(evening|night)\b", low))
+            or (1 <= h <= 7 and "afternoon" in low)
+            or (1 <= h <= 5 and "morning" not in low)
+        ):
+            h += 12  # "every Friday at 4" is the afternoon, not 4 at night
         if h <= 23:
             return "%d:%s" % (h, mins)
     low = words.lower()
@@ -1515,9 +1891,34 @@ def unknown_name_words(name: str) -> str:
     return "No session called %s." % name
 
 
+#: Words that put a "this morning" in the past, not the future.
+_PAST_RE = re.compile(
+    r"\b(?:talked|discussed|said|did|was|were|had|happened|broke|saw|ago|"
+    r"yesterday|earlier|last)\b",
+    re.I,
+)
+
+
+#: "write a script that backs up the database every night": the thing to
+#: build runs every night, not the task of building it.
+_BUILDS_RE = re.compile(
+    r"^(?:please\s+)?(?:add|create|write|build|make|set up|setup|implement|"
+    r"configure|install)\b.*\b(?:that|which|to|so)\b",
+    re.I | re.S,
+)
+
+
 def _by_cue(text: str) -> Optional[dict]:
-    """The cues, before any word overlap: a schedule, then an idea."""
+    """The cues, before any word overlap: a schedule, then an idea. A
+    one-off said of the past ("the thing we talked about this morning") is
+    no schedule."""
     sched = schedule_cue(text)
+    if sched is not None and "once" in sched["schedule"] and _PAST_RE.search(text):
+        sched = None
+    if sched is not None and "once" not in sched["schedule"]:
+        cue = _SCHEDULE_RE.search(text)
+        if cue and _BUILDS_RE.match(text[: cue.start()]):
+            sched = None
     if sched is not None:
         return _piece(
             sched["prompt"],
@@ -1533,7 +1934,7 @@ def _by_cue(text: str) -> Optional[dict]:
             text,
             place_idea(),
             "high",
-            "“%s” reads like an idea for later." % m.group(1).lower(),
+            "“%s” reads like an idea for later." % (m.group(1) or m.group(2)).lower(),
             "cue",
         )
     return None
@@ -1550,6 +1951,228 @@ def _without_projects(text: str, rows: List[dict]) -> str:
                 r"(?<![\w-])%s(?![\w-])" % re.escape(repo), " ", out, flags=re.I
             )
     return out
+
+
+#: Words that point back at something already said or done ("it", "that
+#: bug", "again", "from yesterday", "what you just did") or answer a
+#: question ("yes", "go ahead"): a thought with these and nothing that
+#: names work is about a session, not new work.
+_BACK_RE = re.compile(
+    r"^(?:it|that|this|those|these|they|same|yes|yeah|yep|no|nope|ok|okay|sure|"
+    r"go ahead|do it|do that|revert|undo|finish|continue|keep going|again|"
+    r"(?:sounds|looks|seems) (?:good|great|fine|right|ok|okay)|perfect|great|"
+    r"nice|thanks|thank you|cool)\b"
+    r"|\b(?:it|them|again|back|before|earlier|yesterday|last time|just did|you did|"
+    r"you were|we talked|we discussed|talked about|the thing|the one|that one|"
+    r"that bug|the bug|the issue|the problem)\b",
+    re.I,
+)
+#: Verbs that open a piece of new work ("add a 404 page"): a short task
+#: that starts with one is work, not a reply.
+_WORK_VERB_RE = re.compile(
+    r"^(?:please\s+)?(?:add|create|write|build|make|set up|setup|translate|upgrade|"
+    r"show|implement|introduce|generate|draft|design|port|migrate|refactor|"
+    r"rename|move|remove|delete|replace|bump|install|configure|document|test)\b",
+    re.I,
+)
+
+
+#: Leaves a choice to the agent: an answer to a question, never new work.
+_UP_TO_YOU_RE = re.compile(
+    r"\b(?:i do(?:n['\u2019]?t| not) (?:care|mind)|up to you|"
+    r"you (?:pick|choose|decide)|either (?:one|is fine|works)|whichever)\b",
+    re.I,
+)
+
+
+def vague(text: str) -> bool:
+    """Whether ``text`` speaks of work already under way without naming it:
+    it points back ("it still doesn't work", "that bug from yesterday is
+    back", "revert what you just did") or answers ("go ahead", "yes do
+    that", "use Redis") and has at most two words that could name work. A
+    task that opens with a work verb ("Add a 404 page") is never vague on
+    its pointing words alone: it needs fewer than two such words too."""
+    t = _ASIDE_RE.sub("", str(text or "").strip())
+    telling = [w for w in _repo_guess.words(t) if w not in COMMON_WORDS]
+    if _WORK_VERB_RE.match(t):
+        return len(telling) <= 1 and bool(_BACK_RE.search(t))
+    if _BACK_RE.search(t) and len(telling) <= 2:
+        return True
+    short = len(_repo_guess._WORD_RE.findall(t)) <= SHORT_WORDS
+    # "that doesnt look right", "whats the status", "why is it slow": short,
+    # pointing back or asking how work under way goes, and naming no work.
+    # A general question ("how do I free up disk space") is not vague.
+    if short and _UP_TO_YOU_RE.search(t):
+        return True  # "redis or postgres, i dont care"
+    if short and _BACK_RE.match(t):
+        return True
+    if short and _ASKS_RE.match(t) and (_BACK_RE.search(t) or _PROGRESS_RE.search(t)):
+        return True
+    return len(telling) <= 1
+
+
+#: Words a person opens with that say nothing ("hmm", "ok so").
+_ASIDE_RE = re.compile(
+    r"^(?:(?:hmm+|ok|okay|well|so|um+|uh+|ah|oh|hey|wait)[\s,.!]+)+", re.I
+)
+#: A question about work under way ("whats the status", "why is it slow").
+_ASKS_RE = re.compile(
+    r"^(?:what|whats|what's|how|hows|how's|why|when|where|who|is|are|was|were|"
+    r"did|does|do|has|have|any)\b",
+    re.I,
+)
+#: How work under way goes ("status", "done yet", "taking so long").
+_PROGRESS_RE = re.compile(
+    r"\b(?:status|progress|done|finished|ready|working|stuck|happening|"
+    r"going on|taking|so long|yet)\b",
+    re.I,
+)
+#: Words in a short message: vague when it points back or asks.
+SHORT_WORDS = 6
+
+
+def _said_lately(text: str, rows: List[dict]) -> List[dict]:
+    """The sessions a vague thought most likely means, as places: one whose
+    last reply shares its words ("use Redis" ↔ the session that asked about
+    Redis), then one waiting on you, then the most recently active."""
+    said = set(_repo_guess.words(text))
+    out: List[dict] = []
+    if said:
+        for r in rows:
+            if said & set(_repo_guess.words(_reply_tail(r))):
+                out.append(r)
+    out += [r for r in _recent_first(rows) if busy_words(r) == "waiting on you"]
+    out += _recent_first([r for r in rows if not r.get("closed")])
+    places: List[dict] = []
+    for r in out:
+        p = place_session(_name(r))
+        if not any(_same_place(p, o) for o in places):
+            places.append(p)
+    return places
+
+
+def wait_words(title: str, wait: str) -> str:
+    """What a piece queued behind a session's turn or question says."""
+    if wait == "question":
+        return "%s is waiting on you; this waits behind its question." % title
+    return "%s is working; it gets this next." % title
+
+
+#: Words of a reply that carry no choice of their own ("yes, go ahead with
+#: redis" chooses redis).
+_ANSWER_FILLER = frozenset(_repo_guess._stem(w) for w in """
+    yes yeah yep yup ok okay sure ahead please lets let sound sounds good
+    fine great perfect pick choose option go use thanks thank instead one
+    guess think maybe probably just then prefer rather actually hmm well so
+    """.split())
+
+#: A reply is short: longer words are an instruction, not an answer.
+ANSWER_WORDS_MAX = 8
+
+
+def _asked(row: dict) -> dict:
+    """What a session waiting on you asks, as ``{"kind", "text", "choices",
+    "command"}``. ``kind``: ``question`` (a question in prose, or the
+    question tool's menu: ``choices`` are its options) or ``approval`` (a
+    permission, a command, a plan to approve, an approval card: never
+    answered for you)."""
+    a = row.get("asking")
+    tail = _reply_tail(row)
+    if isinstance(a, dict):
+        dialog = a.get("dialog") if isinstance(a.get("dialog"), dict) else {}
+        command = str(a.get("command") or dialog.get("command") or "")
+        choices = [str(c) for c in a.get("choices") or [] if str(c).strip()]
+        if a.get("kind") == "question" or a.get("select"):
+            kind = "question"
+        else:
+            kind = "approval"
+        return {
+            "kind": kind,
+            "text": str(a.get("text") or "") or tail,
+            "choices": choices,
+            "command": command,
+            "select": bool(a.get("select")),
+        }
+    kind = "question" if tail.rstrip().endswith("?") else "approval"
+    return {"kind": kind, "text": tail, "choices": [], "command": "", "select": False}
+
+
+def _choice_in(words: List[str], choices: List[str]) -> str:
+    """The one menu option ``words`` pick ("postgres" → "Postgres"), or ""."""
+    said = set(words)
+    hits = [c for c in choices if said & set(_repo_guess.words(c))]
+    return hits[0] if len(hits) == 1 else ""
+
+
+def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
+    """A short reply that answers what a session waiting on you asks
+    ("postgres", "yes go ahead with redis") → a piece, or None when it is
+    no reply to anyone.
+
+    It goes to that session as the answer only when exactly ONE waiting
+    session's question offers its words, and that question is one a reply
+    answers: a question in prose, or a pick on the question tool's menu
+    (``to.choice``: the option it presses). A yes to a permission, a
+    command or a plan is never given for you, and words two waiting
+    sessions offer are not guessed: both are held."""
+    t = str(text or "").strip()
+    raw = _repo_guess._WORD_RE.findall(t)
+    if not raw or len(raw) > ANSWER_WORDS_MAX or _WORK_VERB_RE.match(t):
+        return None
+    words = [
+        w
+        for w in _repo_guess.words(t)
+        if w not in _ANSWER_FILLER and w not in COMMON_WORDS
+    ]
+    if not words:
+        return None
+    offer = []
+    for r in rows:
+        if r.get("closed") or busy_words(r) != "waiting on you":
+            continue
+        a = _asked(r)
+        said = " ".join([a["text"], a["command"]] + a["choices"] + [_reply_tail(r)])
+        if set(words) <= set(_repo_guess.words(said)):
+            offer.append((r, a))
+    if not offer:
+        return None
+    if len(offer) > 1:
+        names = [_name(r) for r, _ in offer]
+        return _held(
+            text,
+            "%s and %s both asked about “%s”."
+            % (", ".join(names[:-1]), names[-1], ", ".join(_as_written(t, words))),
+            "words",
+            _two([place_session(n) for n in names], [place_new(text, guess(text))]),
+        )
+    row, a = offer[0]
+    title = _name(row)
+    if a["kind"] != "question":
+        return _held(
+            text,
+            "%s is waiting for your OK; answer it there." % title,
+            "words",
+            _two([place_session(title)], [place_new(text, guess(text))]),
+        )
+    to = place_session(title)
+    to["answer"] = True
+    if a["select"]:
+        choice = _choice_in(words, a["choices"])
+        if not choice:
+            return _held(
+                text,
+                "%s asks you to pick from a list; pick it there." % title,
+                "words",
+                _two([place_session(title)], [place_new(text, guess(text))]),
+            )
+        to["choice"] = choice
+    asked = first_words(a["text"], 60) if a["text"] else ""
+    why = (
+        "%s asked “%s”; this goes to it as your answer." % (title, asked)
+        if asked
+        else "%s asked about this; it goes to it as your answer." % title
+    )
+    return _piece(text, to, "high", why, "words")
 
 
 def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
@@ -1570,53 +2193,60 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             "Its name is in what you wrote.",
             "words",
         )
+    answer = _answer_piece(text, rows, guess)
+    if answer is not None:
+        return answer
     said = _without_projects(text, rows)
     pick = route(said, rows, ask=_no_model)
     sessions = [place_session(c) for c in pick.get("choices") or [] if c]
     by_title = {_name(r): r for r in rows}
     target = pick.get("target")
-    if (
-        target
-        and pick.get("confidence") == "high"
-        and len(_shared(said, by_title.get(target) or {})) >= WORDS_SURE
-    ):
-        return _piece(
-            text,
-            place_session(target),
-            "high",
-            pick.get("reason") or "Shares words with its task.",
-            "words",
-        )
+    if target and pick.get("sure"):
+        to = place_session(target)
+        why = pick.get("reason") or "Shares words with its task."
+        busy = busy_words(by_title.get(target) or {})
+        if busy:
+            to["wait"] = "question" if busy == "waiting on you" else "turn"
+            why = wait_words(target, to["wait"])
+        return _piece(text, to, "high", why, "words")
     if pick.get("new") and not pick.get("target"):
+        if vague(said):
+            # "go ahead", "it still doesn't work", "that bug from yesterday":
+            # it speaks of something already under way, but names nothing.
+            # A session made of it would be named "go-ahead"; ask instead.
+            return _held(
+                text,
+                "It doesn't say which work it is about.",
+                "words",
+                _two(_said_lately(said, rows), [place_new(text, guess(text))]),
+            )
         return _piece(
             text,
             place_new(text, guess(text)),
             "high",
-            "New work no session is on.",
+            "New work: no session has it yet.",
             "words",
         )
     if target and pick.get("how") == "words":
         # A weak word match is not enough to hand a task to a running agent,
-        # nor is any word match to one that waits on you or is mid-turn: it
-        # starts a new session, and the match is the second place.
-        shared = _shared(said, by_title.get(target) or {})
-        why = (
-            pick.get("reason")
-            if pick.get("busy")
-            else (
-                "Only “%s” matches %s's task, so it starts a new session."
-                % (", ".join(shared), target)
-                if shared
-                else "No session is sure to be on this, so it starts a new one."
-            )
-        )
-        return _piece(
+        # nor is any word match to one that waits on you or is mid-turn. Nor
+        # is it new work: a second session for work a session already has
+        # is the costliest miss there is (wave 1.28, "never a second session
+        # for the same work without asking"). It is held, the session first.
+        shared = _as_written(said, _shared(said, by_title.get(target) or {}))
+        busy = pick.get("busy")
+        if busy:
+            why = "%s is %s; send it there, or start a new session?" % (target, busy)
+        elif shared:
+            why = "Only “%s” matches %s's task." % (", ".join(shared[:3]), target)
+        else:
+            why = "Not sure %s is on this." % target
+        others = [place_session(c) for c in pick.get("choices") or [] if c]
+        return _held(
             text,
-            place_new(text, guess(text)),
-            "low",
             why,
             "words",
-            choices=[place_session(target)],
+            _two([place_session(target)], others + [place_new(text, guess(text))]),
         )
     why = pick.get("reason") or "Not sure where this goes."
     if target and pick.get("confidence") == "high":
@@ -1682,6 +2312,9 @@ def _finish(piece: dict, rows: List[dict], guess) -> dict:
     to = piece.get("to")
     if to and to.get("kind") == "new" and "title" not in to:
         piece["to"] = to = place_new(piece["text"], guess(piece["text"]))
+    if to and to.get("kind") == "session":
+        _say_finished(piece, to, rows)
+        _say_wait(piece, to, rows)
     if to and to.get("kind") == "schedule" and not to.get("repo_path"):
         folder = _folder_for(to.get("prompt") or piece["text"], rows, guess)
         if not folder:
@@ -1702,6 +2335,57 @@ def _finish(piece: dict, rows: List[dict], guess) -> dict:
         if c.get("kind") == "new" and "title" not in c:
             c.update(place_new(piece["text"], guess(piece["text"])))
     return piece
+
+
+def _say_finished(piece: dict, to: dict, rows: List[dict]) -> None:
+    """A piece for a session whose work is finished (closed, asleep,
+    merged) says so before it goes: ``to.revive`` is how it is brought back
+    (``reopen`` | ``wake`` | ``merged``) and the reason ends with the plain
+    sentence ("pdf-receipts was closed 3 days ago; it reopens and gets
+    this.")."""
+    row = next((r for r in rows if _name(r) == to.get("title")), None)
+    done = finished(row) if row else None
+    if not done:
+        return
+    to["revive"] = done["how"]
+    if row.get("closed"):
+        to["closed_id"] = str(row["closed"].get("id") or "")
+    why = str(piece.get("why") or "").strip()
+    if why and why[-1] not in ".!?":
+        why += "."
+    if done["line"] not in why:
+        piece["why"] = (why + " " + done["line"]).strip()
+
+
+def wait_for(title: str, rows: List[dict]) -> str:
+    """``turn`` (mid-turn), ``question`` (waiting on you) or "" for the
+    session called ``title``: what a piece for it waits behind."""
+    row = next((r for r in rows if _name(r) == title), None)
+    busy = busy_words(row) if row else ""
+    if not busy:
+        return ""
+    return "question" if busy == "waiting on you" else "turn"
+
+
+def _say_wait(piece: dict, to: dict, rows: List[dict]) -> None:
+    """A piece for a session mid-turn or waiting on you, however it was
+    placed (its name, the model, the words), waits on that session's prompt
+    queue (``to.wait``: ``turn`` | ``question``) and says so: it is never
+    typed into a busy agent nor into its prompt. An answer to its question
+    goes straight in (``to.answer``)."""
+    if to.get("answer") or to.get("revive"):
+        return
+    wait = wait_for(str(to.get("title") or ""), rows)
+    if not wait:
+        return
+    to["wait"] = wait
+    line = wait_words(to["title"], wait)
+    why = str(piece.get("why") or "").strip()
+    if line in why:
+        return
+    if why and why[-1] not in ".!?":
+        why += "."
+    piece["why"] = (why + " " + line).strip()
 
 
 def _apply_settings(piece: dict, rows: List[dict], settings: dict, guess) -> dict:
@@ -1751,7 +2435,7 @@ def _from_model(item: dict, rows: List[dict], guess) -> Optional[dict]:
         text = to.get("prompt") or text
     why = item["why"] or {
         "session": "Best fit for its task.",
-        "new": "New work no session is on.",
+        "new": "New work: no session has it yet.",
         "idea": "It reads like an idea for later.",
         "schedule": "It says when.",
         "ticket": "A ticket asks for the same thing.",
@@ -1830,6 +2514,9 @@ def split(
         for t in thoughts[: PIECES_MAX - 1] if rest is not None else thoughts:
             p = _by_name(t, rows) or _unknown_name(t, rows, guess)
             p = p or _by_cue(t) or _piece_by_words(t, rows, guess)
+            if pieces and _carries_on(t, p, pieces[-1]):
+                _join(pieces[-1], t)
+                continue
             pieces.append(p)
     out = []
     for p in pieces:
@@ -1838,6 +2525,44 @@ def split(
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out
+
+
+#: A sentence that opens like this goes on about the one before it ("The
+#: toggle forgets the choice. It should read the system setting first.").
+_GOES_ON_RE = re.compile(
+    r"^(?:it|its|it's|that|this|they|their|them|those|these|same|the same|"
+    r"which|so it|and it|but it|also it)\b",
+    re.I,
+)
+
+
+def _carries_on(text: str, placed: dict, before: dict) -> bool:
+    """Whether the sentence ``text`` (placed alone as ``placed``) is the
+    sentence before it going on, so they stay one thought (SPEC §8.3: the
+    no-model split keeps sentences that belong together). It must open by
+    pointing back and find no place of its own: held, a new session, or the
+    same session as the sentence before. A named, timed or idea sentence
+    stands alone, and so does one after a timed or idea one."""
+    if not _GOES_ON_RE.match(str(text or "").strip()):
+        return False
+    prev = before.get("to")
+    if prev is not None and prev.get("kind") in ("idea", "schedule"):
+        return False
+    if placed.get("how") in ("name", "cue"):
+        return False
+    to = placed.get("to")
+    if to is None or to.get("kind") == "new":
+        return True
+    return _same_place(to, prev)
+
+
+def _join(piece: dict, text: str) -> None:
+    """``text`` goes on as part of ``piece``."""
+    piece["text"] = (str(piece.get("text") or "") + " " + text).strip()
+    piece["quote"] = (str(piece.get("quote") or "") + " " + text).strip()
+    to = piece.get("to")
+    if to and to.get("kind") == "new":
+        piece["to"] = {"kind": "new"}  # its name is made again from all of it
 
 
 def split_as_given(
@@ -2281,6 +3006,12 @@ def undo_words(piece: dict) -> dict:
         }
     kind = to.get("kind")
     title = res.get("session") or to.get("title") or ""
+    if kind == "session" and res.get("answered"):
+        return {
+            "can": False,
+            "words": "%s took it as the answer to its question: a pick can't be "
+            "taken back." % where,
+        }
     if kind == "session":
         return {
             "can": False,

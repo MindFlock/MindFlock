@@ -265,6 +265,74 @@ takes several values, so a name placed after it is read as another variable
 Keep the client's tool timeout above 1500 s, the longest a waiting tool runs.
 The printed snippets use 1620 s.
 
+### Add it from inside Claude Code
+
+This repository is also a Claude Code plugin marketplace with one plugin,
+`mindflock`, whose only content is this MCP server. You need two things
+first:
+
+- **MindFlock installed**, with the `mindflock` command on the `PATH` of the
+  terminal you start Claude Code from. `mindflock --version` should answer
+  there.
+- **MindFlock running** (the desktop app, or `mindflock serve`). The plugin
+  starts no server.
+
+Then, inside Claude Code:
+
+```
+/plugin marketplace add MindFlock/MindFlock
+/plugin install mindflock@mindflock
+```
+
+or from a shell (`--sparse` keeps the clone to the two folders the plugin
+needs):
+
+```bash
+claude plugin marketplace add MindFlock/MindFlock --sparse .claude-plugin plugins
+claude plugin install mindflock@mindflock
+```
+
+Start a new Claude Code session, or run `/reload-plugins`. `/mcp` then lists
+the server as `plugin:mindflock:mindflock`. To take it out again:
+`/plugin uninstall mindflock@mindflock`, then `/plugin marketplace remove
+mindflock`.
+
+What the plugin adds is one line of config (`plugins/mindflock/.mcp.json`):
+Claude Code runs `mindflock mcp` with no flags. So:
+
+- Your Claude Code is an [external client](#external-clients), at the default
+  `children` scope: it reads every session and can message them, and it
+  manages only the sessions it spawned. The plugin holds no token and no
+  address. The server is found, and the token read, as for any `mindflock`
+  command (see [Auth](#auth)). For `--scope all` or another host, register the
+  server by hand instead (`mindflock mcp --print-config`, above).
+- Claude Code names a plugin's tools after the plugin, so they are
+  `mcp__plugin_mindflock_mindflock__<tool>`, not `mcp__mindflock__<tool>` as
+  the server's own instructions spell them. Nothing is pre-approved: Claude
+  Code asks before each tool's first use, under your own permission rules.
+- **`mindflock` is not installed:** `/mcp` shows `plugin:mindflock:mindflock`
+  as failed, and there are no tools.
+- **The server is not running:** the server connects and lists its tools, and
+  each call answers ``MindFlock server not reachable at http://127.0.0.1:8765
+  (…). Is `mindflock serve` running?``. Start MindFlock and call again: the
+  next call looks for the server afresh.
+
+**Inside a session MindFlock started, the plugin's copy serves no tools.**
+Claude Code loads a plugin in every session and does not treat it as a
+duplicate of the server MindFlock attaches (the names differ), so both
+connect. The plugin's entry sets `MINDFLOCK_MCP_PLUGIN=1`, and a server
+started with it inside a MindFlock session or the Assistant window lists
+nothing. That agent keeps exactly what the attach gave it: the session's own
+identity and your `general.agent_mcp_scope`, or no MindFlock tools at all if
+you turned them off. This needs a MindFlock that knows the variable. An older
+one ignores it, and its sessions then carry a second copy of the tools at the
+`children` scope.
+
+Checked against Claude Code 2.1.355 in a scratch `CLAUDE_CONFIG_DIR`, with
+the marketplace added from a local checkout: `claude plugin validate` passes
+on the marketplace and on the plugin, and a session lists 53 plugin tools
+outside MindFlock and none next to an attached server.
+
 ### External clients
 
 A client the MCP cannot place in a session is an **external client**: your own
@@ -437,7 +505,7 @@ against every fresh listing.
 
 ## The tools
 
-The 53 tools. Every result is JSON text. Clients that negotiate protocol
+The 54 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -493,6 +561,7 @@ it.
 | `add_idea` | write (the person's idea backlog), every scope | **no** |
 | `add_followup` | write (a check-later note for the person's scheduler), every scope | yes |
 | `list_followups` | read | yes |
+| `list_work_open` | read (open work: every branch not really done), every scope | **no** |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
 | `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | yes |
@@ -2025,6 +2094,19 @@ follow-ups whose `session` is the caller) and false for an external client.
 50, max 500) is applied after the `mine` filter, so it is not sent. `id`
 returns that one in full as `{followup}` (`GET /api/followups/{id}`): the
 stored record plus `next_check`, and every check with a readable `at_label`.
+
+### `list_work_open`
+
+`{stage?, title?, include_done?}` → `{items: [item], counts, ask_project}`
+(`GET /api/work-open`, with `?done=1` for `include_done` or `stage:
+"done"`; `backend/web/core/work_open.py`). Open work is every session's
+branch that is not really done, kept when its session closes, sleeps or moves
+computer. An item is `{id, title, task, repo, project, branch, device,
+pr_url, stage, since, line, why, session_open, evidence, check_id}` (the
+server's `actions` are left out: acting is the person's). `stage` is
+`building`, `you`, `deploy`, `checking`, `failed` or `done`; `line` is what
+the person sees, `why` what it waits for. `stage` and `title` filter here.
+Read-only, every scope.
 
 ### `update_followup`
 

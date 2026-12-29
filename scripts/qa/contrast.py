@@ -25,6 +25,7 @@ What it measures, per look (a surface set, a mode, an accent):
   destructive row and a status line print, on the window's surfaces (4.5);
 * state icons: --attn / --danger / --done on every surface a status icon sits
   on, the window and the sidebar, selected and hovered rows included (3);
+  a route's stop still to come, --route-future, on the same surfaces (3);
 * the buttons: --accent-ink on --accent (the primary) and the Danger
   button's ink on its red, resting and hovered as styles/system.css's hover
   filter draws them (4.5);
@@ -572,6 +573,20 @@ def surface_pairs(sheets: Sheets, mode: str, surface: str) -> list[Pair]:
                     )
                 )
         if region in ICON_REGIONS:
+            # A route's dot, segment or stop still to come (progressLine.css
+            # .pl-t-future): an icon, though the quietest (judge 9, finding 9).
+            out.append(
+                _pair(
+                    tag,
+                    name,
+                    "route stop to come",
+                    "--route-future",
+                    look.colour("--route-future"),
+                    bg_name,
+                    bg,
+                    ICON,
+                )
+            )
             for state in STATES:
                 out.append(
                     _pair(

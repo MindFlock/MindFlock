@@ -350,6 +350,12 @@ def probe_gpu() -> Dict[str, Any]:
 
 
 def probe_power() -> Dict[str, Any]:
+    # A sandboxed server (scripts/mfpreview) stands for a computer of its own:
+    # read from the laptop it runs on, an unplugged one takes no automatic start.
+    said = os.environ.get("MINDFLOCK_POWER", "").strip().lower()
+    if said in ("ac", "battery"):
+        on = said == "battery"
+        return {"battery": on, "on_battery": on, "percent": None}
     system = platform.system().lower()
     if system == "darwin":
         rc, out, _ = _run(["pmset", "-g", "batt"])

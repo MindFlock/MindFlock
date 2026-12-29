@@ -6153,7 +6153,7 @@
       "section": "security",
       "card": "Access",
       "label": "Require an access token",
-      "help": "Always asks every browser for it, this one too; a scanned phone stays signed in",
+      "help": "Auto: only when other computers can reach it. Always: every browser. Off: never",
       "control": "select",
       "default": "auto",
       "scope": "computer",
@@ -6207,6 +6207,39 @@
       "options": [
         "local",
         "tailscale"
+      ],
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
+      "id": "general.multiplexer",
+      "section": "health",
+      "card": "This computer",
+      "label": "Run sessions in",
+      "help": "tmux or herdr; a change applies after MindFlock restarts",
+      "control": "select",
+      "default": "auto",
+      "scope": "computer",
+      "aliases": [
+        "herdr",
+        "tmux",
+        "multiplexer",
+        "terminal multiplexer"
+      ],
+      "fold": false,
+      "editor_surface": "settings",
+      "env_override": "MINDFLOCK_MULTIPLEXER",
+      "options": [
+        "auto",
+        "tmux",
+        "herdr"
       ],
       "min": null,
       "max": null,

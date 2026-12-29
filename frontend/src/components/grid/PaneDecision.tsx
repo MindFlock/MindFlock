@@ -53,6 +53,7 @@ import { openSession } from "../outbox/WaitingRow";
 import { useReviewQuery } from "../todo/review/data";
 import { useOneList } from "../../lib/oneList";
 import { keepsCard, overlapsOf, withOverlap } from "../decisions/kinds/extra";
+import { servedCard } from "../decisions/kinds/served";
 import "./PaneDecision.css";
 
 /** How long an answer given anywhere keeps its card off the tile while the
@@ -291,8 +292,13 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
       dialogs: { [title]: dialog.d },
       reviews,
     });
+    // Code MindFlock held back here (backend core/setup_trust): the server's
+    // one card, the same words as Needs you, the corner card and the phone
+    // (a route stop parked on it is that card, never the stop's own).
+    const held = (oneList?.cards || []).find((c) => c.kind === "setup" && c.session?.title === title);
+    if (held) return tileCard([servedCard(held)], title, recentlyAnswered(log, Date.now()), sending);
     return tileCard(cards, title, recentlyAnswered(log, Date.now()), sending);
-  }, [on, instances, inst, title, outbox, flights, plans, dialog.d, reviews, log, sending]);
+  }, [on, instances, inst, title, outbox, flights, plans, dialog.d, reviews, log, sending, oneList]);
   // When the card on the tile appeared or became another question (a
   // prompt that was only read is the same one): a press right after is
   // not taken. One the person answered here is no change under the hand.

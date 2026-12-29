@@ -72,11 +72,20 @@ _MORE_SECRETS = (
     re.compile(r"\bASIA[0-9A-Z]{16}\b"),
     re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{10,}"),
     re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"),
+    # MindFlock's own: a pairing code, a phone-push address (its topic is
+    # the only secret it has) and its access token, and a bare hex key or
+    # route-hook token. A 40-character commit hash stays.
+    re.compile(r"\bMF-[A-Z0-9]{3,5}(?:-[A-Z0-9]{3,5})+\b"),
+    re.compile(r"\btk_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"(?i)(?<=ntfy\.sh/)[a-z0-9_\-]{6,}"),
+    re.compile(r"(?i)(?<![0-9a-f])(?:[0-9a-f]{64}|[0-9a-f]{32})(?![0-9a-f])"),
 )
 #: ``Cookie: …`` / ``Set-Cookie: …`` / ``X-Api-Key: …``: the header stays,
-#: everything after it goes.
+#: everything after it goes. The name's length is bounded: the text is
+#: anyone's, and an open-ended one takes minutes on a long run of dashes.
 _HEADER_RE = re.compile(
-    r"(?i)\b((?:set-)?cookie:\s*|x-[a-z\-]*(?:key|token|auth)[a-z\-]*:\s*)[^\r\n]+"
+    r"(?i)(?<![a-z\-])((?:set-)?cookie['\"]?:\s*|"
+    r"x-[a-z\-]{0,40}?(?:key|token|auth)[a-z\-]{0,40}['\"]?:\s*)[^\r\n]+"
 )
 #: A secret in a query string: ``?token=…``, ``&access_token=…``, ``&sig=…``.
 _QUERY_RE = re.compile(
@@ -84,10 +93,11 @@ _QUERY_RE = re.compile(
     r"code|auth|sig|signature|secret|password|pair|t)=)[^&\s#\"']+"
 )
 #: Any name that says key, secret, credential or auth, then a long value
-#: (``AccountKey=…``, ``client_secret: …``, ``AUTH=…``).
+#: (``AccountKey=…``, ``client_secret: …``, ``AUTH=…``). What stands before
+#: that word stays as it is, so it isn't matched (nor walked again and again).
 _KEYISH_RE = re.compile(
-    r"(?i)\b([A-Z0-9_.\-]*(?:key|secret|credential|auth|pass|pwd)[A-Z0-9_.\-]*)"
-    r"(\s*[=:]\s*)(['\"]?)(?!\[removed\])[A-Za-z0-9+/=_\-.~]{12,}\3"
+    r"(?i)((?:key|secret|credential|auth|pass|pwd)[A-Z0-9_.\-]{0,60})"
+    r"(['\"]?\s*[=:]\s*)(['\"]?)(?!\[removed\])[A-Za-z0-9+/=_\-.~]{12,}\3"
 )
 #: A long run that mixes upper case, lower case and digits: what an unknown
 #: API key looks like. Commit hashes (lower-case hex) and UUIDs (dashes) are
@@ -96,7 +106,7 @@ _OPAQUE_RE = re.compile(
     r"(?<![A-Za-z0-9_\-])[A-Za-z0-9_\-+/]{32,}={0,2}(?![A-Za-z0-9_\-])"
 )
 _EMAIL_RE = re.compile(
-    r"(?i)\b[a-z0-9._%+\-]+@[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}\b"
+    r"(?i)[a-z0-9._%+\-]{1,64}@[a-z0-9\-]{1,63}(?:\.[a-z0-9\-]{1,63}){0,8}\.[a-z]{2,}\b"
 )
 
 

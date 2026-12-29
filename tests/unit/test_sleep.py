@@ -197,6 +197,21 @@ def test_the_session_itself_vetoes(inst, want):
     assert _veto(_Srv(live={"a"}), inst) == want
 
 
+def test_a_finished_session_with_work_to_check_may_sleep():
+    """Judge 9, finding 3 asked: can the real sweep sleep a session whose
+    card says "Ready to review"? Yes: the vetoes read activity, jobs, queue,
+    mail, terminals and the screen, never the check card, so a finished
+    session left idle with its work waiting (``ready_to_check``, uncommitted
+    changes) is a candidate like any idle one. The row, the pane and the
+    phone say "Ready to review · asleep" (frontend rowStatus / tileState,
+    backend/words.py row_status)."""
+    row = _row(
+        ready_to_check={"card": "review:a", "since": NOW - 3 * IDLE_S},
+        diff_stat={"files": 3, "added": 40, "removed": 2},
+    )
+    assert _veto(_Srv(live={"a"}), _Inst(), row=row) is None
+
+
 def test_a_cli_that_cannot_resume_never_sleeps(monkeypatch):
     """Sleeping is only safe when the wake brings the conversation back."""
     fake = SimpleNamespace(launcher_spec=lambda: SimpleNamespace(resume_flag=""))

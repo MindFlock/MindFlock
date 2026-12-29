@@ -491,3 +491,61 @@ def test_an_older_start_kept_under_the_same_name_is_not_this_run():
     _device([])
     assert _tick(_at(29, 10), _placed_start(calls)) == []
     assert "has not said yet" in _rec(p)["last_skip"]
+
+
+# --------------------------------------------------------------------------- #
+# What the schedule's row says of it (core.unattended.health)
+# --------------------------------------------------------------------------- #
+def _says(p):
+    from backend.web.core import unattended as U
+
+    sched = ts.schedule_or_none(p["trigger"]["schedule"])
+    h = U.health("plan", p["id"], sched, _rec(p), _at(29, 9, 30))
+    return h["state"], h["text"]
+
+
+@pytest.mark.parametrize(
+    "row, said",
+    [
+        (dict(flight_state="running"), ("running", "Running on Mac mini")),
+        (dict(activity="working"), ("running", "Running on Mac mini")),
+        (
+            dict(flight_state="waiting_you"),
+            ("running", "Waiting for you on Mac mini"),
+        ),
+        (dict(flight_state="done"), ("succeeded", "Succeeded")),
+        (
+            dict(flight={"state": "halted", "reason": "the check failed"}),
+            ("failed", "Failed: the check failed"),
+        ),
+        (dict(flight_state="cancelled"), ("stopped", "Stopped before the end")),
+        (dict(), ("succeeded", "Ran")),
+    ],
+)
+def test_the_row_says_how_the_run_there_goes(row, said):
+    p, _calls = _placed_run()
+    _device([_row(**row)])
+    assert _says(p) == said
+
+
+def test_the_row_never_calls_a_run_it_cannot_see_done():
+    p, _calls = _placed_run()
+    _device([_row(flight_state="running")], reachable=False)
+    assert _says(p) == ("unknown", "Started on Mac mini, which can't be read right now")
+    _device([])
+    assert _says(p) == ("succeeded", "Ran")  # closed there since
+
+
+def test_the_row_of_a_start_not_answered_yet_and_of_one_settled_here():
+    p, _calls = _placed_run(state="unknown")
+    assert _says(p) == (
+        "unknown",
+        "Sent to Mac mini, which has not said yet whether it started",
+    )
+    F.take_off(F.get_plan(p["id"]), session="hourly-1-here", subject={}, by="schedule")
+    A._unsettled_update(
+        "pl_1", state="here", started=True, status=202, local_title="hourly-1-here"
+    )
+    assert _says(p) == ("running", "Running")
+    A._unsettled_update("pl_1", status=500, local_title="")
+    assert _says(p)[0] == "did_not_start"

@@ -5,6 +5,8 @@
  * a portal on the page (the Sky's plane is zoomed, and a fixed box inside a
  * transformed one is not fixed), at the pointer. */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ElsewhereHint } from "../dispatch/ElsewhereHint";
+import { dismissElsewhere } from "../dispatch/elsewhere";
 import { createPortal } from "react-dom";
 import type { Instance } from "../../api/types";
 import { loopChoices, type DiagramNode, type LoopChoice } from "../../lib/flightDiagram";
@@ -327,6 +329,7 @@ function PromptComposer({ title, x, y, onClose }: { title: string; x: number; y:
   const send = async () => {
     if (busy || !text.trim()) return;
     setBusy(true);
+    dismissElsewhere(title, text); // sent here anyway: the hint is not shown again for it
     const ok = await sendPrompt(title, text);
     setBusy(false);
     if (ok) onClose();
@@ -365,6 +368,15 @@ function PromptComposer({ title, x, y, onClose }: { title: string; x: number; y:
             e.preventDefault();
             void send();
           }
+        }}
+      />
+      <ElsewhereHint
+        here={title}
+        text={text}
+        onSendThere={(other) => {
+          void sendPrompt(other, text).then((ok) => {
+            if (ok) onClose();
+          });
         }}
       />
       <div className="sky-agent-prompt-row">

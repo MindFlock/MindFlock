@@ -122,7 +122,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from backend import git_auth_hints, gitutil
 from backend.fsutil import atomic_write_json
@@ -183,6 +183,7 @@ __all__ = [
     "prune",
     "norm_repo",
     "repo_slug",
+    "settings_key",
     "verify_block",
     "verify_target",
     "is_tracked",
@@ -4069,6 +4070,52 @@ def repo_slug(repo_root: str) -> str:
     return slug
 
 
+def settings_key(repo_root: str) -> str:
+    """The key this checkout's settings live under in
+    ``repository.verify_repo_settings`` (and on ``verify_repos``): its GitHub
+    ``owner/name`` (:func:`repo_slug`), else the repository's own path
+    (:func:`norm_repo`). A checkout with no GitHub origin is named by where
+    it is, so two folders that share a name never share an answer, and open
+    work (``core.work_open``) and Verify read one place. ``""`` for no path.
+    Never raises."""
+    slug = repo_slug(repo_root)
+    if slug:
+        return slug
+    return norm_repo(repo_root)
+
+
+def _same_key(stored: Any, key: str) -> bool:
+    """Whether a stored settings key names ``key``: a slug case-folded, a
+    path in its one spelling (:func:`norm_repo`)."""
+    text = str(stored or "").strip()
+    if not text or not key:
+        return False
+    if key.startswith("/") or (len(key) > 2 and key[1] == ":"):
+        return norm_repo(text) == key
+    return text.lower() == key
+
+
+def _stored_block(repo_root: str) -> dict:
+    """This checkout's settings block whether or not Verify tracks it, or
+    ``{}``. Only :func:`environments` reads it untracked, and only for the
+    environments a person filled in (where it runs, once it is merged).
+    Never raises."""
+    key = settings_key(repo_root)
+    if not key:
+        return {}
+    try:
+        from backend.config.settings import load_settings
+
+        for stored, block in (
+            load_settings().repository.verify_repo_settings or {}
+        ).items():
+            if _same_key(stored, key) and isinstance(block, dict):
+                return dict(block)
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
 def _verify_lookup(repo_root: str) -> tuple:
     """``(tracked, overrides)`` for one checkout, from one settings read.
 
@@ -4081,7 +4128,7 @@ def _verify_lookup(repo_root: str) -> tuple:
     Never raises. Unreadable settings track nothing, which costs a plan rather
     than spending a model call nobody asked for.
     """
-    slug = repo_slug(repo_root)
+    slug = settings_key(repo_root)
     if not slug:
         return (False, {})
     try:
@@ -4091,9 +4138,7 @@ def _verify_lookup(repo_root: str) -> tuple:
         from backend.config.settings import load_settings
 
         r = load_settings().repository
-        if not any(
-            str(x or "").strip().lower() == slug for x in (r.verify_repos or [])
-        ):
+        if not any(_same_key(x, slug) for x in (r.verify_repos or [])):
             # Not on the list = not tracked, and an override block left over from
             # the last time it was on the list stays inert. Removing a repo has
             # to stop it doing anything; keeping its block is what lets the
@@ -4101,7 +4146,7 @@ def _verify_lookup(repo_root: str) -> tuple:
             # re-add the repo a minute later.
             return (False, {})
         for stored, block in (r.verify_repo_settings or {}).items():
-            if str(stored or "").strip().lower() != slug:
+            if not _same_key(stored, slug):
                 continue
             return (True, dict(block) if isinstance(block, dict) else {})
         return (True, {})
@@ -4364,8 +4409,14 @@ def environments(repo_root: str) -> List[dict]:
     flock-wide chain, which is what every other reader answers in that case.
     """
     try:
+        block = verify_block(repo_root) if repo_root else {}
+        if not block and repo_root:
+            # Not tracked: still where the person said it runs once merged
+            # (core.work_open writes the ``live`` environment), nothing else.
+            envs = _stored_block(repo_root).get("environments")
+            block = {"environments": envs} if envs else {}
         return _environments_from(
-            verify_block(repo_root) if repo_root else {},
+            block,
             resolve_live_branch(repo_root),
             resolve_deploy_delay(repo_root),
         )
@@ -6625,7 +6676,14 @@ def _generate_steps(
         # timeout, and NO skip-permissions flag). A second copy of either is how
         # the two drift and one of them quietly starts editing the tree.
         argv = _commit_message.pick_argv(prompt, program, _default_program())
-        out = _commit_message._run(argv, cwd, TIMEOUT_GENERATE)
+        from backend.providers import tree_guard
+
+        # In someone else's pull request a CLI would load the folder's own
+        # configuration: ask from the neutral folder (the diff is in the prompt).
+        where = (
+            _commit_message.neutral_cwd() if tree_guard.untrusted(workdir=cwd) else cwd
+        )
+        out = _commit_message._run(argv, where, TIMEOUT_GENERATE)
     except _commit_message.CommitMessageError as err:
         raise TestPlanError(_writer_error(str(err)))
     summary, steps = parse_answer(out)

@@ -34,6 +34,7 @@ from typing import List, Optional, Tuple
 from backend import cmd as cmd_pkg
 from backend.session import secret_env
 from backend import log
+from backend import muxchoice
 
 from . import pty as pty_pkg
 from .platform import monitor_window_size
@@ -73,6 +74,8 @@ _IGNORE_SIZE: Optional[bool] = None
 def attach_ignores_size() -> bool:
     """Whether this tmux knows ``attach-session -f ignore-size`` (3.2+).
     Asked once per process; any failure reads as no (the old attach)."""
+    if muxchoice.herdr():
+        return True  # the session host's own client
     global _IGNORE_SIZE
     if _IGNORE_SIZE is None:
         try:
@@ -449,6 +452,12 @@ class TmuxSession:
 
         spec = providers.resolve(self.program).trust_prompt()
         if spec and spec.on_screen(content):
+            # Never yes for a tree nobody here vouched for unless its
+            # configuration is switched off, the base branch's or approved.
+            from backend.providers import tree_guard as _tg
+
+            if not _tg.may_answer_trust(tmux_name=self.sanitized_name):
+                return True
             try:
                 self.ptmx.write(spec.keystroke)
             except Exception as e:  # noqa: BLE001

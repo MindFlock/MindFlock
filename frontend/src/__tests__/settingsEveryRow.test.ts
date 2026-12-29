@@ -59,6 +59,7 @@ const NOT_A_SETTING: Readonly<Record<string, string>> = {
   "project-incoming-defaults": "one project's own page",
   "project-worktree-deps": "one project's own page",
   "project-verify-on": "one project's own page",
+  "project-production-answer": "one project's own page",
 };
 
 describe("settings search finds every row by its own words", () => {

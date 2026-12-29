@@ -2090,6 +2090,15 @@ def _control_protect_set(root: str) -> List[str]:
         os.path.join(home, ".claude", "settings.json"),
         os.path.join(home, ".claude", "settings.local.json"),
     ]
+    try:
+        # Whose code a folder holds, what was approved there, and the hooks of
+        # an agent started in someone else's pull request.
+        from backend.providers import tree_guard
+        from backend.web.core import setup_trust
+
+        out += [tree_guard.state_dir(), setup_trust._path()]
+    except Exception:  # noqa: BLE001 — an engine without the web layer
+        pass
     # Absolute + de-duplicated, keeping order.
     seen = set()
     result = []

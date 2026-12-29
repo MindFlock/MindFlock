@@ -13,7 +13,7 @@ holds every session).
 
 from __future__ import annotations
 
-__all__ = ["PREPARE_CODE", "HOST_CODE", "CLI_CODE"]
+__all__ = ["PREPARE_CODE", "HOST_CODE", "HERDR_HOST_CODE", "CLI_CODE"]
 
 
 #: Source, not a function, for ``python -c`` and the shim file: importing
@@ -35,6 +35,13 @@ PREPARE_CODE = (
 HOST_CODE = (
     PREPARE_CODE
     + "from backend.session.winmux import host\n"
+    + "sys.exit(host.main(sys.argv[1:]))\n"
+)
+
+#: The same daemon with its panes in herdr (:mod:`backend.session.herdr`).
+HERDR_HOST_CODE = (
+    PREPARE_CODE
+    + "from backend.session.herdr import host\n"
     + "sys.exit(host.main(sys.argv[1:]))\n"
 )
 

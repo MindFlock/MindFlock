@@ -74,6 +74,8 @@ import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
 import { waitWord } from "../../words";
 import { tileStatus } from "../../lib/tileState";
+import { SENT_PREFIX } from "../../lib/tileSent";
+import { MoveSent } from "../dispatch/MoveSent";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
@@ -1435,6 +1437,7 @@ function PaneImpl({
         decision={decision}
         route={(size) => <PaneRouteStrip inst={inst} size={size} />}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
+        after={!theirs && status.sentence.startsWith(SENT_PREFIX) ? <MoveSent title={title} /> : null}
       />
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Verify's start form, opened in place by ⋯ › Verify (it returns

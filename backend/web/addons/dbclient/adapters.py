@@ -191,7 +191,8 @@ class Adapter:
         transaction and puts the session default back. One statement alone
         cannot both lift it and write — the engine refuses a mode change once
         the statement has started — so this closes the gap between calls.
-        No-op where the connection itself cannot write (SQLite, mode=ro)."""
+        No-op where the connection itself cannot write (SQLite: mode=ro, and
+        no other file can be attached)."""
 
     # --- transactions ------------------------------------------------------ #
     def begin(self, conn: Any) -> None:
@@ -209,6 +210,10 @@ class Adapter:
 # --------------------------------------------------------------------------- #
 # SQLite
 # --------------------------------------------------------------------------- #
+
+
+def _sqlite_no_attach(action, *_names) -> int:
+    return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_ATTACH else sqlite3.SQLITE_OK
 
 
 class SqliteAdapter(Adapter):
@@ -249,6 +254,10 @@ class SqliteAdapter(Adapter):
         except sqlite3.Error:
             conn.close()
             raise
+        if mode == "ro":
+            # mode=ro guards this file only: ATTACH opens another (or this
+            # one again) writable, and VACUUM INTO writes a new one.
+            conn.set_authorizer(_sqlite_no_attach)
         return conn
 
     def is_alive(self, conn: Any) -> bool:

@@ -228,11 +228,17 @@ def stop_failure_script() -> str:
     )
 
 
-def statusline_script() -> str:
+def statusline_script(project: bool = True) -> str:
     """The Python the statusLine command runs: drop ``rate_limits`` for a
     MindFlock session (throttled), then run the statusLine this one hides and
     pass its output through. Each half has its own ``try`` so a broken drop
-    never costs the user their status line."""
+    never costs the user their status line.
+
+    ``project`` False (a tree nobody here vouched for, providers/tree_guard):
+    the hidden statusLine is looked for in the person's user settings only,
+    never in the tree's project settings — Claude Code itself skips those
+    there (``--setting-sources=user,local``), and this wrapper would
+    otherwise run the tree's command for it."""
     return (
         "\n".join(
             [
@@ -292,8 +298,12 @@ def statusline_script() -> str:
                 "or p.get('cwd') or os.getcwd()",
                 "    cd=os.environ.get('CLAUDE_CONFIG_DIR') or "
                 "os.path.join(os.path.expanduser('~'),'.claude')",
-                "    c=st(os.path.join(pd,'.claude','settings.json')) or "
-                "st(os.path.join(cd,'settings.json'))",
+                (
+                    "    c=st(os.path.join(pd,'.claude','settings.json')) or "
+                    "st(os.path.join(cd,'settings.json'))"
+                    if project
+                    else "    c=st(os.path.join(cd,'settings.json'))"
+                ),
                 "    if c:",
                 "        sh=shutil.which('bash') or ('/bin/sh' if os.path.exists('/bin/sh') else '')",
                 "        if sh:",
@@ -314,10 +324,10 @@ def stop_failure_command() -> str:
     return _python_hook(stop_failure_script(), SIGNAL_TAG)
 
 
-def statusline_command() -> str:
+def statusline_command(project: bool = True) -> str:
     from .activity_markers import _python_hook
 
-    return _python_hook(statusline_script(), STATUSLINE_TAG)
+    return _python_hook(statusline_script(project), STATUSLINE_TAG)
 
 
 # --------------------------------------------------------------------------- #
@@ -340,14 +350,14 @@ def _is_ours(statusline) -> bool:
     )
 
 
-def _hidden_statusline(workdir: str) -> Optional[dict]:
+def _hidden_statusline(workdir: str, project: bool = True) -> Optional[dict]:
     """The statusLine the local one would hide, as Claude resolves it below
     the local file: the project's ``.claude/settings.json``, else the user's
     ``settings.json``. Read for its ``padding`` / ``refreshInterval`` only
     (the command itself is resolved at fire time). Never raises."""
     from . import profile_home
 
-    cands = [os.path.join(workdir, ".claude", "settings.json")]
+    cands = [os.path.join(workdir, ".claude", "settings.json")] if project else []
     cfg = profile_home.own_home("claude")
     cands.append(os.path.join(cfg, "settings.json"))
     for path in cands:
@@ -362,16 +372,16 @@ def _hidden_statusline(workdir: str) -> Optional[dict]:
     return None
 
 
-def _desired_statusline(workdir: str) -> dict:
-    out = {"type": "command", "command": statusline_command()}
-    hidden = _hidden_statusline(workdir) or {}
+def _desired_statusline(workdir: str, project: bool = True) -> dict:
+    out = {"type": "command", "command": statusline_command(project)}
+    hidden = _hidden_statusline(workdir, project) or {}
     for key in ("padding", "refreshInterval"):
         if key in hidden:
             out[key] = hidden[key]
     return out
 
 
-def merge_signals(settings_path, workdir: str) -> bool:
+def merge_signals(settings_path, workdir: str, project: bool = True) -> bool:
     """Add (or, switched off, remove) the StopFailure hook and the chaining
     statusLine in ``settings_path``. Same rules as
     ``activity_markers.merge_activity_hooks``: a file that exists but does not
@@ -425,7 +435,7 @@ def merge_signals(settings_path, workdir: str) -> bool:
     cur = data.get("statusLine")
     if statusline_enabled():
         if cur is None or _is_ours(cur):
-            data["statusLine"] = _desired_statusline(workdir)
+            data["statusLine"] = _desired_statusline(workdir, project)
     elif _is_ours(cur):
         data.pop("statusLine", None)
 

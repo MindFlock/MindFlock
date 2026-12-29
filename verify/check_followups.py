@@ -121,7 +121,9 @@ def key(state: tuple) -> str:
     todos = json.loads(state[1] or "{}")
     items = todos.get("todos", todos) if isinstance(todos, dict) else todos
     open_keys = sorted(
-        i.get("key", "") for i in (items or []) if isinstance(i, dict) and not i.get("done")
+        i.get("key", "")
+        for i in (items or [])
+        if isinstance(i, dict) and not i.get("done")
     )
     return json.dumps([rows, open_keys, state[3]], sort_keys=True)
 
@@ -155,18 +157,28 @@ def invariants(hour: int) -> list:
     bad = []
     if row is None:
         if keys:
-            bad.append("inv:deleted-leaves-no-todo: a deleted follow-up left %r open" % keys)
+            bad.append(
+                "inv:deleted-leaves-no-todo: a deleted follow-up left %r open" % keys
+            )
         return bad
     st, sched = row["status"], row["schedule"]
     k = store.todo_key(row["id"])
     if st not in store.STATUSES:
         bad.append("inv:status-known: %r" % st)
     if (st == "watching") != isinstance(sched.get("next_at"), (int, float)):
-        bad.append("inv:watching-iff-next-at: status %s, next_at %r" % (st, sched.get("next_at")))
+        bad.append(
+            "inv:watching-iff-next-at: status %s, next_at %r"
+            % (st, sched.get("next_at"))
+        )
     if (st == "checking") != bool(row.get("checking")):
-        bad.append("inv:checking-iff-running: status %s, checking %r" % (st, row.get("checking")))
+        bad.append(
+            "inv:checking-iff-running: status %s, checking %r"
+            % (st, row.get("checking"))
+        )
     if (st == "needs_you") != (k in keys):
-        bad.append("inv:needs-you-iff-open-todo: status %s, open To-dos %r" % (st, keys))
+        bad.append(
+            "inv:needs-you-iff-open-todo: status %s, open To-dos %r" % (st, keys)
+        )
     if keys.count(k) > 1:
         bad.append("inv:one-todo: %d open To-dos for %s" % (keys.count(k), k))
     if st == "closed" and row.get("outcome") not in store.OUTCOMES:
@@ -204,31 +216,48 @@ def post_tick(before, after, hour):
     errs = []
     if before is None:
         return errs
-    due = before["status"] == "watching" and before["schedule"]["next_at"] <= now_of(hour)
+    due = before["status"] == "watching" and before["schedule"]["next_at"] <= now_of(
+        hour
+    )
     stalled = (
         before["status"] == "checking"
-        and now_of(hour) - (before["checking"] or {}).get("since", 0) > before["timeout_min"] * 60
+        and now_of(hour) - (before["checking"] or {}).get("since", 0)
+        > before["timeout_min"] * 60
     )
     grew = len(after["checks"]) - len(before["checks"])
     if due and _status(after) != "checking":
-        errs.append("post:tick-claims-due: was due at hour %d, now %s" % (hour, _status(after)))
+        errs.append(
+            "post:tick-claims-due: was due at hour %d, now %s" % (hour, _status(after))
+        )
     if due and (after.get("checking") or {}).get("via") != "new":
-        errs.append("post:tick-fires-claim: claimed but never started (%r)" % after.get("checking"))
+        errs.append(
+            "post:tick-fires-claim: claimed but never started (%r)"
+            % after.get("checking")
+        )
     if due and (after.get("checking") or {}).get("since") != now_of(hour):
         # The stall timer counts from the claim, not from whenever the
         # runner got round to saying how it started.
-        errs.append("post:tick-clock-starts-at-claim: since %r, claimed at %r" % ((after.get("checking") or {}).get("since"), now_of(hour)))
+        errs.append(
+            "post:tick-clock-starts-at-claim: since %r, claimed at %r"
+            % ((after.get("checking") or {}).get("since"), now_of(hour))
+        )
     if not due and not stalled and after != before:
         changed = {k for k in after if after.get(k) != before.get(k)} - {"updated_at"}
         if changed:
             errs.append("post:tick-leaves-the-rest: changed %s" % sorted(changed))
     if stalled:
         if grew != 1 or after["checks"][-1]["verdict"] != "stalled":
-            errs.append("post:tick-stalls-silent-check: grew %d, last %r" % (grew, after["checks"][-1:]))
+            errs.append(
+                "post:tick-stalls-silent-check: grew %d, last %r"
+                % (grew, after["checks"][-1:])
+            )
         elif _status(after) != "needs_you":
             # Never silently rescheduled: a check that never reported is
             # put in front of the person.
-            errs.append("post:tick-stalled-needs-you: a stalled check left it %s" % _status(after))
+            errs.append(
+                "post:tick-stalled-needs-you: a stalled check left it %s"
+                % _status(after)
+            )
     elif grew:
         errs.append("post:tick-records-nothing-else: grew %d" % grew)
     return errs
@@ -245,18 +274,29 @@ def make_report(verdict, next_check):
     def post(before, after, hour):
         errs = []
         if len(after["checks"]) != len(before["checks"]) + 1:
-            errs.append("post:report-adds-one-check: %d → %d" % (len(before["checks"]), len(after["checks"])))
+            errs.append(
+                "post:report-adds-one-check: %d → %d"
+                % (len(before["checks"]), len(after["checks"]))
+            )
         if after["checks"][-1]["verdict"] != verdict:
-            errs.append("post:report-keeps-verdict: %r" % after["checks"][-1]["verdict"])
+            errs.append(
+                "post:report-keeps-verdict: %r" % after["checks"][-1]["verdict"]
+            )
         st = after["status"]
         if verdict in ("worked", "didnt_work") and st != "needs_you":
             errs.append("post:decisive-verdict-needs-you: %s → %s" % (verdict, st))
-        if verdict in ("inconclusive", "not_yet") and st not in ("watching", "needs_you"):
+        if verdict in ("inconclusive", "not_yet") and st not in (
+            "watching",
+            "needs_you",
+        ):
             errs.append("post:open-verdict-watches-or-asks: %s → %s" % (verdict, st))
         if verdict == "not_yet" and next_check and st == "watching":
             want = now_of(hour) + HOUR
             if abs(after["schedule"]["next_at"] - want) > 61:
-                errs.append("post:not-yet-honours-next-check: next_at %r, wanted %r" % (after["schedule"]["next_at"], want))
+                errs.append(
+                    "post:not-yet-honours-next-check: next_at %r, wanted %r"
+                    % (after["schedule"]["next_at"], want)
+                )
         if after.get("checking"):
             errs.append("post:report-ends-the-check: still %r" % after["checking"])
         return errs
@@ -272,9 +312,14 @@ def make_close(outcome):
     def post(before, after, hour):
         errs = []
         if after["status"] != "closed" or after["outcome"] != outcome:
-            errs.append("post:close-closes: %s/%r" % (after["status"], after["outcome"]))
+            errs.append(
+                "post:close-closes: %s/%r" % (after["status"], after["outcome"])
+            )
         if after["schedule"]["next_at"] is not None or after.get("checking"):
-            errs.append("post:close-stops-checks: next_at %r checking %r" % (after["schedule"]["next_at"], after.get("checking")))
+            errs.append(
+                "post:close-stops-checks: next_at %r checking %r"
+                % (after["schedule"]["next_at"], after.get("checking"))
+            )
         if after["checks"] != before["checks"]:
             errs.append("post:close-keeps-timeline")
         return errs
@@ -290,8 +335,14 @@ def run_snooze(hour):
 def post_watch_at(offset_h):
     def post(before, after, hour):
         errs = []
-        if after["status"] != "watching" or after["schedule"]["next_at"] != now_of(hour) + offset_h * HOUR:
-            errs.append("post:reschedule-watches: %s at %r" % (after["status"], after["schedule"]["next_at"]))
+        if (
+            after["status"] != "watching"
+            or after["schedule"]["next_at"] != now_of(hour) + offset_h * HOUR
+        ):
+            errs.append(
+                "post:reschedule-watches: %s at %r"
+                % (after["status"], after["schedule"]["next_at"])
+            )
         if after["checks"] != before["checks"]:
             errs.append("post:reschedule-keeps-timeline")
         return errs
@@ -318,7 +369,13 @@ def post_delete(before, after, hour):
     return [] if after is None else ["post:delete-removes: still there"]
 
 
-REPORTS = [("worked", None), ("didnt_work", None), ("inconclusive", None), ("not_yet", None), ("not_yet", "in 1h")]
+REPORTS = [
+    ("worked", None),
+    ("didnt_work", None),
+    ("inconclusive", None),
+    ("not_yet", None),
+    ("not_yet", "in 1h"),
+]
 #: didnt_work closes exactly like worked (only the word differs), so the
 #: model takes worked and dropped.
 OUTCOMES = ["worked", "dropped"]
@@ -329,7 +386,13 @@ def steps():
     real code must raise when ``pre`` is false (None: the step is not tried
     there)."""
     out = [
-        ("advance", lambda r, h: h < HORIZON_H, lambda h: h + 1, lambda b, a, h: [], None),
+        (
+            "advance",
+            lambda r, h: h < HORIZON_H,
+            lambda h: h + 1,
+            lambda b, a, h: [],
+            None,
+        ),
         ("tick", lambda r, h: r is not None, run_tick, post_tick, None),
     ]
     for verdict, nxt in REPORTS:
@@ -338,7 +401,9 @@ def steps():
         out.append(
             (
                 name,
-                lambda r, h: r is not None and r["status"] != "closed" and len(r["checks"]) < MAX_CHECKS,
+                lambda r, h: r is not None
+                and r["status"] != "closed"
+                and len(r["checks"]) < MAX_CHECKS,
                 run,
                 post,
                 ("closed", store.StateError),
@@ -346,11 +411,37 @@ def steps():
         )
     for outcome in OUTCOMES:
         run, post = make_close(outcome)
-        out.append(("close(%s)" % outcome, lambda r, h: r is not None and r["status"] != "closed", run, post, ("closed", store.StateError)))
+        out.append(
+            (
+                "close(%s)" % outcome,
+                lambda r, h: r is not None and r["status"] != "closed",
+                run,
+                post,
+                ("closed", store.StateError),
+            )
+        )
     out += [
-        ("snooze(in 2h)", lambda r, h: r is not None and r["status"] in ("watching", "needs_you"), run_snooze, post_watch_at(2), ("closed|checking", store.StateError)),
-        ("reopen(in 2h)", lambda r, h: r is not None and r["status"] == "closed", run_reopen, post_watch_at(2), ("open", store.StateError)),
-        ("check now", lambda r, h: r is not None and r["status"] in ("watching", "needs_you"), run_check_now, post_watch_at(0), ("closed|checking", store.StateError)),
+        (
+            "snooze(in 2h)",
+            lambda r, h: r is not None and r["status"] in ("watching", "needs_you"),
+            run_snooze,
+            post_watch_at(2),
+            ("closed|checking", store.StateError),
+        ),
+        (
+            "reopen(in 2h)",
+            lambda r, h: r is not None and r["status"] == "closed",
+            run_reopen,
+            post_watch_at(2),
+            ("open", store.StateError),
+        ),
+        (
+            "check now",
+            lambda r, h: r is not None and r["status"] in ("watching", "needs_you"),
+            run_check_now,
+            post_watch_at(0),
+            ("closed|checking", store.StateError),
+        ),
         ("delete", lambda r, h: r is not None, run_delete, post_delete, None),
     ]
     return out
@@ -396,7 +487,9 @@ def liveness(state: tuple, trail: list) -> list:
     row = the_row()
     if row is None or row["status"] in ("closed", "needs_you"):
         return []
-    want = {"watching": ("checking",), "checking": ("needs_you", "watching")}[row["status"]]
+    want = {"watching": ("checking",), "checking": ("needs_you", "watching")}[
+        row["status"]
+    ]
     k = key(state)
     if k in _LIVE_OK:
         return []
@@ -408,7 +501,10 @@ def liveness(state: tuple, trail: list) -> list:
         if r is not None and r["status"] in want:
             _LIVE_OK.add(k)
             return []
-    return ["live:%s-moves-on: still %s after %d h of hourly ticks" % (row["status"], _status(the_row()), LIVE_HOURS)]
+    return [
+        "live:%s-moves-on: still %s after %d h of hourly ticks"
+        % (row["status"], _status(the_row()), LIVE_HOURS)
+    ]
 
 
 def check() -> int:
@@ -447,19 +543,47 @@ def check() -> int:
                         except refuses[1]:
                             refused_ok += 1
                             after = the_row()
-                            if after != before and not (after and before and after.get("updated_at") != before.get("updated_at") and {**after, "updated_at": 0} == {**before, "updated_at": 0}):
-                                return report(label, trail + [name], ["guard:%s: refused but changed the state" % name])
+                            if after != before and not (
+                                after
+                                and before
+                                and after.get("updated_at") != before.get("updated_at")
+                                and {**after, "updated_at": 0}
+                                == {**before, "updated_at": 0}
+                            ):
+                                return report(
+                                    label,
+                                    trail + [name],
+                                    ["guard:%s: refused but changed the state" % name],
+                                )
                             continue
                         except Exception as err:  # noqa: BLE001
-                            return report(label, trail + [name], ["guard:%s: refused with %r, wanted %s" % (name, err, refuses[1].__name__)])
+                            return report(
+                                label,
+                                trail + [name],
+                                [
+                                    "guard:%s: refused with %r, wanted %s"
+                                    % (name, err, refuses[1].__name__)
+                                ],
+                            )
                         if name.startswith("report(") and before["status"] != "closed":
                             continue  # the model's MAX_CHECKS bound, not a code rule
-                        return report(label, trail + [name], ["guard:%s: the code accepted it in status %s" % (name, before["status"])])
+                        return report(
+                            label,
+                            trail + [name],
+                            [
+                                "guard:%s: the code accepted it in status %s"
+                                % (name, before["status"])
+                            ],
+                        )
                     continue
                 try:
                     new_hour = run(hour)
                 except Exception as err:  # noqa: BLE001
-                    return report(label, trail + [name], ["guard:%s: refused an allowed step: %r" % (name, err)])
+                    return report(
+                        label,
+                        trail + [name],
+                        ["guard:%s: refused an allowed step: %r" % (name, err)],
+                    )
                 tried[name] = tried.get(name, 0) + 1
                 after = the_row()
                 errs = invariants(new_hour)
@@ -485,7 +609,15 @@ def check() -> int:
         "PASS follow-ups never lost. every reachable state within the bounds: %d states from %d starts, "
         "%d steps, 11 invariants, 2 liveness lines, 7 tick postconditions; %d refused steps checked. "
         "Bounds: one follow-up, %d h clock, <= %d checks (%d edge states checked, not expanded), timeout 60 min."
-        % (total_states, len(START), len(steps()), refused_ok, HORIZON_H, MAX_CHECKS, pruned)
+        % (
+            total_states,
+            len(START),
+            len(steps()),
+            refused_ok,
+            HORIZON_H,
+            MAX_CHECKS,
+            pruned,
+        )
     )
     return 0
 

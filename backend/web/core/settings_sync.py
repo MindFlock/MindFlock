@@ -256,6 +256,8 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
     "general": (
         # THIS machine's saved terminal output (core.scrollback_store).
         "save_scrollback",
+        # What THIS machine has installed to run sessions in (muxchoice).
+        "multiplexer",
         # Whether THIS machine is held awake (core.keep_awake).
         "keep_awake",
         "auth_token",
@@ -1334,16 +1336,19 @@ def _write(
             except Exception as err:  # noqa: BLE001 — one entry, not the pass
                 failed[unit] = str(err) or type(err).__name__
                 _log_error("settings sync: writing %s failed: %v", unit, err)
-    if keyed:
-        doc = _settings_doc()
-        for base, (put, gone) in keyed.items():
-            group, _, field = base.partition(".")
-            items = (doc.get(group) or {}).get(field)
-            simple[base] = _rebuild(
-                base, items if isinstance(items, list) else [], put, gone, order
-            )
-    if simple:
-        _apply(simple)
+    from backend.config import settings as _settings
+
+    with _settings.writing():  # read, change, save: no other save in between
+        if keyed:
+            doc = _settings_doc()
+            for base, (put, gone) in keyed.items():
+                group, _, field = base.partition(".")
+                items = (doc.get(group) or {}).get(field)
+                simple[base] = _rebuild(
+                    base, items if isinstance(items, list) else [], put, gone, order
+                )
+        if simple:
+            _apply(simple)
     return failed
 
 

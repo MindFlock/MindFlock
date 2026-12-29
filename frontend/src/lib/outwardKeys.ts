@@ -63,12 +63,11 @@ const KINDS = {
   agent_stopped: ["agent_closed"],
   checks_failed: ["checks"],
   verify: ["verify"],
-  setup: ["setup"],
   budget: ["budget"],
   scope: ["scope"],
   branch_moved: ["branch_moved"],
   pr_checks: ["pr_checks"],
-} satisfies Record<Exclude<DecisionKind, "usage_limit" | "overlap" | "ask">, readonly string[]>;
+} satisfies Record<Exclude<DecisionKind, "usage_limit" | "overlap" | "ask" | "setup">, readonly string[]>;
 export const SERVER_KINDS: Readonly<Record<string, readonly string[]>> = KINDS;
 
 /** The server's flags for `card` from the served list, or null (no card of

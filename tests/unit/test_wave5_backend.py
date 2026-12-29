@@ -198,6 +198,55 @@ def test_two_server_delete_converges_and_never_resurrects(home, tmp_path, monkey
     assert "conv" in _disk_tombstones(home)
 
 
+def test_saving_and_loading_settles_what_other_computers_are_told(
+    home, tmp_path, monkeypatch
+):
+    """A start placed here by another computer counts as started once its
+    session is written (or removed), and once a restart brought it back,
+    whatever happened between the save and the receipt."""
+    from backend.web.core import spawn_intent as SI
+
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_REQUESTS_FILE", str(tmp_path / "requests.json")
+    )
+
+    def start(title):
+        rid = SI.new_place_id()
+        assert SI.receipt_begin("spawn", rid, meta={"title": title}) is None
+        SI.place_made(title)
+        SI.receipt_finish("spawn", rid, 202, {"title": title})
+        return rid
+
+    def saved(rid):
+        return SI.place_record(rid)["saved"]
+
+    wt = tmp_path / "ws"
+    wt.mkdir()
+    eng = engine_mod.Engine()
+    kept, starting, removed = start("kept"), start("starting"), start("removed")
+    eng.instances["kept"] = _mk_inst("kept", str(wt))
+    eng.save(exclude_titles={"removed"})
+    assert (saved(kept), saved(starting), saved(removed)) == (True, False, True)
+
+    # A write that failed settles nothing.
+    late = start("late")
+    eng.instances["late"] = _mk_inst("late", str(wt))
+    with monkeypatch.context() as m:
+        m.setattr(eng.state, "SaveInstances", lambda _d: 1 / 0)
+        eng.save()
+    assert saved(late) is False
+
+    # Written, then this server ended before the receipt was: the next run's
+    # load settles it. The one that never reached the disk stays lost.
+    with monkeypatch.context() as m:
+        m.setattr(SI, "place_saved", lambda *_a, **_k: None)
+        eng.save()
+    assert saved(late) is False
+    monkeypatch.setattr(SI, "_BOOT", "the-next-run")
+    engine_mod.Engine()
+    assert (saved(late), saved(starting)) == (True, False)
+
+
 def test_tombstones_pruned_after_ttl(home, tmp_path):
     eng = engine_mod.Engine()
     eng.state.tombstones = {"ancient": time.time() - 25 * 3600}

@@ -287,19 +287,30 @@ def test_face_id_for_a_yes_that_grants_ships_or_pushes_not_for_all_good():
 
 def test_an_answer_only_phone_gets_no_yes_it_may_not_press_and_no_note_form():
     rig = Rig(answer_only=("p2",))
-    setup = card(1, kind="setup")  # approving: not from such a phone
+    scope = card(1, kind="scope")  # widening a fence: not from such a phone
     perm = card(2)
-    rig.cards = [setup, perm]
+    rig.cards = [scope, perm]
     rig.look()
     notes = {(pid, m["card"]["id"]): m["card"] for pid, m in rig.sent()}
-    full = notes[("p1", CA.answer_id(setup))]
-    narrow = notes[("p2", CA.answer_id(setup))]
+    full = notes[("p1", CA.answer_id(scope))]
+    narrow = notes[("p2", CA.answer_id(scope))]
     assert full["yes"] == "Sure" and full["face_id"] is True
     assert "yes" not in narrow and "face_id" not in narrow
     assert narrow["no"] == "No thanks…" and narrow["no_note"] is False
     assert full["no_note"] is True
     # A card it may answer whole keeps its Yes.
     assert notes[("p2", CA.answer_id(perm))]["yes"] == "Sure"
+
+
+def test_held_back_code_has_no_yes_on_any_phones_notification():
+    """Its exact text is read first (core.setup_trust): the notification
+    offers No alone, also on a phone that may answer everything."""
+    rig = Rig(phones=("p1",))
+    rig.cards = [card(1, kind="setup")]
+    rig.look()
+    ((_pid, m),) = rig.sent()
+    assert "yes" not in m["card"] and "face_id" not in m["card"]
+    assert m["card"]["no"] == "No thanks…"
 
 
 def test_a_note_too_long_is_cut_to_fit():

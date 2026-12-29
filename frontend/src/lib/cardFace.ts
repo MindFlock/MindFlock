@@ -141,6 +141,9 @@ export interface FaceButton {
   /** No key at all, only a click: the server marked it careful, or it is an
    * outward Yes on a card whose own check failed. */
   careful?: boolean;
+  /** No key presses it until the card was read (lib/approvalRead): a card
+   * about code MindFlock held back. A click always does. */
+  readFirst?: boolean;
 }
 
 /** One answer of a choice card. */
@@ -405,7 +408,21 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server);
+  return withProduction(withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server), card);
+}
+
+/** "Where does <project> run once it's merged?" (wave 1.28): none of its
+ * three answers sends work out ("Nothing to deploy" only names a deploy),
+ * so each keeps its key: Y opens the form, N says nothing to deploy, L is
+ * Not now. Its effect lines are its own, never a served Yes's. Pure. */
+export function withProduction(face: CardFace, card: DecisionCard): CardFace {
+  if (!card.served?.production) return face;
+  const plain = (b: FaceButton | null, key: string, effect?: string): FaceButton | null => (b ? { ...b, outward: false, careful: false, key, effect: effect || b.effect } : b);
+  face.yes = plain(face.yes, "Y", card.approve.why);
+  face.no = plain(face.no, "N", card.reject.why);
+  const later = card.extras?.[0]?.label;
+  face.extras = face.extras.map((b) => (b.label === later ? (plain(b, "L", card.extras?.[0]?.why) as FaceButton) : b));
+  return face;
 }
 
 /** The kinds whose Yes the server rewords when the work can't leave this

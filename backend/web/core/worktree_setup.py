@@ -35,6 +35,16 @@ the text (``approval``); queued prompts wait. Commands from the user's own
 Settings block need no approval, and nothing ever runs for a shared
 (peer-link) folder, whose ``.mindflock.toml`` came from another machine.
 
+The dependency installs run the tree's code (a build backend, a
+``preinstall``), so they run as they are only for a tree whose install is
+trusted (:func:`install_trust`: its deciding files match the source
+checkout's, or its commit is the source's history; never a session marked
+as someone else's pull request). Otherwise each step runs its safe install
+(scripts and builds off) and the full installs, with every declared command
+after them (the user's Settings commands too: they would run in that tree),
+wait for one approval of kind ``install`` (status ``held`` lists the
+steps); the automatic part still never holds prompts by itself.
+
 Every command sees MindFlock's workspace variables (``MINDFLOCK_ROOT_PATH``,
 ``MINDFLOCK_WORKTREE_PATH``, ``MINDFLOCK_WORKSPACE_NAME``) and the same values
 under the names other worktree tools set (``CONDUCTOR_ROOT_PATH``,
@@ -73,6 +83,7 @@ from typing import List, Optional
 
 from backend import compat
 from backend import worktree_prepare as _prep
+from backend.session import scratch as _scratch
 from backend.web.core import events as _events
 from backend.web.core import ports as _ports
 from backend.workspace_setup import WorkspaceConfigError, parse_setup_commands
@@ -324,9 +335,18 @@ def copy_untracked(repo_path: str, wt_path: str, patterns: List[str]) -> List[st
 
 
 # --- status files ------------------------------------------------------------
+def _read_own(path: str, **kw):
+    """Open one of MindFlock's own files in a tree to read it, never through
+    a link a tree commits under its name (it could point at a secret that
+    would then be shown)."""
+    if os.path.islink(path):
+        raise OSError("%s is a link" % path)
+    return open(path, encoding="utf-8", **kw)
+
+
 def _read_status(wt_path: str, name: str) -> Optional[dict]:
     try:
-        with open(os.path.join(wt_path, name), encoding="utf-8") as f:
+        with _read_own(os.path.join(wt_path, name)) as f:
             d = json.load(f)
         return d if isinstance(d, dict) else None
     except Exception:  # noqa: BLE001
@@ -334,14 +354,18 @@ def _read_status(wt_path: str, name: str) -> Optional[dict]:
 
 
 def _write_status(wt_path: str, name: str, status: dict) -> None:
-    path = os.path.join(wt_path, name)
-    tmp = path + ".tmp"
+    """Write a status file of MindFlock's: never through a link a tree
+    commits under its name, through a temporary file whose name nobody can
+    guess (:func:`backend.session.scratch.write`)."""
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(status, f)
-        os.replace(tmp, path)
+        _scratch.write(os.path.join(wt_path, name), json.dumps(status))
     except Exception:  # noqa: BLE001 — status is advisory
         pass
+
+
+def _open_log(wt_path: str, name: str):
+    """One of MindFlock's run logs in ``wt_path``, opened to append."""
+    return _scratch.open_append(os.path.join(wt_path, name))
 
 
 def setup_status(wt_path: str) -> Optional[dict]:
@@ -371,7 +395,7 @@ def clear_check(wt_path: str) -> bool:
 def log_tail(wt_path: str, name: str, lines: int = 200) -> str:
     """Last ``lines`` lines of a runner log ("" when absent)."""
     try:
-        with open(os.path.join(wt_path, name), encoding="utf-8", errors="replace") as f:
+        with _read_own(os.path.join(wt_path, name), errors="replace") as f:
             return "".join(f.readlines()[-max(1, min(lines, 2000)) :])
     except Exception:  # noqa: BLE001
         return ""
@@ -462,10 +486,9 @@ def _run_logged(
             env.update(_ports.env_for(title))
         except Exception:  # noqa: BLE001 — ports are a nicety, not a gate
             pass
-    log_path = os.path.join(wt_path, log_name)
-    with open(log_path, "a", encoding="utf-8") as logf:
+    with _open_log(wt_path, log_name) as logf:
         for command in commands:
-            logf.write("$ %s\n" % command)
+            logf.write("$ %s\n" % _prep.shown(command))
             logf.flush()
             try:
                 # A setup command is a POSIX shell string: run by /bin/sh
@@ -484,7 +507,7 @@ def _run_logged(
                     timeout=900,  # generous: installs/builds, but never forever
                 )
             except subprocess.TimeoutExpired:
-                logf.write("[timed out after 900s: %s]\n" % command)
+                logf.write("[timed out after 900s: %s]\n" % _prep.shown(command))
                 return 124
             if cp.returncode != 0:
                 logf.write("[exit %d]\n" % cp.returncode)
@@ -497,8 +520,8 @@ def _note_crash(wt_path: str, log_name: str, err: BaseException) -> None:
     trace. Best-effort: never raises (a failing log write must not mask the
     original crash or, worse, re-wedge the status)."""
     try:
-        with open(os.path.join(wt_path, log_name), "a", encoding="utf-8") as logf:
-            logf.write("[runner crashed: %r]\n" % err)
+        with _open_log(wt_path, log_name) as logf:
+            logf.write("[runner crashed: %s]\n" % _prep.one_line(repr(err)))
     except OSError:
         pass
 
@@ -555,18 +578,71 @@ def start_setup(
         return False
     if is_running(wt_path, "setup"):
         return False
+    # A link (or a folder) a tree commits under one of MindFlock's own file
+    # names is taken away before anything here writes (the log, the status).
+    _scratch.clear(wt_path)
     before = (setup_status(wt_path) or {}) if resume else {}
     copied = [] if resume else _prep.carry_files(repo_path, wt_path, cfg.copy_untracked)
-    steps = [] if resume else dependency_plan(wt_path, cfg, source=repo_path)
+    if resume:
+        # The installs that waited for the approval (the rest already ran).
+        steps = [
+            _prep.DepStep(
+                str(h["manager"]), str(h.get("dir") or ""), str(h["lockfile"])
+            )
+            for h in before.get("held") or []
+            if isinstance(h, dict) and h.get("manager") and h.get("lockfile")
+        ]
+    else:
+        steps = dependency_plan(wt_path, cfg, source=repo_path)
     commands = list(cfg.setup_commands or [])
     repo_commands = [c for c in cfg.repo_setup_commands if c]
     missing = missing_secrets(cfg, wt_path, _session_env(title))
     if not (copied or steps or commands or cfg.has_setup):
         return False
-    approval = None
-    if repo_commands:
-        from backend.web.core import setup_trust as _trust
+    from backend.web.core import setup_trust as _trust
 
+    # May this tree's installs (and the commands after them) run as they are?
+    asked: list = []
+    trust = (
+        install_trust(title, repo_path, wt_path, steps, asked=asked)
+        if (steps or commands)
+        else None
+    )
+    approval = None
+    safe: list = []  # (step, safe argv | None, why not) — the tree isn't trusted
+    held: list = []
+    if trust is not None and not trust.trusted:
+        held = [(s, _prep.install_command(s, wt_path)) for s in steps]
+        safe = [(s,) + _prep.safe_install_command(s, wt_path, trust) for s in steps]
+        # Only a lost record is in doubt: the folder's one question is what
+        # waits (a yes lets this setup run as for the person's own tree).
+        approval = asked[0] if asked else None
+    if trust is not None and not trust.trusted and approval is None:
+        approval = _trust.gate(
+            _trust.KIND_INSTALL,
+            # Someone else's folder: for exactly this content of it.
+            _trust.pinned_text(
+                _prep.install_text(
+                    [(s.dir, a) for s, a in held], trust.files, commands
+                ),
+                title,
+                wt_path,
+            ),
+            repo_path or wt_path,
+            title=title,
+            wt_path=wt_path,
+            why=_prep.install_sentence(trust, safe, commands),
+            covers=(
+                [(_trust.KIND_SETUP, _trust.setup_text(repo_commands))]
+                if repo_commands and not trust.marked
+                else ()
+            ),
+        )
+        if approval is None:  # approved before: the full install runs
+            safe, held = [], []
+    install_waits = approval is not None
+    # A marked tree's commands were approved with its content just above.
+    if approval is None and repo_commands and not trust.marked:
         approval = _trust.gate(
             _trust.KIND_SETUP,
             _trust.setup_text(repo_commands),
@@ -589,8 +665,12 @@ def start_setup(
         "commands": commands,
         "repo_commands": repo_commands,
         "copied": list(before.get("copied") or []) + copied,
-        "deps": list(before.get("deps") or []) + [s.to_dict() for s in steps],
+        "deps": (
+            list(before.get("deps") or []) if resume else [s.to_dict() for s in steps]
+        ),
         "steps": list(before.get("steps") or []),
+        # The full installs waiting for the approval (kind ``install``).
+        "held": [s.to_dict() for s, _a in held],
         "hold": cfg.holds_prompts,
         "error": "",
         "log": SETUP_LOG,
@@ -598,8 +678,6 @@ def start_setup(
     if missing:
         status["secrets_missing"] = missing
     if approval is not None:
-        from backend.web.core import setup_trust as _trust
-
         status["approval"] = _trust.public(approval)
     _write_status(wt_path, SETUP_STATUS, status)
     _events.BUS.emit(
@@ -622,38 +700,64 @@ def start_setup(
         error = ""
         try:
             rc = 0
-            with open(os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8") as logf:
+            with _open_log(wt_path, SETUP_LOG) as logf:
                 if copied:
                     logf.write(
-                        "# carried from the source checkout: %s\n" % ", ".join(copied)
+                        "# carried from the source checkout: %s\n"
+                        % ", ".join(_prep.one_line(c) for c in copied)
                     )
                 if missing:
                     logf.write(
                         "# secrets this project names in .mindflock.toml are not "
                         "set (not in the environment, not in .env): %s\n"
-                        % ", ".join(missing)
+                        % ", ".join(_prep.one_line(m) for m in missing)
                     )
                 if resume:
                     logf.write("# approved: running the declared setup commands\n")
-            for step in steps:
-                with open(
-                    os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8"
-                ) as logf:
-                    res = _prep.run_dependency_step(
-                        step, repo_path, wt_path, cfg.dependencies, logf
-                    )
+            if install_waits:
+                with _open_log(wt_path, SETUP_LOG) as logf:
+                    logf.write("# %s\n" % _prep.one_line(approval.get("why", "")))
+            for i, step in enumerate(steps):
+                argv = safe[i][1] if install_waits else None
+                if install_waits and not argv:
+                    res = {
+                        "name": step.name,
+                        "how": "held",
+                        "state": "skipped",
+                        "seconds": 0,
+                        "note": "waits for your approval: %s"
+                        % _prep.one_line(safe[i][2]),
+                    }
+                else:
+                    with _open_log(wt_path, SETUP_LOG) as logf:
+                        res = _prep.run_dependency_step(
+                            step,
+                            repo_path,
+                            wt_path,
+                            cfg.dependencies,
+                            logf,
+                            command=argv,
+                            trusted=not install_waits,
+                        )
                 status["steps"].append(res)
                 _write_status(wt_path, SETUP_STATUS, status)
                 if res["state"] == "failed" and not error:
                     rc, error = 1, res.get("note") or ("%s failed" % step.name)
-            if approval is not None:
-                with open(
-                    os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8"
-                ) as logf:
+            if install_waits:
+                with _open_log(wt_path, SETUP_LOG) as logf:
+                    logf.write(
+                        "# not run — waiting for your approval:\n%s\n"
+                        % "\n".join(
+                            "#   " + _prep.one_line(ln)
+                            for ln in approval.get("text", "").splitlines()
+                        )
+                    )
+            elif approval is not None:
+                with _open_log(wt_path, SETUP_LOG) as logf:
                     logf.write(
                         "# not run — the repository's setup commands wait for "
                         "your approval (they are new or changed):\n%s\n"
-                        % "\n".join("#   " + c for c in repo_commands)
+                        % "\n".join("#   " + _prep.shown(c) for c in repo_commands)
                     )
             elif commands:
                 crc = _run_logged(commands, wt_path, SETUP_LOG, title, repo_path)
@@ -689,6 +793,55 @@ def start_setup(
     return True
 
 
+def install_trust(
+    title: str,
+    repo_path: str,
+    wt_path: str,
+    steps: list,
+    *,
+    asked: Optional[list] = None,
+):
+    """:func:`backend.worktree_prepare.install_trust` of a worktree made from
+    the checkout ``repo_path``: trusted when its deciding files are those of
+    that checkout (which the person installed from), of the checkout's own
+    commit, or of the remote's default branch (or its commit is reachable from
+    one of those, unchanged since) — never when the tree is someone else's
+    pull request or built on one (:func:`setup_trust.tree_untrusted`: by
+    title, folder or commit), and never vouched for by a ``repo_path`` that is
+    itself such a tree (a child session or Verify checkout made from a pull
+    request's worktree). A session working in the checkout itself is the
+    person's own. While the trust record can't be read, nothing is.
+    ``asked``: gets the folder's pending "is this yours?" question when a
+    lost record is the only doubt (:func:`setup_trust.marks_doubt`)."""
+    from backend.web.core import setup_trust as _trust
+
+    same = bool(repo_path) and os.path.realpath(repo_path) == os.path.realpath(wt_path)
+    src = repo_path if repo_path and not same else ""
+    why = _trust.tree_untrusted(title, workdir=wt_path, note=True, source=src)
+    if not why:
+        why = _trust.store_unreadable() if same else _trust.marks_doubt(title, wt_path)
+        if why and not same and asked is not None:
+            q = _trust.folder_request(wt_path)
+            if q is not None:
+                asked.append(q)
+    if same and not why:
+        return _prep.InstallTrust(True, against=repo_path)
+    src_why = _trust.tree_untrusted(workdir=src) if src else ""
+    vouch = bool(src) and not src_why
+    refs = []
+    src_head = _prep._rev(repo_path, "HEAD") if vouch else ""
+    if src_head:
+        refs.append(src_head)
+    refs.append("refs/remotes/origin/HEAD")
+    return _prep.install_trust(
+        wt_path,
+        steps,
+        sources=[repo_path] if vouch else [],
+        refs=refs,
+        untrusted=why,
+    )
+
+
 def _session_env(title: str) -> dict:
     """The session's own env (its port block) — what a secret may also come
     from. {} when unknown."""
@@ -709,7 +862,7 @@ def decline_setup(wt_path: str) -> bool:
     st = dict(st, state="declined", hold=False, finished=time.time())
     _write_status(wt_path, SETUP_STATUS, st)
     try:
-        with open(os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8") as logf:
+        with _open_log(wt_path, SETUP_LOG) as logf:
             logf.write("# declined: the repository's setup commands were not run\n")
     except OSError:
         pass
@@ -745,8 +898,15 @@ def start_check(title: str, wt_path: str, command: str) -> bool:
         return False
     from backend.web.core import setup_trust as _trust
 
+    _scratch.clear(wt_path)
     approval = _trust.gate(
-        _trust.KIND_CHECK, command, wt_path, title=title, wt_path=wt_path
+        _trust.KIND_CHECK,
+        # Someone else's folder: ``npm test`` runs what the folder says, so the
+        # approval is for exactly this content of it.
+        _trust.pinned_text(_trust.check_text(command), title, wt_path),
+        wt_path,
+        title=title,
+        wt_path=wt_path,
     )
     if approval is not None:
         try:

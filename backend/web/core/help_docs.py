@@ -77,6 +77,12 @@ HELP_DOCS: Dict[str, Rule] = {
         "When a route starts on another computer",
     ),
     "followups.md": (INTRO, "Lifecycle"),
+    "herdr.md": (
+        INTRO,
+        "Choosing it",
+        "What you see in herdr",
+        "What differs from tmux",
+    ),
     "ingestion-pipeline.md": NONE,
     "ios-bridge.md": NONE,
     # The iPhone app is not out yet: web-ui.md's "The phone page and the

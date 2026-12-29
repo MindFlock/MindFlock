@@ -460,3 +460,47 @@
   color: var(--text);
   font-weight: var(--fw-semibold);
 }
+
+/* A card about code MindFlock held back: the exact text that would run,
+ * whole, in a box that scrolls inside the card (never the page sideways). */
+.dc-exact {
+  margin: 0;
+  max-height: 260px;
+  max-width: 100%;
+  overflow: auto;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+  white-space: pre;
+  tab-size: 4;
+}
+.dc-fold-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dcc-look-exact {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.dcc-look-exact .dcc-look-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dcc-look-exact .dcc-plan-toggle {
+  flex: none;
+}
+.dcc-exact {
+  /* Under the card's line and buttons (the note row: a card about held-back
+     code takes no note). */
+  grid-row: note-start;
+  grid-column: 2 / -1;
+  margin-top: 4px;
+  max-height: 160px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}

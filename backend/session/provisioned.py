@@ -47,6 +47,7 @@ import os
 import shutil
 import subprocess
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -55,6 +56,7 @@ from backend import git_auth_hints, gitutil, workspace_setup
 from backend import repo_base as _repo_base
 from backend.providers import launch_script
 from backend.providers.base import LauncherSpec
+from backend.session import scratch as _scratch
 from backend.session.git import remote_url
 from backend.session.git.worktree import (
     GitWorktree,
@@ -1341,23 +1343,199 @@ def provision_workspace(
     seeding and git-excluding of mindflock's scratch artifacts. Each step is
     idempotent so it is safe to re-run on resume. ``session_name`` names the
     session a repository script waiting for approval is reported for.
+
+    The setup commands (``uv sync`` builds the project with the branch's
+    build backend; ``uv run … pre-commit install`` syncs first) run as they
+    are only when the tree's install is trusted (:func:`_install_waits`):
+    its deciding files match the base branch or the person's checkout, or
+    its commit is on the base branch — and never for someone else's pull
+    request. Otherwise the safe install runs (scripts and builds off) and the
+    commands, the repository's ``auto_fix_precommit_hook.py`` and the IDE's
+    automatic opening wait for the person's approval
+    (:mod:`backend.web.core.setup_trust`, kind ``install``); approving runs
+    them (:func:`resume_held_install`).
     """
     directory = Path(directory)
     _logger.info("provision: provisioning %s (branch %s)", directory, branch_name)
 
-    workspace_setup.run_setup_commands(
-        workspace_setup.resolve_setup_commands(settings.setup_commands, directory),
-        directory,
-        log_prefix="provision",
+    commands = workspace_setup.resolve_setup_commands(
+        settings.setup_commands, directory
     )
+    waiting = _install_waits(
+        directory, commands, session_name, settings=settings, branch_name=branch_name
+    )
+    if waiting is None:
+        workspace_setup.run_setup_commands(commands, directory, log_prefix="provision")
     workspace_setup.pin_cache_env(directory, settings.caches)
     if seed_caches:
         workspace_setup.seed_caches(settings.caches, directory, log_prefix="provision")
-    _install_precommit_log_wrapper(directory, session_name)
+    if waiting is None:
+        _install_precommit_log_wrapper(directory, session_name)
     workspace_setup.exclude_artifacts(directory)
     if settings.open_cursor:
-        _launch_cursor(directory)
+        from backend.providers import tree_guard as _tg
+
+        foreign = waiting is None and _tg.untrusted(
+            title=session_name, workdir=str(directory)
+        )
+        if waiting is None and not foreign:
+            _launch_cursor(directory)
+        elif foreign:
+            # Nothing to install, but the code is still someone else's: an
+            # editor would run its folder-open tasks. The person opens it.
+            _logger.warning(
+                "provision: not opening the IDE on %s by itself: %s",
+                directory,
+                foreign,
+            )
+        else:
+            # An editor runs a folder's tasks on opening (VS Code-family
+            # "runOn": "folderOpen" where workspace trust is off).
+            _logger.warning(
+                "provision: not opening the IDE on %s until you approve its install",
+                directory,
+            )
     _logger.info("provision: workspace ready at %s", directory)
+
+
+#: The pre-commit config: ``pre-commit install`` sets up the hooks it names.
+_PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
+
+
+def _install_steps(directory: Path, commands: List[str]) -> list:
+    """The dependency steps the setup commands would make: each tracked
+    lockfile's (:func:`backend.worktree_prepare.plan_dependencies`), plus the
+    root uv project an auto-detected ``uv sync`` resolves without a lock."""
+    from backend import worktree_prepare as _prep
+
+    steps = _prep.plan_dependencies(str(directory))
+    text = " ".join(commands)
+    if (
+        "uv " in text
+        and not any(s.manager == "uv" and not s.dir for s in steps)
+        and (
+            (directory / "pyproject.toml").is_file()
+            or (directory / "uv.lock").is_file()
+        )
+    ):
+        steps.insert(0, _prep.DepStep("uv", "", "uv.lock"))
+    return steps
+
+
+def _install_waits(
+    directory: Path,
+    commands: List[str],
+    session_name: str = "",
+    *,
+    settings: Optional[ProvisionSettings] = None,
+    branch_name: str = "",
+) -> Optional[dict]:
+    """``None`` when ``commands`` may run in ``directory`` (nothing to run, its
+    install is trusted, or a person approved this exact content); else the
+    pending request — after running the safe install of each step a command
+    names (no repository code runs). Never raises: unsure = it waits."""
+    from backend import worktree_prepare as _prep
+    from backend.web.core import setup_trust as _trust
+
+    if not commands:
+        return None
+    try:
+        steps = _install_steps(directory, commands)
+        # By title, or by folder / commit: a renamed session, a copy or a
+        # child of someone else's pull request keeps the mark.
+        why = _trust.tree_untrusted(
+            session_name, workdir=str(directory), note=True
+        ) or _trust.marks_doubt(session_name, str(directory))
+        refs: List[str] = []
+        if settings is not None:
+            for b in (
+                recorded_base_branch(directory, branch_name),
+                str(getattr(settings, "base_branch", "") or ""),
+            ):
+                if b and not b.startswith("-"):
+                    refs.append("refs/remotes/origin/%s" % b)
+        refs.append("refs/remotes/origin/HEAD")
+        sources = []
+        url = os.path.expanduser(str(getattr(settings, "repo_url", "") or ""))
+        if (
+            url
+            and os.path.isdir(os.path.join(url, ".git"))
+            and not _trust.tree_untrusted(workdir=url)
+        ):
+            sources.append(url)  # the person's own checkout, provisioned from
+        if settings is None:
+            # Resuming after an approval: only the approved text may run.
+            why = why or "its files changed after you approved its install"
+        trust = _prep.install_trust(
+            str(directory),
+            steps,
+            sources=sources,
+            refs=refs,
+            extra=[_PRECOMMIT_CONFIG],
+            untrusted=why,
+        )
+        if trust.trusted:
+            return None
+        text = " ".join(commands)
+        safe = [
+            (s,) + _prep.safe_install_command(s, str(directory), trust, all_groups=True)
+            for s in steps
+            if re.search(r"(?:^|[\s;&|(])%s\s" % s.manager, text)
+        ]
+        req = _trust.gate(
+            _trust.KIND_INSTALL,
+            _trust.pinned_text(
+                _prep.install_text([], trust.files, commands),
+                session_name,
+                str(directory),
+            ),
+            str(directory),
+            title=session_name,
+            wt_path=str(directory),
+            why=_prep.install_sentence(trust, safe, () if safe else commands),
+            extra={"provision": True, "commands": list(commands)},
+        )
+    except Exception as err:  # noqa: BLE001 — unsure = don't run it
+        _logger.warning("provision: couldn't check %s's install (%s)", directory, err)
+        return {"why": "MindFlock couldn't check this install: %s" % err}
+    if req is None:
+        return None
+    if settings is not None:
+        for step, argv, _no in safe:
+            if not argv:
+                continue
+            with tempfile.TemporaryFile("w+", encoding="utf-8") as log:
+                res = _prep.run_dependency_step(
+                    step, "", str(directory), "install", log, command=argv
+                )
+                log.seek(0)
+                tail = log.read()[-300:].strip()
+            _logger.info(
+                "provision: safe install %s in %s: %s %s",
+                step.name,
+                directory,
+                res.get("state"),
+                tail,
+            )
+    _logger.warning("provision: %s %s", directory, req.get("why", ""))
+    return req
+
+
+def resume_held_install(
+    directory: Path, commands: List[str], session_name: str = ""
+) -> None:
+    """A person approved a provisioned workspace's held install: check the
+    tree again (a file changed since asks again instead), then run the setup
+    commands and the repository's pre-commit script (through its own gate)."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return
+    if _install_waits(directory, list(commands), session_name) is not None:
+        return
+    workspace_setup.run_setup_commands(
+        list(commands), directory, log_prefix="provision"
+    )
+    _install_precommit_log_wrapper(directory, session_name)
 
 
 def _launch_cursor(directory: Path) -> None:
@@ -1388,7 +1566,9 @@ def _install_precommit_log_wrapper(directory: Path, session_name: str = "") -> N
     try:
         from backend.web.core import setup_trust as _trust
 
-        text = _trust.script_text(str(directory))
+        text = _trust.pinned_text(
+            _trust.script_text(str(directory)), session_name, str(directory)
+        )
         waiting = text and _trust.gate(
             _trust.KIND_SCRIPT,
             text,
@@ -1500,6 +1680,22 @@ def write_launcher(
     # server cwd (not ours), so a relative worktree path would make the script
     # unfindable and the session exit immediately.
     directory = Path(os.path.abspath(directory))
+    # A link or folder a tree committed under one of MindFlock's scratch
+    # names goes first (the script's `: > .mindflock_started` would write
+    # through a link).
+    _scratch.clear(directory)
+    # A tree nobody here vouched for gets its launcher, seed prompt and
+    # first-launch marker OUTSIDE it (tree_guard.launch_home): nothing the
+    # tree commits or a later pull brings can stand in for them. The
+    # person's own tree keeps them in it, byte for byte as before.
+    home = launch_home(str(directory))
+    keep = Path(home) if home else directory
+    _carry_started(directory, home)
+    if home:
+        prompt_ref = _sh_quote(launch_script.shell_path(keep / PROMPT_BASENAME))
+        marker_ref = _sh_quote(launch_script.shell_path(keep / STARTED_MARKER))
+    else:
+        prompt_ref, marker_ref = PROMPT_BASENAME, STARTED_MARKER
     program = program or "claude"
     # Which CLI's flags this script speaks. Resolved from ``program`` so an
     # ingested ticket on codex/aider/goose is launched the way that CLI expects;
@@ -1525,9 +1721,9 @@ def write_launcher(
     if prompt:
         # newline="": the bytes as given on every OS (Windows' text mode would
         # turn each \n into \r\n, and `$(cat …)` hands the CLI those \r).
-        (directory / PROMPT_BASENAME).write_text(prompt, encoding="utf-8", newline="")
+        _scratch.write(keep / PROMPT_BASENAME, prompt)
         if spec.prompt_arg:
-            seed = " " + spec.prompt_arg.format(prompt=f'"$(cat {PROMPT_BASENAME})"')
+            seed = " " + spec.prompt_arg.format(prompt=f'"$(cat {prompt_ref})"')
         else:
             seed_by_keys = True
 
@@ -1574,7 +1770,8 @@ def write_launcher(
         # `seeder & cli` backgrounds the seeder and runs the CLI in the
         # foreground, so `$?` below is still the CLI's exit code.
         seed_fn = launch_script.seed_by_keys_function(
-            PROMPT_BASENAME, ready_pattern=getattr(spec, "ready_pattern", "")
+            str(keep / PROMPT_BASENAME) if home else PROMPT_BASENAME,
+            ready_pattern=getattr(spec, "ready_pattern", ""),
         )
         first = f"{_SEED_FN} & {prog}"
     resume = _resume_chain(prog, spec)
@@ -1607,10 +1804,10 @@ def write_launcher(
     inner = (
         f"{exports}"
         f"{seed_fn}"
-        f"if [ -f {STARTED_MARKER} ]; then\n"
+        f"if [ -f {marker_ref} ]; then\n"
         f"  {resume}\n"
         "else\n"
-        f"  : > {STARTED_MARKER}\n"
+        f"  : > {marker_ref}\n"
         f"  {first}\n"
         "fi\n"
         f"if [ $? -eq {killed} ]; then exit {killed}; fi\n"
@@ -1624,7 +1821,7 @@ def write_launcher(
         "exec bash -i\n"
     )
 
-    launch = directory / LAUNCHER_BASENAME
+    launch = keep / LAUNCHER_BASENAME
     # bash -ilc: login+interactive so PATH/aliases are present. The OOM score
     # is raised before the exec, so the login shell, the CLI and everything the
     # agent runs inherit it (launch_script.OOM_SCORE_ADJ).
@@ -1639,14 +1836,65 @@ def write_launcher(
         + _sh_quote(inner)
         + "\n"
     )
-    # newline="": LF-only on every OS — the script is bash's to read.
-    launch.write_text(script, encoding="utf-8", newline="")
-    os.chmod(launch, 0o755)
+    # LF-only on every OS — the script is bash's to read. Never through a
+    # link a tree committed under this name (backend.session.scratch).
+    _scratch.write(launch, script, 0o755)
     # The path doubles as the session's launch command (``sh -c <path>``). On
     # native Windows that shell is Git Bash, where an unquoted ``C:\x\y``
     # loses its backslashes; ``C:/x/y`` is the same file to Python and to
     # bash, which runs it by its shebang (docs/windows.md).
     return launch_script.shell_path(launch)
+
+
+def _carry_started(directory: Path, home: str) -> None:
+    """The first-launch marker follows the launcher when its place changes (a
+    review from before marks were kept is marked at the upgrade; the person
+    then says the folder is theirs), so the conversation is resumed instead of
+    started again. Never a marker the tree itself commits. Best-effort."""
+    from backend.providers import tree_guard as _tg
+
+    try:
+        inside = directory / STARTED_MARKER
+        kept = Path(_tg.launch_path(str(directory))) / STARTED_MARKER
+        old, new = (inside, kept) if home else (kept, inside)
+        if new.exists() or old.is_symlink() or not old.is_file():
+            return
+        if home:
+            cp = _run("git", "ls-files", "--", STARTED_MARKER, cwd=str(directory))
+            if cp.returncode != 0 or (cp.stdout or b"").strip():
+                return
+        _scratch.write(new, "")
+        old.unlink()
+    except Exception as err:  # noqa: BLE001 — worst case: a fresh conversation
+        _logger.debug("launcher: first-launch marker not carried (%s)", err)
+
+
+def launch_home(directory: str) -> str:
+    """The folder outside ``directory`` that holds its launcher, seed prompt
+    and first-launch marker when ``directory`` holds code nobody here
+    vouched for (``tree_guard.launch_home``), or "" (they live in it).
+    Raises when such a folder's home can't be made: the launch then fails
+    (``instance._refuse_unguarded``), it never falls back into the tree."""
+    from backend.providers import tree_guard as _tg
+
+    return _tg.launch_home(str(directory))
+
+
+def launcher_path(directory: str) -> str:
+    """Where ``directory``'s launcher is: outside it for a tree nobody
+    vouched for (:func:`launch_home`), else ``<directory>/.mindflock_launch.sh``.
+    A relaunch reads it from here, never from the tree of such a folder."""
+    return os.path.join(launch_home(directory) or str(directory), LAUNCHER_BASENAME)
+
+
+def prompt_path(directory: str) -> str:
+    """Where ``directory``'s seed prompt is (see :func:`launcher_path`)."""
+    return os.path.join(launch_home(directory) or str(directory), PROMPT_BASENAME)
+
+
+def started_path(directory: str) -> str:
+    """Where ``directory``'s first-launch marker is (see :func:`launcher_path`)."""
+    return os.path.join(launch_home(directory) or str(directory), STARTED_MARKER)
 
 
 def _resume_chain(prog: str, spec: LauncherSpec) -> str:
@@ -1778,9 +2026,10 @@ class ProvisionedCloneWorktree(GitWorktree):
             # this is the matching path.
             if self._provision_settings is not None:
                 point_origin_at_forge(d, self._provision_settings)
-            cp = _run("git", "-C", str(d), "checkout", self.branchName)
+            nh = self._no_tree_hooks(str(d))
+            cp = _run("git", *nh, "-C", str(d), "checkout", self.branchName)
             if cp.returncode != 0:
-                _run("git", "-C", str(d), "checkout", "-B", self.branchName)
+                _run("git", *nh, "-C", str(d), "checkout", "-B", self.branchName)
         else:
             if self._provision_settings is None:
                 raise ProvisionError(
@@ -1851,7 +2100,22 @@ class ProvisionedCloneWorktree(GitWorktree):
         head = _run("git", "-C", str(d), "rev-parse", "HEAD")
         if head.returncode == 0:
             self.baseCommitSHA = head.stdout.decode("utf-8", "replace").strip()
-        _run("git", "-C", str(d), "checkout", "-B", self.branchName)
+        _run(
+            "git",
+            *self._no_tree_hooks(str(d)),
+            "-C",
+            str(d),
+            "checkout",
+            "-B",
+            self.branchName,
+        )
+
+    def _no_tree_hooks(self, d: str) -> tuple:
+        """Hooks off for a checkout in a tree nobody here vouched for (see
+        :func:`backend.session.git.worktree_git._no_tree_hooks`)."""
+        from backend.session.git.worktree_git import _no_tree_hooks
+
+        return _no_tree_hooks(self, d, ("checkout",))
 
     def Remove(self) -> None:  # noqa: N802
         # Keep the clone on disk across Pause (there is no shared repo to detach

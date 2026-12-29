@@ -24,7 +24,7 @@ import {
 } from "../../lib/templates";
 import { useUi } from "../../state/store";
 import { useFlightPlans } from "../../state/queries";
-import type { FlightPlan } from "../../lib/flights";
+import { isExampleRoute, type FlightPlan } from "../../lib/flights";
 
 export interface ScheduledRow {
   name: string;
@@ -131,10 +131,16 @@ export function useScheduledTemplates(): { templates: Template[]; status: Templa
 
 /** How many things Schedule lists as starting on a timer: the templates
  * with a schedule, and the saved chains whose trigger is a schedule that has
- * its time set. Pure, for tests. */
+ * its time set — a built-in example never switched on is not (isExampleRoute).
+ * Pure, for tests. */
 export function scheduledCount(templates: Template[], plans: readonly FlightPlan[] | null | undefined): number {
-  const stops = (plans || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule).length;
-  return templates.filter(hasSchedule).length + stops;
+  return templates.filter(hasSchedule).length + timedRouteCount(plans);
+}
+
+/** The saved routes on a timer: a schedule with its time set, not a
+ * built-in example never switched on (isExampleRoute). */
+export function timedRouteCount(plans: readonly FlightPlan[] | null | undefined): number {
+  return (plans || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule && !isExampleRoute(p)).length;
 }
 
 /** "2 scheduled" / "Nothing on a timer yet" — the line's words. */

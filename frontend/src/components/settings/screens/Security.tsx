@@ -18,6 +18,33 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Row } from "../../ui/Row";
 import { Segment } from "../../ui/Segment";
+import { useSettingsSchema } from "../SettingsNav";
+
+/** The line under Require an access token: what the option that is chosen
+ * does (judge 9, finding 10: Auto was chosen and the line described Always). */
+export const AUTH_MODE_LINES: Readonly<Record<string, string>> = {
+  auto: "Asks for it only when other computers can reach MindFlock",
+  on: "Always asks every browser for it, this one too; a scanned phone stays signed in",
+  off: "Never asks: anyone who can reach MindFlock can use it",
+};
+export function authModeLine(mode: string): string {
+  return AUTH_MODE_LINES[mode] || AUTH_MODE_LINES.auto;
+}
+
+/** When an environment variable sets the gate (MINDFLOCK_AUTH, read before
+ * settings.json, core/auth `auth_enabled`): the option in effect and a line
+ * that says by what and how to change it. Null when nothing locks it. Pure. */
+export function authLock(def: { set_by_env?: boolean; env_override?: string | null; value?: unknown } | undefined): { mode: string; line: string } | null {
+  if (!def?.set_by_env) return null;
+  const name = def.env_override || "an environment variable";
+  const raw = String(def.value ?? "").trim();
+  const on = ["1", "true", "yes", "on"].includes(raw.toLowerCase());
+  return {
+    mode: on ? "on" : "off",
+    // One line that fits beside the choice (Row's help is cut at one line).
+    line: "Locked by " + name + (raw ? "=" + raw : "") + ": restart MindFlock without it to choose",
+  };
+}
 
 /** The line every Access & security page ends on (SPEC §9.3). */
 export const PRIVACY_LINE =
@@ -47,7 +74,11 @@ export function Security(p: ScreenProps) {
   const s = useSettings();
   const [shown, setShown] = useState(false);
   const [tokenText, setTokenText] = useState(AUTH_TOKEN_MASK);
-  const authMode = String(s.get("general", "auth_mode") ?? "auto") || "auto";
+  const stored = String(s.get("general", "auth_mode") ?? "auto") || "auto";
+  const schema = useSettingsSchema(true);
+  const lock = authLock(schema.data?.settings.find((d) => d.id === "general.auth_mode"));
+  // Locked: the option the environment puts in effect, not the stored one.
+  const authMode = lock ? lock.mode : stored;
   // The two guarded actions ask with ui/Confirm (the desktop app has no native
   // confirm). Nothing is saved or sent until the go-ahead: picking "off" leaves
   // the select on the stored mode, so Cancel has nothing to undo.
@@ -102,12 +133,13 @@ export function Security(p: ScreenProps) {
               </InfoTip>
             </>
           }
-          help="Always asks every browser for it, this one too; a scanned phone stays signed in"
+          help={lock ? lock.line : authModeLine(authMode)}
         >
           <span id="auth-mode-select" data-group="general" data-field="auth_mode">
             <Segment
               value={authMode}
               onChange={setAuthMode}
+              disabled={!!lock}
               options={[
                 { value: "auto", label: "Auto" },
                 { value: "on", label: "Always" },

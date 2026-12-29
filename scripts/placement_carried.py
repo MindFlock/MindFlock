@@ -12,6 +12,13 @@ tmux server or ports 9000/8765). Between them runs a small faulty network
 which can lose an answer, lose a request, or cut the mac-mini off. The
 servers know nothing of it; nothing inside them is faked.
 
+Linux gives each device its own loopback address on one port. macOS has only
+127.0.0.1, so there each device has its own **port** (:class:`PortDevice`,
+as in scripts/qa/move_pair.py): the tailnet stand-in names each peer's server
+with ``MindFlockPreviewURL``. The one thing that differs: a request between
+them comes from 127.0.0.1, so the receiver knows the caller by its remote
+marker rather than by its address.
+
 "No room here" is the launch gate's own cap (``general.max_live_agents`` 1
 with one session running), not a stub.
 
@@ -70,7 +77,10 @@ RIG = "rig"
 pp.IPS[RIG] = "127.0.0.3"
 #: Where the mac-mini really serves; its tailnet address is the wire's.
 MINI_BEHIND = "127.0.1.2"
+#: One address, a port per device (no 127.0.0.2 without admin rights).
+BY_PORT = not sys.platform.startswith("linux")
 CREATE = b"POST /api/instances HTTP/"
+REPORT = b"GET /api/placement/capabilities"
 #: Flight states that are over (core.flights.FINAL).
 OVER = ("done", "cancelled")
 STEPS = [
@@ -97,12 +107,14 @@ class Wire:
     (the answer after the device handled it; the request before it arrives).
     ``cut``: nothing gets through (connections are closed at once)."""
 
-    def __init__(self, ip: str, port: int, to: str) -> None:
+    def __init__(self, ip: str, port: int, to: str, to_port: int = 0) -> None:
         import asyncio
 
         self.ip, self.port, self.to = ip, port, to
+        self.to_port = to_port or port
         self.lose_answers = 0
         self.lose_requests = 0
+        self.slow_reports = 0  # how many report exchanges to hold up
         self.cut = False
         self.cut_on_loss = False  # cut in the instant an answer is lost
         self.lost: List[str] = []
@@ -142,7 +154,7 @@ class Wire:
                 return
             # From the caller's own address: that is how a device is known.
             up_r, up_w = await asyncio.open_connection(
-                self.to, self.port, local_addr=(w.get_extra_info("peername")[0], 0)
+                self.to, self.to_port, local_addr=(w.get_extra_info("peername")[0], 0)
             )
             self._open.add(up_w)
 
@@ -151,6 +163,11 @@ class Wire:
                     data = await r.read(65536)
                     if not data:
                         return
+                    if REPORT in data and self.slow_reports > 0:
+                        self.slow_reports -= 1
+                        self.lost.append("report")
+                        # Longer than the exchange waits (its TIMEOUT, 4 s).
+                        await asyncio.sleep(5)
                     if CREATE in data:
                         self.creates += 1
                         if self.lose_requests > 0:
@@ -203,12 +220,23 @@ def cap(dev: Device, n: int) -> None:
     )
     if st != 200:
         raise RuntimeError("the cap was refused: %s %s" % (st, body))
-    wait(
-        "%s to go by a cap of %d" % (dev.name, n),
-        lambda: (dev.api("GET", "/api/launch-gate")[1] or {}).get("cap") == n,
-        60,
-        1,
-    )
+    seen: List[Any] = []
+
+    def goes_by_it() -> bool:
+        t0 = time.time()
+        code, gate = dev.api("GET", "/api/launch-gate")
+        now = (gate or {}).get("cap") if isinstance(gate, dict) else gate
+        seen[:] = [code, now, round(time.time() - t0, 1)]
+        return now == n
+
+    try:
+        wait("%s to go by a cap of %d" % (dev.name, n), goes_by_it, 60, 1)
+    except TimeoutError as err:
+        saved = (dev.api("GET", "/api/settings")[1] or {}).get("general") or {}
+        raise TimeoutError(
+            "%s; last answer [status, cap, seconds] %s; saved max_live_agents %r"
+            % (err, seen, saved.get("max_live_agents"))
+        ) from None
 
 
 def flights(dev: Device) -> List[dict]:
@@ -242,7 +270,7 @@ def _receipts(dev: Device, title: str) -> List[dict]:
         return []
     rows = data.get("requests") if isinstance(data.get("requests"), dict) else data
     return [
-        {k: r.get(k) for k in ("state", "made", "kept", "status", "at")}
+        {k: r.get(k) for k in ("state", "made", "saved", "status", "at")}
         for r in rows.values()
         if isinstance(r, dict) and title in (r.get("title"), r.get("made"))
     ]
@@ -288,6 +316,49 @@ def log_reasons(dev: Device, n: int = 3) -> List[str]:
 
 
 # --------------------------------------------------------------------------- #
+def free_ports(n: int) -> List[int]:
+    """``n`` different free ports, never a real server's."""
+    import socket
+
+    held, out = [], []
+    while len(out) < n:
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        held.append(s)  # held until all are picked, so none comes twice
+        if s.getsockname()[1] not in (8765, 9000):
+            out.append(s.getsockname()[1])
+    for s in held:
+        s.close()
+    return out
+
+
+class PortDevice(Device):
+    """A device on 127.0.0.1 and its own port (:data:`BY_PORT`). ``reach``:
+    device name → the port the others find it on (the wire's, for the
+    mac-mini)."""
+
+    def __init__(self, name: str, *peers: str, reach: Dict[str, int], **kw) -> None:
+        super().__init__(name, *peers, **dict(kw, listen="127.0.0.1"))
+        self.reach = reach
+
+    def lay_out(self) -> None:
+        super().lay_out()
+        path = self.scratch / "no-tailnet.json"
+        doc = json.loads(path.read_text())
+        # Made-up tailnet addresses: they only tell the nodes apart.
+        ips = {n: "100.90.0.%d" % (i + 1) for i, n in enumerate(sorted(self.reach))}
+        doc["Self"]["TailscaleIPs"] = [ips[self.name]]
+        for node in doc["Peer"].values():
+            who = node["HostName"]
+            node["TailscaleIPs"] = [ips[who]]
+            node["MindFlockPreviewURL"] = "http://127.0.0.1:%d" % self.reach[who]
+        path.write_text(json.dumps(doc))
+
+    def _boot(self, timeout: float) -> None:
+        # Its own port: run.py's double-launch guard sees nothing there.
+        pp.Sandbox._boot(self, timeout)
+
+
 class World:
     """The devices of one part, linked, the mac-mini behind the wire and
     switched on to take sessions; the senders have no room."""
@@ -299,12 +370,22 @@ class World:
         names = list(senders) + [MINI]
         self.devs: Dict[str, Device] = {}
         self.wire: Optional[Wire] = None
+        self.ports: Dict[str, int] = {}
+        if BY_PORT:
+            got = free_ports(len(names) + 1)
+            self.ports = dict(zip(names, got))
+            self.wire_port = got[-1]
         for n in names:
-            self.devs[n] = Device(
+            kind: Any = Device
+            kw: Dict[str, Any] = {"listen": MINI_BEHIND if n == MINI else ""}
+            if BY_PORT:
+                kind = PortDevice
+                kw = {"reach": dict(self.ports, **{MINI: self.wire_port})}
+            self.devs[n] = kind(
                 n,
                 *[x for x in names if x != n],
                 bare=bare,
-                listen=MINI_BEHIND if n == MINI else "",
+                **kw,
                 run_dir=run_dir / n,
                 scratch_parent=str(self.shared),
             )
@@ -313,14 +394,17 @@ class World:
         self.laptop = self.devs[LAPTOP]
 
     def up(self) -> None:
-        self.laptop.start()
-        port = self.laptop.port
-        self.wire = Wire(pp.IPS[MINI], port, MINI_BEHIND)
+        if BY_PORT:
+            self.laptop.start_at(self.ports[LAPTOP])
+            self.wire = Wire("127.0.0.1", self.wire_port, "127.0.0.1", self.ports[MINI])
+        else:
+            self.laptop.start()
+            self.wire = Wire(pp.IPS[MINI], self.laptop.port, MINI_BEHIND)
         rest = [d for d in self.devs.values() if d is not self.laptop]
         for d in rest:
             # On this thread: a server dies with the thread that started it
             # (PR_SET_PDEATHSIG), so never from a pool.
-            d.start_at(port)
+            d.start_at(self.ports.get(d.name) or self.laptop.port)
         for d in self.devs.values():
             d.api("PUT", "/api/placement/settings", {"seat": "no", "label": d.name})
         pairs = [(a, b) for a in self.devs.values() for b in self.devs.values()]
@@ -421,10 +505,20 @@ def part_routes(w: World, r: Run) -> None:
     )
     if st >= 300:
         raise RuntimeError("the schedule was refused: %s %s" % (st, body))
-    # Waited for before anything else is broken: its minute must not land
-    # while a later step has the mac-mini cut off, restarting or full.
+    # Waited for here, before a later step cuts the mac-mini off, restarts it or
+    # fills it: a minute that came during one of those rightly stays here.
+    ruled_out: List[str] = []
+    looked = [0.0]
+
+    def went() -> List[str]:
+        if time.time() - looked[0] > 5:
+            looked[0], now = time.time(), chosen(laptop)
+            if not now.startswith("picks %s " % MINI):
+                ruled_out[:] = ruled_out[-3:] + [time.strftime("%T ") + now]
+        return own(mini, "nightly")
+
     try:
-        wait("the timer", lambda: own(mini, "nightly"), 120, 1)
+        wait("the timer", went, 120, 1)
     except TimeoutError:
         pass
     e = once_there(w, laptop, "Nightly tidy", "nightly")
@@ -432,6 +526,7 @@ def part_routes(w: World, r: Run) -> None:
         "R1. a scheduled route starts by its timer, there, and flies there only",
         counts(e, laptop) == [0, 1, 0, 1],
         log=log_reasons(laptop, 2),
+        not_the_mini=ruled_out,
         **e,
     )
 
@@ -607,7 +702,8 @@ def _quiet_fire(dev: Device, plan: Dict[str, Any]):
 # --------------------------------------------------------------------------- #
 #: The ticket pipeline's own runner, in the laptop's sealed environment.
 RUNNER = """
-import asyncio, json, sys
+import asyncio, json, logging, sys
+logging.basicConfig(level=logging.INFO)
 from datetime import datetime, timezone
 from backend.ticket_ingestion.config import PipelineConfig, TicketProviderConfig
 from backend.ticket_ingestion.models import Ticket
@@ -630,11 +726,18 @@ SR.mirror_started = _told
 async def go():
     runner = SR.SessionRunner(cfg)
     try:
+        ask = SR._ask_placement
+        def _asked(q):
+            answer = ask(q)
+            print("ANSWER", answer, flush=True)
+            return answer
+        SR._ask_placement = _asked
         got = await runner._try_elsewhere(story, "Ticket %(id)s: %(name)s")
         return {"branch": got}
     except SR.NotLaunched as err:
         return {"held": str(err)}
-print("RESULT " + json.dumps(dict(asyncio.run(go()), told=told)))
+held = SR._held_reason()
+print("RESULT " + json.dumps(dict(asyncio.run(go()), told=told, held_here=held)))
 """
 
 
@@ -650,8 +753,35 @@ def run_ticket(dev: Device, tid: int, name: str) -> Dict[str, Any]:
     )
     for ln in p.stdout.splitlines():
         if ln.startswith("RESULT "):
-            return json.loads(ln[7:])
+            got = json.loads(ln[7:])
+            if not got.get("branch"):  # nothing started: what it said about it
+                got["log"] = (p.stdout + p.stderr)[-1500:]
+            return got
     return {"error": (p.stdout + p.stderr)[-1500:]}
+
+
+def chosen(dev: Device) -> str:
+    """What ``dev`` would pick now and why not the others, for a failure."""
+    ask = {"prompt": "x", "repo_url": REPO_URL, "spawned": True, "program": "claude"}
+    d = dev.api("POST", "/api/placement/decide", dict(ask, automatic_move=True))[1]
+    d = d if isinstance(d, dict) else {}
+    rows = [
+        {k: c.get(k) for k in ("device", "here", "eligible", "blocked", "why", "score")}
+        for c in d.get("candidates") or []
+    ]
+    peers = (dev.api("GET", "/api/placement/devices")[1] or {}).get("peers") or []
+    return "picks %s (%s), blocked %r; %s; heard %s" % (
+        d.get("device"),
+        d.get("reason"),
+        d.get("blocked"),
+        json.dumps(rows),
+        [
+            (p.get("device"), p.get("ok"), p.get("stale"), p.get("rtt_ms"))
+            + ((p.get("report") or {}).get("power"),)
+            + (((p.get("report") or {}).get("headroom") or {}).get("memory"),)
+            for p in peers
+        ],
+    )
 
 
 def part_tickets(w: World, r: Run) -> None:
@@ -662,7 +792,21 @@ def part_tickets(w: World, r: Run) -> None:
         return [len(own(laptop, slug)), len(own(mini, slug))]
 
     got = run_ticket(laptop, 101, "Fix the login page")
-    wait("the ticket there", lambda: own(mini, "sc-101"), 60)
+    then = "" if got.get("branch") else chosen(laptop)  # while it is still so
+    try:
+        wait("the ticket there", lambda: own(mini, "sc-101"), 60)
+    except TimeoutError as err:
+        gates = {d.name: d.api("GET", "/api/launch-gate")[1] for d in (laptop, mini)}
+        raise TimeoutError(
+            "%s; the start answered %s; on laptop %s; %s; gates %s"
+            % (
+                err,
+                got,
+                own(laptop, "sc-101"),
+                "right after: " + then,
+                json.dumps(gates, default=str),
+            )
+        ) from None
     row = mini.row("sc-101") or {}
     r.step(
         "T1. a ticket's session starts on the mac-mini, told to the tracker once",
@@ -778,6 +922,43 @@ def part_tickets(w: World, r: Run) -> None:
         **e,
     )
 
+    def plain(tid: int) -> Dict[str, Any]:
+        return {
+            "title": "sc-%d" % tid,
+            "prompt": "Ticket %d" % tid,
+            "repo_url": REPO_URL,
+            "program": "claude",
+            "source": "shortcut",
+            "id": str(tid),
+        }
+
+    # A busy mac-mini answers ONE exchange too late: it did not go away.
+    del wire.lost[:]
+    w.fresh(laptop)
+    wire.slow_reports = 1
+    laptop.api("POST", "/api/placement/refresh", {})
+    st, body = placed(laptop, plain(107))
+    r.step(
+        "T8. one answer that comes too late: the ticket still goes there",
+        "report" in wire.lost and bool((body or {}).get("placed")),
+        got=[st, body],
+        lost=list(wire.lost),
+    )
+
+    # The mac-mini is unplugged: nothing goes there, and the answer says why.
+    mini.env["MINDFLOCK_POWER"] = "battery"
+    mini.restart()
+    w.fresh(laptop)
+    before = wire.creates
+    st, body = placed(laptop, plain(108))
+    r.step(
+        "T9. the mac-mini on battery: it stays here and says why",
+        not (body or {}).get("placed")
+        and "on battery" in str((body or {}).get("reason"))
+        and wire.creates == before,
+        got=[st, body],
+    )
+
 
 # --------------------------------------------------------------------------- #
 # Part: three
@@ -808,13 +989,20 @@ def part_three(w: World, r: Run) -> None:
         wait("%s settled" % d.name, lambda d=d: not unsettled(d), 150, 1)
     time.sleep(2)
     names = own(mini, "same-name")
-    told = [str(((b or {}).get("flight") or {}).get("session") or "") for _s, b in got]
+    # The hook's caller hears only that it was placed; each sender's own
+    # placement log names the session it started there.
+    told = []
+    for d in both:
+        log = (d.api("GET", "/api/placement/log?limit=5")[1] or {}).get("rows") or []
+        names_told = [str(x.get("session") or "") for x in log]
+        told.append(next((t for t in names_told if t.startswith(MINI + "::")), ""))
     r.step(
         "W1. two computers start “Same name” on the third at once: two sessions, "
         "two routes, each sender told its own",
         len(set(names)) == 2
         and len(flying(mini, "Same name")) == 2
         and sorted(t.partition("::")[2] for t in told) == sorted(names)
+        and all((b or {}).get("flight") == {"id": "", "placed": True} for _s, b in got)
         and not own(laptop, "same-name")
         and not own(rig, "same-name"),
         there=names,

@@ -587,6 +587,15 @@ async def hook_fire(
         row["fired_at"] = now
         row["last_status"] = status
         await asyncio.to_thread(_update_state, {pid: row})
+        # The caller holds an address that starts this route, no more: the
+        # flight itself carries the route's sign-ins, webhooks and prompts.
+        flight = out.get("flight") if isinstance(out, dict) else None
+        flight = flight if isinstance(flight, dict) else {}
+        told = {"id": str(flight.get("id") or "")}
+        if flight.get("placed"):
+            # Started on another computer, which has the flight: no id here.
+            told["placed"] = True
+        out = {"ok": True, "flight": told}
     return status, out
 
 

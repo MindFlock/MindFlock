@@ -339,7 +339,7 @@ def test_a_computer_without_launch_is_skipped_with_a_reason(monkeypatch):
     why: list = []
     assert A.choose_held(payload, why) is None
     assert why == [
-        "mac-mini runs an older MindFlock that can't take a ticket's effort "
+        "mac-mini runs an older MindFlock that can't take a start's effort "
         "level and launch flags yet"
     ]
 
@@ -664,3 +664,72 @@ def test_a_start_here_keeps_the_settings_flags_beside_the_effort_flag(monkeypatc
     runner._persist = lambda inst: None
     runner._create_instance("t", "b", "do it", "", "claude", "high")
     assert tuple(seen["launch_args"]) == ("--model", "sonnet", "--effort", "high")
+
+
+# --------------------------------------------------------------------------- #
+# Every other automatic start: a route's session, an idea
+# --------------------------------------------------------------------------- #
+def _route_start(program="claude", step_program=""):
+    return {
+        "program": program,
+        "from": "route",
+        "route_start": {
+            "v": A.CARRY_V,
+            "plan": {
+                "steps": [
+                    {
+                        "kind": "agent",
+                        "title": "Fix it",
+                        "config": {"prompt": "x", "program": step_program},
+                    }
+                ]
+            },
+        },
+    }
+
+
+def test_a_routes_agent_command_goes_bare_with_its_flags_beside_it():
+    full = _route_start(
+        "claude --model opus --dangerously-skip-permissions",
+        "claude --model opus --dangerously-skip-permissions",
+    )
+    before = json.dumps(full)
+    sent, why = A.checked_start(full)
+    assert why == "" and sent["program"] == "claude"
+    assert sent["carried_launch"]["flags"] == ["--model", "opus"]
+    step = sent["route_start"]["plan"]["steps"][0]["config"]["program"]
+    assert step == "claude --model opus"
+    assert json.dumps(full) == before  # what starts here is as it was written
+
+
+@pytest.mark.parametrize(
+    "program, step, words",
+    [
+        ("claude --settings /home/me/s.json", "", "--settings"),
+        ("/home/me/bin/claude", "", "a path on this computer"),
+        ("claude", "claude --api-key sk-1", "at its route's stop Fix it"),
+    ],
+)
+def test_a_route_with_an_agent_command_that_cannot_travel_stays(program, step, words):
+    full = _route_start(program, step)
+    sent, why = A.checked_start(full)
+    assert sent is full and words in why
+    assert "s.json" not in why and "sk-1" not in why
+    assert A.held_stays(dict(full, _launch_stays=why), "flight") == why
+
+
+def test_the_receiver_checks_a_routes_commands_itself(monkeypatch):
+    armed = []
+    monkeypatch.setattr(
+        A, "arm_carried", lambda *a, **k: armed.append(a) or (None, "", 409)
+    )
+    for bad in (
+        _route_start("claude --settings x.json"),
+        _route_start("claude", "claude --settings x.json"),
+        dict(_route_start(), launch_args=["--dangerously-skip-permissions"]),
+    ):
+        _f, refused = A.receive_carried(
+            dict(bad, title="t", plan=A.ROUTE_CARRIED), {"device": "mac"}
+        )
+        assert refused is not None and refused.status_code == 400
+    assert armed == []

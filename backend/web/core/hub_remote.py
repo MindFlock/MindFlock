@@ -199,14 +199,14 @@ def _json(data: bytes):
 
 async def _lend(scope: dict) -> bool:
     """Whether THIS caller may use this device's credential for the others
-    (:func:`remote._may_lend_credential`, the forwarding path's own rule).
+    (:func:`remote.may_lend_credential`, the forwarding path's own rule).
     Every cache here is read and written ONLY for such a caller: what the
     owner was shown never reaches a caller who could not have asked for it,
     and such a caller's refusal never becomes what the owner sees."""
     from backend.web.core import remote as _remote
 
     try:
-        return bool(await _remote._may_lend_credential(scope or {}))
+        return bool(await _remote.may_lend_credential(scope or {}))
     except Exception:  # noqa: BLE001 — fail closed: uncached
         return False
 

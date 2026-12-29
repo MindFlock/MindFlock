@@ -248,6 +248,7 @@ from backend.web.core import guest_tunnel as _guest_tunnel
 from backend.web.core import devices_anywhere as _devices_anywhere
 from backend.web.core import hidden_sessions as _hidden_sessions
 from backend.web.core import quiet_sessions as _quiet_sessions
+from backend.web.core import work_open as _work_open
 from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import ownership as _ownership
@@ -312,6 +313,7 @@ from backend.mcp import playbooks as _playbooks
 from backend.web.core import test_plans as _test_plans
 from backend.web.core import window_refresh as _window_refresh
 from backend.web.core import worktree_setup as _wt_setup
+from backend.web.core import setup_trust as _setup_trust_mod
 from backend.web.core.proc import run_capped as _run_capped
 from backend.web.core import agent_state as _agent_state
 from backend.web.core import agent_block as _agent_block
@@ -897,6 +899,16 @@ async def lifespan(app: FastAPI):
                         path,
                     )
         except Exception:  # noqa: BLE001 — never block startup
+            pass
+    # With herdr: a session host an older MindFlock started hands its sessions
+    # to one running this code, before anything talks to a session. With tmux
+    # nothing of the session host is imported.
+    if mux.uses_host() and not mux.IS_WINDOWS:
+        try:
+            from backend.session.winmux import client as _host_client
+
+            await asyncio.to_thread(_host_client.refresh_host)
+        except Exception:  # noqa: BLE001 — the old host still answers
             pass
     # Give the event bus the server loop so user shell hooks (B3) can be
     # spawned fire-and-forget even when emit() happens on a worker thread.
@@ -2595,6 +2607,7 @@ def _session_snapshot(i, queues: dict) -> dict:
         wt = ""
     d["setup"] = _wt_setup.setup_summary(wt) if wt else None
     d["check"] = _wt_setup.check_summary(wt) if wt else None
+    d["approval"] = _setup_trust_mod.waits_row(i.Title)  # core.setup_trust
     pb = _ports.get(i.Title)
     d["ports"] = {"base": pb, "count": _ports.BLOCK_SIZE} if pb else None
     d["listening"] = _session_ports.row(i.Title)  # detected ports (cached)
@@ -2839,6 +2852,7 @@ def list_instances(request: Request) -> JSONResponse:
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
+            _work_open.overlay(cached)
             _session_view.overlay(cached)
             return _phone_marks.attach(
                 request,
@@ -2870,6 +2884,7 @@ def list_instances(request: Request) -> JSONResponse:
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
+    _work_open.overlay(snap)
     _session_view.overlay(snap)
     return _phone_marks.attach(
         request, JSONResponse(_guest_rows(request, snap + remote + _pending_rows()))
@@ -2945,7 +2960,8 @@ def disconnect_device(device: str) -> JSONResponse:
 async def refresh_devices() -> JSONResponse:
     """Sweep the tailnet now instead of on the next discovery tick (Settings →
     Devices' Refresh) and return the fresh ``GET /api/devices`` payload."""
-    await _remote.discover_now()
+    if not _auth.asked_by_stranger():  # they would be asked without the key
+        await _remote.discover_now()
     return JSONResponse(_remote.devices_json())
 
 
@@ -2990,7 +3006,12 @@ def _instances_tick() -> None:
                 and not _wt_setup.is_running(wt, "check")
             ):
                 _cfg = _wt_setup.load_config(wt)
-                if _cfg.check_command:
+                # Never by itself in someone else's folder: it runs their code.
+                from backend.providers import tree_guard as _tree_guard
+
+                if _cfg.check_command and not _tree_guard.untrusted(
+                    title=title, workdir=wt
+                ):
                     _wt_setup.start_check(title, wt, _cfg.check_command)
                     d["check"] = _wt_setup.check_summary(wt)
             # Before the emit: an agent that could not START (a drive not
@@ -5253,6 +5274,10 @@ def get_config(request: Request) -> JSONResponse:
             # Display name of the linked IDE (Settings → IDE) so the UI
             # can label its open/focus actions ("Cursor", "VS Code", …).
             "ide_name": ide_cfg.ide_name(),
+            # What sessions run in: tmux, herdr or winmux (native Windows).
+            # Names Settings' choice and shows the session menu's "Show in
+            # herdr".
+            "multiplexer": mux.backend(),
             # First-run gate: the setup checklist auto-shows only until the user
             # has ever created a session (or finished setup). See _mark_onboarded.
             "onboarded": _is_onboarded(),
@@ -5992,7 +6017,9 @@ def _rewrite_provisioned_launcher(inst, wt: str, title: str = "") -> bool:
     """
     if not getattr(inst, "Provisioned", False):
         return False
-    if not os.path.isfile(os.path.join(wt, provisioning.LAUNCHER_BASENAME)):
+    if not (
+        provisioning.launch_home(wt) or os.path.isfile(provisioning.launcher_path(wt))
+    ):
         return False
     scs = getattr(getattr(inst, "_git_worktree", None), "_provision_settings", None)
     if scs is None:
@@ -6000,7 +6027,7 @@ def _rewrite_provisioned_launcher(inst, wt: str, title: str = "") -> bool:
     try:
         from backend import workspace_setup as _ws
 
-        prompt_path = os.path.join(wt, provisioning.PROMPT_BASENAME)
+        prompt_path = provisioning.prompt_path(wt)
         prompt = ""
         if os.path.isfile(prompt_path):
             with open(prompt_path, encoding="utf-8") as f:
@@ -6846,6 +6873,9 @@ async def instance_send_to_device(
             {"error": "send a session from the computer it runs on", "code": "remote"},
             status_code=400,
         )
+    # It starts an agent there with this computer's key.
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if not git_available():
         return _no_git_response()
     inst, err = _inst_or_404(title)
@@ -6960,6 +6990,8 @@ async def instance_send_files(
             },
             status_code=400,
         )
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
@@ -7358,6 +7390,8 @@ async def instance_remote_control(
             },
             status_code=400,
         )
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if title not in ENGINE.instances:
         return JSONResponse(
             {"error": "instance not found: %s" % title}, status_code=404
@@ -8212,7 +8246,10 @@ async def instance_check_run(title: str) -> JSONResponse:
             {"error": "no [workspace] check_command configured in .mindflock.toml"},
             status_code=400,
         )
-    started = _wt_setup.start_check(title, wt, cfg.check_command)
+    # Off the loop: someone else's folder is read whole before it asks.
+    started = await asyncio.to_thread(
+        _wt_setup.start_check, title, wt, cfg.check_command
+    )
     if not started:
         return JSONResponse({"error": "check already running"}, status_code=409)
     return JSONResponse(
@@ -8266,7 +8303,9 @@ async def setup_trust_approve(request: Request, payload: dict = None) -> JSONRes
 
 @app.post("/api/setup-trust/decline")
 async def setup_trust_decline(request: Request, payload: dict = None) -> JSONResponse:
-    """Decline one waiting request (``{id}``): nothing of it runs; the
+    """Decline one waiting request (``{id}``; with ``session`` only that
+    session stops waiting on it: its route stop was skipped, nothing is
+    declined for the others): nothing of it runs; the
     sessions that waited stop waiting (setup ``declined``; a check reads as
     failed). The same text asks again next time. 403 unless the person, or
     a Needs you card's own step (the setup card's "Don't run…")."""
@@ -8280,7 +8319,15 @@ async def setup_trust_decline(request: Request, payload: dict = None) -> JSONRes
             {"error": "only you can decline commands a repository asks to run"},
             status_code=403,
         )
-    pid = str((payload or {}).get("id") or "") if isinstance(payload, dict) else ""
+    body = payload if isinstance(payload, dict) else {}
+    pid = str(body.get("id") or "")
+    who = str(body.get("session") or "")
+    if pid and who:
+        # Only this session stops waiting (its route stop was skipped).
+        req = await asyncio.to_thread(_st.withdraw, pid, who)
+        if req is None:
+            return JSONResponse({"error": "no such request waiting"}, status_code=404)
+        return JSONResponse({"ok": True, "declined": [], "withdrawn": who})
     req = await asyncio.to_thread(_st.decline, pid) if pid else None
     if req is None:
         return JSONResponse({"error": "no such request waiting"}, status_code=404)
@@ -11531,6 +11578,31 @@ def list_ides() -> JSONResponse:
     )
 
 
+@app.post("/api/instances/{title}/show-in-herdr")
+def instance_show_in_herdr(title: str) -> JSONResponse:
+    """Bring the session's pane to the front in herdr (Settings → General →
+    Run sessions in). The herdr window itself is the person's to open."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    if mux.backend() != "herdr":
+        return JSONResponse({"error": "sessions do not run in herdr"}, status_code=409)
+    name = _live_session_name(tmux.to_mindflock_tmux_name(title))
+    if name is None:
+        return JSONResponse({"error": "the session is not running"}, status_code=409)
+    out = mux.run(
+        ["tmux", "select-window", "-t", _exact_pane_target(name)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if out.returncode != 0:
+        return JSONResponse(
+            {"error": out.stderr.strip() or "herdr refused"}, status_code=502
+        )
+    return JSONResponse({"ok": True})
+
+
 @app.post("/api/instances/{title}/ide")
 async def instance_cursor(title: str) -> JSONResponse:
     """Open (or focus) the workspace in the configured IDE (Settings → Advanced;
@@ -12551,9 +12623,53 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
 # pre-commit result. Both are swept out of ``git add -A`` via _exclude_artifacts.
 _COMMIT_MSG_FILE = ".mindflock_commit_msg"
 _COMMIT_STATUS_FILE = ".mindflock_commit_status"
+#: worktree -> (when, its folder for the two files). Asked by the stage loop
+#: for every session, and the answer costs git calls while any tree is marked.
+_COMMIT_DIRS: Dict[str, tuple] = {}
+_COMMIT_DIR_S = 60.0
 
 
-def _commit_shell_command(skip: str = "") -> str:
+def _commit_file(wt: str, name: str, *, fresh: bool = False) -> str:
+    """Where the commit flow keeps ``name`` (:data:`_COMMIT_MSG_FILE`,
+    :data:`_COMMIT_STATUS_FILE`) for the worktree ``wt``: in the tree for the
+    person's own work, as before; in git's private folder for a tree nobody
+    here vouched for, so a file or link the tree commits (or a later pull
+    brings) is never believed nor written through. "" when that folder can't
+    be found (nothing is read or written then)."""
+    now = time.monotonic()
+    hit = _COMMIT_DIRS.get(wt)
+    if fresh or hit is None or now - hit[0] > _COMMIT_DIR_S:
+        if len(_COMMIT_DIRS) > 512:
+            _COMMIT_DIRS.clear()
+        hit = _COMMIT_DIRS[wt] = (now, _commit_dir(wt, fresh))
+    where = hit[1]
+    if not where:
+        return ""
+    return os.path.join(where, name if where == wt else name.lstrip("."))
+
+
+def _commit_dir(wt: str, fresh: bool) -> str:
+    """The folder :func:`_commit_file` keeps its files in, or ""."""
+    from backend.providers import tree_guard
+
+    if not tree_guard.untrusted(workdir=wt, fresh=fresh):
+        return wt
+    try:
+        cp = subprocess.run(
+            ["git", "-C", wt, "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+        )
+        return cp.stdout.strip() if cp.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _commit_shell_command(
+    skip: str = "", hooks: bool = True, private: Optional[bool] = None
+) -> str:
     """The POSIX shell one-liner the commit endpoint types into the session's
     interactive shell (so the user watches the pre-commit hooks run live).
 
@@ -12562,6 +12678,9 @@ def _commit_shell_command(skip: str = "") -> str:
     empty this function returns the ORIGINAL string byte for byte — the retry
     feature must not perturb the ordinary commit path, and several tests pin
     literal substrings of it.
+
+    ``hooks`` False (a tree nobody here vouched for, someone else's pull
+    request): the commit runs no git hook, since those run the tree's own code.
 
     Only the environment prefix is added: no ``tee``, no log file, no extra
     markers. Piping the commit through ``tee`` to let the shell inspect hook
@@ -12597,10 +12716,23 @@ def _commit_shell_command(skip: str = "") -> str:
     # Read the message from the (git-excluded) message file via -F rather than
     # -m, so a multiline message can't break the shell command typed into tmux
     # (literal newlines in -m would terminate the command early).
+    # A tree nobody here vouched for (``private``, by default when ``hooks``
+    # is False): both files live in git's private folder
+    # (:func:`_commit_file`), never in the tree.
+    private = (not hooks) if private is None else private
+    msgf = shlex.quote(_COMMIT_MSG_FILE)
+    status = _COMMIT_STATUS_FILE
+    lock = 'L="$(git rev-parse --absolute-git-dir)/mindflock_precommit.lock"; '
+    if private:
+        lock = (
+            'G="$(git rev-parse --absolute-git-dir)"; L="$G/mindflock_precommit.lock"; '
+        )
+        msgf = '"$G/%s"' % _COMMIT_MSG_FILE.lstrip(".")
+        status = '"$G/%s"' % _COMMIT_STATUS_FILE.lstrip(".")
     return (
         # Resolve the lock path once; keep it out of the worktree so nothing
         # running in the tree can sweep it while the hooks run.
-        'L="$(git rev-parse --absolute-git-dir)/mindflock_precommit.lock"; '
+        lock +
         # Drop any stale status marker from a PRIOR attempt up front: a
         # re-commit that is still running must never be read as the old
         # failure (nonzero status + dirty tree -> a false "interrupt" chip
@@ -12637,8 +12769,8 @@ def _commit_shell_command(skip: str = "") -> str:
         # pending, which is exactly the case reuse is for.
         "; [ $rc -eq 0 ] && rm -f {msgf} || true )"
     ).format(
-        msgf=shlex.quote(_COMMIT_MSG_FILE),
-        status=_COMMIT_STATUS_FILE,
+        msgf=msgf,
+        status=status,
         # Empty by default, so the rendered command is unchanged. shlex.quote
         # leaves a plain id list (letters, digits, '.', '_', '-', ',') unquoted,
         # so `git commit -F .mindflock_commit_msg` survives verbatim as a suffix.
@@ -12646,7 +12778,8 @@ def _commit_shell_command(skip: str = "") -> str:
         # The person's git identity (Settings → Your devices), when set: this
         # commit is MindFlock's, made on their behalf. Empty otherwise — the
         # repo's git config decides and the command is unchanged.
-        ident=_commit_identity(),
+        ident=("" if hooks else "-c core.hooksPath=%s " % shlex.quote(os.devnull))
+        + _commit_identity(),
     )
 
 
@@ -12678,15 +12811,25 @@ def _commit_into_shell(title: str, wt: str, msg: str, skip: str = "") -> Optiona
         _exclude_artifacts(Path(wt))
     except Exception:  # noqa: BLE001
         pass
+    # Never through a link: the file is replaced, not opened (scratch.write).
+    msg_path = _commit_file(wt, _COMMIT_MSG_FILE, fresh=True)
+    if not msg_path:
+        return "couldn't find this worktree's git folder"
     try:
-        with open(os.path.join(wt, _COMMIT_MSG_FILE), "w") as f:
-            f.write(msg)
+        from backend.session import scratch as _scratch
+
+        _scratch.write(msg_path, msg)
     except OSError:
         pass
     name, err = _ensure_shell_session(title, wt)
     if err is not None:
         return err
-    _send_to_shell(name, _commit_shell_command(skip))
+    from backend.providers import tree_guard
+
+    hooks = not tree_guard.untrusted(title=title, workdir=wt, fresh=True)
+    # The command reads the message from where it was written just now.
+    private = os.path.dirname(msg_path) != wt
+    _send_to_shell(name, _commit_shell_command(skip, hooks, private))
     return None
 
 
@@ -12715,7 +12858,7 @@ async def instance_commit(title: str, payload: dict) -> JSONResponse:
     if not wt:
         return JSONResponse({"error": "workspace not ready"}, status_code=409)
     msg = ((payload or {}).get("message", "") or "").strip()
-    msg_file = os.path.join(wt, _COMMIT_MSG_FILE)
+    msg_file = _commit_file(wt, _COMMIT_MSG_FILE)
     # On a re-commit no message is sent — reuse the last one so a pre-commit
     # failure can be retried (re-staging the auto-fixes) without re-typing.
     if not msg and os.path.isfile(msg_file):
@@ -12783,13 +12926,13 @@ async def instance_commit_message(title: str) -> JSONResponse:
 
     def _read() -> str:
         try:
-            with open(os.path.join(wt, _COMMIT_STATUS_FILE)) as f:
+            with open(_commit_file(wt, _COMMIT_STATUS_FILE)) as f:
                 if f.read().strip() in ("", "0"):
                     return ""
         except OSError:
             return ""  # no attempt recorded, or unreadable — nothing pending
         try:
-            with open(os.path.join(wt, _COMMIT_MSG_FILE)) as f:
+            with open(_commit_file(wt, _COMMIT_MSG_FILE)) as f:
                 return f.read().strip()
         except OSError:
             return ""
@@ -13505,7 +13648,7 @@ async def instance_merge_pr(title: str, payload: Optional[dict] = None) -> JSONR
         # The flow for this branch is done — reset it to the top. Clear any
         # commit-status leftover and drop the branch's remote-SHA answer.
         try:
-            os.unlink(os.path.join(wt, _COMMIT_STATUS_FILE))
+            os.unlink(_commit_file(wt, _COMMIT_STATUS_FILE))
         except OSError:
             pass
         _ORIGIN_SHA_CACHE.pop((wt, branch), None)
@@ -13939,6 +14082,10 @@ app.include_router(_ideas_routes.router)
 from backend.web.routes import projects as _projects_routes  # noqa: E402
 
 app.include_router(_projects_routes.router)
+# --- Open work, really done (wave 1.28): routes/work_open.py ---------------
+from backend.web.routes import work_open as _work_open_routes  # noqa: E402
+
+app.include_router(_work_open_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Decision cards, built once for every surface: routes/decisions.py -------
@@ -19190,8 +19337,10 @@ async def events_ws(ws: WebSocket) -> None:
         last_seq = since
         for env in _events.BUS.backlog(since):
             last_seq = max(last_seq, int(env.get("seq") or 0))
-            if guest is not None and not _guests.event_allowed(env, guest):
-                continue
+            if guest is not None:
+                if not _guests.event_allowed(env, guest):
+                    continue
+                env = _guests.event_view(env)
             await ws.send_json(env)
         while True:
             getter = asyncio.create_task(queue.get())
@@ -19206,8 +19355,10 @@ async def events_ws(ws: WebSocket) -> None:
             if seq and seq <= last_seq:
                 continue  # already delivered via the backlog replay
             last_seq = max(last_seq, seq)
-            if guest is not None and not _guests.event_allowed(env, guest):
-                continue
+            if guest is not None:
+                if not _guests.event_allowed(env, guest):
+                    continue
+                env = _guests.event_view(env)
             await ws.send_json(env)
     except WebSocketDisconnect:
         pass

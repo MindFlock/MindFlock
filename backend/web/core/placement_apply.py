@@ -417,8 +417,8 @@ def held_stays(payload: Dict[str, Any], kind: str) -> str:
         why = ticket_stays(payload["ticket"])
         if why:
             return why
-    # Its effort level or launch flags can't travel (place_ticket decided,
-    # core.placement_flags): never forwarded, as every ``_`` key.
+    # Its effort level or launch flags can't travel (place_ticket or
+    # checked_start decided): never forwarded, as every ``_`` key.
     why = str(payload.get("_launch_stays") or "")
     if why:
         return why
@@ -460,6 +460,20 @@ def _alone() -> bool:
     return not _x.linked()
 
 
+#: title → the last "why it waits here" noted: a start that asks again on
+#: every tick is one line in the log, not one per tick.
+_NOTED: Dict[str, str] = {}
+
+
+def _worth_a_note(title: str, why: str) -> bool:
+    if _NOTED.get(title) == why:
+        return False
+    if len(_NOTED) > 500:
+        _NOTED.clear()
+    _NOTED[title] = why
+    return True
+
+
 def would_wait() -> bool:
     """Whether an automatic start would wait in the launch gate now (others
     already wait, or the gate says wait). Never raises (unknown = no)."""
@@ -471,6 +485,47 @@ def would_wait() -> bool:
         return _gate.decide("auto").get("decision") != "go"
     except Exception:  # noqa: BLE001
         return False
+
+
+def _say_why_not(decision: Optional[Dict[str, Any]], why: Optional[List[str]]) -> None:
+    """Puts one sentence in ``why``: what kept each other linked computer
+    from taking a start ("mac-mini is on battery"). A start never stays here
+    in silence while another computer is linked. Never raises."""
+    if why is None or why:
+        return
+    try:
+        from backend.web.core import placement as _placement
+
+        rows = (decision or {}).get("candidates")
+        if rows is None:
+            # Not weighed at all: Auto is off here, or no other computer
+            # that can take a start is answering.
+            if _placement_auto_off():
+                why.append("automatic placement is off on this computer")
+                return
+            rows = [
+                {
+                    "label": _placement.name_of(c),
+                    "excluded": _placement.constraints({}, c),
+                }
+                for c in _placement.candidates()
+                if not c.get("here")
+            ]
+        said = [
+            "%s %s" % (r.get("label") or r.get("device"), r["excluded"])
+            for r in rows
+            if not r.get("here") and r.get("excluded")
+        ]
+        if said:
+            why.append("; ".join(said))
+    except Exception:  # noqa: BLE001 — a missing sentence never blocks a start
+        return
+
+
+def _placement_auto_off() -> bool:
+    from backend.web.core import placement_store as _store
+
+    return _store.load().get("auto") == "off"
 
 
 def choose_held(
@@ -491,6 +546,7 @@ def choose_held(
 
     decision = _placement.advise(dict(payload, spawned=True, automatic_move=True))
     if not decision or decision.get("blocked"):
+        _say_why_not(decision, why)
         return None
     need = _needs_of(payload)
     old: List[str] = []
@@ -525,11 +581,13 @@ def choose_held(
             elif "ticket" in lacks:
                 what = "a ticket's start"
             else:
-                what = "a ticket's effort level and launch flags"
+                what = "a start's effort level and launch flags"
             why.append(
                 "%s runs an older MindFlock that can't take %s yet"
                 % (" and ".join(dict.fromkeys(old)), what)
             )
+        else:
+            _say_why_not(decision, why)
         return None
     best = sorted(rows, key=lambda r: (-(r.get("score") or 0), r.get("device") or ""))[
         0
@@ -662,6 +720,11 @@ async def place_held_why(
     full = dict(payload)
     if isinstance(carried, dict):
         full["route_start"] = carried
+    # ``sent`` is what may leave; ``full`` keeps the person's own agent
+    # command for a start that ends up here.
+    sent, cant = checked_start(full)
+    if cant:
+        full["_launch_stays"] = cant
     title = str(payload.get("title") or "").strip()
     stays = held_stays(full, kind)
     told = kind in ("flight", "ticket") or isinstance(carried, dict)
@@ -669,6 +732,11 @@ async def place_held_why(
         return None, ""
     if not await asyncio.to_thread(would_wait):
         return None, ""
+    if not title:
+        # A route's start has no name yet: every line about it says which.
+        from backend.web.core.session_create import title_from_prompt
+
+        title = title_from_prompt(str(payload.get("prompt") or "")) or "untitled"
     if stays:
         # Decided here, with its reason, once it would wait: a route flown
         # here, or a start that needs what only this computer has.
@@ -683,9 +751,9 @@ async def place_held_why(
             )
         return None, stays
     old: List[str] = []
-    decision = await asyncio.to_thread(choose_held, full, old)
+    decision = await asyncio.to_thread(choose_held, sent, old)
     if decision is None:
-        if old:
+        if old and _worth_a_note(title, old[0]):
             _log.record(
                 "place",
                 title,
@@ -697,11 +765,7 @@ async def place_held_why(
     dev = _device(decision["device"])
     if dev is None:
         return None, "%s went offline" % decision.get("label")
-    body = dict(full)
-    if not title:
-        from backend.web.core.session_create import title_from_prompt
-
-        title = title_from_prompt(str(payload.get("prompt") or "")) or "untitled"
+    body = dict(sent)
     name, answered = await _free_name(dev, title)
     if answered is None:
         why = "%s is not answering" % decision.get("label")
@@ -1148,7 +1212,7 @@ def receive_carried(
             "computers",
             "not_placed",
         )
-    if launch is not None or isinstance(ticket, dict):
+    if launch is not None or block is not None or isinstance(ticket, dict):
         # Checked again here, with this computer's own provider data, before
         # anything is armed: the sender is not trusted with the allow-list.
         refused = apply_launch(payload, launch)
@@ -1156,6 +1220,9 @@ def receive_carried(
             return None, refused
     if block is None:
         return None, None
+    block, why = checked_steps(block)
+    if why:
+        return None, _bad_carried(why)
     title = str(payload.get("title") or "").strip()
     flight, why, status = arm_carried(
         title, block, repo=str(payload.get("repo_path") or "")
@@ -1188,6 +1255,63 @@ def _bad_launch(error: str) -> JSONResponse:
         {"error": error, "code": "bad_launch", "field": "carried_launch"},
         status_code=400,
     )
+
+
+def checked_steps(block: Any) -> Tuple[Any, str]:
+    """A route's own agent commands (an agent stop may name one) held to the
+    allow-list → ``(the block to use, "")`` or ``(block, why)``: a path, a
+    setting or a flag MindFlock does not know is refused, a
+    permission-lowering flag is left out (the computer that flies it uses its
+    own default). The given block is not changed. Pure."""
+    import shlex
+
+    from backend.web.core import placement_flags as _flags
+
+    plan = block.get("plan") if isinstance(block, dict) else None
+    steps = plan.get("steps") if isinstance(plan, dict) else None
+    if not isinstance(steps, list):
+        return block, ""
+    out = []
+    for st in steps:
+        cfg = st.get("config") if isinstance(st, dict) else None
+        program = cfg.get("program") if isinstance(cfg, dict) else None
+        if not program:
+            out.append(st)
+            continue
+        exe, argv, why = _flags.split_agent(str(program))
+        flags: Tuple[str, ...] = ()
+        if not why:
+            flags, why = _flags.check(exe, argv)
+        if why:
+            where = str(st.get("title") or st.get("kind") or "agent")[:80]
+            return block, "at its route's stop %s, %s" % (where, why)
+        if argv:
+            st = dict(st, config=dict(cfg, program=shlex.join([exe, *flags])))
+        out.append(st)
+    return dict(block, plan=dict(plan, steps=out)), ""
+
+
+def checked_start(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+    """(sender) An automatic start as it may be sent → ``(copy, "")`` or
+    ``(payload, why it stays)``: its agent command goes bare with the flags
+    that may travel in ``carried_launch``, and its route's stops through
+    :func:`checked_steps`. A ticket's command was checked by its own door
+    (:func:`place_ticket`). ``payload`` is not changed. Pure."""
+    if payload.get("_launch_stays"):
+        return payload, str(payload["_launch_stays"])
+    out = dict(payload)
+    if payload.get("carried_launch") is None and payload.get("program"):
+        program, launch, why = launch_for(str(payload["program"]), "")
+        if why:
+            return payload, why
+        out["program"] = program
+        if launch is not None:
+            out["carried_launch"] = launch
+    if payload.get("route_start") is not None:
+        out["route_start"], why = checked_steps(payload["route_start"])
+        if why:
+            return payload, why
+    return out, ""
 
 
 def _receiver_program() -> str:
@@ -1234,7 +1358,8 @@ def launch_for(program: str, effort: Any) -> Tuple[str, Optional[dict], str]:
 
 
 def apply_launch(payload: Dict[str, Any], launch: Any) -> Optional[JSONResponse]:
-    """(receiver) A placed ticket's start, or one carrying ``carried_launch``:
+    """(receiver) A placed ticket's or route's start, or one carrying
+    ``carried_launch``:
     its agent command and carried flags are checked with this computer's own
     provider data (core.placement_flags) and its rung validated → a 400
     refusal (nothing is made; the sender starts it at home), or None with
@@ -1256,7 +1381,7 @@ def apply_launch(payload: Dict[str, Any], launch: Any) -> Optional[JSONResponse]
     for key in ("launch_args", "extra_launch_args"):
         if key in payload:
             return _bad_launch(
-                "a ticket's launch flags travel only in carried_launch, where "
+                "a start's launch flags travel only in carried_launch, where "
                 "they are checked"
             )
     launch = launch or {}
@@ -2509,6 +2634,17 @@ def _not_theirs(rec: Dict[str, Any], who: Optional[dict]) -> bool:
     return bool(rec.get("verified")) and not who.get("verified")
 
 
+def _sessions_known() -> None:
+    """Raises StoreUnreadable while this server hasn't read its saved
+    sessions: which ones it has can't be told, so nor what became of a
+    start."""
+    from backend.web import server as _server
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    if not getattr(_server.ENGINE, "instances_loaded", True):
+        raise StoreUnreadable("MindFlock there couldn't read its saved sessions")
+
+
 def _received(rid: str, who: Optional[dict], exists) -> Tuple[Optional[dict], Any]:
     from backend.web.core import spawn_intent as _spawn_intent
 
@@ -2523,13 +2659,20 @@ def _received(rid: str, who: Optional[dict], exists) -> Tuple[Optional[dict], An
             {"error": "only the device that sent it may ask", "code": "not_origin"},
         )
     if rec.get("orphaned"):
+        if exists is None:
+            _sessions_known()
         # Nothing creates it any more (an earlier run of this server, a
         # create that raised): it started only if the session it made is
         # here, by the title it was made under (spawn_intent.place_made) —
         # never by the name it asked for, which may be an older session's.
         made = str(rec.get("made") or "")
         if made and (exists or _local_exists)(made):
-            rec = _spawn_intent.place_mark_done(rid, made)
+            if rec.get("state") == "done":
+                # Lost before it was on disk, and what is here now was not
+                # brought back by the restart: another one of that name.
+                rec.update(orphaned=False, starting=True)
+            else:
+                rec = _spawn_intent.place_mark_done(rid, made)
     elif _spawn_intent.place_starting(rec):
         # Answered, but its session is still starting: a restart here would
         # lose it, so it is not "started" yet. Gone already (its start
@@ -2579,6 +2722,59 @@ def received_status(
     return 200, _received_body(rid, rec)
 
 
+def _lost_agent_ended(rec: Dict[str, Any]) -> bool:
+    """Whether nothing runs any more of a placed start this server lost in a
+    restart before its session was on disk (``rec``, its receipt). Its agent
+    may still run in tmux, where nothing shows it; the start goes on
+    elsewhere once cancelled, and two agents never work on one task, so that
+    one is ended here. Only when it is certainly that start's: no session in
+    memory or saved has its tmux name (two titles can share one), and the
+    tmux session was made after the request began, in a folder MindFlock
+    makes. (``x_sh`` is the shell of ``x``.) Anything else is left alone and answers False: the sender keeps
+    waiting, and a person decides."""
+    from backend import config as _config
+    from backend.session import mux
+    from backend.session import tmux as _tmux
+    from backend.web import server as _server
+    from backend.web.core import placement_handoff as _handoff
+    from backend.web.core import setup_trust as _setup_trust
+
+    try:
+        name = _tmux.to_mindflock_tmux_name(str(rec.get("made") or ""))
+        got = _handoff._tmux_identity(name)
+        if got is None:
+            return True
+        # Read as it is: LoadState answers "none" for a damaged file.
+        state = os.path.join(_config.GetConfigDir(), "state.json")
+        saved: Any = []
+        if os.path.exists(state):
+            with open(state, encoding="utf-8") as fh:
+                saved = json.load(fh).get("instances") or []
+        if isinstance(saved, str):
+            saved = json.loads(saved) or []
+        titles = [str(x["title"]) for x in saved]
+        titles += list(_server.ENGINE.instances)
+        # tmux tells whole seconds.
+        began = float(rec.get("began") or 0)
+        after = began > 0 and got["created"] >= int(began)
+        theirs = [_tmux.to_mindflock_tmux_name(t) for t in titles]
+        if name in theirs or name in [t + "_sh" for t in theirs]:
+            # That session's own agent. It was there before, so the lost
+            # start never got one; made since, whose it is can't be told.
+            return began > 0 and not after
+        path = os.path.realpath(got["path"])
+        roots = [os.path.realpath(_config.GetConfigDir())]
+        roots += _setup_trust.provisioning_roots()
+        if not after or not any(path.startswith(r + os.sep) for r in roots):
+            return False
+        mux.run(
+            ["tmux", "kill-session", "-t", "=" + name], capture_output=True, timeout=15
+        )
+        return _handoff._tmux_identity(name) is None
+    except Exception:  # noqa: BLE001 — can't tell: it may still run
+        return False
+
+
 def received_cancel(
     rid: str, who: Optional[dict] = None, *, exists: Optional[Callable] = None
 ) -> Tuple[int, dict]:
@@ -2593,8 +2789,13 @@ def received_cancel(
         rec, refused = _received(rid, who, exists)
         if refused is not None:
             return refused
-        if rec is not None and rec.get("state") == "done" and not rec.get("orphaned"):
+        orphaned = bool(rec and rec.get("orphaned"))
+        if rec is not None and rec.get("state") == "done" and not orphaned:
             return 200, _received_body(rid, rec)
+        # (One still queued has no agent: it is taken out of the queue below.)
+        lost = orphaned and rec.get("made") and not _queued_for(rid)[0]
+        if lost and not _lost_agent_ended(rec):
+            return 200, {"request_id": rid, "state": "in_progress"}
         queued, starting = _queued_for(rid)
         if starting:
             # Its queued create is being made right now: ask again.

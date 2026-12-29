@@ -187,12 +187,23 @@ have sent.
   never taken: "switch the invoice pdf to dark mode" or "move the auth code
   to a new module" are sent as before.
 - **Where new work runs:** in the project the text names, else in the project
-  of the session you are on. A task that shares only one word with a running
-  session's task is not sent there: it starts a new session, and that session
-  is offered second. Shared words alone never send new work into a session
-  that is waiting on you or in the middle of a turn, on the desktop or the
-  phone: it starts a new session, the line says why, and that session is
-  offered. Its name or @name still sends to it.
+  of the session you are on.
+- **Follow-ups go back to the session that did the work:** by its name, by
+  two words of its task, or by one word no other session has ("did the
+  migration finish?"). A session in the middle of a turn gets it next: it
+  waits in that session's queue, and the line says so. One that is asleep,
+  merged, or closed in the last 14 days is woken or reopened, and the line
+  says that before anything is sent. When it could be two sessions, or the
+  words point at nothing ("yes", "try again"), it is held and asks.
+- **Short answers:** "postgres" goes to the one session whose question offers
+  it, as your answer. A command, a permission or a plan is never approved
+  this way.
+- **Sent to the wrong session?** The **You sent: …** line on its tile has
+  **Move it…**: pick the session it was for, or New session. The first agent
+  is told to disregard it; if it already acted, MindFlock says so first and
+  undoes nothing. While you type in a session's Queue or route box, a quiet
+  line says when the words clearly belong to another session, and offers to
+  send them there.
 - **@name** at the front sends the text to that session; a near miss
   ("@dark-mood" for dark-mode) still finds it. A name that is no session
   says **No session called zebra** and lists the running sessions to send it
@@ -223,6 +234,24 @@ timer. It has two tabs:
   and what a run usually costs. Each row's **Run now ▾** has Pause, Edit and
   Skip next.
 
+### Not done yet
+
+**Not done yet** (the lower bar in Needs you, and a line on the phone's Home)
+lists everything you started that isn't live and checked, in groups: Something's
+wrong, Waits for you, Checking it live, Waits for the deploy, Being built.
+A row says what it waits for, how long, and has one button at most: **Send it
+back** gives the session what the live check saw, **Open card** goes to the
+card that asks. The rest is under the row's ⋯: **Something's wrong** (your words go
+to the session), **Set aside**, **Open session**. A row that was sent back reads "Sent
+back", then "Being fixed"; when the note couldn't be given, it says so. More
+than eight old unmerged pieces fold into one line at the end, with **Set them
+all aside** and one Undo. Work leaves the list when a check found it working
+where it runs, when you say it works, or, in a project that runs nowhere,
+when it is merged.
+
+A live check runs with your agents' usual permissions. It is told to look and
+change nothing; that is an instruction, not a lock.
+
 ## Your list
 
 **Needs you › Your list** (Alt+T) holds chores for you, not for agents:
@@ -236,6 +265,25 @@ timer. It has two tabs:
 - **Ideas:** things you might want built some day. An idea waits until you
   start it. **Start ideas by themselves when usage is low** is off unless you
   turn it on.
+
+## Open work: merged is not done
+
+Every session's branch is open work until it is really done. In a project
+that runs somewhere, that means an agent checked it there and it works.
+Open work stays listed when its session closes, sleeps or moves to another
+computer. Each item says its stage and what it waits for: being built, needs
+you, waiting for the deploy, checking it live, live check failed. Done work
+stays for 7 days.
+
+- **After a project's first merge** Needs you asks once: "Where does
+  <project> run once it's merged?" Answer **It runs here...**, **Nothing to
+  deploy** or **Not now**.
+- **A live check only looks.** It never signs up, buys, sends messages,
+  deploys or changes real data, and never asks for a password or key. When
+  every step passed with evidence, the work is done with no card, and it
+  shows in While you were away. Otherwise you get one card: **It works** or
+  **Something's wrong...** with a note, which goes to the session (it is
+  reopened when it was closed).
 
 ## Routes
 
@@ -2531,8 +2579,8 @@ asked*, *Failed: npm test, 2 of 43 tests*, *Waits for Personal to reset at
 tinted and never says how long. While the agent works the sentence is the
 session's **purpose** (`purpose` on `/api/instances`), else its task headline,
 its newest prompt, or the task it was created with (`Instance.Task`); what
-MindFlock itself is doing to it (*Pushing…*, *Needs your approval* for new
-setup commands) takes the line while it lasts; right after you send it
+MindFlock itself is doing to it (*Pushing…*, *Waits for your approval to run
+its project's setup commands*) takes the line while it lasts; right after you send it
 something it says *You sent: …* until the agent replies. Its two slots: the
 compact decision card takes the sentence's place while the session needs you,
 and the route strip folds into the line's right end (or sits under the card).
@@ -2938,7 +2986,9 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   see [Branch session](#branch-session)) · **Open in <IDE>** *your code editor*
   (`Ctrl+K O`; a double-click on the row — not its name, which renames — does
   the same; left out once `GET /api/ides`
-  says the configured editor isn't installed here) · **Open preview ↗** `:port`
+  says the configured editor isn't installed here) · **Show in herdr** (only
+  when sessions run in [herdr](herdr.md): brings the session's pane to the front there) ·
+  **Open preview ↗** `:port`
   when the session serves one · **Select** (`Ctrl+click`) · **Hide/Show
   window** (`Ctrl+K H`; the session keeps running) · **Setup log** once
   the worktree has been prepared (the tail of `.mindflock_setup.log`: pin
@@ -10593,30 +10643,45 @@ A few screens got quieter:
   comes back by itself when one of those moves. Ignored rows sit in their
   own fold, **Ignored by you (until they change)**, with **Show again**
   (`{id, undo: true}`).
-- **Waiting for your approval** (`components/setup/SetupApproval.tsx`, on
-  every session pane above its body): the commands a repository's
-  `.mindflock.toml` asks MindFlock to run (`setup_commands`,
-  `check_command`) and a provisioned workspace's
-  `auto_fix_precommit_hook.py` run only once you approved their exact text
-  (`core/setup_trust.py`, [configuration.md](configuration.md)). Until then
-  the card says what waits ("acme/app asks MindFlock to run new or changed
-  setup commands. Nothing of it has run; this session's queued prompts wait
-  for your answer."), shows the exact text and the start of its SHA-256,
-  with **Approve and run** and **Don't run** (`POST
-  /api/setup-trust/approve` / `decline`, person-only). One shared query
-  (`GET /api/setup-trust`, every 30 s and on `session.setup_approval`), so
-  ten panes make one request; a toast names the repository when something
-  new waits, and a To-do item does the same for whoever isn't looking. The
-  same card lists `[workspace] secrets` names that aren't set anywhere the
-  session sees them.
-  The session's step chip (`lib/stage.ts`) says it too: **needs your
-  approval** (setup waits; blocked tone) and **setup not run** after **Don't
-  run**; **checks need approval** / **checks declined**, with the smaller
-  check chip reading **Checks: approve?** / **Checks declined** (an ordinary
-  failure still reads **Checks ✗**). An armed autopilot chain notes "waiting
-  for your approval of the repository's setup commands" (or "…check
-  command") instead of looking stuck, and a declined check stops the chain
-  with that reason rather than sending the agent to "fix" it.
+- **Waits for your approval.** MindFlock runs a repository's own commands
+  (its `.mindflock.toml` `setup_commands` and `check_command`, a provisioned
+  workspace's `auto_fix_precommit_hook.py`), a full dependency install, an
+  agent in a folder whose settings files may not be yours, or a command in a
+  folder whose code may not be yours, only once you approved the exact text
+  (`core/setup_trust.py`, [configuration.md](configuration.md) "Trust"). Each
+  open request is **one card** the server builds (`core/decision_kinds.py`
+  `trust_card`), and every place shows that card with the same words: Needs
+  you, the session's pane (its compact card), the corner card, the phone and
+  `mindflock answer`. Its headline asks the question ("acme/app wants to run
+  its setup commands", "Install dependencies for api?", "Start claude in
+  pr-7?", "Is the code in old-one yours?", "Run npm test in api?"); its
+  look-at line is the server's one-line reason, with whose pull request it
+  is when MindFlock knows; **What would run** folds the exact text, whole, in
+  a box that scrolls inside the card (text only; control characters arrive
+  escaped and stay so). The buttons say what each does, and each No says how
+  to be asked again. On a route, the stop and the command are one card, with
+  **Skip this stop** beside Don't run (which stops the route).
+  - *Nothing approves by accident.* Every answer names the hash of the text
+    on screen; a text that changed while you looked is redrawn with "This
+    changed while you looked: read it again", and the click does nothing.
+    No key answers the card until you open What would run or click the card
+    (`lib/approvalRead.ts`; until then a key says so), its Yes never takes a
+    key at all, the corner card's Y only opens it on Needs you (Enter does
+    nothing there), and a notification never offers its Yes. A request with
+    no text to approve has no Yes, and the card says why.
+  - *After the answer* the toast says what happens now (the server's
+    effect line).
+  - *Where it waits.* The row, the tile and the phone say **Waits for your
+    approval** (`words.json` `waits.approval`; the rail chip shortens it to
+    *Waits* with the whole word on the row's second line); the tile's line
+    says what it waits to do. A schedule whose precheck waits says so on its
+    row, and a stalled follow-up names the held command.
+  - The pane keeps one note of its own (`components/setup/SetupApproval.tsx`):
+    `[workspace] secrets` names that aren't set anywhere the session sees
+    them. An armed autopilot chain notes "waiting for your approval of the
+    repository's setup commands" (or "…check command") instead of looking
+    stuck, and a declined check stops the chain with that reason rather than
+    sending the agent to "fix" it.
 - **Site traffic** (key `traffic`, `--mindflock-dev` shell only;
   `screens/Traffic.tsx`, pure rules in `lib/traffic.ts`; reads
   `GET /api/traffic`, see [web-api.md](web-api.md)). The maintainer's reach

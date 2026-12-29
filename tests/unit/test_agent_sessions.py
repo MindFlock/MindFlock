@@ -406,11 +406,19 @@ def test_session_probe_exception_is_unknown(monkeypatch):
 # _ensure_agent_session
 # --------------------------------------------------------------------------- #
 class FakeInst:
-    def __init__(self, wt="/wt", program="claude", in_place=False, launch_args=()):
+    def __init__(
+        self,
+        wt="/wt",
+        program="claude",
+        in_place=False,
+        launch_args=(),
+        provisioned=True,
+    ):
         self._wt = wt
         self.Program = program
         self.InPlace = in_place
         self.LaunchArgs = launch_args
+        self.Provisioned = provisioned
 
     def GetWorktreePath(self):
         return self._wt
@@ -523,6 +531,18 @@ def test_ensure_agent_uses_launcher_when_present(rec, monkeypatch):
     new = rec.argvs("new-session")[0]
     assert new[-1] == "WRAP</wt/.mindflock_launch.sh>"
     assert not hasattr(prov, "last_ctx")  # provider command path not taken
+
+
+def test_ensure_agent_ignores_a_launcher_of_a_session_that_is_not_provisioned(
+    rec, monkeypatch
+):
+    # A plain session has no launcher: a `.mindflock_launch.sh` in its tree
+    # (committed, or brought by a pull) is not run; the provider's command is.
+    rec.responses = {"has-session": FakeProc(1), "new-session": FakeProc(0)}
+    prov = FakeProvider(natural=False)
+    _wire_agent(monkeypatch, prov, marker=None, isfile=True)
+    agent_sessions._ensure_agent_session(FakeInst(provisioned=False), "Title")
+    assert rec.argvs("new-session")[0][-1] == "WRAP<claude --continue>"
 
 
 def test_ensure_agent_inplace_ignores_launcher(rec, monkeypatch):

@@ -45,9 +45,11 @@ export interface PaneStatusProps {
   route?: ((size: RouteSize) => ReactNode) | null;
   /** The full progress line, when the tile is alone on screen. */
   line?: ReactNode;
+  /** After the sentence: Move it… while it says "You sent: …" (wave 1.28). */
+  after?: ReactNode;
 }
 
-export function PaneStatus({ status, focused, decision, route, line }: PaneStatusProps) {
+export function PaneStatus({ status, focused, decision, route, line, after }: PaneStatusProps) {
   const card = status.needsYou && decision ? decision({ focused }) : null;
   const inline = !card && !line && route ? route("inline") : null;
   const strip = card && !line && route ? route("strip") : null;
@@ -63,6 +65,7 @@ export function PaneStatus({ status, focused, decision, route, line }: PaneStatu
           <span className="tile-status-text" title={status.tip ? status.sentence + "\n\n" + status.tip : status.sentence}>
             {status.sentence}
           </span>
+          {after ? <span className="tile-status-after">{after}</span> : null}
           {inline ? <span className="tile-status-route">{inline}</span> : null}
         </div>
       )}
@@ -94,13 +97,16 @@ export function PaneStatusBody({ title, status, hidden }: { title: string; statu
         <Empty icon="st-waiting" title={status.sentence} />
       </div>
     );
+  // Asleep with work to check (tileStatus: the review icon): the review
+  // leads, "asleep" second; Wake it now stays (judge 9, finding 3).
+  const review = status.icon === "st-review";
   if (status.body === "asleep")
     return (
       <div className={cls} role="status">
         <Empty
-          icon="st-waiting"
-          title="Asleep"
-          line="Wakes on your next message"
+          icon={review ? "st-review" : "st-waiting"}
+          title={review ? "Ready to review" : "Asleep"}
+          line={review ? "Asleep: wakes on your next message" : "Wakes on your next message"}
           action={{ label: "Wake it now", variant: "quiet", onClick: () => void wakeSession(title) }}
         />
       </div>

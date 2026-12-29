@@ -104,21 +104,27 @@ var MindFlockStack = (function () {
   // test_phone_stack.py keeps the two equal): kind → the ops it may make, or
   // null for every op the card offers. A kind not named: every op.
   var ANSWER_ONLY_OPS = {
-    setup: ["no", "open"],
+    setup: ["no", "open", "skip"],
     budget: ["no", "open"],
     scope: ["no", "open"],
     branch_moved: ["no", "open"],
     pr_checks: null,
     overlap: null,
     memory: ["yes", "no"],
+    // Open work's live check: every answer is the person's (Something's
+    // wrong gives their note to the session); where a project runs is a
+    // setting, so only Not now.
+    live_check: null,
+    project_production: ["later"],
   };
   // What a hidden answer does that such a phone may not (the refusal's words).
   var COMPUTER_WHY = {
-    setup: "it runs commands",
+    setup: "it runs code that may not be yours",
     budget: "it spends money",
     scope: "it changes what the agent may touch",
     branch_moved: "it sends work out of your computer",
     memory: "it changes a setting",
+    project_production: "it changes a setting",
   };
   // The note sheet's question: a copy of core/decisions.py _NOTE_ASKS (the
   // words of the server's own 400), kept equal by the same test.
@@ -228,6 +234,13 @@ var MindFlockStack = (function () {
     var B = W && W.MindFlockBridge;
     if (B && typeof B.haptic === "function") B.haptic(kind);
   }
+  // The trust of a card about held-back code ({ id, hash, kind }), or null.
+  function exactOf(card) {
+    return card && card.trust && str(card.trust.hash) ? card.trust : null;
+  }
+  // Its line when the text it showed changed (core/decision_kinds
+  // CHANGED_WHILE_SHOWN).
+  var CHANGED_EXACT = "This changed while you looked: read it again";
   function opAllowed(kind, op, answerOnly) {
     if (!answerOnly) return true;
     var ops = has(ANSWER_ONLY_OPS, str(kind)) ? ANSWER_ONLY_OPS[str(kind)] : null;
@@ -270,8 +283,21 @@ var MindFlockStack = (function () {
       computer = "Answer \u201c" + word(hidden[0]) + "\u201d on your computer: " +
         (COMPUTER_WHY[kind] || "this phone can only answer") + ".";
     }
+    // "Where does <project> run once it's merged?" (wave 1.28): its three
+    // answers are this page's own (PUT /api/projects/production, the
+    // desktop's card and Settings the same), never a swipe.
+    // The server names the project `project` {slug, project}.
+    var pj = card.project || card.production;
+    var production = kind === "project_production" && pj && str(pj.slug)
+      ? { slug: str(pj.slug), project: str(pj.project) || str(card.subject) || str(pj.slug),
+        // No and Not now are the server's answers when it serves them.
+        no: card.no && card.no.op ? str(card.no.op) : "",
+        later: (Array.isArray(card.extras) ? card.extras : []).filter(function (x) { return x && x.op === "later"; }).length ? "later" : "",
+        suggest: prodSuggest(pj.suggest) } : null;
+    if (production) { yes = null; no = null; rows = []; extras = []; }
     var label = yes ? str(yes.label) : "";
     return {
+      production: production,
       kind: kind, yes: yes, no: no, rows: rows, more: !!(choice && choice.more),
       // The server's one line when the card has no answer to press here (a
       // question that asks several things at once, or one it couldn't read).
@@ -282,6 +308,10 @@ var MindFlockStack = (function () {
       // server marked it careful (an approval that goes to customers).
       careful: !!(yes && (yes.careful || /^Do it anyway\b/.test(label))),
       note: !!(no && no.note_required),
+      yesNote: !!(yes && yes.note_optional),
+      // Held-back code: answered by a tap only, never a swipe, and its
+      // exact text is one tap away under "What would run".
+      exact: !!exactOf(card),
       answerOnly: !!answerOnly,
     };
   }
@@ -299,6 +329,7 @@ var MindFlockStack = (function () {
   function act(f, dir) {
     if (dir === "up") return { act: "next" };
     if (dir === "down") return { act: "back" };
+    if (f.exact && (dir === "right" || dir === "left")) return { act: "none" };
     if (dir === "right") {
       if (!f.yes || f.rows.length) return { act: "none" };
       return f.outward ? { act: "confirm" } : { act: "send", op: str(f.yes.op) };
@@ -311,7 +342,8 @@ var MindFlockStack = (function () {
   }
   // The hint line under the card: what each swipe does here.
   function hint(f) {
-    if (f.rows.length) return "Tap an answer \u00b7 Swipe \u2191 next";
+    if (f.rows.length || f.production) return "Tap an answer \u00b7 Swipe \u2191 next";
+    if (f.exact) return "Read \u201cWhat would run\u201d, then tap an answer \u00b7 Swipe \u2191 next";
     var sw = [];
     if (f.yes && !f.outward) sw.push("\u2192 " + word(f.yes.label));
     if (f.no) sw.push("\u2190 " + word(f.no.label));
@@ -364,6 +396,10 @@ var MindFlockStack = (function () {
   // What a Looks good press sends with it: how far its button said, and
   // its words. The server does exactly that or nothing (409 "changed").
   function seenBody(card, op) {
+    // A card about held-back code (backend core/decision_kinds trust_card):
+    // every answer names the hash of the text it showed, so a text that
+    // changed while it was read is refused, never approved.
+    if (exactOf(card) && str(op) !== "open") return { hash: str(card.trust.hash) };
     var rv = card && card.kind === "review" ? card.review : null;
     if (!rv || typeof rv.far !== "string" || !card.yes || str(card.yes.op) !== str(op)) return {};
     return { far: rv.far, words: { label: str(card.yes.label), effect: str(card.yes.effect) } };
@@ -680,7 +716,7 @@ var MindFlockStack = (function () {
     }
     btns.hidden = false;
     box.appendChild(cardEl(c, f));
-    if (cards().length > 1) {
+    if (showsNotNow(f, cards().length)) {
       var next = el("button", "v1s-notnow", "Not now \u00b7 next card");
       next.type = "button";
       next.addEventListener("click", function () { go(1); });
@@ -730,6 +766,9 @@ var MindFlockStack = (function () {
       }
       card.appendChild(look);
     }
+    // A live check (wave 1.28): what was checked, step by step, and what the
+    // agent saw; Yes "It works" and No "Something's wrong..." are the card's.
+    if (c.kind === "live_check" && c.live_check) card.appendChild(liveCheckEl(c.live_check));
     var chk = checksLine(c.review), ov = overlapLine(c.review);
     if (chk || ov) {
       var rv = el("div", "v1s-review");
@@ -817,6 +856,15 @@ var MindFlockStack = (function () {
   // its diff in place.
   function foldBody(c, fd) {
     var body = el("div", "v1s-foldbody");
+    // The exact text that would run: whole, as text, in a box that scrolls
+    // inside the card (never the page sideways).
+    if (fd.exact) {
+      var pre = el("pre", "v1s-exact", str(fd.body));
+      pre.tabIndex = 0;
+      pre.setAttribute("aria-label", str(fd.title));
+      body.appendChild(pre);
+      return body;
+    }
     if (fd.id !== "files") { body.appendChild(el("div", "v1s-lines", str(fd.body))); return body; }
     var d = S.diff && S.diff.card === c.id ? S.diff : null;
     var listed = c.review && Array.isArray(c.review.files) && c.review.files.length ? c.review.files : null;
@@ -888,6 +936,17 @@ var MindFlockStack = (function () {
       return b;
     }
     btns.className = "v1s-btns";
+    if (f.production) {
+      btns.classList.add("v1s-rows");
+      btn("v1s-answer", "", "Not now", "Merged is done for now; ask again from Settings", function () {
+        if (f.production.later) press(c, f.production.later, "Not now"); else putProduction(c, { slug: f.production.slug, kind: "later" }, "Not now");
+      });
+      btn("v1s-answer", "x", "Nothing to deploy", "Merged is done for this project", function () {
+        if (f.production.no) press(c, f.production.no, "Nothing to deploy"); else putProduction(c, { slug: f.production.slug, kind: "nothing" }, "Nothing to deploy");
+      });
+      btn("v1s-answer v1s-yes", "check", "It runs here...", "Say where it runs and how to tell a deploy is finished", function () { productionSheet(c, f.production); });
+      return;
+    }
     if (f.rows.length) {
       btns.classList.add("v1s-rows");
       answerRows(f).forEach(function (r, i) {
@@ -906,6 +965,13 @@ var MindFlockStack = (function () {
       var y = btn("v1s-yes" + (f.careful ? " v1s-anyway" : "") + (S.confirm === c.id ? " v1s-confirm" : ""),
         f.outward ? "push" : "check", str(f.yes.label), str(f.yes.effect), function () { press(c, f.yes.op, str(f.yes.label)); });
       if (f.outward) y.setAttribute("aria-description", "Sends work out of this computer");
+      if (f.yesNote && !S.answerOnly) {
+        var wn = el("button", "v1s-with-note", word(str(f.yes.label)) + " with a note...");
+        wn.type = "button";
+        wn.disabled = !!S.busy;
+        wn.addEventListener("click", function () { noteSheet(c, "", "yes"); });
+        btns.appendChild(wn);
+      }
     }
     if (!f.no && !f.yes && c.session && c.session.title) {
       btn("", "chev-r", "Open session", "Answer it there", function () { openSession(c); });
@@ -1065,7 +1131,7 @@ var MindFlockStack = (function () {
           return;
         }
         var why = str(j.error);
-        if (res.status === 404 && j.code === "gone") { S.mine[c.id] = true; S.say = null; closeSheet(true); toast("That one was already answered, or what it asked changed", ""); read(); return; }
+        if (res.status === 404 && j.code === "gone") { S.mine[c.id] = true; S.say = null; closeSheet(true); toast(exactOf(c) ? CHANGED_EXACT : "That one was already answered, or what it asked changed", ""); read(); return; }
         if (res.status === 400 && j.code === "note_required") { noteSheet(c, why); paint(true); return; }
         if (res.status === 403 && j.code === "answer_only") { S.answerOnly = true; closeSheet(true); }
         buzz("warning");
@@ -1131,11 +1197,15 @@ var MindFlockStack = (function () {
 
   // No: the note form as a bottom sheet, the keyboard up, Send off until
   // there are words. On a phone that may only answer: no words go, said so.
-  function noteSheet(c, why) {
+  // `which` "yes": a Yes that may carry a note (a failed live check's Send
+  // it back): the note is optional, Send goes without one too.
+  function noteSheet(c, why, which) {
     var f = face(c, S.answerOnly);
-    if (!f.no) return;
-    var sh = openSheet(c.id, "note", word(f.no.label));
-    sh.appendChild(el("b", "v1s-sh-title", str(f.no.label)));
+    var optional = which === "yes";
+    var b = optional ? f.yes : f.no;
+    if (!b) return;
+    var sh = openSheet(c.id, "note", word(b.label));
+    sh.appendChild(el("b", "v1s-sh-title", str(b.label)));
     var row = el("div", "v1s-sh-row");
     var cancel = el("button", "v1s-sh-btn", "Cancel");
     cancel.type = "button";
@@ -1144,16 +1214,16 @@ var MindFlockStack = (function () {
       sh.appendChild(el("p", "v1s-sh-ask", "This phone can only answer, so it sends no words: " + nameOf(c) +
         " is told you said no, without a reason. To say why, answer on your computer."));
       sh.appendChild(el("p", "v1s-err"));
-      var go1 = el("button", "v1s-sh-btn v1s-sh-send", word(f.no.label));
+      var go1 = el("button", "v1s-sh-btn v1s-sh-send", word(b.label));
       go1.type = "button";
-      go1.addEventListener("click", function () { press(c, f.no.op, str(f.no.label)); });
+      go1.addEventListener("click", function () { press(c, b.op, str(b.label)); });
       row.appendChild(cancel);
       row.appendChild(el("span", "v1s-grow"));
       row.appendChild(go1);
       sh.appendChild(row);
       return;
     }
-    var ask = el("label", "v1s-sh-ask", why || noteAsk(c));
+    var ask = el("label", "v1s-sh-ask", why || (optional ? "Your note goes to " + nameOf(c) + " with what the check saw. You can leave it empty." : noteAsk(c)));
     ask.setAttribute("for", "v1s-note");
     sh.appendChild(ask);
     var ta = el("textarea", "v1s-note");
@@ -1177,13 +1247,13 @@ var MindFlockStack = (function () {
     sh.appendChild(el("p", "v1s-err"));
     var send = el("button", "v1s-sh-btn v1s-sh-send");
     send.type = "button";
-    send.disabled = true;
-    send.title = "Say why first: a few words are enough";
+    send.disabled = !optional;
+    if (!optional) send.title = "Say why first: a few words are enough";
     send.appendChild(icon("send-back", 14));
-    send.appendChild(document.createTextNode(" Send"));
-    function go2() { var t = ta.value.trim(); if (t) press(c, f.no.op, str(f.no.label), t); }
+    send.appendChild(document.createTextNode(optional ? " " + word(b.label) : " Send"));
+    function go2() { var t = ta.value.trim(); if (t || optional) press(c, b.op, str(b.label), t); }
     send.addEventListener("click", go2);
-    ta.addEventListener("input", function () { send.disabled = !ta.value.trim(); });
+    ta.addEventListener("input", function () { send.disabled = !optional && !ta.value.trim(); });
     ta.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); go2(); }
     });
@@ -1193,6 +1263,214 @@ var MindFlockStack = (function () {
     sh.appendChild(row);
     // In the same tap as the swipe or the button, so a phone raises its keyboard.
     try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+  }
+
+  // ---- wave 1.28: the live check, and where a project runs ----------------------
+  // The stack's "Not now · next card": there is a next card, and the card
+  // has no Not now of its own (the production question's writes the
+  // answer down): never two at once.
+  function showsNotNow(f, n) { return n > 1 && !(f && f.production); }
+  // A step's mark (the desktop's lib/workOpen stepMark).
+  function stepMark(s) {
+    if (s.person) return { icon: "k-question", words: "Only you can check this" };
+    if (s.passed === true) return { icon: "check", words: "Passed" };
+    if (s.passed === false) return { icon: "x", words: "Did not pass" };
+    return { icon: "more", words: "Not known" };
+  }
+  function liveCheckEl(lc) {
+    var box = el("div", "v1s-live");
+    if (str(lc.where)) {
+      var w = el("p", "v1s-live-where");
+      w.appendChild(el("span", "v1s-live-label", "Checked at "));
+      w.appendChild(document.createTextNode(str(lc.where)));
+      box.appendChild(w);
+    }
+    var steps = Array.isArray(lc.steps) ? lc.steps.filter(function (s) { return s && str(s.text).trim(); }) : [];
+    if (steps.length) {
+      box.appendChild(el("p", "v1s-live-label", "What was checked"));
+      var ul = el("ul", "v1s-live-steps");
+      steps.forEach(function (s) {
+        var m = stepMark(s);
+        var li = el("li", "v1s-live-step");
+        li.setAttribute("data-passed", s.passed === true ? "true" : s.passed === false ? "false" : "unknown");
+        var mk = el("span", "v1s-live-mark");
+        mk.setAttribute("role", "img");
+        mk.setAttribute("aria-label", m.words);
+        mk.appendChild(icon(m.icon, 14));
+        li.appendChild(mk);
+        var tx = el("span", "v1s-live-text", str(s.text));
+        if (str(s.evidence)) tx.appendChild(el("span", "v1s-live-ev", str(s.evidence)));
+        if (s.person) tx.appendChild(el("span", "v1s-live-ev", "Only you can check this one."));
+        li.appendChild(tx);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    if (str(lc.saw)) {
+      box.appendChild(el("p", "v1s-live-label", "What the agent saw"));
+      box.appendChild(el("p", "v1s-live-saw", str(lc.saw)));
+    }
+    return box;
+  }
+  // What is wrong with an answer before it goes (the desktop's
+  // lib/workOpen answerProblem), or "".
+  function productionProblem(a) {
+    if (a.kind !== "runs") return "";
+    if (!str(a.where).trim()) return "Say where it runs, an address or a few words";
+    if (a.ready === "minutes" && !(a.minutes >= 1 && a.minutes <= 1440 && Math.round(a.minutes) === a.minutes)) return "Minutes are a whole number from 1 to 1440";
+    if (a.ready === "url" && !/^https?:\/\/\S+$/i.test(str(a.version_url).trim())) return "The version address starts with http:// or https://";
+    return "";
+  }
+  // Send a project's answer; the card goes with it.
+  function putProduction(c, a, label) {
+    if (!c || S.busy) return;
+    var problem = productionProblem(a);
+    if (problem) { sheetError(problem); return; }
+    S.busy = c.id;
+    S.say = null;
+    paint(true);
+    var before = cards();
+    fetch("/api/projects/production", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j || {} }; }); })
+      .catch(function () { return { status: 0, j: {} }; })
+      .then(function (res) {
+        S.busy = "";
+        if (res.status >= 200 && res.status < 300 && res.j.ok !== false) {
+          buzz("success");
+          closeSheet(true);
+          S.mine[c.id] = true;
+          toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), "");
+          var rest = cards().filter(function (x) { return x.id !== c.id; });
+          S.body = Object.assign({}, S.body, { cards: rest });
+          S.id = nextAfter(before, rest, c.id);
+          S.confirm = ""; S.fold = ""; S.diff = null;
+          paint(true);
+          read();
+          return;
+        }
+        buzz("warning");
+        var why = res.status === 0 ? "Couldn't reach your computer. Nothing was sent." : (str(res.j.error) || "That did not go through.");
+        S.say = { id: c.id, text: why };
+        if (S.sheet && S.sheet.id === c.id) sheetError(why);
+        paint(true);
+      });
+  }
+  // "It runs here...": where it runs and how to tell a deploy is finished,
+  // ten minutes after the merge by default.
+  // The server's prefill: {production | where, from} (lib/workOpen parseSuggest).
+  function prodSuggest(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var where = str(raw.production) || str(raw.where);
+    return where ? { where: where, from: str(raw.from) } : null;
+  }
+  // How a deploy is seen, as one line (lib/workOpen readyLine).
+  function readyLine(ready, minutes, url) {
+    if (ready === "github") return "When GitHub says it deployed";
+    if (ready === "url") return url ? "When " + url + " shows the commit" : "When a version address shows the commit";
+    var m = isFinite(minutes) && minutes > 0 ? minutes : 10;
+    return m + (m === 1 ? " minute" : " minutes") + " after the merge";
+  }
+  var READY = [["minutes", "After minutes", "Checks it this many minutes after the merge"],
+    ["github", "GitHub deploy", "Waits for GitHub's deployment or workflow for that commit to finish"],
+    ["url", "Version address", "Fetches this address until it answers with the merged commit"]];
+  // The form, the desktop's in the phone's own fields: the address first
+  // (prefilled when the server knows it, saying from where), then how to
+  // tell a deploy is finished as one line with its default and Change.
+  function productionSheet(c, prod) {
+    var sh = openSheet(c.id, "prod", "Where " + prod.project + " runs");
+    sh.appendChild(el("b", "v1s-sh-title", "Where does " + prod.project + " run once it's merged?"));
+    var form = el("form", "v1s-prod");
+    var wl = el("label", "v1s-prod-label", "Where it runs");
+    wl.setAttribute("for", "v1s-prod-where");
+    form.appendChild(wl);
+    var where = el("input", "v1s-prod-in");
+    where.id = "v1s-prod-where";
+    where.type = "text";
+    where.autocomplete = "off";
+    where.setAttribute("enterkeyhint", "done");
+    where.placeholder = "https://shop.example.com, or a few words";
+    var sg = prod.suggest;
+    if (sg && sg.where) where.value = sg.where;
+    form.appendChild(where);
+    var help = el("p", "v1s-prod-help", sg && sg.where ? "From " + (sg.from || "the repository") + ". Change it if it runs somewhere else." : "The address people use, or where it is deployed. No sign-in or key is ever asked for.");
+    help.id = "v1s-prod-where-help";
+    where.setAttribute("aria-describedby", help.id);
+    where.addEventListener("input", function () { sheetError(""); });
+    form.appendChild(help);
+    form.appendChild(el("span", "v1s-prod-label", "How to tell a deploy is finished"));
+    var ready = "minutes";
+    var line = el("p", "v1s-prod-line");
+    var now = el("span", "", readyLine("minutes", 10, ""));
+    var change = el("button", "v1s-prod-change", "Change");
+    change.type = "button";
+    line.appendChild(now);
+    line.appendChild(document.createTextNode(" \u00b7 "));
+    line.appendChild(change);
+    form.appendChild(line);
+    var open = el("div", "v1s-prod-open");
+    open.hidden = true;
+    var group = el("div", "v1s-prod-seg");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", "How to tell a deploy is finished");
+    var why = el("p", "v1s-prod-help", READY[0][2]);
+    var minutes = el("input", "v1s-prod-in v1s-prod-min");
+    minutes.type = "number"; minutes.min = "1"; minutes.max = "1440"; minutes.value = "10";
+    minutes.setAttribute("inputmode", "numeric");
+    minutes.setAttribute("aria-label", "Minutes after the merge");
+    var minRow = el("div", "v1s-prod-sub");
+    minRow.appendChild(minutes);
+    minRow.appendChild(el("span", "v1s-prod-help", "minutes after the merge"));
+    var url = el("input", "v1s-prod-in");
+    url.type = "url"; url.autocomplete = "off";
+    url.placeholder = "https://shop.example.com/version";
+    url.setAttribute("aria-label", "Version address");
+    url.hidden = true;
+    var opts = READY.map(function (r) {
+      var b = el("button", "v1s-prod-opt", r[1]);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", function () { pick(r[0]); });
+      group.appendChild(b);
+      return b;
+    });
+    function pick(r) {
+      ready = r;
+      READY.forEach(function (x, i) { opts[i].setAttribute("aria-checked", x[0] === r ? "true" : "false"); opts[i].tabIndex = x[0] === r ? 0 : -1; if (x[0] === r) why.textContent = x[2]; });
+      minRow.hidden = r !== "minutes";
+      url.hidden = r !== "url";
+      sheetError("");
+    }
+    pick("minutes");
+    open.appendChild(group);
+    open.appendChild(why);
+    open.appendChild(minRow);
+    open.appendChild(url);
+    form.appendChild(open);
+    change.addEventListener("click", function () {
+      line.hidden = true;
+      open.hidden = false;
+      try { opts[0].focus({ preventScroll: true }); } catch (e) { opts[0].focus(); }
+    });
+    form.appendChild(el("p", "v1s-err"));
+    var row = el("div", "v1s-sh-row");
+    var cancel = el("button", "v1s-sh-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", function () { closeSheet(); });
+    var save = el("button", "v1s-sh-btn v1s-sh-send", "Save");
+    save.type = "submit";
+    row.appendChild(cancel);
+    row.appendChild(el("span", "v1s-grow"));
+    row.appendChild(save);
+    form.appendChild(row);
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var a = { slug: prod.slug, kind: "runs", where: where.value.trim(), ready: ready };
+      if (ready === "minutes") a.minutes = Number(minutes.value);
+      if (ready === "url") a.version_url = url.value.trim();
+      putProduction(c, a, "It runs here");
+    });
+    sh.appendChild(form);
+    try { where.focus({ preventScroll: true }); } catch (e) { where.focus(); }
   }
 
   // How far it goes, for this card only: the five ends (POST
@@ -1371,7 +1649,7 @@ var MindFlockStack = (function () {
     mount: mount, open: open, close: close,
     isOpen: function () { return S.isOpen; },
     // the pure rules, for the tests
-    face: face, answerRows: answerRows, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
+    face: face, answerRows: answerRows, swipe: swipe, act: act, hint: hint, productionProblem: productionProblem, stepMark: stepMark, showsNotNow: showsNotNow, readyLine: readyLine, prodSuggest: prodSuggest, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
     headline: headline, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, lookLabel: lookLabel, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,

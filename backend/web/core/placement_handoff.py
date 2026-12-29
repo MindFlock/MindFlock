@@ -75,6 +75,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from backend import gitutil
 from backend.web.core import input_hold as _input_hold
+from backend.web.core import peer_guard as _peer_guard
 from backend.web.core.send_session import Refusal
 
 PATCH_NAME = "handoff.patch"
@@ -2358,6 +2359,16 @@ def checks(
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
         raise Refusal(404, "unknown_session", "no session %s here" % title)
+    if _peer_guard.is_peer_session(inst):
+        # Another person writes in this folder, and only the sandbox here
+        # holds what runs in it: the copy there would run as you.
+        raise Refusal(
+            409,
+            "peer_share",
+            "%s is a folder shared with another person: it stays on this "
+            "computer" % title,
+            stays="shared with another person",
+        )
     with _LOCK:
         cur = _MOVES.get(title)
         if cur and cur.get("state") in ("running",):
@@ -2743,17 +2754,27 @@ def _both_exist(dev: dict, there: str, here: str, why: str) -> str:
 async def _still_wanted_there(dev: dict, hid: str) -> str:
     """Right before the close here: the copy there is still verified and
     waiting (a person there may have cancelled the move meanwhile). "" or
-    why not."""
+    why not. Waits for a computer that is restarting (up to
+    :data:`VERIFY_SILENCE_S`)."""
     from backend.web.core import remote as _remote
 
-    status, body = await _remote.get_json(
-        dev, "/api/placement/handoff/" + urllib.parse.quote(hid, safe=""), 6.0
-    )
-    state = str((body or {}).get("state") or "") if isinstance(body, dict) else ""
-    if status == 200 and state == "ok":
-        return ""
-    if state == "cancelled":
-        return "a person on %s cancelled the move" % dev["key"]
+    path = "/api/placement/handoff/" + urllib.parse.quote(hid, safe="")
+    heard = time.monotonic()
+    while True:
+        status, body = await _remote.get_json(dev, path, 6.0)
+        state = str((body or {}).get("state") or "") if isinstance(body, dict) else ""
+        if status == 200 and state == "ok":
+            return ""
+        if state == "cancelled":
+            return "a person on %s cancelled the move" % dev["key"]
+        # No answer at all: it may only be restarting, and its record of the
+        # copy outlives that. Given up on at once, the move is undone while
+        # nothing there can be asked to close the copy, which stays.
+        # "pending": it is back, and starting the copy's agent again.
+        waits = status == 0 or (status == 200 and state == "pending")
+        if not waits or time.monotonic() - heard >= VERIFY_SILENCE_S:
+            break
+        await asyncio.sleep(VERIFY_POLL)
     return "%s stopped confirming the copy (%s)" % (
         dev["key"],
         state or ("HTTP %d" % status if status else "no answer"),
@@ -3760,23 +3781,31 @@ async def move(
         settle = _settle_s()
         if settle:
             await asyncio.sleep(settle)
-        why = await run(
-            _still_quiet,
-            title,
-            wt,
-            snap,
-            facts["head"],
-            unchecked_ok and not auto,
-            carried,
-        )
-        if not why and conv["ok"]:
-            # The conversation that went is still the whole of it.
-            why = await run(_handoff_conv.conversation_changed, conv["sent"])
-        if why:
-            raise Refusal(409, "changed", why + " — it stays here")
-        gone = await _still_wanted_there(dev, mid)
-        if gone:
-            raise Refusal(409, "cancelled_there", gone + " — it stays here")
+        while True:
+            why = await run(
+                _still_quiet,
+                title,
+                wt,
+                snap,
+                facts["head"],
+                unchecked_ok and not auto,
+                carried,
+            )
+            if not why and conv["ok"]:
+                # The conversation that went is still the whole of it.
+                why = await run(_handoff_conv.conversation_changed, conv["sent"])
+            if why:
+                raise Refusal(409, "changed", why + " — it stays here")
+            asked = time.monotonic()
+            gone = await _still_wanted_there(dev, mid)
+            if gone:
+                by_person = gone.endswith("cancelled the move")
+                code = "cancelled_there" if by_person else "not_confirmed"
+                raise Refusal(409, code, gone + " — it stays here")
+            if time.monotonic() - asked < 6.0:
+                break
+            # It was restarting: look here once more, so nothing that came
+            # meanwhile is left behind.
         # The intent, written before the close: a restart that finds it and
         # no session here knows the copy there is the one that lives.
         _set(title, closing=True)

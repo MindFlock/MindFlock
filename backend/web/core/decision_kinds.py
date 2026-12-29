@@ -5,12 +5,12 @@ strip, an overlay or a map panel is a two-answer card here, on the same
 contract and with the same helpers as :mod:`backend.web.core.decisions`
 (the ledger rows of SPEC §12.2 in brackets):
 
-* **Wants to run this project's setup** (``setup``, Waiting on you) [P20]:
-  the repository's ``.mindflock.toml`` names commands nobody approved yet
-  (the row's ``setup`` or ``check`` status reads ``state: "approval"``).
-  *Approve and run* is ``POST /api/setup-trust/approve`` with the hash the
-  person read; *Don't run…* is ``/decline`` (an optional note goes to the
-  agent).
+* **What MindFlock held back** (``setup``, Waiting on you) [P20]: one card
+  per open request of ``core/setup_trust`` (:func:`trust_card`, every kind:
+  a project's setup, check or script, an install, an agent, a folder, a
+  command), its exact text folded under "What would run". Yes is
+  ``POST /api/setup-trust/approve`` with the hash shown, No ``/decline``;
+  a route stop parked on a command is this card, with *Skip this stop*.
 * **Reached its budget** (``budget``, Waiting on you) [P25]: the session
   spent its cost budget and typing is paused (the row's ``budget.locked``).
   *Raise for 1 hour* raises it (``POST …/budget/raise``); the extras raise it
@@ -44,7 +44,7 @@ PURE: each builder turns one instance row into a card, or None.
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from backend.web.core import decisions as D
 from backend.web.core import decisions_extra as X
@@ -57,25 +57,13 @@ __all__ = [
     "budget_suggestion",
     "pr_checks_card",
     "scope_card",
-    "setup_card",
+    "trust_card",
+    "unreadable_stop_card",
 ]
 
 #: The kinds this module builds.
 KINDS = ("setup", "budget", "scope", "branch_moved", "pr_checks")
 
-#: The headline of a repository's commands waiting for approval, by the
-#: request's kind (core.setup_trust ``kind``).
-SETUP_WANTS = {
-    "setup": "Wants to run this project's setup",
-    "check": "Wants to run this project's checks",
-    "script": "Wants to run this project's pre-commit script",
-}
-#: What the commands are, in the effect lines.
-_SETUP_WHAT = {
-    "setup": "its setup",
-    "check": "its checks",
-    "script": "its pre-commit script",
-}
 
 #: The budget raises the 0.24 lock offered: op → (hours, label). ``yes`` is
 #: the card's own Yes; the rest are its extras (the Yes's ▾ on the web).
@@ -92,67 +80,315 @@ def _usd(x: float) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Wants to run this project's setup
+# MindFlock holds something back and asks (core.setup_trust)
 # --------------------------------------------------------------------------- #
-def setup_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
-    """The repository's commands wait for the person's approval."""
-    title = str(row.get("title") or "")
-    req = None
-    for which in ("setup", "check"):
-        st = row.get(which) if isinstance(row.get(which), dict) else {}
-        appr = st.get("approval") if isinstance(st.get("approval"), dict) else None
-        if st.get("state") == "approval" and appr and appr.get("id"):
-            req = appr
+#: What a ``setup`` / ``check`` / ``script`` request wants to run, in the
+#: headline ("acme/api wants to run its setup commands").
+SETUP_WANTS = {
+    "setup": "its setup commands",
+    "check": "its check",
+    "script": "its script",
+}
+#: The fold that holds the exact text (always there, openable in full before
+#: answering).
+TEXT_FOLD = "What would run"
+#: The card's head when the exact text changed under the person's eyes (the
+#: web and the phone draw it; the server answers 409 ``changed``).
+CHANGED_WHILE_SHOWN = "This changed while you looked: read it again"
+#: Why a request with no id has no Approve: the folder couldn't be read, so
+#: there is no exact text an approval could cover.
+NO_TEXT = (
+    "MindFlock couldn't read the code in this folder, so there is no exact "
+    "text to approve. Skip this stop, or stop the route."
+)
+
+
+def _base(path: str) -> str:
+    """The last part of a folder, as a card names it."""
+    p = str(path or "").rstrip("/\\")
+    return p.replace("\\", "/").rsplit("/", 1)[-1] or p
+
+
+def _command_of(text: str) -> Tuple[str, int]:
+    """The command a ``command`` request names and how many lines it has:
+    the text's lines before the line that pins the folder's content."""
+    lines = []
+    for ln in str(text or "").splitlines():
+        if ln.startswith("with exactly this code in the folder") or ln.startswith(
+            "run in: "
+        ):
             break
-    if req is None:
+        if ln.strip():
+            lines.append(ln.strip())
+    return (lines[0] if lines else ""), len(lines)
+
+
+def _session_of(ctx: "D._Ctx", req: dict) -> str:
+    """The session the card is about: the request's first, when it is still
+    a session here; "" when only a folder waits on it."""
+    first = str(req.get("session") or "")
+    if first and first in ctx.by_title:
+        return first
+    for t in req.get("sessions") or []:
+        if t in ctx.by_title:
+            return str(t)
+    return first if first and not first.startswith("path:") else ""
+
+
+def _parked_route(ctx: "D._Ctx", req: dict) -> Optional[Tuple[str, str]]:
+    """``(flight id, stop id)`` of a route stop parked on this request now,
+    or None."""
+    for r in req.get("routes") or []:
+        if not isinstance(r, dict):
+            continue
+        fid, sid = str(r.get("flight") or ""), str(r.get("step") or "")
+        if parked_on(ctx.flights.get(fid), sid) is not None:
+            return fid, sid
+    return None
+
+
+def parked_on(flight: Optional[dict], sid: str = "") -> Optional[str]:
+    """The request id the current stop of ``flight`` waits on for a
+    person's approval (core.flight_driver ``ASK_APPROVAL``), "" when the
+    stop waits on one that has no id (its folder couldn't be read), None
+    when it doesn't wait on one. ``sid`` set: only when that is the stop."""
+    if not isinstance(flight, dict) or flight.get("state") in ("done", "cancelled"):
+        return None
+    steps = flight.get("steps") or []
+    try:
+        cur = steps[int(flight.get("cursor") or 0)]
+    except (IndexError, TypeError, ValueError):
+        return None
+    if not isinstance(cur, dict) or (sid and cur.get("id") != sid):
+        return None
+    ss = (flight.get("step_states") or {}).get(cur.get("id")) or {}
+    d = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+    if ss.get("state") != "waiting_you" or d.get("ask") != "approval":
+        return None
+    return str(d.get("approval") or "")
+
+
+def trust_card(ctx: "D._Ctx", req: dict) -> Optional[dict]:
+    """One open request (``GET /api/setup-trust`` ``pending``) as its card.
+
+    The words say what would happen in plain terms, the server's ``why`` is
+    the Look at line, and the exact text is the "What would run" fold. Yes
+    carries the id AND the hash of that text (``trust``); the decisions route
+    refuses an answer whose hash isn't the one on screen. The Yes is
+    ``careful`` (no key presses it), the No is one click (MindFlock's own
+    question). A route stop parked on it is this card too: its No stops the
+    route and Skip this stop is one of its extras."""
+    rid, digest = str(req.get("id") or ""), str(req.get("hash") or "")
+    if not rid or not digest:
         return None
     kind = str(req.get("kind") or "setup")
-    rid, digest = str(req.get("id") or ""), str(req.get("hash") or "")
-    text = str(req.get("text") or "").strip()
-    repo = str(req.get("repo") or "") or "this project"
-    what = _SETUP_WHAT.get(kind, "its commands")
+    text = str(req.get("text") or "")
+    title = _session_of(ctx, req)
+    who = title or "this session"
+    repo = str(req.get("repo") or "") or "This project"
+    folder = str(req.get("folder") or "")
+    place = _base(folder) or repo
+    why = str(req.get("why") or "").strip()
+    whose = str(req.get("whose") or "").strip()
+    route = _parked_route(ctx, req) if kind == "command" else None
     acts: Dict[str, List[dict]] = {
         "yes": [D._post("/api/setup-trust/approve", {"id": rid, "hash": digest})],
-        "no": [
-            D._post("/api/setup-trust/decline", {"id": rid}),
-            D._send(
-                title,
-                "MindFlock did not run the project's %s: %s"
-                % (what.replace("its ", ""), D.NOTE),
-                if_note=True,
-            ),
-        ],
-        "open": [D._open(title)],
+        "no": [D._post("/api/setup-trust/decline", {"id": rid})],
     }
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    extras: List[dict] = []
+    if kind in SETUP_WANTS:
+        headline = "%s wants to run %s" % (repo, SETUP_WANTS[kind])
+        source = "auto_fix_precommit_hook.py" if kind == "script" else ".mindflock.toml"
+        look = why or "From the project's %s. Nothing of it has run." % source
+        yes = D._yes(
+            "Approve and run",
+            "Runs it now; this exact text never asks again for %s" % repo,
+        )
+        no = D._no(
+            "Don't run",
+            {
+                "setup": "Nothing of it runs; %s goes on without its setup. "
+                "A new session of %s asks again" % (who, repo),
+                "check": "It doesn't run, so the push gate stays shut for %s. "
+                "The next check asks again" % who,
+                "script": "It doesn't run; the workspace stays as it is. "
+                "The next workspace made with it asks again",
+            }[kind],
+        )
+    elif kind == "install":
+        headline = "Install dependencies for %s?" % who
+        look = why or "Its dependency files differ from the ones you installed from."
+        yes = D._yes(
+            "Install",
+            "Runs the full install under %s, in %s's folder" % (TEXT_FOLD, who),
+        )
+        no = D._no(
+            "Don't install",
+            "Only the safe install stays: no build or install scripts run. "
+            "A new session there asks again",
+        )
+    elif kind == "agent":
+        agent = str(req.get("program") or "") or "the agent"
+        headline = "Start %s in %s?" % (agent, place)
+        look = why or "It follows the settings files found in that folder."
+        yes = D._yes(
+            "Start",
+            "Starts %s; it follows the settings files found there" % agent,
+        )
+        no = D._no(
+            "Don't start",
+            "The agent stays unstarted; the folder is kept. It asks again "
+            "when the folder's settings files change",
+        )
+    elif kind == "folder":
+        headline = "Is the code in %s yours?" % place
+        look = why or "MindFlock can't tell whether you or someone else wrote it."
+        yes = D._yes(
+            "Yes, it's mine",
+            "Agents and installs run there as they do for your own work",
+        )
+        no = D._no(
+            "No",
+            "Agents and installs stay off in that folder. The next start "
+            "there asks again",
+        )
+    else:
+        command, lines = _command_of(text)
+        what = command if lines <= 1 else "%d commands" % lines
+        headline = "Run %s in %s?" % (what or "a command", who)
+        look = why or "The folder holds code that isn't yours."
+        if route:
+            fid, sid = route
+            spath = "/api/flights/%s/steps/%s" % (D._enc(fid), D._enc(sid))
+            acts["skip"] = [
+                D._post(spath + "/skip"),
+                D._post(
+                    "/api/setup-trust/decline", {"id": rid, "session": title or ""}
+                ),
+            ]
+            extras.append({"label": "Skip this stop", "op": "skip"})
+            yes = D._yes(
+                "Run", "Runs it with exactly the code there now; the route goes on"
+            )
+            no = D._no(
+                "Don't run",
+                "Stops the route here; the work and the branch stay. Start "
+                "the route again to be asked again",
+            )
+        else:
+            yes = D._yes("Run", "Runs it once, with exactly the code there now")
+            no = D._no(
+                "Don't run", "Nothing runs; it asks again the next time it is due"
+            )
+    if whose and whose not in look:
+        look = "%s. Its code: %s." % (look.rstrip("."), whose)
+    if title:
+        acts["open"] = [D._open(title)]
+        extras.append({"label": "Open session", "op": "open"})
+    row = ctx.by_title.get(title) if title else None
     return D._card(
         ctx,
         "setup",
         "setup:%s@%s" % (rid, digest),
         title,
-        D._num(req.get("first_seen")) or D._num(row.get("activity_since")),
-        SETUP_WANTS.get(kind, SETUP_WANTS["setup"]),
+        D._num(req.get("first_seen")) or D._num((row or {}).get("activity_since")),
+        headline,
         "blocked",
-        yes=D._yes(
-            "Approve and run",
-            "Runs %s now; this exact text never asks again in %s" % (what, repo),
-        ),
-        no=D._no(
-            "Don't run…",
-            "Nothing of it runs; the session goes on without %s" % what,
-        ),
+        yes=yes,
+        no=no,
         acts=acts,
-        look_at={"text": lines[0] if len(lines) == 1 else "%d commands" % len(lines)},
+        look_at={"text": look},
         folds=[
-            (
-                {"id": "commands", "title": "What it runs", "body": text}
-                if text
-                else None
+            {"id": "text", "title": TEXT_FOLD, "body": text, "exact": True},
+            D._details(
+                row,
+                [
+                    ("From", repo),
+                    ("Folder", folder),
+                    ("Whose code", whose),
+                    ("Text hash", digest[:12]),
+                ],
             ),
-            D._details(row, [("From", str(req.get("repo") or ""))]),
         ],
-        extras=[{"label": "Open session", "op": "open"}],
+        extras=extras,
+        subject=title or place,
+        trust={
+            "id": rid,
+            "hash": digest,
+            "kind": kind,
+            "changed_line": CHANGED_WHILE_SHOWN,
+        },
+        _trust_route=route,
     )
+
+
+def unreadable_stop_card(ctx: "D._Ctx", flight: dict, why: str = "") -> Optional[dict]:
+    """A route stop parked on a command whose folder couldn't be read (its
+    request has no id, or it is gone from the store): there is no exact text
+    to approve, so the card has no Approve and says why. Skip this stop or
+    stop the route."""
+    steps = flight.get("steps") or []
+    try:
+        cur = steps[int(flight.get("cursor") or 0)]
+    except (IndexError, TypeError, ValueError):
+        return None
+    fid, sid = str(flight.get("id") or ""), str(cur.get("id") or "")
+    if not fid or not sid:
+        return None
+    title = str(flight.get("session") or "")
+    ss = (flight.get("step_states") or {}).get(sid) or {}
+    note = why or str(ss.get("note") or "")
+    spath = "/api/flights/%s/steps/%s" % (D._enc(fid), D._enc(sid))
+    acts: Dict[str, List[dict]] = {
+        "no": [D._post("/api/flights/%s/cancel" % D._enc(fid))],
+        "skip": [D._post(spath + "/skip")],
+    }
+    extras = [{"label": "Skip this stop", "op": "skip"}]
+    if title:
+        acts["open"] = [D._open(title)]
+        extras.append({"label": "Open session", "op": "open"})
+    step_title = str(cur.get("title") or cur.get("kind") or "its stop")
+    return D._card(
+        ctx,
+        "setup",
+        "setup-unread:%s:%s" % (fid, sid),
+        title,
+        D._num(ss.get("since")) or D._num(flight.get("updated")),
+        "Run the command of %s in %s?" % (step_title, title or "this route"),
+        "blocked",
+        yes=None,
+        no=D._no("Stop the route", "Ends the route here; the work and the branch stay"),
+        acts=acts,
+        look_at={"text": NO_TEXT},
+        folds=[
+            ({"id": "why", "title": "Why it waits", "body": note} if note else None),
+            D._details(
+                ctx.by_title.get(title), [("Route", str(flight.get("plan_name") or ""))]
+            ),
+        ],
+        extras=extras,
+        subject=title or str(flight.get("plan_name") or ""),
+        trust={"id": "", "hash": "", "kind": "command", "no_approve": NO_TEXT},
+    )
+
+
+def row_requests(rows) -> List[dict]:
+    """The open requests the session rows carry (their ``setup`` / ``check``
+    status reads ``approval``): the fallback when the store's list couldn't
+    be read, and the first sight of one before the list catches up."""
+    out: List[dict] = []
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        for which in ("setup", "check"):
+            st = row.get(which) if isinstance(row.get(which), dict) else {}
+            appr = st.get("approval") if isinstance(st.get("approval"), dict) else None
+            if st.get("state") == "approval" and appr and appr.get("id"):
+                req = dict(appr)
+                if not req.get("session"):
+                    req["session"] = str(row.get("title") or "")
+                out.append(req)
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -365,4 +601,4 @@ def pr_checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
 
 #: The row builders, in the order a session's cards are raised (one card a
 #: session reaches the list: the band, then the age, decide which).
-ROW_BUILDERS = (setup_card, budget_card, scope_card, branch_moved_card, pr_checks_card)
+ROW_BUILDERS = (budget_card, scope_card, branch_moved_card, pr_checks_card)

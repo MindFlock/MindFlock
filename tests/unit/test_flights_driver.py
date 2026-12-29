@@ -922,7 +922,7 @@ def test_ticket_with_no_state_only_comments(srv, row, monkeypatch):
     )
     monkeypatch.setattr(prov_mod, "get_provider", lambda src: Prov())
     f = fly(
-        *F.get_plan("builtin:ticket")["steps"][-1:],
+        *[s for s in F.get_plan("builtin:ticket")["steps"] if s["kind"] == "ticket"],
         subject={"kind": "ticket", "source": "sc", "id": "9"},
     )
     run(D.step_flight(f["id"]))

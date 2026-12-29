@@ -44,7 +44,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from backend import muxchoice
 from backend import osenv
+from backend.which import which
 
 __all__ = [
     "Check",
@@ -70,6 +72,7 @@ _TIMEOUT_S = 5
 _DOCS = {
     "gh": "https://cli.github.com",
     "tmux": "https://github.com/tmux/tmux/wiki/Installing",
+    "herdr": "https://herdr.dev/docs/install",
     "uv": "https://docs.astral.sh/uv/getting-started/installation/",
     "tailscale": "https://tailscale.com/download",
     "cloudflared": "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/",
@@ -129,7 +132,16 @@ GROUP_TITLES = {
 #: Rows a first agent session cannot do without (the agent's sign-in included:
 #: an agent at a login screen is not a running agent).
 _RUN_IDS = frozenset(
-    {"git", "tmux", "session-host", "python", "agent-cli", "node", "agent-auth"}
+    {
+        "git",
+        "tmux",
+        "herdr",
+        "session-host",
+        "python",
+        "agent-cli",
+        "node",
+        "agent-auth",
+    }
 )
 #: Rows only commit / push / PR need.
 _SHIP_IDS = frozenset({"git-identity", "gh"})
@@ -198,6 +210,10 @@ def _pkg_supported() -> bool:
     packages batch into ONE run (``Check.pkg``). winget is not one of them:
     each winget install is its own step (``Check.cmd``)."""
     return osenv.os_kind() in ("macos", "linux", "wsl")
+
+
+#: herdr's own installer (https://herdr.dev/docs/install); Homebrew has it too.
+_HERDR_INSTALLER = "curl -fsSL https://herdr.dev/install.sh | sh"
 
 
 # --------------------------------------------------------------------------- #
@@ -542,6 +558,8 @@ def check_python() -> Optional[Check]:
 def check_tmux() -> Optional[Check]:
     if osenv.os_kind() == "windows":
         return None  # the session host stands in (check_session_host)
+    if muxchoice.chosen() == "herdr":
+        return None  # sessions run in herdr (check_herdr)
     path = shutil.which("tmux")
     if not path:
         return Check(
@@ -572,6 +590,88 @@ def check_tmux() -> Optional[Check]:
             install=_pkg_supported(),
         )
     return Check("tmux", "tmux", "ok", line)
+
+
+def check_herdr() -> Optional[Check]:
+    """herdr, when sessions run in it instead of tmux (docs/herdr.md)."""
+    if osenv.os_kind() == "windows" or muxchoice.chosen() != "herdr":
+        return None
+    from backend.session.herdr import api
+
+    want = api.version_text(api.MIN_VERSION)
+    brew = osenv.os_kind() == "macos"
+    install = "brew install herdr" if brew else _HERDR_INSTALLER
+
+    def failed(detail: str, cmd: str = install, fix: str = "") -> Check:
+        return Check(
+            "herdr",
+            "herdr",
+            "fail",
+            detail,
+            fix or cmd,
+            docs=_DOCS["herdr"],
+            cmd=cmd,
+            pkg="herdr" if brew and cmd == install else "",
+            install=bool(cmd),
+        )
+
+    if not shutil.which("herdr"):
+        return failed("not found on PATH — sessions cannot start without it")
+    _, out = _run(["herdr", "--version"])
+    ver = api.parse_version(out)
+    if ver < api.MIN_VERSION:
+        return failed(
+            f"{_first_line(out) or 'herdr'} is too old — MindFlock needs {want} or newer",
+            "brew upgrade herdr" if brew else install,
+        )
+    try:
+        running = str(api.call("ping").get("version"))
+    except api.HerdrError:
+        running = ""  # not running: the first session starts it
+    if running and api.parse_version(running) < api.MIN_VERSION:
+        return failed(
+            f"the herdr server still runs {running} — MindFlock needs {want} or newer",
+            "",
+            "restart it when its panes can close: herdr server stop",
+        )
+    if herdr_resumes_agents():
+        return Check(
+            "herdr",
+            "herdr",
+            "warn",
+            f"{_first_line(out)}, but herdr resumes agents by itself after it "
+            "restarts: an agent MindFlock moved or restarted could run twice",
+            "add to %s: [session] resume_agents_on_restore = false"
+            % herdr_config_path(),
+            docs="https://herdr.dev/tui/docs/session-state/",
+        )
+    return Check("herdr", "herdr", "ok", _first_line(out))
+
+
+def herdr_config_path() -> str:
+    """herdr's ``config.toml`` (``$XDG_CONFIG_HOME/herdr``, else
+    ``~/.config/herdr``), where its socket lives too."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+        os.path.expanduser("~"), ".config"
+    )
+    return os.path.join(base, "herdr", "config.toml")
+
+
+def herdr_resumes_agents() -> bool:
+    """Whether herdr's ``[session] resume_agents_on_restore`` is on (its
+    default) in its ``config.toml``. An unreadable file reads as on: herdr
+    then uses its default too."""
+    import tomllib
+
+    try:
+        with open(herdr_config_path(), "rb") as f:
+            doc = tomllib.load(f)
+    except (OSError, ValueError):
+        return True
+    session = doc.get("session")
+    if not isinstance(session, dict):
+        return True
+    return session.get("resume_agents_on_restore", True) is not False
 
 
 def check_gh() -> Check:
@@ -727,7 +827,7 @@ def _agent_cli_check(cid: str, name: str, role: str, missing: str) -> Check:
             "fix the binary path in Settings → Agents",
             provider=name,
         )
-    path = shutil.which(binary)
+    path = which(binary)
     if path:
         return Check(cid, label, "ok", _with_version(name, path), provider=name)
     cmd = _agent_install_cmd(name, binary)
@@ -833,7 +933,7 @@ def _npm_install_wanted(name: str) -> bool:
     import re
 
     binary = _resolve_agent_binary(name)
-    if os.sep in binary or shutil.which(binary):
+    if os.sep in binary or which(binary):
         return False
     cmd = _agent_install_cmd(name, binary)
     return bool(re.search(r"(?:^|[;&|(]\s*)npm\s", cmd))
@@ -1020,7 +1120,7 @@ def _agent_auth_check(cid: str, name: str, label: str) -> Check:
             f"there is no login probe for `{base}` — check its status inside the CLI itself",
             provider=name,
         )
-    if not shutil.which(base) and os.sep not in binary:
+    if not which(base) and os.sep not in binary:
         return Check(
             cid,
             label,
@@ -2052,6 +2152,7 @@ CHECKS_BY_ID: dict[str, Callable[[], "Optional[Check] | List[Check]"]] = {
     "git": check_git,
     "git-identity": check_git_identity,
     "tmux": check_tmux,
+    "herdr": check_herdr,
     "session-host": check_session_host,
     "python": check_python,
     "gh": check_gh,

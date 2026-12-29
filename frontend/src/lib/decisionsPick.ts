@@ -25,7 +25,7 @@
  * unless the session you are on now has something waiting (`doorStart`). */
 
 /** Decisions' tabs: Needs you ("waiting") and your list's views. */
-export type DecisionsTab = "waiting" | "todo" | "couldnt" | "leftovers" | "history";
+export type DecisionsTab = "waiting" | "todo" | "couldnt" | "leftovers" | "history" | "notdone";
 
 /** The rule in a sentence, in Decisions' "?" (the rail row's own tooltip is
  * the row's to say). */

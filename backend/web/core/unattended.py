@@ -1389,6 +1389,8 @@ def scan_templates(
             continue
         key = "template:%s:%d" % (name, int(at))
         row = rows.get(title)
+        if row is None and ts.placed_run(title, rec) is not None:
+            continue  # on another computer, which watches its own sessions
         if row is None and rows:
             # Its session is gone (killed, deleted): nothing left to say.
             condition_ended(key, "gone", now)
@@ -1738,12 +1740,15 @@ def _mark_relayed(device: str, keys: List[str], now: float) -> None:
         _save(data, now)
 
 
-async def dismiss(key: str, now: Optional[float] = None) -> Optional[dict]:
+async def dismiss(
+    key: str, now: Optional[float] = None, *, relay: bool = True
+) -> Optional[dict]:
     """The person dismissed ``key`` here. One Dismiss is enough on every
     device: another device's item is dismissed on that device too (its
     store is the one that owns it; from there every device sees it cleared).
     When that device can't be reached the dismissal is relayed on a later
-    poll (:func:`scan_remote`)."""
+    poll (:func:`scan_remote`); so is one whose caller may not use this
+    computer's key there (``relay=False``)."""
     import asyncio
 
     now = time.time() if now is None else now
@@ -1751,7 +1756,7 @@ async def dismiss(key: str, now: Optional[float] = None) -> Optional[dict]:
     if item is None:
         return None
     device, own = split_remote_key(key)
-    if device and str(item.get("origin") or "") == device:
+    if relay and device and str(item.get("origin") or "") == device:
         if await _relay_dismiss(device, [own]):
             await asyncio.to_thread(_mark_relayed, device, [own], now)
     return item
@@ -1845,23 +1850,57 @@ def _forget_quietly(title: str) -> None:
 _UNSUB: Optional[Callable[[], None]] = None
 
 
-def _settle_quietly() -> None:
-    try:
-        import asyncio
+#: While a session is marked to pause at the end of its turn, how often it is
+#: looked at. ``session.turn_ended`` alone is not enough: it is gated (state
+#: events) and can come a moment before the published row stops saying
+#: "working"; the next tick is up to :data:`TICK_S` away.
+PAUSE_LOOK_S = 1.0
 
-        if any(
-            k.startswith("agent:") and e.get("pending") for k, e in load_stops().items()
-        ):
-            asyncio.run(settle_pauses())
-    except Exception:  # noqa: BLE001
-        pass
+_PAUSE_LOCK = threading.Lock()
+_pause_watch: Optional[threading.Thread] = None
+
+
+def _pauses_pending() -> bool:
+    return any(
+        k.startswith("agent:") and e.get("pending") for k, e in load_stops().items()
+    )
+
+
+def _watch_pauses() -> None:
+    """Settle the marked pauses until none is left, then end."""
+    global _pause_watch
+    import asyncio
+
+    while True:
+        try:
+            if _pauses_pending():
+                asyncio.run(settle_pauses())
+            with _PAUSE_LOCK:
+                if not _pauses_pending():
+                    _pause_watch = None
+                    return
+        except Exception:  # noqa: BLE001 — the tick settles what is left
+            with _PAUSE_LOCK:
+                _pause_watch = None
+            return
+        time.sleep(PAUSE_LOOK_S)
+
+
+def watch_pauses() -> None:
+    """Start :func:`_watch_pauses` unless it runs (one thread at most)."""
+    global _pause_watch
+    with _PAUSE_LOCK:
+        if _pause_watch is not None and _pause_watch.is_alive():
+            return
+        _pause_watch = threading.Thread(
+            target=_watch_pauses, name="unattended-pause", daemon=True
+        )
+        _pause_watch.start()
 
 
 def subscribe() -> None:
-    """Close a deleted session's items (``session.deleted`` on the bus), and
-    pause a session marked to pause at the end of its turn when that turn
-    ends (``session.turn_ended``; :func:`settle_pauses`). Idempotent — the
-    server calls it once at start."""
+    """Close a deleted session's items (``session.deleted`` on the bus).
+    Idempotent — the server calls it once at start."""
     global _UNSUB
     if _UNSUB is not None:
         return
@@ -1876,13 +1915,6 @@ def subscribe() -> None:
                     target=_forget_quietly,
                     args=(str(env["session"]),),
                     name="unattended-forget",
-                    daemon=True,
-                ).start()
-            elif env.get("event") == "session.turn_ended" and env.get("session"):
-                # Running by itself's Pause: a turn that ends pauses it now.
-                threading.Thread(
-                    target=_settle_quietly,
-                    name="unattended-pause",
                     daemon=True,
                 ).start()
 
@@ -2362,7 +2394,8 @@ def health(
 ) -> dict:
     """A schedule's last outcome: ``{state, at, text, reason?, missed,
     missed_at?}`` — ``state`` one of ``running`` | ``succeeded`` | ``failed``
-    | ``did_not_start`` | ``skipped`` | ``stopped`` | ``none``; ``missed`` the due times of
+    | ``did_not_start`` | ``skipped`` | ``stopped`` | ``unknown`` (it was
+    placed on another computer that can't be read now) | ``none``; ``missed`` the due times of
     the last day with no run. Never raises."""
     now = time.time() if now is None else now
     rec = rec or {}
@@ -2384,7 +2417,9 @@ def health(
                 if item:
                     out["reason"] = item.get("reason")
             else:
-                out.update(_outcome(kind, key, last))
+                out.update(
+                    _placed_outcome(kind, last, rec) or _outcome(kind, key, last)
+                )
         missed = missed_dues(sched, rec, now)
         if missed:
             out["missed"] = len(missed)
@@ -2402,6 +2437,64 @@ def health(
 def _item_for(kind: str, key: str, entry: dict) -> Optional[dict]:
     at = int(float(entry.get("at") or 0))
     return get("%s:%s:%d" % ("plan" if kind == "plan" else "template", key, at))
+
+
+def _placed_outcome(kind: str, entry: dict, rec: dict) -> Optional[dict]:
+    """:func:`_outcome` for a run placed on another of the person's
+    computers, from that computer's list as last read here; None for any
+    other run, and for one settled back here under a route or session of its
+    own (judged as a local run)."""
+    from backend.web.core import template_schedule as ts
+
+    run = ts.placed_run(str(entry.get("session") or ""), rec)
+    if run is None:
+        return None
+    label, where = run["label"], run["where"]
+    if where == "waiting":
+        return {
+            "state": "unknown",
+            "text": "Sent to %s, which has not said yet whether it started" % label,
+        }
+    if where == "unread":
+        return {
+            "state": "unknown",
+            "text": "Started on %s, which can't be read right now" % label,
+        }
+    if where == "here":
+        if run["status"] >= 400:
+            return {
+                "state": "did_not_start",
+                "text": "Didn't start: %s did not take it and it could not "
+                "start here" % label,
+            }
+        flight = None
+        if kind == "plan" and run["title"]:
+            from backend.web.core import flights
+
+            flight = flights.for_session(run["title"])
+        return _outcome(
+            kind, "", dict(entry, session=run["title"], flight=(flight or {}).get("id"))
+        )
+    if where == "gone":
+        return {"state": "succeeded", "text": "Ran"}
+    row = run["row"]
+    flight = row.get("flight") if isinstance(row.get("flight"), dict) else {}
+    st = str(flight.get("state") or "") if kind == "plan" else ""
+    if st == "done":
+        return {"state": "succeeded", "text": "Succeeded"}
+    if st == "halted":
+        why = str(flight.get("reason") or "")[:300]
+        return {
+            "state": "failed",
+            "text": "Failed: %s" % (why or "its route stopped on %s" % label),
+        }
+    if st == "cancelled":
+        return {"state": "stopped", "text": "Stopped before the end"}
+    if st == "waiting_you" or row.get("activity") == "clarify":
+        return {"state": "running", "text": "Waiting for you on %s" % label}
+    if st in ts.FLIGHT_BUSY_STATES or row.get("activity") == "working":
+        return {"state": "running", "text": "Running on %s" % label}
+    return {"state": "succeeded", "text": "Ran"}
 
 
 def _outcome(kind: str, key: str, entry: dict) -> dict:
@@ -2490,7 +2583,7 @@ async def tick(now: Optional[float] = None) -> List[dict]:
         raised += await scan_remote(now)
     except Exception:  # noqa: BLE001
         pass
-    # Running by itself's Pause, for a turn whose end the bus didn't say.
+    # Running by itself's Pause: also what a restart left marked.
     await settle_pauses(now)
     _TICKS.append(now)
     del _TICKS[:-200]
@@ -3329,8 +3422,8 @@ async def _pause_now(title: str) -> bool:
 
 async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
     """Pause ``title`` at the end of its turn: at once when its agent is not
-    working, else marked so the turn's end pauses it (:func:`settle_pauses`,
-    ``session.turn_ended``). Returns the stopped entry."""
+    working, else marked and watched until its turn ends
+    (:func:`watch_pauses`). Returns the stopped entry."""
     import asyncio
 
     entry = await asyncio.to_thread(
@@ -3347,6 +3440,8 @@ async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
                 {"kind": "agent", "title": title, "pending": False},
                 now,
             )
+    if entry.get("pending"):
+        watch_pauses()
     return entry
 
 
@@ -3514,7 +3609,7 @@ async def stop_row(
 
 #: One start at a time per row: Undo pressed twice, or Undo and Start again
 #: together, flies the route once; the second finds it no longer stopped.
-_START_LOCKS: Dict[str, "asyncio.Lock"] = {}
+_START_LOCKS: Dict[str, object] = {}
 
 
 async def start_row(rid: str, resume=None, now: Optional[float] = None) -> dict:
@@ -3806,7 +3901,9 @@ async def running_answer(
     and their ``device`` set; and, for each computer whose rows could not be
     read (offline, remote control off, no answer), ``{key, name, why,
     last_seen, working, line}`` — so the page never passes a partial list
-    off as the whole (SPEC §7.2: "on all your computers")."""
+    off as the whole (SPEC §7.2: "on all your computers"). Asks them with
+    this computer's key: only for a caller ``remote.may_lend_credential``
+    allows."""
     import asyncio
 
     rows = await asyncio.to_thread(running_rows, now)
@@ -3892,7 +3989,8 @@ def split_row_id(rid: str) -> Tuple[str, str]:
 
 async def relay(device: str, path: str) -> Tuple[int, dict]:
     """POST ``path`` on fleet member ``device`` → ``(status, body)``; 502
-    when it can't be reached."""
+    when it can't be reached. With this computer's key: only for a caller
+    ``remote.may_lend_credential`` allows."""
     try:
         from backend.web.core import remote
 

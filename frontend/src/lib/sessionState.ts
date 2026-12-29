@@ -77,14 +77,15 @@
  * because it is the input every state reads; stage.ts re-exports it so the
  * guided ship ladder keeps its import. */
 
-import type { Instance, SessionVerify, SetupSummary } from "../api/types";
+import type { ApprovalKind, Instance, RowApproval, SessionVerify, SetupSummary } from "../api/types";
 import { backgroundHint, backgroundJobs } from "./backgroundJobs";
 import { agentName } from "./agentNames";
 import { haltedWhy, perchedOnYou } from "./flights";
 import { heldHint, isHeldOffline } from "./heldOffline";
 import { waitChip, waitHint, waitWhyOf } from "./waitWhy";
 import { STATE_WORDS, askWordKey } from "./stateWords";
-import { waitWord } from "../words";
+import { pastReview } from "./pastReview";
+import { stateWord, waitWord } from "../words";
 
 /** Whether a session's worktree setup holds its queued prompts right now:
  * running or failed, and not the automatic kind (`hold: false` — the
@@ -171,7 +172,8 @@ export type SessionReason =
   | "setup_failed"
   | "verify_confirm"
   | "verify_failed"
-  | "verify_blocked";
+  | "verify_blocked"
+  | "approval";
 export type SessionTone =
   | "muted"
   | "working"
@@ -259,8 +261,15 @@ export interface SessionStateExtras {
 export function readyToCheckOf(inst: Partial<Instance>): { card: string; since: number } | null {
   const r = (inst as { ready_to_check?: { card?: unknown; since?: unknown } | null }).ready_to_check;
   if (!r || typeof r !== "object" || !r.card) return null;
+  // Merged work is past review: never "Ready to review" over it.
+  if (pastReview(inst as Parameters<typeof pastReview>[0])) return null;
   return { card: String(r.card), since: Number(r.since) || 0 };
 }
+
+/** A sleeping session's line while it has work to check (judge 9, finding
+ * 3): the review first, "asleep" the quieter second word — the row, the
+ * pane and the phone (static/mobile.js) say the same. */
+export const ASLEEP_REVIEW_LINE = "Ready to review · " + stateWord("asleep").toLowerCase();
 
 /** The tooltip of a Review it chip. */
 export const READY_TO_CHECK_HINT = "Finished: its work waits in Needs you › To check";
@@ -329,6 +338,10 @@ export const REASON_LABEL: Record<SessionReason, string> = {
   verify_confirm: "Confirm verified",
   verify_failed: "Verify failed",
   verify_blocked: "Verify blocked",
+  // MindFlock held back a command, an install or an agent in a folder whose
+  // code may not be yours (backend core/setup_trust): its card is in Needs
+  // you. One word on the rail, the tile, the Canvas and the phone.
+  approval: "Waits for your approval" /*w:wait.approval*/,
 };
 
 /** The calm words of a verify that is under way, and one that passed. */
@@ -351,6 +364,8 @@ export const NOTIFY_RULE: Record<SessionReason | "offline", string> = {
   verify_confirm: "verify_needs_you",
   verify_failed: "verify_failed",
   verify_blocked: "verify_failed",
+  // No rule announces it; its card is in Needs you whatever the switches say.
+  approval: "",
   offline: "session_offline",
 };
 
@@ -820,6 +835,10 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   if (isHeldOffline(inst))
     return { state: "offline", label: STATE_LABEL.offline, tone: "broken", inBell: false, restartable: true, held: true, hint: heldHint(inst.held_reason) };
   if (inst.sleeping) return sleepingState(inst.sleeping, now);
+  // MindFlock held something back here and asks (backend core/setup_trust):
+  // it goes on only once you answer its card in Needs you.
+  const asked = approvalOf(inst);
+  if (asked) return needsYou("approval", APPROVAL_HINT[asked.kind] || APPROVAL_HINT.setup);
   if (inst.setup && inst.setup.state === "running" && setupHolds(inst.setup))
     return {
       state: "starting",
@@ -1045,6 +1064,8 @@ export function needsYouAction(
       return { act: "verify", aria: "Verify failed — open the session to see what failed" };
     case "verify_blocked":
       return { act: "verify", aria: "Verify blocked — open the session to see why" };
+    case "approval":
+      return { act: "bell", aria: ss.label + " — read what would run and answer it in Needs you" };
     case "checks_failing":
       return prUrl
         ? { act: "pr", aria: "Checks failing — open the PR" }
@@ -1185,6 +1206,34 @@ export function rowBlock(inst: Partial<Instance>): AgentBlock | null {
   const out: AgentBlock = { name: String(b.name), why: b.why, exited: !!b.exited };
   if (b.reported) out.reported = String(b.reported);
   return out;
+}
+
+/** The one word of a session that waits on a request MindFlock holds back
+ * (words.json waits.approval; backend/words.py and the phone the same). */
+export const APPROVAL_LABEL = waitWord("approval");
+
+/** What it waits to do, by the request's kind: the tooltip of the word and
+ * the tile's sentence. */
+export const APPROVAL_HINT: Record<ApprovalKind, string> = {
+  setup: "Waits for your approval to run its project's setup commands — answer it in Needs you",
+  check: "Waits for your approval to run its project's check — answer it in Needs you",
+  script: "Waits for your approval to run its project's script — answer it in Needs you",
+  install: "Waits for your approval to install its dependencies — answer it in Needs you",
+  agent: "Waits for your approval to start its agent — answer it in Needs you",
+  folder: "Waits for you to say whether the code in its folder is yours — answer it in Needs you",
+  command: "Waits for your approval to run a command — answer it in Needs you",
+};
+
+/** The open request a session waits on: its row's `approval`, else a setup
+ * or check status that reads "approval" (an older server, or the first sight
+ * before the row catches up). */
+export function approvalOf(inst: Partial<Instance>): RowApproval | null {
+  const a = inst.approval;
+  if (a && a.id) return a;
+  for (const st of [inst.setup, inst.check] as Array<{ state?: string; approval?: { id?: string; kind?: string } } | null | undefined>) {
+    if (st && st.state === "approval") return { id: String(st.approval?.id || ""), kind: (st.approval?.kind as ApprovalKind) || "setup" };
+  }
+  return null;
 }
 
 /** The one word of a session that waits for its agent's sign-in. */

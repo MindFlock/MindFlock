@@ -401,7 +401,7 @@ def test_regenerating_keeps_needs_between_kept_steps_and_drops_the_rest(
             return real(argv, **kw)
         return subprocess.CompletedProcess(argv, 0, answer.encode(), b"")
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
     tp.upsert(
         _plan(
             "sc-1",

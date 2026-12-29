@@ -80,7 +80,7 @@ export function Doctor(_: ScreenProps) {
                     ))}
                   </ul>
                   <p className="set-hint health-probes">
-                    Probes git, tmux, your agent CLI, uv, tailscale, and the peer sandbox and cloudflared when peer
+                    Probes git, tmux (or herdr, when sessions run in it), your agent CLI, uv, tailscale, and the peer sandbox and cloudflared when peer
                     links use them — plus gh, which is optional (pushing uses plain git over your own remote).
                   </p>
                 </>

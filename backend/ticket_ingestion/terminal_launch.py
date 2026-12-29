@@ -24,6 +24,7 @@ import os
 import shutil
 from typing import List, Optional
 
+from backend import muxchoice
 from backend import osenv
 
 __all__ = [
@@ -120,6 +121,8 @@ def build_terminal_tab_argv(title: str, tmux_session: str) -> Optional[List[str]
     caller should log and continue — the tmux session is still attachable).
     """
     attach = ["tmux", "attach", "-t", tmux_session]
+    if muxchoice.herdr():
+        attach = _herdr_attach_argv(tmux_session)
     kind = osenv.os_kind()
 
     if kind == "wsl":
@@ -179,6 +182,24 @@ def build_terminal_tab_argv(title: str, tmux_session: str) -> Optional[List[str]
 
     # Anything unknown: no terminal-tab launch.
     return None
+
+
+def _herdr_attach_argv(tmux_session: str) -> List[str]:
+    """With herdr: the session host's own ``tmux`` (the one it puts on every
+    session's PATH), told which MindFlock home it belongs to — the new
+    terminal has none of this process's environment."""
+    from backend.session.winmux import proto
+
+    run = proto.run_dir()
+    return [
+        "env",
+        "MINDFLOCK_MULTIPLEXER=herdr",
+        "MINDFLOCK_HOME=" + os.path.dirname(run),
+        os.path.join(run, "bin", "tmux"),
+        "attach-session",
+        "-t",
+        tmux_session,
+    ]
 
 
 def windows_attach_argv(tmux_session: str) -> List[str]:

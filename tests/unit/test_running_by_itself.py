@@ -520,6 +520,40 @@ def test_pause_waits_for_the_end_of_the_turn(templates, switches, monkeypatch):
     assert row["what"] == "Paused: its work stays"
 
 
+def test_a_marked_pause_needs_no_signal_and_leaves_a_working_agent_alone(
+    templates, switches, monkeypatch
+):
+    """A turn that ends with no ``session.turn_ended``: the watch sees it and
+    pauses it. One still working is not touched, and is watched on."""
+    import time as _time
+
+    sessions = [_sess("worker-1", "working"), _sess("worker-2", "working")]
+    monkeypatch.setattr(U, "_snapshot", lambda: sessions)
+    monkeypatch.setattr(U, "PAUSE_LOOK_S", 0.01)
+    paused = []
+
+    async def pause(title):
+        paused.append(title)
+        return True
+
+    def soon(pred):
+        end = _time.time() + 5
+        while _time.time() < end and not pred():
+            _time.sleep(0.01)
+        return pred()
+
+    monkeypatch.setattr(U, "_pause_now", pause)
+    for t in ("worker-1", "worker-2"):
+        asyncio.run(U.stop_row("agent:" + t, NOW))
+    assert paused == []
+    sessions[0]["activity"] = "idle"
+    assert soon(lambda: paused == ["worker-1"])
+    assert U._pause_watch is not None  # worker-2 is still on its turn
+    sessions[1]["activity"] = "idle"
+    assert soon(lambda: U._pause_watch is None)
+    assert paused == ["worker-1", "worker-2"]
+
+
 def test_stop_all_stops_every_row_and_leaves_no_agent_working(
     templates, switches, monkeypatch
 ):

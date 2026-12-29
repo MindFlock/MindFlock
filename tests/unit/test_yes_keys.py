@@ -40,7 +40,8 @@ PINNED = {
     "verify": "plain",  # runs Verify again
     "checks": "plain",  # the agent fixes the failed checks
     "memory": "plain",  # restarts MindFlock's own helper
-    "setup": "plain",  # runs the project's setup commands here
+    # Code MindFlock held back (core.setup_trust): a click on the card only.
+    "setup": "careful",
     "scope": "plain",  # adds a file to the agent's zone
     "pr_checks": "plain",  # queues the Fix checks prompt
     "overlap": "plain",  # writes down who goes first, merges nothing

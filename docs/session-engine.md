@@ -335,7 +335,63 @@ carry) and **before** the agent launches; the web server sets it to
 
    A step whose tool isn't installed is skipped and logged. Each step's
    result (`how`: `reflink` / `clonefile` / `hardlink` / `install` /
-   `skipped`, seconds, note) lands in the status file.
+   `skipped` / `held`, seconds, note, `safe`) lands in the status file.
+
+   **Only a trusted tree's install runs as is** (`worktree_prepare.install_trust`):
+   every file that decides what an install runs (manifests, lock files,
+   build-backend files, files a setting names as code, package-manager
+   settings, `.python-version`, anything committed named `.venv`; names in
+   any case, a link by what it points at) must match the source checkout's
+   working files, or the source's commit / `origin/HEAD`, or the worktree's
+   commit must be reachable from one of those with nothing changed since —
+   and the tree must not be someone else's pull request or built on one
+   (`setup_trust.tree_untrusted`), nor made from such a tree (`source=`; a
+   source checkout that is one never vouches), nor a folder MindFlock made
+   before a trust record that couldn't be read (`setup_trust.marks_doubt`,
+   which asks the folder's one "is this yours?" question, kind `folder`).
+   In a marked tree npm, pnpm and yarn get no install at all before the
+   approval (`InstallTrust.marked`); only uv's safe install runs. Otherwise
+   each step runs its **safe install** (`safe_install_command`: uv
+   `--no-build --no-install-project --no-install-workspace
+   --no-install-local --no-python-downloads`; npm/pnpm/yarn
+   `--ignore-scripts`, pnpm `--ignore-pnpmfile`, yarn 2+ `--mode=skip-build`;
+   an allow-list — only when every package of every lock file the tool reads
+   comes from a registry over https and nothing in the tree picks the
+   interpreter, the environment or the tool's own code; none otherwise), and the full installs plus
+   the declared commands wait for one approval (kind `install`, status
+   `held` lists the steps); approving runs them (`start_setup(resume=True)`).
+   `run_dependency_step` checks the same itself unless its caller passes
+   `trusted=True`, so no caller runs a branch's code by default.
+
+   The mark follows the tree, not only the title
+   (`setup_trust.tree_untrusted`). It matches the title, its tmux name, a
+   folder the session launched in (so a rename, reopen, copy or wake keeps
+   it), and any HEAD built on the pull request's head commit, an earlier
+   one before a force-push, or any commit its folder was at when it launched
+   (`heads`, kept), that no base branch the person already has holds
+   yet: the ones Settings name for the repository, or `origin/HEAD`, never
+   the session's own base (a child session, a branch, a Verify checkout).
+   `Instance.Kill` (a session deleted for good) frees the title and keeps
+   only the commits marked (`setup_trust.session_gone`). For such a tree the engine's git runner
+   (`GitWorktree.run_git_command`, and the clone strategy's checkout) adds
+   `-c core.hooksPath=<null device>` to every command that can run hooks.
+   Seen with git 2.43: a relative hooks path resolves against the folder
+   git runs in, so a checkout in the tree or a child worktree made from it
+   ran the tree's own scripts. And the agent starts with the tree's
+   configuration switched off, or waits for one approval
+   (`providers/tree_guard.py`, see
+   [providers.md](providers.md#someone-elses-code-tree_config-tree_config_off_args)).
+   A launch that was to carry the switch and whose command couldn't be
+   built fails the start (`instance._refuse_unguarded`), never falls back
+   to the bare program. MindFlock's scratch files in any tree
+   (`.mindflock_launch.sh`, `.mindflock_prompt.md`, `.mindflock_started` …)
+   are written through `backend/session/scratch.py`: a link or folder a
+   tree commits under one of those names is taken away when the worktree
+   is created and before the launcher is written, never written through.
+   In such a tree the launcher, seed prompt and first-launch marker are
+   not in the tree at all: they live in `<config>/tree_guard/launch/`
+   (`provisioned.launcher_path`), and a launch line that names a launcher
+   inside the tree is refused.
 3. **Runs the declared setup commands** (the repo's `.mindflock.toml`, then
    the user's `repository.worktree_setup` block — see
    [configuration.md](configuration.md)), 900 s each, with the workspace
@@ -374,6 +430,10 @@ changes it in the source checkout and every sibling worktree too. Set
 the dependency step off machine-wide (the test suite does).
 
 ## tmux + PTY (`session/tmux/`)
+
+Everything below is written for tmux. With herdr chosen instead, the same tmux
+commands go to the session host and each program runs in a herdr pane:
+[herdr.md](herdr.md).
 
 - Session name: `mindflock_` + title with whitespace stripped and `.`→`_`
   (`to_mindflock_tmux_name`). Killing all engine sessions matches the `mindflock_`
@@ -709,7 +769,13 @@ provisions it once.
 **Provisioning sequence** (idempotent, mirrors the pipeline's provisioner):
 
 1. Run the `[workspace].setup_commands` (auto-detected when unset: `uv sync
-   --all-groups` + `uv run pre-commit install` for a uv/Python project)
+   --all-groups` + `uv run pre-commit install` for a uv/Python project) —
+   only when the tree's install is trusted (`provisioned._install_waits`:
+   its deciding files match `origin/<base>` or the local checkout it was
+   provisioned from, or its commit is on the base branch; never for a pull
+   request whose author isn't you). Otherwise the safe install runs and
+   the commands, step 4 and step 6 wait for the person's approval (kind
+   `install`; `resume_held_install` runs them)
 2. Pin each cache's `env` (e.g. `TESTMON_ENV=shared`) into the pre-commit hook
 3. Seed each `[[workspace.cache]]` warm artifact — e.g. `.testmondata` from the
    testmon cache — only where the workspace doesn't already have one
@@ -731,7 +797,11 @@ provider's `LauncherSpec` (see
 so an ingested ticket runs codex/aider/goose correctly instead of being handed
 Claude's flags. For `claude` the spec reproduces the original spellings exactly,
 so the generated bytes are unchanged (pinned by
-`tests/unit/test_launch_parity.py`'s goldens, one per provider shape).
+`tests/unit/test_launch_parity.py`'s goldens, one per provider shape). For a
+tree nobody here vouched for, the launcher, `.mindflock_prompt.md` and
+`.mindflock_started` are written outside the tree instead
+(`tree_guard.launch_home`); the script names them by absolute path and still
+`cd`s into the workspace.
 
 - exports each cache's env var (`export TESTMON_ENV=shared` etc.; generic —
   one export per `[[workspace.cache]].env` entry), plus any `[local_model]` env

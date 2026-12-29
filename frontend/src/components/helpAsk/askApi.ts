@@ -12,7 +12,7 @@ import { setView } from "../../lib/viewMode";
 import { useHubUi } from "../../lib/hub";
 import { openRoutes } from "../routes/RoutesPage";
 import { revealTarget } from "../onboarding/CoachTour";
-import { placesForModel, pointersFor, type HelpPlace } from "../../lib/helpPlaces";
+import { leadsWithPlace, placesForModel, pointersFor, type HelpPlace } from "../../lib/helpPlaces";
 
 export interface HelpSource {
   doc: string;
@@ -86,13 +86,15 @@ export function toAnswer(question: string, raw: unknown): HelpAnswer {
     pointers: Array.isArray(r.pointers) ? r.pointers.filter((x): x is string => typeof x === "string") : [],
     limited: r.limited === true,
   };
-  return { ...reply, question, places: pointersFor(question, reply.pointers) };
+  // An answer the docs don't have shows only the places the model named, but
+  // a "where is …" question's answer is the place its words find.
+  return { ...reply, question, places: pointersFor(question, reply.pointers, 3, reply.found || leadsWithPlace(question)) };
 }
 
 /** Open what `place` needs before it can be seen: the sidebar, a Settings
  * section (there is no basic mode to switch: every row is reachable), a
  * dialog on a tab, a view, the Shared files drawer, Routes › Running by
- * itself. */
+ * itself, About this page's card. */
 export function reachPlace(place: HelpPlace): void {
   const ui = useUi.getState();
   const r = place.reach;
@@ -108,6 +110,10 @@ export function reachPlace(place: HelpPlace): void {
     useHubUi.getState().setOpen(true);
   } else if (r.kind === "running") {
     openRoutes("running");
+  } else if (r.kind === "about") {
+    // The card's own address: it goes to the page, then opens the card.
+    const hash = "#" + r.page + "/about";
+    if (window.location.hash !== hash) window.location.hash = hash;
   }
 }
 

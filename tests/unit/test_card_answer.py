@@ -443,17 +443,30 @@ def test_an_answer_only_phone_may_do_only_what_the_gate_allows(
             "approval": {"id": "r1", "hash": "h1", "kind": "setup", "text": "make"},
         },
     )
-    setup = K.setup_card(D._Ctx({"api-auth": row}, {}, {}, "friendly", NOW), row)
+    req = {
+        "id": "r1",
+        "repo": "acme/api",
+        "kind": "setup",
+        "hash": "h" * 64,
+        "text": "make",
+        "first_seen": NOW - 60,
+        "sessions": ["api-auth"],
+        "session": "api-auth",
+        "why": "",
+        "folder": "",
+        "program": "",
+        "whose": "",
+        "routes": [],
+    }
+    setup = K.trust_card(D._Ctx({"api-auth": row}, {}, {}, "friendly", NOW), req)
     review = _one(_seven(), "review")
     monkeypatch.setattr(D, "decisions", lambda session="", **kw: [setup, review])
     monkeypatch.setattr(D, "poke", lambda: None)
     phone, _ = _answer_only_phone(_owner())
-    # Approving the repository's commands: not from such a phone.
+    # Approving held-back code: never from a notification's answer, on any
+    # phone (it is approved where its exact text is read first).
     r = _ask(phone, setup, "yes")
-    assert r.status_code == 403 and r.json() == {
-        "error": pg.ANSWER_ONLY_CARD_REFUSAL,
-        "code": "answer_only",
-    }
+    assert r.status_code == 400 and r.json()["code"] == "not_plain"
     # Words to the agent: not from such a phone.
     r = _ask(phone, review, "no", note="do it my way")
     assert r.status_code == 403 and r.json()["code"] == "answer_only"

@@ -273,6 +273,64 @@ describe("saved routes with no timer", () => {
   });
 });
 
+describe("the seeded Nightly chores on a fresh install (judge 9, finding 2)", () => {
+  const nightly = (over: Partial<FlightPlan> = {}): FlightPlan =>
+    ({
+      id: "builtin:nightly",
+      name: "Nightly chores",
+      description: "Every night at 03:00: update the dependencies, run the tests, open a PR.",
+      builtin: true,
+      trigger: { kind: "schedule", schedule: { at: "03:00", days: "daily" }, paused: true },
+      session: { repo_path: "", program: "", model: "", in_place: false },
+      steps: [{ id: "s1", kind: "agent", title: "Agent updates deps", config: {}, on_fail: "halt" }],
+      updated: 0,
+      ...over,
+    }) as FlightPlan;
+
+  it("is an example under Not scheduled: 'Example · off', Set it up, no warning, no count", async () => {
+    const { isExampleRoute } = await import("../lib/flights");
+    const { scheduledCount } = await import("../components/intake/ScheduledTemplates");
+    const { scheduleEntries } = await import("../components/dialogs/TemplatesDialog");
+    expect(isExampleRoute(nightly())).toBe(true);
+    const html = view({ templates: [], runs: { runs: {}, runs_here: true, runs_on: "" }, flyways: [nightly()] });
+    const timer = html.slice(html.indexOf('id="schedule-scheduled"'), html.indexOf('id="schedule-saved"'));
+    expect(timer).not.toContain("Nightly chores");
+    expect(timer).not.toContain("scd-count");
+    expect(timer).toContain("Nothing starts on a timer yet");
+    const not = html.slice(html.indexOf('id="schedule-saved"'));
+    expect(not).toContain("Nightly chores");
+    expect(not).toContain("Example · off");
+    expect(not).toContain(">Set it up<");
+    expect(not).not.toContain("scd-count");
+    expect(html).not.toContain("needs a folder");
+    expect(html).not.toMatch(/\d scheduled</);
+    expect(scheduledCount([], [nightly()])).toBe(0);
+    expect(scheduleEntries([], { runs: {} }, [nightly()])).toEqual([]);
+    expect(PAGE).toContain("timedRouteCount(useFlightPlans().data)");
+  });
+
+  it("once it has a folder or is switched on it is the person's, counted like any route", async () => {
+    const { isExampleRoute } = await import("../lib/flights");
+    const { scheduledCount } = await import("../components/intake/ScheduledTemplates");
+    const on = nightly({ trigger: { kind: "schedule", schedule: { at: "03:00", days: "daily" }, paused: false } } as never);
+    const placed = nightly({ session: { repo_path: "/home/me/app", program: "", model: "", in_place: false } });
+    for (const f of [on, placed]) {
+      expect(isExampleRoute(f)).toBe(false);
+      expect(scheduledCount([], [f])).toBe(1);
+    }
+    // switched on with no folder: its warning stays
+    expect(view({ templates: [], flyways: [on] })).toContain("This one needs a folder of its own to run.");
+  });
+
+  it("a route of the person's own without a folder keeps its warning", async () => {
+    const own = nightly({ id: "p_mine", name: "My nightly", builtin: false });
+    const html = view({ templates: [], flyways: [own] });
+    expect(html.slice(html.indexOf('id="schedule-scheduled"'))).toContain("My nightly");
+    expect(html).toContain("This one needs a folder of its own to run.");
+    expect(html).not.toContain("Example · off");
+  });
+});
+
 describe("+ Schedule a task, and the old Schedule window's doors", () => {
   it("+ Schedule a task opens New on Schedule it instead…", () => {
     expect(view()).toMatch(/id="schedule-task"[^>]*>[\s\S]*?Schedule a task</);

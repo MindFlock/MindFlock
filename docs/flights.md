@@ -107,6 +107,7 @@ says what it will do. **Y** presses the main button and **N** the other one.
 |---|---|
 | **Waiting for you at "Look over the new guide"** (a **Wait for me** stop: one that waits for you on purpose) | **All good** goes on to the next stop. **Not quite…** asks you why; the agent fixes it, then asks again |
 | **Stopped at "Run the tests"** (a stop failed) | **Please fix it**: the agent fixes it, then the stop runs again. **Run it again** (R): runs the stop again as it is. **Skip this stop**: moves on, and the stop is marked skipped, not done. **Stop here…**: ends the route; the work and the branch stay |
+| **Waiting for you to approve its command** (a Command, Test or Preview stop on someone else's pull request, or on a tree built on one) | **Approve** runs it with exactly the code that is in the folder now, and the stop goes on by itself. **Decline** ends the route, as **Stop here…** does. **Skip this stop** moves on without running it. If the code changes before you answer, the stop asks again |
 | **Paused before "Push"** (you asked it to wait there) | **Carry on** runs that stop now. **Wait a bit…** keeps it paused and tells the agent why |
 | **Ready to review** (at the end) | **Looks great: …** carries the work as far as the words after the colon say, for example "commit, push, open PR". **Not quite…** sends it back with your note |
 
@@ -1736,6 +1737,50 @@ See docs/web-ui.md: a waiting review stop offers **Give it another round**
 and **Carry on**; owed checks show on the route while it flies and are
 settled on one perch; starting a route on a session offers **Start at…**
 and carries on at the resume point; an ended route offers **Run again**.
+
+## Someone else's code: a stop asks before it runs it (2026-12-26)
+
+A Command, Test or Preview stop runs a shell in the session's folder, and on
+someone else's pull request what it runs is theirs: `npm test` runs the
+test script the pull request wrote. In such a folder (the one
+`tree_guard.untrusted` answers for: the pull request's own folder, a tree
+built on its commit, a folder made before a lost trust record) the stop
+runs nothing until a person approves (`flight_driver.shell_gate`, called by
+`run_shell`):
+
+- **It parks on you.** `run_shell` raises `flight_kinds.Parked`; `_perform`
+  turns it into a `you` verdict: the step is `waiting_you` with
+  `detail.ask: "approval"`, `detail.approval` = the request id and the
+  sentence as its note ("The route stop Run the tests would run "npm
+  test"… where pull request #7 is by alice, not you, so it waits for you:
+  approving runs it with exactly the code there now; declining stops the
+  route."). The question is a setup-trust request of kind `command`
+  (`setup_trust.ask_command`), its text the command pinned to the folder's
+  git tree (`setup_trust.pinned_text`). Both are stored, so the park and the
+  question survive a restart.
+- **Approve** (`/api/setup-trust/approve`): `setup_trust.resume` calls
+  `flight_driver.command_answered(..., True)`, the stop starts again by
+  itself (`detail.again`: "you approved its command"), and its start asks
+  the gate again: if the folder's code changed since, it parks on a new
+  question instead.
+- **Decline**: `command_answered(..., False)` cancels the route with the
+  reason "you declined to run its command on code that isn't yours", as
+  the person's Stop does.
+- **An approved command runs in a process group of its own**; the job
+  carries `foreign: true` and `pgid`, and a Preview stop keeps both in its
+  detail. When the route ends, a Preview's `stop_command` is never run in
+  such a folder (it is the tree's too): `flight_driver.stop_group` stops
+  the group MindFlock started (TERM, then KILL), only after checking that a
+  process in it still carries the flight's `MINDFLOCK_FLIGHT`.
+- **The person's own work is unchanged**: one cached `tree_guard.untrusted`
+  look per start, no question, the same job record. A Sync stop runs
+  MindFlock's own git script and passes `ask=False` (it already switches
+  hooks off in such a tree); a Screenshot stop runs MindFlock's browser
+  script in MindFlock's shots folder, where the look finds nothing.
+- **A schedule's precheck** in such a folder (`schedules.run_precheck`) is
+  not run: the run is skipped ("its precheck said no (not run, it waits
+  for your approval: …)"), the question stays open, and the first run due
+  after the approval goes ahead.
 
 ## A stop never repeats silently (2026-12-22)
 
@@ -6100,7 +6145,9 @@ whitespace squashed, the first 80 chars → `"hook: <text>"` (`"hook"` for
 nothing). `hook_fire` answers 404 `unknown_token` (no `hook` plan holds it),
 409 `paused`, 429 `quiet` with `retry_after` seconds and a sentence, 409
 `busy` while the previous flight is in the air (via `fire_or_skip`, which
-records the skip — a POST cannot wait), else 202 `{flight}` and `fired_at` in
+records the skip — a POST cannot wait), else 202 `{ok: true, flight: {id}}` (never the
+flight itself: it carries the route's sign-ins, webhooks and prompts, and the
+caller holds only an address that starts it) and `fired_at` in
 the state row. `fire_or_skip` is the busy-checking wrapper the hook uses;
 `tick_flights` keeps its own inline copy of the same rule.
 

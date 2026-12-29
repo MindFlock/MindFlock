@@ -84,6 +84,8 @@ def test_bot_pr():
         ("sync", "Sync with main"),
         ("checks", "CI checks"),
         ("ship", "Merge when green"),
+        # Merged is not done (wave 1.28): skipped where nowhere is set up.
+        ("live", "Check it live"),
     ]
     assert lanes("builtin:botpr") == ["merge"]
     assert not any(s["kind"] == "you" for s in p["steps"])  # no perch

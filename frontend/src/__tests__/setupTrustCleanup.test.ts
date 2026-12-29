@@ -12,11 +12,10 @@ import approvalSrc from "../components/setup/SetupApproval.tsx?raw";
 vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { approvalLead, requestsFor } = await import("../components/setup/SetupApproval");
 const { CleanupView } = await import("../components/settings/screens/Cleanup");
 const { atRiskLine, splitDismissed, removedText } = await import("../lib/cleanup");
-type Req = import("../api/types").SetupApprovalRequest;
 type Row = import("../lib/cleanup").CleanupItem;
+type Req = import("../api/types").SetupApprovalRequest;
 
 const req = (o: Partial<Req> = {}): Req => ({
   id: "r1",
@@ -29,26 +28,13 @@ const req = (o: Partial<Req> = {}): Req => ({
   ...o,
 });
 
-describe("the approval card", () => {
-  it("says what waits and what is held, per kind", () => {
-    expect(approvalLead(req())).toContain("acme/app asks MindFlock to run new or changed setup commands");
-    expect(approvalLead(req())).toContain("queued prompts wait");
-    expect(approvalLead(req({ kind: "check" }))).toContain("push gate stays shut");
-    expect(approvalLead(req({ kind: "script" }))).toContain("provisioned without it");
-  });
-
-  it("shows a session only the requests it waits on, once each", () => {
-    const pend = [req(), req({ id: "r2", sessions: ["other"] })];
-    expect(requestsFor("s1", pend).map((r) => r.id)).toEqual(["r1"]);
-    const inst = { setup: { state: "approval", approval: req() }, check: { state: "approval", approval: req({ id: "r3", kind: "check" }) } };
-    expect(requestsFor("s1", pend, inst as never).map((r) => r.id)).toEqual(["r1", "r3"]);
-    expect(requestsFor("s1", [], { setup: { state: "ok" }, check: null } as never)).toEqual([]);
-  });
-
-  it("is mounted on every session pane and asks the person-only routes", () => {
+describe("the pane and held-back code", () => {
+  it("keeps the secrets note on every pane; the question is the server's card", () => {
     expect(paneSrc).toContain("<SetupApproval inst={inst} />");
-    expect(approvalSrc).toContain('"/api/setup-trust/" + how');
-    expect(approvalSrc).toContain("hash: req.hash");
+    // The pane answers nothing itself: the card goes through
+    // POST /api/decisions/<id>/<op> with the hash of the text it showed.
+    expect(approvalSrc).not.toContain("/api/setup-trust/approve");
+    expect(approvalSrc).not.toContain("/api/setup-trust/decline");
     // Never the browser's own dialogs: they do nothing in the desktop app.
     expect(approvalSrc).not.toMatch(/window\.(confirm|prompt|alert)/);
   });
@@ -140,12 +126,12 @@ describe("the words for what waits on you", () => {
   it("says setup and checks wait for approval, and that a declined one didn't run", async () => {
     const { liveStep, checkChip } = await import("../lib/stage");
     const waiting = liveStep({ setup: { state: "approval", hold: true, approval: req() } } as never);
-    expect(waiting?.label).toBe("needs your approval");
+    expect(waiting?.label).toBe("waits for your approval");
     expect(waiting?.tone).toBe("blocked");
-    expect(waiting?.title).toContain("acme/app asks MindFlock to run new or changed setup commands");
+    expect(waiting?.title).toContain("answer its card in Needs you");
     expect(liveStep({ setup: { state: "declined", hold: false } } as never)?.label).toBe("setup not run");
     const chk = { stage: "committed", check: { state: "approval", command: "npm test" } };
-    expect(liveStep(chk as never)?.label).toBe("checks need approval");
+    expect(liveStep(chk as never)?.label).toBe("waits for your approval");
     expect(checkChip(chk as never)?.label).toBe("Checks: approve?");
     const declined = { stage: "committed", check: { state: "failed", declined: true, command: "npm test" } };
     expect(liveStep(declined as never)?.label).toBe("checks declined");

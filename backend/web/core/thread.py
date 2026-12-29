@@ -182,7 +182,7 @@ def seed_text(inst) -> str:
         try:
             from backend.session import provisioned as _provisioning
 
-            path = os.path.join(inst.GetWorktreePath(), _provisioning.PROMPT_BASENAME)
+            path = _provisioning.prompt_path(inst.GetWorktreePath())
             with open(path, encoding="utf-8", errors="replace") as fh:
                 text = fh.read(SEED_CHARS * 4).strip()
         except Exception:  # noqa: BLE001 — no prompt file reads as unknown

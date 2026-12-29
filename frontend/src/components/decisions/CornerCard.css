@@ -37,6 +37,26 @@
   pointer-events: none;
 }
 
+/* No free corner (text or a button under both): one line, as wide as the
+ * whole card: the session, "asks you:" and the headline cut. A click or
+ * Alt+A unfolds it where it is (judge 9, finding 8). */
+.corner-card[data-fold="true"] {
+  padding: var(--s2) var(--s3);
+  gap: 0;
+}
+.corner-fold-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.corner-card[data-fold="true"] .corner-title {
+  flex-shrink: 0;
+  max-width: 40%;
+}
+
 /* Under 1200 px: the small one: the head, the headline, the look-at line
    when the headline does not say it, the buttons (Read it in place of a Yes
    it can't show: CornerCard smallFace). */

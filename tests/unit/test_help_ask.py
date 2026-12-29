@@ -433,3 +433,53 @@ def test_the_starter_questions_are_answered_by_the_docs():
             question,
             [p.headings[-1] for _, p in hits],
         )
+
+
+# --- the passage as paragraphs (judge 9, finding 1) ---------------------------------
+def test_a_passage_reads_as_paragraphs_with_its_bold_whole():
+    raw = (
+        "Settings › **Your phone** shows a code to scan: it\n"
+        "opens MindFlock in the phone's browser. If the page says your\n"
+        "phone can't reach it, click **Let your phone reach this\n"
+        "computer** there. See [the phone page](phone.md) and *this*.\n"
+        "\n"
+        "Each row has an icon:\n"
+        "\n"
+        "- **Working:** the agent is in a\n"
+        "  turn.\n"
+        "- **Idle:** nothing to do.\n"
+    )
+    got = ha._paragraphs(raw)
+    assert got.split("\n") == [
+        "Settings › **Your phone** shows a code to scan: it opens MindFlock in the "
+        "phone's browser. If the page says your phone can't reach it, click "
+        "**Let your phone reach this computer** there. See the phone page and this.",
+        "",
+        "Each row has an icon:",
+        "",
+        "- **Working:** the agent is in a turn.",
+        "- **Idle:** nothing to do.",
+    ]
+
+
+def test_the_plain_answer_drops_bold_over_a_wrapped_line():
+    said = ha.fallback_text("Click **Let your phone reach this\ncomputer** there.")
+    assert said == "Click Let your phone reach this computer there."
+
+
+def test_a_cut_passage_ends_at_a_paragraph_or_a_sentence_never_inside_one():
+    para = "One sentence that is fairly long here. " * 4
+    text = (para.strip() + "\n\n") * 3 + "A last paragraph without an end that runs on"
+    for limit in (60, 150, 200, 400):
+        cut = ha._cut(text, limit)
+        assert len(cut) <= limit + 1
+        assert cut.endswith("."), (limit, cut)
+    # no sentence ends early enough: a word, with "…"
+    assert ha._cut("word " * 100, 50).endswith("…")
+
+
+def test_the_source_excerpt_is_joined_and_whole(docs):
+    hit = ha.search("schedule page template", 1)[0][1]
+    ex = ha._source(hit)["excerpt"]
+    assert "Open it from the top bar. It needs a folder" in ex
+    assert "\n" not in ex.split("\n\n")[0]

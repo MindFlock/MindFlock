@@ -142,6 +142,47 @@ _PEER_SHARE_GIT = (
 )
 _IGNORE_SUBMODULES_CMDS = frozenset({"status", "diff"})
 
+#: git commands that run hooks (``worktree add``/``checkout``/``switch``:
+#: post-checkout; ``commit``: pre-commit and the rest; ``merge``/``pull``/
+#: ``rebase``/``am``/``cherry-pick``/``revert``: theirs; ``push``: pre-push).
+_HOOK_CMDS = frozenset(
+    {"worktree", "checkout", "switch", "commit", "merge", "pull", "rebase", "am"}
+    | {"cherry-pick", "revert", "push"}
+)
+
+
+def _no_tree_hooks(self, path: str, args) -> tuple:
+    """``-c core.hooksPath=<null device>`` when this git command can run hooks
+    and the session works in a tree nobody here vouched for
+    (:func:`backend.providers.tree_guard.untrusted`): a relative
+    ``core.hooksPath`` (``.husky/_``, ``.githooks``, set in the repository's
+    shared config by an earlier install) names hook scripts INSIDE the
+    tree, so creating or switching the workspace would run the tree's own
+    code. ``()`` for every other command and for the person's own work."""
+    if not args or args[0] not in _HOOK_CMDS:
+        return ()
+    if args[0] == "worktree" and args[1:2] != ("add",):
+        return ()
+    try:
+        from backend.providers import tree_guard as _tg
+
+        wt = getattr(self, "worktreePath", "") or ""
+        where = wt if wt and os.path.isdir(wt) else path
+        rev = "HEAD"
+        if args[0] == "worktree" and args[-1:] and not str(args[-1]).startswith("-"):
+            # ``worktree add [-b <br>] <path> <commit-ish>``: what it checks out.
+            if len([a for a in args[2:] if not str(a).startswith("-")]) >= 2:
+                rev = str(args[-1])
+        why = _tg.untrusted(
+            title=getattr(self, "sessionName", "") or "",
+            workdir=where,
+            rev=rev,
+            fresh=True,
+        )
+    except Exception:  # noqa: BLE001 — can't tell: no hook runs
+        why = "unknown"
+    return ("-c", "core.hooksPath=" + os.devnull) if why else ()
+
 
 def _is_peer_share(path: str) -> bool:
     try:
@@ -181,7 +222,7 @@ class GitWorktreeGitMixin:
         pass a larger ``timeout`` (e.g. ``_NET_TIMEOUT``); on expiry the child
         is killed and a ``RuntimeError`` in the same format is raised.
         """
-        base_args = ["-C", path]
+        base_args = [*_no_tree_hooks(self, path, args), "-C", path]
         if _is_peer_share(path):
             args = _peer_share_args(args)
             base_args = [*_PEER_SHARE_GIT, "-C", path]

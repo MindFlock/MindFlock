@@ -140,7 +140,7 @@ def test_helper_runs_when_the_token_has_plenty_of_time(login, monkeypatch, caplo
         ran.append(list(argv))
         return subprocess.CompletedProcess(argv, 0, b"Add CSV export", b"")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(cm, "_run_whole", fake_run)
     with caplog.at_level(logging.WARNING, logger=claude.__name__):
         assert cm._run(CLAUDE_ARGV, "", 5) == "Add CSV export"
     assert ran == [CLAUDE_ARGV]
@@ -416,8 +416,8 @@ def test_one_copy_near_expiry_runs_after_an_idle_night(one_copy, monkeypatch):
     one_copy(-8 * 60)
     ran = []
     monkeypatch.setattr(
-        subprocess,
-        "run",
+        cm,
+        "_run_whole",
         lambda argv, *a, **k: ran.append(list(argv))
         or subprocess.CompletedProcess(argv, 0, b"Add CSV export", b""),
     )

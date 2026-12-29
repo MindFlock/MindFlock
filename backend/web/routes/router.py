@@ -18,6 +18,19 @@ links call them); the window they once served is gone (T-056).
   resent with ``start_anyway``). ``corrects: <id>`` marks that line wrong.
   A send that fails is recorded with its error and answered with the
   instance route's own status.
+* ``POST /api/router/move`` ``{from, text, to: {"kind": "session", "title"}
+  | {"kind": "new", "repo_path"?}, sent_at?, anyway?}`` → ``{"plan",
+  "words", "to", "result"}``: what was sent to ``from`` goes to ``to``
+  instead ("Move it…" on a tile's "You sent: …" line, wave 1.28). Still in
+  ``from``'s queue: taken out, it never reached it (``plan: "unqueued"``).
+  Typed in and its agent still on it: ``from`` is told to disregard it
+  (``"tell"``). Its agent already finished with it: 409 ``{"acted": true,
+  "error"}`` saying so, and with ``anyway: true`` it is sent to ``to`` as
+  well, nothing undone (``"acted"``). Files are never undone by MindFlock.
+* ``POST /api/router/elsewhere`` ``{text, here}`` → ``{"hint": {"title",
+  "line", "how"} | null}``: the quiet line under a session's message box
+  when the words clearly belong to another session
+  (``core.prompt_router.elsewhere``; words only, nothing sent).
 * ``POST /api/router/settings`` ``{ask_first}`` → the state.
 * ``DELETE /api/router`` → the state, history emptied.
 
@@ -28,7 +41,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Optional
+from typing import Optional, Tuple
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -130,6 +143,59 @@ async def _send_to(title: str, text: str, request: Request):
     return resp.status_code, body if isinstance(body, dict) else {}
 
 
+def _queue_to(title: str, text: str) -> Tuple[int, dict]:
+    """Put ``text`` on ``title``'s prompt queue, behind its turn or its
+    question: the drain types it once the agent is free (adding always
+    turns the drain back on) → ``(status, {"queued": True, "id"})``."""
+    from backend.web.core import prompt_queue as _pq
+
+    try:
+        entry = _pq.enqueue(title, text, person=True)
+    except ValueError as err:
+        return 409, {"error": str(err)}
+    try:
+        _server()._emit_queue_changed(title)
+    except Exception:  # noqa: BLE001 — the queue holds it either way
+        pass
+    return 200, {"queued": True, "id": str(entry.get("id") or "")}
+
+
+async def _answer_choice(title: str, choice: str, request: Request):
+    """Pick ``choice`` on the question-tool menu ``title`` is showing, the
+    way the answer buttons do (``GET /dialog`` then ``POST /answer`` with
+    that option's keys, pinned to the menu's id) → ``(status, body)``.
+    Nothing is pressed unless the menu up now is a one-question pick with
+    exactly that option: a permission, a plan or a changed menu is 409."""
+    srv = _server()
+    resp = await srv.instance_dialog(title)
+    try:
+        dialog = json.loads(resp.body) if resp.body else {}
+    except Exception:  # noqa: BLE001
+        dialog = {}
+    if resp.status_code != 200 or not isinstance(dialog, dict):
+        return 409, {"error": "%s is not asking any more" % title}
+    if dialog.get("kind") != "select" or dialog.get("multi") or not dialog.get("id"):
+        return 409, {"error": "%s is not asking you to pick from a list" % title}
+    want = " ".join(str(choice or "").split()).lower()
+    opts = [
+        o
+        for o in dialog.get("options") or []
+        if isinstance(o, dict)
+        and " ".join(str(o.get("label") or "").split()).lower() == want
+    ]
+    if len(opts) != 1:
+        return 409, {"error": "%s has no option “%s” now" % (title, choice)}
+    keys = [str(k) for k in opts[0].get("keys") or [opts[0].get("key")] if k]
+    resp = await srv.instance_answer(
+        title, request, {"keys": keys, "dialog_id": dialog["id"], "by": "user"}
+    )
+    try:
+        body = json.loads(resp.body) if resp.body else {}
+    except Exception:  # noqa: BLE001
+        body = {}
+    return resp.status_code, body if isinstance(body, dict) else {}
+
+
 async def _start_new(text: str, repo_path: str, start_anyway: bool, request: Request):
     """``POST /api/instances`` in process → ``(status, body)``: a session
     named from the task, in ``repo_path`` (else the guess the New dialog
@@ -203,6 +269,171 @@ async def router_send(payload: dict, request: Request) -> JSONResponse:
     return JSONResponse(
         {"item": item, "result": body}, status_code=200 if ok else status
     )
+
+
+async def _revive_send(title: str, text: str, request: Request):
+    """``POST /api/instances/{title}/revive-send`` in process → ``(status,
+    body)``: the path Steer uses to bring a session back however it is
+    (reopened from Recently closed, woken, resumed, restarted), the text
+    left on its prompt queue. ``body["title"]``: the session's name after
+    (a reopen may rename it)."""
+    payload = json.dumps({"text": text}).encode("utf-8")
+
+    async def receive():
+        return {"type": "http.request", "body": payload, "more_body": False}
+
+    scope = dict(request.scope, method="POST")
+    resp = await _server().instance_revive_send(title, Request(scope, receive))
+    try:
+        body = json.loads(resp.body)
+    except Exception:  # noqa: BLE001
+        body = {}
+    return resp.status_code, body if isinstance(body, dict) else {}
+
+
+def _queued_items(title: str) -> list:
+    """``title``'s prompt queue (``[{id, text}]``); [] when it has none."""
+    from backend.web.core import prompt_queue as _pq
+
+    try:
+        return list(_pq.list_queue(title))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _unqueue_item(title: str, item_id: str) -> None:
+    from backend.web.core import prompt_queue as _pq
+
+    _pq.remove_item(title, item_id)
+    try:
+        _server()._emit_queue_changed(title)
+    except Exception:  # noqa: BLE001 — the list redraws on its next read
+        pass
+
+
+def _move_to(raw) -> Optional[dict]:
+    """The ``to`` of a move: a session by title, or a new session."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("kind") == "session" and str(raw.get("title") or "").strip():
+        return {"kind": "session", "title": str(raw["title"]).strip()}
+    if raw.get("kind") == "new":
+        return {"kind": "new", "repo_path": str(raw.get("repo_path") or "").strip()}
+    return None
+
+
+@router.post("/api/router/move")
+async def router_move(payload: dict, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    payload = payload or {}
+    text = _text(payload)
+    frm = str(payload.get("from") or "").strip()
+    to = _move_to(payload.get("to"))
+    if not text or not frm:
+        return _bad("give from and text")
+    if to is None:
+        return _bad("give to: a session or a new session")
+    if to["kind"] == "session" and to["title"] == frm:
+        return _bad("it is already there")
+    try:
+        sent_at = float(payload.get("sent_at") or 0)
+    except (TypeError, ValueError):
+        sent_at = 0.0
+    rows = await asyncio.to_thread(_session_rows, request)
+    by_title = {str(r.get("title") or ""): r for r in rows if isinstance(r, dict)}
+    to_words = to["title"] if to["kind"] == "session" else "a new session"
+    # 1. Not typed in yet: it leaves the queue and never reaches from.
+    plan = ""
+    want = " ".join(text.split())
+    for item in await asyncio.to_thread(_queued_items, frm):
+        if " ".join(str(item.get("text") or "").split()) == want and item.get("id"):
+            await asyncio.to_thread(_unqueue_item, frm, str(item["id"]))
+            plan = "unqueued"
+            break
+    if not plan:
+        plan = _router.move_plan(by_title.get(frm), sent_at)
+        if plan == "acted" and payload.get("anyway") is not True:
+            return JSONResponse(
+                {
+                    "acted": True,
+                    "plan": plan,
+                    "error": _router.acted_words(frm, to_words),
+                },
+                status_code=409,
+            )
+    # 2. It goes to its new place.
+    if to["kind"] == "new":
+        status, body = await _start_new(
+            text, to["repo_path"], payload.get("start_anyway") is True, request
+        )
+        landed = str(body.get("title") or "")
+    else:
+        target = to["title"]
+        if target in by_title:  # a live session: its own /send
+            status, body = await _send_to(target, text, request)
+            if status == 404 and body.get("code") == "closed":
+                status, body = await _revive_send(target, text, request)
+        else:  # closed lately: reopened (404 "gone" when it can't be)
+            status, body = await _revive_send(target, text, request)
+        landed = str(body.get("title") or target)
+    if status >= 300:
+        out = {"error": str(body.get("error") or "HTTP %d" % status), "plan": plan}
+        if body.get("memory_confirm"):
+            out["memory_confirm"] = True
+        if plan == "unqueued":
+            # Put it back where it was: nothing is lost on a failed move.
+            from backend.web.core import prompt_queue as _pq
+
+            try:
+                await asyncio.to_thread(_pq.enqueue, frm, text)
+            except Exception:  # noqa: BLE001
+                pass
+        return JSONResponse(out, status_code=status)
+    # 3. The first agent: told to disregard it while it is still on it.
+    if plan == "tell":
+        tstatus, tbody = await _send_to(frm, _router.disregard_words(text), request)
+        if tstatus >= 300 or tbody.get("unconfirmed"):
+            # Refused, or typed but never seen in its box (core.send_outcome):
+            # never claimed as told.
+            plan = "tell_failed"
+    entry = {
+        "text": text,
+        "target": landed,
+        "new": to["kind"] == "new",
+        "how": "moved",
+        "reason": "Moved from %s." % frm,
+        "status": (
+            "started"
+            if to["kind"] == "new"
+            else ("queued" if body.get("queued") else "sent")
+        ),
+    }
+    await asyncio.to_thread(_router.record, entry)
+    words = _router.moved_words(frm, plan if plan != "tell_failed" else "", landed)
+    if plan == "tell_failed":
+        words += (
+            " %s may not have seen the note to disregard it: check it, and "
+            "tell it yourself if it is still on it." % frm
+        )
+    return JSONResponse(
+        {"plan": plan, "words": words, "to": landed, "result": body}, status_code=200
+    )
+
+
+@router.post("/api/router/elsewhere")
+async def router_elsewhere(payload: dict, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    text = _text(payload)
+    here = str((payload or {}).get("here") or "").strip()
+    if not text or not here:
+        return JSONResponse({"hint": None})
+    rows = await asyncio.to_thread(_session_rows, request)
+    hint = await asyncio.to_thread(_router.elsewhere, text, here, rows)
+    return JSONResponse({"hint": hint})
 
 
 @router.post("/api/router/settings")

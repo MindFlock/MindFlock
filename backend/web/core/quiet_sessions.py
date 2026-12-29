@@ -46,7 +46,7 @@ from backend import config, log
 from backend.web.core import title_store
 
 #: Who may make a session quiet. The create route 400s any other value.
-KINDS = ("todo_check", "followup_check")
+KINDS = ("todo_check", "followup_check", "live_check")
 #: The event a change of the mark emits (data: ``{"quiet": bool}``).
 EVENT = "session.quiet_changed"
 
@@ -327,6 +327,18 @@ def _followup_done(title: str, rec: Mapping, now: float) -> bool:
     return True  # checking again, in another session
 
 
+def _live_check_done(title: str, rec: Mapping, now: float) -> bool:
+    """A live check's checker (``core.work_open_driver``): over once no test
+    plan is being checked by this session any more."""
+    from backend.web.core import test_plans as _tp
+
+    pid = _tp.find_by_run_session(title)
+    if not pid:
+        return now - float(rec.get("since") or 0) >= UNSTAMPED_S
+    plan = _tp.get(pid) or {}
+    return plan.get("state") != "running"
+
+
 def job_over(title: str, rec: Mapping, now: float, items=None) -> bool:
     """Whether the quiet session ``title``'s job is over. Never raises
     (unknown is "not over")."""
@@ -337,6 +349,8 @@ def job_over(title: str, rec: Mapping, now: float, items=None) -> bool:
             )
         if rec.get("why") == "followup_check":
             return _followup_done(title, rec, now)
+        if rec.get("why") == "live_check":
+            return _live_check_done(title, rec, now)
     except Exception:  # noqa: BLE001
         return False
     return False

@@ -40,6 +40,7 @@ import { Menu, useMenuTrigger, type MenuItem } from "./ui/Menu";
 import { Segment } from "./ui/Segment";
 import { Tooltip } from "./ui/Tooltip";
 import { barKey } from "./TopBar";
+import { NOT_DONE, openCount, useWorkOpen } from "../lib/workOpen";
 import "./LowerBar.css";
 
 // ---- the views ----------------------------------------------------------------
@@ -402,6 +403,9 @@ registerBarItem({
 export function NeedsYouPagesItem(_: BarItemProps) {
   const open = todoTally(0, useTodoBadge()).open;
   const page = useNeedsYouPage();
+  // Open work, counted quietly (neutral like every count): it never turns
+  // the door amber, since most of it needs nothing from you.
+  const notDone = openCount(useWorkOpen().data);
   return (
     <span className="lb-views" id="lb-needsyou-pages">
       <button
@@ -421,6 +425,20 @@ export function NeedsYouPagesItem(_: BarItemProps) {
         onClick={() => useUi.getState().openDecisions({ tab: "history" })}>
         Your answers
       </button>
+      <button
+        type="button"
+        className={"mf-bar-btn" + (page === "notdone" ? " is-active" : "")}
+        id="lb-notdone"
+        aria-current={page === "notdone" ? "page" : undefined}
+        title="Work you started that is not done yet: being built, waiting for the deploy, checked live"
+        onClick={() => useUi.getState().openDecisions({ tab: "notdone" })}>
+        {NOT_DONE}
+        {notDone > 0 && (
+          <span className="lb-n" aria-label={notDone + " not done"}>
+            {notDone}
+          </span>
+        )}
+      </button>
     </span>
   );
 }
@@ -430,7 +448,7 @@ registerBarItem({
   bar: "lower",
   zone: "middle",
   order: 20,
-  label: "Your list and Your answers",
+  label: "Your list, Your answers and Not done yet",
   view: "needs-you",
   render: NeedsYouPagesItem,
   foldAs: { step: FOLD.lowerMiddle, to: "menu" },
@@ -441,6 +459,7 @@ registerBarItem({
     submenu: [
       { id: "needs-you.pages.todo", label: YOUR_LIST, onSelect: () => useUi.getState().openDecisions({ tab: "todo" }) },
       { id: "needs-you.pages.history", label: "Your answers", onSelect: () => useUi.getState().openDecisions({ tab: "history" }) },
+      { id: "needs-you.pages.notdone", label: NOT_DONE, onSelect: () => useUi.getState().openDecisions({ tab: "notdone" }) },
     ],
   }),
 });

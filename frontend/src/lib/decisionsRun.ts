@@ -383,7 +383,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
       }
       case "extra":
-        return await runExtraOp(card, op, text);
+        return await runExtraOp(card, op, text, ctx.onDone);
       case "verify":
         switch (op.act) {
           case "verified":

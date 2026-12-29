@@ -38,7 +38,16 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from backend import log
 
-__all__ = ["Kind", "StepFailed", "register", "get", "all_kinds", "load", "routers"]
+__all__ = [
+    "Kind",
+    "StepFailed",
+    "Parked",
+    "register",
+    "get",
+    "all_kinds",
+    "load",
+    "routers",
+]
 
 
 class StepFailed(Exception):
@@ -50,6 +59,18 @@ class StepFailed(Exception):
     def __init__(self, reason: str, detail: Optional[dict] = None) -> None:
         super().__init__(reason)
         self.detail = detail
+
+
+class Parked(Exception):
+    """A stop that must not start yet: ``action`` (a ``you`` verdict that
+    says why) is what the stop becomes instead.
+    ``flight_driver.run_shell`` raises it when the command waits for a
+    person's approval (someone else's code in the folder);
+    ``flight_driver._perform`` turns it into that verdict."""
+
+    def __init__(self, action: dict) -> None:
+        super().__init__(str(action.get("note") or "waiting for you"))
+        self.action = action
 
 
 Judge = Callable[[dict, dict, dict, dict, float], dict]

@@ -946,6 +946,45 @@
     "effect": "Starts the agent again; its task is kept until it starts",
     "op": "yes"
    }
+  },
+  {
+   "id": "c31",
+   "kind": "live_check",
+   "glyph": "k-review",
+   "band": "to_check",
+   "session": {
+    "title": "rate-limits"
+   },
+   "subject": "rate-limits",
+   "since": 1798300000,
+   "headline": "Does rate-limits work live?",
+   "short": "Does rate-limits work live?",
+   "ref": "session:rate-limits",
+   "look_at": {
+    "text": "The pricing page shows the new limit banner"
+   },
+   "folds": [
+    {
+     "id": "evidence",
+     "title": "What the agent saw",
+     "body": "GET /pricing 200; the banner reads 100 requests a minute."
+    }
+   ],
+   "yes": {
+    "label": "It works",
+    "effect": "Marks it done: checked live, it works",
+    "op": "yes"
+   },
+   "no": {
+    "label": "Something's wrong...",
+    "effect": "Gives your note to rate-limits",
+    "op": "no",
+    "note_required": true
+   },
+   "work": {
+    "id": "w-rate",
+    "project": "shop"
+   }
   }
  ]
 }

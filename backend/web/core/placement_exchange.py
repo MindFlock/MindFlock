@@ -32,6 +32,12 @@ TIMEOUT = 4.0
 FORGET_AFTER = 30 * 60.0
 #: A report older than this is "stale" even if the last fetch did not fail.
 STALE_AFTER = 120.0
+#: Fetches missed in a row before a device counts as gone while its last
+#: report is still young. ONE slow answer (a busy computer) is not a device
+#: that went away: counted so, every automatic start stayed here for a tick,
+#: without a reason. The start itself still asks the device, so one that
+#: really is gone is never relied on.
+MISSES_GONE = 2
 PATH = "/api/placement/capabilities"
 
 #: device key → {"report", "fetched_at", "rtt_ms", "ok", "error",
@@ -262,6 +268,7 @@ async def refresh_one(dev: dict) -> Dict[str, Any]:
             fetched_at=now,
             rtt_ms=rtt,
             ok=True,
+            misses=0,
             error="",
             supported=True,
             offline_since=0.0,
@@ -270,12 +277,14 @@ async def refresh_one(dev: dict) -> Dict[str, Any]:
         entry.update(
             ok=False,
             supported=False,
+            misses=0,
             error="runs an older MindFlock without capability reports",
             fetched_at=now,
         )
     else:
         entry.update(
             ok=False,
+            misses=int(entry.get("misses") or 0) + 1,
             error="not answering" if status == 0 else "answered HTTP %d" % status,
             offline_since=entry.get("offline_since") or now,
         )
@@ -295,8 +304,13 @@ async def refresh_all() -> None:
         e = _PEERS[key]
         if key not in keys:
             # Not connected any more: offline from now (once), forgotten later.
-            if e.get("ok"):
-                e.update(ok=False, error="not connected", offline_since=now)
+            if e.get("ok") or e.get("misses"):
+                e.update(
+                    ok=False,
+                    misses=0,
+                    error="not connected",
+                    offline_since=e.get("offline_since") or now,
+                )
             if now - float(e.get("offline_since") or now) > FORGET_AFTER:
                 _PEERS.pop(key, None)
 
@@ -319,9 +333,12 @@ def peers() -> Dict[str, Dict[str, Any]]:
     out = {}
     for key, e in _PEERS.items():
         c = dict(e)
-        c["stale"] = (not c.get("ok")) or now - float(
-            c.get("fetched_at") or 0
-        ) > STALE_AFTER
+        # One missed fetch is "ok": False with misses 1; a device no longer
+        # connected, or without the report, is ok False with no count.
+        gone = not c.get("ok") and int(c.get("misses") or 0) not in range(
+            1, MISSES_GONE
+        )
+        c["stale"] = gone or now - float(c.get("fetched_at") or 0) > STALE_AFTER
         out[key] = c
     return out
 

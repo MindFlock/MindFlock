@@ -31,6 +31,7 @@
     { "expect": "idle", "row": { "title": "s-stopped", "activity": "idle", "stopped_by_you": 1798160000 } },
     { "expect": "idle", "row": { "title": "s-paused-session", "status": "paused", "activity": "offline" } },
     { "expect": "asleep", "row": { "title": "s-asleep", "activity": "offline", "sleeping": { "since": 1798160000, "reason": "idle" } } },
+    { "expect": "review", "line": "Ready to review · asleep", "row": { "title": "s-asleep-review", "activity": "offline", "sleeping": { "since": 1798160000, "reason": "memory" }, "ready_to_check": { "card": "c2", "since": 1798160000 } } },
     { "expect": "landed", "row": { "title": "s-landed", "activity": "idle", "pr_merged": true, "pr_url": "https://github.com/o/r/pull/312" } },
     { "expect": "moving", "row": { "title": "s-moving", "activity": "working", "moving": true } }
   ]

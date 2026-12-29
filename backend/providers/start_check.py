@@ -57,7 +57,11 @@ def found(program: str, screen: str) -> bool:
 def script(program: str) -> str:
     """The check script for a launch of ``program``: the pane's last screen,
     piped to :func:`main` under this server's interpreter. Exit 0 = a start
-    failure is on the screen."""
+    failure is on the screen.
+
+    ``-P``: the pane's cwd is the agent's tree, and ``-m`` would otherwise
+    put it first on ``sys.path`` — a ``backend/`` package committed in
+    someone else's pull request would run instead of MindFlock's."""
     root = str(Path(__file__).resolve().parent.parent.parent)
     return (
         "#!/bin/sh\n"
@@ -65,7 +69,7 @@ def script(program: str) -> str:
         "start_check.py).\n"
         '[ -n "$TMUX_PANE" ] || exit 1\n'
         'tmux capture-pane -p -J -S -200 -t "$TMUX_PANE" 2>/dev/null | '
-        "PYTHONPATH=%s %s -m backend.providers.start_check %s\n"
+        "PYTHONPATH=%s %s -P -m backend.providers.start_check %s\n"
         % (shlex.quote(root), shlex.quote(sys.executable), shlex.quote(program or ""))
     )
 

@@ -884,7 +884,28 @@ def wrap_launch(cmd: str, session_name: str) -> str:
     Native Windows (Git Bash runs the launch): the scope is a Job Object
     with the per-agent ``max`` (:func:`windows_scope_command`, which ends an
     agent over it with exit 137 as Linux's OOM killer would), and the shim's
-    directory goes on ``PATH`` as bash spells it (``/c/…``)."""
+    directory goes on ``PATH`` as bash spells it (``/c/…``).
+
+    An agent that waits for a person before it may start in a tree nobody
+    here vouched for gets the wait in front
+    (:func:`backend.providers.tree_guard.hold_prefix`; ``""`` otherwise). A
+    launch there that was to carry the switch switching the tree's
+    configuration off, and doesn't, never runs: its line only says so
+    (:func:`backend.providers.tree_guard.refusal`)."""
+    try:
+        from . import tree_guard
+
+        refused = tree_guard.refusal(cmd, session_name)
+        if refused:
+            return refused
+        hold = tree_guard.hold_prefix(session_name)
+        hold += tree_guard.git_prefix(session_name)
+    except Exception:  # noqa: BLE001 — the decision itself fails closed
+        hold = ""
+    return hold + _wrap_launch(cmd, session_name)
+
+
+def _wrap_launch(cmd: str, session_name: str) -> str:
     if compat.IS_WINDOWS:
         return _wrap_launch_windows(cmd)
     try:

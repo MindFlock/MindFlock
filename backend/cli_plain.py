@@ -1152,6 +1152,10 @@ def _answer_one(
                 _err("Not answered: nothing was sent.")
                 return EXIT_NOT_CONFIRMED, dict(out, code="not_confirmed")
     body = {"note": args.note} if args.note else {}
+    trust = card.get("trust") if isinstance(card.get("trust"), dict) else {}
+    if trust.get("hash"):
+        # Code MindFlock held back: the answer names the text it was about.
+        body["hash"] = str(trust["hash"])
     if op == yes.get("op") and card.get("kind") == "review":
         # What it was told it would do: the server does exactly that, or
         # nothing and says what changed (core.carry check_seen).

@@ -989,6 +989,148 @@ implements it. The CLI-neutral parts (the setting, the bridge's lifetime, the
 definitions it serves) live in `providers/mcp_share.py`. See
 [mcp.md](mcp.md#shared-mcp-servers-one-copy-per-machine).
 
+### Someone else's code (`tree_config`, `tree_config_off_args`)
+
+Agent CLIs run what the folder they start in tells them to: hooks, MCP
+servers, plugins, status lines, settings that name a command. When a session
+works in a tree nobody here vouched for (a pull request whose author is not
+you, marked by `setup_trust.mark_untrusted`; a renamed, copied, reopened or
+woken session in the same folder; a child session, branch or Verify checkout
+built on that commit before the base branch has it, also once rebased or amended —
+`setup_trust.tree_untrusted`),
+every launch asks `providers/tree_guard.py` first. It rides on
+`mcp_attach.attach_args`, which every launch path calls (`attach_parts`
+returns the guard's tokens and the MCP's apart):
+
+- **The provider has a switch** (`tree_config_off_args(session_name)`): the
+  launch carries it and nothing is asked. `prepare_tree_off(workdir,
+  session_name)` first puts MindFlock's own settings where the switch still
+  reads them, outside the tree; when that fails the launch is held. The
+  launch line is then checked: `agent_limits.wrap_launch` asks
+  `tree_guard.refusal`, and a line that doesn't carry every token of the
+  switch (a launcher that couldn't be written, a bare program, a stale
+  launcher) never runs. It prints why and waits, and the state becomes
+  `failed`. The engine fails such a start with a plain sentence
+  (`instance._refuse_unguarded`).
+- **No switch, but the tree has none of the CLI's files** (`tree_config()`,
+  matched whatever their case) and removed none, committed or not, between
+  the merge base and the working tree. Files that are there count even when
+  they are the base branch's: what they start may be changed code. The merge base is taken with
+  a branch the person already has: the base branches Settings name for the
+  repository (`repo_base.configured`) or `origin/HEAD`, never the session's
+  own base. A child of a same-repository pull request has the pull request's
+  head as its base, and `origin/<head>` holds the commits in question
+  (`tree_guard.base_refs`). A link or submodule on the way to, or under,
+  those paths always counts as changed. Its target can change without the
+  path changing, and `ignore=all` hides a submodule from a plain diff.
+  MindFlock's own hooks file there (`tree_own_files()`, Codex's
+  `.codex/hooks.json`) is compared without MindFlock's entries. It starts as
+  today.
+- **Otherwise** it does not start by itself. The launch line waits on
+  `<config>/tree_guard/<tmux name>` (`tree_guard.hold_prefix`, put in front
+  by `agent_limits.wrap_launch`) behind one approval of kind `agent`
+  (`setup_trust.gate`). The approval's text is the CLI plus an id of each
+  of those files' content as the CLI would read it, and the whole folder's
+  content, uncommitted changes included (`worktree_prepare.tree_id`). Approving starts it as usual, but
+  only if the folder still reads as the text approved
+  (`tree_guard.release`). Otherwise nothing starts and a new request shows
+  the content as it is now. Declining leaves it unstarted until the content
+  changes. When the folder's own question is open ("is the code in it
+  yours?", raised for a lost record or the upgrade's mark) and nothing else
+  marks the folder (`setup_trust.tree_untrusted(skip_upgrade=True)`), that
+  question is the only card. The launch waits on it with no agent card
+  beside it, and the held terminal names the question. Answering it decides
+  the launch (`setup_trust.resume` and `decline_waiting` call
+  `tree_guard.folder_answered`). Yes reads the folder again: the agent
+  starts when nothing marks it any more, and otherwise the agent question
+  comes up for what still marks it. No keeps it unstarted. A pull request
+  someone else marked keeps its agent card as before.
+
+A session deleted for good (`Instance.Kill`: tmux and worktree) frees its
+title (`setup_trust.session_gone`). A new session of that name is the
+person's own, and only the commits stay marked, so a child or branch built
+on them keeps the mark. Marking a title again (a force-pushed pull request)
+keeps its earlier commits and folders. When no mark matches, a trust store
+that can't be read, or was lost before the folder was made, counts as
+"can't tell" (`setup_trust.marks_doubt`), so it fails closed. The release of
+an approval and the request itself read one text
+(`tree_guard.approval_text_now`): each listed file's content as it is on
+disk, committed or not. MindFlock's own hooks file is left out while it
+holds only MindFlock's entries. A marked session that launches on a commit
+none of its marked commits is an ancestor of (its branch was reset or
+force-pushed in the folder) marks that commit too, so a child made from the
+folder keeps the mark.
+
+Nothing in such a tree stands in for a file MindFlock runs:
+
+- **The launcher is outside the tree.** `provisioned.write_launcher` puts the
+  launcher, the seed prompt and the first-launch marker in
+  `<config>/tree_guard/launch/<folder key>/` (`tree_guard.launch_home`).
+  Callers find them with `provisioned.launcher_path`, `prompt_path` and
+  `started_path`. A committed `.mindflock_started` doesn't turn the first
+  launch into a resume, and a pull that brings a `.mindflock_launch.sh`
+  changes nothing MindFlock runs. The person's own tree keeps all three in
+  it, byte for byte as before.
+- **A launcher inside the tree is refused.** `tree_guard.refusal` refuses any
+  launch line that names a launcher in such a tree, in every state
+  (`tree_guard.foreign_launcher`), and marks the state `failed`.
+- **The switch is checked as shell, not text.** `tree_guard.carries` parses
+  the line, and the launcher file it names, into simple commands. Every
+  command that starts the CLI (the first launch, the resume, its retry, the
+  fresh fallback, the crash loop) must hold each token as one of its own
+  arguments. Tokens inside a quoted prompt, a comment or another command
+  don't count.
+- **No hooks through a link, none while held.** `install_activity_hooks`
+  asks `tree_guard.may_write_hooks` first. No hooks file is written while
+  the launch is held, declined or failed, or when a link is on the way
+  (a `.codex` committed as a link took the write before). Approving
+  (`tree_guard.release`) installs them.
+- **Writes never follow a link.** MindFlock writes its own files in a tree
+  with `session.scratch.write` (an atomic replace) or `scratch.open_append`
+  (a link or non-file there is removed first, then it opens with
+  `O_NOFOLLOW|O_APPEND|O_CREAT`; on Windows the opened file is checked
+  against the name).
+
+The folder-trust / new-MCP-server answerers (`agent_state._dismiss_trust_prompt`,
+`tmux.check_and_handle_trust_prompt`) answer for such a session only when its
+launch switched the tree's configuration off, found none, or was approved (`tree_guard.may_answer_trust`). Otherwise the question stays on
+screen for you. The person's own work gets no tokens, no state file and the
+same launch line, byte for byte.
+
+| CLI | What it reads from the folder | What MindFlock does in such a tree | How we know |
+|---|---|---|---|
+| `claude` | `.claude/` settings (hooks, `statusLine`, `env`, `apiKeyHelper`, plugins), `.claude/settings.local.json` (committed, or arriving later by a pull), `.mcp.json`, project commands and skills | Starts with `--setting-sources=user` and `--settings=<config>/tree_guard/settings/<tmux name>.json`. MindFlock's hooks and status line live in that file (the install and the re-pin tick write it; the red-zone monitor reads it through `hooks_settings_path`). The tree's `.claude` is never read or written. | Run with the real 2.1.358, scratch home, mock API. Without the switch, the project hook, prompt hook, local hook, status line and `.mcp.json` server all ran, in `-p` too, where nothing is asked, and project commands and skills ran their `!` lines. With it, none of those ran, nor a local settings file written after the launch was prepared. The user's own MCP server, MindFlock's `--mcp-config` and MindFlock's hooks in the outside file still ran (`tests/integration/test_agent_tree_trust.py`). Subagent definitions from the tree were not tested. |
+| `codex` | `.codex/` (config with MCP servers, hooks, rules), a `config.toml` in the folder; only for a folder whose trust is "trusted" | Compares, then waits. It has no switch: `-c projects."<dir>".trust_level="untrusted"` did NOT stop a trusted folder's MCP server (real 0.164), and its trust gate offers only "Trust and continue" or "Quit". | Real 0.164 for the above; the trust rules come from its docs. |
+| `gemini`, `qwen` | `.gemini/` / `.qwen/` (MCP servers, hooks, tool commands), `.env` | Compares, then waits | Its docs; not run |
+| `antigravity` | `.agent/`, `.agents/`, `.gemini/`, `.antigravity/` | Compares, then waits | Not verified |
+| `opencode`, `kilo` | `opencode.json(c)`, `.opencode/` (plugins are code), `kilo.json(c)`, `.kilocode/`, `.kilo/` | Compares, then waits | Its docs; not run |
+| `copilot` | `.github/copilot/`, `.github/hooks/`, `.github/mcp.json`, `.github/lsp.json`, `.github/agents/`, `.github/extensions/`, `.copilot/`, `.claude/` (it reads a repository's `.claude/settings.json`), `.mcp.json` | Compares, then waits | Its docs (read 2026-12-26); not run |
+| `cursor` | `.cursor/` (MCP, hooks, CLI settings) | Compares, then waits | Its docs; not run |
+| `aider` | `.aider.conf.yml` (`lint-cmd`, `test-cmd`, auto-run), model settings files, `.env` | Compares, then waits | Its docs; not run |
+| `cline`, `goose`, `kiro`, `amp`, `auggie`, `crush`, `continue`, `droid`, `openclaude` | their own folder (`.clinerules`, `.goose/`, `.kiro/`, `.amp/`, `.augment/`, `crush.json`, `.continue/`, `.factory/` …) | Compares, then waits | From each CLI's docs; not run |
+| every other CLI, and any TOML one | not known | Always waits for approval in such a tree | — |
+
+The lists are data on `ProviderConfig.tree_config` (bundled CLIs only for
+now; a TOML key would need the schema regenerated). Instruction files
+(`CLAUDE.md`, `AGENTS.md`, rules text) are not listed. They are text, not
+code, but they can steer the agent, which still asks before it runs a
+command unless the session skips permissions.
+
+Claude's one-shot (`oneshot_argv`) always passes `--setting-sources user`: a
+question needs no project or local settings, and the Verify plan writer asks
+it with the cwd in the session's tree.
+
+Whatever MindFlock itself runs with an agent's cwd never imports the tree's
+code. Every hook, status line and guard line runs `python3 -I -c`
+(`activity_markers._python_hook`). Seen with the real 2.1.358: a plain `-c`
+imported a `json.py` committed at the tree's root. The start check runs
+`-P -m`, as the MCP server does. A hook line an older build wrote is still
+recognised by its tag and replaced (guard revision 9). MindFlock's scratch
+files in a tree (`.mindflock_launch.sh`, `.mindflock_prompt.md`,
+`.mindflock_started` …) are never written through a link: a link or folder
+a tree commits under one of those names is taken away first
+(`backend/session/scratch.py`).
+
 ### Peer shared sessions (`sandbox_profile`, `peer_mcp_args`)
 
 A CLI can run a peer shared session ([peer-link.md](peer-link.md)) when its

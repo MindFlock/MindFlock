@@ -3,6 +3,10 @@
  * hold status, and the reorderable item list with inline editing. */
 
 import { setCapped } from "../../lib/capMap";
+import { ElsewhereHint } from "../dispatch/ElsewhereHint";
+import { dismissElsewhere } from "../dispatch/elsewhere";
+import { noteSent } from "../../lib/tileSent";
+import { sendPrompt } from "../../lib/sendPrompt";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { instApi } from "../../api/client";
 import { fmtDurationShort } from "../../lib/format";
@@ -197,12 +201,14 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
   const sendText = async () => {
     const text = draft.trim();
     if (!text) return;
+    dismissElsewhere(title, text); // sent here anyway: the hint is not shown again for it
     try {
       const r = (await qApi(title, "/send", { json: { text } })) as {
         hub_note?: string;
         unconfirmed?: boolean;
       } | null;
       setDraft("");
+      noteSent(title, text); // its tile says "You sent: …", with Move it…
       // Typed but never seen in the agent's box: say so, with the one action.
       if (r?.unconfirmed) toastUnconfirmed(title);
       // A code to nothing went as typed: say so (lib/hub).
@@ -222,6 +228,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
   const addText = async () => {
     const text = draft.trim();
     if (!text) return;
+    dismissElsewhere(title, text);
     try {
       const st: QueueStatePayload & { hub_note?: string } = await qApi(title, "/queue", { json: { text } });
       setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
@@ -380,6 +387,16 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
         }}
       />
       </div>
+      <ElsewhereHint
+        here={title}
+        text={draft}
+        onSendThere={(other) => {
+          const text = draft.trim();
+          void sendPrompt(other, text).then((ok) => {
+            if (ok) setDraft((d) => (d.trim() === text ? "" : d));
+          });
+        }}
+      />
       <div className="queue-actions">
         {hubc.attach}
         <button className="btn btn-secondary queue-send" type="button" title="Send now (Ctrl+Enter)" disabled={sending} onClick={send}>

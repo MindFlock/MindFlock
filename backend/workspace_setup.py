@@ -296,7 +296,10 @@ def auto_setup_commands(directory: Path) -> list[str]:
 
     Preserves MindFlock's historical Python behaviour for uv projects while
     doing nothing surprising in a non-Python repo (where ``uv sync`` would
-    just fail).
+    just fail). Both commands run the tree's code (``uv sync`` builds the
+    project with its build backend; ``uv run`` syncs first), so
+    :func:`backend.session.provisioned.provision_workspace` runs them only
+    for a tree whose install is trusted, else after the person's approval.
     """
     commands: list[str] = []
     is_uv_project = (directory / "uv.lock").is_file() or (
@@ -388,9 +391,18 @@ async def run_setup_commands_async(
     strict: bool = False,
     log_prefix: str = "workspace",
 ) -> None:
-    """Async variant of :func:`run_setup_commands` for the ingestion pipeline."""
+    """Async variant of :func:`run_setup_commands` for the ingestion pipeline.
+
+    In a ``directory`` whose code isn't the person's (someone else's pull
+    request: the cached :func:`backend.providers.tree_guard.untrusted` look)
+    nothing runs until a person approved these commands with exactly that
+    code (:func:`backend.web.core.setup_trust.ask_command`); the commands are
+    skipped with the reason in the log and the question left open, and the
+    next setup of that folder after the approval runs them."""
     import asyncio
 
+    if commands and _setup_waits(commands, directory, log_prefix):
+        return
     for command in commands:
         _logger.info("%s: running setup command: %s", log_prefix, command)
         proc = await create_shell_subprocess(
@@ -413,6 +425,35 @@ async def run_setup_commands_async(
                 command,
                 tail,
             )
+
+
+def _setup_waits(commands: list[str], directory: Path, log_prefix: str) -> bool:
+    """Whether ``commands`` wait for a person in ``directory`` (see
+    :func:`run_setup_commands_async`). Never raises: unsure = they wait."""
+    try:
+        from backend.web.core import setup_trust as _trust
+    except Exception as err:  # noqa: BLE001
+        from backend.git_quiet import engine_only
+
+        if engine_only(err):
+            return False
+        _logger.warning("%s: setup commands not run: %s", log_prefix, err)
+        return True
+    try:
+        req = _trust.ask_command(
+            "; ".join(commands),
+            str(directory),
+            what="The workspace setup for %s" % log_prefix,
+            text=_trust.setup_text(commands),
+        )
+    except Exception as err:  # noqa: BLE001
+        req = {"why": "MindFlock couldn't check the folder: %s" % err}
+    if req is None:
+        return False
+    _logger.warning(
+        "%s: setup commands not run: %s", log_prefix, req.get("why") or "it waits"
+    )
+    return True
 
 
 class SetupCommandError(RuntimeError):

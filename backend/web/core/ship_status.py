@@ -80,7 +80,7 @@ def _upstream_sha(wt: str, branch: str) -> str:
 def _commit_marker(wt: str):
     """``(rc, mtime)`` from the commit one-liner's exit-status file, or
     ``(None, None)`` when there is none (or it can't be read)."""
-    path = os.path.join(wt, _server()._COMMIT_STATUS_FILE)
+    path = _server()._commit_file(wt, _server()._COMMIT_STATUS_FILE)
     try:
         at = os.path.getmtime(path)
         with open(path) as f:

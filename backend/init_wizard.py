@@ -280,7 +280,7 @@ _AGENT_NAMES = {
 }
 
 #: A tool's name on the "Install the tools" row (check id → name).
-_TOOL_NAMES = {"git": "git", "tmux": "tmux", "node": "Node.js"}
+_TOOL_NAMES = {"git": "git", "tmux": "tmux", "herdr": "herdr", "node": "Node.js"}
 
 #: Step titles — the web checklist's words for steps 1 and 2 (setup_steps).
 STEP_TITLES = ("Install the tools", "Sign in to your agent", "Pick a project folder")

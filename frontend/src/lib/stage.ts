@@ -9,6 +9,7 @@ import { copyText } from "./clipboard";
 import { confirmPop } from "./errorPop";
 import { answerToastId } from "./answerToast";
 import { toast } from "./toast";
+import { waitWord } from "../words";
 import {
   PR_FALLBACK_HINT,
   commitSession,
@@ -411,14 +412,13 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
   // The repository's own setup commands are new or changed: nothing of them
   // ran, and queued prompts wait for a person (core/setup_trust.py). The
   // card on the pane holds the text and the buttons.
-  if (setup?.state === "approval")
+  if (setup?.state === "approval" || inst.approval?.id)
     return {
-      label: "needs your approval",
+      // The one word of a session held back until you answer (words.json
+      // waits.approval: the row, the tile and the phone say it too).
+      label: waitWord("approval").toLowerCase(),
       tone: "blocked",
-      title:
-        (setup.approval?.repo || "This repository") +
-        " asks MindFlock to run new or changed setup commands. Nothing of them has run; " +
-        "queued prompts wait until you approve or decline them on the session.",
+      title: "MindFlock held something back here and asks you: read what would run and answer its card in Needs you.",
     };
   if (setup?.state === "declined")
     return {
@@ -487,11 +487,11 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
     return { label: "checks", tone: "work", title: "Running the verification check." };
   if (check?.state === "approval")
     return {
-      label: "checks need approval",
+      label: waitWord("approval").toLowerCase(),
       tone: "blocked",
       title:
-        "The repository's check command is new or changed and hasn't run: approve or decline it on the " +
-        "session. Push stays gated until it passes.",
+        "The repository's check command is new or changed and hasn't run: read it and answer its card in " +
+        "Needs you. Push stays gated until it passes.",
     };
   if (check?.state === "failed" && check.declined)
     return {

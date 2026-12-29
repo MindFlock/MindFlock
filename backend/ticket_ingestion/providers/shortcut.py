@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 import aiohttp
+from yarl import URL
 
 from backend.ticket_ingestion.models import Attachment, Ticket
 from backend.ticket_ingestion.providers.base import (
@@ -60,7 +61,19 @@ _SHORTCUT_HOSTS = (
 
 
 def _is_shortcut_hosted(url: str) -> bool:
-    return any(host in url for host in _SHORTCUT_HOSTS)
+    """Whether ``url`` really is on Shortcut's own hosts (over https, its
+    host compared whole): only then does it get the API token. Anyone who can
+    write a story's text chooses the link, so the names appearing elsewhere
+    in it (``https://evil.example/a.png?x=app.shortcut.com``) mean nothing."""
+    try:
+        parts = URL(url)  # as the download reads it
+        if parts.scheme != "https" or parts.port != 443 or parts.user or parts.password:
+            return False
+        host = (parts.host or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    # media.app.shortcut.com serves the files a story carries.
+    return host in _SHORTCUT_HOSTS or host.endswith(".app.shortcut.com")
 
 
 def _extract_comments(data: dict[str, Any]) -> list[str]:

@@ -41,3 +41,28 @@ describe("judge 8's words, plain", () => {
     expect(sec).toContain("This browser \" +\n                \"stays signed in.");
   });
 });
+
+describe("Access & security: the line says what the chosen option does (judge 9, finding 10)", async () => {
+  const { authModeLine, authLock, AUTH_MODE_LINES } = await import("../components/settings/screens/Security");
+  it("Auto, Always and Off each have their own line, and the chosen one is shown", () => {
+    expect(authModeLine("auto")).toBe("Asks for it only when other computers can reach MindFlock");
+    expect(authModeLine("on")).toBe("Always asks every browser for it, this one too; a scanned phone stays signed in");
+    expect(authModeLine("off")).toBe("Never asks: anyone who can reach MindFlock can use it");
+    expect(new Set(Object.values(AUTH_MODE_LINES)).size).toBe(3);
+    const sec = code("components/settings/screens/Security.tsx");
+    expect(sec).toContain("help={lock ? lock.line : authModeLine(authMode)}");
+  });
+  it("Locked says by what and how to change it, and shows the option in effect", () => {
+    expect(authLock(undefined)).toBeNull();
+    expect(authLock({ set_by_env: false, env_override: "MINDFLOCK_AUTH", value: "auto" })).toBeNull();
+    expect(authLock({ set_by_env: true, env_override: "MINDFLOCK_AUTH", value: "0" })).toEqual({
+      mode: "off",
+      line: "Locked by MINDFLOCK_AUTH=0: restart MindFlock without it to choose",
+    });
+    expect(authLock({ set_by_env: true, env_override: "MINDFLOCK_AUTH", value: "1" })?.mode).toBe("on");
+    const sec = code("components/settings/screens/Security.tsx");
+    // a choice there would change nothing while the variable rules: not offered
+    expect(sec).toContain("disabled={!!lock}");
+    expect(sec).toContain("const authMode = lock ? lock.mode : stored;");
+  });
+});

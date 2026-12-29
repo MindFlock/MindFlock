@@ -110,6 +110,6 @@ describe("the top box wiring", () => {
   it("the pop-up asks a question it was opened with", () => {
     const ask = code("components/helpAsk/AskHelp.tsx");
     expect(ask).toContain("useAskHelp.getState().pending");
-    expect(ask).toContain("void askRef.current?.(pending)");
+    expect(ask).toContain("void askRef.current?.(pending, true)");
   });
 });

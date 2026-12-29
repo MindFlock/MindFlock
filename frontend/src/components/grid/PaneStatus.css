@@ -54,6 +54,13 @@
 
 /* The route, folded into the row's right end while there is no card: it
    gives way to the sentence only after its words have gone. */
+/* Move it… after "You sent: …" (wave 1.28): never squeezed out by the text. */
+.tile-status-after {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
 .tile-status-route {
   flex: 0 1 auto;
   min-width: 0;

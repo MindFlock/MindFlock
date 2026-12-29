@@ -67,9 +67,10 @@ from __future__ import annotations
 
 import datetime as _dt
 import functools
-import shutil
 import threading
 from typing import Any, Dict, Iterable, List, Optional
+
+from backend.which import which
 
 __all__ = [
     "STEPS",
@@ -632,7 +633,7 @@ def provider_login(p, default: str = "") -> dict:
     from backend import doctor
 
     binary = doctor._resolve_agent_binary(p.name)
-    installed = bool(shutil.which(binary))
+    installed = bool(which(binary))
     logged: Optional[bool] = None
     if installed:
         if doctor._auth_evidence(p) or doctor._local_model_auth(p.name):
@@ -694,7 +695,7 @@ def agent_choices() -> List[dict]:
             if p.name == "generic":
                 continue
             try:
-                installed = bool(shutil.which(doctor._resolve_agent_binary(p.name)))
+                installed = bool(which(doctor._resolve_agent_binary(p.name)))
                 hint = _install_hint(p)
                 if not (installed or hint):
                     continue

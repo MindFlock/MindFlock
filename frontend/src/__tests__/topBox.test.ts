@@ -193,6 +193,9 @@ describe("which list the box shows", () => {
   it("a Settings row reads Settings › screen · control", () => {
     expect(M.settingsRowLabel("General → Per-session budget")).toBe("Settings › General · Per-session budget");
     expect(M.settingsRowLabel("Notifications")).toBe("Settings › Notifications");
+    // a part named as its page says it once (judge 9, finding 6)
+    expect(M.settingsRowLabel("Updates → Updates")).toBe("Settings › Updates");
+    expect(M.settingsRowLabel("Updates → updates → Update now")).toBe("Settings › Updates · Update now");
   });
 
   it("\"budget\" finds the per-session budget first", async () => {
@@ -706,5 +709,32 @@ describe("a word from a session's name opens it (judge 5 daily 1)", () => {
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(box.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"'));
     expect(box).toContain("if (cmd) lead = commandRow(cmd, actions, themeLight);\n    else if (openRows.length) lead = null;");
+  });
+});
+
+describe("the top box's words for a task (judge 9, finding 6)", () => {
+  it("words that read as a task list no settings; a short search still does", () => {
+    expect(M.readsAsTask("Update the README", "one")).toBe(true);
+    expect(M.readsAsTask("fix this. and that.", "many")).toBe(true);
+    expect(M.readsAsTask("updates", "one")).toBe(false);
+    expect(M.readsAsTask("dark mode", "one")).toBe(false);
+    expect(M.readsAsTask("", "empty")).toBe(false);
+    const src = code("components/omnibox/TopBox.tsx");
+    expect(src).toContain("const settingRows: Row[] = readsAsTask(text, mode)\n      ? []");
+    expect(src).toContain(".filter((r, i, all) => all.findIndex((x) => x.label === r.label) === i)");
+  });
+
+  it("one start line: Send it going to a new session leaves Start a new session out", async () => {
+    const { hiddenDest } = await import("../components/omnibox/TopBox");
+    expect(hiddenDest("one", { to: { kind: "new" } as never })).toBe("new");
+    expect(hiddenDest("one", { to: { kind: "session", title: "x" } as never })).toBe("");
+    expect(hiddenDest("many", { to: { kind: "new" } as never })).toBe("");
+    expect(hiddenDest("one", null)).toBe("");
+    const src = code("components/omnibox/TopBox.tsx");
+    expect(src).toContain(".filter((r) => r.label !== hidden)");
+    expect(src).toContain("hide={destHidden || undefined}");
+    // the cursor finds a destination by its index, never by counting from the first
+    expect(src).toContain("setCursor(destAt(next));");
+    expect(src).not.toContain("destStart + ");
   });
 });

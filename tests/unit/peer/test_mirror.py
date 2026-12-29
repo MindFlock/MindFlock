@@ -442,7 +442,10 @@ def test_a_moved_head_in_their_status_updates_the_mirror(share, target):
     async def go():
         out = await svc.enable_mirror(LID, str(target), "peer/bob")
         assert out["link"]["mirror"]["updating"] is False  # not started yet
-        await asyncio.sleep(0.5)  # the first-enable update
+        for _ in range(200):  # the first-enable update
+            if seen:
+                break
+            await asyncio.sleep(0.05)
         first = list(seen)
         await svc._refresh_their_status(LID)  # head unchanged: nothing
         await asyncio.sleep(0.2)

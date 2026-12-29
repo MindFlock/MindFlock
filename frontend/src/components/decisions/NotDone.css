@@ -1,0 +1,198 @@
+/* Not done yet, a page of Needs you (NotDone.tsx). Quiet: no group is
+   coloured but Something's wrong's line, in the failed glyph's colour. */
+.nd-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+  /* --nd-edge: the title's left edge (NotDone useTitleEdge); the rows'
+     own inset is taken off so the names start under the title. */
+  padding: var(--sp-4) var(--sp-5) var(--sp-6) calc(var(--nd-edge, calc(var(--sp-5) + var(--sp-2))) - var(--sp-2));
+}
+
+.nd-note {
+  margin: 0 0 var(--sp-5);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.nd-group + .nd-group {
+  margin-top: var(--sp-6);
+}
+
+.nd-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+/* The folded old work: one quiet line that opens in place. */
+.nd-old-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-2);
+  min-height: var(--button-h);
+}
+.nd-old-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  text-decoration: none;
+}
+.nd-old-toggle:hover {
+  color: var(--text);
+}
+.nd-old .nd-list {
+  margin-top: var(--sp-2);
+}
+
+/* Counts are neutral: never a colour (SPEC §4.3). */
+.nd-n {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.nd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fixed columns, the same on every row of every group, so the status
+   starts at one x down the whole page: name · status · task · age · the
+   one action · ⋯. The why sits in the row's tooltip. */
+.nd-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(14rem, 1.6fr) minmax(0, 1fr) 4.5rem 8rem var(--button-h);
+  align-items: center;
+  column-gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+
+.nd-row:hover {
+  background: var(--hover);
+}
+
+.nd-name {
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  min-width: 0;
+}
+/* The name opens the session or its card: it reads as the row's name, the
+   way the sidebar's rows do, and shows it is a link on hover and focus. */
+.nd-name.linklike { color: var(--text); text-decoration: none; }
+.nd-name.linklike:hover,
+.nd-name.linklike:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
+
+.nd-said {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nd-wait {
+  color: var(--muted);
+}
+
+.nd-row[data-stage="failed"] .nd-said {
+  color: var(--danger);
+}
+
+.nd-task {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.nd-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.nd-act {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nd-more {
+  width: var(--button-h);
+  padding: 0;
+  justify-content: center;
+}
+
+.nd-wrong {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.nd-wrong-label {
+  flex: 1 0 100%;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.nd-wrong-input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.nd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-7) var(--sp-4);
+  color: var(--muted);
+}
+
+.nd-empty p {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+/* A narrow window (1024 wide with the sidebar open): the task gives way
+   first, then the name narrows; the status keeps its one x. */
+@container (max-width: 760px) {
+  .nd-row { grid-template-columns: 9rem minmax(0, 1fr) 4rem auto var(--button-h); }
+  .nd-task { display: none; }
+}
+.dc-narrow .nd-row {
+  grid-template-columns: 9rem minmax(0, 1fr) 4rem auto var(--button-h);
+}
+.dc-narrow .nd-task {
+  display: none;
+}

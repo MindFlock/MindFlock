@@ -15,6 +15,9 @@ os.environ.setdefault("MINDFLOCK_VOICE_WARM", "0")
 # backend.providers.agent_limits turn them back on with fakes.
 os.environ.setdefault("MINDFLOCK_AGENT_SCOPE", "0")
 os.environ.setdefault("MINDFLOCK_GITNEXUS_GATE", "0")
+# Sessions run in tmux whatever this machine's own setting says (a herdr test
+# sets it for itself).
+os.environ["MINDFLOCK_MULTIPLEXER"] = "tmux"
 # No heavy-job gate config written by a launch, and no hook rewriting a
 # command (backend.providers.agent_limits / _tool_hook_src): the tests of the
 # gate turn it back on with a tmp run dir.
@@ -126,6 +129,18 @@ _scrub_git_env(os.environ)
 
 
 @pytest.fixture(autouse=True)
+def _multiplexer_asked_afresh():
+    """backend.muxchoice keeps its answer for the life of a process; a test
+    that sets MINDFLOCK_MULTIPLEXER (or fakes what is installed) gets a fresh
+    one, and leaves none behind for the next test."""
+    from backend import muxchoice
+
+    muxchoice.reset()
+    yield
+    muxchoice.reset()
+
+
+@pytest.fixture(autouse=True)
 def _redirect_tempfiles(tmp_path, monkeypatch):
     """Keep every test's real filesystem writes inside pytest's ``tmp_path``.
 
@@ -193,6 +208,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # so any test that creates one would otherwise write the real user store.
     monkeypatch.setenv(
         "MINDFLOCK_PORTS_FILE", str(tmp_path / "mindflock" / "ports.json")
+    )
+    # Open work (core.work_open, wave 1.28): every session's branch until done.
+    monkeypatch.setenv(
+        "MINDFLOCK_WORK_OPEN_FILE", str(tmp_path / "mindflock" / "work_open.json")
     )
     # Long commands (core.long_commands): what was announced / left.
     monkeypatch.setenv(
@@ -609,6 +628,29 @@ def plain_linux(monkeypatch):
     from backend import osenv
 
     monkeypatch.setattr(osenv, "_detect", lambda: "linux")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_agent_helper(monkeypatch, tmp_path_factory):
+    """A one-shot helper (``commit_message._run_whole``) runs an agent CLI on
+    the developer's own account. A test that forgets its fake, or fakes a
+    function the code no longer calls, must fail rather than ask the real one:
+    only a script the test wrote itself, or a plain shell, is really run."""
+    try:
+        from backend.web.core import commit_message as cm
+    except Exception:  # noqa: BLE001
+        return
+    real = cm._run_whole
+    base = Path(tmp_path_factory.getbasetemp()).resolve()
+
+    def guarded(argv, **kw):
+        exe = str(argv[0])
+        ours = os.path.isabs(exe) and base in Path(exe).resolve().parents
+        if not ours and exe not in ("/bin/sh", sys.executable):
+            raise AssertionError("a test reached a real agent CLI: %s" % exe)
+        return real(argv, **kw)
+
+    monkeypatch.setattr(cm, "_run_whole", guarded)
 
 
 @pytest.fixture(autouse=True)

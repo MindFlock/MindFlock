@@ -62,28 +62,25 @@ APPROVAL = {
 def test_setup_waiting_for_approval_is_a_card_with_approve_and_run():
     row = _row(setup={"state": "approval", "approval": APPROVAL})
     card = _one(D.build([row], [], now=NOW), "setup")
-    assert card["headline"] == "Wants to run this project's setup"
+    assert card["headline"] == "acme/api wants to run its setup commands"
     assert card["band"] == "blocked" and card["since"] == NOW - 120
-    assert card["yes"]["label"] == "Approve and run"
-    assert card["no"]["label"] == "Don't run…" and not card["no"]["note_required"]
-    assert card["look_at"] == {"text": "2 commands"}
-    assert {
-        "id": "commands",
-        "title": "What it runs",
-        "body": "npm ci\nmake db",
-    } in card["folds"]
-    # The 0.24 buttons' endpoints, with the hash the person was shown.
+    assert card["session"]["title"] == "api-auth"
+    assert card["yes"]["label"] == "Approve and run" and card["yes"]["careful"]
+    assert card["no"]["label"] == "Don't run" and not card["no"]["note_required"]
+    assert card["look_at"]["text"].startswith("From the project's .mindflock.toml")
+    text = next(f for f in card["folds"] if f["id"] == "text")
+    assert text["title"] == "What would run" and text["body"] == "npm ci\nmake db"
+    assert card["trust"]["id"] == "r1" and card["trust"]["hash"] == "h" * 64
+    # The endpoints, with the hash the person was shown.
     assert card["_acts"]["yes"] == [
         _post("/api/setup-trust/approve", {"id": "r1", "hash": "h" * 64})
     ]
-    no = card["_acts"]["no"]
-    assert no[0] == _post("/api/setup-trust/decline", {"id": "r1"})
-    assert no[1]["path"] == "/api/instances/api-auth/revive-send" and no[1]["if_note"]
+    assert card["_acts"]["no"] == [_post("/api/setup-trust/decline", {"id": "r1"})]
     # Approved or declined: the status moves on and the card is gone.
     assert D.build([_row(setup={"state": "running"})], [], now=NOW) == []
 
 
-def test_a_check_command_waiting_for_approval_says_checks():
+def test_a_check_command_waiting_for_approval_says_its_check():
     row = _row(
         check={
             "state": "approval",
@@ -91,8 +88,8 @@ def test_a_check_command_waiting_for_approval_says_checks():
         }
     )
     card = _one(D.build([row], [], now=NOW), "setup")
-    assert card["headline"] == "Wants to run this project's checks"
-    assert card["look_at"] == {"text": "make test"}
+    assert card["headline"] == "acme/api wants to run its check"
+    assert "push gate stays shut" in card["no"]["effect"]
 
 
 # --------------------------------------------------------------------------- #

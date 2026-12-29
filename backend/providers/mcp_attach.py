@@ -53,8 +53,9 @@ import shlex
 import sys
 import threading
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
+from backend import muxchoice
 from backend import osflags
 from backend.fsutil import atomic_write_json
 
@@ -223,11 +224,19 @@ _CODEX_WINDOWS_ENV_VARS = (
 )
 
 
+#: With herdr: where the session host's rendezvous file and herdr's socket are,
+#: when they are not in their usual places.
+_CODEX_HERDR_ENV_VARS = ("MINDFLOCK_HOME", "XDG_CONFIG_HOME", "HERDR_SOCKET_PATH")
+
+
 def codex_env_vars() -> tuple:
     """The names Codex forwards to the MCP server (``env_vars``): the identity
-    and token vars, plus :data:`_CODEX_WINDOWS_ENV_VARS` on native Windows."""
+    and token vars, plus :data:`_CODEX_WINDOWS_ENV_VARS` on native Windows and
+    :data:`_CODEX_HERDR_ENV_VARS` with herdr."""
     if osflags.IS_WINDOWS:
         return _CODEX_ENV_VARS + _CODEX_WINDOWS_ENV_VARS
+    if muxchoice.herdr():
+        return _CODEX_ENV_VARS + _CODEX_HERDR_ENV_VARS
     return _CODEX_ENV_VARS
 
 
@@ -422,17 +431,66 @@ def build_spec(
 # Launch-site entry points
 # --------------------------------------------------------------------------- #
 def attach_args(
-    provider, *, title: str, tmux_name: str, workdir: str = "", managed: bool = True
+    provider,
+    *,
+    title: str,
+    tmux_name: str,
+    workdir: str = "",
+    managed: bool = True,
+    base_branch: str = "",
 ) -> tuple:
-    """argv tokens that attach the MCP to this launch, or ``()``.
+    """argv tokens MindFlock adds to this launch: first the tree guard's (a
+    tree nobody here vouched for runs with its own configuration switched off,
+    :func:`backend.providers.tree_guard.guard_args`; ``()`` for the person's
+    own work), then the ones that attach the MCP.
 
-    ``()`` when the feature is off, the provider has no attach support, there is
-    no tmux name to key the run file on, or anything at all goes wrong — a
-    launch must never fail over its MCP attachment. The tokens are raw argv
-    elements: every launch path shell-quotes launch args itself.
+    The MCP part is ``()`` when the feature is off, the provider has no attach
+    support, there is no tmux name to key the run file on, or anything at all
+    goes wrong — a launch must never fail over its MCP attachment. Every
+    launch path (the engine's start, the web relaunch, a rewritten
+    provisioned launcher) calls this, which is why the guard rides here. The
+    tokens are raw argv elements: every launch path shell-quotes launch args
+    itself.
     """
+    guard, mcp = attach_parts(
+        provider,
+        title=title,
+        tmux_name=tmux_name,
+        workdir=workdir,
+        managed=managed,
+        base_branch=base_branch,
+    )
+    return guard + mcp
+
+
+def attach_parts(
+    provider,
+    *,
+    title: str,
+    tmux_name: str,
+    workdir: str = "",
+    managed: bool = True,
+    base_branch: str = "",
+) -> Tuple[tuple, tuple]:
+    """``(tree guard tokens, MCP tokens)`` — :func:`attach_args` in its two
+    halves, for a caller that records whether the MCP itself is attached."""
     if not tmux_name:
-        return ()
+        return (), ()
+    from . import tree_guard
+
+    guard = tree_guard.guard_args(
+        provider,
+        title=title,
+        tmux_name=tmux_name,
+        workdir=workdir,
+        base_branch=base_branch,
+    )
+    return guard, _mcp_args(
+        provider, title=title, tmux_name=tmux_name, workdir=workdir, managed=managed
+    )
+
+
+def _mcp_args(provider, *, title: str, tmux_name: str, workdir: str, managed: bool):
     try:
         if not enabled():
             return ()
@@ -479,10 +537,14 @@ def launcher_attach_stale(
     session), a toggle turned off (the kill switch), or a changed scope all
     leave it attaching the wrong thing. Also (re)writes the current run file,
     as :func:`attach_args` does."""
-    want = attach_args(provider, title=title, tmux_name=tmux_name, workdir=workdir)
-    if not want:
-        return "--mcp-config=" in script or ("mcp_servers.%s=" % SERVER_NAME) in script
-    return not script_attached(script, want)
+    guard, mcp = attach_parts(
+        provider, title=title, tmux_name=tmux_name, workdir=workdir
+    )
+    if not mcp:
+        if "--mcp-config=" in script or ("mcp_servers.%s=" % SERVER_NAME) in script:
+            return True
+        return bool(guard) and not script_attached(script, guard)
+    return not script_attached(script, guard + mcp)
 
 
 def refresh_launcher_config(
@@ -506,7 +568,9 @@ def refresh_launcher_config(
     on. False on any doubt — the launch-record reading of "no tools".
     """
     try:
-        want = attach_args(provider, title=title, tmux_name=tmux_name, workdir=workdir)
+        guard, mcp = attach_parts(
+            provider, title=title, tmux_name=tmux_name, workdir=workdir
+        )
         try:
             with open(launcher, encoding="utf-8", errors="replace") as fh:
                 script = fh.read()
@@ -516,7 +580,7 @@ def refresh_launcher_config(
         for path in _script_run_files(script):
             if off or not os.path.exists(path):
                 _write_json_0600(path, {"mcpServers": {}})
-        return not off and script_attached(script, want)
+        return not off and bool(mcp) and script_attached(script, guard + mcp)
     except Exception:  # noqa: BLE001 — a relaunch must never fail over this
         return False
 

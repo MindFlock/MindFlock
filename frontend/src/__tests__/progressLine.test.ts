@@ -180,7 +180,7 @@ describe("acceptance: a failed stop is solid red everywhere, no bird, stops to c
   it("solid only: dots, segments and circles are filled, never ringed, outlined or bolder", () => {
     for (const sel of [".pl-dot", ".pl-seg", ".pl-disc"]) {
       const r = cssRule(CSS, sel);
-      expect(r, sel).toContain("background: var(--pl-c)");
+      expect(r, sel).toMatch(/background: var\(--pl-(c|mark, var\(--pl-c\))\)/);
       expect(r, sel).not.toMatch(/border:|outline|inset|transparent/);
     }
     // The current stop is no bigger than the rest.
@@ -341,5 +341,20 @@ describe("a stop's popover stays in the window (judge 6 daily 11)", () => {
     const src = code("components/routes/ProgressLine.tsx");
     expect(src).toContain("setPlace(popPlace(at, { w: r.width || 280, h: el.scrollHeight || r.height }, { w: window.innerWidth, h: window.innerHeight }));");
     expect(cssRule(css("components/routes/progressLine.css"), ".pl-pop")).toContain("overflow-y: auto");
+  });
+});
+
+describe("a stop still to come can be seen (judge 9, finding 9)", () => {
+  it("a dot or a strip segment to come is --route-future, a full line's circle keeps --border with its icon", () => {
+    const future = cssRule(CSS, ".pl-t-future");
+    expect(future).toContain("--pl-mark: var(--route-future);");
+    expect(future).toContain("--pl-c: var(--border);");
+    expect(cssRule(CSS, ".pl-dot")).toContain("background: var(--pl-mark, var(--pl-c));");
+    expect(cssRule(CSS, ".pl-seg")).toContain("background: var(--pl-mark, var(--pl-c));");
+    expect(cssRule(CSS, ".pl-disc")).toContain("background: var(--pl-c);");
+    // one token for both themes, measured by scripts/qa/contrast.py at 3:1
+    expect(css("styles/tokens.css")).toContain("--route-future: color-mix(in srgb, var(--muted) 85%, var(--bg));");
+    // the legend draws the same dot
+    expect(code("components/help/AboutPage.tsx")).toContain('<i className={"pl-dot pl-t-" + t.tone} aria-hidden="true" />');
   });
 });

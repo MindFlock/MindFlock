@@ -322,7 +322,7 @@ def _signature(title: str, rec: dict) -> tuple:
     lock_live = os.path.exists(rec["lock_path"])
     status: Optional[bytes] = None
     try:
-        with open(os.path.join(wt, srv._COMMIT_STATUS_FILE), "rb") as fh:
+        with open(srv._commit_file(wt, srv._COMMIT_STATUS_FILE), "rb") as fh:
             status = fh.read(32).strip()
     except OSError:
         status = None

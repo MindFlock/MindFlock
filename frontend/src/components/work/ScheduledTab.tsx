@@ -23,7 +23,9 @@
  *                   each with Schedule… (its Starts row on Routes › Saved).
  *   Not scheduled   the saved setups with no timer (and any saved route
  *                   whose Starts is a schedule with no time yet): Run now,
- *                   Schedule…, Edit…, Delete (SPEC §12.2 H1).
+ *                   Schedule…, Edit…, Delete (SPEC §12.2 H1). Last, a
+ *                   built-in example never switched on (Nightly chores):
+ *                   "Example · off" and Set it up, never counted.
  *
  * The state and every verb are the schedule's own hook (dialogs/
  * TemplatesDialog `useSchedule`); this file is the markup, a props-only view
@@ -35,7 +37,7 @@ import { Icon } from "../../icons";
 import type { OutboxResponse, OutboxWaiting } from "../../api/types";
 import { buttonWords, type Pair } from "../../lib/buttonWords";
 import { useCardWordSet } from "../../lib/cardWords";
-import type { FlightPlan } from "../../lib/flights";
+import { isExampleRoute, type FlightPlan } from "../../lib/flights";
 import { fmtTokens } from "../../lib/format";
 import { fmtPct, jobKey, type JobUsageSummary } from "../../lib/jobUsage";
 import {
@@ -402,6 +404,9 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
   // in the picker: still listed, so nothing that was on Schedule goes missing.
   const untimedPlans = plans.filter((f) => f.trigger?.kind === "schedule" && !f.trigger.schedule && !starredIds.has(f.id));
   const bareSetups = templates.filter((t) => !hasSchedule(t));
+  // A built-in seeded on a timer but never switched on (Nightly chores): an
+  // example under Not scheduled, never counted, never warned about.
+  const examples = plans.filter(isExampleRoute);
   const matched = new Set(entries.map(failureOf).filter(Boolean).map((f) => (f as FailedRun).key));
   const loose = failures.filter((f) => !matched.has(f.key));
   // Red rows first: a run that failed is the first thing to see.
@@ -822,6 +827,27 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
     </div>
   );
 
+  /** A built-in example (isExampleRoute): what it would do, and Set it up
+   * (its Starts row on Routes › Saved: a folder, then switch it on). Plain,
+   * with no warning: the person never made it. */
+  const exampleRow = (f: ScheduledFlyway) => (
+    <div key={"example:" + f.id} className="scd-row is-example" data-plan={f.id}>
+      <span className="scd-ico">
+        <Icon name="route" size={16} />
+      </span>
+      <span className="scd-t">
+        {f.name}
+        <span className="scd-chip">Example · off</span>
+      </span>
+      <span className="scd-m">{f.description || stopCount(f.steps.length)}</span>
+      <span className="scd-a">
+        <Button size="sm" variant="quiet" className="scd-sched scd-setup" onClick={() => p.onEditPlan?.(f)} title="Pick its folder and its time in its Starts row, then switch it on">
+          Set it up
+        </Button>
+      </span>
+    </div>
+  );
+
   // The two questions: a setup's Delete (the reducer's `confirming`) and a
   // saved route's (`planDelete`). ui/Confirm: focus lands on Keep it.
   const askTpl = ui.confirming ? templates.find((x) => x.name === ui.confirming) : undefined;
@@ -916,15 +942,16 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
             {bareStarred.map(routeRow)}
           </>
         )}
-        {bareSetups.length + untimedPlans.length > 0 && (
+        {bareSetups.length + untimedPlans.length + examples.length > 0 && (
           <>
             <h2 className="scd-head" id="schedule-saved">
               <Icon name="play" size={14} /> Not scheduled
-              <span className="scd-count">{bareSetups.length + untimedPlans.length}</span>
+              {bareSetups.length + untimedPlans.length > 0 && <span className="scd-count">{bareSetups.length + untimedPlans.length}</span>}
               <span className="scd-head-hint">Run now, or schedule one</span>
             </h2>
             {bareSetups.map(setupRow)}
             {untimedPlans.map(routeRow)}
+            {examples.map(exampleRow)}
           </>
         )}
       </div>

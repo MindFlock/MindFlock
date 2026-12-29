@@ -58,7 +58,8 @@ describe("the hint line: once per person", () => {
     expect(src.match(/readHint\(\);/g)?.length).toBe(3);
     expect(src).toMatch(/const arm = \(\) => \{\s*if \(armed \|\| !root\.current\) return;\s*readHint\(\);/);
     expect(src).toMatch(/const putAway = \(\) => \{\s*readHint\(\);/);
-    expect(src).toMatch(/if \(!hint \|\| !id \|\| off\) return;\s*const t = setTimeout\(\(\) => \{\s*hintCard = id;\s*markHintSeen\(\);\s*\}, CORNER_HINT_MS\);\s*return \(\) => clearTimeout\(t\);/);
+    // and never while it is folded to one line (judge 9, finding 8): no hint shows there
+    expect(src).toMatch(/if \(!hint \|\| !id \|\| off \|\| folded\) return;\s*const t = setTimeout\(\(\) => \{\s*hintCard = id;\s*markHintSeen\(\);\s*\}, CORNER_HINT_MS\);\s*return \(\) => clearTimeout\(t\);/);
   });
   it("waits for this page's synced prefs: a hint seen on another page never shows again (cornerCard.test renders it)", () => {
     const src = code("components/decisions/CornerCard.tsx");
@@ -101,7 +102,8 @@ describe("under 1200 px it is the small one", () => {
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toMatch(/window\.innerWidth < CORNER_SMALL_PX/);
     expect(src).toMatch(/data-size=\{small \? "small" : undefined\}/);
-    expect(src).toMatch(/const sf = small \? smallFace\(card\) : null;/);
+    // Held-back code (its `trust`) is read on Needs you at any width.
+    expect(src).toMatch(/const sf = small \? smallFace\(card\) : card\.trust\?\.hash \? \{ look: lookLine\(card\.look_at\), read: true \} : null;/);
     expect(src).toMatch(/const look = sf \? sf\.look : lookLine\(card\.look_at\);/);
     expect(src).toMatch(/const hint = pulled && !!card && !small && cornerHint/);
     expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \{\s*width: 300px/);

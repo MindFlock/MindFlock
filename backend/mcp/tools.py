@@ -1,4 +1,4 @@
-"""The 53 MindFlock MCP tools: schemas, descriptions and handlers.
+"""The 54 MindFlock MCP tools: schemas, descriptions and handlers.
 
 The ship and ticket tools (``ship_session``, ``set_autopilot``,
 ``spawn_ticket_session``, ``list_tickets``) live in :mod:`backend.mcp.ship`,
@@ -61,6 +61,7 @@ from backend.mcp import runs as _runs
 from backend.mcp import ship as _ship
 from backend.mcp import todos as _todos
 from backend.mcp import waiting as _waiting
+from backend.mcp import work_open as _work_open
 
 _log = logging.getLogger(__name__)
 
@@ -112,12 +113,12 @@ ORCHESTRATOR:
 needs_input: read_output(view=screen), answer_prompt/ask user.
 TEAM RUN: start_team_run; wait_for_run/get_run/list_runs/control_run. Split lead: propose_run_plan; report_integrated on conflict.
 Routes: describe_flight → start_flight (dry_run first); flight_status, control_flight, edit_flight/save_flight_plan/run_pr_review.
-Also get_session/check_inbox/wait_for_message/set_parent/verify_session/confirm_verify/watch_pr/search_sessions/list_review_notes. Message-now/route any; ship/close/delete: descendants.
+Also get_session/check_inbox/wait_for_message/set_parent/verify_session/confirm_verify/watch_pr/search_sessions/list_review_notes/list_work_open. Message-now/route any; ship/close/delete: descendants.
 Devices: list_devices/send_session/send_files; hub.
 Long job: expect_background_job/MINDFLOCK_EXPECT=6h
-Result later? add_followup (baseline now); list_followups/update_followup; report_check.
+Later? add_followup (baseline now); list_followups/update_followup; report_check.
 Person must act? add_todo even if said in chat; after merge/deploy: when=. list_todos/update_todo.
-MindFlock fault/idea? Offer report_issue once; draft on yes. Backlog? add_idea"""
+Fault/idea? Offer report_issue once; draft on yes. Backlog? add_idea"""
 
 _FOOTER = """
 
@@ -1274,6 +1275,7 @@ class Toolbox(
     _devices.DeviceTools,
     _hub.HubTools,
     _feedback.FeedbackTools,
+    _work_open.WorkOpenTools,
 ):
     """Tool handlers bound to one API client, identity and policy."""
 
@@ -3795,6 +3797,14 @@ def build_tools(box: Toolbox) -> List[Tool]:
             _followups.D_LIST,
             _followups.S_LIST,
             box.list_followups,
+            _READ_ONLY,
+        ),
+        Tool(
+            "list_work_open",
+            "List open work",
+            _work_open.D_LIST_WORK_OPEN,
+            _work_open.S_LIST_WORK_OPEN,
+            box.list_work_open,
             _READ_ONLY,
         ),
         Tool(

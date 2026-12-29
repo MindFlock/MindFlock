@@ -196,8 +196,11 @@ describe("finding the server's card for a card of the web's own", () => {
   });
   it("every server kind is reachable from a web kind (the server's YES_KEYS kinds)", () => {
     const reach = new Set(Object.values(SERVER_KINDS).flat());
-    for (const k of ["permission", "choice", "question", "review", "stop", "verify_stop", "paused", "failed_stop", "plan", "ship", "ready_for_pr", "team_step", "scheduled_failure", "agent_closed", "approval", "verify", "checks", "memory", "setup", "budget", "scope", "branch_moved", "pr_checks"]) {
+    for (const k of ["permission", "choice", "question", "review", "stop", "verify_stop", "paused", "failed_stop", "plan", "ship", "ready_for_pr", "team_step", "scheduled_failure", "agent_closed", "approval", "verify", "checks", "memory", "budget", "scope", "branch_moved", "pr_checks"]) {
       expect(reach.has(k), k).toBe(true);
     }
+    // Held-back code is the server's card alone, drawn from its copy: no web
+    // card stands in for it (core/decision_kinds trust_card).
+    expect(reach.has("setup")).toBe(false);
   });
 });

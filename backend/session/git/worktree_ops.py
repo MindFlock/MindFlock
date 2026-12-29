@@ -97,6 +97,11 @@ class GitWorktreeOpsMixin:
         """
         with worktree_lock(self.repoPath):
             self._setup_locked()
+        # A link or folder the checked-out tree commits under one of
+        # MindFlock's scratch names never takes a write of MindFlock's.
+        from backend.session import scratch as _scratch
+
+        _scratch.clear(self.worktreePath)
 
     def _setup_locked(self) -> None:
         from backend.session.git.worktree import get_worktree_directory

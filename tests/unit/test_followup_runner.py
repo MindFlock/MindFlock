@@ -454,3 +454,17 @@ def test_deliver_goes_through_the_messages_route(monkeypatch):
     assert asyncio.run(R._deliver("s1", "hello")) == (True, "")
     assert calls == [("s1", {"text": "hello", "delivery": "auto"})]
     assert asyncio.run(R._deliver("bad", "x")) == (False, "unknown session")
+
+
+def test_a_command_check_held_for_approval_says_it_waits_for_it(fakes, monkeypatch):
+    """Someone else's code in the folder (core.setup_trust): the check is
+    stalled and says "Waits for your approval", the state's one word."""
+    monkeypatch.setattr(
+        R, "_command_waits", lambda command, cwd: "the code there isn't yours"
+    )
+    row = new(fakes, mode="command", command="touch RAN")
+    got = _fire_command(row)
+    c = got["checks"][-1]
+    assert c["verdict"] == "stalled"
+    assert c["summary"] == "Waits for your approval: the code there isn't yours"
+    assert not (fakes.repo / "RAN").exists()

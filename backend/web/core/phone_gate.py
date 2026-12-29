@@ -190,6 +190,20 @@ ANSWER_ONLY_ALLOWED = (
         "to it is refused)",
     ),
     ("GET", r"/api/todo/review", "the Ready to check cards"),
+    ("GET", r"/api/work-open", "open work: what is not really done, read only"),
+    (
+        "POST",
+        r"/api/work-open/[^/]+/(?:works|set_aside|reopen|keep_waiting|open)",
+        "answer one piece of open work: it works, set it aside, undo that, "
+        "keep waiting, or where it is (bookkeeping: nothing runs; starting a "
+        "check or sending a note to a session goes through its card)",
+    ),
+    (
+        "POST",
+        r"/api/work-open/(?:set_aside|reopen)",
+        "set several pieces of open work aside at once, or undo that "
+        "(bookkeeping: nothing runs)",
+    ),
     ("GET", r"/api/outbox", "what is waiting on you"),
     ("GET", r"/api/mobile-scroll-speed", "the page's scroll speed"),
     ("GET", r"/api/settings", "the page's accent and surface, nothing else"),
@@ -216,7 +230,8 @@ ANSWER_ONLY_CARD_OPS = {
     # Runs commands the repository wrote on this computer: such a phone may
     # decline them (the decline route takes a card step), never approve them
     # (the approve route is the device owner's, auth.may_configure).
-    "setup": frozenset({"no", "open"}),
+    # Skip this stop (a route parked on it) runs nothing either.
+    "setup": frozenset({"no", "open", "skip"}),
     # Raising a budget spends money: such a phone may leave the session
     # stopped, never raise it (Spending is a setting).
     "budget": frozenset({"no", "open"}),
@@ -236,6 +251,14 @@ ANSWER_ONLY_CARD_OPS = {
     # MindFlock's own helper: restart it or leave it; Allow it and Keep
     # restarting it change its memory allowance, a setting.
     "memory": frozenset({"yes", "no"}),
+    # Open work's live check (core.work_open_cards): It works, Set it aside,
+    # Keep waiting only write down the person's answer; Something's wrong
+    # gives their note to the session, as a Verify card's No does; Try again
+    # and Check now start the live check, as a Verify card's Run again does.
+    "live_check": None,
+    # Where a project runs is a setting: such a phone may only put the
+    # question off (Not now writes no setting).
+    "project_production": frozenset({"later"}),
 }
 
 
@@ -678,6 +701,8 @@ async def serve_phone(app, phone: dict, scope, receive, send) -> None:
     their view, and guards a socket for the life of the connection."""
     import asyncio
 
+    from starlette.websockets import WebSocketDisconnect
+
     from backend.web.core import auth as _a
 
     state = scope.setdefault("state", {})
@@ -707,6 +732,9 @@ async def serve_phone(app, phone: dict, scope, receive, send) -> None:
     watcher = asyncio.ensure_future(guard.watch())
     try:
         await app(scope, guard.receive, guard.send)
+    except WebSocketDisconnect:
+        if not guard.cut:  # ours: the socket is closed already
+            raise
     finally:
         guard.closed = True
         watcher.cancel()

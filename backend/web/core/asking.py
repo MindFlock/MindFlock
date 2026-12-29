@@ -691,6 +691,16 @@ def dialog_asking(title: str, inst) -> dict:
     # permission" over "Which framework should the page use?".
     if body.get("kind") == "select":
         out["select"] = True
+        # Its options' labels: Dispatch sends a reply that names one
+        # ("postgres") to this session as the pick (prompt_router). Not
+        # Claude's own "Type something." / "Chat about this": no answers.
+        out["choices"] = [
+            str(o.get("label"))
+            for o in body.get("options") or []
+            if isinstance(o, dict)
+            and o.get("label")
+            and o.get("kind") not in ("text", "chat")
+        ][:8]
     return out
 
 

@@ -648,7 +648,7 @@ mindflock mcp --print-config --scope all     # an external client allowed to man
 
 ### `mindflock agent [--list | TOOL [--help] [--json JSON] [--ARG VALUE ...]]`
 
-Runs **one MindFlock MCP tool** from a shell: the same 53 tools the MCP
+Runs **one MindFlock MCP tool** from a shell: the same 54 tools the MCP
 server serves (`spawn_session`, `send_message`, `wait_for_session`,
 `report_result`, `add_todo`, …), as the session the shell runs in. It is how
 an agent on a CLI without MCP (aider, opencode, cline, …) coordinates, and it
@@ -1210,6 +1210,12 @@ command keeps its first name, `hub` (scripts call it). `REF` is an item's code, 
   over an existing file without `--replace`.
 * `mindflock hub rm REF…` — remove (Undo in the app for 10 minutes).
 * `mindflock hub pin REF [--off]` — keep it past the expiry (or stop).
+
+### `mindflock allow-pr [OWNER/REPO#NUMBER] [--author]`
+
+0.24.1's command, kept so typing it does no harm. It allows and saves nothing:
+MindFlock opens someone else's pull request by itself and holds its code until
+you say yes on its card in Needs you. It says so and exits 0.
 
 ### `mindflock send-files COMPUTER PATH… [--from TITLE] [--note TEXT] [--to-session NAME] [--include-secrets] [--include-ignored]`
 

@@ -25,10 +25,17 @@ dictates a commit style gets that style.
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import signal
 import subprocess
-from typing import Optional, Sequence
+from typing import Any, Dict, Optional, Sequence
+
+from backend import compat
+
+#: Native Windows has no SIGKILL (kill_group ends the tree either way).
+_SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 #: git's empty tree — the diff base for a repo whose HEAD is still unborn, so a
 #: first-ever commit gets a written message like every other one. The same
@@ -249,6 +256,60 @@ def neutral_cwd() -> str:
         return os.path.expanduser("~")
 
 
+#: How long a helper that ran out of time has to stop what it started.
+STOP_GRACE_S = 5.0
+
+
+def _run_whole(
+    argv: Sequence[str], *, timeout: float, **kw: Any
+) -> "subprocess.CompletedProcess[bytes]":
+    """``subprocess.run`` whose timeout ends what the CLI started as well.
+
+    ``run`` kills only the CLI, at once: a command its agent had running then
+    has no owner and goes on (SEEN: ``find /`` over the Windows drive, for
+    over an hour, one more per helper). So it is asked to stop first, which a
+    coding CLI answers by ending its commands, and then its group is killed."""
+    p = subprocess.Popen(
+        list(argv),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        **compat.detached_kwargs(),
+        **kw,
+    )
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except BaseException:
+        for sig, wait in ((signal.SIGTERM, STOP_GRACE_S), (_SIGKILL, 1.0)):
+            try:
+                compat.kill_group(p.pid, sig)
+            except OSError:
+                pass  # all gone
+            try:
+                p.communicate(timeout=wait)
+            except (subprocess.TimeoutExpired, OSError, ValueError):
+                pass
+        raise
+    return subprocess.CompletedProcess(list(argv), p.returncode, out, err)
+
+
+def _no_tools_env(env: Dict[str, str]) -> Dict[str, str]:
+    """What tells a CLI without a flag for it that a question needs no tools
+    (Claude, Codex and Gemini have flags: their ``oneshot_argv``). For this
+    run only; the person's settings stay as they are.
+
+    * goose: ``GOOSE_MODE=chat`` (its default runs tools without asking; a
+      newer goose reads it as "ask first", and nobody is there to say yes);
+    * opencode: ``permission`` deny in ``OPENCODE_CONFIG_CONTENT``, beside
+      whatever the person keeps there."""
+    try:
+        own = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
+    except ValueError:
+        own = {}
+    own = dict(own) if isinstance(own, dict) else {}
+    own["permission"] = {"*": "deny"}
+    return {"GOOSE_MODE": "chat", "OPENCODE_CONFIG_CONTENT": json.dumps(own)}
+
+
 def _run(argv: Sequence[str], cwd: str, timeout: float) -> str:
     """Run a one-shot CLI and return its stdout, or raise with a reason.
 
@@ -265,14 +326,13 @@ def _run(argv: Sequence[str], cwd: str, timeout: float) -> str:
     # These CLIs page their own output when they think they're on a terminal.
     env.setdefault("TERM", "dumb")
     env.setdefault("NO_COLOR", "1")
+    env.update(_no_tools_env(env))
     try:
-        cp = subprocess.run(
+        cp = _run_whole(
             list(argv),
             cwd=cwd or None,
             env=env,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
             timeout=timeout,
         )
     except FileNotFoundError:

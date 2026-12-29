@@ -237,3 +237,21 @@ describe("Describe it", () => {
     expect(html).toContain("Draft the route");
   });
 });
+
+describe("after a stop is added (judge 9, finding 7)", () => {
+  it("focus goes to that stop's row, after the catalog's own focus-back, so a stray key never reaches Add a stop", async () => {
+    const { code } = await import("./sourceText");
+    const src = code("components/routes/RouteEditor.tsx");
+    const add = src.slice(src.indexOf("const addFromCatalog = (drop: CatalogDrop) => {"), src.indexOf("const toggleStar = async"));
+    // a stop of a kind, and a whole route's stops (its first)
+    expect(add.match(/setFocusStep\(steps\[at\]\?\.id \?\? null\);/g)).toHaveLength(2);
+    const fx = src.slice(src.indexOf("const [focusStep, setFocusStep]"), src.indexOf("}, [focusStep]);"));
+    expect(fx).toContain("setTimeout(() => {");
+    expect(fx).toContain(`'.re-row[data-step="' + CSS.escape(focusStep) + '"] .re-row-main'`);
+    expect(fx).toContain("row?.focus({ preventScroll: true });");
+    // the row it lands on is the stop's own button: Space or Enter there only
+    // opens or folds its settings, never adds or removes a stop
+    expect(src).toContain('className="re-row-main"');
+    expect(src).toContain("onClick={() => setOpen(isOpen ? null : s.id)}");
+  });
+});

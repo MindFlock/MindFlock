@@ -69,7 +69,7 @@ def _stub_run(monkeypatch, stdout="", returncode=0, capture=None, raises=None):
     """Stub the one-shot CLI turn while letting real ``git`` through.
 
     Same seam and same reason as ``_stub_run`` in tests/unit/test_commit_message.py:
-    ``session_plan`` runs the model through ``commit_message.subprocess.run``, and
+    ``session_plan`` runs the model through ``commit_message._run_whole``, and
     ``repo_picker``'s git probes run through the real one — a blanket patch would
     fake both, and then "the menu only lists real repos" would be proved against a
     git that never ran.
@@ -89,7 +89,7 @@ def _stub_run(monkeypatch, stdout="", returncode=0, capture=None, raises=None):
             raise raises
         return subprocess.CompletedProcess(argv, returncode, stdout.encode(), b"")
 
-    monkeypatch.setattr(cm.subprocess, "run", fake)
+    monkeypatch.setattr(cm, "_run_whole", fake)
 
 
 @pytest.fixture(autouse=True)
@@ -1239,7 +1239,7 @@ def test_a_cli_killed_mid_turn_answers_502_rather_than_hanging(route_home, monke
         # -9: the shape `subprocess` reports for a SIGKILLed child.
         return subprocess.CompletedProcess(argv, -9, b"", b"Killed\n")
 
-    monkeypatch.setattr(cm.subprocess, "run", killed)
+    monkeypatch.setattr(cm, "_run_whole", killed)
     res = client.post("/api/session-plan", json={"text": "fix the auth bug in proj"})
 
     assert res.status_code == 502
@@ -1257,7 +1257,7 @@ def test_a_cli_that_never_answers_says_so_within_the_budget(route_home, monkeypa
             return real(argv, **kw)
         raise subprocess.TimeoutExpired(argv, kw.get("timeout") or 0)
 
-    monkeypatch.setattr(cm.subprocess, "run", hangs)
+    monkeypatch.setattr(cm, "_run_whole", hangs)
     res = client.post("/api/session-plan", json={"text": "fix the auth bug in proj"})
 
     assert res.status_code == 502
@@ -1272,7 +1272,7 @@ def test_a_cli_that_is_not_installed_is_a_sentence_not_a_crash(route_home, monke
             return real(argv, **kw)
         raise FileNotFoundError(argv[0])
 
-    monkeypatch.setattr(cm.subprocess, "run", missing)
+    monkeypatch.setattr(cm, "_run_whole", missing)
     res = client.post("/api/session-plan", json={"text": "fix the auth bug in proj"})
 
     assert res.status_code == 502
@@ -1309,7 +1309,7 @@ def test_concurrent_plans_each_resolve_against_their_own_menu(home, monkeypatch)
         body = '{"folder": 1, "title": "t", "prompt": "p", "where": "here"}'
         return subprocess.CompletedProcess(argv, 0, _block(body).encode(), b"")
 
-    monkeypatch.setattr(cm.subprocess, "run", answer_one)
+    monkeypatch.setattr(cm, "_run_whole", answer_one)
 
     out: dict = {}
 

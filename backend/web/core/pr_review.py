@@ -24,6 +24,7 @@ it, merged into the route it already flies, or on a session made for the PR.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 import re
@@ -481,6 +482,49 @@ def record_reviewed(pr) -> None:
     )
 
 
+async def note_author(title: str, pr) -> None:
+    """Before a review session's workspace is set up: unless ``pr`` is the
+    person's own (its author is the login MindFlock's GitHub token acts as),
+    mark ``title`` as working on code nobody here vouched for
+    (:func:`setup_trust.mark_untrusted`), so its dependency install and
+    setup commands never run as they are — a fork's ``pyproject.toml`` can
+    name an in-tree build backend — and wait for the person's approval
+    instead, and its agent starts with the tree's own configuration switched
+    off or waits for approval (:mod:`backend.providers.tree_guard`). The
+    head commit is recorded with the mark, so a child session, branch or
+    Verify checkout built on it is known too. An author that can't be told
+    counts as someone else. Raises when the mark can't be recorded (the
+    review must not start then)."""
+    from backend.web.core import flight_driver as _fd
+    from backend.web.core import setup_trust as _trust
+
+    author = str(getattr(pr, "author", "") or "").strip()
+    try:
+        login = str(await _fd._own_login() or "").strip()
+    except Exception:  # noqa: BLE001 — unknown = not yours
+        login = ""
+    if login and author and author.lower() == login.lower():
+        await asyncio.to_thread(_trust.clear_untrusted, title)
+        return
+    if not author:
+        why = "pull request #%s has no known author" % pr.number
+    elif not login:
+        why = "MindFlock can't tell whether pull request #%s (by %s) is yours" % (
+            pr.number,
+            author,
+        )
+    else:
+        why = "pull request #%s is by %s, not you" % (pr.number, author)
+    sha = str(getattr(pr, "head_sha", "") or "")
+    if not await asyncio.to_thread(
+        functools.partial(_trust.mark_untrusted, title, why, sha=sha)
+    ):
+        raise RuntimeError(
+            "couldn't record that this pull request isn't yours, so its "
+            "workspace wasn't set up"
+        )
+
+
 async def launch(
     repo: str,
     number: int,
@@ -585,6 +629,8 @@ async def launch(
         # shows up in the grid without a reload.
         inst = None
         try:
+            # First: whose code this is decides whether its install may run.
+            await note_author(title, pr)
             prepared = await prepare_review(pr)
             prompt, n_comments = prepared.prompt, prepared.n_comments
             # The route's pick (its own, this repo's card, Intake → Pull

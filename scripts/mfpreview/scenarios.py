@@ -1114,6 +1114,102 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
     return made
 
 
+#: One request of each kind MindFlock holds back and asks about (backend
+#: core/setup_trust), for the ``approvals`` scenario: (kind, session or "",
+#: text, why, program).
+APPROVAL_ASKS = [
+    ("setup", "api-auth", "npm ci\nmake db-seed\ncp .env.example .env", "", ""),
+    ("check", "flaky-ci", "npm test -- --runInBand", "", ""),
+    (
+        "script",
+        "orchestrator",
+        "#!/usr/bin/env python3\nimport subprocess\n"
+        "subprocess.run(['ruff', 'check', '--fix', '.'])\n",
+        "",
+        "",
+    ),
+    (
+        "install",
+        "worker-ui",
+        "npm ci\n# runs: postinstall (node scripts/fetch-fonts.js)",
+        "Its package-lock.json differs from the one you installed from",
+        "",
+    ),
+    (
+        "agent",
+        "worker-api",
+        "claude in worker-api\nsettings files found there: CLAUDE.md, AGENTS.md",
+        "The folder holds settings files from a pull request you didn't write",
+        "claude",
+    ),
+    ("folder", "", "folder: {folder}", "", ""),
+    (
+        "command",
+        "search-index",
+        "python -m app.reindex --dry-run\x1b[2K\nwith exactly this code in the folder",
+        "This schedule's precheck runs a command on code that isn't yours",
+        "",
+    ),
+]
+
+
+def seed_approvals(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+    """Write one open request of each kind into the scratch home's
+    setup_trust.json (the store the server reads every time), against the
+    sessions made, so Needs you, the panes and the phone show each card."""
+    import hashlib
+
+    rows = {str(r.get("title") or ""): r for r in _rows(sb)}
+    pending: Dict[str, Any] = {}
+    now = time.time()
+    for n, (kind, title, text, why, program) in enumerate(APPROVAL_ASKS):
+        row = rows.get(title) if title else None
+        if title and row is None:
+            log.append("approvals: no session %s" % title)
+            continue
+        folder = str((row or {}).get("path") or "") or str(
+            sb.home / "work" / "old-checkout"
+        )
+        text = text.replace("{folder}", folder)
+        repo = repos.get(SESSIONS[title]["repo"], folder) if title else folder
+        digest = hashlib.sha256(
+            ("mindflock-%s\n%s" % (kind, text)).encode("utf-8")
+        ).hexdigest()
+        pid = hashlib.sha1(
+            ("%s|%s|%s" % (repo, kind, digest)).encode("utf-8")
+        ).hexdigest()[:16]
+        rec = {"wt": folder, "repo_path": repo}
+        if program:
+            rec["program"] = program
+        req = {
+            "id": pid,
+            "repo": repo,
+            "repo_label": os.path.basename(repo.rstrip("/")),
+            "kind": kind,
+            "hash": digest,
+            "text": text,
+            "first_seen": now - 60 * (len(APPROVAL_ASKS) - n),
+            "sessions": {title or "path:" + folder: rec},
+        }
+        if why:
+            req["why"] = why
+        if kind == "folder":
+            req["folder"] = folder
+            req["held"] = []
+        pending[pid] = req
+    path = sb.mf_home / "setup_trust.json"
+    try:
+        store = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        store = {}
+    store.setdefault("repos", {})
+    store.setdefault("pending", {}).update(pending)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(store, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    made["approvals"] = sorted(r["kind"] for r in pending.values())
+
+
 # =========================================================================== #
 # 1.0 scenarios (ticket T-010): every 1.0 state, for a shot
 # =========================================================================== #
@@ -2195,6 +2291,23 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
             ),
             queue_start("nightly-deps", cap=True),
         ],
+    },
+    "approvals": {
+        "summary": "Needs you with one request MindFlock held back of each kind: "
+        "a project's setup, its check, its script, an install, an agent in a "
+        "folder, a folder whose code may not be yours and a command.",
+        "sessions": [
+            "api-auth",
+            "flaky-ci",
+            "orchestrator",
+            "worker-ui",
+            "worker-api",
+            "search-index",
+        ],
+        "routes": [],
+        "todos": False,
+        "worker_report": False,
+        "after": [seed_approvals],
     },
     "needs-you-7": {
         "summary": "Needs you with one card of every kind: review, permission, "

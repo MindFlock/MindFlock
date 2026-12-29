@@ -13,7 +13,9 @@ send-keys, capture-pane, display-message and its ``#{…}`` formats,
 list-sessions, kill-session, rename-session, set-option, set-environment,
 set-hook, load/paste/delete-buffer, copy-mode, resize-window, bind-key) the
 way tmux answers them — same output, same exit codes — so no caller has a
-second code path.
+second code path. On Linux and macOS a person may choose herdr instead of
+tmux (:mod:`backend.muxchoice`, docs/herdr.md): the same host then runs there
+too, with each session's program in a herdr pane.
 
 Rules for callers:
 
@@ -50,6 +52,8 @@ import threading
 from collections import OrderedDict
 from typing import Any, List, Optional, Protocol, Sequence, Tuple
 
+from backend import muxchoice
+
 __all__ = [
     "IS_WINDOWS",
     "Terminal",
@@ -63,6 +67,7 @@ __all__ = [
     "run",
     "sessions_gen",
     "spawn_pty",
+    "uses_host",
 ]
 
 IS_WINDOWS = os.name == "nt"
@@ -95,8 +100,15 @@ class Terminal(Protocol):
 
 
 def backend() -> str:
-    """``"tmux"`` or ``"winmux"`` (the MindFlock session host)."""
-    return "winmux" if IS_WINDOWS else "tmux"
+    """``"tmux"``, ``"herdr"``, or ``"winmux"`` (native Windows)."""
+    return "winmux" if IS_WINDOWS else muxchoice.active()
+
+
+def uses_host() -> bool:
+    """Whether a tmux argv goes to the MindFlock session host (native Windows,
+    or herdr) rather than to a tmux binary. An attached client then has no
+    file descriptor (:class:`Terminal`)."""
+    return IS_WINDOWS or muxchoice.herdr()
 
 
 def _check(argv: Sequence[str]) -> None:
@@ -275,11 +287,11 @@ def run(argv: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess:
     changes = _note_sessions(argv)
     argv = _guarded(argv)
     try:
-        if not IS_WINDOWS:
+        if not uses_host():
             return subprocess.run(argv, **kwargs)
-        from backend.session.winmux import client  # pragma: no cover - Windows
+        from backend.session.winmux import client
 
-        return client.run(argv, **kwargs)  # pragma: no cover
+        return client.run(argv, **kwargs)
     finally:
         if changes:
             _note_sessions(argv)
@@ -291,11 +303,11 @@ def popen(argv: Sequence[str], **kwargs: Any) -> Any:
     _check(argv)
     _note_sessions(argv)
     argv = _guarded(argv)
-    if not IS_WINDOWS:
+    if not uses_host():
         return subprocess.Popen(argv, **kwargs)
-    from backend.session.winmux import client  # pragma: no cover - Windows
+    from backend.session.winmux import client
 
-    return client.popen(argv, **kwargs)  # pragma: no cover
+    return client.popen(argv, **kwargs)
 
 
 def window_size(session: str) -> Optional[Tuple[int, int]]:
@@ -334,8 +346,9 @@ def attach(
     (``posix_spawn`` on Linux, never a fork of the server). ``ignore_size``:
     the client never sizes the window: ``-f ignore-size`` where tmux has it
     (3.2+); on an older tmux the client is made exactly the window's current
-    size instead (:func:`window_size`), never the caller's ``dimensions``."""
-    if not IS_WINDOWS:
+    size instead (:func:`window_size`), never the caller's ``dimensions``.
+    On the session host (Windows, herdr) its own client keeps the flag."""
+    if not uses_host():
         from backend.session.tmux.tmux import attach_ignores_size
 
         flag = ignore_size and attach_ignores_size()
@@ -352,11 +365,11 @@ def attach(
             dimensions=dimensions,
             env=env if env is not None else {**os.environ, "TERM": "xterm-256color"},
         )
-    from backend.session.winmux import client  # pragma: no cover - Windows
+    from backend.session.winmux import client
 
     return client.attach(
-        session, readonly=readonly, dimensions=dimensions
-    )  # pragma: no cover
+        session, readonly=readonly, dimensions=dimensions, ignore_size=ignore_size
+    )
 
 
 #: Linux: a PTY client starts by ``posix_spawn`` (:func:`spawn_pty`). Elsewhere
@@ -653,20 +666,20 @@ def spawn_pty(
 
 def exec_attach(session: str) -> None:
     """Replace this process with a foreground client on ``session`` (the
-    CLI's ``mindflock attach``); on Windows, run one in this console and
-    exit with its code."""
-    if not IS_WINDOWS:
+    CLI's ``mindflock attach``); on the session host, run one in this
+    console and exit with its code."""
+    if not uses_host():
         os.execvp("tmux", ["tmux", "attach-session", "-t", _exact(session)])
-    from backend.session.winmux import client  # pragma: no cover - Windows
+    from backend.session.winmux import client
 
-    raise SystemExit(client.console_attach(session))  # pragma: no cover
+    raise SystemExit(client.console_attach(session))
 
 
 def available() -> bool:
-    """Whether sessions can run here: tmux on PATH, or the session host's
-    packages on Windows."""
+    """Whether sessions can run here: tmux (or herdr, when chosen) on PATH,
+    or the session host's packages on Windows."""
     if not IS_WINDOWS:
-        return shutil.which("tmux") is not None
+        return shutil.which(muxchoice.active()) is not None
     try:  # pragma: no cover - Windows
         import winpty  # noqa: F401
     except ImportError:  # pragma: no cover

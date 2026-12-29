@@ -1185,6 +1185,32 @@ export function agentSignedOutLine(agent: string): string {
   return agentName(agent) + " isn't signed in yet — a session would stop at its sign-in screen.";
 }
 
+/** New's agent when the one it would preselect can't start (judge 9,
+ * finding 5: Codex, signed out, was picked again after its session stopped
+ * at sign-in): `current` is known NOT signed in, and another agent here is
+ * installed and known signed in → that one (the saved default first, else
+ * the first in the list). Null when there is nothing to change: `current`
+ * is fine or unknown, or no other agent is ready. A pick the person made
+ * is never passed here (NewSessionDialog `agentChosen`). Pure. */
+export function readyAgentFor(
+  current: string,
+  names: readonly string[],
+  installed: InstalledMap | null,
+  signedOut: Readonly<Record<string, boolean>>,
+  signedIn: Readonly<Record<string, boolean>>,
+  preferred = ""
+): string | null {
+  if (!current || !signedOut[current]) return null;
+  const ready = names.filter((n) => n !== current && !signedOut[n] && signedIn[n] && (!installed || installed[n] !== false));
+  if (!ready.length) return null;
+  return preferred && ready.includes(preferred) ? preferred : ready[0];
+}
+
+/** The one line under New's agent after `readyAgentFor` changed it. */
+export function agentSwapLine(from: string, to: string): string {
+  return agentName(from) + " isn't signed in, so New picked " + agentName(to) + ", which is.";
+}
+
 /** The few words beside an agent in New's pickers (the chips row's Agent
  * menu, the Agent field): "not installed", or "needs sign-in" for one the
  * setup check knows isn't signed in (judge 8: Codex was picked with no

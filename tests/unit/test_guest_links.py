@@ -179,6 +179,34 @@ def test_event_allowed(monkeypatch):
     assert not guests.event_allowed({"session": "beta"}, G)
 
 
+def test_a_guest_is_not_told_which_session_wrote_or_what():
+    env = {
+        "event": "session.message",
+        "session": "alpha",
+        "data": {"id": "m1", "from": "payroll-fix", "text": "x", "kind": "result"},
+    }
+    assert guests.event_view(env)["data"] == {"id": "m1", "kind": "result"}
+    assert env["data"]["from"] == "payroll-fix"  # the owner's stays whole
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        "system.memory_eased",
+        "system.sessions_slept",
+        "system.turns_resumed",
+        "template.usage_skipped",
+        "run.unattended_failed",
+        "decisions.changed",
+        "something.added_later",
+    ],
+)
+def test_events_about_the_owners_computer_never_reach_a_guest(monkeypatch, event):
+    """They name other sessions and computers in their data."""
+    monkeypatch.setattr(guests, "_live_instances", lambda: {})
+    assert not guests.event_allowed({"event": event, "session": ""}, G)
+
+
 @pytest.mark.parametrize(
     "event", ["placement.decision", "placement.moved", "placement.move_proposed"]
 )

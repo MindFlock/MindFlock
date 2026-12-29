@@ -67,11 +67,18 @@ BAND = {
     "verify": "to_check",
     "followup": "to_check",
     "overlap": "to_check",
+    "live_check": "to_check",
+    "project_production": "blocked",
     "approval": "yours",
 }
 
 #: Kinds whose card is about no one session.
-NO_SESSION = {"overlap", "approval", "scheduled_failure"} | set(D.MINDFLOCK_ASKS)
+NO_SESSION = {
+    "overlap",
+    "approval",
+    "scheduled_failure",
+    "project_production",
+} | set(D.MINDFLOCK_ASKS)
 
 
 def every_kind() -> list:

@@ -70,7 +70,9 @@ def _script_waits_for_approval(script: Path, story: Ticket) -> bool:
     try:
         from backend.web.core import setup_trust as _trust
 
-        text = _trust.script_text(str(script.parent))
+        text = _trust.pinned_text(
+            _trust.script_text(str(script.parent)), "", str(script.parent)
+        )
         waiting = bool(
             text
             and _trust.gate(

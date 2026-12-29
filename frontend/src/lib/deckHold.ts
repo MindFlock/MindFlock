@@ -52,6 +52,8 @@ export interface Held {
   want?: string;
   /** Its prompt was not read yet ("Reading the prompt…"). */
   loading?: boolean;
+  /** Its exact text is what an answer approves (AskFace `exact`). */
+  exact?: boolean;
 }
 
 /** A card as `sameAsk` compares two of them. */
@@ -61,6 +63,9 @@ export interface AskFace {
   kind: string;
   want?: string;
   loading?: boolean;
+  /** Its exact text is what an answer approves (a card about code MindFlock
+   * held back): another key is another text, whatever the words say. */
+  exact?: boolean;
 }
 
 /** The kinds one prompt on an agent's screen can be read as (a served copy,
@@ -82,8 +87,16 @@ const numberedAskKey = (k: string) => k.startsWith("ask:") && k.includes("#");
  * of an ask); an older server's prompt redrawn; the same kind asking the same
  * words. Anything else is another question (SPEC §6.1: "an answer can never
  * land on a newer question"). Pure. */
+/** A card whose exact text is what an answer approves: one marked so, or a
+ * served copy of a card about held-back code (its `served.trust`). */
+function exactAsk(f: AskFace): boolean {
+  return !!f.exact || !!(f as { served?: { trust?: unknown } | null }).served?.trust;
+}
+
 export function sameAsk(was: AskFace, now: AskFace, ids: { was?: string; now?: string } = {}): boolean {
   if (was.key === now.key) return true;
+  // Held-back code: the card's key names the hash of its text.
+  if (exactAsk(was) || exactAsk(now)) return false;
   if (!was.title || was.title !== now.title) return false;
   if (was.loading && PROMPT_KINDS.has(now.kind)) return true;
   if (ids.was && ids.was === ids.now) return true;
@@ -121,6 +134,9 @@ export function changedUnder<T extends AskFace>(shown: AskFace | null, cards: re
 
 /** The changed card's line, over it. */
 export const CHANGED_HEAD = "This changed: see the new one";
+/** The same over a card about code MindFlock held back whose text changed
+ * (backend core/decision_kinds CHANGED_WHILE_SHOWN). */
+export const CHANGED_EXACT = "This changed while you looked: read it again";
 /** Said when a key or a click reached the changed card. */
 export const CHANGED_LINE = "This question changed while it was shown, so it takes no answer. Press J or See the new one.";
 /** The button that goes to the new card. */

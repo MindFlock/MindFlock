@@ -71,6 +71,7 @@ LAN addresses).
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import hmac
 import ipaddress
@@ -639,6 +640,30 @@ CONFIGURE_REFUSED = (
 )
 
 
+#: Until when (monotonic) this context works for a stranger; 0 = it doesn't.
+_STRANGER_UNTIL: "contextvars.ContextVar[float]" = contextvars.ContextVar(
+    "mf_stranger_until", default=0.0
+)
+#: How long work a stranger's request started stays theirs. It outlives the
+#: request (a start goes on after its 202), but a loop that happens to begin
+#: inside one must not work without the key for good.
+_STRANGER_S = 600.0
+
+
+def asked_by_stranger() -> bool:
+    """Whether the running code answers someone this computer does not know:
+    an anonymous caller from elsewhere, on a computer that asks for no
+    sign-in. Such work goes to other computers without this one's key
+    (``remote._headers_for``), so their own gates decide."""
+    return time.monotonic() < _STRANGER_UNTIL.get()
+
+
+def caller_vouched() -> None:
+    """The route itself proved who asks (a computer named by the link): the
+    rest of this request is not a stranger's."""
+    _STRANGER_UNTIL.set(0.0)
+
+
 async def may_configure(scope) -> bool:
     """Whether this request may change what runs on the owner's devices —
     agent launch flags and binaries, accounts, ticket sources, templates,
@@ -747,6 +772,92 @@ def _guest_from(*groups: Iterable[Optional[str]]) -> Optional[dict]:
         return _guests.guest_for_any(cands, limit=_MAX_CANDIDATES)
     except Exception:  # noqa: BLE001 — the request path must never break
         return None
+
+
+#: How long a socket may outlive the credential it was opened with.
+_SOCKET_RECHECK_S = 2.0
+#: Checks in a row that could not be made before the socket is closed.
+_SOCKET_CHECK_ERRORS = 5
+
+
+async def _serve_owner_socket(app, still_ok, scope, receive, send) -> None:
+    """Serve a websocket only while ``still_ok`` (async) says what it signed
+    in with is still accepted: a new access token or devices' key, a phone
+    signed out, or a Tailscale account no longer trusted closes it (4401)
+    within :data:`_SOCKET_RECHECK_S`. Whoever still belongs reconnects."""
+    from starlette.websockets import WebSocketDisconnect
+
+    state = {
+        "at": time.monotonic(),
+        "cut": False,  # the credential is no longer accepted
+        "closed": False,  # a close was sent, by us or by the app
+        "gone": False,  # nothing left to watch
+        "errors": 0,
+    }
+    lock = asyncio.Lock()
+
+    async def _ok() -> bool:
+        now = time.monotonic()
+        if not state["cut"] and now - state["at"] >= _SOCKET_RECHECK_S:
+            state["at"] = now
+            try:
+                if auth_enabled() or tunneled(scope):
+                    state["cut"] = not await still_ok()
+                state["errors"] = 0
+            except Exception:  # noqa: BLE001 — asked again at the next check
+                state["errors"] += 1
+                state["cut"] = state["errors"] >= _SOCKET_CHECK_ERRORS
+        return not state["cut"]
+
+    async def _close() -> None:
+        async with lock:
+            if state["closed"]:
+                return
+            state["closed"] = True
+            try:
+                await send({"type": "websocket.close", "code": _WS_CLOSE_UNAUTHORIZED})
+            except Exception:  # noqa: BLE001 — already gone
+                pass
+
+    async def _cut() -> None:
+        await _close()
+        raise WebSocketDisconnect(_WS_CLOSE_UNAUTHORIZED)
+
+    async def guarded_receive():
+        msg = await receive()
+        if msg.get("type") == "websocket.disconnect":
+            state["gone"] = True
+        elif not await _ok():
+            await _cut()
+        return msg
+
+    async def guarded_send(message):
+        if message.get("type") != "websocket.close" and not await _ok():
+            await _cut()
+        async with lock:
+            if message.get("type") == "websocket.close":
+                if state["cut"] and state["closed"]:
+                    return  # already closed with our code
+                state["closed"] = True
+            elif state["cut"]:
+                raise WebSocketDisconnect(_WS_CLOSE_UNAUTHORIZED)
+            await send(message)
+
+    async def _watch() -> None:
+        while not (state["closed"] or state["gone"]):
+            await asyncio.sleep(_SOCKET_RECHECK_S)
+            if not await _ok():
+                await _close()
+                return
+
+    watcher = asyncio.ensure_future(_watch())
+    try:
+        await app(scope, guarded_receive, guarded_send)
+    except WebSocketDisconnect:
+        if not state["cut"]:
+            raise
+    finally:
+        watcher.cancel()
 
 
 def _guest_socket_guard(path: str, guest: dict, receive, send):
@@ -1312,7 +1423,11 @@ class AuthMiddleware:
                 return
 
         if not auth_enabled() and not tunneled(scope):
-            await self.app(scope, receive, send)
+            if public or member_route:
+                # Each of these checks what it is asked with by itself.
+                await self.app(scope, receive, send)
+            else:
+                await self._serve_open(scope, receive, send, headers)
             return
         if public:
             await self.app(scope, receive, send)
@@ -1341,6 +1456,13 @@ class AuthMiddleware:
         bearer = _bearer_from(headers)
 
         if any_token_valid(cookies) or token_valid(bearer):
+            if scope["type"] == "websocket":
+
+                async def _signed_in() -> bool:
+                    return any_token_valid(cookies) or token_valid(bearer)
+
+                await _serve_owner_socket(self.app, _signed_in, scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
 
@@ -1390,6 +1512,13 @@ class AuthMiddleware:
         from backend.web.core import tailnet_trust as _tailnet_trust
 
         if await _tailnet_trust.request_trusted(scope):
+            if scope["type"] == "websocket":
+
+                async def _trusted() -> bool:
+                    return await _tailnet_trust.request_trusted(scope)
+
+                await _serve_owner_socket(self.app, _trusted, scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
 
@@ -1402,7 +1531,11 @@ class AuthMiddleware:
         # websocket: a valid ?token= is enough (browsers can't set headers on a
         # WS handshake, and the cookie may be absent on a cross-origin phone).
         if any_token_valid(qtoks):
-            await self.app(scope, receive, send)
+
+            async def _token_good() -> bool:
+                return any_token_valid(qtoks)
+
+            await _serve_owner_socket(self.app, _token_good, scope, receive, send)
             return
         # Reject: accept the connect frame, then close with our code.
         await _deny(
@@ -1413,6 +1546,40 @@ class AuthMiddleware:
             message="unauthorized",
             ws_code=_WS_CLOSE_UNAUTHORIZED,
         )
+
+    async def _serve_open(self, scope, receive, send, headers: list) -> None:
+        """This computer asks for no sign-in: serve the request, but mark a
+        stranger's (:func:`asked_by_stranger`), and end a socket that has
+        none once the person turns the sign-in on."""
+        if scope["type"] == "websocket":
+            creds = list(_cookies_from(headers)) + [_bearer_from(headers)]
+            signed = len(creds)  # a phone's own sign-in is never a ?token=
+            creds += _query_tokens(scope.get("query_string") or b"")
+
+            async def _known() -> bool:
+                from backend.web.core import tailnet_trust as _tailnet_trust
+
+                if any(token_valid(c) for c in creds):
+                    return True
+                if phone_signed_in(creds[:signed]) is not None:
+                    return True
+                return await _tailnet_trust.request_trusted(scope)
+
+            await _serve_owner_socket(self.app, _known, scope, receive, send)
+            return
+        # A hook's address is its own permission: the route it starts is the
+        # person's (a wrong one starts nothing).
+        hook = _public_flyway_hook_route(scope) or _public_flight_hook_route(scope)
+        # presented_token: another of the owner's computers signs its request
+        # with the shared key; it is relayed, but no stranger.
+        if hook or presented_token(scope) or await may_configure(scope):
+            await self.app(scope, receive, send)
+            return
+        mark = _STRANGER_UNTIL.set(time.monotonic() + _STRANGER_S)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _STRANGER_UNTIL.reset(mark)
 
     async def _reject_unauthenticated_http(
         self, scope, receive, send, path: str, headers: list, qtoks: List[str]

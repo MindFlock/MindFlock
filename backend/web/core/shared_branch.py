@@ -352,8 +352,12 @@ def rebase_remote(wt: str, remote: str, branch: str) -> Tuple[int, dict]:
             "dirty": True,
         }
     before = _rev(wt, "HEAD")
+    from backend.providers import tree_guard
+
+    no_hooks = tree_guard.no_hooks_args(wt)  # someone else's pull request
     rc, out, err = _git(
         wt,
+        *no_hooks,
         "-c",
         "core.editor=true",
         "pull",
@@ -371,7 +375,7 @@ def rebase_remote(wt: str, remote: str, branch: str) -> Tuple[int, dict]:
     if _in_rebase(wt):
         crc, cout, _ = _git(wt, "diff", "--name-only", "--diff-filter=U")
         conflicts = [c for c in cout.splitlines() if c.strip()] if crc == 0 else []
-        arc, _ao, aerr = _git(wt, "rebase", "--abort", timeout=60.0)
+        arc, _ao, aerr = _git(wt, *no_hooks, "rebase", "--abort", timeout=60.0)
         restored = (
             arc == 0
             and not _in_rebase(wt)

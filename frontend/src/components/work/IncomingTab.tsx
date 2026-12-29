@@ -38,7 +38,7 @@ import { FOLD, registerBarItem, type BarItemProps } from "../bars/registry";
 import { embeddedGuard } from "../flights/embedGuard";
 import { flipTickets } from "../intake/AutoStartSwitches";
 import { IntakeDialog, useArrivedCount } from "../intake/IntakeDialog";
-import { useScheduledTemplates, scheduledRows } from "../intake/ScheduledTemplates";
+import { useScheduledTemplates, scheduledRows, timedRouteCount } from "../intake/ScheduledTemplates";
 import { Modal } from "../Modal";
 import { ScheduledFailedMark, ScheduledTab } from "./ScheduledTab";
 import { JUST_THE_AGENT, routePickerItems } from "../routes/RoutePicker";
@@ -96,8 +96,8 @@ function incomingTarget(s: Parameters<typeof pageShown>[0]): string | null {
 
 function useScheduledCount(): number {
   const { templates, status } = useScheduledTemplates();
-  const timed = (useFlightPlans().data || []).filter((p) => p.trigger?.kind === "schedule" && !!p.trigger.schedule).length;
-  return scheduledRows(templates, status).length + timed;
+  // A built-in example never switched on is not on a timer (timedRouteCount).
+  return scheduledRows(templates, status).length + timedRouteCount(useFlightPlans().data);
 }
 
 /** The lower bar's middle while Incoming is open: Arrived · Scheduled. */

@@ -14,8 +14,9 @@ import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
 import { heardLine, quietRow } from "../../lib/deviceHeard";
 import { shipOutcomeOf } from "../../lib/shipOutcome";
+import { workSays } from "../../lib/workOpen";
 import type { CardLine } from "../../lib/oneList";
-import { fmtClock, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
+import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, fmtClock, readyToCheckOf, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
   /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
@@ -131,6 +132,19 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // core.decisions_start), so the icon opens it there.
   if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"), !!card, card?.word || START_FAILED_LABEL);
   if (ss.held) return out("offline", undefined, "after a crash", true);
+  // Asleep with a card in Needs you, or work to check (judge 9, finding 3):
+  // the row says what Needs you says ("Ready to review"), "asleep" the
+  // quieter second word; the Wake chip stays (SidebarRow). The sweep can
+  // sleep a finished session whose work waits (core/sleep.py vetoes on
+  // activity, not on review: tests/unit/test_sleep.py pins it).
+  if (inst.sleeping && card && card.state !== "landed")
+    return out(card.state, undefined, stateWord("asleep").toLowerCase(), true, card.word + " · " + stateWord("asleep").toLowerCase());
+  if (inst.sleeping && readyToCheckOf(inst)) return out("review", undefined, stateWord("asleep").toLowerCase(), true, ASLEEP_REVIEW_LINE);
+  // Its work is not done (lib/workOpen workSays, the one rule): asleep, the
+  // row still says what the work waits for, "asleep" the quieter word.
+  const work = workSays(inst);
+  if (inst.sleeping && work && work.state !== "landed")
+    return out(work.state, undefined, stateWord("asleep").toLowerCase(), false, (work.line || stateWord(work.state)) + " · " + stateWord("asleep").toLowerCase());
   if (inst.sleeping) return out("asleep", undefined, "wakes on your next message");
 
   if (ss.state === "needs_you") {
@@ -158,6 +172,9 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
         return out("failed", undefined, lower(ss.label), true, ss.label);
       case "verify_confirm":
         return out("review", undefined, lower(ss.label), true, ss.label);
+      case "approval":
+        // Held back until you answer its card (backend core/setup_trust).
+        return out("asks", APPROVAL_LABEL, "", true, APPROVAL_LABEL);
       default:
         return out("asks", undefined, lower(ss.label), true, ss.label);
     }
@@ -177,7 +194,8 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   }
   // Starting is a wait like any other (it starts by itself): "Waits · starting".
   if (ss.state === "starting") return ss.label === "Moving…" ? out("moving") : out("waiting", undefined, "starting");
-  if (ss.state === "working") return out("working");
+  // At work while its work is checked live: line 2 says so, not the task.
+  if (ss.state === "working") return work && work.state === "waiting" && work.line ? out("working", undefined, "", false, work.line) : out("working");
   // What came of its last ship, until its next change of state (judge 8,
   // finding 4; the pane says the same, lib/tileState).
   const shipped = shipOutcomeOf(inst);
@@ -185,11 +203,20 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // (judge 8 daily 5; backend core.decisions `session_line`), never calmer:
   // "PR didn't open" (Failed), "Landed", "Ready for a PR". The card's state
   // and the ship's own words when both tell of the same failure.
-  if (card) {
+  if (card && card.state !== "landed") {
     const said = card.state === "failed" && shipped && !shipped.ok ? shipped.line : card.word;
-    if (card.state === "landed") return out("landed", undefined, inst.pr_merged ? mergedWords(inst) : "", false, said);
     return out(card.state, undefined, card.state === "failed" ? lower(said) : "", true, said);
   }
+  // Its work (lib/workOpen workSays): merged is not done. Green Landed only
+  // once the stage is done; until then Waits with the server's line, or
+  // Failed when the live check found something wrong. Never a card's or a
+  // merged PR's "Landed" over work that is not done.
+  if (work) {
+    const line = work.line || (work.state === "landed" ? stateWord("landed") : "");
+    if (work.state === "landed") return out("landed", undefined, lower(line), false, line);
+    return out(work.state, undefined, lower(line), false, line);
+  }
+  if (card) return out("landed", undefined, inst.pr_merged ? mergedWords(inst) : "", false, card.word);
   // Idle: landed beats ready to check (a merged PR's card is a receipt).
   if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
   // A PR that wasn't opened waits on you, as Failed: its Needs you card
