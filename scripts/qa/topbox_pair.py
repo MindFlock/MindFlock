@@ -65,7 +65,9 @@ def dispatch(laptop, text: str) -> dict:
     def done():
         _st, b = req(laptop, "GET", "/api/dispatch/" + bid)
         b = (b or {}).get("batch") or {}
-        going = [p for p in b.get("pieces") or [] if p.get("state") in ("waiting", "sending")]
+        going = [
+            p for p in b.get("pieces") or [] if p.get("state") in ("waiting", "sending")
+        ]
         return b if b and not going else None
 
     return wait("the message to go", done, 90, 1)
@@ -88,7 +90,8 @@ def case_new(r: Run, laptop, mini) -> None:
     res = p.get("result") or {}
     r.step(
         "sent: the piece names the session on mac-mini",
-        p.get("state") == "sent" and str(res.get("session", "")).startswith(MINI + "::"),
+        p.get("state") == "sent"
+        and str(res.get("session", "")).startswith(MINI + "::"),
         piece=p,
     )
     made = wait(
@@ -101,12 +104,15 @@ def case_new(r: Run, laptop, mini) -> None:
     row = next((x for x in mini.rows() if x.get("title") == title), {})
     r.step(
         "one session started there, in its checkout of the same project",
-        len(made) == 1 and str(mini.checkout) in str(row.get("repo_path") or row.get("path") or ""),
+        len(made) == 1
+        and str(mini.checkout) in str(row.get("repo_path") or row.get("path") or ""),
         made=made,
         path=row.get("path"),
         repo_path=row.get("repo_path"),
     )
-    prompt = str(row.get("last_prompt_full") or row.get("last_prompt") or row.get("task") or "")
+    prompt = str(
+        row.get("last_prompt_full") or row.get("last_prompt") or row.get("task") or ""
+    )
     r.step(
         "its first prompt is the work, without 'on the mac mini'",
         "health check" in prompt.lower() and "mac mini" not in prompt.lower(),
@@ -166,12 +172,23 @@ def main(argv: Optional[List[str]] = None) -> int:
     while p2 == p1:
         p2 = free_port()
     laptop = Computer(
-        LAPTOP, MINI, port=p1, peer_port=p2, bare=bare, run_dir=run_dir / "laptop",
+        LAPTOP,
+        MINI,
+        port=p1,
+        peer_port=p2,
+        bare=bare,
+        run_dir=run_dir / "laptop",
         scratch_parent=str(shared),
     )
     mini = Computer(
-        MINI, LAPTOP, port=p2, peer_port=p1, bare=bare, run_dir=run_dir / "mini",
-        scratch_parent=str(shared), repo=a.b_repo,
+        MINI,
+        LAPTOP,
+        port=p2,
+        peer_port=p1,
+        bare=bare,
+        run_dir=run_dir / "mini",
+        scratch_parent=str(shared),
+        repo=a.b_repo,
     )
     r = Run()
     runners = {"new": case_new, "queue": case_queue}

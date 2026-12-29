@@ -1574,6 +1574,15 @@ def case_same_name(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         and bool(mini.row(t))
         and bool(laptop.row(t)),
         answers=[[st, body], [st2, body2]],
+        listed=bool(listed),
+        on_mini=[
+            [x.get("title"), x.get("display_title"), x.get("status")]
+            for x in mini.rows()
+        ],
+        on_laptop=[
+            [x.get("title"), x.get("display_title"), x.get("status")]
+            for x in laptop.rows()
+        ],
     )
     # The top box: the plain name asks which one; with its computer it is that one.
     st, plain = laptop.api(

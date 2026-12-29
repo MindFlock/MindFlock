@@ -25,8 +25,7 @@ from typing import Iterable, List, Optional, Sequence, Tuple
 
 #: One word alone that never names a computer, however one is called:
 #: the words people put after "on" that mean something else.
-GENERIC = frozenset(
-    """
+GENERIC = frozenset("""
     a an the this that it its my our your their his her here there
     main master trunk head dev develop development prod production staging stage
     test tests testing qa server servers client clients host local remote cloud
@@ -39,19 +38,16 @@ GENERIC = frozenset(
     hold call board fire track it schedule demand top average purpose
     new old one two all every each both other same first last next
     github gitlab slack jira email docs doc readme ci cd pr prs
-    """.split()
-)
+    """.split())
 
 #: One word that is never a computer even when it is one's whole name: a
 #: computer called "laptop" is "on my laptop", one called "main" is not.
-NEVER = frozenset(
-    """
+NEVER = frozenset("""
     a an the this that it its my our your their here there main master trunk
     head monday tuesday wednesday thursday friday saturday sunday today
     tomorrow tonight morning afternoon evening night weekend time hold call
     board fire track schedule demand top average purpose
-    """.split()
-)
+    """.split())
 
 #: Words a whole computer name may still be when it is just this one word
 #: and said with "computer" / "machine" after it ("on the server machine").
@@ -319,11 +315,17 @@ def find(
         return None
     left = t[:start] + (" " if start and end < len(t) else "") + t[end:]
     rest = _tidy(left)
-    if start == 0 or not _tidy(t[:start]) or re.fullmatch(
-        r"\s*(?:please|pls|ok(?:ay)?|hey|so)?[\s,]*", t[:start], re.I
+    if (
+        start == 0
+        or not _tidy(t[:start])
+        or re.fullmatch(r"\s*(?:please|pls|ok(?:ay)?|hey|so)?[\s,]*", t[:start], re.I)
     ):
         rest = _lead_tidy(rest)
-    elif re.match(r"^\s*(?:please\s+)?(?:start|open|spin\s+up|launch|kick\s+off|run)\b", rest, re.I):
+    elif re.match(
+        r"^\s*(?:please\s+)?(?:start|open|spin\s+up|launch|kick\s+off|run)\b",
+        rest,
+        re.I,
+    ):
         rest = _lead_tidy(rest)
     return {"text": rest, "said": t[start:end].strip(), "computers": fits}
 

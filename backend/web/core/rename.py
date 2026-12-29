@@ -38,6 +38,7 @@ keeps showing it.
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import subprocess
@@ -685,6 +686,12 @@ def rename_session(srv, old: str, new: str) -> Result:
             # record, and every child that names it as its parent.
             eng.instances.pop(old, None)
             inst.Title = new
+            # Changed now, so a deletion recorded under this name earlier (a
+            # session deleted today, or this one's own name before it was
+            # renamed) is not taken for this session's: the next save would
+            # drop it from the list with its agent still running
+            # (engine._is_tombstoned).
+            inst.UpdatedAt = datetime.datetime.now().astimezone()
             eng.instances[new] = inst
             ts = getattr(inst, "_tmux_session", None)
             if ts is not None and hasattr(ts, "sanitized_name"):

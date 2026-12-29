@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   63% ml-rig"); the pop-up lists each account once with where it is used.
 - The session list is not on the Routes page any more; Ctrl+B shows it there,
   and that choice is kept for Routes alone.
+- Renaming a session back to its earlier name, or to the name of one deleted
+  in the last day, no longer drops it from the list while its agent runs on.
 - A new session starts from the project's main branch, whatever branch the
   folder has open, and New no longer asks for a "base branch". The menu is
   under Settings › Experimental for who wants it.
