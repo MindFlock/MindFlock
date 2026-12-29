@@ -128,6 +128,27 @@ def _scrub_git_env(environ):
 _scrub_git_env(os.environ)
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--record-ids",
+        metavar="FILE",
+        default=None,
+        help="write the node id of every collected test to FILE (CI's parts: "
+        "scripts/check_parts.py verify proves they ran the suite exactly once)",
+    )
+
+
+def pytest_collection_finish(session):
+    path = session.config.getoption("--record-ids")
+    if not path:
+        return
+    # Under xdist every worker collects the same ids; one of them writes.
+    worker = getattr(session.config, "workerinput", {}).get("workerid")
+    if worker not in (None, "gw0"):
+        return
+    Path(path).write_text("".join(item.nodeid + "\n" for item in session.items))
+
+
 @pytest.fixture(autouse=True)
 def _multiplexer_asked_afresh():
     """backend.muxchoice keeps its answer for the life of a process; a test
@@ -615,6 +636,29 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def no_tailscale(monkeypatch):
+    """No Tailscale CLI anywhere this machine would look (tailscale_cli.resolve):
+    not on PATH, not the override variable, not a Mac's app bundle, not WSL's
+    Windows client. Blanking ``shutil.which`` alone left a Mac with the
+    Tailscale app answering "installed"."""
+    import shutil as _shutil
+
+    from backend import tailscale_cli
+
+    real_which = _shutil.which
+    monkeypatch.setattr(
+        _shutil,
+        "which",
+        lambda name, *a, **k: (
+            None if "tailscale" in str(name) else real_which(name, *a, **k)
+        ),
+    )
+    monkeypatch.delenv(tailscale_cli.BIN_ENV, raising=False)
+    monkeypatch.setattr(tailscale_cli, "APP_BUNDLE_CLI", "/nonexistent/Tailscale")
+    monkeypatch.setattr(tailscale_cli, "windows_tailscale", lambda: "")
+
+
+@pytest.fixture
 def trust_all(monkeypatch):
     """Every repository command counts as approved — for tests about what
     happens AFTER approval (the gate itself: tests/unit/test_setup_trust.py)."""
@@ -1067,10 +1111,18 @@ def _carry_store(monkeypatch, tmp_path_factory):
     except Exception:  # noqa: BLE001
         return
     # Its own folder, not the test's tmp_path (a test that lists that folder
-    # sees only what it put there).
-    path = tmp_path_factory.mktemp("carry") / "carry.json"
-    path.write_text('{"seed": "before", "seed_at": 1}\n', encoding="utf-8")
-    monkeypatch.setattr(carry, "store_path", lambda: path)
+    # sees only what it put there). Made at the first read: most tests never
+    # touch carry, and a folder per test for 35,000 tests was ~35 s of work.
+    made: list = []
+
+    def _store_path():
+        if not made:
+            path = tmp_path_factory.mktemp("carry") / "carry.json"
+            path.write_text('{"seed": "before", "seed_at": 1}\n', encoding="utf-8")
+            made.append(path)
+        return made[0]
+
+    monkeypatch.setattr(carry, "store_path", _store_path)
 
 
 @pytest.fixture(autouse=True)

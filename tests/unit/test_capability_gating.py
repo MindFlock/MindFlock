@@ -176,11 +176,13 @@ def test_caps_git_follows_binary_presence(monkeypatch):
     assert client.get("/api/config").json()["caps"]["git"] is True
 
 
-def test_caps_tailscale_follows_binary_presence(monkeypatch):
+def test_caps_tailscale_follows_binary_presence(monkeypatch, no_tailscale):
     # gh_available() has its own `shutil` import (backend/session/git/util.py),
     # so blanking server.shutil.which does NOT stop the github probe from
     # shelling out to `gh auth status` on a machine that has gh. Stub it too,
     # so this test stays a PATH-stat test and never runs a subprocess.
+    # no_tailscale: PATH is not the only place the CLI is found (a Mac's app
+    # bundle, WSL's Windows client).
     monkeypatch.setattr(server, "gh_available", lambda: False)
     monkeypatch.setattr(server.shutil, "which", lambda name: None)
     assert client.get("/api/config").json()["caps"]["tailscale"] is False

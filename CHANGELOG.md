@@ -664,6 +664,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switching; and the ready-to-check notification stays off as it was (it is
   on for a new install).
 
+### Working on MindFlock: tests that finish sooner
+
+- CI's Linux suite runs in four parts side by side instead of one long job;
+  the check `test (ubuntu-latest)` keeps its name and passes only when every
+  part passed and the parts together ran every collected test exactly once
+  (`scripts/check_parts.py`). The journeys run in three parts the same way.
+- Page tests that leave nothing behind share workers and their imported
+  modules; the ones that mock, stub or fake still get a fresh worker each,
+  decided from each file's own text (`frontend/vitest.isolation.ts`). Worker
+  threads instead of processes.
+- `scripts/check.py`: one command that finds the tests for what you changed
+  and runs them with black, tsc, the words lint, docs and the bundle check.
+- Tests that failed on a Mac with nothing wrong in the app now pass there:
+  the Tailscale app found in its bundle, the sandbox refusing a run folder
+  under /private/tmp, a tmux socket path past 104 bytes, the Mac's own
+  python3 keeping bytecode elsewhere, /tmp being /private/tmp, the real
+  sysctl reading. Three page-test cost budgets read CPU time instead of the
+  wall clock, so a busy machine no longer fails them.
+
 ### Fixed
 
 - **A session moved to a computer that restarts at the last moment runs once.**

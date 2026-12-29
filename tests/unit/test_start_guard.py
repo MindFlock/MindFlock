@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 import types
 import uuid
@@ -411,8 +412,11 @@ def test_end_to_end_a_cli_that_refuses_to_start_leaves_its_screen(
     stub.chmod(0o755)
     name = "mindflock_e2e" + uuid.uuid4().hex[:6]
     wrapped = terminal._wrap_launch_cmd(str(stub), name)
-    sockdir = tmp_path / "tmux"
-    sockdir.mkdir(mode=0o700)
+    # A short folder under /tmp, not tmp_path: a Mac's tmp_path
+    # (/private/var/folders/…/pytest-of-…/…) makes the socket path longer than
+    # the 104 bytes a unix socket may have, and `new-session` failed there.
+    sockdir = Path(tempfile.mkdtemp(prefix="mf-sg-", dir="/tmp"))
+    sockdir.chmod(0o700)
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
     env["TMUX_TMPDIR"] = str(sockdir)
     sock = str(sockdir / "s")
@@ -439,8 +443,11 @@ def test_end_to_end_a_cli_that_refuses_to_start_leaves_its_screen(
         env=env,
     )
     try:
+        # Wait for the wrapper to finish (screen saved), by a deadline: a busy
+        # machine can take seconds to start tmux; a quiet one takes ~50 ms.
         screen = terminal._exit_screen_path(name)
-        for _ in range(100):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
             if screen.exists() and screen.stat().st_size:
                 break
             time.sleep(0.05)
@@ -461,6 +468,7 @@ def test_end_to_end_a_cli_that_refuses_to_start_leaves_its_screen(
             capture_output=True,
             env=env,
         )
+        shutil.rmtree(sockdir, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- #

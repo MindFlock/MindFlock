@@ -18,6 +18,7 @@
  *    clicked a spot for it, which is never over another box. */
 
 import { describe, expect, it } from "vitest";
+import { elapsedMs, startClock } from "./cpuTime";
 import { code, src } from "./sourceText";
 import { widestBar } from "../components/flights/barRoom";
 import { FIT_MIN_Z, legibleFit } from "../components/flights/glance";
@@ -99,10 +100,10 @@ describe("1. packing: a short box takes the room a tall neighbour leaves", () =>
 
   it("a large fleet stays quick: 200 routes placed and scored in well under a second", () => {
     const lines = Array.from({ length: 200 }, (_, i) => L("s" + i, 300 + ((i * 97) % 250), 230 + ((i * 53) % 270)));
-    const t = performance.now();
+    const t = startClock();
     const area = { width: 1228, left: SKY_MARGIN, top: SKY_MARGIN };
     assignSpots([], lines, { ...area, width: fillWidth([], lines, area, 1180, 725, { floor: FIT_MIN_Z }) });
-    expect(performance.now() - t).toBeLessThan(2000);
+    expect(elapsedMs(t)).toBeLessThan(2000);
   });
 });
 

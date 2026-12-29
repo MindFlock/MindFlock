@@ -434,12 +434,19 @@ def test_psutil_failing_is_unknown_never_an_exception(mac):
 
 
 def test_the_real_sysctl_reader_is_none_off_macos():
-    """On this Linux box glibc has no ``sysctlbyname``: None, no exception —
-    the same path a Mac takes when the symbol or the name is missing."""
+    """Off macOS glibc has no ``sysctlbyname``: None, no exception — the same
+    path a Mac takes when the name is missing. On a Mac (where this test used
+    to fail, reading the real kernel) the missing name is None and the real
+    readings are in their documented ranges."""
     mp._LIBC.clear()
-    assert mp._mac_sysctl_int(b"kern.memorystatus_vm_pressure_level") is None
-    assert mp._mac_pressure_level() is None
-    assert mp._mac_available_pct() is None
+    if sys.platform != "darwin":
+        assert mp._mac_sysctl_int(b"kern.memorystatus_vm_pressure_level") is None
+        assert mp._mac_pressure_level() is None
+        assert mp._mac_available_pct() is None
+        return
+    assert mp._mac_sysctl_int(b"kern.mindflock_no_such_name") is None
+    assert mp._mac_pressure_level() in mp.MAC_PRESSURE_LEVELS
+    assert 0 <= mp._mac_available_pct() <= 100
 
 
 def test_other_platforms_never_take_the_mac_path(monkeypatch, tmp_path):

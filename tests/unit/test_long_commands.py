@@ -347,7 +347,11 @@ def test_the_sessions_carry_their_tmux_socket_and_creation(monkeypatch, tmp_path
     )
     monkeypatch.setenv("MINDFLOCK_PORTS_FILE", str(tmp_path / "ports.json"))
     got = lc.sessions_from_server(srv)
-    assert got.socket == lc._norm_socket("/tmp/tmux-1000/default")
+    # The path as tmux printed it; every comparison normalises both sides
+    # (on a Mac /tmp is /private/tmp, so comparing a raw path to a resolved
+    # one failed there and nowhere else).
+    assert lc._norm_socket(got.socket) == lc._norm_socket("/tmp/tmux-1000/default")
+    assert got.socket.endswith("/tmux-1000/default")
     assert got.pane_ids == {"%5": "mindflock_fix"}
     assert got.panes == {"mindflock_fix": [100]}
     assert got.created == {"fix": made.timestamp()}
