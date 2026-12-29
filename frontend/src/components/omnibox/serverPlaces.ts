@@ -123,6 +123,8 @@ export function pieceOf(raw: unknown): Piece {
   const to = placeOf(r.to, why);
   const choices = (Array.isArray(r.choices) ? r.choices : []).map((c) => placeOf(c, "You picked it")).filter((c): c is Place => !!c);
   const ask = str(r.ask);
+  const w = obj(r.where);
+  const where = str(w.key) ? { where: { key: str(w.key), label: str(w.label) || str(w.key), here: w.here === true } } : {};
   // "ship X": the box never ships; it opens X, where you read it and ship.
   const ship = !to && ask === "command" && str(obj(r.command).verb) === "ship" ? str(obj(r.command).title) : "";
   if (ship) return { quote, text: str(r.text) || quote, to: null, why, choices: [], ask: "status", look: ship, lookTab: "ship" };
@@ -138,6 +140,7 @@ export function pieceOf(raw: unknown): Piece {
     ...(!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {}),
     ...(!to && ask === "command" && str(r.at) ? { timed: true } : {}),
     ...(!to && r.offer_help === true ? { offerHelp: true } : {}),
+    ...where,
   };
 }
 

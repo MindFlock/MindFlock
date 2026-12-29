@@ -75,9 +75,65 @@ describe("the place picker", () => {
   });
   it("sits under the field, outside its row, and only with other computers", () => {
     const box = code("components/omnibox/TopBox.tsx");
-    expect(box.indexOf("<PlacePicker text={text} guest={guest} />")).toBeGreaterThan(box.indexOf("<Kbd>Esc</Kbd>"));
-    expect(box.indexOf("<PlacePicker text={text} guest={guest} />")).toBeLessThan(box.indexOf('<div className="tbx-body"'));
+    const tag = "<PlacePicker text={text} guest={guest} pieces={placed.ready ? placed.pieces : null} failed={placed.failed} />";
+    expect(box.indexOf(tag)).toBeGreaterThan(box.indexOf("<Kbd>Esc</Kbd>"));
+    expect(box.indexOf(tag)).toBeLessThan(box.indexOf('<div className="tbx-body"'));
     const picker = code("components/omnibox/PlacePicker.tsx");
-    expect(picker).toContain("if (guest || !text.trim() || !others.length) return null;");
+    expect(picker).toContain("const view = guest || !text.trim() || !others.length ? null : pickerView(pieces, failed, computer, others);");
+    expect(picker).toContain("if (!view) return null;");
+  });
+});
+
+describe("the place picker agrees with the lines", () => {
+  const others = [{ device: "mac-mini", host: "mac-mini" }, { device: "ml-rig-2023-1", host: "ML-Rig-2023" }];
+  const line = (to: unknown, extra: Record<string, unknown> = {}) => ({ quote: "q", text: "q", to, why: "", choices: [], ...extra }) as never;
+  const fresh = { kind: "new", why: "" };
+  const onMini = { where: { key: "mac-mini", label: "mac-mini", here: false } };
+  it("shows the computer the words say, and why", () => {
+    expect(PC.pickerView([line({ ...fresh, computer: "mac-mini" }, onMini)], false, "", others)).toEqual({ key: "mac-mini", label: "mac-mini", why: "from your words" });
+    // A line held for that computer (offline, its project not there) too.
+    expect(PC.pickerView([line(null, { ...onMini, choices: [fresh] })], false, "", others)?.label).toBe("mac-mini");
+  });
+  it("shows a pick over the words", () => {
+    expect(PC.pickerView([line({ ...fresh, computer: "mac-mini" }, onMini)], false, PC.HERE_CHOICE, others)).toEqual({ key: "here", label: "This computer", why: "" });
+    expect(PC.pickerView([line(fresh)], false, "ml-rig-2023-1", others)?.label).toBe("ML-Rig-2023");
+  });
+  it("this computer when the words say none; each line when they disagree", () => {
+    expect(PC.pickerView([line(fresh)], false, "", others)).toEqual({ key: "here", label: "This computer", why: "" });
+    expect(PC.pickerView([line(fresh), line({ ...fresh, computer: "mac-mini" }, onMini)], false, "", others)?.label).toBe("Where each line says");
+  });
+  it("hides when every line goes to a session that exists, and while the lines are not in", () => {
+    expect(PC.pickerView([line({ kind: "session", title: "api-auth", how: "name", why: "", confidence: "" })], false, "", others)).toBeNull();
+    expect(PC.pickerView(null, false, "", others)).toBeNull();
+    expect(PC.pickerView(null, true, "", others)?.label).toBe("This computer"); // offline: Enter sends the text alone
+  });
+  it("keeps the server's where on each line", () => {
+    const p = SP.pieceOf({ quote: "x", text: "x", to: { kind: "new", title: "x", device: "mac-mini" }, where: { key: "mac-mini", label: "mac-mini", here: false } });
+    expect(p.where).toEqual({ key: "mac-mini", label: "mac-mini", here: false });
+  });
+});
+
+describe("the field's focus", () => {
+  it("one quiet style at every width: no ring of its own, the head's line says it", () => {
+    const css = code("components/omnibox/topBox.css");
+    expect(css).toMatch(/\.tbx \.tbx-field:focus-visible \{\s*outline: none;\s*\}/);
+    // base.css's field ring is !important in an earlier layer: no component
+    // sheet can take it off, so it leaves the field out itself.
+    expect(code("styles/base.css")).toMatch(/:not\([^)]*\.tbx-field[^)]*\):focus-visible \{\s*outline: 2px solid var\(--ring\) !important;/);
+    expect(css).toMatch(/\.tbx-head:focus-within \{\s*border-bottom-color: var\(--ring\);\s*\}/);
+    expect(css).not.toMatch(/@media[^{]*\{[^}]*\.tbx-field/);
+  });
+});
+
+describe("a row's Change menu", () => {
+  it("puts focus back in the field after a pick, so Enter sends", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    const pick = box.slice(box.indexOf("onPick={(key, place) => {"));
+    const body = pick.slice(0, pick.indexOf("}}"));
+    // Focused inside the pick: the menu (ui/placement useReturnFocus) gives
+    // focus back to the trigger only when focus is still inside it.
+    expect(body).toContain("setPicks((m) => ({ ...m, [key]: place }));");
+    expect(body).toContain("fieldRef.current?.focus({ preventScroll: true });");
+    expect(code("components/ui/Menu.tsx")).toMatch(/closeAll\("select"\);\s*item\.onSelect\?\.\(\);/);
   });
 });

@@ -6726,6 +6726,10 @@ button.assist-chip:hover {
   min-width: 0;
   max-width: 100%;
 }
+.tbx-where-why {
+  flex: none;
+  color: var(--muted);
+}
 .tbx-where-name {
   min-width: 0;
   overflow: hidden;
@@ -11039,9 +11043,6 @@ p.dc-muted {
   text-align: center;
   font-size: var(--fs-sm);
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .dc-empty {
   max-width: 560px;
@@ -11469,8 +11470,7 @@ p.dc-muted {
 }
 .dc-next-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .dc-narrow .dc-next {
   justify-content: flex-start;
@@ -13005,16 +13005,22 @@ p.dc-muted {
   font-size: var(--fs-xs);
 }
 .dcr-check {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
   align-items: baseline;
-  gap: 8px;
   padding: 1px 0;
   font-size: var(--fs-sm);
 }
 .dcr-check .mf-icon {
-  flex: none;
+  grid-row: 1;
   align-self: center;
   color: var(--muted);
+}
+.dcr-check-name {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .dcr-check[data-result="pass"] .mf-icon {
   color: var(--tone-working-text);
@@ -13023,10 +13029,9 @@ p.dc-muted {
   color: var(--tone-failed-text);
 }
 .dcr-check-detail {
+  grid-column: 2;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-xs);
 }
@@ -14133,6 +14138,12 @@ body:has(.dsp-dock) #root > main {
 }
 .tbx-field::placeholder {
   color: var(--muted);
+}
+.tbx .tbx-field:focus-visible {
+  outline: none;
+}
+.tbx-head:focus-within {
+  border-bottom-color: var(--ring);
 }
 .tbx-body {
   flex: 1 1 auto;
@@ -25501,7 +25512,7 @@ button {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-:where(input, textarea, select):not(.ui-field-input, .xterm-helper-textarea, [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+:where(input, textarea, select):not(.ui-field-input, .xterm-helper-textarea, .tbx-field, [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   outline: 2px solid var(--ring) !important;
   outline-offset: -1px;
 }
@@ -37755,6 +37766,63 @@ button.ct-chip:hover {
 }
 .tile-body.hidden {
   display: none;
+}
+.tile-wake {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: min(360px, 80vw);
+}
+.tile-wake-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: calc(var(--s2) - 1px) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--ui-body, var(--fs-md));
+  cursor: text;
+}
+.light .tile-wake-box {
+  background: var(--panel);
+}
+.tile-wake-box:hover {
+  border-color: var(--border);
+}
+.tile-wake-box:focus-within {
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.tile-wake-box > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.tile-wake-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+  max-height: calc(6 * 1.4em);
+  overflow-y: auto;
+}
+.tile-wake-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 .tile-body-moving .ui-empty {
   opacity: 0.6;

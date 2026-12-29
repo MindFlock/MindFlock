@@ -1,0 +1,10 @@
+#! real capture 2026-12-29: Claude Code 2.1.358, 144-column tmux pane, tmux capture-pane -p; AskUserQuestion, one question, the cursor on choice 1; prompt: Use your AskUserQuestion tool to ask me one question: should the total row be labelled total or TOTAL? Offer those two options, then wait for my answer.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Total label
+  Should the row printed by --total be labelled "total" or "TOTAL"?
+  ❯ 1. total
+       Lowercase, as currently implemented; matches the convention used by wc.
+    2. TOTAL
+       Uppercase, which stands out more from the file names above it.
+    3. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel

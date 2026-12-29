@@ -1141,3 +1141,55 @@ def test_mcp_list_work_open_is_a_read():
     assert box.api.paths == ["/api/work-open?done=0"]
     box.list_work_open({"include_done": True, "title": "a"}, None)
     assert box.api.paths[-1] == "/api/work-open?done=1"
+
+
+# --------------------------------------------------------------------------- #
+# Walk F7: what is there, and the next step — never just "Not merged yet"
+# --------------------------------------------------------------------------- #
+def test_not_merged_says_what_is_there_and_the_next_step():
+    def row(**kw):
+        base = {
+            "title": "t-A",
+            "status": "Running",
+            "started": True,
+            "activity": "idle",
+            "stage": "agent",
+            "last_turn": {"at": NOW - 60},
+        }
+        base.update(kw)
+        return base
+
+    dirty = row(
+        diff_stat={
+            "files": 3,
+            "additions": 40,
+            "deletions": 2,
+            "uncommitted": {"files": 3},
+        }
+    )
+    got = wo.decide(_item(), RUNS, dirty, NOW)
+    assert got["line"] == "Finished, 3 files not committed"
+    assert got["stage"] == "you"
+    assert "commit" in got["why"].lower()
+    one = row(diff_stat={"files": 1, "uncommitted": {"files": 1}})
+    assert (
+        wo.decide(_item(), RUNS, one, NOW)["line"] == "Finished, 1 file not committed"
+    )
+    committed = row(
+        stage="committed", diff_stat={"files": 3, "uncommitted": {"files": 0}}
+    )
+    assert wo.decide(_item(), RUNS, committed, NOW)["line"] == wo.LINE_COMMITTED
+    pushed = row(stage="pushed", diff_stat={"files": 3, "uncommitted": {"files": 0}})
+    assert wo.decide(_item(), RUNS, pushed, NOW)["line"] == wo.LINE_PUSHED
+    pr = row(stage="pr", pr_url="https://github.com/acme/web/pull/7")
+    assert wo.decide(_item(), RUNS, pr, NOW)["line"] == wo.LINE_PR_OPEN
+    for r in (committed, pushed, pr):
+        assert wo.decide(_item(), RUNS, r, NOW)["why"]
+    # Still working through its turn: what is there, not yet "Finished".
+    busy = dict(dirty, last_turn=None)
+    assert wo.decide(_item(), RUNS, busy, NOW)["line"] == "3 files not committed"
+    # Nothing known about the row: as before.
+    assert (
+        wo.decide(_item(), RUNS, {"title": "x", "status": "Running"}, NOW)["line"]
+        == wo.LINE_NOT_MERGED
+    )

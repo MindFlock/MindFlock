@@ -385,6 +385,7 @@ def report_of(card: dict, row: Optional[dict]) -> str:
             "review",
             "ready_for_pr",
             "agent_closed",
+            "finished",
         ):
             text = str(rep.get("summary") or "")
     # "…\n\nDetails:\n…" (addons/todo/review): the details say what it did

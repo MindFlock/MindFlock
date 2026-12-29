@@ -380,41 +380,72 @@ async def _repo_there(dev: dict, here: dict) -> Optional[str]:
     return found or ""
 
 
+#: The place picker's "This computer" (``computer`` in the request).
+HERE_KEY = "here"
+
+
 def _onto(pieces: list, computers: list, key: str) -> list:
-    """The box's place picker set to another computer (``computer`` in the
-    request): new work the words put nowhere in particular runs there. A
-    session named, a computer the words say and anything not new stay as
-    placed."""
-    comp = next((c for c in computers if c.get("key") == key), None)
-    if not key or comp is None or comp.get("here"):
+    """The box's place picker set (``computer`` in the request: a computer's
+    key, or :data:`HERE_KEY`): every new piece starts there, a computer the
+    words said included: the picker shows what the words said until the
+    person picks, and a pick wins. A held piece whose words named a computer
+    (offline, its project not there) becomes new work there. A session, an
+    idea and anything else not new stay as placed."""
+    if not key or not computers:
         return pieces
+    if key == HERE_KEY or any(c.get("key") == key and c.get("here") for c in computers):
+        comp = None
+        here = next((c for c in computers if c.get("here")), None)
+        where = {"key": (here or {}).get("key") or HERE_KEY, "label": "this computer"}
+        where["here"] = True
+        said = "this computer"
+    else:
+        comp = next((c for c in computers if c.get("key") == key), None)
+        if comp is None:
+            return pieces
+        where = {"key": comp["key"], "label": _cw.label(comp), "here": False}
+        said = _cw.label(comp)
+
+    def there(p: dict, to: dict) -> dict:
+        repo = to.get("repo_here") if to.get("device") else None
+        if not repo and to.get("repo_path"):
+            repo = {"path": to["repo_path"], "name": to.get("repo_name") or ""}
+        if comp is None:
+            return _pr.place_new(p["text"], repo or _guess(p["text"]))
+        return _pr.place_on(p["text"], comp, (lambda _t: repo) if repo else _guess)
+
     out = []
-    where = {"key": comp["key"], "label": _cw.label(comp), "here": False}
     for p in pieces:
         to = p.get("to") or {}
         p = dict(p)
-        if to.get("kind") == "new" and not to.get("device") and not p.get("where"):
-            here = (
-                {"path": to["repo_path"], "name": to.get("repo_name") or ""}
-                if to.get("repo_path")
-                else None
+        named = (p.get("where") or {}).get("here") is False
+        if to.get("kind") == "new":
+            on = str(to.get("device") or "")
+            if (comp is None and on) or (comp is not None and on != comp["key"]):
+                p["to"] = there(p, to)
+                p["why"] = "New work on %s, where the box says." % said
+                p["where"] = dict(where)
+        elif p.get("to") is None and named:
+            new = next(
+                (c for c in p.get("choices") or [] if c.get("kind") == "new"), None
             )
-            place = _pr.place_on(p["text"], comp, (lambda _t: here) if here else _guess)
-            p["to"] = place
-            p["why"] = "New work on %s, where the box says." % _cw.label(comp)
-            p["where"] = dict(where)
-        p["choices"] = [
-            (
-                _pr.place_on(p["text"], comp, _guess)
-                if c.get("kind") == "new"
-                and not c.get("device")
-                and not c.get("when_back")
-                and p.get("to") is None
-                and not p.get("where")
-                else c
-            )
-            for c in p.get("choices") or []
-        ]
+            if new is not None:
+                p["to"] = there(p, new)
+                p["why"] = "New work on %s, where the box says." % said
+                p["where"] = dict(where)
+                p["choices"] = []
+                p.pop("ask", None)
+        if comp is not None and p.get("to") is None and not p.get("where"):
+            p["choices"] = [
+                (
+                    _pr.place_on(p["text"], comp, _guess)
+                    if c.get("kind") == "new"
+                    and not c.get("device")
+                    and not c.get("when_back")
+                    else c
+                )
+                for c in p.get("choices") or []
+            ]
         out.append(p)
     return out
 
@@ -498,7 +529,7 @@ async def _places_there(pieces: list, computers: list) -> list:
 
 
 async def _start_there(
-    to: dict, text: str, start_anyway: bool, request=None
+    to: dict, text: str, start_anyway: bool, request=None, carry=None
 ) -> Tuple[str, dict]:
     """New work on another computer, started once → ``(state, fields)``.
     The create goes over the link to its ``POST /api/instances`` (the route
@@ -533,6 +564,11 @@ async def _start_there(
         try:
             text = (await _paste_paths.for_device(request.scope, dev, text)).text
         except _paste_paths.Failed as err:
+            return "failed", {"error": "Nothing was started: " + err.message}
+    elif carry:
+        try:
+            text = (await _carry_kept(dev, carry, "")).text
+        except _paste_paths_mod().Failed as err:
             return "failed", {"error": "Nothing was started: " + err.message}
     body: dict = {"prompt": text, "from_main": True}
     if not to.get("repo_path") and (to.get("repo_here") or {}).get("path"):
@@ -572,7 +608,9 @@ async def _start_there(
     return "sent", {"result": result, "memory_confirm": None}
 
 
-async def _send_away(title: str, text: str, request=None) -> Tuple[int, dict]:
+async def _send_away(
+    title: str, text: str, request=None, carry=None
+) -> Tuple[int, dict]:
     """Leave ``text`` on the prompt queue of the session ``<device>::<title>``,
     on the computer it lives on → ``(status, body)``. Its queue, not its
     terminal: the queue types once the agent is free, and what is typed into
@@ -597,6 +635,12 @@ async def _send_away(title: str, text: str, request=None) -> Tuple[int, dict]:
         except _paste_paths.Failed as err:
             return err.status, {"error": "Nothing was sent: " + err.message}
         text = pasted.text
+    elif carry:
+        try:
+            pasted = await _carry_kept(dev, carry, there)
+        except _paste_paths_mod().Failed as err:
+            return err.status, {"error": "Nothing was sent: " + err.message}
+        text = pasted.text
     status, body = await _remote.post_json(
         dev,
         "/api/instances/%s/queue" % quote(there, safe=""),
@@ -608,6 +652,57 @@ async def _send_away(title: str, text: str, request=None) -> Tuple[int, dict]:
     if pasted is not None and pasted.note:
         body["paste_note"] = pasted.note
     return status, body
+
+
+def _paste_paths_mod():
+    from backend.web.core import paste_paths as _paste_paths
+
+    return _paste_paths
+
+
+#: The scope a kept piece is carried with when its computer is back: no
+#: header, no cookie, no client: it lends no credential and is no person.
+#: What proved the person sent it was judged at Enter (:func:`_keep_files`).
+_KEPT_SCOPE = {"type": "http", "method": "POST", "path": "/api/dispatch", "headers": []}
+
+
+async def _keep_files(piece: dict, request) -> dict:
+    """A piece that waits for its computer (``later``) and names files:
+    what carries them once that computer answers, judged and brought here
+    NOW, while the person's own request is in hand → fields for
+    :func:`core.prompt_router.settle`.
+
+    The same rule as a send now (``paste_paths.for_device``): only words
+    the person's own page sent, from a caller that may lend this
+    computer's credential. Shared files on a third computer are fetched
+    here now; files here stay where they are. Kept on the piece: ``carry:
+    {text}`` (the words with every file on this computer), never a header,
+    cookie or token. A file that can't be brought fails the piece: nothing
+    is kept and nothing goes. ``{}`` when there is nothing to carry."""
+    pp = _paste_paths_mod()
+    text = str(piece.get("text") or "")
+    if request is None or not pp.wants(text, True):
+        return {}
+    from backend.web.core import remote as _remote
+
+    if not pp.from_person(request) or not await _remote.may_lend_credential(
+        request.scope
+    ):
+        return {}
+    try:
+        out = await pp.prepare(request.scope, text)
+    except pp.Failed as err:
+        return {"state": "failed", "error": "Nothing was kept to send: " + err.message}
+    return {"carry": {"text": out.text}}
+
+
+async def _carry_kept(dev: dict, carry: dict, session: str):
+    """A kept piece's files, carried to ``dev`` now that it answers (its
+    words as kept at Enter) → ``paste_paths.Outcome``."""
+    text = str((carry or {}).get("text") or "")
+    return await _paste_paths_mod().prepare(
+        dict(_KEPT_SCOPE), text, dev=dev, session=session
+    )
 
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
@@ -840,6 +935,8 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
     to = piece.get("to") or {}
     kind = to.get("kind")
     text = str(piece.get("text") or "")
+    # Kept at Enter for a computer that was off (:func:`_keep_files`).
+    carry = piece.get("carry") if request is None else None
     if kind == "session":
         titles = [to.get("title")] + list(to.get("also") or [])
         queued: Dict[str, str] = {}
@@ -856,7 +953,7 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
             if "::" in str(title or ""):
                 # A session on another computer (wave 1.35): on its queue
                 # there, typed once its agent is free. Its Undo is there.
-                status, body = await _send_away(title, text, request)
+                status, body = await _send_away(title, text, request, carry)
                 if status >= 300:
                     there, name = title.split("::", 1)
                     errors.append(
@@ -948,7 +1045,7 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
         return state, {"result": result}
     if kind == "new" and to.get("device"):
         state, fields = await _start_there(
-            to, text, piece.get("start_anyway") is True, request
+            to, text, piece.get("start_anyway") is True, request, carry
         )
         if state == "sent":
             _record(piece, fields["result"]["session"], True, "started")
@@ -1287,6 +1384,10 @@ async def _go(batch_id: str, piece_id: str, request, now=None) -> None:
         state, fields = await _land(piece, request)
     except Exception as err:  # noqa: BLE001 — a crash is a failed piece, said
         state, fields = "failed", {"error": str(err) or type(err).__name__}
+    if state == "later":
+        kept = await _keep_files(piece, request)
+        state = kept.pop("state", state)
+        fields.update(kept)
     if state != "failed":
         fields.setdefault("error", None)
     await asyncio.to_thread(_pr.settle, batch_id, piece_id, state, **fields)
@@ -1322,8 +1423,10 @@ async def send_later() -> int:
             state, fields = "failed", {"error": str(err) or type(err).__name__}
         if state == "later":
             left += 1
-        elif state != "failed":
-            fields.setdefault("error", None)
+        else:
+            fields.setdefault("carry", None)  # gone, or said why not
+            if state != "failed":
+                fields.setdefault("error", None)
         await asyncio.to_thread(_pr.settle, batch_id, piece_id, state, **fields)
     return left
 

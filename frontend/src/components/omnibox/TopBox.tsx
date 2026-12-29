@@ -1179,7 +1179,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
         </div>
         {files.composer.chips}
         {files.composer.popup}
-        <PlacePicker text={text} guest={guest} />
+        <PlacePicker text={text} guest={guest} pieces={placed.ready ? placed.pieces : null} failed={placed.failed} />
         <div className="tbx-body" id="palette-list">
           {sentOn ? (
             <RecentlySent
@@ -1243,6 +1243,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
                           pickedFrom.current = new Set(lineKeys(splitThoughts(text)));
                           setChanged(new Set());
                           setPicks((m) => ({ ...m, [key]: place }));
+                          // Back to the words, so Enter sends: the menu
+                          // returns focus only when it is still inside it,
+                          // and the row it came from may have moved.
+                          fieldRef.current?.focus({ preventScroll: true });
                         }}
                       />
                     ) : null}

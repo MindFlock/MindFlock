@@ -148,6 +148,7 @@ GLYPHS = {
     "plan": "k-plan",
     "ship": "k-ship",
     "ready_for_pr": "k-ship",
+    "finished": "k-review",
     "team_step": "k-plan",
     "scheduled_failure": "k-failed",
     "agent_closed": "st-offline",
@@ -210,6 +211,8 @@ YES_KEYS = {
     "plan": "plain",
     "ship": "by_card",
     "ready_for_pr": "outward",
+    # A commit on this computer: nothing leaves it, and it can be undone.
+    "finished": "plain",
     "team_step": "by_card",
     "scheduled_failure": "plain",
     "agent_closed": "plain",
@@ -453,6 +456,7 @@ _NOTE_ASKS = {
     "plan": "Say what should change: {who} plans again with your note",
     "ship": "Say what should change first: {who} reads your note. Nothing ships",
     "ready_for_pr": "Say what should change first: {who} reads your note",
+    "finished": "Say what should change first: {who} reads your note",
     "followup": "Say what didn't work: {who} reads your note",
     "approval": "Say why it isn't needed: your note is kept with the to-do it closes",
 }
@@ -1780,7 +1784,10 @@ def _review_checks(c: dict, ctx: Optional["_Ctx"] = None) -> List[dict]:
         checks.append(
             {
                 "name": str(x["text"]),
-                "detail": _one_line(ev.get("how") or ev.get("output") or "", 160)
+                # Whole: a proof is what a person decides from (walk F12).
+                "detail": _one_line(
+                    ev.get("how") or ev.get("output") or "", HEADLINE_MAX
+                )
                 or (NO_PROOF if res == "none" else ""),
                 "passed": True if res == "pass" else False if res == "fail" else None,
             }
@@ -2214,6 +2221,84 @@ def pr_failed_line(reason: str) -> str:
     return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
 
 
+#: The list row's words for finished work nobody committed (walk F7).
+FINISHED_WORD = "Finished, not committed"
+
+
+def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
+    """Its agent finished a turn and left work nobody committed (walk F7: a
+    plain session's work never had a card, and Not done yet said only "Not
+    merged yet"). The card says what is there and offers the next step: a
+    commit, on this computer, that pushes nothing. Not while it works or
+    asks, not with a Ready to check card of its own (``reviewed``), not
+    while Fast-track carries it or its lane says to leave it."""
+    title = str(row.get("title") or "")
+    if not title or title in reviewed or row.get("device") or row.get("hidden_by"):
+        return None
+    if str(row.get("activity") or "") != "idle" or not row.get("last_turn"):
+        return None
+    if row.get("asking") or row.get("sleeping") or row.get("workspace_missing"):
+        return None
+    if str(row.get("stage") or "") not in ("agent", "") or merged(row):
+        return None
+    d = row.get("diff_stat") if isinstance(row.get("diff_stat"), dict) else {}
+    left = d.get("uncommitted") if isinstance(d.get("uncommitted"), dict) else {}
+    n = int(_num(left.get("files")))
+    if n <= 0:
+        return None
+    rec = ctx.autopilot.get(title) or {}
+    lane = row.get("lane") if isinstance(row.get("lane"), dict) else {}
+    if rec.get("state") == "running" or lane.get("target") == "leave":
+        return None
+    files = "%d file%s" % (n, "" if n == 1 else "s")
+    branch = str(row.get("branch") or "")
+    topic = str(row.get("purpose") or row.get("task") or "").strip()
+    headline = "Finished with %s changed, not committed yet" % files
+    if topic:
+        headline = "%s: %s changed, not committed yet" % (_one_line(topic, 120), files)
+    acts = {
+        "yes": [_post("/api/instances/%s/ship-now" % _enc(title), {"lane": "commit"})],
+        "no": [_send(title, "Not yet: " + NOTE)],
+        "open": [_open(title)],
+    }
+    diff = {
+        "files": n,
+        "added": int(_num(left.get("additions"))),
+        "removed": int(_num(left.get("deletions"))),
+    }
+    return _card(
+        ctx,
+        "finished",
+        "finished:%s@%s" % (title, _num(row.get("activity_since"))),
+        title,
+        _num(row.get("activity_since")),
+        headline,
+        "to_check",
+        yes=_yes(
+            "Commit it",
+            "Commits its %s%s; nothing is pushed"
+            % (files, " on " + branch if branch else ""),
+        ),
+        no=_no("Not yet…", "The agent gets your why", note=True),
+        acts=acts,
+        folds=[
+            (
+                {
+                    "id": "files",
+                    "title": "Files",
+                    "counts": _diff_words(diff),
+                    "body": "",
+                }
+                if _diff_words(diff)
+                else None
+            ),
+            _details(row),
+        ],
+        extras=[{"label": "Open session", "op": "open"}],
+        _topic=topic,
+    )
+
+
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
     """Pushed, ready for a PR (and nobody said to stop at push). A Yes whose
     PR step failed says so, with the reason, and Try again."""
@@ -2369,6 +2454,13 @@ def build(
         if isinstance(f, dict) and f.get("id")
     }
     ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now, carry=carry)
+    # Sessions with an open Ready to check card: that card speaks for their
+    # finished work (no "finished, not committed" beside it).
+    reviewed = {
+        str(c.get("session") or "")
+        for c in reviews or ()
+        if isinstance(c, dict) and _review_open(c)
+    }
     ctx.routes = dict(routes or {})
     cards: List[dict] = []
 
@@ -2484,6 +2576,7 @@ def build(
             if _agent_closed(r):
                 add(_closed_card(ctx, r))
             add(_ready_for_pr(ctx, r))
+            add(_finished_card(ctx, r, reviewed))
         except Exception:  # noqa: BLE001
             gap("sessions")
             continue

@@ -566,3 +566,211 @@ def test_a_long_description_wraps_under_its_label():
         assert opts["3"]["label"] == long_label, width
         assert opts["3"]["desc"] == "no build", width
         assert _id(screen) == _id(wide)
+
+
+# --------------------------------------------------------------------------- #
+# Claude Code 2.1.358's layout                                                 #
+# --------------------------------------------------------------------------- #
+# ``claude358_ask_<state>.screen.txt``: real captures (2026-12-29, a 144
+# column pane). One question is headed "Ask · <header>" with no tab row; more
+# than one draw "Ask  Commit ✔   Extras   Submit" (✔ after an answered
+# question's header, the active tab in reverse video). The free-text row says
+# "Type something else", a long list marks its scroll with ↓ and
+# "+1 more option", and the review lists "Header:  answer" lines. Unparsed, it
+# was taken for a permission prompt: "Wants your permission", the header
+# glued to the question ("Ask · Total label. Should…"), each label run into
+# its description.
+_TOTAL_Q = 'Should the row printed by --total be labelled "total" or "TOTAL"?'
+_358_TABS = [
+    {"label": "Commit", "done": False},
+    {"label": "Extras", "done": False},
+    {"label": "Submit", "done": False, "submit": True},
+]
+_358_ANSWERED = [
+    {"label": "Commit", "done": True},
+    {"label": "Extras", "done": True},
+    {"label": "Submit", "done": False, "submit": True},
+]
+GOLDEN_358 = {
+    "single": _want(
+        "Total label",
+        _TOTAL_Q,
+        [
+            _o(
+                "1",
+                "total",
+                "other",
+                "Lowercase, as currently implemented; matches the convention "
+                "used by wc.",
+            ),
+            _o(
+                "2",
+                "TOTAL",
+                "other",
+                "Uppercase, which stands out more from the file names above it.",
+            ),
+            _o("3", "Type something else", "text"),
+        ],
+        [{"label": "Total label", "done": False}],
+        0,
+    ),
+    "tabs": _want(
+        "Commit",
+        "Commit the changes now?",
+        [
+            _o("1", "Yes", "other", "commit on this branch"),
+            _o("2", "No", "other", "leave them uncommitted"),
+            _o("3", "Type something else", "text"),
+        ],
+        _358_TABS,
+        0,
+    ),
+    "multi": _want(
+        "Extras",
+        "Which extras should I add?",
+        [
+            _o(
+                "1",
+                "Tests",
+                "other",
+                "Add more test coverage for --total, such as a single file and "
+                "no files",
+                checked=True,
+            ),
+            _o(
+                "2",
+                "Docs",
+                "other",
+                "Expand the README with sample output for --total",
+                checked=False,
+            ),
+            _o(
+                "3",
+                "Changelog",
+                "other",
+                "Add a CHANGELOG.md with an entry for this change",
+                checked=False,
+            ),
+        ],
+        _358_ANSWERED,
+        1,
+        multi=True,
+        button="Next",
+    ),
+    "review": _want(
+        "Submit",
+        "Ready to submit your answers?",
+        [_o("1", "Submit answers", "yes"), _o("2", "Cancel", "no")],
+        _358_ANSWERED,
+        2,
+        review=[
+            {"question": "Commit", "answer": "Yes"},
+            {"question": "Extras", "answer": "Tests"},
+        ],
+    ),
+}
+
+
+def _358(state: str) -> str:
+    return _screen("claude358_ask_%s" % state)
+
+
+@pytest.mark.parametrize("state", sorted(GOLDEN_358))
+def test_the_2_1_358_question_parses(state):
+    got = _parse(_358(state))
+    assert got is not None
+    got.pop("region")
+    assert got == GOLDEN_358[state]
+    assert ClaudeProvider().dialog_on_screen(_358(state)) is True
+
+
+def test_the_2_1_358_questions_each_have_their_own_id():
+    ids = {_id(_358(s)) for s in GOLDEN_358}
+    assert len(ids) == len(GOLDEN_358)
+
+
+# ``claude358_ask_short``: the same prompt in a grid tile 19 rows tall. The
+# dialog is taller than the pane, so its top rule is scrolled off (the head is
+# the screen's first line), the question sits behind a bar ("│ What…") and the
+# list ends in "↑ 1 more line". Unparsed, the session said "clarify" while
+# Needs you showed nothing for it.
+_SHORT_Q = (
+    "What should the label of the --total line be? (Note: --total isn't on "
+    "this branch yet. It's on dev/tally-add-total-flag-prints-sum, where the "
+    'label is "TOTAL (2 files)". I\'ll fast-forward this branch to that one '
+    "and build on it. The file count stays after whichever label you pick.)"
+)
+_SHORT_WANT = _want(
+    "Label",
+    _SHORT_Q,
+    [
+        _o(
+            "1",
+            "total",
+            "other",
+            'Prints "total (2 files)". Lowercase, matching the convention of wc.',
+        ),
+        _o("2", "Total", "other", 'Prints "Total (2 files)". Title case.'),
+        _o(
+            "3",
+            "Sum",
+            "other",
+            'Prints "Sum (2 files)". A different word, less likely to be '
+            "mistaken for a file name.",
+        ),
+        _o("4", "Type something else", "text"),
+    ],
+    [
+        {"label": "Label", "done": False},
+        {"label": "Position", "done": False},
+        {"label": "Submit", "done": False, "submit": True},
+    ],
+    0,
+)
+
+
+def test_the_2_1_358_question_in_a_short_pane_parses():
+    got = _parse(_358("short"))
+    assert got is not None
+    got.pop("region")
+    assert got == _SHORT_WANT
+    assert ClaudeProvider().dialog_on_screen(_358("short")) is True
+
+
+def test_a_short_pane_scrolled_to_the_top_still_parses():
+    """Scrolled the other way: ↓ on the last choice drawn and
+    "↑ 4 more lines · +1 more option" (seen live, the same prompt)."""
+    lines = _358("short").split("\n")
+    top = [ln for ln in lines if not ln.lstrip().startswith(("4. Type", "↑ 1 more"))]
+    top = [ln.replace("    3. Sum", "  ↓ 3. Sum") for ln in top]
+    at = top.index(
+        "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+    )
+    top.insert(at, " ↑ 4 more lines · +1 more option")
+    got = _parse("\n".join(top))
+    assert got is not None
+    assert [o["label"] for o in got["options"]] == ["total", "Total", "Sum"]
+    assert got["question"] == _SHORT_Q
+
+
+def test_a_head_with_no_rule_above_counts_only_as_the_screens_first_line():
+    """Text above the head that is no rule: not the question tool."""
+    screen = "  Some reply text\n" + _358("short")
+    assert _parse(screen) is None
+
+
+def test_the_2_1_358_active_tab_is_the_reverse_video_one():
+    """2.1.358 draws the active tab in reverse video on the default colours
+    (``ESC[7m Extras ESC[0m``), not on a background colour of its own."""
+    screen = _358("tabs")
+    lit = screen.replace("Commit   Extras", "Commit  \x1b[7m Extras \x1b[0m", 1)
+    assert _parse(lit)["step"] == 1
+    review = _358("review").replace("   Submit", "  \x1b[1;7m Submit \x1b[0m", 1)
+    assert _parse(review)["step"] == 2
+    assert _id(lit) == _id(screen)
+
+
+def test_the_2_1_358_header_needs_the_dialogs_top_rule():
+    """An "Ask · …" line the agent printed in its reply is no question."""
+    screen = _358("single").split("\n", 1)[1]
+    assert _parse(screen) is None

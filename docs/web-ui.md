@@ -2708,8 +2708,17 @@ and the route strip folds into the line's right end (or sits under the card).
 A tile alone on screen shows the full route line under it. The tile's frame
 is a hairline; the focused tile's is the accent, and nothing else colours it.
 An asleep tile shows *Asleep · Wakes on your next message* in place of its
-terminal (and opens no terminal, which would wake it); a moving one shows
-*Moving…*. The old grey **Task:** bar is gone
+terminal (and opens no terminal, which would wake it), with the box that takes
+that message (*Type a message: it wakes and reads it*; Enter sends through
+`POST /send`, which wakes the agent and queues the words, Shift+Enter is a new
+line; what is typed and not sent is kept while the page is open, over a tile
+drawn anew) and **Wake it now**. Either way the keyboard goes to the agent's
+terminal once it is back, unless you went to another tile or a field in the
+meantime (`lib/wakeFocus`); until then it rests on the tile's body, never on its
+**Hide** button. A moving one shows
+*Moving…*. While the server restarts, the tiles stay where they are, each
+saying *Reconnecting…*: *Restoring sessions…* is only for the page's first
+load, before it has any sessions. The old grey **Task:** bar is gone
 — a pinned prompt row now shows only while you are scrolled back through the
 terminal's history.
 
@@ -4966,20 +4975,35 @@ on ml-rig first" — sending again asks for the same start, never a second. A
 computer that is off: "ml-rig is offline. Start it here, or when it is
 back?"; **when it is back** keeps the piece in this computer's list ("waits
 for its computer", Undo still takes it back) and starts it once that computer
-answers. A session on a computer not heard from lately asks the same before
+answers. Its pictures and shared-file codes go with it: at Enter, while your
+own request is in hand, a shared file on a third computer is brought here,
+and when that computer is back each file is carried there (a path that
+exists there replaces the code). Only the words are kept, never a cookie or
+a key. A file that can't be brought fails the piece at Enter, saying why
+("Nothing was kept to send: …"), and nothing goes. A session on a computer not heard from lately asks the same before
 anything goes. A plain name both computers have still asks "Which acme-api:
 here or on mac-mini?". Works with a computer on 0.24.2: every call above is
 one 0.24.2 answers (`scripts/qa/topbox_pair.py --b-repo` checks it for real).
 
+Several typed lines stay apart. A line that belongs to the one before it
+("fix the flaky login test" / "it fails on CI about once in ten runs") goes
+in the same piece on its own line, never run into one sentence; after a
+closed sentence it goes on after a space. Work asked for later in a sentence
+counts: "round to whole cents and add a test" starts new work, not a held
+line. **Change** on a line picks another place and puts the keyboard back in
+the box, so the next Enter sends.
+
 Where it goes is always said, before Enter and after: with more than one
 computer, each line and each receipt reads "api-auth on this computer",
 "trainer on ml-rig" or "New session on this computer". Under the field,
-**New sessions start on** (`omnibox/PlacePicker.tsx`) picks the computer for new
-work the words don't place: This computer, unless you pick another for this
-text; it goes back to This computer once the text is sent or the box is
-emptied. Words that say a computer still win for their line, and a session
-you name stays where it is. The phone's Dispatch has the same line above its
-plan, as a list.
+**New sessions start on** (`omnibox/PlacePicker.tsx`) says where new sessions
+start, and never says one thing while the lines say another: the computer
+your words said ("mac-mini · from your words"), This computer when they say
+none, "Where each line says" when lines disagree. A pick there wins over the
+words for every new line, until the text is sent or the box is emptied. A
+session you name stays where it is. When every line goes to a session that
+already exists, there is nothing to pick and the line is not shown. The
+phone's Dispatch has the same line above its plan, as a list.
 
 **Not sure → it waits for you.** A thought it is not sure about is held, with
 its two best places as buttons (a session, a new session, an idea); a single

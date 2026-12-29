@@ -3342,6 +3342,16 @@ _HOW_IT_SHOULD_RE = re.compile(
 )
 
 
+def _asks_work(t: str) -> bool:
+    """The words ask an agent for work: they open with a verb of work
+    (core.message_kind ``agent_work``), or a later part of the sentence
+    does ("round to whole cents and add a test")."""
+    if _mk.agent_work(t):
+        return True
+    parts = _CLAUSE_RE.split(" ".join(str(t or "").split()))
+    return any(_mk.agent_work(c) for c in parts[2::2] if c and c.strip())
+
+
 def _with_your_list(p: dict, rows: List[dict]) -> dict:
     """A held piece that could be the person's own (no agent's work in it,
     no question, no command) has Your list among its choices: the second,
@@ -3349,7 +3359,7 @@ def _with_your_list(p: dict, rows: List[dict]) -> dict:
     if p.get("to") is not None or p.get("ask"):
         return p
     t = str(p.get("quote") or p.get("text") or "")
-    if not t.strip() or _mk.agent_work(t) or _mk.is_question(t) or "\n" in t.strip():
+    if not t.strip() or _asks_work(t) or _mk.is_question(t) or "\n" in t.strip():
         return p
     if _URL_RE.search(t) or _ERROR_RE.search(t) or _mk._CODE_RE.search(t):
         return p  # a link, an error, code: never the person's own chore
@@ -3396,7 +3406,7 @@ def hold_unclear(pieces: List[dict], rows: Iterable, at: dict) -> List[dict]:
                 _two([place_session(n) for n in waits], [to]),
                 quote=p["quote"],
             )
-        elif not _mk.agent_work(t) or _mk.chore(t, rows) or _CHANGE_RE.search(t):
+        elif not _asks_work(t) or _mk.chore(t, rows) or _CHANGE_RE.search(t):
             # What waits on you comes first when the words hold one of its
             # options ("ugh just go w sqlite").
             asks = [place_session(n) for n in _offers(t, rows)]
@@ -4761,7 +4771,7 @@ def split(
             if groups and (
                 _alone_joins(t) or not _new_thing(t, groups[-1], rows, every, projects)
             ):
-                groups[-1] = groups[-1] + " " + t
+                groups[-1] = _glue(groups[-1], t)
                 continue
             groups.append(t)
         for t in groups:
@@ -4880,10 +4890,25 @@ def _carries_on(text: str, placed: dict, before: dict) -> bool:
     return _same_place(to, prev)
 
 
+#: The end of a thought that closes it: what follows may go on after a space.
+_CLOSED_RE = re.compile(r"[.!?;:,\u2026)\]\"'`]\s*$")
+
+
+def _glue(head: str, tail: str) -> str:
+    """``tail`` goes on after ``head`` in one piece. After a closed thought
+    a space; else its line break stays (a line of its own that belongs to
+    the one before: "fix the flaky login test" / "it fails on CI"), so two
+    lines never run into one sentence."""
+    head, tail = str(head or "").strip(), str(tail or "").strip()
+    if not head or not tail:
+        return head or tail
+    return head + (" " if _CLOSED_RE.search(head) else "\n") + tail
+
+
 def _join(piece: dict, text: str) -> None:
     """``text`` goes on as part of ``piece``."""
-    piece["text"] = (str(piece.get("text") or "") + " " + text).strip()
-    piece["quote"] = (str(piece.get("quote") or "") + " " + text).strip()
+    piece["text"] = _glue(str(piece.get("text") or ""), text)
+    piece["quote"] = _glue(str(piece.get("quote") or ""), text)
     to = piece.get("to")
     if to and to.get("kind") == "new":
         # Its name is made again from all of it; where it runs stays.

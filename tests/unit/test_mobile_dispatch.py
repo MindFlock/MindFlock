@@ -578,3 +578,26 @@ def test_the_phone_keeps_the_typed_words_over_a_reload_until_sent():
         " return [a, b, c]; })()"
     )
     assert got == ["tell flaky-ci to retry", "", ""]
+
+
+def test_the_phones_picker_agrees_with_its_lines():
+    """The phone's "New sessions start on" never says one computer while its
+    lines say another: hidden until the lines are in and when none starts
+    new work; the words' computer ("from your words") until a pick, which
+    wins (the top box's pickerView)."""
+    src = DISPATCH.read_text(encoding="utf-8")
+    view = src[
+        src.index("function whereView(text) {") : src.index(
+            "function paintWhere(text) {"
+        )
+    ]
+    assert "if (!pv || pv.text !== text) return null;" in view
+    assert "if (!fresh.length) return null;" in view
+    assert 'if (D.computer) return { key: D.computer, label: "", why: "" };' in view
+    assert 'why: said[key].words ? "from your words" : ""' in view
+    assert 'return { key: "", label: "Where each line says", why: "" };' in view
+    paint = src[
+        src.index("function paintWhere(text) {") : src.index("function paintPlan() {")
+    ]
+    assert "pick.value = view.key;" in paint
+    assert 'here.value = "here";' in paint

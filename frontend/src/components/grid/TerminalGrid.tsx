@@ -71,8 +71,17 @@ export interface DragCtx {
  * shallow selector sees no change. */
 const NO_URGENT: string[] = [];
 
+/** Whether the grid has its sessions: the first /api/instances snapshot
+ * came. Not the query's `isSuccess`: a read that fails while the server
+ * restarts turns the query to "error" and keeps its rows, and the grid then
+ * drew "Restoring sessions…" over the live tiles, pushing them down. */
+export function gridReady(instances: readonly unknown[] | undefined): boolean {
+  return instances !== undefined;
+}
+
 export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[] }) {
-  const { data: instances, isSuccess } = useInstances();
+  const { data: instances } = useInstances();
+  const ready = gridReady(instances);
   const { data: config } = useConfig();
   // Only the layout fields the grid reads: a bare useUi() re-rendered the grid
   // (and so every pane) on every store write — a filter keystroke, a tab switch.
@@ -145,15 +154,15 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
   // A popped-out session keeps its place in them, parked (layout.withParked):
   // undrawn while it is out, and back in the same spot when it returns.
   const rows = useMemo(() => {
-    if (!isSuccess) return ui.gridRows;
+    if (!ready) return ui.gridRows;
     const live = new Set(workable.map((i) => i.title));
     return reconcileGridRows(ui.gridRows, withParked(slotTitles, ui.gridRows, popped, live, ui.hidden));
-  }, [isSuccess, ui.gridRows, slotTitles, popped, workable, ui.hidden]);
+  }, [ready, ui.gridRows, slotTitles, popped, workable, ui.hidden]);
   useEffect(() => {
-    if (!isSuccess) return;
+    if (!ready) return;
     if (JSON.stringify(rows) !== JSON.stringify(ui.gridRows)) ui.setGridRows(rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, isSuccess]);
+  }, [rows, ready]);
 
   // Terminals + activity state for sessions that left the visible set: one
   // hidden, gone or popped out is disposed (vanilla removePane semantics); one
@@ -163,7 +172,7 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
   // sessions scrolls up").
   const prevVisible = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!isSuccess) return;
+    if (!ready) return;
     const now = new Set(visible.map((i) => i.title));
     const live = new Set((instances || []).map((i) => i.title));
     const why = { live, hidden: ui.hidden, popped };
@@ -189,18 +198,18 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
     // The pop-outs (the Sky in a window of its own) show these as "On the
     // main window": one window holds a session's terminal (lib/windowLink).
     publishHeld([...now]);
-  }, [visible, instances, isSuccess, ui.hidden, popped]);
+  }, [visible, instances, ready, ui.hidden, popped]);
 
   // Focus fell out of the capped view -> focus the first visible pane
   // (logical focus only; never steal the keyboard from an input).
   useEffect(() => {
-    if (!isSuccess) return;
+    if (!ready) return;
     const titles = new Set(visible.map((i) => i.title));
     const focused = useUi.getState().focused;
     if (focused && !titles.has(focused)) useUi.getState().setFocused(null);
     if (!useUi.getState().focused && visible.length)
       useUi.getState().setFocused(visible[0].title);
-  }, [visible, isSuccess]);
+  }, [visible, ready]);
 
   const dragCtx: DragCtx = useMemo(
     () => ({
@@ -242,7 +251,7 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
     return docked && !drag ? dockedRows(out, focused) : out;
   }, [rows, drag, popped, docked, focused]);
 
-  const booting = !isSuccess;
+  const booting = !ready;
   const noneAtAll = (instances || []).length === 0;
   const showEmpty = !booting && visible.length === 0 && specialPanes.length === 0;
   // Nothing here because they are all in windows of their own (lib/popout),

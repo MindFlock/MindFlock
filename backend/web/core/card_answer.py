@@ -85,6 +85,7 @@ RELAY_KIND: Dict[str, str] = {
     "budget": "k-paused",  # reached its budget; typing is paused
     "ship": "k-ship",  # a ship you asked to see first
     "ready_for_pr": "k-ship",
+    "finished": "k-review",
     "branch_moved": "k-ship",
     # Stopped or failing.
     "failed_stop": "k-failed",

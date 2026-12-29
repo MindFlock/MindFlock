@@ -424,3 +424,87 @@ def test_a_bash_permission_that_mentions_writing_says_it_runs_a_command():
     assert D.dialog_want(edit) == "Wants to change a file"
     shell = {"heading": "shell", "question": "Delete the old exports?", "command": ""}
     assert D.dialog_want(shell) == "Wants to run a command"
+
+
+# --------------------------------------------------------------------------- #
+# Walk F7: finished, not committed — a card that says what is there
+# --------------------------------------------------------------------------- #
+def _finished_row(**kw):
+    row = {
+        "title": "billing-export",
+        "repo": "/src/acme-api",
+        "branch": "feat/billing-export",
+        "program": "claude",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "stage": "agent",
+        "activity": "idle",
+        "activity_since": NOW - 300,
+        "task": "Export invoices as CSV with a background job",
+        "last_turn": {"at": NOW - 300},
+        "diff_stat": {
+            "files": 3,
+            "additions": 48,
+            "deletions": 3,
+            "uncommitted": {"files": 3, "additions": 48, "deletions": 3},
+        },
+    }
+    row.update(kw)
+    return row
+
+
+def test_finished_work_not_committed_gets_a_card_with_the_next_step():
+    (card,) = D.build([_finished_row()], [], now=NOW)
+    assert card["kind"] == "finished"
+    assert card["band"] == "to_check"
+    assert "3 files" in card["headline"] and "not committed" in card["headline"]
+    assert card["yes"]["label"] == "Commit it"
+    assert "nothing is pushed" in card["yes"]["effect"].lower()
+    assert card["_acts"]["yes"][0]["path"] == "/api/instances/billing-export/ship-now"
+    assert card["_acts"]["yes"][0]["json"] == {"lane": "commit"}
+    assert card["no"]["note_required"] is True
+    assert N.short_of(card) == "Finished, not committed"
+
+
+def test_no_finished_card_while_it_works_asks_has_a_review_or_nothing_is_left():
+    assert D.build([_finished_row(activity="working")], [], now=NOW) == []
+    clean = _finished_row(diff_stat={"files": 3, "uncommitted": {"files": 0}})
+    assert D.build([clean], [], now=NOW) == []
+    assert D.build([_finished_row(stage="committed")], [], now=NOW) == []
+    assert D.build([_finished_row(last_turn=None)], [], now=NOW) == []
+    assert D.build([_finished_row(hidden_by="verify")], [], now=NOW) == []
+    review = {
+        "id": "c_be",
+        "session": "billing-export",
+        "title": "CSV export",
+        "finished_at": NOW - 100,
+        "claims": [],
+        "steps": [],
+        "verdict": None,
+    }
+    cards = D.build([_finished_row()], [], now=NOW, reviews=[review])
+    assert [c["kind"] for c in cards] == ["review"]
+
+
+def test_a_proof_line_is_never_cut_walk_f12():
+    how = (
+        "ran uv run pytest -q tests/unit/test_export.py "
+        + "and checked the CSV by hand " * 10
+    )
+    review = {
+        "id": "c_be",
+        "session": "billing-export",
+        "title": "CSV export",
+        "finished_at": NOW - 100,
+        "claims": [
+            {"text": "Exports CSV", "evidence": {"result": "pass", "how": how}},
+            {"text": "Handles refunds"},
+        ],
+        "steps": [],
+        "verdict": None,
+    }
+    (card,) = D.build([], [], now=NOW, reviews=[review])
+    checks = {c["name"]: c for c in card["review"]["checks"]}
+    assert checks["Exports CSV"]["detail"] == " ".join(how.split())
+    assert checks["Handles refunds"]["detail"] == D.NO_PROOF

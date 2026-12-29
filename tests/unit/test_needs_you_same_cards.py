@@ -63,6 +63,8 @@ BAND = {
     "pr_checks": "trouble",
     "branch_moved": "trouble",
     "review": "to_check",
+    # Finished, nobody committed it (walk F7): work to look over.
+    "finished": "to_check",
     "verify_stop": "to_check",
     "verify": "to_check",
     "followup": "to_check",

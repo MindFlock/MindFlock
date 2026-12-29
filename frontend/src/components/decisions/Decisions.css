@@ -609,9 +609,6 @@ p.dc-muted {
   text-align: center;
   font-size: var(--fs-sm);
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* --- Nothing needs you ------------------------------------------------------- */
@@ -1079,12 +1076,11 @@ p.dc-muted {
 .dc-next svg {
   flex: none;
 }
-/* The flex row drops the ellipsis on a bare text node: the words get their
- * own box that shrinks and cuts. */
+/* The next card's words, whole: they wrap, never cut (walk F12: "does it
+ * loo…" at 1024). */
 .dc-next-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .dc-narrow .dc-next {
   justify-content: flex-start;

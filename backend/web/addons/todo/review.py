@@ -464,6 +464,19 @@ def on_base(p: dict) -> bool:
     return bool(branch) and branch == base
 
 
+def _said(title: str, inst, row: dict) -> str:
+    """The agent's last words for the card's claim, as they read: code,
+    paths and commit ids kept (core.spoken.written_for). The row's
+    ``last_say`` is the line for the ear, which drops them ("I committed the
+    changes as on ."): only when nothing else is known."""
+    try:
+        from backend.web.core import spoken as _spoken
+
+        return _spoken.written_for(title, inst) or str(row.get("last_say") or "")
+    except Exception:  # noqa: BLE001
+        return str(row.get("last_say") or "")
+
+
 def probe(title: str) -> Optional[dict]:
     """The session's work: ``{session, parent, branch, base, ahead, head,
     diff, pr, merged, title, say, repo, folder}`` — ``None`` when it is not
@@ -523,7 +536,7 @@ def probe(title: str) -> Optional[dict]:
         "pr": pr,
         "merged": merged,
         "title": _headline(title, inst, row),
-        "say": _one_line(row.get("last_say") or "", MAX_TEXT),
+        "say": _one_line(_said(title, inst, row), MAX_TEXT),
         "repo": _repo_of(inst) or wt,
         "folder": wt,
     }

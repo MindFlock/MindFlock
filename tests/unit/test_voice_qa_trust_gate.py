@@ -177,3 +177,18 @@ REPO_GATE = """
 def test_the_repository_gate_is_seen_and_steered_onto_yes(spec):
     assert spec.on_screen(REPO_GATE)
     assert spec.nav_keys_for(REPO_GATE) == ("Down",)
+
+
+def test_trust_this_folder_gate_is_seen_and_answered_yes(spec):
+    """Claude Code 2.1.358 asks "Trust this folder?" (no number, the cursor
+    on "No, exit", the path in a bar). Unmatched, it was never answered: the
+    tile said "Idle. Ready for your next message" and the seeded prompt
+    waited behind the gate for good."""
+    from pathlib import Path
+
+    screen = (
+        Path(__file__).parent / "data/dialogs/claude_trust_folder_2_1_358.screen.txt"
+    ).read_text(encoding="utf-8")
+    assert spec.on_screen(screen)
+    assert spec.nav_keys_for(screen) == ("Down",)
+    assert ClaudeProvider().dialog_on_screen(screen)

@@ -17,6 +17,10 @@
   min-width: 0;
   max-width: 100%;
 }
+.tbx-where-why {
+  flex: none;
+  color: var(--muted);
+}
 .tbx-where-name {
   min-width: 0;
   overflow: hidden;

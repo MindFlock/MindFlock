@@ -799,7 +799,8 @@ class ClaudeProvider(BaseProvider):
     def trust_prompt(self) -> Optional[TrustSpec]:
         # Claude's per-folder trust gate + MCP-server confirmation. Newer Claude
         # Code phrases the folder gate as "Is this a project you created or one
-        # you trust?" — match both wordings so sessions never hang at trust.
+        # you trust?", and 2.1.358 as "Trust this folder?" — match every
+        # wording so sessions never hang at trust.
         # accept_words: 2.1.3xx rests the cursor on "No, exit" (older builds
         # on "1. Yes, I trust this folder"), so the dismisser steers onto the
         # "Yes…" option before Enter — a bare Enter would exit the agent.
@@ -808,6 +809,7 @@ class ClaudeProvider(BaseProvider):
                 "Do you trust the files in this folder?",
                 "Is this a project you created or one you trust?",
                 "Trust this repository?",
+                "Trust this folder?",
                 "new MCP server",
             ),
             keystroke=b"\r",

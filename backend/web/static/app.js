@@ -48547,11 +48547,17 @@ function whereWords(uses) {
 	const n = uses.map((u) => u.name);
 	return n.length > 2 ? n.length + " computers" : n.join(" and ");
 }
+function besideWords(x, used) {
+	if (used.length < 2) return "";
+	const where = whereWords(x.uses);
+	if (used.filter((u) => whereWords(u.uses) === where).length < 2) return where;
+	const name = x.name.startsWith("Login on ") ? x.agentName + " login" : x.name.replace(/@.*$/, "");
+	return used.every((u) => whereWords(u.uses) === where) ? name : where + " · " + name;
+}
 var ACROSS_MAX = 3;
 function acrossItem(list, base, nowSec, max = ACROSS_MAX) {
 	const used = list.filter((x) => x.uses.length);
 	if (!used.length) return base;
-	const single = used.length === 1;
 	const agents = used.map((x) => {
 		const head = shareOf(x.window);
 		const out = accountOut({
@@ -48569,7 +48575,7 @@ function acrossItem(list, base, nowSec, max = ACROSS_MAX) {
 			out,
 			account: x.name,
 			sessions: x.uses.reduce((n, u) => n + u.sessions, 0),
-			where: single ? "" : whereWords(x.uses)
+			where: besideWords(x, used)
 		};
 	}).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
 	const title = "Usage: " + used.map((x) => {
@@ -98659,6 +98665,7 @@ function verbOnName(text, sessions, computers = [], closed = []) {
 }
 //#endregion
 //#region src/components/omnibox/placeChoice.ts
+var HERE_CHOICE = "here";
 var usePlaceChoice = create((set) => ({
 	computer: "",
 	set: (computer) => set({ computer }),
@@ -98681,6 +98688,53 @@ function computerOf(raw) {
 	if (label || device) return label || device;
 	if (title.includes("::")) return title.slice(0, title.indexOf("::"));
 	return raw.here === true ? "this computer" : "";
+}
+function pickerView(pieces, failed, choice, others) {
+	const nameOf = (key) => {
+		if (key === HERE_CHOICE) return "This computer";
+		const d = others.find((o) => o.device === key);
+		return d ? d.host || d.device : key;
+	};
+	if (!pieces) return failed ? {
+		key: choice || HERE_CHOICE,
+		label: nameOf(choice || HERE_CHOICE),
+		why: ""
+	} : null;
+	const fresh = pieces.filter((p) => p.to?.kind === "new" || !p.to && p.choices.some((c) => c.kind === "new"));
+	if (!fresh.length) return null;
+	if (choice) return {
+		key: choice,
+		label: nameOf(choice),
+		why: ""
+	};
+	const said = /* @__PURE__ */ new Map();
+	for (const p of fresh) {
+		const w = p.where && !p.where.here ? p.where : null;
+		if (w) said.set(w.key, {
+			label: w.label,
+			words: true
+		});
+		else if (p.to) said.set(HERE_CHOICE, {
+			label: "This computer",
+			words: false
+		});
+	}
+	if (!said.size) return {
+		key: HERE_CHOICE,
+		label: "This computer",
+		why: ""
+	};
+	if (said.size > 1) return {
+		key: "",
+		label: "Where each line says",
+		why: ""
+	};
+	const [[key, one]] = [...said];
+	return {
+		key,
+		label: one.label,
+		why: one.words ? "from your words" : ""
+	};
 }
 //#endregion
 //#region src/components/work/quickSchedule.ts
@@ -101484,7 +101538,7 @@ function PastSessionDialog() {
 }
 //#endregion
 //#region src/components/omnibox/PlacePicker.tsx
-function PlacePicker({ text, guest }) {
+function PlacePicker({ text, guest, pieces, failed }) {
 	const m = useMenuTrigger();
 	const { data } = useDevices();
 	const computer = usePlaceChoice((s) => s.computer);
@@ -101493,9 +101547,8 @@ function PlacePicker({ text, guest }) {
 		if (!text.trim()) usePlaceChoice.getState().reset();
 	}, [text]);
 	const others = (data?.devices || []).filter((d) => d.device && (d.connected || d.member));
-	if (guest || !text.trim() || !others.length) return null;
-	const chosen = others.find((d) => d.device === computer);
-	const label = chosen ? chosen.host || chosen.device : "This computer";
+	const view = guest || !text.trim() || !others.length ? null : pickerView(pieces, failed, computer, others);
+	if (!view) return null;
 	const entries = [
 		{
 			kind: "group",
@@ -101505,15 +101558,15 @@ function PlacePicker({ text, guest }) {
 			id: "here",
 			label: "This computer",
 			icon: "device",
-			checked: !chosen,
-			onSelect: () => set("")
+			checked: view.key === HERE_CHOICE,
+			onSelect: () => set(HERE_CHOICE)
 		},
 		...others.map((d) => ({
 			id: "d:" + d.device,
 			label: d.host || d.device,
 			icon: "device",
 			detail: d.connected ? "" : "off now",
-			checked: d.device === computer,
+			checked: d.device === view.key,
 			onSelect: () => set(d.device)
 		}))
 	];
@@ -101528,7 +101581,7 @@ function PlacePicker({ text, guest }) {
 				size: "sm",
 				variant: "quiet",
 				...m.triggerProps,
-				title: "Where a new session starts when your words don't say a computer",
+				title: "Where new sessions start; a pick here wins over the computer your words say",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 						name: "device",
@@ -101536,7 +101589,7 @@ function PlacePicker({ text, guest }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "tbx-where-name",
-						children: label
+						children: view.label
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 						name: "chev-d",
@@ -101544,6 +101597,10 @@ function PlacePicker({ text, guest }) {
 					})
 				]
 			}),
+			view.why ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tbx-where-why",
+				children: view.why
+			}) : null,
 			m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 				...m.menuProps,
 				label: "New sessions start on",
@@ -130550,6 +130607,12 @@ function pieceOf(raw) {
 	const to = placeOf$1(r.to, why);
 	const choices = (Array.isArray(r.choices) ? r.choices : []).map((c) => placeOf$1(c, "You picked it")).filter((c) => !!c);
 	const ask = str(r.ask);
+	const w = obj(r.where);
+	const where = str(w.key) ? { where: {
+		key: str(w.key),
+		label: str(w.label) || str(w.key),
+		here: w.here === true
+	} } : {};
 	const ship = !to && ask === "command" && str(obj(r.command).verb) === "ship" ? str(obj(r.command).title) : "";
 	if (ship) return {
 		quote,
@@ -130572,7 +130635,8 @@ function pieceOf(raw) {
 		...!to && str(r.look) && (r.look_tab === "diff" || r.look_tab === "question") ? { lookTab: r.look_tab } : {},
 		...!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {},
 		...!to && ask === "command" && str(r.at) ? { timed: true } : {},
-		...!to && r.offer_help === true ? { offerHelp: true } : {}
+		...!to && r.offer_help === true ? { offerHelp: true } : {},
+		...where
 	};
 }
 function piecesOf(body) {
@@ -133481,7 +133545,9 @@ function TopBox({ host }) {
 			files.composer.popup,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlacePicker, {
 				text,
-				guest
+				guest,
+				pieces: placed.ready ? placed.pieces : null,
+				failed: placed.failed
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "tbx-body",
@@ -133563,6 +133629,7 @@ function TopBox({ host }) {
 										...m,
 										[key]: place
 									}));
+									fieldRef.current?.focus({ preventScroll: true });
 								}
 							}) : null,
 							s.id === "dispatch" && many ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -154439,6 +154506,37 @@ function MoveSent({ title }) {
 	] });
 }
 //#endregion
+//#region src/lib/wakeFocus.ts
+var WAKE_FOCUS_MS = 2e4;
+function wakeFocusStep(at) {
+	if (at.inTarget) return "done";
+	if (!at.stillHere) return "stop";
+	return at.targetShown ? "focus" : "retry";
+}
+function stillInTile(active, tile, body) {
+	if (!active || active === body || !active.isConnected) return true;
+	if (tile && tile.contains(active)) return true;
+	return typeof active.matches === "function" && active.matches(TILE_HOME);
+}
+var TILE_HOME = ".pane [data-focus-home]:not(input):not(textarea)";
+function focusWhenAwake(title, tile, ms = WAKE_FOCUS_MS) {
+	if (typeof document === "undefined") return;
+	const started = Date.now();
+	const look = () => {
+		const el = peekTerm(title, "agent")?.term.element || null;
+		const active = document.activeElement;
+		const step = wakeFocusStep({
+			inTarget: !!(el && active && el.contains(active)),
+			stillHere: stillInTile(active, tile, document.body),
+			targetShown: !!(el && el.isConnected && el.getClientRects().length)
+		});
+		if (step === "focus") peekTerm(title, "agent")?.term.focus();
+		if (step !== "retry") return;
+		if (Date.now() - started < ms) setTimeout(look, 100);
+	};
+	look();
+}
+//#endregion
 //#region src/components/grid/PaneStatus.tsx
 function PaneStatus({ status, focused, decision, route, line, after }) {
 	const card = status.needsYou && decision ? decision({ focused }) : null;
@@ -154505,6 +154603,56 @@ function PaneFullLine({ inst, chip }) {
 		chip
 	});
 }
+async function sendToSleeper(title, text, tile = null) {
+	const sent = await sendPrompt(title, text);
+	if (sent) focusWhenAwake(title, tile);
+	return sent;
+}
+async function wakeNow(title, tile = null) {
+	const woke = await wakeSession(title);
+	if (woke) focusWhenAwake(title, tile);
+	return woke;
+}
+var wakeDrafts = /* @__PURE__ */ new Map();
+function wakeDraft(title) {
+	return wakeDrafts.get(title) || "";
+}
+function setWakeDraft(title, text) {
+	if (text) wakeDrafts.set(title, text);
+	else wakeDrafts.delete(title);
+}
+function WakeBox({ title }) {
+	const [text, setTextState] = (0, import_react.useState)(() => wakeDraft(title));
+	const setText = (t) => {
+		setWakeDraft(title, t);
+		setTextState(t);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "tile-wake-box",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "send",
+			size: 14
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+			className: "ui-field-input tile-wake-input",
+			rows: 1,
+			value: text,
+			onChange: (e) => setText(e.target.value),
+			"aria-label": "Message to " + displayName(title),
+			placeholder: "Type a message: it wakes and reads it",
+			"data-focus-home": "",
+			onKeyDown: (e) => {
+				if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+				e.preventDefault();
+				const said = text;
+				if (!said.trim()) return;
+				setText("");
+				sendToSleeper(title, said, e.currentTarget.closest(".pane")).then((ok) => {
+					if (!ok) setText(said);
+				});
+			}
+		})]
+	});
+}
 function PaneStatusBody({ title, status, hidden }) {
 	const cls = "pane-term agent-term tile-body tile-body-" + (status.body || "none") + (hidden ? " hidden" : "");
 	if (status.body === "moving") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -154523,11 +154671,14 @@ function PaneStatusBody({ title, status, hidden }) {
 			icon: review ? "st-review" : "st-waiting",
 			title: review ? "Ready to review" : "Asleep",
 			line: review ? "Asleep: wakes on your next message" : "Wakes on your next message",
-			action: {
-				label: "Wake it now",
-				variant: "quiet",
-				onClick: () => void wakeSession(title)
-			}
+			action: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tile-wake",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WakeBox, { title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					onClick: (e) => void wakeNow(title, e.currentTarget.closest(".pane")),
+					children: "Wake it now"
+				})]
+			})
 		})
 	});
 	return null;
@@ -162617,6 +162768,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			className: "pane-body",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "provisioning",
+				"data-focus-home": "",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "spinner" }), inst.waiting_for_memory ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: gateCover(inst.waiting_for_memory).head }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "muted",
 					children: gateCover(inst.waiting_for_memory).body
@@ -163094,6 +163246,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					}, "rest") : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pane-term agent-term" + (tab !== "agent" ? " hidden" : ""),
 						ref: adopt("agent"),
+						"data-focus-home": "",
 						children: [hasPin ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "prompt-pin" + (pinOpen ? " pin-open" : "") + (ghost ? "" : " pin-live"),
 							children: [
@@ -164043,8 +164196,12 @@ function sentinelRef(p) {
 }
 var FOREIGN_DRAG = "\0foreign";
 var NO_URGENT = [];
+function gridReady(instances) {
+	return instances !== void 0;
+}
 function TerminalGrid({ specialPanes }) {
-	const { data: instances, isSuccess } = useInstances();
+	const { data: instances } = useInstances();
+	const ready = gridReady(instances);
 	const { data: config } = useConfig();
 	const ui = useUi(useShallow((s) => ({
 		hidden: s.hidden,
@@ -164087,11 +164244,11 @@ function TerminalGrid({ specialPanes }) {
 	}, [workable, slotTitles]);
 	const visible = (0, import_react.useMemo)(() => [...byTitle.values()], [byTitle]);
 	const rows = (0, import_react.useMemo)(() => {
-		if (!isSuccess) return ui.gridRows;
+		if (!ready) return ui.gridRows;
 		const live = new Set(workable.map((i) => i.title));
 		return reconcileGridRows(ui.gridRows, withParked(slotTitles, ui.gridRows, popped, live, ui.hidden));
 	}, [
-		isSuccess,
+		ready,
 		ui.gridRows,
 		slotTitles,
 		popped,
@@ -164099,12 +164256,12 @@ function TerminalGrid({ specialPanes }) {
 		ui.hidden
 	]);
 	(0, import_react.useEffect)(() => {
-		if (!isSuccess) return;
+		if (!ready) return;
 		if (JSON.stringify(rows) !== JSON.stringify(ui.gridRows)) ui.setGridRows(rows);
-	}, [rows, isSuccess]);
+	}, [rows, ready]);
 	const prevVisible = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	(0, import_react.useEffect)(() => {
-		if (!isSuccess) return;
+		if (!ready) return;
 		const now = new Set(visible.map((i) => i.title));
 		const live = new Set((instances || []).map((i) => i.title));
 		const why = {
@@ -164131,17 +164288,17 @@ function TerminalGrid({ specialPanes }) {
 	}, [
 		visible,
 		instances,
-		isSuccess,
+		ready,
 		ui.hidden,
 		popped
 	]);
 	(0, import_react.useEffect)(() => {
-		if (!isSuccess) return;
+		if (!ready) return;
 		const titles = new Set(visible.map((i) => i.title));
 		const focused = useUi.getState().focused;
 		if (focused && !titles.has(focused)) useUi.getState().setFocused(null);
 		if (!useUi.getState().focused && visible.length) useUi.getState().setFocused(visible[0].title);
-	}, [visible, isSuccess]);
+	}, [visible, ready]);
 	const dragCtx = (0, import_react.useMemo)(() => ({
 		dragTitle: drag?.dragTitle ?? null,
 		start: (title) => setDrag({ dragTitle: title }),
@@ -164170,7 +164327,7 @@ function TerminalGrid({ specialPanes }) {
 		docked,
 		focused
 	]);
-	const booting = !isSuccess;
+	const booting = !ready;
 	const noneAtAll = (instances || []).length === 0;
 	const showEmpty = !booting && visible.length === 0 && specialPanes.length === 0;
 	const allOut = showEmpty && workable.some((i) => popped.has(i.title)) && workable.every((i) => popped.has(i.title) || ui.hidden.has(i.title));

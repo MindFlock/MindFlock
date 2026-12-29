@@ -1309,9 +1309,13 @@ start there is that computer's `POST /api/instances` with a request id
 (`result.renamed`), `result.waiting_for_memory` when it queued for memory.
 With other computers, a session or new work on this one carries `here: true`
 on its place, so every line can say where. `computer: <key>` in the body of
-`POST /api/dispatch` or the preview (the box's place picker) puts new work
-the words put nowhere in particular on that computer; a session named, and
-words that say a computer, are left as they are.
+`POST /api/dispatch` or the preview (the box's place picker; `"here"` for
+this computer) starts every new piece on that computer, one whose words
+said another computer included, and turns a piece held for the computer
+the words said (off, or its project not there) into new work there; the
+piece carries `where` and "New work on <computer>, where the box says.". A
+session named stays where it is. Without it, `where` on a piece is the
+computer its words said.
 
 `result` says what it left: `{typed, queued}` for a session, `{session,
 lineage_id?, since}` for a new session or a ticket's, `{idea}` (its id),
@@ -6844,7 +6848,9 @@ Claims and steps come from, in order: the session's `report_result`
 until a new one), its Verify plan for that branch (agent steps → claims, the
 current run's results as their evidence; person steps → steps, a person's
 pass/fail as `works`/`doesnt`), else one claim = the last turn's summary with
-`evidence.result: "none"`.
+`evidence.result: "none"`: its `Say:` line, else its first sentence as it reads
+(`core.spoken.written_for`, code, paths and commit ids kept — the row's
+`last_say` is the line for the ear and drops them).
 
 ```
 Card = {

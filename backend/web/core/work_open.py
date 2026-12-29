@@ -89,6 +89,12 @@ LINE_MERGED = "Merged"
 LINE_SET_ASIDE = "Set aside, not checked live"
 LINE_BUILDING = "Being built"
 LINE_NOT_MERGED = "Not merged yet"
+#: What is there when it is not merged (walk F7), each with its next step.
+LINE_FINISHED = "Finished, %s not committed"
+LINE_UNCOMMITTED = "%s not committed"
+LINE_COMMITTED = "Committed, not pushed yet"
+LINE_PUSHED = "Pushed, no PR yet"
+LINE_PR_OPEN = "PR open, not merged yet"
 LINE_YOU = "Needs you"
 LINE_ASK_LIVE = "Does it work live? The check needs you"
 LINE_DEPLOY_FAILED = "Deploy failed: "
@@ -644,6 +650,9 @@ def decide(
             return out("you", _row_line(row) or LINE_YOU, "Waiting for your answer")
         if working:
             return out("building", LINE_BUILDING, "An agent is working on it")
+        there = _what_is_there(row)
+        if there:
+            return out(*there)
         opened = _f(item.get("created_at"))
         line = LINE_NOT_MERGED
         if opened and now - opened >= 86400:
@@ -906,6 +915,47 @@ def _pr_not_opened(item: dict, row: dict) -> str:
         return ""
     why = " ".join(str(rec.get("reason") or "").split())[:200]
     return "Pushed, but couldn't open the PR" + (": " + why if why else "")
+
+
+def _files_words(n: int) -> str:
+    return "%d file%s" % (n, "" if n == 1 else "s")
+
+
+def _what_is_there(row: dict) -> Optional[tuple]:
+    """``(stage, line, why)`` for an open session's work that is not merged,
+    from its row: what is there and the next step (walk F7: it said only
+    "Not merged yet"). None when the row says nothing about it. Finished
+    work nobody committed waits on the person (its Needs you card,
+    core.decisions ``finished``); the rest is on its way."""
+    if not row:
+        return None
+    stage = str(row.get("stage") or "")
+    diff = row.get("diff_stat") if isinstance(row.get("diff_stat"), dict) else {}
+    left = diff.get("uncommitted") if isinstance(diff.get("uncommitted"), dict) else {}
+    try:
+        n = int(left.get("files") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n and stage not in ("pr", "merged") and not row.get("pr_url"):
+        files = _files_words(n)
+        if str(row.get("activity") or "") == "idle" and row.get("last_turn"):
+            return (
+                "you",
+                LINE_FINISHED % files,
+                "Look it over in Needs you, then commit it",
+            )
+        return (
+            "building",
+            LINE_UNCOMMITTED % files.capitalize(),
+            "Commit it once its agent is done",
+        )
+    if row.get("pr_url") or stage == "pr":
+        return ("building", LINE_PR_OPEN, "Merge the PR once its checks pass")
+    if stage == "pushed":
+        return ("building", LINE_PUSHED, "Open the PR from Needs you or its session")
+    if stage == "committed":
+        return ("building", LINE_COMMITTED, "Push it, or open a PR, from its session")
+    return None
 
 
 def _row_working(row: dict) -> bool:

@@ -151,3 +151,43 @@ describe("questions are answered in Needs you, whole", () => {
     expect(code("lib/decisions.ts")).toMatch(/steer: \{ label: TELL, op: null, why, placeholder: "" \},\s*unread: true,/);
   });
 });
+
+describe("finished work nobody committed has a card (walk F7)", () => {
+  it("the server's card is drawn from its copy, with Commit it and what it does", () => {
+    const fin = server({
+      id: "f1",
+      kind: "finished",
+      glyph: "k-review",
+      band: "to_check",
+      headline: "Export invoices as CSV: 3 files changed, not committed yet",
+      short: "Finished, not committed",
+      yes: { label: "Commit it", effect: "Commits its 3 files on feat/billing-export; nothing is pushed", op: "yes" },
+      no: { label: "Not yet…", effect: "The agent gets your why", op: "no", note_required: true },
+      story: "",
+    });
+    const deck = reconcileDeck([], [fin]);
+    expect(deck).toHaveLength(1);
+    const face = cardFace(deck[0], "friendly", { outward: false, careful: false, outwardOps: [], served: fin });
+    expect(face.yes?.label).toBe("Commit it");
+    expect(face.yes?.effect).toBe("Commits its 3 files on feat/billing-export; nothing is pushed");
+    const html = renderToStaticMarkup(createElement(DecisionCardFace, { card: deck[0], face, size: "full", onPress: () => {} }));
+    expect(html).toContain("3 files changed, not committed yet");
+  });
+});
+
+describe("a check's line is never cut (walk F12)", () => {
+  it("the card's check lines wrap; no ellipsis on what a person decides from", () => {
+    const css = code("components/decisions/DecisionCard.css");
+    const detail = /\.dcr-check-detail \{([^}]*)\}/.exec(css)?.[1] || "";
+    expect(detail).not.toMatch(/text-overflow|white-space: nowrap/);
+    const row = /\.dcr-check \{([^}]*)\}/.exec(css)?.[1] || "";
+    // The proof sits under its check, beside the mark, both wrapping.
+    expect(row).toMatch(/display: grid;/);
+    expect(detail).toMatch(/grid-column: 2;/);
+  });
+  it("the Next line under the card says the next card whole (\"does it look right?\" was cut)", () => {
+    const css = code("components/decisions/Decisions.css");
+    for (const sel of ["\\.dc-next", "\\.dc-next-text"])
+      for (const m of css.matchAll(new RegExp("(?:^|\\n)" + sel + " \\{([^}]*)\\}", "g"))) expect(m[1]).not.toMatch(/text-overflow|white-space: nowrap/);
+  });
+});

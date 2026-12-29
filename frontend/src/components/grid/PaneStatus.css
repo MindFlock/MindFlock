@@ -132,6 +132,76 @@
   display: none;
 }
 
+/* Asleep: the message box over Wake it now, as wide as a short message. */
+.tile-wake {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: min(360px, 80vw);
+}
+
+/* The message box: drawn like the kit's field (ui/Field: one hairline edge,
+   the accent ring on the box while you type, its input `.ui-field-input` so
+   base.css draws no second ring), but a box that grows with what is typed,
+   up to six lines, then scrolls. */
+.tile-wake-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: calc(var(--s2) - 1px) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--ui-body, var(--fs-md));
+  cursor: text;
+}
+
+.light .tile-wake-box {
+  background: var(--panel);
+}
+
+.tile-wake-box:hover {
+  border-color: var(--border);
+}
+
+.tile-wake-box:focus-within {
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+
+.tile-wake-box > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.tile-wake-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+  max-height: calc(6 * 1.4em);
+  overflow-y: auto;
+}
+
+.tile-wake-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .tile-body-moving .ui-empty {
   opacity: 0.6;
 }

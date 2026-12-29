@@ -8,6 +8,7 @@ fake that answers only what MindFlock 0.24.2 answers."""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 import pytest
@@ -590,6 +591,85 @@ def test_offline_then_when_it_is_back_it_starts_there_once(route):
     assert got["result"]["session"] == "old-rig::archive-logs"
 
 
+def _keep_later(route, text):
+    """``text`` held for old-rig (off), "when it is back" picked: → the
+    batch id once the piece is ``later``."""
+    [p] = _send(route, text)["pieces"]
+    later = p["choices"][1]
+    b = route.get("/api/dispatch").json()["batches"][-1]
+    r = route.post("/api/dispatch/%s/%s/pick" % (b["id"], p["id"]), json={"to": later})
+    assert r.status_code == 200, r.text
+    asyncio.run(route.rt.flush_due(_request(), now=time.time() + 60))
+    return b["id"]
+
+
+@pytest.fixture
+def carrying(route, monkeypatch):
+    """paste_paths as the person's own page sees it, its copies recorded:
+    ``prepare(scope, text, dev=…)`` puts the shot's path where it lands."""
+    from backend.web.core import paste_paths as pp
+    from backend.web.core import remote
+
+    calls = []
+
+    async def prepare(scope, text, *, dev=None, session=""):
+        calls.append({"scope": scope, "dev": dev, "text": text})
+        if dev is None:  # at Enter: a third computer's shared file comes here
+            return pp.Outcome(text.replace("file:k7m2", "/home/me/shared/shot.png"))
+        return pp.Outcome(text.replace("/home/me/shared/shot.png", "/inbox/shot.png"))
+
+    async def lend(scope):
+        return True
+
+    monkeypatch.setattr(pp, "prepare", prepare)
+    monkeypatch.setattr(pp, "wants", lambda text, remote=False: "file:" in text)
+    monkeypatch.setattr(pp, "from_person", lambda request: True)
+    monkeypatch.setattr(remote, "may_lend_credential", lend)
+    return calls
+
+
+def test_a_piece_kept_for_its_computer_carries_its_files_when_it_is_back(
+    route, carrying
+):
+    bid = _keep_later(route, "on old-rig, match the colours in file:k7m2")
+    got = route.get("/api/dispatch/" + bid).json()["batch"]["pieces"][0]
+    assert got["state"] == "later", got
+    # At Enter: brought here with the person's own request, nothing secret kept.
+    [enter] = carrying
+    assert enter["dev"] is None
+    assert got["carry"] == {"text": "Match the colours in /home/me/shared/shot.png"}
+    raw = json.dumps(got).lower()
+    assert "cookie" not in raw and "authorization" not in raw and "token" not in raw
+    route.state["up"][OLD] = True
+    assert asyncio.run(route.rt.send_later()) == 0
+    # When back: carried there, with a scope that lends nothing.
+    back = carrying[-1]
+    assert back["dev"]["key"] == OLD
+    assert back["scope"]["headers"] == []
+    [made] = route.old.created
+    assert made["prompt"] == "Match the colours in /inbox/shot.png"
+    got = route.get("/api/dispatch/" + bid).json()["batch"]["pieces"][0]
+    assert got["state"] == "sent" and "carry" not in got
+
+
+def test_a_file_that_cannot_be_brought_keeps_nothing_and_says_why(
+    route, carrying, monkeypatch
+):
+    from backend.web.core import paste_paths as pp
+
+    async def refuse(scope, text, *, dev=None, session=""):
+        raise pp.Failed(409, "shot.png could not be read: gone")
+
+    monkeypatch.setattr(pp, "prepare", refuse)
+    bid = _keep_later(route, "on old-rig, match the colours in file:k7m2")
+    got = route.get("/api/dispatch/" + bid).json()["batch"]["pieces"][0]
+    assert got["state"] == "failed", got
+    assert got["error"] == "Nothing was kept to send: shot.png could not be read: gone"
+    route.state["up"][OLD] = True
+    asyncio.run(route.rt.send_later())
+    assert route.old.created == []
+
+
 def test_a_piece_waiting_for_its_computer_can_be_undone(route):
     [p] = _send(route, "on old-rig, archive the logs")["pieces"]
     b = route.get("/api/dispatch").json()["batches"][-1]
@@ -629,6 +709,35 @@ def test_the_place_picker_puts_new_work_on_that_computer(route):
     ).json()["batch"]
     assert [m["repo_path"] for m in route.rig.created] == ["/home/u/code/shop"]
     assert b["pieces"][0]["state"] == "sent"
+
+
+def _preview(route, text, computer=None):
+    body = {"text": text, **({"computer": computer} if computer else {})}
+    r = route.post("/api/dispatch/preview", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()["pieces"]
+
+
+def test_a_pick_in_the_picker_wins_over_the_computer_the_words_say(route):
+    text = "a new session on ml-rig that fixes the login page in shop"
+    [p] = _preview(route, text)
+    assert p["to"]["device"] == ML and p["where"]["key"] == ML  # the words
+    shop = p["to"]["repo_here"]["path"]
+    [p] = _preview(route, text, "here")
+    assert p["to"]["kind"] == "new" and not p["to"].get("device"), p
+    assert p["to"]["repo_path"] == shop  # the same project, here
+    assert p["where"]["here"] is True
+    assert p["why"] == "New work on this computer, where the box says."
+    [p] = _preview(route, text, HERE)  # this computer by its own key
+    assert not p["to"].get("device"), p
+
+
+def test_a_pick_moves_a_line_held_for_an_offline_computer(route):
+    [p] = _preview(route, "on old-rig, archive the logs")
+    assert p["to"] is None  # "old-rig is offline. Start it here, or …"
+    [p] = _preview(route, "on old-rig, archive the logs", ML)
+    assert p["to"]["kind"] == "new" and p["to"]["device"] == ML, p
+    assert p["choices"] == []
 
 
 def _only_here(route, monkeypatch):
@@ -707,3 +816,76 @@ def test_a_start_there_carries_its_files_and_starts_from_main(monkeypatch):
     state, fields = asyncio.run(rt._start_there(to, "fix file:k7m2", False, req))
     assert state == "failed" and "a.png is too big" in fields["error"]
     assert len(made) == 1
+
+
+# --------------------------------------------------------------------------- #
+# Typed lines never run into one sentence
+# --------------------------------------------------------------------------- #
+_SHOP = [{"title": "api-auth", "activity": "idle", "path": "/r/shop"}]
+
+
+def _words(text):
+    return pr.split(
+        text,
+        _SHOP,
+        settings={"model": "words"},
+        guess=lambda t: {"path": "/r/shop", "name": "shop"},
+    )
+
+
+@pytest.mark.parametrize(
+    "text, first",
+    [
+        (
+            "fix the flaky login test\nit fails on CI about once in ten runs\n"
+            "update the readme",
+            "Fix the flaky login test\nIt fails on CI about once in ten runs",
+        ),
+        (
+            "in api-auth check the token refresh\nthe expiry is 3600\n"
+            "add a dark mode toggle",
+            "In api-auth check the token refresh\nThe expiry is 3600",
+        ),
+    ],
+)
+def test_three_typed_lines_keep_their_line_breaks(text, first):
+    pieces = _words(text)
+    assert [p["text"] for p in pieces][0] == first
+    assert pieces[0]["quote"] == first
+    # Every typed line is in some piece, never glued to the next by a space.
+    said = "\n".join(p["text"] for p in pieces)
+    for line in text.split("\n"):
+        assert line.lower() in said.lower()
+
+
+def test_a_closed_sentence_goes_on_after_a_space():
+    assert pr._glue("Fix the login test.", "It fails on CI") == (
+        "Fix the login test. It fails on CI"
+    )
+    assert pr._glue("Fix the login test", "It fails on CI") == (
+        "Fix the login test\nIt fails on CI"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Work said after "and" is still work
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "text",
+    [
+        "round to whole cents and add a test",
+        "billing-export: round to whole cents, then add a test",
+    ],
+)
+def test_round_to_whole_cents_and_add_a_test_is_new_work(text):
+    [p] = _words(text)
+    assert (p["to"] or {}).get("kind") == "new", p
+    [kept] = pr.hold_unclear([p], _SHOP, {"path": "/r/shop", "name": "shop"})
+    assert kept["to"] and kept["to"]["kind"] == "new", kept
+    assert kept.get("why") != pr.UNCLEAR_NEW_WHY
+
+
+def test_a_chore_after_and_is_still_no_new_work():
+    [p] = _words("buy milk and call the accountant")
+    [kept] = pr.hold_unclear([p], _SHOP, {"path": "/r/shop", "name": "shop"})
+    assert (kept["to"] or {}).get("kind") != "new", kept

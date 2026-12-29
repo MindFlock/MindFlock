@@ -653,22 +653,53 @@ var MindFlockDispatch = (function () {
     D.computer = key || "";
     if (D.els && D.els.pick) D.els.pick.value = D.computer;
   }
+  // What the picker says (the top box's pickerView): hidden until the lines
+  // are in and when none starts new work; the pick, else the computer the
+  // words said ("from your words"), else this computer; lines that disagree
+  // read "Where each line says".
+  function whereView(text) {
+    var pv = D.preview;
+    if (!pv || pv.text !== text) return null;
+    var fresh = [];
+    (pv.pieces || []).forEach(function (p, i) {
+      var to = D.picks[i] || p.to;
+      var held = !to && (p.choices || []).some(function (c) { return c && c.kind === "new"; });
+      if ((to && to.kind === "new") || held) fresh.push({ p: p, to: to });
+    });
+    if (!fresh.length) return null;
+    if (D.computer) return { key: D.computer, label: "", why: "" };
+    var said = {};
+    var n = 0;
+    fresh.forEach(function (f) {
+      var w = f.p.where && f.p.where.here === false ? f.p.where : null;
+      var key = w ? w.key : f.to ? "here" : "";
+      if (key && !(key in said)) { said[key] = { label: w ? w.label || w.key : "This computer", words: !!w }; n++; }
+    });
+    if (!n) return { key: "here", label: "This computer", why: "" };
+    if (n > 1) return { key: "", label: "Where each line says", why: "" };
+    var key = Object.keys(said)[0];
+    return { key: key, label: said[key].label, why: said[key].words ? "from your words" : "" };
+  }
   function paintWhere(text) {
     var w = D.els && D.els.where;
     if (!w) return;
     var others = otherComputers();
-    if (!text || !others.length) { w.classList.add("hidden"); return; }
+    var view = text && others.length ? whereView(text) : null;
+    if (!view) { w.classList.add("hidden"); return; }
     var pick = D.els.pick;
-    var want = ["", "This computer"].join("|") + others.map(function (d) { return "|" + d.device + "|" + (d.host || d.device); }).join("");
+    var mixed = view.key === "";
+    var want = (mixed ? "|each" : "") + "|here|This computer" + others.map(function (d) { return "|" + d.device + "|" + (d.host || d.device); }).join("");
     if (pick.getAttribute("data-list") !== want) {
       pick.textContent = "";
+      if (mixed) { var each = el("option", "", "Where each line says"); each.value = ""; pick.appendChild(each); }
       var here = el("option", "", "This computer");
-      here.value = "";
+      here.value = "here";
       pick.appendChild(here);
       others.forEach(function (d) { var o = el("option", "", d.host || d.device); o.value = d.device; pick.appendChild(o); });
       pick.setAttribute("data-list", want);
     }
-    pick.value = D.computer || "";
+    pick.value = view.key;
+    D.els.whereWhy.textContent = view.why;
     w.classList.remove("hidden");
   }
   function paintPlan() {
@@ -974,13 +1005,15 @@ var MindFlockDispatch = (function () {
     field.addEventListener("input", paintCount);
     field.value = keptDraft();
     form.appendChild(field);
-    // Which computer new work starts on, with more than one (the top box's
-    // place picker): this computer unless you pick another for this text.
+    // Which computer new sessions start on, with more than one (the top
+    // box's place picker): what the lines say until you pick (whereView).
     var where = el("label", "dsp-where hidden");
     where.appendChild(el("span", "", "New sessions start on"));
     var pick = el("select", "dsp-where-pick");
     pick.addEventListener("change", function () { D.computer = pick.value; D.preview = null; planSoon(); });
     where.appendChild(pick);
+    var whereWhy = el("span", "dsp-where-why", "");
+    where.appendChild(whereWhy);
     form.appendChild(where);
     // Where it goes, above Send, as you type (judge 5 daily 2).
     var plan = el("div", "dsp-plan hidden");
@@ -1015,7 +1048,7 @@ var MindFlockDispatch = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip, plan: plan, where: where, pick: pick };
+    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip, plan: plan, where: where, pick: pick, whereWhy: whereWhy };
   }
   function show(withVoice) {
     if (!D.ok) return;

@@ -56,6 +56,14 @@ describe("accounts across computers", () => {
     expect(accountsAcross([a, src("r", "rig", [acct("default", "", "B", null)], ["default"])], NOW)).toHaveLength(2);
   });
 
+  it("several accounts on the same computer are told apart by their names", () => {
+    const two = [acct("a", "aa", "Work", reading(90)), acct("b", "bb", "your own login", reading(20), "me@x.io")];
+    const one = src("", "laptop", two, ["a", "b"]);
+    expect(item([one]).agents.map((x) => x.where)).toEqual(["Work", "me"]);
+    const m = item([one, src("rig", "ml-rig", [acct("c", "cc", "Lab", reading(50))], ["c"])]);
+    expect(m.agents.map((x) => x.where)).toEqual(["laptop · Work", "ml-rig", "laptop · me"]);
+  });
+
   it("accounts signed in but not used are only in the pop-up; one used account needs no computer name", () => {
     const s = [src("", "laptop", [acct("default", "aa", "A", reading(20)), acct("b", "bb", "B", reading(90))], ["default"])];
     const m = item(s);

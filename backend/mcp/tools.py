@@ -909,6 +909,7 @@ _MESSAGE_KEYS = ("id", "kind", "from", "ts", "text", "data", "reply_to", "state"
 BRIEF_TURN_CHARS = 160
 #: Brief-row keys kept when set: what changes what a lead does next.
 _BRIEF_OPTIONAL = (
+    "person",  # whose it is, where several people share this MindFlock
     "flight",
     "driver",
     "pr_url",

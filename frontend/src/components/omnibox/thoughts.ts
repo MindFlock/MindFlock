@@ -90,6 +90,9 @@ export type Piece = {
   timed?: boolean;
   /** A held question: Ask how something works is offered too. */
   offerHelp?: boolean;
+  /** Which computer it goes to, when the words said one or the place
+   * picker did (the server's `where`). */
+  where?: { key: string; label: string; here: boolean };
 };
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

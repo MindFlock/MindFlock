@@ -118,6 +118,17 @@ export function whereWords(uses: AccountAcross["uses"]): string {
   return n.length > 2 ? n.length + " computers" : n.join(" and ");
 }
 
+/** What stands beside an account's share: the computers that use it. Several
+ * in use on the same ones are told apart by their names, alone when every
+ * account in the bar is on those computers. An email says its first part. */
+export function besideWords(x: AccountAcross, used: readonly AccountAcross[]): string {
+  if (used.length < 2) return "";
+  const where = whereWords(x.uses);
+  if (used.filter((u) => whereWords(u.uses) === where).length < 2) return where;
+  const name = x.name.startsWith("Login on ") ? x.agentName + " login" : x.name.replace(/@.*$/, "");
+  return used.every((u) => whereWords(u.uses) === where) ? name : where + " · " + name;
+}
+
 /** The most accounts the bar draws; the rest are in the pop-up. */
 export const ACROSS_MAX = 3;
 
@@ -125,7 +136,6 @@ export const ACROSS_MAX = 3;
 export function acrossItem(list: readonly AccountAcross[], base: UsageItemModel, nowSec: number, max = ACROSS_MAX): UsageItemModel {
   const used = list.filter((x) => x.uses.length);
   if (!used.length) return base;
-  const single = used.length === 1;
   const agents = used
     .map((x) => {
       const head = shareOf(x.window);
@@ -141,7 +151,7 @@ export function acrossItem(list: readonly AccountAcross[], base: UsageItemModel,
         out,
         account: x.name,
         sessions: x.uses.reduce((n, u) => n + u.sessions, 0),
-        where: single ? "" : whereWords(x.uses),
+        where: besideWords(x, used),
       };
     })
     .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));

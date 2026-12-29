@@ -73,7 +73,7 @@ describe("one word for a session that waits its turn", () => {
 
   it("the Terminals tile of a start not made yet says the wait, never Provisioning", () => {
     const pane = code("components/grid/Pane.tsx");
-    const at = pane.indexOf('<div className="provisioning">');
+    const at = pane.indexOf('className="provisioning"');
     const body = pane.slice(at, pane.indexOf("Provisioning workspace…", at));
     expect(body).toContain("inst.waiting_for_memory ?");
     expect(body).toContain("gateCover(inst.waiting_for_memory).head");

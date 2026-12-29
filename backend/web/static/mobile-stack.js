@@ -136,6 +136,7 @@ var MindFlockStack = (function () {
     plan: "Say what should change: {who} plans again with your note",
     ship: "Say what should change first: {who} reads your note. Nothing ships",
     ready_for_pr: "Say what should change first: {who} reads your note",
+    finished: "Say what should change first: {who} reads your note",
     followup: "Say what didn't work: {who} reads your note",
     approval: "Say why it isn't needed: your note is kept with the to-do it closes",
   };

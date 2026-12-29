@@ -238,14 +238,18 @@ def _sentences(text: str) -> list:
     return out
 
 
-def digest(text: str, max_words: int = DIGEST_MAX_WORDS) -> str:
+def digest(text: str, max_words: int = DIGEST_MAX_WORDS, read: bool = False) -> str:
     """A spoken digest of a reply that has no ``Say:`` line.
 
     Drops fenced code, inline code, URLs, paths (tokens with a ``/`` or a
     file extension), markdown markers, tables and headings; collapses
     whitespace; keeps the first sentence plus every sentence ending in ``?``
     (at most :data:`DIGEST_MAX_SENTENCES`, about ``max_words`` words); ends
-    with a period. Empty in → ``""``."""
+    with a period. Empty in → ``""``.
+
+    ``read``: for reading on a screen, not hearing. Inline code, URLs and
+    paths keep their text: dropped, "I committed it as `af57b29` on
+    `fix/total`." read "I committed it as on ." on a check card."""
     if not text:
         return ""
     s = str(text).replace("\r\n", "\n").replace("\r", "\n")
@@ -257,10 +261,13 @@ def digest(text: str, max_words: int = DIGEST_MAX_WORDS) -> str:
         if not _HEADING_LINE_RE.match(ln) and not _TABLE_LINE_RE.match(ln)
     ]
     s = "\n".join(lines)
-    s = _INLINE_CODE_RE.sub(" ", s)
-    s = _URL_RE.sub(" ", s)
-    s = strip_markdown(s)
-    s = _drop_paths(s)
+    if read:
+        s = strip_markdown(s)
+    else:
+        s = _INLINE_CODE_RE.sub(" ", s)
+        s = _URL_RE.sub(" ", s)
+        s = strip_markdown(s)
+        s = _drop_paths(s)
     s = _WS_RE.sub(" ", s).strip()
     # Drop a Say: marker left in a digest's path (the line itself is handled
     # by extract_say; here it would be read aloud as the word "say").
@@ -391,6 +398,27 @@ def spoken_for(title: str, inst) -> dict:
         "has_question": has_question(said),
         "ts": ts if from_reply else None,
     }
+
+
+def written_for(title: str, inst) -> Optional[str]:
+    """What the agent said last, to be READ (a check card's claim): the
+    reply's ``Say:`` line, else a :func:`digest` with ``read=True`` of the
+    reply text (the provider's newest assistant text without one). Unlike
+    :func:`spoken_for`'s line it keeps code, paths and commit ids. None when
+    nothing is known. Never raises."""
+    try:
+        from backend.session import tmux
+
+        name = tmux.to_mindflock_tmux_name(title or "")
+        reply = read_reply(name)
+        text = reply[1] if reply and reply[1].strip() else ""
+        if not text:
+            text = _last_assistant_text(inst, name) or ""
+        if not text.strip():
+            return None
+        return extract_say(text) or digest(text, read=True) or None
+    except Exception:  # noqa: BLE001 — the words are enrichment only
+        return None
 
 
 def _last_assistant_text(inst, session_name: str) -> Optional[str]:

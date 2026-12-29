@@ -28,6 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and names the files that hold one back; answer_prompt takes choice=N. The
   tool list costs every session a third less context (about 16.6k tokens
   instead of 24k), with every tool and field kept.
+- What got in the way in an hour of real use is fixed. Claude Code's newer
+  "Trust this folder?" gate is answered like the older ones, so a new session
+  no longer sits at it saying "Idle" with its first prompt never sent. Its
+  question prompt is read as a question again: the card shows the question,
+  each choice with its description and the review, instead of "Wants your
+  permission" with the labels run into the descriptions; in a tile too short
+  for the whole prompt it now gets a card, where it got none. A check card's
+  line from the agent keeps its code and commit ids ("committed as af57b29"), where
+  it read "committed the changes as on .". An asleep tile takes the message it
+  says it wakes on: what you type there wakes the agent and reaches it, where it
+  was lost without a word, and after a wake the keyboard goes to the agent, not
+  to the tile's Hide button that the next Enter pressed. And while the server
+  restarts, the tiles stay put instead of sliding under "Restoring sessions…".
 - The Usage pop-up lists the accounts of every computer of yours, each as
   that computer reads them, and the bar shows the focused session's one.
 - A new session starts from the project's main branch, whatever branch the
@@ -42,6 +55,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which; a computer that is off asks "Start it here, or when it is back?" and
   keeps the work until it is. Nothing starts twice: an answer that never comes
   says "may have started there". Works with a computer still on 0.24.2.
+  Work kept until a computer is back takes its pictures and shared files
+  with it, or says why it can't. Where each thought goes is said before
+  Enter and after ("api-auth on this computer", "trainer on ml-rig"), and
+  **New sessions start on** under the box picks the computer without words;
+  the phone's Dispatch does the same. The phone's line under its box also
+  asks where again: it stayed on "Looking where it goes…" while anything in
+  its list was moving. Typed lines that go in one piece keep their line
+  break instead of running into one sentence; "round to whole cents and add
+  a test" starts new work; after **Change** on a line, Enter sends. **New
+  sessions start on** shows the computer your words say ("from your words")
+  and is hidden when every line goes to a session that exists; a pick there
+  wins over the words. The box's field has one quiet focus style at every
+  width.
 - Every Needs you card says what is going on in a short paragraph, the same
   on the web and the phone: what it was asked, what it did or wants and why,
   and what Yes and No each do. Files and checks are under Details, shut, with
@@ -51,11 +77,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MindFlock cannot turn into buttons shows the session's terminal in the card.
   The corner card is small: who, the question, Answer and Later. After an
   answer the next card says "Sent to billing-export".
-  Where each thought goes is said before Enter and after ("api-auth on this
-  computer", "trainer on ml-rig"), and **New sessions start on** under the box
-  picks the computer without words; the phone's Dispatch does the same. The
-  phone's line under its box also asks where again: it stayed on "Looking
-  where it goes…" while anything in its list was moving.
 
 - An agent's message or a queued prompt is never typed into words you have
   not sent yet. It waited only 45 seconds after your last key, so stopping to

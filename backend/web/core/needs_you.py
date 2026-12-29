@@ -129,6 +129,7 @@ _SHORT = {
     "couldnt_start": "Couldn't start",
     "review": "Ready to review",
     "ready_for_pr": "Ready for a PR",
+    "finished": "Finished, not committed",
     "failed_stop": "A stop failed",
     "followup": "A follow-up came back",
     "verify": "Verify waits on you",
