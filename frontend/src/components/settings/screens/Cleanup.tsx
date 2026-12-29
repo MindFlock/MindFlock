@@ -272,7 +272,8 @@ export function CleanupView(p: {
                 when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
                 folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted
                 files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour).
-                Everything else stays, with the reason.
+                Everything else stays, with the reason. The folder of a session you closed goes sooner: a day later
+                (10 minutes for an agent's), once its work is safe on a branch. Reopen puts it back.
               </InfoTip>
             </>
           }

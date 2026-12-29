@@ -1068,3 +1068,20 @@ def test_an_env_file_like_the_main_checkouts_comes_back_too(env):
     assert ft.tidy(entry, usage(env))["ok"]
     assert ft.bring_back(stored("w1-1"), prepare=False)
     assert open(os.path.join(path, ".env")).read() == "TOKEN=1\n"
+
+
+def test_a_queued_in_place_session_holds_its_folder(tmp_path):
+    """A session that came back to the folder it left, its agent not started
+    yet: the old closed entry must not let that folder go."""
+    from types import SimpleNamespace
+
+    from backend.web.core import finished_tidy
+
+    def srv(**kw):
+        inst = SimpleNamespace(GetWorktreePath=lambda: "", **kw)
+        return SimpleNamespace(ENGINE=SimpleNamespace(instances={"back": inst}))
+
+    here = str(tmp_path)
+    assert "back" in finished_tidy._live_user(here, srv(InPlace=True, Path=here))
+    # A worktree session's Path is the project itself, not its folder.
+    assert finished_tidy._live_user(here, srv(InPlace=False, Path=here)) == ""
