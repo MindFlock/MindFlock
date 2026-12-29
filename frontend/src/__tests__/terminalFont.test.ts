@@ -1,6 +1,5 @@
 /** The one Terminal font size (lib/terminalFont, `ui.terminal_font_size`):
- * its range, the live change every open terminal follows, and the re-measure
- * after the bundled face arrives. */
+ * its range, the live change every open terminal follows, and the font itself. */
 import { describe, expect, it } from "vitest";
 import {
   clampTermFontSize,
@@ -12,7 +11,6 @@ import {
   TERM_FONT_SIZE_MAX,
   TERM_FONT_SIZE_MIN,
   termFontSize,
-  type TermFontChange,
 } from "../lib/terminalFont";
 
 async function source(rel: string): Promise<string> {
@@ -37,15 +35,15 @@ describe("clampTermFontSize", () => {
 
 describe("setTermFontSize", () => {
   it("tells every listener once per real change, and stops after unsubscribe", () => {
-    const seen: TermFontChange[] = [];
-    const off = onTermFontChange((why) => seen.push(why));
+    let seen = 0;
+    const off = onTermFontChange(() => (seen += 1));
     setTermFontSize(15);
     expect(termFontSize()).toBe(15);
     setTermFontSize("15"); // same size: nothing to do
-    expect(seen).toEqual(["size"]);
+    expect(seen).toBe(1);
     off();
     setTermFontSize(16);
-    expect(seen).toEqual(["size"]);
+    expect(seen).toBe(1);
     setTermFontSize(null); // the server's "unset" is the default
     expect(termFontSize()).toBe(13);
   });
@@ -70,35 +68,14 @@ describe("restyleTerm", () => {
   it("brings a terminal to the current size", () => {
     setTermFontSize(15);
     const term = { options: { fontSize: 13, fontFamily: TERM_FONT_FAMILY } };
-    restyleTerm(term, "size");
+    restyleTerm(term);
     expect(term.options.fontSize).toBe(15);
     expect(term.options.fontFamily).toBe(TERM_FONT_FAMILY);
     setTermFontSize(13);
   });
 
-  it("sets the family away and back once the face is in, so xterm measures again", () => {
-    const families: string[] = [];
-    let family = TERM_FONT_FAMILY;
-    const term = {
-      options: {
-        fontSize: 13,
-        get fontFamily() {
-          return family;
-        },
-        set fontFamily(v: string) {
-          families.push(v);
-          family = v;
-        },
-      },
-    };
-    restyleTerm(term, "face");
-    expect(families).toEqual(["monospace", TERM_FONT_FAMILY]);
-    expect(term.options.fontFamily).toBe(TERM_FONT_FAMILY);
-  });
-
-  it("names the bundled face first, with the system mono behind it", () => {
-    expect(TERM_FONT_FAMILY.startsWith('"JetBrains Mono",')).toBe(true);
-    expect(TERM_FONT_FAMILY.endsWith("monospace")).toBe(true);
+  it("is the computer's own monospace font, never the bundled one", () => {
+    expect(TERM_FONT_FAMILY).toBe('ui-monospace, "Cascadia Code", Menlo, Consolas, monospace');
   });
 });
 

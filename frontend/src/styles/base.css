@@ -2,8 +2,8 @@
    else; components lay out their own insides. */
 
 /* The app's two typefaces, bundled so every OS shows the same type (SPEC
-   §4.1, OD-13): Inter for the UI, JetBrains Mono for terminals, branches,
-   ports and code. Both SIL OFL 1.1. The files are Latin subsets of the
+   §4.1, OD-13): Inter for the UI, JetBrains Mono for branches, ports and
+   code. Terminals use the computer's own font (lib/terminalFont.ts). Both SIL OFL 1.1. The files are Latin subsets of the
    released woff2 (frontend/public/fonts/SOURCES.txt says how to rebuild
    them), kept with their licences in frontend/public/fonts/, which the build
    copies to /fonts/. swap: text shows at once in the system face and changes
@@ -38,8 +38,7 @@
 }
 
 /* The system stacks stay behind each face: they show until the file is in,
-   and for any character the bundled subset lacks. The terminals name the
-   same mono list in lib/terminalFont.ts (xterm takes no CSS variables). */
+   and for any character the bundled subset lacks. */
 :root {
   --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;

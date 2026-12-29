@@ -399,9 +399,7 @@ function TerminalFontSizeRow() {
   const [draft, setDraft] = useState(String(size));
   useEffect(
     () =>
-      onTermFontChange((why) => {
-        if (why === "size") setSize(termFontSize());
-      }),
+      onTermFontChange(() => setSize(termFontSize())),
     [],
   );
   useEffect(() => setDraft(String(size)), [size]);

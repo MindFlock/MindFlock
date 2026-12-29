@@ -473,10 +473,10 @@ export function useWsTerm(
     });
     obs.observe(host);
     const t = setTimeout(() => doFit(true), 50);
-    // The Terminal font size changed (or the bundled face arrived): take it
+    // The Terminal font size changed: take it
     // and refit, which resizes the tmux window to the new number of cells.
-    const unfont = onTermFontChange((why) => {
-      restyleTerm(term, why);
+    const unfont = onTermFontChange(() => {
+      restyleTerm(term);
       doFit(true);
     });
     // Repainted with the grid's panes when the window comes back (see

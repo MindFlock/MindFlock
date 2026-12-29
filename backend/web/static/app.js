@@ -34861,7 +34861,7 @@ function quoteFromTranscript(transcript, visible) {
 var TERM_FONT_SIZE_DEFAULT = 13;
 var TERM_FONT_SIZE_MIN = 9;
 var TERM_FONT_SIZE_MAX = 24;
-var TERM_FONT_FAMILY = "\"JetBrains Mono\", ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace";
+var TERM_FONT_FAMILY = "ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace";
 var KEY$5 = "cs_term_font_size";
 function clampTermFontSize(v) {
 	if (v === null || v === void 0 || v === "") return TERM_FONT_SIZE_DEFAULT;
@@ -34888,7 +34888,7 @@ function setTermFontSize(v) {
 	try {
 		localStorage.setItem(KEY$5, String(next));
 	} catch {}
-	notify$3("size");
+	notify$3();
 	return size;
 }
 function onTermFontChange(cb) {
@@ -34897,24 +34897,17 @@ function onTermFontChange(cb) {
 		listeners$19.delete(cb);
 	};
 }
-function notify$3(why) {
+function notify$3() {
 	for (const cb of [...listeners$19]) try {
-		cb(why);
+		cb();
 	} catch {}
 }
-function restyleTerm(term, why = null) {
+function restyleTerm(term) {
 	term.options.fontSize = size;
-	if (why === "face") {
-		term.options.fontFamily = "monospace";
-		term.options.fontFamily = TERM_FONT_FAMILY;
-	}
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", (e) => {
 	if (e.key === KEY$5) setTermFontSize(e.newValue);
 });
-if (typeof document !== "undefined" && document.fonts && typeof document.fonts.load === "function") document.fonts.load(`${size}px "JetBrains Mono"`).then((faces) => {
-	if (faces.length) notify$3("face");
-}).catch(() => {});
 //#endregion
 //#region src/lib/wsTerm.ts
 var NOT_YET$1 = 4404;
@@ -35152,8 +35145,8 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 		});
 		obs.observe(host);
 		const t = setTimeout(() => doFit(true), 50);
-		const unfont = onTermFontChange((why) => {
-			restyleTerm(term, why);
+		const unfont = onTermFontChange(() => {
+			restyleTerm(term);
 			doFit(true);
 		});
 		const untrack = trackRepaint({
@@ -36171,10 +36164,10 @@ function parkTerms(title) {
 function parkedTitles() {
 	return parked.slice();
 }
-onTermFontChange((why) => {
+onTermFontChange(() => {
 	for (const entry of registry.values()) for (const h of [entry.agent, entry.shell]) {
 		if (!h) continue;
-		restyleTerm(h.term, why);
+		restyleTerm(h.term);
 		h.doFit();
 	}
 });
@@ -68191,9 +68184,7 @@ function MinutesField({ value, min, max, clamp, onCommit, label }) {
 function TerminalFontSizeRow() {
 	const [size, setSize] = (0, import_react.useState)(termFontSize);
 	const [draft, setDraft] = (0, import_react.useState)(String(size));
-	(0, import_react.useEffect)(() => onTermFontChange((why) => {
-		if (why === "size") setSize(termFontSize());
-	}), []);
+	(0, import_react.useEffect)(() => onTermFontChange(() => setSize(termFontSize())), []);
 	(0, import_react.useEffect)(() => setDraft(String(size)), [size]);
 	const commit = () => {
 		const next = clampTermFontSize(draft === "" ? size : draft);
