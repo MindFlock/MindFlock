@@ -48,7 +48,9 @@ def test_g_stop_takes_one_off_and_stop_all_leaves_no_agent_working(fleet, surfac
     if under:
         # A person moves the thing out of the way first; say so in the record.
         print("\nR8-NOTE Stop on %s was under %s" % (sched["id"], under))
-        page.locator("aside.corner-card button.corner-later").click()
+        page.locator(
+            "aside.corner-card :is(button.corner-later, button.corner-later-text)"
+        ).first.click()
     stop.click()
     expect(row.get_by_role("button", name="Start again")).to_be_visible(timeout=10_000)
 

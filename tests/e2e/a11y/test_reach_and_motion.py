@@ -141,7 +141,7 @@ def _hits(page, need, allow=(), skip="", only="", pairs=()):
 
 
 def _put_the_corner_card_away(page):
-    later = page.locator(".corner-card .corner-later")
+    later = page.locator(".corner-card :is(.corner-later, .corner-later-text)")
     if later.count():
         later.first.click()
         page.wait_for_timeout(200)

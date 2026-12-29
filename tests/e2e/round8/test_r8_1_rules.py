@@ -772,7 +772,7 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     for _ in range(8):
         if not corner.count():
             break
-        corner.locator("button.corner-later").click()
+        corner.locator("button.corner-later, button.corner-later-text").first.click()
         time.sleep(0.3)
     expect(corner).to_have_count(0)
     pane.locator(".xterm, .term, [class*=terminal]").first.click()
