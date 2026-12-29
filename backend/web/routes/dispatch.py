@@ -129,11 +129,33 @@ def _closed_rows(live: List[str]) -> list:
     from backend.web.core import recently_closed as _rc
 
     try:
-        return _pr.closed_rows(
+        out = _pr.closed_rows(
             _rc._load_recently_closed(), live=live, exists=os.path.isdir
         )
     except Exception:  # noqa: BLE001 — no store: no closed places
         return []
+    for row in out:
+        away = _away(row["title"], row.get("path") or "")
+        if away:
+            row["away"] = away
+    return out
+
+
+def _away(title: str, folder: str) -> Optional[dict]:
+    """Where a session closed here because it moved lives now → ``{"title":
+    "<device>::<title>", "where"}``, or None (``placement_handoff.
+    still_away``: the other computer still lists it)."""
+    from backend.web.core import placement_handoff as _ph
+    from backend.web.core import remote as _remote
+
+    try:
+        m = _ph.still_away(title, folder)
+        if not m or not m.get("device") or not m.get("remote_title"):
+            return None
+        there = _remote.join_title(str(m["device"]), str(m["remote_title"]))
+        return {"title": there, "where": str(m.get("where") or m["device"])}
+    except Exception:  # noqa: BLE001 — can't tell: a closed session like any
+        return None
 
 
 def _guess(text: str) -> Optional[dict]:
@@ -216,6 +238,27 @@ def _split_given(
     if here or likely:
         pieces = _pr.hold_unclear(pieces, rows, here or likely)
     return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
+
+
+async def _send_away(title: str, text: str) -> Tuple[int, dict]:
+    """``POST /api/instances/{title}/send`` on the computer the session
+    ``<device>::<title>`` lives on → ``(status, body)``."""
+    from urllib.parse import quote
+
+    from backend.web.core import remote as _remote
+
+    device, _, there = title.partition(_remote.NS)
+    dev = _remote.find_device(device)
+    if not dev:
+        return 503, {"error": "%s is not answering now" % device}
+    status, body = await _remote.post_json(
+        dev,
+        "/api/instances/%s/send" % quote(there, safe=""),
+        {"text": text, "dialog_safe": True},
+    )
+    if not status:  # asleep, or the link dropped
+        return 503, {"error": "%s did not answer; look there before resending" % device}
+    return status, body if isinstance(body, dict) else {}
 
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
@@ -489,6 +532,16 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                     continue
                 queued[title] = str(body.get("id") or "")
                 _record(piece, title, False, "queued")
+                continue
+            away = (to.get("away") or {}).get(title)
+            if away and not _is_live(title):
+                # It moved: typed into it on the computer it lives on now.
+                status, body = await _send_away(away, text)
+                if status >= 300:
+                    errors.append("%s: %s" % (title, body.get("error") or status))
+                    continue
+                typed.append(title)
+                _record(piece, title, False, "sent")
                 continue
             if to.get("revive") == "reopen" and not _is_live(title):
                 # Closed work: reopened through Recently closed, the words
@@ -1056,6 +1109,8 @@ def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
         wait = _pr.wait_for(title, rows)
         if wait:
             place["wait"] = wait
+        # Closed, or moved to another computer: how it is reached.
+        _pr._say_finished({}, place, rows)
         return place, ""
     if kind == "new":
         place = _pr.place_new(text, _guess(text))

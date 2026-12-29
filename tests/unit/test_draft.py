@@ -187,3 +187,40 @@ def test_human_input_reaches_the_draft(monkeypatch):
     monkeypatch.setattr(draft, "note_input", seen.append)
     state_events._note_human_input("some-title")
     assert seen == ["some-title"]
+
+
+#: Claude Code 2.1.358's box, as captured on a light theme: the suggested next
+#: prompt in a middle grey, not dim.
+_RULE = "\x1b[38;5;245m" + "─" * 40 + "\x1b[39m"
+
+
+def _box(line: str) -> str:
+    return "\n".join(["● Done.", _RULE, line, _RULE, "  ? for shortcuts"])
+
+
+@pytest.mark.parametrize(
+    "line, held",
+    [
+        ("\x1b[39m❯\xa0\x1b[38;5;240mswitch test two: say MANGO\x1b[39m", False),
+        ("\x1b[39m❯\xa0\x1b[38;5;246mrun the tests\x1b[39m", False),
+        ("\x1b[39m❯\xa0\x1b[38;2;153;153;153mrun the tests\x1b[39m", False),
+        ("\x1b[39m❯\xa0\x1b[90mrun the tests\x1b[39m", False),
+        ("\x1b[38;5;240m❯\xa0\x1b[39m", False),
+        ("\x1b[39m❯\xa0run the tests", True),
+        ("\x1b[38;5;240m❯\xa0\x1b[39mrun the tests", True),
+        # A typed command is drawn in a colour, and typed words before or
+        # after something grey still count.
+        ("\x1b[39m❯\xa0\x1b[38;5;153m/compact\x1b[39m", True),
+        ("\x1b[39m❯\xa0\x1b[38;2;87;105;247m/compact\x1b[39m", True),
+        ("\x1b[39m❯\xa0/model \x1b[38;5;240m[model]\x1b[39m", True),
+        ("\x1b[39m❯\xa0\x1b[38;5;255mwhite words\x1b[39m", True),
+        ("\x1b[39m❯\xa0\x1b[38;5;232mblack words\x1b[39m", True),
+    ],
+)
+def test_a_grey_suggestion_is_no_draft(line, held):
+    """A move waited, and Bring back was refused, for words nobody typed."""
+    assert ClaudeProvider().input_draft(_box(line)) is held
+
+
+def test_grey_counts_as_text_unless_asked():
+    assert dialogs.undimmed_text("\x1b[38;5;240mgrey\x1b[39m") == "grey"
