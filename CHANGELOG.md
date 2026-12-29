@@ -41,8 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Words for a session that moved go to it on the computer it lives on, and a
   suggestion Claude draws in the prompt box no longer counts as typed text
   (it held a move and refused Bring back).
-  A project with no remote: brought back, a session lands in its own folder
-  and branch again, not in a separate copy; when that isn't safe it says why.
 - **Merged is merged.** Work you merge yourself, before, during or after your
   Yes, by any kind of merge, reads Merged everywhere within seconds and goes
   on to its live check. A Yes on it says "Already merged".
