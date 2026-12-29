@@ -6,7 +6,7 @@ const toasts: { msg: string; opts?: { action?: { label: string; onClick: () => v
 vi.mock("../lib/toast", async (orig) => ({ ...(await orig<object>()), toast: (msg: string, opts?: never) => void toasts.push({ msg, opts }) }));
 
 import { boxAllows, giveBack, openTopBox, topBoxDraft, topBoxTake, topBoxText } from "../lib/topBoxOpen";
-import { heldBatches, leaveTrail, resetDispatch, useDispatch, type DBatch, type DPiece } from "../components/dispatch/dispatchStore";
+import { dropKept, undoKeep, heldBatches, leaveTrail, resetDispatch, useDispatch, type DBatch, type DPiece } from "../components/dispatch/dispatchStore";
 import { enterLine, keepsWords, lookWords, oneSendWords, saysTime } from "../components/omnibox/TopBox";
 import { useUi } from "../state/store";
 import { pieceOf } from "../components/omnibox/serverPlaces";
@@ -96,6 +96,18 @@ describe("closing over the trail", () => {
     expect(topBoxDraft.read()).toBe("");
     expect(toasts[1].msg).toContain("Couldn't undo it");
     expect(toasts[1].opts!.action!.label).toBe("Correct it");
+  });
+
+  it("Undo in the box keeps the words for its next opening, until they are sent again", async () => {
+    const b = batch({ pieces: [piece({ state: "waiting", quote: "add a footer", to: { kind: "session", title: "a" }, undo: { can: true, words: "" } })] });
+    const undo = vi.fn(async () => {
+      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "undone" }] }] });
+    });
+    useDispatch.setState({ batches: [b], shownId: "b1", undo });
+    await undoKeep("b1", b.pieces[0]);
+    expect(topBoxDraft.read()).toBe("add a footer");
+    dropKept(b.pieces[0]);
+    expect(topBoxDraft.read()).toBe("");
   });
 
   it("Choose keeps the words typed since", () => {

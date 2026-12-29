@@ -467,6 +467,8 @@ def is_question(text: str) -> bool:
         t,
     ):
         return False  # "have someone write the release notes": an order
+    if not t.endswith("?") and re.match(r"(?i)^(?:don['\u2019]?t|do\s+not|never)\b", t):
+        return False  # "dont merge api-docs yet": an order
     return (
         t.endswith("?")
         or bool(_QUESTION_RE.match(t))
@@ -545,7 +547,7 @@ def asks_status(text: str, rows: List[dict], strong) -> Optional[dict]:
 # --------------------------------------------------------------------------- #
 _REMIND_RE = re.compile(
     r"\b(?:remind\s+me|set\s+a\s+reminder|reminder|remember\s+to|"
-    r"don'?t\s+let\s+me\s+forget|note\s+to\s+self)\b(?:\s+(?:to|that|about))?",
+    r"don'?t\s+let\s+me\s+forget|note\s+to\s+self)\b(?:\s+(?:to|that|about)\b)?",
     re.I,
 )
 
@@ -762,7 +764,7 @@ _EVERY_RE = re.compile(
     re.I,
 )
 _TOMORROW_RE = re.compile(
-    r"\b(?P<w>tonight|tomorrow|tmrw|tmr|this\s+(?:morning|afternoon|evening)|"
+    r"\b(?P<w>(?:the\s+)?day\s+after\s+(?:tomorrow|tmrw|tmr)|tonight|tomorrow|tmrw|tmr|this\s+(?:morning|afternoon|evening)|"
     r"today|later\s+today|end\s+of\s+(?:the\s+)?day|eod)\b",
     re.I,
 )
@@ -783,7 +785,8 @@ _ON_DATE_RE = re.compile(
     r"\b(?:on\s+)?(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)(?:\s+of\s+(?P<mon>%s))?\b"
     r"|\b(?P<on>on\s+)?(?P<mon2>%s)\s+(?P<d2>\d{1,2})(?:st|nd|rd|th)?\b"
     r"(?(on)|(?=\s*(?:[,:]|to\b|at\b|$)))"
-    r"|\bon\s+(?P<d3>\d{1,2})\s+(?P<mon3>%s)\b" % (_MON_WORD, _MON_WORD, _MON_WORD),
+    r"|\b(?P<on3>on\s+)?(?P<d3>\d{1,2})\s+(?P<mon3>%s)\b"
+    r"(?(on3)|(?=\s*(?:[,:]|to\b|at\b|$)))" % (_MON_WORD, _MON_WORD, _MON_WORD),
     re.I,
 )
 #: "write a script that …": what is built runs at that time, not the task.
@@ -1098,7 +1101,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
                 return None  # "today" alone: work for now, said casually
             hm = (_PART_AT.get(part, 21 if part == "tonight" else 9), 0)
         day = base.date() + _dt.timedelta(
-            days=1 if w in ("tomorrow", "tmrw", "tmr") else 0
+            days=2 if "after" in w else 1 if w in ("tomorrow", "tmrw", "tmr") else 0
         )
         at = _dt.datetime(day.year, day.month, day.day, hm[0], hm[1])
         if at <= base and w not in ("tomorrow", "tmrw", "tmr"):
@@ -1443,6 +1446,138 @@ _TODO_RE = re.compile(
 )
 
 
+_CLOCK = r"\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\b)?"
+#: "half past 3", "quarter to 5".
+_PAST_TO_RE = re.compile(
+    r"\b(half|(?:a\s+)?quarter)\s+(past|to)\s+(\d{1,2})\b(\s*[ap]\.?m\b)?", re.I
+)
+#: "in an hour and a half", "in 2 and a half hours", "in 1.5 hours".
+_AND_HALF_RE = re.compile(
+    r"\bin\s+(?:(?P<a>an|one)\s+hour\s+and\s+a\s+half|"
+    r"(?P<n>\d{1,2}|two|three|four)\s+(?:hours\s+and\s+a\s+half|and\s+a\s+half\s+hours)|"
+    r"(?P<d>\d{1,2})\.5\s*(?:hours?|hrs?|h))\b",
+    re.I,
+)
+#: "an hour before the 3pm standup", "10 min before 3".
+_AHEAD_RE = re.compile(
+    r"\b(?P<n>\d{1,3}|an?|one|two|three|four|five|ten|half\s+an)\s+"
+    r"(?P<u>min(?:ute)?s?|hours?|hrs?|days?|weeks?)\s+(?:before|ahead\s+of|prior\s+to)\b",
+    re.I,
+)
+#: A time that is not one moment: "between 2 and 3", "before 9", "after 5",
+#: and a date in figures (1/5 is January or May).
+_NOT_A_MOMENT_RE = re.compile(
+    r"\bbetween\s+%s\s*(?:and|-)\s*%s|\b(?:before|after|until|till?)\s+%s(?![\w/])|"
+    r"(?:^|\bon\s+|\bby\s+|\bme\s+)\d{1,2}/\d{1,2}(?:/\d{2,4})?\b"
+    % (_CLOCK, _CLOCK, _CLOCK),
+    re.I,
+)
+_A_CLOCK_RE = re.compile(
+    r"\b(?:at|@)\s*\d|\d\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b(?:noon|midday|midnight)\b|"
+    r"\bin\s+(?:\d+|an?|half\s+an|one|two|three|four|five|ten)\s+(?:min|h)",
+    re.I,
+)
+
+
+def _plain_times(t: str, now: Optional[float]) -> str:
+    """``t`` with the ways of saying a time written the plain way."""
+
+    def past_to(m: "re.Match") -> str:
+        h = int(m.group(3))
+        mi = 30 if m.group(1).lower() == "half" else 15
+        if m.group(2).lower() == "to":
+            h, mi = (h - 1) or 12, 60 - mi
+        return "%d:%02d%s" % (h, mi, m.group(4) or "")
+
+    def half(m: "re.Match") -> str:
+        n = m.group("a") or m.group("n") or m.group("d")
+        n = _NUM.get(n.lower()) or (int(n) if n.isdigit() else 1)
+        return "in %d min" % (n * 60 + 30)
+
+    t = _PAST_TO_RE.sub(past_to, t)
+    t = _AND_HALF_RE.sub(half, t)
+    t = re.sub(
+        r"\b((?:at|around|by)\s+\d{1,2}(?::\d{2})?)\s*-?ish\b", r"\1", t, flags=re.I
+    )
+    if not (_TOMORROW_RE.search(t) or _WEEKDAY_RE.search(t) or _ON_DATE_RE.search(t)):
+        hour = _dt.datetime.fromtimestamp(time.time() if now is None else now).hour
+        t = re.sub(
+            r"^in\s+the\s+morning\b",
+            "tomorrow morning" if hour >= 4 else "this morning",
+            t,
+            flags=re.I,
+        )
+    return t
+
+
+def own_time(words: str, now: Optional[float] = None, loose: bool = False):
+    """When a reminder is for → as :func:`when`; ``{"unclear": …}`` for a time
+    said that is not read whole (judge 14: "an hour before the 3pm standup"
+    was kept for 15:00). A time is asked, never guessed."""
+    t = _plain_times(words, now)
+
+    def read(x: str):
+        return _before_day(x, now) or when(x, now) or bare_clock(x, now, loose=loose)
+
+    ahead = _AHEAD_RE.search(t)
+    if ahead:
+        n = _NUM.get(re.sub(r"\s+", " ", ahead.group("n").lower()))
+        n = float(ahead.group("n")) if n is None else n
+        u = ahead.group("u").lower()
+        unit = 1 if u.startswith("m") else 60 if u.startswith("h") else 1440
+        clocks = re.findall(
+            r"(?<![\w/:])(?:\d{1,2}:\d{2}(?:\s*[ap]\.?m)?|\d{1,2}\s*[ap]\.?m)\b"
+            r"|(?<=before )\d{1,2}(?![\w:/])",
+            t,
+            re.I,
+        )
+        day = _TOMORROW_RE.search(t) or _WEEKDAY_RE.search(t) or _ON_DATE_RE.search(t)
+        if unit >= 1440 or len(clocks) != 1:
+            return {"unclear": ahead.group(0)}
+        got = read("%s at %s to go" % (day.group(0) if day else "", clocks[0]))
+        if not got or not got.get("due"):
+            return {"unclear": ahead.group(0)}
+        base = _dt.datetime.fromtimestamp(time.time() if now is None else now)
+        at = _dt.datetime.fromisoformat(got["due"]) - _dt.timedelta(minutes=n * unit)
+        if at <= base:
+            return {"unclear": ahead.group(0)}
+        return {
+            "when": "Once " + _say(at, base),
+            "schedule": {"once": at.strftime("%Y-%m-%dT%H:%M")},
+            "prompt": words,
+            "due": at.strftime("%Y-%m-%dT%H:%M"),
+        }
+    dated = re.match(r"(?:(?:on|by)\s+)?\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", t, re.I)
+    if dated:
+        return {"unclear": dated.group(0)}
+    dayless = not (
+        _TOMORROW_RE.search(t) or _WEEKDAY_RE.search(t) or _ON_DATE_RE.search(t)
+    )
+    told = _FACT_RE.search(t)
+    if told and dayless and not _IN_RE.search(t) and not _EVERY_RE.search(t):
+        return {"unclear": told.group(0)}  # "that standup is at 10": when to say so?
+    odd = _NOT_A_MOMENT_RE.search(t)
+    if odd and not _A_CLOCK_RE.search(t[: odd.start()] + " " + t[odd.end() :]):
+        return {"unclear": odd.group(0).strip()}
+    got = read(t)
+    if got and not got.get("unclear") and not got.get("due"):
+        return {"unclear": got.get("when") or "", "repeats": True}
+    return got
+
+
+def _addressed(t: str, rows: List[dict]) -> bool:
+    """The words begin with a session: "tell release-notes the date changed
+    to monday", "theme-toggle needs to ship by friday". They are for it, not
+    for the person's own list."""
+    m = re.match(r"(?i)^(?:(?:please|ok|also)[\s,]+)*(?:tell|ask|let)\s+", t)
+    rest = t[m.end() :] if m else t
+    row, _how = named(" ".join(rest.split()[:4]), rows)
+    if row is None:
+        return False
+    first = re.split(r"[-_\s]+", _title(row).split("::")[-1].lower())[0]
+    return re.match(r"(?i)^(?:the\s+)?" + re.escape(first), rest) is not None
+
+
 def kind_of(
     text: str,
     rows: List[dict],
@@ -1483,11 +1618,7 @@ def kind_of(
     if todo and not explicit:
         # "todo: buy milk", "to do: renew passport": the person's own list.
         rest = todo.group("rest").strip()
-        got = (
-            _before_day(rest, now)
-            or when(rest, now)
-            or bare_clock(rest, now, loose=True)
-        )
+        got = own_time(rest, now, loose=True)
         if got and not got.get("unclear"):
             said = got["prompt"] or rest
             return {
@@ -1504,12 +1635,9 @@ def kind_of(
         }
     what = remind(t)
     if what is not None:
-        got = (
-            _before_day(what, now)
-            or when(what, now)
-            or when(t, now)
-            or bare_clock(what, now, loose=True)
-        )
+        got = own_time(what, now, loose=True) or own_time(t, now)
+        if got is None and time_left(what):
+            got = {"unclear": time_left(what)}
         if got and got.get("unclear"):
             return {
                 "kind": "remind",
@@ -1517,6 +1645,7 @@ def kind_of(
                 "due": "",
                 "when": "",
                 "unclear": got["unclear"],
+                **({"repeats": True} if got.get("repeats") else {}),
             }
         if got:
             said = re.sub(
@@ -1532,8 +1661,9 @@ def kind_of(
                 "when": got["when"],
             }
         return {"kind": "remind", "text": what or t, "due": "", "when": ""}
-    if not explicit and chore(t, rows):
-        got = _before_day(t, now) or when(t, now) or bare_clock(t, now)
+    addressed = explicit or _addressed(t, rows)
+    if not addressed and chore(t, rows):
+        got = own_time(t, now)
         if got and not got.get("unclear"):
             return {
                 "kind": "remind",
@@ -1574,6 +1704,8 @@ def kind_of(
         left = time_left(t)
         if left and not explicit:
             got = {"unclear": left}
+    if got is not None and addressed and not agent_work(got.get("prompt") or t):
+        return None  # "tell release-notes the date changed to monday": news
     if (
         got is not None
         and not got.get("unclear")

@@ -3405,7 +3405,11 @@ def _kind_piece(
         if k.get("unclear"):
             return _held(
                 text,
-                "“%s” is not a time I can read. When should it remind you?"
+                (
+                    "A reminder can't repeat yet (%s). When should it remind you?"
+                    if k.get("repeats")
+                    else "“%s” is not a time I can read. When should it remind you?"
+                )
                 % k["unclear"],
                 "kind",
                 [place_remind(k["text"], "", "")],

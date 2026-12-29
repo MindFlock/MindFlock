@@ -36,7 +36,7 @@ import { useBarItemShown } from "../bars/BarItem";
 import { EXAMPLE_TEXT } from "../omnibox/omniModel";
 import { splitThoughts } from "../omnibox/thoughts";
 import type { Instance } from "../../api/types";
-import { busyFor, noteFor, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
+import { busyFor, dropKept, noteFor, undoKeep, offerFor, useDispatch, type DBatch, type DPiece, type DPlace } from "./dispatchStore";
 import { KEEP_AS_IDEA } from "./sentMove";
 import "./Dispatch.css";
 
@@ -154,7 +154,10 @@ function Elsewhere({ piece, batch, held }: { piece: DPiece; batch: string; held:
   const d = useDispatch();
   const here = piece.to?.kind === "session" ? piece.to.title : "";
   const sessions = (instances || []).filter((i) => i.title && i.title !== here);
-  const go = (to: DPlace) => (held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to));
+  const go = (to: DPlace) => {
+    dropKept(piece);
+    return held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to);
+  };
   const moves = !held && movesLanded(piece);
   const entries: MenuEntry[] = [
     ...(sessions.length ? [{ kind: "group" as const, label: "Sessions" }] : []),
@@ -203,11 +206,14 @@ export function PieceRow({ batch, piece, byTitle, onCorrect }: { batch: string; 
   if (held) {
     (p.choices || []).slice(0, 2).forEach((c, k) => act("c" + k, choiceLabel(c), () => void d.pick(batch, p.id, k), { primary: k === 0 }));
   } else if (gone) {
-    act("again", "Send it again", () => void d.move(batch, p.id));
+    act("again", "Send it again", () => {
+      dropKept(p);
+      void d.move(batch, p.id);
+    });
   } else if (failed) {
     act("again", p.memory_confirm ? "Start anyway" : "Try again", () => void d.move(batch, p.id, undefined, !!p.memory_confirm));
   } else if (p.undo.can) {
-    act("undo", "Undo", () => void d.undo(batch, p.id), { title: p.undo.words });
+    act("undo", "Undo", () => void undoKeep(batch, p), { title: p.undo.words });
   } else if (typedSession && to?.kind === "session") {
     act("fix", "Send a correction…", () => onCorrect(to.title), { title: p.undo.words });
   }

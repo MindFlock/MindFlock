@@ -128280,6 +128280,16 @@ var HELD_FOR_S = 86400;
 function heldBatches(batches, now = Date.now()) {
 	return batches.filter((b) => now / 1e3 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held")).slice(-3).reverse();
 }
+async function undoKeep(batch, p) {
+	await useDispatch.getState().undo(batch, p.id);
+	const q = useDispatch.getState().batches.find((b) => b.id === batch)?.pieces.find((x) => x.id === p.id);
+	if (q?.state !== "undone" && q?.state !== "undoing" && q?.state !== "stopping") return;
+	const newer = topBoxDraft.read();
+	if (!newer.includes(p.quote)) topBoxDraft.save(newer ? p.quote + "\n" + newer : p.quote);
+}
+function dropKept(p) {
+	if (topBoxDraft.read() === p.quote) topBoxDraft.save("");
+}
 async function undoAndGiveBack(b, going) {
 	await Promise.all(going.map((p) => useDispatch.getState().undo(b.id, p.id)));
 	const s = useDispatch.getState();
@@ -128503,7 +128513,10 @@ function Elsewhere({ piece, batch, held }) {
 	const d = useDispatch();
 	const here = piece.to?.kind === "session" ? piece.to.title : "";
 	const sessions = (instances || []).filter((i) => i.title && i.title !== here);
-	const go = (to) => held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to);
+	const go = (to) => {
+		dropKept(piece);
+		return held ? d.pick(batch, piece.id, to) : d.move(batch, piece.id, to);
+	};
 	const moves = !held && movesLanded(piece);
 	const entries = [
 		...sessions.length ? [{
@@ -128575,9 +128588,12 @@ function PieceRow({ batch, piece, byTitle, onCorrect }) {
 		children: label
 	}, key));
 	if (held) (p.choices || []).slice(0, 2).forEach((c, k) => act("c" + k, choiceLabel(c), () => void d.pick(batch, p.id, k), { primary: k === 0 }));
-	else if (gone) act("again", "Send it again", () => void d.move(batch, p.id));
+	else if (gone) act("again", "Send it again", () => {
+		dropKept(p);
+		d.move(batch, p.id);
+	});
 	else if (failed) act("again", p.memory_confirm ? "Start anyway" : "Try again", () => void d.move(batch, p.id, void 0, !!p.memory_confirm));
-	else if (p.undo.can) act("undo", "Undo", () => void d.undo(batch, p.id), { title: p.undo.words });
+	else if (p.undo.can) act("undo", "Undo", () => void undoKeep(batch, p), { title: p.undo.words });
 	else if (typedSession && to?.kind === "session") act("fix", "Send a correction…", () => onCorrect(to.title), { title: p.undo.words });
 	const canMove = !busy && (held || gone || failed || p.state === "waiting" || p.state === "sent" || p.state === "queued");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {

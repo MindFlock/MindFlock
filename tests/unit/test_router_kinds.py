@@ -9,6 +9,8 @@ import json
 import os
 import types
 
+import time as _time
+
 import pytest
 
 from backend.web.core import message_kind as mk
@@ -690,3 +692,70 @@ def test_and_tell_another_session_is_a_second_message():
 )
 def test_and_tell_someone_is_part_of_the_work(words):
     assert len(_one(words)) == 1
+
+
+#: Tuesday 29 December 2026, 14:10.
+_TUESDAY = _time.mktime((2026, 12, 29, 14, 10, 0, 0, 0, -1))
+
+
+@pytest.mark.parametrize(
+    "words, due, text",
+    [
+        ("day after tomorrow to call the vet", "12-31T09:00", "Call the vet"),
+        ("to call the vet the day after tomorrow at 10", "12-31T10:00", "Call the vet"),
+        ("10 min before 3 to join the call", "12-29T14:50", None),
+        ("an hour before my 4pm call to eat", "12-29T15:00", None),
+        ("tomorrow 30 min before the 2pm demo to test the mic", "12-30T13:30", None),
+        ("in an hour and a half to leave", "12-29T15:40", "Leave"),
+        ("at quarter to 5 to leave", "12-29T16:45", "Leave"),
+        ("at half past 3 to leave", "12-29T15:30", "Leave"),
+        ("at 5ish to leave", "12-29T17:00", "Leave"),
+        ("in the morning to call sam", "12-30T09:00", "Call sam"),
+        ("5 jan to pay rent", "01-05T09:00", "Pay rent"),
+        ("tomorrow at 7 to run", "12-30T07:00", "Run"),
+        (
+            "at 5 to send the invoice before 9",
+            "12-29T17:00",
+            "Send the invoice before 9",
+        ),
+    ],
+)
+def test_a_reminders_time_is_read_whole(words, due, text):
+    k = mk.kind_of("remind me " + words, [], now=_TUESDAY)
+    assert k["kind"] == "remind" and k["due"].endswith(due), k
+    if text:
+        assert k["text"] == text
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "an hour before the 3pm standup to print the slides",  # 14:00 has gone
+        "2 days before friday to pack",
+        "tomorrow between 2 and 3 to call the bank",
+        "tonight to send the invoice before 9",
+        "on 12/31 to pay rent",
+        "1/5 at 10am to pay rent",
+        "after 5 to call mum",
+        "every day at 5 to stretch",
+        "that standup is at 10",
+    ],
+)
+def test_a_time_not_read_whole_is_asked_never_guessed(words):
+    k = mk.kind_of("remind me " + words, [], now=_TUESDAY)
+    assert k["kind"] == "remind" and k.get("unclear") and not k["due"], k
+
+
+@pytest.mark.parametrize(
+    "words, title",
+    [
+        ("tell release-notes the date changed to monday", "release-notes"),
+        ("tell docs-refresh the meeting is at 3pm", "docs-refresh"),
+        ("tell flaky-ci im going to lunch, back at 1", "flaky-ci"),
+        ("theme-toggle needs to ship by friday", "theme-toggle"),
+        ("dont merge api-docs yet", "api-docs"),
+    ],
+)
+def test_news_for_a_session_goes_to_it(words, title):
+    [p] = _one(words)
+    assert p["to"] and p["to"]["title"] == title, p

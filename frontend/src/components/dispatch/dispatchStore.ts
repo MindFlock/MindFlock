@@ -25,7 +25,7 @@ import { api, ApiError } from "../../api/client";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
 import { toast } from "../../lib/toast";
-import { giveBack, openTopBox } from "../../lib/topBoxOpen";
+import { giveBack, openTopBox, topBoxDraft } from "../../lib/topBoxOpen";
 
 // --------------------------------------------------------------------------- //
 // The server's shapes
@@ -358,6 +358,21 @@ export function heldBatches(batches: readonly DBatch[], now: number = Date.now()
     .filter((b) => now / 1000 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held"))
     .slice(-HELD_MAX)
     .reverse();
+}
+
+/** Undo on the trail in the box: the words are there again when the box
+ * opens next, unless they were sent again from the trail (judge 14). */
+export async function undoKeep(batch: string, p: Pick<DPiece, "id" | "quote">): Promise<void> {
+  await useDispatch.getState().undo(batch, p.id);
+  const q = useDispatch.getState().batches.find((b) => b.id === batch)?.pieces.find((x) => x.id === p.id);
+  if (q?.state !== "undone" && q?.state !== "undoing" && q?.state !== "stopping") return;
+  const newer = topBoxDraft.read();
+  if (!newer.includes(p.quote)) topBoxDraft.save(newer ? p.quote + "\n" + newer : p.quote);
+}
+
+/** Sent again after all: the kept words go. */
+export function dropKept(p: Pick<DPiece, "quote">): void {
+  if (topBoxDraft.read() === p.quote) topBoxDraft.save("");
 }
 
 /** Undo in the notice: the words come back only when the server took them
