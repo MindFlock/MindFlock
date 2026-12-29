@@ -507,6 +507,19 @@ def asks_help(
     return False
 
 
+#: After the question, something to do: "…, it should also export the
+#: refunds", "…, could you make it run 50 times", "… and please add a test".
+_THEN_ASKS_RE = re.compile(
+    r"\w[,;.?!\u2014-]*\s+(?:(?:and|but|also|then|so)\s+)*(?:"
+    r"(?:it|that|this|they)\s+(?:should|must|needs?\s+to|has\s+to|ought\s+to)\b"
+    r"|(?:could|can|would|will)\s+(?:you|it|u)\s+(?:please\s+|also\s+)?(?!see\b|tell\b|show\b)\w+"
+    r"|(?:please|pls)\s+(?!tell\b|show\b)\w+)"
+    r"|[,;.?!]\s*(?:and\s+|also\s+|then\s+)*(?:make|add|fix|change|remove|run|write|"
+    r"update|use|test|rename|move|check|keep|stop|skip|include|export)\b",
+    re.I,
+)
+
+
 def asks_status(text: str, rows: List[dict], strong) -> Optional[dict]:
     """A question about a session or its work → that row, or None: it reads
     as a question, and names one session (its name in any spacing, a slip
@@ -517,6 +530,8 @@ def asks_status(text: str, rows: List[dict], strong) -> Optional[dict]:
         return None
     if _HOWTO_RE.match(t):
         return None  # "how do i …" asks how, not how it goes
+    if _THEN_ASKS_RE.search(t):
+        return None  # "how is x doing, it should also export …": a request
     row, how = named(t, rows)
     if row is None and how != "many":
         if not _PROGRESS_RE.search(t):
@@ -888,6 +903,47 @@ def _strip(t: str, spans: List[Tuple[int, int]]) -> str:
     return out[:1].upper() + out[1:]
 
 
+#: A clock right after its day: " at 9", ", 9:30", " morning at 10", " 3pm".
+_OWN_CLOCK_RE = re.compile(
+    r"(?:\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night))?(?:\s*,)?\s*"
+    r"(?:(?:at|@|around|by)\s*\d{1,2}(?::\d{2})?|\d{1,2}:\d{2}|\d{1,2}\s*[ap]\.?m)\b",
+    re.I,
+)
+_FAR_CLOCK_RE = re.compile(
+    r"\b(?:at|around|by)\s+(?:(?P<word>noon|midday|midnight)\b|"
+    r"(?P<h>\d{1,2})(?P<m>:\d{2})?(?=\s*[.!?]*$))",
+    re.I,
+)
+#: "…that the flight is at 6": the clock is part of what is said.
+_FACT_RE = re.compile(
+    r"\b(?:that|is|are|was|starts?|begins?|leaves?|lands?|opens?|closes?|ends?)\b", re.I
+)
+
+
+def _far_clock(t: str, start: int) -> str:
+    """``t`` with the clock its day (ending at ``start``) goes with written
+    with am or pm: "at noon", "at midnight" (the end of that day), or a
+    clock that ends the words: 1 to 6 is the afternoon, 7 to 11 the morning,
+    unless the words name the part of the day; "at 15:00" as it is."""
+    m = _FAR_CLOCK_RE.search(t, start)
+    if not m or _FACT_RE.search(t[start : m.start()]):
+        return t
+    if m.group("word"):
+        said = "11:59pm" if m.group("word").lower() == "midnight" else "12pm"
+    else:
+        h, mi = int(m.group("h")), m.group("m") or ""
+        if h > 23:
+            return t
+        if h > 12 or h == 0:
+            said = "%d%s%s" % (h - 12 if h > 12 else 12, mi, "pm" if h > 12 else "am")
+        else:
+            early = re.search(r"\bmorning\b", t, re.I)
+            late = re.search(r"\b(?:tonight|evening|night|afternoon)\b", t, re.I)
+            pm = not early and (h == 12 or h <= 6 or bool(late))
+            said = "%d%s%s" % (h, mi, "pm" if pm else "am")
+    return t[: m.start()] + "at " + said + t[m.end() :]
+
+
 #: "at 6 tonight", "at 9:30 tomorrow": read as "tonight at 6".
 _CLOCK_THEN_DAY_RE = re.compile(
     r"\b(?:at|around|by)\s+(?P<clock>\d{1,2}(?::\d{2})?)\s+"
@@ -906,6 +962,20 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
     tests")."""
     t = str(text or "")
     t = _CLOCK_THEN_DAY_RE.sub(r"\g<day> at \g<clock>", t)
+    said = next(
+        (
+            x
+            for r in (_EVERY_RE, _TOMORROW_RE, _WEEKDAY_RE, _ON_DATE_RE, _IN_RE)
+            if (x := r.search(t))
+        ),
+        None,
+    )
+    own = said is not None and bool(_OWN_CLOCK_RE.match(t[said.end() :]))
+    if said is not None and not own:
+        # "tomorrow at noon", "tomorrow to call at 3", "friday at 18:30":
+        # the clock that belongs to the day. A day with its own clock keeps
+        # every other word ("tomorrow at 9 to call sam at 3").
+        t = _far_clock(t, said.end())
     base = _dt.datetime.fromtimestamp(time.time() if now is None else now).replace(
         second=0, microsecond=0
     )
@@ -984,10 +1054,12 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
             )
         )
         at = base + delta
+        end = m.end()
         if delta >= _dt.timedelta(days=1):
-            hm, part, _e = _clock_after(t, m.end())
+            hm, part, end = _clock_after(t, m.end())
             at = at.replace(hour=hm[0] if hm else 9, minute=hm[1] if hm else 0)
-        return once(at, [m.span()])
+            return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
+        return once(at, [(m.start(), end)])
     m = _TOMORROW_RE.search(t)
     if m:
         w = re.sub(r"\s+", " ", m.group("w").lower())
@@ -1021,7 +1093,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         at = _dt.datetime(day.year, day.month, day.day, hm[0], hm[1])
         if at <= base and w not in ("tomorrow", "tmrw", "tmr"):
             at += _dt.timedelta(days=1)
-        return once(at, [(m.start(), end), _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
     m = _NEXT_WEEK_RE.search(t)
     day_m = _WEEKDAY_RE.search(t)
     if day_m and _day_meant(t, day_m):
@@ -1049,7 +1121,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         spans = [(day_m.start(), end)]
         if m:
             spans.append(m.span())
-        return once(at, spans + [_clock_span(t)])
+        return once(at, spans + [(0, 0) if own else _clock_span(t)])
     if m:
         w = m.group(0).lower()
         hm, part, end = _clock_after(t, m.end())
@@ -1063,7 +1135,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
         at = _dt.datetime(day.year, day.month, day.day, hm[0], hm[1])
         if at <= base:
             at += _dt.timedelta(days=7)
-        return once(at, [(m.start(), end), _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
     m = _ON_DATE_RE.search(t)
     if m:
         d = int(m.group("d") or m.group("d2") or m.group("d3"))
@@ -1090,7 +1162,7 @@ def when(text: str, now: Optional[float] = None) -> Optional[dict]:
                     at = _dt.datetime(y, mo, d, hm[0], hm[1])
         except ValueError:
             return {"unclear": m.group(0)}
-        return once(at, [(m.start(), end), _clock_span(t)])
+        return once(at, [(m.start(), end), (0, 0) if own else _clock_span(t)])
     return None
 
 
@@ -1311,6 +1383,11 @@ def _timed_order(t: str, rows: List[dict], now: Optional[float]) -> Optional[dic
         got = bare_clock(t, now, loose=True)
     elif got is None:
         got = bare_clock(t, now)
+    if not got:
+        # "stop everything in an hour": the wait ends the order.
+        m = _IN_RE.search(t)
+        if m and not t[m.end() :].strip(" .!"):
+            got = when(m.group(0) + ", " + t[: m.start()], now)
     if not got or got.get("unclear") or not got.get("when"):
         return None
     left = (got.get("prompt") or "").strip(" ,.;")

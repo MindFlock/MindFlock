@@ -286,7 +286,7 @@ describe("no Router window, no Router word (T-056)", () => {
     expect(box).toContain("onMore={() => openDispatch()}");
     expect(code("components/dispatch/Dispatch.tsx")).toContain('<button type="button" className="tbx-more" onClick={onMore}>');
     expect(box).toContain("<RecentlySent");
-    expect(box).toContain("onUndo: (t) => openTopBox(t),");
+    expect(box).toContain("onUndo: (t) => giveBack(t),");
     expect(code("components/whatsNew/actions.ts")).toContain("router: () => openRecentlySent(),");
   });
   it("the work box's Send waits 4 s with Undo (sendLater), never a bare send", () => {

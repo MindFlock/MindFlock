@@ -32167,22 +32167,44 @@ function subscribeCardWords(fn) {
 //#region src/lib/topBoxOpen.ts
 var topBoxText = { text: null };
 var DRAFT_KEY = "mf-topbox-draft";
+var ASIDE_KEY = "mf-topbox-aside";
 var draft = null;
+function stored(key) {
+	try {
+		return sessionStorage.getItem(key) || "";
+	} catch {
+		return "";
+	}
+}
+function store(key, text) {
+	try {
+		if (text) sessionStorage.setItem(key, text);
+		else sessionStorage.removeItem(key);
+	} catch {}
+}
+var aside = null;
 var topBoxDraft = {
 	read() {
-		if (draft === null) try {
-			draft = sessionStorage.getItem(DRAFT_KEY) || "";
-		} catch {
-			draft = "";
+		if (draft === null) draft = stored(DRAFT_KEY);
+		if (!draft) {
+			draft = aside ?? stored(ASIDE_KEY);
+			aside = "";
+			store(ASIDE_KEY, "");
+			if (draft) store(DRAFT_KEY, draft);
 		}
 		return draft;
 	},
+	setAside() {
+		const now = topBoxDraft.read();
+		if (!now) return;
+		aside = now;
+		draft = "";
+		store(ASIDE_KEY, now);
+		store(DRAFT_KEY, "");
+	},
 	save(text) {
 		draft = text.trim() ? text : "";
-		try {
-			if (draft) sessionStorage.setItem(DRAFT_KEY, draft);
-			else sessionStorage.removeItem(DRAFT_KEY);
-		} catch {}
+		store(DRAFT_KEY, draft);
 	}
 };
 function boxAllows(t, panel) {
@@ -32192,8 +32214,20 @@ function boxAllows(t, panel) {
 	if (el.closest(".xterm")) return false;
 	return !!el.closest(".mf-float, [role='dialog'], [role='alertdialog'], [role='menu']");
 }
+var topBoxTake = { now: null };
+function giveBack(words) {
+	const newer = topBoxDraft.read();
+	const both = newer && !newer.includes(words) ? words + "\n" + newer : newer || words;
+	topBoxDraft.save(both);
+	openTopBox(both);
+}
 function openTopBox(text) {
 	const ui = useUi.getState();
+	if (text !== void 0 && (!text || text !== topBoxDraft.read())) topBoxDraft.setAside();
+	if (text !== void 0 && ui.openDialog === "palette" && topBoxTake.now) {
+		topBoxTake.now(text);
+		return;
+	}
 	if (text !== void 0) topBoxText.text = text;
 	if (ui.openDialog !== "palette") ui.openDialogFor("palette");
 }
@@ -128246,6 +128280,20 @@ var HELD_FOR_S = 86400;
 function heldBatches(batches, now = Date.now()) {
 	return batches.filter((b) => now / 1e3 - b.at < HELD_FOR_S && b.pieces.some((p) => p.state === "held")).slice(-3).reverse();
 }
+async function undoAndGiveBack(b, going) {
+	await Promise.all(going.map((p) => useDispatch.getState().undo(b.id, p.id)));
+	const s = useDispatch.getState();
+	const now = s.batches.find((x) => x.id === b.id);
+	const back = going.filter((p) => {
+		const q = now?.pieces.find((x) => x.id === p.id);
+		return !!q && (q.state === "undone" || q.state === "undoing" || q.state === "stopping");
+	});
+	if (back.length) giveBack(back.length === b.pieces.length && b.text ? b.text : back.map((p) => p.quote).join("\n"));
+	const gone = going.filter((p) => !back.includes(p));
+	if (!gone.length) return;
+	const why = noteFor(s, b.id, gone[0].id);
+	toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), { error: true });
+}
 function leaveTrail(now = Date.now()) {
 	const s = useDispatch.getState();
 	const b = shownBatch(s);
@@ -128258,12 +128306,11 @@ function leaveTrail(now = Date.now()) {
 		const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
 		toast((going.length === 1 ? "Sending it" : "Sending " + going.length + " thoughts") + extra, {
 			icon: "st-waiting",
-			duration: Math.max(2e3, Math.ceil(left * 1e3)),
+			duration: Math.max(1e3, Math.ceil(left * 1e3)),
 			action: {
 				label: "Undo",
 				onClick: () => {
-					for (const p of going) useDispatch.getState().undo(b.id, p.id);
-					openTopBox(going.length === b.pieces.length && b.text ? b.text : going.map((p) => p.quote).join("\n"));
+					undoAndGiveBack(b, going);
 				}
 			}
 		});
@@ -129133,6 +129180,18 @@ function TopBox({ host }) {
 		fieldRef.current?.select();
 	}, [open, text]);
 	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		topBoxTake.now = (t) => {
+			if (t) write(t);
+			else setText("");
+			setCursor(0);
+			fieldRef.current?.focus();
+		};
+		return () => {
+			topBoxTake.now = null;
+		};
+	}, [open, write]);
+	(0, import_react.useEffect)(() => {
 		if (!open || pickerOpen) return;
 		const onFocus = (e) => {
 			if (!boxAllows(e.target, panelRef.current)) fieldRef.current?.focus();
@@ -129185,7 +129244,7 @@ function TopBox({ host }) {
 		const onDown = (e) => {
 			const t = e.target;
 			if (!t || panelRef.current?.contains(t)) return;
-			if (t.closest?.(".mf-float, #tb-box, [role='dialog']:not(#palette)")) return;
+			if (t.closest?.(".mf-float, #tb-box, .ui-toasts, [role='dialog']:not(#palette)")) return;
 			closeDialog();
 		};
 		document.addEventListener("mousedown", onDown, true);
@@ -129308,7 +129367,7 @@ function TopBox({ host }) {
 			write("");
 			close();
 		},
-		onUndo: (t) => openTopBox(t),
+		onUndo: (t) => giveBack(t),
 		lead
 	});
 	const unknownAt = (0, import_react.useMemo)(() => mode === "one" && !guest && !stopAsk ? unknownAtName(text, names, wb.data ? wb.data.match?.how ?? "" : void 0) : null, [
@@ -129779,7 +129838,7 @@ function TopBox({ host }) {
 			if (!r.moves) setCursor(0);
 			return;
 		}
-		write("");
+		if (!keepsWords(r.key, text)) write("");
 		close();
 		r.run?.();
 	};
@@ -129909,7 +129968,7 @@ function TopBox({ host }) {
 						value: text,
 						onChange: (e) => {
 							write(e.target.value);
-							if (batch) useDispatch.getState().hideTrail();
+							if (batch) leaveTrail();
 							if (sentOn) useSentView.getState().set(false);
 							if (!e.target.value.trim()) setOnePlace(false);
 							setCursor(0);
@@ -130025,8 +130084,11 @@ function TopBox({ host }) {
 function hiddenDest(mode, piece) {
 	return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
 }
+function keepsWords(rowKey, text) {
+	return /^(?:look:|ask:needs-you|s:)/.test(rowKey) && text.trim().split(/\s+/).length >= 4;
+}
 function saysTime(text) {
-	return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening))/i.test(text);
+	return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening)|in (?:an?|half an|\d+|two|three|five|ten) (?:min(?:ute)?s?|hours?|hrs?))\b/i.test(text);
 }
 function lookWords(tab, name) {
 	if (tab === "diff") return {
@@ -130057,8 +130119,7 @@ function placeLabel(p) {
 function enterLine(mode, one, ready) {
 	if (mode === "one" && one) {
 		if (one.to) return "→ " + placeLabel(one.to);
-		if (one.choices.length) return one.why || "Not sure where this goes";
-		return LOOKING;
+		return one.why || "Not sure where this goes";
 	}
 	return ready ? "each goes where its line says" : LOOKING;
 }

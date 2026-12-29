@@ -3270,8 +3270,8 @@ def _kind_piece(
         what = "all" if k.get("all") else k.get("title") or ""
         p = _held(
             text,
-            "MindFlock can't %s %s at a set time yet (%s). Do it now, or keep a "
-            "reminder?"
+            "MindFlock can't %s %s at a set time yet (%s). Keep a reminder "
+            "for it instead?"
             % (
                 _COMMAND_WORDS.get(k["verb"], k["verb"]).lower(),
                 what,
@@ -3693,6 +3693,8 @@ def _no_question_sent(t: str, p: dict, rows: List[dict]) -> dict:
     howto = bool(_mk._HOWTO_RE.match(_mk.unpreface(t)))
     if howto and not to:
         return p  # "how do I …" asks how, not how a session's work goes
+    if _mk._THEN_ASKS_RE.search(t):
+        return p  # "what about x, could you make it …": something to do
     if not to and p.get("choices") and p.get("ask") is None and p.get("how") == "words":
         first = p["choices"][0]
         if (

@@ -25,7 +25,7 @@ import { api, ApiError } from "../../api/client";
 import { holdWorking } from "../../state/queries";
 import { noteSent } from "../../lib/tileState";
 import { toast } from "../../lib/toast";
-import { openTopBox } from "../../lib/topBoxOpen";
+import { giveBack, openTopBox } from "../../lib/topBoxOpen";
 
 // --------------------------------------------------------------------------- //
 // The server's shapes
@@ -360,6 +360,23 @@ export function heldBatches(batches: readonly DBatch[], now: number = Date.now()
     .reverse();
 }
 
+/** Undo in the notice: the words come back only when the server took them
+ * back; pressed too late, it says so (judge 13). */
+export async function undoAndGiveBack(b: DBatch, going: readonly DPiece[]): Promise<void> {
+  await Promise.all(going.map((p) => useDispatch.getState().undo(b.id, p.id)));
+  const s = useDispatch.getState();
+  const now = s.batches.find((x) => x.id === b.id);
+  const back = going.filter((p) => {
+    const q = now?.pieces.find((x) => x.id === p.id);
+    return !!q && (q.state === "undone" || q.state === "undoing" || q.state === "stopping");
+  });
+  if (back.length) giveBack(back.length === b.pieces.length && b.text ? b.text : back.map((p) => p.quote).join("\n"));
+  const gone = going.filter((p) => !back.includes(p));
+  if (!gone.length) return;
+  const why = noteFor(s, b.id, gone[0].id);
+  toast((gone.length === 1 ? "Couldn't undo it" : "Couldn't undo " + gone.length + " of them") + (why ? ": " + why : ": it already went"), { error: true });
+}
+
 /** The box closes over its trail. What the trail could still do stays on
  * screen: Undo while a piece has not gone, a held piece's place (judge 12,
  * blockers 2 and 3). */
@@ -375,13 +392,11 @@ export function leaveTrail(now: number = Date.now()): void {
     const extra = held.length ? " · " + held.length + " not sent yet: open the box to place " + (held.length === 1 ? "it" : "them") : "";
     toast((going.length === 1 ? "Sending it" : "Sending " + going.length + " thoughts") + extra, {
       icon: "st-waiting",
-      duration: Math.max(2000, Math.ceil(left * 1000)),
+      duration: Math.max(1000, Math.ceil(left * 1000)),
       action: {
         label: "Undo",
         onClick: () => {
-          for (const p of going) void useDispatch.getState().undo(b.id, p.id);
-          // The words come back in the box, to change or send elsewhere.
-          openTopBox(going.length === b.pieces.length && b.text ? b.text : going.map((p) => p.quote).join("\n"));
+          void undoAndGiveBack(b, going);
         },
       },
     });

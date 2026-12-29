@@ -70,3 +70,92 @@ def test_a_message_without_a_place_is_not_lost(fleet, surface):
     held.get_by_role("button", name="Elsewhere…").click()
     page.get_by_role("menuitem", name="Save as an idea").click()
     expect(held).to_have_count(0, timeout=20_000)
+
+
+def _send_idea(page, words):
+    _open(page)
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("idea: " + words)
+    first = page.locator("#palette .tbx-row").first
+    expect(first).to_contain_text("idea", timeout=10_000)
+    page.keyboard.press("Enter")
+    expect(page.locator("#palette .dsp-piece")).to_be_visible(timeout=20_000)
+    page.keyboard.press("Escape")
+
+
+def test_undo_works_with_the_box_open_again(fleet, surface):
+    page = surface("desk", "")
+    _send_idea(page, "dark mode for the pdf")
+    _open(page)
+    undo = page.locator(".ui-toasts").get_by_role("button", name="Undo")
+    # A real press: down and up where the button is.
+    spot = undo.bounding_box()
+    page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+    page.mouse.down()
+    page.wait_for_timeout(80)
+    page.mouse.up()
+    box = page.locator("#palette-input")
+    expect(box).to_have_value("idea: dark mode for the pdf")
+    page.wait_for_timeout(6000)
+    last = fleet.get("/api/dispatch")["batches"][-1]
+    assert [p["state"] for p in last["pieces"]] == ["undone"]
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")
+
+
+def test_undo_keeps_newer_words(fleet, surface):
+    page = surface("desk", "")
+    _send_idea(page, "a map of the repo")
+    _open(page)
+    page.keyboard.type("a newer thought")
+    page.keyboard.press("Escape")
+    page.locator(".ui-toasts").get_by_role("button", name="Undo").click()
+    box = page.locator("#palette-input")
+    expect(box).to_have_value("idea: a map of the repo\na newer thought")
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")
+
+
+def test_typing_the_next_thought_keeps_undo_on_screen(fleet, surface):
+    page = surface("desk", "")
+    _open(page)
+    page.keyboard.type("idea: a quieter bell")
+    first = page.locator("#palette .tbx-row").first
+    expect(first).to_contain_text("idea", timeout=10_000)
+    page.keyboard.press("Enter")
+    expect(page.locator("#palette .dsp-piece")).to_be_visible(timeout=20_000)
+    page.keyboard.type("and the next one")
+    undo = page.locator(".ui-toasts").get_by_role("button", name="Undo")
+    expect(undo).to_be_visible(timeout=3000)
+    undo.click()
+    box = page.locator("#palette-input")
+    expect(box).to_have_value("idea: a quieter bell\nand the next one")
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")
+
+
+def test_choose_in_the_notice_keeps_newer_words(fleet, surface):
+    page = surface("desk", "")
+    _open(page)
+    page.keyboard.type("the other thing is broken again on the form")
+    first = page.locator("#palette .tbx-row").first
+    expect(first).to_contain_text("Choose where it goes", timeout=10_000)
+    page.keyboard.press("Enter")
+    held = page.locator("#palette .dsp-piece.is-held")
+    expect(held).to_be_visible(timeout=20_000)
+    page.keyboard.press("Escape")
+    _open(page)
+    page.keyboard.type("newer words")
+    page.locator(".ui-toasts").get_by_role("button", name="Choose").click()
+    expect(held).to_be_visible(timeout=10_000)
+    held.get_by_role("button", name="Elsewhere…").click()
+    page.get_by_role("menuitem", name="Save as an idea").click()
+    expect(held).to_have_count(0, timeout=20_000)
+    page.keyboard.press("Escape")
+    expect(_open(page)).to_have_value("newer words")
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")

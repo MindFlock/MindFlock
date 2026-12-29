@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const toasts: { msg: string; opts?: { action?: { label: string; onClick: () => void }; duration?: number } }[] = [];
 vi.mock("../lib/toast", async (orig) => ({ ...(await orig<object>()), toast: (msg: string, opts?: never) => void toasts.push({ msg, opts }) }));
 
-import { boxAllows, topBoxDraft, topBoxText } from "../lib/topBoxOpen";
+import { boxAllows, giveBack, openTopBox, topBoxDraft, topBoxTake, topBoxText } from "../lib/topBoxOpen";
 import { heldBatches, leaveTrail, resetDispatch, useDispatch, type DBatch, type DPiece } from "../components/dispatch/dispatchStore";
-import { lookWords, oneSendWords, saysTime } from "../components/omnibox/TopBox";
+import { enterLine, keepsWords, lookWords, oneSendWords, saysTime } from "../components/omnibox/TopBox";
+import { useUi } from "../state/store";
 import { pieceOf } from "../components/omnibox/serverPlaces";
 
 const piece = (over: Partial<DPiece>): DPiece => ({ id: "p1", quote: "Fix the form", text: "Fix the form", to: null, state: "held", undo: { can: false, words: "" }, ...over });
@@ -30,17 +31,80 @@ describe("words typed and not sent", () => {
   });
 });
 
+describe("words are never overwritten", () => {
+  it("Undo puts the old words above newer ones", () => {
+    topBoxDraft.save("a newer thought");
+    giveBack("the old one");
+    expect(topBoxDraft.read()).toBe("the old one\na newer thought");
+  });
+  it("Undo with nothing newer gives just the words", () => {
+    giveBack("the old one");
+    expect(topBoxDraft.read()).toBe("the old one");
+  });
+  it("text handed to the box sets the words there aside, and they come back", () => {
+    topBoxDraft.save("half a thought");
+    openTopBox("@api-auth ");
+    topBoxDraft.save("@api-auth use the cache");
+    topBoxDraft.save("");
+    expect(topBoxDraft.read()).toBe("half a thought");
+  });
+  it("an open box takes the text at once", () => {
+    const got: string[] = [];
+    useUi.setState({ openDialog: "palette" });
+    topBoxTake.now = (t) => void got.push(t);
+    giveBack("back again");
+    topBoxTake.now = null;
+    useUi.setState({ openDialog: null });
+    expect(got).toEqual(["back again"]);
+  });
+  it("a sentence that only opened a session is kept; a name or a command is not", () => {
+    expect(keepsWords("look:billing-export", "how is billing-export doing, also export refunds")).toBe(true);
+    expect(keepsWords("look:billing-export", "hows billing-export")).toBe(false);
+    expect(keepsWords("verb:close", "please close the billing export session")).toBe(false);
+  });
+  it("a held thought with no place says why, never Looking", () => {
+    expect(enterLine("one", pieceOf({ quote: "x", to: null, why: "Not at a set time yet" }), true)).toBe("Not at a set time yet");
+  });
+});
+
 describe("closing over the trail", () => {
-  it("keeps Undo while a message has not gone, and gives the words back", () => {
-    const undo = vi.fn(async () => {});
-    const b = batch({ pieces: [piece({ state: "waiting", to: { kind: "session", title: "a" }, seconds_left: 4, undo: { can: true, words: "" } })] });
+  it("keeps Undo while a message has not gone, and gives the words back", async () => {
+    const undo = vi.fn(async () => {
+      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "undone" }] }] });
+    });
+    const b: DBatch = batch({ pieces: [piece({ state: "waiting", to: { kind: "session", title: "a" }, seconds_left: 4, undo: { can: true, words: "" } })] });
     useDispatch.setState({ batches: [b], shownId: "b1", undo });
     leaveTrail();
     expect(useDispatch.getState().shownId).toBeNull();
     expect(toasts[0].opts?.action?.label).toBe("Undo");
     toasts[0].opts!.action!.onClick();
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(undo).toHaveBeenCalledWith("b1", "p1");
-    expect(topBoxText.text).toBe("Fix the form");
+    expect(topBoxDraft.read()).toBe("Fix the form");
+  });
+
+  it("Undo too late says so and gives nothing back", async () => {
+    const b = batch({ pieces: [piece({ state: "waiting", to: { kind: "session", title: "a" }, seconds_left: 0.2, undo: { can: true, words: "" } })] });
+    const undo = vi.fn(async () => {
+      useDispatch.setState({ batches: [{ ...b, pieces: [{ ...b.pieces[0], state: "sent" }] }] });
+    });
+    useDispatch.setState({ batches: [b], shownId: "b1", undo });
+    leaveTrail();
+    toasts[0].opts!.action!.onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(topBoxDraft.read()).toBe("");
+    expect(toasts[1].msg).toContain("Couldn't undo it");
+  });
+
+  it("Choose keeps the words typed since", () => {
+    useDispatch.setState({ batches: [batch({})], shownId: "b1" });
+    leaveTrail();
+    topBoxDraft.save("newer words");
+    toasts[0].opts!.action!.onClick();
+    topBoxDraft.save("and others");
+    topBoxDraft.save("");
+    expect(topBoxDraft.read()).toBe("newer words");
   });
 
   it("says a held message still needs a place, and shows it again", () => {

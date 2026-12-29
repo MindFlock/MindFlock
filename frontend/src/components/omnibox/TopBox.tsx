@@ -95,7 +95,7 @@ import { heldBatches, leaveTrail, shownBatch, useDispatch } from "../dispatch/di
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
 import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
-import { boxAllows, openTopBox, toggleTopBox, topBoxDraft, topBoxText } from "../../lib/topBoxOpen";
+import { boxAllows, openTopBox, toggleTopBox, topBoxDraft, topBoxTake, topBoxText, giveBack } from "../../lib/topBoxOpen";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -421,6 +421,21 @@ export function TopBox({ host }: { host: KeymapHost }) {
     fieldRef.current?.select();
   }, [open, text]);
 
+  // Text handed over while it is open (Undo in a notice, "Choose"): "" shows
+  // the trail; the words typed so far stay kept.
+  useEffect(() => {
+    if (!open) return;
+    topBoxTake.now = (t) => {
+      if (t) write(t);
+      else setText("");
+      setCursor(0);
+      fieldRef.current?.focus();
+    };
+    return () => {
+      topBoxTake.now = null;
+    };
+  }, [open, write]);
+
   // While it is open the keyboard is the box's. A session just clicked gives
   // its terminal the focus a moment later: the box takes it back, and a key
   // aimed at anything under the box never gets there.
@@ -477,7 +492,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     const onDown = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t || panelRef.current?.contains(t)) return;
-      if (t.closest?.(".mf-float, #tb-box, [role='dialog']:not(#palette)")) return;
+      if (t.closest?.(".mf-float, #tb-box, .ui-toasts, [role='dialog']:not(#palette)")) return;
       closeDialog();
     };
     document.addEventListener("mousedown", onDown, true);
@@ -588,7 +603,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       close();
     },
     // The send's toast Undo: the words come back in the box, to send elsewhere.
-    onUndo: (t) => openTopBox(t),
+    onUndo: (t) => giveBack(t),
     lead,
   });
 
@@ -995,7 +1010,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
       if (!r.moves) setCursor(0);
       return;
     }
-    write("");
+    // A whole sentence that only opened something is not done with: it stays
+    // for the next opening (judge 13: a request that began like a question).
+    if (!keepsWords(r.key, text)) write("");
     close();
     r.run?.();
   };
@@ -1108,7 +1125,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
             value={text}
             onChange={(e) => {
               write(e.target.value);
-              if (batch) useDispatch.getState().hideTrail();
+              if (batch) leaveTrail(); // Undo stays, in a notice
               if (sentOn) useSentView.getState().set(false);
               if (!e.target.value.trim()) setOnePlace(false);
               setCursor(0);
@@ -1211,10 +1228,15 @@ export function hiddenDest(mode: string, piece: Pick<Piece, "to"> | null | undef
   return mode === "one" && piece?.to?.kind === "new" ? "new" : "";
 }
 
+/** Rows that only open a place, and words long enough to be a message. */
+export function keepsWords(rowKey: string, text: string): boolean {
+  return /^(?:look:|ask:needs-you|s:)/.test(rowKey) && text.trim().split(/\s+/).length >= 4;
+}
+
 /** The words name a time of day or a day near: a command in them is for
  * then, not for now. */
 export function saysTime(text: string): boolean {
-  return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening))/i.test(text);
+  return /\b(?:(?:at|by|around)\s+(?:\d{1,2}(?::\d{2})?\b|noon|midnight)|\d{1,2}(?::\d{2})?\s?[ap]\.?m\b|tonight|tomorrow|this (?:morning|afternoon|evening)|in (?:an?|half an|\d+|two|three|five|ten) (?:min(?:ute)?s?|hours?|hrs?))\b/i.test(text);
 }
 
 /** The row that opens a session for what was asked about it. */
@@ -1244,8 +1266,9 @@ function placeLabel(p: Place): string {
 export function enterLine(mode: string, one: Piece | null, ready: boolean): string {
   if (mode === "one" && one) {
     if (one.to) return "→ " + placeLabel(one.to);
-    if (one.choices.length) return one.why || "Not sure where this goes";
-    return LOOKING;
+    // Its reason, also when it holds no place to offer; "Looking…" is only
+    // for a thought the server has not answered yet.
+    return one.why || "Not sure where this goes";
   }
   return ready ? "each goes where its line says" : LOOKING;
 }

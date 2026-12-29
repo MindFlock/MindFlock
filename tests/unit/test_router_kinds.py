@@ -579,3 +579,67 @@ def test_the_reminder_offered_for_a_timed_order_keeps_its_time():
 def test_a_clock_before_its_day_is_that_clock(words, due):
     [p] = _one(words)
     assert p["to"]["due"].endswith(due), p["to"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "how is billing-export doing, it should also export the refunds as a second file",
+        "what about flaky-ci, could you make it run 50 times",
+    ],
+)
+def test_a_request_that_begins_like_a_question_is_not_only_a_question(words):
+    for p in _one(words):
+        assert p.get("ask") != "status", p
+
+
+@pytest.mark.parametrize(
+    "words", ["how is flaky-ci doing", "hows flaky ci going, still red?"]
+)
+def test_a_plain_question_about_a_session_opens_it(words):
+    [p] = _one(words)
+    assert p["ask"] == "status" and p["look"] == "flaky-ci"
+
+
+@pytest.mark.parametrize(
+    "words, due",
+    [
+        ("remind me tomorrow at noon to eat", "T12:00"),
+        ("remind me friday at noon to eat", "T12:00"),
+        ("remind me tomorrow at midnight to check", "T23:59"),
+        ("remind me tonight at midnight to check", "T23:59"),
+        ("remind me tomorrow to call at 3", "T15:00"),
+        ("remind me tonight to call at 8", "T20:00"),
+        ("remind me tomorrow at 9 to look at 3 tests", "T09:00"),
+    ],
+)
+def test_a_day_with_noon_midnight_or_a_late_clock(words, due):
+    [p] = _one(words)
+    assert p["to"]["due"].endswith(due), p["to"]
+
+
+def test_an_order_that_ends_with_a_wait_is_for_then():
+    [p] = _one("stop everything in an hour")
+    assert p["to"] is None and p["ask"] == "command" and p.get("at"), p
+
+
+@pytest.mark.parametrize(
+    "words, due, text",
+    [
+        # A day with its own clock keeps every other word.
+        ("tomorrow at 9 to call sam at 3", "T09:00", "Call sam at 3"),
+        ("tomorrow at 9am to call sam at 3pm", "T09:00", "Call sam at 3pm"),
+        ("tomorrow at 9 that lunch is at noon", "T09:00", "Lunch is at noon"),
+        ("friday morning that the flight is at 6", "T09:00", "The flight is at 6"),
+        ("tomorrow that the meeting is at 3", "T09:00", "The meeting is at 3"),
+        # A clock at the end is the day's.
+        ("tomorrow to call at 15:00", "T15:00", "Call"),
+        ("friday to be at the station at 18:30", "T18:30", "Be at the station"),
+        ("tomorrow morning to call sam at 10", "T10:00", "Call sam"),
+        ("in 2 days at noon to pay", "T12:00", "Pay"),
+        ("tomorrow to bring 12 cakes", "T09:00", "Bring 12 cakes"),
+    ],
+)
+def test_no_time_is_lost_from_a_reminder(words, due, text):
+    [p] = _one("remind me " + words)
+    assert p["to"]["due"].endswith(due) and p["to"]["text"] == text, p["to"]
