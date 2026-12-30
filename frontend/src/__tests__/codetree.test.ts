@@ -4,7 +4,7 @@
 // measure.js), warm starts and replays, test→target matching, blast badges,
 // nests, birds from the live feed, and zones on the tree.
 import { describe, expect, it } from "vitest";
-import { elapsedMs, startClock } from "./cpuTime";
+import { cheapestMs } from "./cpuTime";
 import type { CodeMapLive, FeedRecord, RedZone } from "../api/types";
 import { addBadgeSets, agentBlast, collectBadges } from "../lib/codetree/blast";
 import { blockedTxt, buildFoliageField, folderPath, foreignLit, onlyBinds, riskGroups, spreadApart, tailPath } from "../lib/codetree/draw";
@@ -204,10 +204,9 @@ describe("layout", () => {
   });
 
   it("replays a record exactly, and fast", () => {
-    const rec = JSON.parse(JSON.stringify(QUANT.layoutRec));
-    const t0 = startClock();
-    const R = buildModel(RAW, { quantise: true, replay: rec });
-    expect(elapsedMs(t0)).toBeLessThan(500);
+    let R = buildModel(RAW, { quantise: true, replay: JSON.parse(JSON.stringify(QUANT.layoutRec)) });
+    const ms = cheapestMs(() => (R = buildModel(RAW, { quantise: true, replay: JSON.parse(JSON.stringify(QUANT.layoutRec)) })), 3);
+    expect(ms).toBeLessThan(500);
     expect(R.replayMismatch).toBeFalsy();
     expect(maxMove(QUANT, R).mx).toBe(0);
   });

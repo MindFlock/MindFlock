@@ -1863,12 +1863,15 @@ def test_a_held_journal_lock_never_loses_the_stage_nor_types_twice(srv, monkeypa
 
 
 def test_a_pool_pick_noted_under_a_held_lock_never_waits_and_is_kept(srv, monkeypatch):
-    monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05, raising=False)
     _accounts(srv.tmp, "personal", "work")
     with _locked_elsewhere():
+        # A note that waited for the lock would wait LOCK_WAIT_S: made 30 s
+        # here, so a wait is far past the bound (at 0.05 s it hid under it).
+        monkeypatch.setattr(ls, "LOCK_WAIT_S", 30.0, raising=False)
         t0 = time.monotonic()
         srv.add("a")  # the pool's pick, noted from the create (event loop)
-        assert time.monotonic() - t0 < 0.5
+        assert time.monotonic() - t0 < 10
+        monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05, raising=False)  # the pass
         assert ls._pins() == {}
         srv.at_limit("a")
         assert ls.tick(srv, NOW) == []  # the pass waits for the note

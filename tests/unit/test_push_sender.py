@@ -569,7 +569,9 @@ def test_sign_out_sends_one_unregister_with_the_old_token_and_never_blocks():
     ps.set_sender(s)
     started = time.monotonic()
     pp.delete("p1")  # the real hook
-    assert time.monotonic() - started < 1.0  # the call waits; the sign-out not
+    # The call waits (Held: 10 s); the sign-out not. Half that is room for
+    # any runner and still far from a wait.
+    assert time.monotonic() - started < 5
     t.release.set()
     assert s.wait_idle(10)
     assert t.done == ["Bearer " + k.sender_token] and pp.get("p1") is None

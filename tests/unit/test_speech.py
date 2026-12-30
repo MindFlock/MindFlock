@@ -1912,7 +1912,11 @@ class TestTtsChain:
         srv.bind(("127.0.0.1", 0))
         srv.listen(8)  # the kernel completes the handshake; nobody answers
         try:
-            monkeypatch.setattr(speech, "HOST_BUDGET", 0.3)
+            # A budget far under the timeout: cut at the timeout instead (the
+            # fault) is never under 0.8 s, so the bound below can leave a busy
+            # runner 0.6 s for the rest of the work. (At a 0.3 s budget and a
+            # 0.75 s bound that room was 0.45 s, a twentieth from the fault.)
+            monkeypatch.setattr(speech, "HOST_BUDGET", 0.1)
             monkeypatch.setattr(speech, "HOST_BUDGET_PER_CHAR", 0.0)
             monkeypatch.setattr(speech, "TTS_TIMEOUT", 0.8)  # hung after this
             _set(
@@ -1923,7 +1927,7 @@ class TestTtsChain:
             _a, _m, engine, fell_back = chain.c.speak(chain.host, "Hello there.")
             took = _time.monotonic() - t0
             assert engine is chain.piper and fell_back is True
-            assert 0.25 <= took < 0.75
+            assert 0.09 <= took < 0.7, took
             assert chain.c.down_reason(chain.host) == ""  # slow, not down
             deadline = _time.monotonic() + 5
             while not chain.c.down_reason(chain.host):

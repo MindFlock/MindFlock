@@ -1084,10 +1084,12 @@ def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):
 
 
 def test_k_y_on_a_plain_permission_in_the_corner_answers_it(fleet, surface):
-    """Round 2: a plain permission is answered in the corner with Yes and No
-    (its No's why is optional). worker-api asks ``ls build/corner``; Alt+A,
-    then Y: the stub agent hears the key on its question screen (its record
-    is written before the screen changes), and the card is gone."""
+    """Round 2: a plain permission is answered in the corner (its No's why is
+    optional), in the prompt's own words as on Needs you (owner's laptop,
+    update 2: one wording for the same answer in both places).
+    worker-api asks ``ls build/corner``; Alt+A, then Y: the stub agent hears
+    the key on its question screen (its record is written before the screen
+    changes), and the card is gone."""
     page = surface("desk", "")
     _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
@@ -1102,8 +1104,10 @@ def test_k_y_on_a_plain_permission_in_the_corner_answers_it(fleet, surface):
     try:
         wait_for(lambda: _card_id(fleet, "worker-api"), 30, what="worker-api's ask")
         _go_to_corner(page, corner, "worker-api")
-        expect(corner.locator(".corner-yes")).to_be_visible()
-        expect(corner.locator(".corner-no")).to_be_visible()
+        rows = corner.locator(".corner-block .ab-press")
+        expect(rows.filter(has_text=re.compile(r"^\s*1\s*Yes$"))).to_be_visible()
+        expect(rows.filter(has_text=re.compile(r"^\s*\d\s*No\b"))).to_be_visible()
+        expect(corner.locator(".corner-yes, .corner-no")).to_have_count(0)
         before = len(fleet.keys_heard("worker-api"))
         page.keyboard.press("y")
         wait_for(

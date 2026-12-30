@@ -16,7 +16,7 @@ import type { ServerCard } from "../lib/oneList";
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} });
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), instApi: vi.fn(async () => ({})), ApiError: class extends Error {} }));
 
-const { cornerPair, cornerNoAtPrompt, cornerQuestion, cornerBlock, yesKey } = await import("../components/decisions/CornerCard");
+const { cornerPair, plainPair, cornerNoAtPrompt, cornerQuestion, cornerBlock, yesKey } = await import("../components/decisions/CornerCard");
 const { digitOf, keyVerdict, KEY_CAREFUL_LINE, KEY_OUTWARD_LINE, normAnswer } = await import("../lib/answerBlock");
 const { NO_KEY, SHIFT_Y } = await import("../lib/outwardKeys");
 
@@ -25,19 +25,41 @@ const cases = (JSON.parse(raw) as { cases: { card: ServerCard }[] }).cases.map((
 // prompt): "Wants to run a command: npm test …", Allow once / Don't allow….
 const real = cases.find((c) => c.kind === "permission" && c.yes?.label === "Allow once" && /npm test/.test(c.headline))!;
 
-describe("the corner answers a plain permission with Yes and No", () => {
-  it("the server's real card is a pair, though its No takes an optional why", () => {
+// Owner's laptop, update 2: the corner's buttons said "No thanks…" and
+// "Sure, just this once" where the card on Needs you shows the prompt's own
+// answers ("1. Yes", "3. No, and tell Claude what to do differently"): one
+// wording for the same answer in both places. A card with the prompt's own
+// answers shows them in the corner too, numbered as on Needs you.
+describe("the corner answers a permission in the words Needs you shows", () => {
+  it("the server's real card shows the prompt's answers, not the pair", () => {
     expect(real).toBeTruthy();
-    expect(real.no?.note_required).toBe(true);
-    const q = cornerQuestion(real.headline);
-    expect(cornerPair(real, q.fits)).toBe(true);
+    expect(cornerPair(real, cornerQuestion(real.headline).fits)).toBe(false);
+    const block = cornerBlock(real)!;
+    expect(block.answers.map((a) => a.label)).toEqual(normAnswer(real.answer)!.answers.map((a) => a.label));
     expect(cornerNoAtPrompt(real)?.kind).toBe("no");
   });
 
-  it("in every voice the server speaks: the default's 'Sure, just this once' and 'No thanks…' too", () => {
+  it("in every voice the server speaks: never 'Sure, just this once' or 'No thanks…' over the prompt's own answers", () => {
     const perms = cases.filter((c) => c.kind === "permission" && /npm test/.test(c.headline));
     expect(perms.length).toBeGreaterThan(2);
-    for (const c of perms) expect(cornerPair(c, cornerQuestion(c.headline).fits)).toBe(true);
+    for (const c of perms) {
+      expect(cornerPair(c, cornerQuestion(c.headline).fits)).toBe(false);
+      expect(cornerBlock(c)).not.toBeNull();
+    }
+  });
+
+  it("Y and N still answer it from the corner, as the pair did: Y its Yes, N the prompt's No with no why", () => {
+    expect(plainPair(real, cornerQuestion(real.headline).fits)).toBe(true);
+    expect(CORNER).toMatch(/const keysPair = !!block && plainPair\(card, q\.fits\);/);
+    expect(CORNER).toMatch(/if \(block && e\.key !== "Escape" && !\(keysPair && \/\^\[yn\]\$\/i\.test\(e\.key\)\)\) return;/);
+    expect(CORNER).toMatch(/cornerKey\(e, pair \|\| keysPair \? card : /);
+  });
+
+  it("a card without the prompt's answers keeps its own pair", () => {
+    const bare = { ...real, answer: undefined } as ServerCard;
+    expect(cornerPair(bare, true)).toBe(false); // its No needs a why, asked on Needs you
+    const plain = { ...bare, no: { ...real.no!, note_required: false } } as ServerCard;
+    expect(cornerPair(plain, true)).toBe(true);
   });
 
   it("its No is answered at the prompt with no why, never sent to Needs you for one", () => {
@@ -45,9 +67,9 @@ describe("the corner answers a plain permission with Yes and No", () => {
     expect(CORNER).toMatch(/answerFresh\(title, atPrompt\.key, d, at\)/);
   });
 
-  it("the pair comes first: the block is for what is not a plain pair", () => {
+  it("the prompt's own answers come first: the pair is for a card without them", () => {
     expect(CORNER).toMatch(/const pair = cornerPair\(card, q\.fits\);\s*const block = pair \? null : cornerBlock\(card\);/);
-    expect(cornerBlock(real)).not.toBeNull(); // it would be a block, but the pair wins
+    expect(CORNER).toMatch(/return !ownAnswers\(card\) && plainPair\(card, fits\);/);
   });
 
   it("a push, an rm, a deploy or an edit still opens the card", () => {
@@ -105,8 +127,8 @@ describe("number keys follow the rule of Y: corner, tile and stack", () => {
     expect(yesKey({ ...real, yes: { ...real.yes!, outward: true } } as ServerCard)).toBe(SHIFT_Y);
     expect(yesKey({ ...real, yes: { ...real.yes!, careful: true } } as ServerCard)).toBe(NO_KEY);
     expect(yesKey(real)).toBe("Y");
-    expect(CORNER).toMatch(/size="slim"/);
-    expect(BLOCK).toMatch(/if \(!active \|\| size === "slim"\) return;/);
+    expect(CORNER).toMatch(/\? "stack" : "slim"/);
+    expect(BLOCK).toMatch(/if \(!active \|\| size !== "full"\) return;/);
   });
 
   it("a tile: its block takes no keys at all (the terminal is the agent's own)", () => {

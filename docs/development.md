@@ -760,8 +760,12 @@ picked up at the next `vitest` start (the lists are read once).
 
 **Cost budgets read CPU time.** A test that holds a cost ("200 routes placed
 in well under a second") measures with `src/__tests__/cpuTime.ts`
-(`startClock()` / `elapsedMs()`): the CPU time of its own thread, so a busy
-machine no longer fails it while the code is fine.
+(`cheapestMs(run, tries)`, or `startClock()` / `elapsedMs()` for one run):
+the CPU time of its own thread, the best of a few runs. Per-thread CPU time
+needs Node 23.9 or later (`process.threadCpuUsage`); on older Node, CI's 22
+included, it falls back to the wall clock, so a budget there leans on the
+best-of-N or on a ratio to a smaller run of the same code (see "Tests and
+time" below).
 
 **The app's sources come as one module.** `sourceText.ts` gets every
 `.ts`/`.tsx`/`.css` under `src/` (but `src/__tests__/`) from the
@@ -779,6 +783,42 @@ for (`_row`), and wait for text the fake actually writes. The suite never
 reads the person's own Claude transcripts: `tests/conftest.py`'s
 `_no_real_transcripts` keeps usage history to roots outside the real home
 (one test parsed 1,303 of them on a dev Mac: 15 s, 23 s under load).
+
+### Tests and time
+
+A test that fails on a busy machine while the code is fine teaches people to
+rerun it; a bound widened until it cannot fail guards nothing. Three rules,
+with helpers in `tests/_timing.py` and `frontend/src/__tests__/cpuTime.ts`:
+
+1. **Wait for a condition, not for a while.** Poll for the thing the next
+   line reads (the pane drew its text, the poll is watching, the reader ran)
+   with a generous cap (`wait_until(cond, cap=20)`), and assert what came
+   back: a fixed `sleep` before a tmux or pty read is a race. The cap only
+   matters when the code is broken, so make it large.
+2. **"Never waits" is checked without a clock.** Hold the slow part on an
+   `Event` the test sets, and assert the call came back while it was still
+   held (`returns_within(fn)`, or `not done.is_set()` after the call); hold
+   for a minute and allow 10 s, so a wait is plain and a busy runner has room.
+   Where the fault is "ran on the event loop", record the thread a fake was
+   called on, or have it ask the loop for a callback from its own thread (a
+   loop that sits waiting for it never runs one: `test_turn_pause.py`'s
+   `_loop_was_held`). Where it is "waited N times", count the calls
+   (`test_pty_close_wait.py` records `time.sleep`). A wait a wrong path
+   would fall back to (a default timeout, a lane's per-kind wait) is raised
+   in the test too, so it cannot hide under the bound.
+3. **A cost budget reads CPU time, best of a few runs, or a same-run ratio.**
+   `cheapest(fn, tries=3)` (Python, `time.process_time`, which counts worker
+   threads too) and `cheapestMs(run, tries)` (frontend). When CPU time is
+   not to be had, compare with a baseline measured in the same run: the
+   Home page's 1,200 kept entries cost less than twice its 80 drawn ones,
+   200 sky routes less than 32 times 50. Where the code's own clock decides
+   the outcome, give it a virtual one without touching the app: the phone
+   speech scenarios run on a `Date.now`/`setTimeout` that jump to the next
+   timer, and `mindflock wait` gets a `time` whose `sleep` moves it on.
+
+Each changed test is checked twice: it fails with the fault it guards put
+back, and it passes 20 times in a row while `yes > /dev/null` runs on two
+cores.
 
 ### Source-text page tests
 

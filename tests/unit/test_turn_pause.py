@@ -25,6 +25,8 @@ from backend.web.core import prompt_queue as pq
 from backend.web.core import queue_driver as qd
 from backend.web.core import turn_pause as tp
 from tests.unit.test_prompt_queue import client, drain, qfile  # noqa: F401
+from tests._timing import wait_until
+import threading
 
 LABEL = "Waits for memory"
 
@@ -926,47 +928,59 @@ class TestHowLongItWaited:
 # --------------------------------------------------------------------------- #
 # Item 7: nothing on the event loop waits for a reading
 # --------------------------------------------------------------------------- #
-SLOW = 0.8
+# A reading checks, as it runs, whether the event loop is free: it is not on
+# the loop's own thread, and the loop runs a callback asked of it from the
+# reading's thread. A loop that sits waiting for the reading (a call made
+# right there, or a thread's result waited for) never runs it. No clock: the
+# tests used to time the loop's tick gaps against a 0.8 s sleeping reader,
+# with 0.2 and 0.4 s of room, which a busy runner overran.
+_LOOP: dict = {}
+
+
+def _loop_was_held() -> bool:
+    loop, tid = _LOOP.get("loop"), _LOOP.get("tid")
+    if loop is None:
+        return False
+    if threading.get_ident() == tid:
+        return True
+    ran = threading.Event()
+    try:
+        loop.call_soon_threadsafe(ran.set)
+    except RuntimeError:  # the loop is closed: nothing waits for this
+        return False
+    return not ran.wait(10)
 
 
 def _slow_reader(monkeypatch, level="critical"):
+    """``tp._snapshot`` replaced → the list of its calls, each True when the
+    loop was held while it read."""
     calls = []
 
     def slow():
-        calls.append(time.time())
-        time.sleep(SLOW)
+        calls.append(_loop_was_held())
         return {"level": level}
 
     monkeypatch.setattr(tp, "_snapshot", slow)
     return calls
 
 
-async def _ticks(stop: asyncio.Event, gaps: list) -> None:
-    last = time.monotonic()
-    while not stop.is_set():
-        await asyncio.sleep(0.01)
-        now = time.monotonic()
-        gaps.append(now - last)
-        last = now
-
-
-def _blocked_for(coro_fn) -> float:
-    """Run ``coro_fn()`` beside a 10 ms ticker → the longest the loop went
-    without ticking."""
-    gaps: list = []
+def _run_watched(coro_fn, until=lambda: True):
+    """``asyncio.run(coro_fn())`` with the loop known to the readers, kept
+    running (up to 20 s) until ``until()`` — a reading left for a thread
+    asks the loop for its callback, so the loop must still be there."""
 
     async def main():
-        stop = asyncio.Event()
-        ticker = asyncio.create_task(_ticks(stop, gaps))
-        await asyncio.sleep(0.02)
-        try:
-            return await coro_fn()
-        finally:
-            stop.set()
-            await ticker
+        _LOOP.update(loop=asyncio.get_running_loop(), tid=threading.get_ident())
+        out = await coro_fn()
+        deadline = time.monotonic() + 20
+        while not until() and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        return out
 
-    asyncio.run(main())
-    return max(gaps)
+    try:
+        return asyncio.run(main())
+    finally:
+        _LOOP.clear()
 
 
 class TestOffTheLoop:
@@ -975,25 +989,20 @@ class TestOffTheLoop:
         calls = _slow_reader(monkeypatch)
 
         async def ask():
-            t = time.monotonic()
-            held = tp.hold("d1", "queue")
-            return held, time.monotonic() - t
+            return tp.hold("d1", "queue")
 
-        held, took = asyncio.run(ask())
-        assert held is True and took < SLOW / 4
-        # The reading it skipped is taken on a thread of its own.
-        for _ in range(100):
-            if calls and tp._ST["checked"] and tp._ST["checked"] > time.time() - 5:
-                break
-            time.sleep(0.05)
-        assert calls
+        held = _run_watched(ask, until=lambda: bool(calls))
+        assert held is True
+        # The reading it skipped is taken on a thread of its own, and the
+        # loop was free all the while.
+        assert calls == [False]
 
     def test_autopilots_step_does_not_block_the_loop(self, monkeypatch, tmp_path):
         from backend.web.core import autopilot as ap
         from backend.web.core import autopilot_driver as driver
 
         engage()
-        _slow_reader(monkeypatch)
+        calls = _slow_reader(monkeypatch)
         rec = {"state": "running", "step": "agent", "step_since": 0.0}
         snap = {"now": time.time(), "activity": "idle"}
         monkeypatch.setattr(
@@ -1004,15 +1013,15 @@ class TestOffTheLoop:
             driver, "_autopilot_wait", lambda *a: waits.append(a[3]["reason"])
         )
         monkeypatch.setattr(ap, "next_action", lambda r, s: ("commit", {}))
-        blocked = _blocked_for(lambda: driver._autopilot_step("d1"))
-        assert blocked < SLOW / 2
+        _run_watched(lambda: driver._autopilot_step("d1"))
+        assert calls and not any(calls)
         assert waits and waits[0].startswith(LABEL)  # read fresh, off the loop
 
     def test_a_routes_pass_does_not_block_the_loop(self, monkeypatch):
         from backend.web.core import flight_driver as fd
 
         engage()
-        _slow_reader(monkeypatch)
+        calls = _slow_reader(monkeypatch)
         monkeypatch.setattr(fd._flights, "_current", lambda f: f["steps"][0])
 
         async def observe(view, now):
@@ -1028,25 +1037,24 @@ class TestOffTheLoop:
             fd, "_apply_if_unchanged", lambda fid, f, a, now, i: seen.append(a)
         )
         f = dict(_flight(), cursor=0, repo_root="/r", branch="b", state="running")
-        blocked = _blocked_for(lambda: fd._step_member("f1", f, 0, time.time()))
-        assert blocked < SLOW / 2
+        _run_watched(lambda: fd._step_member("f1", f, 0, time.time()))
+        assert calls and not any(calls)
         assert seen and seen[0]["action"] == "wait"
         assert seen[0]["note"].startswith(LABEL)
 
     def test_the_cpu_level_and_its_sample_never_read_on_the_loop(self, monkeypatch):
         from backend.web.core import cpu_level as C
+        from backend.web.core import loop_guard
 
         C._reset_for_tests()
         reads = []
 
         def slow_snap():
-            reads.append(1)
-            time.sleep(SLOW)
+            reads.append((1, _loop_was_held()))
             return None
 
         def slow_measure(srv=None):
-            reads.append(2)
-            time.sleep(SLOW)
+            reads.append((2, _loop_was_held()))
             return {}
 
         monkeypatch.setattr(C, "_snapshot", slow_snap)
@@ -1054,18 +1062,13 @@ class TestOffTheLoop:
         monkeypatch.setattr(C, "_under_pytest", lambda: False)
 
         async def ask():
-            t = time.monotonic()
             C.read()
             C.ours()
-            return time.monotonic() - t
 
         try:
-            assert asyncio.run(ask()) < SLOW / 4
-            for _ in range(100):
-                if sorted(set(reads)) == [1, 2]:
-                    break
-                time.sleep(0.05)
-            assert sorted(set(reads)) == [1, 2]  # taken off the loop
+            _run_watched(ask, until=lambda: {k for k, _ in reads} == {1, 2})
+            assert sorted(set(reads)) == [(1, False), (2, False)]  # off the loop
         finally:
-            time.sleep(SLOW + 0.2)  # let the background readings finish
+            # The background readings finish before the next test reads.
+            wait_until(lambda: not loop_guard._BUSY)
             C._reset_for_tests()

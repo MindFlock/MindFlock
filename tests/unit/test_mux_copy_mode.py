@@ -211,7 +211,7 @@ def _in_mode(tmux):
 
 
 def _screen_has(tmux, text):
-    deadline = time.time() + 5
+    deadline = time.time() + 20  # generous: a busy runner's tmux
     while time.time() < deadline:
         if text in tmux("capture-pane", "-p", "-t", "=m:").stdout:
             return True

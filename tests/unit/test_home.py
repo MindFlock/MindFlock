@@ -15,6 +15,7 @@ from backend.web.core import prompt_router as pr
 from backend.web.routes.dispatch import _start_new as REAL_START_NEW
 from tests.unit.test_dispatch import EXAMPLE, TICKETS, _flush, client  # noqa: F401
 from tests.unit.test_mobile_pair import gate, store  # noqa: F401 — phone fixtures
+from tests._timing import cheapest
 
 ME = {"key": "laptop", "label": "laptop"}
 
@@ -358,11 +359,11 @@ def test_three_hundred_entries_read_and_view_in_well_under_200_ms(home):
         ]
         data["entries"].append(e)
     h._save(data)
-    home.get("/api/home?limit=300")  # warm
-    t0 = time.perf_counter()
-    r = home.get("/api/home?limit=300")
-    took = time.perf_counter() - t0
+    r = home.get("/api/home?limit=300")  # warm
     assert r.status_code == 200 and len(r.json()["entries"]) == 300
+    # The CPU it costs, the best of three (tests/_timing.py): one wall-clock
+    # reading on a busy runner measured the runner.
+    took = cheapest(lambda: home.get("/api/home?limit=300"))
     assert took < 0.2, took
 
 

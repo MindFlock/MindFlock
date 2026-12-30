@@ -36,7 +36,7 @@ from mindflock_relay.client import (
     new_activity_id,
 )
 from mindflock_relay.config import Config, Limits
-from mindflock_relay.store import BUSY_TIMEOUT, Store
+from mindflock_relay.store import BUSY_TIMEOUT, CLI_BUSY_TIMEOUT, Store
 
 from .conftest import (
     BASE,
@@ -657,7 +657,9 @@ async def test_h6_a_locked_database_answers_503_busy_at_once(tmp_path, apple, cl
         other.close()
     assert r.status_code == 503 and r.json() == {"error": "busy"}
     assert r.headers["retry-after"] == str(BUSY_RETRY_AFTER)
-    assert took < BUSY_TIMEOUT + 1.0  # before: 5 s, then 500
+    # Its 0.2 s busy wait, not the 5 s one a CLI waits (as before): the
+    # bound sits half way, room both for a busy runner and from the fault.
+    assert took < (BUSY_TIMEOUT + CLI_BUSY_TIMEOUT) / 2  # before: 5 s, then 500
     got = answer(r.status_code, r.headers, r.content)
     assert got == Answer(Result.BUSY, 503, "busy", BUSY_RETRY_AFTER)
 

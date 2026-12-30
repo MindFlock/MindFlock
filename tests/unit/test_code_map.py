@@ -24,6 +24,7 @@ import pytest
 
 from backend.web.core import code_map as cm
 from backend.web.core import snapshot
+from tests._timing import cheapest
 
 
 def _git(*args: str, cwd) -> str:
@@ -648,9 +649,9 @@ def test_js_import_scan_is_linear_on_semicolon_free_exports():
     quadratic (~7 s at 8000 lines, minutes at the 2 MB cap) — inside one
     file's scan, holding the GIL."""
     text = "".join(f"export const K_{i} = {i}\n" for i in range(8000))
-    t0 = time.monotonic()
     assert cm._js_specs(text) == []
-    assert time.monotonic() - t0 < 1.5
+    # CPU time, best of two: ~0.01 s linear, seconds when quadratic.
+    assert cheapest(lambda: cm._js_specs(text), tries=2) < 1.5
     # The tempered span still spans lines within ONE statement.
     assert cm._js_specs(
         "export const a = 1\nimport {\n  x,\n  y,\n} from './late'\n"
@@ -1789,10 +1790,10 @@ def test_scanners_stay_linear_and_never_raise_on_pathological_text(case):
     """Every scanner runs inside one file's read, holding the GIL: a
     quadratic regex here stalls the whole server (see the _JS_FROM_RE note)."""
     lang, rel, text = _PATHOLOGICAL[case]
-    t0 = time.monotonic()
     rec = cm._scan_text(text, lang, rel)
     assert isinstance(rec, dict)
-    assert time.monotonic() - t0 < 2.0
+    # CPU time, best of two: at most ~0.1 s linear, seconds when quadratic.
+    assert cheapest(lambda: cm._scan_text(text, lang, rel), tries=2) < 2.0
 
 
 def test_attr_uses_ignore_file_names_in_prose():

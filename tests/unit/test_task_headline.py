@@ -6,8 +6,6 @@ each one exercises; ``meaningful`` is pinned wherever the caller depends on it
 (a "continue" must not replace a real task on the sidebar).
 """
 
-import time
-
 import pytest
 
 from backend.task_headline import (
@@ -16,6 +14,7 @@ from backend.task_headline import (
     headline,
     task_headline,
 )
+from tests._timing import cheapest
 
 
 def _shape_ok(text: str) -> bool:
@@ -357,10 +356,10 @@ def test_long_input_is_bounded_and_fast():
         "and refactor the payment retry logic, it keeps double charging, and "
         "also check the webhooks and the cron and the tests and the docs " * 400
     )
-    t0 = time.perf_counter()
     got = task_headline(rambling)
-    assert time.perf_counter() - t0 < 0.5
     assert got == "Refactor payment retry logic"
+    # Its CPU cost, the best of three (tests/_timing.py).
+    assert cheapest(lambda: task_headline(rambling)) < 0.5
     assert len(got.split()) <= MAX_OBJECT_WORDS + 2
 
 

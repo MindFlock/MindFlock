@@ -7,13 +7,13 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import uuid
 from pathlib import Path
 
 import pytest
 
 from backend.web.core import pane_find as pf
+from tests._timing import wait_until
 
 # --------------------------------------------------------------------------- #
 # Real tmux
@@ -55,13 +55,14 @@ def pane(monkeypatch):
         env=env,
     )
     monkeypatch.setattr(pf, "TMUX", tmux)
-    for _ in range(50):
-        out = subprocess.run(
+    # The panes are ready before any test reads them (it used to go on
+    # after 2.5 s whether they were or not).
+    assert wait_until(
+        lambda: "odd -x"
+        in subprocess.run(
             [*tmux, "capture-pane", "-p", "-t", "t"], capture_output=True, text=True
-        )
-        if "odd -x" in out.stdout:
-            break
-        time.sleep(0.05)
+        ).stdout
+    ), "the panes never drew"
     yield tmux
     subprocess.run([*tmux, "kill-server"], capture_output=True)
     # kill-server leaves the -L socket file behind; don't litter tmux's dir.
@@ -190,10 +191,7 @@ def test_find_mode_follows_what_the_wheel_scrolls(pane, mode):
         ],
         check=True,
     )
-    for _ in range(40):
-        if pf.find_mode("tui") == "scroll":
-            break
-        time.sleep(0.05)
+    wait_until(lambda: pf.find_mode("tui") == "scroll")
     assert pf.find_mode("tui") == "scroll"
     assert pf.find_mode("nope") is None
 
@@ -204,8 +202,5 @@ def test_find_mode_alt_screen_without_mouse_is_the_overlay(pane):
         [*pane, "new-session", "-d", "-s", "pager", "printf '\\033[?1049h'; sleep 600"],
         check=True,
     )
-    for _ in range(40):
-        if pf.find_mode("pager") == "overlay":
-            break
-        time.sleep(0.05)
+    wait_until(lambda: pf.find_mode("pager") == "overlay")
     assert pf.find_mode("pager") == "overlay"

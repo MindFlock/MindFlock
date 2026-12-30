@@ -10,6 +10,7 @@ import { HomeView, SHOWN_STEP } from "../components/home/HomePane";
 import { legPlace, legRowTitle, legWell, sessionChip, fromWords, wellWords } from "../components/home/HomeThread";
 import { applyLive, homeRowLine, mergeEntries, needsWords, placeWords, type HomeEntry, type HomeLeg, type HomePage } from "../components/home/homeApi";
 import { stateWord } from "../words";
+import { cheapestMs } from "./cpuTime";
 import { code, css, stripComments } from "./sourceText";
 
 const NOW = 1798572500;
@@ -226,14 +227,21 @@ describe("the pane", () => {
   it("opens on 300 entries in well under 200 ms: the newest drawn, Earlier for the rest", () => {
     const many = Array.from({ length: 300 }, (_, n) => entry("m" + n, { at: NOW - (300 - n) * 60, text: "thing " + n + ": make the export faster" }));
     draw(page(many.slice(0, 10))); // warm the renderer once
-    const t = performance.now();
     const html = draw(page(many));
-    const ms = performance.now() - t;
     expect(html.match(/class="home-entry/g)?.length).toBe(SHOWN_STEP);
     expect(html).toContain("thing 299:");
     expect(html).not.toContain("thing 0:");
     expect(html).toContain("Earlier");
-    expect(ms).toBeLessThan(100);
+    // The entries kept for Earlier must cost next to nothing, however fast
+    // or busy the machine: 1,200 of them against the SHOWN_STEP drawn ones
+    // alone, both measured here and now, each the best of five runs. About
+    // 1x when only the newest are drawn; drawing them all is about 8x.
+    const lots = Array.from({ length: 1200 }, (_, n) => entry("k" + n, { at: NOW - (1200 - n) * 60, text: "thing " + n }));
+    draw(page(lots));
+    const shown = cheapestMs(() => draw(page(lots.slice(-SHOWN_STEP))));
+    const kept = cheapestMs(() => draw(page(lots)));
+    expect(kept).toBeLessThan(2 * shown);
+    expect(cheapestMs(() => draw(page(many)))).toBeLessThan(200);
   });
 });
 

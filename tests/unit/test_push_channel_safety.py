@@ -27,6 +27,7 @@ from tests.unit.test_decisions import NOW, _row
 from tests.unit.test_push_channel import Rig, card, scratch  # noqa: F401 - fixture
 
 from . import push_sender_kit as kit
+from tests._timing import returns_within
 
 
 def _closed_cards(since):
@@ -318,15 +319,18 @@ def test_the_event_never_waits_on_the_store_lock():
     def hold():
         with pp._LOCK:
             held.set()
-            go.wait(5)
+            go.wait(60)
 
     t = threading.Thread(target=hold)
     t.start()
-    held.wait(5)
+    assert held.wait(10)
     try:
-        start = time.monotonic()
-        rig.channel.on_event({"event": D.EVENT})
-        assert time.monotonic() - start < 0.2
+        # Back while the lock is still held: a call that waited on it would
+        # stay stuck until the holder lets go (a minute), not seconds. A
+        # bound in ms measured the runner (no wait is ever that short on a
+        # busy one).
+        assert returns_within(lambda: rig.channel.on_event({"event": D.EVENT}))
+        assert t.is_alive()  # the lock was held the whole time
     finally:
         go.set()
         t.join()

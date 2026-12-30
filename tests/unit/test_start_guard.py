@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import types
 import uuid
@@ -27,6 +28,7 @@ from backend.web.core import agent_sessions, launch_gate, revive, start_guard, t
 from backend.web.core import proc as _proc
 
 from tests.unit.test_start_failures import CLAUDE_POLICY_EIO, CLAUDE_SETTINGS_DIALOG
+from tests._timing import returns_within
 
 POLICY = "/mnt/c/Program Files/ClaudeCode/managed-settings.json"
 NOSPC = CLAUDE_POLICY_EIO.replace("EIO: i/o error", "ENOSPC: no space left on device")
@@ -215,17 +217,26 @@ def test_a_still_failing_probe_spends_no_try():
 def test_a_probe_in_flight_never_blocks_the_tick(monkeypatch):
     rec = _retrying("r3")
 
+    stuck = threading.Event()
+
     def hang(paths, timeout):
-        time.sleep(3)
+        stuck.wait(30)  # the probe hangs until the test lets it go
         return {}
 
     monkeypatch.setattr(sf, "probe_paths", hang)
-    t0 = time.monotonic()
-    assert (
-        start_guard.auto_tick(Srv(), now=rec["next_at"] + 1, start=lambda *a: None)
-        == []
-    )
-    assert time.monotonic() - t0 < 0.5
+    got = {}
+    try:
+        # The tick came back while the probe was still hanging.
+        assert returns_within(
+            lambda: got.update(
+                r=start_guard.auto_tick(
+                    Srv(), now=rec["next_at"] + 1, start=lambda *a: None
+                )
+            )
+        )
+    finally:
+        stuck.set()
+    assert got["r"] == []
 
 
 def test_once_the_file_answers_it_is_relaunched_through_the_one_path():

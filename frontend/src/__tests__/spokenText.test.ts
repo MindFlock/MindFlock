@@ -10,6 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MAX_OUT, normalizePronounce, PRONOUNCE_MAX, shape, shapeForSpeech, TABLES } from "../lib/spokenText";
+import { cheapestMs } from "./cpuTime";
 import { code } from "./sourceText";
 
 const apiRaw = vi.fn();
@@ -115,9 +116,12 @@ describe("the contract", () => {
   it("a 500-character line shapes in under 2 ms", () => {
     const line = "Once it is done everything goes live; see backend/web/core/speech.py:404 and PR #275. ".repeat(6).slice(0, 500);
     shapeForSpeech(line);
-    const t0 = performance.now();
-    for (let i = 0; i < 50; i++) shapeForSpeech(line);
-    expect((performance.now() - t0) / 50).toBeLessThan(2);
+    // Ten lines a run, the best of five runs (cpuTime.ts): one reading of
+    // the wall clock on a busy box measured the box.
+    const ms = cheapestMs(() => {
+      for (let i = 0; i < 10; i++) shapeForSpeech(line);
+    });
+    expect(ms / 10).toBeLessThan(2);
   });
 });
 

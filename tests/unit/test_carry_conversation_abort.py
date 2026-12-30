@@ -585,7 +585,9 @@ class TestTheLock:
         assert held.wait(5)
         t0 = time.monotonic()
         assert SH.unplace_conversation(None, title, key="K1", wait=False) is False
-        assert time.monotonic() - t0 < 0.5
+        # Waiting for the lock would last the holder's 20 s: half that is
+        # room for any runner, and still far from a wait.
+        assert time.monotonic() - t0 < 10
         assert os.path.isfile(SH._plan_path(name))  # not yet
         free.set()
         for _ in range(200):

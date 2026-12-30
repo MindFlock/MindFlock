@@ -345,50 +345,63 @@ class _WS:
         self.closed = True
 
 
+class _OnLoop:
+    """Which blocking calls ran on the event loop's thread.
+
+    "Off the loop" is checked by thread, not by timing the loop's ticks: a
+    tick gap measures the runner as much as the code (one 10 ms sleep took
+    0.47 s on a busy CI host), while the thread a call ran on is a fact. A
+    call that lands on the loop is recorded and returns at once, so the test
+    fails fast instead of wedging the loop for real."""
+
+    def __init__(self):
+        self.loop_thread = threading.get_ident()  # built inside the test's loop
+        self.calls: list = []
+
+    def here(self, what: str) -> bool:
+        if threading.get_ident() == self.loop_thread:
+            self.calls.append(what)
+            return True
+        return False
+
+
 class _StuckProc:
     """A client that is not reading (a write blocks until it is killed) and
     whose ``terminate``/``close`` sleep like ptyprocess's."""
 
-    def __init__(self, fd):
+    def __init__(self, fd, on_loop=None):
         self.fd = fd
         self.killed = threading.Event()
         self.events: list = []
+        self.on_loop = on_loop
 
     def setwinsize(self, rows, cols):
         pass
 
     def terminate(self, force=False):
-        time.sleep(0.3)
+        if not (self.on_loop and self.on_loop.here("terminate")):
+            time.sleep(0.3)
         self.events.append("terminate")
         self.killed.set()
         return True
 
     def close(self, force=True):
-        time.sleep(0.3)
+        if not (self.on_loop and self.on_loop.here("close")):
+            time.sleep(0.3)
         self.events.append("close")
-
-
-async def _max_stall(task) -> float:
-    """The longest the loop went without running a tick while ``task`` ran."""
-    worst, last = 0.0, time.monotonic()
-    while not task.done():
-        await asyncio.sleep(0.01)
-        now = time.monotonic()
-        worst = max(worst, now - last)
-        last = now
-    await task
-    return worst
 
 
 async def test_pump_pty_writes_and_tears_down_off_the_loop(monkeypatch):
     r, w = os.pipe()
-    proc = _StuckProc(r)
+    on_loop = _OnLoop()
+    proc = _StuckProc(r, on_loop)
     written: list = []
     writing = threading.Event()
 
     def _blocking_write(fd, data):
-        writing.set()
-        proc.killed.wait(10)  # a client that never reads, until it is killed
+        if not on_loop.here("write"):
+            writing.set()
+            proc.killed.wait(10)  # a client that never reads, until it is killed
         written.append(data)
         return len(data)
 
@@ -407,15 +420,16 @@ async def test_pump_pty_writes_and_tears_down_off_the_loop(monkeypatch):
     )
 
     async def _disconnect_once_writing():
-        while not writing.is_set():
+        for _ in range(2000):  # up to 20 s; a pass is at once
+            if writing.is_set() or on_loop.calls:
+                break
             await asyncio.sleep(0.01)
-        await asyncio.sleep(0.2)  # the write is wedged; the loop runs on
-        release.set()
+        release.set()  # the write is wedged and the loop still runs this
 
     asyncio.ensure_future(_disconnect_once_writing())
-    worst = await _max_stall(task)
+    await asyncio.wait_for(task, 30)
     # 0.6 s of terminate + close and a wedged write: none of it on the loop.
-    assert worst < 0.2, worst
+    assert on_loop.calls == []
     # Done by the time pump_pty returns: terminated, input flushed in order,
     # then closed (only once the writer let go of the fd).
     assert proc.events == ["terminate", "close"]
@@ -511,12 +525,26 @@ class _SlowRunProc:
 def test_a_pty_run_kill_returns_at_once(monkeypatch):
     r, w = os.pipe()
     proc = _SlowRunProc(r)
+    go = threading.Event()
+    caller = threading.get_ident()
+    in_caller: list = []
+
+    def _terminate(force=False):
+        if threading.get_ident() == caller:
+            in_caller.append(True)  # the kill blocked its caller: fail fast
+        else:
+            go.wait(10)  # a child slow to die, until the test lets it
+        proc.killed.set()
+        return True
+
+    proc.terminate = _terminate
     monkeypatch.setattr(pty_run, "_spawn", lambda argv, cwd, env: proc)
     run = pty_run.PtyRun(["x"], "/")
-    t0 = time.monotonic()
     run.terminate()
-    assert time.monotonic() - t0 < 0.1
-    assert proc.killed.wait(5)
+    # Returned while the child is still dying, and not by dying on this thread.
+    assert in_caller == [] and not proc.killed.is_set()
+    go.set()
+    assert proc.killed.wait(10)
     os.close(w)  # EOF: the drain thread ends
     os.close(r)
 
@@ -528,9 +556,11 @@ async def test_a_pty_run_bridge_writes_off_the_loop(monkeypatch):
     run = pty_run.PtyRun(["x"], "/")
     written: list = []
     unblock = threading.Event()
+    on_loop = _OnLoop()
 
     def _blocking_write(fd, data):
-        unblock.wait(10)  # the installer is not reading
+        if not on_loop.here("write"):
+            unblock.wait(10)  # the installer is not reading
         written.append(data)
         return len(data)
 
@@ -542,14 +572,12 @@ async def test_a_pty_run_bridge_writes_off_the_loop(monkeypatch):
     ]
     task = asyncio.ensure_future(pty_run.bridge(_WS(frames, release), run))
 
-    async def _later():
-        await asyncio.sleep(0.2)
-        release.set()
-
-    asyncio.ensure_future(_later())
-    assert await _max_stall(task) < 0.15
+    release.set()  # the browser leaves while the installer is not reading
+    await asyncio.wait_for(task, 30)
+    # The bridge let go with both writes still wedged, none on the loop.
+    assert on_loop.calls == [] and written == []
     unblock.set()
-    for _ in range(200):
+    for _ in range(1000):  # up to 10 s
         if len(written) == 2:
             break
         await asyncio.sleep(0.01)

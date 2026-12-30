@@ -36,6 +36,7 @@ class _Tts(speech.Backend):
         self.audio = audio
         self.calls: list = []
         self.hold: "threading.Event | None" = None
+        self.hold_s = 5.0  # the longest a held synthesis waits for ``hold``
         self.at_host = threading.Event()
 
     def ready(self):
@@ -45,7 +46,7 @@ class _Tts(speech.Backend):
         self.calls.append(text)
         self.at_host.set()
         if self.hold is not None:
-            self.hold.wait(5)
+            self.hold.wait(self.hold_s)
         return self.audio + b"|" + text.encode(), "audio/mpeg"
 
 
@@ -277,7 +278,11 @@ class TestPriority:
         only its own budget, then piper — never the prewarm's time too."""
         monkeypatch.setattr(speech, "HOST_BUDGET", 0.2)
         monkeypatch.setattr(speech, "HOST_BUDGET_PER_CHAR", 0.0)
+        monkeypatch.setattr(speech, "TTS_TIMEOUT", 60.0)
         pair.host.hold = threading.Event()
+        # The prewarm stays at the host a minute (or until the line is
+        # answered): waiting it out is far past the bound below.
+        pair.host.hold_s = 60.0
         warm = threading.Thread(
             target=speech.TTS_CHAIN.prewarm_line, args=(pair.host, "Warm one.")
         )
@@ -290,7 +295,7 @@ class TestPriority:
         warm.join(3)
         assert r.status_code == 200, r.text
         assert r.headers["x-voice-engine"] == "local"
-        assert took < 1.0
+        assert took < 10  # its own 0.2 s budget, then piper
 
     def test_the_prewarm_waits_for_quiet(self, pair, monkeypatch):
         """Nothing is said while a line plays (``note_line``) or is in

@@ -18,6 +18,7 @@ from backend.web.core import push_e2e as pe
 from backend.web.core import push_pairs as pp
 from tests.unit.test_decisions import _row
 from tests.unit.test_phone_follow import Rig, scratch  # noqa: F401 - fixture
+from tests._timing import returns_within
 
 
 def _events(rig):
@@ -308,15 +309,20 @@ def test_the_event_never_waits_on_the_store_lock_or_writes():
     def hold():
         with pp._LOCK:
             held.set()
-            go.wait(5)
+            go.wait(60)
 
     t = threading.Thread(target=hold)
     t.start()
-    held.wait(5)
+    assert held.wait(10)
     try:
-        start = time.monotonic()
-        rig.follows.on_event({"event": "session.deleted", "session": "api"})
-        assert time.monotonic() - start < 0.2
+        # Back while the lock is still held: a call that waited on it would
+        # stay stuck until the holder lets go (a minute), not seconds. A
+        # bound in ms measured the runner (no wait is ever that short on a
+        # busy one).
+        assert returns_within(
+            lambda: rig.follows.on_event({"event": "session.deleted", "session": "api"})
+        )
+        assert t.is_alive()  # the lock was held the whole time
     finally:
         go.set()
         t.join()

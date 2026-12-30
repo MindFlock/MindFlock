@@ -38,7 +38,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
-import { isGoToAsk, notYet } from "../../lib/askGuard";
+import { ANSWER_GUARD_MS, isGoToAsk, notYet } from "../../lib/askGuard";
 import { agoWords, lookLine } from "../../lib/cardFace";
 import { aimedAt, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { useFromPaint, usePaintedKey } from "../../lib/fromPaint";
@@ -70,7 +70,7 @@ export const CORNER_FOOT_ARMED = "Y and N answer now. Esc goes back to your work
 export const CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your work.";
 export const CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";
 export const CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
-/** A card with no two answers here (a choice, a prompt MindFlock could not read). */
+/** The way to the whole card when the card shows the prompt's own answers. */
 export const CORNER_OPEN = "Answer in Needs you";
 
 /** A served card as the guard compares two of them (lib/deckHold
@@ -146,8 +146,32 @@ export const PAGE_CONTROL =
 /** What is not the page's: the card itself, the toasts that share its
  * corner, and the terminal panes (the card is for asks while you type in a
  * terminal: it may sit over one, even one that fills the screen, and only
- * the pane with the keyboard moves it, cornerPlace). */
-const NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane";
+ * the pane with the keyboard moves it, cornerPlace). Home is drawn as a pane
+ * but is no terminal: its buttons are buttons (CI 631: the card sat on its
+ * Start and on "One session with all 3 lines"). */
+const NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane:not(.home-pane)";
+
+/** What the card keeps clear whether or not it has the keyboard: Home's
+ * typing box, its plans and its foot's row of buttons (the typed line alone
+ * was not enough: Start grew under the card as lines were typed). Not the
+ * field's whole box: under Home open large it fills the screen, and the card
+ * may still lie over Home's thread. */
+const KEEP_CLEAR = ".home-input, .home-plans, .home-field-foot";
+
+/** The boxes of what the card keeps clear (KEEP_CLEAR), on screen. */
+export function keepClearBoxes(doc: Pick<Document, "querySelectorAll"> = document): Box[] {
+  const out: Box[] = [];
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(KEEP_CLEAR))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) out.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  }
+  return out;
+}
+
+/** Whether the card's box lies over any of these (a control, a field). Pure. */
+export function coversAny(card: Box, boxes: readonly Box[]): boolean {
+  return boxes.some((b) => overlaps(card, b));
+}
 
 /** The boxes of the page's controls under either place the card can take. */
 export function controlBoxes(places: readonly Box[], doc: Pick<Document, "querySelectorAll"> = document): Box[] {
@@ -222,14 +246,31 @@ export function cornerQuestion(headline: string, max: number = CORNER_Q_CHARS): 
   return { text: text || CORNER_LONG, fits: false };
 }
 
-/** Whether the pop-up offers the card's own Yes and No: only a plain pair
- * that is safe from here — the whole question shown, a Yes that sends
+/** Whether the card carries the prompt's own answers, as Needs you shows
+ * them in place of the card's Yes and No (DecisionCard answerShown). Pure. */
+export function ownAnswers(card: { answer?: unknown }): boolean {
+  const m = normAnswer(card.answer);
+  return !!m && m.shape !== "unread";
+}
+
+/** Whether the pop-up offers the card's own Yes and No: only a card without
+ * the prompt's own answers (those show in their words, as on Needs you: one
+ * wording for the same answer in both places, owner's laptop, update 2),
+ * and a plain pair that is safe from here — the whole question shown, a Yes that sends
  * nothing out and is not careful (a push, an rm or a deploy opens the card),
  * a No that needs no why, no held-back code, and both labels short enough
  * for one row. A permission's No takes its why only if one is given: here
  * it is answered at the prompt with none (`cornerNoAtPrompt`). An edit (its
  * diff) opens the card. Pure. */
 export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind" | "answer">, fits: boolean): boolean {
+  return !ownAnswers(card) && plainPair(card, fits);
+}
+
+/** Whether the card's Yes and No are safe to answer from the corner (the
+ * rest of cornerPair): shown as their buttons when the card has no answers
+ * of its own, else Y and N still answer it beside the prompt's answers.
+ * Pure. */
+export function plainPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind" | "answer">, fits: boolean): boolean {
   const { yes, no } = card;
   if (!fits || !yes?.op || !no?.op || card.trust?.hash) return false;
   if (card.kind === "plan" || card.kind === "choice") return false;
@@ -308,7 +349,20 @@ export function cornerPlace(bottom: Box, top: Box, avoid: readonly Box[], pane?:
 }
 
 /** Where the card is and whether it is folded to one line. */
-export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean; narrow?: boolean };
+export type CornerSpot = {
+  place: "bottom" | "top" | "off";
+  fold: boolean;
+  narrow?: boolean;
+  /** The top place lowered to here (px from the window's top): under the
+   * header of the pane with the keyboard, on its terminal's top lines. */
+  at?: number;
+};
+
+/** Where the card's top goes to sit under a pane's header and tabs: just
+ * inside its terminal's lines (`screen`). Pure. */
+export function underHeader(screen: Box): number {
+  return Math.round(screen.top + 4);
+}
 
 /** The card's place with what it must not cover: the whole card at a free
  * corner; with no free corner, folded to one line (the head, the session,
@@ -485,8 +539,35 @@ function paneShown(title: string): boolean {
   const sel = '.pane[data-title="' + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(title) : title.replace(/"/g, '\\"')) + '"]';
   const el = document.querySelector(sel) as HTMLElement | null;
   if (!el) return false;
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
+  return paneSeen(el, { elementsFromPoint: (x, y) => document.elementsFromPoint?.(x, y) ?? [], innerWidth: window.innerWidth, innerHeight: window.innerHeight }, !document.elementsFromPoint);
+}
+
+/** Over a tile without hiding it: the corner's own panels. */
+const NOT_OVER_A_TILE = ".corner-card, .corner-stack, .ui-toasts, .typing-band";
+
+/** Whether the person can see this tile: it has a size, and at one of nine
+ * points spread over it the page's top thing is part of it (owner's laptop,
+ * update 2: a tile under Home open large still measured 605 x 409 and its
+ * session got no corner card). The corner's own panels do not hide it.
+ * `sizeOnly`: a page that cannot say what is on top (the size decides). */
+export function paneSeen(
+  pane: HTMLElement,
+  at: { elementsFromPoint: (x: number, y: number) => Element[]; innerWidth: number; innerHeight: number },
+  sizeOnly = false
+): boolean {
+  const r = pane.getBoundingClientRect();
+  if (!(r.width > 0 && r.height > 0)) return false;
+  if (sizeOnly) return true;
+  for (const fx of [1 / 6, 1 / 2, 5 / 6]) {
+    for (const fy of [1 / 6, 1 / 2, 5 / 6]) {
+      const x = r.left + r.width * fx;
+      const y = r.top + r.height * fy;
+      if (x < 0 || y < 0 || x >= at.innerWidth || y >= at.innerHeight) continue;
+      const top = at.elementsFromPoint(x, y).find((e) => !e.closest(NOT_OVER_A_TILE));
+      if (top && pane.contains(top)) return true;
+    }
+  }
+  return false;
 }
 
 /** What the card must not cover: a field
@@ -498,12 +579,90 @@ const OPEN_FOR_EDIT = "[data-editing], .re-open";
 export function editedBoxes(doc: Document = document): HTMLElement[] {
   const out: HTMLElement[] = [];
   const a = doc.activeElement as HTMLElement | null;
-  if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".pane")) {
+  // A terminal takes the keys as the keyboard pane (keyboardPane), not as a
+  // field; any other field is one, Home's open large included.
+  if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".xterm")) {
     const typing = a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']");
     if (typing) out.push((a.closest(EDIT_PANEL) as HTMLElement | null) || a);
   }
   doc.querySelectorAll<HTMLElement>(OPEN_FOR_EDIT).forEach((el) => out.push(el));
   return out;
+}
+
+/** The last `rows` lines of the pane with the keyboard, across its width:
+ * the line being typed and the few above it. Neither the corner card nor a
+ * toast covers them (owner's laptop, one pane at 1500 x 950: the card hid the
+ * end of the prompt line for 11 s). Pure. */
+export function typingBand(pane: Box, rowPx: number, rows = 4): Box {
+  return { left: pane.left, right: pane.right, top: Math.max(pane.top, pane.bottom - rows * rowPx), bottom: pane.bottom };
+}
+
+/** The newer half of the terminal with the keyboard: from its middle to its
+ * foot, the line being typed and what the agent just wrote above it. The
+ * card may lie over the older lines at the pane's top right, never over
+ * these (CI 631: the whole card reached the middle of the terminal being
+ * clicked into); a whole card that would reach them folds. Pure. */
+export function newerHalf(screen: Box): Box {
+  return { left: screen.left, right: screen.right, top: Math.round((screen.top + screen.bottom) / 2), bottom: screen.bottom };
+}
+
+/** Whether the card, at `next` (its place and form, "" when not shown),
+ * arrives somewhere it was not (`was`): where none was, or at another place
+ * or form. A card that becomes another question in the same place does not
+ * arrive: the hand may be on it, and the guard's "not taken" sign answers a
+ * press there. Pure. */
+export function arrivesAt(was: string, next: string): boolean {
+  return !!next && next !== was;
+}
+
+/** The text boxes not inside `pane`: with the keyboard in a pane, its own
+ * lines under the top corner do not keep the card off it (the card sits at
+ * the pane's top right, the line being typed stays clear). Pure. */
+export function outsidePane(boxes: readonly Box[], pane: Box | null): Box[] {
+  if (!pane) return boxes.slice();
+  return boxes.filter((b) => !(b.left >= pane.left && b.right <= pane.right && b.top >= pane.top && b.bottom <= pane.bottom));
+}
+
+/** The boxes that lie outside every one of these tiles (a tile's own
+ * lines left out). Pure. */
+export function outsidePanes(boxes: readonly Box[], panes: readonly Box[]): Box[] {
+  return panes.reduce<Box[]>((left, p) => outsidePane(left, p), boxes.slice());
+}
+
+/** The panes open, in order (their titles and kinds), and the tab each
+ * shows (a pane's Thread or Diff over its terminal). */
+function paneTitles(): string {
+  const panes = Array.from(document.querySelectorAll<HTMLElement>("section.pane")).map((el) => el.dataset.title || el.className);
+  const tabs = Array.from(document.querySelectorAll<HTMLElement>("section.pane [role=tab][aria-selected=true]")).map((el) => el.dataset.tab || "");
+  return panes.join(",") + "/" + tabs.join(",");
+}
+
+/** Reading areas the card may lie over when no place is free, as over a
+ * tile's lines: Home's thread when Home is open large. */
+const READ_AREAS = ".home-over .home-scroll";
+
+/** A pane's terminal lines (its `.xterm-screen`), never its header and its
+ * tabs: those stay clear of the card. null: no terminal. */
+function termBox(el: HTMLElement | null): Box | null {
+  const r = el?.querySelector(".xterm-screen")?.getBoundingClientRect();
+  return r && r.width && r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+}
+
+/** The pane's line height, from its terminal's rows (18 px if unknown). */
+function rowPxOf(pane: HTMLElement): number {
+  const row = pane.querySelector(".xterm-rows > div") as HTMLElement | null;
+  const h = row?.getBoundingClientRect().height || 0;
+  return h > 4 ? h : 18;
+}
+
+/** The band of the pane with the keyboard, its terminal's screen if any. */
+function typingBandNow(doc: Document = document): Box | null {
+  const p = keyboardPane(doc);
+  if (!p) return null;
+  const screen = p.querySelector(".xterm-screen") as HTMLElement | null;
+  if (!screen) return null;
+  const r = screen.getBoundingClientRect();
+  return r.width && r.height ? typingBand({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }, rowPxOf(p)) : null;
 }
 
 /** The pane that has the keyboard, if any: the card moves off it but is
@@ -564,6 +723,8 @@ function markHintSeen(): void {
 
 /** How often what is on screen is looked at again (a pane opened or closed). */
 const LOOK_MS = 1500;
+/** After the keyboard moves or the window changes: one more look this soon. */
+const SETTLE_LOOK_MS = 250;
 
 export function CornerCard() {
   const on = useAskPopup();
@@ -596,11 +757,36 @@ export function CornerCard() {
 
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), LOOK_MS);
-    const onFocus = () => setTick((n) => n + 1);
+    // The keyboard moved or the window changed: look now, and once more when
+    // the panes have settled, so the line being typed is clear at once.
+    let again = 0;
+    const onFocus = () => {
+      setTick((n) => n + 1);
+      clearTimeout(again);
+      again = window.setTimeout(() => setTick((n) => n + 1), SETTLE_LOOK_MS);
+    };
+    // Typing and clicks change the page under the card (Home's field grows a
+    // line, a plan, a button): one look soon after, at most one waiting.
+    let soonT = 0;
+    const soon = () => {
+      if (soonT) return;
+      soonT = window.setTimeout(() => {
+        soonT = 0;
+        setTick((n) => n + 1);
+      }, SETTLE_LOOK_MS);
+    };
     window.addEventListener("focusin", onFocus);
+    window.addEventListener("resize", onFocus);
+    window.addEventListener("input", soon, true);
+    window.addEventListener("click", soon, true);
     return () => {
       clearInterval(t);
+      clearTimeout(again);
+      clearTimeout(soonT);
       window.removeEventListener("focusin", onFocus);
+      window.removeEventListener("resize", onFocus);
+      window.removeEventListener("input", soon, true);
+      window.removeEventListener("click", soon, true);
     };
   }, []);
 
@@ -662,10 +848,36 @@ export function CornerCard() {
   // Never over the pane that has the keyboard, nor a panel being edited
   // (a route's settings), nor a control of the page (judge 4, finding 7):
   // then at the top right, else not at all until that is clear (judge 3,
-  // N3).
+  // N3). Placed when it comes, then it stays where and as it came: a page's
+  // text arriving under it never moves or folds it (owner's laptop: whole at
+  // the bottom right, folded at the top right 2.3 s later, under the hand).
+  // Only what the person does places it again: the keyboard going elsewhere,
+  // the window's size.
+  const pinned = useRef<{ id: string; spot: CornerSpot; why: string } | null>(null);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    const kp = keyboardPane();
+    // What the person changed on the screen: the keyboard's pane, a field,
+    // the window, the view, the panes open, Home open large. Anything else
+    // (lines scrolling under it, a toast) never moves it.
+    const why = [kp?.dataset.title || "", editedBoxes().length, window.innerWidth, window.innerHeight, location.hash, paneTitles(), !!document.querySelector(".home-over")].join("|");
+    // It stays as it came, unless a control or a field has come under it
+    // (CI 631: Home's field grew under the card, and a press meant for Start
+    // landed on it): then it is placed again.
+    const now = el.getBoundingClientRect();
+    const under = () => {
+      const r = { top: now.top, bottom: now.bottom, left: now.left, right: now.right };
+      const kept = [...keepClearBoxes(), ...editedBoxes().map((b) => b.getBoundingClientRect())];
+      return [...kept, ...controlBoxes([r])];
+    };
+    if (pinned.current?.id === id && pinned.current.why === why && !coversAny(now, under())) return;
+    const pin = (s: CornerSpot) => {
+      // A card in sight keeps its place; one not shown is looked at again on
+      // every look (nothing is under the hand there).
+      pinned.current = id && s.place !== "off" ? { id, spot: s, why } : null;
+      setSpot((was) => (was.place === s.place && was.fold === s.fold && !!was.narrow === !!s.narrow && was.at === s.at ? was : s));
+    };
     // Where it would sit at each corner: the bottom one as it was last
     // drawn there (over the bottom bar, the memory strip when it shows),
     // the top one under the two top bars (CornerCard.css).
@@ -687,25 +899,69 @@ export function CornerCard() {
     const left = right - (wholeW.current || r.width);
     const bottomBox = { top: low - h, bottom: low, left, right };
     const topBox = { top: high, bottom: high + h, left, right };
-    const edit = editedBoxes().map((b) => b.getBoundingClientRect());
-    const pane = keyboardPane()?.getBoundingClientRect() || null;
+    // The line being typed in the pane with the keyboard is never covered,
+    // nor the newer half of its terminal; nor Home's field, typed in or not.
+    const band = typingBandNow();
+    const screen = termBox(kp);
+    const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...keepClearBoxes(), ...(band ? [band] : []), ...(screen ? [newerHalf(screen)] : [])];
+    const pane = kp?.getBoundingClientRect() || null;
     const probe = textAt();
     // The bottom right first: free there, the top is not looked under.
     const clearLow = !edit.some((b) => overlaps(b, bottomBox)) && !(pane && overlaps(pane, bottomBox));
-    if (clearLow && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) {
-      return setSpot((was) => (was.place === "bottom" && !was.fold ? was : { place: "bottom", fold: false }));
-    }
+    if (clearLow && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) return pin({ place: "bottom", fold: false });
     // The page's controls and the text being read under either corner, the
-    // terminals' lines included (judge 9, finding 8).
-    const cover = [...controlBoxes([bottomBox, topBox]), ...readBoxes([bottomBox, topBox], probe)];
+    // terminals' lines included (judge 9, finding 8) — but for the pane with
+    // the keyboard: the card may sit on its top lines, at its top right.
+    const controls = controlBoxes([bottomBox, topBox]);
+    const read = readBoxes([bottomBox, topBox], probe);
+    const cover = [...controls, ...outsidePane(read, termBox(kp))];
     const line = {
       bottom: { top: low - CORNER_LINE_PX, bottom: low, left, right },
       top: { top: high, bottom: high + CORNER_LINE_PX, left, right },
     };
     const slimLeft = right - CORNER_SLIM_LINE_PX;
     const slim = { bottom: { ...line.bottom, left: slimLeft }, top: { ...line.top, left: slimLeft } };
-    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane, slim);
-    setSpot((was) => (was.place === next.place && was.fold === next.fold && !!was.narrow === !!next.narrow ? was : next));
+    let spot: CornerSpot = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane, slim);
+    // One pane has the keyboard and the corners are taken (its line being
+    // typed at the bottom, its own tabs at the top): the pane's top right,
+    // under its header, on its terminal's top lines — whole if it fits there,
+    // before a fold (owner's laptop, update 2).
+    if (screen && (spot.place === "off" || spot.fold)) {
+      const at = underHeader(screen);
+      if (at > high) {
+        const lowTop = { top: at, bottom: at + h, left, right };
+        const lowLine = { top: at, bottom: at + CORNER_LINE_PX, left, right };
+        const under = cornerSpot({ bottom: bottomBox, top: lowTop }, { bottom: line.bottom, top: lowLine }, edit, cover, pane);
+        if (under.place === "top" && (!under.fold || spot.place === "off")) spot = { ...under, at };
+      }
+    }
+    // Every place has other tiles' lines under it (owner's laptop, update 2:
+    // in a grid of four the card stayed off while typing): over another
+    // tile's lines rather than not at all; never over the line being typed,
+    // a control or text outside the tiles.
+    if (spot.place === "off") {
+      const tiles = Array.from(document.querySelectorAll<HTMLElement>(".pane[data-title]"))
+        .map((el) => termBox(el))
+        .filter((b): b is Box => !!b);
+      // Home open large: its thread is lines to read like a tile's (never
+      // its field, which is being typed in, nor its header's buttons).
+      document.querySelectorAll<HTMLElement>(READ_AREAS).forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height) tiles.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+      });
+      spot = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, [...controls, ...outsidePanes(read, tiles)], pane, slim);
+    }
+    pin(spot);
+  });
+  // The toasts stay above the line being typed (owner's laptop, 700 x 900:
+  // a toast lay on the prompt line's end), card or no card: the band is
+  // drawn as an empty box the corner stack keeps clear (lib/cornerStack
+  // CORNER_KEEP_CLEAR), so the stack sits above it.
+  const [band, setBand] = useState<Box | null>(null);
+  useLayoutEffect(() => {
+    const b = typingBandNow();
+    const same = (x: Box | null, y: Box | null) => (!x && !y) || (!!x && !!y && x.left === y.left && x.top === y.top && x.right === y.right && x.bottom === y.bottom);
+    setBand((was) => (same(was, b) ? was : b));
   });
   // The hint line shows on one card, once per person: only once this page
   // has the synced list, so a hint seen on another page never shows again.
@@ -734,6 +990,23 @@ export function CornerCard() {
     hintCard = id;
     markHintSeen();
   };
+  // A card arriving where it was not (it appeared, or moved to another place
+  // or form) takes no press for its first half second: a press then was aimed
+  // at what is under it, and goes there (CornerCard.css data-arriving).
+  const [arriving, setArriving] = useState(false);
+  const lastSpot = useRef("");
+  const spotKey = card && !off ? [place, spot.at ?? "", folded ? "line" : "whole", spot.narrow ? "narrow" : ""].join("|") : "";
+  useLayoutEffect(() => {
+    const was = lastSpot.current;
+    lastSpot.current = spotKey;
+    if (!arrivesAt(was, spotKey)) return;
+    setArriving(true);
+    const t = window.setTimeout(() => setArriving(false), ANSWER_GUARD_MS);
+    return () => {
+      clearTimeout(t);
+      setArriving(false);
+    };
+  }, [spotKey]);
   // The toasts share the corner: they stack above the card while it is up.
   useLayoutEffect(() => {
     const el = root.current;
@@ -742,7 +1015,15 @@ export function CornerCard() {
     return () => void doc.style.removeProperty("--corner-card-h");
   });
 
-  if (!card) return null;
+  const bandEl = band ? (
+    <div
+      className="typing-band"
+      data-corner-clear=""
+      aria-hidden="true"
+      style={{ position: "fixed", left: band.left, top: band.top, width: band.right - band.left, height: band.bottom - band.top, pointerEvents: "none" }}
+    />
+  ) : null;
+  if (!card) return bandEl;
   const title = card.session?.title || "";
   const yes = card.yes || null;
   const no = card.no || null;
@@ -819,6 +1100,9 @@ export function CornerCard() {
   // A plain pair first (Yes, No: the keys Y and N), else the block.
   const pair = cornerPair(card, q.fits);
   const block = pair ? null : cornerBlock(card);
+  // The prompt's own answers in place of a plain pair: Y and N still answer
+  // it as the pair's buttons did.
+  const keysPair = !!block && plainPair(card, q.fits);
   const openCard = () => {
     if (armed) disarm(false);
     useUi.getState().openDecisions({ target: title });
@@ -836,8 +1120,8 @@ export function CornerCard() {
       e.stopPropagation();
       return;
     }
-    if (block && e.key !== "Escape") return;
-    const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);
+    if (block && e.key !== "Escape" && !(keysPair && /^[yn]$/i.test(e.key))) return;
+    const a = cornerKey(e, pair || keysPair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair && !keysPair);
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
@@ -854,15 +1138,19 @@ export function CornerCard() {
   const answerBtn = (
     <button type="button" className={btnClass(pair ? "secondary" : "primary", "sm") + " corner-answer"} title="Opens this card in Needs you" onClick={openCard}>
       {q.fits ? CORNER_ANSWER : CORNER_READ}
-      {armed && !pair && card.yes && <Kbd>Y</Kbd>}
+      {armed && !pair && !keysPair && card.yes && <Kbd>Y</Kbd>}
     </button>
   );
   return (
-    <aside
+    <>
+      {bandEl}
+      <aside
       ref={root}
       className="corner-card"
       data-armed={armed ? "true" : "false"}
+      data-arriving={arriving ? "true" : undefined}
       data-place={place}
+      style={place === "top" && spot.at !== undefined ? { top: spot.at } : undefined}
       data-fold={fold ? "true" : undefined}
       data-narrow={fold && spot.narrow ? "true" : undefined}
       data-size={small ? "small" : undefined}
@@ -902,7 +1190,7 @@ export function CornerCard() {
       )}
       {!fold && block && (
         <div className="corner-block">
-          <AnswerBlock title={title} model={block} cardKey={card.id} size="slim" active={armed} headline={card.headline} onSent={() => setAnswered((s) => new Set(s).add(card.id))} />
+          <AnswerBlock title={title} model={block} cardKey={card.id} size={block.shape === "permission" || block.shape === "trust" ? "stack" : "slim"} active={armed} headline={card.headline} onSent={() => setAnswered((s) => new Set(s).add(card.id))} />
         </div>
       )}
       {!fold && (
@@ -929,6 +1217,12 @@ export function CornerCard() {
             </button>
           )}
           {!block && answerBtn}
+          {/* The answers are in the card; the whole card is in Needs you. */}
+          {block && (
+            <button type="button" className={btnClass("quiet", "sm") + " corner-open"} title="Opens this card in Needs you" onClick={openCard}>
+              {CORNER_OPEN}
+            </button>
+          )}
         </div>
       )}
       {!fold && line && (
@@ -937,5 +1231,6 @@ export function CornerCard() {
         </p>
       )}
     </aside>
+    </>
   );
 }

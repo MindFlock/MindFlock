@@ -50,8 +50,10 @@ export interface AnswerBlockProps {
    * corner card). The tile's slim line never does: its terminal does. */
   active?: boolean;
   /** "full" (Needs you, the corner, the bell, Home, a tile's Shell or Diff
-   * tab) or "slim" (a tile whose terminal shows the prompt). */
-  size?: "full" | "slim";
+   * tab), "slim" (a tile whose terminal shows the prompt) or "stack" (the
+   * corner card: slim, but every answer in sight, one per line, so the
+   * words are those of Needs you and none hides under More). */
+  size?: "full" | "slim" | "stack";
   /** What the session was asked to do, for "What it said before it asked". */
   task?: string;
   /** The card's headline over the block: a title that says the same is not
@@ -315,7 +317,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
   const sig = JSON.stringify(given);
   useEffect(() => setModel(given), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slimOpen, setSlimOpen] = useState(false);
-  const slim = size === "slim" && !slimOpen;
+  const slim = size !== "full" && !slimOpen;
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState("");
   const [note, setNote] = useState("");
@@ -363,7 +365,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
     async (row: AnswerRow, text = "") => {
       if (busy) return;
       if (guarded(shownAt.current)) return notYet(root.current, shownAt.current);
-      if (size === "slim" && row.field === "text") return setSlimOpen(true);
+      if (size !== "full" && row.field === "text") return setSlimOpen(true);
       const t = text.trim();
       setLine("");
       setSent(sentWords(row, t));
@@ -424,7 +426,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
   const modelRef = useRef(model);
   modelRef.current = model;
   useEffect(() => {
-    if (!active || size === "slim") return;
+    if (!active || size !== "full") return;
     return claimInlineKeys(title, (e) => {
       if (sent) return false;
       const el = document.activeElement;
@@ -451,9 +453,9 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
   }, [active, size, title, sent, note, press]);
 
   const ask = isAsk(model);
-  const pFit = useSlimFit(slim, model.answers.map((a) => a.key + a.label).join("|"));
+  const pFit = useSlimFit(slim && size !== "stack", model.answers.map((a) => a.key + a.label).join("|"));
   return (
-    <section ref={root} className={"ab " + (ask ? "ab-ask" : "ab-q") + " ab-" + model.shape + (slim ? " ab-slim" : "")} aria-label={(ask ? "It asks to: " : "It asks you: ") + model.title + " — " + windowName(title)}>
+    <section ref={root} className={"ab " + (ask ? "ab-ask" : "ab-q") + " ab-" + model.shape + (slim ? " ab-slim" : "") + (slim && size === "stack" ? " ab-stack" : "")} aria-label={(ask ? "It asks to: " : "It asks you: ") + model.title + " — " + windowName(title)}>
       <Head model={model} slim={slim} headline={headline} />
       {!slim && <What title={title} model={model} said={said} />}
       {sent ? (
@@ -534,7 +536,7 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
   const flow = useSyncExternalStore(selectFlows.subscribe, () => selectFlows.get(title), () => null);
   const [unread, setUnread] = useState(false);
   const [slimOpen, setSlimOpen] = useState(false);
-  const slim = size === "slim" && !slimOpen;
+  const slim = size !== "full" && !slimOpen;
   const root = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const ctl = new AbortController();
@@ -622,7 +624,7 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
   const flowRef = useRef(flow);
   flowRef.current = flow;
   useEffect(() => {
-    if (!active || size === "slim") return;
+    if (!active || size !== "full") return;
     return claimInlineKeys(title, (e) => {
       const f = flowRef.current;
       if (!f || f.ended || f.sent) return false;
@@ -652,14 +654,14 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
     if (flow?.field) fieldEl.current?.focus();
   }, [flow?.field]);
 
-  const qFit = useSlimFit(slim, stepKey + (model.answers.map((a) => a.key + a.label).join("|")));
+  const qFit = useSlimFit(slim && size !== "stack", stepKey + (model.answers.map((a) => a.key + a.label).join("|")));
   if (unread || flow?.ended === "handoff") return <LiveTerm title={title} />;
   // One text field: "Type something" and "Chat about this" are rows that
   // open it, each saying what it does.
   const rows = model.answers;
   const checked = (r: AnswerRow) => (r.checked === null ? null : flow ? !!flow.checked[r.key] : r.checked);
   return (
-    <section ref={root} className={"ab ab-q ab-question" + (slim ? " ab-slim" : "")} aria-label={"It asks you: " + model.title + " — " + windowName(title)}>
+    <section ref={root} className={"ab ab-q ab-question" + (slim ? " ab-slim" : "") + (slim && size === "stack" ? " ab-stack" : "")} aria-label={"It asks you: " + model.title + " — " + windowName(title)}>
       <Head model={model} slim={slim} headline={headline} />
       {flow?.sent || flow?.ended === "done" ? (
         <p className="ab-sent" role="status">

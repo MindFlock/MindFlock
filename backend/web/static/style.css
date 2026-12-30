@@ -5949,6 +5949,13 @@ a.conn-docs {
 .ab-slim .ab-row {
   flex: none;
 }
+.ab-slim.ab-stack .ab-rows {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ab-slim.ab-stack .ab-label {
+  white-space: normal;
+}
 .ab-slim .ab-label {
   white-space: nowrap;
 }
@@ -20823,6 +20830,9 @@ details.fl-group-waiting > summary {
 }
 .corner-card .corner-block .ab {
   padding: var(--sp-3);
+}
+.corner-card[data-arriving] {
+  pointer-events: none;
 }
 .chat-dock {
   position: fixed;

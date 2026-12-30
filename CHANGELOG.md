@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- The corner card no longer covers what you are about to press. On a slow
+  computer it sat on Home's Start and "One session with all 3 lines" (Home's
+  field grew under it as lines were typed) and on the middle of the terminal
+  being clicked into, and the press landed on the card. It now treats Home's
+  buttons as buttons, keeps Home's typing box, plans and foot clear, moves
+  when a button comes under it, leaves the newer half of the terminal you
+  type in free (folding to its line where it would reach it), and lets a
+  press in its first half second at a new place through to what is under it.
+
 - A picture sent from Home shows in its thread as its chip (its small picture and name, opening it), where the bare code used to be.
 - A question for Home's agent asked while it was asleep is no longer lost: one that never reached it is typed once more when its prompt is up, and "answering" always ends, in words with what to do.
 - A picture pasted or dropped into Home's field is taken: a chip at once, the
@@ -23,6 +32,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only what is wrong there (*laptop · disk 6 GB*); one click opens Computers
   with memory, CPU and free disk for each. It replaces the disk, devices and
   memory items, and usage shows only that computer's account.
+- The corner card keeps the place it came in: it no longer jumps from the
+  bottom right to a folded line at the top right a moment later, under the
+  hand. It moves only when you change the screen (the window's size, the
+  view, a pane or its tab, Home, where the keyboard is) or fold it.
+- The corner card and the notices no longer cover the line you type on in a
+  pane that fills the screen (1500 x 950 or 700 x 900): they keep clear of
+  that pane's last lines.
+- A session whose tile lies under Home open large now gets its corner card;
+  and in a grid of four, while you type, the card of a session not in the
+  grid shows instead of staying hidden.
+- A corner card that shows a prompt's own answers has **Answer in Needs
+  you** under them again, the way to the whole card there; its ways out
+  (Escape, a click elsewhere, a tab, Back, reload, Later) are walked and
+  written down.
+- The corner card shows a prompt's own answers in the words Needs you uses
+  ("1. Yes", "3. No, and tell Claude what to do differently"), every one in
+  sight, where it said "Sure, just this once" and "No thanks…".
 - A question in steps stays on Needs you after step 1 when other cards wait,
   answered on its card by mouse or by number key: step 1 no longer counts
   the session as answered, so the next session's card no longer comes up

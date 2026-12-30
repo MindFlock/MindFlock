@@ -16,6 +16,8 @@ import pytest
 from backend import doctor, osenv, providers
 from backend.providers import config as pconfig
 from backend.providers import start_failures as sf
+from tests._timing import cheapest
+import threading
 
 # --------------------------------------------------------------------------- #
 # Screens the real CLIs left
@@ -226,14 +228,16 @@ def test_the_real_exit_screen_under_a_launchers_shell_prompt_still_matches():
 
 def test_matching_a_full_pane_is_fast():
     # The old leading lookahead was quadratic (0.2-0.3 s on a full pane).
-    import time as _t
-
     pane = ("x" * 400 + "\n") * 80
-    t0 = _t.perf_counter()
-    for _ in range(20):
+
+    def both():
         claude().start_failure(pane)
         claude().start_failure(pane, live=True)
-    assert (_t.perf_counter() - t0) / 20 < 0.02
+
+    both()
+    # The CPU cost of one pair, the best of five (tests/_timing.py).
+    took = cheapest(both, tries=5)
+    assert took < 0.02, took
 
 
 def test_a_pattern_is_read_on_its_own_screen_only():
@@ -406,16 +410,20 @@ def test_plain_words_for_the_windows_drive():
 # --------------------------------------------------------------------------- #
 def test_probe_paths_reports_a_stall_without_waiting_for_it(monkeypatch):
     real = sf.os.stat
+    stuck = threading.Event()
 
     def slow(path, *a, **k):
         if path == "/stalled":
-            time.sleep(5)
+            stuck.wait(60)  # waiting for it would be a minute
         return real(path, *a, **k)
 
     monkeypatch.setattr(sf.os, "stat", slow)
     t0 = time.monotonic()
-    got = sf.probe_paths(["/stalled", "/"], timeout=0.3)
-    assert time.monotonic() - t0 < 2.0
+    try:
+        got = sf.probe_paths(["/stalled", "/"], timeout=0.3)
+    finally:
+        stuck.set()
+    assert time.monotonic() - t0 < 10
     assert got["/stalled"] == ("stalled", "")
     assert got["/"] == ("ok", "")
 

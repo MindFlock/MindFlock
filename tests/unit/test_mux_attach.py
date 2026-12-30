@@ -33,7 +33,7 @@ def _env() -> dict:
     return env
 
 
-def _until(cond, timeout=5.0):
+def _until(cond, timeout=20.0):  # generous: a busy runner's tmux
     end = time.time() + timeout
     while True:
         got = cond()

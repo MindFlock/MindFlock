@@ -142,7 +142,7 @@ describe("the small card never offers a Yes for what it can't show (judge 3)", (
     expect(cornerKey({ key: "n" }, yes, true, true)).toEqual({ act: "no" });
     const src = code("components/decisions/CornerCard.tsx");
     // No plain pair here: Y opens the card (Answer, or Read it), N does nothing.
-    expect(src).toMatch(/cornerKey\(e, pair \? card : \{ \.\.\.card, no: null, yes: card\.yes \|\| \{ label: CORNER_ANSWER, effect: "", op: "open" \} \}, armed, !pair\)/);
+    expect(src).toMatch(/cornerKey\(e, pair \|\| keysPair \? card : \{ \.\.\.card, no: null, yes: card\.yes \|\| \{ label: CORNER_ANSWER, effect: "", op: "open" \} \}, armed, !pair && !keysPair\)/);
     expect(src).toMatch(/if \(a\.act === "read"\) return openCard\(\);/);
     expect(src).toMatch(/onClick=\{openCard\}>\s*\{q\.fits \? CORNER_ANSWER : CORNER_READ\}/);
     expect(src).toMatch(/\{pair && yes && \(/);
@@ -198,9 +198,13 @@ describe("never over a panel being edited", () => {
     expect(names(doc(el("input", ["input"], { ".rs-side": side })))).toEqual(["rs-side"]);
     expect(names(doc(el("textarea", ["textarea"])))).toEqual(["textarea"]);
     const pane = el("pane", []);
+    const term = el("term", []);
     // A pane's terminal is no panel being edited: it is the keyboard pane.
-    expect(names(doc(el("xterm", ["textarea"], { ".pane": pane })))).toEqual([]);
-    expect((keyboardPane(doc(el("xterm", ["textarea"], { ".pane": pane }))) as unknown as El).name).toBe("pane");
+    expect(names(doc(el("xterm", ["textarea"], { ".pane": pane, ".xterm": term })))).toEqual([]);
+    expect((keyboardPane(doc(el("xterm", ["textarea"], { ".pane": pane, ".xterm": term }))) as unknown as El).name).toBe("pane");
+    // Home open large is a pane too, but its field is a field being typed in
+    // (owner's laptop, update 2: the card stayed off under Home).
+    expect(names(doc(el("home-input", ["textarea"], { ".pane": el("home-over", []) })))).toEqual(["home-input"]);
     expect(keyboardPane(doc(el("input", ["input"])))).toBe(null);
   });
   it("not a button that has focus, nor the corner card itself", () => {

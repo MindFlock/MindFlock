@@ -306,13 +306,14 @@ RUNNING = """() => document.getAnimations().filter(a => a.playState === 'running
 def moving(page) -> list:
     """What moves: every running animation but a one-off fade (an opacity or
     colour change: the terminal's scrollbar fading out is not motion), and
-    but one cut to 0.01 ms, which is what Reduce motion makes of a change:
-    on a slow frame it is caught mid-way, and it is over before an eye could
-    see it."""
+    but one cut to a single 0.01 ms run, which is exactly what Reduce motion
+    makes of a change (base.css): on a slow frame it is caught mid-way, and
+    it is over before an eye could see it. A 0.01 ms run that repeats is
+    still counted: it flickers."""
     return [
         a
         for a in page.evaluate(RUNNING)
-        if " 0.01ms " not in a
+        if not a.endswith(" 0.01ms x1")
         and not re.match(
             r"transition:(opacity|color|background-color|border-color)(/(opacity|color|background-color|border-color))* .* x1$",
             a,
