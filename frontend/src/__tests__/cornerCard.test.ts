@@ -154,7 +154,9 @@ describe("the card", () => {
     expect(src).toContain('"/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op)');
     expect(src).toContain("if (busy) return;");
     expect(src).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
-    expect(src).toContain('const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);');
+    // Beside the prompt's own answers, Y and N of a plain pair still answer
+    // it (keysPair, cornerKeysRound2.test).
+    expect(src).toContain('const a = cornerKey(e, pair || keysPair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair && !keysPair);');
     // Its keys live on the card itself: only a focused (armed) card hears them.
     expect(src).toContain("onKeyDown={onKeyDown}");
     expect(src).not.toMatch(/addEventListener\("keydown", onKeyDown/);
@@ -220,8 +222,12 @@ describe("never over the page's controls, never an ask the page shows", async ()
     expect(css).toContain("top: calc(var(--upper-bar-h) + var(--lower-bar-h) + var(--s3));");
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toContain('const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;');
-    expect(src).toContain("const edit = editedBoxes().map((b) => b.getBoundingClientRect());");
-    expect(src).toContain("const cover = [...controlBoxes([bottomBox, topBox]), ...readBoxes([bottomBox, topBox], probe)];");
+    // The line being typed in the pane with the keyboard is avoided too
+    // (cornerStays.test), and that pane's own text does not keep it off.
+    expect(src).toContain("const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...(band ? [band] : [])];");
+    expect(src).toContain("const controls = controlBoxes([bottomBox, topBox]);");
+    expect(src).toContain("const read = readBoxes([bottomBox, topBox], probe);");
+    expect(src).toContain("const cover = [...controls, ...outsidePane(read, termBox(kp))];");
     expect(src).toContain("onPage: (c) => askOnPage(c)");
   });
 });

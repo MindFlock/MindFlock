@@ -86469,7 +86469,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
 	const sig = JSON.stringify(given);
 	(0, import_react.useEffect)(() => setModel(given), [sig]);
 	const [slimOpen, setSlimOpen] = (0, import_react.useState)(false);
-	const slim = size === "slim" && !slimOpen;
+	const slim = size !== "full" && !slimOpen;
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [sent, setSent] = (0, import_react.useState)("");
 	const [note, setNote] = (0, import_react.useState)("");
@@ -86521,7 +86521,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
 	const press = (0, import_react.useCallback)(async (row, text = "") => {
 		if (busy) return;
 		if (guarded(shownAt.current)) return notYet(root.current, shownAt.current);
-		if (size === "slim" && row.field === "text") return setSlimOpen(true);
+		if (size !== "full" && row.field === "text") return setSlimOpen(true);
 		const t = text.trim();
 		setLine("");
 		setSent(sentWords$1(row, t));
@@ -86590,7 +86590,7 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
 	const modelRef = (0, import_react.useRef)(model);
 	modelRef.current = model;
 	(0, import_react.useEffect)(() => {
-		if (!active || size === "slim") return;
+		if (!active || size !== "full") return;
 		return claimInlineKeys(title, (e) => {
 			if (sent) return false;
 			const el = document.activeElement;
@@ -86620,10 +86620,10 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
 		press
 	]);
 	const ask = isAsk(model);
-	const pFit = useSlimFit(slim, model.answers.map((a) => a.key + a.label).join("|"));
+	const pFit = useSlimFit(slim && size !== "stack", model.answers.map((a) => a.key + a.label).join("|"));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: root,
-		className: "ab " + (ask ? "ab-ask" : "ab-q") + " ab-" + model.shape + (slim ? " ab-slim" : ""),
+		className: "ab " + (ask ? "ab-ask" : "ab-q") + " ab-" + model.shape + (slim ? " ab-slim" : "") + (slim && size === "stack" ? " ab-stack" : ""),
 		"aria-label": (ask ? "It asks to: " : "It asks you: ") + model.title + " — " + windowName(title),
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Head, {
@@ -86715,7 +86715,7 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
 	const flow = (0, import_react.useSyncExternalStore)(selectFlows.subscribe, () => selectFlows.get(title), () => null);
 	const [unread, setUnread] = (0, import_react.useState)(false);
 	const [slimOpen, setSlimOpen] = (0, import_react.useState)(false);
-	const slim = size === "slim" && !slimOpen;
+	const slim = size !== "full" && !slimOpen;
 	const root = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		const ctl = new AbortController();
@@ -86802,7 +86802,7 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
 	const flowRef = (0, import_react.useRef)(flow);
 	flowRef.current = flow;
 	(0, import_react.useEffect)(() => {
-		if (!active || size === "slim") return;
+		if (!active || size !== "full") return;
 		return claimInlineKeys(title, (e) => {
 			const f = flowRef.current;
 			if (!f || f.ended || f.sent) return false;
@@ -86840,13 +86840,13 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
 	(0, import_react.useEffect)(() => {
 		if (flow?.field) fieldEl.current?.focus();
 	}, [flow?.field]);
-	const qFit = useSlimFit(slim, stepKey + model.answers.map((a) => a.key + a.label).join("|"));
+	const qFit = useSlimFit(slim && size !== "stack", stepKey + model.answers.map((a) => a.key + a.label).join("|"));
 	if (unread || flow?.ended === "handoff") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LiveTerm, { title });
 	const rows = model.answers;
 	const checked = (r) => r.checked === null ? null : flow ? !!flow.checked[r.key] : r.checked;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: root,
-		className: "ab ab-q ab-question" + (slim ? " ab-slim" : ""),
+		className: "ab ab-q ab-question" + (slim ? " ab-slim" : "") + (slim && size === "stack" ? " ab-stack" : ""),
 		"aria-label": "It asks you: " + model.title + " — " + windowName(title),
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Head, {
@@ -166608,7 +166608,14 @@ function cornerQuestion(headline, max = CORNER_Q_CHARS) {
 		fits: false
 	};
 }
+function ownAnswers(card) {
+	const m = normAnswer(card.answer);
+	return !!m && m.shape !== "unread";
+}
 function cornerPair(card, fits) {
+	return !ownAnswers(card) && plainPair(card, fits);
+}
+function plainPair(card, fits) {
 	const { yes, no } = card;
 	if (!fits || !yes?.op || !no?.op || card.trust?.hash) return false;
 	if (card.kind === "plan" || card.kind === "choice") return false;
@@ -166648,6 +166655,9 @@ function cornerPlace(bottom, top, avoid, pane) {
 	if (pane && clear(top)) return "top";
 	if (pane && clear(bottom)) return "bottom";
 	return "off";
+}
+function underHeader(screen) {
+	return Math.round(screen.top + 4);
 }
 function cornerSpot(whole, line, edit, cover, pane, slim) {
 	const all = [...edit, ...cover];
@@ -166786,19 +166796,91 @@ function paneShown(title) {
 	const sel = ".pane[data-title=\"" + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(title) : title.replace(/"/g, "\\\"")) + "\"]";
 	const el = document.querySelector(sel);
 	if (!el) return false;
-	const r = el.getBoundingClientRect();
-	return r.width > 0 && r.height > 0;
+	return paneSeen(el, {
+		elementsFromPoint: (x, y) => document.elementsFromPoint?.(x, y) ?? [],
+		innerWidth: window.innerWidth,
+		innerHeight: window.innerHeight
+	}, !document.elementsFromPoint);
+}
+var NOT_OVER_A_TILE = ".corner-card, .corner-stack, .ui-toasts, .typing-band";
+function paneSeen(pane, at, sizeOnly = false) {
+	const r = pane.getBoundingClientRect();
+	if (!(r.width > 0 && r.height > 0)) return false;
+	if (sizeOnly) return true;
+	for (const fx of [
+		1 / 6,
+		1 / 2,
+		5 / 6
+	]) for (const fy of [
+		1 / 6,
+		1 / 2,
+		5 / 6
+	]) {
+		const x = r.left + r.width * fx;
+		const y = r.top + r.height * fy;
+		if (x < 0 || y < 0 || x >= at.innerWidth || y >= at.innerHeight) continue;
+		const top = at.elementsFromPoint(x, y).find((e) => !e.closest(NOT_OVER_A_TILE));
+		if (top && pane.contains(top)) return true;
+	}
+	return false;
 }
 var EDIT_PANEL = "[role=\"dialog\"], form, fieldset, aside, [data-editing], .re-open, .rs-side, .re-editor";
 var OPEN_FOR_EDIT = "[data-editing], .re-open";
 function editedBoxes(doc = document) {
 	const out = [];
 	const a = doc.activeElement;
-	if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".pane")) {
+	if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".xterm")) {
 		if (a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']")) out.push(a.closest(EDIT_PANEL) || a);
 	}
 	doc.querySelectorAll(OPEN_FOR_EDIT).forEach((el) => out.push(el));
 	return out;
+}
+function typingBand(pane, rowPx, rows = 4) {
+	return {
+		left: pane.left,
+		right: pane.right,
+		top: Math.max(pane.top, pane.bottom - rows * rowPx),
+		bottom: pane.bottom
+	};
+}
+function outsidePane(boxes, pane) {
+	if (!pane) return boxes.slice();
+	return boxes.filter((b) => !(b.left >= pane.left && b.right <= pane.right && b.top >= pane.top && b.bottom <= pane.bottom));
+}
+function outsidePanes(boxes, panes) {
+	return panes.reduce((left, p) => outsidePane(left, p), boxes.slice());
+}
+function paneTitles() {
+	const panes = Array.from(document.querySelectorAll("section.pane")).map((el) => el.dataset.title || el.className);
+	const tabs = Array.from(document.querySelectorAll("section.pane [role=tab][aria-selected=true]")).map((el) => el.dataset.tab || "");
+	return panes.join(",") + "/" + tabs.join(",");
+}
+var READ_AREAS = ".home-over .home-scroll";
+function termBox(el) {
+	const r = el?.querySelector(".xterm-screen")?.getBoundingClientRect();
+	return r && r.width && r.height ? {
+		left: r.left,
+		right: r.right,
+		top: r.top,
+		bottom: r.bottom
+	} : null;
+}
+function rowPxOf(pane) {
+	const h = pane.querySelector(".xterm-rows > div")?.getBoundingClientRect().height || 0;
+	return h > 4 ? h : 18;
+}
+function typingBandNow(doc = document) {
+	const p = keyboardPane(doc);
+	if (!p) return null;
+	const screen = p.querySelector(".xterm-screen");
+	if (!screen) return null;
+	const r = screen.getBoundingClientRect();
+	return r.width && r.height ? typingBand({
+		left: r.left,
+		right: r.right,
+		top: r.top,
+		bottom: r.bottom
+	}, rowPxOf(p)) : null;
 }
 function keyboardPane(doc = document) {
 	const a = doc.activeElement;
@@ -166838,6 +166920,7 @@ function markHintSeen() {
 	useUi.setState({ toursSeen: next });
 }
 var LOOK_MS = 1500;
+var SETTLE_LOOK_MS = 250;
 function CornerCard() {
 	const on = useAskPopup();
 	const list = useOneList();
@@ -166866,11 +166949,19 @@ function CornerCard() {
 	const shown = (0, import_react.useRef)(NOTHING_SHOWN);
 	(0, import_react.useEffect)(() => {
 		const t = window.setInterval(() => setTick((n) => n + 1), LOOK_MS);
-		const onFocus = () => setTick((n) => n + 1);
+		let again = 0;
+		const onFocus = () => {
+			setTick((n) => n + 1);
+			clearTimeout(again);
+			again = window.setTimeout(() => setTick((n) => n + 1), SETTLE_LOOK_MS);
+		};
 		window.addEventListener("focusin", onFocus);
+		window.addEventListener("resize", onFocus);
 		return () => {
 			clearInterval(t);
+			clearTimeout(again);
 			window.removeEventListener("focusin", onFocus);
+			window.removeEventListener("resize", onFocus);
 		};
 	}, []);
 	const narrow = typeof window !== "undefined" && window.innerWidth < 600;
@@ -166927,9 +167018,29 @@ function CornerCard() {
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
 	});
+	const pinned = (0, import_react.useRef)(null);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = root.current;
 		if (!el) return;
+		const kp = keyboardPane();
+		const why = [
+			kp?.dataset.title || "",
+			editedBoxes().length,
+			window.innerWidth,
+			window.innerHeight,
+			location.hash,
+			paneTitles(),
+			!!document.querySelector(".home-over")
+		].join("|");
+		if (pinned.current?.id === id && pinned.current.why === why) return;
+		const pin = (s) => {
+			pinned.current = id && s.place !== "off" ? {
+				id,
+				spot: s,
+				why
+			} : null;
+			setSpot((was) => was.place === s.place && was.fold === s.fold && !!was.narrow === !!s.narrow && was.at === s.at ? was : s);
+		};
 		const r = el.getBoundingClientRect();
 		if (!(el.dataset.fold === "true")) {
 			wholeH.current = r.height;
@@ -166955,14 +167066,17 @@ function CornerCard() {
 			left,
 			right
 		};
-		const edit = editedBoxes().map((b) => b.getBoundingClientRect());
-		const pane = keyboardPane()?.getBoundingClientRect() || null;
+		const band = typingBandNow();
+		const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...band ? [band] : []];
+		const pane = kp?.getBoundingClientRect() || null;
 		const probe = textAt();
-		if (!edit.some((b) => overlaps(b, bottomBox)) && !(pane && overlaps(pane, bottomBox)) && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) return setSpot((was) => was.place === "bottom" && !was.fold ? was : {
+		if (!edit.some((b) => overlaps(b, bottomBox)) && !(pane && overlaps(pane, bottomBox)) && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) return pin({
 			place: "bottom",
 			fold: false
 		});
-		const cover = [...controlBoxes([bottomBox, topBox]), ...readBoxes([bottomBox, topBox], probe)];
+		const controls = controlBoxes([bottomBox, topBox]);
+		const read = readBoxes([bottomBox, topBox], probe);
+		const cover = [...controls, ...outsidePane(read, termBox(kp))];
 		const line = {
 			bottom: {
 				top: low - CORNER_LINE_PX,
@@ -166988,11 +167102,62 @@ function CornerCard() {
 				left: slimLeft
 			}
 		};
-		const next = cornerSpot({
+		let spot = cornerSpot({
 			bottom: bottomBox,
 			top: topBox
 		}, line, edit, cover, pane, slim);
-		setSpot((was) => was.place === next.place && was.fold === next.fold && !!was.narrow === !!next.narrow ? was : next);
+		const screen = termBox(kp);
+		if (screen && (spot.place === "off" || spot.fold)) {
+			const at = underHeader(screen);
+			if (at > high) {
+				const lowTop = {
+					top: at,
+					bottom: at + h,
+					left,
+					right
+				};
+				const lowLine = {
+					top: at,
+					bottom: at + CORNER_LINE_PX,
+					left,
+					right
+				};
+				const under = cornerSpot({
+					bottom: bottomBox,
+					top: lowTop
+				}, {
+					bottom: line.bottom,
+					top: lowLine
+				}, edit, cover, pane);
+				if (under.place === "top" && (!under.fold || spot.place === "off")) spot = {
+					...under,
+					at
+				};
+			}
+		}
+		if (spot.place === "off") {
+			const tiles = Array.from(document.querySelectorAll(".pane[data-title]")).map((el) => termBox(el)).filter((b) => !!b);
+			document.querySelectorAll(READ_AREAS).forEach((el) => {
+				const r = el.getBoundingClientRect();
+				if (r.width && r.height) tiles.push({
+					left: r.left,
+					right: r.right,
+					top: r.top,
+					bottom: r.bottom
+				});
+			});
+			spot = cornerSpot({
+				bottom: bottomBox,
+				top: topBox
+			}, line, edit, [...controls, ...outsidePanes(read, tiles)], pane, slim);
+		}
+		pin(spot);
+	});
+	const [band, setBand] = (0, import_react.useState)(null);
+	(0, import_react.useLayoutEffect)(() => {
+		const b = typingBandNow();
+		const same = (x, y) => !x && !y || !!x && !!y && x.left === y.left && x.top === y.top && x.right === y.right && x.bottom === y.bottom;
+		setBand((was) => same(was, b) ? was : b);
 	});
 	const [pulled, setPulled] = (0, import_react.useState)(prefsPulled);
 	(0, import_react.useEffect)(() => {
@@ -167028,7 +167193,20 @@ function CornerCard() {
 		if (el) doc.style.setProperty("--corner-card-h", Math.ceil(el.getBoundingClientRect().height) + "px");
 		return () => void doc.style.removeProperty("--corner-card-h");
 	});
-	if (!card) return null;
+	const bandEl = band ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "typing-band",
+		"data-corner-clear": "",
+		"aria-hidden": "true",
+		style: {
+			position: "fixed",
+			left: band.left,
+			top: band.top,
+			width: band.right - band.left,
+			height: band.bottom - band.top,
+			pointerEvents: "none"
+		}
+	}) : null;
+	if (!card) return bandEl;
 	const title = card.session?.title || "";
 	const yes = card.yes || null;
 	const no = card.no || null;
@@ -167086,6 +167264,7 @@ function CornerCard() {
 	const q = cornerQuestion(card.headline);
 	const pair = cornerPair(card, q.fits);
 	const block = pair ? null : cornerBlock(card);
+	const keysPair = !!block && plainPair(card, q.fits);
 	const openCard = () => {
 		if (armed) disarm(false);
 		useUi.getState().openDecisions({ target: title });
@@ -167102,8 +167281,8 @@ function CornerCard() {
 			e.stopPropagation();
 			return;
 		}
-		if (block && e.key !== "Escape") return;
-		const a = cornerKey(e, pair ? card : {
+		if (block && e.key !== "Escape" && !(keysPair && /^[yn]$/i.test(e.key))) return;
+		const a = cornerKey(e, pair || keysPair ? card : {
 			...card,
 			no: null,
 			yes: card.yes || {
@@ -167111,7 +167290,7 @@ function CornerCard() {
 				effect: "",
 				op: "open"
 			}
-		}, armed, !pair);
+		}, armed, !pair && !keysPair);
 		if (!a) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -167127,13 +167306,14 @@ function CornerCard() {
 		className: btnClass(pair ? "secondary" : "primary", "sm") + " corner-answer",
 		title: "Opens this card in Needs you",
 		onClick: openCard,
-		children: [q.fits ? CORNER_ANSWER : CORNER_READ, armed && !pair && card.yes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "Y" })]
+		children: [q.fits ? CORNER_ANSWER : CORNER_READ, armed && !pair && !keysPair && card.yes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "Y" })]
 	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [bandEl, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
 		ref: root,
 		className: "corner-card",
 		"data-armed": armed ? "true" : "false",
 		"data-place": place,
+		style: place === "top" && spot.at !== void 0 ? { top: spot.at } : void 0,
 		"data-fold": fold ? "true" : void 0,
 		"data-narrow": fold && spot.narrow ? "true" : void 0,
 		"data-size": small ? "small" : void 0,
@@ -167196,7 +167376,7 @@ function CornerCard() {
 					title,
 					model: block,
 					cardKey: card.id,
-					size: "slim",
+					size: block.shape === "permission" || block.shape === "trust" ? "stack" : "slim",
 					active: armed,
 					headline: card.headline,
 					onSent: () => setAnswered((s) => new Set(s).add(card.id))
@@ -167236,7 +167416,7 @@ function CornerCard() {
 				children: line
 			})
 		]
-	});
+	})] });
 }
 //#endregion
 //#region src/components/dialogs/MemoryLowDialog.tsx

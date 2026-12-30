@@ -246,9 +246,26 @@ before any other card, even in the moment before the server lists its ask.
   inside its button.
 - **The corner card** is one small card, 340 px wide: who asks, the question
   whole in up to three lines, **Answer** (opens it in Needs you at that card)
-  and **Later**. Yes and No are there too only for a plain, safe pair whose
-  labels fit; a push, a PR, a merge or a choice is answered in Needs you. A
-  question too long for three lines says **Read it** and is never shown cut.
+  and **Later**. A prompt with its own answers shows them as on Needs you,
+  numbered, every one in sight ("1. Yes", "3. No, and tell Claude what to
+  do differently"): one wording for the same answer in both places, and Y
+  and N still answer a plain one. Yes and No buttons are there only for a
+  plain, safe pair whose labels fit and that has no answers of its own; a
+  push, a PR, a merge or a choice is answered in Needs you. A question too
+  long for three lines says **Read it** and is never shown cut.
+  - It shows for a session whose pane you cannot see: not in the grid, or
+    its tile under Home open large (a covered tile is not seen). When every
+    corner has other tiles' lines under it, it sits over those rather than
+    not at all.
+  - It never moves or folds by itself while it is up: it keeps the place it
+    came in until you fold it or change the screen yourself: the window's
+    size, the view, a pane opened, closed or switched to another tab, Home
+    opened, the keyboard moved to another pane or a field. A press in its first moment is answered or visibly
+    refused (the "not yet" dimming), never lost.
+  - It and the notices keep clear of the line you type on: while a pane has
+    the keyboard, its last lines are left free (the card goes to that pane's
+    top right, under its tabs, or folds; the notices sit above those lines).
+    Only a terminal's lines may lie under it, never a pane's own buttons.
 - **Your answers** lists what you answered. An answer you give while it is
   open shows there at once.
 

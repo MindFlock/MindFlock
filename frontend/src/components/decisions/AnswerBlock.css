@@ -191,6 +191,15 @@
 .ab-slim .ab-row {
   flex: none;
 }
+/* The corner card's answers: every one in sight, one per line (the words
+   of Needs you, none under More). */
+.ab-slim.ab-stack .ab-rows {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ab-slim.ab-stack .ab-label {
+  white-space: normal;
+}
 .ab-slim .ab-label {
   white-space: nowrap;
 }

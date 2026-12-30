@@ -5949,6 +5949,13 @@ a.conn-docs {
 .ab-slim .ab-row {
   flex: none;
 }
+.ab-slim.ab-stack .ab-rows {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ab-slim.ab-stack .ab-label {
+  white-space: normal;
+}
 .ab-slim .ab-label {
   white-space: nowrap;
 }
