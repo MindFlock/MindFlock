@@ -147,7 +147,6 @@
 .ab-plan-text {
   max-height: 18em;
   overflow: auto;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: var(--sp-4) var(--sp-5);
   background: var(--bg);
@@ -494,4 +493,13 @@
   margin: 0;
   display: grid;
   gap: var(--sp-2);
+}
+
+/* The agent's own pick (it marked it "Recommended"), beside its label
+   (w152): quiet words, never a colour of its own. */
+.ab-pick {
+  margin-left: var(--sp-3, 6px);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular, 400);
+  color: var(--muted);
 }

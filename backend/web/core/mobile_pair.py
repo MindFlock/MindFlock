@@ -441,7 +441,7 @@ def at_this_computer(scope) -> bool:
 
 
 def _computer_name() -> str:
-    """This computer's name as a person reads it ("ethan-laptop")."""
+    """This computer's name as a person reads it ("studio-laptop")."""
     try:
         from backend.web.core import remote as _remote
 

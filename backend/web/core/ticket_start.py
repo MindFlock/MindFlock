@@ -600,6 +600,27 @@ async def download_attachments(inst, story) -> None:
         )
 
 
+def _remember_ticket(title: str, story) -> None:
+    """``core.session_tickets.remember``, never failing a start."""
+    try:
+        from backend.web.core import session_tickets as _session_tickets
+
+        _session_tickets.remember(title, getattr(story, "source_key", "") or "", story)
+    except Exception:  # noqa: BLE001 — a link on the row, not the start
+        pass
+
+
+def _recheck_ticket(title: str) -> None:
+    """The ticket was just moved on its board: ask for its state on the
+    next round instead of in five minutes."""
+    try:
+        from backend.web.core import session_tickets as _session_tickets
+
+        _session_tickets.recheck(title)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def move_to_start_state(story) -> str:
     """Move a force-started ticket into its source's configured start state.
 
@@ -1256,11 +1277,16 @@ async def launch(
                 raise
             # Terminal ledger entry so auto ingestion doesn't run it again.
             record_result(story, branch=branch)
+            # The session remembers its ticket: its row links to it and shows
+            # where it stands on the board (core.session_tickets).
+            _remember_ticket(title, story)
             await download_attachments(inst, story)
             # …and move the ticket on its board, if its source asked for that.
             # After the launch, like the attachments above: the state means "a
             # session is working on this", which only became true just now.
             moved = await move_to_start_state(story)
+            if moved:
+                _recheck_ticket(title)
             if moved and srv.log.InfoLog is not None:
                 srv.log.InfoLog.Printf(
                     "ticket %s moved to its source's start state (%s)", title, moved

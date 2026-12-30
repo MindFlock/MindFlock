@@ -3,7 +3,7 @@
  * one-line why. Drawn from the server's entries as they are: a held leg is
  * the server's "Not sure", never one the page makes up. */
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../../icons";
 import { Button } from "../ui/Button";
 import { StateChip } from "../ui/StateChip";
@@ -12,7 +12,20 @@ import type { StateTone } from "../../lib/stateWords";
 import { clockWords } from "../../lib/tileState";
 import { selectSession } from "../../lib/sessionActions";
 import { TextWithFiles } from "./HomeFiles";
-import { askingWords, legRowTitle, placeWords, type HomeEntry, type HomeLeg, type HomeReply, type SessionState } from "./homeApi";
+import {
+  askingWords,
+  elapsedWords,
+  legRowTitle,
+  placeWords,
+  replyLine,
+  replyOpen,
+  tookWords,
+  type HomeEntry,
+  type HomeLeg,
+  type HomeReply,
+  type SessionState,
+} from "./homeApi";
+import { offerWords, StartRightDone, startLate, startOffered, startOpen } from "./StartRight";
 
 /** The chip a leg wears once it reached a session: the words table's. */
 export function sessionChip(s: SessionState | null | undefined): { label: string; tone: StateTone } | null {
@@ -64,6 +77,8 @@ export function legMoving(leg: HomeLeg, now = Date.now()): string {
   if (leg.state === "later") return "waits for " + (leg.computer || "its computer");
   if (leg.state === "stopping") return leg.undo?.words || "";
   if (leg.state === "waiting") {
+    // Start right's interview says its own wait in its block.
+    if (startOpen(leg)) return "";
     const left = leg.goes_at ? Math.max(0, Math.ceil(leg.goes_at - now / 1000)) : Math.ceil(leg.seconds_left || 0);
     return left > 0 ? "goes in " + left + " s" : "going now";
   }
@@ -75,8 +90,9 @@ export function legMoving(leg: HomeLeg, now = Date.now()): string {
 
 /** A part that went well and needs nothing: it reached its place (sent or
  * in its queue), asks nothing and didn't fail. Drawn on one line. Pure. */
-export function legWell(leg: Pick<HomeLeg, "state" | "kind" | "asking" | "error">): boolean {
-  return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error;
+export function legWell(leg: Pick<HomeLeg, "state" | "kind" | "asking" | "error" | "start">): boolean {
+  // A Start right leg with questions left is drawn whole (its question under it).
+  return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error && !startLate(leg);
 }
 
 /** A well part's one line: "api-auth on laptop", then its state. Pure. */
@@ -110,6 +126,12 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
             {w.where}
           </span>
           {w.state ? <span className="home-muted">· {w.state}</span> : null}
+          {leg.start?.step === "started" ? <span className="home-muted">· on {leg.start.route || "Start right"}</span> : null}
+          {leg.start?.step === "started" && leg.start.proof ? (
+            <a className="home-start-proof" href={leg.start.proof} target="_blank" rel="noopener noreferrer">
+              See it working
+            </a>
+          ) : null}
           <span className="home-leg-tools">
             {at ? (
               <Button size="sm" variant="quiet" title={"Open " + w.where} onClick={() => selectSession(at)}>
@@ -128,6 +150,12 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
   const chip = !held && !failed && !gone && (leg.state === "sent" || leg.state === "queued") ? sessionChip(leg.session_state) : null;
   const moving = held || failed || gone ? "" : legMoving(leg);
   const row = legRowTitle(leg);
+  // Waiting out its 5 s: its place and reason at once, on one line with its
+  // buttons ("→ heron-csv · why · goes in 5 s · Undo · Send now").
+  const waiting = leg.state === "waiting";
+  // Start right's interview or notes: a block under the leg, not buttons on its line.
+  const block = startOpen(leg);
+  const why = leg.named ? "You named it." : leg.why || "";
   return (
     <div className={"home-leg" + (held ? " is-held" : "") + (failed ? " is-failed" : "") + (gone ? " is-gone" : "")} data-state={leg.state}>
       {leg.text ? <div className="home-leg-part"><TextWithFiles text={leg.text} /></div> : null}
@@ -147,10 +175,16 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
           <span className="home-muted">{leg.undo?.words || "Taken back."}</span>
         ) : (
           <>
-            <Icon name={leg.kind === "home" ? "flock" : leg.kind === "new" ? "plus" : "terminal"} size={12} />
+            {waiting ? (
+              <span className="home-leg-arrow" aria-hidden="true">→</span>
+            ) : (
+              <Icon name={leg.kind === "home" ? "flock" : leg.kind === "new" ? "plus" : "terminal"} size={12} />
+            )}
             <b className="home-leg-place">{legPlace(leg)}</b>
+            {waiting && why ? <span className="home-leg-why is-inline">· {why}</span> : null}
             {chip ? <StateChip label={chip.label} tone={chip.tone} /> : null}
-            {moving ? <span className="home-muted">{moving}</span> : null}
+            {moving ? <span className="home-muted">{waiting ? "· " + moving : moving}</span> : null}
+            {waiting && acts && !block ? <span className="home-leg-now-acts">{acts}</span> : null}
           </>
         )}
         {row && !held && !gone ? (
@@ -160,9 +194,17 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
         ) : null}
       </div>
       {leg.line && !held && !gone ? <div className="home-leg-line">{leg.line}</div> : null}
+      {startOffered(leg) && leg.start ? (
+        <div className="home-leg-why home-start-why">
+          {leg.start.why} · {offerWords(leg.start)}
+        </div>
+      ) : null}
+      {leg.start?.step === "started" ? <StartRightDone start={leg.start} /> : null}
       {held && leg.why ? <div className="home-leg-why">{leg.why}</div> : null}
       {failed && leg.error ? <div className="home-leg-why">{leg.error}</div> : null}
-      {!held && !failed && leg.why ? <div className="home-leg-why">{leg.named ? "You named it." : leg.why}</div> : null}
+      {/* Started by itself with questions left: the routing reason ("New work:
+          no session has it yet.") is stale, the start's own lines say it all. */}
+      {!held && !failed && !waiting && leg.why && !startLate(leg) ? <div className="home-leg-why">{leg.named ? "You named it." : leg.why}</div> : null}
       {held && leg.choices?.length && !acts ? (
         <ol className="home-held">
           {leg.choices.slice(0, 4).map((c, i) => (
@@ -175,7 +217,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
         </ol>
       ) : null}
       {leg.asking ? answer ?? <AskingNote asking={leg.asking} /> : null}
-      {acts ? <div className="home-leg-acts">{acts}</div> : null}
+      {acts && (!waiting || block) ? <div className="home-leg-acts">{acts}</div> : null}
     </div>
   );
 }
@@ -191,25 +233,64 @@ function AskingNote({ asking }: { asking: Record<string, unknown> }) {
   );
 }
 
-/** Home's agent's part: its words, a short table, and an act it asks you to
- * confirm (the press is the person's; the server checks it). */
-export function ReplyView({ reply, confirm }: { reply: HomeReply; confirm?: ReactNode }) {
-  const line =
-    reply.state === "waiting"
-      ? "Home's agent has it next."
-      : reply.state === "waking"
-        ? "Waking Home's agent…"
-        : reply.state === "answering"
-          ? "Home's agent is answering."
-          : reply.state === "off"
-            ? "Questions for Home's agent wait for its computer."
-            : "";
+/** The time so far, ticking once a second while it is open. */
+function useElapsed(sinceS: number | null | undefined, on: boolean): string {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return on ? elapsedWords(sinceS, now) : "";
+}
+
+/** Home's agent's part: while it works, one line saying what it is doing
+ * (from its transcript, server-side) with the time so far and Stop
+ * (`acts`); then its words, a short table, an act it asks you to confirm
+ * (the press is the person's; the server checks it), and under them, quiet,
+ * "How it got this ▸": the steps it took. Its own reasoning is not shown:
+ * long, and it would bury the answer. */
+export function ReplyView({
+  reply,
+  confirm,
+  since,
+  acts,
+  homeOff = false,
+}: {
+  reply: HomeReply;
+  confirm?: ReactNode;
+  /** When the question was asked (s): the time so far counts from the
+   * agent's own start when the server has it, else from this. */
+  since?: number;
+  /** Stop while it works; Open Home's agent once it is done (HomePane). */
+  acts?: ReactNode;
+  /** Home's computer is off (read on another computer). */
+  homeOff?: boolean;
+}) {
+  const open = replyOpen(reply);
+  const line = replyLine(reply, homeOff);
+  const elapsed = useElapsed(reply.since || since, open && !reply.queued && !homeOff);
+  const [shown, setShown] = useState(false);
+  const steps = reply.steps || [];
+  const took = tookWords(reply.took);
+  const failed = reply.state === "failed" && !reply.stopped;
   return (
-    <div className={"home-reply" + (reply.state === "failed" ? " is-failed" : "")}>
+    <div className={"home-reply" + (failed ? " is-failed" : "") + (reply.stopped ? " is-stopped" : "") + (open ? " is-open" : "")}>
       <div className="home-reply-who">
         <Icon name="flock" size={12} /> Home
       </div>
-      {line ? <div className="home-muted">{line}</div> : null}
+      {open ? (
+        <div className={"home-reply-live" + (reply.queued ? " is-queued" : "")}>
+          <span className="home-reply-dot" aria-hidden="true" />
+          <span className="home-reply-now" role="status" aria-live="polite" title={line}>
+            {line}
+          </span>
+          {elapsed ? <span className="home-reply-took">{elapsed}</span> : null}
+          {acts}
+        </div>
+      ) : line ? (
+        <div className="home-muted">{line}</div>
+      ) : null}
       {reply.text ? <div className="home-reply-text">{reply.text}</div> : null}
       {reply.rows && reply.rows.length > 1 ? (
         <table className="home-rows">
@@ -232,6 +313,28 @@ export function ReplyView({ reply, confirm }: { reply: HomeReply; confirm?: Reac
         </table>
       ) : null}
       {reply.confirm ? confirm ?? <div className="home-confirm-words">{reply.confirm.words}</div> : null}
+      {!open && (steps.length || acts) ? (
+        <div className="home-reply-how">
+          {steps.length ? (
+            <Button size="sm" variant="quiet" className="home-reply-how-btn" aria-expanded={shown} onClick={() => setShown((v) => !v)}>
+              How it got this
+              <Icon name="chev-r" size={12} />
+            </Button>
+          ) : null}
+          {acts}
+        </div>
+      ) : null}
+      {!open && shown && steps.length ? (
+        <ol className="home-reply-steps">
+          {steps.map((st, i) => (
+            <li key={i} className={(st.fail ? "is-failed" : "") + (st.said ? " is-said" : "")}>
+              {st.words}
+              {st.fail ? <span className="home-muted"> · failed</span> : null}
+            </li>
+          ))}
+          {took ? <li className="home-reply-steps-took">{took}</li> : null}
+        </ol>
+      ) : null}
     </div>
   );
 }
@@ -267,9 +370,23 @@ export interface EntryProps {
   legActs?: (leg: HomeLeg, entry: HomeEntry) => ReactNode;
   legAnswer?: (leg: HomeLeg) => ReactNode;
   confirm?: (entry: HomeEntry) => ReactNode;
+  /** Under Home's agent's part: Stop while it works, Open Home's agent
+   * once done. */
+  replyActs?: (entry: HomeEntry) => ReactNode;
+  /** Home's computer is off (read on another computer). */
+  homeOff?: boolean;
 }
 
-export function EntryView({ entry, current, needs = entry.state === "needs_you", legActs, legAnswer, confirm }: EntryProps) {
+export function EntryView({
+  entry,
+  current,
+  needs = entry.state === "needs_you",
+  legActs,
+  legAnswer,
+  confirm,
+  replyActs,
+  homeOff,
+}: EntryProps) {
   const from = fromWords(entry);
   // One leg that carries the whole text says it once, above; Home's agent's
   // leg is its reply, drawn once below.
@@ -308,7 +425,9 @@ export function EntryView({ entry, current, needs = entry.state === "needs_you",
         {legs.map((l) => (
           <LegView key={l.id} leg={l} compact={compact} acts={legActs?.(l, entry)} answer={legAnswer?.(l)} />
         ))}
-        {entry.reply ? <ReplyView reply={entry.reply} confirm={confirm?.(entry)} /> : null}
+        {entry.reply ? (
+          <ReplyView reply={entry.reply} confirm={confirm?.(entry)} since={entry.at} acts={replyActs?.(entry)} homeOff={homeOff} />
+        ) : null}
       </div>
     </article>
   );

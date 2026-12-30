@@ -1224,7 +1224,13 @@ def _step_config_body(kind: str, raw: dict, strict: bool, where: str) -> dict:
     if kind == "ticket":
         return {"state": _text(c.get("state"), 200), "comment": _text(c.get("comment"))}
     if kind == "notify":
-        return {"text": _text(c.get("text"), 1000)}
+        out = {"text": _text(c.get("text"), 1000)}
+        # Where the note leads (a URL or an app path; placeholders filled at
+        # send time, e.g. Start right's "{proof}"). Not on the stop's form.
+        link = _text(c.get("link"), 500)
+        if link:
+            out["link"] = link
+        return out
     plug = _kinds.get(kind)
     if plug is not None:
         return plug.config(c, strict, where)
@@ -1597,6 +1603,36 @@ _MAKE_IT_PASS_PROMPT = (
     "and check whether the same mistake exists elsewhere. Run the whole test "
     "suite, not just the new test, and keep it green."
 )
+#: Start right (core.start_right): the stops after the checks the first
+#: prompt asked for.
+_SR_BUILD_PROMPT = (
+    "Now build the feature until the checks you wrote pass. Keep to the three "
+    "notes in your first prompt: what it is for, how it looks, and what must "
+    "stay safe. Change the checks only if one of them was wrong, and say "
+    "which and why. Run the whole test suite, not just your new checks, and "
+    "keep it green."
+)
+_SR_PROOF_PROMPT = (
+    "Show that it works, for the person who asked. Write one self-contained "
+    "HTML page at .mindflock_proof/index.html in this folder (git ignores "
+    "it), in plain words, with exactly these three parts, in this order, "
+    "each under its own heading:\n"
+    "1. How to try it myself: two or three steps a person can do in a "
+    "minute, and what they will see.\n"
+    "2. What was checked: the checks you wrote first (and that they failed "
+    "before the feature), what the second agent's review found, and what "
+    "was fixed after it.\n"
+    "3. What changed in the code: a plain-language map of the files you "
+    "changed and the idea that ties them together.\n"
+    "Before and after screenshots are welcome, not required. Put any "
+    "picture or output in the page itself (data: URLs, no outside links or "
+    "scripts). Use only made-up sample data, never real names, keys or "
+    "tokens."
+)
+#: The note a finished Start right route sends (bell and phone), linking the
+#: page above (``{proof}``, :func:`fill_prompt`).
+_SR_DONE_TEXT = "{subject}: finished and checked. See it working."
+
 #: The presets: saved stops of one agent step each (trigger manual), dragged
 #: onto a line from the shelf. ``{id: (name, description, prompt)}``.
 _PRESETS = {
@@ -1842,6 +1878,38 @@ def _builtin_defaults() -> Dict[str, dict]:
                 ),
                 _s("s12", "ship", "Merge when green", lane="merge"),
                 _s("s13", "ticket", "Ticket: comment", comment="Fixed by MindFlock"),
+            ],
+        },
+        "builtin:startright": {
+            "name": "Start right",
+            "description": "For a feature: the agent writes its checks first, builds until they pass, a second agent reviews, and a page shows it working.",
+            "trigger": {"kind": "manual"},
+            "steps": [
+                # No prompt: the session's first prompt (core.start_right
+                # first_prompt: the request, the three notes, "write the
+                # checks first") is this stop.
+                _s("s1", "agent", "Write the checks first"),
+                _s(
+                    "s2",
+                    "test",
+                    "The checks fail first",
+                    on_fail="agent",
+                    expect="fail",
+                ),
+                _s("s3", "agent", "Build it", prompt=_SR_BUILD_PROMPT),
+                _s("s4", "test", "Checks pass", on_fail="agent"),
+                _s("s5", "review", "A second agent reviews", on_fail="agent"),
+                _s("s6", "agent", "Show it working", prompt=_SR_PROOF_PROMPT),
+                _s("s7", "ship", "Commit", lane="commit"),
+                # Finished: one note, in the bell and on the phone, that
+                # links the page (the owner: "Needs me + finished").
+                _s(
+                    "s8",
+                    "notify",
+                    "Tell me it is finished",
+                    text=_SR_DONE_TEXT,
+                    link="{proof}",
+                ),
             ],
         },
     }
@@ -2957,10 +3025,30 @@ def _keep_finished(flights: Dict[str, dict]) -> None:
 # --------------------------------------------------------------------------- #
 # Taking off
 # --------------------------------------------------------------------------- #
+def proof_url(flight: dict) -> str:
+    """The app path of the page a Start right session made to show its work
+    (``/api/start-right/proof/<session>``), "" while that page does not
+    exist (:mod:`start_right`)."""
+    from urllib.parse import quote
+
+    from backend.web.core import start_right as _sr
+
+    title = str(flight.get("session") or "")
+    if not title:
+        return ""
+    try:
+        row = _sr.session_row(title)
+    except Exception:  # noqa: BLE001 — no session list here: no link
+        return ""
+    if not row or not _sr.proof_path(_sr.folder_of(row)):
+        return ""
+    return "/api/start-right/proof/" + quote(title, safe="")
+
+
 def fill_prompt(text: str, flight: dict) -> str:
-    """``{ticket} {pr} {branch} {subject} {preview}`` filled from the flight
-    (``{preview}``: the latest done Preview stop's ``detail.url``, "" when
-    none). An unknown brace is left as typed (a prompt may legitimately
+    """``{ticket} {pr} {branch} {subject} {preview} {proof}`` filled from the
+    flight (``{preview}``: the latest done Preview stop's ``detail.url``, ""
+    when none; ``{proof}``: :func:`proof_url`). An unknown brace is left as typed (a prompt may legitimately
     contain braces)."""
     subj = flight.get("subject") or {}
     kind = subj.get("kind") or "manual"
@@ -2979,9 +3067,10 @@ def fill_prompt(text: str, flight: dict) -> str:
             subj.get("title") or ident or flight.get("plan_name") or "", 500
         ),
         "preview": preview_url(flight),
+        "proof": proof_url(flight) if "{proof}" in str(text or "") else "",
     }
     return re.sub(
-        r"\{(ticket|pr|branch|subject|preview)\}",
+        r"\{(ticket|pr|branch|subject|preview|proof)\}",
         lambda m: values[m.group(1)],
         str(text or ""),
     )

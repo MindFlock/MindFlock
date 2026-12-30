@@ -46,7 +46,7 @@ import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { notePrefWrite } from "../../lib/prefs";
 import { firstPrefsPull, prefsPulled } from "../../lib/prefsSync";
-import { noteAnswered, refreshAnswers, unnoteAnswered, useOneList, type ServerCard } from "../../lib/oneList";
+import { noteAnswered, refreshAnswers, unnoteAnswered, useOneList, type ProjectLine, type ServerCard } from "../../lib/oneList";
 import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
 import { toast } from "../../lib/toast";
 import { useUi } from "../../state/store";
@@ -75,6 +75,19 @@ export const CORNER_OPEN = "Answer in Needs you";
 
 /** A served card as the guard compares two of them (lib/deckHold
  * `sameAsk`): the server's id, stable for the life of an ask, is its key. */
+/** The corner's project line (w152): the project's name and which point
+ * the answer moves ("Invoice export · point 5 of 6"); the point's words,
+ * what happens if you don't answer and the offer stay on the whole card in
+ * Needs you, so the corner keeps no more text than before. "" for none.
+ * Pure. */
+export function cornerProject(p: ProjectLine | null | undefined): string {
+  const name = String(p?.name || "").trim();
+  if (!p || !p.id || !name) return "";
+  const st = p.statement;
+  if (!st || !st.n || !st.of) return name;
+  return name + " \u00b7 " + (p.proposed ? "proposed point " : "point ") + st.n + " of " + st.of;
+}
+
 export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "session" | "unreadable">): AskFace {
   return { key: card.id, title: card.session?.title || "", kind: card.kind, want: card.headline, loading: !!card.unreadable };
 }
@@ -1097,6 +1110,7 @@ export function CornerCard() {
   // when a plain pair is safe from here (held-back code, a No that needs
   // its why, an outward or careful Yes: Answer opens the card in Needs you).
   const q = cornerQuestion(card.headline);
+  const proj = cornerProject(card.project);
   // A plain pair first (Yes, No: the keys Y and N), else the block.
   const pair = cornerPair(card, q.fits);
   const block = pair ? null : cornerBlock(card);
@@ -1183,6 +1197,11 @@ export function CornerCard() {
           </button>
         )}
       </div>
+      {!fold && proj && (
+        <a className="corner-project" href={"#projects/" + encodeURIComponent(card.project!.id)} title={"Open " + card.project!.name}>
+          {proj}
+        </a>
+      )}
       {!fold && (
         <div className="corner-headline" data-fits={q.fits ? "true" : "false"}>
           {q.text}

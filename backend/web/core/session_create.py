@@ -33,6 +33,7 @@ from backend.web.core import pending as _pending
 from backend.web.core import rename as _rename
 from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import plain_repo as _plain_repo
+from backend.web.core import projects as _projects
 from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import repo_branches as _repo_branches
 from backend.web.core import shared_branch as _shared_branch
@@ -577,6 +578,7 @@ def note_started(
     program: str = "",
     route: str = "",
     account: Optional[dict] = None,
+    project: str = "",
 ) -> None:
     """One ``session.started`` event for a start (SPEC §8.5): ``{from,
     title, program, route, account?}`` — what the bell ("Started from
@@ -606,6 +608,24 @@ def note_started(
         _server()._events.BUS.emit("session.started", session=title, data=data)
     except Exception:  # noqa: BLE001 — an event never fails a start
         pass
+    if src == "incoming":
+        # Intake's ticket, issue, epic and pull-request starts make their
+        # session outside create(): they find their project here, by the
+        # ticket's text (core.projects; one stat while there is none).
+        try:
+            with _server().ENGINE.lock:
+                inst = _server().ENGINE.instances.get(title)
+            if inst is not None:
+                _projects.on_session_created(
+                    str(getattr(inst, "lineage_id", "") or ""),
+                    prompt=str(
+                        getattr(inst, "Task", "") or getattr(inst, "Prompt", "") or ""
+                    ),
+                    project=project,
+                    ticket=True,
+                )
+        except Exception:  # noqa: BLE001 — never fails a start
+            pass
 
 
 async def _arm_lane_route(title: str, plan: str) -> dict:
@@ -1533,7 +1553,18 @@ async def _create(
         new="loading",
         data=created_data,
     )
+    # Projects: join the project it was started from, its parent's, or the
+    # one its typed prompt fits (core.projects; one stat while there is none).
+    joined = _projects.on_session_created(
+        str(getattr(inst, "lineage_id", "") or ""),
+        prompt=str(payload.get("prompt") or ""),
+        parent=parent or "",
+        project=str(payload.get("project_id") or ""),
+    )
     body = srv._instance_json(inst)
+    # The project it joined (started from one, its parent's, or the one its
+    # prompt fits), or null: every start says which.
+    body["project_id"] = joined
     body["prompt_delivery"] = prompt_delivery
     if isinstance(payload.get("place_guess"), dict):
         body["place_guess"] = payload["place_guess"]

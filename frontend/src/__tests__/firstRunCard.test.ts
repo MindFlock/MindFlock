@@ -1,26 +1,20 @@
-/** T-080: the first-run card (components/firstrun). One full-window card,
- * three steps (Agent · Project · First task), the welcome line above the
- * agent step, Enter / Back / Esc, the step kept on the server so quitting on
- * step 2 opens step 2 again, Skip setup on every step, in the main bundle, and no
- * theme or bird step. */
+/** T-080, now the Join card (components/firstrun/FirstRun): the three-step
+ * setup card is gone (Home is the first screen and its start line says what
+ * is missing). What is left is one full-window card that holds Join your
+ * flock, opened only when Home's line asks for it, in the one lazy chunk, and
+ * the Setup chip's model behind Home. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
 import GATE_SRC from "../components/firstrun/FirstRunGate.tsx?raw";
+import ONBOARDING_SRC from "../lib/onboarding.ts?raw";
 import APP_SRC from "../App.tsx?raw";
 import LAZY_SRC from "../lazyPages.ts?raw";
 import CSS_SRC from "../components/firstrun/firstRun.css?raw";
 
-const posted: Array<{ path: string; json: unknown }> = [];
-vi.mock("../api/client", () => ({
-  api: vi.fn(async (path: string, o?: { json?: unknown }) => {
-    posted.push({ path, json: o?.json });
-    const j = (o?.json || {}) as { step?: number; done?: boolean; skipped?: boolean };
-    return { first_run: { step: j.step ?? 2, done: !!(j.done || j.skipped), skipped: !!j.skipped } };
-  }),
-}));
+vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const storage = new Map<string, string>();
@@ -31,148 +25,54 @@ const storage = new Map<string, string>();
   clear: () => storage.clear(),
 };
 
-const { default: FirstRun, cardKey, readyByDefault, STEP_BODIES } = await import("../components/firstrun/FirstRun");
-const { saveFirstRun } = await import("../components/firstrun/FirstRunGate");
-const { clampStep, firstRunDue, FIRST_RUN_STEPS, FIRST_RUN_WELCOME_LINE } = await import("../lib/onboarding");
+const { default: FirstRun } = await import("../components/firstrun/FirstRun");
+const { clampStep, FIRST_RUN_WELCOME_LINE } = await import("../lib/onboarding");
 const { chipLabel, setupLeft, showSetupCard, showSetupChip, STEP_ORDER, STEP_GROUP, REQUIRED_STEPS } = await import(
   "../components/setup/setupModel"
 );
-const { queryClient } = await import("../state/queries");
-const { SETUP_KEY } = await import("../components/setup/useSetup");
 import type { SetupStatus } from "../api/types";
 
 const noop = () => {};
-const card = (initialStep: number) =>
-  renderToStaticMarkup(createElement(FirstRun, { initialStep, onStep: noop, onClose: noop, inline: true }));
+const card = () => renderToStaticMarkup(createElement(FirstRun, { onClose: noop, inline: true }));
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
-describe("the card", () => {
-  it("step 1: the stepper reads Agent · Project · First task, the welcome line above the agent question", () => {
-    const html = card(1);
-    expect(FIRST_RUN_STEPS).toEqual(["Agent", "Project", "First task"]);
-    const t = text(html);
-    expect(t).toMatch(/^1 Agent 2 Project 3 First task Welcome to your flock/);
-    expect(t).toContain(
-      "Welcome to your flock MindFlock runs coding agents for you, several at once, each on its own branch. Who does the work?"
-    );
-    expect(FIRST_RUN_WELCOME_LINE).toBe("MindFlock runs coding agents for you, several at once, each on its own branch.");
-    expect(html).toContain('aria-current="step"');
+describe("the Join card", () => {
+  it("is one dialog holding Join your flock, and nothing else: no setup steps, no Skip setup", () => {
+    const html = card();
     expect(html).toContain('role="dialog"');
-    // Skip setup and Continue (with its Enter); no Back on the first step.
-    expect(t).toContain("Skip setup");
-    expect(t).toMatch(/Continue Enter$/);
-    expect(t).not.toContain("Back");
+    expect(html).toContain('aria-label="Join your flock"');
+    expect(html).toContain("fr-flock");
+    expect(html).toContain('aria-label="Step 1 of 2"'); // Join's own: the code, then sign in
+    expect(html).not.toContain("of 3");
+    expect(text(html)).not.toContain("Skip setup");
+    expect(text(html)).not.toContain("Who does the work?");
+    expect(FIRSTRUN_SRC).toContain("<JoinFlock onBack={() => onClose(\"skipped\")} onDone={() => onClose(\"done\")} />");
+    expect(FIRSTRUN_SRC).not.toMatch(/StepAgent|StepProject|StepTask|STEP_BODIES/);
   });
 
-  it("steps 2 and 3: Back and Skip setup on each, the welcome only on step 1", () => {
-    const two = text(card(2));
-    expect(two).toContain("Which project?");
-    expect(two).toContain("The agent works on its own branch, in its own copy. Your folder stays as it is.");
-    expect(two).not.toContain("Welcome to your flock");
-    expect(two).toMatch(/Back Skip setup Continue Enter$/);
-    const three = card(3);
-    expect(text(three)).toContain("What should it do first?");
-    expect(text(three)).toMatch(/Back Skip setup Start Enter$/);
+  it("keeps Tab inside the card; JoinFlock keeps its own Enter and Esc", () => {
+    expect(FIRSTRUN_SRC).toContain('if (e.key === "Tab" && card.current) trapTab(e, card.current);');
   });
 
-  it("step 3 waits for a task: Start is disabled until its body says ready", () => {
-    expect(readyByDefault(1)).toBe(true);
-    expect(readyByDefault(2)).toBe(true);
-    expect(readyByDefault(3)).toBe(false);
-    expect(card(3)).toMatch(/<button[^>]*disabled=""[^>]*class="[^"]*fr-next|<button[^>]*class="[^"]*fr-next[^"]*"[^>]*disabled=""/);
-    expect(card(1)).not.toMatch(/fr-next[^"]*"[^>]*disabled/);
-  });
-
-  it("opens on the stored step, whatever was stored", () => {
-    expect(clampStep(2)).toBe(2);
-    expect(clampStep("3")).toBe(3);
+  it("the first-run card's rules are gone from lib/onboarding; the desktop hand-off's step stays", () => {
+    expect(ONBOARDING_SRC).not.toMatch(/firstRunDue|FIRST_RUN_QUESTIONS|FIRST_RUN_STEPS|FirstRunPlace/);
+    expect(clampStep("2")).toBe(2);
     expect(clampStep(9)).toBe(3);
-    expect(clampStep(0)).toBe(1);
-    expect(clampStep(undefined)).toBe(1);
-    expect(card(2)).toContain('data-step="2"');
-    expect(card(7)).toContain('data-step="3"');
-  });
-
-  it("has no theme, bird or mode step anywhere", () => {
-    for (const n of [1, 2, 3]) {
-      const t = text(card(n)).toLowerCase();
-      for (const w of ["theme", "swallow", "dark", "light", "match system", "bird"]) expect(t).not.toContain(w);
-    }
-  });
-
-  it("step bodies plug in per step; the shell ships none of its own", () => {
-    expect(Object.keys(STEP_BODIES)).toEqual(["1", "2", "3"]);
-  });
-});
-
-describe("the keys", () => {
-  const btn = { tagName: "BUTTON" };
-  it("Esc skips setup; Enter continues except where Enter means something already", () => {
-    expect(cardKey({ key: "Escape" })).toBe("skip");
-    expect(cardKey({ key: "Enter", target: { tagName: "DIV" } })).toBe("next");
-    expect(cardKey({ key: "Enter", target: { tagName: "INPUT", type: "text" } })).toBe("next");
-    expect(cardKey({ key: "Enter", target: btn })).toBeNull();
-    expect(cardKey({ key: "Enter", target: { tagName: "TEXTAREA" } })).toBeNull();
-    expect(cardKey({ key: "Enter", ctrlKey: true, target: { tagName: "TEXTAREA" } })).toBe("next");
-    expect(cardKey({ key: "Enter", metaKey: true, target: btn })).toBe("next");
-    expect(cardKey({ key: "Enter", shiftKey: true })).toBeNull();
-    expect(cardKey({ key: "Enter", isComposing: true })).toBeNull();
-    expect(cardKey({ key: "a" })).toBeNull();
-  });
-  it("Enter on the agent card just clicked continues (judge 11, finding 11); on one not picked it does not", () => {
-    const tile = (checked: string) => ({ tagName: "BUTTON", getAttribute: (n: string) => (n === "role" ? "radio" : n === "aria-checked" ? checked : null) });
-    expect(cardKey({ key: "Enter", target: tile("true") })).toBe("next");
-    expect(cardKey({ key: "Enter", target: tile("false") })).toBeNull();
+    expect(clampStep("x")).toBe(1);
+    expect(FIRST_RUN_WELCOME_LINE).toContain("several at once");
   });
 });
 
 describe("when it opens", () => {
-  const base = {
-    welcomeSeen: false,
-    sessions: 0,
-    place: { step: 1, done: false, skipped: false },
-    statusLoaded: true,
-    onboarded: false,
-    guest: false,
-  };
-  it("on a real first run only", () => {
-    expect(firstRunDue(base)).toBe(true);
-    // An updater (0.x showed them the welcome; or something ever started) never sees it.
-    expect(firstRunDue({ ...base, welcomeSeen: true })).toBe(false);
-    expect(firstRunDue({ ...base, onboarded: true })).toBe(false);
-    expect(firstRunDue({ ...base, sessions: 2 })).toBe(false);
-    expect(firstRunDue({ ...base, guest: true })).toBe(false);
-    // Finished or skipped: never again.
-    expect(firstRunDue({ ...base, place: { step: 2, done: true, skipped: true } })).toBe(false);
-    // A server from before the card keeps its old checklist.
-    expect(firstRunDue({ ...base, place: undefined })).toBe(false);
-  });
-  it("waits (null) while anything it needs is loading, so a skipped card never flashes", () => {
-    expect(firstRunDue({ ...base, welcomeSeen: null })).toBeNull();
-    expect(firstRunDue({ ...base, sessions: -1 })).toBeNull();
-    expect(firstRunDue({ ...base, statusLoaded: false, place: undefined })).toBeNull();
-    expect(firstRunDue({ ...base, onboarded: undefined })).toBeNull();
-  });
-});
-
-describe("where the person is, on the server", () => {
-  it("each move is saved, and the cached checklist follows", async () => {
-    queryClient.setQueryData(SETUP_KEY, { first_run: { step: 1, done: false, skipped: false } } as unknown as SetupStatus);
-    posted.length = 0;
-    await saveFirstRun({ step: 2 });
-    expect(posted).toEqual([{ path: "/api/setup/first-run", json: { step: 2 } }]);
-    expect(queryClient.getQueryData<SetupStatus>(SETUP_KEY)?.first_run).toEqual({ step: 2, done: false, skipped: false });
-    await saveFirstRun({ skipped: true });
-    expect(queryClient.getQueryData<SetupStatus>(SETUP_KEY)?.first_run?.done).toBe(true);
-  });
-
-  it("the gate reports steps and closes for good on Start, Skip setup and Esc", () => {
-    expect(GATE_SRC).toContain("saveFirstRun({ step })");
-    expect(GATE_SRC).toContain('how === "done" ? { done: true } : { skipped: true }');
+  it("the gate opens no card by itself: a newcomer is settled once, the desktop's Setup modal is closed", () => {
+    // Home is the first screen; the card opens only for Join your flock.
+    expect(GATE_SRC).toContain("const open = (asked || holding) && !config?.guest;");
+    expect(GATE_SRC).not.toContain("firstRunDue(");
     expect(GATE_SRC).toContain("markWelcomeTourSeen()");
     expect(GATE_SRC).toContain("settleWhatsNewForNewcomer(version)");
-    // It replaces the Setup modal on a first run.
-    expect(GATE_SRC).toMatch(/if \(open && setupOpen\) useUi\.getState\(\)\.closeDialog\(\)/);
+    expect(GATE_SRC).toContain("birdsOnForNewInstall()");
+    // The desktop app's `?setup=1` would open the Setup modal over Home.
+    expect(GATE_SRC).toMatch(/if \(newcomer\) useUi\.getState\(\)\.closeDialog\(\)/);
   });
 });
 
@@ -184,17 +84,16 @@ describe("on first open, in the one lazy chunk", () => {
     expect(APP_SRC).toContain('import { FirstRunGate } from "./components/firstrun/FirstRunGate";');
     expect(APP_SRC).toContain("<FirstRunGate />");
     expect(APP_SRC).not.toMatch(/from "\.\/components\/firstrun\/FirstRun"/);
-    expect(GATE_SRC).toContain("const pages = usePagesChunk(showing);");
+    expect(GATE_SRC).toContain("const pages = usePagesChunk(open);");
     expect(GATE_SRC).not.toMatch(/import FirstRun from/);
-    expect(GATE_SRC).toMatch(/const \{ FirstRun \} = pages;\s*return <FirstRun /);
+    expect(GATE_SRC).toMatch(/const \{ FirstRun \} = pages;\s*return <FirstRun onClose=\{onClose\} \/>/);
     expect(LAZY_SRC).toContain('export { default as FirstRun } from "./components/firstrun/FirstRun";');
   });
 
-  it("draws with tokens only: no colour literal, the accent only on Continue", () => {
+  it("draws with tokens only: no colour literal, no accent of its own", () => {
     const css = CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
     expect(css).not.toContain("--accent");
-    expect(FIRSTRUN_SRC).toContain('variant="primary"');
   });
 });
 
@@ -222,13 +121,16 @@ describe("after Skip setup: the empty Terminals view and the Finish setting up c
     } as SetupStatus;
   }
 
-  it("the old checklist card yields to the plain empty grid, and the chip shows", () => {
+  it("the old checklist card never shows on a server with the first start; an older server keeps it", () => {
     const skipped = status(["tools"], { step: 2, done: true, skipped: true });
     expect(showSetupCard({ sessions: 0, status: skipped, onboarded: false })).toBe(false);
     expect(showSetupChip({ sessions: 0, status: skipped, onboarded: false })).toBe(true);
     expect(chipLabel(skipped)).toBe("Setup · 4: finish setting up");
-    // While the card is still open (or on an older server) nothing changes.
-    expect(showSetupCard({ sessions: 0, status: status([], { step: 1, done: false, skipped: false }), onboarded: false })).toBe(true);
+    // A new install: Home's one line is the checklist (firstrun/StartLine).
+    expect(showSetupCard({ sessions: 0, status: status([], { step: 1, done: false, skipped: false }), onboarded: false })).toBe(false);
+    // Nothing until /api/setup answered: no empty grid flashes it.
+    expect(showSetupCard({ sessions: 0, status: undefined, onboarded: false })).toBe(false);
+    // A server from before the first start (no first_run) keeps its card.
     expect(showSetupCard({ sessions: 0, status: status([]), onboarded: false })).toBe(true);
   });
 

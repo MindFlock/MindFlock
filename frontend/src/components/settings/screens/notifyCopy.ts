@@ -72,6 +72,7 @@ export const NO_RULE_KINDS: ReadonlyArray<[string, string]> = [
   ["share_history", "shared history"],
   ["memory_move", "moves"],
   ["device_takes", "moves"],
+  ["finish_line", "finish lines"],
 ];
 
 /** That line: each word once (a PR's checks are checks too; a computer

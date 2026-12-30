@@ -60,6 +60,8 @@ export interface Served {
   rows: Array<{ key: string; label: string; op: string }>;
   /** A `live_check` card: what was checked and what the agent saw. */
   liveCheck?: LiveCheckFacts | null;
+  /** A project's proposed finish line, to agree to (the finish_line card). */
+  finishLine?: FinishLine | null;
   /** A `project_production` card: the project it asks about. */
   production?: ProductionFacts | null;
   /** Code MindFlock held back: every answer names the hash of its text, and
@@ -114,6 +116,38 @@ const productionOp = (id: string, slug: string, kind: ProductionKind): ExtraOp =
 /** The served card drawn as a card of the web's own: kind "ask", keyed
  * "card:<id>" (lib/oneList `refsOf` gives the server's ref back, so the list
  * column, the deck and the counts are one). */
+/** A finish_line card's points: what "done" means for a project. */
+export interface FinishLine {
+  projectId: string;
+  name: string;
+  hash: string;
+  statements: { id: string; n: number; text: string; proof: string[] }[];
+}
+
+/** The server's `finish_line` field, or null when it is not whole. */
+export function parseFinishLine(raw: unknown): FinishLine | null {
+  const f = raw as { project_id?: unknown; name?: unknown; hash?: unknown; statements?: unknown } | null;
+  if (!f || typeof f !== "object" || !f.project_id || !Array.isArray(f.statements)) return null;
+  const statements = (f.statements as { id?: unknown; n?: unknown; text?: unknown; proof_kinds?: unknown }[])
+    .filter((s) => s && String(s.text || "").trim())
+    .map((s, i) => ({ id: String(s.id || i), n: Number(s.n) || i + 1, text: String(s.text).trim(), proof: Array.isArray(s.proof_kinds) ? s.proof_kinds.map(String) : [] }));
+  if (!statements.length) return null;
+  const hash = String(f.hash || "");
+  return { projectId: String(f.project_id), name: String(f.name || ""), hash: hash.startsWith("#projects/") ? hash : "#projects/" + encodeURIComponent(String(f.project_id)) + "/finish-line", statements };
+}
+
+/** What proves a point, in words ("merged, checked live"). */
+const PROOF_WORDS: Record<string, string> = {
+  merged: "merged",
+  deployed: "deployed",
+  checked_live: "checked live",
+  you_said: "you say it works",
+  tests: "tests with evidence",
+};
+export function proofWords(kinds: string[]): string {
+  return kinds.map((k) => PROOF_WORDS[k] || k.replace(/_/g, " ")).join(", ");
+}
+
 export function servedCard(raw: ServerCard): DecisionCard {
   const c = raw as ServerCard & { choice?: ServedChoice | null };
   const title = c.session?.title || "";
@@ -137,6 +171,11 @@ export function servedCard(raw: ServerCard): DecisionCard {
   const none = { label: "", op: null, why: "" };
   const extra = c as ServerCard & { live_check?: unknown; production?: unknown; project?: unknown; folds?: unknown; work?: unknown };
   if (c.kind === LIVE_CHECK_KIND) served.liveCheck = parseLiveCheck(extra.live_check, extra);
+  const fl = c.kind === "finish_line" ? parseFinishLine((c as { finish_line?: unknown }).finish_line) : null;
+  if (fl) {
+    served.finishLine = fl;
+    served.noteRequired = false;
+  }
   // The server names the project `project` {slug, project}.
   const prod = c.kind === PRODUCTION_KIND ? parseProduction(extra.project ?? extra.production, c.subject) : null;
   if (prod) {
@@ -166,6 +205,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
       hasDiff: false,
       since: Number(c.since) || 0,
       served: { ...served, subject: c.subject || prod.project },
+      ...projectOf(c),
     };
   }
   return {
@@ -178,7 +218,8 @@ export function servedCard(raw: ServerCard): DecisionCard {
     reason: c.look_at?.text || "",
     prep: {},
     approve: c.yes?.op ? { label: c.yes.label, op: servedYes(c), why: c.yes.effect } : none,
-    reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op, hash), why: c.no.effect } : none,
+    // The finish line's No only opens it, to change it: nothing is answered.
+    reject: c.no?.op ? { label: c.no.label, op: fl ? { op: "extra", act: "go", hash: fl.hash } : cardOp(c.id, c.no.op, hash), why: c.no.effect } : none,
     extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: servedExtraOp(c.id, x, hash), why: "", key: x.key || "" })),
     steer: { label: "", op: null, placeholder: "" },
     hasDiff: false,
@@ -186,6 +227,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
     served,
     story: c.story || "",
     storyFrom: c.story_from || "",
+    ...projectOf(c),
     unread: !!c.unreadable,
     answer: normAnswer(c.answer),
   };
@@ -258,13 +300,30 @@ export function reconcileDeck(
     if (dismissed?.has("card:" + s.id)) continue;
     copies.push(servedCard(s));
   }
-  // Each web card the server lists carries the server's paragraph: the
-  // body is the same on every reader (backend core.decisions_story).
+  // Each web card the server lists carries the server's paragraph, its
+  // project line and what happens if nobody answers: the same on every
+  // reader (backend core.decisions_story, w150).
   const told = web
     .filter((w) => !replaced.has(w.key))
     .map((w) => {
       const s = served.find((x) => drawsServed(w, x));
-      return s?.story && s.story !== w.story ? { ...w, story: s.story, storyFrom: s.story_from || "" } : w;
+      if (!s) return w;
+      const story = s.story && s.story !== w.story ? { story: s.story, storyFrom: s.story_from || "" } : null;
+      const p = projectOf(s);
+      const same = (w.project?.id || "") === (p.project?.id || "") && sameLine(w.project, p.project) && (w.ifNoAnswer || "") === p.ifNoAnswer && (w.offer?.offer_id || "") === (p.offer?.offer_id || "");
+      return story || !same ? { ...w, ...(story || {}), ...p } : w;
     });
   return [...told, ...copies];
 }
+
+/** A served card's project line, what happens if nobody answers and its
+ * offer, as a web card carries them (each optional: an older computer's
+ * card has none). Pure. */
+export function projectOf(c: Pick<ServerCard, "project" | "if_no_answer" | "project_offer">): Pick<DecisionCard, "project" | "ifNoAnswer" | "offer"> {
+  const p = c.project && typeof c.project === "object" && c.project.id && c.project.name ? c.project : null;
+  const o = c.project_offer && typeof c.project_offer === "object" && c.project_offer.offer_id ? c.project_offer : null;
+  return { project: p, ifNoAnswer: String(c.if_no_answer?.text || "").trim(), offer: o };
+}
+
+const sameLine = (a: DecisionCard["project"], b: DecisionCard["project"]) =>
+  (a?.statement?.id || "") === (b?.statement?.id || "") && (a?.statement?.n || 0) === (b?.statement?.n || 0) && (a?.behind || "") === (b?.behind || "") && !!a?.proposed === !!b?.proposed && (a?.name || "") === (b?.name || "");

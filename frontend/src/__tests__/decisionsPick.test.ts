@@ -114,8 +114,8 @@ describe("the wiring", () => {
     expect(code("components/omnibox/TopBox.tsx")).toContain("run: () => selectSession(r.title, { open: true }),");
     expect(code("components/outbox/WaitingRow.tsx")).toContain("selectSession(title, { open: true });");
     expect(code("lib/guestFocus.ts")).toContain("selectSession(title, { noKeyboard: true, stay: true });");
-    // Thread, Map, Diff name a tab of the session.
-    expect(code("state/store.ts").split("_selectSession(title, { noKeyboard: true, open: true })").length - 1).toBe(3);
+    // Thread, Map, Diff and a file (the Diff tab's file view) name a tab of the session.
+    expect(code("state/store.ts").split("_selectSession(title, { noKeyboard: true, open: true })").length - 1).toBe(4);
   });
 
   it("the view registers the picker, follows the front on the rail and remembers where it was", () => {

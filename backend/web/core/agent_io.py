@@ -267,6 +267,33 @@ def settles(keys: List[str]) -> bool:
     return any(k in SETTLING_KEYS for k in keys)
 
 
+def step_goes_on(body, keys: List[str], text: str = "") -> bool:
+    """Whether pressing ``keys`` on the question-tool prompt ``body`` (as
+    :func:`current_dialog` read it) answers one STEP and leaves the question
+    up: a choice on a tab with another after it (the next question, or the
+    review), or a box ticked in a multi-select. Escape, "Chat about this",
+    the review's Submit / Cancel and a pick on the last tab end it. Never
+    raises; anything unknown is no step (the old ``session.answered``)."""
+    try:
+        if not isinstance(body, dict) or body.get("kind") != "select":
+            return False
+        if body.get("review") or "Escape" in keys:
+            return False
+        steps = body.get("steps") or []
+        step = body.get("step") if isinstance(body.get("step"), int) else 0
+        opts = {str(o.get("key")): o for o in body.get("options") or []}
+        picked = next((opts[k] for k in keys if k in opts), None)
+        if picked is None and "Enter" in keys and not text:
+            picked = opts.get(str(body.get("cursor") or ""))
+        if picked is not None and picked.get("kind") in ("chat", "yes", "no"):
+            return False
+        if body.get("multi") and "Enter" not in keys and picked is not None:
+            return True  # a tick: the boxes stay up until Next / Submit
+        return step < len(steps) - 1 and (picked is not None or bool(text))
+    except Exception:  # noqa: BLE001 — unknown reads as "it ended"
+        return False
+
+
 #: An X10 mouse report: ``ESC [ M`` then three RAW bytes (button, column,
 #: row, each +32) — those bytes can be digits, so it goes before the rest.
 _X10_MOUSE = re.compile(rb"\x1b\[M[\x00-\xff]{0,3}", re.S)
@@ -301,6 +328,28 @@ def settling_input(data) -> bool:
         return _SETTLING_BYTES.search(rest) is not None
     except Exception:  # noqa: BLE001 — unreadable input settles nothing
         return False
+
+
+def pane_keys(data) -> List[str]:
+    """The keys raw terminal input ``data`` presses, named as ``/answer``
+    names them: ``Enter``, ``Escape``, a digit, ``y`` / ``n``. Scrolling,
+    clicks, focus and arrows are stripped first (as :func:`settling_input`);
+    any other byte is typing, not a key. Never raises."""
+    try:
+        if isinstance(data, str):
+            data = data.encode("utf-8", "replace")
+        rest = _ESC_SEQ.sub(b"", _X10_MOUSE.sub(b"", bytes(data or b"")))
+    except Exception:  # noqa: BLE001 — unreadable input presses nothing
+        return []
+    out: List[str] = []
+    for ch in rest.decode("latin-1"):
+        if ch in "\r\n":
+            out.append("Enter")
+        elif ch == "\x1b":
+            out.append("Escape")
+        elif ch in "123456789yYnN":
+            out.append(ch)
+    return out
 
 
 def note_dialog_seen(title: str, dialog_id: Optional[str]) -> None:
@@ -453,6 +502,77 @@ def note_ask_answered(title: str) -> None:
         rec = _ASKS.get(title)
         if rec is not None and not rec["answered"]:
             rec["answered"] = time.monotonic()
+
+
+#: How long the mark of an answered ask (:func:`mark_ask_answered`) can hide
+#: its card while the row still shows that very prompt. The row catches up
+#: when the agent's next hook fires or the screen is read again, a moment
+#: after the answer or a few seconds when a tool runs; a new prompt shows at
+#: once whatever the mark says.
+ASK_MARK_S = 30.0
+#: title -> (dialog id or None, ask number or None, monotonic time).
+_ASK_MARKS: Dict[str, Tuple[Optional[str], Optional[int], float]] = {}
+
+
+def mark_ask_answered(title: str, dialog_id=None, seq=None) -> None:
+    """The answer path's own mark: ``title``'s ask (``dialog_id`` / ``seq``,
+    either None when the answer named none: the ask up now) is answered.
+    :func:`ask_is_answered` then keeps its card off the list until the row
+    shows another prompt, instead of until the row is read again."""
+    if seq is None:
+        with _ASKS_LOCK:
+            rec = _ASKS.get(title)
+            seq = rec["seq"] if rec is not None else None
+    if len(_ASK_MARKS) >= _ANSWERED_MAX:
+        _ASK_MARKS.clear()
+    _ASK_MARKS[title] = (dialog_id, seq, time.monotonic())
+
+
+def ask_is_answered(title: str, asking) -> bool:
+    """Whether the ask a row shows (its ``asking``: ``dialog_id``, ``seq``)
+    is the one :func:`mark_ask_answered` marked, under :data:`ASK_MARK_S`
+    ago. Another dialog id or another ask number is a new prompt: the mark
+    is dropped. Never raises."""
+    try:
+        mark = _ASK_MARKS.get(title)
+        if mark is None:
+            return False
+        did, seq, at = mark
+        asking = asking if isinstance(asking, dict) else {}
+        shown_id, shown_seq = asking.get("dialog_id"), asking.get("seq")
+        if (
+            time.monotonic() - at > ASK_MARK_S
+            or (did is not None and shown_id not in (None, did))
+            or (seq is not None and shown_seq not in (None, seq))
+        ):
+            _ASK_MARKS.pop(title, None)
+            return False
+        return True
+    except Exception:  # noqa: BLE001 — unknown reads as "still asking"
+        return False
+
+
+def answered_off(rows):
+    """``rows`` with an ask the answer path marked answered
+    (:func:`mark_ask_answered`) read as the agent working on: Needs you and
+    Waiting leave it out with the answer, not when the row is next read
+    (the agent's next hook, or its screen read again: up to seconds later).
+    A row showing another prompt is left as it is. Copies; never raises."""
+    if not _ASK_MARKS:
+        return rows
+    out = []
+    for row in rows:
+        try:
+            if (
+                str(row.get("activity") or "") == "clarify"
+                and isinstance(row.get("asking"), dict)
+                and ask_is_answered(str(row.get("title") or ""), row["asking"])
+            ):
+                row = dict(row, activity="working", asking=None)
+        except Exception:  # noqa: BLE001
+            pass
+        out.append(row)
+    return out
 
 
 def parse_answer_seq(payload) -> Tuple[Optional[int], Optional[str]]:

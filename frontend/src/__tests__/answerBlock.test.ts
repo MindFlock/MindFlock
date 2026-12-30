@@ -182,7 +182,11 @@ describe("a plan: the whole plan in its own box, the frame not cut", () => {
   it("the plan text has a class of its own, never the frame's", () => {
     const h = html({ ...PERMISSION, shape: "plan", title: "Start on this plan?", what: { plan: "# Limits\n\n1. Add it" }, why: "", risk: "" });
     expect(h).toContain('class="ab ab-ask ab-plan"');
-    expect(h).toContain('<div class="ab-plan-text"># Limits');
+    expect(h).toContain('<div class="ab-plan-text"><div class="plan-body">');
+    // The plan's Markdown is drawn, never printed (the live run, w152).
+    expect(h).toMatch(/class="plan-h plan-h1"[^>]*>(<span>)?Limits/);
+    expect(h).not.toContain("# Limits");
+    expect(h).toMatch(/class="plan-li"/);
     expect(h.match(/class="ab-plan"/g) || []).toHaveLength(0);
   });
 });
@@ -230,7 +234,7 @@ describe("Needs you and the tile draw the block for an ask card", () => {
     const h = renderToStaticMarkup(createElement(AnswerBlock, { title: "w", model: m, headline: "Which toppings do you want?" }));
     expect(h.replace(/<[^>]+>/g, " ").split("Which toppings do you want?").length - 1).toBe(1);
     expect(h).toContain("2 of 2");
-    expect(headWords("Which toppings do you want?", m)).toBe("Has a question for you");
+    expect(headWords("Which toppings do you want?", m)).toBe("Has 2 questions for you");
   });
   it("the full card shows the block in place of the pair and the look-at box", () => {
     const h = renderToStaticMarkup(createElement(DecisionCard, { card, face, size: "full", onPress: () => {} }));

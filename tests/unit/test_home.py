@@ -5,6 +5,7 @@ real model, never a real session)."""
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -26,6 +27,10 @@ def home(client, monkeypatch):  # noqa: F811 — the dispatch client
 
     monkeypatch.setattr(rt, "_me", lambda: dict(ME))
     monkeypatch.setattr(rt, "_devices", lambda: [])
+    # A returning person (a new install's first sentence is not sized).
+    from backend.web.routes import dispatch as _dispatch_routes
+
+    monkeypatch.setattr(_dispatch_routes, "_first_start_due", lambda: False)
     rows = {}
     monkeypatch.setattr(rt, "_rows", lambda: rows)
     monkeypatch.setattr(rt, "_closed", lambda: [])
@@ -45,6 +50,7 @@ def home(client, monkeypatch):  # noqa: F811 — the dispatch client
     )
     monkeypatch.setattr(rt, "_follow", lambda: None)
     monkeypatch.setattr(rt, "_SEEN", {})
+    monkeypatch.setattr(rt, "_BOOT", 0.0)  # no restart unless a test says so
     client.home_rt, client.rows, client.asked, client.agent = rt, rows, asked, agent
     client.typed = typed
     return client
@@ -93,17 +99,27 @@ def test_the_thread_lists_it_and_follows_the_pieces_after_the_grace(home):
     got = home.get("/api/home").json()
     assert [x["id"] for x in got["entries"]] == [e["id"]]
     legs = got["entries"][0]["legs"]
+    # "Add a /health endpoint …" sizes as a feature (core.start_right): at
+    # the end of its grace it keeps waiting, as Start right's interview.
     assert [l["state"] for l in legs] == [
         "sent",
         "sent",
         "queued",
-        "sent",
+        "waiting",
         "held",
         "sent",
     ]
-    new_leg = legs[3]
-    assert new_leg["kind"] == "new" and new_leg["session"] == "health-endpoint"
+    assert legs[3]["start"]["step"] == "asking"
     assert "seconds_left" not in legs[0]
+    # Nobody answers: past the interview's wait it starts by itself, on the
+    # route, with notes written from the request.
+    _flush(home, ahead=24 * 3600.0)
+    legs = home.get("/api/home").json()["entries"][0]["legs"]
+    new_leg = legs[3]
+    assert new_leg["state"] == "sent"
+    assert new_leg["kind"] == "new" and new_leg["session"] == "health-endpoint"
+    assert new_leg["start"]["step"] == "started"
+    assert home.chosen[-1]["plan"] == "builtin:startright"
     assert got["host"]["computer"] == "laptop" and got["host"]["this_computer"]
     assert got["agent"]["state"] == "asleep"
 
@@ -635,3 +651,448 @@ def test_start_bodies_are_checked(home):
         {"items": [{"line": "x", "action": "continue"}]},
     ):
         assert home.post("/api/home/start", json=body).status_code == 400, body
+
+
+# --------------------------------------------------------------------------- #
+# + New's lines as one team run: POST /api/home/start with run
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def runs(home, monkeypatch):
+    """The team-run calls stubbed at Home's door: what was asked, and the
+    run the driver hands back (its tasks changeable later)."""
+    from backend.web.routes import _server
+
+    rt = home.home_rt
+    seen = {"preview": [], "create": [], "skip": []}
+    found = {"items": []}
+    run = {"id": "run-acme1", "tasks": []}
+
+    async def preview(text, repo, program):
+        seen["preview"].append((text, repo, program))
+        return {
+            "items": [dict(i) for i in found["items"]],
+            "name_suggestion": "acme batch",
+        }
+
+    async def create(body):
+        seen["create"].append(body)
+        return dict(run, tasks=[dict(t) for t in run["tasks"]]), []
+
+    monkeypatch.setattr(rt, "_run_preview", preview)
+    monkeypatch.setattr(rt, "_run_create", create)
+    monkeypatch.setattr(
+        rt,
+        "_run_get",
+        lambda rid: (
+            dict(run, tasks=[dict(t) for t in run["tasks"]])
+            if rid == run["id"]
+            else None
+        ),
+    )
+    monkeypatch.setattr(
+        rt, "_run_skip", lambda rid, tid: seen["skip"].append((rid, tid))
+    )
+    monkeypatch.setattr(rt, "_default_agent", lambda: "claude")
+    monkeypatch.setattr(_server(), "git_available", lambda: True)
+    home.runs_seen, home.runs_found, home.run = seen, found, run
+    return home
+
+
+def _new(line, **kw):
+    return dict(
+        {
+            "line": line,
+            "action": "new",
+            "repo": "/w/acme-api",
+            "agent": "",
+            "route": "",
+        },
+        **kw,
+    )
+
+
+TWO = ["add a /health endpoint", "bump the lockfile"]
+
+
+def test_a_plain_start_is_byte_for_byte_what_it_was(home, monkeypatch):
+    """No run: the same one Dispatch batch, the same body, the same legs, and
+    the team-run code is never asked."""
+    rt = home.home_rt
+    sent = []
+    real = rt._dispatch
+
+    async def spy(body, request):
+        sent.append(json.loads(json.dumps(body)))
+        return await real(body, request)
+
+    async def never(*_a, **_k):
+        raise AssertionError("a plain start never reaches the team-run code")
+
+    monkeypatch.setattr(rt, "_dispatch", spy)
+    monkeypatch.setattr(rt, "_run_preview", never)
+    monkeypatch.setattr(rt, "_run_create", never)
+    _grace(home, 5)
+    r = home.post(
+        "/api/home/start",
+        json={"text": "\n".join(TWO), "items": [_new(TWO[0]), _new(TWO[1])]},
+    )
+    assert r.status_code == 200, r.text
+    e = r.json()["entry"]
+    assert sent == [
+        {
+            "text": "\n".join(TWO),
+            "pieces": [
+                {
+                    "quote": TWO[0],
+                    "to": {"kind": "new", "repo_path": "/w/acme-api"},
+                    "picked": True,
+                },
+                {
+                    "quote": TWO[1],
+                    "to": {"kind": "new", "repo_path": "/w/acme-api"},
+                    "picked": True,
+                },
+            ],
+            "request_id": "home-" + e["id"],
+        }
+    ]
+    for leg in e["legs"]:
+        assert "run" not in leg and "task" not in leg
+        assert leg["batch"] and leg["state"] == "waiting"
+
+
+def test_each_its_own_pr_two_at_a_time_starts_one_run_with_a_leg_per_task(runs):
+    runs.run["tasks"] = [
+        {"id": "t1", "kind": "task", "text": TWO[0], "title": "", "state": "queued"},
+        {
+            "id": "t2",
+            "kind": "task",
+            "text": TWO[1],
+            "title": "bump-lockfile",
+            "state": "starting",
+        },
+    ]
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    r = runs.post(
+        "/api/home/start",
+        json={
+            "items": [_new(TWO[0]), _new(TWO[1])],
+            "run": {"grouping": "each", "concurrency": 1},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert runs.runs_seen["preview"] == [("\n".join(TWO), "/w/acme-api", "claude")]
+    assert runs.runs_seen["create"] == [
+        {
+            "name": "acme batch",
+            "items": [
+                {"kind": "task", "text": TWO[0]},
+                {"kind": "task", "text": TWO[1]},
+            ],
+            "policy": {"grouping": "each", "release": "ask"},
+            "concurrency": 1,
+            "program": "claude",
+            "repo_path": "/w/acme-api",
+        }
+    ]
+    e = r.json()["entry"]
+    assert e["mode"] == "new" and pr.batches() == []
+    l1, l2 = e["legs"]
+    assert (l1["id"], l1["kind"], l1["state"], l1["session"]) == (
+        "l1",
+        "new",
+        "queued",
+        None,
+    )
+    assert (l1["run"], l1["task"]) == ("run-acme1", "t1")
+    assert l1["undo"] == {
+        "can": True,
+        "words": "Not started yet: Undo takes it out of the group.",
+    }
+    assert (l2["state"], l2["session"]) == ("sent", "bump-lockfile")
+    assert l2["undo"] == {
+        "can": False,
+        "words": "bump-lockfile started. To take it back, close it.",
+    }
+    # In the thread like any start.
+    assert [x["id"] for x in runs.get("/api/home").json()["entries"]][-1] == e["id"]
+
+
+def test_one_pr_for_all_at_once_sends_together_and_one_slot_a_line(runs):
+    runs.run["tasks"] = [
+        {"id": "t1", "kind": "task", "text": TWO[0], "title": "", "state": "queued"}
+    ]
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    r = runs.post(
+        "/api/home/start",
+        json={
+            "items": [_new(TWO[0]), _new(TWO[1])],
+            "run": {"grouping": "together", "concurrency": 0},
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = runs.runs_seen["create"][0]
+    assert body["policy"] == {"grouping": "together", "release": "ask"}
+    assert body["concurrency"] == 2
+    # No lane: Settings' fast-track default (the driver's rule for a group).
+    assert "lane" not in body["policy"]
+
+
+def test_ticket_ids_are_read_first_and_a_missing_one_starts_nothing(runs):
+    runs.runs_found["items"] = [
+        {
+            "kind": "ticket",
+            "ref": "SC-12",
+            "source": "shortcut",
+            "id": "12",
+            "title": "Invoice rounding",
+        },
+        {"kind": "ticket", "ref": "SC-99", "error": "not found"},
+    ]
+    r = runs.post(
+        "/api/home/start",
+        json={
+            "items": [_new("SC-12"), _new("SC-99")],
+            "run": {"grouping": "each", "concurrency": 0},
+        },
+    )
+    assert r.status_code == 400
+    assert r.json() == {
+        "error": "SC-99 couldn't be found — remove it or fix the ID first.",
+        "code": "ticket_missing",
+        "missing": ["SC-99"],
+    }
+    assert runs.runs_seen["create"] == []
+    assert runs.get("/api/home").json()["entries"] == []
+
+
+def test_a_found_ticket_goes_as_a_ticket_and_its_leg_says_so(runs):
+    runs.runs_found["items"] = [
+        {"kind": "ticket", "ref": "SC-12", "source": "shortcut", "id": "12"},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    runs.run["tasks"] = [
+        {
+            "id": "t1",
+            "kind": "ticket",
+            "ticket_id": "SC-12",
+            "text": "",
+            "title": "",
+            "state": "queued",
+        },
+        {"id": "t2", "kind": "task", "text": TWO[1], "title": "", "state": "queued"},
+    ]
+    r = runs.post(
+        "/api/home/start",
+        json={
+            "items": [_new("SC-12"), _new(TWO[1])],
+            "run": {"grouping": "each", "concurrency": 0},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert runs.runs_seen["create"][0]["items"][0] == {
+        "kind": "ticket",
+        "source": "shortcut",
+        "id": "12",
+    }
+    l1 = r.json()["entry"]["legs"][0]
+    assert (l1["kind"], l1["text"]) == ("ticket", "SC-12")
+
+
+def test_a_group_is_refused_for_what_a_run_cant_hold(runs, monkeypatch):
+    monkeypatch.setattr(
+        runs.home_rt, "_devices", lambda: [{"host": "mac-mini", "key": "mac-mini"}]
+    )
+    for items, run, words in (
+        (
+            [_new(TWO[0]), {"line": TWO[1], "action": "continue", "to": "csv-export"}],
+            {},
+            "A group starts new sessions only",
+        ),
+        (
+            [_new(TWO[0]), _new(TWO[1], computer="mac-mini")],
+            {},
+            "A group starts on this computer",
+        ),
+        (
+            [_new(TWO[0]), _new(TWO[1], repo="/w/acme-web")],
+            {},
+            "A group works in one project",
+        ),
+        (
+            [_new(TWO[0]), _new(TWO[1])],
+            {"grouping": "both"},
+            "run.grouping must be each or together",
+        ),
+        (
+            [_new(TWO[0]), _new(TWO[1])],
+            {"concurrency": "lots"},
+            "run.concurrency must be a number",
+        ),
+        ([_new(TWO[0]), _new(TWO[1])], "fast", "run is {grouping, concurrency}"),
+    ):
+        r = runs.post("/api/home/start", json={"items": items, "run": run})
+        assert r.status_code == 400, (items, run, r.text)
+        assert r.json()["error"].startswith(words), r.json()
+    assert runs.runs_seen["create"] == []
+
+
+def test_the_runs_own_refusal_is_said(runs, monkeypatch):
+    from backend.web.core import team_run_driver as trd
+
+    async def refuse(_body):
+        raise trd.RunError("one-for-all (one PR for the whole group) isn't available")
+
+    monkeypatch.setattr(runs.home_rt, "_run_create", refuse)
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    r = runs.post(
+        "/api/home/start",
+        json={"items": [_new(TWO[0]), _new(TWO[1])], "run": {"grouping": "together"}},
+    )
+    assert r.status_code == 400
+    assert (
+        r.json()["error"] == "one-for-all (one PR for the whole group) isn't available"
+    )
+
+
+def test_a_queued_task_with_its_name_already_is_still_queued(runs):
+    """A run names its tasks when it is made: the name alone is not a start."""
+    runs.run["tasks"] = [
+        {
+            "id": "t1",
+            "kind": "task",
+            "text": TWO[0],
+            "title": "add-health-endpoint",
+            "state": "starting",
+        },
+        {
+            "id": "t2",
+            "kind": "task",
+            "text": TWO[1],
+            "title": "bump-lockfile",
+            "state": "queued",
+        },
+    ]
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    legs = runs.post(
+        "/api/home/start",
+        json={"items": [_new(TWO[0]), _new(TWO[1])], "run": {"concurrency": 1}},
+    ).json()["entry"]["legs"]
+    assert [(l["state"], l["session"], l["undo"]["can"]) for l in legs] == [
+        ("sent", "add-health-endpoint", False),
+        ("queued", None, True),
+    ]
+
+
+def test_run_legs_follow_their_tasks(runs):
+    runs.run["tasks"] = [
+        {"id": "t1", "kind": "task", "text": TWO[0], "title": "", "state": "queued"},
+        {"id": "t2", "kind": "task", "text": TWO[1], "title": "", "state": "queued"},
+    ]
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    e = runs.post(
+        "/api/home/start",
+        json={"items": [_new(TWO[0]), _new(TWO[1])], "run": {"concurrency": 1}},
+    ).json()["entry"]
+    runs.run["tasks"][0].update(title="add-health-endpoint", state="working")
+    runs.run["tasks"][1].update(state="failed", detail="the agent could not start")
+    assert runs.home_rt._refresh() == [e["id"]]
+    legs = core.get(e["id"])["legs"]
+    assert (legs[0]["state"], legs[0]["session"]) == ("sent", "add-health-endpoint")
+    assert legs[0]["undo"]["can"] is False
+    assert (legs[1]["state"], legs[1]["error"]) == (
+        "failed",
+        "the agent could not start",
+    )
+    # Nothing moved: nothing changed.
+    assert runs.home_rt._refresh() == []
+
+
+def test_undo_takes_a_waiting_line_out_of_its_group_and_only_that(runs):
+    runs.run["tasks"] = [
+        {"id": "t1", "kind": "task", "text": TWO[0], "title": "", "state": "queued"},
+        {
+            "id": "t2",
+            "kind": "task",
+            "text": TWO[1],
+            "title": "bump-lockfile",
+            "state": "working",
+        },
+    ]
+    runs.runs_found["items"] = [
+        {"kind": "task", "text": TWO[0]},
+        {"kind": "task", "text": TWO[1]},
+    ]
+    e = runs.post(
+        "/api/home/start",
+        json={"items": [_new(TWO[0]), _new(TWO[1])], "run": {"concurrency": 1}},
+    ).json()["entry"]
+    r = runs.post("/api/home/leg", json={"entry": e["id"], "leg": "l1", "act": "undo"})
+    assert r.status_code == 200, r.text
+    assert runs.runs_seen["skip"] == [("run-acme1", "t1")]
+    assert r.json()["entry"]["legs"][0]["state"] == "undone"
+    r = runs.post("/api/home/leg", json={"entry": e["id"], "leg": "l2", "act": "undo"})
+    assert r.status_code == 409
+    assert r.json()["error"] == "bump-lockfile started. To take it back, close it."
+    r = runs.post(
+        "/api/home/leg",
+        json={"entry": e["id"], "leg": "l2", "act": "move", "to": {"kind": "new"}},
+    )
+    assert (r.status_code, r.json()["error"]) == (
+        409,
+        "A line of a group stays in its group.",
+    )
+    assert runs.runs_seen["skip"] == [("run-acme1", "t1")]
+
+
+def test_send_now_sends_a_waiting_piece_at_once_through_dispatch(home, monkeypatch):
+    """router-seamless fault E: "goes in 5 s · Send now"; Home's leg route
+    calls Dispatch's /now for the piece, and answers with the entry."""
+    rt = home.home_rt
+    calls = []
+
+    async def piece_act(act, batch, piece, payload, request):
+        calls.append((act, batch, piece))
+        return 200, {}
+
+    monkeypatch.setattr(rt, "_piece_act", piece_act)
+    _grace(home, 5)
+    e = _say(home)
+    l = next(x for x in e["legs"] if x.get("batch"))
+    r = home.post(
+        "/api/home/leg", json={"entry": e["id"], "leg": l["id"], "act": "now"}
+    )
+    assert r.status_code == 200, r.text
+    assert calls == [("now", l["batch"], l["piece"])]
+    assert r.json()["entry"]["id"] == e["id"]
+    bad = home.post(
+        "/api/home/leg", json={"entry": e["id"], "leg": l["id"], "act": "soon"}
+    )
+    assert bad.status_code == 400 and "undo, now, move or pick" in bad.json()["error"]
+
+
+def test_send_now_reaches_dispatchs_own_route():
+    """The act is Dispatch's POST /api/dispatch/{batch}/{piece}/now."""
+    import inspect
+
+    from backend.web.routes import home as rt
+
+    src = inspect.getsource(rt._piece_act)
+    assert (
+        'elif act == "now":' in src and "_d.dispatch_now(batch, piece, request)" in src
+    )

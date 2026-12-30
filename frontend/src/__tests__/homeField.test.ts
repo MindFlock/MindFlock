@@ -166,7 +166,9 @@ describe("a leg's buttons", () => {
     expect(html.match(/class="home-held-row"/g)).toHaveLength(4);
     expect(html).toContain("It changed upload.py today, and the words name the upload limit it was asked about this morning");
     expect(html).toContain('<kbd class="home-held-n">4</kbd>');
-    expect(html).toContain("Undo");
+    // A held part goes nowhere yet: its Undo drops it.
+    expect(html).toContain(">Drop it<");
+    expect(html).not.toContain(">Undo<");
     // The reason wraps, never cut.
     const css = code("components/home/home.css");
     expect(css).toMatch(/\.home-held-why \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);

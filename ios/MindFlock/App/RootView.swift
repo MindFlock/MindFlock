@@ -9,7 +9,11 @@ struct RootView: View {
         ZStack {
             Brand.background.ignoresSafeArea()
             WebShellView(shell: model.shell)
-                .ignoresSafeArea()
+                // Edge to edge (the page pads itself with env(safe-area-inset-*)),
+                // but not under the keyboard: the keyboard shrinks the page, as
+                // /m asks with interactive-widget=resizes-content, so Home's field
+                // and a session's box stay above it (w156).
+                .ignoresSafeArea(.container)
                 .opacity(model.screen == .web && !model.pageLoading ? 1 : 0)
                 .accessibilityHidden(model.screen != .web)
             overlay
@@ -76,6 +80,7 @@ struct WaitingView: View {
                 Text(line).font(.body).foregroundStyle(Brand.muted)
             }
             ProgressView().tint(Brand.muted)
+                .accessibilityIdentifier("mf.waiting")  // LiveServerUITests
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.background.ignoresSafeArea())

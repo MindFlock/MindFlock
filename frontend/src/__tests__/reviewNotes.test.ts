@@ -149,7 +149,7 @@ describe("wiring", () => {
     expect(tab).toContain('{newLine != null && <LineSlot file={file} side="new" line={newLine} />}');
     expect(tab).toContain("{ln != null && <LineAdd file={file} side={side} line={ln} first={isFirst} />}");
     // The width rule still measures the pane, not a box-less wrapper.
-    expect(tab).toContain('<div className="pane-diff-inner" ref={setRootEl}>\n      {withNotes(<>');
+    expect(tab).toContain('<div className="pane-diff-inner" ref={setRootEl} onDoubleClick={onLineOpen}>\n      {withNotes(<>');
   });
 
   it("the pane's Diff tab shows the unsent count", () => {

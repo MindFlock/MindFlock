@@ -72,11 +72,14 @@ function gateAllows(method, p) {
   return GATE.some(([m, rx]) => m === want && rx.test(p));
 }
 const TYPES = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
-async function answer(route) {
+async function answer(route, opts) {
   const req = route.request();
   const url = new URL(req.url());
   const p = url.pathname, m = req.method();
   const json = (body, status) => route.fulfill({ status: status || 200, contentType: "application/json", body: JSON.stringify(body) });
+  // A server without Home (an older one, a guest link): the phone's bar
+  // opens Dispatch full screen and + the New session box, as in 0.24.
+  if (opts && opts.noHome && /^\/api\/home(\/|$)/.test(p)) return json({ detail: "Not Found" }, 404);
   if (!p.startsWith("/api/")) {
     const file = p === "/m" || p === "/m/" ? "mobile.html" : p.replace(/^\/+/, "");
     const full = path.join(STATIC, file);
@@ -149,11 +152,19 @@ async function newPage(browser, opts) {
     colorScheme: opts.theme || "dark",
   });
   await ctx.addInitScript("try { localStorage.setItem('cs_theme', '" + (opts.theme || "dark") + "'); } catch (e) {}" + (opts.shell ? SHELL : ""));
-  await ctx.route("**/*", answer);
+  await ctx.route("**/*", (route) => answer(route, opts));
   const page = await ctx.newPage();
   page.__errors = [];
   page.on("pageerror", (e) => page.__errors.push(String(e)));
   await page.goto(BASE + "/m", { waitUntil: "load" });
+  await page.waitForSelector(".v1-row[data-title='api-auth']", { state: "attached", timeout: 15000 });
+  // The phone opens on Home (its thread, mobile-thread.js), and these paths
+  // walk the list: one press away, Home's own "‹ Sessions", as a person
+  // does. A phone Home refuses (answer only) opens on the list.
+  if (await waitFor(page, () => document.getElementById("app").classList.contains("hth-open"), null, 4000)) {
+    await page.click(".hth-back");
+    await waitFor(page, () => !document.getElementById("app").classList.contains("hth-open"));
+  }
   await page.waitForSelector(".v1-row[data-title='api-auth']", { timeout: 15000 });
   await sleep(600);
   return { ctx, page };
@@ -231,7 +242,7 @@ const overflow = (page) => page.evaluate(() => {
     // PH13 / PH14 / PH15 / PH16: ⋯ More.
     await openHomeMore(page);
     const more = await texts(page, "#home-sheet-list .act-label, #home-sheet-list .act-sub");
-    const want = ["Your list", "Recently closed", "Extensions", "Reports", "Settings", "This phone", "New session", "Shared files", "Voice", "Edit keys…", "Paired phones", "Open sessions on the Reader", "Experimental", "Classic layout"];
+    const want = ["Your list", "Incoming", "Recently closed", "Extensions", "Numbers", "Settings", "This phone", "New session", "Shared files", "Voice", "Edit keys…", "Paired phones", "Open sessions on the Reader", "Experimental", "Classic layout"];
     check("PH13 ⋯ More holds the desktop's names, then this phone's, then Experimental", want.every((w) => more.indexOf(w) >= 0) && more.indexOf("Experimental") === more.indexOf("Classic layout") - 1, more);
     check("PH14 ⋯ More holds page notifications", await page.evaluate(() => !!document.querySelector("#home-sheet-list #ask-notify-row")));
     check("PH13 ⋯ More's rows are 44 px", small(await boxes(page, "#home-sheet-list .act-row")).length === 0, small(await boxes(page, "#home-sheet-list .act-row")));
@@ -244,6 +255,20 @@ const overflow = (page) => page.evaluate(() => {
       check("PH13 ⋯ More › " + row + " opens its sheet", await waitFor(page, (s) => { const e = document.querySelector(s); return !!e && !e.classList.contains("hidden"); }, sheet));
       await closeSheets(page);
     }
+    // PH5 with Home (1.0): the bar's + is Home's field on New session, and
+    // Home's "‹ Sessions" is back on the list.
+    await page.click(".dsp-bar [aria-label='New session']");
+    check("PH5 the + opens Home's field on New session", await waitFor(page, () => {
+      const on = document.querySelector("#app.hth-open .hth-mode.is-on"); return !!on && on.textContent.trim() === "New session";
+    }));
+    await page.click(".hth-back");
+    await waitFor(page, () => !document.getElementById("app").classList.contains("hth-open"));
+    await sleep(300);
+
+    // PH5 and PH11 as 0.24 had them, on a server without Home (the bar's
+    // Dispatch and + New's box are what such a phone gets).
+    const main = { ctx, page };
+    ({ ctx, page } = await newPage(browser, { noHome: true }));
     // PH5: + opens the New session box.
     await page.click(".dsp-bar [aria-label='New session']");
     check("PH5 the + opens New session", await waitFor(page, () => { const n = document.getElementById("wk-new"); return !!n && !n.hidden; }));
@@ -266,6 +291,9 @@ const overflow = (page) => page.evaluate(() => {
     check("PH11 nothing in Dispatch's box is cut at 390 px", (await overflow(page)).length === 0, await overflow(page));
     await page.click(".dsp-back");
     await sleep(300);
+    check("no page errors (a phone on a server without Home)", page.__errors.length === 0, page.__errors);
+    await ctx.close();
+    ({ ctx, page } = main);
 
     // PH6: the session opens on Terminal; Reader is the second tab.
     await openSession(page, "api-auth");

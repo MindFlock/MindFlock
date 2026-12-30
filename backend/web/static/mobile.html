@@ -39,6 +39,8 @@
   <meta name="apple-mobile-web-app-title" content="MindFlock" />
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/mobile.css" />
+  <link rel="stylesheet" href="/mobile-terminal.css" />
+  <link rel="stylesheet" href="/mobile-diff.css" />
   <link rel="stylesheet" href="/theme.css" />
 </head>
 <body>
@@ -172,16 +174,37 @@
       <button type="button" id="reader-latest" class="hidden">↓ Latest</button>
     </div>
 
-    <!-- Diff panel: takes the terminal's place under the Diff tab (the PTY
-         stays connected behind it, so switching back is instant). Unified only
-         — a split view needs width a phone doesn't have. -->
+    <!-- Diff panel: takes the terminal's place under the Diff tab, one file
+         at a time (mobile-diff.js). The terminal holds no socket behind it.
+         Unified only, its lines wrapped: nothing scrolls sideways. The name
+         opens the files sheet (every file, which changes, Refresh). -->
     <div id="diff-wrap" class="hidden">
       <div id="diff-head">
-        <button type="button" id="diff-base" class="diff-btn">All changes</button>
-        <span id="diff-stat"></span>
-        <button type="button" id="diff-refresh" class="diff-btn">Refresh</button>
+        <button type="button" id="diff-prev" class="diff-step" aria-label="Previous file">&#8249;</button>
+        <button type="button" id="diff-file" aria-haspopup="dialog">
+          <span id="diff-name"></span>
+          <span id="diff-stat"></span>
+        </button>
+        <button type="button" id="diff-next" class="diff-step" aria-label="Next file">&#8250;</button>
       </div>
       <div id="diff-body"></div>
+      <!-- The whole file, over the diff (mobile.js phoneFile): read, find,
+           go to a line, find across the workspace. Back or ‹ closes it. -->
+      <div id="file-view" class="hidden" role="region" aria-label="The whole file">
+        <div id="file-bar">
+          <button type="button" id="file-back" class="diff-step" aria-label="Back to the diff">&#8249;</button>
+          <span id="file-name"></span>
+        </div>
+        <div id="file-tools">
+          <input type="search" id="file-find" placeholder="Find in this file" aria-label="Find in this file" enterkeyhint="search" autocomplete="off">
+          <span id="file-count" aria-live="polite"></span>
+          <button type="button" id="file-next">Next</button>
+          <input type="number" id="file-goto" inputmode="numeric" min="1" placeholder="Line" aria-label="Go to line" enterkeyhint="go">
+        </div>
+        <input type="search" id="file-ws" placeholder="Search all files, then Enter" aria-label="Search all files" enterkeyhint="search" autocomplete="off">
+        <div id="file-results"></div>
+        <div id="file-body"></div>
+      </div>
     </div>
 
     <!-- Voice strip (mobile.js VOICE section): a row only while it has
@@ -269,13 +292,13 @@
          this browser's own layout (⋯ → Keys). -->
     <div id="keys">
       <button type="button" class="key" data-key="esc">esc</button>
-      <button type="button" class="key sticky" id="ctrl">ctrl</button>
-      <button type="button" class="key" data-key="tab">tab</button>
+      <button type="button" class="key" data-key="ctrl-c" aria-label="Ctrl+C">^C</button>
       <button type="button" class="key" data-key="up" aria-label="Arrow up">↑</button>
       <button type="button" class="key" data-key="down" aria-label="Arrow down">↓</button>
       <button type="button" class="key" data-key="left" aria-label="Arrow left">←</button>
       <button type="button" class="key" data-key="right" aria-label="Arrow right">→</button>
       <button type="button" class="key" data-key="enter" aria-label="Enter">⏎</button>
+      <button type="button" class="key" data-key="tab">tab</button>
       <!-- The voice sheet's ⚙: on the key bar while voice is on (mobile.js
            voiceStripSync), so voice never spends a row of the screen on it. -->
       <button type="button" id="voice-gear" class="hidden" aria-label="Voice settings">⚙</button>
@@ -429,6 +452,20 @@
     <!-- Recently closed: GET /api/recently-closed here and on every connected
          device (via /api/devices/<device>/fwd), newest first, each with
          Reopen (POST /api/recently-closed/<id>/reopen) on its own device. -->
+    <!-- The diff's files: every file with what it adds and removes; which
+         changes the diff shows; Refresh. -->
+    <div id="diff-sheet" class="sheet hidden" role="dialog" aria-label="Files" aria-modal="true">
+      <div class="sheet-box">
+        <div class="sheet-title">Files</div>
+        <div id="diff-files" class="sheet-list"></div>
+        <div class="sheet-actions">
+          <button type="button" id="diff-base">Only uncommitted</button>
+          <button type="button" id="diff-refresh">Refresh</button>
+          <button type="button" id="diff-done">Done</button>
+        </div>
+      </div>
+    </div>
+
     <div id="recent-sheet" class="sheet hidden" role="dialog" aria-label="Recently closed" aria-modal="true">
       <div class="sheet-box">
         <div class="sheet-title">Recently closed</div>
@@ -762,7 +799,11 @@
   <script src="/mobile-flock.js"></script>
   <!-- The 1.0 Home (the head's pills and status line, the Needs you block,
        the rows); after the rules, before mobile.js. -->
+  <script src="/mobile-press.js"></script>
   <script src="/mobile-home.js"></script>
+  <!-- Home (HOME-DESIGN step 8): the phone opens on Home's thread and its
+       field; "‹ Sessions" goes to the list, whose bar comes back here. -->
+  <script src="/mobile-thread.js"></script>
   <!-- Dispatch (T-140): the Home's "Tell your agents anything…" bar and
        Dispatch full screen; it mounts itself on the 1.0 Home. -->
   <script src="/mobile-dispatch.js"></script>
@@ -790,9 +831,16 @@
   <!-- The key bar's layout and the agent's keys (a seam: without it the
        static bar above stays as it is). -->
   <script src="/mobile-keys.js"></script>
+  <!-- The live terminal's rules and the diff's files (mobile-terminal.js,
+       mobile-diff.js): before mobile.js, which uses them. -->
+  <script src="/mobile-terminal.js"></script>
+  <script src="/mobile-diff.js"></script>
   <!-- The reader's rows from the structured transcript (a seam: without it
        the reader shows the flattened text). -->
   <script src="/mobile-reader.js"></script>
+  <!-- Projects (update 3): the head's third pill, the list, one project's
+       page and Tell as a sheet (a seam: without it the pill is gone). -->
+  <script src="/mobile-projects.js"></script>
   <script src="/mobile.js"></script>
 </body>
 </html>

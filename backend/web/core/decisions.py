@@ -120,6 +120,11 @@ BUTTON_WORDS: Dict[str, Dict[str, Tuple[str, str]]] = {
         "friendly": ("Sounds good", "Let's change it…"),
         "casual": ("Go for it", "Nah, re-plan…"),
     },
+    "finish_line": {
+        "plain": ("Agree", "Change it…"),
+        "friendly": ("Sounds good", "Let's change it…"),
+        "casual": ("Yep, that's it", "Nah, change it…"),
+    },
     "scheduled_failure": {
         "plain": ("Run it again", "Leave it"),
         "friendly": ("Try again", "Leave it"),
@@ -173,6 +178,8 @@ GLYPHS = {
     "pr_checks": "k-failed",
     # core.overlap (T-178)
     "overlap": "merge",
+    # core.projects: "Is this the finish line?" (person only)
+    "finish_line": "k-plan",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words —
@@ -234,6 +241,9 @@ YES_KEYS = {
     "pr_checks": "plain",
     # It only writes down who goes first: nothing is merged, pushed or run.
     "overlap": "plain",
+    # It agrees to a project's finish line: written down here, nothing runs
+    # or leaves this computer, and the points can be changed afterwards.
+    "finish_line": "plain",
 }
 
 #: MindFlock's own questions that come in built (``build``'s ``cards_in``:
@@ -515,8 +525,15 @@ OWN_ASKS = frozenset(
         "overlap",
         # MindFlock's own question (core.setup_trust): Don't run is one click.
         "setup",
+        # MindFlock's own question (core.projects): Let's change it… only
+        # opens the finish line; nobody reads a note.
+        "finish_line",
     }
 )
+
+#: What a card says when nothing is known to wait with it (w150 contract):
+#: every card carries ``if_no_answer``; core.projects words the longer one.
+IF_NO_ANSWER = "Nothing happens, it waits."
 
 #: What the 400 ``note_required`` says, by kind: who reads the note and what
 #: comes of it. ``{who}`` is the session (else "the agent").
@@ -709,6 +726,22 @@ class _Ctx:
         #: Each check card's session's latest route, finished ones too
         #: (:func:`route_checks` reads its checks off it).
         self.routes: Dict[str, dict] = {}
+        #: Your answers, as core.needs_you ``answers`` keeps them: a finished
+        #: turn that ended at your No says so (:func:`_stopped_at_no`). A
+        #: list, or a reader called the first time a card needs them.
+        self.answers_src: object = ()
+        self._answers: Optional[List[dict]] = None
+
+    def answers(self) -> List[dict]:
+        """:attr:`answers_src`, read once (never fails the list)."""
+        if self._answers is None:
+            src = self.answers_src
+            try:
+                got = src() if callable(src) else src
+                self._answers = [a for a in got or () if isinstance(a, dict)]
+            except Exception:  # noqa: BLE001 — the cards read as they did
+                self._answers = []
+        return self._answers
 
 
 def _card(
@@ -767,6 +800,29 @@ PROMPT_UNREAD = "MindFlock couldn't read its buttons. Answer it in the session."
 #: The headline of a prompt that could not be read at all (its screen's last
 #: line is not its question).
 UNREAD_HEADLINE = "It asks you something on its screen"
+#: The headline of a prompt not read yet that its agent's own hook named a
+#: permission (Claude's and Codex's ``PermissionRequest``): the first second
+#: of a permission, before its screen is read, says what it is.
+PERMISSION_UNREAD_HEADLINE = "Wants your permission"
+
+
+def _hook_says_permission(row: dict) -> bool:
+    """Whether ``row``'s agent said, through its activity hook, that it asks
+    for a permission: its marker's last event is ``PermissionRequest``
+    (core.agent_state ``_ask_grace`` reads the same). Never raises."""
+    try:
+        from backend.providers import activity_markers as _am
+        from backend.session import tmux as _tmux
+
+        name = str(row.get("tmux_name") or "") or _tmux.to_mindflock_tmux_name(
+            str(row.get("title") or "")
+        )
+        with open(_am.marker_path(name), encoding="utf-8") as fh:
+            return (json.load(fh) or {}).get("ev") == "PermissionRequest"
+    except Exception:  # noqa: BLE001 — unknown: the cautious headline
+        return False
+
+
 #: The most characters of a question in a headline: past this it is still
 #: whole (a question a person decides on is never cut), this only stops a
 #: runaway screen read.
@@ -969,7 +1025,11 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         # web card shows its terminal). What was read off the screen is a
         # guess: the headline says what is known.
         if not (dialog and dialog.get("parsed")):
-            headline = UNREAD_HEADLINE
+            headline = (
+                PERMISSION_UNREAD_HEADLINE
+                if _hook_says_permission(row)
+                else UNREAD_HEADLINE
+            )
         return _card(
             ctx,
             "permission",
@@ -2314,6 +2374,55 @@ def pr_failed_line(reason: str) -> str:
 
 #: The list row's words for finished work nobody committed (walk F7).
 FINISHED_WORD = "Finished, not committed"
+#: The same for a turn that ended at your No (F5): it stopped, it did not
+#: finish.
+STOPPED_AT_NO_WORD = "Stopped at your No"
+#: How soon after your No the turn must have ended to have ended at it.
+STOPPED_AT_NO_S = 60.0
+
+
+def _stopped_at_no(ctx: _Ctx, row: dict) -> bool:
+    """Whether ``row``'s last turn ended at your No to its permission: your
+    newest answer to it is a No (a card's op, or the answer block's button
+    words), with no words for the agent, not taken back, and the turn ended
+    within :data:`STOPPED_AT_NO_S` of it. The agent then stopped and waits;
+    it did not do what it was asked."""
+    title = str(row.get("title") or "")
+    mine = [a for a in ctx.answers() if a.get("session") == title]
+    if not title or not mine:
+        return False
+    last = max(mine, key=lambda a: _num(a.get("at")))
+    said = str(last.get("said") or "").strip().lower()
+    refused = last.get("op") == "no" or (
+        not last.get("op") and (said == "no" or said.startswith("no,"))
+    )
+    if not refused or last.get("kind") != "permission":
+        return False
+    if last.get("undone") or str(last.get("note") or "").strip():
+        return False
+    ended = _num(row.get("activity_since")) - _num(last.get("at"))
+    return 0 <= ended <= STOPPED_AT_NO_S
+
+
+def _folder_of(row: dict) -> str:
+    path = str(row.get("path") or "")
+    return os.path.realpath(path) if path else ""
+
+
+def _shares_folder(ctx: _Ctx, row: dict) -> str:
+    """Another session on this computer working in the SAME folder as an
+    in-place ``row``, or "". The server never commits one session's work
+    there (``lanes.shared_checkout``): a commit would hold both sessions'."""
+    if not row.get("in_place"):
+        return ""
+    mine = _folder_of(row)
+    if not mine:
+        return ""
+    title = row.get("title")
+    for other, o in ctx.by_title.items():
+        if other != title and not o.get("device") and _folder_of(o) == mine:
+            return str(other)
+    return ""
 
 
 def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
@@ -2347,11 +2456,31 @@ def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
     headline = "Finished with %s changed, not committed yet" % files
     if topic:
         headline = "%s: %s changed, not committed yet" % (_one_line(topic, 120), files)
+    more: Dict[str, object] = {}
+    if _stopped_at_no(ctx, row):
+        # Not "<the task>: …": it stopped at your No, it didn't do the task.
+        headline = "%s: %s changed, not committed yet" % (STOPPED_AT_NO_WORD, files)
+        more["line"] = session_line("idle", STOPPED_AT_NO_WORD)
     acts = {
         "yes": [_post("/api/instances/%s/ship-now" % _enc(title), {"lane": "commit"})],
         "no": [_send(title, "Not yet: " + NOTE)],
         "open": [_open(title)],
     }
+    yes = _yes(
+        "Commit it",
+        "Commits its %s%s; nothing is pushed"
+        % (files, " on " + branch if branch else ""),
+    )
+    look = None
+    sharer = _shares_folder(ctx, row)
+    if sharer:
+        # No button it can't keep: the server refuses this commit.
+        yes = None
+        acts.pop("yes")
+        look = {
+            "text": "MindFlock can't commit it by itself: %s works in this same "
+            "folder, and a commit here would hold both sessions' work." % sharer
+        }
     diff = {
         "files": n,
         "added": int(_num(left.get("additions"))),
@@ -2365,12 +2494,9 @@ def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
         _num(row.get("activity_since")),
         headline,
         "to_check",
-        yes=_yes(
-            "Commit it",
-            "Commits its %s%s; nothing is pushed"
-            % (files, " on " + branch if branch else ""),
-        ),
+        yes=yes,
         no=_no("Not yet…", "The agent gets your why", note=True),
+        look_at=look,
         acts=acts,
         folds=[
             (
@@ -2387,6 +2513,7 @@ def _finished_card(ctx: _Ctx, row: dict, reviewed: set) -> Optional[dict]:
         ],
         extras=[{"label": "Open session", "op": "open"}],
         _topic=topic,
+        **more,
     )
 
 
@@ -2534,6 +2661,11 @@ def build(
     routes: Optional[Dict[str, dict]] = None,
     trust: Iterable[dict] = (),
     narrow: Optional[Callable[[List[dict]], List[dict]]] = None,
+    finish_lines: Iterable[dict] = (),
+    annotate: Optional[Callable[[List[dict]], None]] = None,
+    order: Optional[Callable[[dict], tuple]] = None,
+    offer: Optional[Callable[[List[dict]], None]] = None,
+    answers: "Iterable[dict] | Callable[[], Iterable[dict]]" = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -2568,7 +2700,14 @@ def build(
     (``work_open_cards.one_card_per_work``), BEFORE one card per session is
     kept: else a card it drops could take its session's place and leave the
     session with none (judge 10, daily 1: a failed live check's own Verify
-    card won the place, then went, and Needs you was empty)."""
+    card won the place, then went, and Needs you was empty).
+    ``finish_lines``: core.projects ``finish_line_asks`` (one "Is this the
+    finish line?" card each). ``annotate`` (core.projects
+    ``annotate_cards``) puts ``project`` and ``if_no_answer`` on the cards,
+    and ``order`` (``card_order``) is the order inside a band before age:
+    the last open point, a named person waits, more points behind.
+    ``offer`` (``offer_cards``) puts ``project_offer`` on the listed cards.
+    Without them every card still says ``if_no_answer``."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -2581,6 +2720,7 @@ def build(
         if isinstance(f, dict) and f.get("id")
     }
     ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now, carry=carry)
+    ctx.answers_src = answers
     # Sessions with an open Ready to check card: that card speaks for their
     # finished work (no "finished, not committed" beside it).
     reviewed = {
@@ -2713,6 +2853,11 @@ def build(
             add(card)
     except Exception:  # noqa: BLE001
         gap("plans")
+    for ask in finish_lines or ():
+        try:
+            add(_finish_line_card(ctx, ask))
+        except Exception:  # noqa: BLE001
+            gap("projects")
 
     if narrow is not None:
         try:
@@ -2720,10 +2865,24 @@ def build(
         except Exception:  # noqa: BLE001 — never empties the list
             gap("narrow")
     _steps_seen(rows)
+    if annotate is not None:
+        try:
+            annotate(cards)
+        except Exception:  # noqa: BLE001 — the cards go out without it
+            gap("projects")
+    for c in cards:
+        c.setdefault("if_no_answer", {"text": IF_NO_ANSWER})
     gone = set(dismissed or ())
     seen_ids = set()
-    order = {b: i for i, b in enumerate(BANDS)}
-    cards.sort(key=lambda c: (order.get(c["band"], 9), c["since"] or now))
+    bands = {b: i for i, b in enumerate(BANDS)}
+
+    def in_band(c: dict) -> tuple:
+        try:
+            return order(c) if order is not None else ()
+        except Exception:  # noqa: BLE001
+            return ()
+
+    cards.sort(key=lambda c: (bands.get(c["band"], 9), in_band(c), c["since"] or now))
     out: List[dict] = []
     held = set()
     for c in cards:
@@ -2737,11 +2896,77 @@ def build(
         seen_ids.add(c["id"])
         out.append(c)
     _same_asks(out)
+    if offer is not None:
+        try:
+            offer(out)
+        except Exception:  # noqa: BLE001
+            gap("projects")
     if session:
         out = [
             c for c in out if ((c.get("session") or {}).get("title") or "") == session
         ]
     return out
+
+
+def _finish_line_card(ctx: _Ctx, ask: dict) -> Optional[dict]:
+    """ "Is this the finish line?" for a project whose proposed points wait
+    for a person (core.projects ``finish_line_asks``). Sounds good agrees
+    (person only: the projects route refuses an agent); Let's change it…
+    takes the card off the list and the page opens the finish line, where
+    nothing is agreed until the person says so."""
+    pid = str(ask.get("project_id") or "")
+    points = [s for s in ask.get("statements") or [] if isinstance(s, dict)]
+    if not pid or not points:
+        return None
+    yes_w, no_w = _words("finish_line", ctx.words)
+    acts: Dict[str, List[dict]] = {
+        "yes": [_post("/api/project/%s/statements" % _enc(pid), {"agree": True})],
+        "no": [_local("dismiss")],
+    }
+    n = len(points)
+    return _card(
+        ctx,
+        "finish_line",
+        "finish:%s" % pid,
+        "",
+        float(ask.get("since") or 0.0),
+        "Is this the finish line?",
+        "to_check",
+        yes=_yes(
+            yes_w,
+            "The project is done when %s"
+            % ("this point is true" if n == 1 else "these %d points are true" % n),
+        ),
+        no=_no(
+            no_w,
+            "Nothing is agreed; change the points on the project's page",
+        ),
+        acts=acts,
+        subject=str(ask.get("name") or ""),
+        # The points themselves, where every client draws a card's words:
+        # nobody agrees to a finish line they cannot read.
+        look_at={
+            "text": " · ".join(
+                "%d. %s" % (int(s.get("n") or i + 1), str(s.get("text") or ""))
+                for i, s in enumerate(points)
+            )
+        },
+        finish_line={
+            "project_id": pid,
+            "name": str(ask.get("name") or ""),
+            "hash": str(ask.get("hash") or ""),
+            "statements": [
+                {
+                    "id": str(s.get("id") or ""),
+                    "n": int(s.get("n") or i + 1),
+                    "text": str(s.get("text") or ""),
+                    "proof_kinds": list(s.get("proof_kinds") or []),
+                }
+                for i, s in enumerate(points)
+            ],
+        },
+        project=dict(ask.get("line") or {}) or None,
+    )
 
 
 def _same_asks(cards: List[dict]) -> None:
@@ -2952,6 +3177,9 @@ GAP_KINDS: Dict[str, Optional[frozenset]] = {
     "limit_switch": frozenset({"account_switch"}),
     "plans": frozenset({"verify"}),
     "overlap": frozenset({"overlap", "review"}),
+    # core.projects: its finish-line cards (the other cards only miss their
+    # project line and keep the plain "If you don't answer").
+    "projects": frozenset({"finish_line"}),
 }
 
 
@@ -2992,6 +3220,17 @@ def _screen_prompt(title: str, row: dict) -> Optional[dict]:
         _tmux.to_mindflock_tmux_name(title), str(row.get("program") or "")
     )
     return body if err is None and isinstance(body, dict) else None
+
+
+def _answered_off(rows: List[dict]) -> List[dict]:
+    """``agent_io.answered_off``: an ask the answer path marked answered is
+    no card from the answer on (never fails the list)."""
+    try:
+        from backend.web.core import agent_io as _agent_io
+
+        return _agent_io.answered_off(rows)
+    except Exception:  # noqa: BLE001
+        return rows
 
 
 def read_prompts(
@@ -3090,6 +3329,7 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         ]
     except Exception:  # noqa: BLE001 — the list never fails on one source
         gap("sessions")
+    rows = _answered_off(rows)
     try:
         rows = read_prompts(rows)
     except Exception:  # noqa: BLE001 — the cards say a prompt was not read
@@ -3207,6 +3447,28 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         carry["files"] = _review_files(reviews)
     except Exception:  # noqa: BLE001
         carry = None
+    # Projects (core.projects): the project line, "If you don't answer", the
+    # in-band order, the "New project?" offer and "Is this the finish line?".
+    hooks: Dict[str, object] = {}
+    try:
+        from backend.web.core import projects as _projects
+
+        hooks = {
+            "finish_lines": _projects.finish_line_asks(),
+            "annotate": _projects.annotate_cards,
+            "order": _projects.card_order,
+            "offer": _projects.offer_cards,
+        }
+    except Exception:  # noqa: BLE001 — the cards go out without them
+        gap("projects")
+
+    def answered() -> List[dict]:
+        # Your answers, read only when a finished card needs them: a turn
+        # that ended at your No says so.
+        from backend.web.core import needs_you as _needs_you
+
+        return _needs_you.answers(limit=50)
+
     out = build(
         rows,
         waiting,
@@ -3226,6 +3488,8 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         trust=trust,
         # One card: a live check's checklist speaks through live_check.
         narrow=narrow,
+        answers=answered,
+        **hooks,  # type: ignore[arg-type]
     )
     if overlaps:
         try:

@@ -942,18 +942,23 @@ var MindFlockFlock = (function () {
     return t ? LANE_NAME[t] + " when the agent is done" : "";
   }
 
-  // The head's loop, three pills (SPEC §11): "4 incoming › 5 on routes › 8
-  // need you", each opening its list. c: { incoming: n | null (no count to
-  // give yet: the pill says "Incoming"), routes, need }.
+  // The head's three pills (SPEC §11, update 3): "5 on routes › 8 need you
+  // · 7 projects · 3 wait on you", each opening its list. Projects took
+  // Incoming's place (Incoming is under ⋯, with a dot while something there
+  // waits). c: { routes, need, projects: { n, you } | null (no count to give
+  // yet: the pill says "Projects") }. `extra` is the projects pill's second
+  // part, drawn in the attention colour.
   function loop(c) {
     c = c || {};
-    var inc = c.incoming == null ? null : n(c.incoming), routes = n(c.routes);
+    var routes = n(c.routes);
     // need: the server's one count, null until it has answered (no number).
     var need = c.need == null ? null : n(c.need);
+    var pj = c.projects && c.projects.n != null ? c.projects : null;
+    var pn = pj ? n(pj.n) : null, you = pj ? n(pj.you) : 0;
     return [
-      { key: "incoming", n: inc, text: inc == null ? "Incoming" : inc + " incoming" },
       { key: "routes", n: routes, text: routes + " on routes" },
       { key: "needs", n: need, text: need == null ? "Needs you" : needWords(need), hot: need > 0 },
+      { key: "projects", n: pn, text: pn == null ? "Projects" : pn + (pn === 1 ? " project" : " projects"), extra: you ? you + " wait on you" : "" },
     ];
   }
 

@@ -602,3 +602,35 @@ def test_the_accounts_list_carries_the_pick_for_new(monkeypatch):
     monkeypatch.setattr(SC.time, "time", lambda: 1_100.0)
     body = TestClient(server.app).get("/api/settings/auth-profiles").json()
     assert body["next_with_room"]["claude"]["profile_id"] == "work"
+
+
+def test_an_intake_start_finds_its_project_from_the_tickets_words(monkeypatch):
+    """Intake's starts make their session outside create(): note_started
+    hands the ticket's text to core.projects, which joins the project it
+    fits and keeps the people it names (from: ticket)."""
+    from types import SimpleNamespace
+
+    from backend.web.core import projects as _projects
+
+    inst = SimpleNamespace(lineage_id="l-41", Task="Requested by Lena: CSV", Prompt="")
+    srv = SC._server()
+    monkeypatch.setitem(srv.ENGINE.instances, "sc-41-csv", inst)
+    got = []
+    monkeypatch.setattr(
+        _projects, "on_session_created", lambda lid, **kw: got.append((lid, kw))
+    )
+    SC.note_started("sc-41-csv", "incoming", program="claude")
+    assert got == [
+        ("l-41", {"prompt": "Requested by Lena: CSV", "project": "", "ticket": True})
+    ]
+    got.clear()
+    SC.note_started("sc-41-csv", "new", program="claude")
+    assert got == []  # create() joins its own sessions
+
+
+def test_every_start_through_create_says_which_project_it_joined():
+    import inspect
+
+    src = inspect.getsource(SC._create)
+    assert 'project=str(payload.get("project_id") or "")' in src
+    assert 'body["project_id"] = joined' in src

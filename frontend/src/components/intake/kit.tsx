@@ -43,6 +43,7 @@ import { openConnectGitHub } from "../../lib/githubConnect";
 import { displayName } from "../../state/store";
 import { selectSession } from "../../lib/sessionActions";
 import { toast } from "../../lib/toast";
+import { openHomeAt } from "../home/homeOpen";
 import { relTime } from "../../lib/format";
 import { errorPop } from "../../lib/errorPop";
 import { shortReason } from "../../lib/failureText";
@@ -1037,7 +1038,9 @@ export function RepoPick({
 
 /** What a start resolves with: the toast text, plus the new session's title
  * when the server named it (the button then becomes a link to it). */
-export type StartResult = string | { message: string; title?: string };
+/** `home`: it waits in Home's thread for a few answers (Start right), the
+ * entry's id there: no session yet, and Home opens at that entry. */
+export type StartResult = string | { message: string; title?: string; home?: string };
 
 /** A pick from a row's Start ▾ that starts it differently THIS time: a
  * route for this item only (`plan`, a saved route's id), or Just the agent
@@ -1245,6 +1248,7 @@ export function WorkItemRow({
   // The session a start created, once the server names it: "Started" becomes a
   // link to it rather than a dead end.
   const [startedTitle, setStartedTitle] = useState("");
+  const [startedHome, setStartedHome] = useState("");
   // Independent of `state`: reopening and starting are different actions on the
   // same row, and a failed reopen must leave Begin work usable.
   const [reopening, setReopening] = useState<"idle" | "busy" | "done">("idle");
@@ -1639,7 +1643,8 @@ export function WorkItemRow({
           {(() => {
             const run = async (choice: StartChoice = {}) => {
               if (state === "started") {
-                openSessionFromIntake(startedTitle || session || "");
+                if (startedHome && !startedTitle) openHomeAt(startedHome);
+                else openSessionFromIntake(startedTitle || session || "");
                 return;
               }
               setState("starting");
@@ -1659,7 +1664,13 @@ export function WorkItemRow({
                 });
                 const msg = typeof created === "string" ? created : created.message;
                 const newTitle = typeof created === "string" ? "" : created.title || "";
-                toast(msg + " — starting, see the sidebar");
+                const home = typeof created === "string" ? "" : created.home || "";
+                if (home) {
+                  // Nothing starts yet and the sidebar has no row: the
+                  // interview is in Home, one press away.
+                  toast(msg, { action: { label: "Answer in Home", onClick: () => openHomeAt(home) } });
+                  setStartedHome(home);
+                } else toast(msg + " — starting, see the sidebar");
                 setStartedTitle(newTitle);
                 setState("started");
               } catch (err) {
@@ -1692,7 +1703,9 @@ export function WorkItemRow({
                 data-tour={state === "idle" ? "intake-start" : undefined}
                 title={
                   state === "started"
-                    ? openTitle
+                    ? startedHome && !startedTitle
+                      ? "Close Incoming and answer its few questions in Home"
+                      : openTitle
                     : canReopen
                       ? actionLabel + " starts a NEW session, leaving the workspace above alone"
                       : "Start a session for " + reference + " now"
@@ -1702,7 +1715,9 @@ export function WorkItemRow({
                 {state === "starting"
                   ? "Starting…"
                   : state === "started"
-                    ? openLabel
+                    ? startedHome && !startedTitle
+                      ? "Answer in Home ›"
+                      : openLabel
                     : actionLabel}
               </button>
             );

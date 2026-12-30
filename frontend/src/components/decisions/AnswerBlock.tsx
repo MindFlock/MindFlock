@@ -36,6 +36,7 @@ import { noteStepGoesOn } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
 import { diffTone, isAsk, normAnswer, normChange, rowOfKey, sentWords, alsoWords, stepWords, whereWords, digitOf, keyVerdict, type AnswerModel, type AnswerRow, type PendingChange, metaShown, slimFit, stepTitle } from "../../lib/answerBlock";
 import { claimInlineKeys, LiveTerm } from "./QuestionBlock";
+import { PlanText } from "./PlanCard";
 import { btnClass } from "../ui/Button";
 import "./AnswerBlock.css";
 
@@ -214,7 +215,11 @@ function What({ title, model, said }: { title: string; model: AnswerModel; said?
           <code>{w.folder}</code>
         </div>
       )}
-      {w.plan && <div className="ab-plan-text">{w.plan}</div>}
+      {w.plan && (
+        <div className="ab-plan-text">
+          <PlanText text={w.plan} />
+        </div>
+      )}
       {(meta.why || whereWords(model) || meta.risk) && (
         <p className="ab-meta">
           {meta.why && <span className="ab-why">It says why: {meta.why}.</span>}
@@ -273,6 +278,19 @@ interface RowProps {
   tickable?: boolean;
 }
 
+/** A number key on an answer with a box for words (a No's "what to do
+ * instead"): its box first while it is drawn and empty; else it sends (F5).
+ * Pure. */
+export function whyKey(row: Pick<AnswerRow, "field">, note: string, hasBox: boolean): "box" | "send" {
+  return row.field === "why" && hasBox && !note.trim() ? "box" : "send";
+}
+
+/** In the open box, its own number with nothing typed sends the answer;
+ * once words are typed a digit is just a character. Pure. */
+export function boxKeySends(row: Pick<AnswerRow, "n">, note: string, key: string): boolean {
+  return !note.trim() && key === row.n;
+}
+
 function Row({ row, slim, busy, note, onNote, onPress, onSendNote, fieldRef, tickable }: RowProps) {
   const box = tickable && row.checked !== null;
   return (
@@ -281,7 +299,10 @@ function Row({ row, slim, busy, note, onNote, onPress, onSendNote, fieldRef, tic
         <kbd className="ab-n">{row.n}</kbd>
         {box && <span className={"ab-box" + (row.checked ? " is-on" : "")} aria-hidden="true" />}
         <span className="ab-row-text">
-          <span className="ab-label">{row.label}</span>
+          <span className="ab-label">
+            {row.label}
+            {row.pick && <span className="ab-pick">the agent's pick</span>}
+          </span>
           {!slim && row.says && <span className="ab-says">{row.says}</span>}
         </span>
       </button>
@@ -296,7 +317,7 @@ function Row({ row, slim, busy, note, onNote, onPress, onSendNote, fieldRef, tic
             aria-label={"Your words with " + row.label}
             onChange={(e) => onNote(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if ((e.key === "Enter" && !e.shiftKey) || boxKeySends(row, note || "", e.key)) {
                 e.preventDefault();
                 onSendNote?.(row);
               } else if (e.key === "Escape") (e.target as HTMLElement).blur();
@@ -440,12 +461,11 @@ function PromptAnswers({ title, model: given, cardKey, active, size = "full", ta
         setLine(v.line);
         return true;
       }
-      if (row.field === "why" && field.current && !note) {
-        // Its box first: a second press of the same number sends it.
-        if (document.activeElement !== field.current) {
-          void press(row, "");
-          return true;
-        }
+      // Its box first (F5): the same number again in the empty box, or
+      // Enter, sends it, with the words if any.
+      if (whyKey(row, note || "", !!field.current) === "box") {
+        field.current!.focus();
+        return true;
       }
       void press(row, row.field === "why" ? note : "");
       return true;

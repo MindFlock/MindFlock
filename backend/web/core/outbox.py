@@ -821,6 +821,13 @@ def outbox(group: str = "all", *, gaps: Optional[List[str]] = None) -> dict:
         rows += srv._pending_rows()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        # An ask just answered is waiting no more, while its row catches up.
+        from backend.web.core import agent_io as _agent_io
+
+        rows = _agent_io.answered_off(rows)
+    except Exception:  # noqa: BLE001
+        pass
     now = time.time()
     today = _dt.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 

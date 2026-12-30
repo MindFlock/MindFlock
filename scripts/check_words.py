@@ -196,6 +196,7 @@ PAGE_IDS = (
     "canvas",
     "needs-you",
     "your-list",
+    "projects",
     "reports",
 )
 #: A route dot's tones (frontend/src/lib/routeLine.ts StopTone).

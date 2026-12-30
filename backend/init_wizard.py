@@ -682,21 +682,21 @@ NO_ASK_TIP = (
 PROJECT_TITLE = "Which project?"
 #: True whichever folder is picked: only a git project gets a branch.
 PROJECT_LEAD = "In a git project the agent works on its own branch, and your folder stays as it is."
-#: A folder with no git (the app's words, StepProject.tsx): said before
+#: A folder with no git (the words the web's first-run card used): said before
 #: anything starts there.
 PLAIN_FOLDER = (
     "This folder is not a git project. The agent would change your files directly."
 )
 TASK_TITLE = "What should it do first?"
 TASK_LEAD = "Say it the way you'd say it to a colleague."
-#: The safe first tasks, safest first (StepTask.tsx SAFE_CHIPS).
+#: The safe first tasks, safest first (as the web's first-run card had them).
 SAFE_CHIPS = (
     "Explain how this project fits together",
     "Find and fix a failing test",
     "Improve the README",
 )
 #: The first tasks for a new, empty project, where there is no code to
-#: explain or test yet (StepTask.tsx EMPTY_CHIPS; newcomer judge 5,
+#: explain or test yet (the web's first-run card had them too; newcomer judge 5,
 #: finding 11).
 EMPTY_CHIPS = (
     "Set up a starter app",
@@ -714,7 +714,7 @@ def chips_for(kind: str) -> tuple:
 #: many show (StepAgent.tsx FEATURED / TILE_COUNT).
 FEATURED = ("claude", "codex", "gemini", "opencode")
 TILE_COUNT = 4
-#: "Start an empty project"'s first name (StepProject.tsx).
+#: "Start an empty project"'s first name (as the web's first-run card named it).
 EMPTY_NAME = "my-project"
 #: The route a first session starts on: just the agent (RoutePicker
 #: JUST_THE_AGENT).
@@ -907,7 +907,7 @@ def _skip_flag(agent: str) -> List[str]:
 
 def _new_project_parent(candidates: List[dict]) -> str:
     """Where a new project goes: beside the most recent git repo, else
-    ``~/code`` (StepProject.tsx ``newProjectParent``)."""
+    ``~/code`` (the web's first-run card did the same)."""
     for c in candidates:
         if c.get("is_git") and c.get("path"):
             return os.path.dirname(str(c["path"]).rstrip("/")) or "/"
@@ -1007,7 +1007,7 @@ def _branch_of(task: str) -> str:
 
 def start_body(agent: str, no_ask: bool, project: dict, task: str) -> dict:
     """``POST /api/instances``'s body for the first session — the app's
-    (StepTask.tsx ``startBody``): the task, just the agent (no route), the
+    (the web's first-run card sent the same): the task, just the agent (no route), the
     agent, the folder; an empty project is made (and git-initialised when
     git is here); a folder without git runs in place; "doesn't ask" adds
     the agent's flag. No title: the server names it from the task."""
@@ -1031,7 +1031,7 @@ def start_body(agent: str, no_ask: bool, project: dict, task: str) -> dict:
 
 def summary_line(agent: str, no_ask: bool, project: dict, task: str) -> str:
     """The line above Start: "Claude Code · in acme-api · new branch
-    health-endpoint · asks before it acts" (StepTask.tsx's summary)."""
+    health-endpoint · asks before it acts" (the web's first-run card's summary)."""
     name = os.path.basename(str(project["path"]).rstrip("/")) or project["path"]
     own = project.get("kind") == "empty" or (
         _git_available() and _is_git_worktree(project["path"])

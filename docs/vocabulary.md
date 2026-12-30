@@ -227,7 +227,7 @@ A failed stop's buttons (on the full card, above the route line):
 | **the lower bar** | the row under it: the views (Terminals ▾ · Incoming › Routes › Needs you) and the open view's own controls; where you are | the top bar (for either bar alone) |
 | **the bottom bar** | the quiet 30 px bar at the bottom: the focused session's facts at the left, the fleet, devices, memory and usage at the right; what is true right now | the status bar, footer |
 | **the usage item** | the bottom bar's far-right item: each agent in use, its logo and its 5-hour %; opens Usage | Usage pill, gauge |
-| **the devices item** | the bottom bar's item that names this computer and how many more are linked ("ethan-laptop +2"); opens Devices | Devices pill, gauge |
+| **the devices item** | the bottom bar's item that names this computer and how many more are linked ("studio-laptop +2"); opens Devices | Devices pill, gauge |
 | **the memory item** | the bottom bar's This computer item, shown only when this computer runs short: "● Memory tight" or "● CPU busy" (amber dot), "Eased · 1 moved" for 10 minutes after; opens the This computer popover | Memory pill, gauge, Mem |
 | **the top box** | the always-there box in the upper bar that splits and sends, or finds ("Dispatch" is its name in docs and Settings) | the Router |
 
@@ -370,7 +370,8 @@ table. A card opens only when asked for and closes on Esc.
 | Canvas | The Canvas draws every session's route on one board: each line is a session, each dot a stop, and the bird flies over the stop it is on now. | Picking a route here starts it at once, with Undo in the toast. A stop you add here is for that session only; to change a saved route, edit it on Saved. | It has no counts: a line is as long as its route, so a longer line has more stops, and the solid part is how far it has come. | `flights.md` |
 | Needs you | Everything that waits on you, in one list: questions, stopped sessions, work to check, and items from your own list. | Keys answer only the card in front of you. A Yes that sends work off this computer is never plain Y: Shift+Y on a clean card, or a click. | The count is every card in the list: the same number as the bell, the phone and the app's badge. | `web-ui.md` |
 | Your list | Your own to-dos, notes and ideas, kept beside what the agents ask of you. | Couldn't do and Left over live here too: what a session could not finish, and finished sessions you can tidy up. | The count beside Your list is the items still open. | `web-ui.md` |
-| Reports | How the work and each project are doing: Projects, Work, Sent back, Usage and Couldn't do. | Export, at the right of the tabs, saves the open tab as a CSV file. | Counted across your computers and kept for 180 days. | `web-ui.md` |
+| Projects | Each piece of work and its finish line: which one is slipping, why, and what to tell the person waiting for it. | A project is Done only when every point of its finish line has proof: merged, deployed, checked live, or you saying it works. Stuck always means nobody's move. | Every state word and count comes from facts MindFlock already has (merges, deploys, live checks, cards, your answers), across your computers; each fact shows its age. | `web-ui.md` |
+| Numbers | Projects' numbers: Repositories, Work, Sent back, Usage and Couldn't do. | Export, at the right of the tabs, saves the open tab as a CSV file. | Counted across your computers and kept for 180 days. | `web-ui.md` |
 <!-- /words:pages -->
 
 ### Bird words

@@ -433,6 +433,11 @@ def woke(title: str) -> None:
             q["rebooted_at"] = now
             q["armed"] = True
             q["idle_since"] = None
+            # Its first queued prompt goes once its box is drawn, not at the
+            # drain's next 5 s pass (core.queue_driver.watch_wake).
+            from backend.web.core import queue_driver as _queue_driver
+
+            _queue_driver.watch_wake(title)
         except Exception:  # noqa: BLE001
             pass
     except Exception:  # noqa: BLE001 — a wake must never fail over bookkeeping

@@ -16,7 +16,9 @@
  * the Routes page's tabs (components/routes/RoutesPage) `#routes` (Saved),
  * `#routes/saved/<id>`, `#routes/running` and `#routes/canvas` — the sky —
  * with `#routes/canvas/<title>` the sky on that session alone; `#needs-you`,
- * with `#needs-you/<title>` started on that session's card; Reports'
+ * with `#needs-you/<title>` started on that session's card; Projects'
+ * `#projects[/<id>[/finish-line/<point>|/tell/<person>]]`
+ * (components/projects/address) and its Numbers tab, Reports'
  * `#reports[/<tab>]` and `#reports/work/<project>` (components/reports/address). A view switch
  * replaces the entry rather than pushing one (Back is for leaving a surface,
  * not for undoing a toggle); closing a surface lands back on the view's hash.
@@ -54,6 +56,7 @@ import { wentElsewhere } from "./wentElsewhere";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
 import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
+import { openProjects, parseProjectsHash, projectsViewHash, useProjectsAt, type ProjectsAddress } from "../components/projects/address";
 import { awayHash, awayViewHash, parseAwayHash, setAwayFilter, subscribeAwayFilter, type AwayFilter } from "../components/decisions/AwayStrip";
 
 const BY_HASH: Record<string, DialogName> = {
@@ -151,6 +154,7 @@ export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string 
   if (s.view === "decisions") return awayViewHash() || NEEDS_YOU_HASH;
   if (s.view === "routes") return routesViewHash();
   if (s.view === "reports") return reportsViewHash();
+  if (s.view === "projects") return projectsViewHash();
   if (s.view !== "sky") return TERMINALS_HASH;
   return routesHash({ tab: "canvas", title: s.skyMode === "one" && s.focused ? s.focused : undefined });
 }
@@ -160,7 +164,8 @@ export type ViewTarget =
   | { view: "grid"; focus: "" }
   | { view: "sky" | "decisions"; focus: string; page?: "your-list"; away?: AwayFilter }
   | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string }
-  | { view: "reports"; focus: ""; at: ReportsAddress };
+  | { view: "reports"; focus: ""; at: ReportsAddress }
+  | { view: "projects"; focus: ""; at: ProjectsAddress };
 
 /** A view hash: `#terminals` → the grid; `#routes/canvas[/<title>]` (or an
  * old `#sky[/<title>]`) → the sky on `focus` ("" = all); `#routes`,
@@ -171,6 +176,8 @@ export function parseViewHash(hash: string): ViewTarget | null {
   if (hash === TERMINALS_HASH) return { view: "grid", focus: "" };
   const rep = parseReportsHash(hash);
   if (rep) return { view: "reports", focus: "", at: rep };
+  const proj = parseProjectsHash(hash);
+  if (proj) return { view: "projects", focus: "", at: proj };
   const r = parseRoutesHash(hash);
   if (r) {
     if (r.tab === "canvas") return { view: "sky", focus: r.title || "" };
@@ -213,6 +220,7 @@ function showView(v: ViewTarget) {
   if (v.view === "grid") useUi.getState().setView("grid");
   else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
   else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
+  else if (v.view === "projects") openProjects(v.at);
   else if (v.view === "decisions" && v.page === "your-list") useUi.getState().openDecisions({ tab: "todo" });
   else if (v.view === "decisions" && v.away) {
     setAwayFilter(v.away);
@@ -382,6 +390,14 @@ export function installSurfaceHash(win: Window = window): () => void {
     if (v !== loc.hash) replace(v);
   });
 
+  // Which project, and Tell, are Projects' own state too.
+  const unsubProjects = useProjectsAt.subscribe(() => {
+    const s = useUi.getState();
+    if (s.view !== "projects" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+    const v = viewHash(s);
+    if (v !== loc.hash) replace(v);
+  });
+
   // While you were away's filter is the strip's own state too.
   const unsubAway = subscribeAwayFilter(() => {
     const s = useUi.getState();
@@ -462,6 +478,7 @@ export function installSurfaceHash(win: Window = window): () => void {
     unsub();
     unsubTab();
     unsubReports();
+    unsubProjects();
     unsubAway();
     win.removeEventListener("popstate", onPop);
   };

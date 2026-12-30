@@ -247,8 +247,8 @@ def _whole(js: str, name: str) -> str:
 
 def test_the_phone_diff_clears_the_old_diff_while_loading():
     body = _whole(MOBILE, "loadDiff")
-    assert 'diffNote("Loading diff…");' in body
-    assert body.index('diffNote("Loading diff…")') < body.index("fetch(")
+    assert 'diffNoteHead("Loading diff…");' in body
+    assert body.index('diffNoteHead("Loading diff…")') < body.index("fetch(")
     assert '"loading…"' not in body
 
 

@@ -130,6 +130,18 @@ _BORDER_RIGHT = re.compile(r"\s?[│┃║]\s*$")
 # optionally with box corners.
 _SOLID_RULE = re.compile(r"^\s*[╭┌╔]?[─━═]{3,}[╮┐╗]?\s*$")
 _ANY_RULE = re.compile(r"^\s*[╭┌╔╰└╚]?[─━═╌┄┈╍┅┉-]{3,}[╮┐╗╯┘╝]?\s*$")
+# A rule with a short name drawn on it, under a prompt: Claude 2.1.358 draws
+# its conversation's name there ("────────── add-page-size-greet ─") once it
+# has named one. Rule characters on both sides of one short run of text.
+_NAMED_RULE = re.compile(r"^\s*[─━═]{3,} [^─━═\s](?:[^─━═]{0,78}[^─━═\s])? [─━═]+\s*$")
+
+
+def _is_rule(line: str) -> bool:
+    """A rule under a prompt: rule characters only, or with a short name
+    drawn on it (:data:`_NAMED_RULE`)."""
+    return bool(_ANY_RULE.match(line) or _NAMED_RULE.match(line))
+
+
 # A rule with text drawn on it ("──── ↓ 2 new messages ────"): a long run of
 # rule characters at either end of the line. Still a dialog's top edge.
 _TEXT_RULE = re.compile(r"^\s*[╭┌╔]?[─━═]{8,}|[─━═]{8,}[╮┐╗]?\s*$")
@@ -559,7 +571,7 @@ def _only_footer_below(below: Sequence[str], label_col: int) -> bool:
     lines, rules and key-hint footers — nothing else."""
     gap = False
     for text in below:
-        if not text.strip() or _ANY_RULE.match(text):
+        if not text.strip() or _is_rule(text):
             gap = True
             continue
         if not gap and _indent(text) > label_col - 3:
@@ -1204,7 +1216,7 @@ def _ask_footer_only(below: Sequence[str]) -> bool:
     footer = False
     for text in below:
         stripped = text.strip()
-        if not stripped or _ANY_RULE.match(text):
+        if not stripped or _is_rule(text):
             continue
         if _FOOTER.search(stripped) and len(stripped) <= _FOOTER_MAX_CHARS:
             footer = True

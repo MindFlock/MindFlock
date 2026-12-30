@@ -307,9 +307,15 @@ def test_wake_lifecycle_wiring():
     # coming back: the standby follows.
     assert "voiceWakeSync();" in _fn(js, "voiceSetState")
     assert "voiceWakeSpeaking(on);" in _fn(js, "voiceHushShow")
-    vis = js.split('document.addEventListener("visibilitychange"')[1].split(
-        "\n  });\n"
-    )[0]
+    # The page's voice handler for hiding and coming back (other listeners,
+    # such as the terminal's socket sync, come first in the file).
+    handlers = [
+        h.split("\n  });\n")[0]
+        for h in js.split(
+            'document.addEventListener("visibilitychange", function () {'
+        )[1:]
+    ]
+    vis = next(h for h in handlers if "voiceWakeSync" in h)
     assert vis.count("voiceWakeSync();") == 2
     sync = _fn(js, "voiceWakeSync")
     assert "A.hold(want);" in sync

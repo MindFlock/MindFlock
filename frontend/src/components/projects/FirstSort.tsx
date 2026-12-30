@@ -1,0 +1,165 @@
+/** The groups MindFlock offers as projects (PROJECTS-DESIGN §1): sessions
+ * that share a lineage tree, a team run, a PR, a ticket or a branch prefix.
+ *
+ * The first time Projects opens with sessions but no project, the offers are
+ * the page: each group with its name, its sessions and computers, why they
+ * look like one piece of work and the proposed finish line, then Keep ·
+ * Not one · Merge into…. About ten seconds a group; whatever is left stays
+ * outside any project. Later, a new offer is one quiet card under the list
+ * ("These 4 sessions look like one piece of work · Make it a project · Not
+ * one"). */
+
+import { useState } from "react";
+import { Icon } from "../../icons";
+import { btnClass } from "../ui/Button";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { toast } from "../../lib/toast";
+import { errorWords, makeFromOffer, moveSession, notOne, type ListRow, type Offer } from "./projectsApi";
+import { openProjects } from "./address";
+
+function sessionsWords(o: Offer): string {
+  const n = o.sessions.length;
+  const devices = new Set(o.sessions.map((s) => s.device || "this computer"));
+  return `${n} ${n === 1 ? "session" : "sessions"}` + (devices.size > 1 ? ` on ${devices.size} computers` : "");
+}
+
+/** Keep · Not one · Merge into…, shared by the first sort and the card. */
+function useOfferActions(o: Offer, projects: readonly Pick<ListRow, "id" | "name">[]) {
+  const [busy, setBusy] = useState(false);
+  const run = async (what: () => Promise<void>, fail: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await what();
+    } catch (e) {
+      toast(errorWords(e, fail), { error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const keep = (open: boolean) =>
+    run(async () => {
+      const p = await makeFromOffer(o.offer_id);
+      toast(`Made ${p.name || o.name} a project.`, open ? undefined : { link: { label: "Open it", onClick: () => openProjects({ id: p.id }) } });
+      if (open) openProjects({ id: p.id });
+    }, "Couldn't make it a project.");
+  const no = () =>
+    run(async () => {
+      await notOne(o.offer_id);
+      toast(`${o.name} won't be offered again.`);
+    }, "Couldn't set it aside.");
+  const merge = (to: Pick<ListRow, "id" | "name">) =>
+    run(async () => {
+      for (const s of o.sessions) await moveSession(to.id, s.lineage_id, to.id);
+      await notOne(o.offer_id);
+      toast(`Moved ${sessionsWords(o)} into ${to.name}.`);
+    }, "Couldn't move them.");
+  return { busy, keep, no, merge };
+}
+
+function MergeInto({ projects, onPick, disabled }: { projects: readonly Pick<ListRow, "id" | "name">[]; onPick(p: Pick<ListRow, "id" | "name">): void; disabled: boolean }) {
+  const m = useMenuTrigger();
+  if (!projects.length) return null;
+  const entries: MenuEntry[] = projects.map((p) => ({ id: p.id, label: p.name, onSelect: () => onPick(p) }));
+  return (
+    <>
+      <button type="button" className={btnClass("ghost", "sm")} disabled={disabled} {...m.triggerProps}>
+        Merge into…
+      </button>
+      {m.open && <Menu {...m.menuProps} label="Merge into which project" entries={entries} />}
+    </>
+  );
+}
+
+/** One group under the list, after the first sort. */
+export function OfferCard({ offer, projects }: { offer: Offer; projects: readonly ListRow[] }) {
+  const a = useOfferActions(offer, projects);
+  return (
+    <section className="pj-offer" data-offer={offer.offer_id} aria-label={"Offered: " + offer.name}>
+      <Icon name="flock" size={16} />
+      <div className="pj-offer-words">
+        <p className="pj-offer-head">
+          These {sessionsWords(offer).replace(/ on .*/, "")} look like one piece of work: <b>{offer.name}</b>.
+        </p>
+        <p className="pj-quiet">
+          {offer.why}
+          {offer.proposed_statement ? ` Proposed finish line: “${offer.proposed_statement}”.` : ""}
+        </p>
+      </div>
+      <div className="pj-offer-acts">
+        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(false)}>
+          Make it a project
+        </button>
+        <button type="button" className={btnClass("ghost", "sm")} disabled={a.busy} onClick={() => void a.no()}>
+          Not one
+        </button>
+        <MergeInto projects={projects} onPick={(p) => void a.merge(p)} disabled={a.busy} />
+      </div>
+    </section>
+  );
+}
+
+function SortGroup({ offer, kept }: { offer: Offer; kept: readonly Pick<ListRow, "id" | "name">[] }) {
+  const a = useOfferActions(offer, kept);
+  return (
+    <li className="pj-group" data-offer={offer.offer_id}>
+      <div className="pj-group-head">
+        <span className="pj-name">{offer.name}</span>
+        <span className="pj-quiet">{sessionsWords(offer)}</span>
+      </div>
+      <p className="pj-quiet pj-group-why">{offer.why}</p>
+      <ul className="pj-group-sessions" aria-label={"Sessions in " + offer.name}>
+        {offer.sessions.map((s) => (
+          <li key={s.lineage_id}>
+            {s.title}
+            {s.device && <span className="pj-quiet"> · {s.device}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="pj-group-finish">
+        <span className="pj-quiet">Proposed finish line: </span>
+        {offer.proposed_statement ? `“${offer.proposed_statement}”` : <em className="pj-unknown">none yet; you can add one on its page</em>}
+      </p>
+      <div className="pj-offer-acts">
+        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(false)}>
+          Keep
+        </button>
+        <button type="button" className={btnClass("ghost", "sm")} disabled={a.busy} onClick={() => void a.no()}>
+          Not one
+        </button>
+        <MergeInto projects={kept} onPick={(p) => void a.merge(p)} disabled={a.busy} />
+      </div>
+    </li>
+  );
+}
+
+/** The first visit: no project yet, and groups to offer. It stays the page
+ * while groups are left (a kept one joins "Merge into…" for the next), until
+ * "Done sorting". */
+export function FirstSort({ offers, kept, onDone }: { offers: readonly Offer[]; kept: readonly Pick<ListRow, "id" | "name">[]; onDone(): void }) {
+  return (
+    <div className="pj-col">
+      <div className="pj-head">
+        <h1 className="pj-title">Projects</h1>
+      </div>
+      <p className="pj-sort-lede">
+        {kept.length ? "Left to sort: " : "Your sessions look like "} {offers.length} {offers.length === 1 ? "piece" : "pieces"} of work. Keep the ones you'd call a project; the rest stay outside any project.
+      </p>
+      <ul className="pj-groups" aria-label="Groups to sort">
+        {offers.map((o) => (
+          <SortGroup key={o.offer_id} offer={o} kept={kept} />
+        ))}
+      </ul>
+      <p className="pj-sort-foot">
+        {kept.length > 0 && (
+          <span className="pj-quiet">
+            Kept: {kept.map((k) => k.name).join(", ")}.{" "}
+          </span>
+        )}
+        <button type="button" className={btnClass(kept.length ? "primary" : "ghost", "sm")} onClick={onDone}>
+          {kept.length ? "Done sorting" : "Not now"}
+        </button>
+      </p>
+    </div>
+  );
+}

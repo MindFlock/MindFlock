@@ -107,8 +107,11 @@ enum NavigationPolicy {
     ///   - userTapped: the person tapped a link (WebKit's `.linkActivated`).
     ///   - current: the computer the web view is showing.
     ///   - allow: every paired computer's origins.
+    ///   - backForward: the back swipe (or forward), WebKit's `.backForward`:
+    ///     it stays on the computer showing. A page of another computer
+    ///     earlier in the history is never switched to by a swipe.
     static func decide(url: URL?, isMainFrame: Bool, userTapped: Bool,
-                       current: Origin?, allow: AllowList) -> NavigationDecision {
+                       current: Origin?, allow: AllowList, backForward: Bool = false) -> NavigationDecision {
         guard let url, let scheme = url.scheme?.lowercased() else { return .refuse }
         if scheme == "about" {
             // A frame's empty document loads nothing from any network.
@@ -121,6 +124,7 @@ enum NavigationPolicy {
             return .refuse
         }
         if origin == current { return .allow }
+        if backForward { return .refuse }
         if allow.contains(origin) {
             return isMainFrame ? .switchComputer(origin) : .refuse
         }

@@ -1,6 +1,6 @@
 """Sign in another of your computers' accounts from here (SPEC §13.2, OD-28).
 
-From ethan-laptop, *Add an account on mac-mini* runs the agent's own sign-in
+From studio-laptop, *Add an account on mac-mini* runs the agent's own sign-in
 ON mac-mini, in a terminal shown here. Only the terminal's text crosses the
 link: the login lands in mac-mini's account folder, and nothing — no login
 file, token or key — is copied to or kept on this computer.

@@ -284,8 +284,9 @@ describe("notifications + first run", () => {
   });
 
   it("gates first run on the server's onboarded flag, never a per-browser one", () => {
-    // `onboarded` is the whole gate until /api/setup answers; the checklist is it after.
-    expect(showSetupCard({ sessions: 0, status: null, onboarded: false })).toBe(true);
+    // Nothing until /api/setup answers; the checklist is the gate after (a
+    // new install's is Home's first-start line, keyed on `onboarded` too).
+    expect(showSetupCard({ sessions: 0, status: null, onboarded: false })).toBe(false);
     expect(showSetupCard({ sessions: 0, status: null, onboarded: true })).toBe(false);
     expect(src("components/setup/useSetup.ts")).toContain('"/api/setup"');
     expect(ALL_CODE).not.toContain("shouldAutoShowSetup"); // the Setup modal never opens itself

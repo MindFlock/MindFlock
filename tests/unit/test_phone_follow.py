@@ -65,7 +65,7 @@ class Rig:
             self.sender,
             rows=lambda: list(self.rows),
             published=lambda: self.published,
-            computer=lambda: "ethan-laptop",
+            computer=lambda: "studio-laptop",
             monotonic=self.mono,
             live=lambda: set(self.live),
             resolve=lambda t: self.renamed.get(t, t),
@@ -108,7 +108,7 @@ def test_follow_starts_a_live_activity_sealed_for_the_phone():
     ((req, state, attrs),) = rig.sent()
     assert set(req) == {"event", "c", "a"} and req["event"] == "start"
     assert attrs["aid"] == aid
-    assert attrs["session"] == "api" and attrs["computer"] == "ethan-laptop"
+    assert attrs["session"] == "api" and attrs["computer"] == "studio-laptop"
     assert state["aid"] == aid and state["event"] == "start" and state["seq"] == 0
     assert state["state"] == {
         "session": "api",

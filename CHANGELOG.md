@@ -7,8 +7,152 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The phone: live terminals and diffs
+
+- One tap on a session's row or card opens its live terminal on the phone.
+  One Back returns to where you were, including the card you came from.
+  `/m?s=<session>` (a notification's tap) opens the terminal instead of
+  Home over it.
+- The keys row is **esc · ^C · ↑ ↓ ← → · ⏎ · tab**, every key 44 px. Ctrl+C
+  is one tap; the held Ctrl moved to ⋯ › Keys. A layout you saved keeps its
+  keys.
+- Scrolled back, the terminal says **Scrolled back · Back to live**, as on
+  the desktop. Its button, or typing, returns to live.
+- **Diff** shows one file at a time. **‹** and **›** step between files, and
+  the file's name opens **Files** (every file, which changes, Refresh).
+  Long lines wrap, so nothing scrolls sideways. The **All changes** and
+  **Refresh** buttons left the diff's head for the Files sheet.
+- A terminal that is not on screen holds no connection: Home, a card,
+  Reader, Diff and a page in the background hold none, which saves the
+  phone's memory and battery. It connects again when it is back on screen.
+  What you type in Reader, and Chat's Stop, still reach the session.
+- Home's field on the phone: its three modes, the photo and mic buttons and
+  Send are 44 px tall, like every other phone target.
+- A press in a session is not lost to a redraw on the phone: while a finger
+  is down on a key (^C while the agent prints), ‹ ›, a file in Files or a
+  row of the sessions list, new terminal output, a diff that finished
+  loading and a poll's changes wait, and are drawn right after the press.
+  The page loads the press gate itself (`mobile-press.js`).
+- On the phone, **Read the whole file** at the top of a diff file opens that
+  file at its first change: find in it, go to a line, search all files.
+  Lines wrap under their numbers, so nothing scrolls sideways, and its
+  controls are 44 px. Back, or its ‹, returns to the same diff file.
+- Voice on the phone: a phrase paused by a muted microphone (a call, Siri,
+  another app) now goes on as one phrase when the mic comes back. It used
+  to end on the first sound after the pause, so its last words became a
+  second send. The pause is now timed by the clock, not by the sound the
+  muted microphone still sends.
+- On the phone, a tap on ^C while output streams is no longer lost on a
+  slow phone: the terminal's rows now wait for the press, like the rest of
+  the page. And the terminal's hidden text box, which sits at the cursor
+  and with some fonts reached into the keys row, no longer takes a tap
+  meant for a key.
+### Projects: when it will be done, and how far it goes by itself
+
+- Each project says when it will be done, with the reason beside it in
+  words: "About 8 days: 2 of 6 points met in 4 days." When points wait on
+  you, the estimate says "after you answer" and counts that wait as yours,
+  not the agents'. It says when it can't estimate: "No estimate yet: no
+  point has been met." It shows on the list (in place of "last touched"), on
+  the project page, on the phone, and in Tell's draft.
+- One line on the project page sets how far its routes go without asking:
+  Ask before each merge, Merge, ask to deploy, or All the way. Routes stop
+  exactly there. Every project, new or from before this update, starts at
+  "As each route says": nothing changes until you pick a level, so an update
+  never adds a stop to a route. A route held for
+  you shows on the page with Go ahead, and every step taken without asking
+  is listed, with Undo while it can still be stopped.
+- All the way unlocks only with a production check, somewhere to check it
+  live (Verify knows where the project runs), a way back (a rollback
+  command) and a track record of clean merges (5 by default, settable per
+  project). A live check that would be skipped is not a check: the route
+  holds and asks you instead. The option says what is still missing. If the production check
+  fails, MindFlock runs the rollback and tells you in a Needs you card.
+- The project page's lede no longer says "Written from N facts · nothing
+  older than"; only "as of" remains, when a computer isn't answering.
+### First prompt running
+
+- A new install opens on Home with nothing over it. One line under the box
+  says where the agent will work and with which agent, or the one thing in
+  the way with its fix beside it: **Install Claude Code** (or the one command
+  to run), **Sign in**, **Start a new project**, or **Save its N files as the
+  first commit** for a project with no commits. Then the sentence and Enter
+  start the session in that project: no click besides, where the old
+  three-step card took three.
+- With no agent yet (or not signed in, or no git), Enter in Home no longer
+  starts a session that can only fail: the words stay in the box, the line
+  says what to fix, and the same Enter starts the session once it is fixed.
+- Home's first sentence on a new install goes to the project found on the
+  computer, not the general folder.
+- A project with no commits is no longer started as an empty copy: the line
+  offers to save its files as the first commit (ignored files stay out).
+- Offline, **Install** says the install didn't finish and shows the command,
+  instead of saying it worked.
+- Taken away on a new install: the three-step first-run card, the corner
+  welcome card and its tour offer, the Setup chip before the first session,
+  the *Get set up* card and the three-column explainer on the empty grid.
+  The desktop app's first launch asks only which agent, then opens Home.
+- A returning person, and anyone upgrading from 0.24, sees none of this.
+- A missing `}` in Home's stylesheet no longer drops the styles of every
+  rule after it; a test checks every stylesheet's braces.
+### Reach and return
+
+- **A file view** in the Diff tab: open any file of the session's workspace
+  from a file name or a double-clicked line of the diff, a check card or a
+  review thread. Syntax colours, the session's changed lines marked, find in
+  the file (Ctrl+F), go to a line (Ctrl+G), search all files (Ctrl+Shift+F),
+  and **Open in my editor**. A 20,000-line file opens at once (only the lines
+  near the view are drawn).
+- **A small hand edit**: pick lines, Edit, Save. Written into the worktree
+  only (paths outside it, `.git` and links out are refused; a file the agent
+  changed meanwhile is not overwritten), shown in the diff within a second,
+  and told to the agent in one line with its next prompt, whatever CLI it
+  runs. On the phone the view reads and searches only.
+- **Open in my editor goes to the file and line**, in each editor's own way
+  (VS Code family, Zed, Sublime Text, JetBrains, Vim, Neovim, Emacs, Helix,
+  micro), from the file view and each diff file's header.
+- **Review threads on the checks row**: each open thread's author, first
+  words, file:line (opens the file view there) and its link.
+- **The ticket a session came from** is on the bottom bar and opens it; a
+  move on the board shows there (*moved to In review*) without a reload.
+- Taken away: a diff file name no longer opens the whole-file diff (the
+  file view replaces it there; the Map's Open diff still shows it).
+
+### iPhone app
+
+- Home's field and a session's box stay above the keyboard in the app: the
+  web view no longer runs under it.
+- A notification's card opens over Home when the page is already showing,
+  instead of under it; `mindflock://home` and `mindflock://projects/<id>`
+  open those places.
+- The back swipe works in the app, and never leaves the computer showing.
+- After a short stall the app puts back the page it still holds, with the
+  open card and the typed words, instead of loading it again; a notification
+  opened during the stall opens its card once the page is back.
+- A finish line's notification, and one for a kind of card the app doesn't
+  know, shows its headline and **Open in MindFlock**, never Yes or No.
+- `ios/scripts/sim_server.py` and `live_ui.sh` run the app against a scratch
+  computer; `tests/unit/test_ios_calls.py` fails when a call the app makes
+  goes away.
+
 ### Says what it does
 
+- Needs you cards read in one order: the project and which point of its
+  finish line the answer moves, in one quiet line; the decision as the
+  headline (a question is its own headline, no more "Has a question for
+  you" over a block that hid it); one paragraph; the answers, with the
+  agent's own pick marked; and "If you don't answer:" with what waits behind
+  it, in one quiet line. A choice on a route says what the pick lets go on
+  and has no Details fold; a failed stop says why in plain words ("2 of 43
+  tests fail, in src/App.test.tsx"), the runner's raw line under What it
+  said. "Is this the finish line?" lists the project's points with what
+  proves each; "Let's change it…" opens them on the project's page. The
+  list on the left says the decision, its project and session under it,
+  grouped by project when there are projects, each heading the project's
+  state in the Projects page's words ("Invoice export · Waiting on you").
+  A card to check keeps its files, checks and how far Yes goes under one shut
+  Details line, and says what nobody checked by name above it; a failed
+  check stays open. The same on the phone.
 - The corner card no longer covers what you are about to press. On a slow
   computer it sat on Home's Start and "One session with all 3 lines" (Home's
   field grew under it as lines were typed) and on the middle of the terminal
@@ -20,13 +164,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A picture sent from Home shows in its thread as its chip (its small picture and name, opening it), where the bare code used to be.
 - A question for Home's agent asked while it was asleep is no longer lost: one that never reached it is typed once more when its prompt is up, and "answering" always ends, in words with what to do.
+- Home's agent says what it is doing while it answers ("Reading what api-auth last said"), with the time so far and Stop; under the answer, How it got this. The phone's Home shows the same, and a picture's chip.
+- Home's header no longer says "Ready" while Home's agent sits at a screen of its own (a sign-in, a first-run menu): it says so, with Open Home's agent beside it.
+- Opening MindFlock lands on Home, with what needs you, unless the address names a place (a session, a page, a link): then it opens there, and a reload of it stays there. Within a visit a click off Home still goes where it was clicked. Pressing Home's row while Home is open puts the keyboard in its field. A ticket from Incoming that waits in Home for a few answers has **Answer in Home**, which opens Home at it; in a narrow window Home's Shared files is the paperclip alone, on the modes row.
+- On the phone, a press is no longer lost when the page is drawn again under the finger (iOS gave no click when "10 need you" became 11 mid-tap): while a finger is down, Home's list and pills, the cards and Home's thread wait, and are drawn right after the press; a poll that brings nothing new no longer remakes Home's thread or its buttons. A card's open Files ends with **All changes**, one press to the session's whole diff. While Home is open on the phone, the list it covers is out of reach of a key or a screen reader too (its rows took no tap already), the phone's Home shows **While you were away** at its top (it was on the list Home covers), and a phone that may only answer no longer offers Incoming in ⋯ More (the gate refuses it the computer's page).
+- On the phone, Home opened from the sessions list ("Tell your agents anything…", +) is closed by the phone's Back, which no longer leaves the page; the words stay for next time.
+- On the phone, every press on Home's field is 44 px each way (the Best place / New session / Ask Home pills by a larger hit area, the paperclip, mic and Send by size), and its rows still fit on one line at 320 px.
+- On the phone, Home sits under the page's head, so its pills (need you, routes, projects) can always be pressed; need you opens the cards and Home comes back after.
+- On the phone, a press on a card's answer is no longer lost when the list changes under the finger ("10 need you" becoming 11): the card on top is not drawn again while it asks the same thing.
+- On the phone, /m#home opens Home and #needs-you/<card> opens that card; a card a link names stays on top, where Home sometimes covered it (on a fresh load, or right after answering the card before it).
+- A part waiting out its 5 s in Home shows where it goes and why at once, with Undo and Send now; a held part's Undo reads Drop it.
 - A picture pasted or dropped into Home's field is taken: a chip at once, the
   send waits until it is in, and a picture with no words asks for a few. Its
   code is no longer part of the name suggested for a new session.
+- Projects, the page: the lower bar's Projects tab (in Reports' place) lists
+  each piece of work by what is slipping, says why in one line and who waits
+  for it, and opens one project with how it is going, what is in the way and
+  whose move it is, its finish line with the proof for each point, and the
+  sessions in it. Agree to a finish line or change it in place, move a
+  session, rename, delete with Undo. **Tell Sam…** drafts what changed since
+  Sam was last told; Copy marks Sam told, with Undo, and MindFlock never
+  sends it. Reports is now Projects' **Numbers** tab, and every old link to
+  it still works. On the phone, Projects is the third pill ("7 projects · 3
+  wait on you"), and Incoming moved to ⋯.
 - A letter typed right after pressing + New is no longer lost: what is typed
   before Home's field is ready is put into it, in the order it was typed.
 - After a key pressed too early on a new card is refused, the next press
   answers it.
+- Projects, the server part: a project is a finish line someone waits for, a
+  few plain statements each true only with proof (merged, deployed, checked
+  live, you said it works, tests with evidence). Sessions join by certain links
+  or by the prompt you typed; what you moved stays moved; "Not one" is never
+  offered again. The state word (Done, Waiting on you, On track, No finish
+  line yet, Stuck) comes from rules, never a guess, and a finish line stays
+  "proposed" until you agree to it. A prompt becomes a proposed finish line
+  only when a plain rule can say what will be true ("The login redirect is
+  fixed on mobile"); otherwise the page asks what done looks like. Synced to your other computers field by
+  field; a deleted project stays deleted everywhere (`/api/projects`,
+  `/api/project/{id}`).
 - No tick boxes on session rows: Ctrl/⌘+click picks a row, and it lights up.
 - The bottom bar shows the computer you are working on, and beside its name
   only what is wrong there (*laptop · disk 6 GB*); one click opens Computers
@@ -42,6 +217,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A session whose tile lies under Home open large now gets its corner card;
   and in a grid of four, while you type, the card of a session not in the
   grid shows instead of staying hidden.
+- Work that stopped at your No no longer reads as finished. After a No to
+  a permission the agent stops and waits; its card said "Export invoices
+  as CSV: 3 files changed, not committed yet", as if the task were done.
+  It now reads "Stopped at your No: 3 files changed, not committed yet",
+  and the list row and the phone's list say "Stopped at your No".
+- A permission's card says "Wants your permission" from its first second.
+  Before its screen was read it said "It asks you something on its
+  screen", though claude's own hook had already said it asks for a
+  permission.
+- A finished card no longer offers **Commit it** in a folder another
+  session shares. The server refuses that commit (it would hold both
+  sessions' work), so the card says so in one line and keeps **Not yet…**
+  and **Open session**.
+- Once claude names its conversation, its asks still get buttons. Claude
+  Code 2.1.358 draws the name into the rule under a prompt, and every edit,
+  command, tool or question ask after that read as "It asks you something on
+  its screen", with no buttons.
+- A plan card draws the plan (headings, lists, code) instead of printing
+  its Markdown, says its title once ("…this plan: add page_size…", not
+  "…this plan: Plan: …"), and its "Tell Claude what to change" says it
+  keeps planning, with the box for what to change, instead of "Starts.".
+- The corner card names the project its session serves in one short line
+  above the question ("Invoice export · point 5 of 6"), opening it.
+- A prompt first drawn unread (its terminal in the card, after a server
+  restart) and read a moment later no longer holds Needs you under "This
+  changed: see the new one": the card with its buttons takes its place.
+- On the phone, an ask answered anywhere (the desktop, its terminal) leaves
+  the Needs you stack at once, not up to 7 s later, and a changed list is
+  read at once.
+- A permission's No pressed by its number opens its box for what to do
+  instead, as its line says, instead of sending the No at once; its number
+  again in the empty box, or Enter, sends it.
+- After an answer, its struck-through row in Needs you and its line in Your
+  answers say what it set in motion, step by step ("Merged into main ✓ ·
+  Checking it live · Next: point 5 is true"), and an answer that can still
+  be taken back has **Take it back** on its row until something it started
+  is done.
 - A corner card that shows a prompt's own answers has **Answer in Needs
   you** under them again, the way to the whole card there; its ways out
   (Escape, a click elsewhere, a tab, Back, reload, Later) are walked and
@@ -49,6 +261,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The corner card shows a prompt's own answers in the words Needs you uses
   ("1. Yes", "3. No, and tell Claude what to do differently"), every one in
   sight, where it said "Sure, just this once" and "No thanks…".
+- No tick boxes on session rows: Ctrl/⌘+click picks a row, and it lights up.
+- The bottom bar shows the computer you are working on, and beside its name
+  only what is wrong there (*laptop · disk 6 GB*); one click opens Computers
+  with memory, CPU and free disk for each. It replaces the disk, devices and
+  memory items, and usage shows only that computer's account.
+- Projects on the Needs you cards: every card says what happens if you
+  leave it ("Nothing happens, it waits. Point 2 waits with it, and so does
+  Sam."). A card for a project's session names the project, and inside a
+  group the cards on a project's last open point come first, then those a
+  named person waits on. A session's first card offers its project once,
+  on the page and the phone: "New project: Invoice export? · Make it · No".
+  "Is this the finish line?" asks you once per project to agree to its
+  proposed points.
+- Projects keep who waits for them (from the ticket, the prompt, or typed),
+  and Tell shows what changed since you last told someone, with a short
+  draft to copy. MindFlock never sends it; copying counts as told, with
+  Undo. Your decisions are kept with the project past 30 days, and Your
+  answers say what came after each answer (`/api/project/{id}/tell`,
+  `/api/project/{id}/told`).
 - A question in steps stays on Needs you after step 1 when other cards wait,
   answered on its card by mouse or by number key: step 1 no longer counts
   the session as answered, so the next session's card no longer comes up
@@ -149,7 +380,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   work the card says "Continue there", with "Start a new one" beside it.
   New's full form is under Options. Home's thread folds to one line while
   New session is chosen. In Ctrl+P, the New session chip (or Ctrl+N /
-  Alt+N) shows the same cards, with the terminals still in sight.
+  Alt+N) shows the same cards, with the terminals still in sight. The phone
+  opens on Home too: the thread in one column, one line for what needs you,
+  and the same field (paperclip, pasted pictures and the mic included); a
+  question is answered under its entry; ‹ Sessions shows the list. A new
+  card the server has no project for says Pick a project, and Start waits
+  for that press (desktop and phone). A start that couldn't happen (this
+  computer short of memory, a folder that isn't there, a refusal) comes back
+  on New's form with the words you typed as its task; Help's "where do I
+  type the task" points at Home's field. Home's Options schedules, saves the
+  setup or files a ticket in a panel under the cards (each card's project,
+  agent and computer go with it), and Incoming › Scheduled's + Schedule a
+  task opens it there. New's first page is the sky's alone: words always open
+  New's form with them as the task, and on the phone, closing a card, a
+  sheet or a question that Home opened brings you back to Home. Several new
+  lines in one project start as one group from Home's field: Each its own PR
+  or One PR for all, and All at once or N at a time; a line of ticket IDs is
+  looked up first, and one that can't be found holds Start. New no longer
+  takes a list (Incoming's Start together goes to Home's field), so a group
+  no longer gets a name of its own or a route of its own: it is named from
+  its first line and starts on Settings' fast-track default.
 
 - An answer lets go everywhere at once. A permission you allowed for a long
   command stayed "needs you" on the card, the count, the row and the phone
@@ -618,6 +868,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them in the lower bar, and the phone's Home shows them too.
 
 ### Starting work: New, the top box, Incoming, Your list
+
+- Start right: work started from Home's field or a ticket's Begin work is
+  sized by its words, with no model call. A small fix starts as before and
+  shows nothing new. A feature says why in one line under it ("This looks
+  like a feature: three screens and a setting"), with **Just start**. If
+  nobody answers before the Undo grace ends it asks at most 5 short questions
+  (picks or your own words, **Skip the rest**), shows three notes (what it
+  is for, how it looks, what must stay safe) for one **Yes**, and starts on
+  the new **Start right** route: checks first, build, a second agent
+  reviews, then a page that shows it working (how to try it yourself in a
+  minute, what was checked and what the review found, what changed in the
+  code), linked from its line as **See it working**. When it finishes, one
+  note in the bell and on your phone opens that page. It never blocks: with
+  no answer for 2 minutes it starts by itself and says so ("Started without
+  the notes: answer any time and the agent is told"); the questions left stay
+  under it, and each later answer is typed to the running agent. **Plan it
+  first** in Move it… forces it on a small start.
+  On 72 written requests the sizing gets 71 right; on 24 it was never tuned
+  against, 18 (every miss a feature that just starts as before).
 
 - **New is one screen.** Type the task, check the chips (agent, account,
   folder, computer) and the Route row, and press Start. Several lines start

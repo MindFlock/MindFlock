@@ -91,9 +91,11 @@ def test_the_phone_card_shows_the_plan(fleet, surface):
     if show.count():
         show.first.click()
         expect(box).to_have_attribute("data-all", "true")
-    expect(
-        box.locator("pre.v1s-plan-code", has_text=PLAN_CODE).first
-    ).to_be_in_viewport()
+    # Reached the way a person does: scrolling the card to it (the card can
+    # be taller than the screen, e.g. with its project line above the plan).
+    code = box.locator("pre.v1s-plan-code", has_text=PLAN_CODE).first
+    code.scroll_into_view_if_needed()
+    expect(code).to_be_in_viewport()
 
 
 def test_the_cards_menu_has_open_session_once(fleet, surface):

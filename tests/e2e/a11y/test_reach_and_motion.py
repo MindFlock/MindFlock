@@ -133,6 +133,18 @@ DESK_SKIP = ".re-plus-btn"
 DESK_PAIRS = [[".lb-tab", ".lb-chev"]]
 
 
+#: xterm's hidden text box moved over the whole keys row, as its cursor sync
+#: does (left/top/width/height in px, inside .xterm-helpers), the way the
+#: cell under the cursor reaches into the row on Linux's fonts.
+OVER_THE_KEYS = """() => {
+  const ta = document.querySelector('#term .xterm-helper-textarea');
+  const keys = document.querySelector('#keys').getBoundingClientRect();
+  const h = ta.parentElement.getBoundingClientRect();
+  Object.assign(ta.style, {left: (keys.left - h.left) + 'px', top: (keys.top - h.top) + 'px',
+    width: keys.width + 'px', height: keys.height + 'px'});
+}"""
+
+
 def _hits(page, need, allow=(), skip="", only="", pairs=()):
     return page.evaluate(HITS, [CONTROLS, need, list(allow), skip, only, list(pairs)])
 
@@ -191,10 +203,40 @@ def test_every_phone_target_reaches_44_px(kb):
     bad = ["home: %s" % x for x in got["short"] + got["missed"] + got["over"]]
     page.locator("#mc-chip").click()
     page.wait_for_timeout(800)
-    expect(page.locator(".wk-qbtn").first).to_be_visible()
+    # The sheet's own buttons (a list row's "Bring back" is a .wk-qbtn too,
+    # and is not on screen while Home covers the list).
+    expect(page.locator(".mc-sheet .wk-qbtn").first).to_be_visible()
     got = _hits(page, 44, only=".mc-sheet :is(button, [role=button]), .wk-qbtn")
     assert got["n"] >= 3, "the computers sheet shows %d controls" % got["n"]
     bad += ["sheet: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    # A session's live terminal, its diff and the diff's files sheet.
+    page.goto(page.url.split("/m")[0] + "/m?s=flaky-ci")
+    expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(2500)
+    got = _hits(page, 44)
+    assert got["n"] > 10, "the terminal shows %d controls" % got["n"]
+    bad += ["terminal: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    # xterm keeps its hidden text box at the cursor, a cell's size; with
+    # Linux's fonts that cell lies over the keys row. Put it there, wider,
+    # and the keys are still each one's own to the edge.
+    keys = _hits(page, 44, only="#keys .key")["n"]
+    assert keys >= 5, "the keys row shows %d keys" % keys
+    page.evaluate(OVER_THE_KEYS)
+    got = _hits(page, 44, only="#keys .key")
+    assert got["n"] == keys, "%d of %d keys take a press under the text box" % (
+        got["n"],
+        keys,
+    )
+    bad += ["keys under the text box: %s" % x for x in got["missed"] + got["over"]]
+    page.locator('#tabs .tab[data-tab="diff"]').click()
+    expect(page.locator("#diff-head")).to_contain_text("1 of 2", timeout=10_000)
+    got = _hits(page, 44)
+    bad += ["diff: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    page.locator("#diff-file").click()
+    page.wait_for_timeout(500)
+    got = _hits(page, 44, only="#diff-sheet :is(button, [role=button])")
+    assert got["n"] >= 4, "the files sheet shows %d controls" % got["n"]
+    bad += ["files: %s" % x for x in got["short"] + got["missed"] + got["over"]]
     assert not bad, "\n".join(bad[:20])
 
 

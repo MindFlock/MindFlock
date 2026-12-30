@@ -4,7 +4,7 @@ import XCTest
 /// Every state of docs/iphone.md "When something is wrong" is told apart by
 /// evidence, and "can't tell" is its own answer.
 final class ReachabilityTests: XCTestCase {
-    let tail = Origin("https://ethan-laptop.tail1234.ts.net")!
+    let tail = Origin("https://studio-laptop.tail1234.ts.net")!
     let tail2 = Origin("https://100.101.102.103")!
     let lan = Origin("https://mac.example.com")!
 
@@ -70,10 +70,10 @@ final class ReachabilityTests: XCTestCase {
     func testEachStateHasItsOwnWords() {
         let states: [ReachState] = [.cantReach, .tailscaleOff, .offline, .signedOut, .older(version: "0.24"),
                                     .notProven, .noHTTPS, .unsure]
-        let titles = states.map { ReachWords.of($0, name: "ethan-laptop").title + ReachWords.of($0, name: "ethan-laptop").body }
+        let titles = states.map { ReachWords.of($0, name: "studio-laptop").title + ReachWords.of($0, name: "studio-laptop").body }
         XCTAssertEqual(Set(titles).count, states.count)
-        XCTAssertEqual(ReachWords.of(.cantReach, name: "ethan-laptop").title, "Can't reach ethan-laptop.")
-        XCTAssertEqual(ReachWords.of(.older(version: "0.24"), name: "ethan-laptop").title, "ethan-laptop runs MindFlock 0.24.")
+        XCTAssertEqual(ReachWords.of(.cantReach, name: "studio-laptop").title, "Can't reach studio-laptop.")
+        XCTAssertEqual(ReachWords.of(.older(version: "0.24"), name: "studio-laptop").title, "studio-laptop runs MindFlock 0.24.")
         XCTAssertTrue(ReachWords.of(.unsure, name: "x").body.contains("can't tell"))
     }
 
@@ -121,7 +121,7 @@ final class SnapshotTests: XCTestCase {
 
     func testFromTheComputersAnswers() throws {
         let s = try XCTUnwrap(FlockSnapshot.from(instances: instances, decisions: decisions, computerID: "c1",
-                                                 computerName: "ethan-laptop", at: Date()))
+                                                 computerName: "studio-laptop", at: Date()))
         // As on the page: Working, then Quiet; whoever needs you first in each.
         XCTAssertEqual(s.rows.map(\.title), ["busy", "docs-refresh", "quiet-one"])
         XCTAssertEqual(s.rows.map(\.group), [.working, .quiet, .quiet])
@@ -143,7 +143,7 @@ final class SnapshotTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = SnapshotStore(folder: folder)
         let s = try XCTUnwrap(FlockSnapshot.from(instances: instances, decisions: decisions, computerID: "c1",
-                                                 computerName: "ethan-laptop", at: Date(timeIntervalSince1970: 100)))
+                                                 computerName: "studio-laptop", at: Date(timeIntervalSince1970: 100)))
         store.save(s)
         XCTAssertEqual(SnapshotStore(folder: folder).snapshot(for: "c1"), s)
         store.remove(computerID: "c1")

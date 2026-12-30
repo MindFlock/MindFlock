@@ -38,7 +38,7 @@ from backend.web.core import remote_login as rl
 KEY = "fleet-key-0123456789abcdefABCDEF"
 OWN_TOKEN = "own-token-0123456789abcdef"
 FAR = "mac-mini"
-NEAR = "ethan-laptop"
+NEAR = "studio-laptop"
 
 
 @pytest.fixture(autouse=True)
@@ -107,7 +107,7 @@ def test_only_the_fleet_key_as_the_bearer_counts():
 
 
 def test_the_marker_must_name_another_live_member():
-    for who in (FAR, "stranger", "", "Ethan-Laptop!", "a" * 80):
+    for who in (FAR, "stranger", "", "Studio-Laptop!", "a" * 80):
         assert rl.member_caller(_scope(headers=_member(who=who))) == "", who
 
 

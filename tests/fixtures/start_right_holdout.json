@@ -1,0 +1,29 @@
+{
+  "about": "Held out: written after the sizing rules were last changed and never used to change them. Reported on its own beside the main corpus.",
+  "items": [
+    {"text": "the profile photo is stretched on android", "want": "small"},
+    {"text": "replace the deprecated datetime.utcnow calls", "want": "small"},
+    {"text": "our CI takes 20 minutes, cache the pip downloads", "want": "small"},
+    {"text": "the 'Forgot password' link goes to a 404", "want": "small"},
+    {"text": "trim whitespace from the email field before saving", "want": "small"},
+    {"text": "the progress bar jumps back to zero at 99%", "want": "small"},
+    {"text": "set the cookie to SameSite=Lax", "want": "small"},
+    {"text": "the unit tests print a deprecation warning, silence it properly", "want": "small"},
+    {"text": "use the shared Button component in the signup form instead of the raw button", "want": "small"},
+    {"text": "the CSV export puts dates in US format, use ISO", "want": "small"},
+    {"text": "Images missing alt text on the landing page", "ticket": {"type": "bug", "labels": ["a11y"]}, "want": "small"},
+    {"text": "Bump the docker base image", "ticket": {"type": "chore", "labels": []}, "want": "small"},
+    {"text": "add a referral program: each user gets a link, and both people get a credit after the first purchase", "want": "feature"},
+    {"text": "build a page where support can look up an order and refund it", "want": "feature"},
+    {"text": "people should be able to pin their favourite projects to the top of the sidebar", "want": "feature"},
+    {"text": "add keyboard shortcuts for the editor and a cheat sheet that lists them", "want": "feature"},
+    {"text": "create a weekly email digest of activity that users can turn off", "want": "feature"},
+    {"text": "add a trash folder: deleted files go there for 30 days and can be restored", "want": "feature"},
+    {"text": "support uploading videos with a progress bar and thumbnails", "want": "feature"},
+    {"text": "add roles so viewers can't edit but editors can", "want": "feature"},
+    {"text": "let customers book a time slot from our calendar on the website", "want": "feature"},
+    {"text": "add an in-app changelog that pops up after an update", "want": "feature"},
+    {"text": "Recurring invoices", "ticket": {"type": "story", "labels": ["billing"]}, "want": "feature"},
+    {"text": "SSO with SAML for enterprise accounts", "ticket": {"type": "feature", "labels": []}, "want": "feature"}
+  ]
+}

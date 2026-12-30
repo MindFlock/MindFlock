@@ -137,7 +137,7 @@ describe("the landed toast: a check on a line, no bird", () => {
 describe("automatic housekeeping is quiet: no toast, a bell row", () => {
   it("a move MindFlock made, and every memory step, keeps its toast down; yours still toast", () => {
     expect(quiet.quietToastFor("placement.moved", { auto: true })).toBe(true);
-    expect(quiet.quietToastFor("placement.moved", { reason: "Free memory on ethan-laptop" })).toBe(true);
+    expect(quiet.quietToastFor("placement.moved", { reason: "Free memory on studio-laptop" })).toBe(true);
     expect(quiet.quietToastFor("placement.moved", { reason: "moved by hand" })).toBe(false);
     expect(quiet.quietToastFor("placement.move_proposed", { reason: "memory is low" })).toBe(true);
     expect(quiet.quietToastFor("placement.move_proposed", { reason: "CPU is busy" })).toBe(false);

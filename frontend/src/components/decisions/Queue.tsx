@@ -14,7 +14,7 @@
  * in node. */
 
 import { bandOf, cardName, FAMILY_OF, type DecisionCard, type DecisionFamily } from "../../lib/decisions";
-import { agoWords, cardFace } from "../../lib/cardFace";
+import { agoWords, cardFace, type CardFace } from "../../lib/cardFace";
 import { windowName } from "../../lib/windowName";
 import { btnClass } from "../ui/Button";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
@@ -56,6 +56,18 @@ const STOPPED_KINDS: readonly string[] = ["halted", "unattended"];
  * failing, with the deck's news band (lib/decisions `bandOf`: an agent
  * that closed, a limit, failing checks, a Verify); finished work is To
  * check; the rest is what an agent is stopped on, Waiting on you. */
+/** A row of the list on the left (w152): the decision on top — the card's
+ * headline, or the server's when it says more (a command after the colon)
+ * — and under it the project and the session. Pure. */
+export function queueRowWords(card: DecisionCard, name: (t: string) => string, face?: Pick<CardFace, "headline">): { head: string; sub: string } {
+  const h = String((face || cardFace(card)).headline || "").trim();
+  const w = String(card.want || "").trim();
+  const head = (w && h && w.length > h.length && w.startsWith(h)) || !h ? w : h;
+  const who = cardName(card, name);
+  const project = card.project?.name ? card.project.name.trim() : "";
+  return { head, sub: project && project !== who ? project + " \u00b7 " + who : who };
+}
+
 export function groupOf(card: Groupable): Group {
   if (card.todo) return "yours";
   if (STOPPED_KINDS.includes(card.kind)) return "stopped";
@@ -211,15 +223,16 @@ export function Queue({ cards, current, decided, now, full = false, onPick, devi
                   type="button"
                   className="dc-q-btn"
                   aria-current={r.card.key === current ? "true" : undefined}
-                  title={cardName(r.card, windowName) + ": " + r.card.want}
+                  title={queueRowWords(r.card, windowName).head + " \u2014 " + queueRowWords(r.card, windowName).sub}
                   onClick={() => onPick(r.card)}
                 >
                   <span className="dc-q-mark" aria-hidden="true">
                     <DecisionIcon family={FAMILY_OF[r.card.kind]} size={14} />
                   </span>
-                  <span className="dc-q-name">{cardName(r.card, windowName)}</span>
+                  {/* The decision on top, the project and session under it (w152). */}
+                  <span className="dc-q-name dc-q-head">{queueRowWords(r.card, windowName).head}</span>
                   <span className="dc-q-age">{queueAge(r.card.since, now)}</span>
-                  <span className="dc-q-words">{r.card.want}</span>
+                  <span className="dc-q-words">{queueRowWords(r.card, windowName).sub}</span>
                 </button>
               </li>
             ) : (

@@ -222,9 +222,9 @@ final class LockedKeychain: SecretStore {
 /// (`backend.web.core.mobile_pair.hello_message`, a fixed test key).
 final class HelloCheckTests: XCTestCase {
     let pub = Data(base64Encoded: "xv0t0H0Buu6FA2f5SlL1wY3l/w6OTHhziyn9w1tJg/U=")!
-    let host = "ethan-laptop.tail1234.ts.net"
+    let host = "studio-laptop.tail1234.ts.net"
     let nonce = "n0nce-for-the-t155-tests_0123456789"
-    let origins = ["https://ethan-laptop.tail1234.ts.net"]
+    let origins = ["https://studio-laptop.tail1234.ts.net"]
     let sig = "wh+tE4GZsjsQDoxyJrEFhND6E06JpbVlscA6SvyF6NWUQeTV1n/NrLVW5tGXN/yYm3sRjGJZ5Lbb/WLt6WfJBQ=="
     let sigLoopback = "oqoJ1Ht8WEQHPJjuW+bTgikSPt//lrEYh0VV3TZv5LfJXeTjuSwbk/QtaPe595TcfkHEgTaAKjBFXr3SjC+/Aw=="
     let messageHex = "6d6670686f6e652d68656c6c6f2d76320a657468616e2d6c6170746f702e7461696c313233342e74732e6e65740a6e306e63652d666f722d7468652d743135352d74657374735f303132333435363738390a310a33363a68747470733a2f2f657468616e2d6c6170746f702e7461696c313233342e74732e6e6574"
@@ -244,7 +244,7 @@ final class HelloCheckTests: XCTestCase {
 
     func testAValidHelloGivesItsSignedOrigins() {
         XCTAssertEqual(HelloCheck.verify(hello, expectedHost: host, nonce: nonce, identityKey: pub),
-                       [Origin("https://ethan-laptop.tail1234.ts.net")!])
+                       [Origin("https://studio-laptop.tail1234.ts.net")!])
         XCTAssertEqual(HelloCheck.verify(hello, expectedHost: host.uppercased(), nonce: nonce, identityKey: pub)?.count, 1)
     }
 

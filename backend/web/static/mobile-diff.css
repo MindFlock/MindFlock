@@ -1,0 +1,144 @@
+/* The phone's diff, one file at a time (mobile-diff.js): one head row (‹,
+   the file and its numbers, ›) and the file's lines, wrapped so nothing
+   scrolls sideways. Loaded after mobile.css. */
+
+#app.flock #diff-head {
+  gap: 6px;
+  padding: 6px 8px;
+}
+.diff-step {
+  flex: 0 0 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+}
+.diff-step:disabled { opacity: 0.35; }
+.diff-step.mt-none { visibility: hidden; }
+#diff-file {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+#diff-file:active { background: var(--panel-2); }
+#diff-name {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#app.flock #diff-stat { flex: 0 0 auto; max-width: 100%; font-size: 12px; }
+#diff-stat .df-of { color: var(--muted); }
+
+/* The lines: wrapped, each continuation under the text, past its + or −. */
+#app.flock #diff-body { overflow-x: hidden; overflow-y: auto; }
+#app.flock #diff-body .dl {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  width: auto;
+  min-width: 0;
+  padding-left: calc(10px + 1ch);
+  text-indent: -1ch;
+}
+
+/* The files sheet: one row a file, 44 px to press. */
+.df-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.df-row[aria-current="true"] { font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.df-path { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.df-n { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+.df-n .add, #diff-stat .add { color: #4ade80; }
+.df-n .del, #diff-stat .del { color: #f87171; }
+html.light .df-n .add, html.light #diff-stat .add { color: #116329; }
+html.light .df-n .del, html.light #diff-stat .del { color: #a40e26; }
+
+/* "Read the whole file": one quiet row at the top of a diff file. */
+.df-open {
+  display: flex; align-items: center; width: 100%; min-height: 44px;
+  padding: 0 12px; border: 0; border-bottom: 1px solid var(--border);
+  background: transparent; color: var(--muted); font: inherit; font-size: 13px;
+  text-align: left; touch-action: manipulation;
+}
+.df-open::after { content: "\203A"; margin-left: auto; font-size: 20px; }
+.df-open:active { background: var(--panel-2); }
+
+/* The whole file, over the diff (mobile.js phoneFile). */
+#diff-wrap.file-open > #diff-head, #diff-wrap.file-open > #diff-body { display: none; }
+#file-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#file-view.hidden { display: none; }
+#file-bar, #file-tools {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+#file-name {
+  flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#file-find, #file-goto, #file-ws {
+  min-height: 44px; min-width: 0; padding: 0 10px; font: inherit; font-size: 16px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+}
+#file-find { flex: 1 1 auto; }
+#file-goto { flex: 0 0 72px; width: 72px; }
+#file-ws { flex: 0 0 auto; margin: 6px 8px; }
+#file-count { flex: 0 0 auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+#file-count:empty { display: none; }
+#file-next {
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 0 10px; font: inherit; font-size: 14px;
+  color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius);
+}
+#file-results { flex: 0 1 auto; max-height: 40%; overflow-y: auto; overflow-x: hidden; }
+#file-results .note { color: var(--muted); padding: 10px; }
+.file-hit {
+  display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0;
+  border-bottom: 1px solid var(--border); background: transparent; color: var(--text);
+  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 12px;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Each line wraps under its own number: nothing scrolls sideways. */
+#file-body {
+  --gut: 4ch;
+  position: relative; flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+  padding: 4px 0 24px;
+  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 12px; line-height: 18px;
+}
+#file-body .note { color: var(--muted); padding: 10px; font-family: inherit; }
+#file-body .fl {
+  position: relative; padding: 0 10px 0 calc(var(--gut) + 18px);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#file-body .fl::before {
+  content: attr(data-n); position: absolute; left: 0; width: calc(var(--gut) + 6px);
+  text-align: right; color: var(--muted); opacity: 0.6; user-select: none;
+}
+#file-body .fl.is-at { background: color-mix(in srgb, var(--accent) 18%, transparent); }

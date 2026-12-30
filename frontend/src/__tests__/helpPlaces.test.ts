@@ -184,7 +184,9 @@ describe("the place registry", () => {
       '[data-tour="intake-autostart"], #intake-panel:not(:has([data-tour="intake-autostart"])) #intake-tab-autostart'
     );
     expect(placeById("schedule.new")!.target.split(",")[0]).toBe('[data-tour="schedule-new"]');
-    expect(placeById("new.task")!.target).toBe('[data-tour="new-task"], #new-describe-text');
+    // + New is Home's field with New session (no first page of New any more).
+    expect(placeById("new.task")!.target).toBe(".home-input");
+    expect(placeById("new.task")!.reach).toEqual({ kind: "new" });
     // every place's own hook comes first: a top-bar fallback never wins over a dialog's control
     for (const p of HELP_PLACES)
       if (p.reach.kind === "dialog") expect(p.target.split(",")[0], p.id).not.toMatch(/-btn$/);

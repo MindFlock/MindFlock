@@ -36,6 +36,7 @@
 import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
+import { useServerAnswers } from "./AfterSteps";
 import { NotDoneYet } from "./NotDone";
 import { NOT_DONE, opensProductionForm, wantProductionForm } from "../../lib/workOpen";
 import { GroupedList } from "./GroupedList";
@@ -294,8 +295,8 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
 }
 
 /** What the deck holds on top for `card` (lib/deckHold `Held`). */
-function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading" | "served">): Held {
-  return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading, exact: !!card.served?.trust };
+function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading" | "unread" | "served">): Held {
+  return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading, unread: !!card.unread, exact: !!card.served?.trust };
 }
 
 /** The card on top, as drawn (the guard's signs go on it). */
@@ -805,9 +806,13 @@ function Deck({
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const undo = useCallback(() => {
-    const last = undoStack.current.pop();
-    if (!last) return false;
+  // Z (or the toast's Undo) takes back the last answer; a struck row's Take
+  // it back takes back its own (`key`), while the stack still holds it.
+  const undo = useCallback((key?: string) => {
+    const stack = undoStack.current;
+    const at = key === undefined ? stack.length - 1 : stack.map((e) => e.kind === "decided" && e.key === key).lastIndexOf(true);
+    if (at < 0) return false;
+    const [last] = stack.splice(at, 1);
     if (last.kind === "later") {
       setLater((l) => l.filter((k) => k !== last.key));
       toast("Back on top");
@@ -836,6 +841,11 @@ function Deck({
     );
     return true;
   }, []);
+
+  // A struck row's Take it back (w152): only an answer the deck can still
+  // take back (lib/deckSend undoKind, on the stack), by the row's key.
+  const takeBack = useMemo(() => ({ can: (key: string) => undoStack.current.some((e) => e.kind === "decided" && e.key === key), go: (key: string) => void undo(key) }), [undo]);
+  const serverAnswers = useServerAnswers();
 
   const flyOff = (card: DecisionCard, dir: Dir, then: () => void) => {
     if (reducedMotion()) return then();
@@ -1294,6 +1304,8 @@ function Deck({
         decided={decided}
         answered={answeredHere}
         closed={closedRefs}
+        answers={serverAnswers}
+        takeBack={takeBack}
         now={now}
         full={list}
         onPick={(sc) => {

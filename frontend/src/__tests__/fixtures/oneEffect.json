@@ -41,6 +41,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -165,6 +168,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -291,6 +297,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -415,6 +424,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -541,6 +553,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -665,6 +680,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -791,6 +809,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -915,6 +936,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -1041,6 +1065,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -1165,6 +1192,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -1265,6 +1295,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -1277,6 +1308,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -1289,6 +1321,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -1329,6 +1362,9 @@
     "glyph": "k-permission",
     "headline": "Wants to run a command: npm test -- --watch=false",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "kind": "command",
@@ -1402,6 +1438,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -1414,6 +1451,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -1426,6 +1464,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -1466,6 +1505,9 @@
     "glyph": "k-permission",
     "headline": "Do you want to proceed?",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "text": "Do you want to proceed?"
@@ -1562,6 +1604,9 @@
     "glyph": "k-question",
     "headline": "Should the index skip archived projects too?",
     "id": "question-eac12548c9ba",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "question",
     "look_at": null,
     "no": {
@@ -1622,6 +1667,9 @@
     "glyph": "k-failed",
     "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
     "id": "failed_stop-b83bc3e1d0b5",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "failed_stop",
     "look_at": {
      "text": "The tests failed: 2 of 43"
@@ -1679,6 +1727,9 @@
     "glyph": "k-paused",
     "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
     "id": "paused-73c56c1c63dd",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "paused",
     "look_at": null,
     "no": {
@@ -1729,6 +1780,9 @@
     "glyph": "k-failed",
     "headline": "The nightly docs sweep did not start: the folder is gone",
     "id": "scheduled_failure-d5847d030a1e",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "scheduled_failure",
     "look_at": {
      "text": "Pick its folder again in Schedule"
@@ -1826,6 +1880,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -1950,6 +2007,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2076,6 +2136,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2200,6 +2263,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2326,6 +2392,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2450,6 +2519,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2576,6 +2648,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2700,6 +2775,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2826,6 +2904,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -2950,6 +3031,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -3050,6 +3134,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -3062,6 +3147,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -3074,6 +3160,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -3114,6 +3201,9 @@
     "glyph": "k-permission",
     "headline": "Wants to run a command: npm test -- --watch=false",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "kind": "command",
@@ -3187,6 +3277,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -3199,6 +3290,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -3211,6 +3303,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -3251,6 +3344,9 @@
     "glyph": "k-permission",
     "headline": "Do you want to proceed?",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "text": "Do you want to proceed?"
@@ -3347,6 +3443,9 @@
     "glyph": "k-question",
     "headline": "Should the index skip archived projects too?",
     "id": "question-eac12548c9ba",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "question",
     "look_at": null,
     "no": {
@@ -3407,6 +3506,9 @@
     "glyph": "k-failed",
     "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
     "id": "failed_stop-b83bc3e1d0b5",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "failed_stop",
     "look_at": {
      "text": "The tests failed: 2 of 43"
@@ -3464,6 +3566,9 @@
     "glyph": "k-paused",
     "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
     "id": "paused-73c56c1c63dd",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "paused",
     "look_at": null,
     "no": {
@@ -3514,6 +3619,9 @@
     "glyph": "k-failed",
     "headline": "The nightly docs sweep did not start: the folder is gone",
     "id": "scheduled_failure-d5847d030a1e",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "scheduled_failure",
     "look_at": {
      "text": "Pick its folder again in Schedule"
@@ -3611,6 +3719,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -3735,6 +3846,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -3861,6 +3975,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -3985,6 +4102,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4111,6 +4231,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4235,6 +4358,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4361,6 +4487,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4485,6 +4614,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4611,6 +4743,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4735,6 +4870,9 @@
     "glyph": "k-review",
     "headline": "Drafted the 1.4 release notes.",
     "id": "review-9eb4fe807027",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "review",
     "line": {
      "state": "review",
@@ -4835,6 +4973,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -4847,6 +4986,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -4859,6 +4999,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -4899,6 +5040,9 @@
     "glyph": "k-permission",
     "headline": "Wants to run a command: npm test -- --watch=false",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "kind": "command",
@@ -4972,6 +5116,7 @@
        "kind": "yes",
        "label": "Yes",
        "n": "1",
+       "pick": false,
        "says": "Runs this one command."
       },
       {
@@ -4984,6 +5129,7 @@
        "kind": "always",
        "label": "Yes, and don't ask again",
        "n": "2",
+       "pick": false,
        "says": "From now on, it won't ask about this again."
       },
       {
@@ -4996,6 +5142,7 @@
        "kind": "no",
        "label": "No",
        "n": "3",
+       "pick": false,
        "says": "It does not run it. Say what to do instead, or leave the box empty."
       }
      ],
@@ -5036,6 +5183,9 @@
     "glyph": "k-permission",
     "headline": "Do you want to proceed?",
     "id": "permission-5b62537bc337",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "permission",
     "look_at": {
      "text": "Do you want to proceed?"
@@ -5132,6 +5282,9 @@
     "glyph": "k-question",
     "headline": "Should the index skip archived projects too?",
     "id": "question-eac12548c9ba",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "question",
     "look_at": null,
     "no": {
@@ -5192,6 +5345,9 @@
     "glyph": "k-failed",
     "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
     "id": "failed_stop-b83bc3e1d0b5",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "failed_stop",
     "look_at": {
      "text": "The tests failed: 2 of 43"
@@ -5249,6 +5405,9 @@
     "glyph": "k-paused",
     "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
     "id": "paused-73c56c1c63dd",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "paused",
     "look_at": null,
     "no": {
@@ -5299,6 +5458,9 @@
     "glyph": "k-failed",
     "headline": "The nightly docs sweep did not start: the folder is gone",
     "id": "scheduled_failure-d5847d030a1e",
+    "if_no_answer": {
+     "text": "Nothing happens, it waits."
+    },
     "kind": "scheduled_failure",
     "look_at": {
      "text": "Pick its folder again in Schedule"

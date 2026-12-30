@@ -180,17 +180,17 @@ describe("Add a computer", () => {
 });
 
 describe("Join your flock (the first run on a second computer)", () => {
-  it("holds the first run open until Start, Skip setup or Back, though the join brings sessions", () => {
-    // Joined, this computer lists the other's sessions: firstRunDue alone
-    // would close the card before the sign-in step.
+  it("opens from Home's Join your flock… and holds open until done or Back, though the join brings sessions", () => {
+    // Joined, this computer lists the other's sessions and is onboarded:
+    // the card stays until the sign-in step is done.
     expect(JOIN_SRC).toMatch(/useEffect\(\(\) => \{\s+setHold\(true\);\s+return \(\) => setHold\(false\);/);
-    expect(GATE_SRC).toContain("const open = (due === true || holding) && closed === null;");
+    expect(GATE_SRC).toContain("const open = (asked || holding) && !config?.guest;");
   });
 
-  it("step 1's footer has a bordered Join your flock… left of Continue, said for whom first (SPEC §13.1.2)", () => {
-    expect(FIRSTRUN_SRC).toMatch(/<Button size="lg" className="fr-join-open"[\s\S]{0,200}?>\s+Join your flock…/);
-    const t = text(renderToStaticMarkup(createElement(FirstRun, { initialStep: 1, onStep: noop, onClose: noop, inline: true })));
-    expect(t).toMatch(/Skip setup Already use MindFlock on another computer\? Join your flock… Continue Enter$/);
+  it("the Join card opens straight on the code: no setup steps before it (SPEC §13.1.2)", () => {
+    const t = text(renderToStaticMarkup(createElement(FirstRun, { onClose: noop, inline: true })));
+    expect(t).toContain("1 Code 2 Sign in");
+    expect(t).not.toContain("Skip setup");
   });
 
   it("asks for one code, says where to find it, and keeps Join off until it is a code", () => {
@@ -219,7 +219,7 @@ describe("Join your flock (the first run on a second computer)", () => {
     expect(JOIN_SRC).toContain("synced={!joined.error}");
     expect(JOIN_SRC).toContain("`Sign in to ${name} on this computer to start.`");
     expect(J.LOGINS_STAY).toBe("A browser opens. Logins never travel between computers, so each one signs in once.");
-    // Steps 2 and 3 are skipped: done lands on Terminals.
-    expect(FIRSTRUN_SRC).toContain('<JoinFlock onBack={() => setJoining(false)} onDone={() => onClose("done")} />');
+    // Done lands on Terminals; Back, opened from Home's line, goes back to Home.
+    expect(FIRSTRUN_SRC).toContain('<JoinFlock onBack={() => onClose("skipped")} onDone={() => onClose("done")} />');
   });
 });

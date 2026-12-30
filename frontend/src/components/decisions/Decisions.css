@@ -1451,6 +1451,29 @@ p.dc-muted {
 .dc-q-band:first-child {
   margin-top: 0;
 }
+/* A project's heading (w152) carries the server's state word: a dot in the
+   Projects page's tone before it (Stuck red; Waiting on you and No finish
+   line yet amber; Done green; the rest neutral). The words say the state. */
+.dc-q-band[data-state]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.dc-q-band[data-state="stuck"]::before {
+  background: var(--danger);
+}
+.dc-q-band[data-state="you"]::before,
+.dc-q-band[data-state="no_finish"]::before {
+  background: var(--attn);
+}
+.dc-q-band[data-state="done"]::before {
+  background: var(--done);
+}
 .dc-q-band-n {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -2089,6 +2112,23 @@ p.dc-muted {
 .dc-queue-col .dc-q-done {
   opacity: 0.55;
 }
+/* An answered row that says what came of it (w152): its steps and Take it
+   back stay readable; only the struck words fade. */
+.dc-queue-col .dc-q-done.has-after {
+  opacity: 1;
+}
+.dc-queue-col .dc-q-done.has-after > .dc-q-mark,
+.dc-queue-col .dc-q-done.has-after > .dc-q-name,
+.dc-queue-col .dc-q-done.has-after > .dc-q-words {
+  opacity: 0.55;
+}
+.dc-q-done > .after-steps,
+.dc-q-done > .dc-q-takeback {
+  grid-column: 2 / -1;
+}
+.dc-q-done > .dc-q-takeback {
+  justify-self: start;
+}
 /* List mode: one line a row, the words beside the name. */
 .dc-queue-col.is-full .dc-q-btn,
 .dc-queue-col.is-full .dc-q-done {
@@ -2366,4 +2406,13 @@ p.dc-muted {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-md);
+}
+
+/* The list says the decision (w152): up to two lines, whole in the title. */
+.dc-queue-col .dc-q-head {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }

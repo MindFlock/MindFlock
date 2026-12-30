@@ -7,7 +7,7 @@ import Foundation
     @Published var state: ReachState = .cantReach
     /// Another paired computer that answered just now ("Use mac-mini").
     @Published var alternative: Computer?
-    /// One line over the page, for a few seconds ("ethan-laptop is not
+    /// One line over the page, for a few seconds ("studio-laptop is not
     /// answering. Showing mac-mini.").
     @Published var notice: String?
     @Published var showingLastSeen = false
@@ -36,6 +36,12 @@ import Foundation
     var lastPingFailed = false
     var lastSnapshot: Date?
     var lastRetry: Date?
+    /// When the native screen took over from a page the app still holds
+    /// (a stall), so that page can be put back (`StallPolicy`).
+    var stalledAt: Date?
+    /// The page a notification or widget asked for during the stall, for
+    /// that computer: applied once the page is back.
+    var heldPath: (computer: String, path: String)?
     /// Computers whose held text is being sent now (one pass at a time).
     var flushing: Set<String> = []
     var undone: Set<UUID> = []

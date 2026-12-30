@@ -413,8 +413,8 @@ describe("the one screen's markup", () => {
 });
 
 describe("the dialog: one screen first, the full form under More options", () => {
-  it("draws New's one screen on page 1 (a batch from Intake keeps its list page)", () => {
-    expect(DIALOG).toContain("const oneScreen = page === 1 && !batch;");
+  it("draws New's one screen on page 1 (several at once start from Home's field)", () => {
+    expect(DIALOG).toContain("const oneScreen = page === 1;");
     expect(DIALOG).toContain("<NewWorkWindow");
     expect(DIALOG).toContain("onMore={setUpMyself}");
     // Start, Enter and Ctrl+Enter all start on page 1.

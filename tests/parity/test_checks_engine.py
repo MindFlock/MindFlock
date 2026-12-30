@@ -85,7 +85,7 @@ def test_a_gone_thing_fails_its_check(check):
         {"kind": "menu", "key": "setup-log"},
         {"kind": "experiment", "id": "loops"},
         {"kind": "row_item", "id": "state-word"},
-        {"kind": "bar_item", "id": "lower.reports"},
+        {"kind": "bar_item", "id": "lower.projects.pages"},
         {"kind": "setting", "id": "general.session_search"},
         {"kind": "mcp", "name": "report_issue"},
         {"kind": "cli", "command": "hub ls"},

@@ -1,11 +1,10 @@
 /** The New dialog's action row: page 1's ONE primary (Start ↵ — a named
  * project starts now; otherwise the agent fills the form in for review) with "Set it up
- * myself" beside it (or an Intake batch's Start N), or the form's ← Back /
+ * myself" beside it, or the form's ← Back /
  * Start, with the error line beside them. "Save as template…" lives in the form's More options fold — a name
  * page 1's button gave up so the two never read as one thing. */
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { startLabel } from "../../../lib/runStart";
 import type { RunDraft } from "../NewList";
 import { START_LABEL, elapsedLabel } from "../newSession";
 
@@ -116,8 +115,6 @@ export function FooterActions({
                 <Reading slow={describeSlow} />
               ) : draft.starting ? (
                 "Starting…"
-              ) : draft.listMode && draft.count >= 2 ? (
-                startLabel(draft.count)
               ) : (
                 <>
                   {START_LABEL}{" "}

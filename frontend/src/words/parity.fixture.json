@@ -1004,6 +1004,64 @@
     "effect": "Commits its 3 files; nothing is pushed",
     "op": "yes"
    }
+  },
+  {
+   "id": "c34",
+   "kind": "finish_line",
+   "glyph": "k-plan",
+   "band": "to_check",
+   "session": null,
+   "subject": "Invoice export",
+   "since": 1798300000,
+   "headline": "Is this the finish line?",
+   "short": "Is this the finish line?",
+   "ref": "card:c34",
+   "finish_line": {
+    "project_id": "p-inv",
+    "name": "Invoice export",
+    "hash": "#projects/p-inv/finish-line",
+    "statements": [
+     {
+      "id": "s1",
+      "n": 1,
+      "text": "Finance can download a month of invoices as one CSV",
+      "proof_kinds": [
+       "merged",
+       "checked_live"
+      ]
+     },
+     {
+      "id": "s2",
+      "n": 2,
+      "text": "Each invoice can be downloaded as a PDF",
+      "proof_kinds": [
+       "merged",
+       "you_said"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "id": "p-inv",
+    "name": "Invoice export",
+    "proposed": true,
+    "statement": null,
+    "behind": ""
+   },
+   "if_no_answer": {
+    "text": "Nothing happens, it waits. The finish line stays proposed."
+   },
+   "yes": {
+    "label": "Sounds good",
+    "effect": "Agrees to these points as the finish line",
+    "op": "yes"
+   },
+   "no": {
+    "label": "Let's change it…",
+    "effect": "Opens the finish line to change it; nothing is agreed",
+    "op": "no",
+    "note_required": false
+   }
   }
  ]
 }

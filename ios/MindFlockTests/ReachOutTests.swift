@@ -71,7 +71,7 @@ final class LinkTests: XCTestCase {
 /// One text to Dispatch from the share sheet or Siri: its own request id
 /// when the computer takes them, and only then a repeat (T-158).
 final class DispatchPostTests: XCTestCase {
-    let origin = Origin("https://ethan-laptop.tail1234.ts.net")!
+    let origin = Origin("https://studio-laptop.tail1234.ts.net")!
 
     func testItCarriesItsRequestIDAndARepeatGoesOnce() async {
         let fake = FakeDispatch()
@@ -140,12 +140,12 @@ final class ShareTests: XCTestCase {
         net.dispatch.takesRequestIDs = true
         let model = ShareModel(sender: try sender(net))
         await model.load(SharedText.join(["https://example.com/bug/42"]))
-        XCTAssertEqual(model.targetComputer?.name, "ethan-laptop", "it shows where it goes")
+        XCTAssertEqual(model.targetComputer?.name, "studio-laptop", "it shows where it goes")
         model.line = "Look at this"
         XCTAssertEqual(model.text, "https://example.com/bug/42\nLook at this")
         XCTAssertTrue(model.canSend)
         await model.send()
-        XCTAssertEqual(model.result, .sent("Sent to Dispatch on ethan-laptop."))
+        XCTAssertEqual(model.result, .sent("Sent to Dispatch on studio-laptop."))
         XCTAssertFalse(model.canSend, "sent: no second send")
         XCTAssertEqual(net.dispatch.posts, ["https://example.com/bug/42\nLook at this"])
         XCTAssertEqual(net.dispatch.postIDs, [model.requestID])
@@ -158,11 +158,11 @@ final class ShareTests: XCTestCase {
         let model = ShareModel(sender: try sender(net))
         await model.load(SharedText.join(["ship it"]))
         await model.send()
-        XCTAssertEqual(model.result, .notSent("No word back from ethan-laptop. Sending again is safe: it goes once."))
+        XCTAssertEqual(model.result, .notSent("No word back from studio-laptop. Sending again is safe: it goes once."))
         XCTAssertTrue(model.canSend)
         net.dispatch.loseAnswerAfterKeeping = false
         await model.send()
-        XCTAssertEqual(model.result, .sent("It had already reached ethan-laptop. It was not sent again."))
+        XCTAssertEqual(model.result, .sent("It had already reached studio-laptop. It was not sent again."))
         XCTAssertEqual(net.dispatch.kept, 1)
     }
 
@@ -181,7 +181,7 @@ final class ShareTests: XCTestCase {
         let model = ShareModel(sender: try sender(net, canType: false))
         await model.load(SharedText.join(["ship it"]))
         await model.send()
-        XCTAssertEqual(model.result, .notSent("This iPhone may only answer on ethan-laptop, so it can't send to Dispatch."))
+        XCTAssertEqual(model.result, .notSent("This iPhone may only answer on studio-laptop, so it can't send to Dispatch."))
         XCTAssertTrue(net.dispatch.posts.isEmpty)
     }
 }
@@ -221,7 +221,7 @@ final class FollowTests: XCTestCase {
         let relay = PhoneRelay(base: URL(string: "https://relay.test")!, transport: FakeRelay(), store: MemoryStore(),
                                prefix: "t158", folder: folder, env: "production")
         let f = FollowController(relay: relay, client: PairClient(transport: net), folder: folder)
-        let origin = Origin("https://ethan-laptop.tail1234.ts.net")!
+        let origin = Origin("https://studio-laptop.tail1234.ts.net")!
         f.reach = { _ in (origin, "mfp_cred", FakeDecisions().computer) }
         let r1 = await f.follow("docs-refresh", on: "p1")
         XCTAssertEqual(r1["ok"] as? Bool, true)
@@ -260,18 +260,18 @@ final class FakeFollow: HTTPTransport {
 final class IntentWordsTests: XCTestCase {
     func testWhatNeedsMeSays() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
-        var s = FlockSummary(computerID: "p1", computerName: "ethan-laptop", at: at, count: 3,
+        var s = FlockSummary(computerID: "p1", computerName: "studio-laptop", at: at, count: 3,
                              top: .init(id: "c.0a1b2c3d", kind: "k-permission", headline: "Run npm install?"))
         XCTAssertEqual(IntentSupport.say(s, policy: LockScreenPolicy(), now: at, fresh: true),
-                       "3 need you on ethan-laptop. On top: Run npm install?")
+                       "3 need you on studio-laptop. On top: Run npm install?")
         XCTAssertEqual(IntentSupport.say(s, policy: LockScreenPolicy(choice: .onlyNeedsYou, previews: .always), now: at, fresh: true),
-                       "3 need you on ethan-laptop.")
+                       "3 need you on studio-laptop.")
         XCTAssertTrue(IntentSupport.say(s, policy: LockScreenPolicy(), now: at.addingTimeInterval(600), fresh: false)
             .hasPrefix("As of "), "an old count says its time")
         s.count = nil
         XCTAssertEqual(IntentSupport.say(s, policy: LockScreenPolicy(), now: at, fresh: true),
-                       "ethan-laptop didn't say how many need you.", "a computer's name keeps its own case")
+                       "studio-laptop didn't say how many need you.", "a computer's name keeps its own case")
         s.count = 0
-        XCTAssertEqual(IntentSupport.say(s, policy: LockScreenPolicy(), now: at, fresh: true), "Nothing needs you on ethan-laptop.")
+        XCTAssertEqual(IntentSupport.say(s, policy: LockScreenPolicy(), now: at, fresh: true), "Nothing needs you on studio-laptop.")
     }
 }

@@ -1,0 +1,57 @@
+/* The phone's live terminal (mobile-terminal.js): the keys row at 44 px a
+   key, and the one bar a terminal scrolled back shows. Loaded after
+   mobile.css. */
+
+/* --- the keys row: every key 44 x 44 -------------------------------------
+   Eight keys fit a 390 px phone at 44 px each (6 px of edge, 3 px between).
+   Narrower, the keys keep their 44 px and the row scrolls: tab, the last
+   key, is the one past the edge at 320. */
+#app.flock #keys { gap: 3px; padding-left: 6px; padding-right: 6px; }
+#app.flock #keys .key { min-width: 44px; min-height: 44px; }
+@media (max-width: 359px) {
+  #app.flock #keys {
+    gap: 1px; padding-left: 2px; padding-right: 2px;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  #app.flock #keys .key { flex: 0 0 44px; }
+}
+
+/* --- scrolled back: "Scrolled back · Back to live" ------------------------
+   Over the terminal's top edge, the terminal's own panel colours; its button
+   is 44 px to press. Gone the moment the pane is live again. */
+.mt-back {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 16px);
+  padding: 0 4px 0 14px;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl, 22px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mt-back-words { overflow: hidden; text-overflow: ellipsis; }
+.mt-back-live {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-xl, 22px);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+/* The session's name in the header opens the sessions list: at 320 wide a
+   Commit button beside it squeezed it under 44 px. It keeps 44 and the name
+   shortens with "…". */
+#app.flock #picker { min-width: 44px; }

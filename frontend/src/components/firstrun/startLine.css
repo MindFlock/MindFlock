@@ -1,0 +1,49 @@
+/* The first start's one line (./StartLine) in Home's empty state, above the
+   box. Tokens only; nothing moves. The words wrap; the buttons sit after
+   them on the same line while there is room, under them at 390 px. */
+.start-line {
+  margin-top: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.start-line .sl-row {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text);
+}
+.start-line[data-need="ready"] .sl-row {
+  color: var(--muted);
+}
+.start-line .sl-words {
+  min-width: 0;
+}
+.start-line .sl-cmd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.start-line .sl-or {
+  color: var(--muted);
+}
+.start-line code {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  padding: 1px var(--s1);
+  border-radius: var(--r4);
+  background: var(--panel-2);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.start-line .fr-agent-signin {
+  margin-top: var(--s1);
+}
+/* Enter was held (no agent, not signed in, no git): the words say so. */
+.start-line[data-held="1"] .sl-words {
+  font-weight: 600;
+}

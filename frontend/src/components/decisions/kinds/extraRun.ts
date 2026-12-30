@@ -54,6 +54,10 @@ export async function runExtraOp(card: Pick<DecisionCard, "title"> & Partial<Pic
       return true;
     case "copy":
       return copyText(op.text);
+    case "go":
+      // Opens a page here; nothing is answered and the card stays.
+      window.location.hash = op.hash;
+      return true;
     case "production": {
       // "It runs here..." goes with the form's answer; the card's form asks
       // for it first (DecisionCard), so none here is a press from nowhere.

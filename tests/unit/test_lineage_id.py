@@ -42,10 +42,10 @@ def test_a_new_session_gets_its_own_lineage_id():
 def test_a_session_created_to_continue_one_keeps_its_id_and_move():
     inst = _new(
         lineage_id="lin-api-auth",
-        moved={"from": "ethan-laptop", "reason": "memory", "at": 1798070000.7},
+        moved={"from": "studio-laptop", "reason": "memory", "at": 1798070000.7},
     )
     assert inst.LineageId == "lin-api-auth"
-    assert inst.Moved == {"from": "ethan-laptop", "reason": "memory", "at": 1798070000}
+    assert inst.Moved == {"from": "studio-laptop", "reason": "memory", "at": 1798070000}
 
 
 @pytest.mark.parametrize("bad", ["", " x", "a" * 65, "a/b", "a\nb", None, 7])
@@ -77,17 +77,17 @@ def test_a_bad_time_reads_zero_and_the_keys_keep_their_order():
 def test_lineage_and_move_survive_a_save_and_reach_the_row():
     inst = _new(
         lineage_id="lin-api-auth",
-        moved={"from": "ethan-laptop", "reason": "you", "at": 5},
+        moved={"from": "studio-laptop", "reason": "you", "at": 5},
     )
     d = inst.ToInstanceData().to_dict()
     # Emitted last, after every older key (state.json is a byte contract).
     assert list(d)[-2:] == ["lineage_id", "moved"]
     back = _reload(inst)
     assert back.LineageId == "lin-api-auth"
-    assert back.Moved == {"from": "ethan-laptop", "reason": "you", "at": 5}
+    assert back.Moved == {"from": "studio-laptop", "reason": "you", "at": 5}
     row = snapshot._instance_json(back, cheap=True)
     assert row["lineage_id"] == "lin-api-auth"
-    assert row["moved"] == {"from": "ethan-laptop", "reason": "you", "at": 5}
+    assert row["moved"] == {"from": "studio-laptop", "reason": "you", "at": 5}
 
 
 def test_a_session_that_never_moved_has_no_move_key_and_a_null_row_field():
@@ -150,17 +150,17 @@ HANDOFF = {"id": "abc123def456", "transfer": "", "file": "handoff.patch", "tree"
 def test_a_handoff_over_the_link_keeps_its_identity():
     lid, moved = remote.carried_identity(
         {"handoff": HANDOFF, "lineage_id": "lin-api-auth"},
-        {"device": "ethan-laptop", "verified": True, "reason": "x", "kind": "memory"},
+        {"device": "studio-laptop", "verified": True, "reason": "x", "kind": "memory"},
         now=100.0,
     )
     assert lid == "lin-api-auth"
-    assert moved == {"from": "ethan-laptop", "reason": "memory", "at": 100}
+    assert moved == {"from": "studio-laptop", "reason": "memory", "at": 100}
 
 
 @pytest.mark.parametrize(
     "payload, placed",
     [
-        ({"lineage_id": "lin-x"}, {"device": "ethan-laptop"}),  # not a handoff
+        ({"lineage_id": "lin-x"}, {"device": "studio-laptop"}),  # not a handoff
         ({"handoff": HANDOFF, "lineage_id": "lin-x"}, None),  # not over the link
         ({"handoff": HANDOFF, "lineage_id": "lin-x"}, {"device": ""}),
     ],
@@ -172,7 +172,7 @@ def test_any_other_create_is_a_new_session(payload, placed):
 def test_a_handoff_with_a_bad_lineage_id_still_records_the_move():
     lid, moved = remote.carried_identity(
         {"handoff": HANDOFF, "lineage_id": "no good"},
-        {"device": "ethan-laptop", "reason": "moved by hand"},
+        {"device": "studio-laptop", "reason": "moved by hand"},
         now=1.0,
     )
     assert lid == "" and moved["reason"] == "you"
@@ -186,14 +186,14 @@ def test_a_handoff_with_a_bad_lineage_id_still_records_the_move():
     [
         ("memory", "on mac-mini · moved for memory"),
         ("cpu", "on mac-mini · moved for CPU"),
-        ("short", "on mac-mini · moved to free ethan-laptop"),
+        ("short", "on mac-mini · moved to free studio-laptop"),
         ("you", "on mac-mini · moved by you"),
         ("back", "on mac-mini · brought back"),
         ("boredom", ""),
     ],
 )
 def test_moved_label(reason, want):
-    moved = {"from": "ethan-laptop", "reason": reason, "at": 0}
+    moved = {"from": "studio-laptop", "reason": reason, "at": 0}
     assert remote.moved_label(moved, "mac-mini") == want
 
 
@@ -223,7 +223,7 @@ def devices(monkeypatch):
 
 
 def test_a_moved_row_on_the_merged_list_says_where_and_why(devices):
-    moved = {"from": "ethan-laptop", "reason": "memory", "at": 1}
+    moved = {"from": "studio-laptop", "reason": "memory", "at": 1}
     devices["mac-mini"] = _device(
         [{"title": "docs-search", "lineage_id": "lin-d", "moved": dict(moved)}]
     )

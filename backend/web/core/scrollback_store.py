@@ -316,6 +316,24 @@ def _when(ts: float) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
 
 
+#: The divider's own words: what :func:`this_run` finds it by.
+REPLAY_MARK = "it is not part of this run"
+_ESC = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def this_run(screen: str) -> Tuple[str, bool]:
+    """``screen`` (plain or with colours) cut to what is below the replay
+    divider (:func:`render_replay`), when one is on it → ``(text, cut)``.
+    Above the divider is the last run's output — its empty input box
+    included — not this agent's: read as this run, a CLI still starting
+    looked ready and was typed into (found with a stub agent). Pure."""
+    lines = (screen or "").split("\n")
+    for i in range(len(lines) - 1, -1, -1):
+        if REPLAY_MARK in _ESC.sub("", lines[i]):
+            return "\n".join(lines[i + 1 :]), True
+    return screen or "", False
+
+
 def render_replay(text: str, saved_at: float) -> str:
     """The bytes printed into a new pane: the saved text dimmed (SGR 2), then
     one divider line. Pure."""
@@ -323,9 +341,7 @@ def render_replay(text: str, saved_at: float) -> str:
     if len(lines) > REPLAY_MAX_LINES:
         lines = lines[-REPLAY_MAX_LINES:]
     body = clean_text("\n".join(lines), REPLAY_MAX_BYTES)
-    divider = "── earlier output, saved %s · it is not part of this run ──" % _when(
-        saved_at
-    )
+    divider = "── earlier output, saved %s · %s ──" % (_when(saved_at), REPLAY_MARK)
     return "\x1b[2m" + body + "\x1b[0m\n\x1b[2;7m " + divider + " \x1b[0m\n\n"
 
 

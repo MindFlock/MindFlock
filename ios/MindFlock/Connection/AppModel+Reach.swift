@@ -41,7 +41,43 @@ extension AppModel {
         defer { reach.trying = false }
         forgetProof(c.id)
         reach.lastRetry = Date()
-        await open(c)
+        if let origin = try? await verifiedOrigin(c), await resumeHeldPage(c, at: origin) { return }
+        await open(c, path: takeHeldPath(for: c))
+    }
+
+    /// The computer answers again at `origin` after a stall: put the page the
+    /// app still holds back on screen, with the person's open card and typed
+    /// words, when `StallPolicy` says so, then apply a page asked for during
+    /// the stall in place. False: the page has to be loaded.
+    func resumeHeldPage(_ c: Computer, at origin: Origin) async -> Bool {
+        let stalledFor = reach.stalledAt.map { Date().timeIntervalSince($0) }
+        let same = shell.current == origin
+        let alive = same && stalledFor != nil ? await shell.pageAnswers() : false
+        guard StallPolicy.resumes(held: shell.current, answering: origin, stalledFor: stalledFor, pageAlive: alive),
+              currentID == c.id, case .unreachable(let id) = screen, id == c.id
+        else {
+            Log.web.info("page: loading again after the stall (same address: \(same, privacy: .public), alive: \(alive, privacy: .public), \(Int(stalledFor ?? -1), privacy: .public) s)")
+            return false
+        }
+        let now = Date()
+        reach.stalledAt = nil
+        reach.lastAnswer = now
+        reach.lastPingFailed = false
+        reach.lastReached.mark(c.id, at: now)
+        pageLoading = false
+        screen = .web
+        Log.web.info("page: put back after a stall of \(Int(stalledFor ?? 0), privacy: .public) s")
+        if let path = takeHeldPath(for: c), !shell.moveInPlace(to: path) {
+            await open(c, path: path)
+        }
+        return true
+    }
+
+    /// The page asked for during the stall, for `c`, taken once.
+    func takeHeldPath(for c: Computer) -> String? {
+        defer { reach.heldPath = nil }
+        guard let h = reach.heldPath, h.computer == c.id else { return nil }
+        return h.path
     }
 
     func useAlternative() {
@@ -66,6 +102,12 @@ extension AppModel {
         }
         guard currentID == c.id, screen == .web else { return }
         Log.app.info("computer stopped answering; showing the native screen")
+        // The page stays loaded underneath: put back if the computer answers
+        // again soon (resumeHeldPage).
+        reach.stalledAt = shell.current != nil ? Date() : nil
+        // The hidden page's keyboard would cover the native screen; the
+        // words stay in the page's box for when it comes back.
+        shell.webView.endEditing(true)
         showUnreachable(c, state)
     }
 
@@ -118,9 +160,10 @@ extension AppModel {
             reach.lastRetry = now
             forgetProof(c.id)
             do {
-                _ = try await verifiedOrigin(c)
+                let origin = try await verifiedOrigin(c)
                 guard case .unreachable(let still) = screen, still == c.id else { return }
-                await open(c)
+                if await resumeHeldPage(c, at: origin) { return }
+                await open(c, path: takeHeldPath(for: c))
             } catch let u as Unreached {
                 guard case .unreachable(let still) = screen, still == c.id else { return }
                 if u.state == .signedOut { signedOutFromComputer(c); return }

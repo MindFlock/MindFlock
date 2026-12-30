@@ -81,6 +81,7 @@ import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { IncomingHead } from "./IncomingTab";
+import { openHomeNew } from "../home/homeOpen";
 import "./scheduledTab.css";
 
 // ---- where it opens -------------------------------------------------------------
@@ -104,9 +105,12 @@ export function readScheduledTarget(target: string | null | undefined): { run: s
   return { run: "", link: null };
 }
 
-/** + Schedule a task: New, with "Schedule it instead…" already chosen. */
+/** + Schedule a task: Home's field with New session, "Schedule it
+ * instead…" already open under it (the words stay; nothing starts). */
 export function scheduleATask(): void {
-  useUi.getState().openDialogFor("new-session", "schedule");
+  // Over Incoming, the page it was asked from goes: Home is where it lands.
+  if (useUi.getState().openDialog === "intake") useUi.getState().closeDialog();
+  openHomeNew({ keep: "schedule" });
 }
 
 // ---- runs that failed or did not start -------------------------------------------

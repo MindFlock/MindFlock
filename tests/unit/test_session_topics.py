@@ -123,7 +123,7 @@ def test_a_row_without_a_record_still_counts_on_its_own_facts():
     ]
     ranked = st.rank("the learning rate sweep diverges", rows, here="", now=C.NOW)
     assert ranked[0]["row"]["title"] == "rig::trainer"
-    assert ranked[0]["why"] == "Its task: Sweep the learning rate"
+    assert ranked[0]["why"] == "It works on “Sweep the learning rate”"
 
 
 # --------------------------------------------------------------------------- #
@@ -133,8 +133,8 @@ def test_why_is_a_fact_from_the_record():
     rows = _rows()
     got = st.fits("that csv header thing, customer id first", rows, now=C.NOW)
     assert got["fits"][0]["title"] == "csv-export"
-    assert got["fits"][0]["why"].startswith("You asked about csv header")
-    assert got["fits"][0]["why"].endswith("there 20 min ago")
+    assert got["fits"][0]["why"].startswith("You wrote to it about “csv header")
+    assert got["fits"][0]["why"].endswith(" 20 min ago")
     got = st.fits("limiter.py returns 500 instead of 429", rows, now=C.NOW)
     assert got["fits"][0]["why"].startswith("It changed src/middleware/limiter.py")
     got = st.fits("pr 41 needs the changelog line", rows, now=C.NOW)
@@ -512,4 +512,4 @@ def test_a_reason_shows_the_words_as_typed_not_their_stems():
     rows = [{"title": "billing-export"}, {"title": "docs-site"}]
     best = st.rank("fix the export rounding in billing", rows, here="", learned={})[0]
     assert best["row"]["title"] == "billing-export"
-    assert best["why"] == "Its name matches: export billing"
+    assert best["why"] == "Its name says “export billing”"

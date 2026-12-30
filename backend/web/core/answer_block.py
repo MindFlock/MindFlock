@@ -19,7 +19,7 @@ ask card in ``/api/decisions`` carries it as ``answer`` too.
      "review": [{"question", "answer"}],
      "reply": bool,                                      # answered by typing
      "answers": [{"n", "key", "keys", "label", "says", "kind", "field",
-                  "checked"}]}
+                  "checked", "pick"}]}
 
 ``answers`` are the terminal's own, every one, in its order, with its number
 and its full words (``label``); ``says`` is what it does or allows, plainly
@@ -200,16 +200,25 @@ def _ask_part(question: str) -> str:
     return _PROCEED_RE.sub("", q.split(" — ", 1)[1]).strip().rstrip(".")
 
 
+#: The mark an agent puts on the answer it would pick itself ("Postgres
+#: (Recommended)"): the whole parenthesis, at the end, nothing else in it.
+_PICK_RE = re.compile(r"\s*\((?:recommended|suggested)\)\s*$", re.I)
+
+
 def _answer(o: dict, says: str, kind: str, field: Optional[str] = None) -> dict:
+    label = _flat(o.get("label"))
+    pick = kind == "choice" and bool(_PICK_RE.search(label))
     return {
         "n": str(o.get("key") or ""),
         "key": str(o.get("key") or ""),
         "keys": list(o.get("keys") or []) or [str(o.get("key") or "")],
-        "label": _flat(o.get("label")),
+        "label": _PICK_RE.sub("", label) if pick else label,
         "says": says,
         "kind": kind,
         "field": field,
         "checked": o.get("checked") if isinstance(o.get("checked"), bool) else None,
+        # The agent's own pick (w152): the card marks it.
+        "pick": pick,
     }
 
 
@@ -231,9 +240,16 @@ def _base(shape: str, title: str) -> dict:
     }
 
 
+def _keeps_planning(label: str) -> bool:
+    """A plan's No: "No, keep planning", or claude 2.1.358's "Tell Claude
+    what to change". It starts nothing; it takes words."""
+    low = label.lower()
+    return "keep planning" in low or "what to change" in low
+
+
 def _plan_says(label: str) -> str:
     low = label.lower()
-    if "keep planning" in low:
+    if _keeps_planning(label):
         return "It keeps planning. Say what to change."
     if "clear context" in low or "fresh" in low:
         return "Starts on a fresh context (the planning talk is cleared) and edits without asking."
@@ -320,9 +336,7 @@ def model(
         return m
     yes = next((o for o in options if o.get("kind") == "yes"), None)
     no = next((o for o in options if o.get("kind") == "no"), None)
-    if d.get("plan") or any(
-        "keep planning" in _flat(o.get("label")).lower() for o in options
-    ):
+    if d.get("plan") or any(_keeps_planning(_flat(o.get("label"))) for o in options):
         m = _base("plan", "Start on this plan?")
         plan = d.get("plan") if isinstance(d.get("plan"), dict) else {}
         if plan.get("text"):
@@ -335,7 +349,7 @@ def model(
                 o,
                 _plan_says(_flat(o.get("label"))),
                 str(o.get("kind") or "choice"),
-                "why" if "keep planning" in _flat(o.get("label")).lower() else None,
+                "why" if _keeps_planning(_flat(o.get("label"))) else None,
             )
             for o in options
         ]

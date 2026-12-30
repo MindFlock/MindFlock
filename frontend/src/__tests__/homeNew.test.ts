@@ -206,15 +206,33 @@ describe("a new card's chips", () => {
     expect(html).toContain('title="Agent"');
     expect(html).toContain('title="Route"');
   });
-  it("No project and This computer say so", () => {
-    const html = draw(Cards.PlanCard, { item: item({ repo: null, computer: { name: "laptop", this_computer: true } }), computers: [], thisComputer: "laptop", lone: false, change: () => {} });
+  it("No project (picked) and This computer say so", () => {
+    const html = draw(Cards.PlanCard, { item: item({ repo: null, repo_picked: true, computer: { name: "laptop", this_computer: true } }), computers: [], thisComputer: "laptop", lone: false, change: () => {} });
     expect(html).toContain("No project");
     expect(html).toContain("This computer");
+  });
+  it("no project from the server: the chip says Pick a project, and Start waits for that press", () => {
+    const html = draw(Cards.PlanCard, { item: item({ repo: null }), computers: [], thisComputer: "laptop", lone: false, change: () => {} });
+    expect(html).toContain("Pick a project");
+    expect(html).toContain("is-ask");
+    expect(html).not.toContain("No project");
+    const waiting = item({ repo: null, line: "add a retry to the image upload" });
+    expect(P.projectWaits([waiting, item()]).map((i) => i.line)).toEqual(["add a retry to the image upload"]);
+    // No project is a choice: pressed, it counts as picked.
+    const picked = P.withChanges([waiting], { [waiting.line]: { repo: null } });
+    expect(picked[0].repo_picked).toBe(true);
+    expect(P.projectWaits(picked)).toEqual([]);
+    // So is a project; a continue card never waits.
+    expect(P.projectWaits(P.withChanges([waiting], { [waiting.line]: { repo: { path: "/home/me/code/acme-api", name: "acme-api" } } }))).toEqual([]);
+    expect(P.projectWaits([{ ...waiting, action: "continue", fits: [sure] }])).toEqual([]);
+    const src = code("components/home/NewStart.tsx");
+    expect(src).toContain("const can = !!text.trim() && !!items?.length && !starting && !stops.length && !waits.length && !tickets.pending && !ticketStop;");
+    expect(src).toContain('waits.length ? "Pick a project first (or No project)" : hint');
   });
   it("what stops Start is said on its card", () => {
     const html = draw(Cards.PlanCard, { item: item({ stops: [{ kind: "plain_folder", words: "acme-billing is a plain folder, not a git project." }] }), computers: [], thisComputer: "laptop", lone: false, change: () => {} });
     expect(html).toContain("acme-billing is a plain folder, not a git project.");
-    expect(code("components/home/NewStart.tsx")).toContain("const can = !!text.trim() && !!items?.length && !starting && !stops.length;");
+    expect(code("components/home/NewStart.tsx")).toContain("!starting && !stops.length && !waits.length && !tickets.pending && !ticketStop;");
     expect(code("components/home/NewStart.tsx")).toContain("disabled={!can}");
   });
   it("the computer menu offers computers that can host, an off one not chosen", () => {
@@ -256,12 +274,16 @@ describe("the field in New", () => {
 });
 
 describe("Options", () => {
-  it("New's full form with the words as its task; Save as an idea; the rest of Start ▾ in New's window", () => {
+  it("New's full form with the words as its task; Save as an idea; the rest of Start ▾ as panels under the cards", () => {
     const src = code("components/home/PlanCards.tsx");
     expect(src).toContain('label: "All of New\'s choices…"');
-    expect(src).toContain("ui().openNewWith(words, { batch: false, form: { repo: first?.repo?.path || \"\", program: first?.agent || \"\", model: \"\" } })");
+    expect(src).toContain("ui().openNewWith(words, { repo: first?.repo?.path || \"\", program: first?.agent || \"\", model: \"\" })");
     expect(src).toContain('label: "Save as an idea"');
-    expect(src).toContain('label: "Schedule it, save the setup or file a ticket…"');
+    expect(src).not.toContain("Schedule it, save the setup or file a ticket…");
+    expect(src).toContain('label: several ? "Schedule them instead…" : KEEP_LABELS.schedule');
+    expect(src).toContain("onSelect: () => onKeep(\"setup\")");
+    // A ticket is one task: not offered for several lines (as New's Start ▾).
+    expect(src).toContain('...(several ? [] : [{ id: "ticket", label: KEEP_LABELS.ticket');
   });
   it("Save as an idea: one idea a line", async () => {
     api.mockResolvedValue({});
@@ -289,6 +311,33 @@ describe("the doors", () => {
     O.openHomeNew({ repo: "/home/me/code/acme-api" });
     expect(seen).toEqual([1]);
     expect(O.takeHomeNew()).toEqual({ repo: "/home/me/code/acme-api" });
+  });
+  it("a ticket that waits in Home opens Home at its entry, once", () => {
+    const seen: Array<string | null> = [];
+    const off = O.onHomeAt(() => seen.push(O.peekHomeAt()));
+    O.openHomeAt("e-42");
+    expect(seen).toEqual(["e-42"]);
+    expect(O.takeHomeAt()).toBe("e-42");
+    expect(O.takeHomeAt()).toBeNull();
+    off();
+    // The thread brings it to the middle once a poll has it, with the
+    // keyboard on its interview.
+    const pane = code("components/home/HomePane.tsx");
+    expect(pane).toContain("const [at, setAt] = useState<string | null>(() => peekHomeAt());");
+    expect(pane).toContain("if (!at || !entries.some((e) => e.id === at)) return;");
+    expect(pane).toContain('el?.scrollIntoView({ block: "center" });');
+    expect(pane).toContain('el?.querySelector<HTMLElement>(".home-start :is(textarea, input, button)")?.focus({ preventScroll: true });');
+  });
+  it("Incoming's start that waits in Home: Answer in Home, never an empty session", () => {
+    // The server's 202 carries the entry's id; TicketsTab passes it on.
+    expect(code("components/intake/TicketsTab.tsx")).toContain(
+      'return { message: r.words || "Waits in Home for a few answers", home: r.home || "" };'
+    );
+    const kit = code("components/intake/kit.tsx");
+    expect(kit).toContain('toast(msg, { action: { label: "Answer in Home", onClick: () => openHomeAt(home) } });');
+    expect(kit).toContain('} else toast(msg + " — starting, see the sidebar");');
+    expect(kit).toContain("if (startedHome && !startedTitle) openHomeAt(startedHome);");
+    expect(kit).toContain('? "Answer in Home ›"');
   });
   it("Ctrl+N, + New, the empty states and the checklist go through newSession", () => {
     expect(code("lib/viewMode.ts")).toContain("else openHomeNew();");

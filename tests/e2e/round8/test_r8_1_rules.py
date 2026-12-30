@@ -422,16 +422,10 @@ def _said(page, words: str):
     return page.locator(".ui-toast, .mf-notice-item").filter(has_text=words).first
 
 
-def _new(page):
-    page.locator("#new-btn, button:has-text('New')").first.click()
-    box = page.locator("textarea#new-box")
-    expect(box).to_be_visible(timeout=10_000)
-    return box
-
-
 def _home_new(page):
-    """+ New on a desk: Home's field with New session chosen (a card a line,
-    Start under them; "@name …" is an order to that session, never a start)."""
+    """+ New on a desk or a phone-narrow window (390 px): Home's field with
+    New session chosen (a card a line, Start under them; "@name …" is an
+    order to that session, never a start)."""
     page.locator("#new-btn").click()
     box = page.locator(".home-input")
     expect(box).to_be_visible(timeout=10_000)
@@ -450,86 +444,52 @@ def test_e_three_lines_offer_three_sessions_and_one_line_is_a_plain_start(
 ):
     """P19e: three typed lines offer "3 sessions, one per line" or "One
     session with all 3 lines", and the button says Start 3 sessions; one line
-    is a plain Start. (The burst itself is started in the timed walk.)"""
+    is a plain Start. (The burst itself is started in the timed walk.) A
+    narrow window is the same: its + New is Home's field too."""
     page = surface(kind, "")
-    if kind == "desk":
-        box = _home_new(page)
-        box.type("Add a health endpoint")
-        start = _home_go(page)
-        expect(start).to_have_text("Start", timeout=10_000)
-        expect(page.locator("#home-new-together")).to_have_count(0)
-        for line in ("Log slow queries", "Show the build number"):
-            box.press("Shift+Enter")
-            box.type(line)
-        expect(page.locator(".home-plan")).to_have_count(3, timeout=10_000)
-        together = page.locator("#home-new-together")
-        expect(together).to_have_text("One session with all 3 lines")
-        expect(start).to_have_text("Start 3")
-        together.click()
-        expect(page.locator(".home-plan")).to_have_count(1)
-        expect(together).to_have_text("3 sessions, one per line")
-        expect(start).to_have_text("Start")
-        box.fill("")
-        return
-    box = _new(page)
+    box = _home_new(page)
     box.type("Add a health endpoint")
-    start = page.locator("#new-describe-start")
-    expect(start).to_contain_text("Start")
-    expect(start).not_to_contain_text("sessions")
-    expect(page.locator("#new-many")).to_have_count(0)
+    start = _home_go(page)
+    expect(start).to_have_text("Start", timeout=10_000)
+    expect(page.locator("#home-new-together")).to_have_count(0)
     for line in ("Log slow queries", "Show the build number"):
         box.press("Shift+Enter")
         box.type(line)
-    many = page.locator("#new-many")
-    expect(many).to_be_visible()
-    expect(page.locator("#new-many-each")).to_contain_text("3 sessions, one per line")
-    expect(page.locator("#new-many-one")).to_contain_text(
-        "One session with all 3 lines"
-    )
-    expect(start).to_contain_text("Start 3 sessions")
-    page.locator("#new-many-one").click()
-    expect(start).not_to_contain_text("3 sessions")
-    page.keyboard.press("Escape")
+    expect(page.locator(".home-plan")).to_have_count(3, timeout=10_000)
+    together = page.locator("#home-new-together")
+    expect(together).to_have_text("One session with all 3 lines")
+    expect(start).to_have_text("Start 3")
+    together.click()
+    expect(page.locator(".home-plan")).to_have_count(1)
+    expect(together).to_have_text("3 sessions, one per line")
+    expect(start).to_have_text("Start")
+    box.fill("")
 
 
 @pytest.mark.parametrize("kind", ["desk", "narrow"])
 def test_e_an_unknown_name_sends_nothing(fleet, surface, kind):
     """P19e: @name at the front sends to that session and starts none; a name
-    that matches no session says so and Start is off."""
+    that matches no session says so and Start is off. A narrow window is
+    the same: its + New is Home's field too."""
     page = surface(kind, "")
-    if kind == "desk":
-        box = _home_new(page)
-        box.type("@api-auth use the new error format")
-        said = page.locator("#home-sendto")
-        expect(said).to_contain_text("Goes to api-auth")
-        go = _home_go(page)
-        expect(go).to_contain_text("Send to api-auth")
-        expect(go).not_to_contain_text("Start")
-        box.fill("")
-        box.type("@no-such-name do it")
-        expect(said).to_contain_text("No session is called @no-such-name")
-        expect(go).to_be_disabled()
-        # Enter sends nothing: the words stay, and Home has no new entry.
-        entries = len(fleet.get("/api/home").get("entries") or [])
-        box.press("Enter")
-        page.wait_for_timeout(1500)
-        expect(box).to_have_value("@no-such-name do it")
-        assert len(fleet.get("/api/home").get("entries") or []) == entries
-        box.fill("")
-        return
-    box = _new(page)
+    box = _home_new(page)
     box.type("@api-auth use the new error format")
-    expect(page.locator("#new-sendto")).to_contain_text("api-auth")
-    start = page.locator("#new-describe-start")
-    expect(start).to_contain_text("Send to")
-    expect(start).not_to_contain_text("Start")
+    said = page.locator("#home-sendto")
+    expect(said).to_contain_text("Goes to api-auth")
+    go = _home_go(page)
+    expect(go).to_contain_text("Send to api-auth")
+    expect(go).not_to_contain_text("Start")
     box.fill("")
     box.type("@no-such-name do it")
-    expect(page.locator("#new-sendto")).to_contain_text(
-        "No session is called @no-such-name"
-    )
-    expect(start).to_be_disabled()
-    page.keyboard.press("Escape")
+    expect(said).to_contain_text("No session is called @no-such-name")
+    expect(go).to_be_disabled()
+    # Enter sends nothing: the words stay, and Home has no new entry.
+    entries = len(fleet.get("/api/home").get("entries") or [])
+    box.press("Enter")
+    page.wait_for_timeout(1500)
+    expect(box).to_have_value("@no-such-name do it")
+    assert len(fleet.get("/api/home").get("entries") or []) == entries
+    box.fill("")
 
 
 def test_e_two_names_send_to_both(fleet, surface):
@@ -815,12 +775,18 @@ def test_j_the_away_numbers_are_what_their_filters_list(fleet, surface, kind):
     assert nums["finished"] >= 1 and nums["stopped"] >= 1 and nums["running"] >= 1, nums
     if kind == "phone":
         page = surface("phone")
-        strip = page.locator("section.v1-away")
+        # The phone opens on Home: what happened while you were away is on
+        # its first screen, above what Home kept.
+        strip = page.locator("#hth section.v1-away")
         expect(strip).to_be_visible(timeout=15_000)
         for k, _ in AWAY:
             expect(strip.locator("button.v1-away-n[data-away=%s] b" % k)).to_have_text(
                 str(nums[k])
             )
+        # A number is the person choosing that list: Home makes way for it.
+        strip.locator("button.v1-away-n[data-away=finished]").click()
+        expect(page.locator("#hth")).to_be_hidden()
+        expect(page.locator("#home-list .v1-away-row")).to_have_count(nums["finished"])
         return
     page = surface(kind, "#needs-you")
     strip = page.locator("section#away-strip")
@@ -1067,6 +1033,9 @@ def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):
     page = surface("desk", "#needs-you/dark-mode")
     card = _card(page)
     expect(card.locator(".dc-session")).to_contain_text("dark-mode", timeout=15_000)
+    # How far Yes goes is changed under the card's Details (w152: the Yes
+    # already says it), shut until opened.
+    card.locator("button.dc-more-fold").click()
     card.locator("button.dc-far-chip").click()
     page.locator("[role^=menuitem][aria-label^='mark it reviewed']").click()
     expect(card.locator("button.dc-yes .dc-btn-label")).to_have_text(

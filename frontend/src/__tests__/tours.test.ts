@@ -17,7 +17,6 @@ import TOPBAR_SRC from "../components/TopBar.tsx?raw";
 import CALM_SRC from "../lib/calm.ts?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
-import STEP_TASK_SRC from "../components/firstrun/StepTask.tsx?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -86,19 +85,16 @@ describe("nothing opens by itself (decision 83)", () => {
     expect(filesWith(/openCoachTour\(/)).toEqual(["components/onboarding/WelcomeTour.tsx", "state/store.ts"]);
   });
 
-  it("the welcome card opens from Start, and otherwise only when asked for", () => {
-    // showWelcome: the first-run card's Start, Settings › General › Help, the palette
+  it("the welcome card opens only when asked for", () => {
+    // showWelcome: Settings › General › Help, the palette (a new install's
+    // first session opens no card: Home is the first screen)
     expect(filesWith(/showWelcome\(/)).toEqual([
-      "components/firstrun/StepTask.tsx",
       "components/onboarding/WelcomeTour.tsx",
       "components/palette/CommandPalette.tsx",
       "components/settings/screens/General.tsx",
     ]);
     // the store's openTour: the shortcuts sheet's Welcome button (and the card's own showWelcome)
     expect(filesWith(/\.openTour\(\)/)).toEqual(["components/onboarding/WelcomeTour.tsx", "components/palette/ShortcutsSheet.tsx"]);
-    expect(STEP_TASK_SRC).toContain("showWelcome({ agent:");
-    // the stand-in toast is gone
-    expect(STEP_TASK_SRC).not.toContain("toastStore.show(");
   });
 
   it("the Map tab's tour opens only from its Guide button", () => {
@@ -129,7 +125,7 @@ describe("the one welcome, in the corner", () => {
   it("draws nothing until shown, then a group in the corner that never takes the keyboard", () => {
     useUi.setState({ tourOpen: false, coachTour: null });
     expect(render()).toBe("");
-    W.showWelcome({ agent: "Claude Code", title: "health-endpoint" });
+    W.showWelcome();
     expect(useUi.getState().tourOpen).toBe(true);
     expect(WELCOME_SRC).toContain("if (!open) return null;");
     const html = card(W.landingLine("Claude Code", "health-endpoint"));
@@ -162,15 +158,14 @@ describe("the one welcome, in the corner", () => {
     expect(WELCOME_SRC).toMatch(/else if \(wasOpen\)[\s\S]{0,120}markWelcomeTourSeen\(\)/);
   });
 
-  it("names the session Start made, else the focused one, else the first; with none, what MindFlock does", () => {
+  it("names the focused session, else the first; with none, what MindFlock does", () => {
     const rows = [
       { title: "a", program: "claude" },
       { title: "b", program: "codex" },
     ];
-    expect(W.welcomeLine({ agent: "Claude Code", title: "x" }, rows, "b")).toContain("Claude Code is working on x.");
-    expect(W.welcomeLine(null, rows, "b")).toContain("is working on b.");
-    expect(W.welcomeLine(null, rows, null)).toContain("is working on a.");
-    expect(W.welcomeLine(null, [], null)).toBe(W.NO_SESSION_LINE);
+    expect(W.welcomeLine(rows, "b")).toContain("is working on b.");
+    expect(W.welcomeLine(rows, null)).toContain("is working on a.");
+    expect(W.welcomeLine([], null)).toBe(W.NO_SESSION_LINE);
     expect(W.NO_SESSION_LINE).toContain("Needs you tells you when it wants you.");
   });
 });

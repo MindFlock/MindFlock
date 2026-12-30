@@ -121,6 +121,10 @@ export type ExtraOp =
   /** Copy words to the clipboard, here: the card stays (a failed queued
    * start's request, backend core.decisions_start). */
   | { op: "extra"; act: "copy"; text: string }
+  /** Open a page here (a hash such as "#projects/p-inv/finish-line"): it
+   * answers nothing and the card stays (the finish_line card's "Let's
+   * change it…"). */
+  | { op: "extra"; act: "go"; hash: string }
   /** "Where does <project> run once it's merged?" (wave 1.28): the answer
    * goes to PUT /api/projects/production (lib/workOpen saveProduction).
    * "runs" without an `answer` opens the card's own form first. */

@@ -64,9 +64,10 @@ export function usePagesChunk(wanted: boolean): PagesChunk | null {
   return got ?? chunk;
 }
 
-/** The doors: the top bar's Settings, the lower bar's Routes, the Routes
+/** The doors: the top bar's Settings, the lower bar's Routes and Projects'
+ * Numbers, the Routes
  * page's tabs (Canvas), a pane's Code map tab. */
-const DOORS = '#settings-btn, #view-routes-btn, #view-reports-btn, .rp-tab, .tile-tab[data-tab="map"], .home-row';
+const DOORS = '#settings-btn, #view-routes-btn, #lb-projects-numbers, .rp-tab, .tile-tab[data-tab="map"], .home-row';
 
 /** How long after the page settles the chunk is fetched anyway: Home is in
  * it, and Home may be the first pane, so it is ready before the first press

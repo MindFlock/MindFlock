@@ -52,7 +52,7 @@ describe("the one lazy chunk", () => {
       ["components/routes/RoutesPage.tsx", "usePagesChunk(true)"],
       ["components/grid/CodeMapSlot.tsx", "usePagesChunk(ever || active)"],
       ["components/reports/ReportsDoor.tsx", "usePagesChunk(true)"],
-      ["components/firstrun/FirstRunGate.tsx", "usePagesChunk(showing)"],
+      ["components/firstrun/FirstRunGate.tsx", "usePagesChunk(open)"],
     ]) {
       const c = code(door);
       expect(c, door).toContain(pin);

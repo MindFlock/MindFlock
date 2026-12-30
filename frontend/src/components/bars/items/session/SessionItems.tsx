@@ -31,12 +31,14 @@ import {
   prFacts,
   routeItemText,
   sessionPorts,
+  ticketItem,
   type FleetPorts,
 } from "./sessionItemModel";
 
 export const BRANCH_ITEM_ID = "bottom.branch";
 export const ROUTE_ITEM_ID = "bottom.route";
 export const PORTS_ITEM_ID = "bottom.ports";
+export const TICKET_ITEM_ID = "bottom.ticket";
 
 /** How often the ports item asks (the server keeps a reading 30 s). */
 export const PORTS_EVERY_MS = 30_000;
@@ -199,6 +201,20 @@ export function BranchItem({ ctx, folded }: BarItemProps) {
   );
 }
 
+/** The ticket the focused session came from: `SC-123 · In review`, a click
+ * opens it in the tracker. Its state follows the board (the server reads it
+ * every few minutes), "moved to …" for half an hour after it changed. */
+export function TicketItem({ ctx }: BarItemProps) {
+  const inst = useFocusedRow(ctx.session);
+  const t = ticketItem(inst?.ticket, Date.now() / 1000);
+  if (!inst || !t) return null;
+  return (
+    <BarButton label={t.tip} icon="stop-ticket" onClick={t.url ? () => openUrl(t.url) : undefined}>
+      <span className={"bar-ticket" + (t.moved ? " is-moved" : "")}>{t.text}</span>
+    </BarButton>
+  );
+}
+
 export function RouteItem({ ctx }: BarItemProps) {
   const inst = useFocusedRow(ctx.session);
   const text = routeItemText(inst?.flight);
@@ -260,6 +276,18 @@ registerBarItem({
   render: BranchItem,
   visibleWhen: sessionInSight,
   foldAs: { step: FOLD.sessionFacts, to: "short" },
+});
+
+registerBarItem({
+  id: TICKET_ITEM_ID,
+  bar: "bottom",
+  zone: "left",
+  order: 15,
+  label: "Ticket",
+  optional: true,
+  render: TicketItem,
+  visibleWhen: sessionInSight,
+  foldAs: { step: FOLD.sessionFacts, to: "hide" },
 });
 
 registerBarItem({

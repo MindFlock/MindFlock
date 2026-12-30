@@ -67,7 +67,7 @@ const { runDecision, revivingLine } = await import("../lib/decisionsRun");
 const { DecisionsView } = await import("../components/decisions/DecisionsView");
 const { DecisionCard: CardView } = await import("../components/decisions/DecisionCard");
 const { cardFace } = await import("../lib/cardFace");
-const { rowWords } = await import("../components/decisions/GroupedList");
+const { rowSub } = await import("../components/decisions/GroupedList");
 const { refsOf } = await import("../lib/oneList");
 
 (globalThis as Record<string, unknown>).document ??= {
@@ -237,9 +237,9 @@ describe("Steer never dead-ends", () => {
     expect(await runDecision(c, c.approve.op!)).toBe(true);
     expect(calls.some((x) => x.path === "/api/todo/review/c-web/verdict")).toBe(true);
     // The queue's row says it too, as the card does.
-    const sc = { short: "Ready to review", ref: "session:web" };
-    expect(rowWords(sc, new Set(refsOf(c)))).toBe("Closed · Ready to review");
-    expect(rowWords(sc, new Set())).toBe("Ready to review");
+    const sc = { session: { title: "web" }, subject: "", ref: "session:web" } as never;
+    expect(rowSub(sc, (t) => t, new Set(refsOf(c)))).toBe("Closed · web");
+    expect(rowSub(sc, (t) => t, new Set())).toBe("web");
   });
 
   it("a session the server says is gone: the card learns it and turns into a start-fresh card", async () => {

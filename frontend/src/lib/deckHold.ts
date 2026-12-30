@@ -53,6 +53,8 @@ export interface Held {
   want?: string;
   /** Its prompt was not read yet ("Reading the prompt…"). */
   loading?: boolean;
+  /** Its prompt could not be read: it took no answer (AskFace `unread`). */
+  unread?: boolean;
   /** Its exact text is what an answer approves (AskFace `exact`). */
   exact?: boolean;
 }
@@ -64,6 +66,9 @@ export interface AskFace {
   kind: string;
   want?: string;
   loading?: boolean;
+  /** A prompt MindFlock could not read as data: the card took no answer
+   * (its terminal shows live), so its reading later is no change (F2). */
+  unread?: boolean;
   /** Its exact text is what an answer approves (a card about code MindFlock
    * held back): another key is another text, whatever the words say. */
   exact?: boolean;
@@ -83,7 +88,8 @@ const numberedAskKey = (k: string) => k.startsWith("ask:") && k.includes("#");
 
 /** Is `now` the same ask as `was` (the same session's card, perhaps under
  * another key)? Yes when only its reading changed: the same key; a prompt
- * whose text had not come in yet, read now as any prompt kind; the same card
+ * whose text had not come in yet, or that could not be read (it took no
+ * answer), read now as any prompt kind; the same card
  * on the server (`ids`: the server card each stands for, stable for the life
  * of an ask); an older server's prompt redrawn; the same kind asking the same
  * words. Anything else is another question (SPEC §6.1: "an answer can never
@@ -99,7 +105,8 @@ export function sameAsk(was: AskFace, now: AskFace, ids: { was?: string; now?: s
   // Held-back code: the card's key names the hash of its text.
   if (exactAsk(was) || exactAsk(now)) return false;
   if (!was.title || was.title !== now.title) return false;
-  if (was.loading && PROMPT_KINDS.has(now.kind)) return true;
+  // Not read yet, or unread (no answer on it): read now as any prompt kind.
+  if ((was.loading || was.unread) && PROMPT_KINDS.has(now.kind)) return true;
   if (ids.was && ids.was === ids.now) return true;
   if (was.kind !== now.kind) return false;
   // The server numbered both asks, differently: two asks, whatever they say.

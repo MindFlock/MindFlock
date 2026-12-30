@@ -185,13 +185,14 @@ def test_f2_in_a_terminal_clicked_into_is_the_agents(fleet, surface):
 # --------------------------------------------------------------------------
 # Every way to every page, from every other page (judge 3, daily finding 3:
 # Reports' tab did nothing from Incoming, a page drawn over the view).
+# Update 3: Projects took Reports' tab; Reports is Projects' Numbers tab.
 
 #: The six pages, and the hash each one's address starts with.
 PAGES = {
     "terminals": "#terminals",
     "routes": "#routes",
     "needs-you": "#needs-you",
-    "reports": "#reports",
+    "projects": "#projects",
     "incoming": "#incoming",
     "settings": "#settings",
 }
@@ -201,12 +202,12 @@ TABS = {
     "terminals": "#view-terminals-btn",
     "routes": "#view-routes-btn",
     "needs-you": "#todo-btn",
-    "reports": "#view-reports-btn",
+    "projects": "#view-projects-btn",
     "incoming": "#intake-btn",
     "settings": "#settings-btn",
 }
 
-#: The keys (Settings › Keyboard's defaults); Terminals and Reports have no
+#: The keys (Settings › Keyboard's defaults); Terminals and Projects have no
 #: key of their own.
 KEYS = {
     "routes": "Alt+r",
@@ -220,7 +221,7 @@ TOP_BOX = {
     "terminals": ("terminals", "Go to Terminals"),
     "routes": ("go to routes", "Go to Routes"),
     "needs-you": ("needs you", "Needs you — everything waiting on you"),
-    "reports": ("reports", "Reports"),
+    "projects": ("projects", "Projects"),
     "incoming": ("incoming", "Incoming…"),
     "settings": ("open settings", "Open Settings"),
 }
@@ -232,6 +233,7 @@ _SHOWN = """() => {
   let drawn = '';
   if (vis('#incoming-title')) drawn = 'incoming';
   else if (vis('#settings-page')) drawn = 'settings';
+  else if (vis('#projects-page')) drawn = 'projects';
   else if (vis('#reports-page')) drawn = 'reports';
   else if (vis('#decisions-view')) drawn = 'needs-you';
   else if (h.startsWith('#routes') && !h.startsWith('#routes/canvas')) drawn = 'routes';

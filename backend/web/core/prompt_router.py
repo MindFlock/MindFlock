@@ -349,7 +349,7 @@ def _match(
 
 
 #: Words around a typed name that are no part of it ("the docs session").
-_AROUND_NAME = frozenset("the my our this that session agent one".split())
+_AROUND_NAME = frozenset("the my our this that session agent one thing stuff".split())
 
 
 def _names_it(name: str, row: dict) -> bool:
@@ -644,6 +644,12 @@ COMMON_WORDS = frozenset(_repo_guess._stem(w) for w in """
 #: Work verbs that make something new whatever follows ("write the usage
 #: alerts"); the others change what exists when they point at it ("make the
 #: reset tokens last 15 minutes", "rename the export").
+#: "the handbook needs a changelog page": something to make, not a fault.
+_NEEDS_NEW_RE = re.compile(
+    r"\b(?:needs?|wants?|could\s+use|should\s+have)\s+(?:a|an)\s+(?:new\s+)?"
+    r"(?!fix\b|look\b|check\b|rebase\b|restart\b|retry\b|review\b)\w+",
+    re.I,
+)
 _CREATE_RE = re.compile(
     r"^(?:please\s+)?(?:add|create|write|build|set up|setup|implement|"
     r"introduce|generate|draft|design)\b",
@@ -750,7 +756,10 @@ def _by_words(text: str, rows: List[dict]) -> dict:
     if (
         not top["sure"]
         and _name(row) != here
-        and _CREATE_RE.match(_ASKS_FOR_RE.sub("", text, count=1))
+        and (
+            _CREATE_RE.match(_ASKS_FOR_RE.sub("", text, count=1))
+            or _NEEDS_NEW_RE.search(text)
+        )
     ):
         # "add a cookie consent banner": a word in common with login-fix's
         # cookie work, but it makes something new. New first, it second.
@@ -1165,6 +1174,8 @@ _ENTRY_KEYS = (
     "corrects",
     "wrong",
     "repo",
+    # Who sent it: a follow-up follows the same person's last send only.
+    "person",
 )
 
 
@@ -1567,9 +1578,12 @@ def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
     exact, loose = [], []
     for r in sorted(rows, key=lambda r: -len(_name(r))):
         title = _name(r)
-        if not title or not _distinct(title):
+        if not title or not _distinct(_bare(title)):
             continue
-        t = title.lower()
+        # Another computer's session by the name a person calls it (its
+        # title carries the computer: "mac-mini::flaky-tests"): a name
+        # used on two computers is found twice, so it alone says nothing.
+        t = _bare(title).lower()
         if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
             exact.append(r)
             continue
@@ -1579,8 +1593,40 @@ def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
     for found, how in ((exact, "name"), (loose, "words")):
         if len(found) == 1:
             return found[0], how
+        if len(found) == 2 and _bare(_name(found[0])) == _bare(_name(found[1])):
+            # One name on two computers: the one the other words tell
+            # ("flaky tests on ios again": the mac-mini one's simulator).
+            bare = _bare(_name(found[0]))
+            rest = re.sub(
+                r"(?i)(?<![\w-])%s(?![\w-])"
+                % r"[\s_-]+".join(map(re.escape, re.split(r"[-_\s]+", bare))),
+                " ",
+                str(text or ""),
+            )
+            told = _twin_by_words(rest, found[0], found[1])
+            if told is not None:
+                return told[0], how
+            return None, ""
         if len(found) > 1:
             return None, ""
+    # A name the session had before it was renamed keeps reaching it for
+    # good, unless a live session holds that name now.
+    live = {_name(r).split("::")[-1].lower() for r in rows}
+    was = []
+    for r in rows:
+        try:
+            olds = _topics.former_names(r)
+        except Exception:  # noqa: BLE001 — no record: no former names
+            olds = []
+        for o in olds:
+            t = o.lower()
+            if t in live or not _distinct(o):
+                continue
+            if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
+                was.append(r)
+                break
+    if len(was) == 1:
+        return was[0], "name"
     return None, ""
 
 
@@ -1638,6 +1684,11 @@ def place_words(p: Optional[dict]) -> str:
         return "a new session"
     if kind == "idea":
         return "your ideas"
+    if kind == "remind":
+        # Your list (a note for you, no agent): never "anyone" (fault B).
+        return "your list"
+    if kind == "home":
+        return "Home"
     if kind == "schedule":
         return "the schedule"
     if kind == "ticket":
@@ -1656,6 +1707,36 @@ def _same_place(a: Optional[dict], b: Optional[dict]) -> bool:
     if kind == "ticket":
         return a.get("id") == b.get("id")
     return True
+
+
+def _near_fits(text: str, rows: List[dict], target: str) -> List[dict]:
+    """The sessions after ``target`` that fit ``text`` about as well: at
+    least half its evidence, and enough to be likely."""
+    ranked = _topics.rank(_without_projects(text, rows), rows)
+    top = next((f for f in ranked if _name(f["row"]) == target), None)
+    if top is None:
+        return []
+    return [
+        f
+        for f in ranked
+        if _name(f["row"]) != target
+        and not (f["row"].get("closed") or f["row"].get("status") == "closed")
+        and f["evidence"] >= _topics.LIKELY_MIN
+        and f["evidence"] >= 0.5 * top["evidence"]
+    ][: CHOICES_SHOWN - 1]
+
+
+def _up_to(first: List[dict], more: List[dict], last: List[dict]) -> List[dict]:
+    """``first``, then ``more`` (no repeats), then ``last`` (a new session)
+    while there is room: at most four places, every session that fits
+    before a new one."""
+    out: List[dict] = []
+    for c in list(first) + list(more) + list(last):
+        if c and not any(_same_place(c, o) for o in out):
+            out.append(c)
+        if len(out) == CHOICES_SHOWN:
+            break
+    return out
 
 
 def _two(choices: List[dict], fill: List[dict]) -> List[dict]:
@@ -1797,6 +1878,26 @@ def _held(text, why, how, choices, quote=None) -> dict:
     return _piece(text, None, "low", why, how, choices, quote)
 
 
+def _fixed_name_why(t: str, p: dict) -> str:
+    """The reason for a name read through a slip or a run-together word:
+    "You named cart-badge." is untrue of "CartBadge.tsx renders twice"; a
+    file it changed is what was named."""
+    title = str((p.get("to") or {}).get("title") or "")
+    why = str(p.get("why") or "")
+    if not title or not why.startswith("You named %s." % title):
+        return why
+    short = title.split("::")[-1].lower()
+    low = t.lower()
+    if short in low or short.replace("-", " ") in low:
+        return why
+    rest = why[len("You named %s." % title) :]
+    for f in _topics._topics_of({"title": title}).get("files") or {}:
+        base = f.rsplit("/", 1)[-1]
+        if base and base.lower() in low:
+            return "%s is a file it changed.%s" % (base, rest)
+    return "Closest to what you wrote: %s.%s" % (title, rest)
+
+
 def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     """Step 1, per piece: a session the piece names. None: it names none."""
     if not rows:
@@ -1845,9 +1946,17 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     row, how = named_inside(text, rows)
     if row is not None and how == "name":
         title = _name(row)
-        return _piece(
-            text, place_session(title), "high", "You named %s." % title, "name"
-        )
+        why = "You named %s." % title
+        if not re.search(
+            r"(?<![\w-])%s(?![\w-])" % re.escape(title.split("::")[-1].lower()),
+            text.lower(),
+        ):
+            old = next(
+                (o for o in _topics.former_names(row) if o.lower() in text.lower()), ""
+            )
+            if old:
+                why = "%s is the old name of %s." % (old, title)
+        return _piece(text, place_session(title), "high", why, "name")
     return None
 
 
@@ -1968,6 +2077,11 @@ def _named_elsewhere(
         if re.search(said, t, re.I):
             title = "%s::%s" % (dev, name)
             row = next((r for r in rows if _name(r) == title), None)
+            exact = re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name), t, re.I)
+            if row is not None and not exact and _other_project(t, row, rows):
+                # "add a dark theme to the handbook": its words, said of
+                # another project than dark-theme's: work there.
+                continue
             if row is not None:
                 # Reachable (wave 1.35): it goes to its queue there.
                 return _piece(
@@ -2021,9 +2135,28 @@ def _computer_said(computer: str, key: str) -> str:
     spaces, "the" allowed ("on the mac mini")."""
     names = {computer, key}
     alts = [_said(n) for n in names if n and _said(n)]
+    # Every way the computer is said (computer_words.forms): "the mini"
+    # for mac-mini, as the "on the mini: …" lead reads it.
+    for n in names:
+        for f in _cw.forms(n) if n else []:
+            alts.append(r"(?<![\w-])%s(?![\w-])" % _cw._form_re(f))
     if not alts:
         return ""
     return r"\s+on\s+(?:the\s+)?(?:%s)" % "|".join(alts)
+
+
+def _twin_by_words(body: str, mine: dict, theirs: dict) -> Optional[Tuple[dict, str]]:
+    """Of two sessions by one name on two computers, the one the rest of
+    the words tell ("flaky-tests: the simulator run failed again": the
+    mac-mini one works on the iOS simulator) → ``(row, the fact)``: it has a
+    telling fact, and the other none. None: neither, or both."""
+    ranked = _topics.rank(body, [mine, theirs])
+    if len(ranked) != 2:
+        return None
+    top, other = ranked
+    if top["keys"] >= 1 and other["keys"] == 0 and top["evidence"] > other["evidence"]:
+        return top["row"], _sure_why(_topics._why(top, time.time()))
+    return None
 
 
 def _which_computer(text: str, sessions: Iterable, rows: List[dict]) -> Optional[dict]:
@@ -2064,6 +2197,24 @@ def _which_computer(text: str, sessions: Iterable, rows: List[dict]) -> Optional
                     "reason": "You named it: %s on %s." % (name, computer),
                     "choices": [rtitle],
                 }
+            if name in here:
+                # "flaky-tests on the mini mock the network": the name and
+                # its computer side by side say which, addressed or not.
+                lead = re.match(
+                    r"^\s*(?:@|(?:please\s+)?(?:tell|ask)\s+)?" + said + r"[\s:,]*",
+                    plain,
+                    re.I,
+                )
+                body = plain[lead.end() :] if lead else plain
+                return {
+                    "text": _body(body) or plain,
+                    "how": "name",
+                    "target": rtitle,
+                    "new": False,
+                    "confidence": "high",
+                    "reason": "You named it: %s on %s." % (name, computer),
+                    "choices": [rtitle],
+                }
             continue
         if name not in here:
             continue
@@ -2081,6 +2232,20 @@ def _which_computer(text: str, sessions: Iterable, rows: List[dict]) -> Optional
                 "confidence": "high",
                 "reason": "You named it: %s on this computer." % name,
                 "choices": [name],
+            }
+        told = _twin_by_words(got["body"], here[name], rrow)
+        if told is not None:
+            row, fact = told
+            where_ = computer if row is rrow else "this computer"
+            return {
+                "text": got["body"],
+                "how": "name",
+                "target": _name(row),
+                "new": False,
+                "confidence": "high",
+                "reason": "You named %s; the one on %s: %s"
+                % (name, where_, _lower_first(fact)),
+                "choices": [_name(row)],
             }
         return {
             "text": got["body"],
@@ -2191,6 +2356,19 @@ def _computer_piece(
     }
     if comp.get("here"):
         mine = local_rows(rows)
+        if _SAID_NEW_RE.search(t) and not _SAID_NEW_RE.search(body):
+            # "laptop: new session, rename the cart page": the place words
+            # took the cue along; it still says new.
+            p = _piece(
+                body,
+                place_new(body, guess(body)),
+                "high",
+                "A new session, as you said.",
+                "words",
+                quote=t,
+            )
+            p["where"] = where
+            return p
         p = _place_one(body, mine, local_rows(sessions), [], guess, projects)
         p["quote"] = t
         p["where"] = where
@@ -2232,7 +2410,40 @@ def _computer_piece(
                 )
                 p["where"] = where
             return p
+    label = where["label"]
+    said_new = bool(_SAID_NEW_RE.search(t))
+    # "on the rig, new session: label 500 notes…": the person said new;
+    # no session there takes it, however well its words fit.
+    fit = _fits_there(body, there) if comp.get("online") and not said_new else None
+    if fit is None and comp.get("online") and not said_new:
+        held = _goes_on_there(body, there, comp, guess, t)
+        if held is not None:
+            held["where"] = where
+            if held.get("to") is None:
+                return held
+            fit = held.pop("_fit")
+    if fit is not None:
+        row, fact = fit
+        title = str(row.get("_there") or "")
+        p = _piece(
+            body,
+            place_session(title),
+            "high",
+            "On %s, as you said. %s" % (label, fact),
+            "name",
+            quote=t,
+        )
+        p["where"] = where
+        return p
     to = place_on(body, comp, guess)
+    project = _project_there(body, there)
+    there_names = {_repo(r) for r in there if _repo(r)}
+    guessed = (to.get("repo_here") or {}).get("name")
+    if project and (not guessed or guessed not in there_names):
+        # The project its sessions there work in, not this computer's guess
+        # (fieldnotes is not on the rig; tinyml is).
+        to.pop("repo_here", None)
+        to["repo_path"], to["repo_name"] = project
     if not comp.get("online"):
         p = _held(
             body,
@@ -2252,6 +2463,144 @@ def _computer_piece(
         )
     p["where"] = where
     return p
+
+
+#: Words that start a new thing, whatever sessions are there: "start a
+#: sweep…", "kick off…", "train a second tagger…".
+_STARTS_NEW_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:start|begin|kick\s+off|launch|spin\s+up)\b"
+    r"|\b(?:a|another)\s+(?:second|new|separate|fresh)\b",
+    re.I,
+)
+
+
+def _fits_there(body: str, there: List[dict]) -> Optional[Tuple[dict, str]]:
+    """The session among ``there`` (one computer's rows, named bare) that
+    ``body`` plainly goes on with → ``(row, the fact)``, or None: new work
+    there. Sure (session_topics.rank), or the clear best fit with real
+    evidence and no word of its own no session there has ("export the
+    tagger to tflite" is new next to onnx-export)."""
+    if not there or _NEW_SESSION_RE.match(body) or _starts_new(body):
+        return None
+    ranked = _topics.rank(body, [r for r in there if not r.get("closed")])
+    if not ranked:
+        return None
+    top = ranked[0]
+    runner = ranked[1]["evidence"] if len(ranked) > 1 else 0.0
+    if _other_target(body, top["row"], ranked):
+        return None
+    if top["sure"]:
+        return top["row"], _sure_why(top["why"])
+    if (
+        top["evidence"] >= _topics.LIKELY_MIN
+        and top["evidence"] >= _topics.SURE_AHEAD * max(runner, 0.1)
+        and top["keys"] >= 1
+        and not (_topics.own_rare(body, ranked) and not _topics.goes_on(body))
+    ):
+        return top["row"], _sure_why(top["why"])
+    return None
+
+
+def _goes_on_there(
+    body: str, there: List[dict], comp: dict, guess, t: str
+) -> Optional[dict]:
+    """Words that go on with something under way ("check the dns plan
+    again", "the push sound is too loud") on a computer where a session
+    fits them: never a new session there. The fit that is plainly ahead (two
+    telling facts, more than the next has, and 1.4 times its evidence) →
+    ``{"to": …, "_fit": (row, fact)}``; else held, the sessions there that
+    fit first, a new one last. None: the words start something, or nothing
+    there fits."""
+    if not there or _NEW_SESSION_RE.match(body) or _starts_new(body):
+        return None
+    ranked = [
+        f
+        for f in _topics.rank(body, [r for r in there if not r.get("closed")])
+        if f["evidence"] > 0
+    ]
+    if not ranked:
+        return None
+    top = ranked[0]
+    if not _topics.goes_on(body) and (
+        not (top["keys"] >= 1 and top["evidence"] >= _topics.LIKELY_MIN)
+        or _other_target(body, top["row"], ranked)
+        or _topics.own_rare(body, ranked)
+    ):
+        # Words that neither go on with something nor fit a session there
+        # by a telling word, or that say what is new ("export the tagger to
+        # tflite" beside onnx-export): new work there, as before.
+        return None
+    nxt = ranked[1] if len(ranked) > 1 else None
+    if (
+        top["keys"] >= 2
+        and top["evidence"] >= _topics.LIKELY_MIN
+        and (
+            nxt is None
+            or (nxt["keys"] < top["keys"] and top["evidence"] >= 1.4 * nxt["evidence"])
+        )
+        and not _other_target(body, top["row"], ranked)
+    ):
+        return {"to": True, "_fit": (top["row"], _sure_why(top["why"]))}
+    p = _held(
+        body,
+        "On %s: is it for %s, or new work there?"
+        % (_cw.label(comp), _name(top["row"])),
+        "words",
+        [
+            place_session(str(f["row"].get("_there") or _name(f["row"])))
+            for f in ranked[: CHOICES_SHOWN - 1]
+        ]
+        + [place_on(body, comp, guess)],
+        quote=t,
+    )
+    p["_only"] = True  # that computer's places: no fill from here
+    return p
+
+
+def _starts_new(body: str) -> bool:
+    """Words that start a new thing (:data:`_STARTS_NEW_RE`), unless they
+    start something again ("start the eval again on the new checkpoint":
+    the eval that runs there)."""
+    return bool(_STARTS_NEW_RE.search(body)) and not re.search(
+        r"\b(?:again|re-?(?:start|run))\b", body, re.I
+    )
+
+
+_TARGET_RE = re.compile(
+    r"\b(?:to|as|into)\s+(?:an?\s+|the\s+)?(?P<x>[A-Za-z][\w.+-]*)\s*[.!?]?\s*$", re.I
+)
+
+
+def _other_target(text: str, row: dict, ranked: List[dict]) -> bool:
+    """The words end on a target no session has ("export the tagger to
+    tflite", "export notes as pdf") where ``row``'s task line ends on
+    another ("Export the tagger to ONNX"): other work like it, not it."""
+    mine = _TARGET_RE.search(str(text or ""))
+    theirs = _TARGET_RE.search(_headline(row))
+    if not mine or not theirs:
+        return False
+    x, y = mine.group("x").lower(), theirs.group("x").lower()
+    return x != y and _repo_guess._stem(x) in _topics.own_rare(text, ranked)
+
+
+def _project_there(body: str, there: List[dict]) -> Optional[Tuple[str, str]]:
+    """``(path there, name)`` of the project new work on another computer
+    runs in, from the sessions there: the one whose sessions fit the words
+    best, else the only project there."""
+    projects = {}
+    for r in there:
+        if _repo(r) and r.get("path"):
+            projects.setdefault(_repo(r), str(r["path"]))
+    if not projects:
+        return None
+    for f in _topics.rank(body, there):
+        name = _repo(f["row"])
+        if f["evidence"] > 0 and name in projects:
+            return projects[name], name
+    if len(projects) == 1:
+        name, path = next(iter(projects.items()))
+        return path, name
+    return None
 
 
 def _remote_twin_piece(
@@ -2593,6 +2942,23 @@ def _one_option(t: str, rows: List[dict]) -> Optional[dict]:
     )
 
 
+def _focus_not_answer(t: str, row: dict, a: dict, rows: List[dict]) -> Optional[dict]:
+    """Typed with another session in focus ("the font is too small" beside
+    handbook-search, while ios-crash asks about its font loader): words in
+    common don't make it that question's answer. Held, the session in focus
+    first, the answer one press away. None: no other session is in focus."""
+    here = _topics.here_now()
+    if not here or here == _name(row) or not any(_name(r) == here for r in rows):
+        return None
+    return _held(
+        t,
+        "%s asked “%s”. Is this your answer, or for %s?"
+        % (_name(row), first_words(a["text"], 60), here),
+        "words",
+        [place_session(here), dict(place_session(_name(row)), answer=True)],
+    )
+
+
 def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     """A short reply that answers what a session waiting on you asks
     ("postgres", "yes go ahead with redis") → a piece, or None when it is
@@ -2661,6 +3027,10 @@ def _answer_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
                 _two([place_session(title)], [place_new(text, guess(text))]),
             )
         to["choice"] = choice
+    if not a["select"]:
+        held = _focus_not_answer(text, row, a, rows)
+        if held is not None:
+            return held
     asked = first_words(a["text"], 60) if a["text"] else ""
     why = (
         "%s asked “%s”; this goes to it as your answer." % (title, asked)
@@ -2828,6 +3198,17 @@ def _reply_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
             else "%s asked “%s”; this answers No." % (title, asked)
         )
         return _piece(text, to, "high", why, "words")
+    if not words and not a["select"] and _EITHER_OR_RE.search(a["text"] or ""):
+        # "Drop the font, or ship a fallback?": a bare yes picks neither.
+        p = _held(
+            text,
+            "It asks you to choose (“%s”); a yes picks neither. Say which, there."
+            % asked,
+            "words",
+            [place_session(title)],
+        )
+        p["_only"] = True  # its one place: nothing else is offered
+        return p
     to["answer"] = True
     if a["select"]:
         choice = _choice_in(words, a["choices"])
@@ -2846,6 +3227,9 @@ def _reply_piece(text: str, rows: List[dict], guess) -> Optional[dict]:
     )
     return _piece(text, to, "high", why, "words")
 
+
+#: A question that offers two things: "…, or ship a fallback font?".
+_EITHER_OR_RE = re.compile(r"\b(?:or|either)\b[^?]*\?\s*$", re.I)
 
 #: "run it", "do it", "go ahead": an OK for a command.
 _RUN_OK_RE = re.compile(
@@ -2935,11 +3319,156 @@ def _weak(text: str, said: str, row: dict, rows: List[dict]) -> bool:
     return False
 
 
+def _strong_fit(text: str, row: dict, rows: List[dict]) -> bool:
+    """``row`` fits ``text`` with real weight (session_topics: evidence of a
+    sure pick and two telling keys), though not surely enough to send. Its
+    project's name in the words says which project, not which session: it
+    is left out ("the handbook needs a changelog page" beside
+    handbook-search)."""
+    project = _repo(row)
+    if project:
+        text = re.sub(
+            r"(?<![\w-])%s(?![\w-])" % re.escape(project), " ", text, flags=re.I
+        )
+    for f in _topics.rank(text, rows):
+        if f["row"] is row or _name(f["row"]) == _name(row):
+            return f["evidence"] >= _topics.SURE_MIN and f["keys"] >= 2
+    return False
+
+
+def _sure_why(fact: str) -> str:
+    """A sure pick's reason: the scorer's fact (``session_topics.why_line``,
+    "It changed terraform/dns.tf 6 h ago"), without the busy note
+    :func:`_by_words` adds (the wait line says that)."""
+    fact = re.sub(
+        r"\.\s+\S+ is (?:working|waiting on you|busy|in the middle of a turn)[^.]*\.?$",
+        "",
+        fact,
+    )
+    fact = fact.strip().rstrip(".")
+    return (fact + ".") if fact else "It fits its work."
+
+
 def _a_new_one(text: str, title: str) -> bool:
     """The words of ``title`` follow "a", "an", "another" or "new": a new
     thing like it, not that session ("add a dark mode to the emails")."""
     words = r"[\s_-]+".join(re.escape(w) for w in re.split(r"[-_\s]+", title) if w)
     return bool(re.search(r"\b(?:a|an|another|new)\s+%s\b" % words, text, re.I))
+
+
+#: How far ahead by evidence a session with two telling facts must be of
+#: every runner-up that has one, to go without asking (CLEAR_AHEAD), and
+#: what a runner-up may have and still count as nothing (CLEAR_NONE).
+CLEAR_AHEAD = 1.4
+CLEAR_NONE = 0.5
+
+
+def _clear_lead(said: str, rows: List[dict], target: str) -> str:
+    """The reason ``target`` goes without a question though rank is not sure
+    of it, or "": the router's own bar, below rank's (which also feeds the
+    tile hints, where one rare word alone made false hints).
+
+    Alone: it has real evidence (LIKELY_MIN, a telling fact) for two or
+    more telling words, and no other open session has any to speak of
+    ("collapsed sections flicker on load": only sidebar-nav). Ahead: two
+    telling facts or more, where every runner-up that fits at all has one,
+    at least SURE_MIN, and CLEAR_AHEAD times the evidence of each ("ios
+    icon has a black background": app-icons by its task and a prompt;
+    ios-crash by "ios" alone)."""
+    live = [r for r in rows if not (r.get("closed") or r.get("status") == "closed")]
+    ranked = _topics.rank(said, live)
+    top = next((f for f in ranked if _name(f["row"]) == target), None)
+    if top is None or top["keys"] < 1 or top["evidence"] < _topics.LIKELY_MIN:
+        return ""
+    rest = [f for f in ranked if f is not top]
+    if named_inside(said, [f["row"] for f in rest])[0] is not None:
+        # "train a model in tinyml to suggest coupon codes": another
+        # session's whole name in the words is no lead for this one.
+        return ""
+    if _STARTS_NEW_RE.search(said) or _topics._MAKES_RE.match(said):
+        # "spin up a notebook comparing tokenizer speeds": it starts
+        # something; a word in common with a session is no lead.
+        return ""
+    hits = list(top.get("hits") or ())
+    words = {h.split(":", 1)[-1] for h in hits if not h.startswith(("file:", "pr:"))}
+    named = any(h.startswith(("file:", "pr:")) for h in hits)
+    # Two typed words of its own, or a file or PR named outright. Never one
+    # word, even one only it has ("usage numbers look wrong": w130, one
+    # word alone never sends; it is asked, that session first), nor one
+    # word counted twice ("train" in its task and in train.py's path).
+    if not (len(words) >= 2 or named):
+        return ""
+    if len(_topics.terms(said)) >= 2 and all(f["evidence"] < CLEAR_NONE for f in rest):
+        return _topics._why(top, time.time())
+    near = [f for f in rest if f["evidence"] >= _topics.LIKELY_MIN]
+    if (
+        top["keys"] >= 2
+        and top["evidence"] >= _topics.SURE_MIN
+        and all(
+            f["keys"] <= 1 and top["evidence"] >= CLEAR_AHEAD * f["evidence"]
+            # Told from a twin by facts of its own, as rank asks ("that
+            # csv thing": report-csv fits by its name, beside export-csv).
+            and _topics._apart_from_twin(top, f)
+            for f in near
+        )
+    ):
+        return _topics._why(top, time.time())
+    return ""
+
+
+def _new_in_named_project(
+    text: str, said: str, rows: List[dict], guess
+) -> Optional[dict]:
+    """Work in a project the words name whole ("a coupon page in the
+    handbook explaining discounts") that no open session of that project
+    fits by a telling fact: new work there, whatever sessions of other
+    projects share its words (coupon-codes is shopfront's). None: no one
+    project named, it is no work (a question, a fragment, vague), or a
+    session there fits."""
+    low = str(text or "").lower()
+    named = sorted(
+        {
+            _repo(r)
+            for r in rows
+            if _repo(r)
+            and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(_repo(r).lower()), low)
+        }
+    )
+    if len(named) != 1 or not said.strip():
+        return None
+    if _mk.is_question(text) or not_work(text) or vague(said) or _topics.goes_on(said):
+        return None
+    project = named[0]
+    # Closed ones too: "handbook previews for prs broke" is docs-deploy's,
+    # closed or not (reopened, never a second session for it).
+    mine = [r for r in rows if _repo(r) == project]
+    if any(
+        f["keys"] >= 1 and f["evidence"] >= CLEAR_NONE for f in _topics.rank(said, mine)
+    ):
+        # Any telling word a session there has ("the pr preview of the
+        # handbook is 404": docs-deploy's previews) and it is not new.
+        return None
+    mine = [r for r in mine if not (r.get("closed") or r.get("status") == "closed")]
+    g = guess(text) or {}
+    if str(g.get("name") or "") != project:
+        path = next(
+            (
+                str(r.get("path") or "")
+                for r in mine
+                if r.get("path") and not is_remote(r)
+            ),
+            "",
+        )
+        if not path:
+            return None
+        g = {"path": path, "name": project}
+    return _piece(
+        text,
+        place_new(text, g),
+        "high",
+        "New work in %s: no session there is on it." % project,
+        "words",
+    )
 
 
 def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
@@ -2962,6 +3491,10 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             text, place_new(text, guess(text)), "high", "No sessions are open.", "words"
         )
     row, how = named_inside(text, rows)
+    if row is not None and how == "words" and _other_project(text, row, rows):
+        # "add a dark theme to the handbook": dark-theme's words, but the
+        # project named is not dark-theme's: work there, read below.
+        row = None
     if row is not None:
         title = _name(row)
         if how == "words" and _a_new_one(text, title):
@@ -2987,13 +3520,17 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             text,
             place_session(title),
             "high",
-            "Its name is in what you wrote.",
+            "Its name is in what you wrote."
+            + (" On %s." % computer_of(row) if is_remote(row) else ""),
             "words",
         )
     answer = _answer_piece(text, rows, guess)
     if answer is not None:
         return answer
     said = _without_projects(text, rows)
+    fresh = _new_in_named_project(text, said, rows, guess)
+    if fresh is not None:
+        return fresh
     pick = route(said, rows, ask=_no_model)
     sessions = [place_session(c) for c in pick.get("choices") or [] if c]
     by_title = {_name(r): r for r in rows}
@@ -3013,31 +3550,32 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
         # docs-refresh).
         pick = dict(pick, target=None, new=True, sure=False)
         target = None
-    if (
-        target
-        and pick.get("sure")
-        and _weak(text, said, by_title.get(target) or {}, rows)
-    ):
+    weak = bool(target) and _weak(text, said, by_title.get(target) or {}, rows)
+    if target and pick.get("sure") and weak:
         # One word that other sessions share too, or a project named that
         # is not this session's: not strong enough to send on.
         pick = dict(pick, sure=False, how="words")
+    if (
+        target
+        and not pick.get("sure")
+        and not pick.get("lean_new")
+        and not weak
+        and _shares_substance(text, by_title.get(target) or {}, rows, reply=True)
+    ):
+        lead = _clear_lead(said, rows, target)
+        if lead:
+            pick = dict(pick, sure=True, reason=lead)
     if target and pick.get("sure"):
-        # Shared words alone never send (the lead's decision, w130): the
-        # session they point at is the first choice, one key away.
-        others = [place_session(c) for c in pick.get("choices") or [] if c]
-        to = place_session(target)
-        why = "It shares words with %s's task. Is it for %s?" % (target, target)
-        busy = busy_words(by_title.get(target) or {})
-        if busy:
-            # Picked, it waits as a sure match did: for the turn, or behind
-            # the question.
-            to["wait"] = "question" if busy == "waiting on you" else "turn"
-            why = "%s Is it for %s?" % (wait_words(target, to["wait"]), target)
-        return _held(
+        # Sure (session_topics.rank: two telling facts, well ahead of the
+        # next): it goes there, and says the fact (brief w155 — a person
+        # who wrote "mx records missing in dns.tf" should not be asked).
+        # Mere shared words are never sure: the demotions above see to it.
+        return _piece(
             text,
-            why,
+            place_session(target),
+            "high",
+            _sure_why(pick.get("reason") or ""),
             "words",
-            _two([to], others + [place_new(text, guess(text))]),
         )
     if pick.get("new") and not pick.get("target"):
         if vague(said) and not _says_where(text, said):
@@ -3083,6 +3621,21 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             "New work: no session has it yet.",
             "words",
         )
+    if (
+        target
+        and pick.get("lean_new")
+        and not pick.get("sure")
+        and not _strong_fit(said, by_title.get(target) or {}, rows)
+    ):
+        # "add a widget for the notes app": it makes something, and no
+        # session has more than a word or two of it: new work.
+        return _piece(
+            text,
+            place_new(text, guess(text)),
+            "high",
+            "New work: no session is on this yet.",
+            "words",
+        )
     if target and pick.get("lean_new") and not pick.get("sure"):
         return _held(
             text,
@@ -3105,20 +3658,31 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             first["wait"] = "question" if busy == "waiting on you" else "turn"
             why = "%s Is it for %s?" % (wait_words(target, first["wait"]), target)
         elif shared:
-            why = "Only “%s” matches %s's task." % (", ".join(shared[:3]), target)
+            why = "Only “%s” points to %s." % (", ".join(shared[:3]), target)
         else:
             why = "Not sure %s is on this." % target
-        others = [place_session(c) for c in pick.get("choices") or [] if c]
+        closed = {
+            _name(r) for r in rows if r.get("closed") or r.get("status") == "closed"
+        }
+        others = [
+            place_session(c)
+            for c in pick.get("choices") or []
+            if c and (c not in closed or c.split("::")[-1] in text)
+        ]
+        # Every session that fits about as well is offered, not only the
+        # runner-up (the lead's real try, fault B: a session that fitted
+        # was missing from the question).
+        near = [place_session(_name(f["row"])) for f in _near_fits(said, rows, target)]
         return _held(
             text,
             why,
             "words",
-            _two([first], others + [place_new(text, guess(text))]),
+            _up_to([first], near + others, [place_new(text, guess(text))]),
         )
     why = pick.get("reason") or "Not sure where this goes."
     if target and pick.get("confidence") == "high":
         shared = _shared(said, by_title.get(target) or {})
-        why = "Only “%s” matches %s's task." % (", ".join(shared), target)
+        why = "Only “%s” points to %s." % (", ".join(shared[:3]), target)
     return _held(
         text,
         why,
@@ -3219,11 +3783,21 @@ def _finish(
                 + [place_new(piece["text"], p) for p in (projects or [])[:1]],
                 quote=piece["quote"],
             )
+        lately = [
+            place_session(t)
+            for t in _topics.recent_now()
+            if any(_name(r) == t for r in rows)
+        ][:1]
         return _held(
             piece["text"],
-            WHICH_PROJECT,
+            (
+                "Not sure where this goes. You were talking to %s lately."
+                % lately[0]["title"]
+                if lately
+                else WHICH_PROJECT
+            ),
             piece["how"],
-            [place_new(piece["text"], p) for p in (projects or [])[:2]],
+            lately + [place_new(piece["text"], p) for p in (projects or [])[:2]],
             quote=piece["quote"],
         )
     if to and to.get("kind") == "session":
@@ -3334,7 +3908,7 @@ def _with_your_list(p: dict, rows: List[dict]) -> dict:
     """A held piece that could be the person's own (no agent's work in it,
     no question, no command) has Your list among its choices: the second,
     when two or more are already there."""
-    if p.get("to") is not None or p.get("ask"):
+    if p.get("to") is not None or p.get("ask") or p.get("_only"):
         return p
     t = str(p.get("quote") or p.get("text") or "")
     if not t.strip() or _asks_work(t) or _mk.is_question(t) or "\n" in t.strip():
@@ -3350,6 +3924,10 @@ def _with_your_list(p: dict, rows: List[dict]) -> dict:
         return p  # which computer: its places stay as asked
     mine = place_remind(p["text"], "", "")
     if len(ch) >= 2 and not any(c.get("kind") == "new" for c in ch):
+        return p
+    if sum(1 for c in ch if c.get("kind") == "session") >= 2:
+        # Two sessions' work fits it: an agent's, and a session that fits
+        # never gives its place to Your list (the lead's real try, fault B).
         return p
     # Second, where a card that shows two shows it; the other sessions and
     # a new session stay after it (_ask_three).
@@ -3952,6 +4530,10 @@ def _typo_fixed(text: str, rows: List[dict]) -> str:
     row, how = _mk.named(text, rows)
     if row is None or how != "typo":
         return text
+    if _other_project(text, row, rows):
+        # "new app icon for the handbook site": a project named that is
+        # not app-icons' says it is work there, not a slip in a name.
+        return text
     title = _name(row)
     parts = _mk._toks(title)
     toks = list(re.finditer(r"[A-Za-z0-9]+", text))
@@ -3993,6 +4575,256 @@ def _place_one(
     return _new_needs_a_project(t, p, rows, projects, guess)
 
 
+#: "the other one", "no, the other csv one", "not that one": a session
+#: other than the one in focus (or last written to). Group ``kind``: the
+#: words between ("csv", "tagger"), when any.
+_OTHER_RE = re.compile(
+    r"\b(?:the|that)\s+other\s+(?:(?P<kind>[\w.-]+(?:\s+[\w.-]+)?)\s+)?ones?\b"
+    r"|\bthe\s+other\s+(?P<name>[\w.-]+-[\w.-]+)\b"
+    r"|\bnot\s+(?:that|this)\s+one\b",
+    re.I,
+)
+#: The words that only point ("no", "I meant", "send it to"), taken off
+#: before what is left is read as the work.
+_OTHER_FILLER_RE = re.compile(
+    r"^\W*(?:no|nope|oops|sorry|i\s+meant|meant|send\s+(?:it|this)\s+to|"
+    r"go\s+to|to|for|and|also|too|it|this|please|on|the|one)\b\W*",
+    re.I,
+)
+
+
+def _bare(title: str) -> str:
+    return str(title or "").split("::")[-1]
+
+
+def _other_one_piece(
+    t: str,
+    rows: List[dict],
+    guess,
+    projects: Optional[List[dict]],
+    comps: Optional[List[dict]],
+) -> Optional[dict]:
+    """ "The other one" is never the session in focus, nor the one the last
+    message went to (it was the follow-up rule's pick, and so went exactly
+    where the person said it should not). The same name on another computer
+    when the words name one ("the other bump-deps"); the one session the
+    rest of the words fit; else a question offering the sessions most like
+    the one it is not ("no, the other one" after export-csv: report-csv,
+    osprey-csv, …). None when the words don't say "the other"."""
+    m = _OTHER_RE.search(t)
+    if m is None:
+        return None
+    away = _topics.here_now()
+    live = [r for r in rows if not (r.get("closed") or r.get("status") == "closed")]
+    pool = [r for r in live if _name(r) != away]
+    # The computer said ("the other one on the rig"): only its sessions.
+    rest = (t[: m.start()] + " " + t[m.end() :]).strip()
+    where = _cw.find(rest, comps or [], _taken_names(rows, projects)) if comps else None
+    if where is not None and len(where["computers"]) == 1:
+        comp = where["computers"][0]
+        key = str(comp.get("key") or "")
+        pool = [
+            r
+            for r in pool
+            if (
+                not is_remote(r) if comp.get("here") else _name(r).split("::")[0] == key
+            )
+        ]
+        rest = where["text"]
+    named = m.group("name") or ""
+    kind = (m.group("kind") or "").strip()
+    if kind and not named:
+        # "the other tagger one": the one other session whose name has the
+        # word ("tagger" → eval-tagger, after train-tagger).
+        parts = [
+            r
+            for r in pool
+            if kind.lower() in re.split(r"[-_]+", _bare(_name(r)).lower())
+        ]
+        if len(parts) == 1:
+            named = _bare(_name(parts[0]))
+    for word in [named, kind, rest]:
+        same = [r for r in pool if word and _bare(_name(r)).lower() == word.lower()]
+        if not same:
+            same = [
+                r
+                for r in pool
+                if word
+                and re.search(
+                    r"(?<![\w-])%s(?![\w-])" % re.escape(_bare(_name(r)).lower()),
+                    word.lower(),
+                )
+            ]
+        if len(same) == 1:
+            title = _name(same[0])
+            body = _OTHER_FILLER_RE.sub(
+                "",
+                re.sub(
+                    r"(?i)(?<![\w-])%s(?![\w-])" % re.escape(_bare(title)), " ", rest
+                ),
+            ).strip(" :,.-")
+            return _piece(
+                _body(body) if body else t,
+                place_session(title),
+                "high",
+                "The other one: %s on %s."
+                % (_bare(title), computer_of(same[0]) or "this computer"),
+                "name",
+                quote=t,
+            )
+    work = rest
+    for _ in range(4):
+        work = _OTHER_FILLER_RE.sub("", work).strip(" :,.-")
+    said = " ".join(x for x in (kind, work) if x)
+    ranked = [f for f in _topics.rank(said, pool) if f["evidence"] > 0] if said else []
+    if ranked and work and len(_topics.terms(work)) >= 2:
+        top = ranked[0]
+        runner = ranked[1]["evidence"] if len(ranked) > 1 else 0.0
+        if top["sure"] or (
+            top["evidence"] >= _topics.LIKELY_MIN
+            and top["evidence"] >= _topics.SURE_AHEAD * max(runner, 0.1)
+            and top["keys"] >= 1
+        ):
+            title = _name(top["row"])
+            return _piece(
+                _body(work),
+                place_session(title),
+                "high",
+                "The other one: %s" % _sure_why(top["why"]),
+                "words",
+                quote=t,
+            )
+    twins = [_name(r) for r in pool if away and _bare(_name(r)) == _bare(away)]
+    if ranked:
+        offers = [_name(f["row"]) for f in ranked]
+    else:
+        # Nothing in the words: the sessions most like the one it is not.
+        like = next((r for r in rows if _name(r) == away), None)
+        base = " ".join(
+            x for x in (_headline(like or {}), _bare(away).replace("-", " ")) if x
+        )
+        offers = (
+            [_name(f["row"]) for f in _topics.rank(base, pool) if f["evidence"] > 0]
+            if base
+            else []
+        )
+        # The same name on another computer first: "the other one" after
+        # flaky-tests is most likely the other flaky-tests.
+        offers = twins + [o for o in offers if o not in twins]
+    why = (
+        "“The other one”: which? Not %s." % _bare(away)
+        if away
+        else "“The other one”, but nothing was written to just now: which?"
+    )
+    return _held(
+        t,
+        why,
+        "words",
+        [place_session(o) for o in offers[:CHOICES_SHOWN]],
+    )
+
+
+#: What is left of "now the mac-mini one" / "do the same on the rig" once
+#: the computer is taken out: words that only point back.
+_TWIN_LEFT_RE = re.compile(
+    r"^(?:(?:now|ok|okay|and|also|then|please|pls)(?:[\s,]+|$))*"
+    r"(?:(?:do|run|try|send)\s+)?(?:(?:the|that)\s+)?"
+    r"(?:same(?:\s+thing)?(?:\s+there)?|one|it|this|that|too)?"
+    r"(?:\s+(?:too|as\s+well|also|please))?$",
+    re.I,
+)
+
+
+def _twin_there_piece(
+    t: str,
+    rows: List[dict],
+    projects: Optional[List[dict]],
+    comps: Optional[List[dict]],
+) -> Optional[dict]:
+    """ "now the mac-mini one", "do the same on the rig" right after a
+    message to bump-deps: bump-deps on that computer, when one by that name
+    runs there, with the last message carried along so its agent knows what
+    "the same" is. Never a new session on that computer named "do the
+    same". None: the words say more, or no session by that name runs
+    there."""
+    if not comps or len(t.split()) > 8:
+        return None
+    here = _topics.here_now()
+    if not here or not any(_name(r) == here for r in rows):
+        return None
+    taken = _taken_names(rows, projects)
+    where = _cw.find(t, comps, taken)
+    if where is None:
+        # "now the mac-mini one": the computer said without "on".
+        m = re.search(r"\b(?:the|that)\s+(?P<c>[\w' .-]{2,30}?)\s+one\b", t, re.I)
+        got = _cw.find("on " + m.group("c"), comps, taken) if m else None
+        if got is not None and not got["text"].strip():
+            where = dict(got, text=t[: m.start()] + " " + t[m.end() :])
+    if where is None or len(where["computers"]) != 1:
+        return None
+    left = re.sub(r"[^\w\s'-]+", " ", where["text"]).strip()
+    left = re.sub(r"\s+", " ", left)
+    if not _TWIN_LEFT_RE.match(left):
+        return None
+    comp = where["computers"][0]
+    key = str(comp.get("key") or "")
+    bare = _bare(here)
+    twin = next(
+        (
+            r
+            for r in rows
+            if _name(r) != here
+            and _bare(_name(r)) == bare
+            and not (r.get("closed") or r.get("status") == "closed")
+            and (
+                not is_remote(r) if comp.get("here") else _name(r).split("::")[0] == key
+            )
+        ),
+        None,
+    )
+    before = _topics.sent_text_now()
+    if twin is None:
+        # "do the same on the rig" after refund-api, and no refund-api runs
+        # there: which of its sessions (or a new one) is asked, never a new
+        # session called "do the same".
+        there = [
+            r
+            for r in rows
+            if not (r.get("closed") or r.get("status") == "closed")
+            and (
+                not is_remote(r) if comp.get("here") else _name(r).split("::")[0] == key
+            )
+        ]
+        ranked = [f for f in _topics.rank(before or bare, there) if f["evidence"] > 0]
+        offer = [f["row"] for f in ranked] or _recent_first(there)
+        said = "%s\n\n(What I asked %s before: %s)" % (t, here, before) if before else t
+        p = _held(
+            said,
+            "No %s on %s: which session there, or a new one?" % (bare, _cw.label(comp)),
+            "words",
+            [place_session(_name(r)) for r in offer[: CHOICES_SHOWN - 1]]
+            + (
+                [place_new(said)]
+                if comp.get("here")
+                else [place_on(before or t, comp, None)]
+            ),
+            quote=t,
+        )
+        p["_only"] = True  # its places are that computer's: no fill from here
+        return p
+    said = "%s\n\n(What I asked %s before: %s)" % (t, here, before) if before else t
+    p = _piece(
+        said,
+        place_session(_name(twin)),
+        "high",
+        "The %s on %s, as you said." % (bare, computer_of(twin) or "this computer"),
+        "name",
+        quote=t,
+    )
+    p["follow"] = True
+    return p
+
+
 def _place_where(
     t: str,
     rows: List[dict],
@@ -4002,13 +4834,47 @@ def _place_where(
     projects: Optional[List[dict]] = None,
     computers: Optional[List[dict]] = None,
 ) -> dict:
-    """:func:`_place_one`, after the computer the words say (``on ml-rig``)
-    and a name two computers share."""
-    return (
-        _computer_piece(t, rows, sessions, remote, guess, projects, computers)
+    """:func:`_place_one`, after "the other one", the computer the words
+    say (``on ml-rig``) and a name two computers share."""
+    p = (
+        _other_one_piece(t, rows, guess, projects, computers)
+        or _twin_there_piece(t, rows, projects, computers)
+        or _computer_piece(t, rows, sessions, remote, guess, projects, computers)
         or _remote_twin_piece(t, rows, sessions)
         or _place_one(t, rows, sessions, remote, guess, projects)
     )
+    return _called(p, t, rows, projects, sessions)
+
+
+def _called(
+    p: dict,
+    t: str,
+    rows: Optional[List[dict]] = None,
+    projects: Optional[List[dict]] = None,
+    sessions: Optional[List[dict]] = None,
+) -> dict:
+    """A new session the words name ("start a new session … called
+    u5-here") is named that, exactly, wherever it starts (here or on
+    another computer). Never a session that exists: only a start."""
+    to = p.get("to") or {}
+    if to.get("kind") != "new" or to.get("named") or not _SAID_NEW_RE.search(t):
+        return p
+    m = _CALLED_RE.search(t)
+    if m:
+        to["title"], to["named"] = m.group(1).strip(".-"), True
+    words = str(p.get("text") or "")
+    if _NEW_SESSION_RE.match(words):
+        # The words the agent gets: the work, without the cue, the name and
+        # where ("start a new session in tinyml called u5-rig that …").
+        everyone = list(rows or []) + [
+            r for r in sessions or [] if isinstance(r, dict) and "::" in _name(r)
+        ]
+        known = [{"name": _repo(r), "path": ""} for r in everyone if _repo(r)]
+        done = _said_new(words, lambda _b: None, list(projects or []) + known, [])
+        if done is not None:
+            p["quote"] = p.get("quote") or words
+            p["text"] = done["text"]
+    return p
 
 
 #: A verb MindFlock does to a session, at the start (after "please", "can
@@ -4025,6 +4891,8 @@ def _no_command_typed(t: str, p: dict) -> dict:
     """A command verb at the start: held with its place as the first choice,
     never typed into a session nor started as a new one."""
     to = p.get("to") or {}
+    if to.get("answer") or p.get("follow"):
+        return p  # an answer, or words for the session you talk to
     if to.get("kind") not in ("session", "new") or not _COMMAND_LEAD_RE.match(
         t.strip()
     ):
@@ -4097,6 +4965,57 @@ def _known_projects(rows: List[dict], projects) -> List[Tuple[str, str]]:
     return list(out.items())
 
 
+def like_work(
+    t: str, rows: List[dict], projects: Optional[List[dict]] = None
+) -> Optional[dict]:
+    """The project of the work ``t`` is like, when its words name none: the
+    session (on any computer) that fits it plainly, if its project is
+    checked out here → a guess (``{"kind": "repo", "path", "name", "why",
+    "confident": True}``) that says so ("like terraform-dns's work"). None
+    when no session fits well, or two projects' sessions fit alike."""
+    known = dict(_known_projects(local_rows(rows), projects or []))
+    if not known:
+        return None
+    ranked = _topics.rank(t, [r for r in rows if _repo(r)])
+    if not ranked:
+        return None
+    top = ranked[0]
+    by_name = any(f[1][0] == "name" for f in top["facts"][:2])
+    if top["evidence"] < _topics.LIKELY_MIN or not (top["keys"] >= 2 or by_name):
+        return None  # one word of a task line ("a total line") is no clue
+    name = _repo(top["row"])
+    if not known.get(name):
+        return None
+    runner = next((f for f in ranked[1:] if _repo(f["row"]) != name), None)
+    if runner and runner["evidence"] >= _topics.TWIN_SHARE * top["evidence"]:
+        return None
+    return {
+        "kind": "repo",
+        "path": known[name],
+        "name": name,
+        "why": "like %s's work"
+        % str(top["row"].get("name") or _name(top["row"])).split("::")[-1],
+        "confident": True,
+    }
+
+
+def with_like_work(guess, rows: List[dict], projects: Optional[List[dict]] = None):
+    """``guess`` that, when it finds no project, falls back on
+    :func:`like_work`."""
+
+    def g(t: str) -> Optional[dict]:
+        got = guess(t) if guess else None
+        if (
+            got
+            and got.get("path")
+            and (got.get("confident") or got.get("kind") == "repo")
+        ):
+            return got
+        return like_work(t, rows, projects) or got
+
+    return g
+
+
 def _new_needs_a_project(t: str, p: dict, rows: List[dict], projects, guess) -> dict:
     """New work starts by itself only in a project the words name, or the
     only one there is; else it asks, the best guess first."""
@@ -4108,6 +5027,9 @@ def _new_needs_a_project(t: str, p: dict, rows: List[dict], projects, guess) -> 
     known = _known_projects(rows, projects)
     if len(known) <= 1 or not to.get("repo_path") or _project_named(t, rows, projects):
         return p  # none guessed: the which-project question asks already
+    g = guess(t) if guess else None
+    if g and g.get("confident") and g.get("path") == to.get("repo_path"):
+        return p  # sure of the project (its words, or work it is plainly like)
     alts = [
         place_new(t, {"path": path, "name": name})
         for name, path in known
@@ -4133,6 +5055,8 @@ def _ask_three(p: dict, rows: List[dict], guess) -> dict:
     no session offered waits on you: the words may answer it)."""
     if p.get("to") or p.get("how") != "words" or p.get("ask") is not None:
         return p
+    if p.get("_only"):
+        return p
     ch = p.get("choices") or []
     if not ch or any(c.get("kind") not in ("session", "new", "idea") for c in ch):
         return p
@@ -4143,10 +5067,17 @@ def _ask_three(p: dict, rows: List[dict], guess) -> dict:
         return p  # which project, or which of these sessions: asked as it is
     text = str(p.get("text") or "")
     ranked = _topics.rank(text, rows)
+    # A closed session is offered only when it fits best of all (a
+    # follow-up to finished work); else live sessions that fit take the
+    # places (the lead's real try, fault B: a closed one was offered).
+    best_live = max(
+        (f["evidence"] for f in ranked if not f["row"].get("closed")), default=0.0
+    )
     pool = [
         f
         for f in ranked
-        if not f["row"].get("closed") or f["evidence"] >= _topics.LIKELY_MIN
+        if not f["row"].get("closed")
+        or (f["evidence"] >= _topics.LIKELY_MIN and f["evidence"] > best_live)
     ]
     by = {_name(f["row"]): f for f in ranked}
     sessions = [dict(c) for c in ch if c.get("kind") == "session"][:ASK_SESSIONS]
@@ -4188,6 +5119,8 @@ def _no_question_sent(t: str, p: dict, rows: List[dict]) -> dict:
     send). Not when the words address it themselves ("@x why …") nor when
     it waits on you (then a question may be the answer)."""
     to = p.get("to") or {}
+    if p.get("follow"):
+        return p  # asked of the session you are talking to: it answers
     if (
         not to
         and p.get("ask") is None
@@ -4231,6 +5164,367 @@ def _no_question_sent(t: str, p: dict, rows: List[dict]) -> dict:
     return _status_piece(t, str(to.get("title") or ""))
 
 
+#: Words that ask for a new session outright ("new session: …", "start a
+#: fresh one for …", "new: …"): never a follow-up of the last send.
+_NEW_SESSION_RE = re.compile(
+    r"^\s*(?:new\s*:|(?:a\s+|start\s+(?:a\s+)?)?(?:new|fresh|separate)\s+"
+    r"(?:session|agent|one)\b|start\s+(?:a\s+)?(?:new|fresh)\b)",
+    re.I,
+)
+
+
+def follow_why(sent_at: Optional[float], now: Optional[float] = None) -> str:
+    """The reason a follow-up went to the session in focus, in words a
+    person agrees with (the session's name is shown beside it)."""
+    if sent_at:
+        return "You were just talking to it."
+    return "It is the session you have open."
+
+
+def _focus_piece(
+    t: str, rows: List[dict], guess, projects: Optional[List[dict]] = None
+) -> Optional[dict]:
+    """A follow-up goes where the person was just talking (brief w155): the
+    session in focus, when the page names one (``here``), or the one the
+    last message went to a few minutes ago (``session_topics.sent_at_now``)
+    — unless the words say otherwise: they ask for a new session, name a
+    project that is not its own, or fit another session clearly better (a
+    sure pick, or real evidence where it has none). Typed on the screen
+    alone (no send just before), words that open new work and share
+    nothing with it are new work, not a follow-up. None: the usual steps."""
+    here = _topics.here_now()
+    row = next((r for r in rows if _name(r) == here), None) if here else None
+    if row is None or _NEW_SESSION_RE.match(t):
+        return None
+    same = _SAME_FOR_RE.match(t)
+    if same and _topics.sent_at_now():
+        # Just sent there: "the same" is that message. On screen only
+        # ("same for the settings page" beside dark-mode), it is read as usual.
+        return _same_elsewhere(t, same.group("x"), here, rows)
+    if _other_project(t, row, rows):
+        return None
+    if any(n != _repo(row) for n in _projects_named_in(t, rows, projects)):
+        return None
+    ranked = _topics.rank(t, rows)
+    if not ranked:
+        return None
+    mine = next((f for f in ranked if _name(f["row"]) == here), None)
+    mine_ev = mine["evidence"] if mine else 0.0
+    top = ranked[0]
+    sent_at = _topics.sent_at_now()
+    if top is not mine:
+        if top["sure"] and top["evidence"] > mine_ev:
+            return None
+        if (
+            top["evidence"] >= _topics.SURE_MIN
+            and top["keys"] >= 2
+            and mine_ev < _topics.LIKELY_MIN
+        ):
+            return None
+    if not sent_at and _edit_of_it(t, ranked, mine):
+        # On screen, a code edit in generic words ("rename the variable",
+        # "add a test"): the work in front of you, which no other session
+        # fits better.
+        p = _piece(t, place_session(here), "high", follow_why(sent_at), "words")
+        p["follow"] = True
+        return p
+    if not sent_at and _topics.goes_on(t) and not vague(t):
+        # On screen, an instruction that goes on with it ("make it smaller
+        # on mobile"): it, unless another session fits the words.
+        if all(
+            f is mine or f["evidence"] < _topics.LIKELY_MIN or f["keys"] < 1
+            for f in ranked
+        ):
+            p = _piece(t, place_session(here), "high", follow_why(sent_at), "words")
+            p["follow"] = True
+            return p
+        return None
+    if not sent_at:
+        # On screen only: the words must be its own — it the best fit, with
+        # real evidence, well ahead of the next ("export notes as pdf" fits
+        # every notes session a little: no follow-up of the one on screen).
+        # "it still doesnt work" beside it is asked, it first: having a
+        # session open is not having just talked to it.
+        runner = next((f for f in ranked if f is not mine), None)
+        if (
+            top is not mine
+            or mine["evidence"] < _topics.LIKELY_MIN
+            or mine["keys"] < 1
+            or (runner and runner["evidence"] >= _topics.TWIN_SHARE * mine_ev)
+        ):
+            return None
+    p = _piece(t, place_session(here), "high", follow_why(sent_at), "words")
+    p["follow"] = True
+    return p
+
+
+#: Words of a code edit that name no work of their own: "rename the
+#: variable", "add a test", "fix the typo in the comment".
+_EDIT_WORDS = frozenset(_repo_guess._stem(w) for w in """
+    rename variable variables function functions method methods class classes
+    comment comments docstring docstrings type types typing hint hints test
+    tests unit case cases assert asserts log logs logging print prints import
+    imports lint linter format typo typos name names arg args argument
+    arguments param params parameter parameters return value values constant
+    constants file files line lines helper helpers refactor extract inline
+    simplify split move delete remove add fix update change cleanup clean up
+    tidy check run rerun commit push it this that the a an to in of for
+    """.split())
+
+
+def _edit_of_it(t: str, ranked: List[dict], mine: Optional[dict]) -> bool:
+    """Whether ``t`` is a short code edit in generic words only ("rename the
+    variable", "add a test"), that no other session fits by a telling fact:
+    the session on screen's, as nothing else in it says where."""
+    words = _repo_guess._WORD_RE.findall(str(t or "").lower())
+    if not words or len(words) > 6 or _mk.is_question(t):
+        return False
+    if any(_repo_guess._stem(w) not in _EDIT_WORDS for w in words):
+        return False
+    return all(
+        f is mine or f["keys"] < 1 or f["evidence"] < _topics.LIKELY_MIN for f in ranked
+    )
+
+
+#: "same as before but for invoices", "do the same for the report": the
+#: last message again, for another piece of work.
+_SAME_FOR_RE = re.compile(
+    r"^\s*(?:(?:now|ok|and|also|then)[\s,]+)*(?:do\s+)?(?:the\s+)?same"
+    r"(?:\s+thing)?(?:\s+as\s+(?:before|that|last\s+time|above))?[\s,]+"
+    r"(?:but\s+)?(?:for|in|on|with|to)\s+(?:the\s+)?(?P<x>\S.*)$",
+    re.I,
+)
+
+
+def _same_elsewhere(t: str, x: str, here: str, rows: List[dict]) -> Optional[dict]:
+    """ "same as before but for invoices": the session ``x`` names (not the
+    one just talked to), with the last message's words carried along so its
+    agent knows what "the same" is. Unclear: held, the likeliest first."""
+    others = [r for r in rows if _name(r) != here and not r.get("closed")]
+    ranked = _topics.rank(x, others)
+    before = _topics.sent_text_now()
+    said = t
+    if before:
+        said = "%s\n\n(What I asked %s before: %s)" % (t, here, before)
+    mine = next((r for r in rows if _name(r) == here), None)
+    if mine is not None:
+        # "same for android" right after app-icons ("New app icons for iOS
+        # and Android"): its own work names it, and no other session's does.
+        own = [
+            f
+            for f in _topics.rank(x, [r for r in rows if not r.get("closed")])
+            if _name(f["row"]) == here
+        ]
+        if (
+            own
+            and own[0]["keys"] >= 1
+            and own[0]["evidence"] >= _topics.LIKELY_MIN
+            and all(f["keys"] < 1 or f["evidence"] < _topics.LIKELY_MIN for f in ranked)
+        ):
+            p = _piece(
+                t,
+                place_session(here),
+                "high",
+                "The same again, for %s: %s"
+                % (
+                    x.strip(),
+                    _lower_first(_sure_why(_topics._why(own[0], time.time()))),
+                ),
+                "words",
+            )
+            p["follow"] = True
+            return p
+    if (
+        ranked
+        and ranked[0]["evidence"] >= _topics.LIKELY_MIN
+        and ranked[0]["keys"] >= 1
+        and (len(ranked) < 2 or ranked[0]["score"] >= 1.5 * ranked[1]["score"])
+    ):
+        title = _name(ranked[0]["row"])
+        p = _piece(
+            said,
+            place_session(title),
+            "high",
+            "The same as your last message to %s; %s"
+            % (here, _lower_first(_sure_why(ranked[0]["why"]))),
+            "words",
+            quote=t,
+        )
+        p["follow"] = True
+        return p
+    return _held(
+        said,
+        "The same as your last message to %s, but for which session?" % here,
+        "words",
+        [place_session(_name(f["row"])) for f in ranked[:3]],
+        quote=t,
+    )
+
+
+_SAID_NEW_RE = re.compile(r"\b(?:new|fresh|separate)\s+(?:session|agent)\b", re.I)
+_NEW_SESSION_BODY_RE = re.compile(
+    r"^[\s,:;.\u2014\u2013-]*(?:(?:to|for|that|which|and)\s+)?", re.I
+)
+
+
+#: "… called u5-here …", "named login-fix": the name the person gives a new
+#: session.
+_CALLED_RE = re.compile(
+    r"\b(?:called|named)\s+[\"'“‘]?([A-Za-z0-9][\w.-]*)[\"'”’]?", re.I
+)
+#: "here", "on this computer", "in <project>" right after the cue: where,
+#: not the work.
+_HERE_WORDS_RE = re.compile(r"^(?:here|on this (?:computer|machine))\b[\s,]*", re.I)
+
+
+def _said_new(
+    t: str,
+    guess,
+    projects: Optional[List[dict]] = None,
+    rows: Optional[List[dict]] = None,
+) -> Optional[dict]:
+    """ "new session, rename the cart page", "start a new session to …": the
+    person said new; the work after the cue starts one (in the project its
+    words fit, else asked which). "called X" names it X exactly, and "in
+    <project>" is where (a closed session of that name is not reopened:
+    the lead's real try, fault C)."""
+    cue = _NEW_SESSION_RE.match(t)
+    if not cue:
+        return None
+    rest = t[cue.end() :]
+    called = _CALLED_RE.search(rest)
+    name = called.group(1).strip(".-") if called else ""
+    if called:
+        rest = rest[: called.start()] + " " + rest[called.end() :]
+    body = _NEW_SESSION_BODY_RE.sub("", rest, count=1).strip()
+    body = _HERE_WORDS_RE.sub("", body).strip()
+    repo = None
+    m = re.match(r"^(?:in|for)\s+([\w.-]+)\b[\s,]*", body, re.I)
+    if m:
+        known = [pr for pr in projects or [] if isinstance(pr, dict)] + [
+            {"name": _repo(r), "path": r.get("path")}
+            for r in rows or []
+            if _repo(r) and r.get("path") and "::" not in _name(r)
+        ]
+        hit = next(
+            (
+                pr
+                for pr in known
+                if str(pr.get("name") or "").lower() == m.group(1).lower()
+            ),
+            None,
+        )
+        if hit is not None:
+            repo = hit
+            body = body[m.end() :]
+    body = _NEW_SESSION_BODY_RE.sub("", body, count=1).strip()
+    if len(body.split()) < 2:
+        return None
+    body = _cap(body)
+    if repo is None:
+        repo = guess(body)
+    to = place_new(body, repo)
+    if name:
+        to["title"], to["named"] = name, True
+    why = "A new session, as you said."
+    if name:
+        why = "A new session called %s, as you said." % name
+    return _piece(body, to, "high", why, "words", quote=t)
+
+
+def _answers_by_words(t: str, rows: List[dict]) -> Optional[dict]:
+    """A short line that picks, in its own words, one of the things a
+    waiting session's question offers ("ship the fallback font" to "Drop
+    the custom font, or ship a fallback font?") → its answer. Only when one
+    session's question shares two telling words with it, and no other's."""
+    words = [w for w in _reply_words(t) if w not in COMMON_WORDS]
+    if not words or len(_repo_guess._WORD_RE.findall(t)) > ANSWER_WORDS_MAX:
+        return None
+    hits = []
+    for r in rows:
+        if r.get("closed") or busy_words(r) != "waiting on you":
+            continue
+        a = _asked(r)
+        if a["kind"] != "question" or a["select"]:
+            continue
+        shared = set(words) & set(_repo_guess.words(a["text"]))
+        if len(shared) >= 2:
+            hits.append((r, a))
+    if len(hits) != 1:
+        return None
+    row, a = hits[0]
+    held = _focus_not_answer(t, row, a, rows)
+    if held is not None:
+        return held
+    to = place_session(_name(row))
+    to["answer"] = True
+    p = _piece(
+        t,
+        to,
+        "high",
+        "%s asked “%s”; this goes to it as your answer."
+        % (_name(row), first_words(a["text"], 60)),
+        "words",
+    )
+    p["follow"] = True
+    return p
+
+
+def _projects_named_in(
+    t: str, rows: List[dict], projects: Optional[List[dict]]
+) -> List[str]:
+    """The projects ``t`` names (by their folder name)."""
+    low = str(t or "").lower()
+    return [
+        n
+        for n in _projects_of(rows, projects)
+        if n and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n.lower()), low)
+    ]
+
+
+#: An absolute path in the words ("/home/me/src/tinyml/train.py:40"), its
+#: line number off.
+_ABS_PATH_RE = re.compile(r"(?<![\w.~-])(/(?:[\w.@+-]+/)+[\w.@+-]+)(?::\d+(?::\d+)?)?")
+
+
+def _path_piece(t: str, rows: List[dict]) -> Optional[dict]:
+    """A path pasted from a session's checkout, on its own computer
+    ("/home/me/src/tinyml/data/dedupe.py keeps 2 copies"), of a file one
+    session there changed: that session. The checkout's root says which
+    computer and project, the rest of the path which file; a file no
+    session there changed, or several did, is left to the words. None:
+    no such path."""
+    hits: Dict[str, dict] = {}
+    for m in _ABS_PATH_RE.finditer(str(t or "")):
+        path = m.group(1).rstrip(".,;:)")
+        roots = [
+            r
+            for r in rows
+            if r.get("path")
+            and not (r.get("closed") or r.get("status") == "closed")
+            and (path + "/").startswith(str(r["path"]).rstrip("/") + "/")
+        ]
+        if not roots:
+            continue
+        for r in roots:
+            rel = path[len(str(r["path"]).rstrip("/")) + 1 :]
+            files = (_topics._topics_of(r).get("files") or {}) if rel else {}
+            if rel and rel in files:
+                hits[_name(r)] = {"row": r, "file": rel}
+    if len(hits) != 1:
+        return None
+    ((title, hit),) = hits.items()
+    where = computer_of(hit["row"])
+    return _piece(
+        t,
+        place_session(title),
+        "high",
+        "%s is a file it changed%s."
+        % (hit["file"].rsplit("/", 1)[-1], (" on %s" % where) if where else ""),
+        "words",
+    )
+
+
 def _placed(
     t: str,
     rows: List[dict],
@@ -4241,17 +5535,38 @@ def _placed(
 ) -> dict:
     """Steps 7–10 of the brief's order: a session named, an answer to what
     waits, shared words, new work."""
+    if _NEW_SESSION_RE.match(t):
+        # "start a new session in pass-test …": a name inside is where or
+        # what, never the place (a closed pass-test is not reopened).
+        p = _said_new(t, guess, projects, rows)
+        if p is not None:
+            return p
     fixed = _typo_fixed(t, rows)
-    p = _lead_addressee(t, rows) or _by_name(fixed, rows)
-    p = p or _unknown_name(t, rows, guess)
+    p = _lead_addressee(t, rows) or _by_name(fixed, rows) or _by_nickname(t, rows)
+    p = p or _path_piece(t, rows) or _unknown_name(t, rows, guess)
     if p is not None:
         if fixed != t:
             # The slip was put right to read the name; the words go as typed.
             p["quote"] = t
             if p["text"] in (fixed, _body(fixed)):
                 p["text"] = t
+            p["why"] = _fixed_name_why(t, p)
         return p
-    p = _named_elsewhere(t, remote, rows, guess) or _reply_piece(t, rows, guess)
+    p = _said_new(t, guess, projects, rows)
+    if p is not None:
+        return p
+    here_row = next((r for r in rows if _name(r) == _topics.here_now()), None)
+    if here_row is None or busy_words(here_row) != "waiting on you":
+        # A session in focus that waits on you is answered by the steps
+        # below (its question's own answer), never typed into.
+        p = _focus_piece(t, rows, guess, projects)
+        if p is not None:
+            return p
+    p = (
+        _named_elsewhere(t, remote, rows, guess)
+        or _reply_piece(t, rows, guess)
+        or _answers_by_words(t, rows)
+    )
     if p is not None:
         return p
     here = _project_lead(t, rows, projects)
@@ -4269,12 +5584,14 @@ def _placed(
         # that project shares its words (then ask, that session first).
         pick = route(_without_projects(t, rows), rows, ask=_no_model)
         by_title = {_name(r): r for r in rows}
+        bare = _without_projects(t, rows)
         mine = [
             c
             for c in [pick.get("target")] + list(pick.get("choices") or [])
             if c
             and _repo(by_title.get(c) or {}) == named["name"]
             and _shares_substance(t, by_title.get(c) or {}, rows)
+            and _strong_fit(bare, by_title.get(c) or {}, rows)
         ]
         if not mine:
             return _piece(
@@ -4313,9 +5630,14 @@ def _shares_substance(
     """The words and ``row``'s name or task share a word of substance: not a
     common word, not a project's name, not a web address."""
     t = _ADDRESS_RE.sub(" ", str(text or ""))
-    skip = set()
+    # A project's name says where, not what: the row's own project, and a
+    # project the words name whole. Not every project's words (a project
+    # "zebra-reports" made "report" no substance for every session).
+    skip = set(_repo_guess.words(_repo(row) or ""))
+    low = t.lower()
     for name, _path in _known_projects(rows, []):
-        skip.update(_repo_guess.words(name))
+        if name and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name.lower()), low):
+            skip.update(_repo_guess.words(name))
     want = {
         w
         for w in _repo_guess.words(t)
@@ -4336,7 +5658,30 @@ def _shares_substance(
     have.update((t.get("words") or {}).keys())
     for p in t.get("files") or {}:
         have.update(_repo_guess.words(re.sub(r"[/_.-]", " ", p)))
-    return bool(want & have)
+    if want & have:
+        return True
+    # A slip of one ("the handbok sidbar" for sidebar-nav's "sidebar"): the
+    # word the router read through it is the same substance.
+    if any(
+        len(w) >= 5 and _mk._close(w, h)
+        for w in want
+        for h in have
+        if len(h) >= 5 and h not in COMMON_WORDS and h not in skip
+    ):
+        return True
+    # Two words of its name or task line, common or not ("monthly report"
+    # for "Monthly revenue report as CSV").
+    own = set(_repo_guess.words(" ".join([_name(row), _headline(row)]))) - skip
+    if len(own & set(_repo_guess.words(_ADDRESS_RE.sub(" ", str(text or ""))))) >= 2:
+        return True
+    # Its PR's number, or a file it changed, named: a fact, not a word.
+    keys = set(_topics._said(text))
+    pr = t.get("pr")
+    if pr and "pr:%s" % pr[0] in keys:
+        return True
+    return any(
+        "file:" + k in keys for p in t.get("files") or {} for k in _topics._file_keys(p)
+    )
 
 
 def _model_sends(item: dict) -> bool:
@@ -4362,6 +5707,34 @@ _LEAD_NAME_RE = re.compile(
 )
 
 
+_NICKNAME_LEAD_RE = re.compile(
+    r"^\s*(?P<nick>the\s+(?P<w>[\w-]+(?:\s+[\w-]+)?)\s+(?:thing|one|stuff|session))"
+    r"\s*[:,\u2014-]\s*(?P<body>\S.*)$",
+    re.I | re.S,
+)
+
+
+def _by_nickname(t: str, rows: List[dict]) -> Optional[dict]:
+    """ "the coupon thing: limit one per customer": a session called by a
+    word of its name, first, then what to tell it. Only when one open
+    session's name holds those words."""
+    m = _NICKNAME_LEAD_RE.match(str(t or ""))
+    if not m:
+        return None
+    hits = [r for r in rows if not r.get("closed") and _names_it(m.group("w"), r)]
+    if len(hits) != 1:
+        return None
+    title = _name(hits[0])
+    return _piece(
+        _cap(m.group("body").strip()),
+        place_session(title),
+        "high",
+        "You called it “%s”." % _lower_first(m.group("nick").strip()),
+        "name",
+        quote=t,
+    )
+
+
 def _lead_addressee(t: str, rows: List[dict]) -> Optional[dict]:
     """A session named first, then "tell <another> …": a message for the
     first (it is the one to pass it on)."""
@@ -4381,6 +5754,10 @@ def _lead_addressee(t: str, rows: List[dict]) -> Optional[dict]:
     )
 
 
+#: Shell or code in the words: its "," and ";" are not between two things.
+_SHELL_RE = re.compile(
+    r"`|\$[({A-Za-z_]|&&|\|\||;\s*(?:do|done|then|fi|else|esac)\b|\bdo\s+\S.*;\s*done\b"
+)
 #: Where one sentence may hold two things: ", and", "; ", "and also",
 #: "and uh also", " also ".
 _CLAUSE_RE = re.compile(
@@ -4425,13 +5802,30 @@ _TELL_OTHER_RE = re.compile(
 )
 
 
-def _stands_alone(c: str, left: str, rows, every, projects) -> bool:
+def _stands_alone(
+    c: str, left: str, rows, every, projects, comps=None, comma: bool = False
+) -> bool:
     """A clause that is a thing of its own: its own kind (a command, a
-    reminder, an idea, a time read whole), a session's name first, or
-    work in a project the words before it did not name."""
+    reminder, an idea, a time read whole), a session's name first, work in
+    a project the words before it did not name, another computer than the
+    words before it ("…, and on the rig bump epochs to 30"), or words that
+    surely fit another session than theirs; those two only after a comma
+    ("close release notes and flaky ci" is one order for both)."""
     c = c.strip()
     if len(c.split()) < 2:
         return False
+    if comma and comps and re.match(r"^(?:on|over)\s", c, re.I):
+        taken = _taken_names(rows, projects)
+        mine = _cw.find(c, comps, taken)
+        theirs = _cw.find(left, comps, taken)
+        if mine is not None and (
+            theirs is None
+            or {x.get("key") for x in mine["computers"]}
+            != {x.get("key") for x in theirs["computers"]}
+        ):
+            return True
+    if comma and _names_another(c, left, rows):
+        return True
     if _mk.command(c, every) is not None or _COMMAND_LEAD_RE.match(c):
         return True
     if _starts_with_name(c, rows):
@@ -4564,12 +5958,18 @@ def _only_names(left: str, rows: List[dict]) -> bool:
     return bool(m) and len(m.group("before").split()) <= 3
 
 
-def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[str]:
+def _clauses(
+    t: str, rows: List[dict], sessions: List[dict], projects, comps=None
+) -> List[str]:
     """``t`` as the things it holds: split only where the part after a
     ", and" / "and also" stands alone (:func:`_stands_alone`) and the part
     before it is more than a word; else whole. No half is lost."""
     bits = _CLAUSE_RE.split(t)
     if len(bits) < 3:
+        return [t]
+    if _SHELL_RE.search(t):
+        # "for i in $(seq 1 30); do echo $i; sleep 1; done": a command line,
+        # its ";" no break between two things (found with a real agent).
         return [t]
     every = rows + [r for r in sessions if "::" in str(r.get("title") or "")]
     if _mk.command(" ".join(t.split()), every) is not None:
@@ -4579,13 +5979,19 @@ def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[s
     def _whole(left: str) -> bool:
         # More than a word, more than "tell x", more than a time.
         if len(left.split()) < 2 or re.match(
-            r"^(?:(?:please\s+)?(?:tell|ask)\s+\S+|(?:in|for|on|at)\s+(?:the\s+)?\S+)$",
+            r"^(?:(?:please\s+)?(?:tell|ask)\s+\S+|"
+            r"(?:in|for|on|at)\s+(?:the\s+|my\s+|our\s+)?\S+(?:\s+\S+)?)$",
             left.strip(),
             re.I,
         ):
             return False
         got = _mk.when(left)
         if got is not None and len((got.get("prompt") or "").split()) < 2:
+            return False
+        # "laptop: new session, rename the cart page": where and how, not
+        # what; the work is the part after it.
+        bare = re.sub(r"^\s*@?[\w.-]+\s*:\s*", "", left)
+        if _NEW_SESSION_RE.match(bare) and len(bare.split()) <= 5:
             return False
         return True
 
@@ -4594,7 +6000,15 @@ def _clauses(t: str, rows: List[dict], sessions: List[dict], projects) -> List[s
         if (
             not listed
             and _whole(out[-1])
-            and _stands_alone(c, out[-1], rows, every, projects)
+            and _stands_alone(
+                c,
+                out[-1],
+                rows,
+                every,
+                projects,
+                comps,
+                comma=bool(re.search(r"[,;]", sep)),
+            )
         ):
             out.append(c)
         else:
@@ -4621,6 +6035,21 @@ _FRESH_RE = re.compile(
 )
 
 
+def _clear_target(t: str, rows: List[dict]) -> str:
+    """The session the words alone go to without a question (the router's
+    sure word pick, or a clear lead, :func:`_clear_lead`), or ""."""
+    if not rows:
+        return ""
+    said = _without_projects(t, rows)
+    pick = route(said, rows, ask=_no_model)
+    target = str(pick.get("target") or "")
+    if not target:
+        return ""
+    if pick.get("sure") or _clear_lead(said, rows, target):
+        return target
+    return ""
+
+
 def _new_thing(t: str, before: str, rows, every, projects) -> bool:
     """A sentence that is a thing of its own, not a detail of the one before:
     its own kind or addressee (:func:`_stands_alone`), a question about a
@@ -4637,14 +6066,92 @@ def _new_thing(t: str, before: str, rows, every, projects) -> bool:
     ):
         # "Also the guide needs …": its own thing when its words point
         # surely at another session than the sentence before.
-        mine = route(_without_projects(t, rows), rows, ask=_no_model) if rows else {}
-        if mine.get("target"):
-            was = route(_without_projects(before, rows), rows, ask=_no_model)
-            return bool(was.get("target")) and mine["target"] != was.get("target")
-        return False
+        mine = _clear_target(t, rows)
+        if mine:
+            was = _clear_target(before, rows)
+            return bool(was) and mine != was
+        return _names_another(t, before, rows)
+    if _names_another(t, before, rows):
+        return True
+    if _fits_past_the_lead(t, before, rows):
+        return True
     if _GOES_ON_RE.match(t.strip()):
         return False
     return bool(_FRESH_RE.match(t)) or _mk.agent_work(t)
+
+
+#: "osprey-csv: …" at the start of a message: the session it is for.
+_NAME_LEAD_RE = re.compile(r"^\s*@?(?P<name>[A-Za-z0-9][\w.-]*(?:::[\w.-]+)?)\s*:\s")
+#: Words that point back at what was just said: the line goes on with it.
+_POINTS_BACK_RE = re.compile(
+    r"\b(?:it|its|it's|that|this|them|those|these|same|too|then|again)\b", re.I
+)
+
+
+def _fits_past_the_lead(t: str, before: str, rows: List[dict]) -> bool:
+    """The thing before opens with a session's name ("osprey-csv: quote
+    every field") and ``t`` (pointing nowhere back, naming no session) fits
+    another session about as well or better: ``t`` is its own thing, never
+    carried to the named one (the lead's real try, fault A: "the csv header
+    export of the zebra report should have one more column" went to
+    osprey-csv; heron-csv had been started with those words)."""
+    m = _NAME_LEAD_RE.match(before or "")
+    if not m or not rows or _POINTS_BACK_RE.search(t):
+        return False
+    name = m.group("name").lower()
+    lead = next(
+        (
+            r
+            for r in rows
+            if name in (_name(r).lower(), _name(r).split("::")[-1].lower())
+        ),
+        None,
+    )
+    if lead is None or named_inside(t, rows)[0] is not None:
+        return False
+    ranked = _topics.rank(_without_projects(t, rows), rows)
+    mine = next((f for f in ranked if _name(f["row"]) == _name(lead)), None)
+    other = next(
+        (
+            f
+            for f in ranked
+            if _name(f["row"]) != _name(lead)
+            and f["evidence"] >= _topics.LIKELY_MIN
+            and f["keys"] >= 2
+        ),
+        None,
+    )
+    if other is None:
+        return False
+    return mine is None or other["evidence"] >= _topics.TWIN_SHARE * mine["evidence"]
+
+
+def _names_another(t: str, before: str, rows: List[dict]) -> bool:
+    """``t`` names a session by its words ("the cart badge is red now") and
+    the sentence before plainly fits another one ("quebec tax still wrong"):
+    two things, each for its own session."""
+    named = named_inside(t, rows)[0] if rows else None
+    if named is None and rows:
+        # Or its words surely fit one session ("the getting-started guide
+        # needs a Windows section": docs-refresh's own task line).
+        mine = _topics.rank(_without_projects(t, rows), rows)
+        if mine and mine[0]["sure"]:
+            named = mine[0]["row"]
+        elif mine and mine[0]["evidence"] >= _topics.LIKELY_MIN:
+            # Or a clear lead ("the gpu runner is offline": gpu-ci by two
+            # facts, offline-sync by "offline" alone).
+            clear = _clear_target(t, rows)
+            named = next((r for r in rows if clear and _name(r) == clear), None)
+    if named is None:
+        return False
+    ranked = _topics.rank(_without_projects(before, rows), rows)
+    top = ranked[0] if ranked else None
+    return bool(
+        top
+        and top["evidence"] >= _topics.LIKELY_MIN
+        and top["keys"] >= 1
+        and _name(top["row"]) != _name(named)
+    )
 
 
 def _last_word_counts(t, rows, sessions, remote, guess, projects) -> dict:
@@ -4826,7 +6333,7 @@ def split(
             if several is not None:
                 pieces.append(several)
                 continue
-            for c in _clauses(t, rows, sessions, projects):
+            for c in _clauses(t, rows, sessions, projects, computers):
                 p = _place_where(c, rows, sessions, remote, guess, projects, computers)
                 if pieces and _carries_on(c, p, pieces[-1]):
                     _join(pieces[-1], c)
@@ -4847,10 +6354,81 @@ def split(
                     seen.append(key)
                     keep.append(c)
             p["choices"] = keep
-        out.append(_say_computer(_with_your_list(p, rows), rows, guess))
+        out.append(
+            _four_with_reasons(
+                _say_computer(_with_your_list(p, rows), rows, guess), rows
+            )
+        )
     if rest is not None:
         out.append(_rest_piece(rest, guess))
     return out
+
+
+#: A question shows at most this many places (brief w155: 1–4 to pick).
+CHOICES_SHOWN = 4
+
+
+def _four_with_reasons(p: dict, rows: List[dict]) -> dict:
+    """A held piece shows at most :data:`CHOICES_SHOWN` places, a new
+    session kept as the last when it was offered, and each says why it is
+    there: the fact that ties it to the words, else that you wrote to it
+    lately or have it open, else what it works on."""
+    p = dict(p)
+    p.pop("_only", None)
+    ch = [dict(c) for c in p.get("choices") or []]
+    if p.get("to") is not None or not ch:
+        return p
+    if len(ch) > CHOICES_SHOWN:
+        new = next((c for c in ch if c.get("kind") == "new"), None)
+        keep = ch[:CHOICES_SHOWN]
+        if new is not None and new not in keep:
+            keep = keep[: CHOICES_SHOWN - 1] + [new]
+        ch = keep
+    if any(not c.get("why") for c in ch):
+        text = str(p.get("text") or "")
+        by = {_name(f["row"]): f for f in _topics.rank(text, rows)}
+        lately = _topics.recent_now()
+        here = _topics.here_now()
+        heads = {_name(r): _headline(r) for r in rows}
+        for c in ch:
+            if c.get("why"):
+                continue
+            kind = c.get("kind")
+            title = str(c.get("title") or "")
+            if kind == "session":
+                f = by.get(title)
+                fact = (
+                    _sure_why(f["why"]).rstrip(".") if f and f["evidence"] > 0 else ""
+                )
+                back = c.get("device_label") if c.get("when_back") else ""
+                c["why"] = (
+                    ("Sent when %s is back" % back if back else "")
+                    or fact
+                    or ("It is the session you have open" if title == here else "")
+                    or ("You wrote to it lately" if title in lately else "")
+                    or (_topics.task_line(heads[title]) if heads.get(title) else "")
+                    or "One of your open sessions"
+                )
+            elif kind == "new":
+                where = c.get("repo_name") or (c.get("repo_here") or {}).get("name")
+                on = c.get("device_label")
+                c["why"] = (
+                    "A new session"
+                    + (" in %s" % where if where else "")
+                    + (" on %s" % on if on else "")
+                )
+            elif kind == "remind":
+                c["why"] = "Your list: a note for you, no agent"
+            elif kind == "idea":
+                c["why"] = "Your list, for later"
+            elif kind == "schedule":
+                where = c.get("repo_name") or _folder(
+                    {"path": c.get("repo_path") or ""}
+                )
+                c["why"] = "Runs %s" % _lower_first(
+                    str(c.get("when") or "at the time it says")
+                ) + (" in %s" % where if where else "")
+    return dict(p, choices=ch)
 
 
 def _bare_title(title: str, rows: List[dict]) -> str:
@@ -5435,7 +7013,12 @@ def undo_words(piece: dict) -> dict:
             % (where, to.get("device_label") or to.get("device") or "that computer"),
         }
     if state == "held":
-        return {"can": False, "words": "Nothing was sent. Pick where it goes."}
+        # Nothing was sent: Undo drops it (the lead's real try, fault D: a
+        # held line could not be dropped and stayed "needs you").
+        return {
+            "can": True,
+            "words": "Nothing was sent. Pick where it goes, or drop it.",
+        }
     if state == "sending":
         return {"can": False, "words": "It is going to %s now." % where}
     if state == "undoing":
@@ -5449,6 +7032,8 @@ def undo_words(piece: dict) -> dict:
     if state == "failed":
         return {"can": False, "words": "It never went: %s" % (piece.get("error") or "")}
     if state == "undone":
+        if not piece.get("to"):
+            return {"can": False, "words": "Dropped: it never went anywhere."}
         if piece.get("reached"):
             return {"can": False, "words": "Taken back from %s." % where}
         return {"can": False, "words": "Taken back · it never reached %s." % where}
@@ -5461,6 +7046,12 @@ def undo_words(piece: dict) -> dict:
             "can": False,
             "words": "It waits in %s's queue there. Take it back in that session."
             % where,
+        }
+    if state == "queued" and res.get("waking"):
+        return {
+            "can": True,
+            "words": "%s is waking; it gets this once it is ready. Undo takes it "
+            "out before it is typed." % where,
         }
     if state == "queued":
         return {

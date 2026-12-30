@@ -91,7 +91,7 @@ def desk():
 
 
 def channel(sender, mono):
-    return NA.AppChannel(sender, computer=lambda: "ethan-laptop", monotonic=mono)
+    return NA.AppChannel(sender, computer=lambda: "studio-laptop", monotonic=mono)
 
 
 def look(ch, sender, mono, settle_first=True):

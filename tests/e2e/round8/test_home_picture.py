@@ -105,3 +105,29 @@ def test_a_picture_sent_from_home_shows_as_its_chip_in_the_thread(fleet, surface
         out.mkdir(parents=True, exist_ok=True)
         page.evaluate(_MASK)  # no machine's own names in a picture
         page.screenshot(path=str(out / "picture-chip-in-thread.png"))
+
+
+_ROW = """() => {
+  const top = (s) => { const e = document.querySelector('.home-over ' + s); return e ? Math.round(e.getBoundingClientRect().top) : null; };
+  const b = document.querySelector('.home-over .home-attach .hub-attach-btn');
+  const r = b.getBoundingClientRect();
+  return { mode: top('.home-mode'), clip: top('.home-attach .hub-attach-btn'), w: Math.round(r.width), h: Math.round(r.height),
+    name: b.getAttribute('aria-label') };
+}"""
+
+
+@pytest.mark.parametrize("kind", ["narrow", "desk"])
+def test_shared_files_stays_on_the_modes_row(fleet, surface, kind):
+    """Shared files sits at the right end of Home's modes row. At 390 its
+    words did not fit and it took a line of its own under the modes; there
+    it is the paperclip alone (its name and tip stay), on the same row."""
+    page = surface(kind, "#home")
+    expect(page.locator(".home-over .home-input")).to_be_visible(timeout=10_000)
+    got = page.evaluate(_ROW)
+    assert got["clip"] == got["mode"] or abs(got["clip"] - got["mode"]) <= 4, got
+    # The row's own small size (--ctl-h-sm), the paperclip alone too.
+    assert got["w"] >= 24 and got["h"] >= 24, got
+    assert got["name"] == "Attach from Shared files", got
+    clip = page.locator(".home-over .home-attach .hub-attach-btn")
+    if kind == "desk":
+        expect(clip).to_contain_text("Shared files")

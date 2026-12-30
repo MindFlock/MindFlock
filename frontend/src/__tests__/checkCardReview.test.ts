@@ -28,8 +28,9 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const { decisionCards } = await import("../lib/decisions");
 const { cardFace, shiftYes } = await import("../lib/cardFace");
 const { CAREFUL_LINE, OUTWARD_LINE, serverKeysFor } = await import("../lib/outwardKeys");
-const { DecisionCard, cardKeyAct, isAnyway } = await import("../components/decisions/DecisionCard");
-const { farMenu, farWords, ruleDoorLabel } = await import("../components/decisions/FarChip");
+const { DecisionCard, cardKeyAct, isAnyway, uncheckedLine } = await import("../components/decisions/DecisionCard");
+const { FarChip, farMenu, farWords, ruleDoorLabel } = await import("../components/decisions/FarChip");
+const { ReviewBlock } = await import("../components/decisions/ReviewBlock");
 const { checksHead, fileDiff, overlapCardKey } = await import("../components/decisions/ReviewBlock");
 const { ruleMenu, ruleValue } = await import("../components/settings/project/LooksGoodCard");
 const { postVerdict } = await import("../components/todo/review/data");
@@ -164,18 +165,22 @@ describe("the one button says the server's words, and its press sends them back"
 });
 
 describe("the review block and the chip line on the full card", () => {
-  it("What changed with +/−, the checks head, and How far it goes · the rule", () => {
+  it("shut, one line says the files and the checks (w152); open, What changed with +/−, the checks head, and How far it goes · the rule", () => {
     const { c, f } = faceOf(false, served());
     const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
-    expect(h).toContain("What changed");
-    expect(h).toContain("src/export.ts");
-    expect(h).toContain("+40");
-    expect(h).toContain("all 2 passed");
-    expect(h).toContain("After Yes:");
-    expect(h).toContain("commit, push, open PR");
-    expect(h).toContain("· set for acme-api");
+    expect(h).toContain("2 files changed, checks: all 2 passed");
+    expect(h).not.toContain("src/export.ts");
     // Not said twice: no "What it did" / "Files" folds beside the block.
     expect(h).not.toContain(">What it did<");
+    const open = renderToStaticMarkup(createElement(ReviewBlock, { review: f.review!, title: "csv-export", open: "", onOpen: () => {} }));
+    expect(open).toContain("What changed");
+    expect(open).toContain("src/export.ts");
+    expect(open).toContain("+40");
+    expect(open).toContain("all 2 passed");
+    const chip = renderToStaticMarkup(createElement(FarChip, { review: f.review!, cardId: "x", onError: () => {} }));
+    expect(chip).toContain("After Yes:");
+    expect(chip).toContain("commit, push, open PR");
+    expect(chip).toContain("· set for acme-api");
   });
   it("D on a card to check opens its first file in the card: the view does not change", () => {
     const { c, f } = faceOf(false, served());
@@ -240,8 +245,8 @@ describe("the chip: this card only; the rule is the project's", () => {
     expect(chip).not.toContain("/api/carry/rules");
   });
   it("a card whose ends can't change says how far without a chip", () => {
-    const { c, f } = faceOf(false, served({ half: true, rule: "what is left of your yes", source: "half" }));
-    const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
+    const { f } = faceOf(false, served({ half: true, rule: "what is left of your yes", source: "half" }));
+    const h = renderToStaticMarkup(createElement(FarChip, { review: f.review!, cardId: "x", onError: () => {} }));
     expect(h).toContain("After Yes:");
     expect(h).not.toContain("dc-far-chip");
   });
@@ -272,5 +277,54 @@ describe("the press says what it saw", () => {
     const run = squash(code("lib/decisionsRun.ts"));
     expect(run).toContain('const seen = op.verdict === "looks_good" && op.far !== undefined ? { far: op.far, words: op.words } : undefined;');
     expect(run).toContain("if ((e as ApiError)?.status === 409) void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });");
+  });
+});
+
+describe("the review reworked (w152): one order, what you'd miss only", () => {
+  const told = () => ({
+    ...served(),
+    story: "You asked it to let finance download invoices as a CSV file. It added the export and both checks pass.",
+    project: { id: "p-inv", name: "Invoice export", proposed: false, statement: { id: "s2", n: 2, of: 6, text: "Finance can download a month of invoices as one CSV" }, behind: "2 more points wait behind it." },
+    if_no_answer: { text: "Nothing happens, it waits. Point 2 waits with it." },
+  });
+  const html = () => {
+    const { c, f } = faceOf(false, told() as never);
+    return renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
+  };
+  it("project line, headline, paragraph, Details, the answers, then If you don't answer", () => {
+    const h = html();
+    const at = (s: string) => h.indexOf(s);
+    expect(at("dc-project")).toBeGreaterThan(-1);
+    expect(at("dc-project")).toBeLessThan(at("dc-want"));
+    expect(at("dc-want")).toBeLessThan(at("dc-story"));
+    expect(at("dc-story")).toBeLessThan(at("dc-more-fold"));
+    expect(at("dc-more-fold")).toBeLessThan(at("dc-actions"));
+    expect(at("dc-actions")).toBeLessThan(at("dc-if-no"));
+  });
+  it("with a paragraph, how far Yes goes waits in Details with the files: the Yes says it already", () => {
+    const h = html();
+    expect(h).not.toContain("After Yes:");
+    expect(h).toContain("Pushes feat/csv and opens a PR into main");
+    expect(code("components/decisions/DecisionCard.tsx")).toMatch(/<div className="dc-more-body">[\s\S]{0,400}<FarChip/);
+  });
+});
+
+describe("what nobody checked is said in plain view (w152)", () => {
+  it("one short line names each claim nobody checked, whole", () => {
+    expect(uncheckedLine({ checks: [{ name: "Export writes every invoice", passed: true }] } as never)).toBe("");
+    expect(uncheckedLine({ checks: [{ name: "CHANGELOG.md has a 1.4.0 section." }, { name: "Every entry links its PR", passed: true }, { name: "Dates read 29 Dec" }] } as never)).toBe(
+      "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
+    );
+    expect(uncheckedLine({ checks: [{ name: "x", running: true }] } as never)).toBe("");
+  });
+  it("on the card, under the headline and above the shut Details", () => {
+    const s = served();
+    s.review.checks = [{ name: "Every entry links its PR", detail: "", passed: undefined as never }, ...s.review.checks];
+    const { c, f } = faceOf(false, s);
+    const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
+    expect(h).toContain('<p class="dc-unchecked">');
+    expect(h.replace(/<[^>]+>/g, "")).toContain("Nobody checked: Every entry links its PR.");
+    expect(h.indexOf("dc-want")).toBeLessThan(h.indexOf("dc-unchecked"));
+    expect(h.indexOf("dc-unchecked")).toBeLessThan(h.indexOf("dc-more-fold"));
   });
 });

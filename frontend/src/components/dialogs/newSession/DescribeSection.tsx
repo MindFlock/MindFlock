@@ -1,14 +1,12 @@
 /** The New dialog's describe/plan flow: the one-sentence box (page 1's whole
- * body — one session, or an Intake batch's list), the handlers that send it to POST /api/session-plan and write the answer into
+ * body: one session), the handlers that send it to POST /api/session-plan and write the answer into
  * the form, and the confirm row for a folder a plan wants made. State stays
  * in NewSessionDialog; these read and write it through what they are handed. */
 
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
+import { useEffect, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
 import type { PlanAnswer } from "../../../api/types";
 import type { deviceApi } from "../../../lib/devices";
 import { errMsg } from "../../../lib/format";
-import { BROWSE_VALUE, removeItem, runRepoOptions } from "../../../lib/runStart";
-import { RunItems, RunOptions, type RunDraft } from "../NewList";
 import {
   DESCRIBE_CAP_MS,
   DESCRIBE_MAX_CHARS,
@@ -19,7 +17,6 @@ import {
   describeBlockReason,
   enterAction,
   matchFolderInSentence,
-  leafName,
   planInPlace,
   startPlanRun,
   type FolderAction,
@@ -27,10 +24,8 @@ import {
   type PlanRun,
   type RepoSuggestion,
 } from "../newSession";
-import { useFolderPickerWhile } from "../../../lib/folderPicker";
 import { Elapsed } from "./FooterActions";
 import { useUi } from "../../../state/store";
-import { Picker } from "../../ui/Picker";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -392,14 +387,12 @@ export function useDescribeFocus({
 }
 
 export interface DescribeSectionProps {
-  batch: boolean;
   describe: string;
   setDescribe: Set<string>;
   describing: boolean;
   describeRef: MutableRefObject<HTMLTextAreaElement | null>;
   runMode: boolean;
   cancelDescribe(): void;
-  draft: RunDraft;
   planNoteShown: string;
   planError: string;
   setPlanError: Set<string>;
@@ -408,13 +401,7 @@ export interface DescribeSectionProps {
   /** Set it up myself: the form, with the sentence as its Task. */
   fillFormInstead(): void;
   newFolderRow: ReactNode;
-  runBrowse: boolean;
-  setRunBrowse: Set<boolean>;
-  repoPath: string;
   folderDo: Dispatch<FolderAction>;
-  suggestions: RepoSuggestion[];
-  device: string;
-  homePath: string;
   /** Clear (shown while something typed is in the form). */
   onClear?: () => void;
   /** A note about the agent (not signed in), shown above the buttons. */
@@ -427,68 +414,27 @@ export interface DescribeSectionProps {
   onEnterStart(): void;
 }
 
-/** Page 1's body: the sentence box, what it is for, and — for an Intake
- * batch — the list's rows and run options. */
+/** Page 1's body: the sentence box and what it is for. */
 export function DescribeSection({
-  batch,
   describe,
   setDescribe,
   describing,
   describeRef,
   runMode,
   cancelDescribe,
-  draft,
   planNoteShown,
   planError,
   setPlanError,
   describeFailed,
   fillFormInstead,
   newFolderRow,
-  runBrowse,
-  setRunBrowse,
-  repoPath,
   folderDo,
-  suggestions,
-  device,
-  homePath,
   onClear,
   agentNote,
   agentLabel,
   describeSince,
   onEnterStart,
 }: DescribeSectionProps) {
-  // A list's "tasks start in" → Browse… (one session's page 1 names no
-  // folder: the agent picks it, and the form's Folder field is where a
-  // person does): the same floating picker window every path field opens (never a
-  // browser dialog: Electron has none). A click fills the folder; "Use this
-  // folder" keeps it, and ✕ / Escape (or another field taking the window)
-  // put back the folder the browse started from — the form's browse-cancel,
-  // and what the picker's own "Esc cancels" says.
-  const browseFrom = useRef<string | null>(null);
-  useEffect(() => {
-    browseFrom.current = runBrowse ? repoPath : null;
-    // The folder at open only: every click changes repoPath.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runBrowse]);
-  useFolderPickerWhile(runBrowse, () => ({
-    title: "Pick the folder the tasks start in",
-    device,
-    start: repoPath || homePath || "",
-    selected: repoPath,
-    anchor: document.querySelector<HTMLElement>("#new-run-repo"),
-    onSelect: (p) => folderDo({ t: "user-set", path: p }),
-    onPick: (p) => {
-      folderDo({ t: "user-set", path: p });
-      browseFrom.current = null;
-      setRunBrowse(false);
-    },
-    onCancel: () => {
-      const from = browseFrom.current;
-      browseFrom.current = null;
-      if (from !== null && from !== repoPath) folderDo({ t: "user-set", path: from });
-      setRunBrowse(false);
-    },
-  }));
   /* The one-sentence door, the whole of page 1 because it is the widest of
      the three ways to fill this form in (a sentence, a template chip, or by
      hand) and comes first as the least specific. It wears .new-templates so
@@ -499,15 +445,15 @@ export function DescribeSection({
     <div id="new-describe" className="new-templates nf-describe">
       <div className="nt-head">
         <span id="new-describe-label">
-          {batch ? "Starting together — one session per line or ticket ID" : "What do you want to work on?"}
+          What do you want to work on?
         </span>
       </div>
       <div className="nf-describe-row">
         {/* A textarea, so a longer task can be typed or pasted: three
             lines tall, growing to eight. However many lines, it is ONE
-            prompt (only Incoming's "Start together…" opens New as a list).
+            prompt (several sessions at once start from Home's field).
             Enter keeps its old meaning ("read this"); Shift+Enter starts
-            another line, and in a batch or a split into workers Enter does too. */}
+            another line. */}
         <textarea
           id="new-describe-text"
           // The question above it is its name.
@@ -530,7 +476,7 @@ export function DescribeSection({
           onChange={(e) => {
             setDescribe(e.target.value);
             // Typing means the folder the form holds is the one being used
-            // (a list's "tasks start in", or Set it up myself's Folder): a
+            // (Set it up myself's Folder): a
             // folder suggestion that lands late must not swap it.
             folderDo({ t: "keep" });
             // Typing is what clears the refusal: whatever it objected to
@@ -540,7 +486,7 @@ export function DescribeSection({
           }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
-            // A new line: Shift+Enter always, plain Enter in a list.
+            // A new line: Shift+Enter.
             if (enterAction({ field: "describe", shift: e.shiftKey, runMode }) === "newline") {
               e.stopPropagation();
               return;
@@ -592,80 +538,19 @@ export function DescribeSection({
             precise one in brackets, and what Start does — on a new branch. */}
         Name a project (repo) and it starts there now, on a new branch. Otherwise {agentLabel} suggests a folder and <b>asks you first.</b>
       </p>
-      {!batch && (
-        /* Work that starts from somewhere else — a ticket, a PR, an issue —
-           lives in Incoming; the draft here waits for you. */
-        <p className="nf-describe-eg" id="new-intake-door">
-          Starting from a ticket, pull request or issue?{" "}
-          <button
-            type="button"
-            className="linklike"
-            onClick={() => useUi.getState().openDialogFor("intake")}
-          >
-            Open Incoming
-          </button>
-        </p>
-      )}
+      {/* Work that starts from somewhere else — a ticket, a PR, an issue —
+          lives in Incoming; the draft here waits for you. */}
+      <p className="nf-describe-eg" id="new-intake-door">
+        Starting from a ticket, pull request or issue?{" "}
+        <button
+          type="button"
+          className="linklike"
+          onClick={() => useUi.getState().openDialogFor("intake")}
+        >
+          Open Incoming
+        </button>
+      </p>
       </>
-      )}
-      {draft.listMode && (
-        <RunItems
-          rows={draft.rows}
-          onRemove={(row) => {
-            setDescribe((d) => removeItem(d, row));
-            setPlanError("");
-          }}
-        />
-      )}
-      {draft.listMode && draft.previewError && (
-        <p className="rt-note error" aria-live="polite">
-          Couldn't read the list: {draft.previewError}
-        </p>
-      )}
-      {draft.listMode &&
-        draft.warnings.map((w) => (
-          <p key={w} className="rt-note">
-            {w}
-          </p>
-        ))}
-      {/* Options only for a BATCH (Intake's "Start together…"). One
-          session's page 1 is the prompt and nothing else: the model
-          fills in the form, and Fast-track and "Let it split into workers" sit there
-          with the rest of the details. */}
-      {batch && (
-      <RunOptions
-        draft={draft}
-        n={draft.listMode ? draft.count : 1}
-        split={false}
-        repoPicker={
-          runMode && draft.items.some((i) => i.kind === "task") ? (
-            // Typed tasks need a folder; tickets bring their own (the
-            // source's repo).
-            <span className="rt-repo-pick">
-              <Picker
-                id="new-run-repo"
-                className="rt-repo"
-                label="Tasks start in"
-                value={runBrowse ? BROWSE_VALUE : repoPath}
-                title={repoPath + " — each gets its own worktree there"}
-                onChange={(v) => {
-                  // "Browse…" opens the folder browser right here, so
-                  // ANY folder can be the one — not only a suggestion.
-                  if (v === BROWSE_VALUE) {
-                    setRunBrowse(true);
-                    return;
-                  }
-                  setRunBrowse(false);
-                  folderDo({ t: "user-set", path: v });
-                }}
-                items={runRepoOptions(repoPath, suggestions, leafName).map((o) => ({ id: o.value, label: o.label }))}
-              />
-            </span>
-          ) : null
-        }
-        // A batch is already one session per line: nothing to split.
-        splitBox={null}
-      />
       )}
       {planNoteShown && (
         <p className="nf-describe-note" aria-live="polite">

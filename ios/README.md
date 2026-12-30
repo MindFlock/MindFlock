@@ -45,6 +45,57 @@ xcrun simctl launch <device> ai.mindflock.app -MFHoldText 'words' -MFOpenLastSee
 xcrun simctl launch <device> ai.mindflock.app -MFShowNotificationsScreen YES     # the notifications screen, for the current computer
 ```
 
+### Against a live computer
+
+`scripts/sim_server.py` starts a scratch MindFlock (the preview sandbox: its
+own home, tmux socket and port, stub agents) seeded with `phone-v1` (v1-fleet
+and a plan: every kind of card the app answers), turns phone pairing on
+behind a stub tailnet name and prints a pairing code as JSON. It never
+touches `~/.mindflock`, port 8765 or the real tmux server, and removes its
+folder on SIGTERM. `scripts/live_ui.sh` then runs
+`MindFlockUITests/LiveServerUITests` on one simulator from a fresh install:
+pair by the simulated scan; Home's field above the keyboard and what was
+said reaching `/api/home`; Sessions from two computers; a session's box
+above the keyboard and typing to it; the back swipe; each card kind
+(permission, choice, plan, finished work, failed check, a stop) opened by its
+notification link and answered in the app, until `/api/decisions` no longer
+lists it; back from the background with no "Can't reach"; then the summary
+the widgets draw, read from the app group. On a shared Mac:
+
+```bash
+uv run --group dev --group web python ios/scripts/sim_server.py --out /tmp/mf-sim.json &
+mindflock slot --pool heavy -- ios/scripts/live_ui.sh /tmp/mf-sim.json
+kill -TERM %1
+```
+
+`sim_server.py` also opens a control port (`control` in its JSON):
+`GET <control>/stall?seconds=N` stops its own server process for N seconds
+(SIGSTOP, then SIGCONT). The live test uses it twice: a 15 s stall with a
+card open and words typed (the page must come back with both, not
+reloaded), and one during which a notification's address arrives (applied
+in place once the page is back).
+
+The live test launches the app with `-MFPressTrace YES` (debug builds in
+the simulator only, `App/PressTrace.swift`): every press on the page logs
+`press trace: {…}` to the app log, with pointer down, pointer up, the click
+(or `no-click`), the "N need you" count, the top card, whether the button
+was replaced, what the page rebuilt in between, and each POST the page sent
+with its status. The web shell also logs each step of a page load
+(`navigation: …`).
+
+`MF_LIVE_ROUNDS=<n>` adds n more rounds of the cards the stub agents ask
+again (permission, choice, plan); each answer fails if the app's own
+loading screen (`mf.waiting`) shows while the computer takes it. The app's
+log for the run is kept beside the result (`<result>.app.log`): each page
+load names its caller (`page: loading … from <file>:<line>`), and a
+takeover says `computer stopped answering`.
+
+Without the `MF_LIVE_*` variables the test skips, so a plain
+`xcodebuild test` is unchanged. `tests/unit/test_ios_calls.py` lists every
+call the app makes and fails when the server stops routing one, when the
+phone gate stops letting an answer-only phone make it, or when the app
+makes a call the list doesn't name.
+
 The simulator reports a passcode, so the Face ID lock asks for it and nothing
 can type it. Turn the lock off for a flow with
 `xcrun simctl spawn <device> defaults write ai.mindflock.app MindFlock.lock.timing never`,

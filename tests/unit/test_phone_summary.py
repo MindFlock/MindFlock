@@ -32,6 +32,8 @@ from tests.unit.test_mobile_pair import (  # noqa: F401 — fixtures and helpers
 from tests.unit.test_phone_gate import _answer_only_phone, _typing_phone
 
 URL = "/api/mobile/summary"
+#: The real parts the ``quiet`` fixture switches off.
+REAL_ROUTES, REAL_INCOMING = S._routes, S._incoming
 
 
 @pytest.fixture
@@ -47,10 +49,12 @@ def quiet(monkeypatch, tmp_path):
     switched on one by one."""
     monkeypatch.setenv("MINDFLOCK_RUN_DIR", str(tmp_path / "run"))
     monkeypatch.setattr(
-        remote, "self_identity", lambda: {"key": "box", "host": "ethan-laptop"}
+        remote, "self_identity", lambda: {"key": "box", "host": "studio-laptop"}
     )
     monkeypatch.setattr(remote, "devices_json", lambda: {"devices": []})
     monkeypatch.setattr(S, "_usage_providers", lambda: [])
+    monkeypatch.setattr(S, "_routes", lambda: 0)
+    monkeypatch.setattr(S, "_incoming", lambda: None)
 
 
 def test_the_shape_the_count_and_the_top_card(seven, quiet):
@@ -66,11 +70,12 @@ def test_the_shape_the_count_and_the_top_card(seven, quiet):
         "computers",
     }
     assert doc["v"] == 1 and abs(doc["at"] - time.time()) < 5
-    assert doc["computer"] == {"name": "ethan-laptop"}
+    assert doc["computer"] == {"name": "studio-laptop"}
     # THE count, the very one GET /api/decisions answers.
     want = D.summary(seven)
     assert doc["count"] == want["count"] == 7
-    assert doc["counts"] == want["counts"]
+    # the four groups, and the widgets' keys beside them for one version
+    assert doc["counts"] == dict(want["counts"], needs=7, routes=0)
     top = seven[0]
     assert doc["top"] == {
         "id": CA.answer_id(top),
@@ -78,7 +83,7 @@ def test_the_shape_the_count_and_the_top_card(seven, quiet):
         "headline": top["headline"],
     }
     assert doc["usage"] == ""
-    assert doc["computers"] == [{"name": "ethan-laptop", "state": "on"}]
+    assert doc["computers"] == [{"name": "studio-laptop", "state": "on"}]
 
 
 def test_the_headline_is_the_cards_own_words_cut_to_120(monkeypatch, quiet):
@@ -96,7 +101,50 @@ def test_nothing_waiting(monkeypatch, quiet):
     monkeypatch.setattr(D, "decisions", lambda session="": [])
     doc = S.summary()
     assert doc["count"] == 0 and doc["top"] is None
-    assert doc["counts"] == {"blocked": 0, "trouble": 0, "to_check": 0, "yours": 0}
+    assert doc["counts"] == {
+        "blocked": 0,
+        "trouble": 0,
+        "to_check": 0,
+        "yours": 0,
+        "needs": 0,
+        "routes": 0,
+    }
+
+
+def test_the_widgets_keys_need_routes_and_incoming(monkeypatch, quiet, seven):
+    """The iPhone widgets read counts.needs / routes / incoming (Summary.swift):
+    sent beside the four groups for one version."""
+    from backend.web import server as srv
+    from backend.web.core import unattended as U
+
+    monkeypatch.setattr(S, "_routes", REAL_ROUTES)
+    monkeypatch.setattr(S, "_incoming", REAL_INCOMING)
+    rows = [
+        {"group": "route", "state": U.RUNNING},
+        {"group": "route", "state": "stopped"},
+        {"group": "route", "state": "stopped", "finishing": True},
+        {"group": "working", "state": U.RUNNING},
+    ]
+    monkeypatch.setattr(U, "running_rows", lambda: rows)
+    for name in ("_ASSIGNED_TICKETS_CACHE", "_OPEN_PRS_CACHE", "_OPEN_ISSUES_CACHE"):
+        monkeypatch.setattr(srv, name, {})
+    counts = S.summary()["counts"]
+    assert counts["needs"] == 7 and counts["routes"] == 2
+    assert "incoming" not in counts  # never read here: no number, not 0
+    srv._ASSIGNED_TICKETS_CACHE["v"] = (
+        0.0,
+        {
+            "tickets": [
+                {"id": "T-1"},
+                {"id": "T-2", "bucket": "Done"},
+                {"id": "T-3", "session": "t-3-work"},
+            ],
+            "done_buckets": ["Done"],
+        },
+    )
+    srv._OPEN_PRS_CACHE["v"] = (0.0, {"prs": [{"number": 7}]})
+    monkeypatch.setattr(srv.ENGINE, "instances", {"t-3-work": object()})
+    assert S.summary()["counts"]["incoming"] == 2  # T-1 and the PR
 
 
 def test_a_top_card_that_is_never_pushed_has_no_kind(monkeypatch, quiet):
@@ -141,7 +189,7 @@ def test_usage_reads_what_is_cached_and_never_asks_a_provider(
     run.mkdir()
     monkeypatch.setenv("MINDFLOCK_RUN_DIR", str(run))
     monkeypatch.setattr(
-        remote, "self_identity", lambda: {"key": "box", "host": "ethan-laptop"}
+        remote, "self_identity", lambda: {"key": "box", "host": "studio-laptop"}
     )
     monkeypatch.setattr(remote, "devices_json", lambda: {"devices": []})
 
@@ -223,7 +271,7 @@ def test_each_computer_with_a_plain_state(monkeypatch, quiet, seven):
         },
     )
     assert S.summary()["computers"] == [
-        {"name": "ethan-laptop", "state": "on"},
+        {"name": "studio-laptop", "state": "on"},
         {"name": "mac-mini", "state": "on"},
         {"name": "old-pc", "state": "off"},
         {"name": "work-box", "state": "no_access"},

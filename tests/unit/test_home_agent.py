@@ -321,6 +321,14 @@ def fake_assistant(monkeypatch):
     # Never the real agent's screen: its input box as the test draws it.
     s["box"] = "ready"
     monkeypatch.setattr(ha, "_box", lambda: s["box"])
+    s["looks"] = 0
+
+    def _looked():
+        s["looks"] += 1
+        return s["box"]
+
+    monkeypatch.setattr(ha, "_box", _looked)
+    monkeypatch.setattr(ha, "_SCREEN", {"at": 0.0, "busy_since": 0.0})
     return s
 
 
@@ -550,6 +558,78 @@ def test_the_agents_states_and_lines(fake_assistant):
     fake_assistant.update(activity="working")
     st = ha.agent_state()
     assert st["state"] == "working" and st["line"] and st["program"] == "claude"
+
+
+def test_idle_at_a_screen_of_its_own_is_never_ready(fake_assistant, monkeypatch):
+    """The real agent at its first-run theme picker read "idle", and the
+    header said "Ready". With no input box for 3 s by its provider's own
+    sign, the header says it sits at a screen of its own (state asks, so
+    Home's thread treats it as waiting on the person)."""
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(ha.time, "time", lambda: clock["t"])
+    fake_assistant.update(running=True, activity="idle", box="busy")
+    st = ha.agent_state()
+    assert (st["state"], st["line"], st["screen"]) == ("idle", "Ready", False)
+    clock["t"] += 2.0
+    assert ha.agent_state()["state"] == "idle"  # 2 s: a redraw, maybe
+    clock["t"] += 2.0
+    st = ha.agent_state()
+    assert st["state"] == "asks" and st["screen"] is True
+    assert st["line"] == ha.SCREEN_LINE
+    assert "screen of its own" in st["line"] and "Ready" not in st["line"]
+    # Its box back: Ready again on the next look.
+    fake_assistant["box"] = "ready"
+    clock["t"] += 2.0
+    st = ha.agent_state()
+    assert (st["state"], st["line"], st["screen"]) == ("idle", "Ready", False)
+
+
+def test_the_screen_is_read_at_most_every_2_s_and_only_while_idle(
+    fake_assistant, monkeypatch
+):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(ha.time, "time", lambda: clock["t"])
+    fake_assistant.update(running=True, activity="working", box="busy")
+    for _ in range(5):
+        assert ha.agent_state()["state"] == "working"
+    assert fake_assistant["looks"] == 0  # working: no capture at all
+    fake_assistant["activity"] = "idle"
+    for _ in range(5):
+        ha.agent_state()
+    assert fake_assistant["looks"] == 1  # one capture per 2 s, not per call
+    clock["t"] += 2.0
+    ha.agent_state()
+    assert fake_assistant["looks"] == 2
+
+
+def test_a_box_no_sign_can_read_and_a_draft_are_not_a_screen(
+    fake_assistant, monkeypatch
+):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(ha.time, "time", lambda: clock["t"])
+    for box in ("unknown", "draft", "holds", "ready"):
+        fake_assistant.update(running=True, activity="idle", box=box)
+        for _ in range(4):
+            assert ha.agent_state()["state"] == "idle", box
+            clock["t"] += 2.0
+
+
+def test_a_brief_screen_while_waking_then_working_starts_over(
+    fake_assistant, monkeypatch
+):
+    """busy, then working, then busy again: the 3 s count starts again."""
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(ha.time, "time", lambda: clock["t"])
+    fake_assistant.update(running=True, activity="idle", box="busy")
+    ha.agent_state()
+    clock["t"] += 2.0
+    fake_assistant["activity"] = "working"
+    ha.agent_state()
+    clock["t"] += 2.0
+    fake_assistant["activity"] = "idle"
+    assert ha.agent_state()["state"] == "idle"
+    clock["t"] += 3.0
+    assert ha.agent_state()["state"] == "asks"
 
 
 def test_the_guard_list():

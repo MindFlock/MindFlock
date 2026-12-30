@@ -1,7 +1,7 @@
-/** Step 1's line for a second computer (SPEC §10.1; T-145): "MindFlock is
- * already on mac-mini. · Join it", above the agent tiles, when exactly one
- * other MindFlock this computer could join answers on the network. "Join it"
- * opens Join your flock (./JoinFlock) in the same card. */
+/** The line for a second computer (SPEC §10.1; T-145): "MindFlock is
+ * already on mac-mini. · Join it", under Home's first-start line
+ * (./StartLine), when exactly one other MindFlock this computer could join
+ * answers on the network. "Join it" opens the Join card (./FirstRun). */
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -9,8 +9,8 @@ import type { FleetStatus } from "../../api/types";
 import { joinable } from "../../lib/joinFlock";
 import { queryClient } from "../../state/queries";
 
-/** "MindFlock is already on mac-mini. · Join it" — above step 1's tiles when
- * exactly one other MindFlock this computer could join answers. */
+/** "MindFlock is already on mac-mini. · Join it" — when exactly one other
+ * MindFlock this computer could join answers. */
 export function FoundLine({ onJoin }: { onJoin(): void }) {
   const { data } = useQuery(
     { queryKey: ["fleet", "found"], queryFn: () => api<FleetStatus>("/api/fleet"), staleTime: 15_000 },

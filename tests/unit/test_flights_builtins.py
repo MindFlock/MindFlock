@@ -13,6 +13,8 @@ from backend.web.core import template_schedule as TS
 NOW = 1_800_000_000.0
 
 ORIGINAL = ["builtin:ticket", "builtin:pr", "builtin:schedule", "builtin:verify"]
+#: Start right's route (core.start_right; tests/unit/test_start_right.py).
+START_RIGHT = ["builtin:startright"]
 FLYWAYS = [
     "builtin:botpr",
     "builtin:redmain",
@@ -59,7 +61,9 @@ def sentences(text):
 
 
 def test_the_new_built_ins_come_after_the_original_four_in_order():
-    assert list(F.BUILTIN_IDS) == ORIGINAL + FLYWAYS + LANE_ROUTES + list(PRESETS)
+    assert list(F.BUILTIN_IDS) == (
+        ORIGINAL + FLYWAYS + START_RIGHT + LANE_ROUTES + list(PRESETS)
+    )
     plans = F.list_plans()
     assert [p["id"] for p in plans[: len(F.BUILTIN_IDS)]] == list(F.BUILTIN_IDS)
     assert all(p["builtin"] for p in plans[: len(F.BUILTIN_IDS)])

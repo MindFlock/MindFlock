@@ -49,7 +49,7 @@ describe("the page under a dialog", () => {
 
   it("New opened with words (openNewWith) over Incoming keeps it too; a door to a view leaves it", () => {
     useUi.getState().openDialogFor("intake", "scheduled");
-    useUi.getState().openNewWith("Update the dependencies");
+    useUi.getState().openNewWith("Update the dependencies", { repo: "/home/me/code/acme-api", program: "claude", model: "" });
     expect(pageShown(useUi.getState())?.name).toBe("intake");
     useUi.getState().showSky();
     expect(pageShown(useUi.getState())).toBeNull();

@@ -133,6 +133,25 @@
   white-space: nowrap;
 }
 
+/* The project its session serves (w152): one short quiet line above the
+   headline, opening the project. */
+.corner-project {
+  display: block;
+  margin: 0 0 2px;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--muted);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.corner-project:hover {
+  text-decoration: underline;
+}
+.corner-project:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .corner-headline {
   font-weight: var(--fw-semibold);
   line-height: 1.35;

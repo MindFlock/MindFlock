@@ -456,3 +456,16 @@ def test_the_rows_line_on_a_plan_says_what_the_card_says():
     got = words.row_status(inst)
     assert got["state"] == "asks" and got["needs_you"] is True
     assert got["line"] == "Plan: Per-key rate limiter"
+
+
+def test_a_plan_titled_plan_is_not_said_twice_and_drops_its_markdown():
+    """The live run (w152): the headline read "Wants to start on this plan:
+    Plan: add `page_size` …". The title says the plan's subject once, with
+    no Markdown marks (the phone, the bell and the corner print it too)."""
+    text = '# Plan: add `page_size` (default "A4") to **greet()** in app.py\n\n## Steps\n1. Define it.\n'
+    assert P.plan_title(text) == 'add page_size (default "A4") to greet() in app.py'
+    assert P.plan_title("# Per-key rate limiter\n") == "Per-key rate limiter"
+    assert P.plan_title("# Plan\n") == "Plan"
+    assert P.headline({"title": P.plan_title(text)}) == (
+        'Wants to start on this plan: add page_size (default "A4") to greet() in app.py'
+    )

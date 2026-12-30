@@ -28,6 +28,7 @@ DEFAULT_KINDS = frozenset(
         "k-followup",
         "k-account",
         "k-move",
+        "k-finish",
         "clear",
     }
 )

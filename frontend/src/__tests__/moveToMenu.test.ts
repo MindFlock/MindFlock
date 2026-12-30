@@ -150,7 +150,7 @@ describe("Move to › rows", () => {
     const es = moveToEntries({
       inst: inst({ listening: [{ port: 5173, loopback: true, proc: "node" }] }),
       targets: [t("mac-mini", "", "acme-api isn't there yet · it is copied over first"), t("work-pc", "Codex isn't signed in there")],
-      here: "ethan-laptop",
+      here: "studio-laptop",
       ...handlers,
     });
     expect(es[0]).toEqual({ kind: "group", label: "Its dev server on :5173 stops here. Start it again there.", wrap: true });
@@ -166,7 +166,7 @@ describe("Move to › rows", () => {
 
   it("leads with Cancel the move while one waits, and checks the computer it waits for", () => {
     const line: MoveLine = { title: "api-auth", device: "mac-mini", label: "mac-mini", stage: "waiting", at: 1 };
-    const es = moveToEntries({ inst: inst(), targets: [t("mac-mini")], line, here: "ethan-laptop", ...handlers });
+    const es = moveToEntries({ inst: inst(), targets: [t("mac-mini")], line, here: "studio-laptop", ...handlers });
     const items = es.filter((e): e is MenuItem => e.kind !== "group");
     expect(items[0].label).toBe("Cancel the move");
     expect(items[1]).toMatchObject({ label: "mac-mini", checked: true, detail: "at its next pause" });
@@ -174,11 +174,11 @@ describe("Move to › rows", () => {
 
   it("a session that lives elsewhere leads with Bring back to this computer", () => {
     const remote = inst({ title: "mac-mini::api-auth", device: "mac-mini" });
-    const yes = moveToEntries({ inst: remote, targets: [], here: "ethan-laptop", canBringBack: true, ...handlers });
+    const yes = moveToEntries({ inst: remote, targets: [], here: "studio-laptop", canBringBack: true, ...handlers });
     const first = yes[0] as MenuItem;
-    expect(first.label).toBe(BRING_BACK + " to ethan-laptop");
+    expect(first.label).toBe(BRING_BACK + " to studio-laptop");
     expect(first.disabled).toBeUndefined();
-    const no = moveToEntries({ inst: remote, targets: [], here: "ethan-laptop", canBringBack: false, ...handlers });
+    const no = moveToEntries({ inst: remote, targets: [], here: "studio-laptop", canBringBack: false, ...handlers });
     expect((no[0] as MenuItem).disabled).toBe("move it from mac-mini");
   });
 
@@ -406,7 +406,7 @@ describe("Never move this one, in Move to ›", () => {
   const h = { onMove: vi.fn(), onCancel: vi.fn(), onBringBack: vi.fn(), onPin: vi.fn() };
   const items = (es: ReturnType<typeof moveToEntries>) => es.filter((e): e is MenuItem => e.kind !== "group");
   it("a toggle row at the foot, before Add a computer…", () => {
-    const es = items(moveToEntries({ inst: inst(), targets, here: "ethan-laptop", ...h }));
+    const es = items(moveToEntries({ inst: inst(), targets, here: "studio-laptop", ...h }));
     expect(es.map((e) => e.label)).toEqual(["mac-mini", "Never move this one", "Add a computer…"]);
     expect(es[1]).toMatchObject({ checked: false, icon: "pin" });
     es[1].onSelect!();
@@ -414,7 +414,7 @@ describe("Never move this one, in Move to ›", () => {
   });
   it("pinned: says Stays on this computer, greys the computers and offers to unpin", () => {
     h.onPin.mockReset();
-    const es = moveToEntries({ inst: inst({ move: { pinned: true, wait: null } }), targets, here: "ethan-laptop", ...h });
+    const es = moveToEntries({ inst: inst({ move: { pinned: true, wait: null } }), targets, here: "studio-laptop", ...h });
     expect(es[0]).toEqual({ kind: "group", label: "Stays on this computer · you pinned it", wrap: true });
     const rows = items(es);
     expect(rows[0]).toMatchObject({ label: "mac-mini", disabled: "unpin it first" });
@@ -534,18 +534,18 @@ describe("a computer's group ⋯", () => {
 describe("the tile's device chip", () => {
   const h = { onCancel: vi.fn(), onBringBack: vi.fn() };
   it("a session elsewhere: Bring back to this computer", () => {
-    const es = deviceChipEntries({ inst: inst({ title: "mac-mini::api-auth", device: "mac-mini" }), here: "ethan-laptop", canBringBack: true, ...h });
-    expect((es[0] as MenuItem).label).toBe("Bring back to ethan-laptop");
+    const es = deviceChipEntries({ inst: inst({ title: "mac-mini::api-auth", device: "mac-mini" }), here: "studio-laptop", canBringBack: true, ...h });
+    expect((es[0] as MenuItem).label).toBe("Bring back to studio-laptop");
   });
   it("a pinned session here: Stays on this computer, then Move to › (whose foot unpins)", () => {
-    const es = deviceChipEntries({ inst: inst({ move: { pinned: true, wait: null } }), here: "ethan-laptop", canBringBack: false, moveTo: [], ...h });
+    const es = deviceChipEntries({ inst: inst({ move: { pinned: true, wait: null } }), here: "studio-laptop", canBringBack: false, moveTo: [], ...h });
     expect(es[0]).toEqual({ kind: "group", label: "Stays on this computer · you pinned it" });
     expect(es.filter((e): e is MenuItem => e.kind !== "group").map((e) => e.label)).toEqual(["Move to"]);
   });
   it("a pending move: what is happening, Cancel the move, then Move to ›", () => {
     const es = deviceChipEntries({
       inst: inst(),
-      here: "ethan-laptop",
+      here: "studio-laptop",
       moving: { text: "To mac-mini at its next pause", cancel: true },
       canBringBack: false,
       moveTo: [],
@@ -594,7 +594,7 @@ describe("the old Move dialog retires; no dialog and no toast", () => {
 });
 
 describe("a failed Bring back can be tried again (judge 4, daily 3)", () => {
-  const back: MoveLine = { title: "mac-mini::docs-search", device: "", label: "ethan-laptop", stage: "failed", back: true, at: 1, from: "mac-mini", error: "mac-mini isn't answering" };
+  const back: MoveLine = { title: "mac-mini::docs-search", device: "", label: "studio-laptop", stage: "failed", back: true, at: 1, from: "mac-mini", error: "mac-mini isn't answering" };
   it("keeps the row's Bring back link after one failed", () => {
     expect(offersBringBackAgain(null)).toBe(true);
     expect(offersBringBackAgain(back)).toBe(true);

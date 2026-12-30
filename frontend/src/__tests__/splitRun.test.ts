@@ -9,11 +9,7 @@ import * as S from "../lib/splitRun";
 import { shipLine } from "../lib/agentMessages";
 import { needsRunDetail, runNote, splitRail, TOGETHER_DETAIL_S } from "../lib/runs";
 import { waitingActions, waitingChip } from "../components/outbox/outbox";
-import { BROWSE_VALUE, runRepoOptions } from "../lib/runStart";
 import { dissolvedText } from "../state/runs";
-// The list mode's run-browse block moved out of NewSessionDialog.tsx with the
-// rest of the describe page.
-import dialogSrc from "../components/dialogs/newSession/DescribeSection.tsx?raw";
 import leadPanelSrc from "../components/grid/RunLeadPanel.tsx?raw";
 import splitRunSrc from "../lib/splitRun.ts?raw";
 
@@ -363,33 +359,6 @@ describe("the bell", () => {
     const chk = runNote("run.needs_you", { run: "r_ac", name: "Auth cleanup", title: "auth-cleanup-lead", reason: "check_failed" })!;
     expect(chk.lead).toBeUndefined();
     expect(chk.run).toBe("r_ac");
-  });
-});
-
-describe("list mode: tasks start in ANY folder", () => {
-  it("the picker ends with Browse…, and a browsed-to folder shows as itself", () => {
-    const sug = [{ path: "/r/a", name: "a" }, { path: "/r/b" }];
-    expect(runRepoOptions("/r/a", sug)).toEqual([
-      { value: "/r/a", label: "a" },
-      { value: "/r/b", label: "b" },
-      { value: BROWSE_VALUE, label: "Browse…" },
-    ]);
-    expect(runRepoOptions("/home/u/elsewhere/proj", sug)[0]).toEqual({ value: "/home/u/elsewhere/proj", label: "proj" });
-  });
-
-  it("Browse… opens the floating folder picker, never a prompt", () => {
-    const src = dialogSrc;
-    expect(src).toContain("BROWSE_VALUE");
-    // A list's "tasks start in" → Browse… opens the same picker every path
-    // field opens — the floating window (lib/folderPicker), no longer an
-    // inline browser under the line.
-    const at = src.indexOf("useFolderPickerWhile(runBrowse,");
-    expect(at).toBeGreaterThan(0);
-    const block = src.slice(at, src.indexOf("}));", at));
-    expect(block).toContain('folderDo({ t: "user-set", path: p })');
-    expect(block).toContain("setRunBrowse(false)");
-    expect(src).not.toContain("<FolderBrowser");
-    expect(src).not.toMatch(/window\.prompt|\bprompt\(|confirm\(/);
   });
 });
 

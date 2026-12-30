@@ -128,7 +128,7 @@ describe("one name per thing", () => {
 
   it("the New dialog's disclosures draw their chevron, not a 10px glyph", () => {
     const css = code("components/dialogs/NewSessionDialog.css");
-    for (const sel of [".nf-advanced>summary::before {", ".rt-fold>summary::before {"]) {
+    for (const sel of [".nf-advanced>summary::before {"]) {
       const rule = css.slice(css.indexOf(sel), css.indexOf("}", css.indexOf(sel)));
       expect(rule).toContain('content: "";');
       expect(rule).toContain("border-right: 1.5px solid currentColor;");

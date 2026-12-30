@@ -1,0 +1,1110 @@
+/* Projects (components/projects; PROJECTS-DESIGN §3) — prefix pj-. Tokens
+ * only (styles/tokens.css), so both themes follow. One red (Stuck), amber
+ * for what waits on you, green for what is proven; everything else is text
+ * and muted text. One 752 px column; the page has the projects down its
+ * left on a wide window. */
+
+/* Projects has one side column, like Needs you: the session list steps
+   aside while the view shows (ProjectsPage sets the class on a wide window;
+   the sidebar's own state is untouched). */
+body.projects-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.projects-rail #sidebar,
+body.projects-rail .sidebar-resizer {
+  display: none;
+}
+
+/* The view's frame may take focus on a view switch; violet is the accent,
+   not a state, so no ring round the whole page. */
+#projects-page:focus-visible {
+  outline: none;
+}
+
+#projects-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+
+.pj-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.pj-col,
+.pj-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(752px + 2 * var(--s5));
+  margin: 0 auto;
+  padding: var(--s5) var(--s5) var(--s6);
+}
+
+.pj-quiet {
+  color: var(--muted);
+}
+
+.pj-grow {
+  flex: 1;
+}
+
+/* What is not known is said, in italics, never left blank. */
+.pj-unknown {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ---- the list ---------------------------------------------------------------- */
+
+.pj-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+
+.pj-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+}
+
+.pj-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: var(--s2) 0 var(--s5);
+  color: var(--muted);
+}
+.pj-sum b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.pj-sum.is-danger b,
+.pj-sum.is-attn b {
+  color: var(--text);
+}
+
+.pj-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A project's row. The whole row opens it: the name's button stretches over
+   the row (::after); the owed words and the reminder sit above that. */
+.pj-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(84px, auto);
+  grid-template-areas:
+    "a count when"
+    "b b when"
+    "owed owed owed"
+    "rem rem rem";
+  gap: 2px var(--s4);
+  padding: var(--s3);
+  border-bottom: 1px solid var(--hair);
+  border-radius: var(--r6);
+}
+.pj-row:hover {
+  background: var(--hover);
+}
+.pj-row-main {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pj-row-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r6);
+}
+.pj-row-main:focus-visible {
+  outline: none;
+}
+.pj-row-main:focus-visible::after {
+  box-shadow: var(--focus-ring);
+}
+
+.pj-row-a {
+  grid-area: a;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.pj-name {
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+
+.pj-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pj-word.is-danger {
+  color: var(--danger-text);
+}
+.pj-word.is-attn {
+  color: var(--attn-text);
+}
+.pj-word.is-done {
+  color: var(--done-text);
+}
+.pj-word.is-plain {
+  color: var(--muted);
+}
+
+/* The state mark: a filled dot in its tone; a dashed ring while someone
+   else must move; an empty ring on track. */
+.pj-mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pj-mark.is-fill.is-danger {
+  background: var(--danger);
+}
+.pj-mark.is-fill.is-attn {
+  background: var(--attn);
+}
+.pj-mark.is-fill.is-done {
+  background: var(--done);
+}
+.pj-mark.is-fill.is-plain {
+  background: var(--muted);
+}
+.pj-mark.is-ring {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--text);
+}
+.pj-mark.is-wait {
+  width: 9px;
+  height: 9px;
+  border: 1.5px dashed var(--muted);
+}
+
+.pj-count {
+  grid-area: count;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pj-count b {
+  color: var(--text);
+  font-weight: var(--fw-regular);
+}
+.pj-count.is-none {
+  font-style: italic;
+}
+
+.pj-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+.pj-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.pj-dot.is-done {
+  background: var(--done);
+}
+.pj-dot.is-danger {
+  background: var(--danger);
+}
+.pj-dot.is-attn {
+  background: var(--attn);
+}
+
+.pj-when {
+  grid-area: when;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+/* When it will be done: the answer, its basis under it in quiet words. */
+.pj-est {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 21em;
+  white-space: normal;
+}
+.pj-est-short {
+  color: var(--text);
+  white-space: nowrap;
+}
+.pj-est.is-stalled .pj-est-short {
+  color: var(--danger-text, var(--text));
+}
+.pj-est-basis {
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+.pj-row-b {
+  grid-area: b;
+  padding-left: calc(8px + var(--s2));
+  color: var(--muted);
+}
+.pj-for {
+  color: var(--text);
+}
+
+/* "slipped, not told": opens Tell, so it sits above the row's own button. */
+.pj-owed {
+  position: relative;
+  z-index: 1;
+  grid-area: owed;
+  justify-self: start;
+  margin-left: calc(8px + var(--s2) - 6px);
+  color: var(--attn-text);
+  white-space: nowrap;
+}
+
+.pj-reminder {
+  position: relative;
+  z-index: 1;
+  grid-area: rem;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin: var(--s2) 0 0 calc(8px + var(--s2));
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+}
+.pj-reminder-head {
+  flex: none;
+  color: var(--muted);
+}
+.pj-reminder-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pj-earlier {
+  margin: var(--s3) 0 0;
+  padding-left: var(--s3);
+  color: var(--muted);
+}
+
+.pj-asof {
+  margin: var(--s3) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.pj-loading {
+  margin-top: var(--s3);
+}
+
+/* No project and nothing to offer: one sentence and one button. */
+.pj-none p {
+  max-width: 520px;
+  margin: var(--s3) 0 var(--s4);
+}
+
+/* ---- offers ----------------------------------------------------------------------- */
+
+.pj-offer {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s5);
+  padding: var(--s3) var(--s4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r6);
+  color: var(--muted);
+}
+.pj-offer-words {
+  flex: 1;
+  min-width: 0;
+}
+.pj-offer-words p {
+  margin: 0;
+}
+.pj-offer-head {
+  color: var(--text);
+}
+.pj-offer-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.pj-sort-lede {
+  max-width: 620px;
+  margin: var(--s2) 0 var(--s4);
+  color: var(--muted);
+}
+
+.pj-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pj-group {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--panel);
+}
+.pj-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+}
+.pj-group-why,
+.pj-group-finish {
+  margin: var(--s1) 0;
+}
+.pj-group-sessions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-group .pj-offer-acts {
+  margin-top: var(--s2);
+}
+.pj-sort-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin: var(--s4) 0 0;
+}
+
+/* ---- the rail (one project's page, wide window) ----------------------------------- */
+
+.pj-rail {
+  flex: none;
+  width: 264px;
+  overflow: auto;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  background: var(--panel);
+}
+.pj-rail ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The rail's "Projects 7": the quiet button, as wide as the rail. */
+.pj-rail-head {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--s2);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.pj-rail-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  width: 100%;
+  padding: 6px var(--s2);
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pj-rail-row:hover {
+  background: var(--hover);
+}
+.pj-rail-row.is-on {
+  background: var(--sel);
+}
+.pj-rail-row .pj-mark {
+  transform: translateY(-1px);
+}
+.pj-rail-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pj-rail-words .pj-quiet {
+  font-size: var(--fs-sm);
+}
+
+/* ‹ Projects on a narrow window: the quiet button, set in the column's margin. */
+.pj-back {
+  align-self: flex-start;
+  margin: var(--s3) var(--s5) 0;
+}
+
+/* ---- one project ------------------------------------------------------------------- */
+
+.pj-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2) var(--s3);
+}
+.pj-page-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+}
+.pj-page-head .pj-word .pj-mark {
+  transform: translateY(-1px);
+}
+.pj-page-meta {
+  font-size: var(--fs-sm);
+}
+.pj-head-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  align-self: center;
+  margin-left: auto;
+}
+
+.pj-rename {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+.pj-rename-input {
+  min-width: 240px;
+  font-size: var(--fs-lg);
+}
+
+.pj-lede-wrap {
+  margin: var(--s4) 0 var(--s5);
+}
+.pj-lede {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+}
+.pj-sentence {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  text-decoration: underline dotted color-mix(in srgb, var(--muted) 70%, transparent);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.pj-sentence:hover {
+  text-decoration-color: var(--text);
+}
+.pj-lede-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-sm);
+}
+.pj-unknown-line {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-sm);
+}
+
+.pj-boxes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  overflow: hidden;
+}
+.pj-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-left: 1px solid var(--hair);
+}
+.pj-box:first-child {
+  border-left: 0;
+}
+.pj-box.is-you {
+  background: color-mix(in srgb, var(--attn) 9%, var(--bg));
+}
+.pj-box-head {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.pj-box-text {
+  margin: 0;
+}
+.pj-box .pj-quiet {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.pj-section {
+  margin-top: var(--s6);
+}
+.pj-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--hair);
+}
+.pj-section-head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+.pj-section-head .pj-quiet {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+/* Change… stays at the head's right; the quiet line wraps before it does. */
+.pj-head-act {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+/* the finish line */
+.pj-fl-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin-top: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: color-mix(in srgb, var(--attn) 9%, var(--bg));
+}
+.pj-fl-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.pj-fl-none p {
+  margin: 0;
+}
+
+.pj-sts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-st {
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s3) var(--s1);
+  border-bottom: 1px solid var(--hair);
+}
+.pj-st.is-focus {
+  background: var(--sel);
+}
+.pj-st-mark {
+  flex: none;
+  margin-top: 2px;
+}
+.pj-st-mark.is-done {
+  color: var(--done);
+}
+.pj-st-mark.is-danger {
+  color: var(--danger);
+}
+.pj-st-ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.pj-st-ring.is-now,
+.pj-st-ring.is-attn {
+  border-color: var(--attn);
+}
+.pj-st-body {
+  min-width: 0;
+}
+.pj-st-text {
+  margin: 0;
+}
+
+.pj-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+/* Proof chips are ui/Chip (a fact) and StateChip (failed, not checked): the
+   statement's own mark carries whether it is true. Opening one underlines it. */
+/* A proof is read whole: a long one wraps inside its chip, never past the
+   column's edge and never cut. */
+.pj-chips > .ui-chip,
+.pj-chips > .mf-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: 20px;
+  padding-block: 2px;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: left;
+}
+.pj-chip-link {
+  cursor: pointer;
+}
+.pj-chip-link:hover {
+  text-decoration: underline;
+}
+
+.pj-fl-edit ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  padding-left: var(--s5);
+}
+.pj-fl-edit li {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+.pj-fl-input {
+  flex: 1;
+}
+.pj-fl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.pj-fl-edit > .pj-quiet {
+  margin: var(--s2) 0 0;
+  font-size: var(--fs-sm);
+}
+
+/* who waits for it */
+.pj-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--hair);
+}
+.pj-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+.pj-person-words {
+  flex: 1;
+  min-width: 160px;
+}
+.pj-person-told {
+  font-size: var(--fs-sm);
+}
+
+/* decisions */
+.pj-decisions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-decisions li {
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--hair);
+}
+.pj-decisions p {
+  margin: 0;
+}
+
+/* work in it */
+/* One grid for every row (each row a subgrid of it), so the actions and the
+   computer sit in the same column on every row. */
+.pj-work {
+  display: grid;
+  grid-template-columns: 16px minmax(120px, 180px) minmax(0, 1fr) auto auto;
+  column-gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-work-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--hair);
+}
+.pj-work-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-right: -6px;
+  white-space: nowrap;
+}
+.pj-work-row .mf-icon {
+  align-self: center;
+}
+.pj-work-row.is-fold {
+  display: block;
+}
+.pj-work-row.is-fold > .btn {
+  margin-left: -6px;
+}
+.pj-work-title {
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* A session's name opens it: the quiet button, its words where a plain name
+   would sit (a long name wraps instead of being cut). */
+button.pj-work-title {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 24px;
+  margin-left: -6px;
+  white-space: normal;
+}
+.pj-work-line {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.pj-work-device {
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+/* ---- Tell ------------------------------------------------------------------------- */
+
+.pj-tell-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.pj-tell-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.pj-tell-name {
+  display: flex;
+  gap: var(--s2);
+}
+.pj-tell-name input {
+  flex: 1;
+}
+.pj-tell-purpose {
+  margin: 0 0 var(--s3);
+}
+.pj-tell-items {
+  margin: 0 0 var(--s3);
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hair);
+}
+.pj-tell-items li {
+  border-bottom: 1px solid var(--hair);
+}
+.pj-tell-items label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  cursor: pointer;
+}
+.pj-tell-items input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.pj-tell-items label > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.pj-tell-proof,
+.pj-tell-why {
+  font-size: var(--fs-sm);
+}
+.pj-tell-draft {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 140px;
+  padding: var(--s3);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.pj-tell-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.pj-tell-foot .pj-quiet {
+  flex: 1;
+  font-size: var(--fs-sm);
+}
+.pj-error {
+  color: var(--danger-text);
+}
+
+/* ---- the lower bar's Projects ---------------------------------------------------- */
+
+/* A place like Terminals, outside the loop. */
+.pj-bar-tab {
+  margin-left: var(--s1);
+}
+
+/* ---- a narrow window (the phone's width) ------------------------------------------ */
+
+@media (max-width: 600px) {
+  .pj-col,
+  .pj-page {
+    padding: var(--s4) var(--s4) var(--s6);
+  }
+  .pj-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "a count"
+      "b b"
+      "when when"
+      "owed owed"
+      "rem rem";
+    padding: var(--s3) var(--s2);
+  }
+  .pj-row-a {
+    flex-wrap: wrap;
+  }
+  .pj-count .pj-dots {
+    display: none;
+  }
+  .pj-when,
+  .pj-owed {
+    text-align: left;
+    font-size: var(--fs-sm);
+  }
+  .pj-owed {
+    justify-self: start;
+    margin: 0 0 0 -6px;
+  }
+  .pj-when {
+    justify-self: start;
+    padding-left: calc(8px + var(--s2));
+  }
+  .pj-est {
+    display: block;
+    max-width: none;
+  }
+  .pj-est-short::after {
+    content: ": ";
+  }
+  .pj-reminder {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-left: 0;
+  }
+  .pj-offer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pj-boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pj-box {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+  .pj-box:first-child {
+    border-top: 0;
+  }
+  .pj-work {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  /* Narrow: the icon, the name and the computer on the first line; what it
+     is doing under the name; then Keep / Move…. */
+  .pj-work-row > .mf-icon {
+    grid-area: 1 / 1;
+  }
+  .pj-work-title {
+    grid-area: 1 / 2;
+  }
+  .pj-work-device {
+    grid-area: 1 / 3;
+  }
+  .pj-work-line {
+    grid-area: 2 / 2 / auto / -1;
+  }
+  .pj-work-acts {
+    grid-area: 3 / 2 / auto / -1;
+  }
+  .pj-work-acts {
+    justify-content: flex-start;
+    margin: 0 0 0 -6px;
+  }
+  .pj-back {
+    margin: var(--s3) var(--s4) 0;
+  }
+  .pj-tell-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+/* ---- when it will be done, under the lede ------------------------------------------ */
+.pj-estimate {
+  margin: var(--s2) 0 0;
+  color: var(--muted);
+}
+.pj-estimate b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.pj-estimate-head {
+  color: var(--muted);
+}
+
+/* ---- how far it goes by itself ------------------------------------------------------ */
+.pj-limit {
+  margin-top: var(--s4);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+.pj-limit p {
+  margin: 0;
+}
+.pj-limit-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.pj-limit-head {
+  font-weight: var(--fw-semibold);
+}
+.pj-limit-pick {
+  gap: var(--s1);
+}
+.pj-limit-says {
+  margin-top: var(--s2) !important;
+  color: var(--muted);
+}
+.pj-limit-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-top: var(--s2) !important;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+}
+.pj-limit-form {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  max-width: 40rem;
+}
+.pj-limit-field {
+  display: grid;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.pj-limit-field.is-short input {
+  max-width: 6rem;
+}
+.pj-limit-lock {
+  color: var(--attn-text);
+}
+.pj-limit-acts {
+  display: flex;
+  gap: var(--s2);
+}
+.pj-limit-alone {
+  margin-top: var(--s2);
+}
+.pj-limit-alone ul {
+  margin: var(--s1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pj-limit-alone li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) 0 var(--s1) var(--s4);
+}
+.pj-limit-alone li > span:first-child {
+  flex: 1 1 18rem;
+}
+.pj-limit-cant {
+  font-size: var(--fs-sm);
+}
+.pj-limit-field input {
+  padding: 6px 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono, inherit);
+}
+.pj-limit-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

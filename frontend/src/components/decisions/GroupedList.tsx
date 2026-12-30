@@ -20,17 +20,23 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { GroupId } from "../../words";
 import { GROUPS } from "../../words";
-import { groupOfBand, type OneCount, type OneList, type ServerCard } from "../../lib/oneList";
+import { groupOfBand, type OneCount, type OneList, type ServerAnswer, type ServerCard } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
 import { Icon, ICON_NAMES, type IconName } from "../../icons";
 import { QUEUE_HEAD, queueAge, type Decided } from "./Queue";
+import { AfterSteps, answerFor, parseAfter, takeBackable } from "./AfterSteps";
+import { btnClass } from "../ui/Button";
 
 /** A row of the column: a server card that waits, or one answered here. */
 export type ListRow = { live: true; card: ServerCard } | { live: false; done: Decided; card?: ServerCard };
 
 export interface ListGroup {
-  id: GroupId;
+  /** A group of today's (waiting, stopped…), or "project:<id>" (w152). */
+  id: GroupId | `project:${string}`;
   heading: string;
+  /** A project's state word from the server (stuck, you, other, no_finish,
+   * on_track, done…), for the page to colour; "" for today's groups. */
+  stateWord?: string;
   /** How many wait in it (the server's count, answers here taken off). */
   count: number;
   rows: ListRow[];
@@ -95,6 +101,45 @@ export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "
   return out;
 }
 
+/** The page grouped by project (w152): when any card has a project, one
+ * group per project, headed by its name and the server's state, the Projects
+ * page's own words ("Invoice export · Waiting on you"; its `state_word` rides
+ * along for the colour), its cards in the server's order; the server's `rank`
+ * first, else the project with most cards waiting. A proposed finish line is
+ * said on the card's point, not here. Rows with no project stay in today's
+ * groups, after. No project anywhere: the groups as they are. Pure. */
+export function byProject(groups: readonly ListGroup[]): ListGroup[] {
+  const projectOf = (r: ListRow) => (r.card && r.card.project && r.card.project.id ? r.card.project : null);
+  if (!groups.some((g) => g.rows.some((r) => r.live && projectOf(r)))) return groups.slice();
+  const byId = new Map<string, { line: NonNullable<ServerCard["project"]>; rows: ListRow[]; first: number }>();
+  const rest: ListGroup[] = [];
+  let seen = 0;
+  for (const g of groups) {
+    const left: ListRow[] = [];
+    for (const r of g.rows) {
+      const p = projectOf(r);
+      if (!p) {
+        left.push(r);
+        continue;
+      }
+      const at = byId.get(p.id) || { line: p, rows: [], first: seen++ };
+      at.rows.push(r);
+      byId.set(p.id, at);
+    }
+    if (left.length) rest.push({ ...g, rows: left, count: left.filter((r) => r.live).length });
+  }
+  const rank = (p: { line: { rank?: number } }) => (typeof p.line.rank === "number" ? p.line.rank : Infinity);
+  const live = (p: { rows: ListRow[] }) => p.rows.filter((r) => r.live).length;
+  const projects = [...byId.entries()]
+    .sort(([, a], [, b]) => rank(a) - rank(b) || live(b) - live(a) || a.first - b.first)
+    .map(([id, p]): ListGroup => {
+      const word = String(p.line.state || "").trim();
+      const stateWord = word ? String(p.line.state_word || "").trim() : "";
+      return { id: `project:${id}`, heading: p.line.name + (word ? " \u00b7 " + word : ""), stateWord, count: live(p), rows: p.rows };
+    });
+  return [...projects, ...rest];
+}
+
 export interface GroupedListProps {
   list: OneList;
   /** THE count and its groups (lib/oneList `useOneCount`). */
@@ -112,17 +157,36 @@ export interface GroupedListProps {
   /** The refs of cards whose session is closed (in Recently closed): the
    * row says so, as the card does ("theme-toggle was closed."). */
   closed?: ReadonlySet<string>;
+  /** Your answers' record (AfterSteps): a struck row says what its answer
+   * set in motion (w152). */
+  answers?: readonly ServerAnswer[] | null;
+  /** Taking an answer back from its struck row, by the row's key, while the
+   * deck can (DecisionsView's undo stack). */
+  takeBack?: { can(key: string): boolean; go(key: string): void };
 }
 
-/** A row's few words: the server's, with "Closed · " in front when its
- * session was closed (its card is kept on purpose: a verdict still goes in,
- * docs/web-ui.md "Steer never dead-ends"). Pure. */
-export function rowWords(card: Pick<ServerCard, "short" | "ref">, closed?: ReadonlySet<string>): string {
-  return closed?.has(card.ref) ? "Closed · " + card.short : card.short;
+/** A row's top line (w152): the decision, the server's headline; a failed
+ * stop's without the runner's raw line after "failed:" (its card says the
+ * cause in plain words). Pure. */
+export function rowHead(card: Pick<ServerCard, "headline" | "short" | "kind">): string {
+  const h = String(card.headline || card.short || "").trim();
+  const m = card.kind === "failed_stop" ? /^(.*?\bfailed):\s+\S/.exec(h) : null;
+  return m ? m[1] : h;
 }
 
-export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }: GroupedListProps) {
-  const groups = listGroups(list, count, decided, answered);
+/** A row's second line (w152): the project and the session ("Invoice
+ * export · pdf-layout"), "Closed · " first when its session was closed
+ * (its card is kept on purpose: a verdict still goes in, docs/web-ui.md
+ * "Steer never dead-ends"). Pure. */
+export function rowSub(card: Pick<ServerCard, "session" | "subject" | "ref" | "project">, nameOf: (t: string) => string = (t) => t, closed?: ReadonlySet<string>): string {
+  const who = rowName(card, nameOf);
+  const project = String(card.project?.name || "").trim();
+  const line = project && project !== who ? project + " \u00b7 " + who : who;
+  return closed?.has(card.ref) ? "Closed \u00b7 " + line : line;
+}
+
+export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed, answers, takeBack }: GroupedListProps) {
+  const groups = byProject(listGroups(list, count, decided, answered));
   const cur = new Set(current);
   const navRef = useRef<HTMLElement>(null);
   const curKey = current.join("\n");
@@ -151,8 +215,8 @@ export function GroupedList({ list, count, current, decided, answered, now, full
         {filter}
       </div>
       <ol className="dc-queue" id="dc-queue">
-        {groups.map(({ id, heading, count: n, rows }) => [
-          <li key={"g:" + id} className="dc-q-band" data-band={id}>
+        {groups.map(({ id, heading, stateWord, count: n, rows }) => [
+          <li key={"g:" + id} className="dc-q-band" data-band={id} data-state={stateWord || undefined}>
             {heading}
             {n > 0 && <span className="dc-q-band-n"> {n}</span>}
           </li>,
@@ -162,20 +226,24 @@ export function GroupedList({ list, count, current, decided, answered, now, full
               const now_ = cur.has(c.ref);
               return (
                 <li key={c.id} className={"dc-q" + (now_ ? " dc-q-now" : "")} data-tone={rowTone(c.band)} data-ref={c.ref}>
-                  <button type="button" className="dc-q-btn" aria-current={now_ ? "true" : undefined} title={rowName(c, windowName) + ": " + c.headline} onClick={() => onPick(c)}>
+                  <button type="button" className="dc-q-btn" aria-current={now_ ? "true" : undefined} title={rowHead(c) + " \u2014 " + rowSub(c, windowName, closed)} onClick={() => onPick(c)}>
                     <span className="dc-q-mark" aria-hidden="true">
                       <Icon name={rowGlyph(c.glyph)} size={14} />
                     </span>
-                    <span className="dc-q-name">{rowName(c, windowName)}</span>
+                    {/* The decision on top, its project and session under it (w152). */}
+                    <span className="dc-q-name dc-q-head">{rowHead(c)}</span>
                     <span className="dc-q-age">{queueAge(c.since, now)}</span>
-                    <span className="dc-q-words">{rowWords(c, closed)}</span>
+                    <span className="dc-q-words">{rowSub(c, windowName, closed)}</span>
                   </button>
                 </li>
               );
             }
             const name = r.done.title ? windowName(r.done.title) : r.card ? rowName(r.card, windowName) : r.done.name || "Done";
+            const said = answerFor({ card: r.card, title: r.done.title, since: r.done.since }, answers);
+            const steps = parseAfter(said?.after);
+            const back = !!takeBack && takeBackable(takeBack.can(r.done.key), steps);
             return (
-              <li key={"done:" + (r.card?.id || r.done.key)} className="dc-q dc-q-done" data-tone="done">
+              <li key={"done:" + (r.card?.id || r.done.key)} className={"dc-q dc-q-done" + (steps.length || back ? " has-after" : "")} data-tone="done">
                 <span className="dc-q-mark" aria-hidden="true">
                   <Icon name="check" size={14} />
                 </span>
@@ -185,6 +253,12 @@ export function GroupedList({ list, count, current, decided, answered, now, full
                   <span className="sr-only">Answered: </span>
                   {r.done.words || r.done.want || r.card?.short || ""}
                 </span>
+                {steps.length > 0 && <AfterSteps steps={steps} now={now} />}
+                {back && (
+                  <button type="button" className={btnClass("quiet", "sm") + " dc-q-takeback"} title={"Takes back your answer to " + name + "; it is back on your list"} onClick={() => takeBack!.go(r.done.key)}>
+                    Take it back
+                  </button>
+                )}
               </li>
             );
           }),

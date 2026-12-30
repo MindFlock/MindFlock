@@ -39,7 +39,9 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
-import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, ifNoWords, projectWords, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import type { ProjectLine, ProjectOffer } from "../../lib/oneList";
+import { makeFromOffer, notOne } from "../projects/projectsApi";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { nameWithComputer, windowName } from "../../lib/windowName";
@@ -53,6 +55,7 @@ import { Icon } from "../../icons";
 import { DecisionIcon } from "./DecisionIcons";
 import { alsoSentOf, NoteForm } from "./NoteForm";
 import { yesMenu } from "./kinds/extra";
+import { proofWords, type FinishLine } from "./kinds/served";
 import { ShipMessage } from "./kinds/ShipMessage";
 import { FarChip } from "./FarChip";
 import { rowGlyph } from "./GroupedList";
@@ -256,6 +259,12 @@ function useOwnForms(p: DecisionCardProps, compact = false) {
       wantProductionForm(p.card.key);
       return useUi.getState().openDecisions({ target: p.card.key });
     }
+    // Open a page here (the finish line's "Let's change it…"): no answer.
+    const go = goOf(b);
+    if (go) {
+      window.location.hash = go;
+      return;
+    }
     // Copy the request (a failed queued start): here, and the card stays.
     const copy = copyOf(b);
     if (copy !== null) return void copyText(copy).then((ok) => toast(ok ? "Copied" : "Couldn't copy it", ok ? {} : { error: true }));
@@ -423,6 +432,18 @@ export function reviewLine(review: NonNullable<CardFace["review"]>): string {
   return parts.join(", ");
 }
 
+/** What the agent only says it did, nobody checked, by name, in one line:
+ * "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec."
+ * ("" none). Said in plain view over a shut Details (w152): it is what a
+ * person weighs before Yes. Each claim whole. Pure. */
+export function uncheckedLine(review: Pick<NonNullable<CardFace["review"]>, "checks">): string {
+  const names = (review.checks || [])
+    .filter((c) => c.passed !== true && c.passed !== false && !c.running)
+    .map((c) => String(c.name || "").trim().replace(/[.;\s]+$/, ""))
+    .filter(Boolean);
+  return names.length ? "Nobody checked: " + names.join("; ") + "." : "";
+}
+
 /** The decision card, full or compact (see the header). */
 export function DecisionCard(p: DecisionCardProps) {
   return p.size === "compact" ? <CompactCard {...p} /> : <FullCard {...p} />;
@@ -470,13 +491,36 @@ function FullCard(p: DecisionCardProps) {
   const question =
     card.kind === "question" || (card.kind === "permission" && !face.story && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
   // A card to check says what changed and its checks in its review block:
-  // not again in a fold.
-  // With a paragraph, what changed and the checks sit under Details, shut,
-  // with one line ("6 files changed, checks: all 2 passed"); the plain
-  // Details fold (repo, branch) opens in the same place.
-  const tucked = !!(face.review && face.story);
+  // not again in a fold. What changed and the checks sit under Details,
+  // shut, with one line ("6 files changed, checks: all 2 passed"); the plain
+  // Details fold (repo, branch) opens in the same place (w152: files and
+  // checks are in a fold, paragraph or not). A failed check stays open: what
+  // failed is what a person decides on.
+  const tucked = !!face.review && !face.review.checks?.some((c) => c.passed === false);
   const allFolds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
-  const folds = tucked ? allFolds.filter((x) => x.id !== "details") : allFolds;
+  // A question answered in its block: Details (kind, session, repo, the
+  // question again) helps nobody decide, so it is not offered (w152).
+  const asksHere = answerShown(card, face)?.shape === "question";
+  // A failed stop whose paragraph says the cause in plain words ("2 of 43
+  // tests fail"): the runner's raw line goes in a fold, its Open with it.
+  const saidTucked = card.kind === "halted" && !!face.lookAt && /\btests? fails?\b/.test(face.story || "");
+  const saidFold: Fold | null = saidTucked
+    ? {
+        id: "said",
+        title: "What it said",
+        body: (
+          <p className="dc-fold-said">
+            {face.lookAt!.text}{" "}
+            {stopOutput(card) && (
+              <button type="button" className="linklike" title="What this stop did, and its settings" onClick={() => f.press(STOP_OUTPUT)}>
+                Open <Icon name="external" size={12} />
+              </button>
+            )}
+          </p>
+        ),
+      }
+    : null;
+  const folds = [...(saidFold ? [saidFold] : []), ...(tucked || asksHere ? allFolds.filter((x) => x.id !== "details") : allFolds)];
   const detailsFold = tucked ? allFolds.find((x) => x.id === "details") || null : null;
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [card.key]);
@@ -568,6 +612,8 @@ function FullCard(p: DecisionCardProps) {
       )}
       {presence !== "up" && card.kind !== "agent_stopped" && <PresenceBanner card={card} />}
 
+      {face.project && !(card.served?.finishLine && !projectWords(face.project).point) && <ProjectLineBox project={face.project} />}
+      {!face.project && face.offer && <OfferLine key={face.offer.offer_id} offer={face.offer} />}
       <h2 className="dc-want">{block ? headWords(face.headline, block) : face.headline}</h2>
       {face.story && (
         <p className="dc-story" data-from={face.storyFrom || undefined}>
@@ -587,7 +633,7 @@ function FullCard(p: DecisionCardProps) {
 
       {card.kind === "plan_prompt" && !block?.what.plan && <PlanBlock plan={card.prep.agentPlan} onOpen={presence !== "gone" ? p.onOpen : undefined} />}
 
-      {face.lookAt && !block && (
+      {face.lookAt && !block && !saidTucked && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
           {lookLabel(face.lookAt) && <span className="dc-look-label">{lookLabel(face.lookAt)}</span>}
@@ -611,6 +657,7 @@ function FullCard(p: DecisionCardProps) {
 
       {face.review && tucked ? (
         <>
+          {uncheckedLine(face.review) && <p className="dc-unchecked">{uncheckedLine(face.review)}</p>}
           <button
             type="button"
             className={"dc-fold dc-more-fold" + (moreOpen ? " is-open" : "")}
@@ -631,6 +678,9 @@ function FullCard(p: DecisionCardProps) {
           {moreOpen && (
             <div className="dc-more-body">
               <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />
+              {/* How far Yes goes: the Yes says it; changing it is here, with
+                  the files (w152). */}
+              {face.yes && !f.steering && !f.confirming && <FarChip review={face.review} cardId={face.servedId || ""} onError={setSaid} />}
               {detailsFold?.body && <div className="dc-fold-body" data-fold="details">{detailsFold.body}</div>}
             </div>
           )}
@@ -639,6 +689,7 @@ function FullCard(p: DecisionCardProps) {
         face.review && <ReviewBlock review={face.review} title={card.title} open={file} onOpen={setFile} />
       )}
       {card.served?.liveCheck && <LiveCheckBlock facts={card.served.liveCheck} />}
+      {card.served?.finishLine && <FinishLineList fl={card.served.finishLine} />}
 
       <div className="dc-folds" role="group" aria-label="More about it">
         {folds.map((x) => (
@@ -732,7 +783,7 @@ function FullCard(p: DecisionCardProps) {
           </div>
         </>
       )}
-      {face.review && face.yes && !f.steering && !f.confirming && <FarChip review={face.review} cardId={face.servedId || ""} onError={setSaid} />}
+      {face.review && !tucked && face.yes && !f.steering && !f.confirming && <FarChip review={face.review} cardId={face.servedId || ""} onError={setSaid} />}
       {face.alt && !f.steering && !f.confirming && (
         <p className="dc-alt">
           <button type="button" className="linklike" title={face.alt.effect} onClick={() => f.press(face.alt!)}>
@@ -741,7 +792,79 @@ function FullCard(p: DecisionCardProps) {
           <span className="dc-alt-effect">{face.alt.effect}</span>
         </p>
       )}
+      {face.ifNoAnswer && <IfNoAnswer text={ifNoWords(face.ifNoAnswer, face.project)} />}
     </article>
+  );
+}
+
+/** The project the card's session serves, first on the card, in one quiet
+ * line (w152): its name and which point of the finish line the answer
+ * moves. What waits behind it is said in "If you don't answer" (ifNoWords).
+ * The line opens the project. */
+export function ProjectLineBox({ project }: { project: ProjectLine }) {
+  const w = projectWords(project);
+  return (
+    <a className="dc-project" href={"#projects/" + encodeURIComponent(project.id)} title={"Open " + w.name}>
+      <Icon name="route" size={12} className="dc-project-icon" />
+      <span className="dc-project-text">
+        <b>{w.name}</b>
+        {w.point && <> · {w.point}</>}
+      </span>
+    </a>
+  );
+}
+
+/** Make the offered group a project (yes), or say it is not one: then it is
+ * never offered again (backend core.projects). */
+export async function answerOffer(offer: ProjectOffer, yes: boolean): Promise<void> {
+  if (yes) await makeFromOffer(offer.offer_id);
+  else await notOne(offer.offer_id);
+}
+
+/** A session's first card offers its group as a project once, in one quiet
+ * line where the project line goes (w152): New project: <name>? · Make it ·
+ * No. Either answer takes the line away; the card stays. */
+export function OfferLine({ offer }: { offer: ProjectOffer }) {
+  const [gone, setGone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (gone) return null;
+  const go = async (yes: boolean) => {
+    setBusy(true);
+    try {
+      await answerOffer(offer, yes);
+      setGone(true);
+      if (yes) toast("Made the project " + offer.name);
+    } catch (e) {
+      toast("Not sent: " + (e instanceof Error ? e.message : String(e)), { error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <p className="dc-offer">
+      <Icon name="route" size={12} className="dc-project-icon" />
+      <span className="dc-offer-text">
+        New project: <b>{offer.name}</b>?
+      </span>
+      <button type="button" className={btnClass("quiet", "sm")} disabled={busy} title={"Keeps these sessions together as the project " + offer.name} onClick={() => void go(true)}>
+        Make it
+      </button>
+      <button type="button" className={btnClass("quiet", "sm")} disabled={busy} title="Not a project: it is not offered again" onClick={() => void go(false)}>
+        No
+      </button>
+    </p>
+  );
+}
+
+/** What happens if nobody answers, in one quiet line, last on the card. */
+export function IfNoAnswer({ text }: { text: string }) {
+  return (
+    <p className="dc-if-no">
+      <Icon name="pause" size={12} className="dc-if-no-icon" />
+      <span>
+        <b>If you don't answer:</b> {text}
+      </span>
+    </p>
   );
 }
 
@@ -934,6 +1057,26 @@ function CompactCard(p: DecisionCardProps) {
         )}
       </article>
     </div>
+  );
+}
+
+/** The page a press opens here (an extra `go`), or "" for any other. */
+export function goOf(b: FaceButton | FaceRow): string {
+  const op = b.run.do === "op" ? (b.run.op as { op?: string; act?: string; hash?: string }) : null;
+  return op && op.op === "extra" && op.act === "go" ? String(op.hash || "") : "";
+}
+
+/** A finish_line card's points, numbered, each with what proves it (w152). */
+export function FinishLineList({ fl }: { fl: FinishLine }) {
+  return (
+    <ol className="dc-finish">
+      {fl.statements.map((s) => (
+        <li key={s.id} value={s.n}>
+          {s.text}
+          {s.proof.length > 0 && <span className="dc-finish-proof">Proof: {proofWords(s.proof)}</span>}
+        </li>
+      ))}
+    </ol>
   );
 }
 

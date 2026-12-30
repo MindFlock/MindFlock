@@ -98,6 +98,44 @@ export interface ServerCard {
   trust?: ServerTrust | null;
   /** The folds the server built ("What would run": the exact text). */
   folds?: Array<{ id: string; title: string; body: string; exact?: boolean }>;
+  /** The project its session serves (backend core.projects
+   * `project_line_for`, w150): absent when it serves none, and on an older
+   * computer's card. */
+  project?: ProjectLine | null;
+  /** What happens if nobody answers, a whole sentence ("Nothing happens, it
+   * waits. Point 5 waits with it, and so does Sam."). */
+  if_no_answer?: { text: string } | null;
+  /** On a session's first card while no project fits: "New project:
+   * Invoice export? · Make it · No". */
+  project_offer?: ProjectOffer | null;
+}
+
+/** A card's project line (w150 `project`). `statement` is null while the
+ * project has no finish line; `proposed` while its finish line isn't agreed. */
+export interface ProjectLine {
+  id: string;
+  name: string;
+  /** The finish line isn't agreed yet: the server sends how many points are
+   * proposed (0 none), an older one a flag. */
+  proposed?: boolean | number;
+  statement?: { id: string; n: number; of: number; text: string } | null;
+  /** What waits behind it, in a sentence or two ("" none known). */
+  behind?: string;
+  /** The project's state as the Projects page says it, in sentence case
+   * ("Stuck", "Waiting on you", "No finish line yet", "On track", "Done 30
+   * Dec"), when served (backend core/projects `_line_index`). */
+  state?: string;
+  /** The same state as a word to colour by: stuck, you, other, no_finish,
+   * on_track, done. */
+  state_word?: string;
+  /** The project's place on the page: lower first (most waits behind it). */
+  rank?: number;
+}
+
+/** The offer to make a project of a session's work (w150 `project_offer`). */
+export interface ProjectOffer {
+  offer_id: string;
+  name: string;
 }
 
 /** A served card's `trust` (backend core/decision_kinds `trust_card`). */
@@ -199,6 +237,17 @@ export interface ServerAnswer {
   op: string;
   source: string;
   undone: boolean;
+  /** What the answer set in motion, step by step, until its point is true
+   * (backend core/projects `answers_after`); absent when nothing is known. */
+  after?: AfterStep[];
+}
+
+/** One step of what an answer set in motion (w150 `after`). */
+export interface AfterStep {
+  text: string;
+  state: "done" | "now" | "next";
+  /** When it was done (seconds), on a done step. */
+  at?: number;
 }
 
 /** A file two live sessions change now (backend core/overlap): card or not. */

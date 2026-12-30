@@ -148,6 +148,10 @@
   var ctrlBtn = document.getElementById("ctrl");
   // The key bar's layout and the agent's keys (mobile-keys.js); null without it.
   var KEYS = window.MindFlockKeys || null;
+  // The live terminal's rules (mobile-terminal.js) and the diff's files
+  // (mobile-diff.js); null without them.
+  var TERM = window.MindFlockTerminal || null;
+  var DF = window.MindFlockDiff || null;
   var actionsEl = document.getElementById("actions");
   var commitSheet = document.getElementById("commit-sheet");
   var commitText = document.getElementById("commit-text");
@@ -165,7 +169,8 @@
   // Two different "which tab": `view` is what the screen shows (the Diff panel
   // is a view with no PTY behind it), `tab` is which tmux session the terminal
   // is attached to. Splitting them is what lets Diff overlay the terminal
-  // without tearing the websocket down and rebuilding it on the way back.
+  // without rebuilding the xterm on the way back (its socket lets go behind
+  // Diff and attaches again: termSocketSync).
   var view = "agent";           // "agent" | "shell" | "diff"
   var tab = "agent";            // "agent" | "shell"
   var ctrlActive = false;       // sticky Ctrl modifier
@@ -181,7 +186,7 @@
   // Merged work is past review (mobile-flock.js pastReview): no "Ready to
   // review", check card word or "Ready for a PR" for it.
   function pastReviewOf(inst) { return !!(FL && FL.pastReview && FL.pastReview(inst)); }
-  var flock = { on: false, v1: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
+  var flock = { on: false, v1: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false, fromCard: "", cardAfterPop: "" };
   // The session list's reachability. `listLoaded` flips on the first good
   // answer from /api/instances (until then the header says "Loading
   // sessions…", not "no sessions"); `pollFails` counts failed polls in a row,
@@ -208,12 +213,14 @@
       cursorBlink: true,
       fontSize: 13,
       theme: termTheme(),
-      fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, monospace',
+      // The terminal's own type: the desktop's terminals' list (mobile-terminal.js).
+      fontFamily: TERM ? TERM.FONT_FAMILY : 'ui-monospace, "Cascadia Code", Menlo, Consolas, monospace',
       scrollback: 10000,
     });
     fit = FitAddon ? new FitAddon() : null;
     if (fit) term.loadAddon(fit);
     term.open(termHost);
+    holdTermDraws(term);
 
     // Keystrokes -> ws. When the sticky Ctrl is armed, fold the next printable
     // char into its control code (e.g. "c" -> 0x03) the way a real Ctrl would.
@@ -266,10 +273,102 @@
     closedByUs = true;
     if (ws) { try { ws.close(); } catch (e) {} }
     ws = null;
+    termHeld = [];
+    scrolledBack(false);
+  }
+
+  // A press is never lost to a redraw (mobile-press.js): live output drawn
+  // while a finger is down on the keys row (^C while the agent prints) made
+  // WebKit drop the tap. Output that comes during a press is kept, in order,
+  // and written when the press ends; so is the scrolled-back bar.
+  var termHeld = [];
+  function termLater(name, again) {
+    return !!(window.MindFlockPress && window.MindFlockPress.hold(name, again));
+  }
+  // Output written just before the finger went down is drawn by xterm on a
+  // later animation frame: its rows change during the press all the same (a
+  // loaded phone, 36 ms after the finger went down). So xterm's row drawing
+  // waits for the press too, and the whole screen is drawn once it ends. The
+  // vendored xterm draws rows through its render service's _renderRows,
+  // called through `this` from the frame it queued
+  // (tests/unit/test_mobile_press.py holds that); an xterm without it draws
+  // as before.
+  function holdTermDraws(t) {
+    var rs = t && t._core && t._core._renderService;
+    if (!rs || typeof rs._renderRows !== "function") return;
+    var draw = rs._renderRows;
+    rs._renderRows = function (start, end) {
+      if (termLater("term-draw", function () { if (t === term) t.refresh(0, t.rows - 1); })) return;
+      return draw.call(rs, start, end);
+    };
+  }
+  function termWrite(sock, data) {
+    if (sock !== ws || !term) return;
+    if (termHeld.length || termLater("term-output", termFlush)) { termHeld.push(data); return; }
+    term.write(data);
+  }
+  function termFlush() {
+    var held = termHeld;
+    termHeld = [];
+    if (term) held.forEach(function (d) { term.write(d); });
+  }
+
+  // The terminal is on screen: a session's Terminal or Shell tab, the page
+  // in front (mobile-terminal.js onScreen). Only then does it hold a socket:
+  // Home, a card, Reader, Diff and a page in the background hold none.
+  function termOnScreen() {
+    if (!current) return false;
+    var rd = typeof reader !== "undefined" && reader && reader.open;
+    var s = {
+      title: current,
+      hidden: !!document.hidden,
+      screen: flock.on ? flock.state.screen : "session",
+      view: flock.on ? flock.state.view : (rd ? "chat" : view),
+    };
+    if (TERM) return TERM.onScreen(s);
+    return !s.hidden && s.screen === "session" && (s.view === "agent" || s.view === "shell");
+  }
+  // Attach or let go as the terminal comes on screen or leaves it. Coming
+  // back, the screen is drawn afresh from the pane.
+  function termSocketSync() {
+    if (termOnScreen()) {
+      if (ws || !term || awaitingReady === current) return;
+      try { term.reset(); } catch (e) {}
+      connect();
+    } else if (ws) {
+      disconnect();
+    }
+  }
+  document.addEventListener("visibilitychange", termSocketSync);
+
+  // Scrolled back (mobile-terminal.js): the bar over the terminal, and its
+  // Back to live.
+  function scrolledBack(back) {
+    if (!TERM) return;
+    TERM.setScrolledBack(termWrap, back, function () {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(TERM.LIVE_FRAME);
+    });
+  }
+
+  // One key for a session whose terminal is not on screen (Chat's Stop): a
+  // socket for the moment it takes, closed again.
+  function pressOnce(title, bytes) {
+    if (title === current && tab === "agent" && ws && ws.readyState === WebSocket.OPEN) { send(bytes); return true; }
+    try {
+      var proto = location.protocol === "https:" ? "wss" : "ws";
+      var once = new WebSocket(proto + "://" + location.host + "/api/instances/" + encodeURIComponent(title) + "/terminal");
+      once.onopen = function () {
+        try { once.send(bytes); } catch (e) {}
+        setTimeout(function () { try { once.close(); } catch (e) {} }, 400);
+      };
+      once.onerror = function () { try { once.close(); } catch (e) {} };
+      return true;
+    } catch (e) { return false; }
   }
 
   function connect() {
     if (!current) return;
+    if (!termOnScreen()) return;
     // Flock: the socket goes only to the session on screen (socketFor), never
     // from Home — the rule verify/check_flock_nav.mjs checks.
     if (flock.on && FL.socketFor(flock.state, flockList()) !== current) return;
@@ -289,13 +388,21 @@
         try {
           var j = JSON.parse(ev.data);
           if (j && j.type === "error") { setStatus(j.message || "error"); return; }
-        } catch (e) { term.write(ev.data); }
+          // Scrolled back in tmux (core/scroll_back.py): say so, with the way back.
+          var back = TERM ? TERM.scrollFrame(j) : null;
+          if (back !== null) {
+            var bar = function () { if (sock === ws) scrolledBack(back); };
+            if (sock === ws && !termLater("scrolled-back", bar)) bar();
+            return;
+          }
+        } catch (e) { termWrite(sock, ev.data); }
       } else {
-        term.write(new Uint8Array(ev.data));
+        termWrite(sock, new Uint8Array(ev.data));
       }
     };
     sock.onclose = function (ev) {
       if (closedByUs || sock !== ws) return;
+      scrolledBack(false);
       // Auth gate rejected us (cookie expired) — reload to the sign-in page.
       if (ev && ev.code === 4401) { location.reload(); return; }
       // Backend reboots a dead agent session on reconnect, so retry — except
@@ -321,8 +428,12 @@
   // Switch the displayed session (or tab) without leaking the old terminal.
   function select(title) {
     flockFollow(title);
+    // A session's page: Home, if it had stepped aside, stays aside.
+    if (window.MindFlockThread && window.MindFlockThread.forget) window.MindFlockThread.forget();
     if (title === current && term) return;
     disconnect();
+    flock.fromCard = "";
+    if (fileIsOpen()) fileClose();   // the whole file was this session's
     if (current && title && title !== current) previousSel = current;
     current = title;
     awaitingReady = "";          // a new selection supersedes a provisioning wait
@@ -389,15 +500,16 @@
     // with it (there is nothing to type at) but the git action bar stays — the
     // whole point of reading the diff on a phone is deciding whether to push it.
     var isDiff = next === "diff";
+    if (!isDiff && fileIsOpen()) fileClose();
     diffWrap.classList.toggle("hidden", !isDiff);
     termWrap.classList.toggle("hidden", isDiff);
     document.getElementById("composer").classList.toggle("hidden", isDiff);
     document.getElementById("keys").classList.toggle("hidden", isDiff);
     smartKeysSync();
-    if (isDiff) { loadDiff(); return; }
-    // Coming back from Diff to the PTY the terminal is already attached to:
-    // nothing to rebuild, just re-fit into the space it got back.
-    if (next === tab) { fitSoon(); return; }
+    if (isDiff) { termSocketSync(); loadDiff(); return; }
+    // Coming back from Diff to the terminal it was showing: attach again
+    // (it let go behind Diff) and re-fit into the space it got back.
+    if (next === tab) { termSocketSync(); fitSoon(); return; }
     tab = next;
     // Rebuild the terminal against the other tmux session of the same instance.
     var t = current; current = null; select(t);
@@ -533,6 +645,7 @@
   // the rail's: a tone dot, the name, the state word, the repo — and a ⋯ (or a
   // long press) for that session's actions.
   function renderPicker() {
+    if (window.MindFlockPress && window.MindFlockPress.hold("picker", renderPicker)) return;
     var prev = current;
     renderRows();
     if (!instances.length) {
@@ -1161,7 +1274,6 @@
   // match the badge over there:
   //   base=fork  everything vs the branch's fork point (committed + not)
   //   base=head  uncommitted only
-  var DIFF_MAX_LINES = 4000;   // a phone renders (and scrolls) no more usefully
   var diffBase = "fork";
   // Same localStorage key as the desktop's diff base (lib/diff.ts) — a phone is
   // a different browser, so this is just one name for one preference.
@@ -1181,63 +1293,122 @@
     diffBody.appendChild(diffNode("note", msg));
   }
 
-  function setDiffStat(added, removed) {
-    diffStat.innerHTML = "";
-    var a = diffNode("add", "+" + (added || 0));
-    var d = diffNode("del", "−" + (removed || 0));
-    a.style.display = d.style.display = "inline";
-    diffStat.appendChild(a);
-    diffStat.appendChild(document.createTextNode("  "));
-    diffStat.appendChild(d);
+  // One file at a time (mobile-diff.js): the head says which file, how many
+  // there are and what it adds and removes; ‹ and › step; the name opens
+  // the files sheet. The lines wrap, so nothing scrolls sideways.
+  var diffFiles = [], diffAt = 0, diffPath = "", diffFor = "";
+  var diffNameEl = document.getElementById("diff-name");
+  var diffFileBtn = document.getElementById("diff-file");
+  var diffPrevBtn = document.getElementById("diff-prev");
+  var diffNextBtn = document.getElementById("diff-next");
+  var diffSheet = document.getElementById("diff-sheet");
+  var diffFilesEl = document.getElementById("diff-files");
+
+  function diffCounts(box, added, removed) {
+    box.appendChild(diffNode("add", "+" + (added || 0)));
+    box.appendChild(document.createTextNode(" "));
+    box.appendChild(diffNode("del", "\u2212" + (removed || 0)));
+    Array.prototype.forEach.call(box.querySelectorAll(".add, .del"), function (n) { n.style.display = "inline"; });
   }
-
-  // Header lines git emits that a phone has no room for: the filename pulled
-  // out of "diff --git" already says all of it, in a header that stays put.
-  var DIFF_NOISE = /^(index |--- |\+\+\+ |new file mode|deleted file mode|old mode|new mode|similarity index|dissimilarity index|rename |copy )/;
-
-  function renderDiff(content) {
+  function diffHead(empty) {
+    var n = diffFiles.length, f = diffFiles[diffAt] || null;
+    diffNameEl.textContent = f ? (DF.baseName(f.path) || "Changes") : (empty || "");
+    diffStat.innerHTML = "";
+    var of = f ? DF.counter(diffAt, n) : "";
+    if (f) {
+      if (of) diffStat.appendChild(diffNode("df-of", of + " \u00b7 "));
+      diffCounts(diffStat, f.added, f.removed);
+      diffStat.firstChild.style.display = "inline";
+    }
+    diffFileBtn.title = f ? f.path : "";
+    diffFileBtn.setAttribute("aria-label", f
+      ? f.path + (of ? ", file " + of : "") + ", " + f.added + " added, " + f.removed + " removed: all files"
+      : "Files");
+    diffPrevBtn.disabled = !f || diffAt <= 0;
+    diffNextBtn.disabled = !f || diffAt >= n - 1;
+    diffPrevBtn.classList.toggle("mt-none", n <= 1);
+    diffNextBtn.classList.toggle("mt-none", n <= 1);
+  }
+  function showDiffFile(i) {
+    diffAt = DF.step(i, diffFiles.length, 0);
+    var f = diffFiles[diffAt];
+    diffPath = f ? f.path : "";
     var frag = document.createDocumentFragment();
-    var lines = content.split("\n");
-    // A trailing newline yields one empty last element — not a diff line.
-    if (lines.length && lines[lines.length - 1] === "") lines.pop();
-    var shown = 0;
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      if (line.indexOf("diff --git ") === 0) {
-        var m = line.match(/ b\/(.+)$/);
-        frag.appendChild(diffNode("file", m ? m[1] : line.slice(11)));
-        continue;
-      }
-      if (DIFF_NOISE.test(line)) continue;
-      if (shown >= DIFF_MAX_LINES) {
-        frag.appendChild(diffNode(
-          "note",
-          "… truncated at " + DIFF_MAX_LINES + " lines — open this session on " +
-          "the desktop to read the rest."));
-        break;
-      }
-      var c = line.charAt(0);
-      var cls = line.indexOf("@@") === 0 ? "hunk"
-              : c === "+" ? "add"
-              : c === "-" ? "del" : "";
-      // An empty context line still needs a box to occupy, hence the space.
-      frag.appendChild(diffNode("dl " + cls, line || " "));
-      shown++;
+    if (f && f.path && !f.deleted && fileEls.view) {
+      // One tap to the whole file, at this file's first change (a deleted
+      // file has none to read).
+      var open = document.createElement("button");
+      open.type = "button";
+      open.className = "df-open";
+      open.textContent = "Read the whole file";
+      var at = DF.firstLine(f);
+      open.addEventListener("click", function () { phoneFile(f.path, at); });
+      frag.appendChild(open);
+    }
+    if (f) {
+      f.lines.forEach(function (ln) { frag.appendChild(diffNode("dl " + ln.cls, ln.text)); });
+      if (f.more) frag.appendChild(diffNode("note", "\u2026 " + f.more + " more lines in this file. Read the rest on your computer."));
     }
     diffBody.innerHTML = "";
     diffBody.appendChild(frag);
     diffBody.scrollTop = 0;
+    diffHead();
+  }
+  function renderDiff(content) {
+    diffFiles = DF.parse(content);
+    showDiffFile(DF.keep(diffFiles, diffPath, diffAt));
+  }
+  function diffNoteHead(msg, head) {
+    diffFiles = [];
+    diffHead(head || "");
+    diffNote(msg);
+  }
+  function openDiffFiles() {
+    diffFilesEl.innerHTML = "";
+    var title = diffSheet.querySelector(".sheet-title");
+    var add = 0, del = 0;
+    diffFiles.forEach(function (f) { add += f.added; del += f.removed; });
+    title.textContent = diffFiles.length === 1 ? "1 file" : diffFiles.length + " files";
+    if (diffFiles.length) {
+      title.appendChild(document.createTextNode(" \u00b7 "));
+      var tot = document.createElement("span");
+      tot.className = "df-n";
+      diffCounts(tot, add, del);
+      title.appendChild(tot);
+    }
+    title.appendChild(document.createTextNode(diffBase === "head" ? " \u00b7 uncommitted" : ""));
+    if (!diffFiles.length) diffFilesEl.appendChild(diffNode("note", diffBase === "head" ? "No uncommitted changes." : "No changes on this branch yet."));
+    diffFiles.forEach(function (f, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "df-row";
+      if (i === diffAt) b.setAttribute("aria-current", "true");
+      var name = document.createElement("span");
+      name.className = "df-path";
+      name.textContent = f.path || "Changes";
+      var nums = document.createElement("span");
+      nums.className = "df-n";
+      diffCounts(nums, f.added, f.removed);
+      b.appendChild(name);
+      b.appendChild(nums);
+      b.addEventListener("click", function () { closeSheet(diffSheet); showDiffFile(i); });
+      diffFilesEl.appendChild(b);
+    });
+    setDiffBaseLabel();
+    openSheet(diffSheet);
   }
 
   function loadDiff() {
     if (view !== "diff") return;
-    if (!current) { diffStat.textContent = ""; diffNote("No session selected."); return; }
+    if (fileIsOpen()) fileClose();
+    if (!current) { diffNoteHead("No session selected."); return; }
     var seq = ++diffSeq;
     var title = current;
-    diffStat.textContent = "";
+    // Another session's diff starts at its first file.
+    if (title !== diffFor) { diffFor = title; diffAt = 0; diffPath = ""; }
     // Clears the last diff too: a new session or base must not show the old
     // one under its heading while this loads.
-    diffNote("Loading diff…");
+    diffNoteHead("Loading diff…");
     fetch("/api/instances/" + encodeURIComponent(title) + "/diff?base=" + diffBase)
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -1247,25 +1418,232 @@
       })
       .then(function (j) {
         if (seq !== diffSeq) return;   // a newer load (or session) won
-        if (j.error) { diffStat.textContent = ""; diffNote(j.error); return; }
-        setDiffStat(j.added, j.removed);
-        if (!(j.content || "").trim()) {
-          diffNote(diffBase === "head"
-            ? "No uncommitted changes."
-            : "No changes on this branch yet.");
-          return;
-        }
-        renderDiff(j.content);
+        // Landing while a finger is down (on ‹ ›, the name, a Files row):
+        // drawn when the press ends (mobile-press.js).
+        if (window.MindFlockPress && window.MindFlockPress.hold("diff", function () { landDiff(seq, j); })) return;
+        landDiff(seq, j);
       })
       .catch(function (err) {
         if (seq !== diffSeq) return;
-        diffStat.textContent = "";
-        diffNote(errText(err, "could not load the diff"));
+        if (window.MindFlockPress && window.MindFlockPress.hold("diff", function () { landDiff(seq, null, err); })) return;
+        landDiff(seq, null, err);
       });
   }
+  function landDiff(seq, j, err) {
+    if (seq !== diffSeq) return;
+    if (!j) { diffNoteHead(errText(err, "could not load the diff")); return; }
+    if (j.error) { diffNoteHead(j.error); return; }
+    if (!(j.content || "").trim()) {
+      diffNoteHead(diffBase === "head"
+        ? "No uncommitted changes."
+        : "No changes on this branch yet.", "No changes");
+      return;
+    }
+    renderDiff(j.content);
+  }
 
+  // --- the whole file, read and found in (from the diff) --------------------
+  // The desktop's file view (components/files/FileView) on a phone: a file's
+  // whole text, found in, gone to a line, and found across the workspace —
+  // no edit (a small screen is no place to change code; the desktop and
+  // "Open in my editor" are). One tap on a diff file's "Read the whole
+  // file" opens it at that file's first change, over the diff (#file-view,
+  // a layer like a sheet: the phone's Back or its ‹ closes it, and the diff
+  // under it, the same file, was never redrawn). Each line wraps under its
+  // own number, so nothing scrolls sideways; a long file is drawn a block of
+  // lines at a time as it nears the screen. Repo text is set with
+  // textContent only.
+  var FILE_CHUNK = 400;
+  var FILE_LINE_PX = 18;
+  var fileSeq = 0;
+  var fileEls = {
+    view: document.getElementById("file-view"), back: document.getElementById("file-back"),
+    name: document.getElementById("file-name"), find: document.getElementById("file-find"),
+    count: document.getElementById("file-count"), next: document.getElementById("file-next"),
+    go: document.getElementById("file-goto"), ws: document.getElementById("file-ws"),
+    results: document.getElementById("file-results"), body: document.getElementById("file-body"),
+  };
+  var fileNow = { title: "", lines: [], chunks: [], hits: [], at: -1, io: null };
+
+  function phoneFetch(url) {
+    return fetch(url).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || "failed (" + r.status + ")");
+        return j;
+      });
+    });
+  }
+  // What lands while a finger is down waits for the press (mobile-press.js).
+  function fileLater(name, draw) {
+    if (window.MindFlockPress && window.MindFlockPress.hold(name, draw)) return;
+    draw();
+  }
+  function fileIsOpen() {
+    // (select() may run before this part of the page has been read)
+    return !!(fileEls && fileEls.view) && !fileEls.view.classList.contains("hidden");
+  }
+
+  function phoneFile(path, line) {
+    if (!current || !path || !fileEls.view) return;
+    var title = current;
+    var seq = ++fileSeq;
+    fileOpen(path);
+    fileNote("Opening " + path + "\u2026");
+    phoneFetch("/api/instances/" + encodeURIComponent(title) + "/file?path=" + encodeURIComponent(path))
+      .then(function (d) {
+        fileLater("file", function () {
+          if (seq === fileSeq && title === current && fileIsOpen()) fileRender(title, d, line || 1);
+        });
+      })
+      .catch(function (err) {
+        fileLater("file", function () {
+          if (seq === fileSeq && fileIsOpen()) fileNote(errText(err, "could not open the file"));
+        });
+      });
+  }
+  function fileOpen(path) {
+    fileEls.name.textContent = path;
+    fileEls.find.value = "";
+    fileEls.count.textContent = "";
+    fileEls.go.value = "";
+    fileEls.results.innerHTML = "";
+    diffWrap.classList.add("file-open");
+    fileEls.view.classList.remove("hidden");
+  }
+  function fileClose() {
+    if (!fileEls.view) return;
+    fileSeq++;
+    if (fileNow.io) fileNow.io.disconnect();
+    fileNow = { title: "", lines: [], chunks: [], hits: [], at: -1, io: null };
+    fileEls.body.innerHTML = "";
+    fileEls.results.innerHTML = "";
+    fileEls.view.classList.add("hidden");
+    diffWrap.classList.remove("file-open");
+  }
+  function fileNote(msg) {
+    if (fileNow.io) fileNow.io.disconnect();
+    fileNow = { title: "", lines: [], chunks: [], hits: [], at: -1, io: null };
+    fileEls.body.innerHTML = "";
+    fileEls.body.appendChild(diffNode("note", msg));
+  }
+  function fileRender(title, d, line) {
+    fileEls.name.textContent = d.path;
+    if (d.text == null) { fileNote(d.binary ? "This is not a text file." : "This file is too big to show here."); return; }
+    var lines = d.text.replace(/\r\n/g, "\n").split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    if (!lines.length) { fileNote("This file is empty."); return; }
+    fileEls.body.innerHTML = "";
+    var io = typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(function (seen) {
+          seen.forEach(function (e) { if (e.isIntersecting) fileFill(e.target); });
+        }, { root: fileEls.body, rootMargin: "1500px 0px" })
+      : null;
+    fileNow = { title: title, lines: lines, chunks: [], hits: [], at: -1, io: io };
+    fileEls.body.style.setProperty("--gut", String(lines.length).length + 1 + "ch");
+    for (var from = 0; from < lines.length; from += FILE_CHUNK) {
+      var c = document.createElement("div");
+      c.className = "fl-chunk";
+      c.dataset.from = String(from);
+      c.style.minHeight = Math.min(FILE_CHUNK, lines.length - from) * FILE_LINE_PX + "px";
+      fileEls.body.appendChild(c);
+      fileNow.chunks.push(c);
+      if (io) io.observe(c); else fileFill(c);
+    }
+    fileEls.body.scrollTop = 0;
+    if (line > 1) fileShow(line);
+  }
+  // A block of lines, drawn the first time it nears the screen.
+  function fileFill(c) {
+    if (c.dataset.done) return;
+    c.dataset.done = "1";
+    var from = +c.dataset.from, to = Math.min(from + FILE_CHUNK, fileNow.lines.length);
+    var frag = document.createDocumentFragment();
+    for (var i = from; i < to; i++) {
+      var l = document.createElement("div");
+      l.className = "fl";
+      l.dataset.n = String(i + 1);
+      l.textContent = fileNow.lines[i] || " ";
+      frag.appendChild(l);
+    }
+    c.appendChild(frag);
+    c.style.minHeight = "";
+    if (fileNow.io) fileNow.io.unobserve(c);
+  }
+  function fileShow(n) {
+    if (!fileNow.lines.length) return;
+    n = Math.max(1, Math.min(fileNow.lines.length, n | 0));
+    var c = fileNow.chunks[Math.floor((n - 1) / FILE_CHUNK)];
+    fileFill(c);
+    var el = c.children[(n - 1) % FILE_CHUNK];
+    var was = fileEls.body.querySelector(".fl.is-at");
+    if (was) was.classList.remove("is-at");
+    el.classList.add("is-at");
+    fileEls.body.scrollTop = Math.max(0, el.offsetTop - fileEls.body.clientHeight / 3);
+  }
+  function fileFind() {
+    var q = fileEls.find.value.toLowerCase();
+    fileNow.hits = [];
+    fileNow.at = -1;
+    if (q) {
+      for (var j = 0; j < fileNow.lines.length && fileNow.hits.length < 5000; j++) {
+        if (fileNow.lines[j].toLowerCase().indexOf(q) >= 0) fileNow.hits.push(j + 1);
+      }
+    }
+    fileEls.count.textContent = q ? (fileNow.hits.length ? fileNow.hits.length + " lines" : "none") : "";
+  }
+  function fileStep() {
+    if (!fileNow.hits.length) return;
+    fileNow.at = (fileNow.at + 1) % fileNow.hits.length;
+    fileEls.count.textContent = (fileNow.at + 1) + " of " + fileNow.hits.length;
+    fileShow(fileNow.hits[fileNow.at]);
+  }
+  function fileSearchAll() {
+    var title = current, q = fileEls.ws.value.trim();
+    if (!title || !q) return;
+    var seq = fileSeq;
+    fileEls.results.innerHTML = "";
+    fileEls.results.appendChild(diffNode("note", "Searching\u2026"));
+    var done = function (paint) {
+      fileLater("file-search", function () { if (seq === fileSeq && fileIsOpen()) { fileEls.results.innerHTML = ""; paint(); } });
+    };
+    phoneFetch("/api/instances/" + encodeURIComponent(title) + "/search?q=" + encodeURIComponent(q))
+      .then(function (r) {
+        done(function () {
+          if (r.error) { fileEls.results.appendChild(diffNode("note", r.error)); return; }
+          if (!(r.hits || []).length && !(r.files || []).length) { fileEls.results.appendChild(diffNode("note", "Nothing found.")); return; }
+          (r.files || []).forEach(function (f) { fileEls.results.appendChild(fileHit(f, f, 1)); });
+          (r.hits || []).forEach(function (h) {
+            fileEls.results.appendChild(fileHit(h.path + ":" + h.line + "  " + String(h.text || "").trim(), h.path, h.line));
+          });
+        });
+      })
+      .catch(function (err) {
+        done(function () { fileEls.results.appendChild(diffNode("note", errText(err, "search failed"))); });
+      });
+  }
+  function fileHit(words, path, line) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "file-hit";
+    b.textContent = words;
+    b.dataset.hit = path + ":" + line;
+    b.addEventListener("click", function () { phoneFile(path, line); });
+    return b;
+  }
+  if (fileEls.view) {
+    fileEls.back.addEventListener("click", fileClose);
+    fileEls.find.addEventListener("input", fileFind);
+    fileEls.find.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); fileStep(); } });
+    fileEls.next.addEventListener("click", fileStep);
+    fileEls.go.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); fileShow(parseInt(fileEls.go.value || "1", 10)); }
+    });
+    fileEls.ws.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); fileSearchAll(); } });
+  }
+
+  // The files sheet's button says what a press shows.
   function setDiffBaseLabel() {
-    diffBaseBtn.textContent = diffBase === "head" ? "Uncommitted" : "All changes";
+    diffBaseBtn.textContent = diffBase === "head" ? "All changes" : "Only uncommitted";
   }
   setDiffBaseLabel();
 
@@ -2143,8 +2521,12 @@
         });
       })
       .catch(function () { return null; })
-      .then(function (list) {
+      .then(function drawn(list) {
         if (!Array.isArray(list)) { pollFailed(); return; }
+        // Everything below draws: while a finger is down it waits for the
+        // press (mobile-press.js) and runs right after it, with this list.
+        var press = typeof window !== "undefined" ? window.MindFlockPress : null;
+        if (press && press.hold("poll", function () { drawn(list); })) return;
         pollAnswered();
         // A guest link's crossed-out rows (`locked`, backend.web.core.guests)
         // have no terminal to open: the phone lists only what it can show.
@@ -2927,7 +3309,10 @@
       if (voiceTakesSend()) { readerAfterSend(); return; }   // voice mode: the draft goes through POST /send
       if (everythingTakesSend()) { readerAfterSend(); return; }   // Everything: so does a typed one (say:true)
     }
-    var target = composeTarget(!!current, !!(ws && ws.readyState === WebSocket.OPEN));
+    // The terminal off screen (Reader) holds no socket by design: what is
+    // typed there goes through the server (POST /send), not "not connected".
+    var sockOpen = !!(ws && ws.readyState === WebSocket.OPEN);
+    var target = composeTarget(!!current, sockOpen || (!!current && !termOnScreen()));
     if (flockTo) {
       if (flockTo.kind === "new") target = "new";
       else if (flockTo.title !== current) target = "hold";
@@ -2959,8 +3344,8 @@
       // Enter a beat after) goes to it or nowhere, never to a session opened since.
       var sock = ws;
       var sendHere = function (d) { if (ws === sock) send(d); };
-      if (looksLikePaths(text)) {
-        // A path: through the server, which carries a file named by a path
+      if (looksLikePaths(text) || !sockOpen) {
+        // A path (or no socket: Reader is on screen): through the server, which carries a file named by a path
         // here to the session's computer (and types its path there), and
         // never types into a question that opened meanwhile. If that fails,
         // nothing is sent and the words come back to the box.
@@ -2988,6 +3373,16 @@
         send(text);
         setTimeout(function () { sendHere("\r"); }, 150);
       }
+    } else if (!sockOpen) {
+      // Bare Enter with no socket: the server presses it on what is typed.
+      var enterTo = current;
+      fetch("/api/instances/" + encodeURIComponent(enterTo) + "/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enter: true }),
+      }).then(function (r) {
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error((j && j.error) || "HTTP " + r.status); });
+      }).catch(function (err) { flashStatus(errText(err, "not sent"), 6000); });
     } else {
       send("\r");        // empty Send = bare Enter — confirms TUI prompts
     }
@@ -3504,6 +3899,8 @@
   // plain-text pastes are left alone and take the native path (compose box)
   // or xterm's (terminal focused).
   document.addEventListener("paste", function (ev) {
+    // Home's field (mobile-thread.js) attaches a pasted picture itself.
+    if (ev.target && ev.target.closest && ev.target.closest("#hth")) return;
     var items = ev.clipboardData && ev.clipboardData.items;
     if (!items) return;
     var file = null;
@@ -4875,11 +5272,12 @@
       .then(function (map) {
         var k = map && map.stop && map.stop.bytes ? map.stop : null;
         if (!k) { flashStatus("Couldn't stop " + name + ": its agent has no stop key here."); return; }
-        if (title !== current || tab !== "agent" || !ws || ws.readyState !== WebSocket.OPEN) {
+        // Chat holds no socket (its terminal is not on screen): the key goes
+        // through one for the moment it takes.
+        if (title !== current || tab !== "agent" || !pressOnce(title, k.bytes)) {
           flashStatus("Couldn't stop " + name + ": its terminal isn't connected. Open its Agent tab and press Stop.");
           return;
         }
-        send(k.bytes);
         flashStatus("Stopping " + name + " (" + (k.hint || "its stop key") + ")…");
       });
   }
@@ -5866,11 +6264,17 @@
     diffBase = diffBase === "head" ? "fork" : "head";
     try { localStorage.setItem("mf_diffbase", diffBase); } catch (e) {}
     setDiffBaseLabel();
+    closeSheet(diffSheet);
     loadDiff();
   });
   document.getElementById("diff-refresh").addEventListener("click", function () {
+    closeSheet(diffSheet);
     loadDiff();
   });
+  document.getElementById("diff-done").addEventListener("click", function () { closeSheet(diffSheet); });
+  diffFileBtn.addEventListener("click", openDiffFiles);
+  diffPrevBtn.addEventListener("click", function () { showDiffFile(diffAt - 1); });
+  diffNextBtn.addEventListener("click", function () { showDiffFile(diffAt + 1); });
 
   document.getElementById("commit-ok").addEventListener("click", submitCommit);
   document.getElementById("commit-cancel").addEventListener("click", closeCommitSheet);
@@ -5890,7 +6294,7 @@
   // (mobile-keys.js, ⋯ → Keys), drawn into #keys, so one listener on the bar
   // serves every key, the ones added later included.
   var KEY_SEQ = {
-    esc: "\x1b", tab: "\t", enter: "\r",
+    esc: "\x1b", tab: "\t", enter: "\r", "ctrl-c": "\x03",
     up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D",
   };
   var keysBar = document.getElementById("keys");
@@ -7510,6 +7914,12 @@
       voiceStripPaint();
       var g = rec, mine = token;
       if (!g || !mine || g.mic !== s) return;
+      // The silence clock stands still by the wall clock, not by the blocks
+      // that come in meanwhile: a muted track sends fewer of them, or none
+      // (iOS during a call), and the phrase would end on the first block
+      // after 'unmute' — its words after the pause a phrase of their own.
+      if (on && g.heard) g.pauseGap = Math.max(0, Date.now() - g.lastLoud);
+      else if (!on && g.pauseGap != null) { g.lastLoud = Date.now() - g.pauseGap; g.pauseGap = null; }
       g.said = "";
       if (!on && g.words && mine.h.onInterim) mine.h.onInterim(voiceJoin(g.pend, g.partial), g.partial);
       else recStatus(g, mine.h);
@@ -7657,7 +8067,8 @@
       // silence clock stands still (the phrase does not end on the pause).
       if (micMuted(g.mic)) {
         var n = ev.inputBuffer.length || 0;
-        if (g.heard && g.rate) g.lastLoud = Math.min(now, g.lastLoud + (n * 1000) / g.rate);
+        if (g.heard && g.pauseGap != null) g.lastLoud = now - g.pauseGap;   // micPause: by the wall clock
+        else if (g.heard && g.rate) g.lastLoud = Math.min(now, g.lastLoud + (n * 1000) / g.rate);
         if (mine && h.onLevel) h.onLevel(0);
         return;
       }
@@ -12476,13 +12887,71 @@
   function reviewOnEvent(f) {
     if (f && f.event === "todo.review" && window.MindFlockHomeReview) window.MindFlockHomeReview.refresh(true);
   }
+  // ---- links to a place (/m#projects[/<id>], /m#home) ------------------------------
+  // "#projects/p-3" → {view: "projects", id: "p-3"}; "#home" → {view: "home"};
+  // anything else (#card=…, #approve=…, nothing) → null.
+  function placeOf(hash) {
+    var m = /^#projects(?:\/([^/?#&]+))?\/?$/.exec(hash || "");
+    if (m) {
+      var id = "";
+      try { id = m[1] ? decodeURIComponent(m[1]) : ""; } catch (x) { id = m[1] || ""; }
+      return { view: "projects", id: id };
+    }
+    return /^#home\/?$/.test(hash || "") ? { view: "home" } : null;
+  }
+  // The link has done its job once the place is open: the address goes back
+  // to /m, so the same link works again and a reload starts on Home. Home
+  // (mobile-thread.js) shows itself on start only when there is no address,
+  // so for a project the address is kept until Home has made that choice.
+  function placeDone(keepForHome) {
+    var clear = function () {
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (x) {}
+    };
+    var T = window.MindFlockThread;
+    if (!keepForHome || !T || typeof T.ready !== "function" || T.ready()) return clear();
+    var tries = 0;
+    var wait = setInterval(function () {
+      if (T.ready() || ++tries > 50) { clearInterval(wait); clear(); }
+    }, 200);
+  }
+  function placeLink() {
+    var at = placeOf(location.hash);
+    if (!at) return;
+    var T = window.MindFlockThread, H = window.MindFlockHome, PJ = window.MindFlockProjects;
+    if (at.view === "home") {
+      placeDone(false);
+      if (H && typeof H.show === "function") H.show("home");
+      if (T && typeof T.ready === "function" && T.ready()) T.show();
+      return;
+    }
+    if (!H || !PJ) return;
+    // Home steps aside the way ‹ Sessions does, so the pills' page shows.
+    if (T && typeof T.forget === "function") { T.forget(); T.hide(); }
+    H.show("projects");
+    if (at.id) PJ.open(at.id);
+    placeDone(true);
+  }
+  window.MindFlockPlaceOf = placeOf;
+
+  // A project changed (its state, a point, who was told): the pill and an
+  // open project read again now (mobile-projects.js).
+  function projectsOnEvent(f) {
+    if (f && f.event === "projects.changed" && window.MindFlockProjects) window.MindFlockProjects.onEvent(f);
+  }
+  // The list changed on the server: the Home's count reads it now, not at
+  // the next mark, and the Needs you stack not at its next 4 s read.
+  function decisionsChanged() {
+    if (window.MindFlockHome && window.MindFlockHome.readDecisions) window.MindFlockHome.readDecisions(true);
+    if (window.MindFlockStack && window.MindFlockStack.refresh) window.MindFlockStack.refresh();
+  }
+
   voice.onEvent = function (f) {
-    // The list changed on the server: the Home's count reads it now, not
-    // at the next mark.
-    if (f && f.event === "decisions.changed" && window.MindFlockHome && window.MindFlockHome.readDecisions) window.MindFlockHome.readDecisions(true);
+    // The list changed: Home's count and the Needs you stack read it now.
+    if (f && f.event === "decisions.changed") decisionsChanged();
     askOnEvent(f);   // every session's asks, whichever one voice is on
     voiceOnTurn(f);  // Everything: every session's finished turn
     reviewOnEvent(f);
+    projectsOnEvent(f);
     if (voice.state === "off" || !f || f.session !== voice.session) return;
     var data = f.data || {};
     if (f.event === "session.activity_changed") {
@@ -14557,6 +15026,8 @@
       // — never held back by a poll a moment ago (measured: 2.7 s).
       (ask.all || []).forEach(function (e) { if (e.title === title) ask.answered[e.key] = true; });
       if (window.MindFlockHome && window.MindFlockHome.answered) window.MindFlockHome.answered(title);
+      // The Needs you stack too (F3: the server's list lags the answer).
+      if (window.MindFlockStack && window.MindFlockStack.answered) window.MindFlockStack.answered(title);
       askRefresh();
       ask.pollAsked = Date.now();
       poll();
@@ -14668,6 +15139,8 @@
     ask.busy = false;
     closeSheet(askEl);
     askHistoryPop();
+    // Opened from Home's card (Answer here): back to Home.
+    if (window.MindFlockThread && window.MindFlockThread.back) window.MindFlockThread.back();
   }
   // Answered (or sent): out of the list, the next ask if there is one.
   function askDone(e, msg) {
@@ -15527,6 +16000,8 @@
       ask.history = false;
       try { history.replaceState({ mfFlock: "session" }, ""); flock.history = true; } catch (x) {}
     }
+    // To the session, not back to Home.
+    if (window.MindFlockThread && window.MindFlockThread.forget) window.MindFlockThread.forget();
     askClose();
     select(e.title);
   }
@@ -16773,12 +17248,24 @@
   function flockBack() {
     if (!flock.on || flock.state.screen !== "session") return;
     flockSeen(current);
+    var card = flock.fromCard;
     if (flock.history) {
       flock.history = false;
       flock.popping = true;
-      try { history.back(); } catch (e) { flock.popping = false; }
+      // The card goes back on top once this Back has landed (its entry
+      // would otherwise be the one the Back takes).
+      flock.cardAfterPop = card;
+      try { history.back(); } catch (e) { flock.popping = false; flock.cardAfterPop = ""; }
     }
     select(null);
+    if (!flock.popping) flockToCard(card);
+  }
+  // Back from a session opened from a card: the person was at that card, so
+  // it is on top again (the stack moves to the next one if it was answered).
+  function flockToCard(id) {
+    var S = window.MindFlockStack;
+    if (!id || !S || typeof S.open !== "function" || (S.isOpen && S.isOpen())) return;
+    S.open(id);
   }
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
@@ -16790,7 +17277,13 @@
   window.addEventListener("popstate", function () {
     if (!flock.on) return;
     if (sheetBackPopstate()) return;   // a sheet's entry: Back closed it
-    if (flock.popping) { flock.popping = false; return; }
+    if (flock.popping) {
+      flock.popping = false;
+      var after = flock.cardAfterPop;
+      flock.cardAfterPop = "";
+      flockToCard(after);
+      return;
+    }
     if (history.state && history.state.mfFlock) {
       // Forward after Back: the entry names its session; open it again.
       var t = history.state.title;
@@ -16801,12 +17294,22 @@
     if (flock.state.screen !== "session") return;
     if (typeof ask !== "undefined" && ask.open) return;   // the asking sheet's own back
     flock.history = false;
+    var card = flock.fromCard;
     select(null);
+    flockToCard(card);
   });
 
+  // A session straight on its Diff tab (the diff hook).
+  function flockOpenDiff(t) {
+    if (!instByTitle(t)) return;
+    select(t);
+    if (flock.state.screen === "session" && !isPeerRow(instByTitle(t))) flockTab("diff");
+  }
+
   // The tab bar: Chat is the reader on the agent's conversation; Agent and
-  // Terminal are the two terminals; Diff the changes. The socket stays on the
-  // agent behind Chat and Diff, so coming back is instant.
+  // Terminal are the two terminals; Diff the changes. Behind Chat and Diff the
+  // terminal holds no socket (termSocketSync): it attaches again on the way
+  // back, the xterm kept.
   function flockTab(v) {
     if (!flock.on) { if (v !== "chat") switchTab(v); return; }
     // A phone that may only answer has no Shell (the gate refuses its socket).
@@ -16843,6 +17346,7 @@
     appEl.setAttribute("data-view", v);
     smartKeysSync();
     chatStopSync();
+    termSocketSync();
   }
 
   function flockPaint() {
@@ -17740,6 +18244,7 @@
   }
 
   function flockHome(force) {
+    if (window.MindFlockPress && window.MindFlockPress.hold("flock-home", function () { flockHome(force); })) return;
     if (!flock.on || !flockEls.list) return;
     var names = {};
     instances.forEach(function (i) { names[i.title] = rowName(i); });
@@ -17946,9 +18451,11 @@
     };
   }
   function v1Paint(rows, all, others) {
+    if (window.MindFlockPress && window.MindFlockPress.hold("v1-paint", function () { v1Paint(rows, all, others); })) return;
     var H = window.MindFlockHome;
     if (!H) return;
     H.refresh();
+    readIncoming(false);
     // The first count must be the true one (as 0.24's Home): until every
     // session of yours has a known activity, the skeleton (6 s at most).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
@@ -17964,7 +18471,7 @@
     }).join("\u0002") + "|" + others.map(function (w) { return [w.key, w.reason, w.text].join("\u0001"); }).join("\u0002") : "";
     H.paint({
       loaded: listLoaded, settling: settling, rows: v1rows,
-      incoming: null, needsSig: needsSig,
+      needsSig: needsSig,
       // The head's counts and its usage read every row, by the desktop's
       // rules (mobile-flock.js fleetCounts, usageTop).
       counts: FL.fleetCounts(instances, window.MindFlockComputers && window.MindFlockComputers.gateNow ? window.MindFlockComputers.gateNow() : null), insts: instances,
@@ -18575,6 +19082,36 @@
     if (window.MindFlockHome) window.MindFlockHome.show("list");
   }
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
+  // Incoming's arrived count, the desktop's rule (IntakeDialog
+  // useIncomingCounts): tickets not in a done column, pull requests and
+  // issues, each with no session yet. Read once a minute while Home shows;
+  // a source that is not set up answers an error and counts none.
+  var incomingArrived = 0, incomingAt = 0, incomingBusy = false;
+  var INCOMING_MS = 60000;
+  function readIncoming(force) {
+    if (incomingBusy || !flock.v1 || document.hidden) return;
+    if (!force && Date.now() - incomingAt < INCOMING_MS) return;
+    incomingBusy = true;
+    var one = function (url, key) {
+      return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (b) {
+        var rows = (b && Array.isArray(b[key])) ? b[key] : [];
+        var done = {};
+        ((b && b.done_buckets) || []).forEach(function (d) { done[d] = true; });
+        return rows.filter(function (r) { return r && !r.has_session && !(r.bucket && done[r.bucket]); }).length;
+      });
+    };
+    Promise.all([one("/api/tickets", "tickets"), one("/api/github/prs", "prs"), one("/api/github/issues", "issues")]).then(function (ns) {
+      incomingBusy = false;
+      incomingAt = Date.now();
+      incomingArrived = ns[0] + ns[1] + ns[2];
+      var m = document.getElementById("home-menu");
+      if (m) {
+        m.classList.toggle("v1-has-dot", incomingArrived > 0);
+        m.setAttribute("aria-label", incomingArrived > 0 ? "More: " + incomingArrived + " arrived in Incoming" : "More");
+      }
+    });
+  }
+
   function flockMenu() {
     var sheet = flockEls.menu;
     var listEl = flockEls.menuList;
@@ -18596,10 +19133,19 @@
     // Your list is the phone's own (Home's "Your list · 9", T-168): every
     // phone reads it (GET /api/todo); only one that may type ticks it.
     if (flock.v1 && window.MindFlockHomeTodo) row("Your list", "what the agents left for you to do", function () { v1OpenList(); });
+    // Incoming left the head for Projects (update 3): here, with how many
+    // arrived and wait for a start, the same count as the desktop's
+    // "Arrived · N"; the ⋯ carries a dot while that is more than none.
+    // Not for a phone that may only answer: the gate refuses it the
+    // computer's page, as it does Extensions, Numbers and Settings below.
+    if (flock.v1 && mayAct) row(incomingArrived ? "Incoming \u00b7 " + incomingArrived : "Incoming",
+      incomingArrived ? "tickets and pull requests that arrived and wait for a start, on your computer's page"
+        : "tickets and pull requests that arrive by themselves, on your computer's page",
+      function () { flockLeaveTo("/#incoming"); });
     if (flock.v1 && mayAct) {
       row("Recently closed", "reopen a session you closed", openRecentSheet);
       row("Extensions", "turn add-ons on or off, on your computer's page", function () { flockLeaveTo("/#settings/extensions"); });
-      row("Reports", "projects, work, usage", function () { flockLeaveTo("/#reports"); });
+      row("Numbers", "merged, sent back, usage, on your computer's page", function () { flockLeaveTo("/#reports"); });
       row("Settings", "on your computer's page", function () { flockLeaveTo("/#settings"); });
     }
     if (flock.v1) listEl.appendChild(flockSubHead("This phone"));
@@ -18698,7 +19244,11 @@
     "sessions-sheet": "sessions-done", "recent-sheet": "recent-done", "hub-sheet": "hub-done",
     "new-sheet": "new-cancel", "ask-sheet": "ask-cancel", "voice-sheet": "voice-done",
     "voice-tut": "voice-tut-ok", "keys-sheet": "keys-done", "phones-sheet": "phones-done",
+    "diff-sheet": "diff-done",
   };
+  // The whole file over the diff (not a sheet: a layer in the Diff panel).
+  // Back closes it too, onto the same diff file.
+  FLOCK_SHEET_CLOSE["file-view"] = "file-back";
   // Sheets built by script the first time they open, not in mobile.html:
   // Tell your agents (mobile-dispatch.js). Back closes it too.
   FLOCK_SHEET_CLOSE["dsp-full"] = "dsp-back";
@@ -18916,6 +19466,8 @@
       }, {
         name: function (t) { return nameOf(t); },
         open: function (t) { select(t); },
+        // One tap to a session's diff (a row or a card's own button).
+        diff: function (t) { flockOpenDiff(t); },
         press: function (t) { openActSheet(t); },
         // Several at once (mobile-select.js, T-174).
         selectable: function () { return !!(window.MindFlockSelect && window.MindFlockSelect.selectable()); },
@@ -18930,13 +19482,33 @@
         empty: flockEmpty,
         // Incoming has no list on the phone yet: the computer's page has it.
         incoming: function () { flockLeaveTo("/#incoming"); },
+        // A project's "In the way" Answer: the card in the stack, else the
+        // computer's page at the card.
+        card: function (id, hash) {
+          if (id && window.MindFlockStack && typeof window.MindFlockStack.open === "function") window.MindFlockStack.open(id);
+          else flockLeaveTo("/" + (hash || "#needs-you"));
+        },
         changed: function () { if (flock.state.screen === "home") flockHome(true); else flockBadge(); },
       });
       // The stack (mobile-stack.js, T-091): Go through them and the pill.
       if (window.MindFlockStack) {
         window.MindFlockStack.mount(document.getElementById("home"), {
           name: function (t) { return nameOf(t); },
-          open: function (t) { if (instByTitle(t)) select(t); },
+          // A session opened from a card: Back puts the card on top again.
+          open: function (t) {
+            if (!instByTitle(t)) return;
+            var c = document.querySelector("#v1-stack .v1s-card[data-card]");
+            var id = c ? c.getAttribute("data-card") : "";
+            select(t);
+            flock.fromCard = id || "";
+          },
+          diff: function (t) {
+            if (!instByTitle(t)) return;
+            var c = document.querySelector("#v1-stack .v1s-card[data-card]");
+            var id = c ? c.getAttribute("data-card") : "";
+            flockOpenDiff(t);
+            flock.fromCard = id || "";
+          },
           // A question with steps or boxes: the phone's question sheet
           // (askRenderSelect), over the stack (w138). → whether it opened.
           ask: function (t) { return askOpenFor(t, "row"); },
@@ -18953,11 +19525,20 @@
           var id = window.MindFlockStack.linkCard(location.hash);
           if (!id) return;
           try { history.replaceState(history.state, "", location.pathname + location.search); } catch (x) {}
-          window.MindFlockStack.open(id);
+          // Home steps aside for the card (mobile-thread.js covers the
+          // page), and is there again when the card closes.
+          if (window.MindFlockThread) window.MindFlockThread.stepAside();
+          // `link`: it ends on top, whatever the card before it does next.
+          // A session's name finds its card too (#needs-you/<name>).
+          window.MindFlockStack.open({ id: id, session: id, link: true });
         };
         window.addEventListener("hashchange", cardLink);
         cardLink();
       }
+      // Links to a place (/m#projects, /m#projects/<id>, /m#home: the iPhone
+      // app sends mindflock://projects/<id> as /m#projects/<id>).
+      placeLink();
+      window.addEventListener("hashchange", placeLink);
       // The session page's card and route line, "+", Home's notices
       // (mobile-work.js, T-092).
       if (window.MindFlockWork) {
@@ -18982,6 +19563,11 @@
       // flaky-ci" restarts a downed agent (`offer`: Restart, Start, Wake),
       // and a session "reopen …" brought back is selected once listed
       // (judge 7 daily 1).
+      // Home's thread (mobile-thread.js): a part's Open and a question's
+      // Answer open the session here.
+      if (window.MindFlockThread && window.MindFlockThread.hooks) {
+        window.MindFlockThread.hooks({ open: function (t) { if (instByTitle(t)) select(t); } });
+      }
       if (window.MindFlockDispatch && window.MindFlockDispatch.hooks) {
         window.MindFlockDispatch.hooks({
           rows: function () {

@@ -899,12 +899,7 @@ td.rpt-proj .rpt-ic {
   font-size: var(--fs-sm);
 }
 
-/* ---- the lower bar's Reports and the doors ----------------------------------------------------- */
-
-/* A place like Terminals, outside the loop: a hairline before it. */
-.rpt-bar-tab {
-  margin-left: var(--s1);
-}
+/* ---- the doors ----------------------------------------------------- */
 
 .rpt-doing {
   display: flex;

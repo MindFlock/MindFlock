@@ -57,7 +57,7 @@ export function ReportsPage() {
         <h1 className="rpt-title">{REPORTS_TITLE}</h1>
         <p className="rpt-lede">{REPORTS_LEDE}</p>
         <div className="rpt-tabs-row">
-          <div className="rpt-tabs" role="tablist" aria-label="Reports" ref={ref} onKeyDown={onKeyDown}>
+          <div className="rpt-tabs" role="tablist" aria-label="Numbers" ref={ref} onKeyDown={onKeyDown}>
             {REPORTS_TABS.map((t) => (
               <button
                 key={t}

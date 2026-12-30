@@ -36,30 +36,36 @@ def test_the_page_loads_the_keys_before_mobile_js_and_keeps_the_static_bar():
     html = HTML.read_text()
     assert html.index("/mobile-keys.js") < html.index('<script src="/mobile.js">')
     bar = html.split('<div id="keys">')[1].split("</div>")[0]
-    # The static default (what shows without the module) is today's bar.
-    assert [k.split('"')[0] for k in bar.split('data-key="')[1:]] == [
-        "esc",
-        "tab",
-        "up",
-        "down",
-        "left",
-        "right",
-        "enter",
-    ]
-    assert 'id="ctrl"' in bar
+    # The static default (what shows without the module) is the module's.
+    assert [k.split('"')[0] for k in bar.split('data-key="')[1:]] == run(
+        "K.shown(K.defaults())"
+    )
+    assert 'id="ctrl"' not in bar
 
 
-def test_the_default_is_the_bar_as_it_always_was():
+def test_the_default_has_ctrl_c_one_tap_away_and_tab_last():
+    """Ctrl+C on the bar (stopping a command needs no keyboard), eight keys
+    that fit 44 px each at 390 wide, tab last (past the edge at 320); the
+    held Ctrl waits in the editor."""
     assert run("K.shown(K.defaults())") == [
         "esc",
-        "ctrl",
-        "tab",
+        "ctrl-c",
         "up",
         "down",
         "left",
         "right",
         "enter",
+        "tab",
     ]
+    assert run("K.defaults().hidden.ctrl") is True
+    assert run("K.seqFor(K.defaults(), 'ctrl-c', K.modsStart())") == "\x03"
+    # A layout a browser saved keeps its own keys: the old bar reads back.
+    old = {
+        "v": 1,
+        "order": ["esc", "ctrl", "tab", "up", "down", "left", "right", "enter"],
+        "hidden": {},
+    }
+    assert run(f"K.shown(K.normalize({json.dumps(old)}))") == old["order"]
     # An empty, broken or foreign store reads as the default.
     for raw in ("null", "42", '"x"', "{}", '{"order": "nope"}'):
         assert run(f"K.shown(K.normalize({raw}))") == run("K.shown(K.defaults())")
@@ -69,7 +75,7 @@ def test_reorder_hide_and_a_store_round_trip():
     L = run('K.setHidden(K.move(K.defaults(), "enter", -1), "tab", true)')
     assert run(f"K.shown({json.dumps(L)})") == [
         "esc",
-        "ctrl",
+        "ctrl-c",
         "up",
         "down",
         "left",
@@ -98,7 +104,9 @@ def test_custom_combo_and_text_keys():
     customs = [i for i in ids if i.startswith("k_")]
     assert len(customs) == 2
     # Added keys land before ⏎.
-    assert ids[-1] == "enter" and ids.index(customs[0]) < ids.index("enter")
+    assert ids.index(customs[1]) + 1 == ids.index("enter") and ids.index(
+        customs[0]
+    ) < ids.index("enter")
     sent = run(
         f"[K.seqFor({json.dumps(L)}, {json.dumps(customs[0])}, K.modsStart()),"
         f" K.seqFor({json.dumps(L)}, {json.dumps(customs[1])}, K.modsStart())]"
@@ -212,10 +220,18 @@ def test_stop_is_not_repeated_over_the_bars_own_esc():
     ctrl_c = dict(
         STOP_MAP, keys=[dict(STOP_MAP["keys"][0], hint="Ctrl+C", bytes="\x03")]
     )
+    # The bar's own ^C sends a Ctrl+C stop: no second Stop over it.
+    assert (
+        run(
+            f"K.smartView({json.dumps(ctrl_c)}, {{activity: 'working'}}, K.barSeqs(K.defaults()))"
+        )
+        == []
+    )
+    no_cc = "K.barSeqs(K.setHidden(K.defaults(), 'ctrl-c', true))"
     assert [
         k["meaning"]
         for k in run(
-            f"K.smartView({json.dumps(ctrl_c)}, {{activity: 'working'}}, K.barSeqs(K.defaults()))"
+            f"K.smartView({json.dumps(ctrl_c)}, {{activity: 'working'}}, {no_cc})"
         )
     ] == ["Stop"]
     no_esc = "K.barSeqs(K.setHidden(K.defaults(), 'esc', true))"

@@ -117,8 +117,8 @@ test('a computer without the engine opens on step 1: welcome, the tiles, no stri
   const p = loadPage({ diag: NOT_INSTALLED, inst: { state: 'idle', lines: [] } })
   await p.flush()
   assert.deepEqual(p.visible(), ['s-not-installed'])
-  assert.equal(p.els['fr-stepper'].hidden, false)
-  assert.equal(p.els['fr-stepper'].getAttribute('aria-label'), 'Step 1 of 3')
+  // One question, no stepper: the app opens on Home, with no steps after.
+  assert.equal(p.els['fr-stepper'], undefined)
   assert.equal(p.els['fr-strip'].hidden, true, 'nothing installs before the first click')
   const tiles = p.els['fr-tiles'].children
   assert.equal(tiles.length, 4)
@@ -150,7 +150,7 @@ test('the first tile click starts the install once; later clicks only change the
   assert.equal(tile('gemini').attrs['aria-checked'], 'true')
 })
 
-test('Continue starts the install and moves to step 2, which waits for the app; Back returns', async () => {
+test('Continue starts the install and waits for the app, saying Home opens next; Back returns', async () => {
   const p = loadPage({ diag: NOT_INSTALLED, inst: { state: 'idle', lines: [] } })
   await p.flush()
   p.els['do-install'].click()
@@ -158,9 +158,13 @@ test('Continue starts the install and moves to step 2, which waits for the app; 
   assert.ok(p.calls.actions.includes('firstrun-agent:codex'), 'Continue keeps the tile it stood on')
   assert.ok(p.calls.actions.includes('firstrun-step:2'))
   assert.deepEqual(p.visible(), ['s-fr-project'])
-  assert.equal(p.els['fr-stepper'].getAttribute('aria-label'), 'Step 2 of 3')
   assert.equal(p.els['fr-strip'].hidden, false)
-  assert.ok(html.includes('id="fr-next-2" disabled'), 'step 2 waits: its Continue is off')
+  // A wait, not a question: no Continue that never turns on, no Skip setup.
+  assert.ok(!html.includes('id="fr-next-2"'))
+  assert.ok(!html.includes('id="fr-skip-2"'))
+  assert.ok(!html.includes('Which project?'))
+  assert.ok(html.includes('<h2>Home opens next</h2>'))
+  assert.ok(html.includes('Say what you want done there'))
   p.els['fr-back'].click()
   assert.deepEqual(p.visible(), ['s-not-installed'])
   assert.ok(p.calls.actions.includes('firstrun-step:1'))
@@ -176,6 +180,9 @@ test('Enter continues and Esc skips setup on the step', async () => {
   key('Enter')
   assert.equal(p.calls.install, 1)
   assert.deepEqual(p.visible(), ['s-fr-project'])
+  key('Escape')
+  assert.ok(!p.calls.actions.includes('firstrun-skip'), 'the wait has nothing to skip')
+  p.els['fr-back'].click()
   key('Escape')
   assert.ok(p.calls.actions.includes('firstrun-skip'))
   assert.equal(p.calls.install, 1)
@@ -216,14 +223,13 @@ test('the strip says each part of the install in plain words, and the ways out o
   assert.equal(p.els['strip-lead'].textContent, 'MindFlock is ready')
 })
 
-test('the Homebrew question leaves the step for its own screen, under the same stepper', async () => {
+test('the Homebrew question leaves the step for its own screen', async () => {
   const p = loadPage({ diag: NOT_INSTALLED, inst: { state: 'idle', lines: [] } })
   await p.flush()
   p.els['do-install'].click()
   p.state.inst = { state: 'running', waiting: 'homebrew', lines: [] }
   await p.poll()
   assert.deepEqual(p.visible(), ['s-needs-homebrew'])
-  assert.equal(p.els['fr-stepper'].hidden, false)
 })
 
 test('a failed install shows "The install didn’t finish" in the card, with Try again, diagnostics and the log tail', async () => {
@@ -234,7 +240,6 @@ test('a failed install shows "The install didn’t finish" in the card, with Try
   p.state.inst = { state: 'failed', waiting: '', lines, command: 'curl -LsSf https://x/install.sh | sh' }
   await p.poll()
   assert.deepEqual(p.visible(), ['s-installing'])
-  assert.equal(p.els['fr-stepper'].hidden, false, 'still the first run’s card')
   assert.equal(p.els['fr-strip'].hidden, true)
   assert.equal(p.els['inst-title'].textContent, 'The install didn’t finish')
   assert.equal(p.els['do-retry'].hidden, false)

@@ -717,3 +717,272 @@ def test_before_its_message_is_read_the_card_never_says_it_left_none():
         background=False,
     )
     assert "message" not in card2["story"]
+
+
+def test_a_choice_on_a_route_says_what_waits_on_the_pick():
+    """What hangs on a choice, in a person's terms (w152): nothing moves
+    until it is picked, then the route goes on, named with its stop."""
+    card = _perm(
+        kind="choice",
+        headline="Which database should the dashboard stats use?",
+        yes=None,
+        no=None,
+        look_at=None,
+        choice={"options": [{"key": "1"}]},
+    )
+    row = {
+        "task": "Add dashboard stats",
+        "flight": {
+            "plan_name": "Ship the dashboard",
+            "cursor": 1,
+            "total": 5,
+            "step": {"id": "s2", "kind": "session", "title": "Write the stats tables"},
+        },
+    }
+    assert st.compose(card, row)["story"] == (
+        "It was asked to add dashboard stats. Your pick lets it go on with "
+        "“Write the stats tables”, stop 2 of 5 of “Ship the dashboard”."
+    )
+    # A route it branched from, with no stop of its own: the route by name.
+    row["flight"] = {
+        "plan_name": "Ship the dashboard",
+        "cursor": 0,
+        "total": 0,
+        "step": None,
+    }
+    assert st.compose(card, row)["story"].endswith(
+        "Your pick lets it go on with “Ship the dashboard”."
+    )
+    # No route: nothing to say beyond the work.
+    assert st.compose(card, {"task": "Add dashboard stats"})["story"] == (
+        "It was asked to add dashboard stats."
+    )
+
+
+def test_a_failed_stop_says_the_cause_in_plain_words_and_where_it_stopped():
+    """The failed check, rewritten (w152): the cause in plain words, not the
+    test runner's raw line, and which stop of which route failed."""
+    raw = "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed"
+    card = _perm(
+        kind="failed_stop",
+        headline="“Run the tests” failed: " + raw,
+        look_at={"text": raw},
+        yes={
+            "label": "Please fix it",
+            "effect": "The agent fixes it, then “Run the tests” runs again",
+            "op": "yes",
+        },
+    )
+    row = {
+        "task": "Find out why the dashboard test is flaky",
+        "flight": {
+            "plan_name": "Fix flaky CI",
+            "cursor": 2,
+            "total": 4,
+            "step": {
+                "id": "s3",
+                "kind": "check",
+                "title": "Run the tests",
+                "failed_reason": raw,
+            },
+        },
+    }
+    assert st.compose(card, row)["story"] == (
+        "It was asked to find out why the dashboard test is flaky. "
+        "“Run the tests”, stop 3 of 4 of “Fix flaky CI”, failed: 2 of 43 tests "
+        "fail, in src/App.test.tsx."
+    )
+    # A failure that is not a test count: where it stopped, and no raw text.
+    row["flight"]["step"]["failed_reason"] = "exited 127: sh: pnpm: command not found"
+    card["look_at"] = {"text": "exited 127: sh: pnpm: command not found"}
+    assert st.compose(card, row)["story"] == (
+        "It was asked to find out why the dashboard test is flaky. "
+        "“Run the tests”, stop 3 of 4 of “Fix flaky CI”, failed."
+    )
+
+
+def test_finished_work_in_a_folder_another_session_shares_offers_no_commit():
+    """The live run (w152): "Commit it · Commits its 4 files on main", then
+    the server refused it, because nyw-b worked in the same folder. A commit
+    there would hold both sessions' work, so the server never makes one for
+    one session (``lanes.shared_checkout``). The card offers no button it
+    can't keep: no Commit it, a line that says why, Not yet and Open session
+    as before."""
+    shared = dict(in_place=True, path="/src/acme-api")
+    other = _finished_row(
+        title="invoice-pdf", activity="working", in_place=True, path="/src/acme-api/"
+    )
+    (card,) = D.build([_finished_row(**shared), other], [], now=NOW)
+    assert card["kind"] == "finished"
+    assert "not committed" in card["headline"]
+    assert card["yes"] is None
+    assert "yes" not in card["_acts"]
+    assert card["look_at"]["text"] == (
+        "MindFlock can't commit it by itself: invoice-pdf works in this same "
+        "folder, and a commit here would hold both sessions' work."
+    )
+    assert card["no"]["label"] == "Not yet…"
+    assert [x["label"] for x in card["extras"]] == ["Open session"]
+    every = [card["no"]["label"]] + [x["label"] for x in card["extras"]]
+    assert not any("commit" in w.lower() for w in every)
+
+
+@pytest.mark.parametrize(
+    "mine,theirs",
+    [
+        (dict(in_place=True, path="/src/acme-api"), dict(path="/src/acme-api-2")),
+        # Its own worktree: a commit there holds only its own work.
+        (dict(in_place=False, path="/wt/billing-export"), dict(path="/wt/invoice-pdf")),
+        # The other session is on another computer: not this folder.
+        (
+            dict(in_place=True, path="/src/acme-api"),
+            dict(path="/src/acme-api", device="mac-mini"),
+        ),
+    ],
+)
+def test_finished_work_alone_in_its_folder_still_offers_commit_it(mine, theirs):
+    other = _finished_row(
+        title="invoice-pdf", activity="working", in_place=True, **theirs
+    )
+    (card,) = D.build([_finished_row(**mine), other], [], now=NOW)
+    assert card["yes"]["label"] == "Commit it"
+    assert card["look_at"] is None
+
+
+# --------------------------------------------------------------------------- #
+# F6: the first second of a permission says it is one
+# --------------------------------------------------------------------------- #
+def _marker(ev):
+    import json
+
+    from backend.providers import activity_markers as am
+
+    p = am.marker_path("mindflock_billing-export")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"state": "clarify", "ts": int(NOW), "ev": ev}))
+
+
+def _first_second_row():
+    """A row the instant claude asks: its hook said clarify, its screen not
+    read yet (core.asking ``dialog_asking`` with no fresh capture)."""
+    from backend.web.core import outbox
+
+    row = {
+        "title": "billing-export",
+        "tmux_name": "mindflock_billing-export",
+        "repo": "/src/acme-api",
+        "program": "claude",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "clarify",
+        "activity_since": NOW - 1,
+        "asking": {
+            "kind": "dialog",
+            "text": None,
+            "ts": NOW - 1,
+            "dialog_id": None,
+            "parsed": False,
+            "source": None,
+        },
+    }
+    waiting = outbox.build([row], [], {}, now=NOW, today_start=NOW)["groups"]["waiting"]
+    return D.build([row], waiting, now=NOW)
+
+
+def test_a_permission_not_read_yet_says_it_wants_your_permission():
+    """F6, live (w150/w152): for its first second a permission card said "It
+    asks you something on its screen". Claude's PermissionRequest hook has
+    said what it is: the headline says "Wants your permission" until the
+    screen is read."""
+    _marker("PermissionRequest")
+    (card,) = _first_second_row()
+    assert card["kind"] == "permission"
+    assert card["headline"] == "Wants your permission"
+
+
+@pytest.mark.parametrize("ev", ["Notification", "Stop", None])
+def test_a_prompt_not_read_and_not_known_to_be_a_permission_says_so(ev):
+    if ev is not None:
+        _marker(ev)
+    (card,) = _first_second_row()
+    assert card["headline"] == D.UNREAD_HEADLINE
+
+
+# --------------------------------------------------------------------------- #
+# F5: after your No, a finished card doesn't claim the work was done
+# --------------------------------------------------------------------------- #
+def _no(**kw):
+    a = {
+        "session": "billing-export",
+        "kind": "permission",
+        "op": "no",
+        "said": "No",
+        "note": "",
+        "undone": False,
+        # The turn ended (activity_since NOW - 300) right after it.
+        "at": NOW - 305,
+    }
+    a.update(kw)
+    return a
+
+
+def test_work_that_stopped_at_your_no_says_so_not_that_it_finished():
+    """F5, live (w150): "4. No" to a permission, claude stopped and waited,
+    and the card read "Export invoices as CSV…: 3 files changed, not
+    committed yet", as if the task were done. Its headline says it stopped
+    at your No; its line (the list row, the phone's list) says the same."""
+    (card,) = D.build([_finished_row()], [], now=NOW, answers=[_no()])
+    assert card["kind"] == "finished"
+    assert card["headline"] == "Stopped at your No: 3 files changed, not committed yet"
+    assert card["line"] == {"state": "idle", "word": "Stopped at your No"}
+    assert N.short_of(card) == "Stopped at your No"
+    # The files are still there to commit.
+    assert card["yes"]["label"] == "Commit it"
+
+
+def test_the_answer_blocks_no_counts_too():
+    """The answer block writes the button's words down, no op."""
+    said = "No, and tell Claude what to do differently"
+    (card,) = D.build([_finished_row()], [], now=NOW, answers=[_no(op="", said=said)])
+    assert card["headline"].startswith("Stopped at your No: ")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _no(note="Use a temp folder instead"),  # it went on with your words
+        _no(at=NOW - 1000),  # long before this turn ended
+        _no(op="yes", said="Yes"),
+        _no(undone=True),
+        _no(session="invoice-pdf"),
+        _no(kind="choice", said="No thanks"),
+    ],
+)
+def test_finished_work_after_another_answer_still_says_what_it_did(answer):
+    (card,) = D.build([_finished_row()], [], now=NOW, answers=[answer])
+    assert card["headline"].startswith("Export invoices as CSV")
+    assert N.short_of(card) == D.FINISHED_WORD
+
+
+def test_only_the_newest_answer_to_the_session_counts():
+    newer_yes = _no(op="yes", said="Yes", at=NOW - 302)
+    (card,) = D.build([_finished_row()], [], now=NOW, answers=[_no(), newer_yes])
+    assert card["headline"].startswith("Export invoices as CSV")
+
+
+def test_the_answers_are_read_only_when_a_finished_card_needs_them():
+    calls = []
+
+    def read():
+        calls.append(1)
+        return [_no()]
+
+    assert D.build([_finished_row(activity="working")], [], now=NOW, answers=read) == []
+    assert calls == []
+    two = [
+        _finished_row(),
+        _finished_row(title="invoice-pdf", task="Render invoice PDFs"),
+    ]
+    cards = D.build(two, [], now=NOW, answers=read)
+    assert len(cards) == 2 and calls == [1]

@@ -886,6 +886,23 @@ def report(body: dict) -> dict:
         }
     claims = clean_claims(body.get("claims"), by="agent", at=now)
     steps = clean_steps(body.get("how_to_check"))
+    # A top-level session's report reaches its project as a worker's does
+    # (core.projects: a first report proposes the finish line). Never fails
+    # the report.
+    try:
+        from backend.web.core import projects as _projects
+
+        _projects.note_report(
+            session,
+            {
+                "status": status,
+                "claims": body.get("claims") or [],
+                "how_to_check": body.get("how_to_check") or [],
+            },
+            summary,
+        )
+    except Exception:  # noqa: BLE001
+        pass
     p = probe(session)
     if p is None:
         raise ReviewError(

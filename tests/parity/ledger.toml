@@ -6311,26 +6311,54 @@ id = "W13"
 area = "New session"
 was = "List mode: many sessions at once (one per line or ticket; team run; one PR per line or for all; \"At a time\"), opened by Incoming › Tickets › Start together…"
 status = "works"
-way = "New › type several lines › \"N sessions, one per line\" › Start N sessions; with One PR for all and At a time: Incoming › Tickets › tick › Start ▾ › Start together… (New opens as a list)"
-where = ["frontend/src/components/work/ManyLines.tsx", "frontend/src/components/dialogs/NewList.tsx", "frontend/src/components/intake/RowExtras.tsx"]
+way = "+ New (Home's field, New session) › type several lines or ticket IDs, one a line › under the cards: Each its own PR / One PR for all N, All at once / N at a time › Start N; or Incoming › Tickets › tick › Start ▾ › Start together… (Home's field, a card a ticket)"
+where = ["frontend/src/components/home/NewStart.tsx", "frontend/src/components/home/PlanCards.tsx", "frontend/src/components/home/groupPlan.ts", "frontend/src/components/intake/RowExtras.tsx", "backend/web/routes/home.py"]
 walked = "code"
 spec = "§12.2 W13"
-note = "0.24 only reached list mode via Start together… too; that path still opens New as a batch with RunOptions (At a time, One PR for all). Typed lines get one-per-line but not those batch options"
+note = "New's own list mode went with 1.0's Home: + New is Home's field, whose cards start one session a line, and two or more new lines in one project get the group chips (one team run through POST /api/home/start's run, the same code as POST /api/runs). Ticket IDs are looked up first; one not found holds Start. Start together… opens the same field with one line a ticket"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/dialogs/NewSessionDialog.tsx"
 name = "useManyLines"
 [[row.checks]]
 kind = "symbol"
-path = "frontend/src/components/dialogs/newSession/DescribeSection.tsx"
-name = "RunOptions"
+path = "frontend/src/components/home/PlanCards.tsx"
+name = "PlanGroup"
+[[row.checks]]
+kind = "words"
+path = "frontend/src/components/home/PlanCards.tsx"
+text = "\"One PR for all \" + n"
+[[row.checks]]
+kind = "words"
+path = "frontend/src/components/home/PlanCards.tsx"
+text = "\" at a time\""
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/home/NewStart.tsx"
+name = "useTicketCheck"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/home/NewStart.tsx"
+name = "runFor"
 [[row.checks]]
 kind = "ident"
 path = "frontend/src/components/intake/RowExtras.tsx"
 name = "together"
 [[row.checks]]
+kind = "words"
+path = "frontend/src/lib/runStart.ts"
+text = ".join(\"\\n\")"
+[[row.checks]]
 kind = "api"
 path = "/api/instances/batch"
+method = "POST"
+[[row.checks]]
+kind = "api"
+path = "/api/home/start"
+method = "POST"
+[[row.checks]]
+kind = "api"
+path = "/api/runs/preview"
 method = "POST"
 
 [[row]]
@@ -7110,7 +7138,7 @@ id = "E7"
 area = "Extensions and addons"
 was = "Usage Optimizer (capacity score, pace, advice, charts) from its \"Usage\" bar"
 status = "works"
-way = "Lower bar › Reports › Usage; or bottom bar Usage › Am I using my plan well?"
+way = "Lower bar › Projects › Numbers › Usage; or bottom bar Usage › Am I using my plan well?"
 where = ["frontend/src/components/reports/UsageTab.tsx", "frontend/src/components/reports/ReportsPage.tsx", "frontend/src/components/usage/UsagePopover.tsx"]
 walked = "desktop"
 spec = "§5.8, §9.6"
@@ -7119,7 +7147,7 @@ kind = "extension"
 id = "optimizer"
 [[row.checks]]
 kind = "bar_item"
-id = "lower.reports"
+id = "lower.projects.pages"
 [[row.checks]]
 kind = "ident"
 path = "frontend/src/components/reports/address.ts"
@@ -7134,7 +7162,7 @@ id = "E8"
 area = "Extensions and addons"
 was = "Workflow Optimizer (\"Where time goes\", work → commit) from its \"Workflow\" bar"
 status = "works"
-way = "Lower bar › Reports › Work"
+way = "Lower bar › Projects › Numbers › Work"
 where = ["frontend/src/components/reports/WorkTab.tsx", "frontend/src/components/reports/ReportsPage.tsx"]
 walked = "desktop"
 spec = "§5.8"
@@ -7143,7 +7171,7 @@ kind = "extension"
 id = "workflow"
 [[row.checks]]
 kind = "bar_item"
-id = "lower.reports"
+id = "lower.projects.pages"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/reports/ReportsPage.tsx"
@@ -7518,13 +7546,13 @@ id = "U7"
 area = "Usage, cost and stats"
 was = "Workflow report cards: four KPI tiles, Where time to commit goes, Bottlenecks, Phases, Median time to commit by week, Units of work (Workflow bar)"
 status = "works"
-way = "Lower bar › Reports › Work"
+way = "Lower bar › Projects › Numbers › Work"
 where = ["frontend/src/components/reports/WorkTab.tsx"]
 walked = "desktop"
 spec = "§5.8"
 [[row.checks]]
 kind = "bar_item"
-id = "lower.reports"
+id = "lower.projects.pages"
 [[row.checks]]
 kind = "ident"
 path = "frontend/src/components/reports/address.ts"
@@ -7538,7 +7566,7 @@ id = "U8"
 area = "Usage, cost and stats"
 was = "\"Sent back\" card: share of judged work you rejected by week, most sent back repos, your own words (Workflow report)"
 status = "works"
-way = "Lower bar › Reports › Sent back"
+way = "Lower bar › Projects › Numbers › Sent back"
 where = ["frontend/src/components/reports/SentBackTab.tsx"]
 walked = "desktop"
 spec = "§5.8"
@@ -7559,7 +7587,7 @@ id = "U9"
 area = "Usage, cost and stats"
 was = "Couldn't do list: counts by reason, how many fixable now, tries, newer-model note; Try again… / Mark done / Remove (Decisions tab; session menu)"
 status = "works"
-way = "Lower bar › Reports › Couldn't do; Your list; session ⋯ › Couldn't do this…"
+way = "Lower bar › Projects › Numbers › Couldn't do; Your list; session ⋯ › Couldn't do this…"
 where = ["frontend/src/components/reports/CouldntDoTab.tsx", "frontend/src/components/todo/CouldntDoView.tsx"]
 walked = "desktop"
 spec = "§5.8, §6.4"

@@ -1,19 +1,11 @@
-/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
+/* The agent tiles and the sign-in terminal (components/firstrun/StepAgent.tsx):
+   Join your flock, Home's start line and Settings › Coding CLI draw them.
    Tokens only. Colour lives in the status icons on the tiles; the chosen
-   tile carries the selection (the accent edge, as the focus ring does);
-   Continue, in the card's footer, stays the screen's one filled button. */
-
-.fr-agent-step {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-}
+   tile carries the selection (the accent edge, as the focus ring does). */
 
 .fr-agent-note,
-.fr-agent-line,
 .fr-agent-aside,
-.fr-agent-consent,
-.fr-agent-title {
+.fr-agent-consent {
   margin: 0;
 }
 
@@ -94,32 +86,7 @@
   grid-row: span 2;
 }
 
-.fr-card .fr-agent-more {
-  justify-self: start;
-  margin-left: calc(-1 * var(--s3));
-}
-
-/* ---- The sign-in panel, in place under the tiles ------------------------ */
-
-.fr-agent-panel {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r8);
-  background: var(--hover);
-}
-
-.fr-agent-title {
-  font-weight: var(--fw-semibold);
-}
-
-.fr-agent-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  font-size: var(--fs-md);
-}
+/* ---- The sign-in terminal ----------------------------------------------- */
 
 .fr-agent-steps {
   display: grid;
@@ -158,38 +125,6 @@
   overflow: hidden;
 }
 
-.fr-agent-keyform {
-  display: grid;
-  gap: var(--s1);
-}
-.fr-agent-keyfield {
-  flex: 1 1 220px;
-}
-
-/* ---- Taking a while: the commands to run by hand ------------------------ */
-
-.fr-agent-slow {
-  display: grid;
-  gap: var(--s2);
-}
-.fr-agent-cmds {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-}
-.fr-agent-pre {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r6);
-  background: var(--bg);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
 /* A narrow window: two tiles a row. */
 @media (max-width: 600px) {
   .fr-agents,
@@ -198,10 +133,3 @@
   }
 }
 
-/* A link inside a sentence is text, underlined: the accent stays on
-   Continue, the focus ring and the chosen tile. */
-.fr-agent-step .linklike {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}

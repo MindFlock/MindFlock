@@ -269,12 +269,37 @@ def test_a_session_on_another_computer_is_reached_by_its_name():
 
 
 def test_a_session_on_another_computer_is_reached_by_what_it_works_on():
-    # Shared words alone ask first, as for a session here: that one first.
+    # As for a session here (brief w155): the one session that fits, by
+    # three of its words and no other near it, gets it at once; its
+    # computer is said where it goes, never as "ml-rig-2023-1::".
     p = one("the ranking model should train on the new clicks too")
+    assert p["to"]["title"] == "ml-rig-2023-1::trainer" and not p.get("choices")
+    assert p["why"] == "It works on \u201cTrain the ranking model\u201d."
+    assert p["where"]["label"] == "ML-Rig-2023"
+    assert pr.place_words(p["to"]) == "trainer on ML-Rig-2023"
+    # A second session there that fits as well: asked, that one first.
+    twin = dict(SESSIONS[1], title="ml-rig-2023-1::ranker", display_title="ranker")
+    twin["task_headline"] = "Train the ranking model nightly"
+    p = one("the ranking model should train on the new clicks too", SESSIONS + [twin])
     assert p["to"] is None
-    assert p["choices"][0]["title"] == "ml-rig-2023-1::trainer"
-    assert "trainer on ML-Rig-2023" in p["why"]
+    assert {c.get("title") for c in p["choices"][:2]} == {
+        "ml-rig-2023-1::trainer",
+        "ml-rig-2023-1::ranker",
+    }
     assert "::" not in p["why"]
+
+
+def test_a_computer_named_with_work_a_session_there_does_goes_to_it():
+    # "ml-rig: retrain the ranking model": trainer on ML-Rig-2023 works on
+    # that very thing, so it goes there (as "rig: dedupe again …" goes to
+    # data-dedupe in the router corpus); work no session there does is new.
+    p = one("ml-rig: retrain the ranking model")
+    assert p["to"]["title"] == "ml-rig-2023-1::trainer"
+    assert p["why"] == (
+        "On ML-Rig-2023, as you said. It works on \u201cTrain the ranking model\u201d."
+    )
+    p = one("ml-rig: profile the importer")
+    assert p["to"]["kind"] == "new" and p["to"]["device"] == ML
 
 
 def test_a_session_named_with_its_computer_is_that_one():
@@ -306,6 +331,7 @@ def test_a_session_on_a_computer_not_heard_from_lately_asks_first():
         "title": "mac-mini::docs-search",
         "device_label": "Sam's Mac mini",
         "when_back": True,
+        "why": "Sent when Sam's Mac mini is back",
     }
     assert here["kind"] == "new"
 
@@ -530,14 +556,14 @@ def test_a_project_that_computer_has_no_copy_of_is_held(route):
 
 def test_queued_for_memory_there_is_said(route):
     route.rig.memory_queue = True
-    [p] = _send(route, "ml-rig: retrain the ranking model")["pieces"]
+    [p] = _send(route, "ml-rig: profile the importer")["pieces"]
     assert p["state"] == "sent"
     assert p["result"]["waiting_for_memory"] is True
 
 
 def test_an_answer_that_never_comes_is_may_have_started_never_a_second_start(route):
     route.rig.answer = False
-    [p] = _send(route, "ml-rig: retrain the ranking model")["pieces"]
+    [p] = _send(route, "ml-rig: profile the importer")["pieces"]
     assert p["state"] == "failed"
     assert p["maybe_started"] is True
     assert "may have started there" in p["error"]
@@ -691,7 +717,7 @@ def test_a_piece_waiting_for_its_computer_can_be_undone(route):
 
 def test_the_preview_says_where_before_enter(route):
     r = route.post(
-        "/api/dispatch/preview", json={"text": "ml-rig: retrain the ranking model"}
+        "/api/dispatch/preview", json={"text": "ml-rig: profile the importer"}
     )
     [p] = r.json()["pieces"]
     assert p["where"] == {"key": ML, "label": "ML-Rig-2023", "here": False}

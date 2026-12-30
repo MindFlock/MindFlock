@@ -14,7 +14,6 @@ import sys
 import threading
 import time
 import types
-from pathlib import Path
 
 import pytest
 
@@ -1585,7 +1584,8 @@ class TestStartSession:
 
 def test_an_empty_project_gets_its_own_first_tasks(monkeypatch, capsys):
     """Newcomer judge 5, finding 11: "Find and fix a failing test" for a
-    project with no code. The app's StepTask.tsx EMPTY_CHIPS say the same."""
+    project with no code (the web's first-run card, now gone, said the
+    same)."""
     assert init_wizard.chips_for("empty") == init_wizard.EMPTY_CHIPS
     assert init_wizard.chips_for("folder") == init_wizard.SAFE_CHIPS
     answers = iter(["1"])
@@ -1595,12 +1595,3 @@ def test_an_empty_project_gets_its_own_first_tasks(monkeypatch, capsys):
     for chip in init_wizard.EMPTY_CHIPS:
         assert chip in out
     assert "Find and fix a failing test" not in out
-    src = (
-        Path(__file__).resolve().parents[2]
-        / "frontend/src/components/firstrun/StepTask.tsx"
-    ).read_text()
-    assert (
-        "export const EMPTY_CHIPS = ["
-        + ", ".join('"%s"' % c for c in init_wizard.EMPTY_CHIPS)
-        + "] as const;"
-    ) in src

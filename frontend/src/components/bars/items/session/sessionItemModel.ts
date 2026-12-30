@@ -106,3 +106,22 @@ export function portsText(ports: readonly ListeningPort[], max = 3): string {
   if (ports.length > max) shown.push("+" + (ports.length - max));
   return shown.join(" ");
 }
+
+// ---- ticket -----------------------------------------------------------------------
+
+/** How long a ticket that moved says so ("moved") on the bar. */
+export const TICKET_MOVED_SHOWN_S = 30 * 60;
+
+/** The ticket item's words: `sc-123 · In review`, with "moved" while the
+ * state changed in the last half hour; null when there is no ticket. Pure. */
+export function ticketItem(
+  t: { key?: string; id?: string; name?: string; state?: string; url?: string; moved_at?: number } | null | undefined,
+  nowS: number,
+): { text: string; tip: string; moved: boolean; url: string } | null {
+  if (!t || !(t.url || t.key || t.id)) return null;
+  const id = t.key || t.id || "ticket";
+  const moved = !!t.moved_at && nowS - t.moved_at < TICKET_MOVED_SHOWN_S;
+  const text = id + (t.state ? " · " + (moved ? "moved to " : "") + t.state : "");
+  const tip = (t.name ? id + ": " + t.name : id) + (t.state ? " · " + t.state : "") + (t.url ? ". Click to open it" : "");
+  return { text, tip, moved, url: t.url || "" };
+}

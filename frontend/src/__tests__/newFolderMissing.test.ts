@@ -74,12 +74,12 @@ describe("Start finds no folder (newcomer judge 10, finding 12)", () => {
     expect(noFolderPath(new Error("boom"))).toBe("");
   });
 
-  it("comes back on the short form, the folder marked missing, the toast an error", async () => {
+  it("comes back on the form, the folder marked missing, the toast an error", async () => {
     const seen: string[] = [];
     const { s, calls, failedReopen } = make((p) => (seen.push(p), true));
     expect(await s.postCreate({ repo_path: "/home/me/gone", prompt: "fix the readme" })).toBe(false);
     expect(seen).toEqual(["/home/me/gone"]);
-    expect(calls.page).toEqual([1]);
+    expect(calls.page).toEqual([2]);
     expect(failedReopen.current).toBe(true);
     // The line under the folder says it: no second error line in the form.
     expect(calls.error[calls.error.length - 1]).toBe("");
@@ -96,13 +96,16 @@ describe("Start finds no folder (newcomer judge 10, finding 12)", () => {
     expect(toast.mock.calls[0][1]).toEqual({ duration: 9000, error: true });
   });
 
-  it("the dialog marks the folder missing and reopens short, without More options", () => {
+  it("the dialog marks the folder missing and reopens on the form with the words as its task, without More options", () => {
     const dlg = code("components/dialogs/NewSessionDialog.tsx");
     expect(dlg).toContain("const gone = { asked: folderPath, plain: false, isGit: false, missing: true, resolved: path || folderPath };");
     expect(dlg).toContain("setFolderCheck(gone);");
-    // The short reopen: page 1, the sentence focused, advanced left shut.
-    const short = dlg.slice(dlg.indexOf("if (failedReopen.current && shortReopen.current) {"), dlg.indexOf("if (failedReopen.current) {"));
-    expect(short).toContain("openedPage.current = 1;");
+    // The short reopen: the form (page 2), advanced left shut.
+    const short = dlg.slice(dlg.indexOf("if (failedReopen.current && shortReopen.current) {"), dlg.indexOf("if (failedReopen.current) {\n"));
+    expect(short).toContain("openedPage.current = 2;");
     expect(short).not.toContain("setAdvancedOpen(true)");
+    // Words typed in the sentence's box become the form's task, on every
+    // failed or short reopen: nothing the person typed is lost.
+    expect(dlg).toContain("if (failedReopen.current && describe.trim() && !prompt.trim()) {\n      setPrompt(describe.trim());");
   });
 });

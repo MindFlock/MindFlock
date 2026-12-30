@@ -41,7 +41,7 @@ final class BridgeTests: XCTestCase {
     }
 
     func testOnlyTheMainFrameOfTheComputerShowing() {
-        let laptop = Origin("https://ethan-laptop.tail1234.ts.net")
+        let laptop = Origin("https://studio-laptop.tail1234.ts.net")
         XCTAssertTrue(Bridge.accepts(isMainFrame: true, frameOrigin: laptop, current: laptop))
         XCTAssertFalse(Bridge.accepts(isMainFrame: false, frameOrigin: laptop, current: laptop))
         XCTAssertFalse(Bridge.accepts(isMainFrame: true, frameOrigin: Origin("https://mac-mini.tail1234.ts.net"), current: laptop))

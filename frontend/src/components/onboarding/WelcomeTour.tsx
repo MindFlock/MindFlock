@@ -15,20 +15,17 @@
  * only tour (lib/tours/welcome.ts: About this page, Needs you, + New; Esc
  * ends it).
  *
- * Opened by the first-run card's Start (components/firstrun/StepTask
- * `showWelcome({ agent, title })`), and after that only when asked for:
- * Settings › General › Help "Show the welcome again", the palette and the
- * shortcuts sheet (the store's `openTour`). Asked for later, it speaks of the
- * focused session (else the first on the rail), or, with none, says what MindFlock does.
+ * Opened only when asked for (a new install starts on Home, and its first
+ * session opens no card): Settings › General › Help "Show the welcome
+ * again", the palette and the shortcuts sheet (the store's `openTour`). It
+ * speaks of the focused session (else the first on the rail), or, with none,
+ * says what MindFlock does.
  * Nothing else opens by itself. The open flag is the store's `tourOpen`; every
- * close marks the welcome seen (synced pref `welcome_tour`). The card Start
- * opened stays until it is answered: a reload is not an answer, so it comes
- * back (`mf_welcome_pending`, this browser's), and Help › Show me around
- * starts the tour at any time (first-time judge, finding 10). Not drawn on a
+ * close marks the welcome seen (synced pref `welcome_tour`), and Help › Show
+ * me around starts the tour at any time (first-time judge, finding 10). Not drawn on a
  * phone-sized window (under 600 px), where the corner is the whole screen. */
 
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
 import { agentName } from "../../lib/agentNames";
@@ -57,20 +54,9 @@ export const NO_SESSION_LINE = FIRST_RUN_WELCOME_LINE + " Needs you tells you wh
 
 // --- What it speaks of ---------------------------------------------------------
 
-/** The session the card names: the one Start just made, when it says so. */
-interface WelcomeAbout {
-  agent: string;
-  title: string;
-}
-const useWelcomeAbout = create<{ about: WelcomeAbout | null }>(() => ({ about: null }));
-
-/** Show the one welcome card: from Start with the new session, or asked for
- * again (no argument: it names the focused session). Ends any coach tour. */
-export function showWelcome(about?: WelcomeAbout): void {
-  useWelcomeAbout.setState({ about: about ?? null });
-  // Start's card waits for its answer across a reload; one asked for
-  // again is only for now.
-  if (about) setPending(about);
+/** Show the one welcome card (it names the focused session). Ends any coach
+ * tour. */
+export function showWelcome(): void {
   const ui = useUi.getState();
   if (ui.coachTour) ui.closeCoachTour();
   ui.openTour();
@@ -83,11 +69,9 @@ export function showMeAround(): void {
   ui.openCoachTour("welcome");
 }
 
-/** The line for a session pick (pure, for the tests): the session Start made,
- * else the focused one, else the first on the rail; none → what MindFlock
- * does. */
-export function welcomeLine(about: WelcomeAbout | null, sessions: readonly { title: string; program?: string }[], focused: string | null): string {
-  if (about) return landingLine(about.agent, about.title);
+/** The line for a session pick (pure, for the tests): the focused session,
+ * else the first on the rail; none → what MindFlock does. */
+export function welcomeLine(sessions: readonly { title: string; program?: string }[], focused: string | null): string {
   const s = sessions.find((i) => i.title === focused) || sessions[0];
   return s ? landingLine(agentName(s.program || ""), s.title) : NO_SESSION_LINE;
 }
@@ -117,43 +101,9 @@ export function settleWhatsNewForNewcomer(running: string | null | undefined): v
   useWhatsNew.setState({ seen });
 }
 
-// --- Waiting for its answer ------------------------------------------------------
-
-/** This browser's note that Start's card is shown and not yet answered. */
-export const PENDING_KEY = "mf_welcome_pending";
-
-function setPending(about: WelcomeAbout): void {
-  try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify(about));
-  } catch {
-    /* private mode: the card is only for this page */
-  }
-}
-
-/** Start's card, when it was shown and never answered (a reload, a crash). */
-export function pendingWelcome(): WelcomeAbout | null {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<WelcomeAbout>;
-    return typeof v?.agent === "string" && typeof v?.title === "string" ? { agent: v.agent, title: v.title } : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearPending(): void {
-  try {
-    localStorage.removeItem(PENDING_KEY);
-  } catch {
-    /* nothing kept */
-  }
-}
-
 // --- The card ------------------------------------------------------------------
 
-/** Seen once it is CLOSED, by any exit (Got it, ×, Show me around, Esc): that
- * is its answer, so it no longer waits. */
+/** Seen once it is CLOSED, by any exit (Got it, ×, Show me around, Esc). */
 function useSeenOnClose() {
   const open = useUi((s) => s.tourOpen);
   const [wasOpen, setWasOpen] = useState(false);
@@ -161,28 +111,13 @@ function useSeenOnClose() {
     if (open) setWasOpen(true);
     else if (wasOpen) {
       setWasOpen(false);
-      clearPending();
       useUi.getState().markWelcomeTourSeen();
     }
   }, [open, wasOpen]);
 }
 
-/** Back after a reload: Start's card, when it was never answered. */
-function useBackUnanswered() {
-  useEffect(() => {
-    const about = pendingWelcome();
-    if (!about) return;
-    if (useUi.getState().welcomeTourSeen) {
-      clearPending();
-      return;
-    }
-    if (!useUi.getState().tourOpen) showWelcome(about);
-  }, []);
-}
-
 export function WelcomeTour() {
   useSeenOnClose();
-  useBackUnanswered();
   const open = useUi((s) => s.tourOpen);
   if (!open) return null;
   return <LiveWelcomeCard />;
@@ -190,10 +125,9 @@ export function WelcomeTour() {
 
 /** The card with its line from the live state. */
 function LiveWelcomeCard() {
-  const about = useWelcomeAbout((s) => s.about);
   const focused = useUi((s) => s.focused);
   const { data } = useInstances();
-  return <WelcomeCard line={welcomeLine(about, (data || []).filter((i) => !i.device), focused)} />;
+  return <WelcomeCard line={welcomeLine((data || []).filter((i) => !i.device), focused)} />;
 }
 
 /** The card itself, given its line. Every button closes it (the store's

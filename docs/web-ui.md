@@ -153,26 +153,78 @@ before any other card, even in the moment before the server lists its ask.
   in **To check**: "Add the stats client: 3 files changed, not committed yet",
   with **Commit it** (it commits them on its branch; nothing is pushed, so a
   plain Y presses it) and **Not yet…** (your why goes to the agent). It never
-  shows while the agent works, asks, or has a check card of its own.
+  shows while the agent works, asks, or has a check card of its own. When
+  another session works in the same folder, MindFlock won't commit one
+  session's work there (the commit would hold both), so the card has no
+  **Commit it**; it says "MindFlock can't commit it by itself: invoice-pdf
+  works in this same folder, and a commit here would hold both sessions'
+  work." and keeps **Not yet…** and **Open session**. A turn that ended at your
+  No to its permission (within a minute of it, with no words for the agent)
+  did not finish: the card reads "Stopped at your No: 3 files changed, not
+  committed yet", and its list row and the phone's list say "Stopped at
+  your No".
+- **Every Needs you card reads in one order, top to bottom**, on the page and
+  on the phone: the project its session serves, in one quiet line (its name
+  and which point of the finish line the answer moves, "proposed point 2 of
+  4" while the finish line isn't agreed; the line opens the project), the
+  headline (the decision itself), one paragraph to decide on, the answers,
+  and last, in one quiet line, **If you don't answer:** and what then
+  happens, with what waits behind it ("Nothing happens, it waits. Point 5
+  waits with it."). A card from an older computer has no project line and
+  no such line. A session with no project yet has, once, on its first card,
+  **New project: <name>? · Make it · No** in that place: Make it keeps its
+  sessions together as a project, No says it is not one and it is never
+  offered again; either takes the line away. A choice on a route says what the pick lets go on ("Your
+  pick lets it go on with “Write the stats tables”, stop 2 of 5 of “Ship
+  the dashboard”."), and offers no Details: kind, session and repo help
+  nobody decide. A failed stop says which stop failed and why, in plain
+  words ("“Run the tests”, stop 3 of 4 of “Fix flaky CI”, failed: 2 of 43
+  tests fail, in the app's test file."); the test runner's own line is then
+  under **What it said**. A project's proposed finish line comes as its own
+  card, **Is this the finish line?**, listing its points, each with what
+  proves it ("Proof: merged, checked live"): **Sounds good** agrees to them,
+  **Let's change it…** opens the finish line on the project's page and
+  agrees to nothing. The list on the left says each decision, on up to two
+  lines, with its project and session under it. When cards serve projects
+  the list is grouped by project, each heading its name and its state in
+  the Projects page's words ("Invoice export · Waiting on you"; "Stuck",
+  "No finish line yet", "On track", "Done 30 Dec"), with a dot in that
+  state's colour, in the server's order (most waiting behind it first);
+  a proposed finish line is said on the card's point, not in the heading.
+  Cards of no project follow under today's groups. A card to check keeps what changed and its
+  checks under **Details**, shut, with one line ("2 files changed, checks:
+  all 2 passed"); how far its Yes goes is changed there too, since the Yes
+  already says it. What nobody checked is said in plain view above it, by
+  name ("Nobody checked: CHANGELOG.md has a 1.4.0 section."), and a failed
+  check stays open: those are what you decide on.
 - **An agent that waits on you is answered in one block**, the same in Needs
   you, in a tile and on the phone. It lists the terminal's own answers,
   every one, in its order, with its number and full words, and under each
   what it allows ("From now on, it runs “uv add” commands in acme-api without
   asking."). Each fact is said once: the card's headline is short ("Wants
-  to run a command", "Has a question for you"), the paragraph says what it
+  to run a command"), a question's headline is the question itself (one in
+  steps says "Has 3 questions for you"), the paragraph says what it
   is for and what is risky, and the block shows the exact command and where
   it runs; the agent's reason and the risk show in the block only when the
   paragraph does not say them. A permission is amber and asks **Allow
   this?** over the exact command, or the file's change as a short coloured
-  diff; its No has the box to say why right under it. A question is in the
-  accent colour: its question is the block's title, with "1 of 2" quiet
-  beside it, its boxes show a tick when ticked, and it has one text field,
+  diff; its No has the box to say why right under it. A plan shows the
+  plan drawn from its Markdown (headings, lists, code) and its title once
+  ("Wants to start on this plan: add page_size…"); its No, "No, keep
+  planning" or "Tell Claude what to change", says it keeps planning and
+  has the box for what to change. A question is in the
+  accent colour: in steps, each step's question is the block's title, with
+  "1 of 2" quiet beside it; the answer the agent marked as its own pick
+  ("Recommended") says **the agent's pick** beside its words; its boxes show
+  a tick when ticked, and it has one text field,
   **Type your own answer**, opened by **Type something else** or **Chat
   about this**. On a later step the steps already answered stay readable,
   with **Back to change it**. Answers are in the card's body size. **What it
   said before it asked** shows its last message, whole, with its task.
   Number keys press an answer, Enter sends the box's words or goes on, Esc
-  leaves a box; the answer shows as sent at once. In a tile whose terminal
+  leaves a box; the answer shows as sent at once. A No with a box for words
+  opens its box on its number; that number again in the empty box, or
+  Enter, sends the No, with the words if any typed. In a tile whose terminal
   shows the prompt it is one slim line of numbered answers, never two rows:
   the answers that don't fit go under **More**, whole (a tile's Shell or
   Diff tab shows the whole block, `TileAnswer`). A prompt MindFlock can't read shows the live terminal. On
@@ -238,14 +290,18 @@ before any other card, even in the moment before the server lists its ask.
   before the review step is sent (a moment with no prompt on the screen
   while the agent draws the next step is read again, not taken as answered). A dialog MindFlock cannot turn into buttons
   shows the session's own terminal in the card, under "MindFlock could not
-  turn this one into buttons; answer it here."
+  turn this one into buttons; answer it here." When it is read a moment
+  later (after a server restart, say), the card with its buttons takes its
+  place, with no "This changed": the unread card took no answer.
 - After an answer the next card shows "Sent to billing-export." With nothing
   left it says "Nothing waits on you." and which sessions are running.
 - A card in a tile keeps every button whole, however narrow the tile: the
   buttons wrap onto another line, and a label longer than the card wraps
   inside its button.
-- **The corner card** is one small card, 340 px wide: who asks, the question
-  whole in up to three lines, **Answer** (opens it in Needs you at that card)
+- **The corner card** is one small card, 340 px wide: who asks, the project
+  its session serves in one short line ("Invoice export · point 5 of 6",
+  opening the project; the point's words and what happens if you don't
+  answer are on the whole card), the question whole in up to three lines, **Answer** (opens it in Needs you at that card)
   and **Later**. A prompt with its own answers shows them as on Needs you,
   numbered, every one in sight ("1. Yes", "3. No, and tell Claude what to
   do differently"): one wording for the same answer in both places, and Y
@@ -284,6 +340,14 @@ before any other card, even in the moment before the server lists its ask.
     but does not take the keys; Later stays later after a reload.
 - **Your answers** lists what you answered. An answer you give while it is
   open shows there at once.
+- **After an answer** the card's struck-through row in the list, and its
+  line in Your answers, say what it set in motion, step by step, as the
+  server knows it from the session's route or the project's facts (ticked
+  when done, with when; a filled dot for what happens now, an empty one for
+  what is next), until its point is true. An answer the deck can take back
+  (a check sent back, a card set aside) has **Take it back** on its row for
+  as long as that is true: nothing it set in motion is done yet and Z could
+  still take it back. It does what Z does, for that row.
 
 The words on the buttons have three sets: **Plain** (the 0.24 words),
 **Friendly** (the default) and **Casual**. Pick one in Settings › General ›
@@ -298,19 +362,40 @@ on its own branch. Under the words, one card a line says what will happen:
 - A new session's card shows its **project**, **computer**, **name**,
   **agent** and **route** as chips; press one to change it. The server reads
   them from your words (`POST /api/home/plan`); nothing is guessed by a model.
+- When the server finds no project for a line, its chip says **Pick a
+  project** and Start waits: the menu offers your recent projects, **No
+  project** and another folder. One press never starts work in the wrong
+  place.
 - When a session already does this work, the card says **Continue in
   billing-export** with why, and the button is **Continue there**. **Start a
   new one** sits beside it. A session that only may fit is named on a new
   card, with its own **Continue there**.
 - Shift+Enter adds a line. **Several lines start several sessions**; the
   button says what one press does ("Start 2, send 1 to a session that fits").
+- With several new lines in one project on this computer, two chips sit
+  under the cards: **Each its own PR** / **One PR for all 3**, and **All at
+  once** / **2 at a time**. Either choice starts the lines as one team run
+  (one leg a line in the thread; Undo takes a line out while it waits).
+  **One session with all 3 lines** folds them into one session instead.
+- A line of ticket IDs only ("SC-12", "SC-12, SC-14") is read by the server
+  before Start; one it can't find holds Start: "SC-99 couldn't be found —
+  remove it or fix the ID first."
 - **@name** at the front sends the text to that session at once.
 - What stops a start (a plain folder, an agent that isn't installed) is said
   on its card.
 - **Options**: **All of New's choices…** opens New's full form with the words
   as its task (folder, branch, model, account, Plan first, launch flags,
-  workers); **Save as an idea** keeps one idea a line in Your list; **Schedule
-  it, save the setup or file a ticket…** opens New's window with the words.
+  workers); **Save as an idea** keeps one idea a line in Your list. The
+  other three open a panel under the cards, and nothing starts from them:
+  **Schedule it instead…** (how often, the day, the time; one timer a card,
+  each with its card's project, agent, computer and route; Enter schedules,
+  Undo and Open on the toast), **Save this setup…** (a name; the first
+  card's agent, project and route, with the words as its task) and **File
+  it as a ticket…** (one line only; New's ticket pane with the words as its
+  brief). Start makes way while a panel is open. The words stay in the
+  field until a schedule is saved, and stay whatever fails.
+  Incoming › Scheduled's **+ Schedule a task** opens Home's field with the
+  schedule panel open.
 - While New session is chosen, Home's thread folds to one line ("1 needs
   you · show") so the cards have the room; that line, or Escape, brings it
   back.
@@ -319,7 +404,63 @@ on its own branch. Under the words, one card a line says what will happen:
   starts what they say; the terminals stay in sight. Alt+N again goes back
   to sending. A start the server holds for a place says so in a notice
   with **Choose** while Home is not on screen.
-- On a phone-narrow window + New opens New's window as before.
+- A phone-narrow window is the same: + New opens Home's field with New
+  session chosen.
+
+**Asking Home's agent.** With **Ask Home** chosen in Home's field (or a
+question about MindFlock or the whole flock), Home's agent answers in the
+thread. While it works its reply is one line that changes in place, saying
+what it does now, read from what it really does (`docs/web-api.md`, "What
+Home's agent is doing"): *Waking Home's agent…*, *Reading what api-auth
+last said*, *Looking at your sessions*, *Putting it together*, *Sending the
+answer*. Past 5 seconds the time so far shows beside it, with **Stop**.
+Escape in the field closes Home open large and never stops the answer; the
+field stays free, and a second question waits visibly (*Next, once the
+answer above is sent*). The answer arrives whole once written. Under it,
+quiet, **How it got this ▸** opens the steps it took (which sessions it
+read, which files or commands, and how long it took), and **Open Home's
+agent** opens its terminal (on the computer it runs on). Its own reasoning
+is not shown: long, and it would bury the answer. When it stops without
+answering (its terminal closed, it never woke, it went quiet), the reply
+says so and what to do; when it waits at a question in its own terminal (a
+sign-in, a permission), the line says that and **Open Home's agent** sits
+beside **Stop**.
+
+**Start right: a small fix just starts, a feature is planned first.** When
+work starts from Home's field (Best place or New session) or from a ticket's
+**Begin work**, MindFlock sizes it by its words (plain
+rules, no model, well under a millisecond). A small fix starts exactly as
+before, one key press, nothing new on its line. A feature shows one line
+under its part during the usual Undo grace, saying why ("This looks like a
+feature: a screen and a setting · I'll ask 4 short questions first") with
+**Just start** beside it, which starts it the plain way in one press. When
+the grace ends with no answer the part keeps waiting as a short interview:
+at most 5 questions (who it is for, how it looks, what must stay safe, how
+you will know it is done), each with three picks (number keys) and a line
+for your own words, and **Skip the rest**. Then the three notes it wrote
+down (What it is for, How it looks, What must stay safe) and **Yes, start**.
+It never blocks: Undo works throughout, and with no answers it starts by
+itself after 2 minutes with the notes written from what it has, and its
+line says *Started without the notes: answer any time and the agent is
+told*: the questions left stay under it, and each answer given later is
+typed to the running agent (the last one with the three notes). A started
+one says "On Start right: checks first, then a second agent reviews." on
+its line, and **See it working** once the agent has made the page that shows
+it: how to try it yourself in a minute, what was checked (the checks written
+first, what the second agent found and what was fixed) and what changed in
+the code, in plain words. When the route finishes, one note (the bell and
+your phone) says so and opens that page. **Plan it first (a few questions)** at the top of **Move it…** forces
+the fuller way on a small start. The top box, Ctrl+P and the phone are not
+sized: they start as before. The notes are kept per project and given to
+the agent; the route is **Start right** (`docs/flights.md`). A ticket's
+Begin work in Incoming that sizes as a feature says so in a toast with
+**Answer in Home**, and its row's button becomes **Answer in Home ›**:
+either closes Incoming and opens Home at that part, in the middle, with the
+keyboard on its first answer.
+
+What it took away: on a feature's waiting line, **Send now** is gone (Just
+start is the press that skips the wait), and **Move it…** hides while the
+interview is open (Undo stays).
 
 **The top box** in the middle of the upper bar (Ctrl+Space, Ctrl+P, `/` or
 Alt+P; ⌘K on a Mac) does two jobs. Type a session's name, a command or a
@@ -329,6 +470,11 @@ goes: to a running session, as new sessions, as an idea for later, or on a
 schedule. In the docs and in Settings this is called **Dispatch**. What is
 sent from the box is an entry in **Home**, with each part and where it went;
 the empty box shows the last three, and Ctrl+Shift+Space opens Home.
+Opening MindFlock lands on Home, with what needs you, unless the address
+names a place (a session's `#needs-you/<title>`, a page such as `#projects`,
+any other link): then it opens there, and a reload of it stays there. Within
+a visit, a click off Home goes where it was clicked, and Home stays closed
+until it is opened again.
 
 - **Finding a session:** one or two words that are part of a running
   session's name ("migration" for db-migration, "schema", "migr") list
@@ -357,7 +503,11 @@ the empty box shows the last three, and Ctrl+Shift+Space opens Home.
   waits in that session's queue, and the line says so. One that is asleep,
   merged, or closed in the last 14 days is woken or reopened, and the line
   says that before anything is sent. When it could be two sessions, or the
-  words point at nothing ("yes", "try again"), it is held and asks.
+  words point at nothing ("yes", "try again"), it is held and asks; a held
+  part's Undo reads **Drop it** (it goes nowhere yet). In Home's thread a
+  part waiting out its 5 s shows its place and reason at once, on one line
+  with its buttons: *→ heron-csv · It changed the csv reader today · goes in
+  5 s · Undo · Send now*; **Send now** sends it at once.
 - **Short answers:** "postgres" goes to the one session whose question offers
   it, as your answer. A command, a permission or a plan is never approved
   this way.
@@ -415,7 +565,9 @@ the empty box shows the last three, and Ctrl+Shift+Space opens Home.
   keyboard in the box, so Enter still schedules; Enter in the time field does
   too, and the fields end in a **Schedule** button.
 - **Pictures and files:** paste, drop or pick them (the paperclip) in the top
-  box or the Dispatch panel, one or several. Each shows at once as a chip
+  box or the Dispatch panel, one or several. In Home's field **Shared files**
+  sits at the right end of the modes row; in a narrow window it is the
+  paperclip alone, on the same row. Each shows at once as a chip
   (its thumbnail, name and ✕) while it goes into Shared files; its code
   (`file:k7m2`) goes into your words. Enter while one is still on its way
   waits for it ("Sending the picture…") and never sends without it. A
@@ -542,12 +694,42 @@ stays for 7 days.
 [flights.md](flights.md) is the guide: put a session on a route, answer a
 stop, run it again, save it, schedule it.
 
-## Reports
+## Projects
 
-**Reports** shows how the work and each project are doing, counted across
-your computers and kept for 180 days. Its tabs: **Projects**, **Work**,
-**Sent back**, **Usage** and **Couldn't do**. **Export** saves them.
-Checks, pull requests and merges come from GitHub when it is connected.
+**Projects** in the lower bar shows each piece of work and its finish line,
+sorted by what is slipping: **Stuck** first, then **Waiting on you**, **No
+finish line yet**, **On track** and **Done**. Each row says why, in one
+line, how much of its finish line is true ("4 of 6 true") and who waits for
+it.
+
+Open a project to read, top to bottom: its name and state word; a few
+sentences on how it is going (each opens the fact behind it); **In the way**
+(whose move it is, with **Answer** when the answer is yours), **Happening
+now** and **Next**; the **finish line**, each point with its proof (merged,
+deployed, checked live, you said it works, its test passes); who waits for
+it; and the sessions in it. Nothing MindFlock doesn't know is left blank: it
+says so.
+
+- **Sounds good** agrees to a proposed finish line; **Change…** edits it in
+  place. A point is true only with proof.
+- **Move…** on a session puts it in another project, or out of this one.
+- **⋯** renames or deletes the project (with Undo for a few seconds).
+- **Tell Sam…** (or **Tell someone…**) shows what changed since you last
+  told them, already ticked, and a draft to edit. **Copy** puts it on the
+  clipboard and marks them told, with Undo. MindFlock never sends it.
+
+On a first visit, Projects shows the groups your sessions look like:
+**Keep**, **Not one** or **Merge into…** each. With no project and nothing
+to group, it says so and offers **Start work**.
+
+**Numbers**, beside **All** in the bar, is what was Reports: how the work is
+going in numbers, counted across your computers and kept for 180 days. Its
+tabs: **Repositories**, **Work**, **Sent back**, **Usage** and **Couldn't
+do**. **Export** saves them. Every old Reports link opens it.
+
+On the phone, the third pill reads "7 projects · 3 wait on you": one tap
+opens the list, another the project, and Tell opens as a sheet. Incoming
+moved to ⋯, with a dot while something there waits for a start.
 
 ## Settings
 
@@ -703,11 +885,63 @@ MindFlock eases it by itself, gentlest first (Settings › Your computers ›
 Settings › **Your phone** shows a code to scan with your phone's camera: it
 opens MindFlock in the phone's browser, over Tailscale. If the page says your
 phone can't reach this computer yet, click **Let your phone reach this
-computer** there. On the phone, Home
-shows how many sessions need you, with **Go through them**, then Working,
-Waits and Quiet. The box at the bottom works like the top box. A
+computer** there. The phone opens on **Home**: the same thread as the
+desktop's, in one column, under the page's head (its pills, **need you**
+among them, stay a press away: need you opens the cards, and Home is back
+when they close), with what needs you as one line ("2 of yours need
+you · show", pressed to step through) and the field at the bottom (Best
+place · New session · Ask Home). After an absence, **While you were away**
+and its four numbers sit at the top of Home (the same strip as on the
+list): need you opens the cards over Home, another number closes Home on
+that list, and ✕ puts it away in both places. The list Home covers is out of
+reach while Home is open; **‹ Sessions** brings it back. On the desktop the
+same numbers are the line in the lower bar, which Home open large leaves in
+sight. While a finger is on the screen nothing
+under it is drawn again (the list, the pills, a card): iOS drops a tap whose
+page changed under it, so the redraw waits until the press is over.
+The paperclip adds a photo or file (a
+pasted picture too): it shows above the field and goes with the send, and it
+stays when a send doesn't go. The mic types what you say. With New session
+chosen, each card's project, computer and name are a press away (a sheet with
+big rows); with no project found, the card says **Pick a project** and Start
+waits. A part Home isn't sure about shows its places, each with its reason,
+and **Drop it**; a part waiting out its 5 s shows its place and reason at
+once with **Undo** and **Send now**. Home's agent's answer shows as on the
+desktop: one line saying what it does now, the time so far and **Stop**,
+then the answer whole and **How it got this ▸**; a picture's code shows as
+its chip. A
+session's question is answered under its entry, in the same block as Go
+through them (**Yes in all 3** included). **‹ Sessions** shows how many sessions need you, with **Go
+through them**, then Working, Waits and Quiet; its "Tell your agents
+anything…" bar and **+** come back to Home (+ with New session chosen). A
 session opens on its **Terminal**; **Reader** shows the conversation as text;
-**Shell** and **Diff** are there too. The phone's ⋯ › Experimental ›
+**Shell** and **Diff** are there too. One tap on a row, or a card's **Open
+session**, opens the session's live terminal. One Back returns to where you
+were: the list, Home, or the card you came from (the next card if that one
+was answered meanwhile). `/m?s=<session>` opens that session's terminal.
+The terminal uses the same monospace font as the desktop's terminals. Type
+or speak into the box under it. The keys row under that is **esc · ^C ·
+↑ ↓ ← → · ⏎ · tab**, every key 44 px; at 320 px wide the row scrolls to tab.
+⋯ › Keys changes the row, and the held Ctrl is there. A drag down over the
+terminal scrolls back through its output. The bar **Scrolled back · Back to
+live** says so; its button, or typing, returns to live. **Diff** shows one
+file at a time: **‹** and **›** step between files, and the file's name (with
+"2 of 5 · +12 −3") opens **Files**. Files lists every file, then **Only
+uncommitted** / **All changes** and **Refresh**. Long lines wrap, so nothing
+scrolls sideways. The diff is read again each time the tab opens. A terminal
+that is not on screen holds no connection: none on Home, a card, Reader or
+Diff, or while the page is in the background. It connects again when it
+is back on screen, and what you type in Reader goes through the server.
+A press in a session is not lost either: while a finger is down on a key,
+‹ ›, a file in Files or a row of the sessions list, the terminal's new
+output, a diff that finished loading and what a poll brought wait, and are
+drawn the moment the press ends, as on Home. From a diff file, **Read the
+whole file** (the row at its top) opens the file at its first change: find
+in it, go to a line, or search all files; its lines wrap under their
+numbers. Back, or its ‹, returns to the same diff file.
+`/m#home` opens Home, and
+`/m#card=<id>` or `/m#needs-you/<id>` opens that card, always on top of Home
+(Home comes back when it closes). The phone's ⋯ › Experimental ›
 **Classic layout** brings back the 0.24 page.
 
 The **iPhone app** shows the same page, with a scanner, a sign-in of its own
@@ -2378,7 +2612,7 @@ tabs with **Export** at their right (the open tab as CSV), then the tab.
 
 | Tab | What it shows | Was |
 |---|---|---|
-| Projects | One row per project: checks on main, open PRs with failing checks, last merge, merged this week, sent back, median time to commit, Verify results, Couldn't do; and each project's merges by week. A row opens Work narrowed to it. Without GitHub the checks column says *Connect GitHub to see checks* | new |
+| Repositories | One row per repository: checks on main, open PRs with failing checks, last merge, merged this week, sent back, median time to commit, Verify results, Couldn't do; and each project's merges by week. A row opens Work narrowed to it. Without GitHub the checks column says *Connect GitHub to see checks* | new |
 | Work | The Workflow report, every card, with a project filter | the Workflow Optimizer dialog |
 | Sent back | The Sent back card: this week's share, 8 weeks, the projects sent back most, your own words | the Workflow report's Sent back card |
 | Usage | An account switch, that account's usage, the Usage Optimizer (score, tips, each provider's windows, uptime, time split, tokens), Usage history and what scheduled runs cost | the Usage Optimizer dialog, the Usage popover's history |
@@ -2389,14 +2623,41 @@ Projects are counted across your linked computers
 computer. Charts are greys; amber and red only on a number that needs you or
 failed.
 
-Doors: **Reports** in the lower bar (after Terminals ▾, outside the loop's
-arrows); the top box ("reports", "sent back", "usage", "how is acme-api
-doing"); the Usage popover's **Am I using my plan well? ›**; the foot of Needs
+Doors: **Projects › Numbers** in the lower bar (update 3: Projects took
+Reports' tab, and its middle reads **All N · Numbers**; every `#reports`
+link and `openReports()` still lands here); the top box ("numbers",
+"reports", "sent back", "usage", "how is acme-api doing"); the Usage popover's **Am I using my plan well? ›**; the foot of Needs
 you › Your answers (Reports › Sent back); and each project's **How it's
 doing** card (`HowItsDoing`, four numbers and *Open in Reports ›*) for
 Settings › Projects to show. The old **Workflow: Optimizer** and **Usage
 Optimizer** commands (their sidebar bars and palette rows) open the Work and
 Usage tabs; their *as a window* commands still open the old panes.
+
+## Projects (how it is built)
+
+`frontend/src/components/projects/`, the main view `projects`, address
+`#projects[/<id>[/finish-line/<statement id> | /tell/<person>]]` (the view's
+hash is replaced, never pushed, as for the other views). The lower bar's
+`lower.projects` tab (`#view-projects-btn`, where `lower.reports` was) is
+selected on Projects and on Numbers; `lower.projects.pages` draws **All N ·
+Numbers** in the middle of both.
+
+| Part | File | Reads |
+|---|---|---|
+| The list | `ProjectsList.tsx` | `GET /api/projects`: rows, summary, offers, done_earlier |
+| First visit's groups | `FirstSort.tsx` | offers; `POST /api/projects/make`, `/not-one`, `/move` |
+| One project | `ProjectView.tsx`, `FinishLine.tsx` | `GET /api/project/{id}`; `POST …/statements`, `/move`, `/rename`, `/delete` |
+| Tell | `TellDialog.tsx` (a Sheet when narrow) | `GET /api/project/{id}/tell?person=`, `POST …/told` (with `undo`) |
+| Rail, page frame | `ProjectsPage.tsx` | the list's cache |
+| The phone | `backend/web/static/mobile-projects.js` | the same routes |
+
+Every state word, reason, count and fact's age is the server's
+([web-api.md › Projects](web-api.md)); the page computes no status. The list
+draws at once from its last answer (`localStorage` `mf_projects_list`), and
+reads again on the `projects.changed` frame and on focus. Delete waits
+eight seconds for Undo before it is sent (the server's delete is final).
+**Shorter** (a draft made shorter by a model) is not there: the draft is the
+person's to edit.
 
 ## Pop-out windows
 
@@ -2552,7 +2813,7 @@ tinted red while something fails. Then, only when they apply:
 | **Fix checks** | Sends the agent the failed checks (the first 5) with the end of each GitHub Actions job's log, quoted as data, through its prompt queue: it arrives when the agent's turn ends. The accent button when fixing checks is the next step |
 | **Resolve comments** | The same with the PR's unresolved review threads (file:line, link, each comment) |
 | **Watch** / **Watching** | The PR watch: a one-line note to the agent between its turns when CI finishes, the PR conflicts with its base, merges, closes, or a reviewer approves or requests changes. Off by default; the agent can also arm it itself (MCP `watch_pr`) |
-| **Checks** / **Hide** | Opens the rows: each check's mark, name, state, duration and ↗ link; a failed Actions job's row has **Log**, the end of its log (the last 100 lines, ending just after its last error) |
+| **Checks** / **Hide** | Opens the rows: each check's mark, name, state, duration and ↗ link; a failed Actions job's row has **Log**, the end of its log (the last 100 lines, ending just after its last error). Under them, each open review thread (the first 5): who wrote it, its first words, its **file:line** (opens [the file view](#the-file-view) there) and ↗ (the thread on GitHub) |
 
 Any other next step for the branch rides on the row as a quiet label
 (*Next: Update branch*, *Next: Merge*), with its reason in the tooltip; the
@@ -5083,14 +5344,111 @@ latest main`) send the same words to each.
    header thing" finds the session where you asked about the CSV header; a
    file you name ("limiter.py") finds the session that changed it; "pr 41"
    finds the one with that PR; a slip of a letter still counts. The reason
-   under the pick is that fact ("You asked about csv header there 20 min
-   ago"). The session you are in leads when nothing else fits better. A
+   under the pick is that fact ("You wrote to it about “csv header” 20 min
+   ago", "It works on “Fix the tax line at checkout”", "It changed
+   terraform/dns.tf 6 h ago"), in your own words, never a score. A pick is
+   **sure** when two facts of that session's own work point to it, well
+   ahead of the next (its score 1.7× the second's, or its evidence 2×;
+   measured over the 150 lines: 1.2× sends nothing wrong either and asks one
+   line fewer, 3× asks twice as often), and no near twin fits as well ("that
+   csv thing" fits export-csv and report-csv alike: asked; a session ahead
+   of every near one whose words are all its own too, with three telling
+   words, is sure). A question offers every session that fits about as well
+   (up to four, before a new one); a closed one only when it fits best of
+   all; Your list is "Your list", never offered when two sessions fit. A
+   held line's Undo drops it. A sure pick goes at once, a busy
+   session getting it next. One shared word still asks. The session you are
+   in leads when nothing else fits better. A
    session that is busy, asleep or closed is still the place for its own
    work: busy is said and the prompt waits there, never a second session for
    the same work. A session named inside a long message or in quotes is
    spoken of, not spoken to: it is asked, never sent. Each correction you
-   make (Change, Move, a hint closed) counts next time; **Clear** in
-   Recently sent forgets them too.
+   make (Change, Move, a hint closed, a pick after Undo) counts next time;
+   **Clear** in Recently sent forgets them too.
+
+   Before the words are weighed: a line within **5 minutes** of the same
+   person's send (remembered on the server; Home sends no `here`) goes
+   where that went ("also gzip it", "commit it": "You were just talking to
+   it."), unless its words plainly fit another session or name one; "same as
+   before but for invoices" goes to the session invoices fit, the last
+   message carried along. A session only open on screen takes words that fit
+   it, or an instruction that goes on with it ("make it smaller on mobile");
+   "it still doesn't work" beside it is asked, it first. "new session, …"
+   and "laptop: new session, …" start new work ("start a new session in
+   pass-test called u5-here that …" starts one named u5-here in pass-test,
+   never the closed pass-test; on another computer too); "the coupon thing: …"
+   names coupon-codes; a renamed session's old names reach it for good
+   ("alerts-wip is the old name of pager-alerts."); a short line that picks one option of a question a
+   session waits on ("ship the fallback font") is its answer, and a bare
+   "yes" to an either/or question is asked back. Two things in one line
+   split when the second (a sentence, or a clause after a comma) surely
+   fits, names or puts another computer: "quebec tax still wrong. also the
+   cart badge is red now" goes to two sessions; a line after "osprey-csv:
+   …" that fits another session about as well is its own; a command line ("for i in
+   $(seq 1 3); do echo $i; done") is never cut at its ";". Words for a
+   sleeping session wake it: the thread says it is waking, never Idle, and
+   the leg reads sent once its queue types them. New work whose words name
+   no project starts in the project of the work it is plainly like ("set up
+   a staging environment in terraform" → infra, like terraform-dns); else
+   it asks which, the session you wrote to lately offered first. "The other
+   one" is never the session just written to: the same name on another
+   computer ("the other bump-deps"), the one other session whose name has
+   the word ("the other tagger one"), else a question; "now the mac-mini
+   one" and "do the same on the rig" go to the same name there. A name two
+   computers share goes to the one the rest of the words tell ("flaky-tests:
+   the simulator run failed again": the mac-mini one works on the iOS
+   simulator). A pasted path under a session's checkout on its own computer,
+   of a file it changed, goes to it ("/home/me/src/tinyml/data/dedupe.py
+   keeps 2 copies" → data-dedupe on the rig). Measured on 341 typed lines
+   over 37 sessions on 3 computers (`tests/unit/router_seamless_corpus.py`,
+   a test with no model; see **How often it asks** below).
+
+   **How often it asks.** The owner's bar: never the wrong place; when
+   unsure, one quick question, at most about 1 time in 10. On the corpus, a
+   third held out and run once after the code was frozen:
+
+   | | lines | wrong place | a question |
+   |---|---|---|---|
+   | tuning part | 227 | 0 | 39 (1 in 5.8) |
+   | held out, first run | 114 | 5 | 21 (1 in 5.4) |
+   | held out, after fixing those | 114 | 0 | 23 (1 in 5.0) |
+
+   The held-out misses were four the router made before this round (two
+   new sessions on the rig for work a session there had, a line that said
+   "new session" sent to one, "note to self" kept as a reminder, not an
+   idea) and one it caused (new work in the handbook for docs-deploy's
+   previews); "note to self" still goes to your list as a reminder. Of the
+   tuning part's 39 questions, 21 are the floor: lines that name nothing a
+   person could tell apart ("the checkout thing", "no, the other one", a
+   picture with no words), and new work that names no project (asked,
+   never started in General). The other questions stay because of rules
+   not lowered:
+   * **One word is never enough** (w130): a word only one session has is
+     asked, that session first ("usage numbers look wrong"). A line goes
+     unasked on a clear lead: two typed words of its own (or a file or PR
+     named), ahead of every other session that fits by 1.4 times or more,
+     and told from a near twin by facts of its own. Looser leads tried in
+     this round (one plain word, one word counted twice as in "train" and
+     train.py, an on-screen session kept against a one-word fit) saved 3
+     questions in 227 and sent 6 lines to the wrong place on the older
+     invented fleet (`tests/unit/test_session_topics.py`).
+   * **A near twin is asked**: a second session that fits by its own name
+     or task line (report-csv beside export-csv for "that csv thing";
+     gpu-ci and ci-cache both named "ci").
+   * **A session only on screen** gets a line that names nothing ("the
+     font is too small" beside it is asked, it first), and a code edit in
+     generic words ("rename the variable", "add a test").
+   * **A question about a session opens it** ("is it done?"): never typed
+     into it (w130), so it counts as a question here.
+
+   Each question is one press: 1 to 4 places, each with its reason; a
+   picture alone with nothing on screen offers the sessions written to
+   lately. A pick is remembered (`session_topics` picks: the places
+   offered, the doubt's words, 30 days): the same doubt again, in other
+   words, goes where you picked, "You picked report-csv for this before.",
+   and the words weigh more for that session next time, also when the pick
+   was the first place offered. Answers take 13 to 18 ms at p95 (CPU 13 to
+   14 ms) with 37 sessions; no model is asked while typing.
 
 **On another computer.** With more than one computer, every session on every
 computer is a place like one here: named ("tell trainer to …") or by what it
@@ -5099,7 +5457,15 @@ over the link) and the line says "trainer on ml-rig"; its Undo is in that
 session. Say a computer and the work goes there: "a new session on ml-rig
 that …", "fix the flaky test on the mac mini", "in a new session on my
 laptop, …", "ml-rig: rebuild the index", "start something on ml-rig to …",
-"run this on ml-rig: npm test". A computer is called by its key, its host name
+"run this on ml-rig: npm test", "use the rig to …". Among that computer's
+sessions, the one the words fit takes it ("on the rig: bump epochs to 30"
+→ the trainer there, "On rig, as you said."), unless they ask for
+something to start or end on a target no session there has ("export the
+tagger to tflite" beside "Export the tagger to ONNX" is new). Words that go
+on with something there, or fit a session there by a telling word, are
+never quietly a new session: unclear, it asks, that computer's sessions
+first ("mini: the push sound is too loud"); "start the eval again" starts
+nothing new; "new session" said anywhere in the line always is new. A computer is called by its key, its host name
 or its label, with dashes, spaces or nothing between the words, without its
 number part ("ml rig" for ml-rig-2023-1), or by its first or last words ("the
 mini") when only that computer fits; two fit, it asks which. The words that
@@ -5148,9 +5514,11 @@ already exists, there is nothing to pick and the line is not shown. The
 phone's Dispatch has the same line above its plan, as a list.
 
 **Not sure → it waits for you.** A thought it is not sure about is held, with
-its best places: at most three sessions, each with the fact that tells it
-from the others ("You asked about csv header there 2 h ago"), and a new
-session; the new session first when no session shares a rare word with it.
+its best places: at most four, 1–4 to pick, each with the reason beside it
+(the fact that tells a session from the others, "You wrote to it about
+“csv header” 2 h ago", "You wrote to it lately", "A new session in
+handbook"); the new session first when no session shares a rare word with
+it.
 A chore of your own offers Your list second. Dispatch's card has buttons for
 the first two. A single
 thought also has the work box's **Wrong one?**, which lists every other
@@ -5424,6 +5792,45 @@ and **Close** (`#hub-close`), like every dialog.
   thumbnail only); adding one puts its code in, and the computer fetches it
   when the message is expanded. A computer that can't be asked is one line
   saying why.
+
+## The file view
+
+Read any file of a session's workspace without leaving it
+(`components/files/FileView.tsx`). It opens in the **Diff** tab, in place of
+the diff, from:
+
+- a file's name in the diff (at its first change),
+- a double-clicked line of the diff (at that line),
+- a check card's changed file (**Open the file**),
+- an open review thread's **file:line** on the checks row,
+- a hit of **Search files** in the view itself.
+
+The view is calm: the file's text with syntax colours, its line numbers,
+the session's changed lines marked at the edge, and one bar: **← Changes**
+(back to the diff), the path, **Find** (Ctrl+F; Enter and Shift+Enter step
+through, *3 of 12*), **Line** (Ctrl+G), **Search files** (Ctrl+Shift+F:
+every file git does not ignore, grouped by file; a hit opens there) and
+**Open in my editor** (the configured editor at this file and line, one
+click). Only the lines near the view are drawn, so a 20,000-line file opens
+at once.
+
+**A small edit.** Click a line number (Shift+click for a range), press
+**Edit lines**, change the text and **Save** (Ctrl+Enter). It is written into
+the session's worktree only, shows in the diff within a second, and the
+agent is told in one line with its next prompt, whichever CLI it runs:
+*[MindFlock: since your last turn the person edited by hand src/app.py line
+7. Keep their change; don't overwrite it.]* If the agent changed the file
+meanwhile, nothing is written and the view offers **Reload**. One file at a
+time, at most 200 lines: there are no tabs and no extensions; the editor is
+one click away for more.
+
+On the phone the Diff panel's file names open the same view, read and
+search only (find, go to line, search files); a phone never edits.
+
+Each diff file's header also has **Editor**: the file at its first change in
+your editor. A session started from a ticket shows it on the bottom bar,
+*sc-123 · In review* (its branch-safe name), opening the ticket; when it is moved on the board the
+item reads *moved to In review* for half an hour.
 
 ## Review notes on the diff
 
@@ -5864,8 +6271,7 @@ PR, Merge, Branch, Duplicate, Split, Move to a folder and Goes as far as.
 
 **What you type is never thrown away.** Closing New — or a trip to Incoming work,
 Settings or anywhere else — keeps the sentence, the form and the page you were
-on; the next opening shows them as you left them. Only a **Start** (or
-Incoming work's **Start together…**, which opens New on its own list) starts fresh,
+on; the next opening shows them as you left them. Only a **Start** starts fresh,
 and **Clear** — beside the box on page 1 (the form's **← Back** leads there),
 shown while something typed is in it — empties it on purpose. A Task the
 opening's own last-used template wrote doesn't count as typed.
@@ -6564,9 +6970,10 @@ textarea and stays ONE prompt however many lines it holds — **Goes as far as**
 (Agent only / Commit / Push / Open PR / Merge when green, starting on **Agent
 only** unless you pick), **Ask me before it ships** and **Let it split** sit on the form with
 the rest of the details, and anything but Agent only is armed on the new session as
-soon as its worktree exists. Only Incoming work's **Start together…** opens New as a
-**batch** — its ticked tickets in the box, one
-session per line or ticket — and only a batch shows choices on page 1: the
+soon as its worktree exists. Nothing opens New as a **batch** any more (Incoming
+work's **Start together…** puts its ticked tickets in Home's field, one card a
+line); the batch list below — its ticked tickets in the box, one session per
+line or ticket — is the only one that showed choices on page 1: the
 folded **Options** row (`#new-options`, e.g. **Options · Fast-track: Off**,
 remembered in `mf_new_options_open`) for one row, unfolded for several (it has
 no auto-split box):
@@ -6595,8 +7002,8 @@ no auto-split box):
   retries and shipping are the server's.
 
 Incoming work's Tickets tab feeds the same list: tick tickets (the box before each
-ID) and the bar at the bottom — **N tickets · Start together…** — opens New
-with their IDs already in the box.
+ID) and the bar at the bottom — **N tickets · Start together…** — opens Home's
+field with New session chosen and their IDs in it, one card a line.
 
 **Refusals say why instead of greying out.** Nothing is disabled for a sentence
 that is too short; the refusal shows under the box. An empty box answers
@@ -7271,9 +7678,53 @@ list's API, its events and the MCP tools agents use to add to it are in
 
 ## First-run onboarding
 
-One checklist, shown in one place at a time. On a genuinely first launch the
-welcome card opens once over the Terminals view's first-run card (below); its **Let's
-go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
+### The first start (a new install)
+
+A new install opens on Home, with nothing over it: no first-run card, no
+welcome card, no tour, no Setup chip, no *Get set up* card. Under Home's
+first-day heading (*Say what you want done*) one line
+(`firstrun/StartLine.tsx`, from `GET /api/first-start`) says the one thing
+in the way, worst first, with its one fix beside it:
+
+| The line says | Beside it |
+|---|---|
+| *No coding agent on this computer yet.* | **Install Claude Code** (the doctor's install terminal), *or run* the installer's one command, **Copy**. An install that ends with the agent still missing (offline) says *The install didn't finish (it needs the internet). Run it yourself:* with **Try again** |
+| *Claude Code is installed. Sign in once and you're set.* | **Sign in** (the sign-in terminal opens under the line) |
+| *Git isn't installed. …* | the same install |
+| *No git project found on this computer.* | **Start a new project** (`~/my-project`, with a README and a first commit) · *Choose a folder…* |
+| *demo-app has no commits yet, so the agent's own copy would be empty.* | **Save its 3 files as the first commit** (`git add -A`: ignored files stay out) · *Choose another…* |
+| *Works in demo-app with Claude Code.* | *Change* (the folder picker) |
+
+While the agent is not ready the line looks again every 3 s, so an install or
+sign-in done in the person's own terminal ticks without a click. A project
+found on the computer (the most recently changed git folder) is kept as
+`general.last_repo_path`, so Home's first sentence starts its session there,
+not in the general folder. When everything is there the box takes the
+keyboard once (not on a touch screen, not from another field): the sentence
+and Enter are the whole journey. While a session could only fail (no agent,
+not signed in, no git), Enter in Home's box and its send button are held: the
+words stay in the box, the line says *Your words are kept. Install Claude Code
+first, then press Enter again.* (or *Sign in to…*, *Install Git*), and once
+that is fixed the same Enter starts the session. The header box is not held.
+When exactly one other MindFlock this computer could join answers on the
+network, *MindFlock is already on mac-mini. Join it* under the line opens the
+Join card (`firstrun/FirstRun.tsx`: one card holding Join your flock, its code
+then its sign-in). With none answering, joining is Settings › Your computers
+or `mindflock join`. The empty grid behind Home says *Say what you want done
+in Home, and an agent starts on it.* with **Open Home**.
+
+The line is drawn only while `/api/config`'s `onboarded` is `false`, and the
+server answers `{due: false}` once anything was ever started, so a returning
+person (an upgrade from 0.24 included) never sees it. The desktop app's first
+launch asks only which agent (while the engine installs), then says *Home
+opens next* and opens the app on Home.
+
+### The checklist
+
+One checklist, shown in one place at a time: the Setup dialog and, after the
+first session, the Setup chip's list. (The *Get set up* card below is drawn
+only by a server from before the first start.) The welcome card opens only from Settings → General → Help, the palette or the ?
+sheet; its **Let's go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
 (the synced `welcome_tour` pref) by **every** exit — **Let's go**, **Skip**,
 `Esc` or the backdrop — so it never comes back by itself. UI store state
 (`state/store.ts`: `hintsEnabled`, `dismissedHints`, persisted in
@@ -7449,15 +7900,9 @@ first-run hint left in the sidebar points at Customize.
 
 ### Tours
 
-The first-run card's last step, *What should it do first?*, offers three
-first tasks as chips (`firstrun/StepTask.tsx`): *Explain how this project
-fits together*, *Find and fix a failing test*, *Improve the README*; for an
-empty new project, which has no code yet, *Set up a starter app*, *Add a
-README that says what this is for* and *Ask me what to build, then plan it*
-(`EMPTY_CHIPS`, the CLI's `init_wizard.EMPTY_CHIPS` too).
-
 **There is one tour** (SPEC §10.3, decision 83: nothing opens by itself over
-your work). After the first-run card's **Start**, the **one welcome** sits in
+your work). A new install starts on Home and its first session opens no card.
+Asked for, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
 the place and shape of an ask): **Your first bird is flying** — *Claude Code
 is working on health-endpoint. Keep working: Needs you tells you when it
@@ -7466,13 +7911,12 @@ Show me around starts this tour again. Every page has “About this page” at
 the right end of the lower bar.* It
 never takes the keyboard (nothing in it is focused, no trap, no page-wide
 keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
-Every close marks it seen (the synced `prefs.welcome_tour`); a reload is not
-a close, so Start's card comes back until it is answered (this browser's
-`mf_welcome_pending`). **Help › Show me around (1 min)** starts the tour at
-any time (not on a guest link). Afterwards the card
+Every close marks it seen (the synced `prefs.welcome_tour`). **Help › Show me
+around (1 min)** starts the tour at any time (not on a guest link). The card
 opens only when asked: **Show the welcome again** in Settings → General →
 Help, the palette, and the **Welcome** button on the **?** shortcuts sheet;
-asked for later it names the focused session.
+it names the focused session (else the first), or with none says what
+MindFlock does.
 
 **Show me around (1 min)** is the coach-mark tour `welcome` (`lib/tours/`,
 `TOURS` in `index.ts`): three steps — **About this page** (hook
@@ -11518,9 +11962,8 @@ labels above the inputs.
   whose default is **Not now** (×, Esc and Not now say no; Enter never says
   yes); **Yes, it can** puts it under When this computer runs short → *Move
   them to*. Closed before anyone joined, it cancels the code. On the new
-  computer, the first run's **Join your flock…** (left of Continue on step
-  1, or *MindFlock is already on <name>. Join it* when exactly one is found)
-  takes the code alone: a wrong or expired code says so under the field and
+  computer, Home's first-start line says *MindFlock is already on <name>.
+  Join it* when exactly one is found, and its Join card takes the code alone: a wrong or expired code says so under the field and
   keeps it; a person's invite is refused there before anything is sent. Then
   *You're in.* says what came along and asks only for the agent sign-in.
   **Your other computers** lists every computer the app treats as yours, by
@@ -12900,7 +13343,9 @@ sends nothing once the prompt became another one. The case table
 `GET /api/decisions`, the same as the desktop's: the head (the agent's logo ·
 the session · "6 min ago" · ⋯ for the card's other answers), the headline,
 Look at, a card to check's checks and overlap lines, the folds (closed;
-Files lists the changed files and a file opens its diff in place), and two
+Files lists the changed files and a file opens its diff in place; under
+them, **All changes, as on the desktop's Diff tab** opens the session's
+whole diff in one press), and two
 thumb buttons at the bottom, No left and Yes right, each with its effect
 line. "2 of 7" is the card's place in the server's list, of its count. A
 question with several answers (a choice) draws its answers as rows instead,
@@ -13819,11 +14264,12 @@ longer reads *Idle*), tapping it opens the session with its
 ask sheet on top, and the tab's title counts the asking sessions
 (`(2) MindFlock — Mobile`). The events socket's `session.question` / clarify
 frames bring asks at once (the 4 s session poll catches the rest); its
-`session.answered` takes the session's ask off the sheet, its row and the
-Home's "needs you" count in the same moment, wherever it was answered
-(`MindFlockHome.answered`: that session's waiting card stays off the count
-while the server still lists it, 15 s at most), and `decisions.changed`
-re-reads the count now.
+`session.answered` takes the session's ask off the sheet, its row, the
+Home's "needs you" count and the Needs you stack in the same moment,
+wherever it was answered (`MindFlockHome.answered`, `MindFlockStack.answered`:
+that session's waiting card stays off while the server still lists it, 15 s
+at most; a newer ask is a new card and shows), and `decisions.changed`
+re-reads the count and the stack now.
 
 **Answering by voice.** The sheet's 🎙 listens for the answer to the ask shown
 (it selects that session first — voice follows the selection). A dialog goes

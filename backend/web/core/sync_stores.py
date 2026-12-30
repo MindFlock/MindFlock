@@ -13,6 +13,10 @@ imports this module the first time it needs its stores):
   ``worktrees`` section (waivers, green zones, session fences) is per
   checkout and never syncs. Zone ids are per device, so the synced value
   carries patterns, not ids.
+- ``projects`` — the Projects page's store (``core.projects``), one entry
+  per field of a project (``<pid>~name``, ``<pid>~finish``, a member
+  ``<pid>~m~<lineage>``, ``gone~<pid>`` for a deleted one, ``no~<offer>``
+  for a "Not one"), so the newer edit of each FIELD wins.
 - ``providers`` — custom agent providers: the TOML text of each user file in
   the providers dir, keyed by provider name. A TOML's ``binary_path`` can
   still differ per device: ``coding_cli.binary_paths`` (LOCAL) overrides it.
@@ -371,6 +375,38 @@ settings_sync.register_store(
     canon_fn=flight_plans_canon,
     localize_fn=flight_plans_localize,
     label="Flight plans",
+)
+
+
+# --------------------------------------------------------------------------- #
+# projects (core.projects): one entry per field, so two computers editing
+# different fields of one project both land; ``gone~<pid>`` keeps a deleted
+# project deleted everywhere.
+# --------------------------------------------------------------------------- #
+def projects_list() -> Dict[str, object]:
+    from backend.web.core import projects
+
+    return projects.sync_list()
+
+
+def projects_write(key: str, value: object) -> None:
+    from backend.web.core import projects
+
+    projects.sync_write(key, value)
+
+
+def projects_delete(key: str) -> None:
+    from backend.web.core import projects
+
+    projects.sync_delete(key)
+
+
+settings_sync.register_store(
+    "projects",
+    projects_list,
+    projects_write,
+    projects_delete,
+    label="Projects",
 )
 settings_sync.register_store(
     "providers",

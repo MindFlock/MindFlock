@@ -868,6 +868,68 @@ def test_an_answer_is_announced_at_once(env, heard):
     assert e["data"] == {"dialog_id": d["id"], "seq": d["seq"], "by": "user"}
 
 
+def test_a_step_of_a_question_in_steps_is_its_own_event(env, heard):
+    """A pick on a question tab with another after it leaves the question
+    up: it is ``session.step_answered`` (the card stays), never
+    ``session.answered`` (which takes the card off). A client that doesn't
+    know the new event keeps the card, which is right."""
+    from backend.web.core import events
+
+    assert "session.step_answered" in events.EVENT_NAMES
+    env.tm.screen = _screen("claude2_ask_tabs_w100")  # Color · Toppings · Submit
+    d = _dialog().json()
+    r = _answer({"keys": ["2"], "dialog_id": d["id"], "seq": d["seq"], "by": "user"})
+    assert r.status_code == 200, r.text
+    assert heard() == []
+    (e,) = heard("session.step_answered")
+    assert e["session"] == "w"
+    assert e["data"] == {
+        "dialog_id": d["id"],
+        "seq": d["seq"],
+        "by": "user",
+        "step": 0,
+        "of": 3,
+        "goes_on": True,
+    }
+
+
+def test_the_answer_marks_its_card_answered(env, heard, stamps, monkeypatch):
+    """The answer path marks the ask answered itself, so the Needs you list
+    leaves the card out at once (core.decisions ``answered_off``) instead of
+    when the row is read again; a step pick leaves the question's card up."""
+    monkeypatch.setattr(agent_io, "_ASK_MARKS", {})
+    d = _dialog().json()
+    shown = {"dialog_id": d["id"], "seq": d["seq"]}
+    assert not agent_io.ask_is_answered("w", shown)
+    r = _answer({"keys": ["1"], "dialog_id": d["id"], "seq": d["seq"], "by": "user"})
+    assert r.status_code == 200
+    assert agent_io.ask_is_answered("w", shown)
+    env.tm.screen = _screen("claude2_ask_tabs_w100")
+    d = _dialog().json()
+    _answer({"keys": ["2"], "dialog_id": d["id"], "seq": d["seq"], "by": "user"})
+    assert not agent_io.ask_is_answered("w", {"dialog_id": d["id"], "seq": d["seq"]})
+
+
+@pytest.mark.parametrize(
+    "screen,keys,ends",
+    [
+        ("claude2_ask_tabs_w100", ["5"], True),  # Chat about this
+        ("claude2_ask_tabs_w100", ["Escape"], True),  # cancel
+        ("claude2_ask_review_w100", ["1"], True),  # Submit answers
+        ("claude2_ask_single_w100", ["1"], True),  # one question: the last tab
+        ("claude2_ask_multi_w100", ["2"], False),  # a tick keeps the boxes up
+        ("claude2_ask_multi_w100", ["Enter"], False),  # Next: Submit follows
+    ],
+)
+def test_what_ends_a_question_in_steps(env, heard, stamps, screen, keys, ends):
+    env.tm.screen = _screen(screen)
+    d = _dialog().json()
+    r = _answer({"keys": keys, "dialog_id": d["id"], "by": "user"})
+    assert r.status_code == 200, r.text
+    assert len(heard()) == (1 if ends else 0)
+    assert len(heard("session.step_answered")) == (0 if ends else 1)
+
+
 def test_a_refused_answer_and_a_tick_announce_nothing(env, heard):
     d = client.get("/api/instances/w/dialog").json()
     r = client.post(

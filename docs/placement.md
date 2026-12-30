@@ -985,7 +985,7 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   placement and the first launch still resumes it.
 - **What the copy is told.** The sender writes both lines; the target
   queues the one that applies. "Conversation continued. You were moved from
-  ethan-laptop to mac-mini to free memory. Your files and branch are
+  studio-laptop to mac-mini to free memory. Your files and branch are
   unchanged. Continue." (plus the files left behind as secrets and what
   waited for an asleep session), with the transcript's place named in case
   the agent lost it later. That line is queued only on **proof that the
@@ -1460,7 +1460,7 @@ until it eases:
   mac-mini"). An episode where nothing was done says "Memory was tight and
   eased by itself" with `bell: false` (no entry). The event also carries the
   pane line of each moved session ("Moved to mac-mini to free memory on
-  ethan-laptop, with feat/redis-queue.") and the move ids **Bring it back**
+  studio-laptop, with feat/redis-queue.") and the move ids **Bring it back**
   undoes.
 - **While it lasts**, `GET /api/memory/capacity` → `shield.episode` has the
   present tense ("Memory is tight: put 2 idle sessions to sleep so far.")

@@ -78,6 +78,21 @@ extension AppModel {
             }
             return
         }
+        // That computer stalled with its page held: keep the address until
+        // the page is back (resumeHeldPage applies it in place).
+        if c.id == currentID, case .unreachable(let id) = screen, id == c.id, reach.stalledAt != nil,
+           let path = link.pagePath {
+            reach.heldPath = (c.id, path)
+            Log.web.info("opening: held until the computer answers again")
+            return
+        }
+        // Already showing that computer's page: a card or project link moves
+        // it in place, so the card opens over Home rather than under it.
+        if c.id == currentID, screen == .web, !pageLoading, let path = link.pagePath, shell.moveInPlace(to: path) {
+            Log.web.info("opening: moved the page showing in place")
+            return
+        }
+        Log.web.info("opening: loads (same computer: \(c.id == self.currentID, privacy: .public), web: \(self.screen == .web, privacy: .public), loading: \(self.pageLoading, privacy: .public), web view loading: \(self.shell.webView.isLoading, privacy: .public))")
         Task { await open(c, path: link.pagePath) }
     }
 

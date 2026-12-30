@@ -10,7 +10,6 @@ import {
 } from "../lib/serverPaths";
 import { isHomeFolder, looksLikePath, sessionsInFolder } from "../components/dialogs/newSession";
 import { parentPath, seedChain } from "../lib/folderPicker";
-import { runRepoOptions } from "../lib/runStart";
 import { completeFrom, cycle, splitForCompletion } from "../lib/pathComplete";
 
 afterEach(() => resetServerPaths());
@@ -97,10 +96,6 @@ describe("server paths (native Windows)", () => {
     expect(pathLeaf("C:\\Users\\maldo\\snake-game")).toBe("snake-game");
     expect(pathLeaf("C:\\Users\\maldo\\snake-game\\")).toBe("snake-game");
     expect(pathLeaf("/home/me/app/")).toBe("app");
-    expect(runRepoOptions("C:\\Users\\maldo\\snake-game", [])[0]).toEqual({
-      value: "C:\\Users\\maldo\\snake-game",
-      label: "snake-game",
-    });
   });
 
   it("a Windows server's folder is the same folder whatever its case or trailing separator", () => {

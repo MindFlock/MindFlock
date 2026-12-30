@@ -359,7 +359,7 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
             onClick={noneAtAll ? () => newSession() : undefined}
           >
             {/* What the Grid is for + New session (onboarding/GridEmpty). */}
-            {noneAtAll ? <GridEmpty /> : allOut ? ALL_OUT : "All sessions hidden. Click a session's row in the sidebar to show it."}
+            {noneAtAll ? <GridEmpty firstDay={config?.onboarded === false} /> : allOut ? ALL_OUT : "All sessions hidden. Click a session's row in the sidebar to show it."}
           </div>
         ))}
       {/* Home open large, over the grid (components/home/HomeOver). */}

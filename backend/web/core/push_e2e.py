@@ -91,6 +91,7 @@ KINDS = (
     "k-followup",
     "k-account",
     "k-move",
+    "k-finish",
     "clear",
 )
 

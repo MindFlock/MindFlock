@@ -172,7 +172,7 @@ export function actionConsequence(id: ActionId): string {
 }
 
 /** A view with an About this page card (SPEC §5.1, §10.3; T-181). */
-export type PageId = "terminals" | "incoming" | "routes" | "canvas" | "needs-you" | "your-list" | "reports";
+export type PageId = "terminals" | "incoming" | "routes" | "canvas" | "needs-you" | "your-list" | "projects" | "reports";
 
 /** A route dot's colour (lib/routeLine StopTone). */
 export type PageTone = "done" | "working" | "attn" | "danger" | "skipped" | "future";

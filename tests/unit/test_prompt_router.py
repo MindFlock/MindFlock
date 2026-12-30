@@ -174,7 +174,7 @@ def test_a_model_failure_falls_back_to_words():
     assert out["target"] == "voice-pronounce"
     assert out["confidence"] == "high"
     # The reason is a fact a person can check (wave 1.36): its task.
-    assert out["reason"] == "Its task: Shape spoken text for TTS"
+    assert out["reason"] == "It works on “Shape spoken text for TTS”"
 
 
 def test_parse_answer_matches_titles_case_blind():
@@ -670,7 +670,7 @@ def test_the_busy_reason_says_the_fact_and_the_state():
         "Add a CSV header row test for the invoices export", rows, ask=no_model
     )
     assert out["reason"] == (
-        "Its task: Export invoices as CSV. billing-export is in the middle of a turn."
+        "It works on “Export invoices as CSV”. billing-export is in the middle of a turn."
     )
 
 

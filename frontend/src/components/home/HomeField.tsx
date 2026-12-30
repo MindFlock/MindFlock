@@ -172,6 +172,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
 
   // + New: New session chosen, with its words or its project.
   const [repoFirst, setRepoFirst] = useState<string>("");
+  const [keepFirst, setKeepFirst] = useState<{ kind: "schedule" | "setup"; n: number } | null>(null);
   useEffect(() => {
     const take = () => {
       const w = takeHomeNew();
@@ -179,6 +180,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
       setMode("new");
       if (w.text) write(w.text);
       setRepoFirst(w.repo || "");
+      if (w.keep) setKeepFirst((k) => ({ kind: w.keep!, n: (k?.n || 0) + 1 }));
       requestAnimationFrame(() => box.current?.focus());
     };
     take();
@@ -287,6 +289,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
           text={text}
           here={here || null}
           repoFirst={repoFirst}
+          keepFirst={keepFirst}
           computers={computers}
           hint="Enter starts · Shift+Enter: one more session"
           bind={(f) => (startNow.current = f)}

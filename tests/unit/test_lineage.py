@@ -812,6 +812,7 @@ def test_create_with_parent_and_spawned(create):
         "parent": "orch",
         "spawned": True,
         "prompt_delivery": "none",
+        "project_id": None,
     }
     opts = create.captured[0]
     assert opts.parent == "orch" and opts.spawned is True

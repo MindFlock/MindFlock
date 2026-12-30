@@ -107,10 +107,14 @@ var MindFlockKeys = (function () {
     "ctrl-l": { label: "^L", seq: "\x0c", name: "Ctrl+L" },
     "ctrl-z": { label: "^Z", seq: "\x1a", name: "Ctrl+Z" },
   };
-  // Today's bar, in today's order: the default, shown.
-  var DEFAULT_SHOWN = ["esc", "ctrl", "tab", "up", "down", "left", "right", "enter"];
+  // The bar a phone starts with: Ctrl+C one tap away (stopping a command
+  // is the one Ctrl a person needs without a keyboard), eight keys that fit
+  // 44 px each at 390 wide; tab last, so at 320 wide the row scrolls only to
+  // it. The held Ctrl waits in the editor. A layout a browser saved keeps
+  // its own keys.
+  var DEFAULT_SHOWN = ["esc", "ctrl-c", "up", "down", "left", "right", "enter", "tab"];
   // The rest of the built-ins, listed hidden in the editor.
-  var DEFAULT_HIDDEN = ["alt", "stab", "home", "end", "pgup", "pgdn", "ctrl-c", "ctrl-d", "ctrl-r", "ctrl-l", "ctrl-z"];
+  var DEFAULT_HIDDEN = ["ctrl", "alt", "stab", "home", "end", "pgup", "pgdn", "ctrl-d", "ctrl-r", "ctrl-l", "ctrl-z"];
 
   // Named keys a combo may end in.
   var NAMED = {

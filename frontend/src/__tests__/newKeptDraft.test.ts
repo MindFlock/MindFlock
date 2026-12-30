@@ -57,7 +57,7 @@ describe("a kept draft", () => {
     const dlg = code("components/dialogs/NewSessionDialog.tsx");
     expect(dlg).toContain("setKeptLine(!newSessionResume.keep && !!describe.trim());");
     // resetForm (a fresh opening, Clear) drops it.
-    const reset = dlg.slice(dlg.indexOf("const resetForm = (prefill: string) => {"));
+    const reset = dlg.slice(dlg.indexOf("const resetForm = () => {"));
     expect(reset.slice(0, reset.indexOf("\n  };"))).toContain("setKeptLine(false);");
     expect(dlg).toMatch(/keptLine && keptStill\(describe, keptText\.current\) \? \(\s*<p className="nw-kept" id="new-kept">\s*<Icon name="undo" size=\{14\} \/>\s*<b>Kept from last time<\/b> · typing replaces it ·\{" "\}\s*<button type="button" className="linklike" id="new-kept-clear"[^>]*onClick=\{clearDraft\}>\s*Clear/);
     expect(dlg).not.toMatch(/useEffect\(\(\) => \{[^}]*setKeptLine/);

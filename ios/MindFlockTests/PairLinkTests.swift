@@ -11,8 +11,8 @@ final class PairLinkTests: XCTestCase {
     }
 
     func testTheQRForm() throws {
-        let link = try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp)").get()
-        XCTAssertEqual(link.origin, Origin("https://ethan-laptop.tail1234.ts.net"))
+        let link = try parse("https://studio-laptop.tail1234.ts.net/pair#\(ticket).\(fp)").get()
+        XCTAssertEqual(link.origin, Origin("https://studio-laptop.tail1234.ts.net"))
         XCTAssertEqual(link.ticket, ticket)
         XCTAssertEqual(link.fingerprint, fp)
         XCTAssertNil(link.pushSecret)
@@ -32,7 +32,7 @@ final class PairLinkTests: XCTestCase {
     /// relay/CONTRACT.md §2.6.1 and §2.6.6: only a code read from the QR
     /// sets up push. A pasted or opened https link drops the secret.
     func testThePushSecretIsKeptOnlyFromTheQR() throws {
-        let text = "https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp).\(secret)"
+        let text = "https://studio-laptop.tail1234.ts.net/pair#\(ticket).\(fp).\(secret)"
         XCTAssertEqual(try parse(text, .scan).get().pushSecret?.data, Data(hex: secret))
         XCTAssertNil(try parse(text, .paste).get().pushSecret)
         XCTAssertNil(try parse(text, .link).get().pushSecret)
@@ -40,10 +40,10 @@ final class PairLinkTests: XCTestCase {
 
     /// No third part: pair without push (the link is still a pairing code).
     func testNoThirdPartIsAPairingWithoutPush() throws {
-        let link = try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp)", .scan).get()
+        let link = try parse("https://studio-laptop.tail1234.ts.net/pair#\(ticket).\(fp)", .scan).get()
         XCTAssertNil(link.pushSecret)
         XCTAssertEqual(link.fingerprint, fp)
-        XCTAssertNil(try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket)", .scan).get().pushSecret)
+        XCTAssertNil(try parse("https://studio-laptop.tail1234.ts.net/pair#\(ticket)", .scan).get().pushSecret)
     }
 
     /// A malformed third part, or one without a fingerprint before it, is not
@@ -58,9 +58,9 @@ final class PairLinkTests: XCTestCase {
     /// The computer's /pair page hands the Camera's scan to the app; over
     /// https (TLS that ends on the computer, D52) it carries the secret.
     func testTheAppLinkFromThePairPage() throws {
-        let origin = "https://ethan-laptop.tail1234.ts.net".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        let origin = "https://studio-laptop.tail1234.ts.net".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         let link = try parse("mindflock://pair?origin=\(origin)#\(ticket).\(fp)", .link).get()
-        XCTAssertEqual(link.origin, Origin("https://ethan-laptop.tail1234.ts.net"))
+        XCTAssertEqual(link.origin, Origin("https://studio-laptop.tail1234.ts.net"))
         XCTAssertEqual(link.fingerprint, fp)
         XCTAssertEqual(link.source, .link)
         XCTAssertNil(link.pushSecret)
@@ -73,7 +73,7 @@ final class PairLinkTests: XCTestCase {
 
     func testOldSharedTokenLinksAreRefused() {
         XCTAssertEqual(parse("http://100.101.102.103:8765/m?token=abc"), .failure(.sharedToken))
-        XCTAssertEqual(parse("https://ethan-laptop.tail1234.ts.net/m#token=abc"), .failure(.sharedToken))
+        XCTAssertEqual(parse("https://studio-laptop.tail1234.ts.net/m#token=abc"), .failure(.sharedToken))
     }
 
     func testWhatIsNotAPairingCode() {
@@ -94,7 +94,7 @@ final class PairLinkTests: XCTestCase {
     }
 
     func testNothingSecretInItsDescription() throws {
-        let link = try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp).\(secret)").get()
+        let link = try parse("https://studio-laptop.tail1234.ts.net/pair#\(ticket).\(fp).\(secret)").get()
         for text in [link.description, link.debugDescription, "\(link)", String(reflecting: link)] {
             XCTAssertFalse(text.contains(ticket), text)
             XCTAssertFalse(text.contains(secret), text)

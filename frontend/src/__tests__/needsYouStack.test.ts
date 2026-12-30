@@ -119,8 +119,9 @@ describe("the view", () => {
     const html = render([asks("young", 2 * 60, "Young one?"), asks("old", 12 * 60 + 5, "Old one?")]);
     // The oldest is on top (the card), and current in the queue.
     expect(html).toContain('<h2 class="dc-want">Old one?</h2>');
-    expect(html).toMatch(/<li class="dc-q dc-q-now"[^>]*><button[^>]*aria-current="true"[^>]*><span class="dc-q-mark"[\s\S]*?<span class="dc-q-name">old<\/span><span class="dc-q-age">12 min<\/span>/);
-    expect(html).toMatch(/<span class="dc-q-name">young<\/span><span class="dc-q-age">2 min<\/span>/);
+    // Each row says the decision on top, its session under it (w152).
+    expect(html).toMatch(/<li class="dc-q dc-q-now"[^>]*><button[^>]*aria-current="true"[^>]*><span class="dc-q-mark"[\s\S]*?<span class="dc-q-name dc-q-head">Old one\?<\/span><span class="dc-q-age">12 min<\/span><span class="dc-q-words">old<\/span>/);
+    expect(html).toMatch(/<span class="dc-q-name dc-q-head">Young one\?<\/span><span class="dc-q-age">2 min<\/span><span class="dc-q-words">young<\/span>/);
     expect(html.indexOf(">old<")).toBeLessThan(html.indexOf(">young<"));
     // One count: the title's number is the stack's pill, what the lower
     // bar shows while it is open.

@@ -50,7 +50,7 @@ enum NoteOpener {
                      policy: LockScreenPolicy = LockScreenPolicy()) -> Opened {
         let none = Opened(content: .fallback, card: nil, pairing: nil)
         guard let kind = userInfo["k"] as? String, let blob = userInfo["c"] as? String,
-              kind == "clear" || CardNote.alertKinds.contains(kind)
+              kind == "clear" || CardNote.isCardKind(kind)
         else { return none }
         for p in pairings {
             switch inbox.openNotify(kind: kind, blob: blob, key: p.keys.aeadKey) {
@@ -102,6 +102,10 @@ enum NoteCategories {
 
     static func category(id: String, actions a: CardActions) -> UNNotificationCategory {
         var list: [UNNotificationAction] = []
+        if a.opens {
+            list.append(UNNotificationAction(identifier: CardActions.openID, title: CardActions.openWord,
+                                             options: [.foreground]))
+        }
         if let yes = a.yes {
             // `.authenticationRequired`: on a locked phone iOS asks for Face ID
             // (or the passcode) before the action runs.
@@ -124,6 +128,7 @@ enum NoteCategories {
     /// Every kind's bare category plus every word set seen before.
     static func all(folder: URL? = nil) -> Set<UNNotificationCategory> {
         var out = Set(CardNote.alertKinds.map { category(id: $0, actions: CardActions()) })
+        out.insert(category(id: CardActions.openCategory, actions: CardActions(opens: true)))
         let stored = folder.map { LockedFile<[String: StoredActions]>(name: "categories.json", folder: $0) } ?? known
         for (id, s) in stored.read() ?? [:] {
             out.insert(category(id: id, actions: CardActions(yes: s.yes, no: s.no, noIsReply: s.reply,
@@ -134,6 +139,15 @@ enum NoteCategories {
 
     /// Makes sure `content`'s category is registered before it is shown.
     static func ensure(_ content: NoteContent, center: UNUserNotificationCenter = .current()) async {
+        if content.actions.opens {
+            // One fixed category, nothing to remember: registered here when
+            // the app has not run since it was installed.
+            let current = await center.notificationCategories()
+            guard !current.contains(where: { $0.identifier == CardActions.openCategory }) else { return }
+            center.setNotificationCategories(current.union([category(id: CardActions.openCategory, actions: content.actions)]))
+            _ = await center.notificationCategories()
+            return
+        }
         guard !content.actions.isEmpty else { return }
         let a = content.actions
         let stored = StoredActions(yes: a.yes, no: a.no, reply: a.noIsReply, unlock: a.yesNeedsUnlock)

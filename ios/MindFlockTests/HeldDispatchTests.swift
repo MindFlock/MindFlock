@@ -69,7 +69,7 @@ final class FakeDispatch: HTTPTransport {
 }
 
 final class HeldDispatchTests: XCTestCase {
-    let origin = Origin("https://ethan-laptop.tail1234.ts.net")!
+    let origin = Origin("https://studio-laptop.tail1234.ts.net")!
     var folder: URL!
 
     override func setUp() {

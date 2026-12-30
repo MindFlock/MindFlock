@@ -418,3 +418,49 @@ def test_voice_flag_must_be_true_not_truthy(client, screens, monkeypatch):
         "/api/instances/t1/send", json={"text": "2", "submit": False, "voice": "yes"}
     )
     assert r.json() == {"sent": True, "submitted": False}
+
+
+# --------------------------------------------------------------------------- #
+# A key typed in the pane on one step of a question in steps                  #
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "screen,data,event",
+    [
+        ("claude2_ask_tabs_w100", b"2", "session.step_answered"),  # tab 1 of 3
+        ("claude2_ask_tabs_w100", b"5", "session.answered"),  # Chat about this
+        ("claude2_ask_tabs_w100", b"\x1b", "session.answered"),  # cancel
+        ("claude2_ask_review_w100", b"1", "session.answered"),  # Submit answers
+        ("claude2_ask_single_w100", b"1", "session.answered"),  # the last tab
+        ("claude2_ask_multi_w100", b"2", "session.step_answered"),  # a tick
+    ],
+)
+def test_a_pane_key_on_a_step_says_step_answered(
+    pane, monkeypatch, screen, data, event
+):
+    """Keys typed straight into the terminal are judged on the probe's last
+    screen, like /answer's: a pick on a tab with another after it leaves the
+    question (and its card) up."""
+    from pathlib import Path
+
+    from backend.web.core import events
+
+    heard = []
+    monkeypatch.setattr(
+        events.BUS, "emit", lambda ev, **kw: heard.append((ev, kw)) or {}
+    )
+    monkeypatch.setattr(server, "_PANE_STEP_MEMO", {})
+    monkeypatch.setattr(agent_io, "_ASK_MARKS", {})
+    text = Path(__file__).parent / "data" / "dialogs" / ("%s.screen.txt" % screen)
+    agent_state.note_screen("w", text.read_text(encoding="utf-8"))
+    pane("clarify")
+    server._note_pane_input(_Inst(), "w", data)
+    said = [(ev, kw["data"]) for ev, kw in heard if ev.startswith("session.")]
+    assert [ev for ev, _ in said] == [event]
+    assert said[0][1]["by"] == "pane"
+
+
+def test_pane_keys_names_the_keys_as_answer_does():
+    assert agent_io.pane_keys(b"2\r") == ["2", "Enter"]
+    assert agent_io.pane_keys(b"\x1b") == ["Escape"]
+    assert agent_io.pane_keys(b"\x1b[A\x1b[<64;10;5M") == []  # arrow, wheel
+    assert agent_io.pane_keys("red") == []  # typing, not a key

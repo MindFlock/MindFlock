@@ -224,7 +224,7 @@ MOVED_ROW = {
     "display_title": "docs-search",
     "device": "mac-mini",
     "device_label": "mac-mini",
-    "moved": {"from": "ethan-laptop.local", "reason": "memory", "at": 1000},
+    "moved": {"from": "studio-laptop.local", "reason": "memory", "at": 1000},
 }
 MOVE = {
     "id": "m1",
@@ -247,7 +247,7 @@ def test_a_session_moved_from_here_says_moved_to_with_bring_back():
     got = notices(
         rows=[{"title": "api-auth"}, MOVED_ROW],
         moves=[MOVE],
-        here=["ethan-laptop"],
+        here=["studio-laptop"],
         now=2000,
     )
     assert [(n["text"], n["move"]) for n in got] == [
@@ -255,27 +255,27 @@ def test_a_session_moved_from_here_says_moved_to_with_bring_back():
     ]
     # No record of the move here (or a phone that may not read the moves):
     # the line, without Bring back.
-    got = notices(rows=[MOVED_ROW], moves=None, here=["ethan-laptop"], now=2000)
+    got = notices(rows=[MOVED_ROW], moves=None, here=["studio-laptop"], now=2000)
     assert [(n["text"], n["move"]) for n in got] == [
         ("docs-search moved to mac-mini to free memory", "")
     ]
     # One computer, two names.
-    assert run("W.sameComputer('ethan-laptop.local', ['ETHAN-LAPTOP'])") is True
-    assert run("W.sameComputer('work-pc', ['ethan-laptop'])") is False
+    assert run("W.sameComputer('studio-laptop.local', ['STUDIO-LAPTOP'])") is True
+    assert run("W.sameComputer('work-pc', ['studio-laptop'])") is False
 
 
 @needs_node
 def test_no_notice_for_a_move_from_elsewhere_an_old_one_or_one_brought_back():
     elsewhere = dict(MOVED_ROW, moved=dict(MOVED_ROW["moved"], **{"from": "work-pc"}))
-    assert notices(rows=[elsewhere], moves=[], here=["ethan-laptop"], now=2000) == []
+    assert notices(rows=[elsewhere], moves=[], here=["studio-laptop"], now=2000) == []
     assert (
         notices(
-            rows=[MOVED_ROW], moves=[MOVE], here=["ethan-laptop"], now=1000 + 25 * 3600
+            rows=[MOVED_ROW], moves=[MOVE], here=["studio-laptop"], now=1000 + 25 * 3600
         )
         == []
     )
     back = dict(MOVED_ROW, moved=dict(MOVED_ROW["moved"], reason="back"))
-    assert notices(rows=[back], moves=[], here=["ethan-laptop"], now=2000) == []
+    assert notices(rows=[back], moves=[], here=["studio-laptop"], now=2000) == []
     # Brought back: its row is this computer's again, the record stays.
     assert (
         notices(rows=[{"title": "docs-search"}], moves=[MOVE], here=[], now=2000) == []

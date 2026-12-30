@@ -172,7 +172,17 @@ describe("the empty Grid", () => {
     expect(html.indexOf("Comes in")).toBeLessThan(html.indexOf("Flies a route"));
     expect(html.indexOf("Flies a route")).toBeLessThan(html.indexOf("Stops at Needs you"));
     expect(html).toContain(">New session<");
-    expect(GRID_SRC).toContain("{noneAtAll ? <GridEmpty /> :");
+    expect(GRID_SRC).toContain("{noneAtAll ? <GridEmpty firstDay={config?.onboarded === false} /> :");
+  });
+
+  it("a new install's empty Grid is one line and the way back to Home, never the loop's cards", async () => {
+    const { GRID_FIRST_LINE } = await import("../components/onboarding/GridEmpty");
+    const html = renderToStaticMarkup(createElement(GridEmpty, { firstDay: true }));
+    expect(html).toContain("No sessions yet");
+    expect(html).toContain(GRID_FIRST_LINE);
+    expect(html.match(/<button/g)?.length).toBe(1);
+    expect(html).toContain(">Open Home<");
+    expect(html).not.toContain("Comes in");
   });
 });
 

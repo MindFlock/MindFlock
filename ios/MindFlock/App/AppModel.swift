@@ -259,7 +259,7 @@ struct Message: Identifiable, Equatable {
             }
         case .computers:
             if !computers.isEmpty { showingComputers = true }
-        case .session, .needsYou, .dispatch:
+        case .session, .needsYou, .dispatch, .home, .project:
             lock.whenUnlocked { [weak self] in self?.openLink(link) }
         }
     }
@@ -391,7 +391,8 @@ struct Message: Identifiable, Equatable {
     /// Shows a computer's page. `launching`: the app just started, and when
     /// this computer doesn't answer but another paired one does, the app
     /// switches by itself and says so in one line.
-    func open(_ c: Computer, launching: Bool = false, path: String? = nil) async {
+    func open(_ c: Computer, launching: Bool = false, path: String? = nil,
+              from file: StaticString = #fileID, line: UInt = #line) async {
         select(c.id)
         guard let secrets = store.secrets(for: c.id) else {
             screen = .message(Message(
@@ -402,6 +403,8 @@ struct Message: Identifiable, Equatable {
                 }]))
             return
         }
+        Log.web.info("page: loading \(path.map { $0.contains("#") ? "with a fragment" : "a path" } ?? "the start", privacy: .public) (launching: \(launching, privacy: .public), from \(String(describing: file), privacy: .public):\(line, privacy: .public))")
+        reach.stalledAt = nil  // loading afresh: no held page to put back
         pageLoading = true
         screen = .web
         do {
@@ -571,6 +574,7 @@ struct Message: Identifiable, Equatable {
 extension AppModel: WebShellHost {
     func webShell(switchTo origin: Origin) {
         guard let c = computers.first(where: { $0.usableOrigins.contains(origin) }) else { return }
+        Log.web.info("page: went to another paired address (same computer: \(c.id == self.currentID, privacy: .public))")
         Task { await open(c) }
     }
 

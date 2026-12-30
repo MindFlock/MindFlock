@@ -278,13 +278,18 @@ def test_a_route_is_dots():
 @needs_node
 def test_the_head_says_the_loop_and_the_status_line():
     got = flock(
-        "[F.loop({incoming: null, routes: 4, need: 8}), F.loop({incoming: 4, routes: 1, need: 1}),"
-        " F.loop({incoming: 0, routes: 0, need: 0})]"
+        "[F.loop({routes: 4, need: 8, projects: null}), F.loop({routes: 1, need: 1, projects: {n: 7, you: 3}}),"
+        " F.loop({routes: 0, need: 0, projects: {n: 1, you: 0}})]"
     )
-    assert [p["text"] for p in got[0]] == ["Incoming", "4 on routes", "8 need you"]
-    assert got[0][2]["hot"] is True
-    assert [p["text"] for p in got[1]] == ["4 incoming", "1 on routes", "1 needs you"]
-    assert got[2][2]["hot"] is False
+    # Update 3: Projects took Incoming's place, third (Incoming is under ⋯).
+    # No count from the server yet: the pill says "Projects", no number.
+    assert [p["text"] for p in got[0]] == ["4 on routes", "8 need you", "Projects"]
+    assert got[0][1]["hot"] is True
+    assert [p["text"] for p in got[1]] == ["1 on routes", "1 needs you", "7 projects"]
+    assert got[1][2]["extra"] == "3 wait on you"
+    assert got[2][1]["hot"] is False
+    assert [p["text"] for p in got[2]] == ["0 on routes", "0 need you", "1 project"]
+    assert got[2][2]["extra"] == ""
     assert flock(
         '[F.statusLine({working: 6, usage: {name: "Claude", pct: 42}}), F.statusLine({working: 0}),'
         ' F.statusLine({working: 1, usage: {name: "Claude", pct: 100}}),'
@@ -514,7 +519,7 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
         f"global.fetch = (u) => Promise.resolve({{ ok: true, json: () => Promise.resolve(u === '/api/decisions' ? {json.dumps(decisions)} : {{ providers: [{{ name: 'claude', label: 'Claude', mode: 'windowed', window: {{ session: {{ percent_used: 42 }} }} }}] }}) }});\n"
         "H.refresh(true);\n"
         "setTimeout(() => {\n"
-        f"  H.paint({{ loaded: true, settling: false, rows: {json.dumps(ROWS)}, incoming: null }});\n"
+        f"  H.paint({{ loaded: true, settling: false, rows: {json.dumps(ROWS)} }});\n"
         "  const rows = all(list, cls('v1-row'));\n"
         "  rows[0].fire('click');\n"
         "  const out = {\n"
@@ -534,7 +539,7 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
     # The head: the loop as three pills (the need-you one amber) and the
     # status line, from the server's count (the page counts nothing).
     # Two on a route: api-auth, and docs (in the block, not a row).
-    assert got["loop"] == ["Incoming", "2 on routes", "5 need you"]
+    assert got["loop"] == ["2 on routes", "5 need you", "Projects"]
     assert got["hot"] == ["5 need you"]
     assert got["status"] == "1 working \u00b7 Claude 42% used"
     # The block: the count, its groups, the first one (by its name), the button.
@@ -585,7 +590,7 @@ def test_go_through_them_and_the_pills_open_their_lists():
         "const loop = new Node('nav'), status = new Node('div'), list = new Node('div');\n"
         "const drawn = [], incoming = [];\n"
         "H.mount({ loop, status, list }, { needs: (box) => { drawn.push('needs'); box.appendChild(new Node('div')); }, incoming: () => incoming.push(1) });\n"
-        f"const m = {{ loaded: true, settling: false, rows: {json.dumps(ROWS)}, incoming: null }};\n"
+        f"const m = {{ loaded: true, settling: false, rows: {json.dumps(ROWS)} }};\n"
         "H.paint(m);\n"
         "const out = {};\n"
         # No answer from the server yet: no number anywhere, no Go button.
@@ -600,9 +605,20 @@ def test_go_through_them_and_the_pills_open_their_lists():
         "out.afterBack = H.view();\n"
         "all(loop, (n) => n.getAttribute('data-pill') === 'routes')[0].fire('click');\n"
         "out.routes = all(list, cls('v1-row')).map((r) => r.textContent);\n"
-        "all(loop, (n) => n.getAttribute('data-pill') === 'incoming')[0].fire('click');\n"
+        # Incoming left the head (update 3): ⋯ › Incoming still opens it.
+        "H.show('incoming');\n"
         "out.incoming = incoming.length;\n"
         "out.view = H.view();\n"
+        # The Projects pill opens mobile-projects.js's list in the Home's box.
+        "window.MindFlockProjects = { pill: () => ({ n: 7, you: 3 }), refresh: () => {}, opened: () => '', open: () => {},\n"
+        "  sig: () => 's', paint: (box) => { box.appendChild(new Node('p')); out.painted = true; } };\n"
+        "H.paint(m, true);\n"
+        "out.projectsPill = all(loop, (n) => n.getAttribute('data-pill') === 'projects')[0].textContent;\n"
+        "all(loop, (n) => n.getAttribute('data-pill') === 'projects')[0].fire('click');\n"
+        "out.projectsView = H.view();\n"
+        "all(loop, (n) => n.getAttribute('data-pill') === 'projects')[0].fire('click');\n"
+        "out.projectsAgain = H.view();\n"
+        "delete window.MindFlockProjects;\n"
         "window.MindFlockStack = { open: () => { out.stack = true; } };\n"
         "all(loop, (n) => n.getAttribute('data-pill') === 'needs')[0].fire('click');\n"
         "process.stdout.write(JSON.stringify(out));\n"
@@ -626,6 +642,10 @@ def test_go_through_them_and_the_pills_open_their_lists():
         "docsDocs review \u00b7 Step 1 of 2",
     ]
     assert got["incoming"] == 1 and got["view"] == "routes"
+    assert got["projectsPill"] == "7 projects \u00b7 3 wait on you"
+    assert got["projectsView"] == "projects" and got["painted"] is True
+    # A second tap on the lit pill goes Home, as the other pills do.
+    assert got["projectsAgain"] == "home"
     # T-091's stack, once it is there, is what the need-you pill opens.
     assert got["stack"] is True
 

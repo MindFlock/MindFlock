@@ -180,7 +180,7 @@ def test_the_example_splits_into_six_pieces_with_one_model_call():
     held = pieces[4]
     assert held["to"] is None and held["confidence"] == "low"
     assert "SC-1443" in held["why"]
-    assert held["choices"] == [
+    assert [_bare(c) for c in held["choices"]] == [
         {"kind": "idea"},
         {
             "kind": "ticket",
@@ -200,10 +200,10 @@ def test_without_a_model_the_example_still_splits_and_places_every_piece():
         "csv-export",
         "api-auth",
     ]
-    # Shared words alone never send (w130): the flaky test is held, flaky-ci
-    # first.
-    assert pieces[2]["to"] is None
-    assert _bare(pieces[2]["choices"][0]) == {"kind": "session", "title": "flaky-ci"}
+    # Two telling words of flaky-ci's own task line ("date picker"): sure,
+    # so it goes (w155; mere shared words still only ask, w130).
+    assert pieces[2]["to"] == {"kind": "session", "title": "flaky-ci"}
+    assert "date picker" in pieces[2]["why"]
     # "endpoint" is a word every API task says (COMMON_WORDS): it ties the
     # task to no session. It is new work in acme-api (SPEC §8.3's own
     # example: "→ + New session · health-endpoint").
@@ -237,9 +237,8 @@ def test_a_place_the_model_invents_goes_to_the_words():
         {"pieces": [{"text": "Fix the flaky date picker test.", "place": "nope"}]}
     )
     pieces = pr.split("Fix the flaky date picker test.", ROWS, ask=model_says(answer))
-    # The words decide, and shared words alone only ask (w130): flaky-ci first.
-    assert pieces[0]["to"] is None
-    assert _bare(pieces[0]["choices"][0]) == {"kind": "session", "title": "flaky-ci"}
+    # The words decide: its task line's own words, sure (w155).
+    assert pieces[0]["to"] == {"kind": "session", "title": "flaky-ci"}
     assert pieces[0]["how"] == "words"
 
 
@@ -292,7 +291,7 @@ def test_ask_if_working_holds_a_piece_for_a_working_session():
     )
     assert pieces[0]["to"] is None
     # Picked by hand, it waits for the end of the turn (wave 1.28 round 2).
-    assert pieces[0]["choices"][0] == {
+    assert _bare(pieces[0]["choices"][0]) == {
         "kind": "session",
         "title": "flaky-ci",
         "wait": "turn",
@@ -516,7 +515,9 @@ def test_undo_words_say_what_cannot_be_taken_back():
         and "pushed or opened stays" in pr.undo_words(new)["words"]
     )
     assert pr.undo_words({"state": "waiting", "to": {"kind": "idea"}})["can"]
-    assert pr.undo_words({"state": "held", "to": None})["can"] is False
+    # A held line was never sent: Undo drops it (brief w155, the lead's
+    # real try, fault D).
+    assert pr.undo_words({"state": "held", "to": None})["can"] is True
 
 
 def test_the_batch_head_counts_like_the_spec():
@@ -588,8 +589,12 @@ def client(monkeypatch, tmp_path):
     def make(title, lineage):
         live[title] = {"title": title, "lineage_id": lineage, "created_at": time.time()}
 
-    async def fake_start(text, repo_path, start_anyway, request):
+    chosen = []
+
+    async def fake_start(text, repo_path, start_anyway, request, **picked):
         created.append((text, repo_path, start_anyway))
+        # A route (Start right's) or a name the start asked for.
+        chosen.append(picked)
         if "low memory" in text and not start_anyway:
             return 409, {"memory_confirm": True, "message": "Memory is low"}
         make("health-endpoint", "lin-new-%d" % len(created))
@@ -604,8 +609,12 @@ def client(monkeypatch, tmp_path):
             return 404, {"error": "instance not found: %s" % title}
         return 200, {"ok": True}
 
-    async def fake_ticket(place, request):
+    ticket_routes = []
+
+    async def fake_ticket(place, request, **route):
         tickets.append(place["id"])
+        # Start right's plan and notes for the fuller way.
+        ticket_routes.append(route)
         title = "sc-1443-dark-mode"
         if ticket["mode"] == "made":
             make(title, "lin-ticket-%d" % len(tickets))
@@ -657,7 +666,7 @@ def client(monkeypatch, tmp_path):
     armed = []
     monkeypatch.setattr(rt, "_arm", lambda b, request: armed.append(b))
     c = TestClient(server.app)
-    c.rt, c.state = rt, state
+    c.rt, c.state, c.chosen, c.ticket_routes = rt, state, chosen, ticket_routes
     c.live, c.starting, c.queued_starts, c.ticket, c.kicks, c.make = (
         live,
         starting,
@@ -935,7 +944,7 @@ def test_picking_the_ticket_starts_it_and_undo_stops_it(client):
     _grace(client, 0)
     b = _send(client)
     held = b["pieces"][4]
-    assert held["state"] == "held" and held["undo"]["can"] is False
+    assert held["state"] == "held" and held["undo"]["can"] is True  # drops it
     r = client.post(
         "/api/dispatch/%s/%s/pick" % (b["id"], held["id"]), json={"choice": 1}
     )
@@ -981,9 +990,9 @@ def test_with_the_model_timing_out_it_splits_places_and_sends_once(client):
     _flush(client)
     _flush(client)
     texts = [t for _, t in client.sent]
-    # Two named sessions get theirs; the flaky test shares words only, so it
-    # is held (w130), never guessed.
-    assert len(texts) == len(set(texts)) == 2
+    # Two named sessions get theirs, and flaky-ci the flaky test its task
+    # line names (sure, w155); each once.
+    assert len(texts) == len(set(texts)) == 3
     # The /health piece shares one word with a running session: a new
     # session in acme-api, never a send to that session.
     assert [c[1] for c in client.created] == ["/w/acme-api"]
@@ -1702,9 +1711,8 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     # Idle, the words send it there (as before).
     idle = [dict(r, asking=None) for r in rows]
     [p] = pr.split(JUDGE5, idle, ask=no_model, settings={"model": "words"}, guess=guess)
-    # Idle, its words point there, and shared words alone ask (w130).
-    assert p["to"] is None
-    assert _bare(p["choices"][0]) == {"kind": "session", "title": "billing-export"}
+    # Idle, three words of its name and task: sure, it goes (w155).
+    assert p["to"] == {"kind": "session", "title": "billing-export"}
     # Waiting on a permission: never typed into its question (judge 5), nor
     # a second session for its work. Words that open new work ("Add a…")
     # are not sure enough to send: held, billing-export first, and picked it
@@ -1721,14 +1729,13 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     # A follow-up on its work waits behind its question (wave 1.28 round 2).
     follow = "The CSV invoices export should include the tax column."
     [p] = pr.split(follow, rows, ask=no_model, settings={"model": "words"}, guess=guess)
-    # Shared words alone ask (w130); picked, it waits behind the question.
-    assert p["to"] is None
-    assert _bare(p["choices"][0]) == {
+    # Sure (its name and task), it goes and waits behind the question.
+    assert p["to"] == {
         "kind": "session",
         "title": "billing-export",
         "wait": "question",
     }
-    assert p["why"].startswith(
+    assert p["why"].endswith(
         "billing-export is waiting on you; this waits behind its question."
     )
     # Mid-turn: it gets it next.
@@ -1739,13 +1746,8 @@ def test_a_task_for_a_waiting_session_waits_behind_its_question():
     [p] = pr.split(
         follow, working, ask=no_model, settings={"model": "words"}, guess=guess
     )
-    assert p["to"] is None
-    assert _bare(p["choices"][0]) == {
-        "kind": "session",
-        "title": "billing-export",
-        "wait": "turn",
-    }
-    assert p["why"].startswith("billing-export is working; it gets this next.")
+    assert p["to"] == {"kind": "session", "title": "billing-export", "wait": "turn"}
+    assert p["why"].endswith("billing-export is working; it gets this next.")
 
 
 def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):

@@ -51,22 +51,25 @@ def _req():
 # 1. mid-turn: it waits for the end of the turn
 # --------------------------------------------------------------------------- #
 def test_a_sure_match_to_a_working_session_waits_for_its_turn_and_says_so():
-    for text in (
-        "the password reset email goes to spam",
-        "can you also do reset links that work only once",
-    ):
-        # Shared words alone ask (w130): api-auth first, and picked it waits
-        # for the end of its turn.
-        p = _one(text)
-        assert p["to"] is None, text
-        assert _bare(p["choices"][0]) == {
-            "kind": "session",
-            "title": "api-auth",
-            "wait": "turn",
-        }
-        assert p["why"].startswith("api-auth is working; it gets this next.")
+    # Two facts of its own work ("password", "reset" in its task line): it
+    # goes, and waits for the end of the turn (w155: a person who says what
+    # the work is is not asked).
+    p = _one("the password reset email goes to spam")
+    assert p["to"] == {"kind": "session", "title": "api-auth", "wait": "turn"}
+    assert p["why"].endswith("api-auth is working; it gets this next.")
+    assert "password reset" in p["why"]
     p = _one("the dashboard cards look squished on my ipad")
-    assert p["choices"][0] == {"kind": "session", "title": "worker-ui", "wait": "turn"}
+    assert p["to"] == {"kind": "session", "title": "worker-ui", "wait": "turn"}
+    # One shared word alone asks (w130): api-auth first, and picked it waits
+    # for the end of its turn.
+    p = _one("can you also do reset links that work only once")
+    assert p["to"] is None
+    assert _bare(p["choices"][0]) == {
+        "kind": "session",
+        "title": "api-auth",
+        "wait": "turn",
+    }
+    assert p["why"].startswith("api-auth is working; it gets this next.")
 
 
 def test_ask_before_sending_to_a_working_session_still_asks():
@@ -167,14 +170,14 @@ def test_a_menu_reply_that_names_no_option_is_held():
 
 def test_a_new_instruction_for_a_session_that_waits_on_you_waits_behind_its_question():
     p = _one("rate limiter should be 100 a minute not 60")
-    # Shared words alone ask (w130); picked, it waits behind the question.
-    assert p["to"] is None
-    assert _bare(p["choices"][0]) == {
+    # Its name and task ("rate", "limiter"): it goes (w155), and waits
+    # behind the question; never typed into it.
+    assert p["to"] == {
         "kind": "session",
         "title": "rate-limit-plan",
         "wait": "question",
     }
-    assert p["why"].startswith(
+    assert p["why"].endswith(
         "rate-limit-plan is waiting on you; this waits behind its question."
     )
 
@@ -268,7 +271,7 @@ def test_a_piece_for_a_working_session_lands_on_its_queue_not_its_box(
     monkeypatch, tmp_path
 ):
     piece = _one("the password reset email goes to spam")
-    piece = dict(piece, to=piece["choices"][0])  # the person picks api-auth
+    assert piece["to"]["title"] == "api-auth"  # sure: it goes there
     state, fields, calls = _land(monkeypatch, tmp_path, piece)
     assert calls["send"] == [] and calls["answer"] == []
     assert calls["queue"] == [("api-auth", piece["text"])]

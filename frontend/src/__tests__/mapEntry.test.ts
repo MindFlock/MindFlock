@@ -188,7 +188,7 @@ describe("Diff ⇄ Map per file", () => {
     expect(diff).toContain("const showOnMap = (path: string) => useUi.getState().openMap(title, { path });");
     expect(diff).toContain("aria-label={`Show ${path} on the map`}");
     // Its click never collapses the file.
-    expect(diff).toContain('closest(".sd-file, .diff-file-map, .diff-facts")');
+    expect(diff).toContain('closest(".sd-file, .diff-file-map, .diff-facts, .diff-file-editor")');
   });
 
   it("follows store.openDiff to a file, and the Map's file card passes its file", () => {

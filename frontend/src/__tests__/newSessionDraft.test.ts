@@ -62,7 +62,7 @@ describe("never throw away typed text", () => {
     // to it (one way to leave, one way to reset).
     expect(DESCRIBE).toContain('id="new-clear"');
     expect(FOOTER).not.toContain('id="new-clear-form"');
-    expect(DIALOG).toContain('resetForm("");');
+    expect(DIALOG).toContain("resetForm();");
   });
 
   it("Set it up myself carries the sentence into Task, and keeps a Task edited since", () => {

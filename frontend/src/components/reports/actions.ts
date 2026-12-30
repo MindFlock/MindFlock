@@ -12,12 +12,12 @@ import type { ProjectsAnswer } from "./reportsModel";
  * and "How is <project> doing" for each project already counted. */
 export function reportsActions(): PaletteAction[] {
   const acts: PaletteAction[] = [
-    { label: "Reports", keywords: "reports stats statistics how is it going doing dashboard numbers report", run: () => openReports() },
-    { label: "Reports: Projects", keywords: "reports projects repos repositories checks main merges health how is doing", run: () => openReports("projects") },
-    { label: "Reports: Work", keywords: "reports work workflow optimizer where time goes time to commit bottlenecks phases", run: () => openReports("work") },
-    { label: "Reports: Sent back", keywords: "reports sent back rework rejected returned send back verdicts", run: () => openReports("sent-back") },
-    { label: "Reports: Usage", keywords: "reports usage optimizer plan capacity window weekly cap am i using my plan well history cost", run: () => openReports("usage") },
-    { label: "Reports: Couldn't do", keywords: "reports couldnt could not do failed counts reasons", run: () => openReports("couldnt-do") },
+    { label: "Numbers", keywords: "numbers reports stats statistics how is it going doing dashboard numbers report", run: () => openReports() },
+    { label: "Numbers: Repositories", keywords: "reports projects repos repositories checks main merges health how is doing", run: () => openReports("projects") },
+    { label: "Numbers: Work", keywords: "reports work workflow optimizer where time goes time to commit bottlenecks phases", run: () => openReports("work") },
+    { label: "Numbers: Sent back", keywords: "reports sent back rework rejected returned send back verdicts", run: () => openReports("sent-back") },
+    { label: "Numbers: Usage", keywords: "reports usage optimizer plan capacity window weekly cap am i using my plan well history cost", run: () => openReports("usage") },
+    { label: "Numbers: Couldn't do", keywords: "reports couldnt could not do failed counts reasons", run: () => openReports("couldnt-do") },
   ];
   const known = queryClient.getQueryData<ProjectsAnswer>(PROJECTS_KEY);
   for (const p of known?.projects || [])

@@ -262,12 +262,30 @@ describe("where Home is wired", () => {
     expect(code("components/home/HomeRowSlot.tsx")).toContain("useHomeKeep()");
   });
 
-  it("is never forced: opens where the person left it, Home on the first day", () => {
+  it("opening the app lands on Home unless the address names a place (the owner's pick)", async () => {
+    // "Home + what needs me" is the first screen; a session, a page or a deep
+    // link in the address opens there instead, and a reload of one stays.
+    const { namesPlace } = await import("../components/home/homeOpen");
+    expect(namesPlace("")).toBe(false);
+    expect(namesPlace("#")).toBe(false);
+    expect(namesPlace("#home")).toBe(false);
+    for (const at of ["#terminals", "#projects", "#needs-you/api-auth", "#routes/canvas/api-auth", "#settings/accounts", "#incoming"]) {
+      expect(namesPlace(at)).toBe(true);
+    }
     const keep = code("components/home/homeOpen.ts");
-    expect(keep).toContain('"mf.home.open"');
-    // Opened by MindFlock itself, not the person: no history entry (showHome(false)).
-    expect(keep).toMatch(/if \(none\) showHome\(false\)/);
-    expect(keep).toMatch(/kept\(\) === "1"/);
+    // The address as the page opened with it: the app writes #terminals into
+    // a bare one as soon as it mounts.
+    expect(keep).toContain('const OPENED_AT = typeof location !== "undefined" ? location.hash : "";');
+    // With its own history entry (#home): a reload is Home again, and Back
+    // closes it rather than leaving MindFlock on a fresh tab.
+    expect(keep).toContain("if (!namesPlace(OPENED_AT)) showHome(true);");
+    // Asked for again while open (its row, a key): its field, ready to type.
+    expect(keep).toContain('document.querySelector<HTMLTextAreaElement>("section.home-over .home-input")?.focus();');
+    // Left for a place: the address says that place, so a reload stays there.
+    expect(keep).toContain('location.pathname + location.search + (useUi.getState().view === "grid" ? "#terminals" : "")');
+    expect(code("lib/surfaceHash.ts")).toContain('export const TERMINALS_HASH = "#terminals";');
+    // Nothing is kept between visits any more.
+    expect(keep).not.toContain('"mf.home.open"');
   });
 
   it("open large is a pane, not a dialog: shortcuts, the corner card and What moved stay", () => {

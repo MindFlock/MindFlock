@@ -1,0 +1,229 @@
+/* The file view (FileView.tsx): calm, one file, the theme's own colours.
+   It fills the Diff tab's box (.pane-diff is absolutely placed) and scrolls
+   its own body, so only the lines near the view are drawn. */
+.pane-diff-inner.pane-file-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fv {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  font-size: var(--fs-sm);
+}
+.fv-bar,
+.fv-tools,
+.fv-selbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hair);
+  flex-wrap: wrap;
+}
+.fv-path {
+  font-family: var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 50%;
+}
+.fv-count {
+  font-size: var(--fs-micro);
+}
+.fv-gap {
+  flex: 1;
+}
+.fv-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fv-tool-grow {
+  flex: 1;
+  min-width: 200px;
+}
+.fv-tool input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 8px;
+  font: inherit;
+  min-width: 0;
+}
+.fv-find {
+  width: 200px;
+}
+.fv-goto {
+  width: 110px;
+}
+.fv-ws {
+  flex: 1;
+}
+.fv-matches {
+  font-size: var(--fs-micro);
+  min-width: 56px;
+}
+.fv-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--term-bg, var(--bg));
+  color: var(--term-fg, var(--text));
+}
+.fv-space {
+  position: relative;
+  min-width: max-content;
+}
+.fv-win {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+.fv-line {
+  display: flex;
+  height: 18px;
+  line-height: 18px;
+  white-space: pre;
+}
+.fv-line.is-sel {
+  background: var(--sel);
+}
+.fv-ln {
+  flex: 0 0 auto;
+  width: 56px;
+  padding: 0 10px 0 0;
+  text-align: right;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-right: 2px solid transparent;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+}
+.fv-ln:hover {
+  color: var(--text);
+}
+.fv-line.is-changed .fv-ln {
+  border-right-color: var(--accent);
+}
+.fv-code {
+  padding-left: 10px;
+}
+.fv-t-k {
+  color: var(--accent-text);
+}
+.fv-t-s {
+  color: color-mix(in srgb, var(--attn) 60%, var(--text));
+}
+.fv-t-c {
+  color: var(--muted);
+  font-style: italic;
+}
+.fv-t-n {
+  color: color-mix(in srgb, var(--danger) 50%, var(--text));
+}
+.fv-mark {
+  background: color-mix(in srgb, var(--attn) 35%, transparent);
+  border-radius: var(--radius-sm);
+}
+.fv-mark.is-cur {
+  background: color-mix(in srgb, var(--attn) 70%, transparent);
+  color: var(--attn-ink);
+}
+.fv-note {
+  padding: 12px 14px;
+}
+.fv-stale {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--attn-text);
+  border-bottom: 1px solid var(--hair);
+}
+.fv-editbox {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hair);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fv-edit-head {
+  font-size: var(--fs-micro);
+}
+.fv-edit-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  resize: vertical;
+}
+.fv-edit-acts {
+  display: flex;
+  gap: 6px;
+}
+.fv-results {
+  max-height: 45%;
+  overflow: auto;
+  border-bottom: 1px solid var(--hair);
+  padding: 4px 0;
+}
+.fv-res-group {
+  padding: 4px 0;
+}
+.fv-res-file {
+  padding: 2px 12px;
+  font-size: var(--fs-micro);
+}
+.fv-hit {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--text);
+  padding: 2px 12px 2px 20px;
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fv-hit:hover,
+.fv-hit:focus-visible {
+  background: var(--hover);
+}
+.fv-hit-ln {
+  flex: 0 0 40px;
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .fv-path {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .fv-find {
+    width: 140px;
+  }
+}

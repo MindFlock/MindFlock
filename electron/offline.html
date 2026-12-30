@@ -78,25 +78,6 @@
     font-size: var(--fs-md); line-height: var(--lh);
   }
 
-  /* The stepper at the card's top edge (first run only). */
-  .stepper {
-    --edge: color-mix(in srgb, var(--muted) 45%, transparent);
-    display: flex; align-items: center; gap: var(--s2);
-    margin: 0; padding: var(--s4) var(--s6) 0; list-style: none;
-    color: var(--muted); font-size: var(--fs-sm);
-  }
-  .st { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
-  .st + .st::before { content: ""; width: var(--s5); height: 1px; background: var(--edge); }
-  .st .n {
-    display: inline-grid; place-items: center; border-radius: 50%;
-    width: calc(var(--s4) + var(--s1)); height: calc(var(--s4) + var(--s1));
-    box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--fs-micro);
-  }
-  .st.on { color: var(--text); font-weight: var(--fw-medium); }
-  .st.on .n { background: var(--text); color: var(--bg); box-shadow: none; }
-  .st.done .n { background: var(--press); color: var(--text); box-shadow: none; }
-  .st .n svg { width: 12px; height: 12px; }
-
   section { display: grid; gap: var(--s4); padding: var(--s5) var(--s6); }
   /* hidden wins over every display rule here (a button is inline-flex). */
   [hidden] { display: none !important; }
@@ -224,7 +205,6 @@
   /* A narrow window: the card takes the width, the tiles go two by two. */
   @media (max-width: 600px) {
     .layer { padding: var(--s3); }
-    .stepper { flex-wrap: wrap; row-gap: var(--s1); padding: var(--s3) var(--s4) 0; }
     section { padding: var(--s4); }
     .foot { margin: 0 calc(-1 * var(--s4)); padding: var(--s3) var(--s4); flex-wrap: wrap; }
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -236,15 +216,6 @@
 <body>
 <div class="layer">
   <div class="card" id="card" role="main">
-
-    <!-- The first run's stepper: Agent · Project · First task (SPEC §10.1).
-         Shown on the first-run states; the app's own card takes over at the
-         same place when it opens. -->
-    <ol class="stepper" id="fr-stepper" hidden aria-label="Step 1 of 3">
-      <li class="st on" id="fr-st-1"><span class="n">1</span>Agent</li>
-      <li class="st" id="fr-st-2"><span class="n">2</span>Project</li>
-      <li class="st" id="fr-st-3"><span class="n">3</span>First task</li>
-    </ol>
 
     <!-- Probe hasn't answered yet (or mfdiag unavailable: shows briefly, then starting) -->
     <section id="s-checking">
@@ -392,19 +363,17 @@
       </div>
     </section>
 
-    <!-- Step 2 while MindFlock is still getting ready: the question, and a
-         wait. The app's card opens on this step when the server answers. -->
+    <!-- After the agent is picked, while MindFlock is still getting ready: a
+         wait, and what comes next. The app opens on Home, where the first
+         sentence starts the agent in the person's project (w164). -->
     <section id="s-fr-project" class="step" hidden>
       <div class="head">
-        <h2>Which project?</h2>
-        <p class="lead">The agent works on its own branch, in its own copy. Your folder stays as it is.</p>
+        <h2>Home opens next</h2>
+        <p class="lead">Say what you want done there, and the agent starts on it in your project, on its own branch.</p>
       </div>
-      <p class="wait spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/></svg>Your projects show here as soon as MindFlock is ready.</p>
+      <p class="wait spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/></svg>It takes a minute or two.</p>
       <div class="foot">
         <button class="action ghost" id="fr-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>Back</button>
-        <button class="action ghost" id="fr-skip-2" title="Skip setup · Esc">Skip setup</button>
-        <span class="grow"></span>
-        <button class="action" id="fr-next-2" disabled>Continue<span class="kbd">↵</span></button>
       </div>
     </section>
 
@@ -429,8 +398,7 @@
 
     <!-- macOS without Homebrew. The terminal tool comes from Homebrew, so
          offer to install it first; Skip carries on without it (it can come
-         later). On the first run the stepper stays above: the choice made on
-         step 1 is kept. -->
+         later). On the first run the agent picked on step 1 is kept. -->
     <section id="s-needs-homebrew" hidden>
       <div class="head">
         <h1>Install Homebrew first?</h1>
@@ -524,31 +492,11 @@
 
   // The card is on (the first run, not skipped) and shows this state inside it.
   function cardLive() { return card.active && !card.skipped }
-  function inCard(state) {
-    if (state === 'not-installed' || state === 'fr-project') return true
-    return cardLive() && (state === 'needs-homebrew' || state === 'installing')
-  }
-
-  // The stepper's look: step n current, the ones before it done.
-  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
-  function drawStepper(on, n) {
-    var ol = document.getElementById('fr-stepper')
-    ol.hidden = !on
-    if (!on) return
-    ol.setAttribute('aria-label', 'Step ' + n + ' of 3')
-    for (var i = 1; i <= 3; i++) {
-      var li = document.getElementById('fr-st-' + i)
-      li.className = 'st' + (i === n ? ' on' : i < n ? ' done' : '')
-      if (i === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current')
-      li.firstChild.innerHTML = i < n ? CHECK : String(i)
-    }
-  }
 
   function show(state, diag) {
     sections.forEach(function (s) {
       document.getElementById('s-' + s).hidden = (s !== state)
     })
-    drawStepper(inCard(state), state === 'fr-project' ? 2 : (state === 'not-installed' ? 1 : card.step))
     // The strip belongs to the steps; showCard draws it.
     if (state !== 'not-installed' && state !== 'fr-project') document.getElementById('fr-strip').hidden = true
     if (diag && diag.distro) setAll('.distro', diag.distro)
@@ -802,7 +750,6 @@
   document.getElementById('do-install').addEventListener('click', cardContinue)
   document.getElementById('fr-back').addEventListener('click', function () { goStep(1) })
   document.getElementById('fr-skip-1').addEventListener('click', cardSkip)
-  document.getElementById('fr-skip-2').addEventListener('click', cardSkip)
 
   // Enter continues and Esc skips setup on the steps (Enter on a button
   // presses that button, as anywhere).
@@ -811,7 +758,7 @@
       var onStep = !document.getElementById('s-not-installed').hidden
       var onWait = !document.getElementById('s-fr-project').hidden
       if (!onStep && !onWait) return
-      if (e.key === 'Escape') { e.preventDefault(); cardSkip(); return }
+      if (e.key === 'Escape') { if (onStep) { e.preventDefault(); cardSkip() } return }
       if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey) return
       var tag = e.target && e.target.tagName
       if (tag === 'BUTTON' && !(e.ctrlKey || e.metaKey)) return

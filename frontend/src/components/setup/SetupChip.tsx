@@ -31,7 +31,7 @@ import { openConnectGitHub } from "../../lib/githubConnect";
 import { openSettings } from "../../lib/openSettings";
 import { openAddComputer } from "../devices/AddComputer";
 import { loadVoicePrefs, voiceInUse } from "../../lib/voiceDesktop";
-import { useDevices, useInstances, usePeerLinks } from "../../state/queries";
+import { useConfig, useDevices, useInstances, usePeerLinks } from "../../state/queries";
 import { usePollWhileVisible } from "../../state/bars";
 import { useUi } from "../../state/store";
 import { CONNECTIONS_CHANGED_EVENT } from "../settings/screens/Connections";
@@ -432,6 +432,7 @@ export function SetupChip() {
   const f = useFinish();
   const status = f.status;
   const { data: instances } = useInstances();
+  const onboarded = useConfig().data?.onboarded;
   const p = usePopoverTrigger();
   // -1 while the first snapshot is in flight: unknown, so nothing is drawn.
   const sessions = instances ? instances.length : -1;
@@ -463,6 +464,9 @@ export function SetupChip() {
   usePollWhileVisible(() => void refreshSetup(), FINISH_REREAD_MS, shown);
 
   if (sessions < 0) return null;
+  // A new install's first minutes have one way in, Home's box: what is left
+  // to set up is introduced once the first session exists.
+  if (onboarded === false && !haveSessions) return null;
   if (!showFinish({ status, dismissed: f.hidden, worked: worked || workingNow })) return null;
   return (
     <>

@@ -35,6 +35,7 @@ import { toast } from "../../lib/toast";
 import "./PaneChecksStrip.css";
 import { Icon } from "../../icons";
 import { Mark } from "../Mark";
+import { useUi } from "../../state/store";
 
 type StripInst = Pick<Instance, "title"> & Partial<Pick<Instance, "stage" | "merge_state" | "pr_url">>;
 
@@ -93,6 +94,36 @@ function CheckRows({ title, doc }: { title: string; doc: PrChecksDoc }): JSX.Ele
             ) : null}
           </div>
           {logOf === r.id ? <LogTail title={title} row={r} /> : null}
+        </li>
+      ))}
+      {(doc.comments?.threads || []).map((t, i) => (
+        <li key={"t" + i} className="pc-thread">
+          <div className="pc-check-line">
+            <span className="pc-check-glyph" aria-hidden="true">
+              <Icon name="k-review" size={12} />
+            </span>
+            <span className="pc-thread-text" title={t.text}>
+              {t.author ? <b>{t.author}</b> : null}
+              {t.author ? ": " : ""}
+              {t.text}
+            </span>
+            {t.path ? (
+              <button
+                type="button"
+                className="btn btn-secondary pc-btn pc-thread-open"
+                title={"Open " + t.path + (t.line ? " at line " + t.line : "")}
+                onClick={() => useUi.getState().openFile(title, t.path, t.line || undefined)}
+              >
+                {t.path.split("/").pop()}
+                {t.line ? ":" + t.line : ""}
+              </button>
+            ) : null}
+            {t.url ? (
+              <a className="pc-link" href={t.url} target="_blank" rel="noreferrer" title="Open this thread on GitHub" aria-label="Open this thread on GitHub">
+                <Icon name="external" size={12} />
+              </a>
+            ) : null}
+          </div>
         </li>
       ))}
     </ul>

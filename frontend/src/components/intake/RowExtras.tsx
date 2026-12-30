@@ -5,8 +5,9 @@
  *                      start by themselves, and a door to all of them.
  *   Start 3            on the pick bar: each ticked ticket starts through the
  *                      row's own Start (POST /api/tickets/start), one after
- *                      another, with one click. "Start together…" (one batch
- *                      through New, its route and pace) stays under its ▾.
+ *                      another, with one click. "Start together…" (one group:
+ *                      Home's field, a card a ticket, one PR for all or each
+ *                      its own, N at a time) stays under its ▾.
  *   Open on the tracker  under the row's Options, beside Combine….
  *   "Maya is on this"  a ticket a teammate holds asks once: Start anyway.
  *   More for this ticket…  in Start ▾ (I8): opens the row's repo, agent and
@@ -164,7 +165,8 @@ export function StartPicked<T extends StartableTicket>({
 }: {
   picked: readonly T[];
   claimedBy(err: unknown): TicketClaimedBy | null;
-  /** Start together…: one batch through New, its route and pace chosen there. */
+  /** Start together…: Home's field with a card a ticket, where one PR for
+   * all and how many at a time are chosen. */
   onTogether(): void;
   /** Every start has answered: clear the picks, re-read the list. */
   onDone(): void;
@@ -190,7 +192,7 @@ export function StartPicked<T extends StartableTicket>({
     }
   };
   const entries: MenuEntry[] = [
-    { id: "together", label: "Start together…", sub: "one batch; its route and pace are picked in New", icon: "queue", onSelect: onTogether },
+    { id: "together", label: "Start together…", sub: "one group; pick one PR for all and how many at a time in Home", icon: "queue", onSelect: onTogether },
   ];
   return (
     <span className="ik-split" role="group" aria-label={"Start the " + n + " picked"}>

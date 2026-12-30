@@ -132,13 +132,13 @@ final class SealedNoteTests: XCTestCase {
     /// the computer.
     func testTheRightComputersKeyOpensIt() throws {
         let other = record("p-other", "mac-mini", key: Data(repeating: 3, count: 32))
-        let mine = record("p-laptop", "ethan-laptop")
+        let mine = record("p-laptop", "studio-laptop")
         let push: [AnyHashable: Any] = ["aps": ["alert": ["title": "MindFlock", "body": "A session needs you"]],
                                         "k": "k-stop", "c": try Self.seal(Self.message(), kind: "k-stop")]
         let o = NoteOpener.open(push, pairings: [other, mine], inbox: inbox())
         XCTAssertEqual(o.pairing, "p-laptop")
         XCTAssertEqual(o.content.title, "docs-refresh")
-        XCTAssertEqual(o.content.subtitle, "ethan-laptop", "several computers: it says which")
+        XCTAssertEqual(o.content.subtitle, "studio-laptop", "several computers: it says which")
         XCTAssertEqual(o.content.body, "Step 3 of 5 is done\nLook at: README.md")
         XCTAssertEqual(o.content.badge, 4)
         XCTAssertEqual(o.content.thread, "docs-refresh")
@@ -162,7 +162,7 @@ final class SealedNoteTests: XCTestCase {
             XCTAssertTrue(o.content.info.isEmpty)
         }
         // Opened, but refused by a check (a replay): the fallback too.
-        let mine = record("p-laptop", "ethan-laptop")
+        let mine = record("p-laptop", "studio-laptop")
         let push: [AnyHashable: Any] = ["k": "k-stop", "c": sealed]
         let box = inbox()
         XCTAssertEqual(NoteOpener.open(push, pairings: [mine], inbox: box).content.title, "docs-refresh")
@@ -171,7 +171,7 @@ final class SealedNoteTests: XCTestCase {
 
     /// The shown notification carries no secret and none of the push's blob.
     func testTheNotificationCarriesNoSecret() throws {
-        let mine = record("p-laptop", "ethan-laptop")
+        let mine = record("p-laptop", "studio-laptop")
         let push: [AnyHashable: Any] = ["k": "k-stop", "c": try Self.seal(Self.message(), kind: "k-stop")]
         let o = NoteOpener.open(push, pairings: [mine], inbox: inbox())
         let out = UNMutableNotificationContent()

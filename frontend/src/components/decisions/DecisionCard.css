@@ -518,3 +518,99 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
+
+/* Needs you reworked (w152): the project line first on the card, one
+   quiet line — which project, which point of its finish line. The whole
+   line opens the project. */
+.dc-project {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-project b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.dc-project:hover .dc-project-text {
+  text-decoration: underline;
+}
+.dc-project:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dc-project-icon {
+  flex: none;
+  align-self: center;
+}
+.dc-project-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A session's first card offers its group as a project once, in the
+   project line's place: New project: <name>? · Make it · No. */
+.dc-offer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-offer b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.dc-offer-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What happens if nobody answers: one quiet line, last on the card. */
+.dc-if-no {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.dc-if-no b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.dc-if-no-icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* What nobody checked, by name: plain text over the shut Details (w152). */
+.dc-unchecked {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* The finish_line card's points (w152): numbered, each with its proof. */
+.dc-finish {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 6px;
+  line-height: 1.45;
+}
+.dc-finish-proof {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

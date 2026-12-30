@@ -327,6 +327,13 @@
   font-weight: 500;
 }
 
+/* The person's editor at the file's first change: a ghost button, kept on
+   the header's line. */
+.diff-file-editor.btn {
+  flex: none;
+  gap: 4px;
+}
+
 .diff-file-map:hover,
 .diff-file-map:focus-visible {
   color: var(--text);

@@ -94,7 +94,7 @@ describe("the 409 names a computer with room", () => {
 });
 
 describe("a start this computer is short for", () => {
-  it("comes back on page 1 with Where on the computer with room, and no question", async () => {
+  it("comes back on the form with Runs on on the computer with room, and no question", async () => {
     answer = () => {
       throw SHORT;
     };
@@ -107,9 +107,14 @@ describe("a start this computer is short for", () => {
     expect(ok).toBe(false);
     expect(onShort).toHaveBeenCalledWith({ device: "mini", label: "mac-mini" });
     expect(memoryConfirmDeps.ask).not.toHaveBeenCalled();
-    expect(setPage).toHaveBeenCalledWith(1);
+    expect(setPage).toHaveBeenCalledWith(2);
     expect(failedReopen.current).toBe(true);
     expect(open).toHaveBeenCalledWith("new-session");
+    // Runs on says why it moved, with Start here anyway.
+    const dlg = code("components/dialogs/NewSessionDialog.tsx");
+    expect(dlg).toContain('<span id="new-short-line" className="nf-auto-line nf-auto-away">');
+    expect(dlg).toContain('{"on " + short.label} · {SHORT_HERE}');
+    expect(dlg).toContain("onClick={startHereAnyway}>\n                      Start here anyway");
     expect(sent).toHaveLength(1);
   });
 
@@ -157,8 +162,10 @@ describe("the dialog and the chip", () => {
     expect(dialog).toMatch(/const startHereAnyway = \(\) => \{\s*setShortThere\(null\);\s*startAnyway\.current = true;/);
   });
 
-  it("presets Where only to a computer it can start on, and reopens on page 1", () => {
+  it("presets Where only to a computer it can start on, and reopens on the form", () => {
     expect(dialog).toMatch(/onShort: \(there\) => \{\s*if \(!startable\.some\(\(d\) => d\.device === there\.device\)\) return false;/);
-    expect(dialog).toMatch(/if \(failedReopen\.current && shortReopen\.current\) \{[\s\S]*?openedPage\.current = 1;/);
+    const short = dialog.slice(dialog.indexOf("if (failedReopen.current && shortReopen.current) {"), dialog.indexOf("if (failedReopen.current) {\n"));
+    expect(short).toContain("openedPage.current = 2;");
+    expect(short).not.toContain("openedPage.current = 1;");
   });
 });

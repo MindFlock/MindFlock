@@ -60,6 +60,12 @@ def test_a_cards_note_keeps_every_letter(fleet, surface):
 
 def test_the_phones_box_keeps_every_letter(fleet, surface):
     page = surface("phone", "")
+    # The phone opens on Home: its "‹ Sessions" goes to the list, as a
+    # person does, and the list's bar opens the box.
+    home = page.locator(".hth").first
+    expect(home).to_be_visible(timeout=20_000)
+    page.locator(".hth-back").first.click()
+    expect(home).to_be_hidden()
     page.get_by_role("button", name="Tell your agents anything").first.click()
     box = page.locator("textarea:visible, input[type=text]:visible").first
     expect(box).to_be_visible(timeout=10_000)

@@ -74,8 +74,8 @@ describe("the empty grid's checklist card", () => {
     expect(showSetupCard({ sessions: -1, status: status(), onboarded: false })).toBe(false);
   });
 
-  it("falls back to the server's onboarded flag until /api/setup lands", () => {
-    expect(showSetupCard({ sessions: 0, status: undefined, onboarded: false })).toBe(true);
+  it("shows nothing until /api/setup lands (Home's first-start line is a new install's checklist)", () => {
+    expect(showSetupCard({ sessions: 0, status: undefined, onboarded: false })).toBe(false);
     expect(showSetupCard({ sessions: 0, status: undefined, onboarded: true })).toBe(false);
     expect(showSetupCard({ sessions: 0, status: undefined, onboarded: undefined })).toBe(false);
   });
@@ -229,7 +229,7 @@ describe("first-run state has exactly one authority", () => {
     expect(sources.map((f) => f.path)).toContain("App.tsx");
   });
 
-  it("a first launch opens ONE thing, the first-run card, from one place, on a synced flag", () => {
+  it("a first launch opens NOTHING over Home: the gate settles the welcome on a synced flag, after the first pull", () => {
     // openTour() is the first-run card's Start (the one welcome), then a user
     // action: the palette, the ? sheet, Settings → General → Help. Nothing
     // opens a welcome by itself (SPEC §10.3): a first launch's one surface is the
@@ -240,7 +240,7 @@ describe("first-run state has exactly one authority", () => {
     expect(tour.text).not.toContain("firstLaunchTour(");
     expect(tour.text).toContain("markWelcomeTourSeen()");
     const gate = sources.find((f) => f.path === "components/firstrun/FirstRunGate.tsx")!;
-    expect(gate.text).toContain("firstRunDue(");
+    expect(gate.text).not.toContain("firstRunDue(");
     expect(gate.text).toContain("firstPrefsPull");
     expect(gate.text).toContain("markWelcomeTourSeen()");
     const autoOpeners = sources

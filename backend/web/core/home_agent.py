@@ -315,11 +315,50 @@ LINES = {
     "limit": "At its usage limit",
     "off": "Off · Home still sends",
 }
+#: Idle by its state, but its screen shows no input box (a sign-in, a theme
+#: or trust menu, a question of its own): it says so, never "Ready".
+SCREEN_LINE = "At a screen of its own (a sign-in or a question)"
+#: The screen is read at most this often (a tmux capture), and only while
+#: the state says idle; no box this long before the header says so (a
+#: redraw between turns is not a screen).
+SCREEN_LOOK_S = 2.0
+SCREEN_AFTER_S = 3.0
+_SCREEN: Dict[str, float] = {"at": 0.0, "busy_since": 0.0}
+
+
+def _at_screen(now: Optional[float] = None) -> bool:
+    """Idle Home's agent sits at a screen of its own: its provider's box
+    sign has seen no input box for :data:`SCREEN_AFTER_S` (``input_box`` says
+    ``busy``). A box no sign can read is never called a screen."""
+    now = time.time() if now is None else now
+    with _LOCK:
+        due = now - _SCREEN["at"] >= SCREEN_LOOK_S
+        if due:
+            _SCREEN["at"] = now
+    if due:
+        busy = _box() == "busy"
+        with _LOCK:
+            if not busy:
+                _SCREEN["busy_since"] = 0.0
+            elif not _SCREEN["busy_since"]:
+                _SCREEN["busy_since"] = now
+    with _LOCK:
+        since = _SCREEN["busy_since"]
+    return bool(since) and now - since >= SCREEN_AFTER_S
+
+
+def _screen_forget() -> None:
+    with _LOCK:
+        _SCREEN["at"] = 0.0
+        _SCREEN["busy_since"] = 0.0
 
 
 def agent_state() -> dict:
-    """``{"state", "line", "program", "enabled"}`` for Home's header and row."""
+    """``{"state", "line", "program", "enabled", "screen"}`` for Home's
+    header and row. ``screen``: idle by its state but at a screen of its own
+    (:func:`_at_screen`); the state reads ``asks`` and the line says so."""
     enabled = _enabled()
+    screen = False
     if not enabled:
         state = "off"
     elif not _running():
@@ -341,11 +380,18 @@ def agent_state() -> dict:
                 "idle": "idle",
             }.get(act, "asleep" if act == "offline" else "idle")
         )
+        if state == "idle":
+            screen = _at_screen()
+            if screen:
+                state = "asks"
+    if not screen and state != "idle":
+        _screen_forget()
     return {
         "state": state,
-        "line": LINES[state],
+        "line": SCREEN_LINE if screen else LINES[state],
         "program": _program(),
         "enabled": enabled,
+        "screen": screen,
     }
 
 

@@ -574,7 +574,7 @@ def _episodes(tmp_path):
     ep = ME.Episodes(
         store=str(tmp_path / "episodes.json"),
         emit=lambda ev, **kw: sent.append((ev, kw)),
-        here=lambda: "ethan-laptop",
+        here=lambda: "studio-laptop",
     )
     return ep, sent
 
@@ -710,7 +710,7 @@ class TestEpisode:
         data = sent[0][1]["data"]
         assert data["detail"] == "CPU was busy: moved hot to mac-mini"
         assert data["lines"]["hot"] == (
-            "Moved to mac-mini to ease the CPU on ethan-laptop, with feat/x."
+            "Moved to mac-mini to ease the CPU on studio-laptop, with feat/x."
         )
 
     def test_the_card_and_the_closing_cover_cpu_proposals(self, tmp_path, monkeypatch):

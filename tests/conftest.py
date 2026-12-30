@@ -415,6 +415,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_REVIEW_NOTES_FILE", str(tmp_path / "mindflock" / "review_notes.json")
     )
+    # Hand edits waiting to be told to the agent (core.hand_edits) and the
+    # ticket each session came from (core.session_tickets).
+    monkeypatch.setenv(
+        "MINDFLOCK_HAND_EDITS_FILE", str(tmp_path / "mindflock" / "hand_edits.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_SESSION_TICKETS_FILE",
+        str(tmp_path / "mindflock" / "session_tickets.json"),
+    )
     monkeypatch.setenv(
         "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
     )
@@ -429,6 +438,18 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     )
     # Home's thread (core.home): never the real one.
     monkeypatch.setenv("MINDFLOCK_HOME_FILE", str(tmp_path / "mindflock" / "home.json"))
+    # Start right's notes kept per repository (core.start_right).
+    monkeypatch.setenv(
+        "MINDFLOCK_START_RIGHT_FILE", str(tmp_path / "mindflock" / "start_right.json")
+    )
+    # Projects (core.projects): never the real store, and no board left
+    # over from another test.
+    monkeypatch.setenv(
+        "MINDFLOCK_PROJECTS_FILE", str(tmp_path / "mindflock" / "projects.json")
+    )
+    from backend.web.core import projects as _projects_store
+
+    _projects_store._reset_for_tests()
     # Unattended runs that didn't succeed (core.unattended): a test's alert
     # must never land in, or be read from, the owner's real store.
     monkeypatch.setenv(

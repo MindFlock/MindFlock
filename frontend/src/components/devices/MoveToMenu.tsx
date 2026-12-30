@@ -571,7 +571,7 @@ export function moveOf(inst: Partial<Instance> | undefined, moves: MoveRecord[] 
 
 /** Bring back to this computer: the server's undo of the move that took it
  * there (it waits for the session's turn there, checks the tree, rolls back
- * on failure). The row says "Moving to ethan-laptop…" meanwhile. */
+ * on failure). The row says "Moving to studio-laptop…" meanwhile. */
 export async function bringBack(inst: Instance, uncheckedOk = false): Promise<void> {
   const moves = (queryClient.getQueryData<{ moves: MoveRecord[] }>(["placement-moves"]) || {}).moves;
   let rec = moveOf(inst, moves);
@@ -820,7 +820,7 @@ export function moveToEntries(o: {
   inst: Partial<Instance>;
   targets: MoveTarget[];
   line?: MoveLine | null;
-  /** This computer's name ("Bring back to ethan-laptop"). */
+  /** This computer's name ("Bring back to studio-laptop"). */
   here: string;
   /** A finished move from here put it where it is: Bring back can undo it. */
   canBringBack?: boolean;

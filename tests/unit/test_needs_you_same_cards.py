@@ -41,6 +41,7 @@ NOW = 1_800_000_000.0
 #: Each kind's group as its builder sets it (the test's own reading of
 #: SPEC §6.4's table; MindFlock's own asks are set by ``build`` itself).
 BAND = {
+    "finish_line": "to_check",
     "permission": "blocked",
     "choice": "blocked",
     "question": "blocked",
@@ -80,6 +81,7 @@ NO_SESSION = {
     "approval",
     "scheduled_failure",
     "project_production",
+    "finish_line",
 } | set(D.MINDFLOCK_ASKS)
 
 

@@ -46,9 +46,9 @@ final class KeychainStoreTests: XCTestCase {
     }
 
     func computer(_ id: String, at t: TimeInterval = 1) -> Computer {
-        Computer(id: id, name: "ethan-laptop", phoneID: "ph_" + id, phoneName: "iPhone",
-                 pairedOrigin: Origin("https://ethan-laptop.tail1234.ts.net")!,
-                 httpsOrigins: [Origin("https://ethan-laptop.tail1234.ts.net")!], plainOrigins: [],
+        Computer(id: id, name: "studio-laptop", phoneID: "ph_" + id, phoneName: "iPhone",
+                 pairedOrigin: Origin("https://studio-laptop.tail1234.ts.net")!,
+                 httpsOrigins: [Origin("https://studio-laptop.tail1234.ts.net")!], plainOrigins: [],
                  fingerprint: "95a3ffd6e12dad10837598786e552c15", identityKey: nil, tlsKeySHA256: nil,
                  cookieName: "mf_auth_0123456789ab", canType: true, push: .off("why"),
                  pairedAt: Date(timeIntervalSince1970: t))

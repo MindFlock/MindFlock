@@ -335,7 +335,7 @@ describe("the bar item", () => {
 
 describe("Your other computers come from the linked devices", () => {
   const devices = {
-    self: { device: "me", host: "ethan-laptop" },
+    self: { device: "me", host: "studio-laptop" },
     devices: [
       { device: "mini", host: "mac-mini", connected: true, member: true },
       { device: "box", host: "old-box", connected: false, member: true },

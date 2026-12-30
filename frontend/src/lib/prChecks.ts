@@ -74,6 +74,16 @@ export interface PrWatch {
   parked?: number;
 }
 
+/** One unresolved review thread on the strip (backend pr_checks.thread_rows):
+ * where it is in the code, its page on the code host, who said what. */
+export interface ReviewThreadRow {
+  path: string;
+  line: number | null;
+  url: string;
+  author: string;
+  text: string;
+}
+
 export interface PrChecksDoc {
   title: string;
   branch: string;
@@ -82,7 +92,7 @@ export interface PrChecksDoc {
   checks: CheckRow[];
   summary: ChecksSummary;
   /** null: no open PR; unresolved null: couldn't read them (error says why). */
-  comments: { unresolved: number | null; error: string } | null;
+  comments: { unresolved: number | null; error: string; threads?: ReviewThreadRow[] } | null;
   conflicts: string[];
   next_step: NextStepDoc;
   watch: PrWatch | null;

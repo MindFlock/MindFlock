@@ -24,7 +24,7 @@ says what happened once, at the end:
   is false when nothing was done (memory eased by itself: no entry). No
   toast: the UI lists it in the bell, the phone in its feed. ``lines`` is
   the line each moved session's pane shows ("Moved to mac-mini to free
-  memory on ethan-laptop, with feat/x."); ``undo`` is what **Bring it
+  memory on studio-laptop, with feat/x."); ``undo`` is what **Bring it
   back** undoes (``POST /api/placement/moves/{id}/undo``).
 
 * While the episode is open, :func:`status` (``GET /api/memory/capacity`` →
@@ -270,7 +270,7 @@ def present_sentence(ep: dict, proposal: Optional[dict] = None) -> str:
 
 def pane_line(move: dict, here: str = "") -> str:
     """The line a moved session's pane shows (SPEC §13.1 "The session
-    itself"): ``Moved to mac-mini to free memory on ethan-laptop, with
+    itself"): ``Moved to mac-mini to free memory on studio-laptop, with
     feat/redis-queue, 2 uncommitted files and the conversation.`` Only what
     is known is said: ``Moved to mac-mini to free memory.`` A move for CPU
     (``cause`` "cpu") says ``to ease the CPU``."""

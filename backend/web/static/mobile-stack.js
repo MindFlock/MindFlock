@@ -42,6 +42,7 @@ var MindFlockStack = (function () {
 
   var W = typeof window !== "undefined" ? window : null;
   var READ_MS = 4000;      // the list, while the stack is on screen
+  var ANSWERED_HOLD_MS = 15000; // an answered card kept off while the server still lists it
   var SWIPE_PX = 80;       // how far a finger goes before it is a swipe
   var MOVE_PX = 8;         // less than this is a tap
   var TOAST_MS = 4000;
@@ -116,6 +117,8 @@ var MindFlockStack = (function () {
     // setting, so only Not now.
     live_check: null,
     project_production: ["later"],
+    // Is this the finish line? Agreeing is for the desk; only Let's change it.
+    finish_line: ["no"],
   };
   // What a hidden answer does that such a phone may not (the refusal's words).
   var COMPUTER_WHY = {
@@ -125,6 +128,7 @@ var MindFlockStack = (function () {
     branch_moved: "it sends work out of your computer",
     memory: "it changes a setting",
     project_production: "it changes a setting",
+    finish_line: "it agrees to a project's finish line",
   };
   // The note sheet's question: a copy of core/decisions.py _NOTE_ASKS (the
   // words of the server's own 400), kept equal by the same test.
@@ -149,6 +153,34 @@ var MindFlockStack = (function () {
   // The card's headline: the server's, as is. The desktop's big card prints
   // the same one (frontend lib/cardFace servedHeadline; judge finding 3).
   function headline(c) { return str(c && c.headline).trim(); }
+  // A failed stop whose paragraph says the cause in plain words ("2 of 43
+  // tests fail", core/decisions_story then_line): the runner's raw line,
+  // which then goes in a What it said fold, the headline stopping at
+  // "failed" (the desktop's DecisionCard saidTucked). "" otherwise.
+  function saidRaw(c) {
+    if (!c || c.kind !== "failed_stop" || !/\btests? fails?\b/.test(str(c.story))) return "";
+    var m = /^(.*?\bfailed):\s+(\S[\s\S]*)$/.exec(headline(c));
+    return m ? m[2].trim() : str(c.look_at && c.look_at.text).trim();
+  }
+  function saidHead(c) {
+    var m = saidRaw(c) ? /^(.*?\bfailed):\s+\S/.exec(headline(c)) : null;
+    return m ? m[1] : headline(c);
+  }
+  // A finish_line card's points (w152), or null when they are not whole;
+  // its hash is always a Projects page's (#projects/<id>/finish-line).
+  function finishLine(c) {
+    var f = c && c.kind === "finish_line" ? c.finish_line : null;
+    if (!f || !f.project_id || !Array.isArray(f.statements)) return null;
+    var st = f.statements.filter(function (s) { return s && str(s.text).trim(); });
+    if (!st.length) return null;
+    var h = str(f.hash);
+    return { hash: h.indexOf("#projects/") === 0 ? h : "#projects/" + encodeURIComponent(str(f.project_id)) + "/finish-line", statements: st };
+  }
+  // What proves a point, in words (kinds/served.ts proofWords).
+  var PROOF_WORDS = { merged: "merged", deployed: "deployed", checked_live: "checked live", you_said: "you say it works", tests: "tests with evidence" };
+  function proofWords(kinds) {
+    return kinds.map(function (k) { return PROOF_WORDS[k] || str(k).replace(/_/g, " "); }).join(", ");
+  }
   // A button's word without the "…" that says a note follows.
   function word(label) { return str(label).replace(/(\u2026|\.\.\.)\s*$/, "").trim(); }
   // The card's Look at line, or "" when it says nothing its headline does
@@ -223,10 +255,13 @@ var MindFlockStack = (function () {
     return "";
   }
 
-  // The card a link names: #card=<card id>. An answer id (`<card id>.<8 hex>`,
-  // what a push note carries) names its card. "" = no card in it.
+  // The card a link names: #card=<card id>, or the computer's page's own
+  // #needs-you/<card id> (not #needs-you/away…, a filter). An answer id
+  // (`<card id>.<8 hex>`, what a push note carries) names its card. "" = no
+  // card in it.
   function linkCard(hash) {
-    var m = /(?:^#|&)card=([^&]+)/.exec(str(hash)), id = "";
+    hash = str(hash);
+    var m = /(?:^#|&)card=([^&]+)/.exec(hash) || /^#needs-you\/(?!away(?:\/|$))([^/&?]+)$/.exec(hash), id = "";
     try { id = m ? decodeURIComponent(m[1]) : ""; } catch (e) { return ""; }
     return id.length > 300 ? "" : id.replace(/\.[0-9a-f]{8}$/, "");
   }
@@ -363,6 +398,20 @@ var MindFlockStack = (function () {
     var line = "Swipe " + sw.join(" \u00b7 ");
     return f.yes && f.outward ? "Yes needs a tap here, not a swipe \u00b7 " + line : line;
   }
+  // "If you don't answer" with what waits behind it when the server's
+  // sentence names nothing waiting (cardFace.ts ifNoWords).
+  function ifNoWords(text, project) {
+    var t = str(text).trim(), behind = str(project && project.behind).trim();
+    if (!t || !behind || /\bwaits? with it\b/i.test(t)) return t;
+    return t + " " + behind;
+  }
+  // A card's project line in words (cardFace.ts projectWords): null none.
+  function projectWords(p) {
+    if (!p || typeof p !== "object" || !p.id || !p.name) return null;
+    var s = p.statement && typeof p.statement === "object" ? p.statement : null;
+    var point = s && s.n && s.of ? (p.proposed ? "proposed " : "") + "point " + s.n + " of " + s.of + (s.text ? ": \u201c" + str(s.text).trim() + "\u201d" : "") : "";
+    return { name: str(p.name), point: point, behind: str(p.behind).trim() };
+  }
   function lowerFirst(s) { s = str(s); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
   // A card to check: "All 2 checks passed" / "1 of 2 checks failed: amounts
   // keep two decimals" ({ text, bad }), or null when no check ran.
@@ -381,6 +430,16 @@ var MindFlockStack = (function () {
     }
     if (running) return { text: ran.length + " passed" + wait, bad: false, running: true };
     return { text: ran.length === 1 ? "Its check passed" : "All " + ran.length + " checks passed", bad: false };
+  }
+  // What nobody checked, by name (DecisionCard.tsx uncheckedLine): "Nobody
+  // checked: A; B." or "".
+  function uncheckedLine(review) {
+    var all = review && Array.isArray(review.checks) ? review.checks : [];
+    var names = all
+      .filter(function (c) { return c && c.passed !== true && c.passed !== false && !c.running; })
+      .map(function (c) { return str(c.name).trim().replace(/[.;\s]+$/, ""); })
+      .filter(Boolean);
+    return names.length ? "Nobody checked: " + names.join("; ") + "." : "";
   }
   // "billing-export also changed export_csv.py", or "".
   function overlapLine(review) {
@@ -429,6 +488,11 @@ var MindFlockStack = (function () {
   }
   // The card to show after `id` left the list (answered, here or elsewhere):
   // the next one of its group, else the next group's first, else the first.
+  // The card the address named, when it is in `list` (else "").
+  function linkedIn(list) {
+    var id = S.linked;
+    return id && (list || []).some(function (x) { return x.id === id; }) ? id : "";
+  }
   function nextAfter(oldCards, newCards, id) {
     oldCards = oldCards || []; newCards = newCards || [];
     var live = {};
@@ -500,13 +564,16 @@ var MindFlockStack = (function () {
     confirm: "", fold: "", say: null, diff: null, timer: null, seq: 0,
     // The answer block: each card's pending change and "what it said", by id.
     abChange: {}, abSaid: {},
-    pushed: false, popping: false, sig: "", mine: {}, toastTimer: null,
+    pushed: false, popping: false, sig: "", mine: {}, offers: {}, answered: {}, toastTimer: null,
     // The answer guard (guard:begin above): the card shown, since when, and
     // the cards the person passed by hand (Not now, a swipe up), which are
     // not "changed under the thumb" when the next one comes up.
     shown: NOTHING_SHOWN, passed: {}, holdTimer: null,
     // The cards this walk has shown, for its counter (counter()).
     walk: {},
+    // One card drawn under an entry of Home's thread (inline()): { host,
+    // session, onLeave, btns, said, sig }, or null.
+    inline: null,
   };
   function H() { return W ? W.MindFlockHome : null; }
   function el(tag, cls, text) {
@@ -602,6 +669,10 @@ var MindFlockStack = (function () {
     var want = typeof arg === "string" ? { id: arg } : (arg && typeof arg === "object" ? arg : {});
     S.want = want.id || want.session ? want : null;
     if (want.id) S.id = want.id;
+    // A card the address names (`link`) ends on top: an answer to the card
+    // before it, still on its way, neither closes the stack for Home nor
+    // moves on past it.
+    if (want.link) { S.linked = str(want.id); S.homeAfter = false; }
     S.confirm = ""; S.fold = ""; S.say = null; S.diff = null;
     if (!S.isOpen) {
       S.shown = NOTHING_SHOWN;
@@ -625,6 +696,8 @@ var MindFlockStack = (function () {
   function close(fromBack) {
     if (!S.isOpen) return;
     S.isOpen = false;
+    S.homeAfter = false;
+    S.linked = "";
     clearInterval(S.timer);
     S.timer = null;
     closeSheet(true);
@@ -635,10 +708,17 @@ var MindFlockStack = (function () {
     S.pushed = false;
     var h = H();
     if (h) { h.redraw(); h.refresh(true); }
+    // Opened from Home (its card's ⋯, a card link): back to Home.
+    var T = typeof window !== "undefined" ? window.MindFlockThread : null;
+    if (T && T.back) T.back();
   }
   // Away to another screen of the page (a session): the stack's history
   // entry is left as a plain one, so Back from there comes Home.
   function leave(fn) {
+    leaveInline();
+    // A session, not Home, is where this goes.
+    var T = typeof window !== "undefined" ? window.MindFlockThread : null;
+    if (T && T.forget) T.forget();
     if (S.pushed) { try { history.replaceState(null, ""); } catch (e) {} S.pushed = false; }
     close(true);
     fn();
@@ -647,16 +727,55 @@ var MindFlockStack = (function () {
   // ---- the reads -------------------------------------------------------------
   // Only the newest read counts: one that left before an answer must not
   // bring the answered card back.
+  // F3: the server's list drops an answered card 1.3-3.3 s late. A card
+  // answered anywhere (session.answered: this phone, the desktop, its
+  // terminal) is kept off while the server still lists it, for
+  // ANSWERED_HOLD_MS at most (Home's rule, mobile-home.js); a newer prompt
+  // is a card with a new id and shows. Pure.
+  function dropAnswered(body, answered, now) {
+    for (var id in answered) if (now - answered[id] > ANSWERED_HOLD_MS) delete answered[id];
+    if (!body || !Array.isArray(body.cards)) return body;
+    var gone = 0, counts = {}, k;
+    for (k in body.counts || {}) counts[k] = body.counts[k];
+    var kept = body.cards.filter(function (c) {
+      if (!c || !answered[c.id]) return true;
+      gone += 1;
+      if (counts[c.band] > 0) counts[c.band] -= 1;
+      return false;
+    });
+    if (!gone) return body;
+    var out = {};
+    for (k in body) out[k] = body[k];
+    out.cards = kept;
+    if (body.counts) out.counts = counts;
+    if (typeof body.count === "number") out.count = Math.max(0, body.count - gone);
+    return out;
+  }
+  // An answer given anywhere to `title`'s ask: its waiting card off now,
+  // then the list read at once (mobile.js, on session.answered).
+  function answered(title) {
+    var now = Date.now(), hit = false;
+    cards().forEach(function (c) {
+      if (c && c.band === "blocked" && sameSession(c, title)) { S.answered[c.id] = now; hit = true; }
+    });
+    if (hit && S.body) {
+      settle(dropAnswered(S.body, S.answered, now), false);
+      if (S.isOpen || S.inline) paint(true);
+    }
+    if (S.root || S.inline) read();
+    return hit;
+  }
   function read() {
     var mine = ++S.seq;
     fetch("/api/decisions").then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; })
       .then(function (body) {
-        if (mine !== S.seq || !body || !S.root) return;
+        // Home's card (inline) reads before the stack's screen is mounted.
+        if (mine !== S.seq || !body || !(S.root || S.inline)) return;
         var h = H();
         if (h) h.take(body);
-        settle(body, true);
-        if (S.isOpen) paint();
+        settle(dropAnswered(body, S.answered, Date.now()), true);
+        if (S.isOpen || S.inline) paint();
       });
   }
   // Whether this phone may only answer: its own row of the Paired phones
@@ -692,6 +811,7 @@ var MindFlockStack = (function () {
       }
       S.want = null;
       if (hit) {
+        if (S.linked && S.linked === want.id) S.linked = hit.id; // a session's name: its card
         S.id = hit.id;
         if (want.note) setTimeout(function () { var c = current(); if (c && c.id === hit.id) noteSheet(c); }, 0);
       } else {
@@ -708,16 +828,50 @@ var MindFlockStack = (function () {
   }
 
   // ---- paint -----------------------------------------------------------------
+  // The card on top as an ask: the card without what only time moves (its
+  // age, updated in place). Same id and same question: the same string, and
+  // a list change does not draw it again: a press under way on its buttons
+  // is never lost to a redraw (the iPhone walk: "10 need you" → "11" between
+  // the card opening and the tap).
+  function askSig(c) {
+    if (!c) return "";
+    var o = {};
+    for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k) && k !== "age_text") o[k] = c[k];
+    return JSON.stringify(o);
+  }
+  // What the list moves on a card left on screen: its age, in place.
+  function syncAge(root, c) {
+    var age = root && root.querySelector ? root.querySelector(".v1s-age") : null;
+    if (age && c && c.age_text) age.textContent = "\u00b7 " + str(c.age_text);
+  }
+  function notNowEl() {
+    var next = el("button", "v1s-notnow", "Not now \u00b7 next card");
+    next.type = "button";
+    next.addEventListener("click", function () { go(1); });
+    return next;
+  }
   function paint(force) {
-    if (!S.root || !S.isOpen) return;
+    // A finger is down: drawn after its press (mobile-press.js).
+    if (W && W.MindFlockPress && W.MindFlockPress.hold("stack", function () { paint(force); })) return;
+    if (!S.isOpen) { paintInline(force); return; }
+    if (!S.root) return;
     var c = current();
     var f = c ? face(c, S.answerOnly) : null;
     S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
     holdButtons();
     S.els.of.textContent = c ? counter(S.body, c.id, S.walk, S.mine) : "";
     if (c) S.walk[c.id] = true;
-    var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
-    if (sig === S.sig && !force) return;
+    var sig = JSON.stringify([askSig(c), S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], c && nameOf(c)]);
+    if (sig === S.sig && !force) {
+      // The same ask: the card and its buttons stay; the age and "Not now"
+      // (which counts the list) change in place.
+      if (!c) return;
+      syncAge(S.els.cardBox, c);
+      var nn = S.els.cardBox.querySelector(".v1s-notnow"), want = showsNotNow(f, cards().length);
+      if (want && !nn) S.els.cardBox.appendChild(notNowEl());
+      else if (nn) nn.hidden = !want;
+      return;
+    }
     S.sig = sig;
     var box = S.els.cardBox, btns = S.els.btns;
     box.textContent = "";
@@ -732,12 +886,7 @@ var MindFlockStack = (function () {
     }
     btns.hidden = false;
     box.appendChild(cardEl(c, f));
-    if (showsNotNow(f, cards().length)) {
-      var next = el("button", "v1s-notnow", "Not now \u00b7 next card");
-      next.type = "button";
-      next.addEventListener("click", function () { go(1); });
-      box.appendChild(next);
-    }
+    if (showsNotNow(f, cards().length)) box.appendChild(notNowEl());
     thumbs(btns, c, f);
   }
 
@@ -763,17 +912,33 @@ var MindFlockStack = (function () {
       head.appendChild(more);
     }
     card.appendChild(head);
+    // The project its session serves (w152): name, which point, what waits.
+    var pl = projectWords(c.project);
+    // The finish line's own project, with no point: the head names it.
+    if (pl && !(c.kind === "finish_line" && !pl.point)) {
+      var pb = el("div", "v1s-project");
+      var top = el("span", "v1s-project-top");
+      top.appendChild(el("b", "", pl.name));
+      if (pl.point) top.appendChild(document.createTextNode(" \u00b7 " + pl.point));
+      pb.appendChild(top);
+      card.appendChild(pb);
+    }
+    // A session's first card offers its group as a project once (w152), in
+    // the project line's place: New project: <name>? · Make it · No.
+    var of = c.project_offer;
+    if (!pl && of && of.offer_id && !S.offers[of.offer_id]) card.appendChild(offerEl(of));
     var abm = abModel(c);
     // Each fact once (answerBlock.ts headWords): the block's box shows the
     // command, so the headline does not.
-    card.appendChild(el("h2", "v1s-hl", abm ? abHeadWords(headline(c), abm) : headline(c)));
+    card.appendChild(el("h2", "v1s-hl", abm ? abHeadWords(headline(c), abm) : saidHead(c)));
     // The card's paragraph (the server's story, the same on the desktop):
     // what it was asked, what it did or wants and why, what Yes and No do.
     if (str(c.story).trim()) card.appendChild(el("p", "v1s-story", str(c.story).trim()));
     if (abm) card.appendChild(abEl(c, abm));
     // A plan waiting for a go: the plan itself, on the card.
     if (c.kind === "plan" && c.plan && !(abm && abm.what && abm.what.plan)) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
-    var lookText = abm ? "" : lookAtText(c);
+    var raw = saidRaw(c);
+    var lookText = abm || raw ? "" : lookAtText(c);
     var url = c.look_at ? safeUrl(c.look_at.open_url) : "";
     if (lookText || url) {
       var look = el("div", "v1s-look");
@@ -792,6 +957,19 @@ var MindFlockStack = (function () {
     // A live check (wave 1.28): what was checked, step by step, and what the
     // agent saw; Yes "It works" and No "Something's wrong..." are the card's.
     if (c.kind === "live_check" && c.live_check) card.appendChild(liveCheckEl(c.live_check));
+    var fin = finishLine(c);
+    if (fin) {
+      var ol = el("ol", "v1s-finish");
+      fin.statements.forEach(function (s) {
+        var li = el("li", "v1s-finish-item", str(s.text));
+        var kinds = Array.isArray(s.proof_kinds) ? s.proof_kinds : [];
+        if (kinds.length) li.appendChild(el("span", "v1s-finish-proof", "Proof: " + proofWords(kinds)));
+        ol.appendChild(li);
+      });
+      card.appendChild(ol);
+    }
+    var unchecked = uncheckedLine(c.review);
+    if (unchecked) card.appendChild(el("p", "v1s-unchecked", unchecked));
     var chk = checksLine(c.review), ov = overlapLine(c.review);
     if (chk || ov) {
       var rv = el("div", "v1s-review");
@@ -809,7 +987,12 @@ var MindFlockStack = (function () {
       }
       card.appendChild(rv);
     }
+    // A card to check with no failed check keeps how far Yes goes in its
+    // shut Details, as the desktop does (w152): the Yes already says it.
+    var tucked = !!c.review && !(Array.isArray(c.review.checks) && c.review.checks.some(function (k) { return k && k.passed === false; }));
+    var hasDetails = (Array.isArray(c.folds) ? c.folds : []).some(function (fd) { return fd && fd.id === "details"; });
     var fl = farLine(c, S.answerOnly);
+    var farEl = null;
     if (fl) {
       var far = el("p", "v1s-far");
       // The desktop's FarChip FAR_LEAD.
@@ -826,9 +1009,14 @@ var MindFlockStack = (function () {
         far.appendChild(el("b", "", fl.words));
       }
       if (fl.rule) far.appendChild(el("span", "v1s-far-rule", " \u00b7 " + fl.rule));
-      card.appendChild(far);
+      farEl = far;
     }
+    if (farEl && (!tucked || !hasDetails)) card.appendChild(farEl);
     var folds = Array.isArray(c.folds) ? c.folds : [];
+    // A question answered here: Details (repo, branch, route) helps nobody
+    // decide, so it is not offered (w152, the desktop's too).
+    if (abm && abm.shape === "question") folds = folds.filter(function (fd) { return fd && fd.id !== "details"; });
+    if (raw) folds = [{ id: "said", title: "What it said", body: raw }].concat(folds);
     if (folds.length) {
       var row = el("div", "v1s-folds");
       folds.forEach(function (fd) {
@@ -838,7 +1026,8 @@ var MindFlockStack = (function () {
         b.setAttribute("aria-expanded", on ? "true" : "false");
         b.appendChild(icon(on ? "chev-d" : "chev-r", 12));
         b.appendChild(document.createTextNode(" " + str(fd.title)));
-        if (fd.counts) b.appendChild(el("span", "v1s-counts", str(fd.counts)));
+        // "0✓ 0✗": nothing ran, which "Nobody checked" already says.
+        if (fd.counts && !(unchecked && /^0\D+0\D*$/.test(str(fd.counts).trim()))) b.appendChild(el("span", "v1s-counts", str(fd.counts)));
         b.addEventListener("click", function () {
           S.fold = on ? "" : fd.id;
           if (S.fold === "files") readDiff(c);
@@ -849,6 +1038,7 @@ var MindFlockStack = (function () {
       card.appendChild(row);
       var open = folds.filter(function (fd) { return fd.id === S.fold; })[0];
       if (open) card.appendChild(foldBody(c, open));
+      if (open && open.id === "details" && farEl && tucked) card.appendChild(farEl);
     }
     if (f.quiet.length) {
       var q = el("div", "v1s-quiet");
@@ -863,6 +1053,14 @@ var MindFlockStack = (function () {
     }
     if (f.why && !(abSheet(abm) && S.hooks.ask)) card.appendChild(el("p", "v1s-why", f.why));
     if (f.computer) card.appendChild(el("p", "v1s-computer", f.computer));
+    // What happens if nobody answers (w150), the server's sentence as is.
+    var ifno = ifNoWords(str(c.if_no_answer && c.if_no_answer.text), c.project);
+    if (ifno) {
+      var np = el("p", "v1s-if-no");
+      np.appendChild(el("b", "", "If you don't answer:"));
+      np.appendChild(document.createTextNode(" " + ifno));
+      card.appendChild(np);
+    }
     card.appendChild(el("p", "v1s-hint", hint(f)));
     if (S.say && S.say.id === c.id && S.say.text) {
       var say = el("p", "v1s-say", S.say.text);
@@ -873,6 +1071,37 @@ var MindFlockStack = (function () {
     stamp.setAttribute("aria-hidden", "true");
     card.appendChild(stamp);
     return card;
+  }
+
+  // The project offer's line. Make it keeps the group as a project; No says
+  // it is not one, and it is never offered again. Either takes the line away.
+  function offerEl(of) {
+    var p = el("p", "v1s-offer");
+    var t = el("span", "v1s-offer-text");
+    t.appendChild(document.createTextNode("New project: "));
+    t.appendChild(el("b", "", str(of.name)));
+    t.appendChild(document.createTextNode("?"));
+    p.appendChild(t);
+    [["Make it", "/api/projects/make"], ["No", "/api/projects/not-one"]].forEach(function (a) {
+      var b = el("button", "v1s-qbtn", a[0]);
+      b.type = "button";
+      b.addEventListener("click", function () {
+        S.offers[of.offer_id] = true;
+        paint(true);
+        fetch(a[1], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ offer_id: of.offer_id }) })
+          .then(function (r) {
+            if (!(r.status >= 200 && r.status < 300)) throw new Error(String(r.status));
+            if (a[0] === "Make it") toast("Made the project " + str(of.name), "");
+          })
+          .catch(function () {
+            delete S.offers[of.offer_id];
+            toast("Not sent", "Try again in a moment");
+            paint(true);
+          });
+      });
+      p.appendChild(b);
+    });
+    return p;
   }
 
   // An open fold: its lines; Files lists the changed files and a file opens
@@ -918,6 +1147,19 @@ var MindFlockStack = (function () {
         body.appendChild(pre);
       }
     });
+    // Under the files, once they are open: the session's whole diff, as on
+    // the desktop's Diff tab (mobile.js's diff hook). Nothing on the card's
+    // face: the fold is where its changes are judged.
+    var title = c.session && c.session.title ? str(c.session.title) : "";
+    if (title && typeof S.hooks.diff === "function") {
+      var all = el("button", "v1s-file v1s-file-all");
+      all.type = "button";
+      all.style.minHeight = "44px";
+      all.appendChild(el("span", "v1s-grow", "All changes, as on the desktop's Diff tab"));
+      all.appendChild(icon("chev-r", 14));
+      all.addEventListener("click", function () { S.hooks.diff(title); });
+      body.appendChild(all);
+    }
     return body;
   }
   function readDiff(c, then) {
@@ -1011,8 +1253,9 @@ var MindFlockStack = (function () {
   // headWords): "Wants to run a command: uv add redis" -> "Wants to run a
   // command".
   function abHeadWords(hl, m) {
-    var nm = function (x) { return str(x).trim().replace(/[\s.?!\u2026:]+$/, "").toLowerCase(); };
-    if (m && m.shape === "question" && (m.steps || nm(m.title) === nm(hl))) return "Has a question for you";
+    // A question in steps says how many it asks (each step's question is
+    // the block's title); a question alone is the headline itself (w152).
+    if (m && m.shape === "question" && m.steps) return m.steps.of > 1 ? "Has " + m.steps.of + " questions for you" : "Has a question for you";
     var cmd = str(m && m.what && m.what.command);
     var i = hl.indexOf(": ");
     if (!cmd || i < 0) return hl;
@@ -1057,8 +1300,9 @@ var MindFlockStack = (function () {
     // Said once (answerBlock.ts stepTitle): a question's headline is it,
     // except on a later step, whose question is new.
     var norm = function (x) { return str(x).trim().replace(/[\s.?!\u2026:]+$/, "").toLowerCase(); };
-    // The card's headline left the question to the block (abHeadWords).
-    var titled = q || norm(m.title) !== norm(headline(c));
+    // A question alone is the card's headline (abHeadWords): the block says
+    // it only in steps, or when the headline says something else.
+    var titled = (q && !!m.steps) || norm(m.title) !== norm(headline(c));
     if (titled) head.appendChild(el("b", "v1s-ab-title", str(m.title)));
     var st = m.steps && m.steps.of > 1 && !m.steps.review ? str(m.steps.at) + " of " + str(m.steps.of) : "";
     if (st) head.appendChild(el("span", "v1s-ab-step", st));
@@ -1069,7 +1313,10 @@ var MindFlockStack = (function () {
       var ul = el("ul", "v1s-ab-choices");
       m.answers.forEach(function (a) {
         if (a.kind === "chat" || a.kind === "text") return;
-        ul.appendChild(el("li", a.checked ? "v1s-ab-on" : "", (m.multi ? (a.checked ? "\u2611 " : "\u2610 ") : str(a.n) + ". ") + str(a.label) + (a.says ? " \u2014 " + str(a.says) : "")));
+        var li = el("li", a.checked ? "v1s-ab-on" : "", (m.multi ? (a.checked ? "\u2611 " : "\u2610 ") : str(a.n) + ". ") + str(a.label));
+        if (a.pick) li.appendChild(el("span", "v1s-pick", "the agent's pick"));
+        if (a.says) li.appendChild(document.createTextNode(" \u2014 " + str(a.says)));
+        ul.appendChild(li);
       });
       box.appendChild(ul);
     }
@@ -1139,21 +1386,21 @@ var MindFlockStack = (function () {
     if (abSheet(abm) && c.session && c.session.title && S.hooks.ask) {
       btns.classList.add("v1s-rows", "v1s-ab-rows");
       btn("v1s-answer v1s-yes", "", "Answer here", abm.multi ? "Tick the boxes, then Next or Submit" : "Pick, then the next question", function () {
-        if (!S.hooks.ask(c.session.title)) openSession(c);
+        if (!askSheet(c.session.title)) openSession(c);
       });
       return;
     }
     if (f.reply && c.session && c.session.title) {
       btns.classList.add("v1s-rows", "v1s-ab-rows");
       btn("v1s-answer v1s-yes", "", "Answer\u2026", "Type your answer; it goes to the agent", function () {
-        if (!(S.hooks.ask && S.hooks.ask(c.session.title))) openSession(c);
+        if (!(S.hooks.ask && askSheet(c.session.title))) openSession(c);
       });
       return;
     }
     var abo = abm && !abSheet(abm) ? abOps(c, f, abm) : [];
     if (abm && abo.some(Boolean)) {
       btns.classList.add("v1s-rows", "v1s-ab-rows");
-      var sheet = c.session && c.session.title && S.hooks.ask ? function () { if (!S.hooks.ask(c.session.title)) openSession(c); } : null;
+      var sheet = c.session && c.session.title && S.hooks.ask ? function () { if (!askSheet(c.session.title)) openSession(c); } : null;
       abm.answers.forEach(function (a, i) {
         var op = abo[i];
         // "Type something else" and "Chat about this": the question sheet,
@@ -1167,6 +1414,12 @@ var MindFlockStack = (function () {
           if (a.field === "why" && f.note) noteSheet(c); else press(c, op, str(a.label));
         });
         b.setAttribute("data-key", str(a.n));
+        // The agent's own pick, marked beside its words (w152).
+        if (a.pick) {
+          for (var k = 0; k < b.childNodes.length; k++) {
+            if (b.childNodes[k].tagName === "B") { b.childNodes[k].appendChild(el("span", "v1s-pick", "the agent's pick")); break; }
+          }
+        }
       });
       // The same command asked by other sessions: Yes in each, named
       // (answerBlock.ts alsoWords), as on the desktop.
@@ -1306,11 +1559,66 @@ var MindFlockStack = (function () {
     return box;
   }
 
+  // ---- one card under an entry of Home's thread ----------------------------------
+  // inline(host, session, onLeave): the card of that session drawn into
+  // host, with its answer block and buttons, answered by press() here, under
+  // the same guard; inline(null) lets it go. onLeave: called before anything
+  // here takes the person away from Home (a sheet, the session, a view).
+  function inline(host, session, onLeave) {
+    if (!host) { S.inline = null; return; }
+    // The same card again: what it asks may have changed; read it again.
+    if (S.inline && S.inline.host === host && S.inline.session === str(session)) { paintInline(true); read(); return; }
+    S.inline = { host: host, session: str(session), onLeave: onLeave || null, btns: null, said: "", sig: "" };
+    var h = H();
+    if (h && h.decisions() && !S.body) S.body = h.decisions();
+    paintInline(true);
+    read();
+    readPhone();
+  }
+  // The phone's question sheet (mobile.js askOpenFor), from Home first.
+  function askSheet(t) {
+    leaveInline();
+    return S.hooks.ask(t);
+  }
+  function leaveInline() {
+    var I = S.inline;
+    if (I && !S.isOpen && I.onLeave) I.onLeave();
+  }
+  function inlineCard() {
+    var I = S.inline, hit = null;
+    if (!I) return null;
+    cards().forEach(function (c) { if (!hit && sameSession(c, I.session)) hit = c; });
+    return hit;
+  }
+  function paintInline(force) {
+    if (W && W.MindFlockPress && W.MindFlockPress.hold("stack-inline", function () { paintInline(force); })) return;
+    var I = S.inline;
+    if (!I || !I.host) return;
+    var c = inlineCard();
+    var f = c ? face(c, S.answerOnly) : null;
+    S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
+    var sig = JSON.stringify([askSig(c), S.answerOnly, S.busy, S.say, I.said, !!S.body, c && nameOf(c)]);
+    if (sig === I.sig && !force) { syncAge(I.host, c); holdButtons(); return; }
+    I.sig = sig;
+    I.host.textContent = "";
+    I.btns = null;
+    if (!c) {
+      I.host.appendChild(el("p", "v1s-say", I.said || (S.body ? "Nothing to answer here now." : "Reading what it asks\u2026")));
+      return;
+    }
+    I.host.appendChild(cardEl(c, f));
+    var btns = el("div", "v1s-btns");
+    thumbs(btns, c, f);
+    I.host.appendChild(btns);
+    I.btns = btns;
+    holdButtons();
+  }
+
   // ---- answering --------------------------------------------------------------
   // The buttons dim for the guard's half second after the card shown
   // appeared or became another question (the desktop's [data-not-yet]).
   function holdButtons() {
-    var b = S.els && S.els.btns;
+    var b = S.isOpen ? S.els && S.els.btns : S.inline && S.inline.btns;
     if (!b) return;
     var left = S.shown.face ? ANSWER_GUARD_MS - (Date.now() - S.shown.at) : 0;
     clearTimeout(S.holdTimer);
@@ -1340,6 +1648,9 @@ var MindFlockStack = (function () {
     if (!c || S.busy) return;
     op = str(op);
     if (op === "open") { openSession(c); return; }
+    // The finish line's No opens it on the page to change it: no answer.
+    var fin = op === "no" ? finishLine(c) : null;
+    if (fin) { if (typeof location !== "undefined") location.assign("/" + fin.hash); return; }
     // Words the person wrote (a No's reason) took longer than the guard.
     if (!note && guardRefuses(c)) return;
     S.busy = c.id;
@@ -1373,8 +1684,13 @@ var MindFlockStack = (function () {
           // route finished"), comes first.
           toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), str(j.said) || (op === "no" && str(j.outcome)) || str(j.effect));
           var rest = cards().filter(function (x) { return x.id !== c.id; });
-          var next = nextAfter(before, rest, c.id);
+          if (S.linked === c.id) S.linked = "";
+          // The card the address named meanwhile is next, before the rest.
+          var next = linkedIn(rest) || nextAfter(before, rest, c.id);
           S.body = Object.assign({}, S.body, { cards: rest });
+          // Answered from a sheet opened on Home's card: back to Home (its
+          // thread shows what the answer did), not on to the next card.
+          if (S.homeAfter) { close(); return; }
           S.id = next;
           S.confirm = ""; S.fold = ""; S.diff = null;
           paint(true);
@@ -1405,6 +1721,7 @@ var MindFlockStack = (function () {
   }
 
   function toast(title, sub) {
+    if (!S.isOpen && S.inline) { S.inline.said = title + (sub ? " \u2014 " + sub : ""); paintInline(true); return; }
     var t = S.els.toast;
     t.textContent = "";
     t.appendChild(el("b", "", title));
@@ -1416,6 +1733,9 @@ var MindFlockStack = (function () {
 
   // ---- the sheets: the note, and ⋯ ---------------------------------------------
   function openSheet(id, mode, label) {
+    // From a card under Home's entry: the stack, at that card, under the
+    // sheet; when the sheet closes the stack goes too, and Home is back.
+    if (!S.isOpen && S.inline) { leaveInline(); open(id); S.homeAfter = true; }
     var sh = S.els.sheet;
     sh.textContent = "";
     sh.className = "v1s-sheet v1s-sheet-" + mode;
@@ -1433,6 +1753,10 @@ var MindFlockStack = (function () {
     S.els.sheet.hidden = true;
     S.els.layer.hidden = true;
     S.els.sheet.textContent = "";
+    // Opened from Home's card: Cancel (or Escape, or the backdrop) closes
+    // the stack too, and Home is back. Quiet: an answer is on its way (press
+    // closes the stack once it is in), or the stack itself is closing.
+    if (S.homeAfter && !quiet && S.isOpen) { close(); return; }
     if (!quiet && S.isOpen) paint(true);
   }
   // Over the keyboard: the visual viewport's bottom, not the layout's.
@@ -1898,11 +2222,15 @@ var MindFlockStack = (function () {
   }
 
   return {
-    mount: mount, open: open, close: close,
+    mount: mount, open: open, close: close, inline: inline,
     isOpen: function () { return S.isOpen; },
+    answered: answered,
+    // The list read now (mobile.js, on decisions.changed).
+    refresh: function () { if (S.root || S.inline) read(); },
+    dropAnswered: dropAnswered,
     // the pure rules, for the tests
-    face: face, answerRows: answerRows, swipe: swipe, act: act, hint: hint, productionProblem: productionProblem, stepMark: stepMark, showsNotNow: showsNotNow, readyLine: readyLine, prodSuggest: prodSuggest, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
-    headline: headline, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
+    face: face, answerRows: answerRows, swipe: swipe, act: act, hint: hint, productionProblem: productionProblem, stepMark: stepMark, showsNotNow: showsNotNow, readyLine: readyLine, prodSuggest: prodSuggest, checksLine: checksLine, uncheckedLine: uncheckedLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
+    headline: headline, projectWords: projectWords, ifNoWords: ifNoWords, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, lookLabel: lookLabel, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,

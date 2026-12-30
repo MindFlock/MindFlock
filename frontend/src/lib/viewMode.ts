@@ -50,7 +50,7 @@ export const VIEWS: readonly MainView[] = ["grid", "routes", "decisions"];
  * old names, so saved layouts don't break; the hashes say the new words
  * (lib/surfaceHash). */
 export const viewLabel = (v: MainView) =>
-  v === "sky" ? "Canvas" : v === "routes" ? "Routes" : v === "decisions" ? "Needs you" : v === "reports" ? "Reports" : "Terminals";
+  v === "sky" ? "Canvas" : v === "routes" ? "Routes" : v === "decisions" ? "Needs you" : v === "projects" ? "Projects" : v === "reports" ? "Numbers" : "Terminals";
 
 /** The name a view had before 1.0 (SPEC §14.4 "What moved"), said once in
  * its tooltip so people who learned the old word still find it; the palette
@@ -69,7 +69,8 @@ export const VIEW_BLURB: Record<MainView, string> = {
   routes: "Your saved routes, what runs by itself, and the Canvas",
   sky: "Every task as a line on one map: where each one is, and what comes next",
   decisions: "Everything that waits on you, one card at a time or as a list",
-  reports: "How the work and each project are doing",
+  projects: "Each piece of work and its finish line: which one is slipping, and why",
+  reports: "Projects' numbers: merged, sent back, usage and what couldn't be done",
 };
 
 /** The pages drawn over the view (store `openDialog`), not dialogs. */
@@ -159,15 +160,14 @@ export function registerSkyHost(h: SkyHost): () => void {
 }
 
 /** Ctrl/Alt+N, + New and the empty states: in the sky, a card where you are
- * looking (the sky's New dialog); on a phone-narrow window, the dialog;
- * anywhere else Home's field with New session chosen (its Options is the
- * dialog's full form). */
+ * looking (the sky's New dialog); anywhere else, a phone-narrow window too,
+ * Home's field with New session chosen (its Options is the dialog's full
+ * form). */
 export function newSession() {
   const s = useUi.getState();
   // Ctrl+P open: New in the box itself, the terminal still in sight.
   if (s.openDialog === "palette" && topBoxNew.now) return topBoxNew.now();
   if (s.view === "sky" && !s.narrow && _sky && !s.openDialog) _sky.newHere();
-  else if (s.narrow) s.openDialogFor("new-session");
   else openHomeNew();
 }
 

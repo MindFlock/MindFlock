@@ -44,6 +44,7 @@ import WebKit
     private(set) var allow = AllowList([])
     var caps = Bridge.Caps()
     private let scriptHandler = WeakScriptHandler()
+    private var pressTrace: PressTrace.Handler?  // live UI test only
 
     static var appVersion: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -72,6 +73,10 @@ import WebKit
         // env(safe-area-inset-*) (spike 1: the head clears the Dynamic Island,
         // the Dispatch bar sits above the home bar).
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        // The back swipe goes back through the page's own history (/m pushes
+        // an entry for a session, a card, a sheet); never to another computer
+        // (`NavigationPolicy.decide(backForward:)`).
+        webView.allowsBackForwardNavigationGestures = true
         #if DEBUG
         webView.isInspectable = true
         #endif
@@ -108,10 +113,54 @@ import WebKit
         ucc.addUserScript(WKUserScript(source: Bridge.script(caps: caps, computer: s.computer, app: app),
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true,
                                        in: .page))
+        PressTrace.install(ucc, handler: &pressTrace)
         current = s.origin
         guard let url = s.origin.url(path: s.path) else { return }
         Log.web.info("load \(s.origin.host, privacy: .private)")
         webView.load(URLRequest(url: url))
+    }
+
+    /// The fragment to set on the page already showing instead of loading
+    /// `path` again: `path` is the phone page with a fragment (`/m#card=…`,
+    /// `/m#projects/…`) and the web view shows that computer's `/m`. nil:
+    /// load it. A page loaded with the fragment opens the card before Home
+    /// has read its list, and Home then covers it (w156); set in place, the
+    /// page's own `hashchange` opens it over Home.
+    nonisolated static func inPlaceFragment(showing url: URL?, current: Origin?, path: String) -> String? {
+        guard let url, let current, Origin(url: url) == current, url.path == "/m" || url.path == "/m/",
+              path.hasPrefix("/m#"), path.count > 3 else { return nil }
+        return String(path.dropFirst(2))
+    }
+
+    /// Moves the page already showing to `path`'s fragment, in place. False:
+    /// it has to be loaded.
+    func moveInPlace(to path: String) -> Bool {
+        guard !webView.isLoading,
+              let frag = Self.inPlaceFragment(showing: webView.url, current: current, path: path),
+              let lit = try? JSONSerialization.data(withJSONObject: frag, options: .fragmentsAllowed)
+        else { return false }
+        let js = "location.hash = " + String(decoding: lit, as: UTF8.self) + "; true"
+        webView.evaluateJavaScript(js, in: nil, in: .page) { _ in }
+        return true
+    }
+
+    /// Whether the page this web view still holds is alive: it answers
+    /// `StallPolicy.probe` within `within` seconds.
+    func pageAnswers(within: TimeInterval = StallPolicy.pageAnswersWithin) async -> Bool {
+        guard current != nil, !webView.isLoading else { return false }
+        final class Once { var done = false }
+        let once = Once()
+        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            func finish(_ v: Bool) {
+                guard !once.done else { return }
+                once.done = true
+                cont.resume(returning: v)
+            }
+            webView.evaluateJavaScript(StallPolicy.probe, in: nil, in: .page) { result in
+                if case .success(let v) = result { finish(StallPolicy.alive(v)) } else { finish(false) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + within) { finish(false) }
+        }
     }
 
     /// Forgets the page and every sign-in cookie (sign-out, last computer gone).
@@ -252,7 +301,17 @@ extension WebShell: WKNavigationDelegate {
             url: action.request.url,
             isMainFrame: action.targetFrame?.isMainFrame ?? true,
             userTapped: action.navigationType == .linkActivated,
-            current: current, allow: allow)
+            current: current, allow: allow, backForward: action.navigationType == .backForward)
+        if action.targetFrame?.isMainFrame ?? true {
+            let word: String
+            switch decision {
+            case .allow: word = "allow"
+            case .openInSafari: word = "Safari"
+            case .switchComputer: word = "another computer"
+            case .refuse: word = "refuse"
+            }
+            Log.web.info("navigation: \(action.request.url?.path ?? "?", privacy: .public) (type \(action.navigationType.rawValue, privacy: .public)): \(word, privacy: .public)")
+        }
         carryOut(decision, decisionHandler)
     }
 
@@ -280,6 +339,9 @@ extension WebShell: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+        if response.isForMainFrame {
+            Log.web.info("navigation: answered \((response.response as? HTTPURLResponse)?.statusCode ?? 0, privacy: .public), shows: \(response.canShowMIMEType, privacy: .public)")
+        }
         guard response.canShowMIMEType else { decisionHandler(.cancel); return }
         if response.isForMainFrame, (response.response as? HTTPURLResponse)?.statusCode == 401 {
             host?.webShellUnauthorized()
@@ -287,7 +349,12 @@ extension WebShell: WKNavigationDelegate {
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        Log.web.info("navigation: committed")
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Log.web.info("navigation: finished")
         host?.webShellFinishedLoading()
     }
 
@@ -301,6 +368,7 @@ extension WebShell: WKNavigationDelegate {
 
     private func failed(_ error: Error) {
         let e = error as NSError
+        Log.web.info("navigation: ended \(e.domain, privacy: .public) \(e.code, privacy: .public) (loading: \(self.webView.isLoading, privacy: .public))")
         // Our own cancels (policy, a new load) are not failures.
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }

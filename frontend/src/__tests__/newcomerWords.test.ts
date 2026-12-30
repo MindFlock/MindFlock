@@ -7,14 +7,14 @@
 
 import { describe, expect, it } from "vitest";
 import { whatsNewLabel } from "../components/help/HelpMenu";
-import { consentShown } from "../components/firstrun/StepAgent";
-import { JOIN_ASK } from "../components/firstrun/FirstRun";
+import { CONSENT_LINE } from "../components/firstrun/StepAgent";
 import { BUILTIN_PRESETS } from "../lib/presets";
 import { FOLD_WORDS } from "../components/dialogs/NewSessionDialog";
 import { NO_PROOF } from "../components/todo/review/CheckCardDetail";
 import TOPBAR from "../components/TopBar.tsx?raw";
 import DIALOG from "../components/dialogs/NewSessionDialog.tsx?raw";
-import FIRSTRUN from "../components/firstrun/FirstRun.tsx?raw";
+import FOUND from "../components/firstrun/FoundLine.tsx?raw";
+import JOIN from "../components/firstrun/JoinFlock.tsx?raw";
 
 describe("the version", () => {
   it("the logo's tooltip says the running version, as Help does", () => {
@@ -26,14 +26,12 @@ describe("the version", () => {
 });
 
 describe("the first screen", () => {
-  it("Join your flock… is said for whom, first", () => {
-    expect(JOIN_ASK).toBe("Already use MindFlock on another computer?");
-    expect(FIRSTRUN.indexOf("{JOIN_ASK}")).toBeLessThan(FIRSTRUN.indexOf("Join your flock…\n"));
+  it("joining is offered with where the other MindFlock is, first", () => {
+    expect(FOUND).toMatch(/MindFlock is already on \{[^}]+\}\.[\s\S]{0,160}?Join it\s*<\/button>/);
   });
   it("the install sentence only under an agent MindFlock would install", () => {
-    for (const state of ["missing", "installing", "failed"] as const) expect(consentShown({ name: "a", label: "A", state })).toBe(true);
-    for (const state of ["signed-in", "sign-in", "installed", "api-key"] as const) expect(consentShown({ name: "a", label: "A", state })).toBe(false);
-    expect(consentShown(undefined)).toBe(false);
+    expect(CONSENT_LINE).toBe("It installs into your home folder and may ask for your password once.");
+    expect(JOIN).toContain('{tile.state === "missing" || tile.state === "failed" ? <p className="fr-agent-consent">{CONSENT_LINE}</p> : null}');
   });
 });
 

@@ -18,13 +18,16 @@ import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { baseName, fitPlace, saveIdeas, type PlanChange, type PlanItem } from "./newPlan";
 import type { HomeComputer } from "./homeApi";
+import { KEEP_LABELS, type PlanKeepKind } from "./keepPlan";
+import { concurrencyChoices, groupFor, type GroupChoice } from "./groupPlan";
+import { SERVER_NO_TOGETHER } from "../../lib/laneActions";
 
 /** A chip that opens a menu of choices. */
-function MenuChip({ icon, label, title, entries }: { icon: IconName; label: string; title: string; entries: () => MenuEntry[] }) {
+function MenuChip({ icon, label, title, entries, ask }: { icon: IconName; label: string; title: string; entries: () => MenuEntry[]; ask?: boolean }) {
   const m = useMenuTrigger();
   return (
     <>
-      <button type="button" className={chipClass() + " home-plan-chip"} title={title} {...m.triggerProps}>
+      <button type="button" className={chipClass({ outline: ask }) + " home-plan-chip" + (ask ? " is-ask" : "")} title={title} {...m.triggerProps}>
         <Icon name={icon} size={12} />
         <span className="ui-chip-label">{label}</span>
       </button>
@@ -96,7 +99,7 @@ function Chips({ item, computers, change }: { item: PlanItem; computers: HomeCom
       ...(item.repo ? [{ id: "now", label: item.repo.name, checked: true, sub: item.repo.why || undefined, onSelect: () => {} }] : []),
       ...repos.map((r) => ({ id: "r:" + r.path, label: r.name, sub: r.path, onSelect: () => change({ repo: { path: r.path, name: r.name } }) })),
       { kind: "group" as const },
-      { id: "none", label: "No project", checked: !item.repo, onSelect: () => change({ repo: null }) },
+      { id: "none", label: "No project", checked: !item.repo && !!item.repo_picked, onSelect: () => change({ repo: null }) },
       {
         id: "other",
         label: "Another folder…",
@@ -127,11 +130,45 @@ function Chips({ item, computers, change }: { item: PlanItem; computers: HomeCom
   ];
   return (
     <div className="home-plan-chips">
-      <MenuChip icon="folder" label={item.repo ? item.repo.name : "No project"} title="Project" entries={project} />
+      <MenuChip
+        icon="folder"
+        label={item.repo ? item.repo.name : item.repo_picked ? "No project" : "Pick a project"}
+        title="Project"
+        entries={project}
+        ask={!item.repo && !item.repo_picked}
+      />
       <MenuChip icon="device" label={item.computer.this_computer ? "This computer" : item.computer.name} title="Computer" entries={computer} />
       <NameChip name={item.name} onName={(name) => change({ name })} />
       <MenuChip icon="agent" label={item.agent || "Agent"} title="Agent" entries={agent} />
       <MenuChip icon="route" label={item.route.label || "Just the agent"} title="Route" entries={route} />
+    </div>
+  );
+}
+
+/** Several new lines, as one group: one PR for all of them or each its
+ * own, and how many run at once. Quiet until there are several lines (the
+ * caller draws it only then, groupShows). `togetherOk`: the server can
+ * make one PR for a group (caps.team_runs.together). */
+export function PlanGroup({ n, choice, onChoice, togetherOk }: { n: number; choice: GroupChoice; onChoice: (c: GroupChoice) => void; togetherOk: boolean }) {
+  const g = groupFor(choice, n);
+  const pr = (): MenuEntry[] => [
+    { id: "g:each", label: "Each its own PR", checked: g.grouping === "each", onSelect: () => onChoice({ ...choice, grouping: "each" }) },
+    {
+      id: "g:together",
+      label: "One PR for all " + n,
+      checked: g.grouping === "together",
+      disabled: togetherOk ? undefined : SERVER_NO_TOGETHER,
+      onSelect: () => onChoice({ ...choice, grouping: "together" }),
+    },
+  ];
+  const pace = (): MenuEntry[] => [
+    { id: "c:all", label: "All at once", checked: g.concurrency >= n, onSelect: () => onChoice({ ...choice, concurrency: 0 }) },
+    ...concurrencyChoices(n).map((k) => ({ id: "c:" + k, label: k + " at a time", checked: g.concurrency === k, onSelect: () => onChoice({ ...choice, concurrency: k }) })),
+  ];
+  return (
+    <div className="home-plan-group" aria-label={"How the " + n + " start"}>
+      <MenuChip icon="pr" label={g.grouping === "together" ? "One PR for all " + n : "Each its own PR"} title="Pull requests" entries={pr} />
+      <MenuChip icon="queue" label={g.concurrency >= n ? "All at once" : g.concurrency + " at a time"} title="How many at once" entries={pace} />
     </div>
   );
 }
@@ -193,8 +230,23 @@ export function PlanCard({
 
 /** Options, under the plan: New's full form (the same controls in the same
  * order: folder, branch, model, account, plan first, launch flags…), and
- * what New's Start ▾ offered instead of starting. */
-export function PlanOptions({ text, first, onSaved }: { text: string; first: PlanItem | null; onSaved: () => void }) {
+ * what New's Start ▾ offered instead of starting: Save as an idea, and the
+ * panels under the cards (PlanKeep: Schedule it instead…, Save this
+ * setup…, File it as a ticket… for one line). */
+export function PlanOptions({
+  text,
+  first,
+  onSaved,
+  onKeep,
+  several = false,
+}: {
+  text: string;
+  first: PlanItem | null;
+  onSaved: () => void;
+  /** Opens one of the panels under the cards (PlanKeep). */
+  onKeep: (k: PlanKeepKind) => void;
+  several?: boolean;
+}) {
   const m = useMenuTrigger();
   const words = text.trim();
   const ui = () => useUi.getState();
@@ -204,7 +256,7 @@ export function PlanOptions({ text, first, onSaved }: { text: string; first: Pla
       label: "All of New's choices…",
       sub: "Folder, branch, model, account, plan first, launch flags",
       icon: "gear",
-      onSelect: () => ui().openNewWith(words, { batch: false, form: { repo: first?.repo?.path || "", program: first?.agent || "", model: "" } }),
+      onSelect: () => ui().openNewWith(words, { repo: first?.repo?.path || "", program: first?.agent || "", model: "" }),
     },
     {
       id: "idea",
@@ -220,13 +272,10 @@ export function PlanOptions({ text, first, onSaved }: { text: string; first: Pla
           (err: unknown) => toast("Couldn't save it: " + (err instanceof Error ? err.message : String(err)), { error: true })
         ),
     },
-    {
-      id: "more",
-      label: "Schedule it, save the setup or file a ticket…",
-      sub: "In New's window, with these words",
-      icon: "schedule",
-      onSelect: () => ui().openNewWith(words, { batch: false }),
-    },
+    { kind: "group" },
+    { id: "schedule", label: several ? "Schedule them instead…" : KEEP_LABELS.schedule, sub: "At a time you pick; nothing starts now", icon: "schedule", onSelect: () => onKeep("schedule") },
+    { id: "save-setup", label: KEEP_LABELS.setup, sub: "The agent, the project and the route, for next time", icon: "star", onSelect: () => onKeep("setup") },
+    ...(several ? [] : [{ id: "ticket", label: KEEP_LABELS.ticket, sub: "Your words as its brief, in the tracker you pick", icon: "incoming" as const, onSelect: () => onKeep("ticket") }]),
   ];
   return (
     <>

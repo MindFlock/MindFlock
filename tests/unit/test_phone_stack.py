@@ -1236,3 +1236,584 @@ def test_it_works_draws_quiet_beside_yes_in_the_bar():
     bar = bar[: bar.index("\n  }\n")]
     assert bar.index("f.beside.forEach") < bar.index("if (f.yes) {")
     assert 'btn("v1s-beside", "",' in bar
+
+
+def test_a_card_reads_top_to_bottom_project_headline_paragraph_answers_then_if_no_answer():
+    """Needs you reworked (w152), on the phone too: the project line (name,
+    which point, what waits behind it), the headline that is the question
+    itself, the one paragraph, the answers with the agent's pick marked, and
+    "If you don't answer" last; a card with none of the new fields (an older
+    computer's) draws neither line."""
+    choice = _card(
+        kind="choice",
+        cid="q1",
+        glyph="k-question",
+        headline="A4 or US Letter for the invoice PDF?",
+        story="The PDF invoice is laid out and 14 of 20 tests pass.",
+        yes=None,
+        no=None,
+        extras=[],
+        folds=[
+            {
+                "id": "details",
+                "title": "Details",
+                "body": "Repo: acme-web\nBranch: feat/pdf",
+            }
+        ],
+        project={
+            "id": "p-inv",
+            "name": "Invoice export",
+            "proposed": True,
+            "statement": {
+                "id": "s5",
+                "n": 5,
+                "of": 6,
+                "text": "Each invoice can be downloaded as a PDF",
+            },
+            "behind": "Sam's sign-off waits behind it.",
+        },
+        if_no_answer={
+            "text": "Nothing happens, it waits. Point 5 waits with it, and so does Sam."
+        },
+        choice={
+            "options": [
+                {
+                    "key": "1",
+                    "label": "A4",
+                    "op": "pick_1",
+                    "desc": "Finishes the 6 tests on A4.",
+                },
+                {
+                    "key": "2",
+                    "label": "US Letter",
+                    "op": "pick_2",
+                    "desc": "The same, on US Letter.",
+                },
+            ]
+        },
+        answer={
+            "shape": "question",
+            "title": "A4 or US Letter for the invoice PDF?",
+            "what": {},
+            "steps": None,
+            "multi": False,
+            "review": [],
+            "answers": [
+                {
+                    "n": "1",
+                    "key": "1",
+                    "label": "A4",
+                    "says": "Finishes the 6 tests on A4.",
+                    "kind": "choice",
+                    "field": None,
+                    "checked": None,
+                    "pick": True,
+                },
+                {
+                    "n": "2",
+                    "key": "2",
+                    "label": "US Letter",
+                    "says": "The same, on US Letter.",
+                    "kind": "choice",
+                    "field": None,
+                    "checked": None,
+                    "pick": False,
+                },
+            ],
+        },
+    )
+    old = _card(cid="p2")
+    got = screen(
+        _body(choice, old),
+        "S.open(); await tick(); await tick();\n"
+        "const card = all(home, cls('v1s-card'))[0];\n"
+        "const order = [];\n"
+        "all(card, (n) => /^v1s-(project|hl|story|ab|if-no)$/.test(n.className.split(' ')[0])).forEach((n) => order.push(n.className.split(' ')[0]));\n"
+        "const out = { order, project: all(card, cls('v1s-project'))[0].textContent, hl: all(card, cls('v1s-hl'))[0].textContent,\n"
+        "  titles: all(card, cls('v1s-ab-title')).length, picks: all(home, cls('v1s-pick')).map((n) => n.textContent),\n"
+        "  ifno: all(card, cls('v1s-if-no'))[0].textContent, folds: all(card, cls('v1s-fold')).length };\n"
+        "all(home, cls('v1s-notnow'))[0].fire('click'); await tick(); await tick();\n"
+        "const next = all(home, cls('v1s-card'))[0];\n"
+        "out.oldProject = all(next, cls('v1s-project')).length; out.oldIfNo = all(next, cls('v1s-if-no')).length; out.next = next.getAttribute('data-card');\n"
+        "done(out);",
+    )
+    assert got["order"] == ["v1s-project", "v1s-hl", "v1s-story", "v1s-ab", "v1s-if-no"]
+    # One quiet line: what waits behind it is in "If you don't answer",
+    # which here names what waits already.
+    assert got["project"] == (
+        "Invoice export \u00b7 proposed point 5 of 6: \u201cEach invoice can be downloaded as a PDF\u201d"
+    )
+    assert got["hl"] == "A4 or US Letter for the invoice PDF?"
+    assert got["titles"] == 0  # the question is said once: the headline
+    assert got["picks"] == ["the agent's pick"]
+    assert got["folds"] == 0  # Details under a question helps nobody decide
+    assert (
+        got["ifno"]
+        == "If you don't answer: Nothing happens, it waits. Point 5 waits with it, and so does Sam."
+    )
+    assert got["next"] == "p2"
+    assert got["oldProject"] == 0 and got["oldIfNo"] == 0
+
+
+def test_what_nobody_checked_is_said_by_name_on_the_phone():
+    """A card to check names each claim nobody checked in one line (w152),
+    the desktop's words."""
+    got = node(
+        "const S = require(%s);\n"
+        "process.stdout.write(JSON.stringify([S.uncheckedLine({ checks: [{ name: 'CHANGELOG.md has a 1.4.0 section.' }, { name: 'ok', passed: true }, { name: 'Dates read 29 Dec' }] }), S.uncheckedLine({ checks: [{ name: 'ok', passed: true }] })]));"
+        % json.dumps(str(STACK))
+    )
+    assert got == [
+        "Nobody checked: CHANGELOG.md has a 1.4.0 section; Dates read 29 Dec.",
+        "",
+    ]
+
+
+def test_a_card_to_check_keeps_how_far_yes_goes_in_details_on_the_phone():
+    """As on the desktop (w152): with no failed check, After Yes is in the
+    shut Details, and "0✓ 0✗" is not counted once "Nobody checked" says it.
+    A failed check keeps everything in view."""
+    c = _check_card()
+    c["review"]["checks"] = [{"name": "Every entry links its PR", "passed": None}]
+    c["folds"] = [
+        {
+            "id": "did",
+            "title": "What it did",
+            "counts": "0\u2713 0\u2717",
+            "body": "\u00b7 Every entry links its PR",
+        },
+        {"id": "details", "title": "Details", "body": "Repo: acme-web"},
+    ]
+    bad = json.loads(json.dumps(c))
+    bad["id"] = "c2"
+    bad["review"]["checks"] = [{"name": "Totals add up", "passed": False}]
+    script = (
+        "S.open(); await tick(); await tick();\n"
+        "const card = () => all(home, cls('v1s-card'))[0];\n"
+        "const out = { shut: all(card(), cls('v1s-far')).length, counts: all(card(), cls('v1s-counts')).map((n) => n.textContent) };\n"
+        "all(card(), cls('v1s-fold')).filter((b) => b.textContent.indexOf('Details') >= 0)[0].fire('click'); await tick();\n"
+        "out.open = all(card(), cls('v1s-far')).length;\n"
+        "done(out);"
+    )
+    assert screen(_body(c), script) == {"shut": 0, "counts": [], "open": 1}
+    got = screen(_body(bad), script)
+    assert got["shut"] == 1
+
+
+def test_a_failed_stop_on_the_phone_keeps_the_runners_line_in_a_fold():
+    """The failed check (w152): once the paragraph says the cause in plain
+    words, the headline stops at "failed" and the raw line is under What it
+    said. A paragraph that says no cause keeps the server's headline."""
+    raw = "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed"
+    c = _card(
+        kind="failed_stop",
+        band="trouble",
+        headline="\u201cRun the tests\u201d failed: " + raw,
+        look_at={"text": raw},
+        story="It was asked to fix the flaky test. \u201cRun the tests\u201d, stop 1 of 2 of \u201cFix the flaky test\u201d, failed: 2 of 43 tests fail, in src/App.test.tsx.",
+        folds=[{"id": "details", "title": "Details", "body": "Repo: acme-web"}],
+    )
+    old = json.loads(json.dumps(c))
+    old["story"] = "It was asked to fix the flaky test."
+    script = (
+        "S.open(); await tick(); await tick();\n"
+        "const card = () => all(home, cls('v1s-card'))[0];\n"
+        "const out = { hl: all(card(), cls('v1s-hl'))[0].textContent, folds: all(card(), cls('v1s-fold')).map((b) => b.textContent.trim()) };\n"
+        "const said = all(card(), cls('v1s-fold')).filter((b) => b.textContent.indexOf('What it said') >= 0)[0];\n"
+        "if (said) { said.fire('click'); await tick(); out.body = all(card(), cls('v1s-foldbody'))[0].textContent; }\n"
+        "done(out);"
+    )
+    assert screen(_body(c), script) == {
+        "hl": "\u201cRun the tests\u201d failed",
+        "folds": ["What it said", "Details"],
+        "body": raw,
+    }
+    got = screen(_body(old), script)
+    assert got["hl"] == "\u201cRun the tests\u201d failed: " + raw
+    assert got["folds"] == ["Details"]
+
+
+def test_the_finish_line_card_on_the_phone_lists_its_points_and_opens_it_to_change():
+    """The finish_line card (w152): its points, each with what proves it;
+    "Let's change it…" opens the finish line on the page and answers
+    nothing; the project line that only says the header's name is left out."""
+    c = _card(
+        kind="finish_line",
+        band="to_check",
+        session=None,
+        subject="Invoice export",
+        headline="Is this the finish line?",
+        finish_line={
+            "project_id": "p-inv",
+            "name": "Invoice export",
+            "hash": "#projects/p-inv/finish-line",
+            "statements": [
+                {
+                    "id": "s1",
+                    "n": 1,
+                    "text": "Finance can download a month of invoices as one CSV",
+                    "proof_kinds": ["merged", "checked_live"],
+                },
+                {
+                    "id": "s2",
+                    "n": 2,
+                    "text": "Each invoice can be downloaded as a PDF",
+                    "proof_kinds": ["you_said"],
+                },
+            ],
+        },
+        project={
+            "id": "p-inv",
+            "name": "Invoice export",
+            "proposed": True,
+            "statement": None,
+            "behind": "",
+        },
+        yes={
+            "label": "Sounds good",
+            "effect": "Agrees to these points as the finish line",
+            "op": "yes",
+        },
+        no={
+            "label": "Let\u2019s change it\u2026",
+            "effect": "Opens the finish line to change it; nothing is agreed",
+            "op": "no",
+            "note_required": False,
+        },
+    )
+    got = screen(
+        _body(c),
+        "global.location = { assign: (u) => { made.went = u; } };\n"
+        "S.open(); await tick(); await tick();\n"
+        "const card = all(home, cls('v1s-card'))[0];\n"
+        "const out = { points: all(card, cls('v1s-finish-item')).map((n) => n.textContent), project: all(card, cls('v1s-project')).length };\n"
+        "all(home, (n) => n.tagName === 'BUTTON' && n.textContent.indexOf('change it') >= 0)[0].fire('click'); await tick();\n"
+        "out.went = made.went || ''; out.posts = made.posts.length;\n"
+        "done(out);",
+    )
+    assert got == {
+        "points": [
+            "Finance can download a month of invoices as one CSVProof: merged, checked live",
+            "Each invoice can be downloaded as a PDFProof: you say it works",
+        ],
+        "project": 0,
+        "went": "/#projects/p-inv/finish-line",
+        "posts": 0,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# A card the address names always ends on top (the iPhone helper's race: a
+# #card=<id> within a second of answering the card before it)
+# --------------------------------------------------------------------------- #
+_HELD_POST = (
+    # The answer's reply waits until the script lets it go.
+    "let letGo = null;\n"
+    "const old = global.fetch;\n"
+    "global.fetch = (u, init) => init && init.method === 'POST'\n"
+    "  ? (made.posts.push({ url: u }), new Promise((r) => { letGo = () => r({ status: 200,\n"
+    "      json: () => Promise.resolve({ ok: true, effect: 'Runs this one command' }) }); }))\n"
+    "  : old(u, init);\n"
+    "made.back = 0;\n"
+    "global.MindFlockThread = { back: () => { made.back += 1; return true; } };\n"
+    "const at = () => (all(home, cls('v1s-card'))[0] || { getAttribute: () => null }).getAttribute('data-card');\n"
+)
+
+
+def _three():
+    a = _card(cid="a1")
+    b = _card(cid="b2")
+    b["session"] = dict(b["session"], title="billing-export")
+    c = _card(cid="c3")
+    c["session"] = dict(c["session"], title="csv-polish")
+    return _body(a, b, c)
+
+
+def test_a_card_linked_while_an_answer_is_on_its_way_is_the_one_on_top():
+    got = screen(
+        _three(),
+        _HELD_POST + "S.open('a1'); await tick(); await tick();\n"
+        "swipeOn(S, 160, 0); await tick();\n"
+        "S.open({ id: 'c3', session: 'c3', link: true }); await tick();\n"
+        "BODY = { count: 2, cards: [BODY.cards[1], BODY.cards[2]] };\n"
+        "letGo(); await tick(); await tick(); await tick();\n"
+        "done({ posts: made.posts, open: S.isOpen(), at: at(), back: made.back });",
+    )
+    assert got["posts"] == [{"url": "/api/decisions/a1/yes"}]
+    # Not b2 (the next of its group): the card the address named.
+    assert got == dict(got, open=True, at="c3", back=0)
+
+
+def test_a_card_linked_while_home_s_card_answer_is_on_its_way_stays_over_home():
+    """The card before it was opened from Home's card (its sheet): its
+    answer used to close the stack for Home, and Home covered the new card."""
+    got = screen(
+        _three(),
+        _HELD_POST + "const host = new Node('div'); home.appendChild(host);\n"
+        "S.inline(host, 'api-auth', () => {}); await tick(); await tick();\n"
+        "const no = byText(host, 'v1s-btn', 'No thanks'); no.fire('click'); await tick();\n"
+        "const sheet = all(home, cls('v1s-sheet'))[0];\n"
+        "const ta = all(sheet, cls('v1s-note'))[0]; ta.value = 'not now'; ta.fire('input');\n"
+        "all(sheet, cls('v1s-sh-send'))[0].fire('click'); await tick();\n"
+        "const opened = S.isOpen();\n"
+        "S.open({ id: 'c3', session: 'c3', link: true }); await tick();\n"
+        "BODY = { count: 2, cards: [BODY.cards[1], BODY.cards[2]] };\n"
+        "letGo(); await tick(); await tick(); await tick();\n"
+        "done({ opened, posts: made.posts, open: S.isOpen(), at: at(), back: made.back });",
+    )
+    assert got["opened"] is True and got["posts"] == [{"url": "/api/decisions/a1/no"}]
+    assert got == dict(got, open=True, at="c3", back=0)
+
+
+def test_a_needs_you_address_names_its_card_too():
+    got = stack("""[
+      "#needs-you/ask%3Aapi-auth", "#needs-you/c1", "#needs-you/away",
+      "#needs-you/away/failed", "#needs-you", "#needs-you/c1/x",
+    ].map(S.linkCard)""")
+    assert got == ["ask:api-auth", "c1", "", "", "", ""]
+
+
+def test_mobile_js_opens_a_link_as_a_link():
+    js = (STATIC / "mobile.js").read_text(encoding="utf-8")
+    assert "window.MindFlockStack.open({ id: id, session: id, link: true });" in js
+
+
+def test_a_sessions_first_card_offers_its_project_once_on_the_phone():
+    """As on the desktop (w152): one line where the project line goes, "New
+    project: <name>? · Make it · No"; Make it keeps the group as a project,
+    No says it is not one; either takes the line away. A card that has its
+    project shows that instead."""
+    offer = {"offer_id": "o1", "name": "Invoice export"}
+    first = _card(cid="p1", project_offer=offer)
+    script = (
+        "S.open(); await tick(); await tick();\n"
+        "const card = () => all(home, cls('v1s-card'))[0];\n"
+        "const line = () => all(card(), cls('v1s-offer'))[0];\n"
+        "const kids = card().childNodes;\n"
+        "const out = { text: all(line(), cls('v1s-offer-text'))[0].textContent, buttons: all(line(), (n) => n.tagName === 'BUTTON').map((b) => b.textContent),\n"
+        "  before: kids.indexOf(line()) >= 0 && kids.indexOf(line()) < kids.indexOf(all(card(), cls('v1s-hl'))[0]) };\n"
+        "all(line(), (n) => n.tagName === 'BUTTON').filter((b) => b.textContent === 'WHICH')[0].fire('click'); await tick(); await tick();\n"
+        "out.posts = made.posts.slice(); out.left = all(card(), cls('v1s-offer')).length;\n"
+        "done(out);"
+    )
+    got = screen(_body(first), script.replace("WHICH", "Make it"))
+    assert got["text"] == "New project: Invoice export?"
+    assert got["buttons"] == ["Make it", "No"]
+    assert got["before"] is True
+    assert got["posts"] == [{"url": "/api/projects/make", "body": {"offer_id": "o1"}}]
+    assert got["left"] == 0
+    got = screen(_body(first), script.replace("WHICH", "No"))
+    assert got["posts"] == [
+        {"url": "/api/projects/not-one", "body": {"offer_id": "o1"}}
+    ]
+    assert got["left"] == 0
+    has = _card(
+        cid="p2",
+        project_offer=offer,
+        project={"id": "p-inv", "name": "Invoice export", "statement": None},
+    )
+    got = screen(
+        _body(has),
+        "S.open(); await tick(); await tick();\n"
+        "const card = all(home, cls('v1s-card'))[0];\n"
+        "done({ offer: all(card, cls('v1s-offer')).length, project: all(card, cls('v1s-project')).length });",
+    )
+    assert got == {"offer": 0, "project": 1}
+
+
+def test_an_answer_given_anywhere_takes_its_card_off_the_phones_stack_now():
+    """F3 (the live run): the server's list drops an answered card 1.3-3.3 s
+    late and the stack read it every 4 s, so the phone kept showing an ask
+    answered on the desktop. session.answered (mobile.js) now takes that
+    session's waiting card off at once and keeps it off while the server
+    still lists it (Home's rule); a newer card, with a new id, shows."""
+    got = stack(
+        "S.dropAnswered({count: 2, counts: {blocked: 2}, cards: [{id: 'a', band: 'blocked'}, {id: 'b', band: 'blocked'}]}, {a: 1000}, 2000)"
+    )
+    assert got == {
+        "count": 1,
+        "counts": {"blocked": 1},
+        "cards": [{"id": "b", "band": "blocked"}],
+    }
+    # Held at most 15 s: then the server's list is believed again.
+    got = stack(
+        "S.dropAnswered({cards: [{id: 'a', band: 'blocked'}]}, {a: 1000}, 17000).cards.length"
+    )
+    assert got == 1
+    first = _card(cid="p1")
+    other = _card(cid="p2")
+    other["session"] = dict(other["session"], title="csv-export")
+    got = screen(
+        _body(first, other),
+        "S.open(); await tick(); await tick();\n"
+        "const shown = () => (all(home, cls('v1s-card'))[0] || { getAttribute: () => '' }).getAttribute('data-card');\n"
+        "const out = { before: shown() };\n"
+        "S.answered('api-auth'); await tick(); await tick();\n"
+        "out.after = shown();\n"
+        "done(out);",
+    )
+    assert got["before"] == "p1"
+    assert got["after"] == "p2"  # the server still lists p1: held off
+    src = (ROOT / "backend/web/static/mobile.js").read_text()
+    assert "window.MindFlockStack.answered(title)" in src
+    assert 'if (f && f.event === "decisions.changed") decisionsChanged();' in src
+    changed = src[src.index("  function decisionsChanged() {") :][:400]
+    assert "window.MindFlockStack.refresh();" in changed
+
+
+def test_finished_work_in_a_shared_folder_has_no_commit_on_the_phone():
+    """A finished card the server sends with no Yes (another session shares
+    its folder, w152): the phone draws no Commit button, says why, and a
+    right swipe sends nothing."""
+    line = (
+        "MindFlock can't commit it by itself: invoice-pdf works in this same "
+        "folder, and a commit here would hold both sessions' work."
+    )
+    fin = _card(
+        kind="finished",
+        cid="f1",
+        band="to_check",
+        headline="Export invoices as CSV: 3 files changed, not committed yet",
+        yes=None,
+        look_at={"text": line},
+        no={
+            "label": "Not yet\u2026",
+            "effect": "The agent gets your why",
+            "op": "no",
+            "note_required": True,
+        },
+    )
+    got = screen(
+        _body(fin),
+        "S.open(); await tick(); await tick();\n"
+        "const out = { btns: all(home, cls('v1s-btn')).map((b) => b.textContent),\n"
+        "  text: all(home, cls('v1s-card'))[0].textContent };\n"
+        "swipeOn(S, 160, 0); await tick(); await tick();\n"
+        "out.posts = made.posts.slice();\n"
+        "done(out);",
+    )
+    assert not any("Commit" in b for b in got["btns"])
+    assert any(b.startswith("Not yet\u2026") for b in got["btns"])
+    assert line in got["text"]
+    assert "Commit" not in got["text"]
+    assert got["posts"] == []
+
+
+# --------------------------------------------------------------------------- #
+# A list change never rebuilds the card on top when it is the same ask (the
+# iPhone live walk: "10 need you" → "11 need you" between the card opening
+# and the press; the card was drawn again, the tap landed mid-redraw and was
+# lost: the same card stayed, no toast)
+# --------------------------------------------------------------------------- #
+_SAME_ELEMENT_CLICK = (
+    # A browser fires click on the element the press went down on only if
+    # the finger comes up on that same element; a button drawn again in
+    # between is another element, and the click goes nowhere.
+    "const press = (find, between) => { const down = find(); down.fire('pointerdown');\n"
+    "  return Promise.resolve(between()).then(() => { const up = find();\n"
+    "    if (up === down) up.fire('click'); return up === down; }); };\n"
+    "const yesBtn = () => byText(home, 'v1s-btn', 'Sure, just this once');\n"
+)
+
+
+def test_a_list_change_between_press_and_release_still_sends_the_answer_once():
+    a = _card(cid="a1")
+    b = _card(cid="b2")
+    b["session"] = dict(b["session"], title="billing-export")
+    got = screen(
+        _body(a, b),
+        _SAME_ELEMENT_CLICK
+        + "S.open('a1'); await tick(); await tick(); await tick();\n"
+        "const before = all(home, cls('v1s-card'))[0];\n"
+        "const same = await press(yesBtn, async () => {\n"
+        "  const c = Object.assign({}, BODY.cards[0], { age_text: '1 min ago' });\n"
+        "  const n = Object.assign({}, BODY.cards[1], { id: 'n3' });\n"
+        "  BODY = { count: 3, counts: {}, parts: '', cards: [c, BODY.cards[1], n] };\n"
+        "  S.refresh(); await tick(); await tick();\n"
+        "});\n"
+        "await tick(); await tick();\n"
+        "done({ same, posts: made.posts.map((p) => p.url), card: before === all(home, cls('v1s-card'))[0] || 'answered',\n"
+        "  age: (all(home, cls('v1s-age'))[0] || {}).textContent || '' });",
+    )
+    assert got["same"] is True  # the button under the finger was not redrawn
+    assert got["posts"] == ["/api/decisions/a1/yes"]  # sent, once
+
+
+def test_the_same_ask_keeps_its_card_and_updates_its_age_and_count_in_place():
+    a = _card(cid="a1")
+    got = screen(
+        _body(a),
+        "S.open('a1'); await tick(); await tick();\n"
+        "const card = all(home, cls('v1s-card'))[0], btn = all(home, cls('v1s-btn'))[0];\n"
+        "const c = Object.assign({}, BODY.cards[0], { age_text: '1 min ago' });\n"
+        "const n = Object.assign({}, BODY.cards[0], { id: 'n2', headline: 'Wants to run: make' });\n"
+        "BODY = { count: 2, counts: {}, parts: '', cards: [c, n] };\n"
+        "S.refresh(); await tick(); await tick();\n"
+        "const out = { card: card === all(home, cls('v1s-card'))[0], btn: btn === all(home, cls('v1s-btn'))[0],\n"
+        "  age: all(home, cls('v1s-age'))[0].textContent, of: all(home, cls('v1s-of'))[0].textContent };\n"
+        # Another question on the same card id: drawn again.
+        "BODY = { count: 2, counts: {}, parts: '', cards: [Object.assign({}, c, { headline: 'Wants to run: rm -rf dist' }), n] };\n"
+        "S.refresh(); await tick(); await tick();\n"
+        "out.redrawn = card !== all(home, cls('v1s-card'))[0];\n"
+        "out.hl = all(home, cls('v1s-hl'))[0].textContent;\n"
+        "done(out);",
+    )
+    assert got["card"] is True and got["btn"] is True
+    assert got["age"] == "\u00b7 1 min ago"
+    assert got["of"] == "2 need you"
+    assert got["redrawn"] is True and "rm -rf dist" in got["hl"]
+
+
+def _files_card():
+    return _card(
+        kind="review",
+        cid="r1",
+        band="to_check",
+        headline="Drafted the release notes",
+        folds=[{"id": "files", "title": "Files", "counts": "1 file"}],
+        review={"files": [{"path": "notes/release.md", "added": 12, "removed": 3}]},
+    )
+
+
+_OPEN_FILES = """
+  S.open();
+  await tick();
+  const fold = all(home, (n) => cls("v1s-fold")(n) && n.textContent.includes("Files"))[0];
+  fold.fire("click");
+  await tick();
+  const row = byText(home, "v1s-file-all", "All changes");
+"""
+
+
+def test_a_cards_open_files_end_with_one_row_to_the_whole_diff():
+    """The card's face gets no Diff button of its own: its files fold, once
+    open, ends with the session's whole diff (mobile.js's diff hook, the
+    desktop's Diff tab), one press."""
+    got = node(
+        FAKE_DOM
+        + f"global.MindFlockFlock = require({json.dumps(str(FLOCK))});\n"
+        + f"global.MindFlockHome = require({json.dumps(str(HOME))});\n"
+        + f"const S = require({json.dumps(str(STACK))});\n"
+        + f"BODY = {json.dumps(_body(_files_card()))};\n"
+        + "S.mount(home, { name: (t) => t, open: (t) => {}, diff: (t) => { made.diff = t; } });\n"
+        + "const done = (o) => process.stdout.write(JSON.stringify(o), () => process.exit(0));\n"
+        + "(async () => {\n"
+        + "  S.open(); await tick();\n"
+        + "  const before = all(home, cls('v1s-file-all')).length;\n"
+        + _OPEN_FILES
+        + "  row.fire('click');\n"
+        + "  done({ before, text: row.textContent, diff: made.diff || null, tall: row.style.minHeight });\n"
+        + "})().catch((e) => { console.error(e); process.exit(1); });\n"
+    )
+    assert got["before"] == 0  # not on the card's face
+    assert got["text"] == "All changes, as on the desktop's Diff tab"
+    assert got["diff"] == "api-auth"
+    assert got["tall"] == "44px"
+
+
+def test_with_no_diff_hook_the_open_files_have_no_such_row():
+    got = screen(
+        _body(_files_card()),
+        _OPEN_FILES + "  done({ row: !!row });",
+    )
+    assert got == {"row": False}
