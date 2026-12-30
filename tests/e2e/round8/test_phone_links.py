@@ -221,6 +221,38 @@ def test_the_need_you_pill_is_pressable_from_home(fleet, surface):
     expect(home).to_be_hidden()
 
 
+def test_what_home_covers_is_out_of_reach_until_sessions(fleet, surface):
+    """Home's thread covers the list under the head. The list's rows took no
+    tap (Home lay over them) yet a key or a screen reader still reached
+    them: while Home is open they are not there; the head's pills are, and
+    "‹ Sessions" brings the list back."""
+    page = surface("phone")
+    home = _home(page)
+    expect(home).to_be_visible(timeout=20_000)
+    row = page.locator("#home-list .v1-row").first
+    expect(row).to_be_attached(timeout=15_000)
+    expect(row).to_be_hidden()
+    # Tab after Tab never lands in the list.
+    hits = []
+    for _ in range(40):
+        page.keyboard.press("Tab")
+        hit = page.evaluate(
+            "() => { const a = document.activeElement;"
+            " return a && a.closest && a.closest('#home-list, #home-note')"
+            " ? a.outerHTML.slice(0, 80) : ''; }"
+        )
+        if hit:
+            hits.append(hit)
+    assert hits == [], hits
+    page.locator("button.v1-pill[data-pill=needs]").first.click(
+        trial=True, timeout=5_000
+    )
+    page.locator(".hth-back").first.click()
+    expect(home).to_be_hidden()
+    expect(row).to_be_visible()
+    row.click(trial=True, timeout=5_000)
+
+
 @pytest.mark.parametrize("width", [390, 320])
 def test_homes_field_rows_stay_on_one_line_with_44_px_presses(fleet, surface, width):
     """Every press on Home's field reaches 44 px each way (the mode pills by

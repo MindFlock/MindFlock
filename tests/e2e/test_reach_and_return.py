@@ -61,7 +61,7 @@ def _ready(page, srv, open_app, files=None):
         p = wt / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
-    open_app(srv)
+    open_app(srv, "/#terminals")  # these journeys work in a pane, not on Home
     pane = page.locator("section.pane[data-title='%s']" % TITLE)
     expect(pane).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
     return wt, pane

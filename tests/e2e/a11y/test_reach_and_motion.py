@@ -191,7 +191,9 @@ def test_every_phone_target_reaches_44_px(kb):
     bad = ["home: %s" % x for x in got["short"] + got["missed"] + got["over"]]
     page.locator("#mc-chip").click()
     page.wait_for_timeout(800)
-    expect(page.locator(".wk-qbtn").first).to_be_visible()
+    # The sheet's own buttons (a list row's "Bring back" is a .wk-qbtn too,
+    # and is not on screen while Home covers the list).
+    expect(page.locator(".mc-sheet .wk-qbtn").first).to_be_visible()
     got = _hits(page, 44, only=".mc-sheet :is(button, [role=button]), .wk-qbtn")
     assert got["n"] >= 3, "the computers sheet shows %d controls" % got["n"]
     bad += ["sheet: %s" % x for x in got["short"] + got["missed"] + got["over"]]

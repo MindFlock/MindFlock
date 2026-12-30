@@ -1206,6 +1206,10 @@ var MindFlockThread = (function () {
     // --v1-head-h), full height where the head is not shown.
     ".hth { position: fixed; inset: 0; top: var(--v1-head-h, 0px); z-index: 40; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }",
     ".hth.hidden, .hth .hidden { display: none; }",
+    // What Home covers is not there while it is open: the list's rows took
+    // no tap (Home lay over them) yet a key or a screen reader still reached
+    // them. The head above Home stays (its pills, its + and ⋯).
+    "#app.hth-open #home-list, #app.hth-open #home-note { visibility: hidden; }",
     ".hth-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--s2); padding: max(10px, calc(env(safe-area-inset-top) - var(--v1-head-h, 0px))) var(--s4) var(--s2) var(--s2); background: var(--panel); border-bottom: 1px solid var(--hair); }",
     ".hth-back { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; gap: 2px; padding: 0 var(--s2); border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm); }",
     ".hth-title { display: grid; gap: 2px; min-width: 0; } .hth-title b { font-size: 16px; font-weight: var(--fw-semibold); }",

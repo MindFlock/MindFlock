@@ -19111,7 +19111,9 @@
     // Incoming left the head for Projects (update 3): here, with how many
     // arrived and wait for a start, the same count as the desktop's
     // "Arrived · N"; the ⋯ carries a dot while that is more than none.
-    if (flock.v1) row(incomingArrived ? "Incoming \u00b7 " + incomingArrived : "Incoming",
+    // Not for a phone that may only answer: the gate refuses it the
+    // computer's page, as it does Extensions, Numbers and Settings below.
+    if (flock.v1 && mayAct) row(incomingArrived ? "Incoming \u00b7 " + incomingArrived : "Incoming",
       incomingArrived ? "tickets and pull requests that arrived and wait for a start, on your computer's page"
         : "tickets and pull requests that arrive by themselves, on your computer's page",
       function () { flockLeaveTo("/#incoming"); });
