@@ -5,14 +5,33 @@
 
 import { useEffect, useRef } from "react";
 import { Icon } from "../../icons";
+import { trapTab } from "../ui/Dialog";
+import { focusBackTarget, openerBehind } from "../ui/focusBack";
 import { closeHomeOver, dockHome } from "./homeOpen";
 import { HomePane } from "./HomePane";
 
 export function HomeOverView() {
   const box = useRef<HTMLElement | null>(null);
+  // What had focus when Home opened (+ New, a key, a row's menu), read at
+  // the first render, before the field takes it: closing gives it back, as
+  // a dialog does. Not a modal: the sidebar stays in reach by the mouse.
+  const opener = useRef<HTMLElement | null | undefined>(undefined);
+  const behind = useRef<HTMLElement | null>(null);
+  if (opener.current === undefined) {
+    opener.current = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+    behind.current = openerBehind(opener.current);
+  }
   useEffect(() => {
+    const el = box.current;
     // The keyboard goes to Home's field, so typing starts at once.
-    box.current?.querySelector<HTMLTextAreaElement>(".home-input")?.focus();
+    el?.querySelector<HTMLTextAreaElement>(".home-input")?.focus();
+    return () => {
+      // Closed with the focus in it (Escape, its ✕): back to the opener.
+      // Closed by a click elsewhere: the focus stays where it went.
+      const now = document.activeElement;
+      if (now && now !== document.body && !(el && el.contains(now))) return;
+      focusBackTarget(opener.current, behind.current)?.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <section
@@ -24,6 +43,11 @@ export function HomeOverView() {
       aria-label="Home"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) closeHomeOver();
+        // Tab wraps inside it: the grid under it is covered, and a focus
+        // that went there would be on nothing the person can see.
+        // A menu drawn in a portal (its keys bubble here through React)
+        // handles its own Tab.
+        else if (e.key === "Tab" && box.current && box.current.contains(e.target as Node)) trapTab(e, box.current);
       }}
     >
       <div className="pane-head">

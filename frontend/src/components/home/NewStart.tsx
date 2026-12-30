@@ -71,7 +71,16 @@ export function NewStart({ text, here, repoFirst = "", hint, onDone, bind, compu
   const page = useHome(false).data;
   const comps = computers || page?.host.computers || [];
   const plan = usePlan(text, here, repoFirst);
-  const items = plan.items;
+  // Several new lines are several sessions, one per line; or, asked, one
+  // session with all of them as its task (New's choice, P19e): one card,
+  // the first line's project, computer and agent.
+  const [together, setTogether] = useState(false);
+  const lines = plan.items;
+  const several = !!lines && lines.length > 1 && lines.every((it) => it.action === "new");
+  useEffect(() => {
+    if (!several) setTogether(false);
+  }, [several]);
+  const items = lines && several && together ? [{ ...lines[0], line: text.trim() }] : lines;
   const [starting, setStarting] = useState(false);
   const [err, setErr] = useState<{ words: string; memory: boolean } | null>(null);
   const stops = items ? planStops(items) : [];
@@ -107,7 +116,7 @@ export function NewStart({ text, here, repoFirst = "", hint, onDone, bind, compu
       {items?.length ? (
         <div className="home-plans" aria-label="What starts">
           {items.map((it) => (
-            <PlanCard key={it.line} item={it} computers={comps} thisComputer={thisComputer} lone={!!lone} change={(c) => plan.change(it.line, c)} />
+            <PlanCard key={it.line} item={it} computers={comps} thisComputer={thisComputer} lone={!!lone} change={(c) => plan.change(together && lines ? lines[0].line : it.line, c)} />
           ))}
         </div>
       ) : null}
@@ -131,6 +140,11 @@ export function NewStart({ text, here, repoFirst = "", hint, onDone, bind, compu
             onDone();
           }}
         />
+        {several && lines ? (
+          <Button size="sm" variant="quiet" id="home-new-together" aria-pressed={together} onClick={() => setTogether((t) => !t)}>
+            {together ? lines.length + " sessions, one per line" : "One session with all " + lines.length + " lines"}
+          </Button>
+        ) : null}
         {lone ? (
           <Button size="sm" variant="quiet" onClick={() => plan.change(lone.line, { action: "new" })}>
             Start a new one

@@ -457,6 +457,10 @@ button.home-held-row:focus-visible {
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+/* "No session is called @…": nothing is sent until the name matches. */
+.home-hint.is-bad {
+  color: var(--danger-text);
+}
 
 /* + New's plan: one card a line, under the field's words. */
 .home-plans {

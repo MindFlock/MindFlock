@@ -91,7 +91,8 @@ def test_popovers_hand_focus_back_to_their_pill(kb):
 
 def test_dialogs_keep_tab_inside_and_give_focus_back(kb):
     """The shortcut sheet and New keep Tab inside and, on Esc, give focus back
-    to what opened them; a menu does the same on Esc."""
+    to what opened them; a menu does the same on Esc. New is Home's field
+    with New session chosen, in Home open large over the grid."""
     page = kb()
     # The shortcut sheet (Ctrl+/).
     page.focus("#new-btn")
@@ -105,24 +106,30 @@ def test_dialogs_keep_tab_inside_and_give_focus_back(kb):
         ), "Tab left the shortcut sheet"
     press(page, "Escape", 400)
     expect(page.locator("#new-btn")).to_be_focused()
-    # New (Alt+N): Tab wraps inside it; a chip's picker is not pulled back.
+    # New (Alt+N): Home's field, focused, with New session chosen; Tab wraps
+    # inside Home; a chip's picker is not pulled back.
     press(page, "Alt+n", 800)
-    expect(page.locator("#new-box")).to_be_focused()
+    field = page.locator(".home-over .home-input")
+    expect(field).to_be_focused(timeout=5000)
+    expect(page.locator(".home-mode[aria-checked=true]")).to_have_text("New session")
+    page.keyboard.type("fix the header spacing")
+    chip = page.locator('.home-over button.home-plan-chip[title="Agent"]').first
+    expect(chip).to_be_visible(timeout=10_000)
     for _ in range(20):
         press(page, "Tab", 40)
         assert page.evaluate(
-            "() => !!document.activeElement.closest('#new-dialog')"
+            "() => !!document.activeElement.closest('.home-over')"
         ), "Tab left New"
-    page.focus("#new-agent-chip")
+    chip.focus()
     press(page, "Enter", 500)
     press(page, "ArrowDown", 200)
     assert page.evaluate(
         "() => document.activeElement.getAttribute('role')"
     ).startswith("menuitem")
     press(page, "Escape", 300)
-    expect(page.locator("#new-agent-chip")).to_be_focused()
+    expect(chip).to_be_focused()
     press(page, "Escape", 600)
-    expect(page.locator("#new-dialog")).to_have_count(0)
+    expect(page.locator(".home-over")).to_have_count(0)
     expect(page.locator("#new-btn")).to_be_focused()
     # A session's menu.
     kebab = page.locator("li.inst .row-kebab").first

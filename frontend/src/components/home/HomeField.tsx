@@ -15,6 +15,8 @@ import { giveBackToField, refusalWords } from "./homeActs";
 import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
 import { onHomeNew, takeHomeNew } from "./homeOpen";
 import { NewStart } from "./NewStart";
+import { queryClient } from "../../state/queries";
+import { addressedAll, namesAnd, unknownName } from "../dialogs/newSession/startWords";
 
 /** A send on its way, or one that didn't go. */
 export interface PendingSend {
@@ -174,9 +176,20 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
 
   const startNow = useRef<(() => void) | null>(null);
 
+  // "@name …" in New session: an order to that session, never a start. A
+  // name that matches no session is said under the field, and nothing is
+  // sent, to any of the names, until every one matches (New's rule, T-176).
+  // Read when drawn (each letter draws it), as Move it… does: no query of
+  // its own.
+  const rows = queryClient.getQueryData<Array<{ title: string }>>(["instances"]);
+  const live = (rows || []).flatMap((r) => (r.title.includes("::") ? [r.title, r.title.split("::").pop() || ""] : [r.title]));
+  const ordered = mode === "new" && text.trim().startsWith("@");
+  const badName = ordered && rows ? unknownName(text.trim(), live) : "";
+  const goesTo = ordered && !badName ? addressedAll(null, text.trim(), live) : [];
+
   const send = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || badName) return;
     // A typed @name is an order: it goes, in New too.
     if (mode === "new" && !t.startsWith("@")) return startNow.current?.();
     sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null });
@@ -242,9 +255,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
         />
       ) : (
         <div className="home-field-foot">
-          <span className="home-hint">Enter sends · Shift+Enter for a new line</span>
-          <Button size="sm" variant="primary" disabled={!text.trim()} onClick={send}>
-            Send
+          <span className={"home-hint" + (badName ? " is-bad" : "")} id="home-sendto" role={ordered ? "status" : undefined}>
+            {badName || (goesTo.length ? "Goes to " + namesAnd(goesTo) : "Enter sends · Shift+Enter for a new line")}
+          </span>
+          <Button size="sm" variant="primary" disabled={!text.trim() || !!badName} onClick={send}>
+            {goesTo.length > 1 ? "Send to " + goesTo.length + " sessions" : goesTo.length === 1 ? "Send to " + goesTo[0] : "Send"}
           </Button>
         </div>
       )}

@@ -441,13 +441,29 @@ def test_full_records_still_answer_in_50_ms_for_30_sessions():
         rec["at"] = C.NOW
         rows.append({"title": "s%d" % i, "task_headline": "task %d" % i, "topics": rec})
     st.rank("warm up", rows, now=C.NOW, learned={})
-    took = []
-    for _ in range(3):
+
+    def plain_work():
+        """Dict and string work of the same kind, always the same amount:
+        how fast this machine is at this moment."""
+        t0 = time.perf_counter()
+        d: dict = {}
+        for k in range(3):
+            for w in vocab:
+                d[w[:4]] = max(d.get(w[:4], 0), len(w) + k)
+        return time.perf_counter() - t0
+
+    took, ref = [], []
+    for _ in range(5):
         text = "the %s still %s after the %s change" % tuple(rnd.sample(vocab, 3))
+        ref.append(plain_work())
         t0 = time.perf_counter()
         st.rank(text, rows, here="s0", now=C.NOW, learned={})
         took.append(time.perf_counter() - t0)
-    assert min(took) < 0.05, took  # the best of three: a busy machine is noisy
+    # 50 ms, or on a machine slower than that at this moment (a shared CI
+    # runner took 85 for what takes 17 here) as many times the plain work:
+    # rank takes 2.7 times it, so on any machine one 2.6 times as slow as
+    # now still fails.
+    assert min(took) < max(0.05, 7 * min(ref)), (took, ref)
 
 
 # --------------------------------------------------------------------------- #

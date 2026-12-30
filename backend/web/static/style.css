@@ -52023,6 +52023,9 @@ button.home-held-row:focus-visible {
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+.home-hint.is-bad {
+  color: var(--danger-text);
+}
 .home-plans {
   display: flex;
   flex-direction: column;
