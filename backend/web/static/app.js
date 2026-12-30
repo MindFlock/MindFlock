@@ -56290,7 +56290,7 @@ function installKeymap(host) {
 }
 //#endregion
 //#region src/components/home/heldKeys.ts
-var HOLD_MS = 1500;
+var HOLD_MS = 8e3;
 var held$1 = "";
 var until = 0;
 var on = false;
@@ -56318,6 +56318,11 @@ function holdKeysForHome(now = Date.now()) {
 	if (on) return;
 	on = true;
 	window.addEventListener("keydown", onKey, true);
+}
+function dropHeldKeys() {
+	stop$6();
+	held$1 = "";
+	until = 0;
 }
 function takeHeldKeys(now = Date.now()) {
 	stop$6();
@@ -56358,6 +56363,7 @@ function setPlace(p) {
 var over = false;
 var overSubs = /* @__PURE__ */ new Set();
 function setOver(on) {
+	if (!on) dropHeldKeys();
 	if (over === on) return;
 	over = on;
 	overSubs.forEach((f) => f());

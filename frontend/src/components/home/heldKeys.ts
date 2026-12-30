@@ -10,8 +10,11 @@
 
 import { isEditingTarget } from "../../lib/keymap";
 
-/** The longest the field may take; after it nothing is held any more. */
-export const HOLD_MS = 1500;
+/** The longest the field may take; after it nothing is held any more. Long:
+ * the first opening on a busy machine took more than 1.5 s, and everything
+ * typed meanwhile was dropped. Closing Home ends the hold at once
+ * ({@link dropHeldKeys}). */
+export const HOLD_MS = 8000;
 
 let held = "";
 let until = 0;
@@ -48,6 +51,13 @@ export function holdKeysForHome(now: number = Date.now()): void {
   if (on) return;
   on = true;
   window.addEventListener("keydown", onKey, true);
+}
+
+/** Home was closed before its field came: nothing is kept any more. */
+export function dropHeldKeys(): void {
+  stop();
+  held = "";
+  until = 0;
 }
 
 /** The field has the keyboard: the letters kept for it, once. */

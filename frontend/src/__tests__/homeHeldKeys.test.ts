@@ -1,12 +1,7 @@
 // A letter typed between pressing + New and Home's field taking the keyboard
 // was lost ("quick heron" arrived as "uick heron": the laptop's check w).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  HOLD_MS,
-  holdKeysForHome,
-  takeHeldKeys,
-  writes,
-} from "../components/home/heldKeys";
+import { HOLD_MS, dropHeldKeys, holdKeysForHome, takeHeldKeys, writes } from "../components/home/heldKeys";
 import FIELD from "../components/home/HomeField.tsx?raw";
 import OPEN from "../components/home/homeOpen.ts?raw";
 
@@ -92,6 +87,20 @@ describe("letters typed before Home's field has the keyboard", () => {
     holdKeysForHome(t0);
     key("b");
     expect(takeHeldKeys(t0 + HOLD_MS + 1)).toBe("");
+  });
+
+  it("waits for a slow first opening, and stops when Home is closed first", () => {
+    // More than 1.5 s on a busy machine: everything typed meanwhile was lost.
+    expect(HOLD_MS).toBeGreaterThanOrEqual(5000);
+    const t0 = Date.now();
+    holdKeysForHome(t0);
+    key("q");
+    expect(takeHeldKeys(t0 + 3000)).toBe("q");
+    holdKeysForHome();
+    key("x");
+    dropHeldKeys();
+    expect(key("y").defaultPrevented).toBe(false);
+    expect(takeHeldKeys()).toBe("");
   });
 
   it("writes: one plain character, no Ctrl, ⌘ or Alt, not while composing", () => {
