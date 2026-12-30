@@ -14,6 +14,7 @@ import { putEntry } from "./useHome";
 import { giveBackToField, refusalWords } from "./homeActs";
 import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
 import { onHomeNew, takeHomeNew } from "./homeOpen";
+import { takeHeldKeys } from "./heldKeys";
 import { NewStart } from "./NewStart";
 import { queryClient } from "../../state/queries";
 import { addressedAll, namesAnd, unknownName } from "../dialogs/newSession/startWords";
@@ -238,6 +239,15 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
         aria-label="Say what you want done"
         onChange={(e) => write(e.target.value)}
         onKeyDown={onKey}
+        onFocus={(e) => {
+          // What was typed while this field was on its way (./heldKeys).
+          const k = takeHeldKeys();
+          if (!k) return;
+          const el = e.currentTarget;
+          const t = el.value + k;
+          write(t);
+          requestAnimationFrame(() => el.setSelectionRange(t.length, t.length));
+        }}
       />
       {newMode ? (
         <NewStart

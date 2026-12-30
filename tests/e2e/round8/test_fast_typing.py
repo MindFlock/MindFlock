@@ -64,3 +64,36 @@ def test_the_phones_box_keeps_every_letter(fleet, surface):
     box = page.locator("textarea:visible, input[type=text]:visible").first
     expect(box).to_be_visible(timeout=10_000)
     assert not _typed(page, box)
+
+
+def test_a_letter_typed_right_after_new_is_not_lost(fleet, surface):
+    # + New is pressed and the field takes the keyboard a few milliseconds
+    # later; a letter typed in between went to the button and was lost
+    # ("quick heron" arrived as "uick heron"). The press and the keys go to
+    # the browser one after the other, with nothing waited for in between.
+    page = surface("desk", "")
+    btn = page.locator("#new-btn")
+    expect(btn).to_be_visible(timeout=10_000)
+    b = btn.bounding_box()
+    at = {
+        "x": b["x"] + b["width"] / 2,
+        "y": b["y"] + b["height"] / 2,
+        "button": "left",
+        "clickCount": 1,
+    }
+    cdp = page.context.new_cdp_session(page)
+    box = page.locator(".home-over .home-input")
+    wrong = []
+    for n in range(8):
+        cdp.send("Input.dispatchMouseEvent", {"type": "mousePressed", **at})
+        cdp.send("Input.dispatchMouseEvent", {"type": "mouseReleased", **at})
+        page.keyboard.type("quick heron")
+        expect(box).to_be_focused(timeout=10_000)
+        page.wait_for_timeout(150)
+        got = box.input_value()
+        if got != "quick heron":
+            wrong.append((n, got))
+        box.fill("")
+        page.locator('.home-over button[aria-label="Close Home"]').click()
+        expect(page.locator(".home-over")).to_have_count(0, timeout=10_000)
+    assert not wrong, wrong
