@@ -1476,15 +1476,24 @@ delete, merge or push sent with that header (403 `home_confirm`): it asks
 with `home_reply(confirm=…)`, and only the person's press on
 `/api/home/confirm` makes the server do it.
 
-**A question arrives, and its reply always ends** (`routes/home.py`).
+**A question arrives, and its reply always ends** (`routes/home.py`,
+`core/home_agent.py`). A question is typed only once Home's agent can take
+it: its state idle or working and its input box drawn, by its provider's
+own sign (a `[launch] ready_pattern`, else its box reader), with no
+person's words in it; at most 45 s after a wake (10 s when awake), then
+typed anyway, unless its provider says its prompt is not on screen (a
+sign-in, a folder-trust question, a menu, where Enter picks a row): then
+nothing is typed and the reply ends `failed`: "Home's agent is not at its
+prompt… Open Home's agent, then ask again." The follower's second typing
+keeps the same rule.
 While a reply is `waking` or `answering`, the home computer looks once a
 second (a thread of its own while any is open, page or no page; also the
 live pump and each `GET /api/home`) at what Home's agent's transcript grew
 since the last look (no model call). A question typed and not in it 8 s
 later, the agent idle, is given once more when the agent's input box is
 drawn (its provider's own sign; after 30 s, drawn or not): Enter alone when
-the question sits in the box unsent. An agent CLI whose transcript can't be
-read is never typed into twice. A reply ends `failed`, in words with what
+the question sits in the box unsent; never into a person's own words. An
+agent CLI whose transcript can't be read is never typed into twice. A reply ends `failed`, in words with what
 to do, when: the question is still not taken 20 s after the second typing;
 the wake passes 75 s; the agent's terminal is gone 4 s, or it was turned
 off; it took the question and sat idle 25 s without answering (60 s when

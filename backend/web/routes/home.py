@@ -612,35 +612,11 @@ _WATCHING = threading.Lock()
 
 
 def _agent_box(text: str) -> str:
-    """Home's agent's input box, on a fresh screen: ``"ready"`` (drawn and
-    empty: it takes typing), ``"holds"`` (``text`` sits in it unsent),
-    ``"busy"`` (not drawn) or ``"unknown"``. By its provider's own signs: a
-    declared ``ready_pattern``, else its box reader. Module-level: tests
-    replace it."""
-    try:
-        from backend import providers
-        from backend.providers import dialogs
-        from backend.web.addons import assistant as _a
-        from backend.web.core import agent_io as _io
-        from backend.web.core import send_outcome as _so
+    """Home's agent's input box (``core.home_agent.input_box``: ready,
+    holds, draft, busy or unknown). Module-level: tests replace it."""
+    from backend.web.core import home_agent as _ha
 
-        provider = providers.resolve(_a._assistant_program() or "")
-        ansi, err = _io.capture_screen(_a.ASSIST_TMUX, colors=True)
-        if err is not None or not ansi:
-            return "unknown"
-        screen = "\n".join(dialogs.strip_ansi(ln) for ln in ansi.split("\n"))
-        holds = provider.input_holds(screen, text)
-        if holds:
-            return "holds"
-        pattern = _so.ready_pattern_of(provider)
-        if pattern:
-            ready = _so.ready_on_screen(pattern, screen)
-            return "unknown" if ready is None else ("ready" if ready else "busy")
-        if holds is False or provider.input_draft(ansi) is False:
-            return "ready"
-        return "unknown"
-    except Exception:  # noqa: BLE001
-        return "unknown"
+    return _ha.input_box(text)
 
 
 def _type_again(entry: dict, enter_only: bool) -> bool:
@@ -817,6 +793,15 @@ def _ending(e, r, got, me, a, now, since, asked, ahead):
     box = _agent_box(_framed(e))
     if box == "holds":
         return None, "enter"
+    if box == "draft":
+        return None, None  # a person's words in its box: never typed into
+    if box == "busy":
+        # Not at its prompt (a sign-in, a menu): typing would pick a row.
+        if typed_for >= READY_GRACE_S:
+            from backend.web.core import home_agent as _ha
+
+            return _ha.NOT_AT_PROMPT, None
+        return None, None
     if box == "ready" or typed_for >= READY_GRACE_S:
         return None, "type"
     return None, None

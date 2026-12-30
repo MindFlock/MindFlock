@@ -40,6 +40,11 @@ HOME = "home"
 SLEEP_AFTER_S = 600.0
 #: Seconds a wake may take before the question is typed anyway.
 WAKE_WAIT_S = 45.0
+#: Already awake but its input box not drawn (just started for another
+#: question, or redrawing): the question waits at most this long for it.
+READY_WAIT_AWAKE_S = 10.0
+#: How often the wait looks at the agent's screen.
+READY_POLL_S = 0.5
 #: How often the sleeper looks.
 SLEEP_LOOK_S = 30.0
 
@@ -222,6 +227,77 @@ def _type(text: str) -> bool:
     return _as._send_to_agent(_assistant().ASSIST_TMUX, text)
 
 
+def input_box(text: str = "") -> str:
+    """Home's agent's input box on a fresh screen, by its provider's own
+    signs (a declared ``ready_pattern``, else its box reader): ``"ready"``
+    (drawn and empty: it takes typing), ``"holds"`` (``text`` sits in it
+    unsent), ``"draft"`` (a person's own unsent words in it), ``"busy"``
+    (not drawn yet: the CLI is still starting) or ``"unknown"`` (no sign
+    can tell, or no screen). Never raises."""
+    try:
+        from backend import providers
+        from backend.providers import dialogs
+        from backend.web.core import agent_io as _io
+        from backend.web.core import send_outcome as _so
+
+        provider = providers.resolve(_program() or "")
+        ansi, err = _io.capture_screen(_assistant().ASSIST_TMUX, colors=True)
+        if err is not None or not ansi:
+            return "unknown"
+        screen = "\n".join(dialogs.strip_ansi(ln) for ln in ansi.split("\n"))
+        holds = provider.input_holds(screen, text) if text else None
+        if holds:
+            return "holds"
+        pattern = _so.ready_pattern_of(provider)
+        if pattern:
+            ready = _so.ready_on_screen(pattern, screen)
+            return "unknown" if ready is None else ("ready" if ready else "busy")
+        if holds is False:
+            return "ready"
+        if provider.reads_input_box():
+            draft = provider.input_draft(ansi)
+            if draft is None:
+                return "busy"
+            return "draft" if draft else "ready"
+        return "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def _box() -> str:
+    """The input box, for the ready gate. Module-level: tests replace it."""
+    return input_box()
+
+
+#: Said when Home's agent never reached its prompt: its CLI shows something
+#: else (a sign-in, a folder-trust question, a menu), where typing would
+#: pick a row.
+NOT_AT_PROMPT = (
+    "Home's agent is not at its prompt: its terminal shows something else "
+    "(a sign-in or a question). Open Home's agent, then ask again."
+)
+
+
+def _wait_ready(deadline: float) -> str:
+    """THE READY GATE: wait until Home's agent can take a question, its
+    state idle or working and its input box drawn with no one's words in it
+    (a box no sign can see goes on the state alone) → ``"ready"``. At
+    ``deadline``: ``"late"`` (typed anyway: the routes' follower checks it
+    arrived), or ``"busy"`` when its provider says its prompt is not on
+    screen (never typed: typing there would pick a menu row)."""
+    box = None  # the screen is looked at only once its state reads ready
+    while True:
+        if _activity() in ("idle", "working"):
+            box = _box()
+            if box in ("ready", "unknown"):
+                return "ready"
+        if time.time() >= deadline:
+            if box is None:
+                box = _box()
+            return "busy" if box == "busy" else "late"
+        time.sleep(READY_POLL_S)
+
+
 def _end() -> None:
     """End the session without a clean quit: the next start resumes it."""
     _assistant()._restart_assistant_session()
@@ -299,7 +375,9 @@ def ask(
     background: bool = True,
 ) -> None:
     """Give an entry's question to Home's agent. Asleep: it is woken first
-    (the reply says ``waking``) and the question typed once it is ready.
+    (the reply says ``waking``). Either way the question is typed once the
+    agent can take it (:func:`_wait_ready`: its input box drawn, by its
+    provider's own sign; bounded).
     The typing runs on a thread unless ``background`` is False."""
     from backend.web.core import home as _home
 
@@ -327,9 +405,14 @@ def ask(
                 if err:
                     say("failed", "Home's agent did not start: %s" % err)
                     return
-                deadline = time.time() + WAKE_WAIT_S
-                while time.time() < deadline and _activity() not in ("idle", "working"):
-                    time.sleep(0.5)
+                # Its state reads idle before the CLI has drawn its prompt:
+                # typed then, the question was lost (2026-12-29).
+                gate = _wait_ready(time.time() + WAKE_WAIT_S)
+            else:
+                gate = _wait_ready(time.time() + READY_WAIT_AWAKE_S)
+            if gate == "busy":
+                say("failed", NOT_AT_PROMPT)
+                return
             if _type(framed(entry)):
                 say("answering")
             else:
