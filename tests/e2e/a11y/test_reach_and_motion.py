@@ -223,7 +223,10 @@ def test_every_phone_target_reaches_44_px(kb):
     assert keys >= 5, "the keys row shows %d keys" % keys
     page.evaluate(OVER_THE_KEYS)
     got = _hits(page, 44, only="#keys .key")
-    assert got["n"] == keys, "%d of %d keys take a press under the text box" % (got["n"], keys)
+    assert got["n"] == keys, "%d of %d keys take a press under the text box" % (
+        got["n"],
+        keys,
+    )
     bad += ["keys under the text box: %s" % x for x in got["missed"] + got["over"]]
     page.locator('#tabs .tab[data-tab="diff"]').click()
     expect(page.locator("#diff-head")).to_contain_text("1 of 2", timeout=10_000)

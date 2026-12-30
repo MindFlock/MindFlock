@@ -174,14 +174,23 @@ def test_xterms_own_row_drawing_waits_for_the_press():
     while the vendored xterm draws rows through it, by `this`, from the frame
     it queued: an upgrade that changes either fails here, not on an iPhone."""
     xterm = (STATIC / "vendor" / "xterm.js").read_text()
-    assert "this._renderDebouncer=new o.RenderDebouncer(_.window,((e,t)=>this._renderRows(e,t)))" in xterm
+    assert (
+        "this._renderDebouncer=new o.RenderDebouncer(_.window,((e,t)=>this._renderRows(e,t)))"
+        in xterm
+    )
     assert "_renderRows(e,t){this._renderer.value&&(" in xterm
     mobile = (STATIC / "mobile.js").read_text()
     assert "    term.open(termHost);\n    holdTermDraws(term);\n" in mobile
     hold = mobile[mobile.index("  function holdTermDraws(t) {") :]
     hold = hold[: hold.index("\n  }\n")]
     assert "var rs = t && t._core && t._core._renderService;" in hold
-    assert 'if (termLater("term-draw", function () { if (t === term) t.refresh(0, t.rows - 1); })) return;' in hold
+    assert (
+        'if (termLater("term-draw", function () { if (t === term) t.refresh(0, t.rows - 1); })) return;'
+        in hold
+    )
     assert "return draw.call(rs, start, end);" in hold
     # Output that comes during the press waits as well.
-    assert 'if (termHeld.length || termLater("term-output", termFlush)) { termHeld.push(data); return; }' in mobile
+    assert (
+        'if (termHeld.length || termLater("term-output", termFlush)) { termHeld.push(data); return; }'
+        in mobile
+    )
