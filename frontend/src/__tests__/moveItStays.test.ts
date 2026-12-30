@@ -31,7 +31,7 @@ const TS = await import("../lib/tileSent");
 const MV = await import("../components/dispatch/sentMove");
 const MS = await import("../components/dispatch/MoveSent");
 const S = await import("../components/dispatch/dispatchStore");
-const DSP = await import("../components/dispatch/Dispatch");
+const Acts = await import("../components/home/homeActs");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 (globalThis as Record<string, unknown>).document ??= {
@@ -94,7 +94,8 @@ describe("the session a send wrongly started", () => {
     try {
       const at = Date.now() / 1000;
       apiMock.mockResolvedValueOnce({ batch: { id: "b7", at, head: "", pieces: [piece({ state: "waiting", undo: { can: true, words: "" } })] } });
-      await S.useDispatch.getState().send("Fix the typo in the README footer");
+      S.useDispatch.getState().follow("b7");
+      await vi.advanceTimersByTimeAsync(10);
       expect(TS.sentEntry("fix-readme-footer")).toBeNull();
       apiMock.mockResolvedValueOnce({ batch: { id: "b7", at, head: "", pieces: [piece({ result: { session: "fix-readme-footer" } })] } });
       await vi.advanceTimersByTimeAsync(1100);
@@ -139,19 +140,16 @@ describe("the session a send wrongly started", () => {
   });
 });
 
-describe("what you sent: Dispatch's trail", () => {
-  const row = (p: Piece) => render(h(DSP.PieceRow, { batch: "b7", piece: p, byTitle: new Map(), onCorrect: () => {} }));
-
-  it("a piece that landed (started a session, typed in, queued) offers Move it…, past its Undo", () => {
-    expect(textOf(row(piece({})))).toContain("Move it…");
-    expect(textOf(row(piece({ to: { kind: "session", title: "worker-api" } })))).toContain("Move it…");
-    expect(DSP.movesLanded({ state: "queued" })).toBe(true);
+describe("what you sent: Home's legs", () => {
+  it("a leg that landed (started a session, typed in, queued) offers Move it…, past its Undo", () => {
+    expect(Acts.canMove({ state: "sent", kind: "new" })).toBe(true);
+    expect(Acts.canMove({ state: "queued", kind: "session" })).toBe(true);
+    expect(Acts.moveEntries({ state: "queued", session: "worker-api" }, [])[1].label).toBe(MV.KEEP_AS_IDEA);
   });
 
-  it("a held, taken-back or failed piece is sent elsewhere, not moved", () => {
-    expect(DSP.movesLanded({ state: "held" })).toBe(false);
-    expect(DSP.movesLanded({ state: "undone" })).toBe(false);
-    expect(textOf(row(piece({ state: "undone", undo: { can: false, words: "Taken back." } })))).toContain("Elsewhere…");
-    expect(code("components/dispatch/Dispatch.tsx")).toContain('label: moves ? KEEP_AS_IDEA : "Save as an idea"');
+  it("a held, taken-back or failed leg is sent elsewhere, not moved", () => {
+    expect(Acts.moveEntries({ state: "held", session: null }, [])[1].label).toBe("Save as an idea");
+    expect(Acts.moveEntries({ state: "undone", session: "worker-api" }, [])[1].label).toBe("Save as an idea");
+    expect(code("components/home/homeActs.tsx")).toContain('{landed ? "Move it…" : "Elsewhere…"}');
   });
 });

@@ -11,8 +11,8 @@
 
 import { api } from "../api/client";
 import type { Instance } from "../api/types";
-import { useUi } from "../state/store";
 import { matchesTokens, searchTokens } from "./rowSearch";
+import { openHomeNew } from "../components/home/homeOpen";
 
 /** One project as the route answers it. */
 export interface OftenProject {
@@ -155,9 +155,8 @@ export async function fetchOftenUsed(): Promise<OftenProject[]> {
   }
 }
 
-/** Start a new session in `p`: the New window opens on its folder. Nothing
- * starts by itself. Through the store's one way to open New on a folder
- * (`openNewWith` with a form), as "Couldn't do"'s Try again does. */
+/** Start a new session in `p`: Home's field with New session chosen, every
+ * card on that project. Nothing starts by itself. */
 export function openNewIn(p: OftenProject): void {
-  useUi.getState().openNewWith("", { batch: false, form: { repo: p.path, program: "", model: "" } });
+  openHomeNew({ repo: p.path });
 }

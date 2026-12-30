@@ -160,6 +160,15 @@ describe("worker rows and the header", () => {
     expect(diffText(null)).toBe("");
   });
 
+  it("an idle worker with no report says its last words; 'without a report' only when it said nothing", () => {
+    const kid = row({ title: "k", parent: "api", activity: "idle", last_turn: "I added the --total flag; the pull request step is my assumption." });
+    const [r] = workerRows([kid], [], act);
+    expect(r.state).toBe("idle");
+    expect(workerStatus(r, "api", NOW).detail).toBe("stopped · it said: “I added the --total flag; the pull request step is my assumption.”");
+    const mute = workerRows([row({ title: "m", parent: "api", activity: "idle", last_turn: null })], [], act)[0];
+    expect(workerStatus(mute, "api", NOW).detail).toBe("stopped without a report");
+  });
+
   it("fills a worker's report from the thread when the row has none", () => {
     const kid = row({ title: "k", parent: "api", activity: "idle" });
     delete (kid as Partial<Instance>).last_report;

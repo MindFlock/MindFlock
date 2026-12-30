@@ -34,7 +34,6 @@ describe("the views that are pages, not dialogs", () => {
 const MOVED = [
   "components/PeerSessionViewer.tsx",
   "components/dialogs/AgentSignIn.tsx",
-  "components/dialogs/AskDialog.tsx",
   "components/dialogs/AssistantAgentDialog.tsx",
   "components/dialogs/CommitDialog.tsx",
   "components/dialogs/ConnectGitHub.tsx",

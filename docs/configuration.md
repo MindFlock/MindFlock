@@ -1311,7 +1311,7 @@ how to turn it off:
 | `MINDFLOCK_SHED_IDLE` | unset | `0` stops the memory shield putting idle agents to sleep when memory stays critical (`general.agent_memory.shed_idle`) |
 | `MINDFLOCK_AGENT_SCOPE` | unset | `0` launches agents without their memory-limited systemd scope (`general.agent_memory`) |
 | `MINDFLOCK_GITNEXUS_GATE` | unset | `0` leaves the `gitnexus` shim off agents' `PATH` (and makes an existing shim pass `analyze` straight through) |
-| `MINDFLOCK_HEAVY_GATE` | unset | `0` turns the [heavy-job gate](session-engine.md#heavy-job-gate) off: in the server's environment no gate file is written; in an agent's, its hook rewrites nothing (also per command: `MINDFLOCK_HEAVY_GATE=0 pytest …`). Off under pytest |
+| `MINDFLOCK_HEAVY_GATE` | unset | `0` turns the [heavy-job gate](session-engine.md#heavy-job-gate) off: in the server's environment no gate file is written; in an agent's, its hook rewrites nothing (also per command: `MINDFLOCK_HEAVY_GATE=0 pytest …`). Off under pytest. On or off, heavy commands take turns only in sessions that don't ask for permission |
 | `MINDFLOCK_SLOT_KILL_GRACE` | `30` | Seconds `mindflock slot` gives its command after forwarding SIGTERM/SIGHUP before it sends SIGKILL |
 | `MINDFLOCK_DISCOVER_SCAN` | on | `0` stops `mindflock` commands with no `--port` from looking past `127.0.0.1:8765` for a running server ([cli.md](cli.md#session-commands)) |
 | `MINDFLOCK_SERVER_OOM_PROTECT` | unset | `0` stops the server lowering its own `oom_score_adj` at boot |
@@ -1988,8 +1988,9 @@ Settable from the Settings page (the gear) and persisted server-side:
   (1), `shed_idle` (`true`; `false` = the memory shield never puts idle
   agents to sleep when memory stays critical, see
   [session-engine.md](session-engine.md#memory-shedding-before-it-bricks)),
-  `heavy_gate` (`true`; `false` = agents' test runs and builds are not
-  rewritten through `mindflock slot`, see
+  `heavy_gate` (`true`: agents' test runs and builds take turns through
+  `mindflock slot`, only in sessions that don't ask for permission; in a
+  session that asks they run as typed and are counted; `false` = never, see
   [session-engine.md](session-engine.md#heavy-job-gate)) and `test_workers`
   (`0` = a quarter of the CPUs, 1 to 4: the `pytest -n` an agent's run is
   capped at).

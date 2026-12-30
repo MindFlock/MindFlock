@@ -263,6 +263,8 @@ describe("Close for several", () => {
     const [said, opts] = toast.mock.calls[0];
     expect(said).toBe("Closed 3 sessions");
     expect(opts.action.label).toBe("Undo");
+    // Long enough to read three names and decide (walk F21: gone in ~10 s).
+    expect(opts.duration).toBeGreaterThanOrEqual(30_000);
     answer({ ok: true, ended: ["f1", "f2", "f3"].map((t) => ({ title: t, wiped: false, children: [] })), in_use: {}, failed: {} });
     await done;
     opts.action.onClick();
@@ -280,6 +282,44 @@ describe("Close for several", () => {
     const risks = SB.closeRisks(rows, (i) => (i.title === "busy" ? "working" : "idle"));
     expect(risks).toEqual(["busy is working: its turn stops", "dirty has 3 files nobody committed (kept in its folder)"]);
     expect(SB.closeRisks([row("calm")], () => "review")).toEqual([]);
+  });
+
+  it("Recently closed reopens the ticked ones in one go, one toast (walk F21)", async () => {
+    // Bringing three back took the list opened three times: each Reopen
+    // closed it, and the selection bar had Remove and Delete but no Reopen.
+    const { reopenManyFromList } = await import("../lib/sessionActions");
+    toast.mockClear();
+    api.mockImplementation((path: string) => {
+      if (path.endsWith("/id-b/reopen")) return Promise.reject(new Error("its CLI is gone"));
+      if (path.endsWith("/reopen")) return Promise.resolve({ title: path.split("/")[3].slice(3) });
+      return Promise.resolve([]);
+    });
+    const back = await reopenManyFromList([
+      { id: "id-a", title: "a" },
+      { id: "id-b", title: "b" },
+      { id: "id-c", title: "c" },
+    ]);
+    expect(back.map((i) => i.title).sort()).toEqual(["a", "c"]);
+    const reopens = api.mock.calls.map((c) => String(c[0])).filter((p) => p.endsWith("/reopen"));
+    expect(reopens).toHaveLength(3);
+    expect(toast.mock.calls.map((c) => c[0])).toEqual(["Reopened 2 sessions · 1 could not be reopened"]);
+    const dlg = code("components/dialogs/RecentDialog.tsx");
+    expect(dlg).toMatch(/<BulkRowBar[\s\S]*reopenSelected[\s\S]*<\/BulkRowBar>/);
+    expect(dlg).toContain("reopenManyFromList(");
+  });
+
+  it("names, per session, words typed in its box and not sent (walk F20)", () => {
+    // Closing three together warned about one's uncommitted files and said
+    // nothing of the words waiting unsent in another's box: they were lost.
+    const rows = [
+      row("typed", { draft: { at: 1_800_000_000 } }),
+      row("both", { draft: { at: 1_800_000_000 }, diff_stat: { uncommitted: { files: 1, additions: 1, deletions: 0 } } } as Partial<Instance>),
+      row("calm", { draft: null }),
+    ];
+    expect(SB.closeRisks(rows, () => "idle")).toEqual([
+      "typed has words typed in its box and not sent (they go with it)",
+      "both has 1 file nobody committed (kept in its folder) and words typed in its box and not sent (they go with it)",
+    ]);
   });
 
   it("a lead's unselected workers are named once (kept running unless ticked)", () => {

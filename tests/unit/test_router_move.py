@@ -189,16 +189,19 @@ def test_words_that_plainly_belong_elsewhere_get_the_quiet_line(client):
         "title": "api-auth",
         "line": "This looks like api-auth's work. Send it there instead",
         "how": "words",
+        "why": "Its task: Add a password reset flow to the auth API",
     }
     h = _hint(client, "@flaky-ci run it 50 times", "docs-refresh")
     assert h["title"] == "flaky-ci" and h["how"] == "name"
 
 
 def test_no_line_for_a_guess_or_for_words_this_session_shares(client):
-    # One word two sessions share is a guess ("dashboard"); one only
-    # api-auth has is not (round 2: weighed by how few sessions have it).
+    # One word two sessions share is a guess ("dashboard"). So is one word
+    # only api-auth has (wave 1.36): on the replay of real use, hinting on
+    # one rare word made 3 more false hints for 1 more catch. Two telling
+    # words hint (above).
     assert _hint(client, "the dashboard is slow", "docs-refresh") is None
-    assert _hint(client, "the reset link", "docs-refresh")["title"] == "api-auth"
+    assert _hint(client, "the reset link", "docs-refresh") is None
     # This session shares a telling word: it may well be its work.
     assert (
         _hint(

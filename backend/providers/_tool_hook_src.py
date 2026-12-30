@@ -33,7 +33,7 @@ mid-flight takes effect on the very next tool call.
 # converge instead of rewriting settings.local.json every tick.
 # 9: the hook line runs ``python3 -I`` (the agent's cwd off sys.path); the
 # bump makes every build heal a hook an older build baked with a bare ``-c``.
-_MF_HOOK_REV = 9
+_MF_HOOK_REV = 10
 
 # The firing session's tmux name, set by ``_mf_tool_hook`` for this one fire
 # (the hook process handles exactly one tool call). Per-session fences in a
@@ -2402,9 +2402,10 @@ _MF_HEAVY_WORDS = (
 )
 
 
-def _mf_heavy_gate(tool, ti):
+def _mf_heavy_gate(tool, ti, mode=""):
     """Print backend.heavy_gate's answer for a Bash call that may hold a
-    heavy run. Never raises."""
+    heavy run (``mode``: the payload's ``permission_mode``; the gate
+    rewrites only where nobody is asked). Never raises."""
     import json
     import os
     import re
@@ -2450,6 +2451,7 @@ def _mf_heavy_gate(tool, ti):
                 "from backend.heavy_gate import hook_main; hook_main()",
                 root,
                 path,
+                mode if isinstance(mode, str) else "",
             ],
             input=json.dumps(ti).encode("utf-8"),
             stdout=subprocess.PIPE,
@@ -2840,7 +2842,7 @@ def _mf_tool_hook(p, s, ev):
                 if _mf_enforcing(g):
                     _mf_backstop_pre(g, tuid, cwd)
                 if gate:
-                    _mf_heavy_gate(tool, ti)
+                    _mf_heavy_gate(tool, ti, p.get("permission_mode") or "")
         else:
             if kind == "bash":
                 breach = _mf_backstop_post(

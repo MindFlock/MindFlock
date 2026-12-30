@@ -147,18 +147,25 @@ def test_new_session(mf_server, page, open_app):
     title = "journey-alpha"
     open_app(mf_server)
 
+    # Ctrl+N is Home's field with New session chosen: the words, a card per
+    # line (project, computer, name, agent, route) and Start. The full form
+    # is one click away, under Options › All of New's choices….
     page.keyboard.press("Control+n")
+    field = page.locator(".home-input")
+    expect(field).to_be_visible(timeout=10_000)
+    expect(page.locator(".home-mode[aria-checked=true]")).to_have_text("New session")
+    field.fill("say hello")
+    expect(page.locator(".home-plan").first).to_be_visible(timeout=10_000)
+    expect(
+        page.locator('.home-plan button.home-plan-chip[title="Route"]').first
+    ).to_be_visible()
+    page.locator(".home-field-foot").get_by_role("button", name="Options").click()
+    page.get_by_role("menuitem", name=re.compile("All of New's choices")).click()
     dialog = page.locator("#new-dialog")
     expect(dialog).to_be_visible(timeout=10_000)
     expect(dialog).to_contain_text("New")
-
-    # The dialog opens on its one screen (T-051): the box, the chips, the
-    # Route row. The full form is one click away, under More options.
-    skip = dialog.locator("#new-describe-skip")
-    expect(skip).to_be_visible(timeout=10_000)
-    expect(skip).to_contain_text("More options")
-    expect(dialog.locator("#new-route-row")).to_be_visible()
-    skip.click()
+    # The words came along as its task.
+    expect(dialog.locator("#new-prompt")).to_have_value("say hello")
     folder = dialog.locator("#new-repo-path")
     expect(folder).to_be_visible(timeout=10_000)
     folder.fill(str(mf_server.repo))

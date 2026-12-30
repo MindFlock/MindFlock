@@ -123,6 +123,13 @@ before any other card, even in the moment before the server lists its ask.
   still possible.
 - Y never presses a button that pushes, opens a PR or merges. Click that one.
   On a card with no failed check, the button shows ⇧Y and Shift+Y presses it.
+  A permission follows its command: a push takes Shift+Y, and a command that
+  can't be undone or reaches past this computer (rm, `git reset --hard`, a
+  deploy, publishing, infrastructure, merging a PR) takes no key, only a
+  click. The answer block's numbers follow the same rule (Shift with the
+  number for a push; a click for the rest), in Needs you, the corner and a
+  tile's Shell or Diff tab; No is always one key. A tile whose terminal
+  shows the prompt takes no key of MindFlock's: its keys are the agent's.
 - MindFlock's own questions ("Can mac-mini take sessions when this computer
   runs short?", "Move search-index to mac-mini?", "Continue on Work?") are
   cards in **Waiting on you** like the rest, with the same two buttons and
@@ -133,12 +140,49 @@ before any other card, even in the moment before the server lists its ask.
   with **Commit it** (it commits them on its branch; nothing is pushed, so a
   plain Y presses it) and **Not yet…** (your why goes to the agent). It never
   shows while the agent works, asks, or has a check card of its own.
+- **An agent that waits on you is answered in one block**, the same in Needs
+  you, in a tile and on the phone. It lists the terminal's own answers,
+  every one, in its order, with its number and full words, and under each
+  what it allows ("From now on, it runs “uv add” commands in acme-api without
+  asking."). Each fact is said once: the card's headline is short ("Wants
+  to run a command", "Has a question for you"), the paragraph says what it
+  is for and what is risky, and the block shows the exact command and where
+  it runs; the agent's reason and the risk show in the block only when the
+  paragraph does not say them. A permission is amber and asks **Allow
+  this?** over the exact command, or the file's change as a short coloured
+  diff; its No has the box to say why right under it. A question is in the
+  accent colour: its question is the block's title, with "1 of 2" quiet
+  beside it, its boxes show a tick when ticked, and it has one text field,
+  **Type your own answer**, opened by **Type something else** or **Chat
+  about this**. On a later step the steps already answered stay readable,
+  with **Back to change it**. Answers are in the card's body size. **What it
+  said before it asked** shows its last message, whole, with its task.
+  Number keys press an answer, Enter sends the box's words or goes on, Esc
+  leaves a box; the answer shows as sent at once. In a tile whose terminal
+  shows the prompt it is one slim line of numbered answers, never two rows:
+  the answers that don't fit go under **More**, whole (a tile's Shell or
+  Diff tab shows the whole block, `TileAnswer`). A prompt MindFlock can't read shows the live terminal. On
+  the phone the card draws the same block; a question with steps or boxes,
+  **Type something else**, **Chat about this** and a question in words open
+  the phone's question sheet, never "answer it in the session". The corner
+  pop-up answers a plain permission with **Yes** and **No** (Y and N; its No
+  needs no why), and a short prompt in place (a folder to trust, a one-step
+  question, a question in words that fits); a push, an rm or a deploy, an
+  edit, a plan, steps or boxes keep **Answer**, which opens Needs you on the
+  card. Its **Later** sits on its head's line. The bell's and
+  the to-do rows' strips draw the same block, never a window. When several
+  sessions ask the very same command, the block offers **Yes in all 3** and
+  names them, on the phone too.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer. It never covers a button, link or field of the page: with one
   under the bottom right it goes to the top right, under the two top bars,
-  and with both corners taken it waits until one is clear. It may sit over a
-  terminal, even one that fills the screen (only the pane you type in moves
-  it). It never repeats an ask the page shows itself, such as a Needs you
+  and with both corners taken it folds to one line (the name, **Answer**,
+  ✕); where even that line would cover the end of a line of text, as in a
+  200 % window, the line is shorter (240 px, without "asks you · when"), and
+  only when that too has no clear place does it wait until one is clear. A
+  line drawn only of box rules (the one a CLI draws over its input) is not
+  text it must leave clear. It may sit over a terminal, even one that fills
+  the screen (only the pane you type in moves it). It never repeats an ask the page shows itself, such as a Needs you
   row on Routes › Running by itself.
 - Each card's body is a short paragraph in reading size, with only what the
   card doesn't already show: what the work is, why it asks now, and what is
@@ -147,13 +191,39 @@ before any other card, even in the moment before the server lists its ask.
   same words. A card to check keeps its changed files and checks under
   **Details**, shut, with one line ("6 files changed, checks: all 2
   passed"). A command it wants to run stays on the card, whole.
+  - *What it was asked* is the prompt this turn works on: the newest one
+    typed in the session (yours, or a lead's MindFlock message), not the one
+    it started with. An order reads "You asked it to fix the sum line." or
+    "lead asked it to delete the old cart test and run the suite."; anything
+    else is quoted, never glued onto a verb ("You asked: “the --total flag
+    prints a sum line”.").
+  - *What it wants to do* is read from the command itself, worst part first:
+    "It wants to delete the folder build, then run npm test." or "It wants
+    to force-push over main, and run npm test." A program MindFlock can't
+    read is said to be unknown and shown ("It wants to run acme-sync --all,
+    which MindFlock can't read."), never guessed harmless.
+  - MindFlock's own heavy-job slot (`…/mindflock-slot --pool heavy … --`)
+    never stands in front of a command: the card, the corner, the phone and
+    the paragraph show and read the command the agent asked for.
+  - *Finished work* says the agent's closing words: what it did and every
+    caveat it gave ("The pull request step is my assumption…"), file lists
+    and tables left out. A worker's line in a lead's Thread says "stopped ·
+    it said: “…”", and "stopped without a report" only when it said
+    nothing.
 - A question is answered in its card: every step, every option with its
   description, the boxes of a multiple choice, *Type something* with its text
-  box, and **1–9** / **Enter**. A dialog MindFlock cannot turn into buttons
+  box, and **1–9** / **Enter**. After an answer the card moves to the
+  question's next step in place: it is not marked "This changed", nothing
+  stays highlighted from the step before, and no other card comes on top
+  before the review step is sent (a moment with no prompt on the screen
+  while the agent draws the next step is read again, not taken as answered). A dialog MindFlock cannot turn into buttons
   shows the session's own terminal in the card, under "MindFlock could not
   turn this one into buttons; answer it here."
 - After an answer the next card shows "Sent to billing-export." With nothing
   left it says "Nothing waits on you." and which sessions are running.
+- A card in a tile keeps every button whole, however narrow the tile: the
+  buttons wrap onto another line, and a label longer than the card wraps
+  inside its button.
 - **The corner card** is one small card, 340 px wide: who asks, the question
   whole in up to three lines, **Answer** (opens it in Needs you at that card)
   and **Later**. Yes and No are there too only for a plain, safe pair whose
@@ -168,31 +238,44 @@ Card buttons. The line under each button stays plain in every set.
 
 ## Starting work: New and the top box
 
-**+ New** (Alt+N) opens one box. Say what you want done and press Enter: it
-starts a session on its own branch.
+**+ New** (Alt+N; Ctrl+N in the desktop app) opens Home's field with **New
+session** chosen. Say what you want done and press Enter: it starts a session
+on its own branch. Under the words, one card a line says what will happen:
 
-- Shift+Enter adds a line. **Several lines start several sessions**, one per
-  line.
-- **@name** at the front sends the text to a session that is already running.
-- The chips under the box pick the **agent**, the **account**, a **saved
-  setup**, the **project folder** and the **computer** (**Auto** picks one and
-  says why in its tooltip).
-- The **Route** row picks what happens after the agent is done. **Just the
-  agent** means nothing happens after it. See [Routes](flights.md).
-- After a route, agent, account, folder or computer is picked (by keyboard or
-  mouse), the focus goes back to the text, so Enter starts. A pick that opens
-  something else (the folder browser, a sign-in) keeps its own focus.
-- **More options** opens the full form: the model, the name, the base branch,
-  launch flags, Plan first, workers.
+- A new session's card shows its **project**, **computer**, **name**,
+  **agent** and **route** as chips; press one to change it. The server reads
+  them from your words (`POST /api/home/plan`); nothing is guessed by a model.
+- When a session already does this work, the card says **Continue in
+  billing-export** with why, and the button is **Continue there**. **Start a
+  new one** sits beside it. A session that only may fit is named on a new
+  card, with its own **Continue there**.
+- Shift+Enter adds a line. **Several lines start several sessions**; the
+  button says what one press does ("Start 2, send 1 to a session that fits").
+- **@name** at the front sends the text to that session at once.
+- What stops a start (a plain folder, an agent that isn't installed) is said
+  on its card.
+- **Options**: **All of New's choices…** opens New's full form with the words
+  as its task (folder, branch, model, account, Plan first, launch flags,
+  workers); **Save as an idea** keeps one idea a line in Your list; **Schedule
+  it, save the setup or file a ticket…** opens New's window with the words.
+- While New session is chosen, Home's thread folds to one line ("1 needs
+  you · show") so the cards have the room; that line, or Escape, brings it
+  back.
+- **In the top box:** with Ctrl+P open, the **New session** chip (or
+  Ctrl+N / Alt+N) shows the same cards under the box's words, and Enter
+  starts what they say; the terminals stay in sight. Alt+N again goes back
+  to sending. A start the server holds for a place says so in a notice
+  with **Choose** while Home is not on screen.
+- On a phone-narrow window + New opens New's window as before.
 
 **The top box** in the middle of the upper bar (Ctrl+Space, Ctrl+P, `/` or
 Alt+P; ⌘K on a Mac) does two jobs. Type a session's name, a command or a
 setting's name to find it. Or type work for your agents and press Enter: it
 is split into pieces and each piece goes where it fits. Tab changes where it
 goes: to a running session, as new sessions, as an idea for later, or on a
-schedule. In the docs and in Settings this is called **Dispatch**.
-Ctrl+Shift+Space opens Dispatch as a panel at the side, with everything you
-have sent.
+schedule. In the docs and in Settings this is called **Dispatch**. What is
+sent from the box is an entry in **Home**, with each part and where it went;
+the empty box shows the last three, and Ctrl+Shift+Space opens Home.
 
 - **Finding a session:** one or two words that are part of a running
   session's name ("migration" for db-migration, "schema", "migr") list
@@ -231,6 +314,40 @@ have sent.
   undoes nothing. While you type in a session's Queue or route box, a quiet
   line says when the words clearly belong to another session, and offers to
   send them there.
+- **Typing straight into a tile:** when you stop typing in a session's
+  terminal for a moment, MindFlock reads what is in its agent's input box and
+  asks the router. Only when it is sure the words are another session's
+  does the tile's status row turn into one quiet line: **This looks like
+  billing-export's work, on ml-rig** (the computer only when it is not this
+  one) with **Move it there** and **×**. It uses the status row's own space,
+  so the terminal never moves and nothing is covered; its buttons never take
+  the keyboard. **Move it there** takes the words out of this box only if
+  they are still exactly those, on one line, with the cursor right after
+  them, and sends them to that session (queued if it is busy, woken if
+  asleep, reopened if closed); the note says where they went, with Undo.
+  When the words can't be taken out safely they are copied there instead,
+  and the note says they are still in this box. Nothing is asked without
+  your own keys in that tile, and one tile asks one question at a time.
+- **Pressed Enter first?** The same line says **You sent it here. It looks
+  like billing-export's work** for a short while, with **Move it there**
+  (the same move as Move it…), also when that session is on another
+  computer.
+- **Starting a new one** (New, a tile's New, the phone's +): when what you
+  type continues work a session already has, a line above Start says so:
+  **billing-export is on this: you asked about the CSV header there 20 min
+  ago** with **Continue there** (**Reopen** for a closed one). Start stays
+  as it is, one press, never blocked. Nothing shows for a maybe, unless the
+  project has exactly one other session: then the line is muted. In New it
+  takes the place of the older "This looks like X's work. Send it there
+  instead" line under the box.
+- **It learns from you:** closing a tile's line with ×, moving words out of
+  a box, and pressing Start past "X is on this" each tell the router
+  (`POST /api/router/learn`) that those words were not X's, so it is less
+  quick to say so next time. A computer that doesn't have the route yet
+  answers 404 and nothing changes.
+- **Which computer:** a tile on another computer names that computer in
+  its head; on the tile that has the keyboard the name is solid, so it
+  can't be missed.
 - **@name** at the front sends the text to that session; a near miss
   ("@dark-mood" for dark-mode) still finds it. A name that is no session
   says **No session called zebra** and lists the running sessions to send it
@@ -1215,7 +1332,7 @@ a session first*).
   (`clarify` / `limit`, the rows the app already polls), a dialog came up
   during this phrase, or this page has **any current sighting** of one on
   the session, however long ago it was seen (`dialogSeen.blocks`: rows,
-  `/dialog`, the ask pop-up, the router — a sub-agent's prompt under a
+  `/dialog`, the answer block, the router — a sub-agent's prompt under a
   `working` row and a dialog seen before the mic opened hold too). The
   sighting is also raised by the event, not only the 4 s rows poll:
   `TopBarMic` feeds every `session.activity_changed` to
@@ -2714,7 +2831,10 @@ session's **purpose** (`purpose` on `/api/instances`), else its task headline,
 its newest prompt, or the task it was created with (`Instance.Task`); what
 MindFlock itself is doing to it (*Pushing…*, *Waits for your approval to run
 its project's setup commands*) takes the line while it lasts; right after you send it
-something it says *You sent: …* until the agent replies. Its two slots: the
+something it says *You sent: …* until the agent replies. Idle with other
+sessions' messages held behind words you left in its box, it says *Idle. 2
+messages wait until you send what you typed* (the row's `queue.mail_held`;
+they go in once the words are sent or cleared). Its two slots: the
 compact decision card takes the sentence's place while the session needs you,
 and the route strip folds into the line's right end (or sits under the card).
 A tile alone on screen shows the full route line under it. The tile's frame
@@ -4304,8 +4424,9 @@ of row offers:
   strip its rail row has — the prompt's own buttons, **↗** to open the pane —
   not only an orchestrator's workers. A question the agent asked **in plain
   words** at the end of its reply (the row's `asking`, or an outbox `question`
-  row) shows the question and **Reply**, which opens the
-  [ask pop-up](#when-a-session-asks-you-something) — there is no key to press.
+  row) shows the question and **Reply**, which opens its card in Needs you
+  ([When a session asks you something](#when-a-session-asks-you-something)) —
+  there is no key to press.
 - **An ask-first approval.** The exact commit message and PR title, plus where
   its fast-track stops, *before* anything leaves the machine: **Diff** /
   **Commit** (or **Open the PR**), via `POST /api/instances/{title}/ship-now`. A
@@ -4348,7 +4469,7 @@ the bell turns into a row, so a new kind must be classified:
   line shipped, a clean team run, computers and people joining or leaving, a
   shared session, an update available or done.
 
-`#notif-badge` (an accent pill; *Notifications, 3 need you*) is the unread rows
+`#notif-badge` (a pill beside the bell, in the bar's own two colours; *Notifications, 3 need you*) is the unread rows
 that need you. The panel lists those first under **Needs you**, then the rest
 under **Everything else**, dimmed (hover brings a row back to full ink); with
 no row that needs you there are no headings. What blocks an agent right now is
@@ -4622,6 +4743,12 @@ addon already stayed quiet while their window had focus; that is unchanged.
 
 ### When a session asks you something
 
+There is no ask window. A prompt is answered in the one answer block, in
+place: its card in Needs you, the tile's slim line (or the whole block on a
+tile's Shell or Diff tab), the corner pop-up, the bell's and the to-do rows'
+strips, and the phone's card. Every **Reply**, toast and notification opens
+the session's card in Needs you (`openAsk`).
+
 A session asks in one of two ways, and both read as the same **Question** —
 its chip, its toast, its bell row and the tab badge: a **dialog** on its
 screen (a permission prompt, a plan approval, a choice — activity `clarify`),
@@ -4630,128 +4757,39 @@ answered yet (the row's `asking.kind: "question"`, `session.question`). A
 question in words keeps the session in the bell instead of Idle; the 20-minute
 *Idle* rule is for sessions that are truly idle.
 
-**The pop-up.** When a session shows a **dialog** — a permission or choice
-prompt, Claude's own question prompt included — a small card opens in the
-**middle of the screen** by itself (`AskDialog`): the session's rail slot and
-name, the kind (*Permission*, *Plan approval* or *Question*), the question and
-the command it wants to run in a monospace box. A question in plain words at
-the end of a reply never opens it by itself (a reply that merely says
-"question" is no prompt): it keeps its bell row, rail strip, toast and OS
-notification, and their **Reply** opens the card on it. Then:
+What the block does with each:
 
-- a dialog MindFlock could read: **its own options**, the answer strip's
-  buttons with full labels — **1–9** pick by number, **Y / N / A** pick yes /
-  no / always, **Enter** presses the highlighted one, and *always* is never the
-  highlighted one. The answer goes through the same checks as the strip (the
-  dialog's id; a changed prompt is shown instead of answered; *Already
-  answered* when someone beat you to it). **No…** puts the keyboard in the
-  session's pane, where the agent waits to hear what to do instead;
+- a dialog MindFlock could read: the terminal's **own answers**, every one,
+  numbered, with what each allows. A number presses one (Shift with it, or a
+  click, when the command's rule asks: see the keys above). Each answer goes
+  through the same checks everywhere: the dialog's id; a prompt that changed
+  is shown instead of answered; *It was answered already* when someone beat
+  you to it; nothing is taken in the half second after a card is on the
+  screen (timed from the frame that shows it), changes, or moves on to its
+  next step, so a double press of a number cannot answer the next step;
 - **Claude's question prompt** (its AskUserQuestion tool; `GET /dialog` kind
-  `select`): a row of **tabs** like Claude's — each question's label, ✓ once
-  answered, the shown one lit, *Submit* last — then the question and its
-  options, each with its description underneath. A **single-select**
-  question: a press (or its digit) picks it, and the card reads the prompt
-  again and shows the **next question in place** — it stays open while the
-  dialog id changes step by step (`lib/askSelect.ts` `selectFlows`), and a
-  409 `dialog_changed` there is just the next step (*The prompt changed* only
-  when a different kind of prompt came up). A **multi-select**: checkboxes —
-  a click or a digit ticks one on the card — and **Next ›** (or the
-  prompt's own *Submit*, `button`) sends the keys of the boxes ticked
-  differently from the server, in order, in one post, then Right
-  (`nav.next`). **‹ Back** is Left. **Type something** opens a text field:
-  Enter posts its digit, then `{text, keys: ["Enter"]}`; **Chat about this**
-  opens one whose words go to the session as a prompt (its digit, then
-  `/send {text, dialog_safe: true}`). The **review** step reads as a
-  confirmation: the answers listed, then **one** primary **Submit answers**
-  beside a plain **Cancel** in the dialog-button row — no digit badges there
-  (1 / 2 still press them; Enter is Submit answers, J is Later). The step
-  buttons sit in that same row: **‹ Back** on the left, the step's one
-  primary on the right — **Next ›** on a multi-select, labelled from the
-  prompt's own `button` (**Submit**, no arrow, on the last question). Every post carries the
-  option's own `keys` (with Claude's cursor on the text row they read
-  `["Up", "1"]`, never a bare digit) and is pinned to the dialog id you saw
-  (`dialog_id` — it holds across ticks and while the text row is typed into);
-  a later post of the same answer refused as changed or just answered is sent
-  once more without the pin. A small **Cancel the
-  question** link presses Escape (the whole tool). Keys: *1–9 picks*, *1–9
-  ticks · Enter next*, *Enter submits*. The rail and bell strips send a
-  multi-select or a review to the card (**Reply**) instead of pressing a box;
-- a dialog it couldn't read: the question and **Open the pane ↗** — the prompt
-  needs the terminal;
-- a question in words (opened with Reply): an **answer box** — **Enter** sends it
-  (`POST /api/instances/{title}/send {text, dialog_safe: true}`, which types it
-  and submits it), **Shift+Enter** is a
-  new line — and **Open the pane ↗**. If a dialog came up meanwhile the send is
-  refused and the pop-up shows the dialog.
-
-**Esc** (and the ×) closes the card and does nothing else: the ask is not
-put off and no other ask opens; over Needs you its card stays where it was.
-**Later** (its button, or **J** when you are not typing in a field) puts it
-off and shows the next ask: a question is dismissed on the server
-(`POST …/asking/dismiss`), a dialog is snoozed until its prompt changes; the
-bell keeps either. Once the server takes an answer the card steps to the next
-session still asking, or closes — right away, not when the session's row
-catches up: an option or a typed reply as soon as the send succeeds; Claude's
-question prompt once its **last** answer is sent (the review's Submit or
-Cancel, the only question's answer, Cancel the question, Chat about this —
-the steps before it stay on the card). The read after that last answer
-carries on without the card. For 12 seconds after an answer the session's row
-still saying it asks the same thing (the same ask, a step the card showed, or
-a screen it cannot read mid-redraw) does not bring the card back; a new
-dialog from that session does, and the same one still up after that asks
-again. A failed answer keeps the card up with why. Several asking at once share **one** card with a **1 of N**
-stepper (‹ ›), the longest-waiting first — the dialogs, and a question in
-words only once you opened it with Reply; `Ctrl+K N` still walks everything
-that needs you.
-
-It does **not** open by itself for a question in words; for a dialog the
-server could not parse (no options to answer on the card — it could only say
-*open the pane* — and a misread frame of a busy screen is the usual reason
-there is one: that ask stays in the bell, the rail and the toasts); for an ask you just
-answered (above), put off or opened in its pane; for the focused session when you typed into it in the last
-10 seconds (you are already answering it there); or over another dialog (it
-waits for that one to close). It waits for the keyboard to be quiet for a
-moment first, so a word you are typing elsewhere isn't cut in half. The bell's
-**Reply**, a Question toast and the OS notification open it on demand — even
-for one you put off.
-
-**Answering by voice.** The card has a mic button with the Talk hotkey beside
-it (*Hotkey: Ctrl+T*). While the card is up, that button, the hotkey and the
-top-bar mic all listen for **this** session's answer: for a dialog, say "yes",
-"no", "always" or a number (pressed only with *Approve dialogs by voice* on in
-Settings → Voice — otherwise it says "Approving by voice is off"); on
-Claude's question prompt, a number or an option's words answer the shown step,
-"next" and "submit" move on (the voice router answers it with the option's
-keys), and "type something" opens that field — the next words are dictated
-into it and **over** sends them; for a question, the words are typed into the
-answer box as you speak (*Answer Login fix — say “over” to send, “over and
-out” to stop, “disregard” to start over*), **over** sends them (*Sent.*) and
-listening goes on — on the focused session once the card has closed or moved
-on — **over and out** sends them and stops, and **disregard** clears what was
-said; a stop phrase ("stop recording") stops and leaves the text. The card reads its step again every
-2 s, so an answer said (or typed in the pane) shows at once. With *Read
-replies aloud* on (either choice), the card reads the ask out as it opens —
-*"sitecheck-bot7: Allow git push? Say yes, no, or always."*, each step of a
-question prompt once — and, once nothing else is waiting to be said, listens
-for 12 seconds, with one retry; nothing is ever spoken with it off.
-**Speech stops when you act**: any hand on the card — a click on an option, a
-tick, Back / Next / Submit, typing in its field, a digit or Enter — cancels
-the read-out of **that** ask, the line being said and everything queued for
-it (other sessions' lines play on), and ends its 12-second listen. When the
-card steps to the next question the previous step's read-out is cancelled
-first, and the new step is read only if nothing on the card was touched by
-hand in the last 3 s — clicking through by hand is never narrated at; a
-voice-driven flow is. You can also answer **before it finishes speaking**:
-the card's mic, the Talk hotkey or the top-bar mic cut the speech and listen
-at once (see [Voice input](#voice-input)). The card is
-the one hands-free entry for a dialog: the top-bar mic no longer reads dialogs
-out by itself while the pop-up is on, so nothing is read twice.
+  `select`): the question as the block's title, "1 of 2" beside it, the
+  options with their descriptions. A pick (or its digit) answers the step and
+  the block reads the prompt again and shows the **next step in place**
+  (`lib/askSelect.ts` `selectFlows`), the steps already answered readable
+  above it with **Back to change it**. A multiple choice ticks its boxes (a
+  click or a digit) and sends them with **Next** (or the prompt's own
+  **Submit**); the review step sends with **Submit**. **Type something
+  else** and **Chat about this** open the block's one text field. Every post
+  carries the option's own `keys` and is pinned to the dialog id you saw
+  (`dialog_id`);
+- a dialog it couldn't read: the live terminal (on the phone, the session),
+  where the prompt is answered;
+- a question in words: an **answer box**; **Enter** sends it
+  (`POST /api/instances/{title}/send {text, dialog_safe: true}`, which types
+  it and submits it), **Shift+Enter** is a new line. If a dialog came up
+  meanwhile the send is refused and the block shows the dialog.
 
 **When MindFlock is in the background.** The desktop app raises an OS
 notification — *sitecheck-bot7 needs you: Question*, with the question as
 the body — at most one per session per 30 seconds, and flashes the taskbar
 button (bounces the dock icon on macOS). Clicking it brings the window
-forward, selects the session and opens the pop-up on it. The browser
+forward and opens the session's card in Needs you. The browser
 notification addon leaves these two to the desktop app, so nothing pops twice.
 In the window, the **Question** toast does the same on click. Both follow the
 *needs input* rule.
@@ -4958,9 +4996,24 @@ latest main`) send the same words to each.
    the end of its last reply, and picks one — or says it is new work. It is
    the agent CLI's one-shot mode on its cheapest model, with a 15-second
    limit.
-3. **Shared words**, when there is no model or it doesn't answer: the
-   session whose name, repo, branch or task shares the prompt's rarer words.
-   A word most sessions share (their common repo's name) counts for little.
+3. **What each session is about**, when there is no model or it doesn't
+   answer: MindFlock remembers, per session, the words of what you asked it,
+   what its agent said it did, the files it changed and its PR, and weighs
+   the prompt's rarer words against them, its name, its task line and its
+   last reply. A rare word (a file, a feature, an error) is remembered for
+   the session's whole life; a word counts a little less as it gets old.
+   "that csv
+   header thing" finds the session where you asked about the CSV header; a
+   file you name ("limiter.py") finds the session that changed it; "pr 41"
+   finds the one with that PR; a slip of a letter still counts. The reason
+   under the pick is that fact ("You asked about csv header there 20 min
+   ago"). The session you are in leads when nothing else fits better. A
+   session that is busy, asleep or closed is still the place for its own
+   work: busy is said and the prompt waits there, never a second session for
+   the same work. A session named inside a long message or in quotes is
+   spoken of, not spoken to: it is asked, never sent. Each correction you
+   make (Change, Move, a hint closed) counts next time; **Clear** in
+   Recently sent forgets them too.
 
 **On another computer.** With more than one computer, every session on every
 computer is a place like one here: named ("tell trainer to …") or by what it
@@ -5018,7 +5071,11 @@ already exists, there is nothing to pick and the line is not shown. The
 phone's Dispatch has the same line above its plan, as a list.
 
 **Not sure → it waits for you.** A thought it is not sure about is held, with
-its two best places as buttons (a session, a new session, an idea); a single
+its best places: at most three sessions, each with the fact that tells it
+from the others ("You asked about csv header there 2 h ago"), and a new
+session; the new session first when no session shares a rare word with it.
+A chore of your own offers Your list second. Dispatch's card has buttons for
+the first two. A single
 thought also has the work box's **Wrong one?**, which lists every other
 session. **Always ask before sending** (in Recently sent) makes the work box
 never pre-select Send. A new session needs no extra click from the top box;
@@ -5384,10 +5441,11 @@ with the reason.
 - **Put on a route ▾** starts each one on *Just the agent* or a starred route,
   with one **Undo** for 10 s.
 - **Close** takes the rows out at the click and closes them with one request
-  (`POST /api/instances/end`); its toast's **Undo** reopens all of them, and
+  (`POST /api/instances/end`); its toast's **Undo** (30 s) reopens all of them, and
   each also goes on the `Ctrl+Shift+T` stack. It asks first, once, when a
   picked session is working, asking you something, has files nobody
-  committed, or is a lead whose workers are not picked (a box adds them).
+  committed or words typed in its box and not sent (the row's `draft`), or
+  is a lead whose workers are not picked (a box adds them).
 - **Delete…** (or **Delete**, and **Backspace** on a Mac, with the keyboard
   in the rail) asks **one** question. It checks each picked session first —
   the same checks as one row's Delete, nothing looser: an agent mid-turn or
@@ -6580,7 +6638,7 @@ at a time back as the default.
      **1 Yes, once** on a permission prompt (**1 Yes** where the agent's own
      standing option isn't "don't ask again"; its own first choice, never a
      free-text box), **Answer** for a question in words or a prompt whose
-     choices couldn't be read (the ask pop-up), **Done** at a Wait for me
+     choices couldn't be read (its card in Needs you), **Done** at a Wait for me
      stop, **Carry on** at a halt point, the remedy that leads on a halted
      route (**Run it again**, **Let the agent fix it**), **Open** for a
      plan, a Verify or a team run. **⋯** (`.todo-more`, *More actions*) shows
@@ -7620,7 +7678,11 @@ size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
 path or project folder (a worktree row shows the folder it was cut from, so
 typing a project's name finds everything closed in it), the sort picker
 orders by last used / name / size, and the checkboxes drive the same bulk bar the
-other list dialogs use (**Forget selected** · **Delete from disk**).
+other list dialogs use (**Reopen** · **Remove from the list** · **Delete from
+disk**). **Reopen** brings back every ticked closed session whose folder is
+there in one go (`reopenManyFromList`): the list goes and their rows show at
+the click, as one row's Reopen does, and one toast says how many came back
+and which could not, and why.
 
 **Often used** sits between the filter and the list: up to five projects
 you use often (`GET /api/often-used`), name first and the folder in grey,
@@ -8629,8 +8691,8 @@ line instead of jumping the queue, and an answer is pinned to the prompt it
 was read from (`dialog_id`, and the ask's `seq`): if the agent asked again,
 the server refuses and the card shows the new prompt.
 
-While Decisions shows, the ask pop-up doesn't open by itself
-(`askSuppressed` → `"deck"`), because the deck answers those prompts.
+The deck answers those prompts itself; there is no ask window to open
+over it.
 
 **The compact card** (`AnswerStrip`: the rail, the bell, a Thread row) and
 **the phone** (`/m`: the Needs-you card and its sheet) are the same card. A
@@ -12336,13 +12398,8 @@ marker (`POST /api/voice/say-all {on: true}`, off again when switched away;
 for a `Say:` line too; on load the pref wins once if the two disagree, and a
 device that may not change it (403) says so once and keeps the pref. With either choice a dialog or a question in a reply to what you
 said is read out and, once the queue is quiet, the mic listens 12 s for the
-answer. With the
-[ask pop-up](#when-a-session-asks-you-something) on (the default), the pop-up
-does that for any session's dialog, focused or not, and while it is up the
-mic, the Talk hotkey and the pop-up's own mic button answer **that** session —
-a dialog by "yes" / "no" / "always" / a number, a question by dictating into
-its answer box ("over" sends it); with the pop-up off, only the focused
-session's dialog is read out — see [The mic](#layout) in the top bar section. Words said while a text box has focus are typed there instead and
+answer. Only the focused session's dialog is read out (the ask window that
+read any session's is gone, w138) — see [The mic](#layout) in the top bar section. Words said while a text box has focus are typed there instead and
 never sent ("over" just stops there). In the desktop app the words and the voice go through the
 server's engines whenever one is ready (Settings → Voice) — the app's own Web
 Speech can't recognise — and in a browser tab through the browser's unless
@@ -12354,15 +12411,13 @@ version of the same conversation, with spoken replies on by default — see
 [Voice: talking to a session](#voice-talking-to-a-session) under the Mobile UI.
 
 The mic starts without a wait: the microphone is opened as soon as talking is
-likely — the mic's options opening, the button going down, the ask pop-up's
-mic appearing (only if the permission is already given) — and kept open
+likely — the mic's options opening, the button going down — and kept open
 90 s after a dictation (`KEEP_STREAM_MS` in `lib/voiceMic.ts`), so the next
 press records at once; the browser's "mic in use" light stays on for that
 grace, and it is given back at once when the page has been hidden 10 s or you
 say "mic off". The server's stream opens while the mic gets ready, so the
 first chunk goes the moment you speak (the quiet before it is never sent).
-While it listens the mic is **still**: a red icon inside a thin red ring (the
-ask pop-up's mic too), and the only thing your voice changes is that ring's
+While it listens the mic is **still**: a red icon inside a thin red ring, and the only thing your voice changes is that ring's
 opacity, in three steps — quiet, hearing you, loud — read off the level
 smoothed with a fast attack and a slow release (120 ms up, 400 ms down:
 a word's first syllable moves it, its gaps don't) and eased over 150 ms
@@ -12379,8 +12434,7 @@ mic is open, *Speaking…* while a line is read, *Quiet.* for a second after
 "stop talking", and nothing otherwise. It never shows what you said, what is
 being typed or what is being read — those are in the terminal — and no box
 appears on its own while the app listens or speaks. Errors and notices (*Click
-a session first*, *Sent to Login fix.*) are the mic's tooltip; the ask pop-up
-keeps its own words.
+a session first*, *Sent to Login fix.*) are the mic's tooltip.
 
 **The words follow the focus.** A listen that types into "the focused
 session" (not one into a text box, not the assistant's) moves when the focus
@@ -12822,9 +12876,8 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   "Tell it something…".
 - **Dispatch** (the "Tell your agents anything…" bar at the foot of Home)
   opens full screen. While you type, the line above **Send** says where each
-  thought will go and why ("→ New session · add-csv-header-row-test ·
-  billing-export is waiting on you, so this starts a new session"), as the
-  desktop shows it. **Change** on that line picks another place: its other
+  thought will go and why ("→ billing-export · billing-export is waiting
+  on you; this waits behind its question"), as the desktop shows it. **Change** on that line picks another place: its other
   place first, then your sessions, a new session or an idea. Send sends
   each thought where the line said (`POST /api/dispatch/preview`, then
   `POST /api/dispatch` with that split).
@@ -12834,8 +12887,9 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   several) keeps it in Your list's Ideas on the computer; **Start** opens New
   session step by step with the task filled in; several lines start one
   session each (`POST /api/router/send`, "Start anyway" when memory is
-  short); "This looks like api-auth's work. **Send it there instead**" when
-  `POST /api/work/destinations` is sure of a session.
+  short); "api-auth is on this" with **Continue there** (**Reopen** for a
+  closed one) when `POST /api/router/fits`, or until it exists
+  `POST /api/work/destinations`, is sure of a session.
 - **Notices**, the last group on Home: a session this computer moved
   ("docs-search moved to mac-mini to free memory", from the row's `moved`
   and `GET /api/placement/moves`) with **Bring back**

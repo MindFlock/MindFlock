@@ -6,6 +6,7 @@
  * "Recently closed" link, and the footer (view picker + count + Customize)
  * (Help is the upper bar's ?, components/help/HelpMenu). */
 
+import { HomeRowSlot } from "../home/HomeRowSlot";
 import { RailNotices } from "./RailNotices";
 import { UnsettledRows } from "./UnsettledStarts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -995,6 +996,8 @@ export function Sidebar({ onOpenChat }: Props) {
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeysInList(false);
                 }}
               >
+                {/* Home: the list's first row, above every computer (components/home). */}
+                <HomeRowSlot />
                 {grouped && (
                   <DeviceHeader
                     devKey="__self"

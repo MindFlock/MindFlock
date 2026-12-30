@@ -834,6 +834,14 @@ def next_pending(title: str) -> Optional[dict]:
     return None
 
 
+def pending_count(title: str) -> int:
+    """How many ``pending`` messages wait for ``title`` (cached read)."""
+    with _LOCK:
+        data, _ = _load()
+        box = _box(data, title)
+        return sum(1 for m in box["messages"] if m["state"] == "pending") if box else 0
+
+
 def pending_titles() -> List[str]:
     """Recipients with at least one ``pending`` message (cheap: cached read)."""
     with _LOCK:

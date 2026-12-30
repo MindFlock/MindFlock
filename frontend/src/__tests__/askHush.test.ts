@@ -353,32 +353,6 @@ describe("a hand on the ask card", () => {
     expect(MIC).toMatch(/if \(asksRead\.has\(title\)\) quietAsk\(title\);[\s\S]*?h\?\.settled\(\)\.then\(\(\) => h\.ask\(title/);
   });
 
-  it("the 3 s rule: a step within HAND_QUIET_MS of a hand is not read; later (or never touched) it is", async () => {
-    const { narrate, HAND_QUIET_MS, handKey } = await import("../components/dialogs/AskDialog");
-    expect(HAND_QUIET_MS).toBe(3000);
-    expect(narrate(undefined, 10_000)).toBe(true);
-    expect(narrate(10_000, 10_000 + 500)).toBe(false);
-    expect(narrate(10_000, 10_000 + 2_999)).toBe(false);
-    expect(narrate(10_000, 10_000 + 3_000)).toBe(true);
-    // Which keys are a hand: digits, Enter, letters typed — not Tab, a lone
-    // modifier, a shortcut (the Talk hotkey) or Escape (Later).
-    const k = (key: string, mod: Partial<KeyboardEvent> = {}) => handKey({ key, ctrlKey: false, metaKey: false, altKey: false, ...mod });
-    expect([k("1"), k("Enter"), k("a"), k(" "), k("Backspace")]).toEqual([true, true, true, true, true]);
-    expect([k("Tab"), k("Shift"), k("Escape"), k("t", { ctrlKey: true }), k(" ", { altKey: true })]).toEqual([false, false, false, false, false]);
-  });
-
-  it("the card wires it: a press (not its mic) or a key on the card, the digit keys, and the read-out effect", () => {
-    const ASK = code("components/dialogs/AskDialog.tsx");
-    expect(ASK).toMatch(/const byHand = useCallback\(\(\) => \{\s*handAt\.set\(title, Date\.now\(\)\);\s*askMic\(\)\?\.quiet\(title\);/);
-    expect(ASK).toMatch(/onPointerDownCapture=\{\(e\) => \{\s*askArm\.set\(true\);\s*if \(handTarget\(e\.target\)\) byHand\(\);/);
-    expect(ASK).toMatch(/onKeyDownCapture=\{\(e\) => \{\s*if \(handKey\(e\) && !\(e\.target as Element \| null\)\?\.closest\?\.\("\.ask-voice"\)\) byHand\(\);/);
-    expect(ASK).toContain('t.closest(".ask-voice")) return false;');
-    // The window's digit keys (focus anywhere) are a hand too.
-    expect(ASK.match(/e\.stopPropagation\(\);\s*if \(!pastGuard\(\)\) return;\s*byHand\(\);/g)).toHaveLength(2); // past the guard (lib/deckHold)
-    // The read-out: never within 3 s of a hand.
-    expect(ASK).toMatch(/if \(readOut\.has\(readKey\)\) return;\s*if \(!narrate\(handAt\.get\(title\), Date\.now\(\)\)\)/);
-  });
-
   it("HandsFree tags every line with its session and settles once the run is over", async () => {
     const spoken: Array<[string, string]> = [];
     let release: () => void = () => {};

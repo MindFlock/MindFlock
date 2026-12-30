@@ -1031,6 +1031,30 @@ export async function reopenFromList(ent: { id: string; title?: string }, onFail
   }
 }
 
+/** Reopen several rows ticked in Recently closed at once (walk F21: three
+ * meant opening the list three times, each Reopen closing it): their rows
+ * show at the click, one toast says how many came back, and the ones that
+ * could not say why. → the reopened sessions. */
+export async function reopenManyFromList(ents: readonly { id: string; title?: string }[]): Promise<Instance[]> {
+  const back: Instance[] = [];
+  const errs: string[] = [];
+  await Promise.all(
+    ents.map(async (ent) => {
+      try {
+        back.push(await reopenEntry({ id: ent.id, title: ent.title || "" } as ClosedEntry));
+      } catch (err) {
+        errs.push(displayName(ent.title || "session") + " — " + errMsg(err));
+      }
+    })
+  );
+  void refreshRecentlyClosed();
+  void refreshInstances();
+  if (back[0]?.title) selectSession(back[0].title);
+  toast(reopenedManyText(back.length, errs.length), errs.length ? { duration: 5000 } : undefined);
+  if (errs.length) errorPop("Reopen failed for " + sessionsWord(errs.length), errs.join("; "));
+  return back;
+}
+
 /** Undo for a bulk Close: reopen every one of `titles` from Recently closed,
  * and take them off the Ctrl+Shift+T stack (they are back). */
 export async function reopenClosed(titles: string[]) {

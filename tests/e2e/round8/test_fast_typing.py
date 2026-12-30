@@ -28,10 +28,13 @@ def _typed(page, box) -> list:
 
 
 def test_the_new_box_keeps_every_letter(fleet, surface):
+    # + New is Home's field with New session chosen: its cards are read
+    # again as the words change, and no letter is lost meanwhile.
     page = surface("desk", "")
     page.locator("#new-btn").click()
-    box = page.locator("textarea#new-box")
+    box = page.locator(".home-input")
     expect(box).to_be_visible(timeout=10_000)
+    expect(page.locator(".home-mode[aria-checked=true]")).to_have_text("New session")
     assert not _typed(page, box)
 
 

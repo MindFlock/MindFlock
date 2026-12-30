@@ -52,6 +52,7 @@ from backend.mcp import devices as _devices
 from backend.mcp.devices import is_device_row
 from backend.mcp import flights as _flights
 from backend.mcp import followups as _followups
+from backend.mcp import home as _home_tools
 from backend.mcp import ideas as _ideas
 from backend.mcp import prwatch as _prwatch
 from backend.mcp import review_notes as _review_notes
@@ -1444,6 +1445,7 @@ class Toolbox(
     _todos.TodoTools,
     _followups.FollowupTools,
     _ideas.IdeaTools,
+    _home_tools.HomeTools,
     _prwatch.PrWatchTools,
     _review_notes.ReviewNoteTools,
     _devices.DeviceTools,
@@ -3803,6 +3805,20 @@ class Toolbox(
         except client.ApiError as err:
             raise self._api_error(err, "set_order") from None
         return resp if isinstance(resp, dict) else {"ok": True}
+
+
+def home_tools(box: Toolbox) -> List[Tool]:
+    """The tools only Home's agent is served (``MINDFLOCK_MCP_ROLE=home``)."""
+    return [
+        Tool(
+            "home_reply",
+            "Answer in Home's thread",
+            _home_tools.D_HOME_REPLY,
+            _home_tools.S_HOME_REPLY,
+            box.home_reply,
+            _WRITE,
+        )
+    ]
 
 
 def build_tools(box: Toolbox) -> List[Tool]:

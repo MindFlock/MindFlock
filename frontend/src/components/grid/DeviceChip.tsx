@@ -105,7 +105,7 @@ export function DeviceChip({ inst, device }: { inst: Instance; device: string })
               ? "Stays on this computer: you pinned it (Never move this one)"
               : "Runs on " + device + (rec ? " · you moved it. Click to bring it back" : "")
         }
-        className="tile-chip tile-device"
+        className={"tile-chip tile-device" + (remote ? " tile-device-remote" : "")}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);

@@ -37,6 +37,8 @@
 
 import { pageShown, useUi, type MainView } from "../state/store";
 import { motionReduced } from "./motion";
+import { openHomeNew } from "../components/home/homeOpen";
+import { topBoxNew } from "./topBoxOpen";
 
 /** The views Ctrl+Y steps through, in the lower bar's order: Terminals →
  * Routes → Needs you (SPEC §14.2). */
@@ -152,12 +154,17 @@ export function registerSkyHost(h: SkyHost): () => void {
   };
 }
 
-/** Ctrl/Alt+N and New: in the sky, a card where you are looking (the sky's
- * New dialog); anywhere else, or on a phone-narrow window, the dialog. */
+/** Ctrl/Alt+N, + New and the empty states: in the sky, a card where you are
+ * looking (the sky's New dialog); on a phone-narrow window, the dialog;
+ * anywhere else Home's field with New session chosen (its Options is the
+ * dialog's full form). */
 export function newSession() {
   const s = useUi.getState();
+  // Ctrl+P open: New in the box itself, the terminal still in sight.
+  if (s.openDialog === "palette" && topBoxNew.now) return topBoxNew.now();
   if (s.view === "sky" && !s.narrow && _sky && !s.openDialog) _sky.newHere();
-  else s.openDialogFor("new-session");
+  else if (s.narrow) s.openDialogFor("new-session");
+  else openHomeNew();
 }
 
 // --- The transition --------------------------------------------------------------

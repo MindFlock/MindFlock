@@ -32,8 +32,8 @@ vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPo
 const { decisionCards, withPresence } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
 const { serverKeysFor } = await import("../lib/outwardKeys");
-const { DecisionCard, detailButtons } = await import("../components/decisions/DecisionCard");
-const { CornerCard, cornerPair, CORNER_ANSWER } = await import("../components/decisions/CornerCard");
+const { DecisionCard, detailButtons, answerShown } = await import("../components/decisions/DecisionCard");
+const { CornerCard, cornerPair, cornerBlock, cornerQuestion, CORNER_ANSWER } = await import("../components/decisions/CornerCard");
 const { pairWords } = await import("../components/AnswerStrip");
 /** The phone's stack (mobile-stack.js hands its module over). */
 const phone = ((src: string) => {
@@ -154,14 +154,32 @@ describe("every surface says the server's effect for the same press", () => {
     expect(face.yes?.effect).toBe(yes.effect);
     if (no) expect(face.no?.effect).toBe(no.effect);
 
-    // The big card's two buttons, and Details: the same words and lines.
     const d = drawn(card, face);
-    expect(d.buttons).toContainEqual([face.yes!.label, yes.effect]);
-    if (no) expect(d.buttons).toContainEqual([face.no!.label, no.effect]);
-    expect(d.details).toEqual(d.buttons);
+    const block = answerShown(card, face);
+    if (block) {
+      // An ask draws the one answer block (w138), the server's model: every
+      // answer the terminal offers with what it allows, the same in Details
+      // and as the tile's slim line.
+      const text = unescape(d.html);
+      for (const a of (served as { answer: { answers: Array<{ label: string; says: string }> } }).answer.answers) {
+        expect(text).toContain(a.label);
+        if (a.says) expect(text).toContain(a.says);
+      }
+      expect(d.details).toEqual(block.answers.map((a) => [a.n + ". " + a.label, a.says || "—"]));
+      // A tile draws the slim line, but not a question in words: its
+      // terminal takes the typing.
+      const t = renderToStaticMarkup(createElement(DecisionCard, { card, face, size: "compact", onPress: () => {} }));
+      if (answerShown(card, face, true)) expect(t).toContain("ab-slim");
+      else expect(t).not.toContain("ab-slim");
+    } else {
+      // The big card's two buttons, and Details: the same words and lines.
+      expect(d.buttons).toContainEqual([face.yes!.label, yes.effect]);
+      if (no) expect(d.buttons).toContainEqual([face.no!.label, no.effect]);
+      expect(d.details).toEqual(d.buttons);
 
-    // The tile's line under its two buttons.
-    expect(tile(card, face).split(" · ")[0]).toBe(face.yes!.label.replace(/…$/, "") + " → " + yes.effect);
+      // The tile's line under its two buttons.
+      expect(tile(card, face).split(" · ")[0]).toBe(face.yes!.label.replace(/…$/, "") + " → " + yes.effect);
+    }
 
     // The phone draws the server's card itself.
     const f = phone.face(served, false);
@@ -174,16 +192,25 @@ describe("every surface says the server's effect for the same press", () => {
     // you, where the effect is said) and never a Yes or No of its own.
     if (served.band === "blocked") {
       const h = unescape(corner(served));
-      if (cornerPair(served, true)) {
+      // A plain pair first (round 2: a plain permission is Yes and No in
+      // the corner), else a short prompt's block, else Answer.
+      const block = cornerPair(served, cornerQuestion(served.headline).fits) ? null : cornerBlock(served);
+      if (!block && cornerPair(served, cornerQuestion(served.headline).fits)) {
         expect(h).toContain('title="' + yes.effect + '"');
         if (no) expect(h).toContain('title="' + no.effect + '"');
+      } else if (block) {
+        // A short prompt (w138): the answer block's slim line, the answers
+        // that fit with what they allow on hover, the rest under More, and
+        // no pair of its own.
+        if (block.answers.length) expect(h).toContain(block.answers[0].label);
+        expect(h).not.toContain(">" + CORNER_ANSWER + "</button>");
       } else {
         expect(h).toContain(">" + CORNER_ANSWER + "</button>");
         expect(h).not.toContain(">" + yes.label + "</button>");
         if (no) expect(h).not.toContain(">" + no.label + "</button>");
       }
       // A plain pair from the same server card says the same effects.
-      const plain = { ...served, kind: "device_takes", yes: { ...yes, outward: false, careful: false }, no: no ? { ...no, note_required: false } : null } as ServerCard;
+      const plain = { ...served, answer: undefined, kind: "device_takes", yes: { ...yes, outward: false, careful: false }, no: no ? { ...no, note_required: false } : null } as ServerCard;
       if (no && cornerPair(plain, true)) {
         const p = unescape(corner(plain));
         expect(p).toContain('title="' + yes.effect + '"');
@@ -224,8 +251,9 @@ describe("Details lists the buttons drawn, never a second reading of the card", 
     for (const server of [null, serverKeysFor(card, [c.card])]) {
       const face = cardFace(card, c.words, server);
       const d = drawn(card, face);
-      expect(d.details).toEqual(detailButtons(face).map((b) => [b.label, b.effect || "—"]));
-      if (!face.rows.length) expect(d.details).toEqual(d.buttons);
+      const block = answerShown(card, face);
+      expect(d.details).toEqual(detailButtons(face, block).map((b) => [b.label, b.effect || "—"]));
+      if (!face.rows.length && !block) expect(d.details).toEqual(d.buttons);
       // "Approve" and "Reject" are no names a person sees (D1).
       const text = unescape(d.html.replace(/<[^>]+>/g, " "));
       expect(text).not.toMatch(/\b(Approve|Reject)\b/);

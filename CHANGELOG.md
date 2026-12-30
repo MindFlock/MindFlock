@@ -9,6 +9,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- A session renamed at the moment MindFlock re-reads its saved list no longer
+  shows up a second time under its old name.
+- Home open large no longer switches off the shortcuts, the corner card and
+  "What moved"; its row is in the session list from the first moment, so the
+  sessions below don't move two seconds in.
+- A finished session's card in a tile gives its words the whole width and its
+  buttons a row of their own: it took half the terminal.
+- In a 200 % window the corner card no longer vanishes: with no clear place
+  for its folded line it now shows a shorter line (the name, Answer, ✕) at
+  the right edge, and a terminal row of box rules no longer counts as text
+  it must leave clear. The "More" link and "What it said before it asked"
+  in a card's answer block take a 28 px press.
+- On the phone, a plan in a card's answer block is shown formatted again
+  (headings, lists, code) in its own scrolling box, with Show all, not as one
+  line of markdown.
+- A double press of a number on a two-step question no longer answers the
+  second step: the half second in which a card takes no answer starts again
+  on each step, and is timed from when the card is on the screen.
+- The bell's number can be read in every theme. Under a coloured top bar in
+  light mode it was white on white; it was also tiny and lay on the bell. It
+  now stands beside the bell, larger, in the bar's own two colours.
+- The ask window is gone from the code as well as the screen: every ask is
+  answered in its card, the corner or a tile. The phone offers "Yes in all
+  3" when several sessions ask the very same command.
+- A prompt whose answers MindFlock couldn't read offers its terminal or
+  session again, not a box to type an answer into a menu.
+- A plain permission is answered in the corner with Yes and No (Y and N; No
+  needs no why), with Later on the card's top line. A push, an rm or a
+  deploy still opens the card, and keys follow the command everywhere: a
+  push takes Shift+Y or Shift with its number, and an rm, a reset, a deploy,
+  publishing or a merge takes no key at all, in the corner, Needs you and a
+  tile alike.
+- The answer block says each fact once: a permission card is headed "Wants
+  to run a command", the paragraph says what for and the risk, and the block
+  shows the command and "Runs in acme-api" (the agent's reason only when the
+  paragraph doesn't say it), on the phone too. A question has one text field,
+  its question as the block's title with the step quietly beside it, the
+  steps already answered readable with a way back, and boxes that show a
+  tick. Answers are in body size, and a tile's slim bar stays one line, with
+  what doesn't fit under More.
+- An answered prompt no longer comes back in Needs you for half a second as
+  the server's copy of the same card.
+- A two-step question goes on in its card: after an answer the card shows
+  the next step where it was, not "This changed: see the new one", with
+  nothing left highlighted from the step before and no other card jumping on
+  top before the review step is sent. A card's buttons in a narrow tile (a
+  2x2 grid on a small screen) wrap instead of being cut ("t quite…").
+- A Needs you card's paragraph can be decided from. It quotes the prompt the
+  agent is working on now (yours, or a lead's message), not the one the
+  session started with, and never glues "It was asked to" onto words that
+  aren't an order ("You asked: “the --total flag prints a sum line”."). A
+  permission says what its command does, worst part first ("It wants to
+  delete test/cart.test.js, then run npm test."); a program MindFlock can't
+  read is said to be unknown and shown. MindFlock's own heavy-job slot no
+  longer stands in front of the command on the card, the corner or the phone.
+  Finished work says the agent's closing words with its caveats, and a
+  worker's Thread line says "stopped without a report" only when it said
+  nothing.
+- Home: one place to tell any of your agents anything, the same on every
+  computer. It is the first row of the session list ("1 of yours needs you · 5
+  working") and opens as a pane in the grid. What you typed stays there,
+  whole, with every place each part went (session and computer) and what
+  came of it, live; a send that went well takes two lines; a part Home isn't sure about
+  waits with up to four places, each with its reason, and 1 to 4 pick; a session's question is answered where it sits; Home's agent asks
+  before it closes, deletes, merges or pushes anything. Its field is the top
+  box's draft. MindFlock opens where you left Home, and on Home the first day.
+  Ctrl+P sends to Home too, and shows the last three things you sent;
+  Ctrl+Shift+Space opens Home. The docked Dispatch panel and Recently sent
+  are gone: Home is both. + New (and Ctrl+N / Alt+N) is Home's field with
+  New session chosen: one card a line with its project, computer, name,
+  agent and route, each pressed to change; when a session already does the
+  work the card says "Continue there", with "Start a new one" beside it.
+  New's full form is under Options. Home's thread folds to one line while
+  New session is chosen. In Ctrl+P, the New session chip (or Ctrl+N /
+  Alt+N) shows the same cards, with the terminals still in sight.
+
 - An answer lets go everywhere at once. A permission you allowed for a long
   command stayed "needs you" on the card, the count, the row and the phone
   until the command finished (half a minute and more), and came and went
@@ -17,14 +93,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another window, Esc), it is gone within about half a second here and the
   reason reaches the agent at once; the phone drops it in the same moment
   instead of at its next look. A new prompt right after still shows.
+- The router knows what each session is about: the words of what you asked
+  it, the files it changed and its PR, kept per session (closed ones for 14
+  days, other computers' too) and read when a turn ends. "that csv header
+  thing", "limiter.py returns 500", "pr 41 needs a changelog line" find the
+  right session, and the reason says the fact ("You asked about csv header
+  there 20 min ago"). Measured on 435 prompts typed on this computer
+  (scripts/qa/router_replay.py, counts only): the right session first went
+  from 32% to 57%, wrong sends from 28 to 0, new sessions started though
+  one fitted from 35 to 5. A session that is busy is still the place for
+  its own work: busy is said and the prompt waits there. A session named in
+  quotes or inside a long message is asked, not sent to. Your corrections
+  count next time.
+- A question MindFlock can't turn into buttons no longer reads "Idle. Ready
+  for your next message" after 45 s with the question still on screen, and
+  its card stays in Needs you until the screen really changes.
+- A session whose box holds words you typed and didn't send says on its
+  Terminals tile how many messages from other sessions wait for them ("Idle.
+  2 messages wait until you send what you typed"). Before, they waited
+  without a word.
+- An agent's permission question about a test run or a build shows the
+  command it typed again, not MindFlock's `mindflock-slot` wrapper, so "Yes,
+  and don't ask again" no longer offers to allow every command behind the
+  wrapper. Heavy commands now take turns only in sessions that don't ask for
+  permission (bypass permissions). In a session that asks they run as typed,
+  and `mindflock slot --status` counts them per day and mode, with how many
+  ran while another heavy job did. A rule already saved for the wrapper is
+  left as it is.
+- After Rename… from a session's menu the keyboard stays on that session's
+  row instead of jumping to the first row of the list.
+- Closing several sessions at once names each one with words typed in its box
+  and not sent, as it names uncommitted files, before they are lost.
+- After closing several, the Undo stays 30 s instead of 10; Recently closed
+  can Reopen all the ticked sessions at once instead of one list visit each.
+- Home's thread is kept on the server: everything sent from Home, Ctrl+P,
+  + New or the phone is one entry, with each place it went (session and
+  computer), its state as Dispatch has it and what that session is doing
+  now, live over `/api/home/live`, for 30 days. Home's agent sleeps until
+  asked and answers in the thread; it can only ask for a close, delete, merge
+  or push, and the server does it after your own press. With several
+  computers there is one Home: it lives on one computer on 1.0, sends from
+  another are kept and join it when it is back, and moving it never leaves
+  two threads.
+- After Rename… from a session's menu the keyboard stays on that session's
+  row instead of jumping to the first row of the list.
+- Closing several sessions at once names each one with words typed in its box
+  and not sent, as it names uncommitted files, before they are lost.
+- After closing several, the Undo stays 30 s instead of 10; Recently closed
+  can Reopen all the ticked sessions at once instead of one list visit each.
+  it, what its agent said it did, the files it changed and its PR, kept per
+  session (closed ones for 14 days, other computers' too) and read when a
+  turn ends. A rare word (a file, a feature, an error) is kept for the
+  session's whole life; every word counts a little less as it gets old.
+  "that csv header thing", "limiter.py returns 500", "pr 41 needs a
+  changelog line" find the right session, and the reason says the fact ("You
+  asked about csv header there 20 min ago"). When it is not sure it asks quickly: at most three sessions,
+  each with the fact that tells it apart, and a new session (first when no
+  session shares a rare word). Measured on the last 30 days of prompts typed
+  on this computer (365 prompts, 40 sessions at a time;
+  scripts/qa/router_replay.py --part test, counts only), kept apart while
+  tuning except for one choice made after seeing them (every word fades):
+  the right session first went from 30% to 56%, among the first three from
+  34% to 68%, among those it asks about from 41% to 71%; wrong sends from 31
+  to 0, new sessions started though one fitted from 32 to 5. A session that
+  is busy is still the place for its own work: busy is said and the prompt
+  waits there. A session named in quotes or inside a long message is asked,
+  not sent to. Your corrections count next time.
+
 - Reopening a session whose folder was tidied away brings its own `.env` and
   other untracked files back, even when the project's checkout hook had just
   made a fresh one; a copy that can't go back stays kept. It no longer touches
   git's note of your other worktrees (one on an unplugged drive).
+- Typing straight into the wrong tile is caught in time. When you pause,
+  the tile reads what is in its agent's box and, only when sure, its status
+  row says "This looks like billing-export's work, on ml-rig" with Move it
+  there: the words leave this box (only if they are still exactly those)
+  and go to that session, with Undo; words that can't be taken out safely
+  are copied and it says so. Pressed Enter first? The "You sent" line says
+  the same, with Move. New (and the phone's +) says "billing-export is on
+  this: …" above Start with Continue there or Reopen; Start is unchanged.
+  The tile with the keyboard shows its other computer's name in solid.
 - "Remove from the list" on a closed session takes away its line only. What
   was kept from a tidied folder (its last commit, its own `.env`) stays on
   disk; it goes when you delete the folder too, and only once no other closed
   session shares it.
+
+- Home's thread is kept on the server: everything sent from Home, Ctrl+P,
+  + New or the phone is one entry, with each place it went (session and
+  computer), its state as Dispatch has it and what that session is doing
+  now, live over `/api/home/live`, for 30 days. Home's agent sleeps until
+  asked and answers in the thread; it can only ask for a close, delete, merge
+  or push, and the server does it after your own press. With several
+  computers there is one Home: it lives on one computer on 1.0, sends from
+  another are kept and join it when it is back, and moving it never leaves
+  two threads.
+- Reopening a session whose folder was tidied away brings its own `.env` and
+  other untracked files back, even when the project's checkout hook had just
+  made a fresh one; a copy that can't go back stays kept. It no longer touches
+  git's note of your other worktrees (one on an unplugged drive).
 - One account is one line, however many of your computers use it. The bar's
   usage shows the accounts in use now and on which computer ("41% laptop,
   63% ml-rig"); the pop-up lists each account once with where it is used.
@@ -99,6 +265,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so; not checked") and the Next line under the stack wrap instead of being
   cut, at any width. While a card's paragraph still reads the agent's last
   message, it no longer says the agent left none.
+- An agent that waits on you is answered in one block, in Needs you, in a
+  tile and on the phone: every answer its terminal offers, in its order,
+  with its number and full words and what each one allows ("From now on, it
+  runs “uv add” commands in acme-api without asking."). A permission asks
+  "Allow this?" over the exact command, or the file's change as a coloured
+  diff, with where it runs and what can't be undone, and a box to say why
+  under No. A question shows its steps ("1 of 2"), boxes to tick and "Type
+  something else" in place. What it said before it asked is one press away.
+  In a tile it is one slim line of numbered answers; the corner pop-up
+  answers a short prompt in place, and the bell draws the same block. The
+  same command asked by several sessions is answered once for all ("Yes in
+  all 3", naming them). A tile's card no longer cuts its headline ("does it
+  loo…").
 - Every Needs you card says what is going on in a short paragraph, the same
   on the web and the phone, with only what the card doesn't show already:
   what the work is, why it asks now, and what is risky or can't be undone

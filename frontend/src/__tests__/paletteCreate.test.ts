@@ -116,8 +116,9 @@ describe("openNewWith", () => {
     useUi.getState().openNewWith("SC-1\nSC-2");
     expect(useUi.getState().newPrefillBatch).toBe(true);
     useUi.getState().takeNewPrefill();
-    // Intake's caller is unchanged (a batch by default).
-    expect(TICKETS_SRC).toContain("useUi.getState().openNewWith(text);");
+    // Intake's "Start together" puts the tickets in Home's field with New
+    // session chosen: one card a line (+ New's plan).
+    expect(TICKETS_SRC).toContain("openHomeNew({ text });");
   });
 
   it("the dialog reads the flag before the take and starts a batch only for a batch prefill", () => {

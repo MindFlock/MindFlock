@@ -51,9 +51,13 @@ export interface PaneStatusProps {
   line?: ReactNode;
   /** After the sentence: Move it… while it says "You sent: …" (wave 1.28). */
   after?: ReactNode;
+  /** "This looks like billing-export's work, on rig" (dispatch/TileHint,
+   * wave 1.36): while it shows it takes the row's place, the same 28 px, so
+   * nothing under it moves. Never over a card. */
+  hint?: ReactNode;
 }
 
-export function PaneStatus({ status, focused, decision, route, line, after }: PaneStatusProps) {
+export function PaneStatus({ status, focused, decision, route, line, after, hint }: PaneStatusProps) {
   const card = status.needsYou && decision ? decision({ focused }) : null;
   const inline = !card && !line && route ? route("inline") : null;
   const strip = card && !line && route ? route("strip") : null;
@@ -61,6 +65,8 @@ export function PaneStatus({ status, focused, decision, route, line, after }: Pa
     <div className="tile-status-block" data-no-drag>
       {card ? (
         <div className="tile-decision">{card}</div>
+      ) : hint ? (
+        hint
       ) : (
         <div className="tile-status" data-state={status.icon}>
           <span className="tile-status-icon" title={status.word}>

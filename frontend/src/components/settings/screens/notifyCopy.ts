@@ -237,7 +237,7 @@ export function lockedNote(columns: readonly string[]): string {
 /* --------------------------------------------------------------------------
  * The ask card (notifications.ask_popup, saved through the ntfy view like
  * the fields there): a session's permission or choice prompt shows a card
- * that never takes your typing (components/dialogs/AskDialog); a question
+ * that never takes your typing (the corner card, decisions/CornerCard); a question
  * at the end of its reply opens it only from its Reply.
  * ------------------------------------------------------------------------ */
 

@@ -438,6 +438,17 @@ class Sandbox:
     def roles_path(self) -> Path:
         return self.scratch / "roles.json"
 
+    def keys_heard(self, title: str = "") -> List[Dict[str, Any]]:
+        """What the stub agent's prompt screens received (``keys.log``, one
+        line per key press, written before its screen changed), oldest first;
+        only ``title``'s when given."""
+        try:
+            lines = (self.scratch / "keys.log").read_text().splitlines()
+        except OSError:
+            return []
+        out = [json.loads(ln) for ln in lines if ln.strip()]
+        return [k for k in out if not title or k.get("title") == title]
+
     @property
     def tmux_socket(self) -> Path:
         return self.scratch / "tmux" / "sock"

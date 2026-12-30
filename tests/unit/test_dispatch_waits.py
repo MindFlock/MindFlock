@@ -30,6 +30,12 @@ from . import dispatch_corpus as dc
 WORDS = {"model": "words"}
 
 
+def _bare(place):
+    """A choice without its ``why`` (the fact that tells it from the other
+    sessions offered: prompt_router ``_ask_three``)."""
+    return {k: v for k, v in place.items() if k != "why"}
+
+
 def _one(text, rows=None, settings=WORDS):
     [p] = pr.split(
         text, rows if rows is not None else dc.rows_for(pr), settings=settings
@@ -53,7 +59,7 @@ def test_a_sure_match_to_a_working_session_waits_for_its_turn_and_says_so():
         # for the end of its turn.
         p = _one(text)
         assert p["to"] is None, text
-        assert p["choices"][0] == {
+        assert _bare(p["choices"][0]) == {
             "kind": "session",
             "title": "api-auth",
             "wait": "turn",
@@ -163,7 +169,7 @@ def test_a_new_instruction_for_a_session_that_waits_on_you_waits_behind_its_ques
     p = _one("rate limiter should be 100 a minute not 60")
     # Shared words alone ask (w130); picked, it waits behind the question.
     assert p["to"] is None
-    assert p["choices"][0] == {
+    assert _bare(p["choices"][0]) == {
         "kind": "session",
         "title": "rate-limit-plan",
         "wait": "question",
@@ -205,15 +211,27 @@ def test_new_work_that_merely_mentions_a_word_does_not_go_there():
 # 4. a generic word of a title
 # --------------------------------------------------------------------------- #
 def test_a_generic_word_of_a_title_is_weak():
+    from backend.web.core import session_topics as st
+
     rows = dc.rows_for(pr)
-    for here in ("worker-api", "docs-refresh"):
-        h = pr.elsewhere("dark mode doesnt stick when i refresh", here, rows)
-        assert h and h["title"] == "theme-toggle", here
-    docs = next(r for r in rows if r["title"] == "docs-refresh")
-    assert pr._telling("i refresh the page", docs) == []
+    ranked = {
+        f["row"]["title"]: f
+        for f in st.rank("dark mode doesnt stick when i refresh", rows, now=0)
+    }
+    # "refresh" of docs-refresh's name says nothing about its work...
+    assert ranked["docs-refresh"]["evidence"] == 0
+    assert (
+        max(ranked.values(), key=lambda f: f["score"])["row"]["title"] == "theme-toggle"
+    )
+    # ... and so docs-refresh, in focus, does not hold it back. One word
+    # ("dark") is no sure hint on its own (wave 1.36), so no line either.
+    assert (
+        pr.elsewhere("dark mode doesnt stick when i refresh", "docs-refresh", rows)
+        is None
+    )
     # Said in the task itself, it tells.
     plan = next(r for r in rows if r["title"] == "rate-limit-plan")
-    assert "plan" in pr._telling("the plan should cover burst", plan)
+    assert "plan" in st.doc_of(plan, 0)
 
 
 # --------------------------------------------------------------------------- #

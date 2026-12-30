@@ -649,7 +649,7 @@ def test_a_question_that_changed_is_never_answered(monkeypatch, capsys, app, ste
         "seq": seq,
         "dialog": {
             "question": "Do you want to proceed?",
-            "command": "rm -rf build",
+            "command": "ls build",
             "parsed": True,
             "options": [
                 {"label": "Yes", "kind": "yes", "key": "1"},
@@ -676,6 +676,22 @@ def test_a_question_that_changed_is_never_answered(monkeypatch, capsys, app, ste
     assert cli.main(["answer", "api-auth", "yes"]) == 4
     assert "no longer waiting" in capsys.readouterr().err
     assert steps == []
+
+
+def test_a_permission_held_by_its_command_says_the_command_and_its_risk():
+    """Round 2: an rm is careful by its command, not by a failed check; the
+    CLI's question says what runs and what can't be taken back."""
+    card = {
+        "kind": "permission",
+        "yes": {"label": "Yes", "effect": "Runs this one command", "careful": True},
+        "answer": {
+            "what": {"command": "rm -rf build"},
+            "risk": "That can't be undone.",
+        },
+    }
+    said = cli_plain._outward_question(card, {})
+    assert said == "This runs rm -rf build. That can't be undone. Go on?"
+    assert "check failed" not in said
 
 
 def test_a_prompt_that_moved_on_under_the_card_exits_changed(monkeypatch, capsys, app):

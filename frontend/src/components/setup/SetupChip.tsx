@@ -24,7 +24,6 @@
  * count as done and the checklist is re-read with a fresh doctor run, so the
  * agent row never sits beside a running agent. */
 
-import { useDispatch } from "../dispatch/dispatchStore";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Icon } from "../../icons";
 import { useNeedsYouCount } from "../../lib/needsYou";
@@ -182,9 +181,7 @@ function useNotifyNudge(): void {
   const needs = useNeedsYouCount();
   const view = useUi((s) => s.view);
   const openDialog = useUi((s) => s.openDialog);
-  // Dispatch's docked panel has its writing box in the toast's corner.
-  const panel = useDispatch((s) => s.panelOpen);
-  const dialog = openDialog || (panel ? "dispatch" : null);
+  const dialog = openDialog;
   const toursSeen = useUi((s) => s.toursSeen);
   // The person's synced prefs first: asked on another address already?
   const [pulled, setPulled] = useState(false);
@@ -209,14 +206,6 @@ function useNotifyNudge(): void {
       duration: 15_000,
     });
   }, [needs, view, dialog, pulled, toursSeen]);
-  // Showing already as the panel opens: it steps aside, and asks again once
-  // the panel is closed.
-  useEffect(() => {
-    if (!panel || !toastStore.shown().some((t) => t.id === NUDGE_TOAST)) return;
-    toastStore.dismiss(NUDGE_TOAST);
-    writeFlag(NUDGE_ASKED_KEY, false);
-    markNudged(false);
-  }, [panel]);
 }
 
 // ---------------------------------------------------------------------------

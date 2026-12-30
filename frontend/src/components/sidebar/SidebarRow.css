@@ -30,6 +30,17 @@
   background: var(--press);
 }
 
+/* Home's row and its place until it is drawn (home/HomeRowSlot): one fixed
+   height for both, whatever the font's own line height is (4 px more on
+   Linux moved every session down). */
+.home-row-wait,
+.inst.home-row {
+  list-style: none;
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0;
+}
+
 .inst.is-hidden {
   opacity: 0.5;
 }

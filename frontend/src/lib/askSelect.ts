@@ -1,6 +1,7 @@
-/** Claude's question prompt (AskUserQuestion) in the ask pop-up: what to
- * post for each answer, in what order, and the flow's state across steps —
- * no DOM (components/dialogs/AskDialog draws it).
+/** Claude's question prompt (AskUserQuestion): what to post for each
+ * answer, in what order, and the flow's state across steps — no DOM (the
+ * answer block draws it, decisions/AnswerBlock; decisions/SelectView is the
+ * fallback).
  *
  * `GET /dialog` reads it as kind "select": the active tab's `question`, its
  * `options` (a description each; a multi-select's `checked` boxes; "Type
@@ -270,6 +271,22 @@ export function fieldPhrase(text: string): "text" | "chat" | null {
   return null;
 }
 
+/** One answered step, as the next step shows it: its question and the
+ * answer given (a choice's label, the words typed, the boxes ticked). */
+function stepAnswer(f: SelectFlow, act: SelectAct): { question: string; answer: string } | null {
+  const d = f.dialog;
+  const question = String(d.question || d.heading || "").trim();
+  let answer = "";
+  if (act.type === "pick") answer = d.options.find((o) => o.key === act.key)?.label || "";
+  else if (act.type === "text" || act.type === "chat") answer = act.text || "";
+  else if (act.type === "next")
+    answer = d.options
+      .filter((o) => f.checked[o.key])
+      .map((o) => o.label)
+      .join(", ");
+  return question && answer ? { question, answer } : null;
+}
+
 // --- the flow, per session --------------------------------------------------- //
 
 /** A step posted or read this recently keeps the pop-up open on its session
@@ -278,6 +295,8 @@ export const SELECT_GRACE_MS = 10_000;
 /** While a step is shown, how often it is read again (a voice answer, the
  * pane, a redraw moved it). */
 export const SELECT_POLL_MS = 2000;
+/** How many more reads after a step (not the last) that found no prompt. */
+export const STEP_REREADS = 3;
 
 export interface SelectFlow {
   /** The step shown. */
@@ -298,10 +317,13 @@ export interface SelectFlow {
    * done with it, while the read after it still runs. A read that finds the
    * prompt still up starts the step afresh (the row brings it back). */
   sent: boolean;
+  /** The steps answered so far, each its question and the answer given:
+   * shown on the next step, readable, with Back. */
+  past: { question: string; answer: string }[];
 }
 
 function fresh(d: Dialog, now: number): SelectFlow {
-  return { dialog: d, checked: initialChecked(d), field: "", text: "", busy: false, note: "", at: now, ended: "", sent: false };
+  return { dialog: d, checked: initialChecked(d), field: "", text: "", busy: false, note: "", at: now, ended: "", sent: false, past: [] };
 }
 
 /** Every session's select flow. Survives the panel being re-mounted (a new
@@ -413,9 +435,29 @@ export class SelectFlows {
       this.patch(title, { busy: false, note: "Couldn't answer: " + msg, at: now() });
       return;
     }
+    // A step with another after it, and the read finds no prompt: the agent's
+    // screen is still drawing the next step. Read again before calling it
+    // answered, or the card lets go and another one takes its place before
+    // the review step is done (the owner's first update, item 6).
+    if (out.kind === "done" && out.dialog === null && !selectFinal(f.dialog, act)) {
+      for (let i = 0; i < STEP_REREADS && out.dialog === null; i++) {
+        await deps.sleep(SELECT_REDRAW_MS);
+        out.dialog = await deps.fetch().catch(() => undefined);
+      }
+    }
     // A changed prompt of the same kind is just the next step; only another
     // kind of prompt is news.
     this.took(title, out.dialog, now(), out.kind === "changed" ? "The prompt changed — this is the new one" : "");
+    // What was answered stays readable on the next step; Back takes it off.
+    const g = this.map.get(title);
+    if (g && g !== f && !g.ended && g.dialog.id !== f.dialog.id) {
+      const from = f.dialog.step ?? 0;
+      const to = g.dialog.step ?? 0;
+      const said = stepAnswer(f, act);
+      if (to > from && said) this.patch(title, { past: [...f.past, said] });
+      else if (to < from) this.patch(title, { past: f.past.slice(0, -1) });
+      else this.patch(title, { past: f.past });
+    }
   }
 
   /** Still walking `title` through its steps (see {@link SELECT_GRACE_MS});

@@ -1602,6 +1602,57 @@ _ASK_UNSEEN_GRACE_S = 3.0
 _ASK_UNSEEN_GRACE_OTHER_S = 0.5
 
 
+#: title -> (marker key, bottom of the screen): a dialog no reader knows,
+#: seen while the CLI's ``clarify`` was fresh — no input box drawn, the
+#: screen's bottom lines as they were. Past the trust window the same marker
+#: with the same bottom and still no box is still that dialog
+#: (:func:`_ask_still_held`); the pane used to read the still screen as idle
+#: at 45 s, and the card left with the dialog up. Any change to the bottom
+#: drops the hold for good, so it can't get stuck.
+_ASK_HELD: Dict[str, tuple] = {}
+
+
+def _bottom_mark(screen: str) -> str:
+    from backend.providers import dialogs as _dialogs
+
+    return " ".join(_dialogs.screen_bottom(screen).split())
+
+
+def _note_ask_held(provider, title: str, name: str, screen) -> None:
+    """A fresh ``clarify`` with no dialog a reader knows: if no input box is
+    drawn either, remember what the bottom of the screen shows."""
+    try:
+        if not screen or provider.input_draft(screen) is not None:
+            _ASK_HELD.pop(title, None)
+            return
+        key = _marker_key(name)
+        if key is None:
+            return
+        if len(_ASK_HELD) > 1024:
+            _ASK_HELD.clear()
+        _ASK_HELD[title] = (key, _bottom_mark(screen))
+    except Exception:  # noqa: BLE001
+        _ASK_HELD.pop(title, None)
+
+
+def _ask_still_held(provider, title: str, name: str, screen) -> bool:
+    """A stale ``clarify`` whose unreadable dialog is still exactly there."""
+    held = _ASK_HELD.get(title)
+    if not held or not screen:
+        return False
+    try:
+        if (
+            _marker_key(name) == held[0]
+            and provider.input_draft(screen) is None
+            and _bottom_mark(screen) == held[1]
+        ):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    _ASK_HELD.pop(title, None)
+    return False
+
+
 def _marker_key(name: str):
     """The hook marker's ``(mtime_ns, size, inode)``, or None — one stat. A
     new hook (a second prompt right after the first) is a new key."""
@@ -2394,6 +2445,8 @@ def _agent_activity(
                 # that never clears on its own, even after the window reopens.
                 if marked == "clarify" and _limit_on_pane(srv, name, provider, screen):
                     return _verdict(rec, "limit", now, source="marker")
+                if marked == "clarify":
+                    _note_ask_held(provider, title, name, screen)
                 # The CLI said so itself, so this is the one reading allowed to
                 # arm a turn-end announcement — at any duration. A hook fires
                 # because a prompt was submitted or a tool ran; there is no
@@ -2419,6 +2472,12 @@ def _agent_activity(
                     screen is not None
                     and not is_limit_screen(screen)
                     and _dialog_at_bottom(provider, screen)
+                ):
+                    return _verdict(rec, "clarify", now, source="screen")
+                if (
+                    screen is not None
+                    and not is_limit_screen(screen)
+                    and _ask_still_held(provider, title, name, screen)
                 ):
                     return _verdict(rec, "clarify", now, source="screen")
         # Layer 2: a bare shell holds the pane AND nothing but shells lives
@@ -2532,6 +2591,7 @@ def forget(title: str) -> None:
         _PROBE_LOGGED_AT.pop(title, None)
     _LAST_SCREEN.pop(title, None)
     _ASK_SEEN.pop(title, None)
+    _ASK_HELD.pop(title, None)
 
 
 def prune(live_titles) -> None:
@@ -2540,7 +2600,14 @@ def prune(live_titles) -> None:
     of text per session that ever ran, for the life of the server."""
     live = set(live_titles or ())
     dead: set = set()
-    for d in (_LAST_PROBE, _MISSES, _PROBE_LOGGED_AT, _LAST_SCREEN, _ASK_SEEN):
+    for d in (
+        _LAST_PROBE,
+        _MISSES,
+        _PROBE_LOGGED_AT,
+        _LAST_SCREEN,
+        _ASK_SEEN,
+        _ASK_HELD,
+    ):
         dead.update(t for t in list(d) if t not in live)
     for t in dead:
         forget(t)

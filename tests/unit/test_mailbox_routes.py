@@ -628,6 +628,56 @@ def test_a_half_written_line_is_never_joined_by_a_message(lane, monkeypatch):
     assert len(st.typed) == 2
 
 
+def test_the_row_says_how_many_messages_wait_behind_unsent_words(lane, monkeypatch):
+    """Walk F14: two messages held behind words the person left in the box
+    were right to wait, but nothing on the tile said so. The session row's
+    queue summary carries ``mail_held`` while the lane holds them for that
+    reason, and drops it once they are typed or the hold is no longer
+    being seen."""
+    from backend.web.core import queue_driver as qd
+
+    server, st = lane
+    rule = "\u2500" * 40
+    box = {"typed": "half a thought"}
+    monkeypatch.setattr(
+        qd._agent_io,
+        "capture_screen",
+        lambda n, colors=False: (
+            "\n".join([rule, "\u276f " + box["typed"], rule]),
+            None,
+        ),
+    )
+    monkeypatch.setattr(st.insts["w1"], "Program", "claude", raising=False)
+    server._HUMAN_INPUT_AT["w1"] = st.clock["now"] - 600
+    assert "mail_held" not in server._queue_summary("w1", {})
+    mb.post("w1", "one", sender="orch", now=st.clock["now"])
+    mb.post("w1", "two", sender="orch", now=st.clock["now"])
+    _settle(server, st, passes=2)
+    assert st.typed == []
+    assert server._queue_summary("w1", {})["mail_held"] == 2
+    # Not seen again for a while (the lane stopped looking): no claim.
+    st.clock["now"] += qd.MAIL_HELD_FRESH_S + 1
+    assert "mail_held" not in server._queue_summary("w1", {})
+    server._drain_one_mailbox("w1")
+    assert server._queue_summary("w1", {})["mail_held"] == 2
+    # The person sent their words and the agent took them: busy, it holds the
+    # messages for its turn, not for unsent words (the tile said "2 messages
+    # wait until you send what you typed" for a few seconds after, live).
+    st.activity["w1"] = "working"
+    server._drain_one_mailbox("w1")
+    assert "mail_held" not in server._queue_summary("w1", {})
+    st.activity["w1"] = "idle"
+    server._drain_one_mailbox("w1")
+    st.clock["now"] += server._QUEUE_IDLE_SETTLE + 1
+    server._drain_one_mailbox("w1")
+    assert server._queue_summary("w1", {})["mail_held"] == 2
+    # The person sent their words: the first message is typed, the count goes.
+    box["typed"] = ""
+    _settle(server, st)
+    assert len(st.typed) == 1
+    assert "mail_held" not in server._queue_summary("w1", {})
+
+
 def test_lane_types_after_the_idle_settles(lane):
     server, st = lane
     m = mb.post("w1", "hello", sender="orch", now=st.clock["now"])

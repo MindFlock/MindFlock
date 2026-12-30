@@ -51,25 +51,59 @@ def test_letters_typed_as_the_focus_moves_stay_in_the_box(fleet, surface):
     page.keyboard.press("Escape")
 
 
-def test_a_message_without_a_place_is_not_lost(fleet, surface):
-    page = surface("desk", "")
-    _open(page)
-    page.keyboard.type("the thing is broken again on the form")
-    first = page.locator("#palette .tbx-row").first
-    expect(first).to_contain_text("Choose where it goes", timeout=10_000)
-    page.keyboard.press("Enter")
-    expect(page.locator("#palette .dsp-piece.is-held")).to_be_visible(timeout=20_000)
-    page.keyboard.press("Escape")
-    _open(page)
-    row = page.locator("#palette .tbx-row").first
-    expect(row).to_contain_text("Choose where it goes")
-    row.click()
-    held = page.locator("#palette .dsp-piece.is-held")
-    expect(held).to_be_visible(timeout=10_000)
-    # Placed as an idea, so the fleet's other tests see nothing of it.
+def _sent(page, words):
+    """Enter sends the whole text to Home: the box stays open, empty, for
+    the next thought; the send is an entry in Home's thread (Lately in Home,
+    in the box), and while Home is off screen one notice says what is still
+    to come (Undo while it waits, Choose for a part that needs a place)."""
+    box = page.locator("#palette-input")
+    expect(box).to_have_value("", timeout=20_000)
+    expect(box).to_be_focused()
+    expect(
+        page.locator("#palette .tbx-row").filter(has_text=words).first
+    ).to_be_visible(timeout=20_000)
+
+
+def _notice(page, words):
+    return page.locator(".ui-toasts .ui-toast").filter(has_text=words).first
+
+
+def _held(page, words):
+    """The part waiting for a place, in the entry Home's thread keeps for
+    these words (the entry shows what was sent, its part where it waits)."""
+    entry = page.locator(".home-entry").filter(
+        has=page.locator(".home-said", has_text=words)
+    )
+    return entry.locator(".home-leg.is-held")
+
+
+def _place_as_idea(page, held):
+    """Placed as an idea, so the fleet's other tests see nothing of it."""
     held.get_by_role("button", name="Elsewhere…").click()
     page.get_by_role("menuitem", name="Save as an idea").click()
     expect(held).to_have_count(0, timeout=20_000)
+
+
+def test_a_message_without_a_place_is_not_lost(fleet, surface):
+    page = surface("desk", "")
+    _open(page)
+    words = "the thing is broken again on the form"
+    page.keyboard.type(words)
+    first = page.locator("#palette .tbx-row").first
+    expect(first).to_contain_text("Choose where it goes", timeout=10_000)
+    page.keyboard.press("Enter")
+    _sent(page, words)
+    # Not lost: the notice says it waits for a place...
+    expect(_notice(page, "Not sent yet")).to_be_visible(timeout=20_000)
+    # ...and the box, closed and opened again, has it in Lately in Home, held.
+    page.keyboard.press("Escape")
+    _open(page)
+    row = page.locator("#palette .tbx-row").filter(has_text=words).first
+    expect(row).to_contain_text("Not sent yet: choose where it goes", timeout=10_000)
+    row.click()
+    held = _held(page, words)
+    expect(held).to_be_visible(timeout=10_000)
+    _place_as_idea(page, held)
 
 
 def _send_idea(page, words):
@@ -79,7 +113,8 @@ def _send_idea(page, words):
     first = page.locator("#palette .tbx-row").first
     expect(first).to_contain_text("idea", timeout=10_000)
     page.keyboard.press("Enter")
-    expect(page.locator("#palette .dsp-piece")).to_be_visible(timeout=20_000)
+    _sent(page, words)
+    expect(_notice(page, "Sending it")).to_be_visible(timeout=20_000)
     page.keyboard.press("Escape")
 
 
@@ -125,7 +160,8 @@ def test_typing_the_next_thought_keeps_undo_on_screen(fleet, surface):
     first = page.locator("#palette .tbx-row").first
     expect(first).to_contain_text("idea", timeout=10_000)
     page.keyboard.press("Enter")
-    expect(page.locator("#palette .dsp-piece")).to_be_visible(timeout=20_000)
+    _sent(page, "a quieter bell")
+    # The next thought, in the box at once: Undo stays on screen beside it.
     page.keyboard.type("and the next one")
     undo = page.locator(".ui-toasts").get_by_role("button", name="Undo")
     expect(undo).to_be_visible(timeout=3000)
@@ -140,20 +176,21 @@ def test_typing_the_next_thought_keeps_undo_on_screen(fleet, surface):
 def test_choose_in_the_notice_keeps_newer_words(fleet, surface):
     page = surface("desk", "")
     _open(page)
-    page.keyboard.type("the other thing is broken again on the form")
+    words = "the other thing is broken again on the form"
+    page.keyboard.type(words)
     first = page.locator("#palette .tbx-row").first
     expect(first).to_contain_text("Choose where it goes", timeout=10_000)
     page.keyboard.press("Enter")
-    held = page.locator("#palette .dsp-piece.is-held")
-    expect(held).to_be_visible(timeout=20_000)
+    _sent(page, words)
+    expect(_notice(page, "Not sent yet")).to_be_visible(timeout=20_000)
     page.keyboard.press("Escape")
     _open(page)
     page.keyboard.type("newer words")
+    # Choose opens Home on the part that needs a place.
     page.locator(".ui-toasts").get_by_role("button", name="Choose").click()
+    held = _held(page, words)
     expect(held).to_be_visible(timeout=10_000)
-    held.get_by_role("button", name="Elsewhere…").click()
-    page.get_by_role("menuitem", name="Save as an idea").click()
-    expect(held).to_have_count(0, timeout=20_000)
+    _place_as_idea(page, held)
     page.keyboard.press("Escape")
     expect(_open(page)).to_have_value("newer words")
     page.keyboard.press("ControlOrMeta+A")

@@ -460,6 +460,19 @@ def resolve(title: str) -> str:
         return str(title or "")
 
 
+def renamed_away(title: str, last_seen: float) -> bool:
+    """A saved record of ``title`` last touched at ``last_seen`` is a session
+    that has another name since: read from state.json before the rename was
+    saved there. Ask it under ``ENGINE.lock`` (the swap notes the rename under
+    it). A session made under that name afterwards is newer, and is not."""
+    try:
+        with _MAP_LOCK:
+            rec = _map().get(str(title or ""))
+        return bool(rec) and float(rec.get("at") or 0) >= last_seen
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def former_titles(title: str) -> List[str]:
     """The old titles that resolve to ``title`` (oldest first)."""
     try:

@@ -3,12 +3,15 @@
  * with a live drop-preview slot. Terminals live in lib/terminals' registry,
  * so React unmount/remount just re-adopts the same xterm DOM. */
 
+import { HomeOver } from "../home/HomeOver";
+import { newSession } from "../../lib/viewMode";
 import { AllOutBanner } from "../banners/AllOutBanner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfig, useInstances } from "../../state/queries";
 import { useShallow } from "zustand/react/shallow";
 import { effectiveViewMode, windowKey, useUi } from "../../state/store";
-import { handOffTerms, leaveGridAction, parkedTitles, parkTerms, releaseTerms } from "../../lib/terminals";
+import { handOffTerms, leaveGridAction, onAgentKeys, parkedTitles, parkTerms, releaseTerms } from "../../lib/terminals";
+import { noteAgentKeys, setHintRows } from "../dispatch/tileHint";
 import { publishHeld } from "../../lib/windowLink";
 import { dropActivity } from "../../lib/stage";
 import { SESSION_DRAG_MIME, isPoppedOut, usePoppedOut } from "../../lib/popout";
@@ -23,7 +26,6 @@ import {
   withParked,
   type DropSide,
 } from "./layout";
-import { dockedRows, useDispatch } from "../dispatch/dispatchStore";
 import { Pane } from "./Pane";
 import { SpecialPane } from "./SpecialPane";
 import { SetupChecklist } from "../setup/SetupChecklist";
@@ -36,7 +38,7 @@ import { Loading } from "../ui/Loading";
 
 export interface SpecialPaneDesc {
   key: string;
-  kind: "logs" | "syslogs" | "chat" | "verify" | "ext";
+  kind: "logs" | "syslogs" | "chat" | "home" | "verify" | "ext";
   title: string;
   /** `verify` only: the session whose terminal this pane watches. */
   session?: string;
@@ -81,6 +83,14 @@ export function gridReady(instances: readonly unknown[] | undefined): boolean {
 
 export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[] }) {
   const { data: instances } = useInstances();
+  // The tiles' "This looks like …" hint hears the keys typed into their
+  // agent terminals (dispatch/tileHint); the list names who is where.
+  const rowsRef = useRef(instances);
+  rowsRef.current = instances;
+  useEffect(() => {
+    setHintRows(() => rowsRef.current || []);
+    return onAgentKeys(noteAgentKeys);
+  }, []);
   const ready = gridReady(instances);
   const { data: config } = useConfig();
   // Only the layout fields the grid reads: a bare useUi() re-rendered the grid
@@ -239,17 +249,13 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
 
   // Mid-drag: show the prospective layout with an empty slot. Parked
   // (popped-out) sessions are never drawn.
-  // While Dispatch is docked the grid shows two panes, stacked (SPEC §8.3).
-  const docked = useDispatch((s) => s.panelOpen);
-  const focused = useUi((s) => (docked ? s.focused : null));
   const shownRows = useMemo(() => {
     const r =
       drag?.targetTitle && drag.side
         ? previewRowsFor(rows, drag.dragTitle, drag.targetTitle, drag.side)
         : rows;
-    const out = withoutParked(r, popped);
-    return docked && !drag ? dockedRows(out, focused) : out;
-  }, [rows, drag, popped, docked, focused]);
+    return withoutParked(r, popped);
+  }, [rows, drag, popped]);
 
   const booting = !ready;
   const noneAtAll = (instances || []).length === 0;
@@ -350,12 +356,14 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
             id="empty"
             data-mode="plain"
             className={noneAtAll ? "clickable" : ""}
-            onClick={noneAtAll ? () => useUi.getState().openDialogFor("new-session") : undefined}
+            onClick={noneAtAll ? () => newSession() : undefined}
           >
             {/* What the Grid is for + New session (onboarding/GridEmpty). */}
             {noneAtAll ? <GridEmpty /> : allOut ? ALL_OUT : "All sessions hidden. Click a session's row in the sidebar to show it."}
           </div>
         ))}
+      {/* Home open large, over the grid (components/home/HomeOver). */}
+      <HomeOver />
     </main>
   );
 }

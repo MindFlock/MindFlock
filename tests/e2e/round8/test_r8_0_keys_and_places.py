@@ -382,10 +382,38 @@ ARRIVES = "zz-arrives"
 
 
 def _rail(page) -> list:
+    """The sessions, top to bottom (Home's row, always first, is no session)."""
     return page.evaluate(
-        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]'))"
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]:not(.home-row)'))"
         ".map((li) => li.getAttribute('data-title'))"
     )
+
+
+def _tops(page) -> list:
+    return page.evaluate(
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]:not(.home-row)'))"
+        ".map((li) => Math.round(li.getBoundingClientRect().top))"
+    )
+
+
+# The room Home's row takes, the room its place takes, and its words' height,
+# with the given line height (what differs between the computers' fonts).
+HOME_ROOM = """(line) => {
+  const row = document.querySelector('#instance-list li.home-row');
+  const room = (el) => {
+    const c = getComputedStyle(el);
+    return el.getBoundingClientRect().height + parseFloat(c.marginTop) + parseFloat(c.marginBottom);
+  };
+  const place = document.createElement('li');
+  place.className = 'home-row-wait';
+  row.after(place);
+  const meta = row.querySelector('.meta');
+  for (const el of meta.children) el.style.lineHeight = line;
+  const got = [room(row), room(place), meta.getBoundingClientRect().height];
+  place.remove();
+  for (const el of meta.children) el.style.lineHeight = '';
+  return got;
+}"""
 
 
 def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, surface):
@@ -420,6 +448,7 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
     ).to_be_visible(timeout=15_000)
     page.wait_for_timeout(1_000)
     before = _rail(page)
+    tops = _tops(page)
     assert before and before[-1] == LAST, before
     # The pointer rests on the list; a session arrives meanwhile.
     page.locator("#instance-list li.inst").first.hover()
@@ -431,6 +460,14 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
     held = _rail(page)
     # Nothing moved: the new row waits at the end.
     assert held == before + [ARRIVES], held
+    # …and Home's row, drawn a moment after the page, pushed none down.
+    expect(page.locator("#instance-list li.home-row")).to_be_visible(timeout=10_000)
+    assert _tops(page)[: len(tops)] == tops, "the rows moved under the pointer"
+    # On any computer's font: the row takes its place's room and no more.
+    for line in ("normal", "1.2", "1.5"):
+        room, place, words = page.evaluate(HOME_ROOM, line)
+        assert room == place, (line, room, place)
+        assert words <= room, (line, words, room)
     # The pointer leaves: still so for a moment…
     page.mouse.move(900, 450)
     page.wait_for_timeout(600)

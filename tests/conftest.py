@@ -238,6 +238,17 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_WORK_OPEN_FILE", str(tmp_path / "mindflock" / "work_open.json")
     )
+    # What each session is about (core.session_topics): records and the
+    # person's corrections, per test, never the real store.
+    monkeypatch.setenv(
+        "MINDFLOCK_TOPICS_FILE", str(tmp_path / "mindflock" / "session_topics.json")
+    )
+    try:
+        from backend.web.core import session_topics as _session_topics
+
+        _session_topics.reset()
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # Long commands (core.long_commands): what was announced / left.
     monkeypatch.setenv(
         "MINDFLOCK_LONG_COMMANDS_FILE",
@@ -416,6 +427,8 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_ROUTER_FILE", str(tmp_path / "mindflock" / "router.json")
     )
+    # Home's thread (core.home): never the real one.
+    monkeypatch.setenv("MINDFLOCK_HOME_FILE", str(tmp_path / "mindflock" / "home.json"))
     # Unattended runs that didn't succeed (core.unattended): a test's alert
     # must never land in, or be read from, the owner's real store.
     monkeypatch.setenv(

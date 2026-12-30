@@ -32,7 +32,6 @@ const { decisionCards } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
 const { tileCard, pressOnTile } = await import("../components/grid/PaneDecision");
 const { cornerFace, cornerSays } = await import("../components/decisions/CornerCard");
-const { popupFace } = await import("../components/dialogs/AskDialog");
 
 const face = (key: string, title: string, kind: string, want = "", loading = false) => ({ key, title, kind, want, loading });
 
@@ -198,23 +197,7 @@ describe("the corner card", () => {
   });
 });
 
-describe("the ask pop-up and the answer strips", () => {
-  it("the pop-up compares what it shows: the prompt, or the question in words; nothing while it is read", () => {
-    const d = { id: "d1", parsed: true, kind: "dialog", question: "Run it?", command: "npm test", options: [] } as unknown as Dialog;
-    expect(popupFace("api", { key: "k" }, d, true)?.key).toBe("ask:api@d1");
-    expect(popupFace("api", { key: "k" }, null, true)).toBeNull();
-    expect(popupFace("api", { key: "q:1", text: "Which one?" }, null, false)).toEqual({ key: "q:1", title: "api", kind: "question", want: "Which one?" });
-  });
-
-  it("the pop-up's clicks and keys share one clock, and the next step of a walk answered here is quiet", () => {
-    const src = squash(code("components/dialogs/AskDialog.tsx"));
-    expect(src).toContain("showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });");
-    expect(src).toContain('signChange(document.getElementById("ask-dialog"), showing.current);');
-    // Clicks (mayAnswer), a select's keys and a prompt's keys.
-    expect(src).toContain("return pastGuard();");
-    expect(src.split("if (!pastGuard()) return;").length - 1).toBe(2);
-    expect(src).not.toContain("keysLive(");
-  });
+describe("the answer strips and the deck", () => {
 
   it("a strip's press, key or click, goes through the same clock (a click used to go through)", () => {
     const src = squash(code("components/AnswerStrip.tsx"));

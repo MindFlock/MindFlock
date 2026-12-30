@@ -77,13 +77,17 @@
 }
 .dcc {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  /* The ⋯ has a column of its own: sharing the answers' column squeezed
+     the headline to the width the buttons left, and a finished tile's card
+     took half its terminal. */
   grid-template-areas:
-    "head head head"
-    "glyph hl more"
-    ". look acts"
-    ". said said"
-    ". note note";
+    "head head head head"
+    "glyph hl hl more"
+    ". look look look"
+    ". acts acts acts"
+    ". said said said"
+    ". note note note";
   align-items: center;
   column-gap: var(--s2);
   row-gap: 0;
@@ -114,12 +118,12 @@
 .dcc-glyph .dc-icon {
   color: inherit;
 }
+/* What a person decides from is never cut: the headline and its line wrap
+   (a tile showed "does it loo…"). */
 .dcc-hl {
   grid-area: hl;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-weight: var(--fw-medium);
 }
 .dcc-more {
@@ -138,9 +142,7 @@
   grid-area: look;
   padding-top: var(--sp-1);
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -156,22 +158,26 @@
   color: var(--muted);
   font-size: var(--fs-micro);
 }
+/* The answers wrap onto another line rather than run off the card: in a
+   2x2 grid a right-aligned row that did not fit lost its start ("t
+   quite…"). A button keeps its words whole; a label longer than the card
+   wraps inside its button. */
 .dcc-acts {
   grid-area: acts;
   display: inline-flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
   min-width: 0;
 }
 .dcc-acts .btn {
-  max-width: 260px;
-  min-width: 0;
-  /* Cut sideways only: the 28 px hit area (styles/base.css) reaches above
-     and below the 24 px button. */
-  overflow-x: clip;
-  overflow-y: visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 0 0 auto;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--ctl-h-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 /* The card's ⋯ sits 0 to 2 px above its answers, and the card ends 7 px
    below them: the ⋯ reaches 4 px up and the answers 4 px down, neither
@@ -222,33 +228,35 @@
 @container (min-width: 460px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look acts"
-      ". eff acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look look look"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
   .dcc-eff {
     display: block;
     grid-area: eff;
   }
 }
-/* Narrow (a phone list, a small tile): the buttons take their own row,
-   right-aligned, so both stay whole. */
-@container (max-width: 380px) {
+/* Room for both: the answers stand beside the line under the headline. */
+@container (min-width: 680px) {
   .dcc {
     grid-template-areas:
-      "head head head"
-      "glyph hl more"
-      ". look look"
-      ". acts acts"
-      ". said said"
-      ". note note";
+      "head head head head"
+      "glyph hl hl more"
+      ". look acts acts"
+      ". eff acts acts"
+      ". said said said"
+      ". note note note";
   }
-  .dcc-acts .btn {
-    max-width: none;
-    flex: 0 1 auto;
+}
+/* Narrow (a phone list, a small tile): the buttons, on their own row
+   already, start from the left and wrap, so every one stays whole. */
+@container (max-width: 380px) {
+  .dcc-acts {
+    justify-content: flex-start;
   }
 }
 
@@ -494,9 +502,7 @@
 }
 .dcc-look-exact .dcc-look-text {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .dcc-look-exact .dcc-plan-toggle {
   flex: none;

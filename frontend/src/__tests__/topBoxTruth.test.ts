@@ -38,7 +38,7 @@ const line = (text: string) => TB.enterLine("one", one(text), true);
 describe("the Enter line is the place Enter uses", () => {
   it("an answer to the open question says so, and Enter sends that answer", () => {
     const p = one("use postgres for the dashboard stats");
-    expect(line("use postgres for the dashboard stats")).toBe("→ worker-schema · as its answer: Postgres");
+    expect(line("use postgres for the dashboard stats")).toBe("Goes to worker-schema · as its answer: Postgres");
     // Enter sends the server's own place back, as it showed.
     expect(TB.sendPlan("use postgres for the dashboard stats", {}, [p], new Set())).toEqual({
       go: true,
@@ -47,7 +47,7 @@ describe("the Enter line is the place Enter uses", () => {
   });
 
   it("a no to billing-export's permission names billing-export, never a new session", () => {
-    expect(line("no, don't add redis, use the cache we already have")).toBe("→ billing-export · answers No, with your words");
+    expect(line("no, don't add redis, use the cache we already have")).toBe("Goes to billing-export · answers No, with your words");
   });
 
   it("a bare yes with two sessions asking asks which, and never leads with a setting", () => {
@@ -62,8 +62,8 @@ describe("the Enter line is the place Enter uses", () => {
   });
 
   it("a project named in the words stands on the line, for a start now and a scheduled one", () => {
-    expect(line("update the README in acme-web")).toBe("→ New session · in acme-web");
-    expect(line("tomorrow morning, bump the dependencies in acme-web")).toBe("→ Scheduled · Once tomorrow at 9:00 · in acme-web");
+    expect(line("update the README in acme-web")).toBe("Goes to New session · in acme-web");
+    expect(line("tomorrow morning, bump the dependencies in acme-web")).toBe("Goes to Scheduled · Once tomorrow at 9:00 · in acme-web");
     const sched = one("tomorrow morning, bump the dependencies in acme-web");
     expect(S.seenPieces([sched])[0].to).toMatchObject({ kind: "schedule", repo_path: "/scratch/repos/acme-web" });
   });
@@ -77,7 +77,7 @@ describe("the Enter line is the place Enter uses", () => {
   });
 
   it("later: is kept as an idea", () => {
-    expect(line("later: bump the node version in CI")).toBe("→ Saved as an idea");
+    expect(line("later: bump the node version in CI")).toBe("Goes to Saved as an idea");
   });
 });
 

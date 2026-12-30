@@ -30,3 +30,51 @@ export function useFromPaint(ref: MutableRefObject<Showing>): void {
     });
   });
 }
+
+/** A plain clock for a block that keys its question by a string (the answer
+ * block): `drawn(key)` in the layout effect starts it for a question that is
+ * new there, `painted(key)` at the frame that shows it starts it again —
+ * only for that same draw. Pure (times are passed in). */
+export class PaintClock {
+  at: number;
+  private key: string | null = null;
+  private drawnAt = 0;
+
+  constructor(now: number) {
+    this.at = now;
+  }
+
+  drawn(key: string, now: number): void {
+    if (key === this.key) return;
+    this.key = key;
+    this.drawnAt = now;
+    this.at = now;
+  }
+
+  painted(key: string, now: number): void {
+    if (key !== this.key || this.at !== this.drawnAt) return;
+    this.at = now;
+  }
+}
+
+/** The guard's clock for `key` (what the block shows: its prompt, its step),
+ * started when that is drawn and again when it is painted. `.current` is the
+ * time to pass to `guarded`; a block may set it itself (a changed prompt). */
+export function usePaintClock(key: string): { current: number } {
+  const clock = useRef<PaintClock | null>(null);
+  if (!clock.current) clock.current = new PaintClock(Date.now());
+  const c = clock.current;
+  useLayoutEffect(() => {
+    c.drawn(key, Date.now());
+    if (typeof requestAnimationFrame !== "function") return;
+    requestAnimationFrame(() => c.painted(key, Date.now()));
+  });
+  return useRef({
+    get current() {
+      return c.at;
+    },
+    set current(v: number) {
+      c.at = v;
+    },
+  }).current;
+}

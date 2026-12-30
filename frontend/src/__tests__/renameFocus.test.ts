@@ -20,6 +20,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { code } from "./sourceText";
 
+// lib/focusHome's rescue: what it focused when the focused element went.
+const rescued = { el: null as unknown };
+vi.mock("../lib/focusHome", () => ({ focusWasRescued: (el: unknown) => !!el && el === rescued.el }));
+
 const { focusSpot, keepFocusAcrossRename, PANE_TERMINAL } = await import("../lib/renameFocus");
 
 class El {
@@ -130,6 +134,23 @@ describe("focusSpot", () => {
     expect(focusSpot("old")).toEqual({ attr: "data-line", tag: "DIV", cls: "skl", term: false });
   });
 
+  it("names the spot of a given element: the Rename dialog's opener (walk F19)", () => {
+    // The dialog has the keyboard while it is open; what opened it (the
+    // row's ⋯, behind its menu) is where the keyboard was.
+    const row = railRow("old");
+    const kebab = row.add(new El("BUTTON", ["row-kebab"]));
+    doc.activeElement = doc.body;
+    expect(focusSpot("old", kebab as unknown as Element)).toEqual({ attr: "data-title", tag: "LI", cls: "inst", term: false });
+    expect(focusSpot("other", kebab as unknown as Element)).toBeNull();
+  });
+
+  it("the Rename dialog hands its opener's spot to renameSession, which takes it first", () => {
+    const dlg = code("components/dialogs/RenameDialog.tsx");
+    expect(dlg).toMatch(/focusSpot\(target, openerBehind\(/);
+    expect(dlg).toMatch(/renameSession\(target, next, \{ spot: /);
+    expect(code("lib/renameSession.ts")).toMatch(/let spot = opts\.spot \|\| focusSpot\(title\)/);
+  });
+
   it("is null for the page, another session, or no DOM", () => {
     expect(focusSpot("old")).toBeNull();
     doc.activeElement = railRow("other");
@@ -173,6 +194,25 @@ describe("keepFocusAcrossRename", () => {
     expect(doc.activeElement).toBe(fresh.term);
   });
 
+  it("a rescue onto another session's row is not the person's move (walk F19)", () => {
+    // Rename… from a row's menu: the dialog hands the keyboard back to the
+    // row's ⋯; the server's answer remounts the row, lib/focusHome rescues
+    // the lost focus onto the list's first control — ANOTHER session's row —
+    // a frame before this looks. It moves on to the renamed row all the same.
+    const old = railRow("old");
+    const kebab = old.add(new El("BUTTON", ["row-kebab"]));
+    doc.activeElement = kebab;
+    keepFocusAcrossRename(focusSpot("old"), "new");
+    old.remove();
+    const other = railRow("other");
+    other.focus();
+    rescued.el = other;
+    const row = railRow("new");
+    frame();
+    expect(doc.activeElement).toBe(row);
+    rescued.el = null;
+  });
+
   it("leaves focus where the person put it meanwhile", () => {
     const old = railRow("old");
     doc.activeElement = old;
@@ -212,7 +252,7 @@ describe("wiring", () => {
   it("renameSession takes the spot, looks again under both names, then hands it on after the move", () => {
     const src = code("lib/renameSession.ts");
     const fn = src.slice(src.indexOf("export async function renameSession"));
-    const before = fn.indexOf("let spot = focusSpot(title)");
+    const before = fn.indexOf("let spot = opts.spot || focusSpot(title)");
     const request = fn.indexOf('instApi<RenameAnswer>(cur, "/rename"');
     const again = fn.indexOf("spot = spot || focusSpot(cur) || focusSpot(now) ||");
     const move = fn.indexOf("moveSessionTitle(cur, now)");

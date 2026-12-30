@@ -1,5 +1,6 @@
-/** Claude's question prompt in the ask pop-up (lib/askSelect.ts and the
- * select view in components/dialogs/AskDialog.tsx).
+/** Claude's question prompt (lib/askSelect.ts and the select view in
+ * components/decisions/SelectView.tsx; the ask pop-up that first drew it is
+ * gone, w138).
  *
  * What is pinned: the /dialog body keeps the select fields; the exact posts
  * per state (single → its keys; multi → the changed boxes' keys in one post
@@ -28,7 +29,7 @@ const { ApiError } = await import("../api/client");
 const { normDialog } = await import("../lib/flockActions");
 const sel = await import("../lib/askSelect");
 const { selectPosts, runSelect, sameAsk, selectKey, selectStage, selectFinal, fieldPhrase, SelectFlows, answerSelect, SELECT_GRACE_MS } = sel;
-const { SelectView, SELECT_KEYS, navLabel } = await import("../components/dialogs/AskDialog");
+const { SelectView, navLabel } = await import("../components/decisions/SelectView");
 const { askKindLabel } = await import("../lib/ask");
 const { dialogChoices, dialogRetryLine, HandsFree } = await import("../lib/voiceDesktop");
 
@@ -408,6 +409,36 @@ describe("the flow: steps without closing", () => {
     expect(f.active("s", 300)).toBe(false);
   });
 
+  it("a read between two steps that finds no prompt (the screen redrawing) is read again: the card stays on its question", async () => {
+    const f = new SelectFlows();
+    f.offer("s", single(), 1);
+    const m = multi();
+    const reads: (Dialog | null)[] = [null, null, m];
+    const { d } = deps({ ...noSleep, fetch: vi.fn(async () => (reads.length ? (reads.shift() as Dialog | null) : m)) });
+    await f.act("s", { type: "pick", key: "1" }, d, () => 100);
+    expect(f.get("s")?.ended).toBe("");
+    expect(f.get("s")?.dialog.id).toBe("q2");
+    // Gone for good after a step: answered elsewhere, the flow ends.
+    const g = new SelectFlows();
+    g.offer("s", single(), 1);
+    const { d: d2 } = deps({ ...noSleep, fetch: vi.fn(async () => null) });
+    await g.act("s", { type: "pick", key: "1" }, d2, () => 100);
+    expect(g.get("s")?.ended).toBe("done");
+  });
+
+  it("each step answered is kept, its question and answer, for the next step to show; Back takes it off", async () => {
+    const f = new SelectFlows();
+    f.offer("s", single(), 1);
+    const { d } = deps({ ...noSleep, fetch: vi.fn(async () => multi()) });
+    await f.act("s", { type: "pick", key: "1" }, d, () => 100);
+    expect(f.get("s")?.dialog.id).toBe("q2");
+    expect(f.get("s")?.past).toEqual([{ question: "Which auth method?", answer: "OAuth" }]);
+    const { d: back } = deps({ ...noSleep, fetch: vi.fn(async () => single()) });
+    await f.act("s", { type: "prev" }, back, () => 200);
+    expect(f.get("s")?.dialog.id).toBe("q1");
+    expect(f.get("s")?.past).toEqual([]);
+  });
+
   it("Later lets go of a question with choices, however recently it was read", () => {
     // An open pop-up reads the prompt all the time, and each read made the
     // flow "active" for SELECT_GRACE_MS more: Later and Escape never closed it.
@@ -424,7 +455,6 @@ describe("the flow: steps without closing", () => {
     const before = told;
     f.drop("s"); // nothing held: nobody is told
     expect(told).toBe(before);
-    expect(code("components/dialogs/AskDialog.tsx")).toContain('if (how !== "answered") selectFlows.drop(current.title);');
   });
 
   it("dialog_changed into another step of the same prompt is the normal step — no 'changed' note", async () => {
@@ -548,14 +578,6 @@ describe("the flow: steps without closing", () => {
     expect(f.get("s")?.text).toBe("SAML");
   });
 
-  it("the pop-up holds the session open while the flow walks it, then lets go", () => {
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toContain("const flowing = !!target && selectFlows.active(target);");
-    expect(c).toMatch(/queue\.find\(\(q\) => q\.title === target\) \|\| \(flowing \? flowItem\(target\) : null\)/);
-    // Ended: remembered as answered (the pop-up moves on), or the strip reads the new kind.
-    expect(c).toContain('if (ended === "done") onDone("answered"');
-    expect(c).toContain('else if (ended === "handoff") strip.reload(');
-  });
 });
 
 describe("keys and words", () => {
@@ -588,39 +610,6 @@ describe("keys and words", () => {
     expect(dialogRetryLine(review())).toBe("I didn't catch that: say submit, or cancel.");
   });
 
-  it("the keys line, by stage", () => {
-    expect(SELECT_KEYS).toEqual({
-      single: "1–9 picks · J later · Esc closes",
-      multi: "1–9 ticks · Enter next · J later · Esc closes",
-      review: "Enter submits · J later · Esc closes",
-    });
-  });
-
-  it("Esc closes the pop-up and puts nothing off; J is Later (newcomer judge 5, finding 4)", async () => {
-    const { closeAsk, laterKey } = await import("../components/dialogs/AskDialog");
-    const { stackAsk, openAskFromStack } = await import("../lib/ask");
-    const { useUi } = await import("../state/store");
-    // Over Needs you: Esc ends the stack's pop-up as "closed", never "later".
-    const heard: string[] = [];
-    const off = stackAsk.onEnd((_a, how) => heard.push(how));
-    openAskFromStack("orchestrator", "ask:orchestrator#4");
-    closeAsk("orchestrator");
-    expect(heard).toEqual(["closed"]);
-    expect(useUi.getState().openDialog).toBeNull();
-    off();
-    // J, plain, outside a field: Later. Not while typing, not with a modifier.
-    const k = (key: string, mods: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
-    expect(laterKey(k("j"), false)).toBe(true);
-    expect(laterKey(k("j"), true)).toBe(false);
-    expect(laterKey(k("j", { metaKey: true }), false)).toBe(false);
-    expect(laterKey(k("Escape"), false)).toBe(false);
-    // The dialog's Esc and × close it; nothing there calls Later or opens the next ask.
-    const c = code("components/dialogs/AskDialog.tsx");
-    expect(c).toContain("onCancel={() => closeAsk(current.title)}");
-    expect(c).not.toContain("onCancel={() => laterRef.current?.()}");
-    expect(c).not.toContain("Esc later");
-    expect(c).toContain("Later <Kbd>J</Kbd>");
-  });
 });
 
 describe("the view", () => {
@@ -786,7 +775,5 @@ describe("the wiring around it", () => {
     // The mic listens for a question only on a prompt it sent ("mine").
     expect(mic).toContain("speak(inline, data.has_question ? inline : \"\", mine);");
     expect(mic).toContain("drained: () => queue.drained(),");
-    const dlg = code("components/dialogs/AskDialog.tsx");
-    expect(dlg).toContain("sendAnswer(title, text, say || sayOnSend(false))");
   });
 });

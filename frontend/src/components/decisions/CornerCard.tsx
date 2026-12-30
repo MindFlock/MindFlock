@@ -54,6 +54,13 @@ import { Icon } from "../../icons";
 import { AgentLogo } from "../ui/AgentLogo";
 import { btnClass } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
+import { AnswerBlock } from "./AnswerBlock";
+import { inlineQuestionKey } from "./QuestionBlock";
+import { normAnswer, type AnswerModel } from "../../lib/answerBlock";
+import { answerFresh, fetchDialog } from "../../lib/flockActions";
+
+/** A No sent at the prompt found it gone or changed: said on the card. */
+class PromptMoved extends Error {}
 import "./CornerCard.css";
 
 // --- Words -------------------------------------------------------------------------
@@ -217,14 +224,56 @@ export function cornerQuestion(headline: string, max: number = CORNER_Q_CHARS): 
 
 /** Whether the pop-up offers the card's own Yes and No: only a plain pair
  * that is safe from here — the whole question shown, a Yes that sends
- * nothing out and is not careful, a No that needs no why, no held-back
- * code, and both labels short enough for one row. Pure. */
-export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind">, fits: boolean): boolean {
+ * nothing out and is not careful (a push, an rm or a deploy opens the card),
+ * a No that needs no why, no held-back code, and both labels short enough
+ * for one row. A permission's No takes its why only if one is given: here
+ * it is answered at the prompt with none (`cornerNoAtPrompt`). An edit (its
+ * diff) opens the card. Pure. */
+export function cornerPair(card: Pick<ServerCard, "yes" | "no" | "trust" | "kind" | "answer">, fits: boolean): boolean {
   const { yes, no } = card;
   if (!fits || !yes?.op || !no?.op || card.trust?.hash) return false;
   if (card.kind === "plan" || card.kind === "choice") return false;
-  if (yes.outward || yes.careful || no.note_required) return false;
-  return (yes.label || "").length + (no.label || "").length <= 28;
+  if (yes.outward || yes.careful) return false;
+  if (no.note_required && !cornerNoAtPrompt(card)) return false;
+  return (yes.label || "").length + (no.label || "").length <= CORNER_PAIR_CHARS;
+}
+
+/** The pair's two labels together, at most, for one row beside Answer
+ * (Later sits on the head's line): "Sure, just this once" and "No thanks…"
+ * fit. */
+export const CORNER_PAIR_CHARS = 36;
+
+/** The prompt's own No row, when the pop-up answers a permission's No at
+ * the prompt with no why (the why is optional; the card's op takes one).
+ * null for anything else, an edit included. Pure. */
+export function cornerNoAtPrompt(card: Pick<ServerCard, "kind" | "answer">): AnswerModel["answers"][number] | null {
+  if (card.kind !== "permission") return null;
+  const m = normAnswer(card.answer);
+  if (!m || m.shape !== "permission") return null;
+  return m.answers.find((a) => a.kind === "no") || null;
+}
+
+/** The longest command, and all the answers' words together, the pop-up
+ * answers in place (w138): longer opens Needs you on the card. */
+export const CORNER_BLOCK_CMD = 120;
+export const CORNER_BLOCK_WORDS = 200;
+
+/** The answer block the pop-up answers in place, or null (its Answer opens
+ * Needs you on the card): a short prompt only — a permission, a folder to
+ * trust, a one-step question or a question in words, whose command, answers
+ * or question fit. An edit (its
+ * diff), a plan, steps or boxes go to Needs you. Pure. */
+export function cornerBlock(card: { answer?: unknown }): AnswerModel | null {
+  const m = normAnswer(card.answer);
+  if (!m) return null;
+  // A question in words: its box, when the question fits the pop-up whole.
+  if (m.shape === "text") return cornerQuestion(m.title).fits ? m : null;
+  if (!m.answers.length) return null;
+  if (!(m.shape === "permission" || m.shape === "trust" || m.shape === "question")) return null;
+  if (m.shape === "question" && (m.multi || (m.steps && m.steps.of > 1))) return null;
+  if ((m.what.command || "").length > CORNER_BLOCK_CMD) return null;
+  const words = m.answers.reduce((n, a) => n + a.label.length, 0);
+  return words > CORNER_BLOCK_WORDS ? null : m;
 }
 
 /** The tours_seen entry (synced per person, lib/prefs) once the foot's hint
@@ -259,7 +308,7 @@ export function cornerPlace(bottom: Box, top: Box, avoid: readonly Box[], pane?:
 }
 
 /** Where the card is and whether it is folded to one line. */
-export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean };
+export type CornerSpot = { place: "bottom" | "top" | "off"; fold: boolean; narrow?: boolean };
 
 /** The card's place with what it must not cover: the whole card at a free
  * corner; with no free corner, folded to one line (the head, the session,
@@ -273,13 +322,18 @@ export function cornerSpot(
   line: { bottom: Box; top: Box },
   edit: readonly Box[],
   cover: readonly Box[],
-  pane?: Box | null
+  pane?: Box | null,
+  /** The line drawn CORNER_SLIM_LINE_PX wide, at the right edge: where the
+   * full line would clip the end of a line of text (a 200 % window). */
+  slim?: { bottom: Box; top: Box }
 ): CornerSpot {
   const all = [...edit, ...cover];
   const full = cornerPlace(whole.bottom, whole.top, all, pane);
   if (full !== "off") return { place: full, fold: false };
   const thin = cornerPlace(line.bottom, line.top, all, pane);
   if (thin !== "off") return { place: thin, fold: true };
+  const thinner = slim ? cornerPlace(slim.bottom, slim.top, all, pane) : "off";
+  if (thinner !== "off") return { place: thinner, fold: true, narrow: true };
   // Even its one line would cover a control or the line being typed: not
   // shown (the count and the bell still say it).
   return { place: "off", fold: false };
@@ -342,10 +396,18 @@ export function textAt(doc: Document = document): (x: number, y: number) => Box 
 
 /** The text of a terminal's line at (x, y), from its start to its last
  * letter (the blanks after it are not text). */
+/** A terminal row drawn only of box lines and blocks (the rule a CLI draws
+ * over its input box): nothing there is read, the card may lie over it
+ * (CI 623: the rule across a 200 % window kept the card off). Pure. */
+export function onlyRules(text: string): boolean {
+  return /^[\s\u2500-\u259f]*$/.test(text) && /\S/.test(text);
+}
+
 function termTextAt(doc: Document, term: Element, x: number, y: number): Box | null {
   for (const row of Array.from(term.querySelectorAll<HTMLElement>(".xterm-rows > div"))) {
     const r = row.getBoundingClientRect();
     if (y < r.top || y > r.bottom) continue;
+    if (onlyRules(row.textContent || "")) return null;
     const walker = doc.createTreeWalker(row, 4);
     let last: Text | null = null;
     let at = 0;
@@ -368,6 +430,11 @@ function termTextAt(doc: Document, term: Element, x: number, y: number): Box | n
 
 /** The height of the card folded to one line. */
 export const CORNER_LINE_PX = 40;
+
+/** The folded line's width when the whole card's width finds no clear
+ * corner (CornerCard.css --corner-slim-line): the head, the session cut,
+ * Answer and ✕. */
+export const CORNER_SLIM_LINE_PX = 240;
 
 /** Whether the corner shows nothing at all now. */
 export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean; narrow: boolean }): boolean {
@@ -519,6 +586,7 @@ export function CornerCard() {
   // when last drawn whole (a folded card still places the whole one).
   const bottomAt = useRef(0);
   const wholeH = useRef(0);
+  const wholeW = useRef(0);
   const toursSeen = useUi((s) => s.toursSeen);
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -600,15 +668,20 @@ export function CornerCard() {
     // the top one under the two top bars (CornerCard.css).
     const r = el.getBoundingClientRect();
     const folded = el.dataset.fold === "true";
-    if (!folded) wholeH.current = r.height;
+    if (!folded) {
+      wholeH.current = r.height;
+      wholeW.current = r.width;
+    }
     const h = wholeH.current || r.height;
     if (place === "bottom") bottomAt.current = r.bottom;
     const low = bottomAt.current || window.innerHeight - 42;
     const css = getComputedStyle(document.documentElement);
     const bar = (name: string, or: number) => parseFloat(css.getPropertyValue(name)) || or;
     const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;
-    // A folded card keeps the whole one's width (CornerCard.css).
-    const { left, right } = r;
+    // A folded card keeps the whole one's width (CornerCard.css), but for a
+    // narrow line: the whole width as last drawn whole.
+    const { right } = r;
+    const left = right - (wholeW.current || r.width);
     const bottomBox = { top: low - h, bottom: low, left, right };
     const topBox = { top: high, bottom: high + h, left, right };
     const edit = editedBoxes().map((b) => b.getBoundingClientRect());
@@ -626,8 +699,10 @@ export function CornerCard() {
       bottom: { top: low - CORNER_LINE_PX, bottom: low, left, right },
       top: { top: high, bottom: high + CORNER_LINE_PX, left, right },
     };
-    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane);
-    setSpot((was) => (was.place === next.place && was.fold === next.fold ? was : next));
+    const slimLeft = right - CORNER_SLIM_LINE_PX;
+    const slim = { bottom: { ...line.bottom, left: slimLeft }, top: { ...line.top, left: slimLeft } };
+    const next = cornerSpot({ bottom: bottomBox, top: topBox }, line, edit, cover, pane, slim);
+    setSpot((was) => (was.place === next.place && was.fold === next.fold && !!was.narrow === !!next.narrow ? was : next));
   });
   // The hint line shows on one card, once per person: only once this page
   // has the synced list, so a hint seen on another page never shows again.
@@ -677,7 +752,9 @@ export function CornerCard() {
     const btn = op === "yes" ? yes : no;
     if (!btn) return;
     // A No that hands work back needs its why: the note form is in Needs you.
-    if (op === "no" && no?.note_required) {
+    // A permission's No answers its prompt with none (the why is optional).
+    const atPrompt = op === "no" && no?.note_required ? cornerNoAtPrompt(card) : null;
+    if (op === "no" && no?.note_required && !atPrompt) {
       useUi.getState().openDecisions({ target: title });
       return;
     }
@@ -688,6 +765,15 @@ export function CornerCard() {
     noteAnswered(refs);
     if (armed) disarm(true);
     try {
+      if (atPrompt) {
+        const at = Date.now();
+        const d = await fetchDialog(title);
+        const res = d ? await answerFresh(title, atPrompt.key, d, at) : { kind: "already" as const };
+        if (res.kind !== "answered") throw new PromptMoved(res.kind === "failed" ? "" : "That prompt changed or was answered somewhere else. Nothing was pressed.");
+        toast(atPrompt.label + " — " + title);
+        refreshAnswers();
+        return;
+      }
       // A card about held-back code names the hash of the text it showed.
       const out = await api<{ ok?: boolean; effect?: string; said?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: card.trust?.hash ? { hash: card.trust.hash } : {} });
       // What it did when the server says so ("Skipped Push; the route
@@ -710,7 +796,8 @@ export function CornerCard() {
       // The server's sentence goes on the card when the answer went nowhere
       // because the question moved on (`gone`: answered or changed; a prompt
       // that changed under it: `changed`), or could not be recorded just now.
-      if (cornerSays(body)) setLine(String(body?.error));
+      if (e instanceof PromptMoved && e.message) setLine(e.message);
+      else if (cornerSays(body)) setLine(String(body?.error));
       else toast("Not sent: " + errMsg(e), { error: true });
     } finally {
       setBusy(false);
@@ -726,12 +813,21 @@ export function CornerCard() {
   // when a plain pair is safe from here (held-back code, a No that needs
   // its why, an outward or careful Yes: Answer opens the card in Needs you).
   const q = cornerQuestion(card.headline);
+  // A plain pair first (Yes, No: the keys Y and N), else the block.
   const pair = cornerPair(card, q.fits);
+  const block = pair ? null : cornerBlock(card);
   const openCard = () => {
     if (armed) disarm(false);
     useUi.getState().openDecisions({ target: title });
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    // The block takes its number keys, Enter and Esc in a box (w138).
+    if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (block && e.key !== "Escape") return;
     const a = cornerKey(e, pair ? card : { ...card, no: null, yes: card.yes || { label: CORNER_ANSWER, effect: "", op: "open" } }, armed, !pair);
     if (!a) return;
     e.preventDefault();
@@ -759,6 +855,7 @@ export function CornerCard() {
       data-armed={armed ? "true" : "false"}
       data-place={place}
       data-fold={fold ? "true" : undefined}
+      data-narrow={fold && spot.narrow ? "true" : undefined}
       data-size={small ? "small" : undefined}
       aria-hidden={place === "off" || undefined}
       role="group"
@@ -778,9 +875,14 @@ export function CornerCard() {
         <b className="corner-title">{title}</b>
         <span className="corner-when">asks you · {agoWords(card.since)}</span>
         {fold && answerBtn}
-        {fold && (
+        {/* Later on the head's line: the buttons' row is the answers'. */}
+        {fold ? (
           <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
             <Icon name="x" size={12} />
+          </button>
+        ) : (
+          <button type="button" className={btnClass("ghost", "sm") + " corner-later-text"} title={CORNER_LATER} onClick={putAway}>
+            Later
           </button>
         )}
       </div>
@@ -789,11 +891,13 @@ export function CornerCard() {
           {q.text}
         </div>
       )}
+      {!fold && block && (
+        <div className="corner-block">
+          <AnswerBlock title={title} model={block} cardKey={card.id} size="slim" active={armed} headline={card.headline} onSent={() => setAnswered((s) => new Set(s).add(card.id))} />
+        </div>
+      )}
       {!fold && (
         <div className="corner-buttons">
-          <button type="button" className={btnClass("ghost", "sm") + " corner-later-text"} title={CORNER_LATER} onClick={putAway}>
-            Later
-          </button>
           <span className="corner-sp" />
           {pair && no && (
             <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
@@ -815,7 +919,7 @@ export function CornerCard() {
               {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
             </button>
           )}
-          {answerBtn}
+          {!block && answerBtn}
         </div>
       )}
       {!fold && line && (

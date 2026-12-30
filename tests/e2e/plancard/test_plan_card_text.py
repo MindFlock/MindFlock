@@ -53,9 +53,14 @@ def test_the_list_card_shows_the_plan(fleet, surface):
 
 
 def test_the_phone_card_shows_the_plan(fleet, surface):
+    """The plan sits in the card's answer block now (w138): it is still
+    formatted (a list, code), scrolls inside its own box, and all of it can
+    be reached (scrolled to its end, or Show all)."""
     page = surface("phone")
     page.locator("button.v1-pill[data-pill=needs]").first.click(timeout=20_000)
-    plan = page.locator("section[aria-label='The plan']", has_text=PLAN_STEP)
+    plan = page.locator(
+        "section.v1s-ab section[aria-label='The plan']", has_text=PLAN_STEP
+    )
     # The stack shows one card at a time: Not now walks to the next.
     for _ in range(4):
         if plan.count():
@@ -66,7 +71,29 @@ def test_the_phone_card_shows_the_plan(fleet, surface):
             if later.count():
                 later.first.click()
     expect(plan.first).to_be_visible(timeout=15_000)
-    expect(plan.first).to_contain_text(PLAN_CODE)
+    box = plan.first
+    # Formatted: the step is a list row, the code a code block (not one line
+    # of markdown text).
+    expect(box.locator(".v1s-plan-li", has_text=PLAN_STEP).first).to_be_visible()
+    expect(box.locator("pre.v1s-plan-code", has_text=PLAN_CODE).first).to_be_attached()
+    # Once: not also as plain text in the block.
+    expect(page.locator(".v1s-ab-plan")).to_have_count(0)
+    # Its own box scrolls, and all of it can be reached.
+    body = box.locator(".v1s-plan-body").first
+    got = body.evaluate("""(b) => { const st = getComputedStyle(b);
+        const tall = b.scrollHeight > b.clientHeight + 1;
+        b.scrollTop = b.scrollHeight;
+        const end = Math.abs(b.scrollHeight - b.clientHeight - b.scrollTop) <= 2;
+        return { oy: st.overflowY, tall, end }; }""")
+    assert got["oy"] in ("auto", "scroll"), got
+    assert not got["tall"] or got["end"], got
+    show = box.locator("button.v1s-plan-all")
+    if show.count():
+        show.first.click()
+        expect(box).to_have_attribute("data-all", "true")
+    expect(
+        box.locator("pre.v1s-plan-code", has_text=PLAN_CODE).first
+    ).to_be_in_viewport()
 
 
 def test_the_cards_menu_has_open_session_once(fleet, surface):

@@ -27,6 +27,13 @@ whatever this lexer cannot rewrite by offsets with confidence — command
 substitution, backticks, heredocs, an unbalanced quote, a ``sudo`` / ``xargs``
 in front.
 
+Only where nobody is asked (``permission_mode`` bypassPermissions, or a CLI
+that sends no mode): Claude Code judges the rewritten input, so in a mode
+that can ask the question would show the wrapper and offer to allow
+``…/mindflock-slot *`` for good. There the command runs as written and is
+counted per day and mode, with how many met a held heavy slot
+(:func:`note_ungated`, shown by ``mindflock slot --status``).
+
 What the hook answers is ``hookSpecificOutput.updatedInput`` (the whole tool
 input, only ``command`` changed) with NO ``permissionDecision``, so the
 person's own permission rules still judge the call, plus an
@@ -393,12 +400,215 @@ def read_config(path: str) -> Optional[dict]:
     return {"slot": slot, "workers": workers, "timeout": wait}
 
 
-def hook_output(ti: dict, cfg: dict) -> Optional[dict]:
-    """The PreToolUse answer for Bash input ``ti``, or None (no heavy run)."""
+#: The one permission mode that asks nobody. Claude Code judges a REWRITTEN
+#: input, so in a mode that can ask, the question showed the wrapper and its
+#: "don't ask again" offered ``…/mindflock-slot *``, one rule allowing every
+#: wrapped command (walk F32). There the command runs as written and is
+#: counted. The payload's ``permission_mode`` (checked on 2.1.358): manual
+#: reads "default", the others their own names; an older CLI sends none and
+#: keeps the rewrite.
+ASK_FREE_MODES = ("bypassPermissions",)
+
+#: ``<run dir>/heavy_ungated.json``: per day and per mode, how many heavy
+#: commands ran ungated because their mode can ask (``n``) and for how many a
+#: heavy slot was held at that moment (``busy``). Numbers only, never a
+#: command's text; the newest :data:`UNGATED_DAYS` days are kept.
+UNGATED_FILE = "heavy_ungated.json"
+UNGATED_DAYS = 60
+
+
+def heavy_busy(run_dir: str) -> bool:
+    """Whether a live process holds a heavy-pool slot (``<run dir>/slots/
+    heavy/slot-N.json``, :mod:`backend.slot`'s files): a gated run or a
+    commit hook's job running right now. Ungated runs hold no slot."""
+    directory = os.path.join(run_dir, "slots", "heavy")
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return False
+    for name in names:
+        if not re.match(r"^slot-\d+\.json$", name):
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as fh:
+                pid = int(json.load(fh).get("pid") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if pid <= 0:
+            continue
+        try:
+            os.kill(pid, 0)
+        except PermissionError:
+            return True
+        except OSError:
+            continue
+        return True
+    return False
+
+
+def note_ungated(
+    run_dir: str, mode: str, busy: bool, now: Optional[float] = None
+) -> None:
+    """Count one heavy command left ungated (under a lock: several agents'
+    hooks may count at once). Never raises."""
+    import time
+
+    path = os.path.join(run_dir, UNGATED_FILE)
+    now = time.time() if now is None else now
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    mode = re.sub(r"[^A-Za-z0-9_-]", "", str(mode))[:40] or "?"
+    try:
+        lock = open(path + ".lock", "a")
+    except OSError:
+        return
+    try:
+        try:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except (ImportError, OSError):
+            pass
+        try:
+            with open(path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            doc = {}
+        days = doc.get("days") if isinstance(doc, dict) else None
+        days = days if isinstance(days, dict) else {}
+        row = days.setdefault(day, {}).setdefault(mode, {"n": 0, "busy": 0})
+        row["n"] = int(row.get("n") or 0) + 1
+        row["busy"] = int(row.get("busy") or 0) + (1 if busy else 0)
+        keep = sorted(days)[-UNGATED_DAYS:]
+        doc = {"v": 1, "last": now, "days": {d: days[d] for d in keep}}
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        os.replace(tmp, path)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    finally:
+        lock.close()
+
+
+def ungated_summary(run_dir: str) -> dict:
+    """``{"count", "busy", "last", "days": [{"day", "mode", "n", "busy"}]}``
+    (days newest first, modes by count) of what :func:`note_ungated`
+    counted."""
+    out: dict = {"count": 0, "busy": 0, "last": None, "days": []}
+    try:
+        with open(os.path.join(run_dir, UNGATED_FILE), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return out
+    days = doc.get("days") if isinstance(doc, dict) else None
+    if not isinstance(days, dict):
+        return out
+    if isinstance(doc.get("last"), (int, float)):
+        out["last"] = float(doc["last"])
+    for day in sorted(days, reverse=True):
+        modes = days[day] if isinstance(days[day], dict) else {}
+        rows = []
+        for mode, row in modes.items():
+            try:
+                n, busy = int(row.get("n") or 0), int(row.get("busy") or 0)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            rows.append({"day": day, "mode": mode, "n": n, "busy": busy})
+            out["count"] += n
+            out["busy"] += busy
+        out["days"] += sorted(rows, key=lambda r: (-r["n"], r["mode"]))
+    return out
+
+
+#: A saved Claude Code allow rule for the wrapper itself:
+#: ``Bash(<…>/mindflock-slot *)`` or ``Bash(<…>/mindflock-slot:*)``.
+_SLOT_RULE = re.compile(r"^Bash\(\s*\S*mindflock-slot(?:[\s:].*)?\)$")
+
+#: What such a rule allows, in the words Needs you shows.
+SLOT_RULE_ALLOWS = (
+    "Lets an agent run any command without asking, as long as it starts with "
+    "MindFlock's mindflock-slot wrapper. It was saved by \"Yes, and don't ask "
+    'again" when the permission question showed the wrapper; MindFlock no '
+    "longer puts the wrapper in that question, and never edits this file. "
+    "Remove the rule there if you didn't mean to allow that."
+)
+
+#: ``<run dir>/heavy_rules_shown.json``: the rules Needs you has shown.
+SLOT_RULES_SHOWN_FILE = "heavy_rules_shown.json"
+
+
+def saved_slot_rules(folders: List[str], home: Optional[str] = None) -> List[dict]:
+    """Allow rules for the wrapper saved in the person's Claude settings
+    (``~/.claude/settings.json``, ``settings.local.json``) or a project's
+    (``<folder>/.claude/…``): ``[{file, rule, scope, allows}]`` — ``scope``
+    "everywhere" or the project folder's name. Read only."""
+    home = home or os.path.expanduser("~")
+    names = ("settings.json", "settings" + ".local.json")
+    places = [(os.path.join(home, ".claude", n), "everywhere") for n in names]
+    seen = set()
+    for folder in folders:
+        real = os.path.realpath(folder)
+        if real in seen or real == os.path.realpath(home):
+            continue
+        seen.add(real)
+        base = os.path.basename(real.rstrip(os.sep)) or real
+        places += [(os.path.join(folder, ".claude", n), base) for n in names]
+    out: List[dict] = []
+    for path, scope in places:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        perms = doc.get("permissions") if isinstance(doc, dict) else None
+        allow = perms.get("allow") if isinstance(perms, dict) else None
+        for rule in allow if isinstance(allow, list) else ():
+            if isinstance(rule, str) and _SLOT_RULE.match(rule.strip()):
+                out.append(
+                    {
+                        "file": path,
+                        "rule": rule,
+                        "scope": scope,
+                        "allows": SLOT_RULE_ALLOWS,
+                    }
+                )
+    return out
+
+
+def new_slot_rules(run_dir: str, rules: List[dict]) -> List[dict]:
+    """The ``rules`` not shown before, marked shown (each is shown once)."""
+    path = os.path.join(run_dir, SLOT_RULES_SHOWN_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            shown = set(json.load(fh))
+    except (OSError, ValueError, TypeError):
+        shown = set()
+    fresh = [r for r in rules if "%s\n%s" % (r["file"], r["rule"]) not in shown]
+    if fresh:
+        shown |= {"%s\n%s" % (r["file"], r["rule"]) for r in fresh}
+        try:
+            tmp = "%s.%d.tmp" % (path, os.getpid())
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(sorted(shown), fh)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    return fresh
+
+
+def hook_output(
+    ti: dict, cfg: dict, mode: str = "", run_dir: str = ""
+) -> Optional[dict]:
+    """The PreToolUse answer for Bash input ``ti``, or None (no heavy run, or
+    a ``mode`` that can ask: then counted in ``run_dir``)."""
     res = rewrite(ti.get("command"), cfg)
     if res is None:
         return None
     new, notes = res
+    if mode and mode not in ASK_FREE_MODES:
+        if run_dir:
+            note_ungated(run_dir, mode, heavy_busy(run_dir))
+        return None
     out = dict(ti)
     out["command"] = new
     runs = [n for n in notes if n.startswith("`")]
@@ -421,13 +631,20 @@ def hook_output(ti: dict, cfg: dict) -> Optional[dict]:
 
 
 def hook_main(argv: Optional[List[str]] = None) -> int:
-    """``… hook_main()`` with the gate file's path as the one argument and
-    the Bash tool input as JSON on stdin; prints the answer (or nothing)."""
+    """``… hook_main()`` with the gate file's path and the call's permission
+    mode ("" when the CLI sent none) as arguments and the Bash tool input as
+    JSON on stdin; prints the answer (or nothing)."""
     args = list(sys.argv[1:] if argv is None else argv)
     try:
         ti = json.load(sys.stdin)
         cfg = read_config(args[0]) if args else None
-        out = hook_output(ti, cfg) if isinstance(ti, dict) and cfg else None
+        mode = args[1] if len(args) > 1 else ""
+        run_dir = os.path.dirname(os.path.abspath(args[0])) if args else ""
+        out = (
+            hook_output(ti, cfg, mode, run_dir)
+            if isinstance(ti, dict) and cfg
+            else None
+        )
     except Exception:  # noqa: BLE001 — a gate never breaks a tool call
         return 0
     if out is not None:

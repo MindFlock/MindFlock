@@ -42,11 +42,10 @@ const { servedCard } = await import("../components/decisions/kinds/served");
 const { serverKept, logAnswer } = await import("../lib/answerLog");
 const { cardFace, EDIT_STOP } = await import("../lib/cardFace");
 const { stopAskFor, STOP_ASK_MS } = await import("../lib/stopOpen");
-const { selectSaid, noAsksWhy } = await import("../components/dialogs/AskDialog");
+const { selectSaid } = await import("../components/decisions/SelectView");
 const { stopOutput } = await import("../components/decisions/DecisionCard");
 
 const VIEW = squash(code("components/decisions/DecisionsView.tsx"));
-const ASK = squash(code("components/dialogs/AskDialog.tsx"));
 const STOP = squash(code("components/flights/StopDialog.tsx"));
 const LINE = squash(code("components/flights/useSessionLine.tsx"));
 
@@ -99,7 +98,7 @@ describe("D4: the card shown never turns into another question", () => {
 
   it("the deck keeps the changed card, says so, and lets only J and See the new one through", () => {
     expect(CHANGED_HEAD).toBe("This changed: see the new one");
-    expect(VIEW).toContain("if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid)) staleNow = shownTop.current.card;");
+    expect(VIEW).toContain("if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid, stepping)) staleNow = shownTop.current.card;");
     expect(VIEW).toContain("if (staleNow) return c.cmd === \"later\" ? seeNew() : flagChanged();");
     expect(VIEW).toContain("if (staleNow) return flagChanged();");
     expect(VIEW).toContain('id="dc-changed" role="status" aria-live="polite"');
@@ -162,27 +161,8 @@ describe("D8: MindFlock's own questions name what they are about", () => {
   });
 });
 
-describe("N6: the pop-up's No asks why first", () => {
-  it("a No ending in … opens the box; a folder-trust or plan No presses alone", () => {
-    expect(noAsksWhy({ no: "No thanks…" })).toBe(true);
-    expect(noAsksWhy({ no: "Nah…" })).toBe(true);
-    expect(noAsksWhy({ no: "Keep planning" })).toBe(false);
-    expect(noAsksWhy({ no: "Don't trust it" })).toBe(false);
-    expect(noAsksWhy(null)).toBe(false);
-  });
-
-  it("the box: Why not?, Cancel and Send; N opens it too; Send answers No, then the words", () => {
-    expect(ASK).toContain('onClick={() => (noFirst ? setWhyNot("") : strip.pick(pair.no.key))}');
-    expect(ASK).toContain('if (key === noFirstRef.current) return setWhyNot("");');
-    expect(ASK).toContain('ask={"Why not? " + name + " reads this and carries on without it."}');
-    expect(ASK).toContain('runDecision({ title } as DecisionCard, { op: "answer_then_send", key: pair.no.key }, { text, dialog: d, onFail: (w) => (why = w) })');
-    // NoteForm brings Cancel, and Esc in its box cancels the box only.
-    expect(squash(code("components/decisions/NoteForm.tsx"))).toContain("Cancel");
-  });
-});
-
 describe("N7: Your answers lists every answer, and only answers", () => {
-  it("what a choice answered in the pop-up said", () => {
+  it("what a choice answered in its card said", () => {
     const f = {
       dialog: { id: "d1", parsed: true, kind: "select", question: "Which database?", options: [{ key: "1", label: "Postgres", kind: "option" }, { key: "2", label: "SQLite (esc)", kind: "option" }] },
       checked: { "1": true, "2": true },
@@ -192,11 +172,6 @@ describe("N7: Your answers lists every answer, and only answers", () => {
     expect(selectSaid(f, { type: "text", key: "4", text: " MySQL " })).toBe("MySQL");
     expect(selectSaid(f, { type: "next" })).toBe("Postgres, SQLite");
     expect(selectSaid(f, { type: "cancel" })).toBe("");
-  });
-
-  it("the pop-up writes down a choice and a question's answer", () => {
-    expect(ASK).toContain('logAnswer({ title, want: questionText(before.dialog, "thread") || "A question", answer: said,');
-    expect(ASK).toContain('logAnswer({ title, want: item.text || "A question", answer: text, key: item.key, from: "popup" });');
   });
 
   it("no to-do box under Your answers; your list's history is a tab of Your list", () => {

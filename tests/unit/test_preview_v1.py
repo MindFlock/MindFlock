@@ -527,3 +527,57 @@ def test_v1_fleet_is_paired_only_with_the_computer_it_stands_up(tmp_path):
     assert (
         "prepare_mac_mini_link" in scenarios.SCENARIOS["v1-fleet"]["prepare"].__name__
     )
+
+
+def test_stub_paints_a_recorded_screen_as_the_dialog(tmp_path):
+    """Screen ``file`` paints a recording from tests/unit/data/dialogs (the
+    answer block's early pictures: an edit, a two-step question, a folder to
+    trust), only the dialog from its rule down, so a short pane keeps the
+    question; the session reads as asking."""
+    import os
+    import pty
+    import select
+    import time
+
+    rec = ROOT / "tests/unit/data/dialogs/claude2_ask_multi_two_w80.screen.txt"
+    tmux = tmp_path / "tmux"
+    tmux.write_text("#!/bin/sh\necho mindflock_w1\n")
+    tmux.chmod(0o755)
+    (tmp_path / "roles.json").write_text(
+        json.dumps({"w1": {"screen": "file", "file": str(rec)}})
+    )
+    path = tmp_path / "claude"
+    path.write_text(
+        stub_agent.render(
+            sys.executable,
+            str(tmp_path / "roles.json"),
+            str(tmp_path / "markers"),
+            str(tmux),
+            "/dev/null",
+        )
+    )
+    path.chmod(0o755)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TMUX_PANE"] = "%1"
+        os.execv(str(path), [str(path)])
+    out = b""
+    try:
+        end = time.time() + 2.5
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    break
+        frame = out.decode("utf-8", "replace").split("\x1b[2J")[-1]
+        assert "Which toppings do you want?" in frame
+        assert "Toppings" in frame and "[✔] Cheese" in frame
+        assert "#!" not in frame and "real capture" not in frame
+        marker = (tmp_path / "markers").glob("*")
+        assert any("clarify" in m.read_text() for m in marker)
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        os.close(fd)

@@ -55,6 +55,9 @@ export interface ServerCard {
   headline: string;
   /** The row's few words ("Agent closed"). */
   short: string;
+  /** An ask card's answer block model (backend core/answer_block.py):
+   * every answer the terminal offers, with what each one allows. */
+  answer?: unknown;
   /** The card's paragraph (backend core.decisions_story): what it was asked
    * to do, what it did or wants and why, what Yes and No each do. Absent
    * from an older server. */

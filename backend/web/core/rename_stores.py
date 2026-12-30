@@ -407,6 +407,22 @@ def _router(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _session_topics(old: str, new: str) -> None:
+    """What the session is about, and the corrections that name it
+    (core.session_topics)."""
+    from backend.web.core import session_topics as m
+
+    m.rename_session(old, new)
+
+
+def _home(old: str, new: str) -> None:
+    """Home's thread: a leg that went to the session names its new title
+    (core.home)."""
+    from backend.web.core import home as m
+
+    m.rename_session(old, new)
+
+
 def _review_cards(old: str, new: str) -> None:
     """Ready to check: a session's check cards (and a check it runs) follow
     its rename (addons/todo/review)."""
@@ -801,6 +817,8 @@ def install() -> None:
     register("job usage", _job_usage, files=("job_usage.json",))
     register("limit switch", _limit_switch, files=("limit_switch.json",))
     register("router", _router, files=("router.json",))
+    register("session_topics", _session_topics, files=("session_topics.json",))
+    register("home", _home, files=("home.json", "home_pending.json"))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))

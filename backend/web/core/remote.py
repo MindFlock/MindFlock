@@ -445,7 +445,14 @@ def hello_json() -> dict:
         # How a session moves in here (MOVE_PROTO): what a sender may hand
         # over, and what it must say it can't before it sends.
         "moves": MOVE_PROTO,
+        # Home (core.home_link): the protocol it speaks, absent = none (0.24
+        # and older can't hold Home; their sessions still show in it).
+        "home": HOME_PROTO,
     }
+
+
+#: How Home's thread is shared between computers (``hello.home``; core.home_link).
+HOME_PROTO = 1
 
 
 #: How a session moves INTO this build (``hello.moves``). 2: its conversation
@@ -853,6 +860,11 @@ def _apply_probe(
         fleet_proto=proto,
         remote_login=login_proto,
         moves=move_proto,
+        home=(
+            max(0, min(int(hello.get("home") or 0), 99))
+            if isinstance(hello.get("home"), int)
+            else 0
+        ),
         automation=(
             hello["automation"] if isinstance(hello.get("automation"), bool) else None
         ),
@@ -1890,7 +1902,7 @@ def _refresh_before_done(send, dev: dict):
         elif (
             msg.get("type") == "http.response.body"
             and not msg.get("more_body")
-            and status["code"] == 200
+            and 200 <= status["code"] < 300  # a create answers 202
         ):
             try:
                 await _fetch_instances(dev)

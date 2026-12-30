@@ -18,6 +18,7 @@
  * open/closed state is per source.
  */
 
+import { openHomeNew } from "../home/homeOpen";
 import { PlanSelect } from "../flights/PlanSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
@@ -34,7 +35,6 @@ import {
 import { toast } from "../../lib/toast";
 import { errorPop } from "../../lib/errorPop";
 import { StartPicked, TrackerLink, askClaim, asked, moreEntry } from "./RowExtras";
-import { useUi } from "../../state/store";
 import { openSettings } from "../../lib/openSettings";
 import { startTogetherText } from "../../lib/runStart";
 import { canPick, startablePicks } from "./picks";
@@ -2069,7 +2069,7 @@ function AssignedTickets({
             onTogether={() => {
               const text = startTogetherText(pickedNow);
               setPicked(new Map());
-              useUi.getState().openNewWith(text);
+              openHomeNew({ text });
             }}
             onDone={() => {
               setPicked(new Map());

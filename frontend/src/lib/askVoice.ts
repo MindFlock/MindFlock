@@ -1,7 +1,7 @@
 /** The ask pop-up and the mic, wired together without either importing the
  * other's component.
  *
- * While the pop-up (AskDialog) is open it registers what is being asked
+ * While an ask window is open (there is none since w138) it registers what is being asked
  * (`setAskVoice`): the Talk hotkey, the top-bar mic and the pop-up's own mic
  * button then listen for THAT session's answer — a dialog's words go to the
  * voice router for that session (`answer` → /answer), a question's words are

@@ -2,6 +2,7 @@
 /* A vertical stack of rows; each row is a horizontal strip of windows. Drag a
    window onto any side of another to rearrange (see placeInGrid). */
 #grid {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1701,4 +1702,14 @@
 }
 .scrolled-back .scrolled-back-live {
   color: var(--accent);
+}
+
+/* The answer block over a non-Agent tab (decisions/TileAnswer): scrolls on
+   its own so the tab below keeps its room. */
+.tile-answer {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--border);
 }

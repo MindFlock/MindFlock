@@ -134,7 +134,14 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
         if c.get("kind") not in ("choice", "overlap") and _title(c)
     ]
     outward = [c for c in cards if (c.get("yes") or {}).get("outward")]
-    stays = [c for c in cards if not (c.get("yes") or {}).get("outward")]
+    # A careful Yes (round 2: a permission to run rm -rf, a deploy) takes no
+    # key whether or not it sends work out.
+    stays = [
+        c
+        for c in cards
+        if not (c.get("yes") or {}).get("outward")
+        and not (c.get("yes") or {}).get("careful")
+    ]
     assert len(outward) >= 3 and stays, (
         [_title(c) for c in outward],
         [_title(c) for c in stays],
@@ -154,9 +161,37 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
         _hash(page, "#needs-you/" + t)
         card = _card(page)
         expect(card.locator(".dc-session")).to_contain_text(t, timeout=10_000)
+        held = bool(
+            (c.get("yes") or {}).get("outward") or (c.get("yes") or {}).get("careful")
+        )
+        block = card.locator("section.ab")
+        if c.get("answer") and block.count():
+            # A prompt drawn as the answer block (w138): its numbers follow
+            # the same rule (round 2) — "1" on a held Yes says why, answers
+            # nothing; a plain one keeps its number.
+            if held:
+                line = block.locator(".ab-line")
+                for i in range(4):
+                    time.sleep(0.6)
+                    page.keyboard.press("1")
+                    try:
+                        line.wait_for(timeout=1_000)
+                        break
+                    except Exception:  # noqa: BLE001
+                        continue
+                presses[t] = i + 1
+                expect(line).to_contain_text(
+                    (
+                        "No key answers this"
+                        if c["yes"].get("careful")
+                        else "A plain number is off here"
+                    ),
+                    timeout=2_000,
+                )
+            continue
         yes = card.locator("button.dc-yes")
         kbd = [k.strip() for k in yes.locator("kbd").all_inner_texts()]
-        if (c.get("yes") or {}).get("outward"):
+        if (c.get("yes") or {}).get("outward") or (c.get("yes") or {}).get("careful"):
             careful = bool(c["yes"].get("careful"))
             assert "Y" not in kbd, (t, kbd)
             if careful:
@@ -394,6 +429,21 @@ def _new(page):
     return box
 
 
+def _home_new(page):
+    """+ New on a desk: Home's field with New session chosen (a card a line,
+    Start under them; "@name …" is an order to that session, never a start)."""
+    page.locator("#new-btn").click()
+    box = page.locator(".home-input")
+    expect(box).to_be_visible(timeout=10_000)
+    expect(page.locator(".home-mode[aria-checked=true]")).to_have_text("New session")
+    return box
+
+
+def _home_go(page):
+    """Home's one primary under the field (Start 3, Send to api-auth…)."""
+    return page.locator(".home-field-foot button.btn-primary").last
+
+
 @pytest.mark.parametrize("kind", ["desk", "narrow"])
 def test_e_three_lines_offer_three_sessions_and_one_line_is_a_plain_start(
     fleet, surface, kind
@@ -402,6 +452,25 @@ def test_e_three_lines_offer_three_sessions_and_one_line_is_a_plain_start(
     session with all 3 lines", and the button says Start 3 sessions; one line
     is a plain Start. (The burst itself is started in the timed walk.)"""
     page = surface(kind, "")
+    if kind == "desk":
+        box = _home_new(page)
+        box.type("Add a health endpoint")
+        start = _home_go(page)
+        expect(start).to_have_text("Start", timeout=10_000)
+        expect(page.locator("#home-new-together")).to_have_count(0)
+        for line in ("Log slow queries", "Show the build number"):
+            box.press("Shift+Enter")
+            box.type(line)
+        expect(page.locator(".home-plan")).to_have_count(3, timeout=10_000)
+        together = page.locator("#home-new-together")
+        expect(together).to_have_text("One session with all 3 lines")
+        expect(start).to_have_text("Start 3")
+        together.click()
+        expect(page.locator(".home-plan")).to_have_count(1)
+        expect(together).to_have_text("3 sessions, one per line")
+        expect(start).to_have_text("Start")
+        box.fill("")
+        return
     box = _new(page)
     box.type("Add a health endpoint")
     start = page.locator("#new-describe-start")
@@ -428,6 +497,26 @@ def test_e_an_unknown_name_sends_nothing(fleet, surface, kind):
     """P19e: @name at the front sends to that session and starts none; a name
     that matches no session says so and Start is off."""
     page = surface(kind, "")
+    if kind == "desk":
+        box = _home_new(page)
+        box.type("@api-auth use the new error format")
+        said = page.locator("#home-sendto")
+        expect(said).to_contain_text("Goes to api-auth")
+        go = _home_go(page)
+        expect(go).to_contain_text("Send to api-auth")
+        expect(go).not_to_contain_text("Start")
+        box.fill("")
+        box.type("@no-such-name do it")
+        expect(said).to_contain_text("No session is called @no-such-name")
+        expect(go).to_be_disabled()
+        # Enter sends nothing: the words stay, and Home has no new entry.
+        entries = len(fleet.get("/api/home").get("entries") or [])
+        box.press("Enter")
+        page.wait_for_timeout(1500)
+        expect(box).to_have_value("@no-such-name do it")
+        assert len(fleet.get("/api/home").get("entries") or []) == entries
+        box.fill("")
+        return
     box = _new(page)
     box.type("@api-auth use the new error format")
     expect(page.locator("#new-sendto")).to_contain_text("api-auth")
@@ -449,27 +538,38 @@ def test_e_two_names_send_to_both(fleet, surface):
     taken off) to each and starts none."""
     titles = {r["title"] for r in fleet.rows()}
     sent_before = len(fleet.get("/api/router").get("items") or [])
+    # + New on a desk is Home's field with New session chosen.
     page = surface("desk", "")
-    box = _new(page)
+    box = _home_new(page)
     box.type("@api-auth @worker-uix use the new error format")
-    expect(page.locator("#new-sendto")).to_contain_text(
-        "No session is called @worker-uix", timeout=1_500
-    )
-    start = page.locator("#new-describe-start")
+    said = page.locator("#home-sendto")
+    expect(said).to_contain_text("No session is called @worker-uix", timeout=1_500)
+    start = _home_go(page)
     expect(start).to_be_disabled()
     box.fill("")
     box.type("@api-auth @worker-ui use the new error format")
-    expect(page.locator("#new-sendto")).to_contain_text(
-        "Goes to api-auth and worker-ui", timeout=1_500
-    )
+    expect(said).to_contain_text("Goes to api-auth and worker-ui", timeout=1_500)
     expect(start).to_contain_text("Send to 2 sessions", timeout=500)
     box.press("Enter")
-    # Both at once: each send waits (about 5 s here) for its session to take it.
-    expect(_said(page, "2 of 2 sessions got it")).to_be_visible(timeout=12_000)
-    expect(box).to_be_hidden()
-    items = (fleet.get("/api/router").get("items") or [])[sent_before:]
+    # Sent: the field is empty, and Home's thread has it (folded to one line
+    # while New session is chosen; Escape brings it back).
+    expect(box).to_have_value("", timeout=5_000)
+    box.press("Escape")
+    expect(page.locator(".home-leg").filter(has_text="api-auth").last).to_be_visible(
+        timeout=10_000
+    )
+    # Each send waits for its session to take it (a working one takes it
+    # next): both get it.
+    deadline = time.time() + 40
+    while True:
+        items = (fleet.get("/api/router").get("items") or [])[sent_before:]
+        if len(items) >= 2 or time.time() > deadline:
+            break
+        time.sleep(1)
     assert sorted(i["target"] for i in items) == ["api-auth", "worker-ui"], items
-    assert {i["text"] for i in items} == {"use the new error format"}, items
+    # The words after the names, as Home's router sends a part (its first
+    # letter set upright), the same to each.
+    assert {i["text"] for i in items} == {"Use the new error format"}, items
     assert {r["title"] for r in fleet.rows()} == titles
 
 
@@ -980,3 +1080,42 @@ def test_c_a_pick_on_one_card_changes_that_card_only(fleet, surface):
         "Looks great: commit, push, open PR"
     )
     assert fleet.get("/api/carry").get("rules") == rules_before
+
+
+def test_k_y_on_a_plain_permission_in_the_corner_answers_it(fleet, surface):
+    """Round 2: a plain permission is answered in the corner with Yes and No
+    (its No's why is optional). worker-api asks ``ls build/corner``; Alt+A,
+    then Y: the stub agent hears the key on its question screen (its record
+    is written before the screen changes), and the card is gone."""
+    page = surface("desk", "")
+    _one_calm_pane(page)
+    corner = page.locator("aside.corner-card")
+    roles = json.loads(fleet.roles_path.read_text())
+    calm = dict(roles.get("worker-api") or {})
+    roles["worker-api"] = {
+        **calm,
+        "screen": "ask",
+        "ask": {"tool": "Bash command", "command": "ls build/corner"},
+    }
+    fleet.set_roles(roles)
+    try:
+        wait_for(lambda: _card_id(fleet, "worker-api"), 30, what="worker-api's ask")
+        _go_to_corner(page, corner, "worker-api")
+        expect(corner.locator(".corner-yes")).to_be_visible()
+        expect(corner.locator(".corner-no")).to_be_visible()
+        before = len(fleet.keys_heard("worker-api"))
+        page.keyboard.press("y")
+        wait_for(
+            lambda: len(fleet.keys_heard("worker-api")) > before,
+            15,
+            what="Y to reach worker-api",
+        )
+        heard = fleet.keys_heard("worker-api")[before:]
+        assert heard[0]["screen"] == "ask", heard
+        wait_for(lambda: not _card_id(fleet, "worker-api"), 20, what="its card to go")
+        expect(
+            page.locator("aside.corner-card[aria-label='worker-api asks you']")
+        ).to_have_count(0, timeout=10_000)
+    finally:
+        roles["worker-api"] = calm
+        fleet.set_roles(roles)

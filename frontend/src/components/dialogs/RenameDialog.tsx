@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { useUi } from "../../state/store";
 import { Dialog } from "../ui/Dialog";
 import { renameSession } from "../../lib/renameSession";
+import { focusSpot, type FocusSpot } from "../../lib/renameFocus";
+import { openerBehind } from "../ui/focusBack";
 import { renameRefusal, splitDevice, windowName } from "../../lib/windowName";
 import { MAX_TITLE_LEN } from "../../lib/sessionActions";
 
@@ -20,6 +22,16 @@ export function RenameDialog() {
   const [value, setValue] = useState("");
   const [shown, setShown] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Where the keyboard was before this took it: what opened it (a row's ⋯
+  // behind its menu, a terminal). Read as it opens, before the dialog's
+  // field takes focus; the rename puts the keyboard back on the same place
+  // of the renamed session (lib/renameFocus, walk F19).
+  const opener = useRef<{ target: string; spot: FocusSpot | null } | null>(null);
+  if (!open) opener.current = null;
+  else if (target && opener.current?.target !== target) {
+    const a = typeof document === "undefined" ? null : document.activeElement;
+    opener.current = { target, spot: focusSpot(target, openerBehind(a) ?? a) };
+  }
 
   useEffect(() => {
     if (open && target) {
@@ -45,8 +57,9 @@ export function RenameDialog() {
       closeDialog();
       return;
     }
+    const spot = opener.current?.spot ?? null;
     closeDialog();
-    void renameSession(target, next);
+    void renameSession(target, next, { spot: spot });
   };
 
   return (

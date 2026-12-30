@@ -36,9 +36,8 @@ import { EventToasts } from "./components/EventToasts";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TerminalGrid, type SpecialPaneDesc } from "./components/grid/TerminalGrid";
 import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
-import { DispatchPanel } from "./components/dispatch/Dispatch";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
-import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
+import { NewSessionSlot } from "./components/dialogs/NewSessionSlot";
 import { SettingsSlot } from "./components/settings/SettingsSlot";
 import { installPageWarming } from "./lib/pagesChunk";
 import { IncomingPage } from "./components/work/IncomingTab";
@@ -47,7 +46,6 @@ import { PromptsDialog } from "./components/dialogs/PromptsDialog";
 import { CommitDialog } from "./components/dialogs/CommitDialog";
 import { PeerSessionViewer } from "./components/PeerSessionViewer";
 import { MakePrDialog } from "./components/dialogs/MakePrDialog";
-import { AskDialog } from "./components/dialogs/AskDialog";
 import { CornerCard } from "./components/decisions/CornerCard";
 import { MemoryLowDialog } from "./components/dialogs/MemoryLowDialog";
 import { TeamCloseAsk } from "./components/grid/TeamTab";
@@ -300,6 +298,7 @@ export default function App() {
       logs: { title: "MindFlock logs" },
       syslogs: { title: "System logs" },
       chat: { title: "Assistant" },
+      home: { title: "Home" },
     };
     const fixed: SpecialPaneDesc[] = specialOpen.map((kind) => ({
       key: kind,
@@ -439,7 +438,7 @@ export default function App() {
       <TearOffEdge />
 
       {/* Dialogs (each renders null unless open) */}
-      <NewSessionDialog />
+      <NewSessionSlot />
       {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
       <SettingsSlot onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IncomingPage />
@@ -469,7 +468,6 @@ export default function App() {
       {/* A session asking you something: the pop-up opens only when asked
           for; an ask you can't see is the corner card, which never takes
           focus (SPEC §6.6.1). */}
-      <AskDialog />
       <CornerCard />
       {/* "Memory is low": a person's start asks first (lib/memoryConfirm). */}
       <MemoryLowDialog />
@@ -485,8 +483,6 @@ export default function App() {
       {/* Ask how something works (lib/helpAsk): the palette's question box. */}
       <AskHelp />
       <TopBox host={host} />
-      {/* Dispatch docked at the right (SPEC §8.3): Everything you have sent…, Ctrl+Shift+Space. */}
-      <DispatchPanel />
       <ShortcutsSheet />
       {/* The first run: one card, three steps (components/firstrun). */}
       <FirstRunGate />

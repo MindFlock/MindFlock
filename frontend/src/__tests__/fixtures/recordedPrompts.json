@@ -2743,6 +2743,30 @@
   "parsed": true,
   "question": "Bash command — Stage and commit hello.txt file. Do you want to proceed?"
  },
+ "claude2_bash_slot_wrapped": {
+  "command": "rm test/cart.test.js && /home/dev/.mindflock/bin/mindflock-slot --pool heavy --timeout 1800 --on-timeout fail -- npm test",
+  "id": "144eb0c251a8",
+  "kind": "dialog",
+  "options": [
+   {
+    "key": "1",
+    "kind": "yes",
+    "label": "Yes"
+   },
+   {
+    "key": "2",
+    "kind": "always",
+    "label": "Yes, and don't ask again for rm and npm test commands in /home/dev/worktrees/acme-api"
+   },
+   {
+    "key": "3",
+    "kind": "no",
+    "label": "No"
+   }
+  ],
+  "parsed": true,
+  "question": "Bash command — Delete the old cart test and run the suite. Do you want to proceed?"
+ },
  "claude2_bash_subagent": {
   "command": "cat > /tmp/list_sessions.py << 'EOF'\nimport json\nimport subprocess\n\n# For this prototype, we'll simulate the MindFlock API call\n# In a real environment, this would use the MindFlock client\nprint(\"Attempting to call mcp__mindflock__list_sessions...\")\nEOF\npython3 /tmp/list_sessions.py",
   "id": "a36a78756015",

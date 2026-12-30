@@ -598,6 +598,17 @@ export function lastTypedAt(title: string): number {
   return typedAt.get(title) || 0;
 }
 
+/** Who hears the person's own keys into an agent terminal (the tile's
+ * "This looks like …" hint, dispatch/tileHint): called after the keys went
+ * to the agent, never before and never in their way. */
+const agentKeyListeners = new Set<(title: string, data: string) => void>();
+
+/** Hear the keys a person types into any agent terminal. */
+export function onAgentKeys(fn: (title: string, data: string) => void): () => void {
+  agentKeyListeners.add(fn);
+  return () => agentKeyListeners.delete(fn);
+}
+
 // ---------------------------------------------------------------------------
 // The last screen: a terminal attached afresh is not blank while it attaches
 // ---------------------------------------------------------------------------
@@ -1067,7 +1078,16 @@ function makeTerm(
       if (canSend()) ws!.send(data);
       else return;
       // Sent, and to the agent: a typed prompt's Enter marks the row Working.
-      if (wsPath === "/terminal") noteTyped(title, data);
+      if (wsPath === "/terminal") {
+        noteTyped(title, data);
+        for (const fn of agentKeyListeners) {
+          try {
+            fn(title, data);
+          } catch {
+            /* a listener never costs a key */
+          }
+        }
+      }
     });
     attachWheelScroll(container, term, () => ws);
   }

@@ -2393,3 +2393,29 @@
 .nw-kept b {
   font-weight: 600;
 }
+
+/* "billing-export is on this: …" [Continue there] above Start (wave 1.36,
+   newSession/ContinueThere). The words wrap: they are what you decide on.
+   A "likely" (the project's only other session) is muted. */
+.nf-continue {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4) 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.nf-continue-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nf-continue-muted {
+  color: var(--muted);
+}
+
+.nf-continue > .btn {
+  flex: none;
+}

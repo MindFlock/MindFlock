@@ -62,11 +62,10 @@ describe("whatsNewStage", () => {
 });
 
 describe("the wiring", () => {
-  it("the ask pop-up never opens by itself, so it never races What's new (SPEC §6.6.1, T-179)", () => {
-    const ask = code("components/dialogs/AskDialog.tsx");
-    expect(ask).not.toContain("popupTurn(");
-    expect(ask).not.toContain("askArm.set(false)");
-    // An ask you can't see is the corner card, which takes no focus.
+  it("no ask window opens by itself, so none races What's new (SPEC §6.6.1, T-179)", () => {
+    // The ask window is gone (w138); an ask you can't see is the corner
+    // card, which takes no focus.
+    expect(code("App.tsx")).not.toContain("<AskDialog");
     expect(code("App.tsx")).toContain("<CornerCard />");
   });
 

@@ -18,6 +18,12 @@ from backend.web.core import prompt_router as pr
 from tests.unit import router_kinds_corpus as C
 
 
+def _bare(place):
+    """A choice without its ``why`` (the fact that tells it from the other
+    sessions offered: prompt_router ``_ask_three``)."""
+    return {k: v for k, v in place.items() if k != "why"}
+
+
 def test_the_corpus_is_big_and_spread_over_three_fleets():
     assert sum(len(c) for _r, _p, c in C.FLEETS.values()) >= 200
     assert len(C.BUSY) == 25
@@ -486,7 +492,7 @@ def test_an_answer_pointing_at_what_is_there_asks_beside_a_project_too():
     for got in _both("use the cache we already have"):
         (p,) = got
         assert p["to"] is None, p
-        assert p["choices"][0] == {"kind": "session", "title": "billing-export"}
+        assert _bare(p["choices"][0]) == {"kind": "session", "title": "billing-export"}
 
 
 def test_a_time_next_to_an_app_command_is_held_never_a_reminder():

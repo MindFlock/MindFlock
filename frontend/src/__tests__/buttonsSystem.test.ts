@@ -21,6 +21,9 @@ import { CSS, SRC, css } from "./sourceText";
 /** Not a push button: a class that names a control with a look of its own. */
 const ALLOWED: Record<string, string> = {
   linklike: "a link inside a sentence (styles: linklike), not a button",
+  "ab-press": "an answer row of the one answer block: the terminal's own answer, its number, words and what it allows; the whole row is the button",
+  "ab-all": "the answer block's Yes in all N: a row naming the sessions it answers",
+  "home-held-row": "a held part's place in Home: its number, the place and the router's reason; the whole row is the button, as an answer row",
   linkish: "a link inside a sentence, as linklike",
   "moved-hint-link": "the link inside a one-line 'moved' note",
   "often-open": "an Often used project's chip: starts a session in that project",
@@ -38,6 +41,8 @@ const ALLOWED: Record<string, string> = {
   "infotip-btn": "the ? beside a title (InfoTip)",
   "dc-session": "the deck card's session name, a link to it",
   "dc-row": "a choice card's answer: a whole row with its key, the first one filled",
+  "home-needs": "Home's one-line needs-you strip, a whole row: steps to the next one",
+  "home-fold": "Home's folded thread, one whole row: brings the thread back",
   "dc-fold": "a decision card's fold title: opens that fold",
   "dcr-file": "a check card's changed file, a whole row: opens its diff in the card",
   "dc-far-chip": "the check card's How far it goes chip: opens its five ends",
@@ -87,7 +92,6 @@ const ALLOWED: Record<string, string> = {
   "rt-step-btn": "a number stepper's − / +",
   "rt-seg-opt": "one option of a segmented control (rt-seg)",
   "ask-opt": "an answer option of the ask pop-up: a whole-row choice",
-  "ask-mic": "the ask pop-up's mic, the top bar mic's look",
   "prompt-card-main": "a saved prompt card: the whole card pastes it",
   "prompt-card-expand": "icon ⋮ on a prompt card",
   "prompt-card-del": "icon ✕ on a prompt card",

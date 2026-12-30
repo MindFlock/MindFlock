@@ -19,3 +19,18 @@
   margin-right: var(--s2);
   white-space: nowrap;
 }
+
+/* Which computer (wave 1.36): on the tile that has the keyboard, a session
+   on another computer says so in solid text-on-text, the strongest the head
+   has without the accent (which is not the head's). Same chip, same size:
+   no new bar, no height. Here, not in PaneHead.css: that sheet is in the
+   components layer, and the chip's own unlayered .ui-chip would win. */
+.pane.focused .pane-head.tile-head .tile-device-remote {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.pane.focused .pane-head.tile-head .tile-device-remote .mf-icon {
+  color: var(--bg);
+}

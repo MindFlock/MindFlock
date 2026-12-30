@@ -24,7 +24,7 @@ import { useUi } from "../state/store";
 import { renameCodemapSeen } from "./codemapSeen";
 import { errorPop } from "./errorPop";
 import { errMsg } from "./format";
-import { focusSpot, keepFocusAcrossRename, PANE_TERMINAL } from "./renameFocus";
+import { focusSpot, keepFocusAcrossRename, PANE_TERMINAL, type FocusSpot } from "./renameFocus";
 import { loadSkyLayout, renameSkyLine, saveSkyLayout, SKY_POS_KEY } from "./skyLayout";
 import { renameNodePos } from "./skyNodePos";
 import { toast } from "./toast";
@@ -316,7 +316,7 @@ function refusalWords(err: unknown, title: string, want: string): string | null 
  *
  * `undo`: the toast carries Undo, which renames it back (the top box's
  * "rename usage-report to usage-sql" renames at once, judge 7 daily 1). */
-export async function renameSession(title: string, name: string, opts: { plain?: string; undo?: boolean } = {}): Promise<string> {
+export async function renameSession(title: string, name: string, opts: { plain?: string; undo?: boolean; spot?: FocusSpot | null } = {}): Promise<string> {
   const next = String(name || "").trim();
   if (!title || !next) return "";
   const shown = () => useUi.getState().aliases;
@@ -343,7 +343,10 @@ export async function renameSession(title: string, name: string, opts: { plain?:
   // Where the keyboard is on this session: the rail row or Overview line
   // whose name was edited has it now; the Rename dialog hands it back (to
   // the terminal, say) only as it closes, so look again after the answer.
-  let spot = focusSpot(title);
+  // `opts.spot`: where the keyboard was before a dialog took it (the Rename
+  // dialog's opener) — the session.renamed event often remounts the row
+  // before the answer, and by then nothing of it has the keyboard to find.
+  let spot = opts.spot || focusSpot(title);
   const before = ui.aliases[title];
   useUi.setState({ aliases: { ...shown(), [title]: next } });
   const flight: Flight = { latest: next, done: Promise.resolve("") };

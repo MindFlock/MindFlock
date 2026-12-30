@@ -99,8 +99,8 @@ def test_facts_say_only_what_the_card_does_not_owner_example():
     out = st.compose(_perm(), ROW, now=1000.0 + 4 * 60)
     assert out["from"] == "facts"
     assert out["story"] == (
-        "It is exporting invoices as CSV with a background job, and wants to "
-        "add redis as a dependency for it. That adds a new package to the project."
+        "It was asked to export invoices as CSV with a background job. It wants "
+        "to install redis. That adds a new package to the project."
     )
 
 
@@ -137,19 +137,39 @@ def test_its_last_message_comes_before_the_task_alone():
     )
     assert out["from"] == "reply"
     assert out["story"] == (
-        "It is exporting invoices as CSV with a background job, and wants to "
-        "add redis as a dependency for it. Before asking, it said: I need redis "
-        "for the job queue, so I'm adding it. That adds a new package to the project."
+        "It was asked to export invoices as CSV with a background job. It wants "
+        "to install redis. Before asking, it said: I need redis for the job queue, "
+        "so I'm adding it. That adds a new package to the project."
     )
 
 
 def test_what_cannot_be_undone_is_said():
-    for cmd, line in (
-        ("rm -rf build/cache", "That can't be undone."),
-        ("git push --force origin main", "That can't be undone."),
-        ("git reset --hard HEAD~3", "That can't be undone."),
-        ("git push origin main", "That sends work off this computer."),
-        ("npm install left-pad", "That adds a new package to the project."),
+    for cmd, does, line in (
+        (
+            "rm -rf build/cache",
+            "delete the folder build/cache",
+            "That can't be undone.",
+        ),
+        (
+            "git push --force origin main",
+            "force-push over main",
+            "That can't be undone.",
+        ),
+        (
+            "git reset --hard HEAD~3",
+            "throw away uncommitted changes and move the branch to HEAD~3",
+            "That can't be undone.",
+        ),
+        (
+            "git push origin main",
+            "push main to origin",
+            "That sends work off this computer.",
+        ),
+        (
+            "npm install left-pad",
+            "install left-pad",
+            "That adds a new package to the project.",
+        ),
     ):
         card = _perm(
             headline="Wants to run a command: " + cmd,
@@ -157,7 +177,9 @@ def test_what_cannot_be_undone_is_said():
         )
         row = {"task": "Tidy the build", "asking": {"dialog": {"command": cmd}}}
         out = st.compose(card, row)
-        assert out["story"] == "It is tidying the build. " + line, cmd
+        assert out["story"] == (
+            "It was asked to tidy the build. It wants to %s. %s" % (does, line)
+        ), cmd
 
 
 def test_the_report_comes_first():
@@ -210,21 +232,24 @@ def test_a_choice_says_its_work_and_no_filler():
         choice={"options": [{"key": "1"}]},
     )
     out = st.compose(card, {"task": "Add dashboard stats"})
-    assert out["story"] == "It is adding dashboard stats."
+    assert out["story"] == "It was asked to add dashboard stats."
 
 
-def test_an_ask_with_nothing_known_says_only_what_the_command_changes():
+def test_an_ask_with_nothing_known_says_what_the_command_does():
     out = st.compose(_perm(), {"title": "billing-export"})
-    assert out["story"] == "That adds a new package to the project."
+    assert (
+        out["story"]
+        == "It wants to install redis. That adds a new package to the project."
+    )
     out = st.compose(
         _perm(look_at={"text": "ls", "kind": "command"}), {"title": "billing-export"}
     )
-    assert out["story"] == ""
+    assert out["story"] == "It wants to list files."
 
 
-def test_a_task_that_is_not_an_order_reads_as_what_it_works_on():
+def test_a_task_that_is_not_an_order_is_quoted_never_glued():
     out = st.compose(_perm(look_at=None), {"task": "CSV export for invoices"})
-    assert out["story"] == "It is working on CSV export for invoices."
+    assert out["story"] == "It was asked: “CSV export for invoices”."
 
 
 def test_the_model_speaks_only_when_nothing_else_did():
@@ -313,7 +338,7 @@ def test_attach_with_the_model_off_says_the_facts_never_the_minutes():
         now=1000.0 + 120,
     )
     assert cards[0]["story_from"] == "facts"
-    assert cards[0]["story"].startswith("It is exporting invoices")
+    assert cards[0]["story"].startswith("It was asked to export invoices")
     assert "ago" not in cards[0]["story"]
 
 

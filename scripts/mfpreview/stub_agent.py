@@ -4,13 +4,18 @@
 with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
-    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "odd" | "crash",
+    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "odd" | "file" | "crash",
                  "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
                  "files": {"path/in/worktree": "content"},   # written once
                  "commit": "message",                        # files committed
-                 "plan": "# Title\n\n1. a step"}}           # screen "plan"
+                 "plan": "# Title\n\n1. a step",           # screen "plan"
+                 "file": "/abs/path/x.screen.txt"}}       # screen "file"
+
+The ``file`` screen paints a recorded screen as it is (a dialog from
+``tests/unit/data/dialogs``: an edit with its diff, a question's second step
+with boxes, a folder-trust gate), so the preview shows the real layouts.
 
 The ``plan`` screen is Claude Code 2.1.358's plan prompt: the plan (Markdown,
 any length) in a box, then its four choices. It makes no hook call, so a
@@ -42,6 +47,10 @@ import json, os, re, select, subprocess, sys, time
 
 ROLES = {roles!r}
 MARKERS = {markers!r}
+#: Every key that reaches a prompt screen, one JSON line each, written
+#: before the screen changes: {{"title", "screen", "keys", "at"}}. A test reads
+#: it to know the key arrived, and on which screen.
+KEYS_LOG = os.path.join(os.path.dirname(ROLES), "keys.log")
 TMUX = {tmux!r}
 GITCONFIG = {gitconfig!r}
 SUBCOMMANDS = ("auth", "login", "logout", "doctor", "mcp", "update", "config",
@@ -92,6 +101,14 @@ def load_role():
                 return title, roles[title]
             best = title
     return best, (roles.get(best) or {{}})
+
+
+def note_keys(title, mode, keys):
+    try:
+        with open(KEYS_LOG, "a") as f:
+            f.write(json.dumps({{"title": title, "screen": mode, "keys": keys, "at": time.time()}}) + "\n")
+    except OSError:
+        pass
 
 
 def write_marker(state):
@@ -246,6 +263,19 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                      "   3. Yes, manually approve edits",
                      "   4. No, keep planning", "", " ctrl-g to edit in Vim"])
         paint(top, bottom)
+    elif mode == "file":
+        # A recorded screen, as it is (tests/unit/data/dialogs/*.screen.txt).
+        try:
+            lines = open(role.get("file") or "", encoding="utf-8").read().splitlines()
+        except OSError:
+            lines = ["(no screen file: " + str(role.get("file")) + ")"]
+        # Only the dialog, from the rule above it: the recording's own header
+        # and transcript would push its question off a short pane.
+        lines = [ln for ln in lines if not ln.startswith("#!")]
+        rules = [i for i, ln in enumerate(lines) if ln.startswith("─" * 20)]
+        if rules:
+            lines = lines[rules[0]:]
+        paint(header(title)[:1], lines)
     elif mode == "odd":
         # A dialog no reader knows (buttons in a row, arrows to move): the
         # card shows the session's own terminal for it.
@@ -314,14 +344,14 @@ def main():
                 last_roles = now
                 title, role = load_role()
                 want = role.get("screen") or "idle"
-                if want != mode and want in ("working", "idle", "ask", "choose", "plan", "odd"):
+                if want != mode and want in ("working", "idle", "ask", "choose", "plan", "odd", "file"):
                     mode, t0 = want, now
             if busy_until and now > busy_until:
                 busy_until = 0.0
                 mode = "idle"
                 extra.append("(preview stub) Done — nothing was really changed.")
             marker = {{"working": "working", "ask": "clarify", "choose": "clarify",
-                       "plan": "clarify", "odd": "clarify"}}.get(mode, "idle")
+                       "plan": "clarify", "odd": "clarify", "file": "clarify"}}.get(mode, "idle")
             if marker != shown or (mode == "working" and now - last_marker > 15):
                 write_marker(marker)
                 shown, last_marker = marker, now
@@ -348,13 +378,15 @@ def main():
                 keys = head + tail
                 if not keys:
                     continue
+            if mode in ("ask", "plan", "choose", "file"):
+                note_keys(title, mode, keys)
             if mode == "ask":
                 extra.append("Ran " + ((role.get("ask") or {{}}).get("command") or "the command"))
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
             elif mode == "plan":
                 extra.append("Plan approved; starting on it.")
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
-            elif mode == "choose":
+            elif mode in ("choose", "file"):
                 extra.append("Answered: " + "".join(c for c in keys if c.isprintable())[:40])
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
             elif mode == "idle":

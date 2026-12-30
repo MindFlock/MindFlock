@@ -103,7 +103,7 @@ describe("the top box wiring", () => {
   });
   it("Send it stays in the list after the lead (the dispatch section is not dropped)", () => {
     const lead = src.indexOf('out.push({ id: "lead", label: "Best match", rows: [lead] })');
-    const dispatch = src.indexOf('id: "dispatch",\n        label: "Dispatch",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"');
+    const dispatch = src.indexOf('id: "dispatch",\n        label: "Home",\n        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many"');
     expect(lead).toBeGreaterThan(0);
     expect(dispatch).toBeGreaterThan(lead);
   });

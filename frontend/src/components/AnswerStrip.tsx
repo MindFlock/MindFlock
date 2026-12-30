@@ -34,10 +34,9 @@
  * Claude's question prompt (kind "select") with boxes to tick or on its
  * review step shows its question and Reply too: the pop-up walks it.
  * A question the agent asked in plain words (`question`, lib/ask.ts) has no
- * key to press: the strip shows it with Reply, which opens the ask pop-up
- * (AskDialog) — the one place a typed or spoken answer is written. The
- * fetching and the answered latch live in `useAnswerStrip`, which the
- * pop-up shares. */
+ * key to press: the strip shows it with Reply, which opens its card in Needs
+ * you, where the answer block takes the words (w138). The fetching and the
+ * answered latch live in `useAnswerStrip`. */
 
 import { logAnswer } from "../lib/answerLog";
 import { useEffect, useImperativeHandle, useReducer, useRef, type ReactNode, type Ref } from "react";
@@ -52,6 +51,8 @@ import { defaultPlanChoice, planChoiceWords } from "../lib/planPrompt";
 import { isSessionGrant, isTrustPrompt, noQuits, quoteOption, trustWords } from "../lib/promptTruth";
 import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
+import { normAnswer, type AnswerModel } from "../lib/answerBlock";
+import { AnswerBlock } from "./decisions/AnswerBlock";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
 import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../lib/deckHold";
@@ -528,7 +529,7 @@ export function answerKey(title: string, key: string): boolean {
 
 /** The strip's whole life — fetch while `waiting`, the answered latch and
  * the re-checks, the resize re-read, the click — for any host that draws the
- * dialog its own way (the strip below; the ask pop-up, AskDialog). `pick`
+ * dialog its own way (the strip below). `pick`
  * presses option `key`; false when it can't right now. */
 export function useAnswerStrip(
   title: string,
@@ -692,6 +693,12 @@ export function useAnswerStrip(
   return { state, pick, root, reload, showing };
 }
 
+/** A question asked in plain words, as the answer block draws it: its words
+ * and a box to answer in. Pure. */
+export function wordsModel(question: string): AnswerModel {
+  return normAnswer({ shape: "text", title: question, what: {}, why: "", where: "", risk: "", steps: null, multi: false, button: null, review: [], reply: true, answers: [] })!;
+}
+
 export function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRedirect, children, ref }: AnswerStripProps) {
   const { data: instances } = useInstances();
   // The rail's strip retired with 1.0 (SPEC §6.8, T-038): a row says it
@@ -727,6 +734,10 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
     };
   }, [title, retired]);
 
+  // The one answer block (w138): answered here, never in a window.
+  if (asksInWords && question) {
+    return <AnswerBlock title={title} model={wordsModel(question)} size="full" />;
+  }
   if (asksInWords) {
     return (
       <AskedInWordsView
@@ -738,9 +749,16 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
     );
   }
   if (!waiting) return null;
+  const sd = state.dialog;
+  const block = sd?.answer && sd.answer.shape !== "unread" ? sd.answer : null;
+  if (block) {
+    // Steps or boxes take the whole block; a prompt one press answers is
+    // the slim line of numbered answers, with what each allows on hover.
+    const full = block.shape === "question" && (block.multi || !!(block.steps && block.steps.of > 1));
+    return <AnswerBlock title={title} model={block} size={full ? "full" : "slim"} />;
+  }
   // Claude's question prompt that takes more than one press (boxes to tick,
   // the review): the pop-up walks it, step by step.
-  const sd = state.dialog;
   if (sd && isSelect(sd) && (sd.multi || selectStage(sd) === "review")) {
     return <AskedInWordsView question={sd.question} variant={variant} asking="select" onReply={onReply ?? (() => openAsk(title))} onOpen={onOpen} />;
   }

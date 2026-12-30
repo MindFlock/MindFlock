@@ -65,6 +65,7 @@ import { openSettings } from "../../lib/openSettings";
 import { canStartWorker, openStartWorker, useModelChoices, withTileVerify } from "./TileMenuExtras";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
+import { TileAnswer } from "../decisions/TileAnswer";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
@@ -76,6 +77,7 @@ import { waitWord } from "../../words";
 import { tileStatus } from "../../lib/tileState";
 import { SENT_PREFIX, sentEntry } from "../../lib/tileSent";
 import { MoveSent } from "../dispatch/MoveSent";
+import { TileLine, useTileLine } from "../dispatch/TileLine";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
@@ -203,6 +205,9 @@ function PaneImpl({
   // the pane, which is memoized and would otherwise keep the old keys.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const focused = useUi((s) => s.focused === title);
+  // "This looks like …" on the status row, after typing in this terminal
+  // pauses (dispatch/tileHint), or on the sent line after an Enter.
+  const tileLine = useTileLine(title);
   // The ⋯'s Move to ▸ lists your computers (devices/MoveToMenu): read for
   // the pane you are in, so they are there when it opens.
   useMoveData(focused && !inst.device, inst);
@@ -1444,6 +1449,7 @@ function PaneImpl({
         route={(size) => (routeStripShown(inst, size) ? <PaneRouteStrip inst={inst} size={size} /> : null)}
         line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
         after={!theirs && (status.sentence.startsWith(SENT_PREFIX) || sentEntry(title)) ? <MoveSent title={title} /> : null}
+        hint={tileLine && !theirs ? <TileLine title={title} /> : null}
       />
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Verify's start form, opened in place by ⋯ › Verify (it returns
@@ -1470,6 +1476,9 @@ function PaneImpl({
       {/* The repository's setup/check commands waiting for your approval
           (core.setup_trust): the session says so here, with the text. */}
       {!missing && <SetupApproval inst={inst} />}
+      {/* A prompt the agent waits on, answered here on every tab but Agent
+          (whose terminal shows it): the one answer block (decisions/TileAnswer). */}
+      {tab !== "agent" && <TileAnswer title={title} />}
       <div className="pane-body" ref={bodyRef}>
         {paused ? (
           <PausedBody key="paused" title={title} hidden={tab !== "agent"} />

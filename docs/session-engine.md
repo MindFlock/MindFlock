@@ -2128,7 +2128,10 @@ the cgroup they started in.
 ci` on top of the agents themselves — load 155, 88-92 % of CPU in memory
 reclaim. The commit hooks' jobs queued in `mindflock slot`; what the agents
 typed did not. Now, for a Claude Code agent, a Bash call that runs a test
-suite or a build is rewritten before it runs (`backend/heavy_gate.py`):
+suite or a build is rewritten before it runs (`backend/heavy_gate.py`).
+**Heavy commands take turns only in sessions that don't ask for permission**
+(bypass permissions); in a session that asks they run as typed and are
+counted, see "Only where nobody is asked" below:
 
 - `pytest` (also via `uv run`, `poetry run`, `python -m pytest`), `tsc`,
   `vitest`, `npm ci`, `npm test`, `npm run build` / `test` / `typecheck`
@@ -2154,7 +2157,35 @@ mentions one of those programs it runs `backend.heavy_gate` with the server's
 interpreter, which answers `hookSpecificOutput.updatedInput` (the whole input,
 only `command` changed) with **no** permission decision — the person's own
 permission rules still judge the call — and an `additionalContext` line
-telling the agent what changed. Every launch writes the gate file
+telling the agent what changed.
+
+Only where nobody is asked. Claude Code judges the *rewritten* input, so in a
+mode that can ask the permission question showed the wrapper, and "Yes, and
+don't ask again" offered `…/mindflock-slot *`: one rule that allows every
+command behind the wrapper. The hook payload's `permission_mode` decides
+(checked on 2.1.358: manual reads `default`, the others their own names). In
+`bypassPermissions` (or from a CLI that sends no mode) the rewrite goes on as
+above. In every other mode, `dontAsk` included (a rewritten command no longer
+matches the person's own allow rules), the command runs as written and one
+is counted in `<run dir>/heavy_ungated.json`: per day and per mode, how
+many ran (`n`) and for how many of them another heavy job held a slot at
+that moment (`busy`; a gated run or a commit hook's job: ungated runs hold
+no slot, so two ungated runs at once are not seen). Numbers only, never the
+command's text, the last 60 days. `mindflock slot --status` shows them:
+
+    heavy commands that did not take turns (the session asks for permission): 12, 4 of them while another heavy job ran; last at 14:02:10
+      2026-12-29  default               9 ungated     3 with another heavy job
+      2026-12-29  acceptEdits           3 ungated     1 with another heavy job
+ A rule saved before this is
+never edited: `heavy_gate.saved_slot_rules` finds it in `~/.claude/` or a
+project's `.claude/` settings, with what it allows, and `new_slot_rules`
+gives each one once, for Needs you to show. Gating those modes through shell
+functions sourced from `CLAUDE_ENV_FILE` was tried against the real CLI and
+not taken. It works (SessionStart's file is sourced before every Bash
+call), but a `python3` function turns `command -v python3` into the bare
+word, so `[ -x "$(command -v python3)" ]` fails, and `type` names a function.
+
+Every launch writes the gate file
 `<run dir>/heavy_gate.json` (`{slot, workers, timeout, python, root}`) and the
 `<run dir>/bin/mindflock-slot` shim (`mindflock slot` with this install's
 interpreter and package; the package goes on `sys.path`, never

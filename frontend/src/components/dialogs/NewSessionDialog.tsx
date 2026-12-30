@@ -67,7 +67,6 @@ import {
   addressedAll,
   addressedBody,
   defaultRouteFor,
-  matchHint,
   newRouteWhy,
   routeName as routeNameOf,
   routeWhose,
@@ -200,6 +199,7 @@ import { AgentFields, ModelRow, accountSetter } from "./newSession/AgentAccount"
 import { GitOptions, PlainFolderAsk, WorksIn, nameClashText, useBaseBranches, type PlainAskProps } from "./newSession/WorkspaceFold";
 import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
+import { ContinueThere, noteStartedAnyway } from "./newSession/ContinueThere";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
 import { useExperiment } from "../../lib/experiments";
@@ -1912,6 +1912,7 @@ export function NewSessionDialog() {
       setError("Can't start yet — pick an agent that's installed.");
       return;
     }
+    noteStartedAnyway(over.prompt ?? prompt);
     void submitRaw(over);
   };
   /** Several sessions from New's lines: the same checks as one start, then
@@ -2073,7 +2074,6 @@ export function NewSessionDialog() {
   const sendToAgent = sendTo ? agentOf(sendTo) || boxMatch?.agent || "" : "";
   const sendAlso = sendAll.slice(1).map((t) => ({ title: t, agent: agentOf(t) }));
   const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
-  const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
   /** Start makes several sessions: the switch shows and its first side is
    * chosen (never for a box addressed to a running session). */
   const manyOn = many.many && !sendTo && !badName;
@@ -2140,6 +2140,7 @@ export function NewSessionDialog() {
       return;
     }
     setError("");
+    noteStartedAnyway(text);
     // Into the form too, so a refused create reopens on a form that holds it.
     setPrompt(text);
     carried.current = text;
@@ -2656,7 +2657,10 @@ export function NewSessionDialog() {
             sendToAgent={sendToAgent}
             sendAlso={sendAlso}
             unknownName={badName}
-            hint={hint}
+            // The line above Start (ContinueThere) says who is on it now,
+            // with Continue there: the older "Send it there instead" line
+            // would say it twice.
+            hint={null}
             many={sendTo || badName ? undefined : many}
             manyNames={manyNames}
             manyRoom={manyRoom}
@@ -2687,6 +2691,18 @@ export function NewSessionDialog() {
             below={
               setupName !== null ? (
                 <SaveSetupRow name={setupName} setName={setSetupName} problem={setupProblem} busy={setupBusy} onSave={() => void saveSetup()} onCancel={() => setSetupName(null)} />
+              ) : !sendTo && !badName && !many.shown ? (
+                // "billing-export is on this: …" [Continue there], above
+                // Start (wave 1.36). Start stays as it is.
+                <ContinueThere
+                  text={describe}
+                  repoPath={general ? "" : repoPath}
+                  rows={liveRows || []}
+                  onDone={() => {
+                    draftSpent.current = true;
+                    closeDialog();
+                  }}
+                />
               ) : null
             }
             onSendInstead={(t) => {
@@ -3168,6 +3184,20 @@ export function NewSessionDialog() {
             </>
           )}
         </div>
+        {/* "billing-export is on this: …" [Continue there] — what is typed
+            continues work a session already has (wave 1.36). Start below
+            stays as it is. */}
+        {!runMode && open && page === 2 ? (
+          <ContinueThere
+            text={prompt}
+            repoPath={general ? "" : repoPath}
+            rows={liveRows || []}
+            onDone={() => {
+              draftSpent.current = true;
+              closeDialog();
+            }}
+          />
+        ) : null}
         <FooterActions
           error={error}
           page={page}

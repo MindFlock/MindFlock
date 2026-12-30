@@ -18,6 +18,8 @@ import { dropSideFor } from "./layout";
 import { sentinel, type DragCtx, type SpecialPaneDesc } from "./TerminalGrid";
 import { Icon } from "../../icons";
 import { Picker } from "../ui/Picker";
+import { usePagesChunk } from "../../lib/pagesChunk";
+import { liftHome } from "../home/homeOpen";
 
 export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragCtx }) {
   const title = sentinel(desc.kind, (desc.kind === "ext" ? desc.extKey : desc.session) || "");
@@ -64,7 +66,9 @@ export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragC
               ? "verify-pane"
               : desc.kind === "ext"
                 ? "ext-pane"
-                : "chat-pane")
+                : desc.kind === "home"
+                  ? "home-pane"
+                  : "chat-pane")
       }
       data-title={title}
       // Interacting with a window pane selects it (MRU head), exactly as a
@@ -78,6 +82,7 @@ export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragC
       {desc.kind === "logs" && <LogsBody headDrag={headDrag} />}
       {desc.kind === "syslogs" && <SysLogsBody headDrag={headDrag} />}
       {desc.kind === "chat" && <ChatBody headDrag={headDrag} />}
+      {desc.kind === "home" && <HomeBody headDrag={headDrag} />}
       {desc.kind === "ext" && <ExtBody desc={desc} headDrag={headDrag} />}
     </section>
   );
@@ -232,6 +237,28 @@ function ChatBody({ headDrag }: { headDrag: HeadDrag }) {
       <div className="pane-body">
         <div className="pane-term" ref={hostRef} />
       </div>
+    </>
+  );
+}
+
+/** Home (components/home): one pane for every computer. Its head is the
+ * grid's, so it drags and closes like any window; the thread is drawn by the
+ * lazy chunk, the moment it is in (lib/pagesChunk, no Suspense). */
+function HomeBody({ headDrag }: { headDrag: HeadDrag }) {
+  const pages = usePagesChunk(true);
+  return (
+    <>
+      <div className="pane-head" {...headDrag}>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
+        <span className="title">Home</span>
+        <button type="button" className="act home-place" title="Open Home large, over the grid, from now on" onClick={liftHome}>
+          Open large
+        </button>
+        <CloseBtn desc={{ kind: "home" }} />
+      </div>
+      <div className="pane-body">{pages ? <pages.HomePane /> : null}</div>
     </>
   );
 }

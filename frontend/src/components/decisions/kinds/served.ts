@@ -22,6 +22,7 @@
  * (src/__tests__/servedCards.test.ts walks every kind the server makes).
  * Pure. */
 
+import { normAnswer } from "../../../lib/answerBlock";
 import type { DecisionCard, DecisionKind } from "../../../lib/decisions";
 import { refsOf, type ServerCard, type ServerTrust } from "../../../lib/oneList";
 import { SERVER_KINDS } from "../../../lib/outwardKeys";
@@ -186,6 +187,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
     story: c.story || "",
     storyFrom: c.story_from || "",
     unread: !!c.unreadable,
+    answer: normAnswer(c.answer),
   };
 }
 

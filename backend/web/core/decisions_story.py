@@ -69,7 +69,7 @@ KEEP_MAX = 400
 
 #: Characters of the agent's last message looked at (its tail is where it
 #: says what it did or wants).
-REPLY_TAIL = 4000
+REPLY_TAIL = 6000
 
 _FENCED_RE = re.compile(r"(^|\n)\s*(```|~~~)[^\n]*\n.*?(\n\s*\2[^\n]*|\Z)", re.S)
 #: A line of tool noise: a CLI's tool-call bullets and result rails, a
@@ -211,14 +211,70 @@ def _task(row: Optional[dict]) -> str:
     return clean(row.get("task") or row.get("task_headline") or "", 2, 240).rstrip(".")
 
 
+#: A MindFlock message typed into the terminal: who sent it, then its words.
+_MF_MSG_RE = re.compile(
+    r'^\s*\[MindFlock message \S+(?: \([^)]*\))? from session "([^"]+)"[^\]]*\]\s*',
+    re.S,
+)
+#: The long-message notice's tail ("… (full text: call check_inbox)").
+_FULL_TEXT_RE = re.compile(r"\s*…?\s*\(full text: [^)]*\)\s*$")
+#: claude's summary after a compaction: a user record, never a prompt.
+_CONTINUED_RE = re.compile(
+    r"^\s*This session is being continued from a previous conversation", re.I
+)
+_PLEASE_RE = re.compile(r"^(?:please|pls|ok(?:ay)?|now|also|and|so)[,!]?\s+", re.I)
+
+
+def latest_prompt(row: Optional[dict]) -> tuple:
+    """``(who, text)``: the prompt this turn works on — the newest one typed
+    (the row's ``last_prompt_full``, read from the transcript), else the task
+    it was started with. ``who`` is the session that sent it (a MindFlock
+    message, or the spawn brief: its lead), ``"you"`` for the person, ``""``
+    when nobody can be named."""
+    row = row or {}
+    parent = str(row.get("parent") or "")
+    task = str(row.get("task") or row.get("task_headline") or "")
+    raw = str(row.get("last_prompt_full") or row.get("last_prompt") or "")
+    if raw.strip() and not _CONTINUED_RE.match(raw):
+        m = _MF_MSG_RE.match(raw)
+        if m:
+            who, text = m.group(1), _FULL_TEXT_RE.sub("", raw[m.end() :])
+        else:
+            who, text = "you", raw
+            if parent and task and _norm(text)[:120] == _norm(task)[:120]:
+                who = parent  # the brief MindFlock typed for its lead
+        text = clean(text, 2, 240)
+        if text:
+            return who, text
+    text = clean(task, 2, 240)
+    return (parent if text else ""), text
+
+
+def _is_order(text: str) -> bool:
+    first = _PLEASE_RE.sub("", text).split(" ", 1)[0].lower().strip(",.:;")
+    return first in _VERBS
+
+
 def asked_line(row: Optional[dict]) -> str:
-    """ "It was asked to export invoices as CSV with a background job." """
-    task = _task(row)
-    if not task:
+    """What it was last asked, as one sentence: "You asked it to fix the sum
+    line." / "lead asked it to delete test/cart.test.js and run the suite."
+    for an order; anything else is quoted, never glued onto a verb ("You
+    asked: “the --total flag prints a sum line”.")."""
+    who, text = latest_prompt(row)
+    if not text:
         return ""
-    lead = str((row or {}).get("parent") or "")
-    who = ("%s asked it to " % lead) if lead else "It was asked to "
-    return who + _end(_lower_first(task))
+    if _is_order(text):
+        lead = (
+            "You asked it to "
+            if who == "you"
+            else ("%s asked it to " % who if who else "It was asked to ")
+        )
+        return lead + _end(_lower_first(_PLEASE_RE.sub("", text)))
+    lead = (
+        "You asked" if who == "you" else ("%s asked" % who if who else "It was asked")
+    )
+    q = text if text.endswith(("?", "!", "…")) else text.rstrip(".")
+    return "%s: “%s”%s" % (lead, q, "" if q.endswith(("?", "!", "…")) else ".")
 
 
 #: First words read as an order ("Export invoices…" → "exporting invoices…").
@@ -231,37 +287,10 @@ _VERBS = frozenset(
     refactor release remove rename render replace research review rewrite run
     set ship show sort speed split start stop support swap teach test tidy
     track translate trim turn update upgrade use validate verify wire wrap
-    write""".split()
+    write push commit revert undo finish continue retry rerun resolve rebase
+    close open send report answer explain summarize compare list describe
+    try go wait remove ask tell show""".split()
 )
-_DOUBLE = frozenset(
-    "cut debug drop get let map plan put run set ship split stop swap trim wrap".split()
-)
-
-
-def _gerund(verb: str) -> str:
-    v = verb.lower()
-    if v in _DOUBLE:
-        return v + v[-1] + "ing"
-    if v.endswith("ie"):
-        return v[:-2] + "ying"
-    if v.endswith("e") and not v.endswith(("ee", "ye", "oe")):
-        return v[:-1] + "ing"
-    return v + "ing"
-
-
-def working_on(row: Optional[dict]) -> str:
-    """What an agent that asks is in the middle of, without the full stop:
-    "It is exporting invoices as CSV with a background job" ("It is working
-    on CSV export" when the task is not an order). "" no task."""
-    task = _task(row)
-    if not task:
-        return ""
-    first, _, rest = task.partition(" ")
-    if first.lower() in _VERBS and (first[:1].isupper() or first.islower()):
-        return "It is " + (_gerund(first) + (" " + rest if rest else ""))
-    return "It is working on " + _lower_first(task)
-
-
 _STOP = frozenset(
     "a an and as at by for from in into it its of on or the to with".split()
 )
@@ -284,28 +313,6 @@ def repeats(text: str, headline) -> bool:
     return words[0][:4] in head and len(mine & head) * 3 >= len(mine) * 2
 
 
-#: What a command changes that can't be seen from the command alone.
-_RISKS = (
-    (
-        re.compile(
-            r"\brm\s+-\w*[rf]|\bgit\s+push\b.*\s(?:--force\b|-f\b)|\bgit\s+reset\s+--hard\b"
-            r"|\bgit\s+clean\s+-\w*f|\bdrop\s+(?:table|database|schema)\b|\btruncate\s+table\b",
-            re.I,
-        ),
-        "That can't be undone.",
-    ),
-    (re.compile(r"\bgit\s+push\b", re.I), "That sends work off this computer."),
-    (
-        re.compile(
-            r"\b(?:uv|poetry|cargo|yarn|pnpm|bun)\s+add\b|\bnpm\s+(?:i|install|add)\s+\S"
-            r"|\bpip3?\s+install\s+(?!-r\b|-e\b|\.)\S|\bgo\s+get\b|\bbrew\s+install\b|\bgem\s+install\b",
-            re.I,
-        ),
-        "That adds a new package to the project.",
-    ),
-)
-
-
 def risk_line(card: dict, row: Optional[dict]) -> str:
     """What agreeing changes that the command doesn't say: "That can't be
     undone.", "That sends work off this computer.", "That adds a new package
@@ -316,10 +323,9 @@ def risk_line(card: dict, row: Optional[dict]) -> str:
     cmd = str(_dialog_of(row).get("command") or "")
     if not cmd and look.get("kind") == "command":
         cmd = str(look.get("text") or "")
-    for rx, line in _RISKS:
-        if cmd and rx.search(cmd):
-            return line
-    return ""
+    from backend.web.core.answer_block import command_risk
+
+    return command_risk(cmd)
 
 
 def _dialog_of(row: Optional[dict]) -> dict:
@@ -366,28 +372,44 @@ def _no_yes_no(text: str) -> str:
     return _YES_NO_RE.sub("", str(text or "")).strip()
 
 
+def _command_of(card: dict, row: Optional[dict]) -> str:
+    """The command an ask wants to run (its dialog's, else its look-at line),
+    without MindFlock's slot wrapper. "" none."""
+    from backend.web.core.command_words import is_tool, real_command
+
+    cmd = str(_dialog_of(row).get("command") or "")
+    look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}
+    if not cmd and look.get("kind") == "command":
+        cmd = str(look.get("text") or "")
+    # An agent tool's ask ("worker · mindflock — Spawn worker session") is no
+    # shell command: its own why says what it wants.
+    return "" if is_tool(cmd) else real_command(cmd)
+
+
 def _work_line(card: dict, row: Optional[dict]) -> str:
-    """What the work is, unless the headline says it: for an ask, what it is
-    in the middle of and why it asks ("It is exporting invoices…, and wants
-    to add redis as a dependency for it."); for anything else, what it was
-    asked to do."""
+    """What it was last asked, unless the headline says it; for an ask, then
+    what it wants to do in plain words ("It wants to delete test/cart.test.js,
+    then run npm test."), read from the command itself — an unknown program
+    said to be unknown, and shown."""
     head = card.get("headline")
+    asked = asked_line(row)
+    if asked and repeats(latest_prompt(row)[1], head):
+        asked = ""
     if str(card.get("kind") or "") not in _ASKS:
-        line = asked_line(row)
-        return "" if not line or repeats(_task(row), head) else line
-    work = working_on(row)
-    if work and repeats(_task(row), head):
-        work = ""
-    # The agent's why stays even when it shares the command's words: it is
-    # the reason, which the headline does not give.
-    why = why_of(card, row)
-    if work and why:
-        return "%s, and wants to %s for it." % (work, why)
-    if work:
-        return work + "."
-    if why:
-        return "It wants to %s." % why
-    return ""
+        return asked
+    wants = ""
+    cmd = _command_of(card, row)
+    if cmd:
+        from backend.web.core.command_words import describe
+
+        does = describe(cmd, str((row or {}).get("worktree") or ""))["do"]
+        if does:
+            wants = "It wants to %s." % does
+    else:
+        why = why_of(card, row)
+        if why:
+            wants = "It wants to %s." % why
+    return " ".join(p for p in (asked, wants) if p)
 
 
 def compose(
@@ -421,7 +443,11 @@ def compose(
             if clean(report):
                 src = "report"
     if not said and reply:
-        said = clean(_not_headline(reply, head))
+        said = (
+            clean(_not_headline(reply, head))
+            if kind in _ASKS
+            else closing_words(_not_headline(reply, head))
+        )
         if said and not repeats(said, head):
             src = "reply"
             lead = "Before asking, it said: " if kind in _ASKS else "Its last message: "
@@ -443,6 +469,54 @@ def compose(
     parts.append(risk_line(card, row))
     story = _cut(" ".join(p for p in parts if p), STORY_CHARS)
     return {"story": story, "from": src}
+
+
+#: A sentence that says what was not done or is not sure: kept from a
+#: finished agent's closing words however far down it comes.
+_CAVEAT_RE = re.compile(
+    r"\b(?:assum\w*|not sure|unsure|did not|didn't|could not|couldn't|cannot|can't"
+    r"|was not able|wasn't able|unable|have not|haven't|not (?:run|tested|checked|yet)"
+    r"|untested|skipp\w*|left out|todo|caveat|note:|beware|careful|risk\w*|guess\w*)",
+    re.I,
+)
+#: A message longer than this (cleaned) is read from its end: its last
+#: paragraphs, up to TAIL_CHARS, after its opening line when that is short.
+LONG_CHARS = 1500
+TAIL_CHARS = 600
+
+
+def closing_words(text) -> str:
+    """A finished agent's closing words as a person reads them on a card:
+    what it did (its first sentences) and every caveat it gave ("The pull
+    request step is my assumption…", "I did not run the slow suite."), file
+    lists, tables and headings dropped. A long message is read from its end,
+    whole sentences only. "" when nothing is left."""
+    raw = str(text or "").replace("\r\n", "\n")
+    if len(clean(raw, 10_000, 100_000)) > LONG_CHARS:
+        paras = [clean(p, 10_000, 100_000) for p in re.split(r"\n\s*\n", raw)]
+        paras = [p for p in paras if p]
+        tail: List[str] = []
+        size = 0
+        for p in reversed(paras[1:] if len(paras) > 1 else paras):
+            if tail and size + len(p) > TAIL_CHARS:
+                break
+            if not tail and len(p) > TAIL_CHARS:
+                tail = [" ".join(sentences(p)[-3:])]
+                break
+            tail.insert(0, p)
+            size += len(p)
+        opener = paras[0] if paras and len(paras[0]) <= 300 and len(paras) > 1 else ""
+        flat = " ".join(([sentences(opener)[0]] if opener else []) + tail)
+    else:
+        flat = clean(raw, 10_000, 100_000)
+    every = sentences(flat)
+    if not every:
+        return ""
+    picked = every[:2]
+    for x in every[2:]:
+        if _CAVEAT_RE.search(x):
+            picked.append(x)
+    return _cut(" ".join(picked[:6]), 2 * SOURCE_CHARS)
 
 
 # --------------------------------------------------------------------------- #
@@ -488,7 +562,13 @@ def read_reply(title: str) -> str:
         text = prov.last_assistant_text(to_mindflock_tmux_name(title), folder)
     except Exception:  # noqa: BLE001 — no transcript: the next source
         return ""
-    return str(text or "")[-REPLY_TAIL:] if isinstance(text, str) else ""
+    if not isinstance(text, str):
+        return ""
+    if len(text) <= REPLY_TAIL:
+        return text
+    tail = text[-REPLY_TAIL:]
+    cut = tail.find("\n\n")
+    return tail[cut + 2 :] if 0 <= cut < REPLY_TAIL // 2 else tail
 
 
 def _model_on() -> bool:
@@ -504,7 +584,7 @@ def model_prompt(card: dict, row: Optional[dict]) -> str:
     """What the helper model is asked: the facts in hand, nothing more."""
     row = row or {}
     facts = [
-        "Task it was given: %s" % (clean(row.get("task"), 3, 400) or "unknown"),
+        "What it was last asked: %s" % (latest_prompt(row)[1] or "unknown"),
         "What waits on the person: %s" % clean(card.get("headline"), 2, 240),
     ]
     look = card.get("look_at") if isinstance(card.get("look_at"), dict) else {}

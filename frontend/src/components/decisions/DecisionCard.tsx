@@ -58,6 +58,8 @@ import { FarChip } from "./FarChip";
 import { rowGlyph } from "./GroupedList";
 import { checksHead, ReviewBlock } from "./ReviewBlock";
 import { LiveTerm, QuestionBlock } from "./QuestionBlock";
+import { AnswerBlock } from "./AnswerBlock";
+import { headWords, type AnswerModel } from "../../lib/answerBlock";
 import { PlanBlock } from "./PlanCard";
 import { LiveCheckBlock, ProductionForm } from "./WorkCards";
 import { onProductionForm, takeProductionForm, wantProductionForm } from "../../lib/workOpen";
@@ -483,6 +485,11 @@ function FullCard(p: DecisionCardProps) {
   const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => setGaveUp(false), [card.key]);
   const here = presence === "up" && !!card.title && !card.title.includes("::") && !card.device;
+  // The one answer block (w138): every answer the terminal offers, with
+  // what each allows, the command or the change, and what it said before.
+  const block = !gaveUp && !f.steering && !f.confirming ? answerShown(card, face) : null;
+  const inst = p.instances?.find((i) => i.title === card.title);
+  const task = String(inst?.task || inst?.task_headline || "").trim();
   const inlineQ = here && card.kind === "choice" && !gaveUp;
   const liveTerm = here && (!!card.unread || (card.kind === "choice" && gaveUp));
   const moreOpen = more || f.details || !!file;
@@ -561,13 +568,13 @@ function FullCard(p: DecisionCardProps) {
       )}
       {presence !== "up" && card.kind !== "agent_stopped" && <PresenceBanner card={card} />}
 
-      <h2 className="dc-want">{face.headline}</h2>
+      <h2 className="dc-want">{block ? headWords(face.headline, block) : face.headline}</h2>
       {face.story && (
         <p className="dc-story" data-from={face.storyFrom || undefined}>
           {face.story}
         </p>
       )}
-      {question && question !== face.headline && <p className="dc-question">{question}</p>}
+      {!block && question && question !== face.headline && <p className="dc-question">{question}</p>}
       {card.failure ? (
         // A run that started by itself: MindFlock's words, not the agent's —
         // why, the stop, when, the fix and what trying again does.
@@ -578,9 +585,9 @@ function FullCard(p: DecisionCardProps) {
         )
       )}
 
-      {card.kind === "plan_prompt" && <PlanBlock plan={card.prep.agentPlan} onOpen={presence !== "gone" ? p.onOpen : undefined} />}
+      {card.kind === "plan_prompt" && !block?.what.plan && <PlanBlock plan={card.prep.agentPlan} onOpen={presence !== "gone" ? p.onOpen : undefined} />}
 
-      {face.lookAt && (
+      {face.lookAt && !block && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
           {lookLabel(face.lookAt) && <span className="dc-look-label">{lookLabel(face.lookAt)}</span>}
@@ -676,6 +683,8 @@ function FullCard(p: DecisionCardProps) {
         <CardNote card={card} f={f} compact={false} />
       ) : f.confirming ? (
         <ConfirmStep f={f} compact={false} />
+      ) : block ? (
+        <AnswerBlock title={card.title} model={block} cardKey={card.key} active={p.keys !== false} task={task} headline={face.headline} said={face.story} />
       ) : liveTerm ? (
         <LiveTerm title={card.title} />
       ) : inlineQ ? (
@@ -796,6 +805,15 @@ function CompactCard(p: DecisionCardProps) {
   const yes = face.yes;
   const no = face.no;
   const ago = p.head ? agoWords(card.since, p.now ?? Date.now()) : "";
+  // An ask in a tile: the one answer block's slim line — the numbered
+  // answers as buttons, no second copy of what its terminal shows.
+  const block = !f.steering && !f.confirming ? answerShown(card, face, true) : null;
+  if (block)
+    return (
+      <div className="dcc-box dcc-box-answer" data-size="compact" data-key={card.key} data-kind={card.kind}>
+        <AnswerBlock title={card.title} model={block} cardKey={card.key} size="slim" />
+      </div>
+    );
 
   return (
     <div className="dcc-box" data-size="compact">
@@ -1187,10 +1205,21 @@ function DiffSummary({ card }: { card: Card }) {
  * Yes that pushed and opened a PR). Rows of a choice, then No, then Yes,
  * then the quiet buttons and the "Or:" line, in the order they are drawn.
  * Pure. */
-export function detailButtons(face: CardFace): Array<{ label: string; effect: string }> {
+/** The answer block a card draws (w138), or null: an ask whose session is
+ * here and up, with the server's model. A tile draws no question in words
+ * (its terminal takes the words). Pure. */
+export function answerShown(card: Pick<Card, "presence" | "title" | "device">, face: Pick<CardFace, "answer">, compact = false): AnswerModel | null {
+  const here = (card.presence || "up") === "up" && !!card.title && !card.title.includes("::") && !card.device;
+  const m = face.answer;
+  if (!here || !m || m.shape === "unread" || (compact && m.shape === "text")) return null;
+  return m;
+}
+
+export function detailButtons(face: CardFace, block: AnswerModel | null = null): Array<{ label: string; effect: string }> {
   const out: Array<{ label: string; effect: string }> = [];
   const add = (label: string, effect: string) => label && out.push({ label, effect });
-  if (face.rows.length) for (const r of face.rows) add(r.label, r.desc);
+  if (block) for (const a of block.answers) add(a.n + ". " + a.label, a.says);
+  else if (face.rows.length) for (const r of face.rows) add(r.label, r.desc);
   else {
     for (const b of face.quiet) add(b.label, b.effect);
     if (face.no) add(face.no.label, face.no.off || face.no.effect);
@@ -1248,7 +1277,7 @@ function CardDetails({ card, face }: { card: Card; face: CardFace }) {
             </dd>
           </>
         )}
-        {detailButtons(face).map((b, i) => (
+        {detailButtons(face, answerShown(card, face)).map((b, i) => (
           <div key={i} className="dc-fact-btn">
             <dt>{b.label}</dt>
             <dd>{b.effect || "—"}</dd>

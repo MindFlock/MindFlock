@@ -275,6 +275,21 @@ def _request(
     return json.loads(body.decode("utf-8", "replace")) if body else None
 
 
+#: The header an agent's MindFlock tools put on every request, and this
+#: process's value for it ("" = none: the CLI, a script). The MCP server sets
+#: it once at start (:func:`set_agent_marker`): ``home`` for Home's agent,
+#: ``session`` for a session's agent, ``external`` for an agent client
+#: MindFlock did not attach. The server refuses some acts to some markers
+#: (``backend.web.core.home_agent``).
+AGENT_HEADER = "X-MindFlock-Agent"
+_AGENT_MARKER = {"value": ""}
+
+
+def set_agent_marker(value: str) -> None:
+    """Mark every request this process makes as an agent's (see above)."""
+    _AGENT_MARKER["value"] = str(value or "").strip().lower()
+
+
 def _send(
     url: str,
     data: Optional[bytes],
@@ -289,6 +304,8 @@ def _send(
         req.add_header("Content-Type", "application/json")
     if token:
         req.add_header("Authorization", "Bearer " + token)
+    if _AGENT_MARKER["value"]:
+        req.add_header(AGENT_HEADER, _AGENT_MARKER["value"])
     try:
         with urllib.request.urlopen(
             req, timeout=timeout

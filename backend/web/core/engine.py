@@ -512,6 +512,8 @@ def _sync_external_instances() -> int:
     from backend.session.instance import FromInstanceData
     from backend.session.storage import InstanceData
 
+    from backend.web.core import rename as _rename
+
     engine = get_engine()
     now = time.time()
     sig = None
@@ -565,6 +567,11 @@ def _sync_external_instances() -> int:
             # title while we reconstructed — never clobber a live Instance.
             with engine.lock:
                 if title in engine.instances:
+                    continue
+                # …nor bring back the old name of a session renamed since
+                # the file was read: it was listed twice, and the old name
+                # stayed taken.
+                if _rename.renamed_away(title, _data_last_seen(data)):
                     continue
                 engine.instances[title] = inst
             added += 1

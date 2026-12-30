@@ -10,7 +10,7 @@
 import type { MouseEvent } from "react";
 import { Icon, type IconName } from "../../icons";
 import { openWaiting } from "../../lib/todoHub";
-import { openRoutesView } from "../../lib/viewMode";
+import { newSession, openRoutesView } from "../../lib/viewMode";
 import { useUi } from "../../state/store";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Empty } from "../ui/Empty";
@@ -94,7 +94,7 @@ export function GridEmpty() {
           title={"New session · " + usableShortcuts("new").map((k) => shownKey(k)).join(" / ")}
           onClick={(e) => {
             e.stopPropagation();
-            useUi.getState().openDialogFor("new-session");
+            newSession();
           }}
         >
           New session

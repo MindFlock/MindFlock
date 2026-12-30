@@ -1,0 +1,488 @@
+/* The one answer block (AnswerBlock.tsx). A permission is amber, a question
+   the accent: told apart at a glance. Text is never cut: it wraps; a long
+   diff or plan scrolls in its own box. */
+
+.ab {
+  --ab-tone: var(--attn);
+  --ab-tone-text: var(--attn-text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border: 1px solid color-mix(in srgb, var(--ab-tone) 45%, var(--border));
+  border-left: 3px solid var(--ab-tone);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ab-tone) 5%, var(--panel));
+  color: var(--text);
+  /* The card's body size (Decisions.css .dc-story): an answer reads like
+     the paragraph over it, not louder. */
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  min-width: 0;
+}
+.ab-q {
+  --ab-tone: var(--accent);
+  --ab-tone-text: var(--accent-text);
+}
+
+.ab-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.ab-kind {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ab-tone);
+  color: var(--attn-ink);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  align-self: center;
+}
+.ab-q .ab-kind {
+  color: var(--accent-ink);
+}
+.ab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ab-step {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.ab-what {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ab-cmd {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18em;
+  overflow: auto;
+}
+.ab-cmd-sign {
+  color: var(--muted);
+  user-select: none;
+}
+.ab-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ab-tool-name {
+  font-weight: 600;
+}
+.ab-tool-detail,
+.ab-detail {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ab-file code {
+  font-family: var(--mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+.ab-diff {
+  max-height: 20em;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+}
+.ab-hunk + .ab-hunk {
+  border-top: 1px dashed var(--border);
+}
+.ab-hunk-at {
+  padding: var(--sp-2) var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ab-dl {
+  display: flex;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ab-dl-sign {
+  flex: none;
+  width: 1ch;
+  color: var(--muted);
+  user-select: none;
+}
+.ab-dl-add {
+  background: color-mix(in srgb, var(--done) 16%, transparent);
+}
+.ab-dl-add .ab-dl-sign {
+  color: var(--done-text);
+}
+.ab-dl-del {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.ab-dl-del .ab-dl-sign {
+  color: var(--danger-text);
+}
+.ab-plan-text {
+  max-height: 18em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ab-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ab-why {
+  color: var(--text);
+}
+.ab-risk {
+  color: var(--ab-tone-text);
+  font-weight: 600;
+}
+
+.ab-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+/* The slim bar is one line: answers that do not fit go under More; an
+   answer's own words are never cut. */
+.ab-slim .ab-rows {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow: hidden;
+}
+.ab-slim .ab-row {
+  flex: none;
+}
+.ab-slim .ab-label {
+  white-space: nowrap;
+}
+.ab-more-li {
+  flex: none;
+}
+.ab-more {
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+}
+.ab-row {
+  min-width: 0;
+}
+.ab-press {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  width: 100%;
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.ab-press:hover:not(:disabled),
+.ab-press:focus-visible {
+  border-color: var(--ab-tone);
+}
+.ab-press:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ab-slim .ab-press {
+  width: auto;
+  padding: var(--sp-2) var(--sp-4);
+}
+.ab-n {
+  flex: none;
+  /* One width for every number, so the boxes after them stand in one
+     column (a "1" was 2px narrower than a "2"). */
+  width: 22px;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-2);
+  color: var(--muted);
+}
+.ab-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.ab-label {
+  overflow-wrap: anywhere;
+}
+.ab-label-field {
+  color: var(--muted);
+  font-style: italic;
+}
+.ab-says {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* A No with its box under it: one piece (a No with no box, trust's
+   "No, exit", keeps its corners). */
+.ab-row-why .ab-press {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ab-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid var(--muted);
+  border-radius: var(--radius-sm);
+}
+.ab-box {
+  position: relative;
+}
+.ab-box.is-on {
+  background: var(--ab-tone);
+  border-color: var(--ab-tone);
+}
+/* A tick, not only a colour. */
+.ab-box.is-on::after {
+  content: "";
+  position: absolute;
+  left: 3.5px;
+  top: 0.5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.ab-field {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+.ab-row-why .ab-field {
+  padding: var(--sp-3) var(--sp-5);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+.ab-field-open {
+  padding: var(--sp-3) var(--sp-5);
+  border: 1px solid var(--ab-tone);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.ab-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-3) var(--sp-4);
+}
+.ab-input:focus {
+  outline: none;
+  border-color: var(--ab-tone);
+}
+.ab-send,
+.ab-next {
+  flex: none;
+  font: inherit;
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ab-tone);
+  background: var(--ab-tone);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.ab-ask .ab-send {
+  color: var(--attn-ink);
+}
+.ab-send:disabled,
+.ab-next:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ab-next {
+  align-self: flex-end;
+}
+.ab-next kbd {
+  font-size: var(--fs-xs);
+  margin-left: var(--sp-2);
+}
+.ab-reply {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+
+.ab-review {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.ab-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-4);
+}
+.ab-review dt,
+.ab-past dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ab-review dd,
+.ab-past dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ab-sent {
+  margin: 0;
+  color: var(--done-text);
+  overflow-wrap: anywhere;
+}
+.ab-line {
+  margin: 0;
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+.ab-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.ab-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.ab-link {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ab-tone-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ab-said {
+  max-height: 22em;
+  overflow: auto;
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.ab-said-task {
+  margin: 0 0 var(--sp-3);
+  overflow-wrap: anywhere;
+}
+.ab-said-label {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  margin-right: var(--sp-3);
+}
+.ab-said-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ab-slim {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  gap: var(--sp-3) var(--sp-5);
+}
+.ab-slim .ab-head {
+  flex: 0 1 auto;
+}
+
+/* The same command asked by other sessions: Yes in each, named (w138). */
+.ab-all {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--sp-3) var(--sp-5);
+  border: 1px dashed color-mix(in srgb, var(--ab-tone) 60%, var(--border));
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.ab-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ab-tone) 8%, transparent);
+}
+.ab-all .ab-says {
+  overflow-wrap: anywhere;
+}
+
+/* The steps answered so far, on the next step: readable, with Back. */
+.ab-past {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+.ab-past dl {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+}

@@ -155,9 +155,10 @@ function drop(key: string) {
   notePrefWrite(key);
 }
 
-/** The three fixed special windows (one instance each; verify and extension
- * windows are per-instance lists of their own). */
-export type SpecialKind = "logs" | "syslogs" | "chat";
+/** The fixed special windows (one instance each; verify and extension
+ * windows are per-instance lists of their own). "home" is Home's pane
+ * (components/home): its row is the session list's first, not a window row. */
+export type SpecialKind = "logs" | "syslogs" | "chat" | "home";
 
 /** A Close or Delete in flight on a session row. */
 export type EndingKind = "closing" | "deleting";
@@ -182,7 +183,9 @@ export function windowKey(
         ? "\u0000verify:" + ref
         : kind === "ext"
           ? "\u0000ext:" + ref
-          : "\u0000assistant-chat";
+          : kind === "home"
+            ? "\u0000home"
+            : "\u0000assistant-chat";
 }
 
 /** What New's form opens on besides its task ({@link UiState.newPrefillForm}). */
@@ -248,8 +251,8 @@ export type DialogName =
   // A peer's shared session, watched from here (PeerSessionViewer); the
   // link id rides in dialogTarget.
   | "peer-session"
-  // "A session is asking you something" (AskDialog): opens by itself when a
-  // session asks; dialogTarget = the asking session's title.
+  // "A session is asking you something": the ask window, gone (w138); no
+  // longer opened by anything. Kept as a value until its readers go.
   | "ask";
 
 interface UiState {

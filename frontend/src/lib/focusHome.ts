@@ -47,18 +47,34 @@ function shown(el: HTMLElement): boolean {
  * newcomer 2). */
 export const FOCUS_HOME = "[data-focus-home]";
 
+// What a rescue last gave focus to, while it still has it: a place nobody
+// chose. Whoever puts the keyboard back on purpose a moment later (a renamed
+// session's row: lib/renameFocus) may take it from there.
+let rescuedEl: Element | null = null;
+
+/** `el` has focus only because a rescue put it there (nobody chose it). */
+export function focusWasRescued(el: Element | null): boolean {
+  return !!el && el === rescuedEl && document.activeElement === el;
+}
+
+function rescued(el: HTMLElement): boolean {
+  if (document.activeElement !== el) return false;
+  rescuedEl = el;
+  return true;
+}
+
 function focusIn(box: Element | null): boolean {
   if (!(box instanceof HTMLElement)) return false;
   const own = Array.from(box.querySelectorAll<HTMLElement>(FOCUS_HOME)).find(shown);
   if (own) {
     if (!own.hasAttribute("tabindex")) own.tabIndex = -1;
     own.focus({ preventScroll: true });
-    return document.activeElement === own;
+    return rescued(own);
   }
   const first = tabStops(box).find(shown);
   if (first) {
     first.focus({ preventScroll: false });
-    return document.activeElement === first;
+    return rescued(first);
   }
   return false;
 }
@@ -74,7 +90,7 @@ function focusHomeBox(): boolean {
   if (!home) return false;
   if (!home.hasAttribute("tabindex")) home.tabIndex = -1;
   home.focus({ preventScroll: true });
-  return document.activeElement === home;
+  return rescued(home);
 }
 
 /** Give focus a home if it has none: near `path`'s first surviving element
@@ -118,6 +134,7 @@ export function installFocusHome(): () => void {
   const onIn = (e: FocusEvent) => {
     const t = e.target;
     if (!(t instanceof Element)) return;
+    if (t !== rescuedEl) rescuedEl = null;
     const p: Element[] = [];
     for (let el: Element | null = t.parentElement; el; el = el.parentElement) p.push(el);
     path = p;

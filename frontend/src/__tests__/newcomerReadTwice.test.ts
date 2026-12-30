@@ -27,13 +27,8 @@ describe("words a newcomer read twice", () => {
     expect(whyLine({ how: "name", reason: "You named it." })).toBe("You named it");
   });
 
-  it("the ask dialog's number says what it is, and moving says 'in the middle of a task'", () => {
-    const ask = code("components/dialogs/AskDialog.tsx");
-    // Judge 6: "Row 3" still meant nothing; the title names the session,
-    // and its row is on hover.
-    expect(ask).not.toContain('className="ask-slot"');
-    expect(ask).not.toMatch(/>\s*Row \{slot\}/);
-    expect(ask).toContain('title={slot ? name + " is row " + slot + " in the sidebar" : undefined}');
+  it("moving says 'in the middle of a task'", () => {
+    // (The ask window, whose "Row 3" this test also pinned, is gone: w138.)
     expect(MOVE_MID_TURN).not.toContain("mid-turn");
     for (const f of ["components/dialogs/MoveSessionDialog.tsx", "components/dialogs/MoveToRepoDialog.tsx", "components/flights/DeviceBlocks.tsx"]) {
       expect(code(f)).toContain("Even if it is in the middle of a task");

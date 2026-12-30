@@ -131,6 +131,8 @@ ANSWER_ONLY_ALLOWED = (
         "the font files only",
     ),
     ("GET", r"/api/decisions", "the decision cards it answers"),
+    ("GET", r"/api/home", "Home's thread: what was sent and what came of it"),
+    ("WS", r"/api/home/live", "Home's thread as it changes"),
     (
         "POST",
         r"/api/decisions/[^/]+/[^/]+",

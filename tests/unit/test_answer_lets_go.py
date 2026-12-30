@@ -38,6 +38,7 @@ def marker(tmp_path, monkeypatch):
     mtime set to ``at`` on the test clock (the fixture ``probe`` freezes
     ``time.time``; the answered-check reads the file's own stamp)."""
     agent_state._ASK_SEEN.clear()
+    agent_state._ASK_HELD.clear()
     name = tmux.to_mindflock_tmux_name("sess")
 
     def write(ev, at):
@@ -51,6 +52,7 @@ def marker(tmp_path, monkeypatch):
 
     yield write
     agent_state._ASK_SEEN.clear()
+    agent_state._ASK_HELD.clear()
 
 
 def test_esc_in_the_terminal_ends_the_ask(probe, marker):  # noqa: F811
@@ -152,9 +154,99 @@ def test_no_input_box_is_no_proof(probe, marker, monkeypatch):  # noqa: F811
 
 def test_the_seen_marks_are_forgotten_with_the_session():
     agent_state._ASK_SEEN["gone"] = (1, 2, 3)
+    agent_state._ASK_HELD["gone"] = ((1, 2, 3), "x")
     agent_state.forget("gone")
     assert "gone" not in agent_state._ASK_SEEN
+    assert "gone" not in agent_state._ASK_HELD
     agent_state._ASK_SEEN["gone2"] = (1, 2, 3)
     agent_state.prune(["other"])
     assert "gone2" not in agent_state._ASK_SEEN
     server._ACTIVITY_CACHE.pop("gone", None)
+
+
+# --------------------------------------------------------------------------- #
+# The opposite fault: a dialog no reader knows must not read idle at 45 s      #
+# --------------------------------------------------------------------------- #
+ODD_DIALOG = [
+    "─" * 100,
+    " Pick a colour scheme for the report",
+    "",
+    "   [ Light ]   [ Dark ]   [ Match the system ]",
+    "",
+    " ←/→ to move · Enter to pick",
+]
+
+
+def _odd(question="Pick a colour scheme for the report"):
+    """A dialog no reader knows (the preview stub's "odd" layout: buttons in
+    a row, arrows to move) where Claude's input box was, under a real
+    transcript."""
+    lines = _screen(RUNNING).splitlines()
+    top = [ln for ln in lines if not ln.startswith("#!")][:-5]
+    odd = list(ODD_DIALOG)
+    odd[1] = " " + question
+    return "\n".join(top + odd) + "\n"
+
+
+def test_the_odd_screen_is_unknown_to_every_reader():
+    from backend import providers
+
+    p = providers.resolve("claude")
+    s = _odd()
+    assert not agent_state._dialog_parsed(p, s)
+    assert not agent_state._dialog_at_bottom(p, s)
+    assert p.input_draft(s) is None
+
+
+def test_a_dialog_no_reader_knows_keeps_waiting_past_the_trust_window(
+    probe, marker
+):  # noqa: F811
+    """F33 of the walk: the card showed the terminal, then 45 s in the stale
+    clarify marker went to the pane, which read the still screen as idle —
+    "Idle. Ready for your next message" with the dialog up, and the card
+    left Needs you. The CLI's word, no input box and the same screen hold it."""
+    t0 = 10_000.0
+    marker("PermissionRequest", t0)
+    at = probe(_odd(), marker="clarify", marker_at=t0)
+    readings = [at(t0 + 4.0 * i) for i in range(45)]  # 3 minutes, polled every 4 s
+    assert set(readings) == {"clarify"}, readings
+
+
+def test_the_held_dialog_lets_go_when_the_screen_changes(probe, marker):  # noqa: F811
+    """It can't get stuck: past the trust window, any change at the bottom of
+    the screen (answered there, the box back, another screen) hands it to
+    the pane, and the box back reads at once."""
+    t0 = 10_000.0
+    marker("PermissionRequest", t0)
+    shown = {"s": _odd()}
+    at = probe(lambda: shown["s"], marker="clarify", marker_at=t0)
+    assert at(t0 + 10.0) == "clarify"
+    assert at(t0 + 60.0) == "clarify"
+    shown["s"] = _odd("Something else entirely")
+    assert at(t0 + 64.0) != "clarify"
+    # Back to the first frame: the hold went with the change, never restored.
+    shown["s"] = _odd()
+    assert at(t0 + 68.0) != "clarify"
+
+
+def test_the_box_back_ends_the_held_dialog(probe, marker):  # noqa: F811
+    t0 = 10_000.0
+    marker("PermissionRequest", t0)
+    shown = {"s": _odd()}
+    at = probe(lambda: shown["s"], marker="clarify", marker_at=t0)
+    assert at(t0 + 10.0) == "clarify"
+    assert at(t0 + 60.0) == "clarify"
+    shown["s"] = _screen(RUNNING)
+    assert at(t0 + 61.0) == "working"
+
+
+def test_a_held_screen_seen_only_after_the_window_holds_nothing(
+    probe, marker
+):  # noqa: F811
+    """The hold is what the screen showed while the CLI's word was fresh: a
+    server that first looks at it past the window (a restart) proves
+    nothing, and the pane decides as before."""
+    t0 = 10_000.0
+    marker("PermissionRequest", t0)
+    at = probe(_odd(), marker="clarify", marker_at=t0)
+    assert at(t0 + 60.0) != "clarify"

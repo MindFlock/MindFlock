@@ -6,7 +6,8 @@ A person at 1280 px with sixteen sessions:
    (each project has a bare ``origin`` in the scratch dir; ``gh`` is a
    stand-in that opens the PR), the shortest way the app offers: the row's
    status icon opens that session's card, then the card's one button;
-2. starts a burst of three new tasks: + New, three lines, Start 3 sessions.
+2. starts a burst of three new tasks: + New (Home's field, New session),
+   three lines, Start 3.
 
 Every trusted click and key is counted in the page (typing into a text box is
 counted apart from keys), with the time each step took and every place the
@@ -25,6 +26,7 @@ import time
 
 import pytest
 
+from tests.e2e.round8 import keys_log
 from tests.e2e.round8._fleet import WALK_BURST, WALK_SHIP, settle, wait_for
 from tests.e2e.round8.conftest import ARTIFACTS
 
@@ -231,16 +233,27 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
         before = _counts(page)
         n0 = len(fleet.rows())
         t0 = time.time()
+        # + New is Home's field in New session mode: the three lines become
+        # three cards, one per line, and the field's one button starts them.
         page.locator("#new-btn").click()
-        box = page.locator("textarea#new-box")
-        expect(box).to_be_visible(timeout=10_000)
+        box = page.locator(".home-input")
+        expect(box).to_be_focused(timeout=10_000)
+        keys_log.start(page, ".home-input")
         for i, line in enumerate(WALK_BURST):
             if i:
                 box.press("Shift+Enter")
             box.type(line)
-        start = page.locator("#new-describe-start")
-        expect(start).to_contain_text("Start %d sessions" % len(WALK_BURST))
-        project = page.locator("text=acme-web").first.is_visible()
+        # Every letter of every line, as typed.
+        typed = box.input_value()
+        assert typed == "\n".join(WALK_BURST), (typed, keys_log.story(page))
+        plans = page.locator(".home-plans .home-plan")
+        expect(plans).to_have_count(len(WALK_BURST), timeout=40_000)
+        expect(page.locator(".home-plans .home-plan-line")).to_have_text(
+            list(WALK_BURST)
+        )
+        start = page.locator(".home-field-foot button.btn-primary").last
+        expect(start).to_have_text("Start %d" % len(WALK_BURST), timeout=40_000)
+        project = page.locator(".home-plans").get_by_text("acme-web").first.is_visible()
         start.click()
         after = _counts(page)
         burst = {
@@ -248,7 +261,8 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             "log": after["log"][len(before["log"]) :],
             "project_chip_was_acme_web": project,
         }
-        expect(box).to_have_count(0, timeout=15_000)
+        # Started: the field is empty again, ready for the next thing.
+        expect(box).to_have_value("", timeout=15_000)
         record["burst"] = burst
         # ---------------------------------------------------------------- waits
         # Every PR open (the stand-in gh has it, origin has the branch); what

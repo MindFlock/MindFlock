@@ -30,6 +30,7 @@ const FIXED_TITLES: Record<SpecialKind, string> = {
   logs: "MindFlock logs",
   syslogs: "System logs",
   chat: "Assistant",
+  home: "Home",
 };
 
 export interface WindowRow {
@@ -52,7 +53,8 @@ export function windowRows(s: {
   extPanes: Array<{ key: string; title: string }>;
 }): WindowRow[] {
   return [
-    ...s.specialOpen.map((kind) => ({
+    // Home's row is the list's first row of its own (components/home/HomeRow).
+    ...s.specialOpen.filter((kind) => kind !== "home").map((kind) => ({
       key: windowKey(kind),
       title: FIXED_TITLES[kind],
       kind: "",
