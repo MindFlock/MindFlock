@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- A letter typed right after pressing + New is no longer lost: what is typed
+  before Home's field is ready is put into it.
+- After a key pressed too early on a new card is refused, the next press
+  answers it.
 - A session renamed at the moment MindFlock re-reads its saved list no longer
   shows up a second time under its old name.
 - Home open large no longer switches off the shortcuts, the corner card and

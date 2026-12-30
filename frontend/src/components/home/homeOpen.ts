@@ -8,6 +8,7 @@ import { useUi, windowKey } from "../../state/store";
 import { useConfig, useInstances } from "../../state/queries";
 import { selectWindow } from "../../lib/sessionActions";
 import { HOME_TOGGLE_EVENT } from "../../lib/keymap";
+import { holdKeysForHome } from "./heldKeys";
 
 export const HOME_WINDOW = windowKey("home");
 
@@ -79,6 +80,8 @@ function openTile(): void {
 
 /** Open Home where the person keeps it, or bring it forward. */
 export function openHome(): void {
+  // Letters typed before the field has the keyboard are kept for it.
+  holdKeysForHome();
   const ui = useUi.getState();
   if (ui.view !== "grid") ui.setView("grid");
   if (homePlace() === "tile") openTile();
