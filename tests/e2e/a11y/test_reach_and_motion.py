@@ -133,6 +133,18 @@ DESK_SKIP = ".re-plus-btn"
 DESK_PAIRS = [[".lb-tab", ".lb-chev"]]
 
 
+#: xterm's hidden text box moved over the whole keys row, as its cursor sync
+#: does (left/top/width/height in px, inside .xterm-helpers), the way the
+#: cell under the cursor reaches into the row on Linux's fonts.
+OVER_THE_KEYS = """() => {
+  const ta = document.querySelector('#term .xterm-helper-textarea');
+  const keys = document.querySelector('#keys').getBoundingClientRect();
+  const h = ta.parentElement.getBoundingClientRect();
+  Object.assign(ta.style, {left: (keys.left - h.left) + 'px', top: (keys.top - h.top) + 'px',
+    width: keys.width + 'px', height: keys.height + 'px'});
+}"""
+
+
 def _hits(page, need, allow=(), skip="", only="", pairs=()):
     return page.evaluate(HITS, [CONTROLS, need, list(allow), skip, only, list(pairs)])
 
@@ -204,6 +216,15 @@ def test_every_phone_target_reaches_44_px(kb):
     got = _hits(page, 44)
     assert got["n"] > 10, "the terminal shows %d controls" % got["n"]
     bad += ["terminal: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    # xterm keeps its hidden text box at the cursor, a cell's size; with
+    # Linux's fonts that cell lies over the keys row. Put it there, wider,
+    # and the keys are still each one's own to the edge.
+    keys = _hits(page, 44, only="#keys .key")["n"]
+    assert keys >= 5, "the keys row shows %d keys" % keys
+    page.evaluate(OVER_THE_KEYS)
+    got = _hits(page, 44, only="#keys .key")
+    assert got["n"] == keys, "%d of %d keys take a press under the text box" % (got["n"], keys)
+    bad += ["keys under the text box: %s" % x for x in got["missed"] + got["over"]]
     page.locator('#tabs .tab[data-tab="diff"]').click()
     expect(page.locator("#diff-head")).to_contain_text("1 of 2", timeout=10_000)
     got = _hits(page, 44)

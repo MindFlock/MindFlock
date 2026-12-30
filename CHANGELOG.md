@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to end on the first sound after the pause, so its last words became a
   second send. The pause is now timed by the clock, not by the sound the
   muted microphone still sends.
+- On the phone, a tap on ^C while output streams is no longer lost on a
+  slow phone: the terminal's rows now wait for the press, like the rest of
+  the page. And the terminal's hidden text box, which sits at the cursor
+  and with some fonts reached into the keys row, no longer takes a tap
+  meant for a key.
 ### Projects: when it will be done, and how far it goes by itself
 
 - Each project says when it will be done, with the reason beside it in

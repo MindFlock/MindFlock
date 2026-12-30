@@ -220,6 +220,7 @@
     fit = FitAddon ? new FitAddon() : null;
     if (fit) term.loadAddon(fit);
     term.open(termHost);
+    holdTermDraws(term);
 
     // Keystrokes -> ws. When the sticky Ctrl is armed, fold the next printable
     // char into its control code (e.g. "c" -> 0x03) the way a real Ctrl would.
@@ -283,6 +284,23 @@
   var termHeld = [];
   function termLater(name, again) {
     return !!(window.MindFlockPress && window.MindFlockPress.hold(name, again));
+  }
+  // Output written just before the finger went down is drawn by xterm on a
+  // later animation frame: its rows change during the press all the same (a
+  // loaded phone, 36 ms after the finger went down). So xterm's row drawing
+  // waits for the press too, and the whole screen is drawn once it ends. The
+  // vendored xterm draws rows through its render service's _renderRows,
+  // called through `this` from the frame it queued
+  // (tests/unit/test_mobile_press.py holds that); an xterm without it draws
+  // as before.
+  function holdTermDraws(t) {
+    var rs = t && t._core && t._core._renderService;
+    if (!rs || typeof rs._renderRows !== "function") return;
+    var draw = rs._renderRows;
+    rs._renderRows = function (start, end) {
+      if (termLater("term-draw", function () { if (t === term) t.refresh(0, t.rows - 1); })) return;
+      return draw.call(rs, start, end);
+    };
   }
   function termWrite(sock, data) {
     if (sock !== ws || !term) return;

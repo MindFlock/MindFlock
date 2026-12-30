@@ -653,6 +653,13 @@ html, body {
    panning — mobile.js translates them into tmux scrollback (SGR wheel ticks). */
 #term { position: absolute; inset: 0; padding: 4px 6px; touch-action: none; }
 #term .xterm { height: 100%; }
+/* xterm keeps its hidden text box at the cursor, a cell's size; with some
+   fonts (Linux's) that cell reaches past the terminal into the keys row and
+   took the press meant for a key. The terminal clips what it holds (clip:
+   never scrolled, as hidden would be when the box takes focus), and the box
+   takes no press: a tap on the terminal still focuses it (xterm's own). */
+#term { overflow: clip; }
+#term .xterm-helpers, #term .xterm-helper-textarea { pointer-events: none; }
 
 /* --- reader: "Aa" over the terminal's top right, and the page it opens --- */
 #read-btn {
