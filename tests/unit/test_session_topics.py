@@ -16,6 +16,7 @@ from backend.web.core import prompt_router as pr
 from backend.web.core import session_topics as st
 
 from . import router_fleet_corpus as C
+from tests._timing import cheapest
 
 
 def _rows():
@@ -229,15 +230,15 @@ def test_fits_is_fast_on_30_sessions():
         r["title"] = "%s-%d" % (r["title"], i)
         rows.append(r)
     st.fits("warm up the cache once", rows, now=C.NOW)
-    took = []
-    for text in (
-        "the csv exprot times out for big acounts again",
-        "Header.tsx sticky on scroll pls and also the toggle flickers",
-        "write a k6 load test for the public api",
-    ):
-        t0 = time.perf_counter()
-        st.fits(text, rows, here=rows[0]["title"], now=C.NOW)
-        took.append(time.perf_counter() - t0)
+    # Each text's CPU cost, the best of three (tests/_timing.py).
+    took = [
+        cheapest(lambda: st.fits(text, rows, here=rows[0]["title"], now=C.NOW))
+        for text in (
+            "the csv exprot times out for big acounts again",
+            "Header.tsx sticky on scroll pls and also the toggle flickers",
+            "write a k6 load test for the public api",
+        )
+    ]
     assert max(took) < 0.05, took
 
 

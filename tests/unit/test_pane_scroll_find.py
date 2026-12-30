@@ -178,22 +178,38 @@ def tui(monkeypatch):
         subprocess.run(
             [*tmux, "set-option", "-t", name, "window-size", "latest"], check=True
         )
-        for _ in range(100):
-            out = subprocess.run(
+        # Ready = the app grabbed the mouse AND drew its bottom screen. A
+        # fixed nap here was a race on a busy runner: a test could start
+        # before the app was there, and an index that never ran passed for
+        # one that did.
+        last = f"line {N_LINES - 1}:"
+        ready = _wait_until(
+            lambda: subprocess.run(
                 [*tmux, "display-message", "-p", "-t", name, "#{mouse_any_flag}"],
                 capture_output=True,
                 text=True,
-            )
-            if out.stdout.strip() == "1":
-                break
-            time.sleep(0.05)
-        time.sleep(0.2)
+            ).stdout.strip()
+            == "1"
+            and last in "\n".join(_screen(tmux, name))
+        )
+        assert ready, "the fake TUI never grabbed the mouse and drew"
         return name
 
     yield start, tmux
     subprocess.run([*tmux, "kill-server"], capture_output=True)
     tmpdir = os.environ.get("TMUX_TMPDIR") or "/tmp"
     Path(tmpdir, f"tmux-{os.getuid()}", sock).unlink(missing_ok=True)
+
+
+def _wait_until(cond, cap=20.0):
+    """Poll ``cond`` until it holds or ``cap`` seconds pass; its last value.
+    The cap is generous: it only bounds a failure, a pass returns at once."""
+    deadline = time.monotonic() + cap
+    while True:
+        got = cond()
+        if got or time.monotonic() > deadline:
+            return got
+        time.sleep(0.05)
 
 
 def _screen(tmux, name):
@@ -310,18 +326,17 @@ def test_close_returns_to_the_bottom(tui, app):
 
 
 @needs_tmux
-def test_cancel_stops_a_running_index(tui):
+def test_cancel_stops_a_running_index(tui, monkeypatch):
     start, tmux = tui
     name = start(**APPS["wheel"])
+    tall = _went_tall(monkeypatch)
     got = {}
     t = threading.Thread(target=lambda: got.update(sf.find(name, "needle", "prepare")))
-    t0 = time.monotonic()
     t.start()
-    time.sleep(0.3)
+    assert tall.wait(20), "the index never went tall"
     sf.find(name, "needle", "cancel")
-    t.join(10)
+    t.join(20)
     assert got.get("status") == "cancelled"
-    assert time.monotonic() - t0 < 5
     # The tall window never outlives the step that made it.
     out = subprocess.run(
         [*tmux, "display-message", "-p", "-t", name, "#{window_height}"],
@@ -363,7 +378,8 @@ def test_observe_folds_new_output_into_the_index(tui):
     sf.find(name, "needle", "prepare")
     before = len(sf._states[name].index.lines)
     subprocess.run([*tmux, "send-keys", "-t", name, "-l", "+++"], check=True)
-    time.sleep(0.3)
+    fresh = f"line {N_LINES + 2}: fresh needle"
+    assert _wait_until(lambda: fresh in "\n".join(_screen(tmux, name)))
     sf.observe(name)
     lines = sf._states[name].index.lines
     assert len(lines) == before + 3
@@ -399,17 +415,18 @@ def test_background_index_is_announced_and_leaves_everything_as_it_was(tui):
 
 
 @needs_tmux
-def test_human_input_cancels_a_background_index(tui):
+def test_human_input_cancels_a_background_index(tui, monkeypatch):
     start, tmux = tui
     name = start(**APPS["wheel"])  # slow enough to catch mid-sweep
+    tall = _went_tall(monkeypatch)
     said = []
     t = threading.Thread(
         target=lambda: said.append(sf.background_index(name, lambda on: None))
     )
     t.start()
-    time.sleep(0.5)
+    assert tall.wait(20), "the index never went tall"
     sf.cancel_background(name)
-    t.join(10)
+    t.join(20)
     assert said == [False]
     assert sf.needs_index(name)
     out = subprocess.run(
@@ -424,17 +441,41 @@ def test_human_input_cancels_a_background_index(tui):
 
 
 def _size(tmux, name):
-    out = subprocess.run(
-        [*tmux, "display-message", "-p", "-t", name, "#{window_height}"],
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    opt = subprocess.run(
-        [*tmux, "show-options", "-wv", "-t", name, "window-size"],
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    return out, opt
+    """``(window height, window-size)``. A read tmux refused carries its
+    error in place of the value, so a failure says what tmux answered (an
+    empty window-size is also what a window that never had it set reads)."""
+
+    def _read(*args):
+        out = subprocess.run([*tmux, *args], capture_output=True, text=True)
+        if out.returncode != 0:
+            return f"<tmux rc={out.returncode}: {out.stderr.strip()}>"
+        return out.stdout.strip()
+
+    return (
+        _read("display-message", "-p", "-t", name, "#{window_height}"),
+        _read("show-options", "-wv", "-t", name, "window-size"),
+    )
+
+
+def _size_comes_back(tmux, name, want=("24", "latest")):
+    """The window's size once it is ``want`` again (or what it is after the
+    cap): the window must come back, not within one tmux round trip."""
+    return _wait_until(lambda: _size(tmux, name) == want and want) or _size(tmux, name)
+
+
+def _went_tall(monkeypatch):
+    """An Event set by the first resize to an index height, so a test acts
+    mid-index rather than after a nap it hopes is long enough."""
+    tall = threading.Event()
+    real = sf._Pane.resize
+
+    def resize(self, h):
+        real(self, h)
+        if h in sf.TALL_TRY:
+            tall.set()
+
+    monkeypatch.setattr(sf._Pane, "resize", resize)
+    return tall
 
 
 @needs_tmux
@@ -445,14 +486,17 @@ def test_a_cancel_while_going_tall_puts_the_window_back(tui, monkeypatch):
     start, tmux = tui
     name = start(**APPS["keys"])
     real = sf._Pane.resize
+    heights = []
 
     def resize_then_cancel(self, h):
         real(self, h)
+        heights.append(h)
         self.cancel.set()
 
     monkeypatch.setattr(sf._Pane, "resize", resize_then_cancel)
     assert sf.background_index(name, lambda on: None) is False
-    assert _size(tmux, name) == ("24", "latest")
+    assert heights and heights[0] in sf.TALL_TRY, heights  # it did go tall
+    assert _size_comes_back(tmux, name) == ("24", "latest")
 
 
 @needs_tmux

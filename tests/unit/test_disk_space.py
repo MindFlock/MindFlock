@@ -48,7 +48,7 @@ def _fake_fs(monkeypatch, disks, *, hang=(), fail=()):
 
     def statvfs(path):
         if path in hang:
-            gate.wait(5)
+            gate.wait(60)  # a wait for it is a minute: far past any bound
             raise OSError("gave up")
         if path in fail or path not in disks:
             raise PermissionError(path)
@@ -146,7 +146,7 @@ def test_wsl_windows_drive_that_hangs_is_skipped_quickly(monkeypatch):
     took = time.monotonic() - t0
     gate.set()
     assert (got["free_mb"], got["where"]) == (40 * GB, "this disk")
-    assert took < 1.5
+    assert took < 10  # the 0.2 s timeout, not the hung drive's minute
 
 
 def test_a_hung_read_is_not_started_again_while_it_hangs(monkeypatch):
@@ -181,14 +181,14 @@ def test_reading_never_blocks_on_a_hung_disk(monkeypatch):
     gate = threading.Event()
 
     def slow(**_kw):
-        gate.wait(5)
+        gate.wait(60)
         return {"free_mb": 1, "total_mb": 2, "level": "critical", "where": "this disk"}
 
     monkeypatch.setattr(D, "read_now", slow)
     t0 = time.monotonic()
     first = D.reading(wait=0.1)
     again = D.reading(wait=0.1)
-    assert time.monotonic() - t0 < 1.0
+    assert time.monotonic() - t0 < 10  # two 0.1 s waits, not the minute
     assert first == again == D.unknown()
     gate.set()
 
@@ -444,7 +444,7 @@ def test_held_mb_is_measured_off_the_request_path_once_an_hour(monkeypatch):
 
     def slow_path():
         calls.append(1)
-        gate.wait(5)
+        gate.wait(60)
         return "/mnt/d/wsl/x/ext4.vhdx"
 
     monkeypatch.setattr(D, "_is_wsl", lambda: True)
@@ -453,7 +453,7 @@ def test_held_mb_is_measured_off_the_request_path_once_an_hour(monkeypatch):
     t0 = time.monotonic()
     assert D.held_mb() is None  # nothing yet, and no waiting for it
     assert D.held_mb() is None  # a second call starts no second look
-    assert time.monotonic() - t0 < 0.5
+    assert time.monotonic() - t0 < 10  # a wait for the look is a minute
     gate.set()
     for _ in range(100):
         if D._vhdx["at"] is not None:

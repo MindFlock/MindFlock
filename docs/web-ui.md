@@ -249,7 +249,8 @@ before any other card, even in the moment before the server lists its ask.
   and **Later**. A prompt with its own answers shows them as on Needs you,
   numbered, every one in sight ("1. Yes", "3. No, and tell Claude what to
   do differently"): one wording for the same answer in both places, and Y
-  and N still answer a plain one. Yes and No buttons are there only for a
+  and N still answer a plain one; **Answer in Needs you** under them opens
+  the whole card there. Yes and No buttons are there only for a
   plain, safe pair whose labels fit and that has no answers of its own; a
   push, a PR, a merge or a choice is answered in Needs you. A question too
   long for three lines says **Read it** and is never shown cut.
@@ -266,6 +267,10 @@ before any other card, even in the moment before the server lists its ask.
     the keyboard, its last lines are left free (the card goes to that pane's
     top right, under its tabs, or folds; the notices sit above those lines).
     Only a terminal's lines may lie under it, never a pane's own buttons.
+  - Its ways out: Escape gives the keys back to what had them; a click
+    elsewhere goes there; going to it takes no history entry, so Back
+    changes place as it would without it; after a reload it is there again
+    but does not take the keys; Later stays later after a reload.
 - **Your answers** lists what you answered. An answer you give while it is
   open shows there at once.
 

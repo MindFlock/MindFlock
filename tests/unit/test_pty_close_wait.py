@@ -24,19 +24,27 @@ def _spawn(argv):
     return handle
 
 
-def test_close_does_not_wait_out_a_fixed_delay():
+def test_close_does_not_wait_out_a_fixed_delay(monkeypatch):
     # `cat` on a PTY exits on the hangup the close delivers, like a tmux client.
-    took = []
+    # ptyprocess's close sleeps a fixed ``delayafterclose`` before it looks at
+    # the child: set to a value nothing else sleeps, every sleep is recorded,
+    # and that one must never be among them. (Timing the close instead put a
+    # 0.08 s bound next to a 0.1 s fault, with the child's exit in between.)
+    slept: list = []
+    real_sleep = time.sleep
+    monkeypatch.setattr(time, "sleep", lambda s: (slept.append(s), real_sleep(s))[1])
     for _ in range(3):
         handle = _spawn(["cat"])
         proc = handle._proc
-        time.sleep(0.05)
-        t0 = time.monotonic()
+        proc.delayafterclose = FIXED
+        real_sleep(0.05)
         handle.close()
-        took.append(time.monotonic() - t0)
         assert not proc.isalive()
         assert proc.closed and handle.closed
-    assert min(took) < 0.08, took
+    assert FIXED not in slept, slept
+
+
+FIXED = 0.37  # ptyprocess's delayafterclose, made easy to spot
 
 
 def test_close_still_kills_a_child_that_ignores_the_hangup():

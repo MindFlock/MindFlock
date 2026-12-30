@@ -23,6 +23,7 @@ from starlette.websockets import WebSocketDisconnect
 from backend.session import mux
 from backend.web import server
 from backend.web.core import terminal_ws as tw
+from tests._timing import returns_within
 
 
 # --------------------------------------------------------------------------- #
@@ -248,17 +249,20 @@ def test_a_guests_keys_go_by_send_keys_and_terminal_replies_by_the_writer(
 
 
 class _SlowProc(_FakeProc):
-    """ptyprocess's sleeps, exaggerated: a detach ON the loop would hold it."""
+    """ptyprocess's sleeps, exaggerated: terminate and close wait until the
+    test opens ``gate``, so a detach ON the loop holds it for as long as the
+    test likes, not for a second a busy runner can blur."""
 
     events: list = []
+    gate = threading.Event()
 
     def terminate(self, force=False):
-        time.sleep(1.0)
+        _SlowProc.gate.wait(30)
         _SlowProc.events.append("terminate")
         return super().terminate(force)
 
     def close(self, force=True):
-        time.sleep(1.0)
+        _SlowProc.gate.wait(30)
         _SlowProc.events.append("close")
         super().close(force)
 
@@ -274,17 +278,20 @@ def test_the_terminal_detaches_through_reap_off_the_loop(
         lambda proc, writer=None: (reaped.append((proc, writer)), real(proc, writer)),
     )
     monkeypatch.setattr(_SlowProc, "events", [])
+    monkeypatch.setattr(_SlowProc, "gate", threading.Event())
     spawner["make"] = _SlowProc
     spawner["release"].set()
-    t0 = time.monotonic()
-    with one_loop.websocket_connect("/api/instances/w/terminal") as ws:
-        _within(ws.receive_text)
-        t0 = time.monotonic()
-    # Two seconds of terminate + close, and the loop answers at once.
-    assert _within(lambda: _answered(one_loop), timeout=1.5) == 404
-    assert time.monotonic() - t0 < 1.5
-    proc = spawner["procs"][0]
-    assert proc.closed.wait(5)
+    try:
+        with one_loop.websocket_connect("/api/instances/w/terminal") as ws:
+            _within(ws.receive_text)
+        # terminate + close are held, and the loop answers meanwhile: a
+        # detach on the loop would hold it until the gate opens.
+        assert _answered(one_loop) == 404
+        proc = spawner["procs"][0]
+        assert not proc.closed.is_set()  # still detaching when it answered
+    finally:
+        _SlowProc.gate.set()
+    assert proc.closed.wait(10)
     assert _SlowProc.events == ["terminate", "close"]
     assert len(reaped) == 1
     assert reaped[0][0] is proc
@@ -300,15 +307,20 @@ def test_the_shell_detaches_through_reap_off_the_loop(spawner, one_loop, monkeyp
         lambda proc, writer=None: (reaped.append((proc, writer)), real(proc, writer)),
     )
     monkeypatch.setattr(_SlowProc, "events", [])
+    monkeypatch.setattr(_SlowProc, "gate", threading.Event())
     spawner["make"] = _SlowProc
     spawner["release"].set()
-    with one_loop.websocket_connect("/api/instances/w/shell") as ws:
-        _within(ws.receive_text)
-        t0 = time.monotonic()
-    assert _within(lambda: _answered(one_loop), timeout=1.5) == 404
-    assert time.monotonic() - t0 < 1.5
-    proc = spawner["procs"][0]
-    assert proc.closed.wait(5)
+    try:
+        with one_loop.websocket_connect("/api/instances/w/shell") as ws:
+            _within(ws.receive_text)
+        # terminate + close are held, and the loop answers meanwhile: a
+        # detach on the loop would hold it until the gate opens.
+        assert _answered(one_loop) == 404
+        proc = spawner["procs"][0]
+        assert not proc.closed.is_set()  # still detaching when it answered
+    finally:
+        _SlowProc.gate.set()
+    assert proc.closed.wait(10)
     assert _SlowProc.events == ["terminate", "close"]
     # pump_pty's proc.terminate(force=True) went through detaching: reap got
     # the client itself, not the wrapper.
@@ -494,10 +506,8 @@ def test_a_write_to_a_client_that_is_not_reading_never_blocks():
     proc.mine.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
     writer = tw.PtyWriter(proc)
     big = bytes(range(256)) * 4096  # 1 MiB: far past any socket buffer
-    t0 = time.monotonic()
-    writer.write(big)
-    writer.write(b"END")
-    assert time.monotonic() - t0 < 0.1
+    # Nobody reads yet: a write on this thread would stay stuck for good.
+    assert returns_within(lambda: (writer.write(big), writer.write(b"END")))
     got = b""
     proc.peer.settimeout(5)
     while not got.endswith(b"END"):
@@ -510,17 +520,24 @@ def test_a_write_to_a_client_that_is_not_reading_never_blocks():
 def test_reap_returns_at_once_and_closes_after_the_writer():
     proc = _FakeProc()
     slow = proc.terminate
+    go = threading.Event()
+    caller = threading.get_ident()
+    on_caller: list = []
 
     def terminate(force=False):
-        time.sleep(0.3)  # ptyprocess sleeps 0.1 s per signal it tries
+        if threading.get_ident() == caller:
+            on_caller.append(True)  # reap killed it on its caller: fail fast
+        else:
+            go.wait(10)  # ptyprocess sleeps 0.1 s per signal it tries
         return slow(force)
 
     proc.terminate = terminate
     writer = tw.PtyWriter(proc)
     writer.write(b"x")
-    t0 = time.monotonic()
     tw.reap(proc, writer)
-    assert time.monotonic() - t0 < 0.05
+    # Back while terminate is still held, and not by running it here.
+    assert on_caller == [] and not proc.terminated.is_set()
+    go.set()
     assert proc.closed.wait(5)
     assert proc.terminated.is_set()
     assert writer.join(1)
@@ -683,18 +700,17 @@ def test_a_zero_timeout_gives_up_at_once_and_leaks_nothing(slots):
     made = []
 
     def spawn():
-        hold.wait(10)
+        hold.wait(30)
         made.append(_FakeProc())
         return made[-1]
 
     async def main():
         await tw.attach_off_loop(spawn, timeout=0)
 
-    t0 = time.monotonic()
     try:
         with pytest.raises(tw.AttachTimeout):
             asyncio.run(main())
-        assert time.monotonic() - t0 < 1.0
+        assert made == []  # gave up while the spawn was still stuck
     finally:
         hold.set()
     _until(lambda: _free(slots) == tw.MAX_CONCURRENT_ATTACHES)
@@ -827,12 +843,15 @@ def test_terminate_swallows_a_failing_client_and_needs_no_close():
 def test_detaching_reaps_off_loop_for_a_gentle_terminate_too():
     proc = _FakeProc()
     proc.isalive = lambda: True
+    slow = proc.terminate
+    go = threading.Event()
+    proc.terminate = lambda force=False: (go.wait(10), slow(force))[1]
     wrapped = tw.detaching(proc)
     assert wrapped.isalive() is True
     assert wrapped.fd == proc.fd
-    t0 = time.monotonic()
     assert wrapped.terminate() is True  # force=False: still a full detach
-    assert time.monotonic() - t0 < 0.05
+    assert not proc.terminated.is_set()  # handed off, not done here
+    go.set()
     assert proc.terminated.wait(5)
     assert proc.closed.wait(5)
 

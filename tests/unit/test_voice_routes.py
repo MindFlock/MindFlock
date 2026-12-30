@@ -882,9 +882,10 @@ def test_output_never_waits_long_for_the_activity(env, monkeypatch, view):
     _write_reply("Say: Shall I push?", ts=1700000001)
     inst = server.ENGINE.instances["w"]
     monkeypatch.setattr(server, "_ACTIVITY_WAIT_S", 0.05)
+    busy = threading.Event()  # the CLI's list answers once this is set
 
     def slow(i, title):
-        threading.Event().wait(1.0)  # the fixture makes time.sleep instant
+        busy.wait(60)  # the fixture makes time.sleep instant
         return "working"
 
     monkeypatch.setattr(server, "_agent_activity_cached", slow)
@@ -899,10 +900,14 @@ def test_output_never_waits_long_for_the_activity(env, monkeypatch, view):
         first = await ask()
         # An expired memo of this very session: old, but its own.
         server._probe_seed("activity", inst, "idle")
-        return first, await ask()
+        second = await ask()
+        busy.set()  # only now: both answered while the list was still busy
+        return first, second
 
     (took, body), (took2, body2) = asyncio.run(both())
-    assert took < 0.8 and took2 < 0.8
+    # Waiting for the list would be its minute: a tenth of a minute is room
+    # for a busy runner (the list used to take 1 s against a 0.8 s bound).
+    assert took < 10 and took2 < 10
     assert body["text"] and body["activity"] == ""
     assert body2["activity"] == "idle"
     server._PROBE_CACHE.pop(("activity", "w"), None)

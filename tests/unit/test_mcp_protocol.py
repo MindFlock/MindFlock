@@ -171,9 +171,10 @@ class TestInitialize:
     def test_server_discover_before_initialize_is_an_immediate_error(self, h):
         # The 2026-07-28 dual-era probe: silence would stall every session
         # start for the probe timeout, so it must be answered at once.
+        # Silence fails the call (10 s); an answer comes well inside half.
         start = time.monotonic()
-        resp = h.call("server/discover", {}, timeout=1.0)
-        assert time.monotonic() - start < 1.0
+        resp = h.call("server/discover", {}, timeout=10.0)
+        assert time.monotonic() - start < 5
         assert resp["error"]["code"] == protocol.METHOD_NOT_FOUND
         assert "result" not in resp
 

@@ -332,7 +332,7 @@ def pane(monkeypatch):
             tmux("send-keys", "-t", "=vs:", "-l", "line %d" % i)
             tmux("send-keys", "-t", "=vs:", "Enter")
         monkeypatch.setattr(va, "TMUX", base)
-        deadline = time.time() + 5
+        deadline = time.time() + 20  # generous: a busy runner's tmux
         while time.time() < deadline:
             if "line 119" in tmux("capture-pane", "-p", "-t", "=vs:").stdout:
                 break
@@ -413,7 +413,7 @@ def test_real_typing_after_a_voice_scroll_reaches_the_app(pane):
     assert done.returncode == 0, done.stderr
     assert _view(tmux)[0] is False
     mux.run([*va.TMUX, "send-keys", "-t", target, "Enter"], timeout=10)
-    deadline = time.time() + 5
+    deadline = time.time() + 20  # generous: a busy runner's tmux
     while time.time() < deadline:
         if "qhello" in tmux("capture-pane", "-p", "-t", target).stdout:
             break
@@ -429,7 +429,7 @@ def test_real_scroll_of_a_mouse_app_sends_wheel_reports(pane):
     tmux(
         "respawn-pane", "-k", "-t", target, "printf '\\033[?1000h\\033[?1006h'; cat -v"
     )
-    deadline = time.time() + 5
+    deadline = time.time() + 20  # generous: a busy runner's tmux
     while time.time() < deadline:
         flags = tmux("display-message", "-p", "-t", target, "#{mouse_any_flag}").stdout
         if flags.strip() == "1":
@@ -437,7 +437,7 @@ def test_real_scroll_of_a_mouse_app_sends_wheel_reports(pane):
         time.sleep(0.05)
     assert va.scroll(target, "up", "line") is True
     assert _view(tmux)[0] is False
-    deadline = time.time() + 5
+    deadline = time.time() + 20  # generous: a busy runner's tmux
     while time.time() < deadline:
         if "[<64;" in tmux("capture-pane", "-p", "-t", target).stdout:
             break

@@ -181,7 +181,7 @@ def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(
     reaped = threading.Event()
 
     def slow_reap(tree, wait=0):
-        release.wait(5)
+        release.wait(60)  # waiting for the reap would be a minute
         reaped.set()
         return 1
 
@@ -191,7 +191,7 @@ def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(
     assert sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL) is None
     took = time.monotonic() - t0
     try:
-        assert took < 1.0
+        assert took < 10
         assert srv.killed == ["a"] and srv.republished == [
             "a"
         ]  # the row already says asleep
@@ -307,7 +307,7 @@ def merging(monkeypatch, tmp_path):
     def run(argv, **kw):
         seen.calls.append(list(argv[:4]))
         if argv[0] == "git" and "fetch" in argv:
-            seen.release.wait(5)
+            seen.release.wait(60)  # waiting for the fetch would be a minute
             seen.fetched.set()
             return SimpleNamespace(returncode=0, stdout=b"")
         return SimpleNamespace(returncode=0, stdout=b"merged")
@@ -326,7 +326,7 @@ def test_merge_answers_when_the_merge_landed_not_when_the_fetch_did(
     took = time.monotonic() - t0
     assert resp.status_code == 200
     assert json.loads(bytes(resp.body)) == {"ok": True, "base": "main"}
-    assert took < 2.0 and not merging.fetched.is_set()
+    assert took < 10 and not merging.fetched.is_set()
     assert merging.calls[0][:3] == ["gh", "pr", "merge"]
     merging.release.set()
     assert merging.fetched.wait(5)

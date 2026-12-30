@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import inspect
 import os
+import threading
 import time
 import types
 from array import array
@@ -18,6 +19,7 @@ import pytest
 from backend.web.core import speech
 from backend.web.core import speech_moonshine as sm
 from backend.web.core import speech_stream as ss
+from tests._timing import returns_within
 
 RATE = ss.RATE
 
@@ -370,14 +372,21 @@ class TestWakeJoin:
 # The final: whisper writes the text, Moonshine hears the control words
 # --------------------------------------------------------------------------- #
 class Accurate:
-    def __init__(self, text="whisper text", fail=False, delay=0.0):
+    """Whisper's stand-in. ``gate``: a pass waits until the test opens it
+    (at most 30 s), so "never waits for whisper" is checked as "came back
+    while whisper was still held", not against a delay a busy runner blurs."""
+
+    def __init__(self, text="whisper text", fail=False, delay=0.0, gate=None):
         self.text = text
         self.fail = fail
         self.delay = delay
+        self.gate = gate
         self.calls: list = []
 
     def __call__(self, audio):
         self.calls.append(len(audio))
+        if self.gate is not None:
+            self.gate.wait(30)
         if self.delay:
             time.sleep(self.delay)
         if self.fail:
@@ -443,13 +452,17 @@ class TestFinalPolicy:
 
     def test_a_slow_pass_is_waited_for_at_most_the_timeout(self, monkeypatch):
         monkeypatch.setattr(ss, "FINAL_TIMEOUT_S", 0.05)
-        acc = Accurate("too late", delay=0.5)
+        acc = Accurate("too late", gate=threading.Event())
         st, _t = make([[(1, "Some dictation here.", True)]], accurate=acc)
         st.feed(loud(1.5))
         st.feed(quiet(0.6))
-        t0 = time.monotonic()
-        out = st.finish()
-        assert time.monotonic() - t0 < 0.4
+        got = {}
+        try:
+            # Gave up at the timeout while whisper was still busy.
+            assert returns_within(lambda: got.update(out=st.finish()))
+        finally:
+            acc.gate.set()
+        out = got["out"]
         # Moonshine's words are never the text: no final, the reason instead.
         assert out == {
             "committed": "",
@@ -633,14 +646,20 @@ class TestControlWords:
             "Next one.",
         ],
     )
-    def test_a_control_only_phrase_never_waits_for_whisper(self, said):
-        acc = Accurate("whisper text", delay=1.0)
+    def test_a_control_only_phrase_never_waits_for_whisper(self, said, monkeypatch):
+        # A wait for whisper would last the whole minute, far past the cap.
+        monkeypatch.setattr(ss, "FINAL_TIMEOUT_S", 60)
+        acc = Accurate("whisper text", gate=threading.Event())
         st, _t = make([[(1, said, True)]], accurate=acc)
         st.feed(loud(0.5))
         st.feed(quiet(0.6))  # an early pass may have started: it is dropped
-        t0 = time.monotonic()
-        out = st.finish()
-        assert time.monotonic() - t0 < 0.3
+        got = {}
+        try:
+            # Back while whisper is held: it was never waited for.
+            assert returns_within(lambda: got.update(out=st.finish()))
+        finally:
+            acc.gate.set()
+        out = got["out"]
         assert out["final"] == out["heard"] == said and out["final_by"] == "moonshine"
 
     def test_a_switch_to_a_name_takes_whispers_words(self):

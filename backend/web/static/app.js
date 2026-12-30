@@ -166523,6 +166523,7 @@ function MakePrDialog() {
 //#region src/components/decisions/CornerCard.tsx
 var PromptMoved = class extends Error {};
 var CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
+var CORNER_OPEN = "Answer in Needs you";
 function cornerFace(card) {
 	return {
 		key: card.id,
@@ -167407,7 +167408,14 @@ function CornerCard() {
 							children: NO_KEY
 						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: yesKey(card) }))]
 					}),
-					!block && answerBtn
+					!block && answerBtn,
+					block && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("quiet", "sm") + " corner-open",
+						title: "Opens this card in Needs you",
+						onClick: openCard,
+						children: CORNER_OPEN
+					})
 				]
 			}),
 			!fold && line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {

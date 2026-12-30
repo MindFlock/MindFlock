@@ -285,12 +285,12 @@ def test_a_long_unterminated_string_is_not_rescanned_quadratically():
 
     t = Term(80, 24)
     chunk = "A" * 4096
-    started = _time.monotonic()
+    started = _time.process_time()  # CPU time: ~0.03 s now, ~11 s before
     t.feed("\x1b]52;c;")
     for _ in range(240):  # just under the 1 MiB pending cap
         t.feed(chunk)
     t.feed("\x07after")
-    took = _time.monotonic() - started
+    took = _time.process_time() - started
     assert "after" in t.render(0)
     assert took < 3.0, took
 

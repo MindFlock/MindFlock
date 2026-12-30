@@ -479,8 +479,9 @@ async def test_stalled_tcp_dropped_at_deadline(make_node):
     await a.listen()
     reader, writer = await asyncio.open_connection("127.0.0.1", a.port)
     t0 = time.monotonic()
-    assert await closed_by_peer(reader, timeout=3)
-    assert time.monotonic() - t0 < 2
+    # Its own 0.3 s, never the 10 s default: half that is room enough.
+    assert await closed_by_peer(reader, timeout=8)
+    assert time.monotonic() - t0 < transport.HANDSHAKE_TIMEOUT / 2
     assert await eventually(lambda: a.t._unauth == 0)
     writer.close()
 

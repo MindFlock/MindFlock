@@ -37,6 +37,7 @@ from backend.web.core import events as events_mod
 from backend.web.core import proc as proc_mod
 from backend.web.core.events import EventBus
 from backend.web.core.state_events import DialogRow, DialogWatch
+from tests._timing import cheapest
 
 DATA = Path(__file__).parent / "data" / "dialogs"
 CODEX_EXEC = (DATA / "codex_exec.screen.txt").read_text()
@@ -1535,12 +1536,12 @@ def test_dialog_watch_rows_resolves_a_provider_only_for_watched_rows(srv, monkey
     resolved = []
     real = providers.resolve
     monkeypatch.setattr(providers, "resolve", lambda p: resolved.append(p) or real(p))
-    t0 = time.perf_counter()
     for _ in range(10):
         rows = server._dialog_watch_rows()
-    spent = (time.perf_counter() - t0) / 10
     assert sorted(r.title for r in rows) == sorted(watched | {"s44"})
     assert len(resolved) == 10 * 4  # one per watched row per call
+    # One call's CPU cost, the best of five (tests/_timing.py).
+    spent = cheapest(server._dialog_watch_rows, tries=5)
     assert spent < 0.05, spent  # generous: ms in practice
 
 

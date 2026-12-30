@@ -18,6 +18,7 @@ import pytest
 from backend.web import server
 from backend.web.core import agent_sessions
 from backend.web.core import proc
+from tests._timing import wait_until
 
 
 class FakeProc:
@@ -653,7 +654,6 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
     """On a scratch tmux server (its own -S socket, never the user's), the
     text arrives with its trailing semicolons."""
     import subprocess
-    import time
 
     import tempfile
 
@@ -668,22 +668,23 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
         check=True,
         env=env,
     )
+
+    def tmux_out(*args):
+        return subprocess.run(
+            base + list(args), capture_output=True, text=True, env=env
+        ).stdout
+
     try:
-        time.sleep(0.2)
+        # Once cat runs in the pane (not after a nap that hopes it does).
+        assert wait_until(
+            lambda: tmux_out("display", "-p", "-t", "t", "#{pane_current_command}")
+            .strip()
+            .endswith("cat")
+        )
         argv = agent_sessions.literal_keys_argv("t", "echo a; b;")
         subprocess.run(base + argv[1:], check=True, env=env)
-        screen = ""
-        for _ in range(20):
-            time.sleep(0.05)
-            screen = subprocess.run(
-                base + ["capture-pane", "-p", "-t", "t"],
-                capture_output=True,
-                text=True,
-                env=env,
-            ).stdout
-            if "b;" in screen:
-                break
-        assert "echo a; b;" in screen
+        wait_until(lambda: "b;" in tmux_out("capture-pane", "-p", "-t", "t"))
+        assert "echo a; b;" in tmux_out("capture-pane", "-p", "-t", "t")
     finally:
         subprocess.run(base + ["kill-session", "-t", "t"], env=env)
 

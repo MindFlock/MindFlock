@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A session whose tile lies under Home open large now gets its corner card;
   and in a grid of four, while you type, the card of a session not in the
   grid shows instead of staying hidden.
+- A corner card that shows a prompt's own answers has **Answer in Needs
+  you** under them again, the way to the whole card there; its ways out
+  (Escape, a click elsewhere, a tab, Back, reload, Later) are walked and
+  written down.
 - The corner card shows a prompt's own answers in the words Needs you uses
   ("1. Yes", "3. No, and tell Claude what to do differently"), every one in
   sight, where it said "Sure, just this once" and "No thanks…".

@@ -21,6 +21,7 @@ from backend.session.storage import GitWorktreeData, InstanceData, Status
 from backend.web.core import agent_state
 from backend.web.core import mailbox as mb
 from backend.web.core import prompt_queue as pq
+from tests._timing import wait_until
 
 
 def _mk_inst(title, wt, *, status=Status.Running, program="claude"):
@@ -454,25 +455,36 @@ def test_get_clamps_limit(env):
     assert len(_get(st, "w1", limit=10_000).json()["messages"]) == 3
 
 
-def test_long_poll_returns_as_soon_as_a_message_arrives(env):
-    _, st = env
+def test_long_poll_returns_as_soon_as_a_message_arrives(env, monkeypatch):
+    server, st = env
     seen_waiter = []
+    posted = []
+    # The poll is WATCHING once it has looked at the box's version (after
+    # its first fetch came back empty). Posting before that is answered by
+    # the first fetch and never tries the wake-on-post this test is about.
+    looks = []
+    real_version = server._mailbox.version
+    monkeypatch.setattr(
+        server._mailbox, "version", lambda t: (looks.append(t), real_version(t))[1]
+    )
 
     def later():
-        time.sleep(0.6)
+        # Once the poll is watching (not after a nap that hopes it is).
+        assert wait_until(lambda: "w1" in looks)
         seen_waiter.append(mb.waiter_active("w1"))
+        posted.append(time.monotonic())
         mb.post("w1", "here you go", sender="orch")
 
     t = threading.Thread(target=later)
     t.start()
-    t0 = time.monotonic()
-    out = _get(st, "w1", wait=10, mark_read=1).json()
-    elapsed = time.monotonic() - t0
+    out = _get(st, "w1", wait=30, mark_read=1).json()
+    answered = time.monotonic()
     t.join()
     assert [m["text"] for m in out["messages"]] == ["here you go"]
     assert out["messages"][0]["state"] == "read"
-    assert 0.5 <= elapsed < 4.0
     assert seen_waiter == [True]
+    # Soon after the post: sitting out the wait would be 30 s.
+    assert answered - posted[0] < 10
     # The poll ended, but the lane still holds through the tail.
     assert mb.waiter_active("w1") is True
     assert mb._WAITERS["w1"][0] == 0
@@ -500,30 +512,35 @@ def test_long_poll_times_out_empty(env):
     out = _get(st, "w1", wait=1).json()
     elapsed = time.monotonic() - t0
     assert out["messages"] == [] and out["unread"] == 0
-    assert 0.9 <= elapsed < 3.0
+    # Waited its second (never less), and not the 30 s most a wait may be.
+    assert 0.9 <= elapsed < 10
 
 
 def test_long_poll_returns_immediately_when_something_is_waiting(env):
     _, st = env
     _post(st, "w1", text="already here", delivery="inbox")
     t0 = time.monotonic()
-    out = _get(st, "w1", wait=10).json()
-    assert len(out["messages"]) == 1 and time.monotonic() - t0 < 2.0
+    out = _get(st, "w1", wait=30).json()
+    # Not the 30 s wait: a third of it is far more than an answer needs.
+    assert len(out["messages"]) == 1 and time.monotonic() - t0 < 10
 
 
 def test_long_poll_ends_when_the_recipient_goes_away(env):
     server, st = env
+    gone = []
 
     def later():
-        time.sleep(0.4)
+        # Once the poll is waiting: popped earlier, it is a 404, not this.
+        assert wait_until(lambda: mb.waiter_active("w1"))
+        gone.append(time.monotonic())
         server.ENGINE.instances.pop("w1", None)
 
     t = threading.Thread(target=later)
     t.start()
-    t0 = time.monotonic()
-    out = _get(st, "w1", wait=10).json()
+    out = _get(st, "w1", wait=30).json()
+    answered = time.monotonic()
     t.join()
-    assert out["messages"] == [] and time.monotonic() - t0 < 4.0
+    assert out["messages"] == [] and answered - gone[0] < 10
 
 
 def test_get_without_wait_registers_no_waiter(env):

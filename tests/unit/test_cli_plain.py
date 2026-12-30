@@ -19,6 +19,7 @@ from backend import cli, cli_plain, client
 from backend.web.core import decisions as D
 
 from tests.unit.test_decisions import NOW, _review, _row, _seven
+from types import SimpleNamespace
 
 BASE = "http://127.0.0.1:8765"
 
@@ -359,10 +360,23 @@ def test_wait_returns_within_two_seconds_of_the_finish(monkeypatch, capsys):
     """Acceptance: `wait csv-export --for review` returns within 2 s of the
     session finishing, at the real poll interval."""
     monkeypatch.setattr(cli_plain, "POLL_S", 1.0)
-    finish = time.monotonic() + 0.5
+    # The command's clock is virtual: its sleeps move it on, nothing else
+    # does, so "within 2 s" counts the polls it chose, not how busy the
+    # runner was (on the wall clock 1.5 s of room was all there was).
+    now = [1000.0]
+    monkeypatch.setattr(
+        cli_plain,
+        "time",
+        SimpleNamespace(
+            monotonic=lambda: now[0],
+            time=lambda: now[0],
+            sleep=lambda s: now.__setitem__(0, now[0] + s),
+        ),
+    )
+    finish = now[0] + 0.5
 
     def done():
-        return time.monotonic() >= finish
+        return now[0] >= finish
 
     _Api(
         monkeypatch,
@@ -372,7 +386,7 @@ def test_wait_returns_within_two_seconds_of_the_finish(monkeypatch, capsys):
         },
     )
     assert cli.main(["wait", "csv-export", "--for", "review"]) == 0
-    assert time.monotonic() - finish < 2.0
+    assert 0 <= now[0] - finish < 2.0
     assert REVIEW_HEADLINE in capsys.readouterr().out
 
 

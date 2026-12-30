@@ -275,7 +275,37 @@ def test_the_server_voice_never_hangs_never_doubles_and_keeps_its_clips():
 # sources sounding) and a fake phone voice. The waits are shrunk (the real
 # values are pinned by test_the_numbers_are_the_documented_ones); the code
 # reads them at call time, so a scenario may change them.
-_TTS_PRELUDE = r"""
+#
+# Time is virtual: Date.now and the timers run on milliseconds that jump to
+# the next timer whenever nothing else can run (no microtask left), so a
+# scenario's "took" is exactly the waits the code chose. On real timers it
+# was also how long a busy runner took to get round to them, and bounds like
+# "90 <= took < 200" raced it.
+_VIRTUAL_CLOCK = r"""
+var __vc = { now: 1700000000000, timers: [], seq: 0, armed: false, imm: setImmediate };
+Date.now = function () { return __vc.now; };
+setTimeout = function (fn, ms) {
+  var id = ++__vc.seq;
+  ms = Number(ms);
+  if (!(ms >= 1 && ms <= 2147483647)) ms = 1;   // node's own rule
+  __vc.timers.push({ id: id, at: __vc.now + ms, fn: fn, args: Array.prototype.slice.call(arguments, 2) });
+  __vcArm();
+  return id;
+};
+clearTimeout = function (id) { __vc.timers = __vc.timers.filter(function (t) { return t.id !== id; }); };
+function __vcArm() { if (!__vc.armed) { __vc.armed = true; __vc.imm(__vcStep); } }
+function __vcStep() {
+  __vc.armed = false;
+  if (!__vc.timers.length) return;
+  __vc.timers.sort(function (a, b) { return a.at - b.at || a.id - b.id; });
+  var t = __vc.timers.shift();
+  if (t.at > __vc.now) __vc.now = t.at;
+  t.fn.apply(null, t.args);
+  __vcArm();
+}
+"""
+
+_TTS_PRELUDE = _VIRTUAL_CLOCK + r"""
 var window = { AudioContext: function () {}, AbortController: AbortController, fetch: true };
 var VOICE_SPEAK_AHEAD = 2, VOICE_SPEAK_KEEP = 8, VOICE_CHUNK_GRACE_MS = 20;
 var VOICE_SPEAK_FETCH_MAX_MS = 150, VOICE_SPEAK_RESUME_MS = 50, VOICE_SPEAK_COLD_MAX_MS = 600;

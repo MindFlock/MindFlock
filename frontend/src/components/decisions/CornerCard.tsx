@@ -70,7 +70,7 @@ export const CORNER_FOOT_ARMED = "Y and N answer now. Esc goes back to your work
 export const CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your work.";
 export const CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";
 export const CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
-/** A card with no two answers here (a choice, a prompt MindFlock could not read). */
+/** The way to the whole card when the card shows the prompt's own answers. */
 export const CORNER_OPEN = "Answer in Needs you";
 
 /** A served card as the guard compares two of them (lib/deckHold
@@ -1132,6 +1132,12 @@ export function CornerCard() {
             </button>
           )}
           {!block && answerBtn}
+          {/* The answers are in the card; the whole card is in Needs you. */}
+          {block && (
+            <button type="button" className={btnClass("quiet", "sm") + " corner-open"} title="Opens this card in Needs you" onClick={openCard}>
+              {CORNER_OPEN}
+            </button>
+          )}
         </div>
       )}
       {!fold && line && (

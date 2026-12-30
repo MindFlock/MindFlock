@@ -13,6 +13,7 @@ from backend.web.core import home as core
 from backend.web.core import home_link as link
 from tests.unit.test_dispatch import client  # noqa: F401
 from tests.unit.test_home import ME, _grace, home  # noqa: F401
+from tests._timing import cheapest, returns_within
 
 
 def dev(key, host=None, reachable=True, proto=1, version="1.0.0"):
@@ -388,13 +389,17 @@ def test_not_home_opens_from_its_copy_without_waiting_on_home(fleet, monkeypatch
 
     async def slow_get(d, path):
         pulls.append(path)
-        await asyncio.sleep(3)
+        await asyncio.sleep(60)  # Home never answers in time
         return 0, None
 
     monkeypatch.setattr(link, "_get", slow_get)
     fleet.get("/api/home?limit=300")  # warm
-    t0 = _t.perf_counter()
-    r = fleet.get("/api/home?limit=300")
-    took = _t.perf_counter() - t0
+    # Without waiting on Home: answered while Home takes a minute, so a
+    # route that waited would be stuck far past the cap.
+    got = {}
+    assert returns_within(lambda: got.update(r=fleet.get("/api/home?limit=300")))
+    r = got["r"]
     assert r.status_code == 200 and len(r.json()["entries"]) == 300
+    # And cheaply: the CPU it costs, the best of three.
+    took = cheapest(lambda: fleet.get("/api/home?limit=300"))
     assert took < 0.2, took

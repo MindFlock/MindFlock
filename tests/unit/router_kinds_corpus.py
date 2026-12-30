@@ -643,9 +643,12 @@ def score_one(pieces: List[dict], want: List[str]) -> Tuple[str, str]:
     return "right", " ; ".join(_got(p)[1] for p in pieces)
 
 
-def score(pr, mk=None) -> Dict[str, object]:
+def score(pr, mk=None, tries: int = 1) -> Dict[str, object]:
     """Place every message of every fleet → counts, misses and the slowest
-    message (ms)."""
+    message (ms, and its text). With ``tries`` > 1 each message is placed that
+    many times and its time is the least of them: a pause that is not the
+    router's (another process, a GC) lands on one try, while a message that
+    is really slow is slow every time."""
     from backend.web.core import message_kind as _mk
 
     mk = mk or _mk
@@ -661,6 +664,7 @@ def score(pr, mk=None) -> Dict[str, object]:
     misses: List[str] = []
     per: Dict[str, Dict[str, int]] = {}
     slowest = 0.0
+    slowest_text = ""
     try:
         for fleet, (rows_of, projects, cases) in FLEETS.items():
             rows = rows_of()
@@ -673,15 +677,19 @@ def score(pr, mk=None) -> Dict[str, object]:
                 "wrong": 0,
             }
             for text, want, note in cases:
-                t0 = time.perf_counter()
-                pieces = pr.split(
-                    text,
-                    rows,
-                    settings={"model": "words"},
-                    guess=guess,
-                    projects=projects,
-                )
-                slowest = max(slowest, (time.perf_counter() - t0) * 1000)
+                took = []
+                for _ in range(max(1, tries)):
+                    t0 = time.perf_counter()
+                    pieces = pr.split(
+                        text,
+                        rows,
+                        settings={"model": "words"},
+                        guess=guess,
+                        projects=projects,
+                    )
+                    took.append((time.perf_counter() - t0) * 1000)
+                if min(took) > slowest:
+                    slowest, slowest_text = min(took), text
                 verdict, detail = score_one(pieces, want)
                 counts["messages"] += 1
                 counts[verdict] += 1
@@ -694,7 +702,13 @@ def score(pr, mk=None) -> Dict[str, object]:
                     )
     finally:
         mk.time = kept
-    return {"counts": counts, "per": per, "misses": misses, "slowest_ms": slowest}
+    return {
+        "counts": counts,
+        "per": per,
+        "misses": misses,
+        "slowest_ms": slowest,
+        "slowest_text": slowest_text,
+    }
 
 
 def report(pr) -> str:

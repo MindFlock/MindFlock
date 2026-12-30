@@ -1,0 +1,69 @@
+"""Time in tests, without races (docs/development.md "Tests and time").
+
+A test that fails because the machine was busy teaches people to rerun; a
+bound widened until it cannot fail guards nothing. These helpers keep the
+guard and take the runner out of it:
+
+* :func:`wait_until` — wait for a condition, with a generous cap, instead
+  of sleeping a fixed time and hoping it was long enough. A pass returns as
+  soon as the condition holds; the cap only bounds a failure.
+* :func:`returns_within` — "this call does not wait on X": hold X for far
+  longer than the cap, run the call on a thread, and see that it came back.
+  A call that waits stays stuck until X lets go, long after the cap.
+* :func:`cheapest` — a cost budget: the least time over a few runs, on this
+  process's CPU clock. A pause from elsewhere (another process on the core,
+  a GC) lands on one run; code that is really slow is slow every run.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any, Callable
+
+
+def wait_until(cond: Callable[[], Any], cap: float = 20.0, step: float = 0.02) -> Any:
+    """Poll ``cond`` until it is truthy or ``cap`` seconds pass; its last value."""
+    deadline = time.monotonic() + cap
+    while True:
+        got = cond()
+        if got or time.monotonic() > deadline:
+            return got
+        time.sleep(step)
+
+
+def returns_within(fn: Callable[[], Any], cap: float = 10.0) -> bool:
+    """Whether ``fn()`` returned (or raised) within ``cap`` seconds, run on a
+    daemon thread so a call that waits cannot hang the test."""
+    done = threading.Event()
+
+    def _run() -> None:
+        try:
+            fn()
+        finally:
+            done.set()
+
+    threading.Thread(target=_run, daemon=True).start()
+    return done.wait(cap)
+
+
+def cheapest(
+    fn: Callable[[], Any],
+    tries: int = 3,
+    clock: Callable[[], float] = time.process_time,
+) -> float:
+    """The least seconds ``fn()`` took over ``tries`` runs, by ``clock``.
+
+    ``time.process_time`` (the default) is this process's CPU time: it does
+    not count time the process sat waiting for a core, and it does count the
+    threads ``fn`` hands work to (a TestClient request runs the app on
+    another thread). It does NOT count sleeping or waiting on I/O, so "does
+    not wait on X" belongs to :func:`returns_within`, not here. Pass
+    ``time.perf_counter`` for a wall-clock reading when the wait is the
+    point."""
+    best = float("inf")
+    for _ in range(max(1, tries)):
+        t0 = clock()
+        fn()
+        best = min(best, clock() - t0)
+    return best

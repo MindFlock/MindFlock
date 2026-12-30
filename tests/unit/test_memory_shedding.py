@@ -40,19 +40,20 @@ def test_stuck_ticks_cannot_starve_request_handlers():
 
     async def main():
         stuck = [
-            asyncio.ensure_future(server._in_bg_pool(release.wait, 5.0))
+            asyncio.ensure_future(server._in_bg_pool(release.wait, 60.0))
             for _ in range(server._BG_POOL_WORKERS + 2)
         ]
         await asyncio.sleep(0.05)
         started = time.monotonic()
-        got = await asyncio.wait_for(asyncio.to_thread(lambda: 42), 2.0)
+        # Queued behind the stuck ticks it would wait their minute.
+        got = await asyncio.wait_for(asyncio.to_thread(lambda: 42), 30.0)
         took = time.monotonic() - started
         release.set()
         await asyncio.gather(*stuck)
         return got, took
 
     got, took = asyncio.run(main())
-    assert got == 42 and took < 1.0
+    assert got == 42 and took < 10
 
 
 def test_the_probe_pool_narrows_while_memory_is_low(monkeypatch):

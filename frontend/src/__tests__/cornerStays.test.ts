@@ -190,3 +190,12 @@ describe("the card keeps its place until the screen itself changes", () => {
     expect(src).toMatch(/const why = \[[^\]]*location\.hash[^\]]*paneTitles\(\)[^\]]*\.home-over[^\]]*\]\.join\("\|"\);/);
   });
 });
+
+describe("a card showing the prompt's own answers still opens in Needs you", () => {
+  // The walk of the ways out (docs/qa/1.0-leaving-and-returning.md): with
+  // the answers in the card there was no way left to the whole card.
+  const src = code("components/decisions/CornerCard.tsx");
+  it("its buttons' row has Answer in Needs you, which opens the card there", () => {
+    expect(src).toMatch(/\{block && \(\s*<button[^>]*className=\{btnClass\("quiet", "sm"\) \+ " corner-open"\}[^>]*onClick=\{openCard\}[^>]*>\s*\{CORNER_OPEN\}/);
+  });
+});

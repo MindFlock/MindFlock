@@ -176,11 +176,11 @@ def test_the_answer_does_not_wait_for_the_teardown(
     gate = threading.Event()
     real = server._kill_agent_session
     monkeypatch.setattr(
-        server, "_kill_agent_session", lambda t: (gate.wait(10), real(t))
+        server, "_kill_agent_session", lambda t: (gate.wait(60), real(t))
     )
     t0 = time.monotonic()
     session_end.end_session(eng, "a", wipe=False, wait=False)
-    assert time.monotonic() - t0 < 1.0
+    assert time.monotonic() - t0 < 10  # waiting for the kill is a minute
     assert "a" not in eng.instances and td.pending("a")
     assert td.tmux.to_mindflock_tmux_name("a") in calls.live  # not killed yet
     gate.set()

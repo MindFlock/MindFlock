@@ -14,12 +14,12 @@ import os
 import re
 import shutil
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
 
 from backend.web.core import spoken_text as st
+from tests._timing import cheapest
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "unit" / "data" / "spoken_text.json"
@@ -166,10 +166,9 @@ def test_a_500_char_line_shapes_in_under_2ms():
         * 6
     )[:500]
     st.shape(line)
-    t0 = time.perf_counter()
-    for _ in range(50):
-        st.shape(line)
-    assert (time.perf_counter() - t0) / 50 < 0.002
+    # Ten lines a run, the CPU cost of the best of five runs (tests/_timing.py).
+    took = cheapest(lambda: [st.shape(line) for _ in range(10)], tries=5)
+    assert took / 10 < 0.002, took
 
 
 class TestNormalizePronounce:

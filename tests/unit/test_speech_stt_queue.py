@@ -52,7 +52,9 @@ class _Busy:
         self.gate = threading.Event()
         self.job = lane.submit(kind, owner)
         self.thread = threading.Thread(
-            target=lane.run_job, args=(self.job, lambda: self.gate.wait(5)), daemon=True
+            target=lane.run_job,
+            args=(self.job, lambda: self.gate.wait(60)),
+            daemon=True,
         )
         self.thread.start()
         _until(lambda: self.job.state == "running")
@@ -231,7 +233,10 @@ class TestBoundedWaits:
         assert set(ss.LANE_WAIT_S) == {ss.FINAL, ss.CLIP, ss.FAST}
         assert all(0 < v < ss.LANE_STUCK_S for v in ss.LANE_WAIT_S.values())
 
-    def test_a_job_that_waits_too_long_gives_up(self):
+    def test_a_job_that_waits_too_long_gives_up(self, monkeypatch):
+        # Its own 0.05 s, not the kind's wait (30 s here) nor the busy job's
+        # minute: both far past the bound, which leaves a busy runner room.
+        monkeypatch.setitem(ss.LANE_WAIT_S, ss.FAST, 30.0)
         lane = ss.lane("whisper:x")
         busy = _Busy(lane)
         ran = []
@@ -239,7 +244,7 @@ class TestBoundedWaits:
         started = time.monotonic()
         with pytest.raises(ss.Skipped, match="stayed busy"):
             lane.run_job(job, lambda: ran.append(1), wait=0.05)
-        assert time.monotonic() - started < 1.0
+        assert time.monotonic() - started < 10
         assert ran == [] and job.state == "dropped" and lane.pending() == []
         busy.release()
         assert lane.run(lambda: "next") == "next"
@@ -265,12 +270,16 @@ class TestBoundedWaits:
         self, monkeypatch
     ):
         monkeypatch.setitem(ss.LANE_WAIT_S, ss.FAST, 0.05)
+        # Any other kind's wait, or the busy job's minute, is far past the
+        # bound below.
+        monkeypatch.setitem(ss.LANE_WAIT_S, ss.FINAL, 30.0)
+        monkeypatch.setitem(ss.LANE_WAIT_S, ss.CLIP, 30.0)
         fast = Fast("hello there")
         busy = _Busy(ss.lane(fast.lane))
         st = ss.Stream(fast)
         started = time.monotonic()
         assert st.feed(_secs(1)) == ("", "")
-        assert time.monotonic() - started < 1.0
+        assert time.monotonic() - started < 10
         assert st.last_ms == 0 and st._unheard
         busy.release()
         assert st.feed(_secs(0.3)) == ("", "hello there")

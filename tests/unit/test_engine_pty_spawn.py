@@ -256,7 +256,7 @@ def test_engine_create_and_restore_without_native_setsid(
         )
     )
     assert err is None, err
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 20  # generous: a busy runner's tmux
     while not _has_session(tmux_sock, "mf-engine"):
         assert time.monotonic() < deadline, "tmux session never appeared"
         time.sleep(0.05)

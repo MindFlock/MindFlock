@@ -31,18 +31,15 @@ def test_the_corpus_is_big_and_spread_over_three_fleets():
 
 
 def test_nothing_goes_wrong_and_few_questions_are_needless():
-    got = C.score(pr)
+    # Each message is timed three times and keeps its least: one message's
+    # time on a shared machine can hold a pause that is not the router's
+    # (190 ms once), and a pause does not land on the same message thrice.
+    got = C.score(pr, tries=3)
     c = got["counts"]
     assert c["wrong"] == 0, "\n".join(m for m in got["misses"] if m.startswith("WRONG"))
     assert c["asked_needless"] / c["messages"] < 0.08, got["misses"]
     # About 10 ms here; a shared CI machine took 31. Far more is a real loss.
-    # One line's time on a shared machine can hold a pause that is not the
-    # router's (190 ms once): a slow run is measured again, and the router is
-    # slow only when it is slow both times.
-    slowest = got["slowest_ms"]
-    if slowest >= 150:
-        slowest = min(slowest, C.score(pr)["slowest_ms"])
-    assert slowest < 150, slowest
+    assert got["slowest_ms"] < 150, (got["slowest_ms"], got["slowest_text"])
 
 
 def _v1():

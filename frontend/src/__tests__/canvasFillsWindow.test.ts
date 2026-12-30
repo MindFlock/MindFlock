@@ -18,7 +18,7 @@
  *    clicked a spot for it, which is never over another box. */
 
 import { describe, expect, it } from "vitest";
-import { elapsedMs, startClock } from "./cpuTime";
+import { CPU_CLOCK, cheapestMs } from "./cpuTime";
 import { code, src } from "./sourceText";
 import { widestBar } from "../components/flights/barRoom";
 import { FIT_MIN_Z, legibleFit } from "../components/flights/glance";
@@ -99,11 +99,19 @@ describe("1. packing: a short box takes the room a tall neighbour leaves", () =>
   });
 
   it("a large fleet stays quick: 200 routes placed and scored in well under a second", () => {
-    const lines = Array.from({ length: 200 }, (_, i) => L("s" + i, 300 + ((i * 97) % 250), 230 + ((i * 53) % 270)));
-    const t = startClock();
+    const fleet = (n: number) => Array.from({ length: n }, (_, i) => L("s" + i, 300 + ((i * 97) % 250), 230 + ((i * 53) % 270)));
     const area = { width: 1228, left: SKY_MARGIN, top: SKY_MARGIN };
-    assignSpots([], lines, { ...area, width: fillWidth([], lines, area, 1180, 725, { floor: FIT_MIN_Z }) });
-    expect(elapsedMs(t)).toBeLessThan(2000);
+    const place = (lines: LineBox[]) => () => assignSpots([], lines, { ...area, width: fillWidth([], lines, area, 1180, 725, { floor: FIT_MIN_Z }) });
+    // Against 50 routes placed here and now (the same machine, the same
+    // load): 200 cost ~16x as much (about n^2); n^3 would be ~64x. The
+    // ratio holds on any machine, busy or not.
+    const small = cheapestMs(place(fleet(50)), 3);
+    const large = cheapestMs(place(fleet(200)), 3);
+    expect(large).toBeLessThan(32 * small);
+    // ~0.5 s of this thread's own time on a quick machine. Only on that
+    // clock: on Node 22 (CI) cpuTime reads the wall clock, where a busy
+    // box stretched it to 2.6 s with nothing wrong.
+    if (CPU_CLOCK) expect(large).toBeLessThan(2000);
   });
 });
 
