@@ -1,49 +1,41 @@
-/** The bottom bar's usage item, at its far right (SPEC §5.5, OD-50):
- * `[C] 42% │ [Codex] 18%`, each agent in use with its own logo and its
- * 5-hour %, the one with the least room first, at most two (a narrow window
- * keeps one); an amber dot in front at 80% or more; every account out:
- * `[C] all waiting · 3:40 pm`. Opens the Usage popover upward
- * (components/usage/UsagePopover useUsagePopoverFrame).
+/** The bottom bar's usage item, at its far right (SPEC §5.5, OD-50): the
+ * account in use on the computer you are working on (the focused session's
+ * computer; this one when none is focused, or on Home), one logo and its
+ * 5-hour %: `[C] 42%`; an amber dot in front at 80% or more; every account
+ * of that agent out: `[C] all waiting · 3:40 pm`. When an account in use on
+ * another of your computers is nearly out or waiting, a dot after it, never
+ * its number (usageAcross workingItem). Opens the Usage popover upward
+ * (components/usage/UsagePopover useUsagePopoverFrame), with every account
+ * once and which computers use it.
  *
- * What it draws (each pool's account in use, the all-waiting form, the
- * `⇄ Work` flash after a switch) is this folder's UsagePill (T-119).
- *
- * With other computers linked: the accounts in use now on any of them, each
- * once, with where (`41% laptop │ 63% ml-rig`; usageAcross.ts). */
+ * What it draws (the account in use, the all-waiting form, the `⇄ Work`
+ * flash after a switch) is this folder's UsagePill (T-119). */
 
 import { useInstances, useUsage } from "../../../../state/queries";
-import { useUi } from "../../../../state/store";
 import { useNow } from "../../../../lib/useNow";
 import { BarButton } from "../../BarItem";
-import { FOLD, registerBarItem, type BarItemProps } from "../../registry";
+import { registerBarItem, type BarItemProps } from "../../registry";
 import { useUsagePopoverFrame } from "../../../usage/UsagePopover";
-import { usageItemModel, type UsageAnswer } from "./usageItemModel";
-import { accountsAcross, acrossItem } from "./usageAcross";
-import { rowsHere, useUsageSources } from "./useUsageSources";
+import type { UsageAnswer } from "./usageItemModel";
+import { workingItem } from "./usageAcross";
+import { useUsageSources } from "./useUsageSources";
 import { UsagePill, pillTitle, useSwitchFlash } from "./UsagePill";
 import "./usagePopover.css";
 
 export const USAGE_ITEM_ID = "bottom.usage";
 
-export function UsageItem({ folded }: BarItemProps) {
+export function UsageItem({ ctx }: BarItemProps) {
   const usage = useUsage().data as UsageAnswer | undefined;
-  const focused = useUi((s) => s.focused);
   const rows = useInstances().data;
-  const inst = focused ? rows?.find((r) => r.title === focused) : undefined;
+  const inst = ctx.session ? rows?.find((r) => r.title === ctx.session) : undefined;
   const now = useNow(60_000) / 1000;
   const flash = useSwitchFlash(usage);
-  const own = usageItemModel(usage, {
-    focusedAgent: inst ? inst.provider || inst.program : null,
-    nowSec: now,
-    max: folded === "short" ? 1 : undefined,
-    rows: rowsHere(rows),
-  });
-  // Every computer's accounts, each once: the ones in use now and where.
-  const m = acrossItem(accountsAcross(useUsageSources(), now), own, now, folded === "short" ? 1 : undefined);
-  if (!m.agents.length && !m.cost && !flash) return null;
+  const m = workingItem(useUsageSources(), inst?.device || "", inst ? inst.provider || inst.program : null, now);
+  if (!m.agents.length && !m.cost && !flash && !m.elsewhere.length) return null;
   return (
     <BarButton label={pillTitle(m, flash, now)} dot={m.dot && !flash ? "attn" : undefined} className="mf-usage-item">
       <UsagePill m={m} flash={flash} nowSec={now} />
+      {m.elsewhere.length > 0 && !flash && <span className="mf-usage-elsewhere" aria-hidden="true" />}
     </BarButton>
   );
 }
@@ -57,5 +49,4 @@ registerBarItem({
   optional: true,
   render: UsageItem,
   popover: { title: "Usage", useFrame: useUsagePopoverFrame, width: 360 },
-  foldAs: { step: FOLD.usageOne, to: "short" },
 });

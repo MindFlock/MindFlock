@@ -75,7 +75,7 @@ export function rowText(row: MovedRow, mac: boolean): string {
  * branch, route and ports of the session you're on sit. */
 export const SHOW_ME_TARGETS: readonly string[] = [
   '.mf-bar--bottom [data-bar-item="bottom.usage"]',
-  '.mf-bar--bottom [data-bar-item="bottom.devices"]',
+  '.mf-bar--bottom [data-bar-item="bottom.computer"]',
   '.mf-bar--bottom .mf-bar-zone[data-zone="left"]',
 ];
 

@@ -158,7 +158,7 @@ describe("Appearance › Layout › Bars", () => {
 
   it("lists the bars' right-click items, less the ones Optional items switches", () => {
     const ids = barsCardItems().map((it) => it.id);
-    for (const id of ["upper.mic", "upper.help", "bottom.branch", "bottom.route", "bottom.ports", "bottom.fleet", "bottom.devices", "bottom.usage"])
+    for (const id of ["upper.mic", "upper.help", "bottom.branch", "bottom.route", "bottom.ports", "bottom.fleet", "bottom.computer", "bottom.usage"])
       expect(ids, id).toContain(id);
     for (const id of optionalCardIds) expect(ids).not.toContain(id);
     const menu = BAR_NAMES.flatMap((bar) =>

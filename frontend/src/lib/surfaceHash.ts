@@ -50,6 +50,7 @@
 import { useUi, type DialogName, type MainView } from "../state/store";
 import { behaviorsHash, openBehaviors, parseBehaviorsHash, type BehaviorsTarget } from "./behaviorsFocus";
 import { legacyFlightsRoute } from "./flights";
+import { wentElsewhere } from "./wentElsewhere";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
 import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
@@ -383,6 +384,9 @@ export function installSurfaceHash(win: Window = window): () => void {
       if (v !== loc.hash) replace(v);
       return;
     }
+    // The person's Back (or Forward) is a change of place: what is open
+    // over the view (Home open large) gets out of the way (lib/wentElsewhere).
+    wentElsewhere();
     const old = parseFlightsHash(loc.hash);
     if (old !== null) {
       // An old Flights link pasted into this tab: open where it lands, and

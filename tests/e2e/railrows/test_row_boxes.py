@@ -3,8 +3,8 @@
 The owner's picture: a lead's "workers 3 ⌄" dropped to a line of its own, on
 the line that links the lead to its workers, and on hover the ⋯ and ✕ lay
 over the counters and the time. This walk measures the box of every piece
-drawn on every session row of the ``v1-fleet`` rail (status icon, tick box,
-name, marks, team chips, the flock count, the time, the route dots, the
+drawn on every session row of the ``v1-fleet`` rail (status icon, name,
+marks, team chips, the flock count, the time, the route dots, the
 ⋯ and ✕, line 2's words, links and since-when) and fails when:
 
 * two pieces overlap (more than half a pixel each way);
@@ -13,7 +13,10 @@ name, marks, team chips, the flock count, the time, the route dots, the
   line, 30 px);
 * hovering a row moves, resizes or re-cuts anything that was drawn at rest
   (only the time and the dots may step aside, whole), or changes its
-  height.
+  height;
+* picking rows for the selection bar (or letting them go) moves, resizes or
+  re-cuts anything on any row, or draws a tick box (rows have none: a
+  picked row is highlighted).
 
 At rail widths 220, 260 and 340 px, comfortable and compact, light and
 dark, at 100 % and 125 % (Windows' scaling), with the lead's workers open
@@ -50,9 +53,6 @@ MEASURE = r"""(title) => {
   for (const el of row.querySelectorAll('*')) {
     if (el.closest(SKIP)) continue;
     if (HOLDERS.some((c) => el.classList.contains(c))) continue;
-    // The tick box's button is its target, reaching into the list's own
-    // left padding; what is drawn is its box (.row-pick-box), measured.
-    if (el.classList.contains('row-pick')) continue;
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility !== 'visible') continue;
     let op = 1;
@@ -62,7 +62,7 @@ MEASURE = r"""(title) => {
     if (r.width < 1 || r.height < 1) continue;
     const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     const piece = own || el.tagName.toLowerCase() === 'svg' ||
-      el.matches('button, [role=button], [role=checkbox], .row-pick-box, .row-dots, .idx');
+      el.matches('button, [role=button], [role=checkbox], .row-dots, .idx');
     if (!piece) continue;
     const up = el.parentElement && el.parentElement !== row ? el.parentElement.classList[0] || el.parentElement.tagName.toLowerCase() : '';
     const name = (up ? up + ' > ' : '') + el.tagName.toLowerCase() + '.' + [...el.classList].join('.');
@@ -179,6 +179,64 @@ def _check_row_once(page, title, density, where):
     return bad
 
 
+def _places(page):
+    """Every row's pieces, where they are: {title: {key: (l, t, r, b, text)}},
+    and the row with keyboard focus under the key None (its ⋯ and ✕ show on
+    focus, picking or not)."""
+    out = {
+        None: page.evaluate(
+            "() => document.activeElement?.closest?.('li.inst')?.dataset?.title || ''"
+        )
+    }
+    for t in _titles(page):
+        m = _measure(page, t)
+        if m:
+            out[t] = {
+                p["key"]: (
+                    round(p["l"], 1),
+                    round(p["t"], 1),
+                    round(p["r"], 1),
+                    round(p["b"], 1),
+                    p["text"],
+                )
+                for p in m["pieces"]
+            }
+    return out
+
+
+def _same_places(before, after, where):
+    """What moved or grew between two _places, on every row but the one with
+    keyboard focus. The fleet is live meanwhile: a row whose pieces or words
+    changed (its status, an ask, its time going "now" → "1 min", which
+    re-cuts its line) is not compared; the rest must not move by half a px.
+    At least half the rows must be compared, or it says so."""
+    bad = []
+    skip = {before.get(None), after.get(None)}
+    rows = [t for t in before if t is not None]
+    compared = 0
+    for t in rows:
+        now = after.get(t)
+        if now is None:
+            bad.append("%s: %s is gone" % (where, t))
+            continue
+        if t in skip or set(now) != set(before[t]):
+            continue
+        if any(p[4] != now[k][4] for k, p in before[t].items()):
+            continue
+        compared += 1
+        for k, p in before[t].items():
+            q = now[k]
+            moved = max(abs(p[i] - q[i]) for i in range(4))
+            if moved > 0.5:
+                bad.append("%s %s: %s moves %.1f px" % (where, t, k, moved))
+    if compared * 2 < len(rows):
+        bad.append(
+            "%s: only %d of %d rows held still to compare"
+            % (where, compared, len(rows))
+        )
+    return bad
+
+
 def _check_all(page, density, where):
     bad = []
     for t in _titles(page):
@@ -218,14 +276,37 @@ def _walk(page, density, where):
     page.wait_for_timeout(150)
     bad += _check_row(page, "orchestrator", density, where + " folded")
     flock.click()
-    # Picked for the selection bar: every row shows its box.
+    # Picked for the selection bar: no row draws a box, and nothing on any
+    # row moves when picking starts, or when it ends.
     page.keyboard.press("Escape")
+    _away(page)
+    page.wait_for_timeout(100)
+    rest = _places(page)
+    page.locator("#sidebar li.inst[data-title='release-notes'] .title").click(
+        modifiers=["ControlOrMeta"]
+    )
     page.locator("#sidebar li.inst[data-title='api-docs'] .title").click(
         modifiers=["Shift"]
     )
     page.wait_for_timeout(150)
+    picked = page.evaluate(
+        "() => document.querySelectorAll('#sidebar li.inst.bulk-picked').length"
+    )
+    if picked < 2:
+        bad.append("%s: Shift+click picked %d rows" % (where, picked))
+    boxes = page.evaluate(
+        "() => document.querySelectorAll('#sidebar .row-pick, #sidebar [role=checkbox]').length"
+    )
+    if boxes:
+        bad.append("%s: %d tick boxes on the rail while picking" % (where, boxes))
+    _away(page)
+    page.wait_for_timeout(100)
+    bad += _same_places(rest, _places(page), where + " picking starts")
     bad += _check_all(page, density, where + " picking")
     page.keyboard.press("Escape")
+    _away(page)
+    page.wait_for_timeout(150)
+    bad += _same_places(rest, _places(page), where + " picking ends")
     return bad
 
 

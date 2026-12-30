@@ -200,11 +200,8 @@ describe("narrow windows fold in SPEC §5.1's order", () => {
     expect(order).toEqual([
       "aboutWords",
       "topBoxHint",
-      "diskSome",
-      "diskLeast",
       "sessionFacts",
-      "deviceName",
-      "usageOne",
+      "computerWords",
       "lowerMiddle",
       "viewLabels",
     ]);
@@ -212,20 +209,20 @@ describe("narrow windows fold in SPEC §5.1's order", () => {
 
   it("folds one used step at a time, lowest first", () => {
     const list = [
-      item({ id: "usage", foldAs: { step: FOLD.usageOne, to: "short" } }),
+      item({ id: "about", foldAs: { step: FOLD.aboutWords, to: "icon" } }),
       item({ id: "route", foldAs: { step: FOLD.sessionFacts, to: "hide" } }),
-      item({ id: "devices", foldAs: { step: FOLD.deviceName, to: "icon" } }),
+      item({ id: "computer", foldAs: { step: FOLD.computerWords, to: "short" } }),
       item({ id: "never" }),
     ];
     const steps = foldSteps(list);
-    expect(steps).toEqual([FOLD.sessionFacts, FOLD.deviceName, FOLD.usageOne]);
+    expect(steps).toEqual([FOLD.aboutWords, FOLD.sessionFacts, FOLD.computerWords]);
     expect(foldLevel(steps, 0)).toBe(0);
-    expect(foldLevel(steps, 1)).toBe(FOLD.sessionFacts);
-    expect(foldLevel(steps, 9)).toBe(FOLD.usageOne);
+    expect(foldLevel(steps, 2)).toBe(FOLD.sessionFacts);
+    expect(foldLevel(steps, 9)).toBe(FOLD.computerWords);
     const at = (level: number) => list.map((it) => foldedAs(it, level));
     expect(at(0)).toEqual([null, null, null, null]);
-    expect(at(FOLD.sessionFacts)).toEqual([null, "hide", null, null]);
-    expect(at(FOLD.usageOne)).toEqual(["short", "hide", "icon", null]);
+    expect(at(FOLD.sessionFacts)).toEqual(["icon", "hide", null, null]);
+    expect(at(FOLD.computerWords)).toEqual(["icon", "hide", "short", null]);
   });
 });
 

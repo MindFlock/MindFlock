@@ -67,30 +67,3 @@
   box-shadow: var(--focus-ring);
 }
 
-/* A computer's tick box (./rowPick), in the rows' tick-box column: the
-   header moves its caret over the rows' status icons to make room, and the
-   box shows on hover, keyboard focus, touch and while anything is
-   selected (SidebarRow.css draws the box itself). */
-#sidebar #instance-list > .device-group.can-pick {
-  position: relative;
-  padding-left: calc(var(--s2) + 14px);
-}
-#sidebar .device-group .dev-pick {
-  padding-top: 0;
-  align-items: center;
-}
-#sidebar .device-group .dev-pick .row-pick-box {
-  margin-top: 0;
-}
-#sidebar .device-group.can-pick:hover .dev-pick,
-#sidebar .device-group.can-pick:has(:focus-visible) .dev-pick,
-#sidebar .device-group.is-picking .dev-pick,
-#sidebar .device-group .dev-pick.is-on,
-#sidebar .device-group .dev-pick:focus-visible {
-  visibility: visible;
-}
-@media (hover: none) {
-  #sidebar .device-group .dev-pick {
-    visibility: visible;
-  }
-}

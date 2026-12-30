@@ -49,9 +49,6 @@
   /* The left edge of a nested row moves one step per level (SidebarRow.tsx
      NEST_STEP); --nest is set on .nest-N below. */
   --nest: 0;
-  /* The tick box's gutter left of the status icon (./rowPick): always kept,
-     so nothing moves when the boxes show. */
-  --pick-w: 14px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
@@ -61,7 +58,7 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--row-h);
-  padding: 4px var(--s2) 4px calc(var(--s2) + var(--pick-w) + 14px * var(--nest));
+  padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest));
   border-radius: var(--r8);
   cursor: pointer;
 }
@@ -81,8 +78,42 @@
   background: var(--hover);
 }
 
+/* A row picked for the selection bar (./Selection): no tick box — the
+   row itself says it, by more than a faint colour: the selection tint plus
+   a solid accent bar down its left edge, inside the row so nothing moves.
+   Picked and open at once (the row whose terminal is on screen): both. */
 .inst.bulk-picked .inst-row {
   background: var(--sel);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.inst.bulk-picked .inst-row:hover,
+.inst.bulk-picked.menu-open .inst-row {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.inst.bulk-picked.active .inst-row {
+  background: color-mix(in srgb, var(--accent) 22%, var(--press));
+}
+
+/* Windows' high contrast (forced colours): the system's own selection. */
+@media (forced-colors: active) {
+  .inst.bulk-picked .inst-row,
+  .inst.bulk-picked .inst-row:hover,
+  .inst.bulk-picked.menu-open .inst-row,
+  .inst.bulk-picked.active .inst-row {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: inset 3px 0 0 HighlightText;
+  }
+  /* Every word and mark of it, over the pieces' own colours (the list's id
+     outranks their class rules). */
+  #instance-list .inst.bulk-picked .inst-row *,
+  .inst.bulk-picked .inst-row * {
+    color: HighlightText;
+    border-color: HighlightText;
+  }
 }
 
 /* Drag-to-reorder grip (sidebar) — the SAME affordance the movable bars use
@@ -124,11 +155,10 @@
 }
 
 /* The 1–9 index: only while Alt is held (the keys work either way), drawn
-   over the status icon's column so nothing moves. A picked row's check
-   (select mode) shows there too. */
+   over the status icon's column so nothing moves. */
 .inst .idx {
   position: absolute;
-  left: calc(var(--s2) + var(--pick-w, 14px) + 14px * var(--nest, 0));
+  left: calc(var(--s2) + 14px * var(--nest, 0));
   top: 4px;
   width: 18px;
   height: 18px;
@@ -146,90 +176,6 @@
 
 :root.mf-alt-held .inst .idx:not(:empty) {
   display: inline-flex;
-}
-
-/* The tick box (./rowPick): the whole gutter, both lines high, is its
-   target; the 14 px box is drawn at line 1's height. Hidden (no target)
-   until the row is hovered or focused, while anything is selected, and
-   always on a touch screen. */
-.inst .row-pick,
-.device-group .row-pick {
-  position: absolute;
-  /* Reaching 7 px into the list's left padding (8 px), so the target is
-     24 px wide while the box keeps its place and nothing moves. */
-  left: -7px;
-  top: 0;
-  bottom: 0;
-  z-index: 2;
-  width: calc(var(--s2) + var(--pick-w) + 2px);
-  margin: 0;
-  padding: 4px 0 0 9px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  border: none;
-  border-radius: var(--r8) 0 0 var(--r8);
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-  visibility: hidden;
-}
-
-.inst .row-pick-box,
-.device-group .row-pick-box {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-  border: 1.5px solid var(--muted);
-  border-radius: var(--r4);
-  background: var(--panel);
-}
-
-.inst .row-pick.is-on .row-pick-box,
-.device-group .row-pick.is-on .row-pick-box {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent, #fff);
-}
-
-.inst .row-pick-dash,
-.device-group .row-pick-dash {
-  width: 8px;
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
-}
-
-.inst .row-pick:hover .row-pick-box,
-.device-group .row-pick:hover .row-pick-box {
-  border-color: var(--text);
-}
-
-.inst .row-pick.is-on:hover .row-pick-box,
-.device-group .row-pick.is-on:hover .row-pick-box {
-  border-color: var(--accent);
-}
-
-.inst-row:hover .row-pick,
-.inst-row:has(:focus-visible) .row-pick,
-.inst:focus-visible .row-pick,
-.inst.is-picking .row-pick,
-.inst .row-pick.is-on {
-  visibility: visible;
-}
-
-@media (hover: none) {
-  .inst .row-pick {
-    visibility: visible;
-  }
-}
-
-[data-density="compact"] .inst .row-pick {
-  padding-top: 2px;
 }
 
 /* Offline's remedy, on the chip: "Offline ↻ Restart" is one button. Size,

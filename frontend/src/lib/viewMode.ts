@@ -39,6 +39,7 @@ import { pageShown, useUi, type MainView } from "../state/store";
 import { motionReduced } from "./motion";
 import { openHomeNew } from "../components/home/homeOpen";
 import { topBoxNew } from "./topBoxOpen";
+import { wentElsewhere } from "./wentElsewhere";
 
 /** The views Ctrl+Y steps through, in the lower bar's order: Terminals →
  * Routes → Needs you (SPEC §14.2). */
@@ -97,6 +98,9 @@ export function leavePageOver(): void {
 }
 
 export function setView(v: MainView) {
+  // A tab is a place, the one on screen too: whatever is open over it
+  // (Home open large) gets out of the way (lib/wentElsewhere).
+  wentElsewhere();
   leavePageOver();
   // Into Needs you from elsewhere: a plain door — it starts at the oldest
   // card of the first group (SPEC §6.6), like the lower bar's tab.

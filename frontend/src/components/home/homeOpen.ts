@@ -9,6 +9,7 @@ import { useConfig, useInstances } from "../../state/queries";
 import { selectWindow } from "../../lib/sessionActions";
 import { HOME_TOGGLE_EVENT } from "../../lib/keymap";
 import { dropHeldKeys, holdKeysForHome } from "./heldKeys";
+import { onWentElsewhere } from "../../lib/wentElsewhere";
 
 export const HOME_WINDOW = windowKey("home");
 
@@ -54,13 +55,43 @@ function setPlace(p: HomePlace): void {
 }
 
 let over = false;
+/** How Home open large was last closed: "back" (Escape, its ✕, the key
+ * that toggles it, docking it) gives the focus back to what opened it;
+ * "away" (the person went elsewhere) leaves it to where they went. */
+let closedBy: "back" | "away" = "back";
 const overSubs = new Set<() => void>();
-function setOver(on: boolean): void {
+function setOver(on: boolean, by: "back" | "away" = "back"): void {
   if (!on) dropHeldKeys();
   if (over === on) return;
   over = on;
+  if (!on) {
+    closedBy = by;
+    dropHomeAddress();
+  }
   overSubs.forEach((f) => f());
 }
+
+/** A link to #home opened it: closed, the address stops saying so, or a
+ * reload would open it again over a place the person left it for. */
+function dropHomeAddress(): void {
+  try {
+    if (location.hash === "#home") history.replaceState(history.state, "", location.pathname + location.search);
+  } catch {
+    /* a sandboxed frame: the app still works */
+  }
+}
+
+/** Whether Home open large was last closed by going elsewhere. */
+export function homeLeftAway(): boolean {
+  return closedBy === "away";
+}
+
+// A click elsewhere goes there (lib/wentElsewhere): a tab (Terminals too),
+// a row, a link or notification, a key that does the same, Back. Home open
+// large gets out of the way; its words stay in the field's draft (topBoxDraft)
+// for the next time it opens, and it stays closed after a reload (the kept
+// "mf.home.open" follows). The tile is a tile like any other: not touched.
+onWentElsewhere(() => setOver(false, "away"));
 
 /** Whether Home is open over the grid. */
 export function useHomeOver(): boolean {
@@ -84,6 +115,9 @@ export function openHome(): void {
   // Letters typed before the field has the keyboard are kept for it.
   holdKeysForHome();
   const ui = useUi.getState();
+  // Incoming and Settings are pages over the view: Home opened from one
+  // (its row, + New, a toast) is what the person sees, not drawn under it.
+  if (ui.openDialog === "intake" || ui.openDialog === "settings") ui.closeDialog();
   if (ui.view !== "grid") ui.setView("grid");
   if (homePlace() === "tile") openTile();
   else setOver(true);

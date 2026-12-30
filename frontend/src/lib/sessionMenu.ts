@@ -146,6 +146,8 @@ export interface SessionMenuOpts {
   /** Row-only: pick the row for the bulk bar. */
   onSelect?: () => void;
   picked?: boolean;
+  /** Row-only, a lead with workers: pick it with all of them at once. */
+  family?: { label: string; run(): void };
 }
 
 /** Uncommitted work in the session's folder (files counts too: an empty or
@@ -496,8 +498,14 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       key: "select",
       label: opts.picked ? "Unselect" : "Select",
       keys: "Ctrl+click",
-      title: "Pick several sessions to act on them together",
+      title: "Pick several to act on together; Shift+click picks a run",
       run: opts.onSelect,
+    },
+    opts.family && {
+      key: "select-family",
+      label: opts.family.label,
+      title: "This lead and every one of its workers, folded or not",
+      run: opts.family.run,
     },
     // Hidden, the session can't be focused, so its chord can't reach it: the
     // shortcut is drawn only for Hide.

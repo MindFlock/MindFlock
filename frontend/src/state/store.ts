@@ -37,6 +37,7 @@ import { loadTipsProgress, rearm as rearmTipsProgress, saveTipsProgress } from "
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
+import { wentElsewhere } from "../lib/wentElsewhere";
 import { dropOldDeckMode } from "../lib/deckMode";
 
 export type ViewMode = "auto" | "1" | "2" | "3" | "4" | "6" | "9";
@@ -846,6 +847,7 @@ export const useUi = create<UiState>((set, get) => ({
     set({ skyMode: m });
   },
   showSky: (focus = "") => {
+    wentElsewhere();
     if (get().openDialog) set({ openDialog: null, dialogTarget: null, pageUnder: null });
     if (focus) {
       if (_selectSession) _selectSession(focus, { noKeyboard: true });
@@ -860,6 +862,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   takeSkyShelf: () => set({ skyShelf: null }),
   openDecisions: (opts = {}) => {
+    wentElsewhere();
     const target = opts.target ?? get().focused ?? "";
     const plain = opts.target === undefined && !opts.tab;
     const deckStart = {
@@ -1186,10 +1189,13 @@ export const useUi = create<UiState>((set, get) => ({
       return;
     }
     if (name === "schedule" || name === "templates") {
+      wentElsewhere();
       set({ openDialog: "intake", dialogTarget: target ? "scheduled:" + target : "scheduled", pageUnder: null });
       return;
     }
     if (name !== "flights") {
+      // Incoming and Settings are pages: a door to one goes there.
+      if (name === "intake" || name === "settings") wentElsewhere();
       set({ openDialog: name, dialogTarget: target, pageUnder: pageUnderFor(get(), name) });
       return;
     }

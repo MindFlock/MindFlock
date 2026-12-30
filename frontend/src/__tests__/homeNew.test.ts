@@ -345,13 +345,16 @@ describe("New in Ctrl+P (the same cards, the same chunk)", () => {
 });
 
 describe("the thread folds for New session", () => {
-  it("folded while New session is chosen, until one press or Escape", async () => {
+  it("folded while New session is chosen, until one press (or Escape in the tile)", async () => {
     const { foldState } = await import("../components/home/HomePane");
     expect(foldState(true, false)).toBe(true);
     expect(foldState(true, true)).toBe(false);
     expect(foldState(false, false)).toBe(false);
     const pane = code("components/home/HomePane.tsx");
-    expect(pane).toContain("onEscape={() => (folded ? (setOpened(true), true) : false)}");
+    // Open large, Escape closes Home at once, folded or not (it used to
+    // unfold the thread first and close only on a second press).
+    expect(pane).toContain("onEscape={() => (folded && !large ? (setOpened(true), true) : false)}");
+    expect(code("components/home/HomeOverView.tsx")).toContain("<HomePane large />");
     expect(pane).toContain("<NeedsLine count={waiting.length} onStep={folded ? unfoldTo : step} />");
     expect(pane).toContain("Your thread · show");
   });

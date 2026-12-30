@@ -1,0 +1,179 @@
+/* The bottom bar's computer item and its "Computers" menu (ComputerItem.tsx).
+ * Quiet text; only what is wrong takes a colour, amber or red, and says so in
+ * words too. The dot after the name: another computer needs a look. */
+
+.mf-computer-item .mf-bar-label {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.mf-cmp-sep {
+  padding: 0 var(--s1);
+  color: var(--muted);
+}
+.mf-cmp-wrong[data-tone="warn"],
+.mf-cmp-name[data-tone="warn"] {
+  color: var(--attn-text);
+}
+.mf-cmp-wrong[data-tone="crit"],
+.mf-cmp-name[data-tone="crit"] {
+  color: var(--danger-text);
+}
+.mf-cmp-elsewhere {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--s1);
+  border-radius: 50%;
+  background: var(--attn);
+}
+.mf-cmp-elsewhere[data-tone="crit"] {
+  background: var(--danger);
+}
+
+/* ---- the menu ------------------------------------------------------------- */
+
+.mf-cmp-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.mf-cmp-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mf-cmp-one + .mf-cmp-one {
+  border-top: 1px solid var(--hair);
+}
+
+.mf-cmp-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--s1) var(--s1);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.mf-cmp-head::-webkit-details-marker {
+  display: none;
+}
+.mf-cmp-head:hover {
+  background: var(--hover);
+}
+.mf-cmp-head:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-cmp-head > svg {
+  flex: none;
+  color: var(--muted);
+}
+.mf-cmp-head-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+.mf-cmp-tag {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+.mf-cmp-worst {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-cmp-worst[data-tone="warn"] {
+  color: var(--attn-text);
+}
+.mf-cmp-worst[data-tone="crit"] {
+  color: var(--danger-text);
+}
+
+.mf-cmp-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: 0 var(--s1) var(--s2) calc(var(--s1) + var(--s3) + var(--s2));
+}
+
+/* Memory, CPU, Free disk: one shape. Its name, its word, its number, a thin
+   meter of how full. */
+.mf-cmp-gauge {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto 56px;
+  align-items: center;
+  column-gap: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+.mf-cmp-gauge-label {
+  color: var(--muted);
+}
+.mf-cmp-gauge-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-cmp-gauge-num {
+  text-align: right;
+  white-space: nowrap;
+}
+.mf-cmp-gauge[data-tone="warn"] :is(.mf-cmp-gauge-word, .mf-cmp-gauge-num) {
+  color: var(--attn-text);
+}
+.mf-cmp-gauge[data-tone="crit"] :is(.mf-cmp-gauge-word, .mf-cmp-gauge-num) {
+  color: var(--danger-text);
+}
+.mf-cmp-meter {
+  display: block;
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-cmp-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-cmp-gauge[data-tone="warn"] .mf-cmp-meter > span {
+  background: var(--attn);
+}
+.mf-cmp-gauge[data-tone="crit"] .mf-cmp-meter > span {
+  background: var(--danger);
+}
+
+.mf-cmp-note {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Another computer's switch, inside its opened part. */
+.mf-cmp-take {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-top: var(--s1);
+}
+.mf-cmp-take-name {
+  min-width: 0;
+  color: var(--muted);
+}

@@ -434,8 +434,10 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(bar).toContain("<Confirm");
     expect(bar).toContain('" on disk. One Undo brings "');
     expect(strip(bar)).not.toMatch(/\bconfirm\(/);
-    // The rail's rows tick with their own box (./rowPick), not 0.24's bulk-cb.
+    // The rail's rows are picked by the row itself (./Selection), not 0.24's
+    // bulk-cb nor 1.0's tick boxes.
     expect(bar).not.toContain('className="bulk-cb"');
+    expect(bar).not.toContain("row-pick");
   });
 
   it("the bell says closed for a close and deleted only for a delete", () => {

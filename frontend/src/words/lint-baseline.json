@@ -20,12 +20,6 @@
     "frontend/src/components/LongCommandNotice.tsx": {
       "not:overloaded": 3
     },
-    "frontend/src/components/bars/items/devices/devicesItemModel.ts": {
-      "not:overloaded": 1
-    },
-    "frontend/src/components/bars/items/memory/memoryItemModel.ts": {
-      "not:overloaded": 3
-    },
     "frontend/src/components/bars/items/memory/thisComputerModel.ts": {
       "not:overloaded": 2
     },
@@ -99,7 +93,7 @@
       "not:Ready to check": 2
     },
     "frontend/src/components/routes/RunningList.tsx": {
-      "state:Working": 2
+      "state:Working": 1
     },
     "frontend/src/components/settings/screens/AppearanceLayout.tsx": {
       "not:running time": 1
@@ -122,9 +116,6 @@
     },
     "frontend/src/components/settings/screens/peer/GuestLinks.tsx": {
       "not:Kill": 2
-    },
-    "frontend/src/components/setup/SetupApproval.tsx": {
-      "form:Waiting=waiting": 2
     },
     "frontend/src/components/sidebar/SidebarHead.tsx": {
       "state:Working": 1
@@ -176,9 +167,6 @@
     },
     "frontend/src/lib/lineTime.ts": {
       "not:Halted": 1
-    },
-    "frontend/src/lib/movedHints.ts": {
-      "not:Decisions": 2
     },
     "frontend/src/lib/placement.ts": {
       "not:Offload": 1,

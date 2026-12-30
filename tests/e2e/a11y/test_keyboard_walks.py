@@ -77,11 +77,11 @@ def test_popovers_hand_focus_back_to_their_pill(kb):
     """A Tab past a bar popover's last control closes it and focus goes back
     to its pill (it used to fall to the body, the popover left open)."""
     page = kb()
-    for pill in ("#notif-btn", ".mf-fleet-item", ".mf-devices-item", ".mf-usage-item"):
+    for pill in ("#notif-btn", ".mf-fleet-item", ".mf-computer-item", ".mf-usage-item"):
         page.focus(pill)
         press(page, "Enter", 600)
         expect(page.locator(".mf-pop")).to_have_count(1)
-        for _ in range(10):
+        for _ in range(16):
             press(page, "Tab", 60)
             if page.locator(".mf-pop").count() == 0:
                 break

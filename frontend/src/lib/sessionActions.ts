@@ -4,6 +4,7 @@
  * Dialog-opening actions (commit/rename/device) go through the UI store; the
  * dialog components own their submit logic. */
 
+import { wentElsewhere } from "./wentElsewhere";
 import { openSettings } from "./openSettings";
 import { COMMIT_AND_PUSH, PUSH_COMMITTED_ONLY, prBlock, pushWarning } from "./pushGuard";
 import { isMemoryCancel, withMemoryConfirm } from "./memoryConfirm";
@@ -108,6 +109,9 @@ export function selectSession(
     ui.setFocused(null);
     return;
   }
+  // The person's pick goes there: what is open over the grid (Home open
+  // large) gets out of the way, also for the row already focused under it.
+  if (!opts?.stay) wentElsewhere();
   // Decisions in front (lib/decisionsPick): a pick shows the session's card
   // or row when it has one, and takes the person to the session when it
   // needs nothing — or is already in front. Never a click that does nothing.
@@ -329,6 +333,7 @@ export function dockSession(title: string, place?: { target: string; side: DropS
  * starts with U+0000, which CSS.escape must replace with U+FFFD (per spec), so
  * a selector can never match it — compare the attribute value directly. */
 export function selectWindow(sent: string) {
+  wentElsewhere();
   useUi.getState().touchMru(sent);
   // After the store update the pane may not exist yet (it was outside the cap
   // a moment ago), so look for it on the next frame.

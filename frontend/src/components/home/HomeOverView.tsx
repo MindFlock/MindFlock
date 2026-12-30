@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "../../icons";
 import { trapTab } from "../ui/Dialog";
 import { focusBackTarget, openerBehind } from "../ui/focusBack";
-import { closeHomeOver, dockHome } from "./homeOpen";
+import { closeHomeOver, dockHome, homeLeftAway } from "./homeOpen";
 import { HomePane } from "./HomePane";
 
 export function HomeOverView() {
@@ -30,6 +30,13 @@ export function HomeOverView() {
       // Closed by a click elsewhere: the focus stays where it went.
       const now = document.activeElement;
       if (now && now !== document.body && !(el && el.contains(now))) return;
+      // Left by going elsewhere from inside it (a key typed in its field, its
+      // Open): the place gone to takes the keyboard (a session's terminal),
+      // never the opener left behind (lib/wentElsewhere).
+      if (homeLeftAway()) {
+        if (now instanceof HTMLElement && el && el.contains(now)) now.blur();
+        return;
+      }
       focusBackTarget(opener.current, behind.current)?.focus({ preventScroll: true });
     };
   }, []);
@@ -62,7 +69,7 @@ export function HomeOverView() {
         </div>
       </div>
       <div className="pane-body">
-        <HomePane />
+        <HomePane large />
       </div>
     </section>
   );

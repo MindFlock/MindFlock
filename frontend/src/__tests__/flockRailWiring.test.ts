@@ -71,7 +71,7 @@ describe("nesting is paint over one family-contiguous rail order", () => {
   it("indents the row from the status icon onwards, the index with it, with a 1px accent connector", () => {
     // The 1.0 row (SPEC §5.2): one --nest step of 14px per level moves the
     // whole row; the Alt index sits over the icon, so it moves with it.
-    expect(has(ROW_CSS, "padding: 4px var(--s2) 4px calc(var(--s2) + var(--pick-w) + 14px * var(--nest));")).toBe(true);
+    expect(has(ROW_CSS, "padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest));")).toBe(true);
     expect(has(ROW_CSS, ".inst.nest-1 .inst-row { --nest: 1; }")).toBe(true);
     expect(has(ROW_CSS, ".inst.nest-2 .inst-row { --nest: 2; }")).toBe(true);
     expect(has(ROW_CSS, ".inst.nest-3 .inst-row { --nest: 3; }")).toBe(true);

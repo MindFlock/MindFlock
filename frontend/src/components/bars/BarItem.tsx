@@ -219,7 +219,7 @@ export type BarButtonProps = {
   /** Its name: the tooltip, and the button's name when only the icon shows. */
   label: string;
   /** The button's name even while words show, when the words leave
-   * something out ("Free disk space: …"; the disk item). */
+   * something out (the computer item says the whole state). */
   ariaLabel?: string;
   kbd?: string;
   icon?: IconName;
@@ -227,8 +227,7 @@ export type BarButtonProps = {
   children?: ReactNode;
   /** Mono text (a branch, ports). */
   mono?: boolean;
-  /** The bars' only colour: an amber dot in front (memory tight, usage at
-   * 80% or more). */
+  /** The bars' only colour: an amber dot in front (usage at 80% or more). */
   dot?: "attn";
   /** For an item with no popover. Gets the button, for something that hangs
    * from it. */

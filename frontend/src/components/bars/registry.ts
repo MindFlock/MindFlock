@@ -7,8 +7,8 @@
  *                   controls (zones left: the view tabs · middle: per view ·
  *                   right: the focused session's items and About this page)
  *   the bottom bar  what is true right now: the focused session's facts at
- *                   the left, working · queued, devices, memory and usage at
- *                   the right (zones left · right)
+ *                   the left, working · queued, the computer you work on and
+ *                   usage at the right (zones left · right)
  *
  * Every item names exactly ONE bar: registering an id that another bar
  * already holds throws (and `validateBarItems` says so for a test). An item
@@ -22,7 +22,7 @@
  *     label: "Usage", optional: true,
  *     render: UsageItem,                 // <BarButton …>[C] 42%</BarButton>, or null
  *     popover: { title: "Usage", body: UsagePopover },   // opens upward here
- *     foldAs: { step: FOLD.usageOne, to: "short" },
+ *     foldAs: { step: FOLD.computerWords, to: "short" },
  *   });
  *
  * The bars draw them with <Bar name="bottom" ctx={…} /> (BarItem.tsx); which
@@ -93,16 +93,10 @@ export const FOLD = {
   aboutWords: 1,
   /** The top box drops its key hint and shrinks to "Tell your agents, or search". */
   topBoxHint: 2,
-  /** The disk item keeps this computer and any low one. */
-  diskSome: 3,
-  /** The disk item keeps the lowest number alone. */
-  diskLeast: 4,
   /** The bottom bar's session facts fold to the branch alone. */
   sessionFacts: 5,
-  /** The devices item drops the name to the `device` icon. */
-  deviceName: 6,
-  /** The usage item keeps one agent. */
-  usageOne: 7,
+  /** The computer item drops what is wrong; its name stays. */
+  computerWords: 6,
   /** The lower bar's middle folds into a ▾ beside the tabs. */
   lowerMiddle: 8,
   /** The view tabs drop their labels to icons (tooltips stay). */
@@ -125,8 +119,8 @@ export type BarItemProps = {
   /** How the item is folded right now, or null at full width. */
   folded: FoldTo | null;
   bar: BarName;
-  /** The step of the rule now in force (an item that folds twice, the disk
-   * item, tells its two short forms apart by it), or null at full width. */
+  /** The step of the rule now in force (an item that folds twice tells its
+   * two short forms apart by it), or null at full width. */
   foldStep?: FoldStep | null;
 };
 
@@ -178,7 +172,7 @@ type BarItemCommon = {
    * lower bars, upward from the bottom bar. */
   popover?: BarPopoverSpec;
   /** How it folds in a narrow window. None: it never folds. A list: it
-   * folds more than once, one rule per step (the disk item). */
+   * folds more than once, one rule per step. */
   foldAs?: FoldRule | readonly FoldRule[];
   /** Its row in the lower bar middle's ▾ when folded `to: "menu"`. */
   menuEntry?: (ctx: BarContext) => MenuItem;

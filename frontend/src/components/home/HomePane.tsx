@@ -136,7 +136,10 @@ function answerFor(answered: AnsweredHere) {
   return (leg: HomeLeg) => (answered(legRowTitle(leg)) ? <div className="home-muted">Answered.</div> : <LegAnswer leg={leg} />);
 }
 
-export function HomePane() {
+/** `large`: open over the grid, where Escape closes Home (HomeOverView) — it
+ * does not first bring back a thread folded for New session: one key, one
+ * meaning, typed words or not. In the tile Escape brings the thread back. */
+export function HomePane({ large = false }: { large?: boolean } = {}) {
   const { data, isError } = useHome();
   const answered = useAnsweredHere();
   const [newOn, setNewOn] = useState(false);
@@ -166,7 +169,7 @@ export function HomePane() {
             setNewOn(m === "new");
             setOpened(false);
           }}
-          onEscape={() => (folded ? (setOpened(true), true) : false)}
+          onEscape={() => (folded && !large ? (setOpened(true), true) : false)}
         />
       }
       after={<PendingSends />}
