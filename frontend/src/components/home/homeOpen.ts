@@ -8,7 +8,7 @@ import { useUi, windowKey } from "../../state/store";
 import { useConfig, useInstances } from "../../state/queries";
 import { selectWindow } from "../../lib/sessionActions";
 import { HOME_TOGGLE_EVENT } from "../../lib/keymap";
-import { holdKeysForHome } from "./heldKeys";
+import { dropHeldKeys, holdKeysForHome } from "./heldKeys";
 
 export const HOME_WINDOW = windowKey("home");
 
@@ -56,6 +56,7 @@ function setPlace(p: HomePlace): void {
 let over = false;
 const overSubs = new Set<() => void>();
 function setOver(on: boolean): void {
+  if (!on) dropHeldKeys();
   if (over === on) return;
   over = on;
   overSubs.forEach((f) => f());

@@ -84,10 +84,15 @@ def test_a_letter_typed_right_after_new_is_not_lost(fleet, surface):
     cdp = page.context.new_cdp_session(page)
     box = page.locator(".home-over .home-input")
     wrong = []
-    for n in range(8):
+    for n in range(12):
+        # Keys with nothing between them, and keys a frame apart: a caret set
+        # late put letters in the wrong order ("qick heronu") on a real
+        # laptop. This machine never showed it, so the order's own proof is
+        # homeHeldKeys.test.ts and that laptop's check; this keeps the gaps.
+        gap = (0, 15, 30)[n % 3]
         cdp.send("Input.dispatchMouseEvent", {"type": "mousePressed", **at})
         cdp.send("Input.dispatchMouseEvent", {"type": "mouseReleased", **at})
-        page.keyboard.type("quick heron")
+        page.keyboard.type("quick heron", delay=gap)
         expect(box).to_be_focused(timeout=10_000)
         page.wait_for_timeout(150)
         got = box.input_value()
