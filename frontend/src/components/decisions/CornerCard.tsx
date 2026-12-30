@@ -828,7 +828,7 @@ export function CornerCard() {
     if (armed && e.key !== "Escape" && !aimedAt(painted.current, id, pressedAt(e.nativeEvent))) {
       e.preventDefault();
       e.stopPropagation();
-      return void notYet(root.current, painted.current.at || Date.now());
+      return void notYet(root.current, () => shown.current.at);
     }
     // The block takes its number keys, Enter and Esc in a box (w138).
     if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {

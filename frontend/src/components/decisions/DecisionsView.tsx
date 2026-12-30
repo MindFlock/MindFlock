@@ -1161,7 +1161,9 @@ function Deck({
         if (answers && !aimedAt(paintedTop.current, top.key, pressedAt(e))) {
           e.preventDefault();
           e.stopPropagation();
-          return void notYet(topCardEl(), paintedTop.current.at || Date.now());
+          // Dim for as long as THIS card takes no answer (its own clock, not
+          // that of the card painted before it).
+          return void notYet(topCardEl(), () => topChange.current.at);
         }
       }
       // A question answered in its card takes its own keys (1–9, Enter),

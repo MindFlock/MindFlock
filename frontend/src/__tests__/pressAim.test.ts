@@ -3,7 +3,8 @@
 // another session's permission, after the page swapped cards). The press
 // carries the card painted at that moment and is refused, never redirected,
 // when that card is no longer the one shown.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ANSWER_GUARD_MS, notYet } from "../lib/askGuard";
 import { aimedAt, changedUnder, heldKey, nextShowing, NOTHING_SHOWN } from "../lib/deckHold";
 import { SELECT_GRACE_MS } from "../lib/askSelect";
 import VIEW from "../components/decisions/DecisionsView.tsx?raw";
@@ -150,4 +151,30 @@ describe("live run 3: a session's next question is not taken as answered", () =>
       expect(src).toMatch(/if \(told\.current \|\| !flow \|\| flow === over\.current \|\| !\(flow\.sent \|\| flow\.ended === "done"\)\) return;/);
     });
   }
+});
+
+describe("the dimming after a refused key lasts as long as the card refuses", () => {
+  it("reads the card's clock again at the end: painted later than the press, it starts its half second later", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(10_000);
+      const at = new Set<string>();
+      const el = { setAttribute: (k: string) => void at.add(k), removeAttribute: (k: string) => void at.delete(k) } as unknown as Element;
+      let clock = 9_900; // drawn 100 ms before the press…
+      notYet(el, () => clock);
+      vi.advanceTimersByTime(100);
+      clock = 10_100; // …and on the screen 100 ms after it
+      vi.advanceTimersByTime(ANSWER_GUARD_MS - 10);
+      expect(at.has("data-not-yet")).toBe(true);
+      vi.advanceTimersByTime(20);
+      expect(at.has("data-not-yet")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the deck and the corner hand it this card's clock, not that of the card painted before", () => {
+    expect(VIEW).toContain("notYet(topCardEl(), () => topChange.current.at)");
+    expect(CORNER).toContain("notYet(root.current, () => shown.current.at)");
+  });
 });

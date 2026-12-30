@@ -77752,13 +77752,17 @@ function notYetFor(shownAt, now = Date.now()) {
 var notYetTimers = /* @__PURE__ */ new WeakMap();
 function notYet(el, shownAt, now = Date.now()) {
 	if (!el) return;
+	const at = typeof shownAt === "function" ? shownAt : () => shownAt;
 	el.setAttribute("data-not-yet", "");
 	const was = notYetTimers.get(el);
 	if (was) clearTimeout(was);
-	notYetTimers.set(el, setTimeout(() => {
+	const end = () => {
+		const left = typeof shownAt === "function" && at() ? ANSWER_GUARD_MS - (Date.now() - at()) : 0;
+		if (left > 0) return void notYetTimers.set(el, setTimeout(end, left));
 		el.removeAttribute("data-not-yet");
 		notYetTimers.delete(el);
-	}, notYetFor(shownAt, now)));
+	};
+	notYetTimers.set(el, setTimeout(end, notYetFor(at(), now)));
 }
 function isGoToAsk(e) {
 	if (!e.altKey || e.ctrlKey || e.metaKey) return false;
@@ -167136,7 +167140,7 @@ function CornerCard() {
 		if (armed && e.key !== "Escape" && !aimedAt(painted.current, id, pressedAt(e.nativeEvent))) {
 			e.preventDefault();
 			e.stopPropagation();
-			notYet(root.current, painted.current.at || Date.now());
+			notYet(root.current, () => shown.current.at);
 			return;
 		}
 		if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {
@@ -178054,7 +178058,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 				if ((inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter") || !!stackKey(e, document.activeElement) || !!c0 && decides(c0.cmd)) && !aimedAt(paintedTop.current, top.key, pressedAt(e))) {
 					e.preventDefault();
 					e.stopPropagation();
-					notYet(topCardEl(), paintedTop.current.at || Date.now());
+					notYet(topCardEl(), () => topChange.current.at);
 					return;
 				}
 			}
