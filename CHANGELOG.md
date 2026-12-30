@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- A picture sent from Home shows in its thread as its chip (its small picture and name, opening it), where the bare code used to be.
+- A question for Home's agent asked while it was asleep is no longer lost: one that never reached it is typed once more when its prompt is up, and "answering" always ends, in words with what to do.
 - A picture pasted or dropped into Home's field is taken: a chip at once, the
   send waits until it is in, and a picture with no words asks for a few. Its
   code is no longer part of the name suggested for a new session.
@@ -21,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only what is wrong there (*laptop · disk 6 GB*); one click opens Computers
   with memory, CPU and free disk for each. It replaces the disk, devices and
   memory items, and usage shows only that computer's account.
+- A question in steps stays on Needs you after step 1 when other cards wait,
+  answered on its card by mouse or by number key: step 1 no longer counts
+  the session as answered, so the next session's card no longer comes up
+  while it waits at step 2.
 - A session renamed at the moment MindFlock re-reads its saved list no longer
   shows up a second time under its old name.
 - Home open large no longer switches off the shortcuts, the corner card and

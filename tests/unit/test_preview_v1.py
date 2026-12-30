@@ -581,3 +581,65 @@ def test_stub_paints_a_recorded_screen_as_the_dialog(tmp_path):
         os.kill(pid, 9)
         os.waitpid(pid, 0)
         os.close(fd)
+
+
+def test_stub_asks_a_question_in_steps_and_goes_on_one_step_per_answer(tmp_path):
+    """Screen ``steps``: Claude Code 2.1.358's ask with two questions (the
+    recordings claude358_ask_tabs / _review): step 1, a key, step 2 with the
+    first ticked, a key, the review (Submit answers), a key, working. The
+    browser test of a question in steps answers it from the card."""
+    import os
+    import pty
+    import select
+    import time
+
+    tmux = tmp_path / "tmux"
+    tmux.write_text("#!/bin/sh\necho mindflock_w1\n")
+    tmux.chmod(0o755)
+    (tmp_path / "roles.json").write_text(json.dumps({"w1": {"screen": "steps"}}))
+    path = tmp_path / "claude"
+    path.write_text(
+        stub_agent.render(
+            sys.executable,
+            str(tmp_path / "roles.json"),
+            str(tmp_path / "markers"),
+            str(tmux),
+            "/dev/null",
+        )
+    )
+    path.chmod(0o755)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TMUX_PANE"] = "%1"
+        os.execv(str(path), [str(path)])
+
+    def frame(secs=1.5):
+        out = b""
+        end = time.time() + secs
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    break
+        return out.decode("utf-8", "replace").split("\x1b[2J")[-1]
+
+    try:
+        one = frame()
+        assert "Ask  Color   Size   Submit" in one
+        assert "Which colour should the button be?" in one and "1. Blue" in one
+        os.write(fd, b"1")
+        two = frame()
+        assert "Ask  Color ✔   Size   Submit" in two
+        assert "How big should it be?" in two and "1. Large" in two
+        os.write(fd, b"\r")
+        review = frame()
+        assert "Color:  Blue" in review and "Size:  Large" in review
+        assert "1. Submit answers" in review and "2. Cancel" in review
+        os.write(fd, b"1")
+        assert "esc to interrupt" in frame()
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        os.close(fd)

@@ -11,6 +11,7 @@ import { stateWord } from "../../words";
 import type { StateTone } from "../../lib/stateWords";
 import { clockWords } from "../../lib/tileState";
 import { selectSession } from "../../lib/sessionActions";
+import { TextWithFiles } from "./HomeFiles";
 import { askingWords, legRowTitle, placeWords, type HomeEntry, type HomeLeg, type HomeReply, type SessionState } from "./homeApi";
 
 /** The chip a leg wears once it reached a session: the words table's. */
@@ -102,7 +103,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
     const at = legRowTitle(leg);
     return (
       <div className="home-leg is-compact" data-state={leg.state}>
-        {leg.text ? <div className="home-leg-part">{leg.text}</div> : null}
+        {leg.text ? <div className="home-leg-part"><TextWithFiles text={leg.text} /></div> : null}
         <div className="home-leg-head">
           <Icon name={leg.kind === "new" ? "plus" : "terminal"} size={12} />
           <span className="home-leg-place" title={leg.named ? "You named it." : leg.why || undefined}>
@@ -129,7 +130,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
   const row = legRowTitle(leg);
   return (
     <div className={"home-leg" + (held ? " is-held" : "") + (failed ? " is-failed" : "") + (gone ? " is-gone" : "")} data-state={leg.state}>
-      {leg.text ? <div className="home-leg-part">{leg.text}</div> : null}
+      {leg.text ? <div className="home-leg-part"><TextWithFiles text={leg.text} /></div> : null}
       <div className="home-leg-head">
         {held ? (
           <>
@@ -289,10 +290,12 @@ export function EntryView({ entry, current, needs = entry.state === "needs_you",
       </time>
       <div className="home-said">
         {from && !compact ? <div className="home-from">{from}</div> : null}
-        <div className="home-text">{entry.text}</div>
-        {entry.files?.length ? (
+        <div className="home-text">
+          <TextWithFiles text={entry.text} files={entry.files} />
+        </div>
+        {entry.files?.some((f) => !f.code) ? (
           <div className="home-files">
-            {entry.files.map((f) => (
+            {entry.files.filter((f) => !f.code).map((f) => (
               <span key={f.path} className="home-file" title={f.path}>
                 <Icon name="folder" size={12} /> {f.name}
               </span>

@@ -51718,6 +51718,52 @@ span.acct-grip {
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  max-width: min(100%, 280px);
+  margin: 1px 0;
+  padding: 2px var(--s2) 2px 2px;
+  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: normal;
+  text-decoration: none;
+}
+a.home-chip:hover {
+  border-color: var(--accent);
+}
+a.home-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.home-chip.is-unknown {
+  color: var(--muted);
+  border-style: dashed;
+}
+.home-chip-thumb,
+.home-chip-ext {
+  flex: none;
+  width: 40px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.home-chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .home-legs {
   display: flex;
   flex-direction: column;

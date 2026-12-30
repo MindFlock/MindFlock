@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -35,6 +36,7 @@ from backend.web.core import guests as _guests
 from backend.web.core import home as _home
 from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import prompt_router as _pr
+from backend.web.routes import home_steps as _hs
 
 router = APIRouter()
 
@@ -277,6 +279,8 @@ class _Live:
             except Exception:  # noqa: BLE001
                 pass
         await asyncio.to_thread(_refresh, since)
+        if _link().is_home():
+            await asyncio.to_thread(_watch_replies)
         recent = [
             e
             for e in await asyncio.to_thread(_home.all_entries)
@@ -380,10 +384,12 @@ def _legs_of(batch: dict, me: dict) -> List[dict]:
 
 def _hand_to_agent(entry: dict) -> None:
     """Give an entry's ``home`` legs to Home's agent (asleep, it wakes
-    first). Module-level: tests replace it."""
+    first), then follow it until it is answered or ended in words.
+    Module-level: tests replace it."""
     from backend.web.core import home_agent as _ha
 
     _ha.ask(entry)
+    _follow()
 
 
 def _replayed(request_id: str) -> Optional[dict]:
@@ -464,7 +470,52 @@ async def say(
                 got if isinstance(got, dict) else {}, status_code=status
             )
         entry["legs"] = _legs_of(got["batch"], me)
+    # A picture or file sent as its Shared files code: named in ``files``
+    # (after Dispatch got the words: its path is never added to them).
+    entry["files"] = list(entry.get("files") or []) + _code_files(
+        text, entry.get("files") or []
+    )
     return JSONResponse({"entry": await keep_entry(entry)})
+
+
+def _code_files(text: str, have: list) -> List[dict]:
+    """The Shared files a text points at by code → ``[{name, path, code,
+    kind}]``, in order, each once; a code on another computer, or not in
+    Shared files, gets ``{code}`` alone (the page says so on its chip)."""
+    from backend.web.core import hub as _hub
+
+    if not _hub.has_code(text):
+        return []
+    out: List[dict] = []
+    seen = {f.get("code") for f in have if isinstance(f, dict)}
+    for m in _hub.HANDLE_RE.finditer(text):
+        if not _hub._code_match(m):
+            continue
+        dev, iid = (m.group(2) or "").lower(), m.group(3).lower()
+        code = ("file@%s:%s" % (dev, iid)) if dev else "file:" + iid
+        if code in seen:
+            continue
+        seen.add(code)
+        item = None
+        if not dev:
+            try:
+                item = _hub.get(iid)
+            except Exception:  # noqa: BLE001 — not here (gone, another computer's)
+                item = None
+        if item:
+            out.append(
+                {
+                    "name": str(item.get("name") or iid),
+                    "path": str(item.get("path") or ""),
+                    "code": code,
+                    "kind": str(item.get("kind") or ""),
+                }
+            )
+        else:
+            out.append({"name": "", "path": "", "code": code, "kind": ""})
+        if len(out) >= 20:
+            break
+    return out
 
 
 def _with_reply(entry: dict) -> dict:
@@ -486,6 +537,327 @@ def _with_reply(entry: dict) -> dict:
             "confirm": None,
         }
     return entry
+
+
+# --------------------------------------------------------------------------- #
+# A question for Home's agent arrives, and its reply always ends
+# --------------------------------------------------------------------------- #
+REPLY_OPEN = ("waking", "answering")
+#: A wake this long is stuck (its own wait is ``home_agent.WAKE_WAIT_S``).
+WAKE_GIVE_UP_S = 75.0
+#: Typed this long and not in its transcript, the agent idle: look again.
+ARRIVE_S = 8.0
+#: Its input box not seen drawn this long after the typing: type it again
+#: anyway (late, never dropped; the queue driver's rule).
+READY_GRACE_S = 30.0
+#: Typed again (or Enter pressed again) this long and still not taken.
+RETRY_GIVE_UP_S = 20.0
+#: Its terminal gone this long while answering: it stopped.
+GONE_AFTER_S = 4.0
+#: On the question, then idle this long with no answer sent: it stopped.
+QUIET_AFTER_S = 25.0
+#: An agent CLI whose transcript can't be read: idle this long, no answer.
+UNREAD_QUIET_S = 60.0
+#: However it goes, no answer this long after the question: ended.
+ANSWER_CAP_S = 15 * 60.0
+#: When this MindFlock started: a reply open from before it is settled.
+_BOOT = time.time()
+
+
+def _agent_transcript():
+    """Home's agent's transcript → ``(path, kind)`` or ``(None, "")`` (an
+    agent CLI whose transcript MindFlock cannot read). Module-level: tests
+    replace it."""
+    try:
+        from backend.web.addons import assistant as _a
+        from backend.web.core import transcript_blocks as _tb
+
+        program = _a._assistant_program()
+        kind = _tb.provider_kind(program)
+        if not kind:
+            return None, ""
+        path = _tb.session_transcript(program, str(_a.ASSIST_DIR), _a.ASSIST_TMUX)
+        return (path, kind) if path else (None, "")
+    except Exception:  # noqa: BLE001 — no transcript, never a broken Home
+        return None, ""
+
+
+def _transcript_fresh() -> bool:
+    """Home's agent is in a conversation whose transcript is not written yet
+    (its CLI writes the file with the first message): nothing reached it.
+    Module-level: tests replace it."""
+    try:
+        from backend.providers import thread_markers
+        from backend.web.addons import assistant as _a
+        from backend.web.core import transcript_blocks as _tb
+
+        program = _a._assistant_program()
+        kind = _tb.provider_kind(program)
+        tid = thread_markers.read(_a.ASSIST_TMUX) if kind else ""
+        return bool(tid) and not _tb.conversation_path(kind, str(_a.ASSIST_DIR), tid)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _read_blocks(path, kind, after, max_bytes):
+    from backend.web.core import transcript_blocks as _tb
+
+    return _tb.read_blocks(path, kind, after, max_bytes)
+
+
+_STEPS = _hs.Reader(lambda: _agent_transcript(), lambda *a: _read_blocks(*a))
+#: entry id → {"gone": first seen gone, "idle": idle since, "again": typed again at}.
+_SEEN: Dict[str, dict] = {}
+_WATCHING = threading.Lock()
+
+
+def _agent_box(text: str) -> str:
+    """Home's agent's input box, on a fresh screen: ``"ready"`` (drawn and
+    empty: it takes typing), ``"holds"`` (``text`` sits in it unsent),
+    ``"busy"`` (not drawn) or ``"unknown"``. By its provider's own signs: a
+    declared ``ready_pattern``, else its box reader. Module-level: tests
+    replace it."""
+    try:
+        from backend import providers
+        from backend.providers import dialogs
+        from backend.web.addons import assistant as _a
+        from backend.web.core import agent_io as _io
+        from backend.web.core import send_outcome as _so
+
+        provider = providers.resolve(_a._assistant_program() or "")
+        ansi, err = _io.capture_screen(_a.ASSIST_TMUX, colors=True)
+        if err is not None or not ansi:
+            return "unknown"
+        screen = "\n".join(dialogs.strip_ansi(ln) for ln in ansi.split("\n"))
+        holds = provider.input_holds(screen, text)
+        if holds:
+            return "holds"
+        pattern = _so.ready_pattern_of(provider)
+        if pattern:
+            ready = _so.ready_on_screen(pattern, screen)
+            return "unknown" if ready is None else ("ready" if ready else "busy")
+        if holds is False or provider.input_draft(ansi) is False:
+            return "ready"
+        return "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def _type_again(entry: dict, enter_only: bool) -> bool:
+    """Give the question to Home's agent once more: Enter alone when it sits
+    unsent in its box, else typed whole. Module-level: tests replace it."""
+    from backend.web.addons import assistant as _a
+    from backend.web.core import agent_sessions as _as
+    from backend.web.core import home_agent as _ha
+
+    if enter_only:
+        return _as._send_to_agent(_a.ASSIST_TMUX, "", submit=True)
+    return _ha._type(_ha.framed(entry))
+
+
+def _watch_replies(now: Optional[float] = None) -> List[str]:
+    """One look at every open reply (home only): a question typed and not in
+    the agent's transcript is given once more when its box is drawn, and a
+    reply the agent will not answer ends in words with what to do: never an
+    "answering" that sits for good → ids that changed."""
+    if not _WATCHING.acquire(blocking=False):
+        return []  # another look is on it (the follower, a reader's poll)
+    try:
+        return _watch(time.time() if now is None else now)
+    finally:
+        _WATCHING.release()
+
+
+def _watch(now: float) -> List[str]:
+    open_ = [
+        e
+        for e in _home.all_entries()[-100:]
+        if (e.get("reply") or {}).get("state") in REPLY_OPEN
+    ]
+    ids = [e["id"] for e in open_]
+    _STEPS.forget(ids)
+    for k in list(_SEEN):
+        if k not in ids:
+            del _SEEN[k]
+    if not open_:
+        return []
+    a = _agent().get("state")
+    seen = _STEPS.look(ids)
+    if not any(g.get("readable") for g in seen.values()) and _transcript_fresh():
+        for g in seen.values():
+            g["readable"] = True  # an empty transcript: nothing arrived
+    changed = []
+    ahead = False
+    for e in open_:
+        r = e.get("reply") or {}
+        got = seen.get(e["id"]) or {}
+        me = _SEEN.setdefault(e["id"], {})
+        since = float(r.get("since") or e.get("at") or now)
+        asked = r.get("asked_at")
+        if r.get("state") == "answering" and not asked:
+            asked = now
+        if a == "idle":
+            me.setdefault("idle", now)
+        else:
+            me.pop("idle", None)
+        if a in ("asleep", "off"):
+            me.setdefault("gone", now)
+        else:
+            me.pop("gone", None)
+        fail, again = _ending(e, r, got, me, a, now, since, asked, ahead)
+        ahead = True
+        if again is not None:
+            me["again"] = now
+            try:
+                _type_again(e, enter_only=(again == "enter"))
+            except Exception:  # noqa: BLE001 — a failed typing ends below
+                pass
+        want = {"since": since, "asked_at": asked, "again": me.get("again")}
+        if not fail and all(r.get(k) == v for k, v in want.items()):
+            continue
+
+        def fn(entry, want=want, fail=fail):
+            rr = entry.get("reply") or {}
+            if rr.get("state") not in REPLY_OPEN:
+                return  # answered or stopped meanwhile: theirs stands
+            rr = dict(rr, **{k: v for k, v in want.items() if v is not None})
+            if fail:
+                rr["state"] = "failed"
+                rr["text"] = fail
+            entry["reply"] = rr
+
+        try:
+            _home.change(e["id"], fn)
+            changed.append(e["id"])
+        except _home.HomeError:
+            pass
+    return changed
+
+
+def _ending(e, r, got, me, a, now, since, asked, ahead):
+    """For one open reply → ``(failed words or None, "type" | "enter" |
+    None)``. Pure but for the box look, which runs only when it may type."""
+    state = r.get("state")
+    arrived = bool(got.get("arrived") or got.get("found"))
+    readable = bool(got.get("readable"))
+    if float(e.get("at") or now) < _BOOT and not (arrived and a == "working"):
+        return (
+            "Home's agent did not answer this before MindFlock restarted. "
+            "Ask again.",
+            None,
+        )
+    if state == "waking":
+        if now - since > WAKE_GIVE_UP_S:
+            return (
+                "Home's agent did not wake in %d seconds. Open it to see why, "
+                "or ask again." % int(now - since),
+                None,
+            )
+        return None, None
+    if now - since > ANSWER_CAP_S:
+        return (
+            "Home's agent did not answer in %d minutes. Open it to see what it "
+            "is doing, or ask again." % int(ANSWER_CAP_S // 60),
+            None,
+        )
+    if a in ("asleep", "off"):
+        if now - me.get("gone", now) >= GONE_AFTER_S:
+            return (
+                (
+                    (
+                        "Home's agent was turned off before it answered. Turn it on "
+                        "in Settings › Agents, then ask again."
+                    )
+                    if a == "off"
+                    else (
+                        "Home's agent stopped before it answered: its terminal "
+                        "closed. Ask again; it starts by itself."
+                    )
+                ),
+                None,
+            )
+        return None, None
+    if a != "idle":
+        return None, None  # working, asking in its terminal, at its limit
+    idle_for = now - me.get("idle", now)
+    if not readable:
+        if idle_for > UNREAD_QUIET_S and now - float(asked or now) > UNREAD_QUIET_S:
+            return (
+                "Home's agent did not answer. Open it to read what it wrote, "
+                "or ask again.",
+                None,
+            )
+        return None, None
+    if arrived:
+        if (
+            got.get("found")
+            and not got.get("answered")
+            and now - float(got.get("last_at") or since) > QUIET_AFTER_S
+        ):
+            return (
+                "Home's agent stopped without answering here. Open it to read "
+                "what it wrote, or ask again.",
+                None,
+            )
+        return None, None
+    if ahead or asked is None:
+        return None, None  # its turn comes after the question before it
+    typed_for = now - float(asked)
+    if me.get("again") is not None or r.get("again") is not None:
+        again_at = float(me.get("again") or r.get("again"))
+        if now - again_at > RETRY_GIVE_UP_S and idle_for > RETRY_GIVE_UP_S / 2:
+            return (
+                "Home's agent did not take the question, typed twice. Open it "
+                "to see why, or ask again.",
+                None,
+            )
+        return None, None
+    if typed_for < ARRIVE_S or idle_for < ARRIVE_S / 2:
+        return None, None
+    box = _agent_box(_framed(e))
+    if box == "holds":
+        return None, "enter"
+    if box == "ready" or typed_for >= READY_GRACE_S:
+        return None, "type"
+    return None, None
+
+
+def _framed(entry: dict) -> str:
+    from backend.web.core import home_agent as _ha
+
+    return _ha.framed(entry)
+
+
+_FOLLOWER: Dict[str, Optional[threading.Thread]] = {"t": None}
+#: How often the follower looks while a reply is open.
+FOLLOW_TICK_S = 1.0
+
+
+def _follow() -> None:
+    """Follow open replies on a thread of their own, once a second until
+    none is open, so a question is checked and ended with no page
+    listening (asked from the phone, the page closed)."""
+    t = _FOLLOWER["t"]
+    if t is not None and t.is_alive():
+        return
+
+    def run() -> None:
+        quiet = 0
+        while quiet < 3:
+            time.sleep(FOLLOW_TICK_S)
+            try:
+                _watch_replies()
+                still = any(
+                    (e.get("reply") or {}).get("state") in REPLY_OPEN
+                    for e in _home.all_entries()[-100:]
+                )
+            except Exception:  # noqa: BLE001
+                still = True
+            quiet = 0 if still else quiet + 1
+
+    t = threading.Thread(target=run, name="home-follow", daemon=True)
+    _FOLLOWER["t"] = t
+    t.start()
 
 
 async def keep_entry(entry: dict) -> dict:
@@ -549,6 +921,9 @@ async def home_list(request: Request) -> JSONResponse:
             # over /api/home/live.
             _link().pull_soon()
     await asyncio.to_thread(_refresh, time.time() - LIVE_WINDOW_S)
+    if not before and _link().is_home():
+        # A question left open (from before a restart, a page closed) ends.
+        await asyncio.to_thread(_watch_replies)
     got, more = await asyncio.to_thread(_home.entries, before, limit)
     if not before:
         got = await asyncio.to_thread(_with_ours, got)

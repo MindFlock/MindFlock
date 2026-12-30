@@ -55,7 +55,8 @@ import { normAnswer, type AnswerModel } from "../lib/answerBlock";
 import { AnswerBlock } from "./decisions/AnswerBlock";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
-import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../lib/deckHold";
+import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, stepGoesOn, type Showing } from "../lib/deckHold";
+import { noteStepGoesOn } from "../lib/oneList";
 import { useFromPaint } from "../lib/fromPaint";
 import { Icon } from "../icons";
 
@@ -651,11 +652,13 @@ export function useAnswerStrip(
     const face = dialogFace(title, d);
     if (face) answeredHere.current.add(face.key);
     dispatch({ type: "sending", key });
+    if (stepGoesOn(d, { op: "answer", key })) noteStepGoesOn(title);
     answerFresh(title, key, d, s.loadedAt).then((out) => {
       if (out.kind === "answered") {
         // Written down (lib/answerLog): a Yes already sent cannot be taken
         // back, so History says what was answered, to whom and when.
-        logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from });
+        // A step with another after it keeps the session listed.
+        logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from, goesOn: stepGoesOn(d, { op: "answer", key }) });
         dispatch({ type: "answered", dialog: out.dialog });
         if (opt.kind === "no") redirect.current?.();
         answeredCb.current?.(key, opt.kind, out.dialog);

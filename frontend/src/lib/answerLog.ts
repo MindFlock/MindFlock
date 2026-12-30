@@ -147,12 +147,16 @@ export function serverKept(key: string): boolean {
 
 /** `kept`: the answer went through `POST /api/decisions/{id}/{op}` (a served
  * card's own op), which wrote it down already: one Skip listed twice in Your
- * answers, once with its result and once without (judge 11, finding 8). */
-export function logAnswer(a: Omit<Answered, "at"> & { at?: number; kept?: boolean }): void {
-  const { kept, ...rest } = a;
+ * answers, once with its result and once without (judge 11, finding 8).
+ * `goesOn`: a step of a question with another step after it — written down,
+ * but its session still waits on the next step, so its card stays on the
+ * numbers and on the deck (the hold follows it to that step); the last step
+ * takes it off. */
+export function logAnswer(a: Omit<Answered, "at"> & { at?: number; kept?: boolean; goesOn?: boolean }): void {
+  const { kept, goesOn, ...rest } = a;
   const at = rest.at ?? Date.now();
   save(withAnswer(load(), { ...rest, at }, at));
-  noteAnswered(answerRefs(rest), rest.key, at);
+  if (!goesOn) noteAnswered(answerRefs(rest), rest.key, at);
   refreshAnswers();
   if (kept || serverKept(rest.key)) return;
   tellServer({ said: a.answer, card: a.key, session: a.title, subject: a.subject || "", note: a.note || "", asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });

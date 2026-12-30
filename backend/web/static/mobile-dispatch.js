@@ -987,6 +987,9 @@ var MindFlockDispatch = (function () {
     box.setAttribute("aria-label", "Dispatch");
     var head = el("header", "dsp-head");
     var back = button("dsp-back", "", hide);
+    // The phone's Back closes this sheet the way this button does
+    // (mobile.js FLOCK_SHEET_CLOSE / sheetBackPopstate clicks it by id).
+    back.id = "dsp-back";
     back.setAttribute("aria-label", "Home");
     back.appendChild(icon("chev-l", 18));
     head.appendChild(back);

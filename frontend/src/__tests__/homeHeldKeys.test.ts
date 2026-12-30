@@ -119,8 +119,9 @@ describe("letters typed before Home's field has the keyboard", () => {
 
   it("opening Home starts the hold and the field takes it when it gets the keyboard", () => {
     expect(OPEN).toMatch(
-      /export function openHome\(\): void \{\n[^\n]*\n\s*holdKeysForHome\(\);/,
+      /function showHome\(push: boolean\): void \{\n[^\n]*\n\s*holdKeysForHome\(\);/,
     );
+    expect(OPEN).toContain("export function openHome(): void {\n  showHome(true);\n}");
     expect(FIELD).toContain("const k = takeHeldKeys();");
     // The caret goes after them in the same moment, never a frame later.
     expect(FIELD).toMatch(/el\.value = t;\s+el\.setSelectionRange\(t\.length, t\.length\);\s+write\(t\);/);

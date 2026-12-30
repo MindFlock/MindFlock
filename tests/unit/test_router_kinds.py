@@ -36,7 +36,13 @@ def test_nothing_goes_wrong_and_few_questions_are_needless():
     assert c["wrong"] == 0, "\n".join(m for m in got["misses"] if m.startswith("WRONG"))
     assert c["asked_needless"] / c["messages"] < 0.08, got["misses"]
     # About 10 ms here; a shared CI machine took 31. Far more is a real loss.
-    assert got["slowest_ms"] < 150, got["slowest_ms"]
+    # One line's time on a shared machine can hold a pause that is not the
+    # router's (190 ms once): a slow run is measured again, and the router is
+    # slow only when it is slow both times.
+    slowest = got["slowest_ms"]
+    if slowest >= 150:
+        slowest = min(slowest, C.score(pr)["slowest_ms"])
+    assert slowest < 150, slowest
 
 
 def _v1():

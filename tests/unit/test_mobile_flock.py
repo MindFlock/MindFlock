@@ -427,6 +427,12 @@ def test_back_closes_every_sheet_by_its_own_close_button():
     assert m, "the sheet table is gone"
     pairs = re.findall(r'"([\w-]+)":\s*"([\w-]+)"', m.group(1))
     assert len(pairs) >= 10
+    # A sheet built by script (Tell your agents) joins the table after it,
+    # with the ids its builder gives the sheet and its close button.
+    assert 'FLOCK_SHEET_CLOSE["dsp-full"] = "dsp-back";' in js
+    dispatch = (static / "mobile-dispatch.js").read_text(encoding="utf-8")
+    assert 'box.id = "dsp-full";' in dispatch
+    assert 'back.id = "dsp-back";' in dispatch
     for sheet, button in pairs:
         assert f'id="{sheet}"' in html, sheet
         assert f'id="{button}"' in html, button

@@ -705,7 +705,9 @@ def soak_stub(python: str, roles: str, markers: str, tmux: str, gitconfig: str) 
 
     src = stub_agent.render(python, roles, markers, tmux, gitconfig)
     init_old = "    busy_until = 0.0\n    last_marker = 0.0\n"
-    paint_old = "            screen(mode, title, role, extra, t0, tokens, typed)\n"
+    paint_old = (
+        "            screen(mode, title, role, extra, t0, tokens, typed, step)\n"
+    )
     if src.count(init_old) != 1 or src.count(paint_old) != 1:
         raise RuntimeError(
             "mfpreview/stub_agent.py changed shape: update soak_stub() to match"
@@ -719,7 +721,7 @@ def soak_stub(python: str, roles: str, markers: str, tmux: str, gitconfig: str) 
         "                extra.append('Step %d: edited src/mod_%d.py, ran 12 tests, all pass'"
         " % (said, said % 7))\n"
         "                del extra[:-200]\n"
-        "            sig = (mode, len(extra), said, typed)\n"
+        "            sig = (mode, len(extra), said, typed, step)\n"
         "            if mode == 'working' or sig != last_sig:\n"
         "                last_sig = sig\n"
         "    " + paint_old
