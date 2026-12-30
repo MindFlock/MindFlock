@@ -174,3 +174,33 @@ def test_still_running_is_the_status_lines_working_from_the_same_rows():
     assert got["n"] == "2 still running"
     assert got["status"].startswith("2 working")
     assert got["rows"] == ["orchestrator", "mac-mini::docs-search"]
+
+
+@needs_node
+def test_homes_thread_gets_the_same_strip_and_its_numbers_leave_home():
+    """The phone opens on Home's thread: it shows this strip (awayStrip,
+    the same builder), told when the numbers come or ✕ puts them away.
+    Need you steps Home aside for the cards; another number closes Home on
+    that list."""
+    got = run(
+        AWAY,
+        "const did = [];\n"
+        "global.window.MindFlockThread = { paintAway: () => did.push('paint'),"
+        " stepAside: () => did.push('aside'), forget: () => did.push('forget'), hide: () => did.push('hide') };\n"
+        "global.window.MindFlockStack = { open: () => did.push('cards'), isOpen: () => false };\n"
+        "H.refresh(true);\n"
+        "setTimeout(() => {\n"
+        "  const s = H.awayStrip();\n"
+        "  const n = (k) => all(s, cls('v1-away-n')).filter((b) => b.attrs['data-away'] === k)[0];\n"
+        "  const told = did.slice(); did.length = 0;\n"
+        "  n('need').fire('click'); const need = did.slice(); did.length = 0;\n"
+        "  n('finished').fire('click'); const fin = did.slice(); did.length = 0;\n"
+        "  all(H.awayStrip(), cls('v1-away-x'))[0].fire('click');\n"
+        "  process.stdout.write(JSON.stringify({ cls: s.className, told, need, fin, x: did.slice(), after: H.awayStrip() }));\n"
+        "}, 20);",
+    )
+    assert got["cls"] == "v1-away"
+    assert got["need"] == ["aside", "cards"]
+    assert got["fin"] == ["forget", "hide"]
+    assert got["x"] == ["paint"]
+    assert got["after"] is None

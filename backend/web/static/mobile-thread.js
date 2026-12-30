@@ -730,6 +730,10 @@ var MindFlockThread = (function () {
     box.appendChild(head);
     var needs = button("hth-needs hidden", "", step);
     box.appendChild(needs);
+    // While you were away (mobile-home.js's strip): what happened in the
+    // absence belongs on the first screen, above what Home kept.
+    var away = el("div", "hth-away hidden");
+    box.appendChild(away);
     var log = el("div", "hth-log");
     // Whether the person is at the newest: then what grows below (the
     // stack's card, read a moment later) keeps it in sight.
@@ -792,7 +796,7 @@ var MindFlockThread = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    T.els = { box: box, where: where, needs: needs, log: log, form: form, modes: modes, field: field, plans: plans, err: err, lone: lone, go: goBtn, files: files, listening: listening, mic: micBtn, clip: clip };
+    T.els = { box: box, where: where, needs: needs, away: away, log: log, form: form, modes: modes, field: field, plans: plans, err: err, lone: lone, go: goBtn, files: files, listening: listening, mic: micBtn, clip: clip };
   }
 
   function legNode(entry, leg, compact) {
@@ -975,10 +979,25 @@ var MindFlockThread = (function () {
     return n;
   }
 
+  // The away strip again only when what it says changed (mobile-home.js
+  // calls this when its numbers or the ✕ change them).
+  function paintAway() {
+    if (!T.els) return;
+    var H = typeof window !== "undefined" ? window.MindFlockHome : null;
+    var strip = H && H.awayStrip ? H.awayStrip() : null;
+    var sig = strip ? strip.textContent : "";
+    if (sig === T.awaySig) return;
+    T.awaySig = sig;
+    T.els.away.textContent = "";
+    if (strip) T.els.away.appendChild(strip);
+    T.els.away.classList.toggle("hidden", !strip);
+  }
+
   function paint() {
     // A finger is down: drawn after its press (mobile-press.js).
     if (typeof window !== "undefined" && window.MindFlockPress && window.MindFlockPress.hold("thread", paint)) return;
     if (!T.els || !T.page) return;
+    paintAway();
     var p = T.page;
     var host = p.host || { computer: "", computers: [] };
     T.els.where.textContent = "Lives on " + host.computer + (host.this_computer ? " (this one)" : "") + (host.on === false ? " · off" : "");
@@ -1206,6 +1225,7 @@ var MindFlockThread = (function () {
     // --v1-head-h), full height where the head is not shown.
     ".hth { position: fixed; inset: 0; top: var(--v1-head-h, 0px); z-index: 40; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }",
     ".hth.hidden, .hth .hidden { display: none; }",
+    ".hth-away { flex: 0 0 auto; padding: var(--s2) var(--s4) 0; }",
     // What Home covers is not there while it is open: the list's rows took
     // no tap (Home lay over them) yet a key or a screen reader still reached
     // them. The head above Home stays (its pills, its + and ⋯).
@@ -1314,7 +1334,7 @@ var MindFlockThread = (function () {
   }
 
   return {
-    mount: mount, show: show, open: open, hide: hide, ready: ready, hooks: hooks, prefill: prefill,
+    mount: mount, show: show, open: open, hide: hide, ready: ready, hooks: hooks, prefill: prefill, paintAway: paintAway,
     stepAside: stepAside, back: back, forget: forget, away: function () { return !!T.away; },
     applyChanges: applyChanges, projectWaits: projectWaits, projectWord: projectWord, repoChoices: repoChoices,
     computerChoices: computerChoices, cleanName: cleanName, sendFiles: sendFiles, answerTarget: answerTarget, legWords: legWords,

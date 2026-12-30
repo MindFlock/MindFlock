@@ -2214,8 +2214,12 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page9, () => window.mfVoice.state === "listening", 3000, "listening (everything)");
     await sleep(300);
     await turn9("api-docs", "Deployed to staging.");
-    await sleep(120);
-    check("continuous: a line queued in the quiet plays at once, over the listen", (await said(page9, "In API docs: Deployed to staging.")) && (await vstate(page9)) === "listening", await vstate(page9));
+    // At once: a held line waits for the listen to end (no time limit), so
+    // a bound of 1 s tells the two apart without timing a loaded machine.
+    const t9q = Date.now();
+    while (!(await said(page9, "In API docs: Deployed to staging.")) && Date.now() - t9q < 1000) await sleep(20);
+    const q9ms = Date.now() - t9q;
+    check("continuous: a line queued in the quiet plays at once, over the listen (" + q9ms + " ms)", (await said(page9, "In API docs: Deployed to staging.")) && (await vstate(page9)) === "listening", await vstate(page9));
     // Deaf only while the line is AUDIBLE (the phone's voice saying it), not from the moment it is queued.
     await waitFor(page9, () => (window.__speakLog || []).some((x) => /Deployed to staging/.test(x.t) && !x.end), 1500, "the line sounding");
     check("continuous: …the recorder is muted while it plays, the listen still on", (await page9.evaluate(() => window.mfVoice.micMuted() && window.mfVoice.speech.playing && window.mfVoice.speech.playing.over === true)));

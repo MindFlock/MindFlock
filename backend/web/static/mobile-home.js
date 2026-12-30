@@ -354,8 +354,13 @@ var MindFlockHome = (function () {
       var changed = JSON.stringify(next) !== JSON.stringify(H.away);
       H.away = next;
       if (!next && H.view === "away") H.view = "home";
-      if (changed) hook("changed")();
+      if (changed) { hook("changed")(); awayToThread(); }
     });
+  }
+  // Home's thread shows the same strip (mobile-thread.js paintAway).
+  function awayToThread() {
+    var T = thread();
+    if (T && typeof T.paintAway === "function") T.paintAway();
   }
   function putAwayId() {
     try { return localStorage.getItem(PUT_AWAY_KEY) || ""; } catch (e) { return ""; }
@@ -427,6 +432,7 @@ var MindFlockHome = (function () {
       try { localStorage.setItem(PUT_AWAY_KEY, String(a.id)); } catch (e) {}
       H.awayFilter = "";
       show("home");
+      awayToThread();
     });
     head.appendChild(x);
     box.appendChild(head);
@@ -437,7 +443,9 @@ var MindFlockHome = (function () {
       b.setAttribute("data-away", f);
       b.appendChild(el("b", "", String(awayCount(a, f))));
       b.appendChild(document.createTextNode(" " + filterWords(f, a)));
-      b.addEventListener("click", function () { openAway(f); });
+      // From Home's thread too: Need you opens the cards over Home (back
+      // when they close); another number is the person choosing that list.
+      b.addEventListener("click", function () { pillFromHome(f === "need" ? "needs" : "away"); openAway(f); });
       nums.appendChild(b);
     });
     box.appendChild(nums);
@@ -1198,6 +1206,7 @@ var MindFlockHome = (function () {
   }
 
   return {
+    awayStrip: function () { var a = away(); return a ? awayStrip(a) : null; },
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions, answered: answered, readDecisions: readDecisions,
     withoutAnswered: withoutAnswered,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },

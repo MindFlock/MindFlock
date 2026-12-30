@@ -775,12 +775,18 @@ def test_j_the_away_numbers_are_what_their_filters_list(fleet, surface, kind):
     assert nums["finished"] >= 1 and nums["stopped"] >= 1 and nums["running"] >= 1, nums
     if kind == "phone":
         page = surface("phone")
-        strip = page.locator("section.v1-away")
+        # The phone opens on Home: what happened while you were away is on
+        # its first screen, above what Home kept.
+        strip = page.locator("#hth section.v1-away")
         expect(strip).to_be_visible(timeout=15_000)
         for k, _ in AWAY:
             expect(strip.locator("button.v1-away-n[data-away=%s] b" % k)).to_have_text(
                 str(nums[k])
             )
+        # A number is the person choosing that list: Home makes way for it.
+        strip.locator("button.v1-away-n[data-away=finished]").click()
+        expect(page.locator("#hth")).to_be_hidden()
+        expect(page.locator("#home-list .v1-away-row")).to_have_count(nums["finished"])
         return
     page = surface(kind, "#needs-you")
     strip = page.locator("section#away-strip")

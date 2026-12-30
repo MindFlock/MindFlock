@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file at its first change: find in it, go to a line, search all files.
   Lines wrap under their numbers, so nothing scrolls sideways, and its
   controls are 44 px. Back, or its ‹, returns to the same diff file.
+- Voice on the phone: a phrase paused by a muted microphone (a call, Siri,
+  another app) now goes on as one phrase when the mic comes back. It used
+  to end on the first sound after the pause, so its last words became a
+  second send. The pause is now timed by the clock, not by the sound the
+  muted microphone still sends.
 ### Projects: when it will be done, and how far it goes by itself
 
 - Each project says when it will be done, with the reason beside it in
@@ -157,7 +162,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Home's agent says what it is doing while it answers ("Reading what api-auth last said"), with the time so far and Stop; under the answer, How it got this. The phone's Home shows the same, and a picture's chip.
 - Home's header no longer says "Ready" while Home's agent sits at a screen of its own (a sign-in, a first-run menu): it says so, with Open Home's agent beside it.
 - Opening MindFlock lands on Home, with what needs you, unless the address names a place (a session, a page, a link): then it opens there, and a reload of it stays there. Within a visit a click off Home still goes where it was clicked. Pressing Home's row while Home is open puts the keyboard in its field. A ticket from Incoming that waits in Home for a few answers has **Answer in Home**, which opens Home at it; in a narrow window Home's Shared files is the paperclip alone, on the modes row.
-- On the phone, a press is no longer lost when the page is drawn again under the finger (iOS gave no click when "10 need you" became 11 mid-tap): while a finger is down, Home's list and pills, the cards and Home's thread wait, and are drawn right after the press; a poll that brings nothing new no longer remakes Home's thread or its buttons. A card's open Files ends with **All changes**, one press to the session's whole diff. While Home is open on the phone, the list it covers is out of reach of a key or a screen reader too (its rows took no tap already), and a phone that may only answer no longer offers Incoming in ⋯ More (the gate refuses it the computer's page).
+- On the phone, a press is no longer lost when the page is drawn again under the finger (iOS gave no click when "10 need you" became 11 mid-tap): while a finger is down, Home's list and pills, the cards and Home's thread wait, and are drawn right after the press; a poll that brings nothing new no longer remakes Home's thread or its buttons. A card's open Files ends with **All changes**, one press to the session's whole diff. While Home is open on the phone, the list it covers is out of reach of a key or a screen reader too (its rows took no tap already), the phone's Home shows **While you were away** at its top (it was on the list Home covers), and a phone that may only answer no longer offers Incoming in ⋯ More (the gate refuses it the computer's page).
 - On the phone, Home opened from the sessions list ("Tell your agents anything…", +) is closed by the phone's Back, which no longer leaves the page; the words stay for next time.
 - On the phone, every press on Home's field is 44 px each way (the Best place / New session / Ask Home pills by a larger hit area, the paperclip, mic and Send by size), and its rows still fit on one line at 320 px.
 - On the phone, Home sits under the page's head, so its pills (need you, routes, projects) can always be pressed; need you opens the cards and Home comes back after.

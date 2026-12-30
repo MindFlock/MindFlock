@@ -890,7 +890,13 @@ desktop's, in one column, under the page's head (its pills, **need you**
 among them, stay a press away: need you opens the cards, and Home is back
 when they close), with what needs you as one line ("2 of yours need
 you · show", pressed to step through) and the field at the bottom (Best
-place · New session · Ask Home). While a finger is on the screen nothing
+place · New session · Ask Home). After an absence, **While you were away**
+and its four numbers sit at the top of Home (the same strip as on the
+list): need you opens the cards over Home, another number closes Home on
+that list, and ✕ puts it away in both places. The list Home covers is out of
+reach while Home is open; **‹ Sessions** brings it back. On the desktop the
+same numbers are the line in the lower bar, which Home open large leaves in
+sight. While a finger is on the screen nothing
 under it is drawn again (the list, the pills, a card): iOS drops a tap whose
 page changed under it, so the redraw waits until the press is over.
 The paperclip adds a photo or file (a

@@ -7896,6 +7896,12 @@
       voiceStripPaint();
       var g = rec, mine = token;
       if (!g || !mine || g.mic !== s) return;
+      // The silence clock stands still by the wall clock, not by the blocks
+      // that come in meanwhile: a muted track sends fewer of them, or none
+      // (iOS during a call), and the phrase would end on the first block
+      // after 'unmute' — its words after the pause a phrase of their own.
+      if (on && g.heard) g.pauseGap = Math.max(0, Date.now() - g.lastLoud);
+      else if (!on && g.pauseGap != null) { g.lastLoud = Date.now() - g.pauseGap; g.pauseGap = null; }
       g.said = "";
       if (!on && g.words && mine.h.onInterim) mine.h.onInterim(voiceJoin(g.pend, g.partial), g.partial);
       else recStatus(g, mine.h);
@@ -8043,7 +8049,8 @@
       // silence clock stands still (the phrase does not end on the pause).
       if (micMuted(g.mic)) {
         var n = ev.inputBuffer.length || 0;
-        if (g.heard && g.rate) g.lastLoud = Math.min(now, g.lastLoud + (n * 1000) / g.rate);
+        if (g.heard && g.pauseGap != null) g.lastLoud = now - g.pauseGap;   // micPause: by the wall clock
+        else if (g.heard && g.rate) g.lastLoud = Math.min(now, g.lastLoud + (n * 1000) / g.rate);
         if (mine && h.onLevel) h.onLevel(0);
         return;
       }
