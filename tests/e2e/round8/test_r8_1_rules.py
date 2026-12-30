@@ -552,9 +552,10 @@ def test_e_two_names_send_to_both(fleet, surface):
     expect(start).to_contain_text("Send to 2 sessions", timeout=500)
     box.press("Enter")
     # Sent: the field is empty, and Home's thread has it (folded to one line
-    # while New session is chosen; Escape brings it back).
+    # while New session is chosen; a press on that line brings it back.
+    # Escape closes Home open large).
     expect(box).to_have_value("", timeout=5_000)
-    box.press("Escape")
+    page.locator(".home-fold").click()
     expect(page.locator(".home-leg").filter(has_text="api-auth").last).to_be_visible(
         timeout=10_000
     )
