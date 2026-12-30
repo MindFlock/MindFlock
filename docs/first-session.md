@@ -6,11 +6,12 @@ You need a git repository you can push to and an account for one agent CLI
 buttons. This page uses the terminal, so every step has an exact command and
 an exact thing to look for.
 
-Prefer the app? Download it from the [README](../README.md) and click **Set up
-MindFlock**. A short first-run card then asks four things: which agent does
-the work, how much it asks you, which project, and what it should do first.
-Its **Start** starts your first session. Then continue at
-[step 4](#4-watch-it).
+Prefer the app? Download it from the [README](../README.md) and pick the
+agent you have an account for. The app opens on Home. One line under the box
+says where the agent will work and with which agent, or the one thing still
+missing, with a button for it: install the agent, sign in, start a new
+project, or save a new project's files as its first commit. Then type what
+you want done and press Enter. Continue at [step 4](#4-watch-it).
 
 ## 1. Install (about two minutes)
 
@@ -46,7 +47,7 @@ cd ~/code/your-repo        # the repository you want the agent to work in
 mindflock init
 ```
 
-`init` asks the same four questions as the app's first-run card:
+`init` asks four questions, one at a time:
 
 1. **Who does the work?** Pick the agent you have an account for.
 2. **How much should it ask you?** **asks before it acts** is the default.

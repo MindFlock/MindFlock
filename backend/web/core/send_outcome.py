@@ -282,6 +282,67 @@ def ready_pattern_of(provider) -> str:
     return str(getattr(spec, "ready_pattern", "") or "")
 
 
+def takes_prompt(provider, name: str) -> Optional[bool]:
+    """THE answer to "can this CLI take a prompt now?", from its provider's
+    own signs on a fresh capture of pane ``name``: True (its input box is
+    drawn and empty, or holds only its own placeholder), False (not drawn
+    yet: still starting, a menu, a sign-in; or a person's unsent words sit
+    in it), None (no sign can tell, or no screen: holds nothing).
+
+    Two signs, each for what it can see: a declared ``[launch]
+    ready_pattern`` says the box is DRAWN (aider); the provider's box reader
+    (``input_draft``, read by colour) tells an empty box from a draft, and
+    alone decides for a CLI that declares no pattern (claude, goose: no box
+    found is a box not drawn yet). The queue's wake and its ready gate ask
+    this.
+
+    Only this run's part of the screen counts: a relaunch first prints the
+    last run's output, its empty box included, above a divider
+    (``scrollback_store.this_run``); a divider with nothing under it is a
+    CLI still starting (False). Never raises."""
+    from backend.providers import dialogs
+    from backend.web.core import agent_io
+    from backend.web.core import scrollback_store
+
+    def _plain(text: str) -> str:
+        return "\n".join(dialogs.strip_ansi(ln) for ln in text.split("\n"))
+
+    try:
+        pattern = ready_pattern_of(provider)
+        try:
+            reads = bool(provider.reads_input_box())
+        except Exception:  # noqa: BLE001 - a provider that can't say reads none
+            reads = False
+        if pattern:
+            screen, err = agent_io.capture_screen(name)
+            if err is None:
+                screen, cut = scrollback_store.this_run(screen or "")
+                if cut and not screen.strip():
+                    return False  # only the last run's output: starting
+            drawn = None if err is not None else ready_on_screen(pattern, screen)
+            if drawn is not True or not reads:
+                return drawn
+        elif not reads:
+            return None
+        try:
+            ansi, err = agent_io.capture_screen(name, colors=True)
+        except Exception:  # noqa: BLE001
+            ansi, err = None, "capture failed"
+        if err is not None or not ansi:
+            return True if pattern else None  # drawn, by the pattern
+        ansi, cut = scrollback_store.this_run(ansi)
+        if cut and not _plain(ansi).strip():
+            return False  # only the last run's output: starting
+        draft = provider.input_draft(ansi)
+        if draft is None:
+            if pattern:  # the pattern saw a box the reader can't place
+                return True
+            return False if _plain(ansi).strip() else None
+        return not draft
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # --------------------------------------------------------------------------- #
 # The record of unconfirmed sends (in memory: a restart forgets them, and
 # then there is nothing left to claim either way)

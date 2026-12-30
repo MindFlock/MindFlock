@@ -111,6 +111,12 @@ EVENT_NAMES = (
     # answer named none). What the agent does next is the usual
     # ``session.activity_changed``.
     "session.answered",
+    # One STEP of a question in steps was answered through MindFlock and the
+    # question is still up (the next tab, its review, or a box ticked in a
+    # multi-select): the card stays, the row follows (data: as
+    # session.answered plus {"step", "of", "goes_on": true}). Never sent
+    # with session.answered for the same keys.
+    "session.step_answered",
     # Verify (test plans): a session's branch genuinely REACHED origin — emitted
     # by the live_stage push watcher at the instant the remote branch head equals
     # the local one (data: {"branch": str, "sha": str, "wt": str}). This is not
@@ -406,6 +412,11 @@ EVENT_NAMES = (
     # data: {"count", "counts": {band: n}, "ids"}). Clients refetch
     # GET /api/decisions; no rule notifies on it.
     "decisions.changed",
+    # A project's page really changed (core.projects, the one emitter: a
+    # recompute after an event, or an edit; ``session`` ""; data {"type":
+    # "projects", "changed": [project id]}). Clients refetch those pages
+    # and the list; no rule notifies on it.
+    "projects.changed",
     # "Your devices" (core.fleet is their emitter; ``session`` is always "").
     #
     # A computer asked to join and waits for approval HERE (data: {"device",

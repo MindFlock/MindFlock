@@ -103,30 +103,37 @@ describe("the top box's wiring", () => {
 });
 
 describe("openNewWith", () => {
-  it("a sentence opens New fresh with it, not as a batch; Intake's list stays a batch", () => {
-    useUi.getState().openNewWith("fix the flaky test", { batch: false });
+  it("words open New's form with a folder, an agent and a model; Intake's list goes to Home", () => {
+    const form = { repo: "/home/me/code/acme-api", program: "claude", model: "" };
+    useUi.getState().openNewWith("fix the flaky test", form);
     let s = useUi.getState();
     expect(s.openDialog).toBe("new-session");
     expect(s.newPrefill).toBe("fix the flaky test");
-    expect(s.newPrefillBatch).toBe(false);
+    expect(s.newPrefillForm).toEqual(form);
     expect(s.takeNewPrefill()).toBe("fix the flaky test");
+    expect(s.takeNewPrefillForm()).toEqual(form);
     s = useUi.getState();
     expect(s.newPrefill).toBe("");
-    expect(s.newPrefillBatch).toBe(false);
-    useUi.getState().openNewWith("SC-1\nSC-2");
-    expect(useUi.getState().newPrefillBatch).toBe(true);
-    useUi.getState().takeNewPrefill();
+    expect(s.newPrefillForm).toBeNull();
+    // Nothing opens New as a batch: the flag is gone with it.
+    expect("newPrefillBatch" in s).toBe(false);
     // Intake's "Start together" puts the tickets in Home's field with New
     // session chosen: one card a line (+ New's plan).
     expect(TICKETS_SRC).toContain("openHomeNew({ text });");
   });
 
-  it("the dialog reads the flag before the take and starts a batch only for a batch prefill", () => {
-    const flag = DIALOG_SRC.indexOf("prefillBatch.current = useUi.getState().newPrefillBatch;");
-    const take = DIALOG_SRC.indexOf("const prefill = useUi.getState().takeNewPrefill();");
-    expect(flag).toBeGreaterThan(0);
-    expect(take).toBeGreaterThan(flag);
-    expect(DIALOG_SRC).toContain("resetForm(prefill);");
-    expect(DIALOG_SRC).toContain("setBatch(!!prefill && prefillBatch.current);");
+  it("New's first page is the sky's alone: words land on the form (page 2), a fresh opening starts empty", () => {
+    const take = DIALOG_SRC.slice(DIALOG_SRC.indexOf("const prefill = useUi.getState().takeNewPrefill();"));
+    const branch = take.slice(0, take.indexOf("const mode = openingMode({"));
+    expect(branch).toContain("if (form) {");
+    expect(branch).toContain("setPrompt(prefill);");
+    expect(branch).toContain("setPage(2);");
+    // A project with no task (Often used) opens Home's field, not page 1.
+    expect(branch).not.toContain("setPage(1);");
+    expect(DIALOG_SRC).not.toContain("prefillBatch");
+    expect(DIALOG_SRC).toContain("prefill: false,");
+    const reset = DIALOG_SRC.slice(DIALOG_SRC.indexOf("const resetForm = () => {"));
+    expect(reset.slice(0, reset.indexOf('folderDo({ t: "reopen" });'))).toContain('setDescribe("");');
+    expect(DIALOG_SRC).not.toContain("setBatch(");
   });
 });

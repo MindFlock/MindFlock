@@ -90,7 +90,7 @@ describe("⋯ More: one row per enabled extension, Database first", () => {
     expect(items.map((i) => i.label)).toEqual(["Database", "Usage report", "Workflow report", "My tool"]);
     expect(items[0]).toMatchObject({ id: "ext-dbclient", shortcut: "Ctrl+Shift+D", icon: "terminal" });
     // The two reports say where they open.
-    expect(items.filter((i) => i.detail === "Reports").map((i) => i.label)).toEqual(["Usage report", "Workflow report"]);
+    expect(items.filter((i) => i.detail === "Numbers").map((i) => i.label)).toEqual(["Usage report", "Workflow report"]);
   });
 
   it("an extension that is off has no row", () => {
@@ -167,8 +167,8 @@ describe("Ctrl+Shift+D opens the Database, only while it is on", () => {
 describe("Settings › Extensions: a card per extension", () => {
   it("says what each adds, in the 1.0 names", () => {
     expect(addsLine(dbclient)).toBe("Adds a window beside your sessions · 5 commands");
-    expect(addsLine(optimizer)).toBe("Adds the top of Reports › Usage · 3 commands");
-    expect(addsLine(workflow)).toBe("Adds Reports › Work and Sent back · 1 command");
+    expect(addsLine(optimizer)).toBe("Adds the top of Projects › Numbers › Usage · 3 commands");
+    expect(addsLine(workflow)).toBe("Adds Projects › Numbers › Work and Sent back · 1 command");
     expect(addsLine(todo)).toBe("Adds a list in Needs you · 1 command");
     expect(addsLine(dbclient, false)).toBe("Off. Its doors are hidden; nothing is deleted.");
     // One of your own says what its manifest declares.
@@ -200,10 +200,10 @@ describe("Settings › Extensions: a card per extension", () => {
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toContain("Browse, edit and query SQLite, PostgreSQL and MySQL");
-    expect(html).toContain("Open in Reports");
+    expect(html).toContain("Open in Numbers");
     const wf = html.slice(html.indexOf('id="ext-card-workflow"'), html.indexOf('id="ext-card-todo"'));
     expect(wf).toContain("Off. Its doors are hidden; nothing is deleted.");
-    expect(wf).toMatch(/<button[^>]*disabled=""[^>]*>Open in Reports<\/button>/);
+    expect(wf).toMatch(/<button[^>]*disabled=""[^>]*>Open in Numbers<\/button>/);
   });
 });
 
@@ -216,7 +216,7 @@ describe("the top box finds every enabled extension's commands", () => {
     expect(rankActions(acts, "sql query pad").map((a) => a.label)[0]).toBe("Database: SQL query pad");
     expect(rankActions(acts, "database").map((a) => a.label)).toContain("Database: Open beside your sessions");
     // The usage optimizer is found by its old name too.
-    expect(rankActions(acts, "optimizer").map((a) => a.label)).toContain("Reports: Usage");
+    expect(rankActions(acts, "optimizer").map((a) => a.label)).toContain("Numbers: Usage");
     const off = buildPaletteActions({ config: undefined, host: hostProxy, extensions: [{ ...dbclient, enabled: false }] });
     expect(off.map((a) => a.label).filter((l) => l.startsWith("Database:"))).toEqual([]);
   });

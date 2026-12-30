@@ -177,7 +177,7 @@ describe("the wiring", () => {
     expect(diff).toContain("<DiffFacts fact={facts.get(file)} />");
     expect(diff).toContain("{codeTree && <MapButton path={seg.file} onClick={() => showOnMap(seg.file)} />}");
     expect(diff).toContain("{codeTree && <MapButton path={file} onClick={() => showOnMap(file)} />}");
-    expect(diff).toContain('.closest(".sd-file, .diff-file-map, .diff-facts")');
+    expect(diff).toContain('.closest(".sd-file, .diff-file-map, .diff-facts, .diff-file-editor")');
   });
 
   it("asks the server's facts route", () => {

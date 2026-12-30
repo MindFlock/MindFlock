@@ -19,7 +19,7 @@ export type ReportsTab = "projects" | "work" | "sent-back" | "usage" | "couldnt-
 export const REPORTS_TABS: readonly ReportsTab[] = ["projects", "work", "sent-back", "usage", "couldnt-do"];
 
 export const REPORTS_TAB_LABEL: Record<ReportsTab, string> = {
-  projects: "Projects",
+  projects: "Repositories",
   work: "Work",
   "sent-back": "Sent back",
   usage: "Usage",
@@ -27,8 +27,8 @@ export const REPORTS_TAB_LABEL: Record<ReportsTab, string> = {
 };
 
 /** The page's name and its lede (SPEC §5.8). */
-export const REPORTS_TITLE = "Reports";
-export const REPORTS_LEDE = "How the work and each project are doing. Counted across your computers and kept for 180 days.";
+export const REPORTS_TITLE = "Numbers";
+export const REPORTS_LEDE = "How the work is going in numbers. Counted across your computers and kept for 180 days.";
 
 export type ReportsAddress = { tab: ReportsTab; project?: string };
 

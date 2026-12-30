@@ -18,6 +18,9 @@ import { openNeedsYouAt } from "../../lib/desktopNotify";
 import { ONE_LIST_KEY, type OneList, type ServerCheck, type ServerReview } from "../../lib/oneList";
 import { queryClient } from "../../state/queries";
 import { windowName } from "../../lib/windowName";
+import { firstChanged, changedLines, openInEditor } from "../../lib/fileView";
+import { toast } from "../../lib/toast";
+import { useUi } from "../../state/store";
 
 /** How many files are listed before "and N more". */
 export const FILES_SHOWN = 6;
@@ -55,6 +58,32 @@ export function overlapCardKey(list: Pick<OneList, "cards"> | null | undefined, 
 export function fileDiff(content: string, path: string) {
   const seg = splitDiffByFile(content).find((s) => s.file === path);
   return seg ? parseUnifiedDiff(seg.lines.join("\n")).slice(0, DIFF_LINES_MAX) : [];
+}
+
+/** One file's part of the whole diff text, as text. Pure. */
+function oneFile(content: string, path: string): string {
+  const seg = splitDiffByFile(content).find((s) => s.file === path);
+  return seg ? seg.lines.join("\n") : "";
+}
+
+/** Under a file's diff in the card: the whole file in the file view, or the
+ * person's own editor, both at the file's first change. */
+function FileLinks({ title, path, line }: { title: string; path: string; line: number }) {
+  return (
+    <p className="dcr-file-links">
+      <button type="button" className="linklike dcr-open-file" onClick={() => useUi.getState().openFile(title, path, line)}>
+        Open the file
+      </button>
+      <span className="dc-muted"> · </span>
+      <button
+        type="button"
+        className="linklike dcr-open-editor"
+        onClick={() => openInEditor(title, path, line).catch((err) => toast((err as Error).message, { error: true }))}
+      >
+        Open in my editor
+      </button>
+    </p>
+  );
 }
 
 function CheckLine({ c }: { c: ServerCheck }) {
@@ -151,6 +180,7 @@ export function ReviewBlock({ review, title, open, onOpen, overlapKey }: ReviewB
                     ) : (
                       <p className="dc-muted">No changes in this file now.</p>
                     )}
+                    <FileLinks title={title} path={f.path} line={diff && !diff.error ? firstChanged(changedLines(oneFile(diff.text, f.path))) : 1} />
                   </div>
                 )}
               </li>

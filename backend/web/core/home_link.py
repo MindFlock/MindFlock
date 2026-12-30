@@ -150,6 +150,28 @@ def home_on() -> bool:
     return bool(dev and _reachable(dev))
 
 
+def one_line_per_computer(comps: List[dict], here: str) -> List[dict]:
+    """One line per computer: the same computer known under two ids (after
+    a restart: once off, once on) is one line, on when either answers, with
+    the version of the one that answers. This computer's own name is never
+    listed again (the lead's real try, fault F)."""
+    out: Dict[str, dict] = {}
+    for c in comps:
+        key = str(c.get("name") or "").strip().lower()
+        if not key or key == str(here or "").strip().lower():
+            continue
+        had = out.get(key)
+        if had is None:
+            out[key] = dict(c)
+            continue
+        if c.get("on") and not had.get("on"):
+            out[key] = dict(c, can_host=bool(c.get("can_host") or had.get("can_host")))
+        else:
+            had["can_host"] = bool(had.get("can_host") or c.get("can_host"))
+            had["version"] = had.get("version") or c.get("version") or ""
+    return list(out.values())
+
+
 def host_view() -> dict:
     """``Host`` of HOME-API.md, as this computer sees it."""
     m = me()
@@ -171,8 +193,8 @@ def host_view() -> dict:
             "can_host": True,
         }
     ]
-    for d in devices():
-        comps.append(
+    comps += one_line_per_computer(
+        [
             {
                 "name": str(d.get("host") or d.get("key")),
                 "this_computer": False,
@@ -180,7 +202,10 @@ def host_view() -> dict:
                 "version": str(d.get("version") or ""),
                 "can_host": can_host(d),
             }
-        )
+            for d in devices()
+        ],
+        m["label"],
+    )
     return {
         "computer": str(h.get("label") or label_of(h["computer"])),
         "this_computer": home_here and not h.get("read_only"),

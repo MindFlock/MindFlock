@@ -110,8 +110,18 @@
   padding: 0 var(--s1);
 }
 .home-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
   font-size: var(--fs-sm);
   color: var(--muted);
+}
+.home-agent-line {
+  overflow-wrap: anywhere;
+}
+.home-agent.is-waiting .home-agent-line {
+  color: var(--attn-text);
 }
 
 .home-needs {
@@ -315,6 +325,19 @@ a.home-chip:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Waiting out its 5 s: place, reason, "goes in 5 s" and its buttons on
+   one line, wrapping on a narrow pane. */
+.home-leg-arrow {
+  color: var(--accent);
+}
+.home-leg-why.is-inline {
+  white-space: normal;
+}
+.home-leg-now-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
 .home-leg-acts {
   display: flex;
   flex-wrap: wrap;
@@ -404,6 +427,82 @@ button.home-held-row:focus-visible {
 .home-reply-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.home-reply.is-stopped {
+  border-left-color: var(--muted);
+}
+/* While Home's agent works: one line that changes in place (the server
+   keeps its words under 90 characters; never cut: a long one wraps), the
+   time so far, Stop. */
+.home-reply-live {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 28px;
+  min-width: 0;
+}
+.home-reply-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.home-reply-live.is-queued .home-reply-dot {
+  background: var(--muted);
+}
+.home-reply-now {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.home-reply-live.is-queued .home-reply-now {
+  color: var(--muted);
+}
+.home-reply-took {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.home-reply-stop {
+  flex: none;
+}
+.home-reply-said {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+/* Under a finished answer, quiet: how it got this, its pane. */
+.home-reply-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s1);
+}
+/* The system's quiet button; the fold's chevron turns when open, as the
+   Card's own fold does (no transition: Home never animates). */
+.home-reply-how-btn {
+  color: var(--muted);
+}
+.home-reply-how-btn[aria-expanded="true"] .mf-icon {
+  transform: rotate(90deg);
+}
+.home-reply-steps {
+  margin: var(--s1) 0 0;
+  padding-left: var(--s4);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.home-reply-steps li.is-failed {
+  color: var(--danger);
+}
+.home-reply-steps li.is-said {
+  font-style: italic;
+}
+.home-reply-steps-took {
+  list-style: none;
+  margin-top: 2px;
 }
 .home-rows {
   margin-top: var(--s2);
@@ -502,6 +601,10 @@ button.home-held-row:focus-visible {
   align-items: center;
   gap: var(--s2);
 }
+/* An Options panel is open (PlanKeep): its primary is the one primary. */
+.home-field-foot[hidden] {
+  display: none;
+}
 .home-hint {
   flex: 1;
   font-size: var(--fs-sm);
@@ -540,10 +643,23 @@ button.home-held-row:focus-visible {
   flex-wrap: wrap;
   gap: var(--s1);
 }
+/* Several new lines as one group: one PR for all or each its own, and how
+   many at once (PlanGroup), under the cards. */
+.home-plan-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding: 0 var(--s1);
+}
 .home-plan-chip {
   font: inherit;
   cursor: pointer;
   max-width: 100%;
+}
+/* No project found: "Pick a project", and Start waits for it. */
+.home-plan-chip.is-ask {
+  color: var(--attn-text);
+  border-color: var(--attn-text);
 }
 .home-plan-name {
   font: inherit;
@@ -675,11 +791,55 @@ button.home-held-row:focus-visible {
   color: var(--text);
 }
 
+/* Options' panel under + New's cards (PlanKeep): Schedule it instead…,
+ * Save this setup…. Its primary is the one primary while it is open. */
+.home-keep {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+}
+.home-keep-grow {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.home-keep-time {
+  width: 120px;
+}
+.home-keep-date {
+  width: 150px;
+}
+.home-keep-name {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.home-keep-problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+}
 /* The paperclip, at the end of the modes' row; a file dragged over the field. */
 .home-modes .home-attach {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+}
+/* A narrow Home (a 390 window): the words do not fit beside the three
+   choices and took a line of their own; the paperclip alone stays on the
+   row ("Attach from Shared files" stays its name and its tip). */
+@container (max-width: 460px) {
+  .home-modes .home-attach .hub-attach-btn {
+    font-size: 0;
+    gap: 0;
+    min-width: var(--ctl-h-sm);
+    justify-content: center;
+  }
 }
 .home-field.is-dropping .home-input {
   outline: 2px dashed var(--accent);
@@ -687,4 +847,73 @@ button.home-held-row:focus-visible {
 }
 .home-field .home-alone {
   margin: var(--s1) 0 0;
+}
+
+/* Start right (StartRight.tsx): a feature's offer under its leg, then the
+   interview and the three notes as one block; nothing for a small start. */
+.home-start-why {
+  white-space: normal;
+}
+.home-start {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.home-start-head {
+  overflow-wrap: anywhere;
+}
+.home-start-picks {
+  margin-top: 0;
+}
+.home-start-free {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+.home-start-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  padding: var(--s1) var(--s3);
+}
+.home-start-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.home-start-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+}
+.home-start-note {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r6);
+  padding: var(--s1) var(--s3);
+}
+.home-start-note dt {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.home-start-note dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.home-start-acts {
+  display: flex;
+  gap: var(--s2);
+}
+.home-start-done a,
+a.home-start-proof {
+  color: var(--accent);
+}
+a.home-start-proof {
+  font-size: var(--fs-sm);
 }

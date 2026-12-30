@@ -11,8 +11,10 @@ import { clockWords } from "../../lib/tileState";
 import { fetchEarlier, useHome } from "./useHome";
 import { EntryView, type EntryProps } from "./HomeThread";
 import { needsWords, needsYou, legRowTitle, type AnsweredHere, type HomeAgent, type HomeComputer, type HomeHost, type HomeLeg } from "./homeApi";
-import { ConfirmBlock, LegActs, LegAnswer, useAnsweredHere } from "./homeActs";
+import { ConfirmBlock, LegActs, LegAnswer, ReplyActs, openHomeAgent, useAnsweredHere } from "./homeActs";
 import { HomeField, PendingSends } from "./HomeField";
+import { StartLine } from "../firstrun/StartLine";
+import { onHomeAt, peekHomeAt, takeHomeAt } from "./homeOpen";
 import "./home.css";
 
 /** Every computer Home knows, the home computer first. */
@@ -22,6 +24,23 @@ export function homeComputers(host: HomeHost): HomeComputer[] {
     list.unshift({ name: host.computer, this_computer: host.this_computer, on: host.on, can_host: true });
   }
   return list.sort((a, b) => (a.name === host.computer ? -1 : b.name === host.computer ? 1 : 0));
+}
+
+/** Home's agent's state in words; when it waits on the person in its own
+ * terminal (a question, or a screen of its own such as a sign-in), with
+ * Open Home's agent beside it on the computer it runs on. */
+export function AgentLine({ agent, here }: { agent: HomeAgent; here: boolean }) {
+  const waits = agent.state === "asks";
+  return (
+    <div className={"home-agent" + (waits ? " is-waiting" : "")} role={waits ? "status" : undefined}>
+      <span className="home-agent-line">{agent.line}</span>
+      {waits && here ? (
+        <Button size="sm" variant="secondary" className="home-agent-open" onClick={openHomeAgent}>
+          Open Home's agent
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 /** "Lives on mac-mini" and a dot per computer; a computer older than 1.0
@@ -50,7 +69,7 @@ export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
           ))}
         </span>
       </div>
-      {agent.enabled ? <div className="home-agent">{agent.line}</div> : null}
+      {agent.enabled ? <AgentLine agent={agent} here={host.this_computer} /> : null}
     </div>
   );
 }
@@ -105,6 +124,7 @@ export function FirstDay() {
         Type it below. Home finds the session that already has it, on any of your computers, or starts one. What you typed stays here, with
         where it went and what came of it, so you never need to remember which session has it.
       </p>
+      <StartLine />
     </div>
   );
 }
@@ -112,7 +132,7 @@ export function FirstDay() {
 /** How many entries are drawn at a time. */
 export const SHOWN_STEP = 80;
 
-export interface HomePaneProps extends Pick<EntryProps, "legActs" | "legAnswer" | "confirm"> {
+export interface HomePaneProps extends Pick<EntryProps, "legActs" | "legAnswer" | "confirm" | "replyActs"> {
   /** The field under the thread. */
   field?: ReactNode;
   /** Drawn after the last entry: sends on their way. */
@@ -176,6 +196,7 @@ export function HomePane({ large = false }: { large?: boolean } = {}) {
       legActs={(leg, entry) => <LegActs entry={entry} leg={leg} />}
       legAnswer={answerFor(answered)}
       confirm={(entry) => <ConfirmBlock entry={entry} />}
+      replyActs={(entry) => <ReplyActs entry={entry} here={data.host.this_computer} />}
     />
   );
 }
@@ -190,6 +211,8 @@ export function HomeView({
   ...entryHooks
 }: HomePaneProps & { page: NonNullable<ReturnType<typeof useHome>["data"]> }) {
   const { entries, host, agent, more } = page;
+  // Read on another computer while Home's is off: an open answer says so.
+  const homeOff = !host.this_computer && host.on === false;
   const waiting = useMemo(() => entries.filter((e) => needsYou(e, answered)).map((e) => e.id), [entries, answered]);
   // "goes in 4 s" counts down here: the server sends seconds_left once.
   const counting = entries.some((e) => e.legs.some((l) => l.state === "waiting"));
@@ -219,6 +242,21 @@ export function HomeView({
   useEffect(() => {
     if (current && !waiting.includes(current)) setCurrent(null);
   }, [waiting, current]);
+
+  // Opened at one entry (homeOpen's openHomeAt: Incoming's "Answer in
+  // Home"): to the middle once the thread has it, the keyboard on its
+  // interview's first answer.
+  const [at, setAt] = useState<string | null>(() => peekHomeAt());
+  useEffect(() => onHomeAt(() => setAt(peekHomeAt())), []);
+  useEffect(() => {
+    if (!at || !entries.some((e) => e.id === at)) return;
+    takeHomeAt();
+    setAt(null);
+    setCurrent(at);
+    const el = scroller.current?.querySelector<HTMLElement>('[data-id="' + CSS.escape(at) + '"]');
+    el?.scrollIntoView({ block: "center" });
+    el?.querySelector<HTMLElement>(".home-start :is(textarea, input, button)")?.focus({ preventScroll: true });
+  }, [at, entries]);
 
   // Copies kept while home was off sit after the last copy, under the banner.
   const kept = entries.filter((e) => e.kept === "waiting");
@@ -270,11 +308,11 @@ export function HomeView({
           ) : null}
           {entries.length === 0 ? <FirstDay /> : null}
           {thread.map((e) => (
-            <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} {...entryHooks} />
+            <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} homeOff={homeOff} {...entryHooks} />
           ))}
           {!host.on || host.read_only ? <OffBanner host={host} /> : null}
           {kept.map((e) => (
-            <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} {...entryHooks} />
+            <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} homeOff={homeOff} {...entryHooks} />
           ))}
           {after}
         </div>

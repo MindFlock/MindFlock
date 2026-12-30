@@ -77,6 +77,15 @@ SIGNALS_MAX = 400
 #: A pick this strong, this far ahead, with two facts behind it: "yes".
 SURE_MIN = 3.0
 SURE_AHEAD = 1.7
+#: ...or this far ahead by evidence alone, recency left out: a session used
+#: lately leads a tie, never a clear fit's lead.
+SURE_AHEAD_EVIDENCE = 2.0
+#: A runner-up fitting at least this share as well as the top one is its
+#: twin: then the top one must have facts of its own to be sure.
+TWIN_SHARE = 0.6
+#: ...or half as well, when it fits by its own name or task line (report-csv
+#: for "that csv thing", beside export-csv).
+TWIN_SHARE_NAMED = 0.5
 #: Below this the words fit no session: new work, or ask.
 LIKELY_MIN = 1.5
 #: One word only one session has is worth this much at most: a pick needs
@@ -132,6 +141,7 @@ WEAK = frozenset(_rg._stem(w) for w in """
     open close push pull merge commit pass fail fails failing left right last
     first next end top bottom same different everything something
     status progress long taking slow far going doing happening
+    set setup per include instead much too way app site
     """.split())
 #: Words a session's name often holds without saying what it works on
 #: ("docs-refresh", "rate-limit-plan"): from the name alone they say nothing;
@@ -170,9 +180,31 @@ def _scrub(text: str) -> str:
         return str(text or "")
 
 
+#: Short forms people type for a word a session knows in full ("8 min").
+_SAME_WORD = {"min": "minute", "mins": "minute", "sec": "second", "secs": "second"}
+#: Two-letter words that are no name ("of", "to"): any other two letters a
+#: session's name holds ("ci" in gpu-ci, "ui" in admin-ui) is a key.
+_NOT_SHORT_NAMES = frozenset(
+    "of to in on at is it an my me up do go no so or as be by we us if am "
+    "he ok vs".split()
+)
+_SHORT_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2})(?![A-Za-z0-9])")
+
+
 def terms(text: str) -> List[str]:
     """The content words of ``text``, stemmed, no key-like tokens."""
-    return [w for w in _rg.words(text or "") if not _KEYISH_RE.match(w)]
+    return [
+        _SAME_WORD.get(w, w) for w in _rg.words(text or "") if not _KEYISH_RE.match(w)
+    ]
+
+
+def _short_names(text: str) -> List[str]:
+    """``name2:`` keys for the two-letter words of ``text`` ("ci")."""
+    return [
+        "name2:" + m.group(1).lower()
+        for m in _SHORT_RE.finditer(text or "")
+        if m.group(1).lower() not in _NOT_SHORT_NAMES
+    ]
 
 
 def _file_keys(path: str) -> List[str]:
@@ -311,6 +343,7 @@ def _load() -> dict:
             data = {}
         data.setdefault("records", {})
         data.setdefault("signals", {})
+        data.setdefault("picks", [])
         _DATA = data
         _DF.clear()
         _NRECS[0] = 0
@@ -377,11 +410,20 @@ def update(title: str, fn) -> dict:
         return dict(rec)
 
 
+#: Most former names one record keeps (newest kept).
+WAS_MAX = 8
+
+
 def rename_session(old: str, new: str) -> None:
+    """The record follows the session's new title, and keeps the old one in
+    ``was`` for as long as the record lives: an old name keeps reaching the
+    session for good (the lead's ruling, brief w155)."""
     with _LOCK:
         data = _load()
         if old in data["records"]:
-            data["records"][new] = data["records"].pop(old)
+            rec = data["records"][new] = data["records"].pop(old)
+            was = [w for w in (rec.get("was") or []) if w not in (old, new)]
+            rec["was"] = (was + [old])[-WAS_MAX:]
         sig = data["signals"]
         for k in [k for k in sig if k.split("\t", 1)[0] == old]:
             sig[new + "\t" + k.split("\t", 1)[1]] = sig.pop(k)
@@ -591,6 +633,99 @@ def learn(text: str, away: str = "", to: str = "") -> None:
         _save()
 
 
+#: Picks remembered (a question answered by hand), newest last, at most
+#: this many and for this long: the same doubt is not asked twice.
+PICKS_MAX = 200
+PICK_DAYS = 30.0
+
+
+def _pick_terms(text: str) -> List[str]:
+    return sorted({w for w in terms(_scrub(text)) if w not in WEAK})[:12]
+
+
+def _same_doubt(mine: List[str], theirs: List[str]) -> bool:
+    """Two questions' telling words are one doubt: they share one at least,
+    and half of the shorter's ("that csv thing is slow" and "the csv thing
+    again": csv)."""
+    a, b = set(mine), set(theirs)
+    common = a & b
+    return bool(common) and len(common) * 2 >= min(len(a), len(b))
+
+
+def remember_pick(
+    text: str, offered: List[str], picked: str, now: Optional[float] = None
+) -> None:
+    """A question answered by hand: ``text`` was held with ``offered`` (its
+    places, as :func:`place_key` names them, best first) and the person
+    picked ``picked``. The same doubt again (:func:`picked_before`) goes
+    where they picked, unasked. A later pick of the same doubt replaces it."""
+    ws = _pick_terms(text)
+    offered = [o for o in offered if o][:4]
+    if not ws or not picked or picked not in offered or len(offered) < 2:
+        return
+    now = time.time() if now is None else now
+    with _LOCK:
+        picks = _load()["picks"]
+        picks[:] = [
+            p
+            for p in picks
+            if not (
+                set(p.get("offered") or ()) == set(offered)
+                and _same_doubt(ws, p.get("terms") or [])
+            )
+        ]
+        picks.append({"terms": ws, "offered": offered, "pick": picked, "at": now})
+        del picks[: max(0, len(picks) - PICKS_MAX)]
+        _save()
+
+
+def picked_before(
+    text: str, offered: List[str], now: Optional[float] = None
+) -> Optional[dict]:
+    """The pick a person made for the same doubt before → ``{"pick", "at"}``,
+    or None. The same doubt: its pick and the place it was preferred over
+    (the first other one offered then) are both offered now, and the words
+    are one doubt (:func:`_same_doubt`). Newest first; older than
+    :data:`PICK_DAYS`, forgotten."""
+    ws = _pick_terms(text)
+    if not ws or len(offered) < 2:
+        return None
+    now = time.time() if now is None else now
+    here = set(o for o in offered if o)
+    with _LOCK:
+        picks = list(_load()["picks"])
+    for p in reversed(picks):
+        if now - float(p.get("at") or 0) > PICK_DAYS * 86400:
+            continue
+        pick = str(p.get("pick") or "")
+        over = next((o for o in p.get("offered") or [] if o != pick), "")
+        if pick in here and over in here and _same_doubt(ws, p.get("terms") or []):
+            return {"pick": pick, "at": float(p.get("at") or 0)}
+    return None
+
+
+def clear_picks() -> None:
+    with _LOCK:
+        _load()["picks"] = []
+        _save()
+
+
+def place_key(place: Optional[dict]) -> str:
+    """A place as a pick names it: ``s:<title>`` for a session, ``new:<repo
+    path>@<computer>`` for new work, its kind otherwise."""
+    if not isinstance(place, dict):
+        return ""
+    kind = str(place.get("kind") or "")
+    if kind == "session":
+        return "s:" + str(place.get("title") or "")
+    if kind == "new":
+        return "new:%s@%s" % (
+            place.get("repo_path") or place.get("repo_name") or "",
+            place.get("device") or "",
+        )
+    return kind
+
+
 def clear_signals() -> None:
     with _LOCK:
         _load()["signals"] = {}
@@ -610,11 +745,27 @@ _CTX: contextvars.ContextVar = contextvars.ContextVar("topics_ctx", default=None
 
 @contextlib.contextmanager
 def context(
-    here: str = "", now: Optional[float] = None, signals_: Optional[dict] = None
+    here: str = "",
+    now: Optional[float] = None,
+    signals_: Optional[dict] = None,
+    sent_at: Optional[float] = None,
+    sent_text: str = "",
+    recent: Optional[List[str]] = None,
 ):
     """Who is in focus and what time it is, for every :func:`rank` inside
-    (Dispatch's split passes them through many helpers)."""
-    tok = _CTX.set({"here": here or "", "now": now, "signals": signals_})
+    (Dispatch's split passes them through many helpers). ``sent_at``: the
+    focus is not the session on screen but the one the person's last
+    message went to, this long ago (a follow-up goes where that went)."""
+    tok = _CTX.set(
+        {
+            "here": here or "",
+            "now": now,
+            "signals": signals_,
+            "sent_at": sent_at,
+            "sent_text": sent_text or "",
+            "recent": list(recent or []),
+        }
+    )
     try:
         yield
     finally:
@@ -624,6 +775,27 @@ def context(
 def here_now() -> str:
     c = _CTX.get()
     return (c or {}).get("here") or ""
+
+
+def recent_now() -> List[str]:
+    """The sessions the person's messages went to lately, newest first
+    (``context(recent=)``): the first places a question with no clue offers."""
+    c = _CTX.get()
+    return list((c or {}).get("recent") or [])
+
+
+def sent_text_now() -> str:
+    """The words of that last message (``context(sent_text=)``), or ""."""
+    c = _CTX.get()
+    return str((c or {}).get("sent_text") or "")
+
+
+def sent_at_now() -> Optional[float]:
+    """When the last message went to the session in focus, when that (not
+    the screen) is what put it in focus; None otherwise."""
+    c = _CTX.get()
+    at = (c or {}).get("sent_at")
+    return float(at) if at else None
 
 
 def _ago(at: float, now: float) -> str:
@@ -670,13 +842,47 @@ def _topics_of(row: dict, linked: Optional[dict] = None) -> dict:
     return (linked or {}).get(title) or {}
 
 
+def former_names(row: dict, linked: Optional[dict] = None) -> List[str]:
+    """The names ``row``'s session had before (its record's ``was``, and the
+    server's ``renamed_from`` while it lists one), newest last."""
+    out: List[str] = []
+    for w in list(_topics_of(row, linked).get("was") or []) + list(
+        row.get("renamed_from") or []
+    ):
+        w = str(w or "").split("::")[-1]
+        if w and w not in out and w != _name_of(row):
+            out.append(w)
+    return out
+
+
 def doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
-    """``{term: (weight, fact)}``: what ``row`` is known by."""
+    """``{term: (weight, fact)}``: what ``row`` is known by. Inside one
+    :func:`context` (one typed line: the router ranks the same rows many
+    times) it is built once per row and second."""
+    c = _CTX.get()
+    cache = c.setdefault("_docs", {}) if c is not None else None
+    # ``linked`` (what other computers sent) is rebuilt by each rank but
+    # is the same within one line: not part of the key.
+    key = (id(row), bool(linked), int(now))
+    if cache is not None:
+        got = cache.get(key)
+        # The row is kept with its doc: its id names no other row meanwhile.
+        if got is not None and got[0] is row:
+            return got[1]
+    doc = _doc_of(row, now, linked)
+    if cache is not None:
+        cache[key] = (row, doc)
+    return doc
+
+
+def _doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
     doc: dict = {}
     name = _name_of(row)
     for w in terms(name.replace("-", " ").replace("_", " ")):
         if w not in GENERIC_TITLE_WORDS:
             _put(doc, w, W["name"], ("name",))
+    for k in _short_names(name.replace("-", " ").replace("_", " ")):
+        _put(doc, k, W["name"], ("name",))
     head = str(row.get("task_headline") or row.get("purpose") or row.get("task") or "")
     for w in terms(head):
         _put(doc, w, W["task"], ("task", head))
@@ -734,6 +940,7 @@ def _said(text: str) -> List[str]:
         out.append("file:" + m.group(1).lower())
     for m in _PR_RE.finditer(text or ""):
         out.append("pr:%s" % int(m.group(1)))
+    out += _short_names(text)
     seen, keep = set(), []
     for w in out:
         if w not in seen:
@@ -757,24 +964,32 @@ def why_line(fact: tuple, now: float, said: str = "") -> str:
     """A fact a person can check."""
     kind = fact[0]
     if kind == "asked":
-        what = fact[2] or said
-        return ("You asked about %s there %s" % (what, _ago(fact[1], now))).strip()
+        # The person's own words now, the ones that message shared: a run of
+        # stored keywords ("csv header order customer") reads as nothing.
+        what = said or fact[2]
+        return ("You wrote to it about “%s” %s" % (what, _ago(fact[1], now))).strip()
     if kind == "file":
         verb = "changed" if fact[2] == "e" else "read"
         return "It %s %s %s" % (verb, fact[1], _ago(fact[3], now))
     if kind == "pr":
         return "Its PR is #%s%s" % (fact[1], ", " + fact[2] if fact[2] else "")
     if kind == "task":
-        return "Its task: %s" % fact[1]
+        return task_line(fact[1])
     if kind == "said":
-        return ("It wrote about %s %s" % (said, _ago(fact[1], now))).strip()
+        return ("It wrote about “%s” %s" % (said, _ago(fact[1], now))).strip()
     if kind == "here":
-        return "You were just typing there"
+        return "It is the session you have open"
     if kind == "reply":
-        return "Its last reply was about %s" % said
+        return "Its last reply was about “%s”" % said
     if kind == "name":
-        return "Its name matches: %s" % said
+        return "Its name says “%s”" % said
     return ""
+
+
+def task_line(head: str) -> str:
+    """What a session works on, as a reason: "It works on “Fix the tax
+    line at checkout”"."""
+    return "It works on “%s”" % str(head or "").strip().rstrip(".")
 
 
 def rank(
@@ -822,7 +1037,19 @@ def rank(
             fixed.append((w, w, 1.0))
             continue
         like = [v for v in by_first.get(w[:1], ()) if abs(len(v) - len(w)) <= 2]
-        near = difflib.get_close_matches(w, like, n=1, cutoff=0.84)
+        # Two letters swapped ("invocie"): a slip difflib's ratio misses.
+        swaps = {w[:i] + w[i + 1] + w[i] + w[i + 2 :] for i in range(len(w) - 1)}
+        swaps |= {_rg._stem(x) for x in swaps}
+        near = [v for v in like if v in swaps or any(x[:-1] == v for x in swaps)][
+            :1
+        ] or (
+            # A slip, not another real word: "charting" is no "carting"
+            # ("chart" read as "cart" named cart-badge). Short words only
+            # by a swap.
+            difflib.get_close_matches(w, like, n=1, cutoff=0.84)
+            if len(w) >= 6
+            else []
+        )
         fixed.append((w, near[0], W["typo"]) if near and W["typo"] else (w, w, 1.0))
     df = {}
     for _w, key, _f in fixed:
@@ -842,7 +1069,12 @@ def rank(
             ev += c
             if weak == 1.0 and idf >= 0.9:
                 keys += 2 if ":" in key else 1
-            facts.append((c, hit[1], w))
+            # The word the fact is on: a slip read as a word of this session
+            # ("cahce" for "cache") shows that word, so a reason never says
+            # the person wrote what they did not.
+            said = w if key == w else key
+            facts.append((c, hit[1], said[6:] if said.startswith("name2:") else said))
+        hit_keys = [key for _w, key, _f in fixed if d.get(key) and key not in WEAK]
         score = ev
         if title == here and here:
             score += W["here"]
@@ -864,6 +1096,7 @@ def rank(
                 "score": round(score, 3),
                 "evidence": round(ev, 3),
                 "keys": keys,
+                "hits": hit_keys,
                 "facts": facts,
                 "typed": typed,
             }
@@ -877,14 +1110,74 @@ def rank(
         )
         # Two telling keys at least: one rare word alone (only that session
         # has it) made 3 more false tile hints on the replay for 1 more catch.
+        # Ahead by its score, or by its evidence alone: another session's
+        # being used lately leads a tie, never a clear fit's lead.
+        second_ev = (
+            max((g["evidence"] for g in out[1:]), default=0.0) if i == 0 else 0.0
+        )
         f["sure"] = bool(
             i == 0
             and f["evidence"] >= SURE_MIN
-            and f["score"] >= SURE_AHEAD * max(second, 0.01)
+            and (
+                f["score"] >= SURE_AHEAD * max(second, 0.01)
+                or f["evidence"] >= SURE_AHEAD_EVIDENCE * max(second_ev, 0.01)
+                or _covers(f, out[1:])
+            )
             and f["keys"] >= 2
+            and (
+                # Told from every near twin, not only the runner-up (a named
+                # twin may stand third behind a session sharing one word).
+                all(
+                    _apart_from_twin(f, g)
+                    for g in out[1:]
+                    if g["evidence"] >= LIKELY_MIN
+                )
+                # Or it covers them all with three telling words.
+                or (f["keys"] >= 3 and _covers(f, out[1:]))
+            )
         )
         f["why"] = _why(f, now)
     return out
+
+
+#: How far ahead a session that covers every runner-up must be (its evidence).
+COVER_AHEAD = 1.3
+
+
+def _covers(top: dict, rest: List[dict]) -> bool:
+    """Every runner-up that fits at all fits only by words ``top`` also has,
+    and ``top`` has telling words of its own and is ahead: the runners are
+    no real choice. "the csv header order is wrong again": export-csv has
+    csv, header, order; heron-csv and osprey-csv only csv, header (the
+    lead's real try added two csv sessions, and every such line asked)."""
+    mine = set(top.get("hits") or ())
+    if len(mine) < 2:
+        return False
+    for g in rest:
+        if g["evidence"] < LIKELY_MIN:
+            continue
+        theirs = set(g.get("hits") or ())
+        if not theirs < mine or top["evidence"] < COVER_AHEAD * g["evidence"]:
+            return False
+    return True
+
+
+def _apart_from_twin(top: dict, runner: Optional[dict]) -> bool:
+    """Whether ``top`` is told from the runner-up by facts of its own: two
+    sessions on nearly the same work ("export invoices as CSV", "the
+    monthly report as CSV") both fit "that csv thing"; a word only one of
+    them has must say which (two telling keys, a file or PR counting two).
+    A runner-up that hardly fits, or fits less than :data:`TWIN_SHARE` as
+    well, is no twin."""
+    if runner is None or runner["evidence"] < LIKELY_MIN:
+        return True
+    share = runner["evidence"] / max(top["evidence"], 0.01)
+    named = bool(runner.get("facts")) and runner["facts"][0][1][0] in ("name", "task")
+    if share < TWIN_SHARE_NAMED or (share < TWIN_SHARE and not named):
+        return True
+    theirs = set(runner.get("hits") or ())
+    own = [k for k in top.get("hits") or () if k not in theirs]
+    return sum(2 if ":" in k else 1 for k in own) >= 2
 
 
 def _as_typed(text: str) -> Dict[str, str]:
@@ -892,7 +1185,9 @@ def _as_typed(text: str) -> Dict[str, str]:
     ("export billing"), never the stems they are compared by."""
     out: Dict[str, str] = {}
     for raw in _rg._WORD_RE.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")):
-        out.setdefault(_rg._stem(raw.lower()), raw.lower())
+        stem = _rg._stem(raw.lower())
+        out.setdefault(stem, raw.lower())
+        out.setdefault(_SAME_WORD.get(stem, stem), raw.lower())  # "min" as typed
     return out
 
 
@@ -910,9 +1205,10 @@ def _why(f: dict, now: float) -> str:
         better = [x for x in facts if x[1][0] not in ("reply", "name")]
         if better and better[0][0] >= best[0] * 0.5:
             best = better[0]
-    if best[1][0] == "asked" and not best[1][2]:
-        words = [x[2] for x in facts if x[1][0] == "asked"][:3]
-        return why_line(("asked", best[1][1], " ".join(words)), now)
+    if best[1][0] == "asked":
+        words = [x[2] for x in facts if x[1][0] == "asked" and x[1][1] == best[1][1]]
+        words = words or [x[2] for x in facts if x[1][0] == "asked"]
+        return why_line(best[1], now, " ".join(words[:3]))
     if best[1][0] == "said":
         words = [x[2] for x in facts if x[1][0] == "said"][:3]
         return why_line(best[1], now, " ".join(words))
@@ -946,7 +1242,7 @@ def apart(offered: List[dict], now: Optional[float] = None) -> Dict[str, str]:
                 if any(x[1][0] == "here" for x in f["facts"])
                 else ""
             ),
-            "Its task: %s" % head if head else "",
+            task_line(head) if head else "",
             "Last used %s" % _ago(last, now) if last else "",
         ]
         shown = set(out.values())

@@ -386,9 +386,14 @@ def refresh_leg(leg: dict, piece: dict, me: dict, label_of) -> bool:
         leg.get("error"),
         (leg.get("undo") or {}).get("words"),
         len(leg.get("choices") or []),
+        bool(leg.get("waking")),
     )
     to = piece.get("to") or None
     leg["state"] = str(piece.get("state") or "")
+    # Words waiting for a sleeping session that wakes for them.
+    leg["waking"] = leg["state"] == "queued" and bool(
+        (piece.get("result") or {}).get("waking")
+    )
     leg["to"] = to
     if to is not None:
         session, computer, here = where_of(to, piece.get("result"), me, label_of)
@@ -422,6 +427,7 @@ def refresh_leg(leg: dict, piece: dict, me: dict, label_of) -> bool:
         leg.get("error"),
         (leg.get("undo") or {}).get("words"),
         len(leg.get("choices") or []),
+        bool(leg.get("waking")),
     )
     return before != after
 
@@ -576,6 +582,10 @@ def view_entry(
             v["session_state"] = (
                 session_state(row, closed=title in closed) if title else None
             )
+            if leg.get("waking") and v["session_state"] in ("idle", "closed"):
+                # A woken CLI reads idle before its words are typed (40 s
+                # with a real claude): never "Idle" while they wait.
+                v["session_state"] = None
             v["line"] = (row or {}).get("last_say") or None
             v["asking"] = (row or {}).get("asking") or None
         else:

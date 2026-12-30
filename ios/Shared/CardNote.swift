@@ -39,9 +39,31 @@ struct CardNote: Equatable {
         var noteRequired = false
     }
 
-    /// The alert kinds of §4.3, one notification category each.
+    /// The alert kinds of §4.3 the phone answers from a notification, one
+    /// category each (Yes / No). The server's answer list
+    /// (`card_answer.RELAY_KINDS`) is this list.
     static let alertKinds = ["k-permission", "k-question", "k-review", "k-paused", "k-stop", "k-failed",
                              "k-plan", "k-ship", "k-followup", "k-account", "k-move"]
+
+    /// Relay kinds the relay delivers and the phone decrypts, but that only
+    /// open: their note shows its headline and "Open in MindFlock", never an
+    /// answer. A finish line asks to agree what "done" means: that wants the
+    /// whole page (its points), not a long-press (w156).
+    static let openOnlyKinds = ["k-finish"]
+
+    /// Whether a push's `k` is a card kind the phone opens: one of
+    /// `alertKinds`, an `openOnlyKinds` kind (`k-finish`), or a kind this
+    /// build doesn't know yet (`k-something-new`) in the same spelling. The kind is in the note's AAD (§3.2), so an
+    /// unknown one is as authentic as a known one; it is shown with its
+    /// headline and "Open in MindFlock", never with an answer.
+    static func isCardKind(_ kind: String) -> Bool {
+        if alertKinds.contains(kind) { return true }
+        guard kind.hasPrefix("k-"), (3...40).contains(kind.count) else { return false }
+        return kind.dropFirst(2).allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "_" }
+    }
+
+    /// A kind this build knows how to answer. Any other card only opens.
+    var isKnownKind: Bool { Self.alertKinds.contains(kind) }
 
     init?(message m: [String: Any]) {
         guard let kind = m["kind"] as? String, let card = m["card"] as? [String: Any],
@@ -64,8 +86,11 @@ struct CardNote: Equatable {
         lookAt = text(card["look_at"], "text")
         let yesObj = card["yes"] as? [String: Any]
         let noObj = card["no"] as? [String: Any]
-        yes = isTest ? nil : text(card["yes"], "label").map { Button(label: $0, op: yesObj?["op"] as? String ?? "yes") }
-        no = isTest ? nil : text(card["no"], "label").map { label in
+        // A kind this build doesn't know is never answered from the
+        // notification (the computer would refuse it: `RELAY_KINDS`).
+        let answerable = !isTest && Self.alertKinds.contains(kind)
+        yes = !answerable ? nil : text(card["yes"], "label").map { Button(label: $0, op: yesObj?["op"] as? String ?? "yes") }
+        no = !answerable ? nil : text(card["no"], "label").map { label in
             Button(label: label, op: noObj?["op"] as? String ?? "no",
                    noteRequired: (noObj?["note_required"] as? Bool) ?? label.hasSuffix("…"))
         }
@@ -92,22 +117,32 @@ struct CardActions: Equatable {
     /// Yes asks for Face ID (the phone unlocked) before it runs: a
     /// permission, a ship, work that leaves the computer, or money.
     var yesNeedsUnlock = false
+    /// A card of a kind this build doesn't know: one "Open in MindFlock"
+    /// button that opens the card in the app, no answer.
+    var opens = false
 
     static let yesID = "mf.yes"
     static let noID = "mf.no"
     static let sendWord = "Send"
     static let replyPlaceholder = "Tell the agent what to change"
+    static let openID = "mf.open"
+    static let openWord = "Open in MindFlock"
+    /// The one category of every card that only opens.
+    static let openCategory = "mf.open"
 
-    init(yes: String? = nil, no: String? = nil, noIsReply: Bool = false, yesNeedsUnlock: Bool = false) {
+    init(yes: String? = nil, no: String? = nil, noIsReply: Bool = false, yesNeedsUnlock: Bool = false,
+         opens: Bool = false) {
         self.yes = yes
         self.no = no
         self.noIsReply = noIsReply
         self.yesNeedsUnlock = yesNeedsUnlock
+        self.opens = opens
     }
 
     /// `canType`: false for an answer-only phone, which never gets a reply
     /// field (its No goes with the computer's fixed note).
     init(card: CardNote, canType: Bool) {
+        guard card.isKnownKind || card.isTest else { opens = true; return }
         guard !card.isChoice else { return }
         yes = card.yes?.label
         if let no = card.no {
@@ -118,6 +153,7 @@ struct CardActions: Equatable {
             && (card.kind == "k-permission" || card.kind == "k-ship" || card.outward || card.careful)
     }
 
+    /// No answer on it (an open-only card answers nothing either).
     var isEmpty: Bool { yes == nil && no == nil }
 
     /// The category this set of buttons is registered under: the bare kind
@@ -125,6 +161,7 @@ struct CardActions: Equatable {
     /// and a short hash of the words and options, so every word set (Plain,
     /// Friendly, Casual) gets its own.
     func category(kind: String) -> String {
+        if opens { return Self.openCategory }
         guard !isEmpty else { return kind }
         let key = [yes ?? "", no ?? "", noIsReply ? "r" : "b", yesNeedsUnlock ? "u" : "-"].joined(separator: "\u{1f}")
         let h = Data(SHA256.hash(data: Data(key.utf8))).prefix(5).hex

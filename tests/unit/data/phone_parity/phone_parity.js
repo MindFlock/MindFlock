@@ -231,7 +231,7 @@ const overflow = (page) => page.evaluate(() => {
     // PH13 / PH14 / PH15 / PH16: ⋯ More.
     await openHomeMore(page);
     const more = await texts(page, "#home-sheet-list .act-label, #home-sheet-list .act-sub");
-    const want = ["Your list", "Recently closed", "Extensions", "Reports", "Settings", "This phone", "New session", "Shared files", "Voice", "Edit keys…", "Paired phones", "Open sessions on the Reader", "Experimental", "Classic layout"];
+    const want = ["Your list", "Incoming", "Recently closed", "Extensions", "Numbers", "Settings", "This phone", "New session", "Shared files", "Voice", "Edit keys…", "Paired phones", "Open sessions on the Reader", "Experimental", "Classic layout"];
     check("PH13 ⋯ More holds the desktop's names, then this phone's, then Experimental", want.every((w) => more.indexOf(w) >= 0) && more.indexOf("Experimental") === more.indexOf("Classic layout") - 1, more);
     check("PH14 ⋯ More holds page notifications", await page.evaluate(() => !!document.querySelector("#home-sheet-list #ask-notify-row")));
     check("PH13 ⋯ More's rows are 44 px", small(await boxes(page, "#home-sheet-list .act-row")).length === 0, small(await boxes(page, "#home-sheet-list .act-row")));

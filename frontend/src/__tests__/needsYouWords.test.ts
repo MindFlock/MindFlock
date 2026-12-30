@@ -115,10 +115,13 @@ describe("a card to check: what changed under Details, shut, with one line", () 
     expect(reviewLine(rv)).toBe("6 files changed, checks: all 2 passed");
     expect(reviewLine({ files: [], checks: [] } as never)).toBe("");
     expect(reviewLine({ files: [{ path: "a" }], checks: [] } as never)).toBe("1 file changed");
+    // Claims nobody checked are said in plain view, by name (uncheckedLine),
+    // never as a count in the shut line (w152).
+    expect(reviewLine({ files: [{ path: "a" }], checks: [{ name: "x" }, { name: "y" }] } as never)).toBe("1 file changed");
   });
   it("the review block opens only from Details (or D on its first file)", () => {
     const src = code("components/decisions/DecisionCard.tsx");
-    expect(src).toContain("const tucked = !!(face.review && face.story);");
+    expect(src).toContain("const tucked = !!face.review && !face.review.checks?.some((c) => c.passed === false);");
     expect(src).toContain("const moreOpen = more || f.details || !!file;");
     expect(src).toMatch(/\{moreOpen && \(\s*<div className="dc-more-body">\s*<ReviewBlock/);
   });

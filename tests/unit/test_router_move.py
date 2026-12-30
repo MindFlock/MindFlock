@@ -189,7 +189,7 @@ def test_words_that_plainly_belong_elsewhere_get_the_quiet_line(client):
         "title": "api-auth",
         "line": "This looks like api-auth's work. Send it there instead",
         "how": "words",
-        "why": "Its task: Add a password reset flow to the auth API",
+        "why": "It works on “Add a password reset flow to the auth API”",
     }
     h = _hint(client, "@flaky-ci run it 50 times", "docs-refresh")
     assert h["title"] == "flaky-ci" and h["how"] == "name"

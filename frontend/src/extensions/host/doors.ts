@@ -56,14 +56,14 @@ export const BUNDLED: Record<string, Bundled> = {
     name: "Usage report",
     line: "How much of your plan you really use, your pace, and advice",
     icon: "memory",
-    where: "the top of Reports › Usage",
+    where: "the top of Projects › Numbers › Usage",
     report: "usage",
   },
   workflow: {
     name: "Workflow report",
     line: "Where the time goes between starting work and a commit",
     icon: "schedule",
-    where: "Reports › Work and Sent back",
+    where: "Projects › Numbers › Work and Sent back",
     report: "work",
   },
   todo: {
@@ -177,7 +177,7 @@ export function doorMenuItems(
       id: "ext-" + ext.id,
       label: doorName(ext),
       icon: doorIcon(ext),
-      detail: b?.report ? "Reports" : undefined,
+      detail: b?.report ? "Numbers" : undefined,
       shortcut: b?.keyId ? key(b.keyId) : undefined,
       onSelect: () => open(ext),
     };

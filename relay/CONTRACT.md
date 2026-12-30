@@ -675,7 +675,9 @@ The computer's one unregister when it signs a phone out (§2.8) is best effort.
 
 `{"kind": "<card kind>", "c": "<sealed note>"}`. Kinds: `k-permission`,
 `k-question`, `k-review`, `k-paused`, `k-stop`, `k-failed`, `k-plan`, `k-ship`,
-`k-followup`, `k-account`, `k-move` (alerts) and `clear` (background). The kind is
+`k-followup`, `k-account`, `k-move`, `k-finish` (alerts) and `clear`
+(background). `k-finish` only opens: its note has no Yes or No, and the
+computer refuses an answer sent under it. The kind is
 also the notification's category, so the app (T-157) **must** register one
 `UNNotificationCategory` per kind with that id. Cap 4096 bytes.
 

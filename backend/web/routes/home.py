@@ -8,9 +8,14 @@ against is HOME-API.md).
   /api/dispatch`` (its split, its scorer, its grace and Undo); a question
   for the whole flock or about MindFlock becomes a ``home`` leg that Home's
   agent answers.
-* ``POST /api/home/leg`` ``{entry, leg, act: undo|move|pick, to?, choice?,
+* ``POST /api/home/leg`` ``{entry, leg, act: undo|now|move|pick, to?, choice?,
   start_anyway?}`` → ``{"entry"}``: Dispatch's undo / move / pick on the
   leg's piece.
+* ``POST /api/home/start`` ``{text, items, run?, request_id?}`` →
+  ``{"entry"}``: + New's cards. With ``run`` (``{grouping, concurrency}``)
+  the new lines start as one team run (``team_run_driver.create_run``, the
+  code ``POST /api/runs`` calls; ticket IDs read by its ``preview``), a leg
+  per task that follows it.
 * ``POST /api/home/again`` ``{entry}`` → ``{"entry"}``: Send again.
 * ``WS /api/home/live``: ``{"type": "entry" | "gone" | "host" | "agent"}``
   frames as legs change.
@@ -28,6 +33,7 @@ import json
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
@@ -36,6 +42,7 @@ from backend.web.core import guests as _guests
 from backend.web.core import home as _home
 from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import prompt_router as _pr
+from backend.web.core import start_right as _sr
 from backend.web.routes import home_steps as _hs
 
 router = APIRouter()
@@ -210,14 +217,75 @@ def _batches() -> Dict[str, dict]:
 
 
 def _refresh(since: Optional[float] = None) -> List[str]:
-    """Legs brought up to Dispatch's pieces → ids of entries that changed."""
-    return _home.refresh_entries(_batches(), _me(), _label_of, since=since)
+    """Legs brought up to Dispatch's pieces and their team runs → ids of
+    entries that changed."""
+    changed = _home.refresh_entries(_batches(), _me(), _label_of, since=since)
+    for eid in _refresh_runs(since):
+        if eid not in changed:
+            changed.append(eid)
+    return changed
 
 
 def _views(entries: List[dict]) -> List[dict]:
     rows, me, keys, closed = _rows(), _me(), _keys_by_label(), _closed()
     now = time.time()
-    return [_home.view_entry(e, rows, me, keys, closed, now) for e in entries]
+    views = [_home.view_entry(e, rows, me, keys, closed, now) for e in entries]
+    try:
+        _with_starts(views, rows, now)
+    except Exception:  # noqa: BLE001 — a view is never lost to Start right
+        pass
+    return views
+
+
+#: Where a start is sized (core.start_right): Home's own field (a ticket
+#: started from Incoming comes in as "home" too); the thread is where its
+#: offer and interview show. Ctrl+P's quick send ("quick") and the phone
+#: start as before: their pages do not draw the interview.
+START_RIGHT_VIA = ("home",)
+
+#: Start right's presses on a leg (``POST /api/home/leg``).
+_START_ACTS = ("just", "full", "answer", "skip", "yes")
+
+
+def _with_starts(views: List[dict], rows: Dict[str, dict], now: float) -> None:
+    """Each leg that starts work carries ``start`` (core.start_right
+    ``leg_view``): the offer under a feature's Undo grace, the interview,
+    the notes waiting for Yes, or — once started on the route — the route
+    and, when its last stop wrote it, ``proof``: the page that shows it
+    working. A small start nobody steered gets nothing: nothing new on
+    screen. The leg's ``goes_at`` follows the piece (an interview moves
+    it)."""
+    legs = [
+        l
+        for v in views
+        for l in v.get("legs") or []
+        if l.get("batch") and l.get("kind") in ("new", "ticket")
+    ]
+    if not legs:
+        return
+    pieces = {
+        (b["id"], p.get("id")): p
+        for b in _pr.batches()
+        if any(l["batch"] == b["id"] for l in legs)
+        for p in b.get("pieces") or []
+    }
+    for leg in legs:
+        p = pieces.get((leg["batch"], leg.get("piece")))
+        if p is None:
+            continue
+        view = _sr.leg_view(p.get("start"), p, now)
+        if view is None:
+            leg.pop("start", None)
+            continue
+        if p.get("state") == "waiting" and p.get("goes_at"):
+            leg["goes_at"] = float(p["goes_at"])
+        if view["step"] == "started" and view.get("session"):
+            row = rows.get(view["session"]) or {}
+            if _sr.proof_path(_sr.folder_of(row)):
+                view["proof"] = "/api/start-right/proof/" + quote(
+                    view["session"], safe=""
+                )
+        leg["start"] = view
 
 
 def _view(entry: dict) -> dict:
@@ -344,11 +412,17 @@ async def _dispatch(payload: dict, request: Request) -> Tuple[int, dict]:
 async def _piece_act(
     act: str, batch: str, piece: str, payload: dict, request: Request
 ) -> Tuple[int, dict]:
-    """Dispatch's undo / move / pick on one piece → ``(status, body)``."""
+    """Dispatch's undo / now / move / pick on one piece → ``(status, body)``.
+    ``now``: a waiting piece goes at once, without the rest of its Undo
+    grace (``POST /api/dispatch/{batch}/{piece}/now``)."""
     from backend.web.routes import dispatch as _d
 
     if act == "undo":
         resp = await _d.dispatch_undo(batch, piece, request)
+    elif act in _START_ACTS:
+        resp = await _d.dispatch_start(batch, piece, request, dict(payload, act=act))
+    elif act == "now":
+        resp = await _d.dispatch_now(batch, piece, request)
     elif act == "move":
         resp = await _d.dispatch_move(batch, piece, request, payload)
     else:
@@ -456,6 +530,13 @@ async def say(
             body["pieces"] = payload.get("pieces")
         if payload.get("tickets") is not None:
             body["tickets"] = payload.get("tickets")
+        if entry["from"]["via"] in START_RIGHT_VIA:
+            body["start_right"] = True
+        for key in ("way", "ticket"):
+            # Start right (core.start_right): the person's Just start / Plan
+            # it first, and a tracker's type and labels for the sizing.
+            if payload.get(key) is not None:
+                body[key] = payload.get(key)
         if payload.get("computer"):
             # The computer picked beside the field: Dispatch checks it.
             body["computer"] = payload.get("computer")
@@ -562,6 +643,14 @@ UNREAD_QUIET_S = 60.0
 ANSWER_CAP_S = 15 * 60.0
 #: When this MindFlock started: a reply open from before it is settled.
 _BOOT = time.time()
+#: An agent that asked something in its terminal this recently still asks
+#: (its state blinks between asking and idle while a menu is up).
+ASKS_HOLD_S = 15.0
+ASKS_LINE = "Asks you something in its terminal: open Home's agent to answer it"
+STUCK_LINE = (
+    "Waits at a question in its own terminal (a sign-in or a permission) "
+    "before it can take yours: open Home's agent"
+)
 
 
 def _agent_transcript():
@@ -609,6 +698,8 @@ _STEPS = _hs.Reader(lambda: _agent_transcript(), lambda *a: _read_blocks(*a))
 #: entry id → {"gone": first seen gone, "idle": idle since, "again": typed again at}.
 _SEEN: Dict[str, dict] = {}
 _WATCHING = threading.Lock()
+#: When Home's agent last asked something in its terminal.
+_ASKED = {"at": 0.0}
 
 
 def _agent_box(text: str) -> str:
@@ -629,6 +720,32 @@ def _type_again(entry: dict, enter_only: bool) -> bool:
     if enter_only:
         return _as._send_to_agent(_a.ASSIST_TMUX, "", submit=True)
     return _ha._type(_ha.framed(entry))
+
+
+def _now_line(r: dict, got: dict, agent: dict, steps: List[dict]) -> str:
+    """The one line an open reply shows: what the agent is doing, from what
+    its transcript and its state say. Pure."""
+    a = agent.get("state")
+    if r.get("state") == "waking":
+        return "Waking Home's agent…"
+    if got.get("answered"):
+        return "Sending the answer"
+    if a == "asks":
+        return ASKS_LINE if got.get("found") else STUCK_LINE
+    if a == "limit":
+        return "At its usage limit: it answers once the limit resets"
+    if not got.get("readable"):
+        return (
+            "Working on an answer" if a == "working" else "Handing it to Home's agent"
+        )
+    if not got.get("found"):
+        return "Handing it to Home's agent"
+    last = got.get("last")
+    if last == "tool_call" and steps:
+        return steps[-1]["words"]
+    if last in ("tool_result", "assistant"):
+        return "Putting it together"
+    return "Reading your question"
 
 
 def _watch_replies(now: Optional[float] = None) -> List[str]:
@@ -657,7 +774,12 @@ def _watch(now: float) -> List[str]:
             del _SEEN[k]
     if not open_:
         return []
-    a = _agent().get("state")
+    agent = dict(_agent())
+    if agent.get("state") == "asks":
+        _ASKED["at"] = now
+    elif agent.get("state") in ("idle", "working") and now - _ASKED["at"] < ASKS_HOLD_S:
+        agent["state"] = "asks"  # a menu blinking: it still asks
+    a = agent.get("state")
     seen = _STEPS.look(ids)
     if not any(g.get("readable") for g in seen.values()) and _transcript_fresh():
         for g in seen.values():
@@ -680,6 +802,13 @@ def _watch(now: float) -> List[str]:
             me.setdefault("gone", now)
         else:
             me.pop("gone", None)
+        steps = _hs.merged(r.get("steps") or [], got.get("steps") or [])
+        queued = bool(state_is(r, "answering") and not got.get("found") and ahead)
+        line = (
+            "Next, once the answer above is sent"
+            if queued
+            else _now_line(r, got, agent, steps)
+        )
         fail, again = _ending(e, r, got, me, a, now, since, asked, ahead)
         ahead = True
         if again is not None:
@@ -688,7 +817,15 @@ def _watch(now: float) -> List[str]:
                 _type_again(e, enter_only=(again == "enter"))
             except Exception:  # noqa: BLE001 — a failed typing ends below
                 pass
-        want = {"since": since, "asked_at": asked, "again": me.get("again")}
+        want = {
+            "since": since,
+            "asked_at": asked,
+            "again": me.get("again"),
+            "steps": steps,
+            "now": None if fail else line,
+            "queued": queued,
+            "agent_asks": bool(not fail and line in (ASKS_LINE, STUCK_LINE)),
+        }
         if not fail and all(r.get(k) == v for k, v in want.items()):
             continue
 
@@ -696,7 +833,10 @@ def _watch(now: float) -> List[str]:
             rr = entry.get("reply") or {}
             if rr.get("state") not in REPLY_OPEN:
                 return  # answered or stopped meanwhile: theirs stands
-            rr = dict(rr, **{k: v for k, v in want.items() if v is not None})
+            rr = dict(rr)
+            for k, v in want.items():
+                if v is not None or k == "now":
+                    rr[k] = v
             if fail:
                 rr["state"] = "failed"
                 rr["text"] = fail
@@ -708,6 +848,10 @@ def _watch(now: float) -> List[str]:
         except _home.HomeError:
             pass
     return changed
+
+
+def state_is(r: dict, state: str) -> bool:
+    return (r or {}).get("state") == state
 
 
 def _ending(e, r, got, me, a, now, since, asked, ahead):
@@ -949,6 +1093,36 @@ async def _forward(key: str, path: str, payload: dict) -> Optional[JSONResponse]
     return JSONResponse(body if isinstance(body, dict) else {}, status_code=status)
 
 
+async def _run_leg_act(act: str, entry: dict, leg: dict) -> JSONResponse:
+    """Undo on a line of a group that hasn't started: the run's Skip. A
+    started one is closed like any session; a line never moves out of its
+    group."""
+    from backend.web.core import team_run_driver as _trd
+
+    if act == "now":
+        return _bad("A line of a group starts when its turn in the group comes.", 409)
+    if act != "undo":
+        return _bad("A line of a group stays in its group.", 409)
+    if not (leg.get("undo") or {}).get("can"):
+        words = (leg.get("undo") or {}).get("words") or "There is nothing to undo."
+        return _bad(words, 409)
+    try:
+        await asyncio.to_thread(_run_skip, leg["run"], str(leg.get("task") or ""))
+    except _trd.RunError as err:
+        return _bad(err.message, err.status)
+
+    def took_out(e: dict) -> None:
+        for l in e.get("legs") or []:
+            if l.get("id") == leg["id"]:
+                l.update(state="undone", undo={"can": False, "words": ""})
+
+    try:
+        got = await asyncio.to_thread(_home.change, entry["id"], took_out)
+    except _home.HomeError as err:
+        return _home_err(err)
+    return JSONResponse({"entry": publish(got)})
+
+
 @router.post("/api/home/leg")
 async def home_leg_act(payload: dict, request: Request) -> JSONResponse:
     refused = _send_refused(request)
@@ -956,8 +1130,11 @@ async def home_leg_act(payload: dict, request: Request) -> JSONResponse:
         return refused
     payload = payload if isinstance(payload, dict) else {}
     act = str(payload.get("act") or "")
-    if act not in ("undo", "move", "pick"):
-        return _bad("act must be undo, move or pick")
+    if act not in ("undo", "now", "move", "pick") + _START_ACTS:
+        return _bad(
+            "act must be undo, now, move or pick (or Start right's %s)"
+            % ", ".join(_START_ACTS)
+        )
     entry, where = await asyncio.to_thread(_home.find, str(payload.get("entry") or ""))
     if entry is None:
         return _bad("No such entry in Home: %s" % payload.get("entry"), 404)
@@ -966,6 +1143,8 @@ async def home_leg_act(payload: dict, request: Request) -> JSONResponse:
     )
     if leg is None:
         return _bad("No such leg in that entry.", 404)
+    if leg.get("run"):
+        return await _run_leg_act(act, entry, leg)
     if not leg.get("batch"):
         return _bad("Home's agent has this one: there is nothing to %s." % act, 409)
     me = _me()
@@ -975,7 +1154,7 @@ async def home_leg_act(payload: dict, request: Request) -> JSONResponse:
         return await _forward(_computer_key(sender), "/api/home/leg", payload)
     body = {
         k: payload[k]
-        for k in ("to", "choice", "start_anyway", "anyway")
+        for k in ("to", "choice", "start_anyway", "anyway", "q", "text")
         if k in payload
     }
     status, got = await _piece_act(act, leg["batch"], leg["piece"], body, request)
@@ -1463,6 +1642,220 @@ async def _create_direct(item: dict, request: Request, start_anyway: bool) -> di
     return leg
 
 
+# --------------------------------------------------------------------------- #
+# + New's lines as one team run (run: {grouping, concurrency})
+# --------------------------------------------------------------------------- #
+#: A run leg's task has finished with its line: nothing more to follow.
+RUN_DONE = ("failed", "undone")
+
+
+async def _run_preview(text: str, repo: str, program: str) -> dict:
+    """``POST /api/runs/preview``'s reading of the lines (ticket IDs
+    resolved). Module-level: tests replace it."""
+    from backend.web.core import team_run_driver as _trd
+
+    return await _trd.preview(text, repo, program)
+
+
+async def _run_create(body: dict) -> Tuple[dict, List[str]]:
+    """``POST /api/runs``'s create → ``(RunDTO, warnings)``; raises the
+    driver's ``RunError``. Module-level: tests replace it."""
+    from backend.web.core import team_run_driver as _trd
+
+    return await _trd.create_run(body)
+
+
+def _run_get(run_id: str) -> Optional[dict]:
+    """The run's DTO, or None when it is gone. Module-level: tests replace it."""
+    from backend.web.core import team_run_driver as _trd
+
+    try:
+        return _trd.get_dto(run_id)
+    except _trd.RunError:
+        return None
+
+
+def _run_skip(run_id: str, task_id: str) -> None:
+    """Take a task that has not started out of its run (the run's Skip).
+    Module-level: tests replace it."""
+    from backend.web.core import team_run_driver as _trd
+
+    _trd.skip(run_id, task_id)
+
+
+def _run_problem(run, items: list) -> str:
+    """Why ``run`` can't start these items, or ""."""
+    if not isinstance(run, dict):
+        return "run is {grouping, concurrency}"
+    if str(run.get("grouping") or "each") not in ("each", "together"):
+        return "run.grouping must be each or together"
+    try:
+        c = int(run.get("concurrency") or 0)
+    except (TypeError, ValueError):
+        return "run.concurrency must be a number"
+    if c < 0:
+        return "run.concurrency must be 0 (all at once) or more"
+    if any(it["action"] != "new" for it in items):
+        return "A group starts new sessions only: continue those lines on their own."
+    if any(_computer_key(str(it.get("computer") or "")) for it in items):
+        return "A group starts on this computer: move its cards here first."
+    if len({str(it.get("repo") or "") for it in items}) > 1:
+        return "A group works in one project: give every card the same project."
+    return ""
+
+
+def _missing_words(refs: List[str]) -> str:
+    return "%s couldn't be found — remove %s or fix the ID first." % (
+        ", ".join(refs),
+        "it" if len(refs) == 1 else "them",
+    )
+
+
+def _run_leg_state(leg: dict, task: Optional[dict]) -> None:
+    """A run leg brought up to its task: queued until the task starts (a
+    run names its tasks up front), then sent with its session; a failed or
+    taken-out task says so. Undo only while it waits."""
+    if task is None:
+        return
+    st = str(task.get("state") or "")
+    title = str(task.get("title") or "")
+    if st in ("cancelled", "skipped"):
+        leg.update(state="undone", undo={"can": False, "words": ""})
+        return
+    if st == "failed":
+        leg.update(
+            state="failed",
+            session=title or None,
+            error=str(task.get("detail") or task.get("reason") or "")
+            or "It did not start.",
+            undo={"can": False, "words": ""},
+        )
+        return
+    if title and st != "queued":
+        leg.update(
+            state="sent",
+            session=title,
+            undo={
+                "can": False,
+                "words": "%s started. To take it back, close it." % title,
+            },
+        )
+        return
+    leg.update(
+        state="queued",
+        session=None,
+        undo={"can": True, "words": "Not started yet: Undo takes it out of the group."},
+    )
+
+
+def _run_legs(run: dict, me: dict) -> List[dict]:
+    legs = []
+    for i, t in enumerate(run.get("tasks") or []):
+        text = str(t.get("text") or t.get("ticket_id") or t.get("title") or "")
+        leg = _home.home_leg(text, me, "l%d" % (i + 1))
+        leg.update(
+            kind="ticket" if t.get("kind") == "ticket" else "new",
+            run=str(run.get("id") or ""),
+            task=str(t.get("id") or ""),
+        )
+        _run_leg_state(leg, t)
+        legs.append(leg)
+    return legs
+
+
+async def _start_run(items: list, run: dict):
+    """The new lines as one team run → its legs, or the refusal (a ticket
+    ID it couldn't find, the run's own refusal)."""
+    from backend.web.core import team_run_driver as _trd
+    from backend.web.core import team_runs as _runs
+    from backend.web.routes import _server
+
+    if not _server().git_available():
+        return _server()._no_git_response()
+    first = items[0]
+    repo = str(first.get("repo") or "")
+    program = str(first.get("agent") or "") or _default_agent()
+    text = "\n".join(str(it["line"]).strip() for it in items)
+    read = await _run_preview(text, repo, program)
+    found = read.get("items") or []
+    missing = [
+        str(i.get("ref") or i.get("id") or i.get("text") or "?")
+        for i in found
+        if i.get("error")
+    ]
+    if missing:
+        return _bad(_missing_words(missing), code="ticket_missing", missing=missing)
+    body = {
+        "name": str(read.get("name_suggestion") or "")
+        or str(first["line"]).strip()[:40],
+        "items": [
+            (
+                {
+                    "kind": "ticket",
+                    "source": str(i.get("source") or ""),
+                    "id": str(i.get("id") or i.get("ref") or ""),
+                }
+                if i.get("kind") == "ticket"
+                else {"kind": "task", "text": str(i.get("text") or "")}
+            )
+            for i in found
+        ],
+        # No lane: the run starts on Settings' fast-track default.
+        "policy": {"grouping": str(run.get("grouping") or "each"), "release": "ask"},
+        # 0 = all at once: as many as there are lines, up to the run's cap.
+        "concurrency": min(
+            int(run.get("concurrency") or 0) or len(found), _runs.MAX_CONCURRENCY
+        ),
+        "program": program,
+        "repo_path": repo,
+    }
+    try:
+        dto, _warnings = await _run_create(body)
+    except _trd.RunError as err:
+        return JSONResponse(
+            dict({"error": err.message}, **(err.extra or {})), status_code=err.status
+        )
+    return _run_legs(dto, _me())
+
+
+def _refresh_runs(since: Optional[float] = None) -> List[str]:
+    """Run legs still waiting or working, brought up to their tasks → ids of
+    entries that changed."""
+    changed: List[str] = []
+    for e in _home.all_entries():
+        if since is not None and float(e.get("at") or 0) < since:
+            continue
+        legs = [l for l in e.get("legs") or [] if l.get("run")]
+        if not legs or all(l.get("state") in RUN_DONE for l in legs):
+            continue
+        runs: Dict[str, Optional[dict]] = {}
+        for l in legs:
+            if l["run"] not in runs:
+                runs[l["run"]] = _run_get(l["run"])
+        tasks = {
+            (rid, str(t.get("id"))): t
+            for rid, dto in runs.items()
+            if dto
+            for t in dto.get("tasks") or []
+        }
+
+        def bring(entry: dict) -> None:
+            for l in entry.get("legs") or []:
+                if l.get("run") and l.get("state") not in RUN_DONE:
+                    _run_leg_state(l, tasks.get((l["run"], str(l.get("task")))))
+
+        before = json.dumps(e.get("legs"), sort_keys=True, default=str)
+        after = dict(e, legs=json.loads(json.dumps(e.get("legs"), default=str)))
+        bring(after)
+        if json.dumps(after["legs"], sort_keys=True, default=str) != before:
+            try:
+                _home.change(e["id"], bring)
+            except _home.HomeError:
+                continue
+            changed.append(e["id"])
+    return changed
+
+
 @router.post("/api/home/start")
 async def home_start(payload: dict, request: Request) -> JSONResponse:
     refused = _send_refused(request)
@@ -1499,6 +1892,16 @@ async def home_start(payload: dict, request: Request) -> JSONResponse:
     )
     if request_id:
         entry["request_id"] = request_id
+    run = payload.get("run")
+    if run is not None:
+        problem = _run_problem(run, items)
+        if problem:
+            return _bad(problem)
+        legs = await _start_run(items, run)
+        if isinstance(legs, JSONResponse):
+            return legs
+        entry["legs"] = legs
+        return JSONResponse({"entry": await keep_entry(entry)})
     defaults = {"agent": _default_agent(), "route": ""}
     start_anyway = payload.get("start_anyway") is True
     pieces, slots, legs = [], [], []
@@ -1586,17 +1989,108 @@ async def home_reply(payload: dict, request: Request) -> JSONResponse:
     text = str(payload.get("text") or "").strip()
     if not text:
         return _bad("text is the answer: say it in words")
+    entry_id = str(payload.get("entry") or "")
+    # The steps up to this answer (its last ones are in the transcript now).
+    await asyncio.to_thread(_watch_replies)
+    try:
+        old = dict((await asyncio.to_thread(_home.get, entry_id)).get("reply") or {})
+    except _home.HomeError as err:
+        return _home_err(err)
+    if old.get("stopped"):
+        return _bad(
+            "The person stopped this question in Home: it needs no answer now.",
+            409,
+            code="stopped",
+        )
     try:
         entry = await asyncio.to_thread(
             _home.reply,
-            str(payload.get("entry") or ""),
+            entry_id,
             text,
             payload.get("rows"),
             payload.get("confirm"),
         )
     except _home.HomeError as err:
         return _home_err(err)
+    entry = await asyncio.to_thread(
+        _home.change, entry_id, lambda e: _kept_steps(e, old)
+    )
     return JSONResponse({"entry": publish(entry)})
+
+
+def _kept_steps(entry: dict, old: dict) -> None:
+    """A new answer keeps how it got there: the steps, when it began, and
+    how long it took ("How it got this")."""
+    r = dict(entry.get("reply") or {})
+    if old.get("steps"):
+        r["steps"] = list(old["steps"])
+    if old.get("since"):
+        r["since"] = old["since"]
+        r["took"] = round(
+            max(0.0, float(r.get("at") or time.time()) - float(old["since"])), 1
+        )
+    entry["reply"] = r
+
+
+def _stop_agent() -> bool:
+    """Press Esc in Home's agent's terminal: its turn stops. Module-level:
+    tests replace it."""
+    from backend.web.addons import assistant as _a
+    from backend.web.core import agent_sessions as _as
+
+    return _as._send_escape_to_agent(_a.ASSIST_TMUX)
+
+
+@router.post("/api/home/stop")
+async def home_stop(payload: dict, request: Request) -> JSONResponse:
+    """The person's Stop on an open reply: the agent's turn ends (Esc in its
+    terminal, only when it is on this question) and the reply says
+    stopped. A question still waiting its turn just stops: Esc would end
+    the answer before it. Refused to every agent."""
+    refused = _send_refused(request)
+    if refused is not None:
+        return refused
+    if _from_agent(request):
+        return _bad("Only the person stops Home's agent.", 403, code="not_person")
+    payload = payload if isinstance(payload, dict) else {}
+    entry_id = str(payload.get("entry") or "")
+    if not _link().is_home():
+        dev = _link().home_device()
+        if dev is None or not dev.get("reachable"):
+            return _bad(
+                "Home's computer is off: its agent can't be stopped from here.",
+                503,
+                code="computer_off",
+            )
+        status, body = await _link()._post(dev, "/api/home/stop", payload, 30.0)
+        if status == 0:
+            return _bad("Home's computer did not answer.", 503, code="computer_off")
+        if isinstance(body, dict) and isinstance(body.get("entry"), dict):
+            body = dict(body, entry=_view(body["entry"]))
+        return JSONResponse(body if isinstance(body, dict) else {}, status_code=status)
+    try:
+        entry = await asyncio.to_thread(_home.get, entry_id)
+    except _home.HomeError as err:
+        return _home_err(err)
+    r = entry.get("reply") or {}
+    if r.get("state") not in REPLY_OPEN:
+        return JSONResponse({"entry": publish(entry), "stopped": False})
+    on_it = r.get("state") == "waking" or not r.get("queued")
+    if on_it:
+        await asyncio.to_thread(_stop_agent)
+
+    def fn(e):
+        rr = dict(e.get("reply") or {})
+        if rr.get("state") not in REPLY_OPEN:
+            return
+        rr["state"] = "failed"
+        rr["stopped"] = True
+        rr["now"] = None
+        rr["text"] = "Stopped. Ask again for a fresh answer."
+        e["reply"] = rr
+
+    entry = await asyncio.to_thread(_home.change, entry_id, fn)
+    return JSONResponse({"entry": publish(entry), "stopped": True})
 
 
 async def _do_act(act: str, target: dict, request: Request) -> dict:

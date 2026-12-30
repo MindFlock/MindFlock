@@ -250,6 +250,10 @@ ANSWER_ONLY_CARD_OPS = {
     # the first is merged (no command runs, nothing is merged or pushed, the
     # files named are the server's); Leave both takes it off the list.
     "overlap": None,
+    # Is this the finish line? (core.projects): agreeing is the person's at
+    # their desk (the projects routes refuse such a phone); Let's change it…
+    # only takes the card off the list.
+    "finish_line": frozenset({"no"}),
     # MindFlock's own helper: restart it or leave it; Allow it and Keep
     # restarting it change its memory allowance, a setting.
     "memory": frozenset({"yes", "no"}),

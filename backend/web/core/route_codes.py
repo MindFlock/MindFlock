@@ -59,16 +59,40 @@ class Code:
         return "Code(%r, %d, %d)" % (self.raw, self.at, self.line)
 
 
+#: A pasted file's path (Home adds the paths of what was attached; a
+#: screenshot dragged in types its own): ``/Users/…/Screenshot 2026-12-29 at
+#: 10.15.02.png``. Like a code it takes no part in the split: its words (a
+#: date, "Screenshot") are no topic and no time.
+_PATH_RE = re.compile(
+    r"(?:(?<=\s)|^)(?:~|/(?:Users|home|tmp|private|var|mnt|Volumes))/[^\n]*?"
+    r"\.(?:png|jpe?g|gif|webp|heic|bmp|tiff?|pdf|txt|log|csv|json|zip|mov|mp4)"
+    r"(?=$|[\s,;)\]])",
+    re.I,
+)
+
+
+def _matches(text: str):
+    """The codes and pasted paths in ``text``, in order, none overlapping."""
+    found = [m for m in _handle_re().finditer(text) if _is_code(m)]
+    found += list(_PATH_RE.finditer(text))
+    found.sort(key=lambda m: m.start())
+    out, end = [], -1
+    for m in found:
+        if m.start() >= end:
+            out.append(m)
+            end = m.end()
+    return out
+
+
 def take_out(text: str) -> Tuple[str, List[Code]]:
     """``(the words without their codes, the codes)``. Each code goes with
-    one space beside it, so the words close up the way they were typed."""
+    one space beside it, so the words close up the way they were typed. A
+    pasted file's path counts as a code (:data:`_PATH_RE`)."""
     text = str(text or "")
     codes: List[Code] = []
     out: List[str] = []
     last = 0
-    for m in _handle_re().finditer(text):
-        if not _is_code(m):
-            continue
+    for m in _matches(text):
         before = text[last : m.start()]
         after_from = m.end()
         # Swallow one space: before it when there is one, else after it.

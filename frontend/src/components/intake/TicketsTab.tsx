@@ -2227,12 +2227,15 @@ function AssignedTicketRow({
       }}
       onStart={async ({ agent, depth, effort, repo, plan }) => {
         const start = (override: boolean) =>
-          api<{ title?: string }>("/api/tickets/start", {
+          api<{ title?: string; started?: boolean; words?: string; home?: string }>("/api/tickets/start", {
             json: {
               source: t.source,
               id: t.id,
               // Where the start came from (the start's record, T-052).
               from: "incoming",
+              // Its title, for Start right's sizing: a feature is offered the
+              // interview way in Home's thread (core/start_right.py).
+              ...(t.name ? { title: t.name } : {}),
               // A route picked for this ticket only (Start ▾).
               ...(plan ? { plan } : {}),
               ...(agent ? { agent } : {}),
@@ -2242,7 +2245,7 @@ function AssignedTicketRow({
               ...(override ? { override_claim: true } : {}),
             },
           });
-        let r: { title?: string };
+        let r: { title?: string; started?: boolean; words?: string; home?: string };
         try {
           r = await start(false);
         } catch (err) {
@@ -2258,6 +2261,12 @@ function AssignedTicketRow({
           throw new Error(
             friendlyStartError(t.source_label || t.source, (err as Error).message || "")
           );
+        }
+        if (r?.started === false) {
+          // Start right: it waits in Home's thread for a few answers (or
+          // starts by itself there).
+          setTimeout(onStarted, 5000);
+          return { message: r.words || "Waits in Home for a few answers", home: r.home || "" };
         }
         // The server already has a provisioning row for it: pull it now
         // instead of leaving the sidebar blank until the next poll.

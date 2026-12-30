@@ -32,7 +32,7 @@ export const DEFAULT_WORD_SET: WordSet = "friendly";
 export type Pair = readonly [yes: string, no: string];
 
 /** The kinds whose two buttons change with the set (the server's kind ids). */
-export type WordKind = "review" | "permission" | "failed_stop" | "paused" | "stop" | "plan" | "scheduled_failure";
+export type WordKind = "review" | "permission" | "failed_stop" | "paused" | "stop" | "plan" | "scheduled_failure" | "finish_line";
 
 /** kind → set → [Yes, No] (SPEC §6.2). */
 export const BUTTON_WORDS: Readonly<Record<WordKind, Readonly<Record<WordSet, Pair>>>> = {
@@ -70,6 +70,11 @@ export const BUTTON_WORDS: Readonly<Record<WordKind, Readonly<Record<WordSet, Pa
     plain: ["Run it again", "Leave it"],
     friendly: ["Try again", "Leave it"],
     casual: ["Run it again", "Leave it"],
+  },
+  finish_line: {
+    plain: ["Agree", "Change it…"],
+    friendly: ["Sounds good", "Let's change it…"],
+    casual: ["Yep, that's it", "Nah, change it…"],
   },
 };
 

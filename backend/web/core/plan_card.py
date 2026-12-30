@@ -284,11 +284,14 @@ def screen_plan(screen: str) -> Optional[str]:
 
 def plan_title(text: str) -> str:
     """The plan's own title: its first Markdown heading ("# Rate limiter"),
-    else ""."""
+    else "". Without its Markdown marks, and without a leading "Plan:" (the
+    headline says "this plan" already)."""
     for line in (text or "").splitlines():
         m = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         if m:
-            return m.group(1).strip()[:120]
+            t = re.sub(r"[`*]+", "", m.group(1)).strip()
+            t = re.sub(r"^plan\s*[:\-\u2013\u2014]\s*(?=\S)", "", t, flags=re.I)
+            return t.strip()[:120]
     return ""
 
 

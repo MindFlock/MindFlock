@@ -19,6 +19,12 @@ enum AppLink: Equatable {
     case pair
     /// `mindflock://computers`: the Computers sheet.
     case computers
+    /// `mindflock://home[?computer=<id>]`: Home, the phone page's first
+    /// screen (`/m` with nothing after it: a fragment would keep Home shut).
+    case home(computer: String?)
+    /// `mindflock://projects/<id>[?computer=<id>]`: one project's page,
+    /// `/m#projects/<id>`.
+    case project(String, computer: String?)
 
     /// The longest text a link may put in the box (the server's own limit).
     static let textMax = 20000
@@ -46,6 +52,12 @@ enum AppLink: Equatable {
             return .dispatch(text: String(text.prefix(textMax)), computer: computer)
         case "pair": return .pair
         case "computers": return .computers
+        case "home":
+            guard rest.isEmpty else { return nil }
+            return .home(computer: computer)
+        case "projects", "project":
+            guard let id = rest.first, rest.count == 1, id.count <= 200 else { return nil }
+            return .project(id, computer: computer)
         default: return nil
         }
     }
@@ -65,6 +77,12 @@ enum AppLink: Equatable {
                 return "/m"
             }
             return "/m#card=" + enc
+        case .home:
+            return "/m"
+        case .project(let id, _):
+            guard let enc = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/", "?", "#"]))
+            else { return "/m" }
+            return "/m#projects/" + enc
         default:
             return nil
         }
@@ -72,7 +90,7 @@ enum AppLink: Equatable {
 
     var computer: String? {
         switch self {
-        case .session(_, let c), .needsYou(_, let c), .dispatch(_, let c): return c
+        case .session(_, let c), .needsYou(_, let c), .dispatch(_, let c), .home(let c), .project(_, let c): return c
         case .pair, .computers: return nil
         }
     }

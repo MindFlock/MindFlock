@@ -278,6 +278,27 @@ final class Once: @unchecked Sendable {
         XCTAssertEqual(b.requests.filter { $0.path == "/nav" }.count, before, "the page never loads it itself")
     }
 
+    /// The back swipe (w156) is on, and going back never lands on another
+    /// computer's page: after showing A then B, back stays on B.
+    func testGoingBackNeverLeavesTheComputerShowing() async throws {
+        let (shell, host) = makeShell()
+        XCTAssertTrue(shell.webView.allowsBackForwardNavigationGestures)
+        let first = try XCTUnwrap(Origin("http://127.0.0.1:\(portA)"))
+        let second = try XCTUnwrap(Origin("http://127.0.0.1:\(portB)"))
+        try await shell.show(.init(origin: first, cookieName: "mf_auth_0123456789ab", credential: "c",
+                                   allowed: [first, second], computer: [:]))
+        try await wait("the first page") { host.loads >= 1 }
+        try await shell.show(.init(origin: second, cookieName: "mf_auth_0123456789ab", credential: "c",
+                                   allowed: [first, second], computer: [:]))
+        try await wait("the second page") { host.loads >= 2 }
+        XCTAssertTrue(shell.webView.canGoBack)
+        shell.webView.goBack()
+        try await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(host.switched, [], "a swipe never switches computers")
+        XCTAssertEqual(shell.webView.url.flatMap { Origin(url: $0) }, second)
+        XCTAssertEqual(shell.current, second)
+    }
+
     func testClearForgetsEverySignInCookie() async throws {
         let (shell, host) = makeShell()
         let origin = try XCTUnwrap(Origin("http://127.0.0.1:\(portA)"))

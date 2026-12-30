@@ -117,7 +117,9 @@ def kb(request, _browser, fleet):
     ``/m``), once the boot screen is gone. ``view`` seeds the main view the
     app opens on; ``local`` more of the browser's saved keys (the app's own
     Reduce motion switch is ``mf_reduce_motion``); ``scale`` the device pixel
-    ratio (2 with a 640 x 400 window is 1280 x 800 at 200 % zoom)."""
+    ratio (2 with a 640 x 400 window is 1280 x 800 at 200 % zoom). No
+    ``where`` with the grid view is Terminals' own address (``#terminals``):
+    a bare address lands on Home now, over the view these walks are about."""
     from playwright.sync_api import expect
 
     opened = []
@@ -153,6 +155,8 @@ def kb(request, _browser, fleet):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
+        if not where and view == "grid":
+            where = "#terminals"
         page.goto(fleet.base_url + ("/m" if phone else "/" + where))
         if not phone:
             expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)

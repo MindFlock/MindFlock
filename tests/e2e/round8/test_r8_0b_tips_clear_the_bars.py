@@ -78,10 +78,10 @@ def test_a_tip_covers_no_bar_and_the_tab_beside_it_works_first_time(
         page.wait_for_timeout(300)  # its layout effect has placed it
         assert page.evaluate(_TOUCHING, KEEP_CLEAR) == [], "the tip covers a bar"
         # The tab beside it works at the first click.
-        reports = page.locator("#view-reports-btn")
-        expect(reports).to_be_visible()
-        reports.click(timeout=3_000)
-        expect(page.locator("#view-reports-btn")).to_have_class(
+        projects = page.locator("#view-projects-btn")
+        expect(projects).to_be_visible()
+        projects.click(timeout=3_000)
+        expect(page.locator("#view-projects-btn")).to_have_class(
             __import__("re").compile(r"\bis-on\b"), timeout=5_000
         )
     finally:

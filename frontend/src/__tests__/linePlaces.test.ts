@@ -142,7 +142,7 @@ describe("the dialog's wiring", () => {
   const guessEffect = src.slice(src.indexOf('"/api/repo-guess"') - 600, src.indexOf('"/api/repo-guess"') + 900);
 
   it("asks no guess for the chip on page 1", () => {
-    expect(guessEffect).toMatch(/if \(!open \|\| runMode \|\| batch \|\| page === 1\) return;/);
+    expect(guessEffect).toMatch(/if \(!open \|\| runMode \|\| page === 1\) return;/);
     expect(guessEffect).not.toMatch(/page === 1 \? describe/);
   });
 

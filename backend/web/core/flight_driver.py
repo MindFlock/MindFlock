@@ -1518,6 +1518,17 @@ def _memory_pause_verdict(flight: dict, obs: dict, action: dict, now: float) -> 
     return action
 
 
+def _project_limit(flight: dict, action: dict, now: float) -> dict:
+    """Where a route stops for the person: the limit of the project its
+    session is in (core.project_limits.gate) — "Ask before each merge" holds
+    a merge for the person's go, "Merge, ask to deploy" holds the live stop,
+    "All the way" runs the production check and, when it fails, the rollback.
+    A session in no project keeps ``action`` unchanged."""
+    from backend.web.core import project_limits as _limits
+
+    return _limits.gate(flight, action, now) or action
+
+
 async def _guard_obs(flight: dict, sess: dict, now: float, obs: dict) -> None:
     """``obs["guard"][sid]``: what each done guard step before the cursor
     (``Kind.guard``, a budget watching the flight) observes this pass, for
@@ -2435,6 +2446,9 @@ def _run_notify(flight: dict, step: dict) -> dict:
 
     text = _flights.fill_prompt(step["config"].get("text") or step["title"], flight)
     title = "%s · %s" % (flight["plan_name"], flight["session"] or "route")
+    # Where the note leads: a URL, or an app path the bell opens here and the
+    # phone opens under its own MindFlock address (the click URL's origin).
+    link = _flights.fill_prompt(step["config"].get("link") or "", flight).strip()
     try:
         cfg = _ntfy.load()
         active = bool(cfg.active)
@@ -2445,7 +2459,16 @@ def _run_notify(flight: dict, step: dict) -> dict:
     if active:
         try:
             ok, why = asyncio.run(
-                _ntfy.publish(cfg, title=title, message=text, tags=["bird"])
+                _ntfy.publish(
+                    cfg,
+                    title=title,
+                    message=text,
+                    tags=["bird"],
+                    # A settings object without a click address: no link
+                    # (the phone note opens what it opened before).
+                    click=_absolute_link(link, getattr(cfg, "click_url", "") or "")
+                    or None,
+                )
             )
         except Exception as err:  # noqa: BLE001 — a notify stop never blocks
             ok, why = False, _error_line(err)
@@ -2462,9 +2485,28 @@ def _run_notify(flight: dict, step: dict) -> dict:
             "title": title,
             "phone": out["delivered"] == "phone",
             "why": out["why"],
+            **({"link": link} if link else {}),
         },
     )
     return out
+
+
+def _absolute_link(link: str, base: str) -> str:
+    """``link`` as a URL a phone can open: as it is when it already is one;
+    an app path joined to ``base``'s origin (the notifications click URL);
+    "" when there is neither."""
+    from urllib.parse import urlsplit
+
+    if not link:
+        return ""
+    if re.match(r"^https?://", link):
+        return link
+    parts = urlsplit((base or "").strip())
+    if not (
+        parts.scheme in ("http", "https") and parts.netloc and link.startswith("/")
+    ):
+        return ""
+    return "%s://%s%s" % (parts.scheme, parts.netloc, link)
 
 
 def _notify_outcome(res) -> dict:
@@ -3360,6 +3402,8 @@ async def _step_member(
         # Off the loop: asking whether turns are paused may take a reading
         # (memory, CPU, every session's process tree; core.turn_pause).
         action = await asyncio.to_thread(_memory_pause_verdict, view, obs, action, now)
+        # The project's limit: stop here for the person, or go on without asking.
+        action = await asyncio.to_thread(_project_limit, view, action, now)
     except asyncio.CancelledError:
         raise
     except Exception as err:  # noqa: BLE001 — said on the stop, never only logged

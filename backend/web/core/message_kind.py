@@ -861,7 +861,14 @@ _IN_RE = re.compile(
     re.I,
 )
 _ON_DATE_RE = re.compile(
-    r"\b(?:on\s+)?(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)(?:\s+of\s+(?P<mon>%s))?\b"
+    r"\b(?P<on1>on\s+)?(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)(?:\s+of\s+(?P<mon>%s))?\b"
+    # "on the 4th failure?", "the 3rd try": an ordinal of a thing that ends
+    # the line, not a day ("on the 5th bump the versions" is one). Without
+    # "on", an ordinal before a noun is a thing anywhere in the line ("the
+    # 6th try should wait 1 minute"); before "to", "at", … it is a day
+    # ("remind me the 5th to pay rent").
+    r"(?(mon)|(?(on1)(?!\s+(?!(?:of|at|to|by|and|or|in|for|from|until|till)\b)[a-z]+\s*(?:[?.!]|$))"
+    r"|(?!\s+(?!(?:of|at|to|by|and|or|in|for|from|until|till)\b)[a-z]+\b)))"
     r"|\b(?P<on>on\s+)?(?P<mon2>%s)\s+(?P<d2>\d{1,2})(?:st|nd|rd|th)?\b"
     r"(?(on)|(?=\s*(?:[,:]|to\b|at\b|$)))"
     r"|\b(?P<on3>on\s+)?(?P<d3>\d{1,2})\s+(?P<mon3>%s)\b"
@@ -1461,6 +1468,16 @@ _OWN_ERRAND_RE = re.compile(
     r"don'?t\s+let\s+me\s+forget\s+(?:to\s+)?)",
     re.I,
 )
+#: "note to self: …" at the start, and what weighs up the work after it
+#: ("look at", "look into", "try", "explore", "consider", "check out", …).
+_NOTE_TO_SELF_RE = re.compile(
+    r"^(?:(?:ok|so|um+)[\s,]+)*note\s+to\s+self\b[:,\s]*", re.I
+)
+_WEIGHS_UP_RE = re.compile(
+    r"(?:maybe\s+)?(?:look\s+(?:at|into)|try(?:\s+out)?|explore|consider|check\s+out|"
+    r"think\s+about|research|investigate|compare|evaluate)\b",
+    re.I,
+)
 #: "everyone", "all of them", "them all": every session.
 _EVERYONE_RE = re.compile(
     r"\b(?:everyone|everybody|every\s+(?:session|agent|one)|all\s+of\s+them|them\s+all|"
@@ -1875,6 +1892,9 @@ def kind_of(
     if todo and not explicit:
         # "todo: buy milk", "to do: renew passport": the person's own list.
         rest = todo.group("rest").strip()
+        cue = idea(rest)
+        if cue is not None:
+            return {"kind": "idea", "cue": cue}  # "todo: someday try …"
         got = own_time(rest, now, loose=True)
         if got and not got.get("unclear"):
             said = got["prompt"] or rest
@@ -1890,6 +1910,15 @@ def kind_of(
             "due": "",
             "when": "",
         }
+    if _OWN_ERRAND_RE.match(t) and idea(t) is not None:
+        # "note to self: try a smaller tokenizer someday": for later, an idea.
+        return {"kind": "idea", "cue": idea(t)}
+    m = _NOTE_TO_SELF_RE.match(t)
+    if m and _WEIGHS_UP_RE.match(t[m.end() :]) and own_time(t, now) is None:
+        # "note to self: look at a cheaper carrier api": a thought about the
+        # work, for later (an errand, "note to self: buy more runners", and
+        # anything with a time stay reminders).
+        return {"kind": "idea", "cue": "note to self"}
     what = None if _NO_REMIND_RE.match(t) else remind(t)
     if what is not None:
         got = own_time(what, now, loose=True) or own_time(t, now)

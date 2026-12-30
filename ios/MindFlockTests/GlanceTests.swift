@@ -11,7 +11,7 @@ final class SummaryTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     let full: [String: Any] = [
-        "v": 1, "at": 1_800_000_000, "computer": ["name": "ethan-laptop"], "count": 3,
+        "v": 1, "at": 1_800_000_000, "computer": ["name": "studio-laptop"], "count": 3,
         "counts": ["incoming": 2, "routes": 4, "needs": 3],
         "top": ["id": "c_9.0a1b2c3d", "kind": "k-permission", "headline": "Run npm install?"],
         "usage": "Claude 42%",
@@ -21,7 +21,7 @@ final class SummaryTests: XCTestCase {
 
     func testAFullSummary() throws {
         let s = try XCTUnwrap(FlockSummary.parse(full, computerID: "p1", fallbackName: "x"))
-        XCTAssertEqual(s.computerName, "ethan-laptop")
+        XCTAssertEqual(s.computerName, "studio-laptop")
         XCTAssertEqual(s.at, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertEqual(s.count, 3)
         XCTAssertEqual([s.incoming, s.onRoutes, s.needYou], [2, 4, 3])
@@ -35,14 +35,14 @@ final class SummaryTests: XCTestCase {
     func testEmptyPartsAreNotKnown() throws {
         let s = try XCTUnwrap(FlockSummary.parse(["v": 1, "at": "2027-01-15T10:00:00Z", "counts": [:], "top": NSNull(),
                                                   "count": NSNull(), "usage": ""],
-                                                 computerID: "p1", fallbackName: "ethan-laptop"))
+                                                 computerID: "p1", fallbackName: "studio-laptop"))
         XCTAssertNil(s.count)
         XCTAssertNil(s.incoming)
         XCTAssertNil(s.onRoutes)
         XCTAssertNil(s.needYou)
         XCTAssertNil(s.top)
         XCTAssertNil(s.usage)
-        XCTAssertEqual(s.computerName, "ethan-laptop")
+        XCTAssertEqual(s.computerName, "studio-laptop")
         XCTAssertEqual(s.at, ISO8601DateFormatter().date(from: "2027-01-15T10:00:00Z"))
         XCTAssertEqual(GlanceWords.count(s.count), "–")
     }
@@ -120,7 +120,7 @@ final class SummaryTests: XCTestCase {
     func testANotificationHidesNamesWhenAsked() throws {
         let m = SealedNoteTests.message()
         let blob = try SealedNoteTests.seal(m, kind: "k-stop")
-        let rec = PushPairingRecord(id: "p1", name: "ethan-laptop", canType: true,
+        let rec = PushPairingRecord(id: "p1", name: "studio-laptop", canType: true,
                                     keys: PushKeys(phonePrivate: Data(count: 32), computerPublic: Data(count: 32),
                                                    aeadKey: SealedNoteTests.aeadKey, senderToken: String(repeating: "a", count: 64)))
         let inbox = NoteInbox(folder: folder, clock: { Date(timeIntervalSince1970: SealedNoteTests.iat + 60) })
@@ -132,7 +132,7 @@ final class SummaryTests: XCTestCase {
         XCTAssertEqual(o.content.actions.yes, "All good")
         // The badge is the count the widgets follow.
         let store = SummaryStore(folder: folder)
-        store.keep(FlockSummary(computerID: "p1", computerName: "ethan-laptop",
+        store.keep(FlockSummary(computerID: "p1", computerName: "studio-laptop",
                                 at: Date(timeIntervalSince1970: SealedNoteTests.iat - 60), count: 1))
         XCTAssertTrue(NoteOpener.keepCount(o, store: store))
         XCTAssertEqual(store.current?.count, 4)
@@ -288,13 +288,13 @@ final class GlanceShotTests: XCTestCase {
         let folder = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let now = Date()
-        let fresh = FlockSummary(computerID: "p1", computerName: "ethan-laptop", at: now.addingTimeInterval(-60), count: 3,
+        let fresh = FlockSummary(computerID: "p1", computerName: "studio-laptop", at: now.addingTimeInterval(-60), count: 3,
                                  incoming: 2, onRoutes: 4, needYou: 3,
                                  top: .init(id: "c_9.0a1b2c3d", kind: "k-permission", headline: "Run npm install in api-auth?"),
                                  usage: "Claude 42%",
                                  computers: [.init(name: "mac-mini", state: "off")])
-        let old = FlockSummary(computerID: "p1", computerName: "ethan-laptop", at: now.addingTimeInterval(-3 * 3600), count: 3)
-        let unknown = FlockSummary(computerID: "p1", computerName: "ethan-laptop", at: now.addingTimeInterval(-60), count: nil)
+        let old = FlockSummary(computerID: "p1", computerName: "studio-laptop", at: now.addingTimeInterval(-3 * 3600), count: 3)
+        let unknown = FlockSummary(computerID: "p1", computerName: "studio-laptop", at: now.addingTimeInterval(-60), count: nil)
         let full = LockScreenPolicy()
         let minimal = LockScreenPolicy(choice: .onlyNeedsYou, previews: .always)
         let follow = FollowView(aid: String(repeating: "a", count: 32), pairing: "p1", event: "update", seq: 4, exp: 0,

@@ -24,7 +24,7 @@ from backend.web.core import memory_episode as E
 T0 = 1_000_000.0
 
 
-def _make(tmp_path, name="episodes.json", here="ethan-laptop"):
+def _make(tmp_path, name="episodes.json", here="studio-laptop"):
     sent = []
     ep = E.Episodes(
         str(tmp_path / name),
@@ -293,9 +293,9 @@ def test_the_pane_line():
             "changed": 2,
             "conversation": True,
         },
-        "ethan-laptop",
+        "studio-laptop",
     ) == (
-        "Moved to mac-mini to free memory on ethan-laptop, with "
+        "Moved to mac-mini to free memory on studio-laptop, with "
         "feat/redis-queue, 2 uncommitted files and the conversation."
     )
     assert (
@@ -308,7 +308,7 @@ def test_the_moved_session_gets_its_pane_line(tmp_path):
     ep, sent = _make(tmp_path)
     _run_episode(ep, [moved("search-index", branch="feat/x", changed=["a.py"])])
     data = eased(sent)[0]["data"]
-    line = "Moved to mac-mini to free memory on ethan-laptop, with feat/x and 1 uncommitted file."
+    line = "Moved to mac-mini to free memory on studio-laptop, with feat/x and 1 uncommitted file."
     assert data["lines"] == {"search-index": line}
     assert data["moved"][0]["line"] == line
     assert ep.lines() == {"search-index": line}

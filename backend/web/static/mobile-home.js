@@ -253,6 +253,7 @@ var MindFlockHome = (function () {
   //   needs(box)       draw what needs you into box (0.24's cards, until T-091)
   //   empty()          the first-run explainer, an element
   //   incoming()       the Incoming list (on the computer's page for now)
+  //   card(id, hash)   one Needs you card (a project's "In the way" Answer)
   //   changed()        the Home's data changed: paint again
   //   selectable() selecting() picked(title) pick(title) pickSig()
   //                    several at once (mobile-select.js): whether a long
@@ -261,10 +262,40 @@ var MindFlockHome = (function () {
   function mount(els, hooks) {
     H.els = els;
     H.hooks = hooks || {};
+    headHeight(els && els.loop ? els.loop.parentNode : null);
+  }
+  // Home's thread (mobile-thread.js) lies under this head, never over it:
+  // the pills stay pressable from Home. The head's height, as --v1-head-h
+  // (0 while the head is not shown: a session's screen).
+  function headHeight(bar) {
+    if (!bar || typeof document === "undefined" || !document.documentElement) return;
+    var put = function () { document.documentElement.style.setProperty("--v1-head-h", (bar.offsetHeight || 0) + "px"); };
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(put).observe(bar);
+    put();
+  }
+  function thread() { return typeof window !== "undefined" ? window.MindFlockThread || null : null; }
+  // A pill pressed from Home: Needs you opens the cards over Home, which is
+  // there again when they close; another pill is the person choosing that
+  // list (Home's own "‹ Sessions" does the same).
+  function pillFromHome(key) {
+    var T = thread();
+    if (!T) return;
+    if (key === "needs") { if (T.stepAside) T.stepAside(); return; }
+    if (T.forget) T.forget();
+    if (T.hide) T.hide();
   }
   function hook(name) {
     var f = H.hooks[name];
-    return typeof f === "function" ? f : function () {};
+    if (typeof f !== "function") return function () {};
+    // "Something changed": the page draws Home again (mobile.js: its rows,
+    // its sheets). Not while a finger is down: right after its press
+    // (mobile-press.js).
+    if (name !== "changed") return f;
+    return function () {
+      var P = typeof window !== "undefined" ? window.MindFlockPress : null;
+      if (P && P.hold("home-changed", f)) return;
+      f();
+    };
   }
 
   // The two reads the Home makes, each at its own pace; paint follows.
@@ -286,6 +317,9 @@ var MindFlockHome = (function () {
   function refresh(force) {
     var now = Date.now();
     readDecisions(force);
+    // The Projects pill's count (mobile-projects.js, on its own clock).
+    var PJ = projects();
+    if (PJ) PJ.refresh(force);
     // Away and usage on their minute clocks, never while the page is hidden.
     var shown = !(typeof document !== "undefined" && document.hidden);
     if (!H.awayBusy && (force || (shown && now - H.awayAt > AWAY_MS))) readAway();
@@ -811,16 +845,21 @@ var MindFlockHome = (function () {
   }
 
   // ---- the view: Home, or one of the loop's lists ----------------------------
-  // "home" | "needs" | "routes". Incoming has no list on the phone yet: its
-  // pill opens the computer's page (hooks.incoming).
+  // "home" | "needs" | "routes" | "projects" (mobile-projects.js). Incoming
+  // has no list on the phone yet: ⋯ › Incoming opens the computer's page
+  // (hooks.incoming).
   function show(view) {
     if (view === "incoming") { hook("incoming")(); return; }
+    var PJ = projects();
+    // The Projects pill again on a project's page: back to the list first.
+    if (view === "projects" && PJ && H.view !== "projects" && PJ.opened()) PJ.open("");
+    if (view === "projects" && PJ) PJ.refresh(true);
     if (view === "needs" && window.MindFlockStack && typeof window.MindFlockStack.open === "function") {
       window.MindFlockStack.open();
       return;
     }
     if (stackOpen() && typeof window.MindFlockStack.close === "function") window.MindFlockStack.close();
-    H.view = view === "needs" || view === "routes" || view === "list" || view === "notdone" || (view === "away" && away()) ? view : "home";
+    H.view = view === "needs" || view === "routes" || view === "list" || view === "notdone" || (view === "projects" && PJ) || (view === "away" && away()) ? view : "home";
     H.sig = "";
     if (H.model) paint(H.model, true);
     if (H.els && H.els.list) H.els.list.scrollTop = 0;
@@ -845,7 +884,6 @@ var MindFlockHome = (function () {
   //   rows: [row]        every session in attention order:
   //     { title, group: "needs" | "working" | "waiting" | "quiet", state (FL.stateOf id),
   //       detail, line, dots: [..], route: "Docs review · stop 2 of 5: Push" | "" }
-  //   incoming: n | null
   //   needsSig: ""       changes when a card of the Needs you list does }
   // A row at work while its work waits says the work's line (mobile-flock
   // busyLine, the desktop's rowStatus): "Checking it live", not the task.
@@ -863,6 +901,9 @@ var MindFlockHome = (function () {
     });
   }
   function paint(m, force) {
+    // A finger is down: the head and the list are drawn after its press
+    // (mobile-press.js; iOS drops a tap's click when the page changes under it).
+    if (typeof window !== "undefined" && window.MindFlockPress && window.MindFlockPress.hold("home", function () { paint(m, force); })) return;
     if (!H.els || !m) return;
     H.model = m;
     // The server's one count, or null until it has answered: the page never
@@ -877,9 +918,10 @@ var MindFlockHome = (function () {
     // number as the desktop's Routes door (judge 10 daily 6).
     var routes = rows.filter(function (r) { return r.onRoute != null ? r.onRoute : !!(r.dots && r.dots.length); });
     var counts = m.counts || { working: working.length, queued: 0, held: 0 };
-    paintHead(need, counts, routes.length, m.incoming, m.insts);
+    var PJ = projects();
+    paintHead(need, counts, routes.length, PJ ? PJ.pill() : null, m.insts);
     var a = away();
-    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount(), H.work, H.workBusyId]);
+    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount(), H.work, H.workBusyId, H.view === "projects" && PJ ? PJ.sig() : ""]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -887,6 +929,15 @@ var MindFlockHome = (function () {
     if (!m.loaded || m.settling) { skeleton(list); return; }
     if (H.view === "needs") { paintNeeds(list, need); return; }
     if (H.view === "routes") { paintRoutes(list, routes); return; }
+    if (H.view === "projects" && PJ) {
+      PJ.paint(list, {
+        home: function () { show("home"); },
+        open: function (t) { hook("open")(t); },
+        card: function (id, hash) { hook("card")(id, hash); },
+        changed: function () { hook("changed")(); },
+      });
+      return;
+    }
     if (H.view === "list") { paintList(list); return; }
     if (H.view === "notdone") { paintNotDone(list); return; }
     if (H.view === "away" && a) { paintAway(list, a); return; }
@@ -914,23 +965,25 @@ var MindFlockHome = (function () {
     if (notes) list.appendChild(notes);
   }
   function work() { return typeof window !== "undefined" ? window.MindFlockWork : null; }
+  function projects() { return typeof window !== "undefined" ? window.MindFlockProjects || null : null; }
   function noticesSig() {
     var N = work();
     return (N && typeof N.noticesSig === "function" ? N.noticesSig() : "") +
       (N && typeof N.startsSig === "function" ? N.startsSig() : "");
   }
 
-  function paintHead(need, counts, routes, incoming, insts) {
+  function paintHead(need, counts, routes, projectsPill, insts) {
     var loopEl = H.els.loop, statusEl = H.els.status;
     if (loopEl && FL) {
-      var pills = FL.loop({ incoming: incoming, routes: routes, need: need });
+      var pills = FL.loop({ routes: routes, need: need, projects: projectsPill });
       var lit = stackOpen() ? "needs" : H.view;
       var sig = JSON.stringify(pills) + lit;
       if (loopEl.getAttribute("data-sig") !== sig) {
         loopEl.setAttribute("data-sig", sig);
         loopEl.textContent = "";
         pills.forEach(function (p, k) {
-          if (k) { var sep = el("span", "v1-sep"); sep.appendChild(icon("chev-r", 12)); loopEl.appendChild(sep); }
+          // The loop's arrow joins Routes to Needs you; Projects stands apart.
+          if (k && p.key !== "projects") { var sep = el("span", "v1-sep"); sep.appendChild(icon("chev-r", 12)); loopEl.appendChild(sep); }
           var b = el("button", "v1-pill" + (p.hot ? " v1-hot" : "") + (lit === p.key ? " v1-on" : ""));
           b.type = "button";
           b.setAttribute("data-pill", p.key);
@@ -938,10 +991,17 @@ var MindFlockHome = (function () {
             b.appendChild(el("b", "", String(p.n)));
             b.appendChild(document.createTextNode(" " + p.text.replace(/^\d+ /, "")));
           } else b.textContent = p.text;
-          b.setAttribute("aria-label", p.text + ": open the list");
+          if (p.extra) {
+            b.appendChild(document.createTextNode(" \u00b7 "));
+            b.appendChild(el("span", "v1-pill-attn", p.extra));
+          }
+          b.setAttribute("aria-label", p.text + (p.extra ? ", " + p.extra : "") + ": open the list");
           // What the number counts, as the desktop's door says it.
           if (p.key === "routes") b.title = (p.n === 1 ? "1 session is" : p.n + " sessions are") + " on a route now: a route, or Commit, Push, Open a PR or Merge after the agent";
-          b.addEventListener("click", function () { show((stackOpen() ? "needs" : H.view) === p.key ? "home" : p.key); });
+          b.addEventListener("click", function () {
+            pillFromHome(p.key);
+            show((stackOpen() ? "needs" : H.view) === p.key ? "home" : p.key);
+          });
           loopEl.appendChild(b);
         });
       }

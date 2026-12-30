@@ -135,7 +135,7 @@ export function Extensions(_: ScreenProps) {
           chips={[own ? "Your own" : "Built-in"]}
         >
           <Button size="sm" disabled={!on} onClick={() => openDoor({ ...ext, enabled: on })}>
-            {opensInReports(ext) ? "Open in Reports" : "Open"}
+            {opensInReports(ext) ? "Open in Numbers" : "Open"}
           </Button>
           <span data-extension={ext.id}>
             <Switch

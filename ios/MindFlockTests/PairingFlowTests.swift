@@ -19,7 +19,7 @@ final class FakeComputer: HTTPTransport {
     var noPushKey = false
     var swapIdentity = false
     var failWith: URLError?
-    var addresses = ["https://ethan-laptop.tail1234.ts.net"]
+    var addresses = ["https://studio-laptop.tail1234.ts.net"]
     /// The secret the computer holds for the ticket; nil when it expired.
     var pushSecret: Data?
     /// false: the hello is not there (404).
@@ -80,7 +80,7 @@ final class FakeComputer: HTTPTransport {
             "ok": true, "phone_id": "ph_123", "credential": "mfp_secret_credential_value",
             "phone": ["id": "ph_123", "name": "iPhone · MindFlock app", "kind": "app"],
             "cookie": ["name": "mf_auth_0123456789ab"],
-            "computer": ["name": "ethan-laptop"],
+            "computer": ["name": "studio-laptop"],
             "addresses": addresses,
             "plain_http": [["origin": "http://100.101.102.103:8765", "https": false, "credential": false]],
             "identity": ["alg": "ed25519", "pub": pub.base64EncodedString(), "fingerprint": HelloCheck.fingerprint(of: pub),
@@ -120,7 +120,7 @@ final class PairingFlowTests: XCTestCase {
     }
 
     func link(_ source: PairSource = .scan, fingerprint: String? = nil, secret: Bool = true,
-              host: String = "https://ethan-laptop.tail1234.ts.net") throws -> PairLink {
+              host: String = "https://studio-laptop.tail1234.ts.net") throws -> PairLink {
         var frag = ticket + "." + (fingerprint ?? computer.fingerprint)
         if secret { frag += "." + secretHex }
         return try PairLink.parse("\(host)/pair#\(frag)", source: source).get()
@@ -140,10 +140,10 @@ final class PairingFlowTests: XCTestCase {
     func testAScanPairsWithNotifications() async throws {
         let out = try await run(link()).get()
         let c = out.computer
-        XCTAssertEqual(c.name, "ethan-laptop")
+        XCTAssertEqual(c.name, "studio-laptop")
         XCTAssertEqual(c.phoneID, "ph_123")
         XCTAssertEqual(c.cookieName, "mf_auth_0123456789ab")
-        XCTAssertEqual(c.httpsOrigins, [Origin("https://ethan-laptop.tail1234.ts.net")!])
+        XCTAssertEqual(c.httpsOrigins, [Origin("https://studio-laptop.tail1234.ts.net")!])
         XCTAssertEqual(c.plainOrigins, [Origin("http://100.101.102.103:8765")!])
         XCTAssertEqual(c.fingerprint, computer.fingerprint)
         XCTAssertEqual(c.push, .ready)
@@ -170,7 +170,7 @@ final class PairingFlowTests: XCTestCase {
         let raw = String(decoding: try XCTUnwrap(computer.requests.first?.0.httpBody), as: UTF8.self)
         XCTAssertFalse(raw.contains(secretHex), "the push secret never leaves the phone")
         XCTAssertNil(computer.requests.first?.0.value(forHTTPHeaderField: "Authorization"))
-        XCTAssertEqual(computer.requests.first?.0.url?.absoluteString, "https://ethan-laptop.tail1234.ts.net/api/mobile/pair")
+        XCTAssertEqual(computer.requests.first?.0.url?.absoluteString, "https://studio-laptop.tail1234.ts.net/api/mobile/pair")
     }
 
     func testAPastedLinkPairsWithoutPushFields() async throws {
@@ -310,7 +310,7 @@ final class PairingFlowTests: XCTestCase {
 
     func testNetworkFailuresSayWhichCase() async throws {
         computer.failWith = URLError(.cannotConnectToHost)
-        await expect(try link(), .unreachable(host: "ethan-laptop.tail1234.ts.net", tailnet: true))
+        await expect(try link(), .unreachable(host: "studio-laptop.tail1234.ts.net", tailnet: true))
         await expect(try link(host: "http://studio.local:8765"), .unreachable(host: "studio.local", tailnet: false))
         computer.failWith = URLError(.appTransportSecurityRequiresSecureConnection)
         await expect(try link(host: "http://100.101.102.103:8765"), .insecureBlocked(host: "100.101.102.103"))

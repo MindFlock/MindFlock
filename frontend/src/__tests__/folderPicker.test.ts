@@ -208,10 +208,10 @@ describe("the window", () => {
 });
 
 describe("every editable path field opens it", () => {
-  it("New / template Folder field and a list's tasks-start-in", () => {
+  it("New / template Folder field (page 1 names no folder)", () => {
     expect(FOLDER).toContain("useFolderPickerWhile(browserOpen,");
     expect(FOLDER).not.toContain("<FolderBrowser");
-    expect(DESCRIBE).toContain("useFolderPickerWhile(runBrowse,");
+    expect(DESCRIBE).not.toContain("useFolderPickerWhile(");
   });
 
   it("Settings → Workspace folder, keeping its id, field and save", () => {

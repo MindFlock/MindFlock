@@ -270,7 +270,33 @@ The queue applies the same two safeguards to that first prompt
   classes `[[:alnum:]]` etc. translated, one line at a time as `grep -E`
   does). Idle is not ready: a CLI that sits still while it loads reads idle.
   The gate holds for at most 60 seconds after the launch; a failed capture
-  or a CLI without a pattern never holds.
+  or a CLI without a pattern never holds. The same sign ends a wake's waits:
+  a session the queue woke (asleep, or relaunched), typed into by nothing
+  since, gets its prompt on the first pass its sign shows, instead of
+  after the 20 s boot grace and the 12 s idle dwell. A CLI with no sign
+  (no pattern, no box reader), or one that never shows it, waits as long
+  as before.
+  "Shows its sign" is one answer, `send_outcome.takes_prompt`, asked by the
+  wake and by the ready gate alike: a declared pattern says the box is
+  drawn; the provider's box reader (`input_draft`, read by colour) tells an
+  empty box from a person's unsent words, and alone decides for a CLI that
+  declares no pattern but reads its box (claude, goose). Claude declares no
+  pattern on purpose: its box shows `❯` and a no-break space with a draft in
+  it too, which only the reader tells apart. A woken claude went from 42 to
+  45 s, send to typed, to 7 s, 5 of them the Undo grace.
+  Only this run's part of the screen counts: a relaunch first prints the
+  last run's output, its empty box included, dimmed above an "earlier
+  output … it is not part of this run" divider (`scrollback_store.this_run`
+  cuts there). A divider with nothing under it is a CLI still starting.
+- **Typed the moment the box is drawn.** The drain loop is the one typer of
+  queued prompts, and each pass holds one lock (`queue_driver._DRAIN_LOCK`),
+  so two passes never type the same prompt twice. A wake (a sleeper woken,
+  the queue's own relaunch, `note_launched`) starts a watcher that only
+  reads the screen, every 0.2 s through the 20 s boot grace. Once the box is
+  drawn and a prompt is queued, it kicks the loop awake instead of leaving
+  the prompt to the next 5 s pass, and kicks again a second later if that
+  pass didn't type it. With a stub agent, box drawn to typed went from
+  0.5 to 4.8 s to 0.2 to 0.35 s.
 - **One Enter retry.** An Enter that lands before the CLI has absorbed the
   paste does nothing, and the whole task sits in the input box until a
   person presses Enter. So 2 seconds after the first prompt typed into a CLI
@@ -1333,7 +1359,10 @@ with the CLI's selection cursor on one of its lines; for the others their
 own equivalent (aider's `[Yes]:` input line, opencode's button row and
 hint, Cline's `[y] Approve` row with only its status lines below, goose's
 `◆` over a radio list). A numbered list the agent merely printed has none
-of them, so it never parses. Nor do Claude Code's **own command menus**
+of them, so it never parses. Under the list only blank lines, rules and
+key hints may follow; a rule with a short name drawn on it counts as a rule
+(Claude Code 2.1.358 draws its conversation's name there once it has named
+one: `──── add-page-size-greet ─`, `claude_edit_named_2_1_358`). Nor do Claude Code's **own command menus**
 (`/model`, `/effort`, `/config`, `/permissions`, `/usage`, the slash
 autocomplete): the person opened them and nobody is asking anything, yet the
 `/model` picker draws the same `❯ 2.` cursor list a dialog does. Their

@@ -84,22 +84,19 @@ export function orderedSteps(status: SetupStatus | null | undefined): SetupStep[
   );
 }
 
-/** Whether the empty grid shows the checklist card: a required step is still
- * to do. Until the payload lands the server's `onboarded` flag (true once a
- * session has ever existed) stands in, so a veteran's empty grid never flashes
- * the card while /api/setup is in flight. */
+/** Whether the empty grid shows the checklist card: never on a server with
+ * the first start (its `first_run` field), where a new install's checklist is
+ * ONE line above Home's box (firstrun/StartLine) and the grid stays plain;
+ * an older server's checklist card shows while a required step is to do.
+ * Nothing shows until /api/setup has answered, so no empty grid flashes it. */
 export function showSetupCard(opts: {
   sessions: number;
   status: SetupStatus | null | undefined;
   onboarded: boolean | undefined;
 }): boolean {
-  if (opts.sessions !== 0) return false;
-  // The first-run card (components/firstrun) is a first run's surface; once
-  // it is finished or skipped the empty grid is the plain Terminals view and
-  // the chip carries what is left (SPEC §10.1).
-  if (opts.status?.first_run?.done) return false;
-  if (opts.status) return !opts.status.summary.required_done;
-  return opts.onboarded === false;
+  if (opts.sessions !== 0 || !opts.status) return false;
+  if (opts.status.first_run) return false;
+  return !opts.status.summary.required_done;
 }
 
 /** Whether an agent has been seen at work in any session: proof the three

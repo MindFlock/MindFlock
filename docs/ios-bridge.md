@@ -32,7 +32,7 @@ window.mfshell = {
   platform: "ios",
   v: 1,                   // this contract's version
   app: { version: "1.0 (1)" },
-  computer: { name: "ethan-laptop", computers: 2 },  // the computer showing, and how many are paired
+  computer: { name: "studio-laptop", computers: 2 },  // the computer showing, and how many are paired
   caps: { haptics: true, scan: true, speech: true, shareIn: true, follow: true, computers: true },
 
   haptic(kind),           // → Promise<Reply>
@@ -113,7 +113,7 @@ it.
 
 A refused `follow` or `unfollow` also carries `message`: one plain sentence
 for the person, naming the computer ("This iPhone already follows 8
-sessions on ethan-laptop. Stop following one first."), for the page to show
+sessions on studio-laptop. Stop following one first."), for the page to show
 as it is.
 | `refused` | (a rejection, not a reply) the message did not come from the main frame of the computer showing |
 
@@ -177,14 +177,35 @@ ignored.
 | Link | Opens | Page |
 |---|---|---|
 | `mindflock://session/<name>` | that session's page | `/m?s=<name>` |
+| `mindflock://home` | the phone page's start (Home on a 1.36+ computer) | `/m` |
 | `mindflock://needs-you` | Needs you | `/m` |
 | `mindflock://needs-you/<card id>` | Needs you, at that card. An answer id (`<card id>.<8 hex>`) is cut to the card id. | `/m#card=<card id>`: the page opens its stack at that card, and says so when it was already answered. It never answers by itself |
+| `mindflock://projects/<id>` (or `project/<id>`) | that project's page; one segment, at most 200 characters | `/m#projects/<id>`, the id percent-encoded. The page must know the fragment: a computer that doesn't shows its start |
 | `mindflock://dispatch?text=<words>` | the page, with the words in the Dispatch box (`shareIn`); at most 20 000 characters | `/m`, then `shareIn.take()` |
 | `mindflock://computers` | the Computers sheet | — |
 | `mindflock://pair#…` | the pairing sheet, which asks first (T-155) | — |
 
+The page also takes `/m#home` (Home, from any screen; the fragment is then
+cleared) and the computer's own `#needs-you/<card id>` (that card, as
+`#card=`). A card a link names always ends on top: Home never covers it, on a
+fresh load or when the link comes while the answer to the card before it is
+still on its way.
+
 A tap on a notification opens `mindflock://needs-you/<card id>` for its
 computer. The widgets open `mindflock://needs-you`.
+
+When the computer's `/m` is already showing, a link whose page is `/m#…`
+(a card, a project) sets the fragment on that page instead of loading it
+again: the page's own `hashchange` opens the card over Home. Loaded fresh
+with the fragment, the card opened before Home had read its list and Home
+then covered it (`WebShell.inPlaceFragment`, w156). Any other link loads.
+
+The web view runs edge to edge (the page pads itself with
+`env(safe-area-inset-*)`), but not under the keyboard: the keyboard shrinks
+it, as `/m` asks with `interactive-widget=resizes-content`, so Home's field
+and a session's box stay above the keyboard. The back swipe
+(`allowsBackForwardNavigationGestures`) goes back within the page; a step
+back to another computer's page is refused (`NavigationPolicy`).
 
 ## Sharing into Dispatch
 
@@ -216,7 +237,7 @@ refreshes the computer showing (as its page opens, then every 30 seconds
 while the app is in front), and for Siri's **What needs me?**:
 
 ```json
-{"v": 1, "at": 1767225600, "computer": {"name": "ethan-laptop"},
+{"v": 1, "at": 1767225600, "computer": {"name": "studio-laptop"},
  "count": 3, "counts": {"incoming": 2, "routes": 4, "needs": 3},
  "top": {"id": "c_9.0a1b2c3d", "kind": "k-permission", "headline": "Run npm install?"},
  "usage": "Claude 42%", "computers": [{"name": "mac-mini", "state": "off"}]}
@@ -326,10 +347,10 @@ notification then says:
 
 | The computer answers | The notification says |
 |---|---|
-| `200` `{"ok": true, "outcome"}` | the `outcome`, else "Sent to ethan-laptop: All good" |
-| no connection | "Couldn't reach ethan-laptop. Your answer was not sent." |
+| `200` `{"ok": true, "outcome"}` | the `outcome`, else "Sent to studio-laptop: All good" |
+| no connection | "Couldn't reach studio-laptop. Your answer was not sent." |
 | a timeout or a cut connection after sending, a `5xx` | that it can't tell whether the answer arrived; it is not sent again |
-| `503` `busy` | nothing was done: asked once more after its `Retry-After` (5 s when missing) when that wait and a try still fit in the time iOS gives an action (27 s in all); else, or busy again, "ethan-laptop couldn't check this question just now, so nothing was done. Tap to answer it in MindFlock." (a tap opens the card) |
+| `503` `busy` | nothing was done: asked once more after its `Retry-After` (5 s when missing) when that wait and a try still fit in the time iOS gives an action (27 s in all); else, or busy again, "studio-laptop couldn't check this question just now, so nothing was done. Tap to answer it in MindFlock." (a tap opens the card) |
 | `400` `note_required` | the computer needs a note: answer it in the app |
 | `400` `not_plain` | the question needs more than a button: open it in the app |
 | `400` `bad_request` | the computer's `error`, and that the answer was not sent |

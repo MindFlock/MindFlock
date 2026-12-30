@@ -112,29 +112,15 @@
   padding: var(--s5) var(--s6) var(--s5);
 }
 
-.fr-welcome,
 .fr-ask {
   display: grid;
   gap: var(--s1);
 }
 
-.fr-title {
-  margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: balance;
-}
-
-.fr-line,
 .fr-lead {
   margin: 0;
   color: var(--muted);
   text-wrap: pretty;
-}
-
-.fr-line {
-  font-size: var(--fs-md);
 }
 
 .fr-q {
@@ -171,15 +157,6 @@
 
 .fr-grow {
   flex: 1;
-}
-
-/* "Already use MindFlock on another computer?" before Join your flock…:
-   muted, and it wraps rather than squeeze the buttons. */
-.fr-join-ask {
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-align: right;
 }
 
 @keyframes fr-rise {

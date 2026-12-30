@@ -14,7 +14,6 @@ import { openSession, publishWindowName } from "../lib/windowName";
 
 const DIALOG = code("components/dialogs/NewSessionDialog.tsx");
 const LIST = code("components/dialogs/NewList.tsx");
-const DESCRIBE = code("components/dialogs/newSession/DescribeSection.tsx");
 
 /** The body of `name`'s arrow/function, from its declaration to the first
  * line that closes it at the declaration's indent. */
@@ -29,7 +28,7 @@ function body(src: string, decl: string): string {
 
 describe("a refused create keeps how far it goes (#4)", () => {
   it("useRunDraft no longer resets on every open", () => {
-    const hook = LIST.slice(LIST.indexOf("export function useRunDraft("), LIST.indexOf("export function RunItems("));
+    const hook = LIST.slice(LIST.indexOf("export function useRunDraft("));
     expect(hook).not.toMatch(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*setPreview\(null\)/);
     // "Ask me before it ships" goes back to Settings' default for it
     // (repository.ship_ask_first, off unless set), never to whatever was left.
@@ -39,7 +38,7 @@ describe("a refused create keeps how far it goes (#4)", () => {
   });
 
   it("only New's resetForm puts them back, never a kept opening", () => {
-    const reset = body(DIALOG, "const resetForm = (prefill: string) =>");
+    const reset = body(DIALOG, "const resetForm = () =>");
     expect(reset).toContain("draft.reset();");
     expect(DIALOG.split("draft.reset()").length - 1).toBe(1);
   });
@@ -113,16 +112,6 @@ describe("the folder picker hands focus back (#11)", () => {
     pickFolder("/x");
     vi.runAllTimers();
     expect(field.focus).not.toHaveBeenCalled();
-  });
-});
-
-describe("Escape in a list's tasks-start-in → Browse… puts the old folder back (#29)", () => {
-  it("remembers the folder at open and restores it on cancel", () => {
-    expect(DESCRIBE).toMatch(/browseFrom\.current = runBrowse \? repoPath : null;/);
-    const cancel = DESCRIBE.slice(DESCRIBE.indexOf("onCancel: () => {", DESCRIBE.indexOf("useFolderPickerWhile(runBrowse")));
-    expect(cancel).toMatch(
-      /const from = browseFrom\.current;[\s\S]*if \(from !== null && from !== repoPath\) folderDo\(\{ t: "user-set", path: from \}\);[\s\S]*setRunBrowse\(false\);/
-    );
   });
 });
 

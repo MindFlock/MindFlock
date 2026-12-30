@@ -89,7 +89,9 @@ def fleet():
 def surface(request, _browser, fleet):
     """``surface(kind, where="")``: a fresh page of ``kind`` (desk, narrow or
     phone) opened at ``where`` (a hash such as ``#needs-you``; the phone
-    opens ``/m``), once the boot screen is gone."""
+    opens ``/m``), once the boot screen is gone. No ``where`` is Terminals
+    (``#terminals``), the place these journeys start from: a bare address
+    lands on Home now (test_leaving_and_returning.py opens one)."""
     from playwright.sync_api import expect
 
     opened = []
@@ -107,6 +109,7 @@ def surface(request, _browser, fleet):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
+        where = where or "#terminals"
         url = fleet.base_url + ("/m" if phone else "/") + (where if not phone else "")
         page.goto(url)
         if not phone:

@@ -72,3 +72,61 @@
   text-overflow: ellipsis;
   color: var(--muted);
 }
+
+/* What an answer set in motion, step by step (w152, AfterSteps): under the
+   answer in Your answers and under an answered row in the list. Done is
+   ticked, now is a filled dot, next an empty one. */
+.after-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ans-row > .after-steps {
+  grid-column: 2 / -1;
+}
+.after-step {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.after-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  align-self: center;
+}
+.after-step[data-state="done"] .after-mark {
+  color: var(--done);
+}
+.after-step[data-state="now"] .after-mark::before,
+.after-step[data-state="next"] .after-mark::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.after-step[data-state="now"] .after-mark::before {
+  background: var(--accent);
+}
+.after-step[data-state="now"] .after-text {
+  color: var(--text);
+}
+.after-step[data-state="next"] .after-mark::before {
+  border: 1px solid var(--muted);
+}
+.after-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.after-at {
+  white-space: nowrap;
+}

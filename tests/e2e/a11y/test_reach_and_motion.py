@@ -195,6 +195,22 @@ def test_every_phone_target_reaches_44_px(kb):
     got = _hits(page, 44, only=".mc-sheet :is(button, [role=button]), .wk-qbtn")
     assert got["n"] >= 3, "the computers sheet shows %d controls" % got["n"]
     bad += ["sheet: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    # A session's live terminal, its diff and the diff's files sheet.
+    page.goto(page.url.split("/m")[0] + "/m?s=flaky-ci")
+    expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(2500)
+    got = _hits(page, 44)
+    assert got["n"] > 10, "the terminal shows %d controls" % got["n"]
+    bad += ["terminal: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    page.locator('#tabs .tab[data-tab="diff"]').click()
+    expect(page.locator("#diff-head")).to_contain_text("1 of 2", timeout=10_000)
+    got = _hits(page, 44)
+    bad += ["diff: %s" % x for x in got["short"] + got["missed"] + got["over"]]
+    page.locator("#diff-file").click()
+    page.wait_for_timeout(500)
+    got = _hits(page, 44, only="#diff-sheet :is(button, [role=button])")
+    assert got["n"] >= 4, "the files sheet shows %d controls" % got["n"]
+    bad += ["files: %s" % x for x in got["short"] + got["missed"] + got["over"]]
     assert not bad, "\n".join(bad[:20])
 
 

@@ -90,11 +90,11 @@ function JoinStepper({ step }: { step: 1 | 2 }) {
   );
 }
 
-// --- The hold: the card stays up until Start, Skip setup or Back ------------
+// --- The hold: the card stays up until Done or Back ---------------------------
 // Once joined, this computer lists the other's sessions and adopts its
-// settings, which would end the first run at once (firstRunDue) and take the
-// sign-in step with it. While Join your flock is on screen, the first run
-// stays open (FirstRunGate) until the person leaves it themselves.
+// settings, which ends the first start at once (the server's onboarded flag)
+// and would take the sign-in step with it. While Join your flock is on
+// screen, the card stays open (FirstRunGate) until the person leaves it.
 
 let held = false;
 const holdListeners = new Set<() => void>();

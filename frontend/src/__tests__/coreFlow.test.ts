@@ -167,7 +167,7 @@ describe("shortcut hints say keys that work here", () => {
     // The empty grid's words live in onboarding/GridEmpty (TerminalGrid mounts it).
     const grid = code("components/grid/TerminalGrid.tsx");
     expect(grid).not.toContain("(Ctrl+N)");
-    expect(grid).toContain("<GridEmpty />");
+    expect(grid).toContain("<GridEmpty firstDay={config?.onboarded === false} />");
     const empty = code("components/onboarding/GridEmpty.tsx");
     expect(empty).not.toContain("(Ctrl+N)");
     expect(empty).toContain('usableShortcuts("new").map((k) => shownKey(k)).join(" / ")');

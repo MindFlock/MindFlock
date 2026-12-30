@@ -42,6 +42,9 @@ export interface PlanItem {
   fits: PlanFit[];
   action: "continue" | "new";
   stops: PlanStop[];
+  /** The person chose this card's project (No project included); set by
+   * withChanges, never by the server. */
+  repo_picked?: boolean;
 }
 
 export interface NewPlan {
@@ -79,7 +82,10 @@ export function withChanges(items: readonly PlanItem[], changes: PlanChanges, fi
     if (out.action === "continue" && !it.fits.length) out.action = "new";
     // A project changed by hand: the server's plain-folder stop was about the
     // old one (Options says it again for the new one).
-    if (c.repo !== undefined) out.stops = it.stops.filter((s) => s.kind !== "plain_folder");
+    if (c.repo !== undefined) {
+      out.stops = it.stops.filter((s) => s.kind !== "plain_folder");
+      out.repo_picked = true;
+    }
     if (c.agent !== undefined && c.agent !== it.agent) out.stops = out.stops.filter((s) => s.kind !== "no_agent");
     return out;
   });
@@ -96,6 +102,13 @@ export function planButton(items: readonly Pick<PlanItem, "action">[]): string {
   const there = cont === 1 ? "send 1 to a session that fits" : "send " + cont + " to sessions that fit";
   if (!fresh) return cont === 1 ? "Continue there" : "Send " + cont + " to sessions that fit";
   return "Start " + fresh + ", " + there;
+}
+
+/** The new cards the server found no project for and the person hasn't
+ * picked one (or No project) on: their chip says "Pick a project" and Start
+ * waits, so one press never starts work in the wrong place. */
+export function projectWaits(items: readonly PlanItem[]): PlanItem[] {
+  return items.filter((i) => i.action === "new" && !i.repo && !i.repo_picked);
 }
 
 /** What stops Start: a card starting new with a stop on it. */
@@ -142,7 +155,11 @@ export function startItems(items: readonly PlanItem[]): StartItem[] {
 
 /** POST /api/home/start. A 409 for low memory comes back as an ApiError
  * (memoryLow says so), to be sent again with start anyway. */
-export async function startPlan(text: string, items: readonly PlanItem[], opts: { start_anyway?: boolean; request_id?: string } = {}): Promise<HomeEntry> {
+export async function startPlan(
+  text: string,
+  items: readonly PlanItem[],
+  opts: { start_anyway?: boolean; request_id?: string; run?: { grouping: "each" | "together"; concurrency: number } } = {}
+): Promise<HomeEntry> {
   const res = await api<{ entry: HomeEntry }>("/api/home/start", {
     method: "POST",
     json: {
@@ -151,6 +168,9 @@ export async function startPlan(text: string, items: readonly PlanItem[], opts: 
       request_id: opts.request_id || newRequestId(),
       items: startItems(items),
       ...(opts.start_anyway ? { start_anyway: true } : {}),
+      // One team run (one PR for all, N at a time, ticket IDs): HOME-API's
+      // run. Absent, the start is exactly as before.
+      ...(opts.run ? { run: opts.run } : {}),
     },
   });
   void queryClient.invalidateQueries({ queryKey: LATELY_KEY });

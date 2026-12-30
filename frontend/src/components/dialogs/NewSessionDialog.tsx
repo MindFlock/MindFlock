@@ -1,13 +1,13 @@
 /** New-session dialog (ports section 16 + the new-form submit from section
  * 17 + the J4 preset row). Two pages, as in v0.7.
  *
- * Every opening lands on page 1, a compact card with one question — "What do
- * you want to work on?" — and three buttons in increasing order of
- * commitment: "Set it up myself instead" (the full form, empty, no model
- * turn), "Review details first ↵" (the model reads the sentence and fills the
- * form in for review; Enter in the box does this) and "Create session" (reads
- * it and creates straight away). Intake's "Start together…" opens the same
- * page as a list, one session per line or ticket.
+ * Page 1 is the sky's New alone (every other New is Home's field): a compact
+ * card with one question — "What do you want to work on?" — and three
+ * buttons in increasing order of commitment: "Set it up myself instead" (the
+ * full form, empty, no model turn), "Review details first ↵" (the model reads
+ * the sentence and fills the form in for review; Enter in the box does this)
+ * and "Create session" (reads it and creates straight away). Words with a
+ * form (Home's Options › All of New's choices, a Try again) open page 2.
  *
  * Page 2 is the full form, with ← Back to the sentence: the Templates strip
  * (one server-side list, managed in Incoming › Scheduled), Name pre-filled with the
@@ -45,13 +45,14 @@ import {
 } from "../../state/queries";
 import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
-import { NewWorkHead, NewWorkWindow, SHORT_HERE, type RecentSent } from "../work/NewWorkWindow";
+import { NewWorkHead, NewWorkWindow, SHORT_HERE, SHORT_HERE_TITLE, type RecentSent } from "../work/NewWorkWindow";
 import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
 import { Dialog, ModalFocus, trapTab } from "../ui/Dialog";
 import { openFolderPicker } from "../../lib/folderPicker";
 import { Picker } from "../ui/Picker";
+import { Button } from "../ui/Button";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
@@ -307,9 +308,7 @@ export function NewSessionDialog() {
   // Opened as a BATCH (Intake's "Start together…"): the box is a list, one
   // session per line or ticket. Typing never makes one — every other box is
   // one prompt.
-  const [batch, setBatch] = useState(false);
   /** The list mode's "tasks start in" browser is open (page 1). */
-  const [runBrowse, setRunBrowse] = useState(false);
   const [error, setError] = useState("");
   // "Git & workspace" starts OPEN — hiding those choices behind a click had
   // people launch with the wrong strategy rather than discover it, and they
@@ -497,9 +496,6 @@ export function NewSessionDialog() {
   const formAgent = useRef<{ program: string; model: string } | null>(null);
   /** The Task the opening's last-used template wrote by itself (not typed). */
   const prefilledPrompt = useRef("");
-  /** This opening's prefill is Intake's list (a batch), not one sentence
-   * (the palette's "New session: <text>"). See resetForm. */
-  const prefillBatch = useRef(true);
   /** Silences the open's loads when the dialog closes (see loadFor). */
   const loadCleanup = useRef<(() => void) | null>(null);
   /** The open's main load (agents, defaults, templates) has landed. A draft
@@ -527,8 +523,7 @@ export function NewSessionDialog() {
   // WHERE the session will live: "" is this device, anything else a connected
   // tailnet device (sessions are equal wherever they run — the picker only
   // shows up once a second device is there to pick). Kept across openings
-  // like the folder is. A batch from Intake always starts here: runs are
-  // driven by the server that starts them.
+  // like the folder is.
   const { data: devicesResp } = useDevices();
   const startable = useMemo(() => startableDevices(devicesResp), [devicesResp]);
   const [devicePick, setDevicePick] = useState("");
@@ -548,8 +543,8 @@ export function NewSessionDialog() {
   const startAnyway = useRef(false);
   const placementDetails = useExperiment("placement");
   const device =
-    batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
-  const auto = !batch && autoActive && autoPicked;
+    (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+  const auto = autoActive && autoPicked;
   const autoRef = useRef(auto);
   autoRef.current = auto;
   const dapi = useMemo(() => deviceApi(device), [device]);
@@ -791,10 +786,8 @@ export function NewSessionDialog() {
   };
 
   /** Empty the form for a fresh start and load what it offers: every
-   * opening that keeps nothing, and Clear. `prefill` is Intake's "Start
-   * together…" list (a batch), the palette's "New session: <text>" (one
-   * sentence: prefillBatch false), "" otherwise. */
-  const resetForm = (prefill: string) => {
+   * opening that keeps nothing, and Clear. */
+  const resetForm = () => {
     newSessionResume.keep = false;
     newSessionResume.prompt = undefined;
     draftSpent.current = false;
@@ -823,10 +816,9 @@ export function NewSessionDialog() {
     // next (`strategy` and `continueOn` did, until they got theirs) — and a leaked note is
     // worse than a leaked field: it is a sentence about a folder the form is no
     // longer showing.
-    // Intake's "Start together…" hands its ticked tickets over as the box's
-    // text, once, and that opening is a batch; every other starts empty.
-    setDescribe(prefill);
-    setBatch(!!prefill && prefillBatch.current);
+    // Every fresh opening starts empty. Several sessions at once start from
+    // Home's field (Intake's "Start together…" goes there).
+    setDescribe("");
     setBaseBranch("");
     // ...and what goes with the base branch: "continue on it" and how the
     // workspace is copied were the two that still leaked.
@@ -850,7 +842,7 @@ export function NewSessionDialog() {
     // planFolderReducer's "reopen" for the asymmetry and why keeping it is
     // safe: the gate is derived from the live field, so a retained plan
     // self-clears the moment that field moves off it.
-    // A fresh opening starts at the sentence (a batch at its list). An
+    // A fresh opening starts at the sentence. An
     // opening that keeps a typed draft keeps its page too (see openingMode).
     openedPage.current = 1;
     setPage(1);
@@ -933,14 +925,22 @@ export function NewSessionDialog() {
       loadCleanup.current = null;
       return;
     }
+    // A failed or short start comes back on the form (page 2) with the
+    // words the person typed as its task: a start from the sentence left
+    // them in the sentence's box only.
+    if (failedReopen.current && describe.trim() && !prompt.trim()) {
+      setPrompt(describe.trim());
+      carried.current = describe.trim();
+    }
     if (failedReopen.current && shortReopen.current) {
-      // Back from a start this computer was short for: page 1, the task in
-      // the box, Where on the computer with room. Nothing failed.
+      // Back from a start this computer was short for, or a folder that
+      // isn't there: the form, Runs on on the computer with room (its line
+      // says why) or the folder's Create this folder. Nothing failed.
       failedReopen.current = false;
       shortReopen.current = false;
       newSessionResume.keep = false;
-      openedPage.current = 1;
-      openedFocus.current = "describe";
+      openedPage.current = 2;
+      openedFocus.current = "title";
       refreshAgentState();
       return;
     }
@@ -967,15 +967,15 @@ export function NewSessionDialog() {
     // A fresh opening: no short-memory preset, no armed start-here.
     setShortThere(null);
     startAnyway.current = false;
-    // Read before the take, which clears it with the text.
-    prefillBatch.current = useUi.getState().newPrefillBatch;
+    // New's first page is the sky's alone: words always come with a form
+    // (openNewWith), and words without one go to Home's field.
     const prefill = useUi.getState().takeNewPrefill();
     const form = useUi.getState().takeNewPrefillForm();
-    if (form && prefill) {
+    if (form) {
       // The "Couldn't do" list's Try again: a fresh form on its folder with
       // the text as the TASK (page 2), its agent and model applied once the
       // agent list has loaded (loadFor) — over the folder's last-used pick.
-      resetForm("");
+      resetForm();
       formAgent.current = { program: form.program, model: form.model };
       if (form.repo) folderDo({ t: "user-set", path: form.repo });
       setPrompt(prefill);
@@ -985,24 +985,10 @@ export function NewSessionDialog() {
       setPage(2);
       return;
     }
-    if (form?.repo) {
-      // A project with no task yet (Recently closed › Often used): that
-      // folder, the caret in the box. Words typed earlier stay.
-      if (!hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current })) resetForm("");
-      newSessionResume.keep = false;
-      setGeneral(false);
-      folderDo({ t: "user-set", path: form.repo });
-      placePicked.current = true;
-      openedPage.current = 1;
-      openedFocus.current = "describe";
-      setPage(1);
-      refreshAgentState();
-      return;
-    }
     const mode = openingMode({
       failedReopen: false,
       resume: newSessionResume.keep,
-      prefill: !!prefill,
+      prefill: false,
       draft: hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current }),
       spent: draftSpent.current,
     });
@@ -1042,7 +1028,7 @@ export function NewSessionDialog() {
       refreshAgentState();
       return;
     }
-    resetForm(prefill);
+    resetForm();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -1208,17 +1194,15 @@ export function NewSessionDialog() {
   const { route: projectRoute, project: routeProject, gap: repoGap } = useProjectRoute(open, repoPath, dapi);
   const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 
-  /** A batch's box read as a list, and every choice about how the things in
-   * it ship. Any other box is one prompt: unticked, the single-session flow
-   * below runs exactly as it always has. */
+  /** How a split ships (its route, ask-first) and its start. Unticked, the
+   * single-session flow below runs exactly as it always has. */
   const draft = useRunDraft({
     open,
-    // Page 1's box is a batch's list; on the form, the Prompt is what an
-    // auto-split's lead is given.
-    text: page === 1 ? describe : prompt,
+    // The Prompt is what an auto-split's lead is given.
+    text: prompt,
     repoPath,
     program: canonAgent(program),
-    // What a BATCH starts on (Settings → Workspace; Off when unset). Never
+    // What a SPLIT starts on (Settings → Workspace; Off when unset). Never
     // the resolved `fasttrack_depth`, which reads "pr" when nothing is set.
     fasttrackDefault: config?.fasttrack_default,
     // What ONE session starts on: the project's own Default route (its page
@@ -1228,7 +1212,6 @@ export function NewSessionDialog() {
     askFirstDefault: config?.ship_ask_first,
     // The "Set it up myself" form makes ONE session: it starts Off.
     single: page !== 1,
-    batch: page === 1 && batch,
     split: page === 2 && split && mcpOk.ok,
     togetherOk,
   });
@@ -1237,12 +1220,12 @@ export function NewSessionDialog() {
    * able to just prompt and it fills out the second menu" — so the box, like
    * Fast-track, lives with the rest of the details. The Prompt is the task. */
   const splitOn = page === 2 && split && mcpOk.ok;
-  /** Create starts a RUN (POST /api/runs) rather than one session: a batch
-   * (Intake's tickets, page 1) or an auto-split (the form). */
-  const runMode = (page === 1 && draft.listMode) || splitOn;
-  /** New's one screen (SPEC §8.4.1): page 1 of one session. A batch from
-   * Intake keeps the list page; More options is the full form (page 2). */
-  const oneScreen = page === 1 && !batch;
+  /** Create starts a RUN (POST /api/runs) rather than one session: an
+   * auto-split (the form). */
+  const runMode = splitOn;
+  /** New's one screen (SPEC §8.4.1): page 1 of one session. More options is
+   * the full form (page 2). */
+  const oneScreen = page === 1;
   /** What a ticked Auto-split will do, in a sentence, under the box. */
   const splitSum = splitOn
     ? summarySentence({
@@ -1256,16 +1239,12 @@ export function NewSessionDialog() {
       })
     : null;
   const toggleSplit = (on: boolean) => setSplit(on);
-  useEffect(() => {
-    if (!open) setRunBrowse(false);
-  }, [open]);
   // Closed without a start: the Canvas's spot is no one's any more (a start
   // took it at the press — dialogs/newSession/landing).
   useEffect(() => {
     if (!open) dropLanding();
   }, [open]);
-  /** Pick a route: the session's route, and the lane a run (a batch, a
-   * split) carries out when it is one of the four lane routes. */
+  /** Pick a route: the session's route, and the lane a split carries out when it is one of the four lane routes. */
   const setRoute = useCallback(
     (id: string, touched = true) => {
       if (touched) routeTouched.current = true;
@@ -1425,7 +1404,7 @@ export function NewSessionDialog() {
   const folderNow = useRef({ path: "", general: false });
   folderNow.current = { path: folder.path, general };
   useEffect(() => {
-    if (!open || runMode || batch || page === 1) return;
+    if (!open || runMode || page === 1) return;
     const text = prompt;
     if (!shouldGuess(text)) {
       if (guessing) setGuessing(false);
@@ -1456,12 +1435,12 @@ export function NewSessionDialog() {
     };
     // The picks are read through refs at answer time; a typed folder re-runs
     // nothing (it is already the person's pick).
-  }, [open, page, prompt, dapi, runMode, batch]);
+  }, [open, page, prompt, dapi, runMode]);
 
   // "This looks like api-auth's work": the work box's own answer for the
   // box's words (POST /api/work/destinations, place "new"), on page 1 only.
   useEffect(() => {
-    if (!open || page !== 1 || batch || device) {
+    if (!open || page !== 1 || device) {
       if (boxMatch) setBoxMatch(null);
       return;
     }
@@ -1480,7 +1459,7 @@ export function NewSessionDialog() {
       live = false;
       window.clearTimeout(t);
     };
-  }, [open, page, batch, device, describe]);
+  }, [open, page, device, describe]);
 
   // "Recently sent": the router's history (every task sent from the top
   // box and the work box), newest first, once per opening.
@@ -1504,7 +1483,7 @@ export function NewSessionDialog() {
   // box's tasks and the switch, page 1 of one session only; this computer's
   // room for them, read when the switch first shows; and the id that makes
   // a second press of Start answer the first (a new id for new tasks).
-  const many = useManyLines(describe, !open || page !== 1 || batch);
+  const many = useManyLines(describe, !open || page !== 1);
   const readRoom = useCallback(() => dapi<{ room?: number | null }>("/api/memory/capacity"), [dapi]);
   const manyRoom = useRoom(open && many.shown, readRoom);
   const manyRequest = useRef({ key: "", id: "" });
@@ -1512,7 +1491,7 @@ export function NewSessionDialog() {
   // per line, said on that line; never moves the chip by itself.
   const boxLines = many.shown ? many.tasks : describe.trim() ? [describe.trim()] : [];
   const askPlace = useCallback((t: string) => dapi<PlaceGuess>("/api/repo-guess", { json: { prompt: t } }), [dapi]);
-  const lineGuesses = useLineGuesses(boxLines, open && page === 1 && !batch && !describe.trimStart().startsWith("@"), askPlace);
+  const lineGuesses = useLineGuesses(boxLines, open && page === 1 && !describe.trimStart().startsWith("@"), askPlace);
   // What 0.24's New kept on its first screen (work/SavedSetups): Save this
   // setup's name (null: closed), File it as a ticket's brief (null: closed),
   // and the Where chip's "Start here after sleeping idle sessions", which
@@ -1986,7 +1965,7 @@ export function NewSessionDialog() {
 
   /** Clear: the explicit way to throw a draft away (Create is the other). */
   const clearDraft = () => {
-    resetForm("");
+    resetForm();
     window.setTimeout(() => describeRef.current?.focus(), 0);
   };
   const draftTyped = hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current });
@@ -2073,12 +2052,12 @@ export function NewSessionDialog() {
   const liveTitles = (liveRows || []).map((r) => r.title);
   /** `@name …` at the front: the running session it goes to; with several
    * names (`@a @b …`, T-176), each of them, once every name matches. */
-  const sendAll = page === 1 && !batch ? addressedAll(boxMatch, describe, liveTitles) : [];
+  const sendAll = page === 1 ? addressedAll(boxMatch, describe, liveTitles) : [];
   const sendTo = sendAll[0] || null;
   const agentOf = (t: string) => (liveRows || []).find((r) => r.title === t)?.program || "";
   const sendToAgent = sendTo ? agentOf(sendTo) || boxMatch?.agent || "" : "";
   const sendAlso = sendAll.slice(1).map((t) => ({ title: t, agent: agentOf(t) }));
-  const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
+  const badName = page === 1 && !sendTo ? unknownName(describe, liveTitles) : "";
   /** Start makes several sessions: the switch shows and its first side is
    * chosen (never for a box addressed to a running session). */
   const manyOn = many.many && !sendTo && !badName;
@@ -2535,14 +2514,12 @@ export function NewSessionDialog() {
 
   /** Page 1's sentence box. */
   const describeProps = {
-    batch,
     describe,
     setDescribe,
     describing,
     describeRef,
     runMode,
     cancelDescribe,
-    draft,
     planNoteShown,
     planError,
     setPlanError,
@@ -2551,13 +2528,7 @@ export function NewSessionDialog() {
     // the sentence as its Task — never a start in a folder nobody was shown.
     fillFormInstead: setUpMyself,
     newFolderRow: missingRow,
-    runBrowse,
-    setRunBrowse,
-    repoPath,
     folderDo,
-    suggestions,
-    device,
-    homePath,
     onClear: draftTyped ? clearDraft : undefined,
     // Page 1 says why Start is off when the agent isn't installed, as the
     // form does — not only after a press lands on page 2.
@@ -2756,7 +2727,7 @@ export function NewSessionDialog() {
         <NewHead onClose={closeDialog} plain={plainFolder && !general && !initRepo} />
 
         <div className="nf-body">
-          {(startable.length > 0 || autoActive) && !batch && (
+          {(startable.length > 0 || autoActive) && (
             // Only once a second device is there to pick: with one device
             // there is nothing to choose and nothing worth saying.
             <div id="new-device-row" className="rt-row rt-row-top">
@@ -2783,6 +2754,16 @@ export function NewSessionDialog() {
                     })),
                   ]}
                 />
+                {short && !auto ? (
+                  // Back from a start this computer was short for (page 1's
+                  // Where chip said it the same way).
+                  <span id="new-short-line" className="nf-auto-line nf-auto-away">
+                    {"on " + short.label} · {SHORT_HERE}{" "}
+                    <Button size="sm" variant="quiet" title={SHORT_HERE_TITLE} onClick={startHereAnyway}>
+                      Start here anyway
+                    </Button>
+                  </span>
+                ) : null}
                 {auto && (
                   <span
                     id="new-auto-line"
@@ -2806,26 +2787,22 @@ export function NewSessionDialog() {
               <DescribeSection {...describeProps} />
               {/* The one-click door to a General session: no folder to pick,
                   straight to the task. */}
-              {!batch && (
-                <button type="button" id="new-general-door" className="nf-general-door" onClick={openGeneral}>
-                  <span className="nf-general-door-title">{GENERAL_SAYS}</span>
-                  <span className="nf-general-door-says muted">
-                    General — no project needed: no repo, no git. Type what you want and go.
-                  </span>
-                </button>
-              )}
+              <button type="button" id="new-general-door" className="nf-general-door" onClick={openGeneral}>
+                <span className="nf-general-door-title">{GENERAL_SAYS}</span>
+                <span className="nf-general-door-says muted">
+                  General — no project needed: no repo, no git. Type what you want and go.
+                </span>
+              </button>
               {/* The second door, under the first: a saved setup, run now,
-                  scheduled, or filled in. Not for a batch (that is a list). */}
-              {!batch && (
-                <TemplatesStrip
-                  landing
-                  templates={templates}
-                  activeTemplate={activeTemplate}
-                  onPick={pickTpl}
-                  onRun={runTpl}
-                  onSchedule={scheduleTpl}
-                />
-              )}
+                  scheduled, or filled in. */}
+              <TemplatesStrip
+                landing
+                templates={templates}
+                activeTemplate={activeTemplate}
+                onPick={pickTpl}
+                onRun={runTpl}
+                onSchedule={scheduleTpl}
+              />
             </>
           ) : (
             <>
@@ -3237,7 +3214,7 @@ export function NewSessionDialog() {
   );
 }
 
-/** The full form's head (More options, and a batch from Intake): the same
+/** The full form's head (More options): the same
  * title and line as New's one screen, the ×. No tabs (decision 87). */
 function NewHead({ onClose, help, plain }: { onClose(): void; help?: ReactNode; plain?: boolean }) {
   // "It starts on its own branch" only while it is true (wave 1.20, N5).

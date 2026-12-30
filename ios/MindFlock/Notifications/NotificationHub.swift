@@ -71,7 +71,9 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
                 await show(outcome, replacing: id, original: content, info: info, center: center)
                 completionHandler()
             }
-        case UNNotificationDefaultActionIdentifier:
+        case UNNotificationDefaultActionIdentifier, CardActions.openID:
+            // A tap, or "Open in MindFlock" on a card of a kind this build
+            // doesn't know: the card opens in the app.
             if let pairing = info["pairing"] {
                 open(pairing)
                 // Then the card itself, in Needs you, by its card id (the

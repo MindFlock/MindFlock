@@ -303,7 +303,7 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
   // prompt that was only read is the same one): a press right after is
   // not taken. One the person answered here is no change under the hand.
   const shown = useRef<Showing>(NOTHING_SHOWN);
-  shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || "", kind: card.kind, want: card.want, loading: !!card.loading } : null, {
+  shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || "", kind: card.kind, want: card.want, loading: !!card.loading, unread: !!card.unread } : null, {
     acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k),
   });
   useFromPaint(shown);

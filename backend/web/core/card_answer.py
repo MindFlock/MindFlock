@@ -44,6 +44,7 @@ from fastapi import Request
 
 __all__ = [
     "NOT_PUSHED",
+    "OPEN_ONLY_KINDS",
     "RELAY_KIND",
     "RELAY_KINDS",
     "answer",
@@ -53,8 +54,9 @@ __all__ = [
     "relay_kind",
 ]
 
-#: The relay's card kinds (relay/CONTRACT.md §4.3), each one notification
-#: category on the phone. ``clear`` is a background push, not a card.
+#: The relay's card kinds a notification can answer (relay/CONTRACT.md
+#: §4.3), each one notification category on the phone. ``clear`` is a
+#: background push, not a card.
 RELAY_KINDS = (
     "k-permission",
     "k-question",
@@ -68,6 +70,12 @@ RELAY_KINDS = (
     "k-account",
     "k-move",
 )
+
+#: Relay kinds that are pushed but never answered from the notification: the
+#: note shows what the card asks and opens it (no Yes, no No), and
+#: ``POST /api/mobile/cards/answer`` refuses them. Agreeing what "done" means
+#: for a project deserves its page.
+OPEN_ONLY_KINDS = ("k-finish",)
 
 #: Card kind → the relay kind its push goes out as. The note carries the
 #: card's own button words, so the kind only groups like with like (and is
@@ -107,6 +115,9 @@ RELAY_KIND: Dict[str, str] = {
     "memory_move": "k-move",  # move a session to another computer
     "device_takes": "k-move",  # may that computer take sessions
     "memory": "k-move",  # restart a MindFlock helper that holds too much
+    # core.projects: "Is this the finish line?" — pushed so the person hears
+    # of it, but it only opens (OPEN_ONLY_KINDS).
+    "finish_line": "k-finish",
 }
 
 #: Card kinds that are never pushed, and why.
@@ -204,6 +215,8 @@ def plain_op(card: dict, answer: str) -> Optional[str]:
     btn = card.get(answer) if answer in ("yes", "no") else None
     if not isinstance(btn, dict) or not btn.get("op"):
         return None
+    if RELAY_KIND.get(str(card.get("kind") or "")) in OPEN_ONLY_KINDS:
+        return None  # answered on its page, never from a notification
     if answer == "yes" and card.get("kind") == "setup":
         # Code MindFlock held back (core.setup_trust) is approved where the
         # exact text can be read first, never from a notification.
@@ -218,10 +231,12 @@ def plain_op(card: dict, answer: str) -> Optional[str]:
 def relay_kind(card: dict) -> Optional[str]:
     """The relay kind ``card`` is pushed as, or None: never pushed (its kind
     is in :data:`NOT_PUSHED`, or nobody decided it yet, or neither its Yes nor
-    its No is one plain action)."""
+    its No is one plain action, unless its kind only opens)."""
     kind = RELAY_KIND.get(str((card or {}).get("kind") or ""))
     if kind is None:
         return None
+    if kind in OPEN_ONLY_KINDS:
+        return kind
     if plain_op(card, "yes") is None and plain_op(card, "no") is None:
         return None
     return kind

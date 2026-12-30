@@ -486,7 +486,19 @@ def test_routes(monkeypatch, wired):
     c = TestClient(app)
     doc = c.get("/api/instances/s1/pr-checks").json()
     assert doc["summary"]["verdict"] == "failed"
-    assert doc["comments"] == {"unresolved": 1, "error": ""}
+    assert doc["comments"] == {
+        "unresolved": 1,
+        "error": "",
+        "threads": [
+            {
+                "path": "a.py",
+                "line": 2,
+                "url": "u",
+                "author": "rev",
+                "text": "rename this",
+            }
+        ],
+    }
     assert doc["next_step"]["step"] == "fix_checks"
     assert doc["watch"] == {"mode": "off"}
     failed = [r for r in doc["checks"] if r["state"] == "failed"][0]

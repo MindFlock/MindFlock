@@ -2,7 +2,7 @@
  * MemoryPopover.tsx draws it; the bottom bar's memory item and the Devices
  * popover's "This computer ›" row open it.
  *
- *   head        This computer · ethan-laptop
+ *   head        This computer · studio-laptop
  *   meters      Memory 22.4 of 25.4 GB · CPU 34% (only the short one amber)
  *               under Memory: Sessions 9.6 GB · MindFlock 0.8 GB · everything else 12.0 GB
  *   lead        ONE sentence: "All fine. Nothing to do." when calm;

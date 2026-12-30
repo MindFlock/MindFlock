@@ -48,7 +48,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 __all__ = [
     "attach",
@@ -417,6 +417,74 @@ def _work_line(card: dict, row: Optional[dict]) -> str:
     return " ".join(p for p in (asked, wants) if p)
 
 
+_FAILED_N = re.compile(r"\b(\d+) failed\b", re.I)
+_PASSED_N = re.compile(r"\b(\d+) passed\b", re.I)
+_FAIL_FILE = re.compile(r"\bFAIL:?\s+([\w./-]+\.\w+)")
+
+
+def test_cause(text: str) -> str:
+    """A test runner's raw line in plain words: "exited 1: FAIL
+    src/App.test.tsx: 2 failed, 41 passed" → "2 of 43 tests fail, in
+    src/App.test.tsx". "" when it holds no test count (the raw text then
+    stays in the card's own look-at, never in the paragraph)."""
+    t = str(text or "")
+    bad = _FAILED_N.search(t)
+    if not bad or int(bad.group(1)) < 1:
+        return ""
+    n = int(bad.group(1))
+    ok = _PASSED_N.search(t)
+    if ok:
+        out = "%d of %d tests fail" % (n, n + int(ok.group(1)))
+    else:
+        out = "%d %s" % (n, "test fails" if n == 1 else "tests fail")
+    where = _FAIL_FILE.search(t)
+    return out + (", in " + where.group(1) if where else "")
+
+
+def _route(row: Optional[dict]) -> Tuple[str, str]:
+    """``(plan, its stop)`` of the session's route, in words: ("Ship the
+    dashboard", "“Write the stats tables”, stop 2 of 5 of “Ship the
+    dashboard”"). The stop is "" when the row names none; both "" off any
+    route. Names are whole, never cut."""
+    fl = (row or {}).get("flight")
+    fl = fl if isinstance(fl, dict) else {}
+    plan = clean(str(fl.get("plan_name") or ""), 1, 200).rstrip(".")
+    if not plan:
+        return "", ""
+    step = fl.get("step") if isinstance(fl.get("step"), dict) else {}
+    title = clean(str(step.get("title") or ""), 1, 200).rstrip(".")
+    total = int(fl.get("total") or 0)
+    at = int(fl.get("cursor") or 0) + 1
+    if title and 0 < at <= total:
+        return plan, "“%s”, stop %d of %d of “%s”" % (title, at, total, plan)
+    return plan, ""
+
+
+def then_line(card: dict, row: Optional[dict]) -> str:
+    """What hangs on the answer, in a person's terms (w152). A choice: what
+    the pick lets go on ("Your pick lets it go on with “Write the stats
+    tables”, stop 2 of 5 of “Ship the dashboard”."). A failed stop: which
+    stop failed and why, in plain words ("“Run the tests”, stop 3 of 4 of
+    “Fix flaky CI”, failed: 2 of 43 tests fail, in src/App.test.tsx.").
+    "" for other kinds, or when nothing is known. That nothing moves without
+    an answer is the card's own "If you don't answer" line."""
+    kind = str(card.get("kind") or "")
+    plan, stop = _route(row)
+    if kind in ("choice", "question"):
+        if not plan:
+            return ""
+        return "Your pick lets it go on with %s." % (stop or "“%s”" % plan)
+    if kind == "failed_stop":
+        step = ((row or {}).get("flight") or {}).get("step") or {}
+        step = step if isinstance(step, dict) else {}
+        raw = step.get("failed_reason") or (card.get("look_at") or {}).get("text")
+        cause = test_cause(str(raw or ""))
+        if stop:
+            return "%s, failed%s." % (stop, ": " + cause if cause else "")
+        return (cause[:1].upper() + cause[1:] + ".") if cause else ""
+    return ""
+
+
 def compose(
     card: dict,
     row: Optional[dict],
@@ -472,6 +540,7 @@ def compose(
         if said:
             parts.append(said)
     parts.append(risk_line(card, row))
+    parts.append(then_line(card, row))
     story = _cut(" ".join(p for p in parts if p), STORY_CHARS)
     return {"story": story, "from": src}
 

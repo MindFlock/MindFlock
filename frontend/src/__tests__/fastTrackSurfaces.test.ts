@@ -447,16 +447,15 @@ describe("the dialogs draw the same choice", () => {
     // New draws it as the route picker (the four lane routes, SPEC §7.3).
     expect(has(choice, "{routes ? ( <LaneRoutePicker id={id} label={label} value={value} onChange={onChange} lanes={lanes} disabledReason={disabledReason} />")).toBe(true);
     const nl = mod("components/dialogs/NewList.tsx");
-    expect(nl).toContain(`"Each one's route" : "Route"`);
-    expect(nl).toContain("<FastTrackChoice");
-    expect(nl).toMatch(/<FastTrackChoice\s+routes\s+id="new-lane"/);
+    // New's list mode is gone (several at once start from Home's field):
+    // the run draft is the split's alone, its route on the form.
+    expect(nl).not.toContain("listMode");
+    expect(nl).not.toContain("<FastTrackChoice");
     // THE default is Settings', for every shape: the preview's own is unread.
-    // "Off unless I pick": a single session starts Off, a batch on Settings'
-    // default (Off when unset).
-    expect(nl).toContain("const batch = !o.single && (listMode || o.split);");
-    // Typing never makes a list: only a New opened as a batch reads one.
-    expect(nl).toContain("const listMode = o.batch && items.length > 0;");
-    expect(nl).toContain("defaultLaneFor(batch, o.fasttrackDefault, o.defaultRoute)");
+    // "Off unless I pick": a single session starts on its route, a split on
+    // Settings' default (Off when unset).
+    expect(nl).toContain("const many = !o.single && o.split;");
+    expect(nl).toContain("defaultLaneFor(many, o.fasttrackDefault, o.defaultRoute)");
     expect(nl).not.toContain("lane_default");
     expect(fn("defaultLaneFor")).toContain('return batch ? laneDefault(setting) : laneOfRoute(route) || "leave";');
     expect(fn("laneDefault")).toContain('return normalizeLane(setting) || "leave";');
@@ -571,25 +570,25 @@ describe("New dialog: auto-split is an optional split run", () => {
     const dlg = newDialog();
     // One box, on the form (page 2) beside Fast-track; page 1 is only the
     // prompt ("I should be able to just prompt and it fills out the second
-    // menu"), so its options appear for an Intake batch alone.
+    // menu"); page 1 shows no run options at all.
     expect(dlg).toContain('id="new-split"');
     expect(dlg).not.toContain('id="new-split-prompt"');
     expect(dlg.indexOf('id="new-ft-row"')).toBeGreaterThanOrEqual(0);
     expect(dlg.indexOf('id="new-ft-row"')).toBeLessThan(dlg.indexOf('id="new-split-row"'));
-    expect(dlg).toContain("splitBox={null}");
-    let reset = dlg.slice(dlg.indexOf("const resetForm = (prefill: string) => {"));
+    expect(dlg).not.toContain("splitBox={null}");
+    let reset = dlg.slice(dlg.indexOf("const resetForm = () => {"));
     reset = reset.slice(0, reset.indexOf('folderDo({ t: "reopen" });'));
     expect(reset).toContain("setSplit(false);");
     expect(reset).toContain("setMaxPieces(SPLIT_DEFAULT);");
-    // Only Intake's prefill opens New as a batch; typed lines are one prompt,
-    // and so is the palette's "New session: <text>" (prefillBatch false).
-    expect(reset).toContain("setBatch(!!prefill && prefillBatch.current);");
+    // Nothing opens New as a batch (Intake's list goes to Home's field);
+    // typed lines are one prompt.
+    expect(dlg).not.toContain("setBatch(");
     // Gated by the agent, never by the box's line breaks; a batch has no box.
     expect(has(dlg, "splitGate(config?.caps, canonAgent(program))")).toBe(true);
     expect(dlg).toContain("const splitOn = page === 2 && split && mcpOk.ok;");
-    expect(dlg).toContain("const runMode = (page === 1 && draft.listMode) || splitOn;");
+    expect(dlg).toContain("const runMode = splitOn;");
     // The form's Prompt is the lead's task, and an empty one is refused there.
-    expect(dlg).toContain("text: page === 1 ? describe : prompt,");
+    expect(dlg).toContain("text: prompt,");
     expect(dlg).toContain("Splitting into workers needs a task");
     expect(ALL).not.toContain("splitShapeReason");
     // A split starts through the run with its N, and its button stays

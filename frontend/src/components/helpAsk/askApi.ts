@@ -8,7 +8,7 @@
 import { api } from "../../api/client";
 import { useUi } from "../../state/store";
 import { openSettings } from "../../lib/openSettings";
-import { setView } from "../../lib/viewMode";
+import { newSession, setView } from "../../lib/viewMode";
 import { useHubUi } from "../../lib/hub";
 import { openRoutes } from "../routes/RoutesPage";
 import { revealTarget } from "../onboarding/CoachTour";
@@ -106,6 +106,8 @@ export function reachPlace(place: HelpPlace): void {
     ui.openDialogFor(r.dialog, r.tab ?? null);
   } else if (r.kind === "view") {
     if (ui.view !== r.view) setView(r.view);
+  } else if (r.kind === "new") {
+    newSession();
   } else if (r.kind === "hub") {
     useHubUi.getState().setOpen(true);
   } else if (r.kind === "running") {

@@ -45,9 +45,10 @@ export type ViewMode = "auto" | "1" | "2" | "3" | "4" | "6" | "9";
 /** The main area's views (lib/viewMode.ts): the grid of panes; the Routes
  * page (components/routes/RoutesPage.tsx), whose Saved and Running tabs are
  * `routes` and whose Canvas is the sky — every session a line on one
- * pannable plane (components/flights/SkyView.tsx); the deck; Reports
+ * pannable plane (components/flights/SkyView.tsx); the deck; Projects
+ * (components/projects) and its Numbers tab, which is Reports
  * (components/reports). Per device, `mf_view`. */
-export type MainView = "grid" | "routes" | "sky" | "decisions" | "reports";
+export type MainView = "grid" | "routes" | "sky" | "decisions" | "projects" | "reports";
 
 /** Your list's views by the dialog target each had (lib/couldntDo,
  * tidy/tidyModel — the strings, so the store imports neither). */
@@ -61,7 +62,7 @@ export function tabForTarget(target: string | null | undefined): "todo" | "could
 /** The saved view, read back: anything this build doesn't know (a view a
  * later build cut — lib/decisions is one seam) is the grid. */
 function loadView(v: string): MainView {
-  return v === "routes" || v === "sky" || v === "decisions" || v === "reports" ? v : "grid";
+  return v === "routes" || v === "sky" || v === "decisions" || v === "projects" || v === "reports" ? v : "grid";
 }
 /** Which lines the sky draws (lib/skyLayout SKY_MODES); "one" — This
  * session, the focused session's route alone — is the default, and the pick
@@ -503,15 +504,12 @@ interface UiState {
    * the tab's badge counts results newer than this. Persisted. */
   threadLastSeen: Record<string, number>;
   /** The pane whose ⏩ fast-track picker is open. Transient. */
-  /** Text the New dialog's describe box opens with, once — Intake's "Start
-   * together…" hands its ticked tickets over this way. Transient. */
+  /** The TASK New's form opens with, once (page 2), with
+   * {@link newPrefillForm}. Transient. */
   newPrefill: string;
-  /** That prefill opens New as a batch (Intake's list); false = one
-   * sentence (the palette's "New session: <text>"). Transient. */
-  newPrefillBatch: boolean;
-  /** The form New opens on with that text as its TASK (page 2): a folder,
-   * an agent and a model — the "Couldn't do" list's Try again. Null = the
-   * text goes in the describe box as before. Transient. */
+  /** The form New opens on with that text as its task (page 2): a folder,
+   * an agent and a model — the "Couldn't do" list's Try again, Home's
+   * Options › All of New's choices. Transient. */
   newPrefillForm: NewPrefillForm | null;
 
   setFocused(title: string | null): void;
@@ -617,13 +615,16 @@ interface UiState {
   openMap(title: string, focus?: { path?: string; section?: MapSection }): void;
   /** Bring a session's pane forward on its Diff tab, optionally on one file. */
   openDiff(title: string, path?: string): void;
+  /** Bring a session's pane forward on its Diff tab with the file view open
+   * on `path`, at `line` (components/files/FileView). */
+  openFile(title: string, path: string, line?: number): void;
   /** Record that the Thread tab of `title` was looked at (now, by default). */
   setThreadLastSeen(title: string, ts?: number): void;
   /** Open the ⏩ fast-track picker on a session's pane, or close it (null). */
-  /** Open New with `text` already in its describe box: as a batch (list
-   * mode — Intake's ticked tickets) unless `batch: false`, which opens it as
-   * one sentence, as if typed (the palette's "New session: <text>"). */
-  openNewWith(text: string, opts?: { batch?: boolean; form?: NewPrefillForm }): void;
+  /** Open New's form (page 2) with `text` as its task on `form`'s folder,
+   * agent and model. Words with no form go to Home's field (openHomeNew):
+   * New's first page is the sky's alone. */
+  openNewWith(text: string, form: NewPrefillForm): void;
   /** The prefill for this opening of New, cleared as it is read. */
   takeNewPrefill(): string;
   /** The form prefill for this opening of New, cleared as it is read. */
@@ -650,6 +651,9 @@ export interface MapFocus {
 export interface DiffFocus {
   title: string;
   path?: string;
+  /** Open the file view (not the file's diff) at this line. */
+  file?: boolean;
+  line?: number;
   seq: number;
 }
 
@@ -788,7 +792,6 @@ export const useUi = create<UiState>((set, get) => ({
   diffFocus: null,
   threadLastSeen: load<Record<string, number>>("mf_thread_seen", {}),
   newPrefill: "",
-  newPrefillBatch: false,
   newPrefillForm: null,
 
   setFocused: (title) => {
@@ -1260,17 +1263,27 @@ export const useUi = create<UiState>((set, get) => ({
     get().setLastTab(title, "diff");
     set({ diffFocus: { title, path: path || undefined, seq: ++_focusSeq } });
   },
+  openFile: (title, path, line) => {
+    if (!title || !path) return;
+    if (_selectSession) _selectSession(title, { noKeyboard: true, open: true });
+    else {
+      get().setHidden(title, false);
+      get().touchMru(title);
+      get().setFocused(title);
+    }
+    get().setLastTab(title, "diff");
+    set({ diffFocus: { title, path, file: true, line: line || undefined, seq: ++_focusSeq } });
+  },
   setThreadLastSeen: (title, ts) => {
     if (!title) return;
     const threadLastSeen = { ...get().threadLastSeen, [title]: ts ?? Date.now() };
     save("mf_thread_seen", threadLastSeen);
     set({ threadLastSeen });
   },
-  openNewWith: (text, opts) =>
+  openNewWith: (text, form) =>
     set({
       newPrefill: text,
-      newPrefillBatch: opts?.batch !== false,
-      newPrefillForm: opts?.form ?? null,
+      newPrefillForm: form,
       openDialog: "new-session",
       dialogTarget: null,
       pageUnder: pageUnderFor(get(), "new-session"),
@@ -1282,7 +1295,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   takeNewPrefill: () => {
     const t = get().newPrefill;
-    if (t) set({ newPrefill: "", newPrefillBatch: false });
+    if (t) set({ newPrefill: "" });
     return t;
   },
 }));

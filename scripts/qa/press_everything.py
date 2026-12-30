@@ -1281,7 +1281,8 @@ def default_views(phone_only: bool, settings: bool) -> List[Dict[str, Any]]:
         {"id": "routes/canvas", "path": "/#routes/canvas"},
         {"id": "needs-you", "path": "/#needs-you"},
         {"id": "incoming", "path": "/#intake/tickets"},
-        {"id": "reports", "path": "/", "clicks": ["#view-reports-btn"]},
+        {"id": "projects", "path": "/", "clicks": ["#view-projects-btn"]},
+        {"id": "numbers", "path": "/#reports"},
         {"id": "corner-card", "path": "/", "later": False},
     ]
     if settings:

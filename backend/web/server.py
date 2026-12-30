@@ -158,6 +158,8 @@ and re-imports its helpers, so tests that patch ``server._x`` still reach it.
     team_runs        team runs /api/runs* and GET /api/outbox
     flights          Flights /api/flights* (plans, flights, describe, kinds)
     review_notes     the Diff tab's review notes /api/instances/{t}/review-notes*
+    workspace_files  the file view: read, list, search, a small hand edit
+                     /api/instances/{t}/file, /files, /search, /file/edit
     ideas            the idea backlog /api/ideas* (its picker loop starts below)
     decisions        decision cards GET /api/decisions, POST /api/decisions/{id}/{op}
 
@@ -256,6 +258,8 @@ from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import ownership as _ownership
 from backend.web.core import person as _person
 from backend.web.core import peer_guard as _peer_guard
+from backend.web.core import hand_edits as _hand_edits
+from backend.web.core import session_tickets as _session_tickets
 from backend.web.core import session_end as _session_end
 from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import auth as _auth
@@ -282,6 +286,7 @@ from backend.web.core import github_pr as _github_pr
 from backend.web.core import live_stage as _live_stage
 from backend.web.core import mailbox as _mailbox
 from backend.web.core import pr_review as _pr_review
+from backend.web.core import projects as _projects
 from backend.web.core import reopen as _reopen
 from backend.web.core import shared_link as _shared_link
 from backend.web.core import worktree_reclaim as _worktree_reclaim
@@ -809,6 +814,7 @@ from backend.web.routes import help as _help_routes
 from backend.web.routes import help_report as _help_report_routes
 from backend.web.routes import flock as _flock_routes
 from backend.web.routes import review_notes as _review_notes_routes
+from backend.web.routes import workspace_files as _workspace_files_routes
 from backend.web.routes.peer import (
     _peer_body,
     _peer_call,
@@ -1035,6 +1041,10 @@ async def lifespan(app: FastAPI):
 
         _pr_watch_loop.subscribe()
         _register_task(_pr_watch_loop.run_loop())
+    # The ticket a session came from: its state on the board, now and then
+    # (core.session_tickets). Off under pytest like the team-run loop.
+    if _team_run_loop_enabled():
+        _register_task(_session_tickets.run_loop(lambda: list(ENGINE.instances)))
     # While you were away (core.away): the landings it counts, from the bus.
     if _team_run_loop_enabled():
         from backend.web.core import away as _away_log
@@ -2553,6 +2563,8 @@ def _session_snapshot(i, queues: dict) -> dict:
     # A killed agent coming back by itself, or left Offline and why
     # (core.revive.auto_state) — a dict read, fresh on both snapshot paths.
     d["auto_revive"] = _revive.auto_state(i.Title)
+    # The ticket it was started from and where it stands (core.session_tickets).
+    d["ticket"] = _session_tickets.row_field(i.Title)
     d["waiting_for_memory"] = _launch_gate.waiting(i.Title)
     tok = _session_tokens(i)
     d["tokens"] = tok.get("out", 0)  # output tokens
@@ -2727,6 +2739,8 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     # "at"} or null — docs/web-api.md. A memoised read of the plans store.
     d["verify"] = _row_verify(i.Title)
     d["auto_revive"] = _revive.auto_state(i.Title)
+    # The ticket it was started from and where it stands (core.session_tickets).
+    d["ticket"] = _session_tickets.row_field(i.Title)
     d["waiting_for_memory"] = _launch_gate.waiting(i.Title)
     d["tokens"] = d["tokens_in"] = 0
     d["tokens_cache_read"] = d["tokens_cache_write"] = 0
@@ -3081,6 +3095,7 @@ def _instances_tick() -> None:
             )
             d["turn_fault"] = _turn_guard.row_state(title)
             d["auto_revive"] = _revive.auto_state(title)
+            d["ticket"] = _session_tickets.row_field(title)
             d["waiting_for_memory"] = _launch_gate.waiting(title)
             # …or is now held offline (core.held), or no longer is.
             for _k in ("held_offline", "held_since", "held_reason"):
@@ -9897,7 +9912,13 @@ def _deliver_to_agent(
     # a submitted text's Enter answers it — the last answer is stamped.
     _note_pane_input(inst, title, text + ("\r" if submit else ""))
     typed = _voice_say(inst, title, text) if say else text
+    # A hand edit saved in the file view since the agent's last prompt rides
+    # in front of this one, in one line (core.hand_edits) — every CLI alike.
+    told_edits = []
+    if submit:
+        typed, told_edits = _hand_edits.ride(title, typed)
     if not _send_to_agent(name, typed, submit):
+        _hand_edits.put_back(title, told_edits)
         if say:
             _voice_say_cancel(title)
         return False, _SEND_FAILED
@@ -10878,10 +10899,12 @@ async def post_queue_send_now(
     typed = guard.prompt if guard.rewritten else typed
     if say:
         typed = await asyncio.to_thread(_voice_say, inst, title, typed)
+    typed, told_edits = _hand_edits.ride(title, typed)
     ok, sent_how = await asyncio.to_thread(
         lambda: (_send_to_agent(name, typed, True), _send_outcome.take())
     )
     if not ok:
+        _hand_edits.put_back(title, told_edits)
         if say:
             _voice_say_cancel(title)
         return JSONResponse(
@@ -11275,6 +11298,11 @@ async def _post_message(
             # A failed report goes on the "Couldn't do" list; a try's report
             # lands on its try. Never fails the report itself.
             await asyncio.to_thread(_note_couldnt_do, sender, status, text)
+        if sender:
+            # Projects: a first report proposes the finish line (core.projects).
+            await asyncio.to_thread(
+                _projects.note_report, sender, msg.get("data"), text
+            )
     _events.BUS.emit("session.message", session=title, data=event_data)
     body = {"message": msg, "delivery": result}
     if detail:
@@ -11826,17 +11854,28 @@ def instance_show_in_herdr(title: str) -> JSONResponse:
 
 
 @app.post("/api/instances/{title}/ide")
-async def instance_cursor(title: str) -> JSONResponse:
+async def instance_cursor(title: str, request: Request) -> JSONResponse:
     """Open (or focus) the workspace in the configured IDE (Settings → Advanced;
     Cursor by default). `<ide> <dir>` reuses an existing window for that folder
     in every VS Code-family editor, so this both opens and focuses. Terminal
     editors (nvim/vim/…) open inside a new terminal window instead.
 
+    An optional body ``{path, line}`` (a worktree-relative file, a 1-based
+    line) also opens that file at that line (``ide_launch.goto_tail``): the
+    file view's and the diff's "Open in my editor". The file must be one of
+    the worktree's (``core.workspace_files.resolve``), else 400.
+
     When we OPEN a new GUI window we maximize it (on its current monitor); when
     the workspace is already open we just focus it and leave it as-is.
     """
     from backend.web.core import ide_launch as _ide_launch
+    from backend.web.core import workspace_files as _ws_files
 
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 — no body: open the folder
+        body = None
+    body = body if isinstance(body, dict) else {}
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -11848,6 +11887,14 @@ async def instance_cursor(title: str) -> JSONResponse:
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("ide: %s open refused: workspace not ready", title)
         return JSONResponse({"error": "workspace not ready"}, status_code=409)
+    goto = None
+    if body.get("path"):
+        try:
+            _rel, full = _ws_files.resolve(wt, body.get("path"))
+            line = int(body.get("line") or 1)
+        except (ValueError, TypeError) as bad:
+            return JSONResponse({"error": str(bad)}, status_code=400)
+        goto = (full, max(1, line))
     # Window focus/maximize ops only apply to GUI editors — a terminal editor
     # always opens a fresh terminal window (no title needle to match).
     is_gui = ide_cfg.ide_kind() != "terminal"
@@ -11855,7 +11902,10 @@ async def instance_cursor(title: str) -> JSONResponse:
     # leave its size alone. Otherwise we're opening fresh and resize the new one.
     already_open = is_gui and await asyncio.to_thread(_cursor_windows_open, wt)
     try:
-        await asyncio.to_thread(_ide_launch.launch_ide, wt)
+        if goto:
+            await asyncio.to_thread(_ide_launch.launch_ide, wt, None, goto)
+        else:
+            await asyncio.to_thread(_ide_launch.launch_ide, wt)
     except _ide_launch.IdeLaunchError as err:
         return JSONResponse({"error": str(err)}, status_code=400)
     except Exception as err:  # noqa: BLE001
@@ -14315,6 +14365,8 @@ app.include_router(_help_routes.router)
 # --- Review notes on the Diff tab (sent to the agent as one batch):
 # routes/review_notes.py ---------------------------------------------------
 app.include_router(_review_notes_routes.router)
+# routes/workspace_files.py -------------------------------------------------
+app.include_router(_workspace_files_routes.router)
 
 # The "Couldn't do" list (routes/couldnt_do; core.couldnt_do).
 from backend.web.routes import delete_check as _delete_check_routes  # noqa: E402
@@ -14353,10 +14405,23 @@ app.include_router(_work_routes.router)
 from backend.web.routes import ideas as _ideas_routes  # noqa: E402
 
 app.include_router(_ideas_routes.router)
+
+# --- Start right: the page that shows it working (core/start_right.py) -------
+from backend.web.routes import start_right as _start_right_routes  # noqa: E402
+
+app.include_router(_start_right_routes.router)
 # --- The first run's project step: routes/projects.py (core.project_pick) ---
 from backend.web.routes import projects as _projects_routes  # noqa: E402
 
 app.include_router(_projects_routes.router)
+# The first start: Home's one line on a new install (core.first_start).
+from backend.web.routes import first_start as _first_start_routes  # noqa: E402
+
+app.include_router(_first_start_routes.router)
+# --- Projects, seen through to the finish line: routes/project_board.py ------
+from backend.web.routes import project_board as _project_board_routes  # noqa: E402
+
+app.include_router(_project_board_routes.router)
 # --- Open work, really done (wave 1.28): routes/work_open.py ---------------
 from backend.web.routes import work_open as _work_open_routes  # noqa: E402
 
@@ -14844,6 +14909,81 @@ async def start_epic(payload: dict) -> JSONResponse:
     return JSONResponse(out, status_code=202)
 
 
+async def _start_right_ticket(
+    payload: dict,
+    source: str,
+    ticket_id: str,
+    way: str,
+    plan: str,
+    chosen: bool,
+    request: Request,
+) -> Optional[JSONResponse]:
+    """A ticket start that goes through Home (Start right) → its 202, or
+    None to launch it as before. Only a person's plain start of a ticket
+    whose ``title`` the page sent: Plan it first (``way: full``, or the
+    Start right route picked), or a title that sizes as a feature. An
+    agent's start, or one with its own agent/depth/effort/repo, launches as
+    before (Start right's route when it was picked)."""
+    from backend.web.core import start_right as _sr
+
+    title = str(payload.get("title") or "").strip()[:300]
+    if way == "just" or chosen or not title:
+        return None
+    hint = {
+        "type": str(payload.get("type") or ""),
+        "labels": (
+            [str(x) for x in (payload.get("labels") or []) if x][:20]
+            if isinstance(payload.get("labels"), list)
+            else []
+        ),
+    }
+    forced = way == "full" or plan == _sr.ROUTE_ID
+    sized = _sr.size(title, hint)
+    if not forced and sized["size"] != _sr.FEATURE:
+        return None
+    from backend.web.routes import home as _home_routes
+
+    resp = await _home_routes.say(
+        {
+            "text": "%s %s" % (ticket_id, title),
+            "mode": "auto",
+            "via": "home",
+            "pieces": [
+                {
+                    "quote": "%s %s" % (ticket_id, title),
+                    "to": {
+                        "kind": "ticket",
+                        "source": source,
+                        "id": ticket_id,
+                        "title": title,
+                    },
+                    "picked": True,
+                }
+            ],
+            "way": "full" if forced else "auto",
+            "ticket": hint,
+        },
+        request,
+        via_default="home",
+    )
+    if resp.status_code != 200:
+        return resp
+    try:
+        entry = json.loads(resp.body or b"{}").get("entry") or {}
+    except Exception:  # noqa: BLE001
+        entry = {}
+    return JSONResponse(
+        {
+            "started": False,
+            "home": str(entry.get("id") or ""),
+            "size": sized["size"] if not forced else _sr.FEATURE,
+            "why": sized["why"],
+            "words": "Answer a few questions in Home, or it starts by itself.",
+        },
+        status_code=202,
+    )
+
+
 @app.post("/api/tickets/start")
 async def ticket_force_start(payload: dict, request: Request) -> JSONResponse:
     """Force-start a coding session for one ticket, bypassing auto filters.
@@ -14886,6 +15026,34 @@ async def ticket_force_start(payload: dict, request: Request) -> JSONResponse:
             {"error": "only the owner can start a ticket someone else is on"},
             status_code=403,
         )
+    # Start right (core.start_right): a person's start of a ticket that
+    # sizes as a feature goes through Home's thread, where it is offered
+    # the interview way inside the usual Undo grace.
+    way = str(payload.get("way") or "auto")
+    if way not in ("auto", "just", "full"):
+        return JSONResponse({"error": "way is auto, just or full"}, status_code=400)
+    extra_prompt = payload.get("extra_prompt") or ""
+    if not isinstance(extra_prompt, str):
+        return JSONResponse({"error": "extra_prompt must be text"}, status_code=400)
+    homed = await _start_right_ticket(
+        payload,
+        source,
+        ticket_id,
+        way,
+        plan_override,
+        bool(
+            lineage.get("parent")
+            or lineage.get("spawned")
+            or agent_override
+            or depth_override
+            or effort_override
+            or repo
+            or override_claim
+        ),
+        request,
+    )
+    if homed is not None:
+        return homed
     # The launch itself lives in core.ticket_start so a team run starts its
     # ticket tasks through the very same code.
     try:
@@ -14899,6 +15067,7 @@ async def ticket_force_start(payload: dict, request: Request) -> JSONResponse:
             override_claim=override_claim,
             repo=repo,
             plan=plan_override,
+            extra_prompt=extra_prompt[:8000],
         )
     except _ticket_start.LaunchError as err:
         return JSONResponse(err.body, status_code=err.status)
@@ -18585,6 +18754,65 @@ def _pane_input_answers(inst, title: str) -> bool:
         return False
 
 
+#: title -> (hash of the probe's last screen, its parsed dialog or None).
+_PANE_STEP_MEMO: Dict[str, tuple] = {}
+
+
+def _pane_step(inst, title: str, data) -> Optional[dict]:
+    """The dialog body when the keys in ``data`` answer one STEP of a question
+    in steps and leave it up (``agent_io.step_goes_on``), judged on the
+    probe's last screen, the one the key was pressed on; else None. Cached
+    reads only, one parse per distinct screen. A screen read before an
+    earlier step can make a last-tab pick look like a step: the card then
+    stays until the row is read again (the answer's follow), never drops
+    and comes back. Never raises."""
+    try:
+        screen = _agent_state.last_screen(title, _asking.SCREEN_MAX_AGE_S)
+        if not screen:
+            return None
+        key = hash(screen)
+        hit = _PANE_STEP_MEMO.get(title)
+        if hit is not None and hit[0] == key:
+            body = hit[1]
+        else:
+            body = _agent_io._parse_dialog(getattr(inst, "Program", "") or "", screen)
+            if len(_PANE_STEP_MEMO) >= _PANE_DIALOG_MEMO_MAX:
+                _PANE_STEP_MEMO.clear()
+            _PANE_STEP_MEMO[title] = (key, body)
+        if _agent_io.step_goes_on(body, _agent_io.pane_keys(data)):
+            return body
+        return None
+    except Exception:  # noqa: BLE001 — unknown reads as "it ended"
+        return None
+
+
+#: The beat between the hand-edit line and its Enter: an agent TUI reads a
+#: text+Enter burst as a paste and makes the Enter a newline (_send_to_agent).
+_HAND_EDIT_ENTER_GAP_S = 0.15
+
+
+async def _enter_with_hand_edits(inst, title: str, write, enter) -> None:
+    """Enter pressed in ``title``'s terminal while hand edits wait to be told
+    (core.hand_edits): when the agent is idle at its input, the one line is
+    typed after what the person typed, then the Enter — so the agent reads it
+    with this prompt, whatever the CLI. Otherwise (working, a dialog, a menu
+    whose Enter picks an option, unknown) the Enter goes alone and the notes
+    wait for the next prompt. Never loses the Enter."""
+    line = ""
+    try:
+        activity = await asyncio.to_thread(_agent_activity_cached, inst, title)
+        if activity == "idle":
+            line, _rows = _hand_edits.ride_enter(title)
+    except Exception:  # noqa: BLE001 — the Enter still goes
+        line = ""
+    try:
+        if line:
+            write(line.encode("utf-8") if isinstance(enter, bytes) else line)
+            await asyncio.sleep(_HAND_EDIT_ENTER_GAP_S)
+    finally:
+        write(enter)
+
+
 def _note_pane_input(inst, title: str, data) -> None:
     """Input typed straight into ``title``'s pane (its terminal socket, a
     ``/send``) that settles a dialog — Enter, a digit, y/n, Escape; never
@@ -18605,7 +18833,10 @@ def _note_pane_input(inst, title: str, data) -> None:
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
             _agent_io.note_ask_answered(title)
-            _announce_answered(title, None, None, "pane")
+            # One step of a question in steps (a pick on a tab with another
+            # after it) leaves the question up: session.step_answered.
+            step = _pane_step(inst, title, data)
+            _announce_answered(title, None, None, "pane", step=step)
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke
         pass
 
@@ -18704,7 +18935,10 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str, seq=No
             # phrase begun before it for the next one.
             _voice_actions.note_answered(title)
             _agent_io.note_ask_answered(title)
-        if settles or (dialog_id is None and _agent_io.settles(keys)):
+        if settles and _agent_io.step_goes_on(body, keys, text):
+            # One step of a question in steps: the question is still up.
+            _announce_answered(title, dialog_id, seq, by, step=body)
+        elif settles or (dialog_id is None and _agent_io.settles(keys)):
             _announce_answered(title, dialog_id, seq, by)
         return {"ok": True, "activity_before": activity}, 200
 
@@ -18718,17 +18952,32 @@ _ANSWER_FOLLOW_DELAYS = (0.15, 0.5, 1.2)
 _ANSWER_FOLLOW_ENABLED: Optional[bool] = None
 
 
-def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
+def _announce_answered(title: str, dialog_id, seq, by: str, step=None) -> None:
     """A prompt was answered: say so on the bus at once (``session.answered``
     — every window drops the card, the row's state and the count without
     waiting for a poll), then follow the row until the screen agrees.
+
+    ``step`` (the dialog body) when the answer was one step of a question in
+    steps that is still up (``agent_io.step_goes_on``): that is
+    ``session.step_answered`` instead, so no window takes the card off; a
+    client that doesn't know the event keeps the card, which is right.
     Never raises."""
     _note_dialog_input(title)
+    if step is None:
+        # The answer path marks the card answered itself: the list leaves
+        # the ask out from now on, while the row still shows it.
+        _agent_io.mark_ask_answered(title, dialog_id, seq)
     try:
+        data = {"dialog_id": dialog_id, "seq": seq, "by": by}
+        if step is not None:
+            steps = step.get("steps") or []
+            data["step"] = step.get("step") if isinstance(step.get("step"), int) else 0
+            data["of"] = len(steps)
+            data["goes_on"] = True
         _events.BUS.emit(
-            "session.answered",
+            "session.step_answered" if step is not None else "session.answered",
             session=title,
-            data={"dialog_id": dialog_id, "seq": seq, "by": by},
+            data=data,
         )
     except Exception:  # noqa: BLE001 — an event never costs an answer
         pass
@@ -18736,6 +18985,11 @@ def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
         on = _ANSWER_FOLLOW_ENABLED
         if on is None:
             on = not _restart._under_pytest()
+        if on and step is None:
+            # The list now, not after its 0.5 s debounce.
+            threading.Thread(
+                target=_decisions_now, name="answer-decisions", daemon=True
+            ).start()
         if on:
             threading.Thread(
                 target=_follow_answer,
@@ -18743,6 +18997,17 @@ def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
                 name="answer-follow",
                 daemon=True,
             ).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _decisions_now() -> None:
+    """Rebuild the Needs you list and say so (``decisions.changed``) right
+    after an answer. Never raises."""
+    try:
+        from backend.web.core import decisions as _d
+
+        _d.recheck()
     except Exception:  # noqa: BLE001
         pass
 
@@ -19409,8 +19674,15 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     def into_pane(data: bytes) -> None:
         """Input for the pane: through the attach client (the owner, and
         every terminal's answers to tmux's probes), else send-keys. A key
-        that settles a dialog stamps the session's last answer first."""
+        that settles a dialog stamps the session's last answer first. An
+        Enter while hand edits wait to be told goes through
+        :func:`_enter_with_hand_edits`."""
         _note_pane_input(inst, title, data)
+        if typist is None and data in (b"\r", "\r") and _hand_edits.pending(title):
+            asyncio.ensure_future(
+                _enter_with_hand_edits(inst, title, writer.write, data)
+            )
+            return
         if typist is None or is_terminal_reply(data):
             writer.write(data)
         else:

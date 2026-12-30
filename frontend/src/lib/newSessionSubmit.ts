@@ -28,7 +28,7 @@ import { tokenize } from "../components/dialogs/FlagChips";
 import { startedWords } from "../components/work/ManyLines";
 import type { RunDraft } from "../components/dialogs/NewList";
 import { setLaneWhenReady, type Lane } from "./laneActions";
-import { ROUTE_LABEL, laneOfRoute } from "./autopilot";
+import { laneOfRoute } from "./autopilot";
 import { clampSplit } from "./runStart";
 import {
   baseBranchFields,
@@ -193,12 +193,11 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     closeDialog,
   } = ctx;
 
-  /** A start in run mode: POST /api/runs, and the dialog closes only once the
-   * server has taken it — a refusal ("one-for-all needs a single repository",
-   * "repo_path must be a git repository") has to land beside the choices it
-   * is about: page 1's note for a batch, the form's error row for a split. */
+  /** A split's start: POST /api/runs, and the dialog closes only once the
+   * server has taken it — a refusal ("repo_path must be a git repository")
+   * lands on the form's error row, beside the choices it is about. */
   const startRun = async () => {
-    const fail = splitOn ? setError : setPlanError;
+    const fail = setError;
     setPlanError("");
     setError("");
     if (splitOn && !prompt.trim()) {
@@ -216,22 +215,13 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       if (r.error) fail(r.error);
       return;
     }
-    const n = Array.isArray(r.body.items) ? r.body.items.length : 0;
     const name = String(r.body.name || "");
     closeDialog();
     refreshInstances();
-    if (splitOn)
-      toast(
-        `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`,
-        { duration: 6000 }
-      );
-    else if (n >= 2) {
-      const c = Math.min(n, draft.concurrency);
-      toast(
-        `Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · route ${ROUTE_LABEL[draft.lane]}`,
-        { duration: 6000 }
-      );
-    } else toast("Starting it — the session appears in the rail", { duration: 4000 });
+    toast(
+      `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`,
+      { duration: 6000 }
+    );
   };
 
   /** Report a create that never happened. The line beside the Create button is
@@ -425,13 +415,13 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       if (guess) failPendingSession(guess);
       landingFailed(landing, guess);
       if (err instanceof ShortHere) {
-        // Not a failure: the same form, on page 1 where the Where chip is,
-        // with the task still in the box. Nothing to fix, so no error line.
+        // Not a failure: the form, Runs on on the computer with room (its
+        // line says why), the task in it. Nothing to fix, so no error line.
         setError("");
         const ui = useUi.getState();
         if (ui.openDialog !== "new-session") {
           failedReopen.current = true;
-          setPage(1);
+          setPage(2);
           ui.openDialogFor("new-session");
         }
         return false;
@@ -445,7 +435,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
         const ui = useUi.getState();
         if (ui.openDialog !== "new-session") {
           failedReopen.current = true;
-          setPage(1);
+          setPage(2);
           ui.openDialogFor("new-session");
         }
         return false;

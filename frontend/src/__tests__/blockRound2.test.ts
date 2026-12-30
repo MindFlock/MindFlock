@@ -81,10 +81,10 @@ describe("3. the question is the block's title", () => {
     steps: { at: 2, of: 2, labels: ["Sections", "Tone"], review: false },
     answers: [{ n: 1, key: "1", label: "Plain", says: "", kind: "choice" }],
   })!;
-  it("the card's headline leaves the question to the block", () => {
-    expect(headWords("Which sections?", two)).toBe("Has a question for you");
+  it("a question in steps: the card's headline says how many, each step's question is the block's; a question alone is the headline (w152)", () => {
+    expect(headWords("Which sections?", two)).toBe("Has 2 questions for you");
     const one = normAnswer({ shape: "question", title: "Which database?", answers: [{ n: 1, key: "1", label: "Postgres", says: "", kind: "choice" }] })!;
-    expect(headWords("Which database?", one)).toBe("Has a question for you");
+    expect(headWords("Which database?", one)).toBe("Which database?");
     expect(headWords("Pick one", one)).toBe("Pick one");
   });
   it("a step's question shows even when the card's headline is the first step's", () => {

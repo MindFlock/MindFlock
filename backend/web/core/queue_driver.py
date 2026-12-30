@@ -49,6 +49,7 @@ from backend.session import tmux
 from backend.web.core import agent_io as _agent_io
 from backend.web.core import agent_state as _agent_state
 from backend.web.core import events as _events
+from backend.web.core import hand_edits as _hand_edits
 from backend.web.core import held as _held
 from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import limit_holds as _limit_holds
@@ -136,6 +137,28 @@ _FIRST_PROMPT_STILL_FOR = 1.5
 _QUEUE_STATE: Dict[str, dict] = (
     {}
 )  # title -> {"armed", "sent_at", "sent_text", "rebooted_at", "idle_since"}
+
+# ONE OWNER, ONE LOCK. The drain loop (:func:`_prompt_queue_drain_loop`) is
+# the only thing that types a queued prompt, and a pass holds
+# :data:`_DRAIN_LOCK` whoever runs it: two passes at once could each read the
+# same head item before either took it off. A session just woken does not
+# wait out the loop's 5 s sleep for its box: :func:`watch_wake` reads its
+# screen (reads only, types nothing) and, once its box is drawn with a prompt
+# queued, :func:`kick` ends the loop's sleep, so the loop's own next pass
+# types it. Measured with a real agent: box drawn 5.37 s, typed 6.97 s after
+# placing (the drain's next pass), was 42 to 45 s before the ready sign.
+_DRAIN_LOCK = threading.Lock()
+#: The running loop and its wake-up event (None when no loop runs: a kick
+#: then does nothing, and the 5 s pass is all there is).
+_KICK: Dict[str, object] = {"loop": None, "event": None}
+#: How often the wake watcher reads a woken session's screen, and how long
+#: after a kick it waits for the prompt to go before it kicks again (a pass
+#: that found the agent not idle yet).
+_WAKE_WATCH_POLL = 0.2
+_WAKE_REKICK = 1.0
+#: Titles a wake watcher reads now: one watcher a session.
+_WAKE_WATCHING: set = set()
+_WAKE_WATCH_LOCK = threading.Lock()
 
 # Usage-limit gate (roadmap D): when the agent pane shows a "usage limit reached"
 # screen, hold the queue until the limit resets instead of sending into a wall.
@@ -414,11 +437,14 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         return False
     text = guarded
     typed = srv._voice_say(inst, title, text) if say else text
+    # A hand edit saved in the file view rides in front (core.hand_edits).
+    typed, told_edits = _hand_edits.ride(title, typed)
     _send_outcome.reset()
     first = inst is not None and float(rec.get("sent_at") or 0.0) < _launched_at(
         inst, rec
     )
     if not srv._send_to_agent(name, typed, submit=True):
+        _hand_edits.put_back(title, told_edits)
         if say:
             srv._voice_say_cancel(title)
         return False
@@ -1266,7 +1292,11 @@ def _drain_one_queue(title: str) -> None:
     # any age — so require idle to PERSIST for _QUEUE_IDLE_SETTLE before the first send.
     # This absorbs a transient Stop between turns / the brief lull before the next
     # working marker, which otherwise let the drain fire a prompt prematurely.
-    if now - rec.get("rebooted_at", 0.0) < _QUEUE_BOOT_GRACE:
+    # A CLI we just woke that already shows its provider's own ready sign
+    # needs neither wait: the boot grace and the idle dwell below are the
+    # fallback for a CLI that has none, or has not drawn it yet.
+    woke_ready = _woke_ready(inst, title, rec, now)
+    if now - rec.get("rebooted_at", 0.0) < _QUEUE_BOOT_GRACE and not woke_ready:
         return  # we only just relaunched it; let the CLI draw its prompt
     # An orchestrator waiting on its workers is not idle, whatever its pane
     # says (see "Waiting on workers" above). The dwell restarts when the hold
@@ -1276,7 +1306,7 @@ def _drain_one_queue(title: str) -> None:
         return
     # A mailbox delivery typed into this session restarts the dwell too.
     mail_sent = (_MAIL_STATE.get(title) or {}).get("sent_at", 0.0)
-    if not _idle_settled(rec, title, now, since=mail_sent):
+    if not woke_ready and not _idle_settled(rec, title, now, since=mail_sent):
         return
     # A send the drain never SAW picked up leaves ``armed`` False with no
     # "working" reading coming. Two ways that happens while the send was in
@@ -1352,13 +1382,41 @@ def _drain_one_queue(title: str) -> None:
         _limit_holds.started(title, now)
 
 
+def _woke_ready(inst, title: str, rec: dict, now: float) -> bool:
+    """Whether a session the queue WOKE (``rebooted_at``: a relaunch here or
+    :func:`note_launched`), with nothing typed into it since, already shows
+    its provider's own ready sign (:func:`send_outcome.takes_prompt`: its
+    input box drawn and empty, on a fresh capture). Then the first queued
+    prompt goes now instead of after :data:`_QUEUE_BOOT_GRACE` and
+    :data:`_QUEUE_IDLE_SETTLE` (42 to 45 s from send to typed for a sleeping
+    session, measured with a real agent): a CLI that has drawn its input box
+    and was given no prompt is in no turn a Stop could flicker out of.
+
+    False — the caps decide, as before — for a provider with no sign (no
+    pattern, no box reader: the driver never guesses one), a screen that
+    can't be read, a sign not shown yet, a session typed into since, or a
+    wake older than both caps together. Never raises."""
+    try:
+        woke = float(rec.get("rebooted_at") or 0.0)
+        if woke <= 0.0 or float(rec.get("sent_at") or 0.0) >= woke:
+            return False
+        if now - woke >= _QUEUE_BOOT_GRACE + _QUEUE_IDLE_SETTLE:
+            return False
+        provider = providers.resolve(getattr(inst, "Program", "") or "")
+        name = tmux.to_mindflock_tmux_name(title)
+        return _send_outcome.takes_prompt(provider, name) is True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:
-    """THE READY GATE: whether the agent's input box is up, by its provider's
-    ``[launch] ready_pattern`` on a fresh capture. True when the provider
-    declares none, the screen can't be read (no evidence holds nothing), the
-    pattern shows, the launch is known and older than
+    """THE READY GATE: whether the agent's input box is up and empty, by its
+    provider's own signs (:func:`send_outcome.takes_prompt`: its ``[launch]
+    ready_pattern``, its box reader). True when no sign can tell (none
+    declared, or a screen that can't be read: no evidence holds nothing),
+    the box shows, the launch is known and older than
     :data:`_QUEUE_READY_WAIT` (the box is long drawn; a mismatch then says
-    nothing), or the pattern has not shown for that long of otherwise-ready
+    nothing), or the box has not shown for that long of otherwise-ready
     passes: late, never dropped. Never raises."""
     try:
         launched = _launched_at(inst, rec)
@@ -1368,18 +1426,10 @@ def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:
         rec.pop("unready_since", None)
         return True
     try:
-        pattern = _send_outcome.ready_pattern_of(
-            providers.resolve(getattr(inst, "Program", "") or "")
-        )
+        provider = providers.resolve(getattr(inst, "Program", "") or "")
+        ready = _send_outcome.takes_prompt(provider, name)
     except Exception:  # noqa: BLE001
-        pattern = ""
-    if not pattern:
-        return True
-    try:
-        screen, err = _agent_io.capture_screen(name)
-    except Exception:  # noqa: BLE001
-        screen, err = None, "capture failed"
-    ready = None if err is not None else _send_outcome.ready_on_screen(pattern, screen)
+        ready = None
     if ready is not False:
         rec.pop("unready_since", None)
         return True
@@ -1411,6 +1461,7 @@ def _queue_relaunch(title: str, rec: dict, inst=None) -> Optional[str]:
     if err is None:
         rec["rebooted_at"] = time.time()
         rec["armed"] = True
+        watch_wake(title)
     return err
 
 
@@ -1427,6 +1478,7 @@ def note_launched(title: str, now: Optional[float] = None) -> None:
     rec["rebooted_at"] = time.time() if now is None else now
     rec["armed"] = True
     rec["idle_since"] = None
+    watch_wake(title)
 
 
 def _restore_relaunch(rec: dict):
@@ -1928,6 +1980,14 @@ def _ports_sweep_due(key, mono: float) -> bool:
 
 
 def _drain_prompt_queues() -> None:
+    """One pass of the drain, under :data:`_DRAIN_LOCK`: a second caller
+    waits for the pass under way and then makes its own, which finds the
+    prompt already typed (off the queue, the send cooldown running)."""
+    with _DRAIN_LOCK:
+        _drain_pass()
+
+
+def _drain_pass() -> None:
     """One pass over every session with a queue, plus every session parked on a
     usage-limit screen, then the mailbox delivery lane. Runs in a worker thread
     (it shells out to tmux) so it never blocks the event loop.
@@ -2002,9 +2062,93 @@ async def _prompt_queue_drain_loop() -> None:
     """Drive the prompt-queue drain forever (started by the lifespan)."""
     # The usage-limit holds saved before a restart (core.limit_holds).
     await asyncio.to_thread(_limit_holds.restore)
-    while True:
-        try:
-            await asyncio.to_thread(_drain_prompt_queues)
-        except Exception:  # noqa: BLE001
-            pass
-        await asyncio.sleep(_QUEUE_DRAIN_INTERVAL)
+    woken = asyncio.Event()
+    _KICK.update(loop=asyncio.get_running_loop(), event=woken)
+    try:
+        while True:
+            # Cleared before the pass: a kick during it makes the next pass
+            # come right after this one.
+            woken.clear()
+            try:
+                await asyncio.to_thread(_drain_prompt_queues)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                await asyncio.wait_for(woken.wait(), _QUEUE_DRAIN_INTERVAL)
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        _KICK.update(loop=None, event=None)
+
+
+def kick() -> bool:
+    """End the drain loop's sleep now, from any thread: its next pass comes
+    at once (after the one under way, if any) → whether a loop runs. Never
+    raises."""
+    loop, event = _KICK.get("loop"), _KICK.get("event")
+    if loop is None or event is None:
+        return False
+    try:
+        loop.call_soon_threadsafe(event.set)  # type: ignore[attr-defined]
+        return True
+    except Exception:  # noqa: BLE001 — a closed loop: the pass comes on time
+        return False
+
+
+def watch_wake(title: str) -> bool:
+    """``title``'s agent was just (re)launched: watch its screen and kick the
+    drain loop the moment its box is drawn with a prompt queued
+    (:func:`_watch_wake`), instead of leaving it to the loop's next 5 s
+    pass → whether a watcher started (not when no loop runs, or one already
+    watches it). Never raises."""
+    if not title or _KICK.get("loop") is None:
+        return False
+    with _WAKE_WATCH_LOCK:
+        if title in _WAKE_WATCHING:
+            return False
+        _WAKE_WATCHING.add(title)
+    try:
+        _start_thread(_watch_wake, title)
+        return True
+    except Exception:  # noqa: BLE001
+        with _WAKE_WATCH_LOCK:
+            _WAKE_WATCHING.discard(title)
+        return False
+
+
+def _watch_wake(title: str, sleep=time.sleep) -> bool:
+    """Read ``title``'s screen every :data:`_WAKE_WATCH_POLL` while it is in
+    its boot grace: with a prompt queued and :func:`_woke_ready` (its box
+    drawn and empty), :func:`kick` the loop — again after
+    :data:`_WAKE_REKICK` if that pass did not type it (the agent not idle
+    yet). Ends when the prompt went (``sent_at`` past the wake), the session
+    is gone, or the grace is over → whether it kicked. Reads only: the loop's
+    pass types, under its lock. Never raises."""
+    kicked_at = 0.0
+    try:
+        while True:
+            now = time.time()
+            rec = _QUEUE_STATE.get(title)
+            inst = _server().ENGINE.instances.get(title)
+            if rec is None or inst is None:
+                break
+            woke = float(rec.get("rebooted_at") or 0.0)
+            if woke <= 0.0 or now - woke >= _QUEUE_BOOT_GRACE:
+                break
+            if float(rec.get("sent_at") or 0.0) >= woke:
+                break  # typed: nothing left to hurry
+            if (
+                now - kicked_at >= _WAKE_REKICK
+                and _prompt_queue.get_state(title).get("items")
+                and _woke_ready(inst, title, rec, now)
+            ):
+                if not kick():
+                    break
+                kicked_at = now
+            sleep(_WAKE_WATCH_POLL)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        with _WAKE_WATCH_LOCK:
+            _WAKE_WATCHING.discard(title)
+    return kicked_at > 0.0

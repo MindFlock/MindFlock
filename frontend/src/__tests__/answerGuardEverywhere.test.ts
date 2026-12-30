@@ -165,7 +165,7 @@ describe("the tile's Yes/No", () => {
 
   it("the tile's clock follows the ask, and its own answers are no change", () => {
     const src = squash(code("components/grid/PaneDecision.tsx"));
-    expect(src).toContain("shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || \"\", kind: card.kind, want: card.want, loading: !!card.loading } : null, {");
+    expect(src).toContain("shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || \"\", kind: card.kind, want: card.want, loading: !!card.loading, unread: !!card.unread } : null, {");
     expect(src).toContain("acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k),");
     expect(src).toContain('if (!opens && !words && shown && pressVerdict(shown) !== "take") return void signChange(el, shown);');
     expect(src).toContain("onPress={(b, words) => onPress(card, b, words, box.current)}");

@@ -40,6 +40,10 @@ export interface HomeLeg {
   computer: string | null;
   this_computer: boolean;
   batch?: string | null;
+  /** A line of a group (+ New's run): its team run and task. It stays in
+   * its group: Undo while it waits, never Move. */
+  run?: string;
+  task?: string;
   piece?: string | null;
   sent_by?: string | null;
   state: LegState;
@@ -58,6 +62,34 @@ export interface HomeLeg {
   line?: string | null;
   /** The session's open question, exactly as GET /api/instances rows give it. */
   asking?: Record<string, unknown> | null;
+  /** Start right (core/start_right.py): a start that is a feature, or one
+   * told Plan it first. Absent for a small start nobody steered. */
+  start?: LegStart | null;
+}
+
+/** Start right on a leg: the offer (inside the Undo grace), the interview,
+ * the notes waiting for Yes, or started on its route. */
+export interface LegStart {
+  size: "small" | "feature";
+  /** One line: "This looks like a feature: a new screen and a setting". */
+  why: string;
+  way: "auto" | "just" | "full";
+  step: "offer" | "asking" | "notes" | "started";
+  /** How many questions the interview has. */
+  questions?: number;
+  /** Seconds before it starts by itself (asking, notes). */
+  starts_in?: number;
+  question?: { id: string; ask: string; picks: string[]; n: number; of: number } | null;
+  notes?: Array<{ key: string; title: string; text: string }>;
+  route?: string;
+  session?: string;
+  /** The page that shows it working, once the route wrote it. */
+  proof?: string;
+  /** Started by itself with questions left: `question` is the next one, and
+   * an answer is typed to the running agent. */
+  late?: boolean;
+  /** The words for that: "Started without the notes: answer any time and the agent is told". */
+  words?: string;
 }
 
 export interface HomeConfirm {
@@ -69,12 +101,72 @@ export interface HomeConfirm {
   results?: Array<{ session: string; computer: string; ok: boolean; words: string }> | null;
 }
 
+/** One thing Home's agent did on its way to an answer, read from its
+ * transcript by the server (routes/home_steps): a tool it used, in words
+ * ("Reading what api-auth last said"), or its own short words between. */
+export interface HomeStep {
+  at: number;
+  words: string;
+  /** That tool call failed. */
+  fail?: boolean;
+  /** The agent's own words, not a tool. */
+  said?: boolean;
+}
+
 export interface HomeReply {
   state: "waiting" | "waking" | "answering" | "done" | "off" | "failed";
   at?: number | null;
   text?: string | null;
   rows?: string[][] | null;
   confirm?: HomeConfirm | null;
+  /** What it did so far, newest last (capped); kept with the answer. */
+  steps?: HomeStep[] | null;
+  /** While open: the one line saying what it is doing now. */
+  now?: string | null;
+  /** While open: it waits behind the question before it. */
+  queued?: boolean | null;
+  /** When it began on this question (s), and how long the answer took. */
+  since?: number | null;
+  took?: number | null;
+  /** The person pressed Stop. */
+  stopped?: boolean | null;
+  /** While open: the agent waits at a question in its own terminal (a
+   * sign-in, a permission): only opening it moves it on. */
+  agent_asks?: boolean | null;
+}
+
+/** Whether Home's agent is still on it (waking, answering). Pure. */
+export function replyOpen(r: Pick<HomeReply, "state"> | null | undefined): boolean {
+  return r?.state === "waking" || r?.state === "answering";
+}
+
+/** The time so far beside the live line: nothing under 5 s, then "12 s",
+ * "1 min 5 s". Pure. */
+export function elapsedWords(sinceS: number | null | undefined, nowMs = Date.now()): string {
+  if (!sinceS) return "";
+  const s = Math.max(0, Math.floor(nowMs / 1000 - sinceS));
+  if (s < 5) return "";
+  if (s < 60) return s + " s";
+  const m = Math.floor(s / 60);
+  return m + " min" + (s % 60 ? " " + (s % 60) + " s" : "");
+}
+
+/** The one line an open reply shows: the server's word for what the agent
+ * does now; while Home's computer is off, that. Pure. */
+export function replyLine(r: HomeReply, homeOff = false): string {
+  if (r.state === "waiting") return homeOff ? "Waits for Home's computer to be back." : "Home's agent has it next.";
+  if (r.state === "off") return "Questions for Home's agent wait for its computer.";
+  if (!replyOpen(r)) return "";
+  if (homeOff) return "Home's computer is off: the answer comes when it is back.";
+  if (r.now) return r.now;
+  return r.state === "waking" ? "Waking Home's agent…" : "Working on an answer";
+}
+
+/** "How it got this": steps and how long it took, for under an answer. */
+export function tookWords(took: number | null | undefined): string {
+  if (took == null || !(took >= 0)) return "";
+  const s = Math.round(took);
+  return s < 60 ? "Took " + s + " s" : "Took " + Math.floor(s / 60) + " min" + (s % 60 ? " " + (s % 60) + " s" : "");
 }
 
 /** A file an entry carries: a path the field attached, or a Shared files
@@ -127,6 +219,9 @@ export interface HomeAgent {
   line: string;
   program?: string;
   enabled: boolean;
+  /** Idle by its state, but at a screen of its own (a sign-in, a menu, a
+   * question): `state` reads "asks" and `line` says so. */
+  screen?: boolean;
 }
 
 export interface HomePage {

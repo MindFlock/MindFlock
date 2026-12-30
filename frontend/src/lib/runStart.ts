@@ -1,18 +1,15 @@
-/** The New dialog's runs, the pure half: reading a BATCH's box (Intake's
- * "Start together…" — one session per ticket) as a list, the request that
- * starts a batch or an auto-split (SPEC §5 `POST /api/runs`), and the
+/** Runs, the pure half: reading a box of lines and ticket IDs (Home's
+ * field asks the server about the IDs: components/home/groupPlan), the
+ * request that starts New's auto-split (SPEC §5 `POST /api/runs`), and the
  * plain-language sentence that says what will happen before anything does.
  *
- * Typing never makes a list: the box the user writes in is ONE prompt,
- * however many lines it holds, and only "Auto-split into up to N" hands the
- * question of splitting it to an agent. The server is the authority on what
- * a batch's line IS (`POST /api/runs/preview` resolves ticket IDs against the
- * configured sources); the local reading draws placeholder rows while it
- * answers. */
+ * New's box is ONE prompt, however many lines it holds, and only "Auto-split
+ * into up to N" hands the question of splitting it to an agent. The server is
+ * the authority on what a line IS (`POST /api/runs/preview` resolves ticket
+ * IDs against the configured sources). */
 
 import { laneDefault, type Lane } from "./laneActions";
 import { laneOfRoute } from "./autopilot";
-import { pathLeaf } from "./serverPaths";
 
 // --- Reading the box ------------------------------------------------------------
 
@@ -74,127 +71,9 @@ export interface PreviewResponse {
   warnings?: string[];
 }
 
-/** One row of the list, whichever reading it came from. */
-export interface ItemRow {
-  key: string;
-  kind: "ticket" | "task";
-  ref: string;
-  title: string;
-  where: string;
-  error: string;
-  /** The server has not answered for this text yet. */
-  pending: boolean;
-  /** What ✕ removes from the box. */
-  token: string;
-}
-
-/** Rows for the list: the server's, when it has answered for exactly this
- * text, else the local reading drawn as placeholders. */
-export function itemRows(
-  local: readonly LocalItem[],
-  preview: PreviewResponse | null,
-  repoLabel: string,
-  sourceLabel: (key: string) => string = (k) => k
-): ItemRow[] {
-  if (preview) {
-    return preview.items.map((it, i) => {
-      if (it.kind === "ticket") {
-        const ref = String(it.ref || it.id || "");
-        return {
-          key: "t" + i + ":" + ref,
-          kind: "ticket",
-          ref,
-          title: String(it.title || ""),
-          where: it.source ? sourceLabel(it.source) : "",
-          error: it.error ? String(it.error) : "",
-          pending: false,
-          token: ref,
-        };
-      }
-      const text = String(it.text || "");
-      return {
-        key: "k" + i + ":" + text,
-        kind: "task",
-        ref: "",
-        title: text,
-        where: String(it.repo || repoLabel),
-        error: it.error ? String(it.error) : "",
-        pending: false,
-        token: text,
-      };
-    });
-  }
-  return local.map((it, i) =>
-    it.kind === "ticket"
-      ? {
-          key: "t" + i + ":" + it.ref,
-          kind: "ticket",
-          ref: it.ref,
-          title: "",
-          where: "",
-          error: "",
-          pending: true,
-          token: it.ref,
-        }
-      : {
-          key: "k" + i + ":" + it.text,
-          kind: "task",
-          ref: "",
-          title: it.text,
-          where: repoLabel,
-          error: "",
-          pending: false,
-          token: it.text,
-        }
-  );
-}
-
-/** The box with one item taken out: a task's whole line, or a ticket's token
- * from whichever line holds it (the line goes too if that was all it held). */
-export function removeItem(text: string, row: Pick<ItemRow, "kind" | "token">): string {
-  const lines = String(text || "").split(/\r?\n/);
-  const want = row.token.trim();
-  if (row.kind === "task") {
-    const i = lines.findIndex((l) => l.trim() === want);
-    if (i >= 0) lines.splice(i, 1);
-    return lines.join("\n");
-  }
-  const low = want.toLowerCase();
-  for (let i = 0; i < lines.length; i++) {
-    const toks = lines[i].split(/([\s,]+)/);
-    const j = toks.findIndex((t) => t.toLowerCase() === low);
-    if (j < 0) continue;
-    toks.splice(j, 1);
-    // Tidy the separator the token leaves behind.
-    const next = toks
-      .join("")
-      .replace(/^[\s,]+|[\s,]+$/g, "")
-      .replace(/\s*,\s*,\s*/g, ", ")
-      .replace(/ {2,}/g, " ");
-    if (next) lines[i] = next;
-    else lines.splice(i, 1);
-    break;
-  }
-  return lines.join("\n");
-}
-
-/** A group name when the server suggested none: the first task's first few
- * words, or the tickets' common prefix ("PAY tickets"). */
-export function fallbackName(items: readonly LocalItem[]): string {
-  const task = items.find((i) => i.kind === "task") as { text: string } | undefined;
-  if (task) {
-    const words = task.text.split(/\s+/).slice(0, 4).join(" ");
-    return words.length > 40 ? words.slice(0, 40).trimEnd() : words;
-  }
-  const refs = items.map((i) => (i.kind === "ticket" ? i.ref : ""));
-  const pre = refs.map((r) => (/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(r) || [])[1] || "");
-  if (pre.length && pre[0] && pre.every((p) => p.toLowerCase() === pre[0].toLowerCase()))
-    return pre[0].toUpperCase() + " tickets";
-  return "Batch";
-}
-
-/** Intake's ticked tickets as the box's text: one line of references, the
- * way the user would have typed them. The tracker's own ID when it reads as
+/** Intake's ticked tickets as Home's field's text: one line a ticket, so
+ * each is its own card and the group chips (One PR for all, N at a time)
+ * show for two or more. The tracker's own ID when it reads as
  * one (PAY-412), else the slug (sc-1234), else the link — which the server
  * also takes — so a ticket whose IDs are bare numbers still resolves to the
  * right one. */
@@ -210,7 +89,7 @@ export function startTogetherText(
       if (t.url) return String(t.url);
       return slug || id;
     })
-    .join(" ");
+    .join("\n");
 }
 
 // --- The request -----------------------------------------------------------------
@@ -236,23 +115,6 @@ export const CONCURRENCY_DEFAULT = 3;
 export function clampConcurrency(n: number): number {
   if (!Number.isFinite(n)) return CONCURRENCY_DEFAULT;
   return Math.min(CONCURRENCY_MAX, Math.max(CONCURRENCY_MIN, Math.round(n)));
-}
-
-/** The items a create sends: the server's reading, trimmed to the fields
- * §5 names. Rows that failed to resolve are never sent (and never quietly
- * turned into tasks): the caller refuses to start while any are listed. */
-export function requestItems(preview: PreviewResponse): Array<Record<string, string>> {
-  return preview.items
-    .filter((it) => !it.error)
-    .map((it): Record<string, string> =>
-      it.kind === "ticket"
-        ? {
-            kind: "ticket",
-            source: String(it.source || ""),
-            id: String(it.id || it.ref || ""),
-          }
-        : { kind: "task", text: String(it.text || "") }
-    );
 }
 
 /** One PR for all (or a split) commits every line into the group's branch —
@@ -443,25 +305,4 @@ export function summarySentence(o: {
   };
   const [l, t] = one[o.lane];
   return { lead: l, tail: (t + asks).trim() };
-}
-
-// --- Where typed tasks start ---------------------------------------------------------
-
-/** The "tasks start in" picker's sentinel: choosing it opens the folder
- * browser (an inline panel — Electron has no prompt) instead of setting a path. */
-export const BROWSE_VALUE = "\u0000browse";
-
-/** The picker's options: the folder in the form first when no suggestion is
- * it (so a browsed-to folder shows as itself), every suggested repo, then
- * "Browse…" — any folder at all, not only the suggestions. */
-export function runRepoOptions(
-  repoPath: string,
-  suggestions: ReadonlyArray<{ path: string; name?: string }>,
-  leaf: (p: string) => string = (p) => pathLeaf(p) || p
-): Array<{ value: string; label: string }> {
-  const out: Array<{ value: string; label: string }> = [];
-  if (!suggestions.some((s) => s.path === repoPath)) out.push({ value: repoPath, label: leaf(repoPath) || repoPath || "—" });
-  for (const s of suggestions) out.push({ value: s.path, label: s.name || leaf(s.path) });
-  out.push({ value: BROWSE_VALUE, label: "Browse…" });
-  return out;
 }

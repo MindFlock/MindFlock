@@ -79,6 +79,7 @@ import { focusHomeSoon, installFocusHome } from "./lib/focusHome";
 import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
 import { ReportsSlot } from "./components/reports/ReportsDoor";
+import { ProjectsSlot } from "./components/projects/ProjectsDoor";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
@@ -424,8 +425,11 @@ export default function App() {
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
+      ) : view === "projects" ? (
+        // Projects: each piece of work and its finish line (components/projects).
+        <ProjectsSlot />
       ) : view === "reports" ? (
-        // Reports: how the work and each project are doing (components/reports).
+        // Numbers, Projects' second tab: what Reports was (components/reports).
         <ReportsSlot />
       ) : (
         <TerminalGrid specialPanes={specialPanes} />

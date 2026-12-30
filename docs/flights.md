@@ -776,7 +776,7 @@ editor's palette and forms are driven by the server):
 | `checks` | robot | `timeout_minutes` (default 60) | the PR's checks are all passing; a failing check → fail (so `on_fail: agent` hands the failing check names to the agent and re-waits); checks it can't read for 5 min in a row → fail, "can't read the CI checks: <why> — fix that and Retry, or Skip" (until then it waits saying why) |
 | `command` | robot | `command` (shell, run in the worktree with the session's env), `timeout_minutes` (default 30) | exit 0; non-zero → fail with the tail of the output |
 | `ticket` | robot | `state` (target state name or id, optional), `comment` (text, optional) | the tracker call returned; a flight without a ticket subject skips it |
-| `notify` | robot | `text` | the notification went out (never blocks): the stop's receipt says where — "sent to your phone", "shown in the bell — phone notifications are off" or "not sent: <why>" — and the bell lists its text (`flight.notified`) |
+| `notify` | robot | `text`, `link` (optional, not on the stop's form: a URL or an app path, placeholders filled; Start right's is `{proof}`) | the notification went out (never blocks): the stop's receipt says where — "sent to your phone", "shown in the bell — phone notifications are off" or "not sent: <why>" — and the bell lists its text (`flight.notified`, with `link` when there is one: the row's one button opens it, **See it working** for a Start right page; the phone note opens it under the notifications click URL's address) |
 
 When a **CI checks** stop fails with `on_fail: agent`, the note to the agent carries more than the failing checks' names: each
 failed check (the first five) with its link and the end of its GitHub
@@ -1270,6 +1270,7 @@ workers), is each card under the Overview drawer's *Landed*.
 - **Pull request** (`builtin:pr`, trigger pr): Agent addresses the review comments → Commit → Push → Reviews settle → Checks.
 - **Work, then open a PR** (`builtin:schedule`, trigger schedule; called *Scheduled task* before 1.0, which read oddly under *Not scheduled*): Agent → Commit → Push → Open PR. The id did not change. It ships with **no time**: every client says *Not scheduled yet* (its `runs.schedule_label`, `next_at` null), its *Starts by itself* switch is off and can't go on until a time is saved, and the server never starts it by itself (judge 8, finding 2). No form fills in a default time.
 - **Verify on live** (`builtin:verify`, trigger manual): "Verify on live · agent, then you · once on the live branch" (`where: live`, `ready: on_branch`, `who: both`).
+- **Start right** (`builtin:startright`, trigger manual): the fuller way for a feature that Home sized (or that someone asked to plan first; `docs/web-ui.md`, "Start right"). Agent "Write the checks first" (its prompt is the session's first prompt: the request, the three kept notes, "write the checks before the feature, do not build it yet") → Test "The checks fail first" (`expect: fail`; on a pass the agent is asked again) → Agent "Build it" → Test "Checks pass" → Review "A second agent reviews" (the existing review stop: another agent reads the diff, the first fixes) → Agent "Show it working" (writes `.mindflock_proof/index.html` in the worktree: one self-contained page with made-up data, in plain words, with exactly three parts: *How to try it myself* (two or three steps doable in a minute), *What was checked* (the checks written first, what the second agent found, what was fixed) and *What changed in the code* (a plain-language map of the files and the idea); before and after screens welcome, not required) → Commit → Notify "Tell me it is finished" (one note, bell and phone: "<request>: finished and checked. See it working.", linking the page; no last stop waits on the person). `{proof}` in a stop's text fills with the page's app path once it exists, "" before. Served at `GET /api/start-right/proof/{session}`: sandboxed (CSP `sandbox; default-src 'none'`), refused for a guest, a file outside the worktree (a link) or one over 32 MiB. A ticket started this way gets the same route, its notes after the ticket's own prompt.
 
 Every built-in's agent step keeps `join` on (the default), so a ticket agent
 that spawns workers is waited for automatically: its next stop starts only
@@ -1738,6 +1739,38 @@ See docs/web-ui.md: a waiting review stop offers **Give it another round**
 and **Carry on**; owed checks show on the route while it flies and are
 settled on one perch; starting a route on a session offers **Start at…**
 and carries on at the resume point; an ended route offers **Run again**.
+
+## A project's limit decides where a route stops for you (2026-12-30)
+
+A route whose session belongs to a project asks the project how far it may
+go without asking (docs/web-api.md, Projects: "How far it goes by itself").
+The driver asks in one place, `flight_driver._project_limit`, right after
+the memory-pause verdict in `_step_member`. That calls
+`project_limits.gate(flight, action, now)`, which never raises and answers
+`None` to leave the planner's action as it is. A project with no level
+chosen (every project's start) leaves every route as it is:
+
+- a pending ship step that merges: under `ask` it waits ("waits for your go:
+  … Press Go ahead on the project's page."), unless the route's own Wait for
+  me stop before it was already answered; under `merge` and `all` it goes on
+  once a review stop and a checks stop passed, and the step is listed on the
+  project page;
+- a Wait for me stop just before that merge: under `merge` and `all`, once
+  reviewed, it is passed for the person and listed;
+- a live check: it runs only under `all` with everything it needs; otherwise
+  it waits for the person. Under `all`, a live stop that would skip itself
+  (the live kind's own rule: Verify's answer is not "runs") holds for the
+  person instead, after waiting up to 15 minutes for open work to see the
+  merge;
+- after a live check MindFlock ran under `all`: a stop that let itself
+  through ("nowhere to check live in this project") holds for the person,
+  since nothing was checked; otherwise the production check runs,
+  and if it or the live check failed, the rollback runs too. Then the stop
+  fails with `then: "halt"` and the reason names both results.
+
+A session in no project, or a route that is not at one of these points, is
+untouched. Go ahead on the project page lets one held step go on, and Undo
+sets the session's lane back to leave while the merge can still be stopped.
 
 ## Someone else's code: a stop asks before it runs it (2026-12-26)
 

@@ -25,7 +25,7 @@ const { cardRows, sheetColumns, SHEET_COLUMNS } = await import("../components/pa
 const { doneLines } = await import("../components/help/ReportProblem");
 const { KEYMAP } = await import("../lib/keymap");
 
-describe("About this page: one card on each of the six views", () => {
+describe("About this page: one card on each of the seven views", () => {
   it("knows the page from the view (Your list is a page of Needs you)", () => {
     expect(about.pageOf("terminals", "stack")).toBe("terminals");
     expect(about.pageOf("incoming", "stack")).toBe("incoming");
@@ -34,6 +34,7 @@ describe("About this page: one card on each of the six views", () => {
     expect(about.pageOf("routes", "stack", true)).toBe("canvas");
     expect(about.pageOf("needs-you", "stack")).toBe("needs-you");
     expect(about.pageOf("needs-you", "yours")).toBe("your-list");
+    expect(about.pageOf("projects", "stack")).toBe("projects");
     expect(about.pageOf("reports", "stack")).toBe("reports");
     expect(about.pageOf("settings", "stack")).toBeNull();
   });
@@ -45,9 +46,9 @@ describe("About this page: one card on each of the six views", () => {
     expect(FOLD.aboutWords).toBe(1);
   });
 
-  it("draws its button with data-tour on all six views, and only the icon when folded", () => {
+  it("draws its button with data-tour on all seven views, and only the icon when folded", () => {
     const Item = spec().render;
-    for (const view of ["terminals", "incoming", "routes", "needs-you", "reports"] as const) {
+    for (const view of ["terminals", "incoming", "routes", "needs-you", "projects", "reports"] as const) {
       const html = renderToStaticMarkup(createElement(Item, { ctx: { view, session: null }, folded: null, bar: "lower" }));
       expect(html, view).toContain('data-tour="about-this-page"');
       expect(html, view).toContain(">About this page<");
@@ -71,7 +72,7 @@ describe("About this page: one card on each of the six views", () => {
   });
 
   it("every card says the words table's three lines; Terminals adds the legend", () => {
-    expect([...words.PAGE_IDS].sort()).toEqual(["canvas", "incoming", "needs-you", "reports", "routes", "terminals", "your-list"]);
+    expect([...words.PAGE_IDS].sort()).toEqual(["canvas", "incoming", "needs-you", "projects", "reports", "routes", "terminals", "your-list"]);
     for (const id of words.PAGE_IDS) {
       const w = words.pageWords(id);
       const html = renderToStaticMarkup(createElement(about.AboutBody, { page: id }));

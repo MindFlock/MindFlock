@@ -92,7 +92,7 @@ class Rig:
             self.sender,
             cards=cards,
             quiet=self.quiet,
-            computer=lambda: "ethan-laptop",
+            computer=lambda: "studio-laptop",
             answer_only=lambda pid: pid in self.answer_only,
             monotonic=self.mono,
         )
@@ -158,6 +158,7 @@ def test_every_pushed_kind_names_its_rule_and_every_rule_is_real():
         "share_history",
         "memory_move",
         "device_takes",
+        "finish_line",
     }
 
 
@@ -237,7 +238,7 @@ def test_the_note_holds_what_the_card_shows_and_nothing_readable_outside_it(
         assert m["kind"] == CA.relay_kind(c) and m["badge"] == badge
         assert m.get("thread") == ((c.get("session") or {}).get("title") or None)
         assert note["headline"] == c["headline"]
-        assert note["computer"] == "ethan-laptop"
+        assert note["computer"] == "studio-laptop"
         if CA.plain_op(c, "yes"):
             assert note["yes"] == c["yes"]["label"]
         else:

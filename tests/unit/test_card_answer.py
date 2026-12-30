@@ -85,9 +85,10 @@ def test_the_relay_kinds_are_the_contracts():
     """relay/CONTRACT.md §4.3: the relay refuses any other kind."""
     text = (ROOT / "relay/CONTRACT.md").read_text()
     sec = text[text.index("### 4.3") : text.index("### 4.4")]
-    listed = re.findall(r"`(k-[a-z]+)`", sec)
-    assert tuple(listed) == CA.RELAY_KINDS
-    assert set(CA.RELAY_KIND.values()) <= set(CA.RELAY_KINDS)
+    listed = list(dict.fromkeys(re.findall(r"`(k-[a-z]+)`", sec)))
+    assert tuple(listed) == CA.RELAY_KINDS + CA.OPEN_ONLY_KINDS
+    assert set(CA.RELAY_KIND.values()) <= set(CA.RELAY_KINDS + CA.OPEN_ONLY_KINDS)
+    assert not set(CA.RELAY_KINDS) & set(CA.OPEN_ONLY_KINDS)
 
 
 def test_a_new_kind_nobody_decided_is_not_pushed():
@@ -533,6 +534,7 @@ def test_a_bad_body_is_refused_before_anything(gate, seven, steps):
         dict(good, id=5),
         dict(good, kind="review"),
         dict(good, kind="clear"),
+        dict(good, kind="k-finish"),  # pushed, but it only opens
         dict(good, answer="maybe"),
         dict(good, answer="pick_1"),
     ):
@@ -639,3 +641,28 @@ def test_a_card_that_left_the_list_and_came_back_answers_at_once(
         assert _owner().get("/api/decisions").status_code == 200
     assert _ask(phone, review, "yes").status_code == 200
     assert len(seen) == 2
+
+
+def test_the_finish_line_is_pushed_but_only_opens():
+    """The lead's ruling: agreeing what "done" means deserves the page. The
+    card goes out as k-finish with no Yes and no No, and no answer is taken
+    under that kind."""
+    from backend.web.addons import notify_app as NA
+
+    card = {
+        "id": "fl-1",
+        "kind": "finish_line",
+        "headline": "Is this the finish line for Checkout v2?",
+        "yes": {"op": "yes", "label": "Sounds good"},
+        "no": {"op": "no", "label": "Change it"},
+        "_acts": {
+            "yes": [{"method": "POST", "path": "/x"}],
+            "no": [{"method": "POST", "path": "/y"}],
+        },
+    }
+    assert CA.relay_kind(card) == "k-finish"
+    assert CA.plain_op(card, "yes") is None and CA.plain_op(card, "no") is None
+    note = NA.note_card(card, answer_only=False, computer="desk")
+    assert "yes" not in note and "no" not in note
+    assert note["headline"] == card["headline"]
+    assert "k-finish" not in CA.RELAY_KINDS

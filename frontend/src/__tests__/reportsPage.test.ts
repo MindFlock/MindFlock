@@ -68,7 +68,7 @@ beforeEach(() => {
 describe("the address", () => {
   it("has five tabs, Projects first", () => {
     expect(REPORTS_TABS).toEqual(["projects", "work", "sent-back", "usage", "couldnt-do"]);
-    expect(REPORTS_TABS.map((t) => REPORTS_TAB_LABEL[t])).toEqual(["Projects", "Work", "Sent back", "Usage", "Couldn't do"]);
+    expect(REPORTS_TABS.map((t) => REPORTS_TAB_LABEL[t])).toEqual(["Repositories", "Work", "Sent back", "Usage", "Couldn't do"]);
   });
 
   it("round-trips #reports/<tab>, Work's project included", () => {
@@ -185,10 +185,10 @@ describe("the doors", () => {
     expect(useReportsTab.getState().tab).toBe("usage");
   });
 
-  it("the top box finds Reports, its tabs and 'How is <project> doing'", () => {
+  it("the top box finds Numbers (Reports, now Projects' Numbers tab), its tabs and 'How is <project> doing'", () => {
     queryClient.setQueryData(PROJECTS_KEY, { now: NOW, devices: [], weeks: 8, projects: [row()] });
     const labels = reportsActions().map((a) => a.label);
-    expect(labels).toEqual(expect.arrayContaining(["Reports", "Reports: Sent back", "Reports: Usage", "How is acme-api doing"]));
+    expect(labels).toEqual(expect.arrayContaining(["Numbers", "Numbers: Sent back", "Numbers: Usage", "How is acme-api doing"]));
     reportsActions()
       .find((a) => a.label === "How is acme-api doing")!
       .run();

@@ -134,6 +134,14 @@ const STAGE_WORDS: Record<string, string> = {
   precommit: "running pre-commit hooks",
 };
 
+/** A notify stop's link, when it is one the bell may open: an app path
+ * ("/api/…") or an http(s) URL; anything else (javascript:, data:) is dropped. */
+export function notifiedLink(raw: unknown): string {
+  const link = String(raw || "").trim();
+  if (link.startsWith("/") && !link.startsWith("//")) return link;
+  return /^https?:\/\//i.test(link) ? link : "";
+}
+
 /** A bell row as notifFromEvent produces it. `rule` names the notify rule that
  * gates it (the bell is the third, otherwise ungated channel). */
 export interface NotifRow {
@@ -488,7 +496,17 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
     case "flight.notified": {
       const text = String((d as { text?: string }).text || "").trim();
       if (!text) return null;
-      return { text, cls: "n-info", dedupe: "flight-notified:" + String((d as { id?: string }).id || "") + ":" + text };
+      const row: NotifRow = { text, cls: "n-info", dedupe: "flight-notified:" + String((d as { id?: string }).id || "") + ":" + text };
+      // Where the note leads (Start right's finished note: the page that
+      // shows it working): the row's one button opens it in a new tab.
+      const link = notifiedLink((d as { link?: string }).link);
+      if (link) {
+        row.action = {
+          label: link.includes("/api/start-right/proof/") ? "See it working" : "Open",
+          run: () => void window.open(link, "_blank", "noopener,noreferrer"),
+        };
+      }
+      return row;
     }
     // messages between agents are toasted but stay out of the feed — the bell
     // has no dedupe, and an orchestrator's chatter would bury every row here.

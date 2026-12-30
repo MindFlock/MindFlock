@@ -22,6 +22,7 @@ import { useUi } from "../../state/store";
 import { useNeedsYouPage } from "../../lib/todoHub";
 import { openRoutesView, setView } from "../../lib/viewMode";
 import { openReports } from "../reports/address";
+import { openProjects } from "../projects/address";
 import { STATES, STATE_IDS, PAGE_IDS, pageWords, type PageId } from "../../words";
 import { FOLD, registerBarItem, type BarItemProps, type BarView } from "../bars/registry";
 import { Popover } from "../ui/Popover";
@@ -40,7 +41,7 @@ export const ABOUT_LABEL = "About this page";
 export function pageOf(view: BarView, needsYouPage: string, canvas = false): PageId | null {
   if (view === "needs-you") return needsYouPage === "yours" ? "your-list" : "needs-you";
   if (view === "routes" && canvas) return "canvas";
-  if (view === "terminals" || view === "incoming" || view === "routes" || view === "reports") return view;
+  if (view === "terminals" || view === "incoming" || view === "routes" || view === "projects" || view === "reports") return view;
   return null;
 }
 
@@ -62,6 +63,7 @@ function goTo(page: PageId): void {
   if (page === "terminals") setView("grid");
   else if (page === "routes") openRoutesView();
   else if (page === "canvas") useUi.getState().showSky();
+  else if (page === "projects") openProjects({ id: "" });
   else if (page === "reports") openReports();
   else if (page === "needs-you") ui.openDecisions({ target: "" });
   else if (page === "your-list") ui.openDecisions({ tab: "todo" });

@@ -63,7 +63,8 @@ def test_mobile_html_has_composer_markup():
     assert 'id="send"' in html
     # The raw soft-key bar stays alongside the composer.
     assert 'id="keys"' in html
-    assert 'id="ctrl"' in html
+    # Ctrl+C is one tap on it; the held Ctrl waits in the keys editor.
+    assert 'data-key="ctrl-c"' in html
     # Text box ABOVE the key bar (explicit user preference). Both stay
     # visible while typing because applyViewport clamps + polls the app
     # height (see test_mobile_keyboard_viewport_handling) — a keys-above-
@@ -420,16 +421,17 @@ def test_mobile_js_diff_is_built_without_html():
 
 
 def test_mobile_js_diff_classifies_lines_like_the_desktop():
-    js = client.get("/mobile.js").text
-    # Same classification as lib/diff.ts parseUnifiedDiff.
-    assert 'var cls = line.indexOf("@@") === 0 ? "hunk"' in js
-    assert 'c === "+" ? "add"' in js
-    assert 'c === "-" ? "del" : "";' in js
-    # The filename is lifted out of the "diff --git" line into a header.
+    # Same classification as lib/diff.ts parseUnifiedDiff, in mobile-diff.js
+    # (its rules are run under node in test_mobile_diff_js.py).
+    js = client.get("/mobile-diff.js").text
+    assert 'if (line.indexOf("@@") === 0) return "hunk";' in js
+    assert 'return c === "+" ? "add" : c === "-" ? "del" : "";' in js
+    # Each "diff --git" line starts a file; git's header lines are dropped.
     assert 'if (line.indexOf("diff --git ") === 0)' in js
-    assert "DIFF_NOISE.test(line)" in js
+    assert "if (NOISE.test(line)) continue;" in js
     # A phone can't usefully render an unbounded diff.
-    assert "shown >= DIFF_MAX_LINES" in js
+    assert "if (cur.lines.length >= MAX_LINES) { cur.more++; continue; }" in js
+    assert "DF.parse(content)" in client.get("/mobile.js").text
 
 
 def test_mobile_js_diff_load_is_race_safe():
@@ -440,14 +442,14 @@ def test_mobile_js_diff_load_is_race_safe():
     assert "if (seq !== diffSeq) return;" in js
 
 
-def test_mobile_js_diff_tab_keeps_the_pty_attached():
+def test_mobile_js_diff_tab_lets_the_terminal_socket_go():
     js = client.get("/mobile.js").text
     # The Diff panel is a *view*, not another PTY: `tab` (which tmux session the
-    # terminal holds) only changes for agent/shell, so coming back from Diff
-    # doesn't tear down and rebuild the websocket.
+    # terminal holds) only changes for agent/shell. A terminal off screen
+    # holds no socket (memory, battery): Diff closes it, coming back opens it.
     assert 'var view = "agent";' in js
-    assert "if (isDiff) { loadDiff(); return; }" in js
-    assert "if (next === tab) { fitSoon(); return; }" in js
+    assert "if (isDiff) { termSocketSync(); loadDiff(); return; }" in js
+    assert "if (next === tab) { termSocketSync(); fitSoon(); return; }" in js
     # The compose box and key bar go with the terminal; the git action bar stays.
     assert (
         'document.getElementById("composer").classList.toggle("hidden", isDiff);' in js

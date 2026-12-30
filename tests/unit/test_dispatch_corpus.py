@@ -137,9 +137,16 @@ def test_a_follow_up_on_merged_and_asleep_work_says_so_first():
         rows,
         settings={"model": "words"},
     )
-    # Shared words alone ask (w130): theme-toggle first.
-    assert merged["to"] is None
-    assert merged["choices"][0]["title"] == "theme-toggle"
+    # Its task line's own words ("toggle", "dark"): sure (w155), it goes
+    # back to theme-toggle, and says its work was merged first.
+    assert merged["to"] == {
+        "kind": "session",
+        "title": "theme-toggle",
+        "revive": "merged",
+    }
+    assert merged["why"].endswith(
+        "theme-toggle's work was merged; this goes back to it."
+    )
     [asleep] = pr.split(
         "@api-docs add the error codes", rows, settings={"model": "words"}
     )
@@ -253,7 +260,7 @@ def test_a_sentence_that_goes_on_stays_with_the_one_before():
         settings={"model": "words"},
     )
     assert len(pieces) == 1
-    assert pieces[0]["choices"][0]["title"] == "theme-toggle"
+    assert pieces[0]["to"]["title"] == "theme-toggle"
     assert pieces[0]["text"].endswith("It should read the system setting first.")
     # A new piece of work after it still stands alone.
     pieces = pr.split(

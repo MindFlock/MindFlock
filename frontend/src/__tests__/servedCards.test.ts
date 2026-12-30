@@ -19,7 +19,7 @@ vi.mock("../api/client", async (orig) => {
   return { ...real, api: vi.fn(async (path: string, opts?: { json?: unknown }) => (calls.push({ path, json: opts?.json }), { ok: true })) };
 });
 
-const { drawsServed, reconcileDeck, servedCard, stillFresh, FRESH_MS, WEB_DRAWN } = await import("../components/decisions/kinds/served");
+const { drawsServed, reconcileDeck, servedCard, stillFresh, FRESH_MS, WEB_DRAWN, projectOf } = await import("../components/decisions/kinds/served");
 const { overlapCards } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
 const { ownCardFor, serverCardFor, countOf, parseList } = await import("../lib/oneList");
@@ -100,7 +100,7 @@ describe("every server kind is a card in the stack", () => {
 
   it("every card the web does not draw itself is drawn from its copy, and can be answered", () => {
     const copied = fixture.cards.filter((s) => !WEB_DRAWN.has(s.kind) && s.kind !== "overlap");
-    expect(copied.map((s) => s.kind).sort()).toEqual(["account_switch", "couldnt_start", "device_takes", "finished", "followup", "live_check", "memory_move", "project_production", "setup", "share_history", "sign_in"]);
+    expect(copied.map((s) => s.kind).sort()).toEqual(["account_switch", "couldnt_start", "device_takes", "finish_line", "finished", "followup", "live_check", "memory_move", "project_production", "setup", "share_history", "sign_in"]);
     for (const s of copied) {
       const c = ownCardFor(s, deck)!;
       expect(c.key).toBe("card:" + s.id);
@@ -239,7 +239,10 @@ describe("a prompt not read yet is still its session's card", () => {
   it("an agent's plan keeps the web's own card, the one with the plan on it", () => {
     const s = { ...fixture.cards.find((c) => c.kind === "plan")!, ref: "session:rate-limit-plan" } as ServerCard;
     const own = { ...webCard(s, "plan_prompt"), key: "ask:rate-limit-plan@1", title: "rate-limit-plan" };
-    expect(reconcileDeck([own], [s])).toEqual([own]);
+    // It keeps its own face; it only takes the server's project line and
+    // what happens if nobody answers.
+    expect(reconcileDeck([own], [s])).toEqual([{ ...own, ...projectOf(s) }]);
+    expect(reconcileDeck([own], [s])[0].ifNoAnswer).toBe("Nothing happens, it waits.");
   });
   it("a prompt never stands for a card that is no prompt", () => {
     const s = { ...fixture.cards.find((c) => c.kind === "review")!, ref: "session:worker-schema" } as ServerCard;

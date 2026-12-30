@@ -332,11 +332,14 @@ describe("the seeded Nightly chores on a fresh install (judge 9, finding 2)", ()
 });
 
 describe("+ Schedule a task, and the old Schedule window's doors", () => {
-  it("+ Schedule a task opens New on Schedule it instead…", () => {
+  it("+ Schedule a task opens Home's field with Schedule it instead… open under it", async () => {
     expect(view()).toMatch(/id="schedule-task"[^>]*>[\s\S]*?Schedule a task</);
+    const H = await import("../components/home/homeOpen");
+    useUi.getState().openDialogFor("intake", "scheduled");
     S.scheduleATask();
-    expect([useUi.getState().openDialog, useUi.getState().dialogTarget]).toEqual(["new-session", "schedule"]);
-    useUi.getState().closeDialog();
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(H.takeHomeNew()).toEqual({ keep: "schedule" });
+    // The old window's own schedule-first door stays while New's first page does.
     expect(NEW_DIALOG).toContain('s.openDialog === "new-session" && s.dialogTarget === "schedule"');
     expect(NEW_WINDOW).toContain("useState<ScheduleFields | null>(p.scheduleFirst ? defaultSchedule() : null)");
   });

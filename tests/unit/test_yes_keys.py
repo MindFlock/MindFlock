@@ -46,6 +46,7 @@ PINNED = {
     "scope": "plain",  # adds a file to the agent's zone
     "pr_checks": "plain",  # queues the Fix checks prompt
     "overlap": "plain",  # writes down who goes first, merges nothing
+    "finish_line": "plain",  # agrees to a project's points; nothing runs
     # Send work out of this computer: never plain Y.
     "ready_for_pr": "outward",  # opens the PR
     "branch_moved": "outward",  # rebases and pushes

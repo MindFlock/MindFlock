@@ -274,17 +274,27 @@ async def _answer_no(title: str, note: str, request: Request):
 
 
 async def _start_new(
-    text: str, repo_path: str, start_anyway: bool, request: Request, *, name: str = ""
+    text: str,
+    repo_path: str,
+    start_anyway: bool,
+    request: Request,
+    *,
+    name: str = "",
+    plan: str = "",
 ):
     """``POST /api/instances`` in process → ``(status, body)``: a session
     named from the task (or ``name``, when the person chose one), in ``repo_path`` (else the guess the New dialog
-    pre-selects), the text as its first prompt."""
+    pre-selects), the text as its first prompt, on route ``plan`` when one
+    is given."""
     # A shared file on another of your computers, named by its code: fetched
     # before the session starts (it expands the codes as it starts).
     await _server()._hub_prefetch(request, None, text)
     base = name or _session_create.title_from_prompt(text) or "untitled"
     title = await asyncio.to_thread(_session_create.free_title, base)
     payload = {"title": title, "prompt": text, "from_main": True}
+    if plan:
+        # A route the session flies (Start right's, core.start_right).
+        payload["plan"] = plan
     if repo_path:
         payload["repo_path"] = repo_path
     else:

@@ -75,6 +75,7 @@ Core vocabulary (emitted by the server):
 | `run.needs_you` | A team run escalation, once per (run, task, reason, incarnation): stuck after two nudges, ship halted twice, blocked, restart, budget. Never for a dialog (the `needs_input` rule covers it: `clarify` and `session.question`); `session` is the member, `""` for the budget | `new` = reason; `data: {run, task, title, reason, text, detail}` |
 | `run.task_shipped` | A team run member reached its Goes as far as target | `data: {run, task, title, pr_url, detail}` |
 | `run.finished` | A team run's last task finished — once, across restarts | `data: {run, name, shipped, failed, cost_usd, duration_s, detail}` |
+| `projects.changed` | A project's page really changed (a recompute after an event, or an edit), never on a timer; `session` is `""` | `data: {type: "projects", changed: [project id]}` |
 | `flight.changed` | A route (docs/flights.md; a *flight* on the wire) moved: its state, its cursor or its current stop's state changed — for refetching; `session` is the route's session | `data: {id, plan_name, session, state, cursor, step: {id, kind, title, state}, reason, detail}` |
 | `flight.needs_you` | A route needs you: a Wait for me (`you`) stop, a Verify stop with steps open for you, or a failure handed to you — once per stop and round, across restarts. Also a bell row (outbox kind `flight_you`) | as `flight.changed` plus `text`, `items` |
 | `flight.finished` | A route finished (`done`), halted or was stopped (`cancelled`) — once per finish | as `flight.changed` |

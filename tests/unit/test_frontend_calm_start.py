@@ -95,7 +95,16 @@ class TestNewDialog:
         # replaced is gone, 2026-12-01).
         assert 'id="new-describe-help"' in code
         assert "StartsInLine" not in code
-        assert code.index('id="new-describe-help"') < code.index("<RunOptions")
+        # Since 0f8fbc541 page 1 draws no options at all (they were a
+        # batch's, and New takes no batch): the help comes straight after
+        # the box, with no fold between them.
+        assert "<RunOptions" not in code
+        box, help_ = code.index('id="new-describe-text"'), code.index(
+            'id="new-describe-help"'
+        )
+        assert box < help_
+        between = code[box:help_]
+        assert "<details" not in between and "-fold" not in between
 
     def test_page_one_is_only_the_prompt(self):
         # The owner: "too much on that new first page — I should be able to
@@ -103,24 +112,43 @@ class TestNewDialog:
         # or I just create session". Options (Fast-track, "Starts in") draw on
         # page 1 for an Intake batch only; Auto-split lives on the form.
         code = _code(_new())
-        i = code.index("<RunOptions")
-        assert "{batch && (" in code[i - 400 : i]
+        # Options drew on page 1 for an Intake batch only; since 0f8fbc541
+        # New takes no batch (Incoming's Start together goes to Home's
+        # field), so page 1 draws none at all.
+        assert "<RunOptions" not in code
+        assert "batch &&" not in code
         # The Route row sits on the form above its fold (SPEC §7.3: never
         # under More options); Auto-split stays in the fold.
         assert code.index('id="new-ft-row"') < code.index('id="new-advanced"')
         assert code.index('id="new-advanced"') < code.index('id="new-split-row"')
         # Review details first is back for every single-session prompt.
-        assert "const runMode = (page === 1 && draft.listMode) || splitOn;" in code
+        # (A run is now only the form's auto-split: no list mode.)
+        assert "const runMode = splitOn;" in code
 
-    def test_one_session_folds_its_options_with_the_rung_in_the_summary(self):
-        code = _code(_read("components/dialogs/NewList.tsx"))
-        assert 'id="new-options"' in code
-        assert 'className="rt-fold"' in code
-        assert '"Options · Route: " + ROUTE_LABEL[lane]' in code
-        assert "Goes as far as" not in code
-        assert '"mf_new_options_open"' in code
-        # A list keeps every row on screen.
-        assert 'if (many) return <div className="rt-opts">{body}</div>;' in code
+    def test_a_start_shows_each_choice_with_its_value_a_press_away(self):
+        # The promise New's Options fold kept ("a first-time user's New is
+        # one box and three buttons, and the choices are a click away with
+        # their value already on screen"; a list kept every row on screen)
+        # lives in Home's field since 0f8fbc541 took New's batch, the fold's
+        # only user. Each card's choices are chips that show their value
+        # (the route among them), and several lines show their group's two
+        # choices, one PR or each its own and how many at once, by value.
+        code = _code(_read("components/home/PlanCards.tsx"))
+        assert (
+            '<MenuChip icon="route" label={item.route.label || "Just the agent"} title="Route" entries={route} />'
+            in code
+        )
+        assert (
+            '<MenuChip icon="pr" label={g.grouping === "together" ? "One PR for all " + n : "Each its own PR"}'
+            in code
+        )
+        assert (
+            '<MenuChip icon="queue" label={g.concurrency >= n ? "All at once" : g.concurrency + " at a time"}'
+            in code
+        )
+        # New's form keeps one session's Route on screen, above its fold
+        # (test_page_one_is_only_the_prompt); the fold of the batch is gone.
+        assert 'id="new-options"' not in _code(_read("components/dialogs/NewList.tsx"))
 
     def test_split_box_is_absent_on_a_server_that_cannot_split(self):
         code = _code(_read("components/dialogs/SplitCheck.tsx"))
@@ -166,9 +194,8 @@ class TestFirstRun:
         assert 'v !== "1" && v !== "install"' in model
 
     def test_app_never_opens_the_tour(self):
-        """App never opens it: the first-run card's Start shows the one
-        welcome (StepTask's showWelcome), then only the palette, the ? sheet
-        and Settings → General → Help do (pinned in onboarding.test.ts and
+        """App never opens it: only the palette, the ? sheet and Settings →
+        General → Help do (a new install starts on Home; pinned in
         tours.test.ts); seen is the synced `welcome_tour` pref, never a
         per-browser flag."""
         app = _code(_read("App.tsx"))
@@ -177,7 +204,7 @@ class TestFirstRun:
         assert "tourDone" not in store and "mf_tour_done" not in store
         palette = _read("components/palette/CommandPalette.tsx")
         assert "run: () => showWelcome()" in palette and "replayTour" not in palette
-        assert "showWelcome({ agent:" in _read("components/firstrun/StepTask.tsx")
+        assert "showWelcome(" in _read("components/settings/screens/General.tsx")
         assert "shortcuts-tour" in _read("components/palette/ShortcutsSheet.tsx")
 
     def test_setup_has_no_account_test_forms(self):

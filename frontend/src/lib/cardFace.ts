@@ -42,7 +42,8 @@ import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
 import { agentCheckButton, CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
-import type { ServerReview } from "./oneList";
+import type { ProjectLine, ProjectOffer, ServerReview } from "./oneList";
+import { projectOf } from "../components/decisions/kinds/served";
 import { planFace } from "./planPrompt";
 import { alwaysWords, isTrustPrompt, trustWords } from "./promptTruth";
 
@@ -211,6 +212,44 @@ export interface CardFace {
   /** The answer block's model (lib/answerBlock): the served card's, else
    * the copy's own. Drawn instead of the pair and the rows on an ask. */
   answer?: AnswerModel | null;
+  /** The project its session serves, first on the card (w150); null none. */
+  project?: ProjectLine | null;
+  /** What happens if nobody answers, said last ("" an older server's card:
+   * no line). */
+  ifNoAnswer?: string;
+  /** "New project: Invoice export? · Make it · No" on a session's first
+   * card. */
+  offer?: ProjectOffer | null;
+}
+
+/** A project line in words: the name, which point of the finish line it
+ * moves ("point 5 of 6: “…”", "proposed point 2 of 4: “…”" while the finish
+ * line isn't agreed; "" with no finish line yet) and what waits behind it.
+ * Pure. */
+export function projectWords(p: ProjectLine): { name: string; point: string; behind: string } {
+  const s = p.statement;
+  const point = s && s.n && s.of ? (p.proposed ? "proposed " : "") + "point " + s.n + " of " + s.of + (s.text ? ": “" + s.text.trim() + "”" : "") : "";
+  return { name: p.name, point, behind: String(p.behind || "").trim() };
+}
+
+/** "If you don't answer": the server's sentence, and what waits behind it
+ * when that sentence names nothing waiting (the project line is one line;
+ * its second sentence is said here, w152). Pure. */
+export function ifNoWords(text: string, project: ProjectLine | null | undefined): string {
+  const t = String(text || "").trim();
+  const behind = String(project?.behind || "").trim();
+  if (!t || !behind || /\bwaits? with it\b/i.test(t)) return t;
+  return t + " " + behind;
+}
+
+/** The server's project line, what happens if nobody answers and its offer
+ * (w150): the served card's, else the copy's own. Pure. */
+export function servedProject(face: CardFace, card: Pick<DecisionCard, "project" | "ifNoAnswer" | "offer">, server: ServerKeys | null): CardFace {
+  const own = server?.served ? projectOf(server.served) : null;
+  face.project = own?.project || card.project || null;
+  face.ifNoAnswer = own?.ifNoAnswer || card.ifNoAnswer || "";
+  face.offer = own ? own.offer || null : card.offer || null;
+  return face;
 }
 
 /** How many answers a choice card shows as rows before "More…". */
@@ -418,7 +457,7 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return servedStory(withProduction(withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server), card), card, server);
+  return servedProject(servedStory(withProduction(withGap(servedEffects(failedOnce(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), card), server), card, server), card), card, server), card, server);
 }
 
 /** The server's paragraph for the card, its body on every reader (backend

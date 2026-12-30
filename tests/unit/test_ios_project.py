@@ -314,11 +314,22 @@ def test_the_app_knows_every_card_kind_the_relay_sends():
     # One notification category per kind, with that id (CONTRACT.md §4.3).
     from relay.mindflock_relay import config as relay_config
 
+    # The relay delivers open-only kinds too (the phone decrypts them and
+    # shows "Open in MindFlock"); only the answered ones get Yes / No.
     swift = (IOS / "Shared" / "CardNote.swift").read_text(encoding="utf-8")
     listed = re.search(r"static let alertKinds = \[(.*?)\]", swift, re.S).group(1)
     kinds = set(re.findall(r'"([\w-]+)"', listed))
-    assert kinds == set(relay_config.DEFAULT_KINDS) - set(
-        relay_config.DEFAULT_BACKGROUND_KINDS
+    only = re.search(r"static let openOnlyKinds = \[(.*?)\]", swift, re.S).group(1)
+    open_only = set(re.findall(r'"([\w-]+)"', only))
+    assert open_only == {"k-finish"}
+    assert open_only <= set(
+        relay_config.DEFAULT_KINDS
+    ), "an open-only kind the relay never sends"
+    assert (
+        kinds
+        == set(relay_config.DEFAULT_KINDS)
+        - set(relay_config.DEFAULT_BACKGROUND_KINDS)
+        - open_only
     )
 
 

@@ -198,6 +198,13 @@ from the last answer this iPhone had, kept on the iPhone. Then:
 
 - **Try again**, and a new try every 10 seconds by itself, and whenever the
   network changes. When the computer answers, its page comes back.
+  After a short stall the page comes back **as it was**: the card you had
+  open and the words you typed stay, and the page reconnects by itself. The
+  app loads the page afresh only when it no longer answers, when the computer
+  answers at another address, or when the native screen showed for more than
+  2 minutes. A notification you open meanwhile waits, then opens its card on
+  the page that came back. The keyboard goes away while the native screen
+  shows; the words stay in the page.
 - **Use <other computer>** when another connected computer answers (the app
   checks the others with the same signed hello). At launch, if the last
   computer doesn't answer and another does, the app opens the other one and
@@ -318,7 +325,7 @@ doesn't offer it.
 ## Sharing to Dispatch
 
 In Safari (or any app), Share › **MindFlock** sends a link or text to
-Dispatch. The sheet says where it goes (**To: Dispatch on ethan-laptop**, or
+Dispatch. The sheet says where it goes (**To: Dispatch on studio-laptop**, or
 a choice when several computers are connected), shows what goes, and takes
 an optional line of your own. Nothing is sent until you press **Send to
 Dispatch**. Pictures and files are left out, and the sheet says so.
@@ -330,7 +337,7 @@ sheet says to look at Dispatch on the computer instead.
 ## Siri and Shortcuts
 
 - **"Tell my agents with MindFlock"**: asks what to say, then asks *Send …
-  to Dispatch on ethan-laptop?* before it sends.
+  to Dispatch on studio-laptop?* before it sends.
 - **"What needs me in MindFlock"**: the count, and the question on top if
   your Lock Screen setting allows it. When the computer can't be reached, it
   says the last count and when it was from.
@@ -349,11 +356,21 @@ speech recognition the first time.
 
 ## Links
 
-`mindflock://session/<name>`, `mindflock://needs-you`,
+`mindflock://home`, `mindflock://session/<name>`, `mindflock://needs-you`,
+`mindflock://needs-you/<card id>`, `mindflock://projects/<id>`,
 `mindflock://dispatch?text=…` and `mindflock://computers` open the app at
 that place (after Face ID when it is locked). A link never answers, sends or
 connects by itself: a Dispatch link only fills the box, and a pairing link
 asks first. The full list is in [ios-bridge.md](ios-bridge.md#links-mindflock).
+
+### Cards that only open
+
+A finish line (is this what "done" means for the project?) deserves the
+whole page, its points read before you agree, so its notification shows its
+headline and one button, **Open in MindFlock**, which opens that card in the
+page. So does a notification for a kind of card newer than the app: it
+never shows Yes or No it can't stand behind. Fields the app doesn't know are
+ignored, on every native screen and widget.
 
 ## The Lock Screen setting
 

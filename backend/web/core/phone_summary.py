@@ -8,7 +8,13 @@
 
 * ``count`` / ``counts``: THE count every badge reads and its four groups
   (core.decisions ``summary``, i.e. core.needs_you ``overview``: ``blocked``,
-  ``trouble``, ``to_check``, ``yours``).
+  ``trouble``, ``to_check``, ``yours``), and beside them, for one version,
+  the keys the iPhone widgets read: ``needs`` (the count again), ``routes``
+  (sessions on a route now: Routes › Running by itself's route rows still
+  going) and ``incoming`` (Incoming › Arrived: tickets not in a done column,
+  pull requests and issues, each with no session yet, the phone page's
+  rule) — left out while none of those three lists was ever read here,
+  since it is counted from what this computer already holds, never fetched.
 * ``top``: the first card of the list (its order: group, then oldest):
   ``id`` the id the phone answers it by (core.card_answer ``answer_id``),
   ``kind`` its relay kind (null: a card that is never pushed), ``headline``
@@ -81,6 +87,64 @@ def _count(cards: List[dict]) -> dict:
     s = _decisions.summary(cards)
     counts = {str(k): int(v) for k, v in (s.get("counts") or {}).items()}
     return {"count": int(s.get("count") or 0), "counts": counts}
+
+
+def _routes() -> int:
+    """Sessions on a route now: Routes › Running by itself's ``route`` rows
+    still going (core.unattended), the number the phone's pill and the
+    desktop's say. Local stores only."""
+    from backend.web.core import unattended as _unattended
+
+    return sum(
+        1
+        for r in _unattended.running_rows()
+        if r.get("group") == "route" and _unattended.going(r)
+    )
+
+
+def _incoming() -> Optional[int]:
+    """Incoming › Arrived's count by the phone page's rule (tickets not in a
+    done column, pull requests and issues, each with no session yet), from
+    the lists this computer last read (the panels' caches): None when it
+    never read one, so the widget shows no number rather than a false 0.
+    Never fetches."""
+    from backend.web import server as srv
+
+    lists = (
+        (srv._ASSIGNED_TICKETS_CACHE, "tickets"),
+        (srv._OPEN_PRS_CACHE, "prs"),
+        (srv._OPEN_ISSUES_CACHE, "issues"),
+    )
+    seen = False
+    total = 0
+    for cache, key in lists:
+        held = cache.get("v")
+        if not held or not isinstance(held[1], dict):
+            continue
+        seen = True
+        data = held[1]
+        done = set(data.get("done_buckets") or [])
+        for r in data.get(key) or []:
+            if not isinstance(r, dict):
+                continue
+            sess = r.get("session")
+            if sess and (sess in srv.ENGINE.instances or srv._pending_has(sess)):
+                continue
+            if r.get("bucket") and r["bucket"] in done:
+                continue
+            total += 1
+    return total if seen else None
+
+
+def _widget_counts(counted: dict) -> dict:
+    """``counts`` with the iPhone widgets' keys beside the four groups."""
+    counts = dict(counted.get("counts") or {})
+    counts["needs"] = int(counted.get("count") or 0)
+    counts["routes"] = _safe(_routes, 0)
+    incoming = _safe(_incoming, None)
+    if incoming is not None:
+        counts["incoming"] = incoming
+    return counts
 
 
 def _top(cards: List[dict]) -> Optional[dict]:
@@ -273,7 +337,7 @@ def summary() -> dict:
         "at": int(time.time()),
         "computer": {"name": this},
         "count": counted.get("count", 0),
-        "counts": counted.get("counts", {}),
+        "counts": _widget_counts(counted),
         "top": _safe(lambda: _top(cards), None),
         "usage": _safe(_usage, ""),
         "computers": _safe(lambda: _computers(this), []),

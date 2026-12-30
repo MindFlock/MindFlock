@@ -66,75 +66,38 @@ def _wait_listed(srv, title: str, listed: bool, timeout: float = 30.0) -> None:
 # --------------------------------------------------------------------------- #
 @pytest.mark.mf_server(onboarded=False, stub_agent=False)
 def test_first_run(mf_server, page, open_app):
-    """A fresh machine (never onboarded, no agent CLI) opens on the first-run
-    card (Agent · Project · First task) with nothing stacked on it; Esc skips
-    setup and lands on the empty Terminals view with the Finish setting up
-    chip, whose list's agent row opens the checklist that lists the doctor
-    items, offers to install what is missing, and offers a New session."""
+    """A fresh machine (never onboarded, no agent CLI) opens on Home with
+    nothing over it: one line under the heading says no coding agent is
+    here, with an Install button and the one command to run instead. Closing
+    Home shows the empty grid's one line and the way back; no welcome card,
+    tour or Setup chip opens by itself (tests/e2e/test_first_start.py has the
+    counted journey with an agent)."""
     open_app(mf_server)
 
-    first = page.locator(".fr-card")
-    expect(first).to_be_visible(timeout=15_000)
-    expect(first.locator(".fr-stepper")).to_contain_text("Agent")
-    expect(first.locator(".fr-stepper")).to_contain_text("Project")
-    expect(first.locator(".fr-stepper")).to_contain_text("First task")
-    expect(first).to_contain_text("Welcome to your flock")
-    # The real flock flies behind the card (T-085).
-    expect(page.locator(".fr-layer canvas.fr-flock")).to_have_count(1)
-    # The card replaces the Setup modal and the welcome card on a first run:
-    # neither opens under or over it.
-    # (a ui/Dialog is a .ui-dlg-layer; .modal is the old frame.)
+    line = page.locator(".start-line")
+    expect(line).to_have_attribute("data-need", "agent", timeout=20_000)
+    expect(line).to_contain_text("No coding agent on this computer yet.")
+    expect(line.locator("button.sl-install")).to_contain_text("Install")
+    expect(line.locator("code")).to_contain_text("claude")
+    page.wait_for_timeout(3000)  # the old card came about 3 s after open
+    expect(page.locator(".fr-card")).to_have_count(0)
     modals = page.locator(".modal, .ui-dlg-layer")
     assert modals.count() == 0, [
         modals.nth(i).get_attribute("id") for i in range(modals.count())
     ]
 
-    # Skip setup (Esc): the empty Terminals view and the chip, for good.
-    page.keyboard.press("Escape")
-    expect(first).to_have_count(0)
-    expect(page.locator("#empty[data-mode='plain']")).to_be_visible()
-    # Skipping starts no session, so nothing opens by itself: no welcome card
-    # in the corner and no tour (SPEC §10.3).
+    # Behind Home: the empty grid's one line and the way back to Home.
+    page.get_by_role("button", name="Close Home").first.click()
+    empty = page.locator("#empty[data-mode='plain']")
+    expect(empty).to_be_visible(timeout=10_000)
+    expect(empty).to_contain_text("Say what you want done in Home")
+    expect(empty.locator("button")).to_have_count(1)
     expect(page.locator("#welcome-corner")).to_have_count(0)
     expect(page.locator(".coach-layer")).to_have_count(0)
-    chip = page.locator("#setup-chip")
-    expect(chip).to_contain_text(re.compile(r"Setup\s*·\s*\d"), timeout=10_000)
-    page.reload()
-    expect(chip).to_contain_text(re.compile(r"Setup\s*·\s*\d"), timeout=15_000)
-    expect(page.locator(".fr-card")).to_have_count(0)
-    # The chip opens Finish setting up (SPEC §10.2); after Skip setup its
-    # first row is the agent, which opens the Setup checklist.
-    chip.click()
-    agent_row = page.locator('#finish-setup-list .fs-row[data-item="agent"]')
-    expect(agent_row).to_be_visible()
-    agent_row.click()
-    card = page.locator("#setup-dialog")
-    expect(card).to_be_visible()
-
-    # The install button names what is missing (the agent CLI here). Round 5:
-    # the row it fixes is not repeated above it — the button IS the row.
-    install = card.locator("#doctor-install-btn")
-    expect(install).to_be_visible(timeout=30_000)
-    expect(install).to_contain_text("Install")
-    # Every check that blocks getting started, tmux included, is one click
-    # away under "All checks" — never the phone / tailnet extras.
-    card.locator(".setup-allchecks > summary").first.click()
-    items = card.locator(".setup-allchecks ul.doctor-list li.doctor-check")
-    expect(items.first).to_be_visible()
-    labels = [t.strip() for t in items.locator(".doctor-label").all_inner_texts()]
-    assert labels and all(labels), labels
-    assert any("tmux" in t for t in labels), labels
-    assert any("agent" in t.lower() or "claude" in t.lower() for t in labels), labels
-    assert not any(
-        "tailscale" in t.lower() or "mtu" in t.lower() for t in labels
-    ), labels
-
-    # ...and the way forward.
-    new_btn = card.locator("button.setup-new")
-    expect(new_btn).to_be_visible()
-    expect(new_btn).to_contain_text("New session")
-    # `general.onboarded` is derived from the setup checklist now; a fresh
-    # store may omit it entirely. Never true before the first session.
+    expect(page.locator("#setup-chip")).to_have_count(0)
+    empty.locator("button.grid-empty-home").click()
+    expect(page.locator(".start-line")).to_be_visible(timeout=10_000)
+    # Never onboarded before the first session.
     assert mf_server.settings().get("general", {}).get("onboarded") is not True
 
 

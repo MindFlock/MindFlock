@@ -95,3 +95,46 @@ def test_no_component_calls_a_hook_after_an_early_return():
                         "%s:%d %s" % (path.name, j + 1, lines[j].strip()[:60])
                     )
     assert not offenders, "hook called after an early return:\n" + "\n".join(offenders)
+
+
+def _unclosed(css: str) -> list:
+    """Line numbers of the ``{`` that a stylesheet never closes (comments and
+    strings skipped). An unclosed rule makes every rule after it a NESTED rule
+    of that one (CSS nesting): the build and the page still load, and none of
+    them apply."""
+    open_at, line, i, n = [], 1, 0, len(css)
+    while i < n:
+        c = css[i]
+        if c == "\n":
+            line += 1
+        elif css.startswith("/*", i):
+            end = css.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            line += css.count("\n", i, end)
+            i = end
+            continue
+        elif c in "\"'":
+            end = css.find(c, i + 1)
+            end = n if end < 0 else end + 1
+            line += css.count("\n", i, end)
+            i = end
+            continue
+        elif c == "{":
+            open_at.append(line)
+        elif c == "}" and open_at:
+            open_at.pop()
+        i += 1
+    return open_at
+
+
+def test_no_stylesheet_leaves_a_rule_open():
+    """home.css once left ``.home-keep-problem {`` open: the paperclip's,
+    the drop target's and Start right's rules all nested under it and never
+    reached the page (the free-line input drew as a bare browser box)."""
+    assert _unclosed(".a { color: red;\n.b { color: blue; }\n") == [1]
+    assert _unclosed(".a { content: '{'; } /* { */\n") == []
+    bad = {
+        str(p.relative_to(_FRONTEND_SRC)): _unclosed(p.read_text(encoding="utf-8"))
+        for p in _FRONTEND_SRC.rglob("*.css")
+    }
+    assert {k: v for k, v in bad.items() if v} == {}

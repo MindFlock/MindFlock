@@ -43,8 +43,9 @@ describe("the describe box", () => {
     expect(boxes.map((t) => attr(t, "placeholder"))).toContain("e.g. fix the login bug in acme-api");
     // No list shape: typed lines never become a list.
     expect(ALL_CODE).not.toContain("one per line: PAY-412");
-    expect(DESCRIBE).toContain('"What do you want to work on?"');
-    expect(DESCRIBE).toContain('"Starting together — one session per line or ticket ID"');
+    expect(DESCRIBE).toContain("What do you want to work on?");
+    // No batch heading: several at once start from Home's field.
+    expect(DESCRIBE).not.toContain("Starting together");
   });
 
   it("has a Cancel that is a button, never a submit", () => {
@@ -154,14 +155,12 @@ describe("the dialog is two pages with the sentence first", () => {
   });
 
   it("goes on from a BUTTON labelled Start (Enter does the same)", async () => {
-    // Start ↵ is page 1's one primary (the read, then the review); a batch's
-    // still reads "Start N sessions" and starts its rows.
-    const { startLabel } = await import("../lib/runStart");
-    expect(startLabel(3)).toBe("Start 3 sessions");
+    // Start ↵ is page 1's one primary (the read, then the review); New
+    // starts no list any more, so it never reads "Start N sessions".
     const start = tags(FOOTER, "new-describe-start")[0];
     expect(attr(start, "type")).toBe("button");
-    expect(FOOTER).toContain("draft.listMode && draft.count >= 2 ? (");
-    expect(FOOTER).toContain("startLabel(draft.count)");
+    expect(FOOTER).not.toContain("draft.listMode");
+    expect(FOOTER).not.toContain("startLabel(");
     expect(FOOTER).toContain("{START_LABEL}");
   });
 });

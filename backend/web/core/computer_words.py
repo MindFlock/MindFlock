@@ -277,6 +277,16 @@ def find(
     said = lead and (lead.group("at") or lead.group("name"))
     if said and key_of(said) not in taken_keys:
         found.append((lead.start(), lead.end(), said))
+    # "use the rig to export …", "use my laptop for …": the computer, then
+    # the work.
+    use = re.match(
+        r"^\s*(?:please\s+)?use\s+(?:the\s+|my\s+|our\s+)?(?P<name>%s)(?![\w-])"
+        r"\s+(?:to|for)\s+" % names_re,
+        t,
+        re.I,
+    )
+    if use and not found and key_of(use.group("name")) not in taken_keys:
+        found.append((use.start(), use.end(), use.group("name")))
     # "… on (the|my) <name> (computer)", "in a new session on <name>".
     on_re = re.compile(
         r"(?P<pre>(?:%s)?(?:over\s+|right\s+)?)\bon\s+(?:the\s+|my\s+|our\s+)?"

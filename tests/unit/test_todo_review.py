@@ -1241,3 +1241,18 @@ def test_the_claim_is_the_agents_words_as_they_read(monkeypatch):
     monkeypatch.setattr(spoken, "written_for", lambda t, i: None)
     assert R._said(LIVE, _Inst(LIVE), row) == "I committed the changes as on ."
     assert R._said(LIVE, _Inst(LIVE), {}) == ""
+
+
+def test_a_top_level_report_reaches_its_project(client, work, monkeypatch):
+    """A session with no parent reports here, not through the message
+    route: its report still reaches core.projects (a first report proposes
+    the finish line)."""
+    from backend.web.core import projects as _projects
+
+    got = []
+    monkeypatch.setattr(_projects, "note_report", lambda *a, **k: got.append((a, k)))
+    work[LIVE] = {"ahead": 0}
+    _report(client, claims=[{"text": "Export button added", "evidence": "3 passed"}])
+    assert len(got) == 1
+    (title, data, summary), _ = got[0]
+    assert title == LIVE and data["claims"][0]["text"] == "Export button added"

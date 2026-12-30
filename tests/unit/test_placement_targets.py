@@ -76,7 +76,7 @@ def _here(monkeypatch, **over):
         "tools": lambda: [],
         "seat": lambda mode: {"here": False, "why": ""},
         "sessions": lambda: {"total": 6, "by_repo": {}},
-        "identity": lambda: {"device": "laptop", "host": "ethan-laptop"},
+        "identity": lambda: {"device": "laptop", "host": "studio-laptop"},
         "headroom": lambda: _headroom("low", free_mb=300, room=0, cores=0.5),
     }
     probes.update(over)

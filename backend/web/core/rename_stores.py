@@ -165,6 +165,18 @@ def _review_notes(old: str, new: str) -> None:
     m.rename(old, new)
 
 
+def _hand_edits(old: str, new: str) -> None:
+    from backend.web.core import hand_edits as m
+
+    m.rename(old, new)
+
+
+def _session_tickets(old: str, new: str) -> None:
+    from backend.web.core import session_tickets as m
+
+    m.rename(old, new)
+
+
 def _overlap(old: str, new: str) -> None:
     from backend.web.core import overlap as m
 
@@ -363,6 +375,15 @@ def _work_open(old: str, new: str) -> None:
     """Open work a new session carries on stays that session's
     (core.work_open ``carried_to``)."""
     from backend.web.core import work_open as m
+
+    m.rename_session(old, new)
+
+
+def _projects(old: str, new: str) -> None:
+    """A renamed session stays in its project: the name a member is shown
+    under, who proposed the finish line and where a kept decision came from
+    (core.projects; membership itself is by lineage id)."""
+    from backend.web.core import projects as m
 
     m.rename_session(old, new)
 
@@ -790,6 +811,8 @@ def install() -> None:
     register("pr_watch", _pr_watch, files=("pr_watch.json",))
     register("overlap orders", _overlap, files=("overlap_orders.json",))
     register("review notes", _review_notes, files=("review_notes.json",))
+    register("hand edits", _hand_edits, files=("hand_edits.json",))
+    register("session tickets", _session_tickets, files=("session_tickets.json",))
     register("setup_trust", _setup_trust, files=("setup_trust.json",))
     register("held", _held, files=("held.json",))
     register("prompt queue", _prompt_queue, files=("prompt_queues.json",))
@@ -811,6 +834,7 @@ def install() -> None:
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("open work", _work_open, files=("work_open.json",))
     register("ideas", _ideas, files=("ideas.json",))
+    register("projects", _projects, files=("projects.json",))
     register(
         "running by itself", _unattended_stopped, files=("unattended_stopped.json",)
     )

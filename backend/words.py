@@ -735,10 +735,18 @@ _TABLE_JSON = r"""
       "numbers": "The count beside Your list is the items still open."
     },
     {
-      "id": "reports",
-      "name": "Reports",
+      "id": "projects",
+      "name": "Projects",
       "docs": "web-ui.md",
-      "for": "How the work and each project are doing: Projects, Work, Sent back, Usage and Couldn't do.",
+      "for": "Each piece of work and its finish line: which one is slipping, why, and what to tell the person waiting for it.",
+      "rule": "A project is Done only when every point of its finish line has proof: merged, deployed, checked live, or you saying it works. Stuck always means nobody's move.",
+      "numbers": "Every state word and count comes from facts MindFlock already has (merges, deploys, live checks, cards, your answers), across your computers; each fact shows its age."
+    },
+    {
+      "id": "reports",
+      "name": "Numbers",
+      "docs": "web-ui.md",
+      "for": "Projects' numbers: Repositories, Work, Sent back, Usage and Couldn't do.",
       "rule": "Export, at the right of the tabs, saves the open tab as a CSV file.",
       "numbers": "Counted across your computers and kept for 180 days."
     }

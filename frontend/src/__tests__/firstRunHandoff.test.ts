@@ -61,12 +61,9 @@ describe("taking it", () => {
 });
 
 describe("the gate", () => {
-  it("opens on the desktop card's step, saved, or closes as skipped", () => {
+  it("takes the agent the desktop card picked as the default; its step and skip have no card to open", () => {
     expect(GATE_SRC).toContain("const [handoff] = useState(() => takeFirstRunHandoff());");
-    expect(GATE_SRC).toContain('if (handoff.skipped) onClose("skipped");');
-    expect(GATE_SRC).toContain("else if (handoff.step && handoff.step > stored) void saveFirstRun({ step: handoff.step });");
-    expect(GATE_SRC).toContain("initialStep={Math.max(status.first_run.step, handoff.step ?? 1)}");
-    expect(GATE_SRC).toContain('const showing = open && !!status?.first_run && !handoff.skipped;');
-    expect(GATE_SRC).toContain("if (!showing || !status?.first_run) return null;");
+    expect(GATE_SRC).toContain("if (newcomer && handoff.agent) void chooseSetupAgent(handoff.agent)");
+    expect(GATE_SRC).not.toContain("initialStep={Math.max(");
   });
 });

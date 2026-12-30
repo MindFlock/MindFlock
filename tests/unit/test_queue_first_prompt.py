@@ -99,14 +99,30 @@ def test_the_first_send_schedules_one_check_the_second_none(aider):
     assert len(started) == 1
 
 
-def test_a_cli_with_a_prompt_argument_gets_no_check(aider, monkeypatch):
-    """claude's first prompt is its launch argument: a queued one is a later
-    turn, typed by the queue as always."""
+@pytest.mark.parametrize(
+    "box, typed",
+    [
+        ("\x1b[39m❯\xa0\x1b[38;5;240mTry it\x1b[39m", True),  # its empty box
+        ("\x1b[39m❯\xa0half a thought", False),  # a person's words in it
+    ],
+)
+def test_claude_is_checked_by_its_own_box_reader(aider, monkeypatch, box, typed):
+    """claude declares no pattern (its first prompt is its launch argument),
+    but it reads its own box: a queued prompt on a fresh launch goes in once
+    that box is drawn and empty — the same answer Home's agent and the
+    queue's wake read (send_outcome.takes_prompt)."""
     server, sent, shown, started = aider
     monkeypatch.setattr(server.ENGINE.instances["d1"], "Program", "claude")
+    rule = "─" * 40
+    shown[0] = "\n".join(["⏺ Done.", rule, box, rule, "  ? for shortcuts"])
+    monkeypatch.setattr(
+        server._agent_io,
+        "capture_screen",
+        lambda n, colors=False, back=0: (shown[0], None),
+    )
     pq.enqueue("d1", "a later turn")
     server._drain_one_queue("d1")
-    assert sent == ["a later turn"] and started == []
+    assert (sent == ["a later turn"]) is typed and started == []
 
 
 # --------------------------------------------------------------------------- #

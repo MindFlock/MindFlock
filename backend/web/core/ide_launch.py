@@ -29,7 +29,7 @@ import shlex
 import shutil
 import socket
 import subprocess
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from backend import compat
 from backend import log, osenv
@@ -41,7 +41,13 @@ from backend.ticket_ingestion.terminal_launch import (
     wt_command,
 )
 
-__all__ = ["IdeLaunchError", "detect_ides", "ide_installed", "launch_ide"]
+__all__ = [
+    "IdeLaunchError",
+    "detect_ides",
+    "goto_tail",
+    "ide_installed",
+    "launch_ide",
+]
 
 
 class IdeLaunchError(RuntimeError):
@@ -371,23 +377,92 @@ def _linux_terminal_argv(title: str, command: List[str]) -> Optional[List[str]]:
     return [term, "-T", title, "-e", *command]
 
 
-def _launch_gui(spec: Optional[ide_cfg.IdeSpec], argv: List[str], path: str) -> None:
+#: The ``<scheme>://file/<path>:<line>`` URL each VS Code-family editor
+#: answers, for macOS's ``open`` when its shell command is not installed.
+_URL_SCHEMES = {
+    "cursor": "cursor",
+    "code": "vscode",
+    "code-insiders": "vscode-insiders",
+    "codium": "vscodium",
+    "windsurf": "windsurf",
+}
+_JETBRAINS = ("idea", "pycharm", "webstorm", "goland", "clion")
+
+
+def goto_tail(
+    command: str, folder: str, goto: Optional[Tuple[str, int]] = None
+) -> List[str]:
+    """The arguments after the editor's own argv that open ``folder`` — and,
+    with ``goto`` = ``(absolute file, line)``, that file at that line, in
+    the spelling each editor understands. Pure.
+
+    VS Code family: ``<folder> -g <file>:<line>`` (the folder's window, then
+    the line); Zed and Sublime: ``<folder> <file>:<line>``; JetBrains:
+    ``<folder> --line <n> <file>``; Vim, Neovim, Emacs, Micro: ``+<n>
+    <file>``; Helix: ``<file>:<line>``. An editor MindFlock does not know
+    gets the file alone (it opens, at its top)."""
+    if not goto:
+        return [folder]
+    path, line = goto
+    n = max(1, int(line or 1))
+    base = os.path.basename(command or "").lower()
+    if base.endswith(".exe") or base.endswith(".cmd"):
+        base = base.rsplit(".", 1)[0]
+    spec = ide_cfg.spec_for(base)
+    if spec is not None and spec.storage_dirname is not None:
+        return [folder, "-g", "%s:%d" % (path, n)]
+    if base in ("zed", "subl"):
+        return [folder, "%s:%d" % (path, n)]
+    if base in _JETBRAINS:
+        return [folder, "--line", str(n), path]
+    if base in ("nvim", "vim", "vi", "emacs", "micro"):
+        return ["+%d" % n, path]
+    if base == "hx":
+        return ["%s:%d" % (path, n)]
+    return [path]
+
+
+def _url_for(command: str, goto: Optional[Tuple[str, int]]) -> Optional[str]:
+    """``cursor://file/<path>:<line>`` (and kin) for a VS Code-family editor,
+    else None. Pure."""
+    if not goto:
+        return None
+    scheme = _URL_SCHEMES.get(os.path.basename(command or "").lower())
+    if not scheme:
+        return None
+    from urllib.parse import quote
+
+    return "%s://file%s:%d" % (scheme, quote(goto[0]), max(1, int(goto[1] or 1)))
+
+
+def _launch_gui(
+    spec: Optional[ide_cfg.IdeSpec],
+    argv: List[str],
+    path: str,
+    goto: Optional[Tuple[str, int]] = None,
+) -> None:
     # VS Code-family editor under Remote-WSL is its own world (IPC hooks,
     # Windows-side installs) — ``storage_dirname`` is the family marker
     # (cursor/code/codium/windsurf/…).
     is_vscode_family = spec is not None and spec.storage_dirname is not None
+    tail = goto_tail(argv[0], path, goto)
     if is_vscode_family and osenv.os_kind() == "wsl":
-        _launch_gui_wsl_family(spec, argv, path)
+        _launch_gui_wsl_family(spec, argv, path, tail)
         return
 
     if shutil.which(argv[0]):
-        _popen_detached(argv + [path])
+        _popen_detached(argv + tail)
         return
     # macOS: GUI apps are routinely installed without their CLI shim; `open -a`
     # both launches and activates (focuses) the app.
     if osenv.os_kind() == "macos" and spec is not None and spec.macos_app:
         if _macos_app_bundle(spec.macos_app) is not None:
-            _popen_detached(["open", "-a", spec.macos_app, path])
+            url = _url_for(argv[0], goto)
+            if url:
+                _popen_detached(["open", url])
+            else:
+                target = goto[0] if goto else path
+                _popen_detached(["open", "-a", spec.macos_app, target])
             return
     name = spec.name if spec else argv[0]
     raise IdeLaunchError(
@@ -396,7 +471,9 @@ def _launch_gui(spec: Optional[ide_cfg.IdeSpec], argv: List[str], path: str) -> 
     )
 
 
-def _launch_gui_wsl_family(spec: ide_cfg.IdeSpec, argv: List[str], path: str) -> None:
+def _launch_gui_wsl_family(
+    spec: ide_cfg.IdeSpec, argv: List[str], path: str, tail: Optional[List[str]] = None
+) -> None:
     """A VS Code-family editor under Remote-WSL. Two live routes:
 
     1. **An editor window is connected** to this distro (a verified-live IPC
@@ -411,6 +488,7 @@ def _launch_gui_wsl_family(spec: ide_cfg.IdeSpec, argv: List[str], path: str) ->
     launcher script and works standalone; a Linux-side hit is launched as-is.
     """
     base = argv[0]
+    tail = list(tail) if tail else [path]
     on_path = shutil.which(base)
     shim = on_path or _wsl_remote_cli(base)
     hook = _live_ipc_hook(_server_dir_marker(base, shim)) if shim else None
@@ -418,7 +496,7 @@ def _launch_gui_wsl_family(spec: ide_cfg.IdeSpec, argv: List[str], path: str) ->
         _log_route("open %s via shim %s + hook %s", path, shim, hook)
         env = dict(os.environ)
         env["VSCODE_IPC_HOOK_CLI"] = hook
-        _popen_detached([shim, *argv[1:], path], env=env)
+        _popen_detached([shim, *argv[1:], *tail], env=env)
         return
     # No connected window (or no shim to talk to one): Windows-side launcher.
     windows_cli = (
@@ -428,12 +506,12 @@ def _launch_gui_wsl_family(spec: ide_cfg.IdeSpec, argv: List[str], path: str) ->
         _log_route(
             "open %s via windows launcher %s (no live IPC hook)", path, windows_cli
         )
-        _popen_detached([windows_cli, *argv[1:], path])
+        _popen_detached([windows_cli, *argv[1:], *tail])
         return
     if on_path:
         # A Linux-side install with no IPC story — launch it plain.
         _log_route("open %s via plain PATH launch %s", path, on_path)
-        _popen_detached(argv + [path])
+        _popen_detached(argv + tail)
         return
     raise IdeLaunchError(
         "no running %s window is connected to WSL and no Windows-side "
@@ -443,14 +521,19 @@ def _launch_gui_wsl_family(spec: ide_cfg.IdeSpec, argv: List[str], path: str) ->
     )
 
 
-def _launch_terminal(spec: ide_cfg.IdeSpec, argv: List[str], path: str) -> None:
+def _launch_terminal(
+    spec: ide_cfg.IdeSpec,
+    argv: List[str],
+    path: str,
+    goto: Optional[Tuple[str, int]] = None,
+) -> None:
     if shutil.which(argv[0]) is None:
         raise IdeLaunchError(
             "`%s` is not on PATH — install %s, or set your IDE in "
             "Settings → Advanced" % (argv[0], spec.name)
         )
     title = os.path.basename(os.path.normpath(path)) or spec.name
-    wrapped = _terminal_wrap_argv(title, argv + [path])
+    wrapped = _terminal_wrap_argv(title, argv + goto_tail(argv[0], path, goto))
     if wrapped is None:
         raise IdeLaunchError(
             "no terminal emulator found to run `%s` — install gnome-terminal/"
@@ -460,8 +543,14 @@ def _launch_terminal(spec: ide_cfg.IdeSpec, argv: List[str], path: str) -> None:
     _popen_detached(wrapped)
 
 
-def launch_ide(path: str, argv: Optional[List[str]] = None) -> None:
+def launch_ide(
+    path: str,
+    argv: Optional[List[str]] = None,
+    goto: Optional[Tuple[str, int]] = None,
+) -> None:
     """Open ``path`` in the configured IDE (or an explicit ``argv`` override).
+    ``goto`` = ``(absolute file, line)`` also opens that file at that line
+    (:func:`goto_tail`); the caller has checked the file is inside ``path``.
 
     GUI editors get a detached ``Popen`` (with the macOS ``open -a`` fallback);
     terminal editors are wrapped in a per-OS terminal emulator window. Raises
@@ -485,9 +574,9 @@ def launch_ide(path: str, argv: Optional[List[str]] = None) -> None:
     spec = ide_cfg.spec_for(argv[0])
     try:
         if spec is not None and spec.kind == "terminal":
-            _launch_terminal(spec, argv, path)
+            _launch_terminal(spec, argv, path, goto)
         else:
-            _launch_gui(spec, argv, path)
+            _launch_gui(spec, argv, path, goto)
     except IdeLaunchError as err:
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("ide-launch: %s failed for %s: %v", argv[0], path, err)

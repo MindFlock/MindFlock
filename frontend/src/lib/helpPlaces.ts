@@ -39,7 +39,9 @@ export type PlaceReach =
   /** Routes › Running by itself (components/routes/RoutesPage `openRoutes`). */
   | { kind: "running" }
   /** About this page's card on a page (help/AboutPage), by its address. */
-  | { kind: "about"; page: "terminals" };
+  | { kind: "about"; page: "terminals" }
+  /** + New: Home's field with New session chosen (lib/viewMode newSession). */
+  | { kind: "new" };
 
 export interface HelpPlace {
   /** Stable, lower-case: `[a-z0-9._:-]` (the server drops anything else). */
@@ -152,11 +154,11 @@ const UI_PLACES: HelpPlace[] = [
   {
     id: "new.task",
     label: "New session → the task box",
-    caption: "Describe the work in a sentence here; the folder and the start button sit just below.",
+    caption: "Say what you want done here; the cards under it say where it starts, and Enter starts it.",
     keywords: ["describe", "task", "prompt", "what to do", "new session", "start a session", "first session"],
-    target: '[data-tour="new-task"], #new-describe-text',
-    reach: { kind: "dialog", dialog: "new-session" },
-    how: "Click + New in the top bar and type the task in the first box.",
+    target: ".home-input",
+    reach: { kind: "new" },
+    how: "Click + New in the top bar and type the task in Home's field.",
   },
   {
     id: "topbar.intake",

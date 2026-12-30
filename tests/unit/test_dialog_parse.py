@@ -1459,3 +1459,62 @@ def test_parses_dialogs_is_the_parser_capability():
         ).parses_dialogs()
         is False
     )
+
+
+def test_a_prompt_over_the_conversations_name_still_parses():
+    """Claude 2.1.358, live (w152): once claude names its conversation it
+    draws the name into the rule under the prompt ("──── add-page-size-greet
+    ─"). That rule is still a rule: the edit ask parses into its three
+    options, and the card has buttons instead of "It asks you something on
+    its screen"."""
+    screen = _screen("claude_edit_named_2_1_358")
+    d = _claude().parse_dialog(screen)
+    assert d is not None
+    assert d["heading"] == "Edit file"
+    assert d["detail"] == "app.py"
+    assert d["question"] == "Do you want to make this edit to app.py?"
+    assert [o["label"] for o in d["options"]] == [
+        "Yes",
+        "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session",
+        "No",
+    ]
+    assert [o["kind"] for o in d["options"]][0] == "yes"
+    assert d["options"][2]["kind"] == "no"
+    # A named rule is only a rule: text under it is still transcript.
+    assert _claude().parse_dialog(screen + "\n❯ go on\n") is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "────────────────────────── add-page-size-greet ─",
+        "──── invoice-export ────",
+        "────────────────────────────── fix the a4 default ─",
+    ],
+)
+def test_a_rule_with_a_name_in_it_is_a_rule(line):
+    assert dialogs._is_rule(line)
+    assert not dialogs._is_rule("1. Yes, and use the name add-page-size-greet")
+    assert not dialogs._is_rule("── just a dash and some text that runs long")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "claude_edit_file",
+        "claude2_bash",
+        "claude2_tool_use_wide",
+        "claude2_ask_single_w100",
+        "claude358_ask_single",
+        "claude358_perm_up",
+        "claude_plan_2_1_358",
+    ],
+)
+def test_the_conversations_name_under_a_prompt_changes_nothing(name):
+    """Every claude prompt reads the same with its conversation's name drawn
+    in the rule under it as without."""
+    screen = _screen(name).rstrip("\n")
+    named = screen + "\n" + "─" * 60 + " add-page-size-greet ─"
+    plain = _claude().parse_dialog(screen)
+    assert plain is not None
+    assert _claude().parse_dialog(named) == plain

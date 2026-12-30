@@ -20,6 +20,7 @@ from backend.session import tmux
 from backend.web.core import aliases, events
 from backend.web.core import rename
 from backend.web.core import rename_stores  # noqa: F401 — registers the stores
+from backend.web.core import start_right  # noqa: F401 — registers start_right.json
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -399,6 +400,30 @@ def test_stores_move_with_the_rename():
     assert set(lead["workers"]) == {"new", "w2"}
     assert lead["workers"]["w2"] == {"after": ["new"], "why": {"new": "r"}}
     assert lead["planned"] == {"new": ["w3"]}
+
+
+def test_hand_edit_note_and_ticket_chip_follow_the_rename():
+    from types import SimpleNamespace
+
+    from backend.web.core import hand_edits, session_tickets
+
+    hand_edits.note("old", "src/app.py", 7, 7)
+    story = SimpleNamespace(
+        id="123",
+        slug="sc-123",
+        name="Fix it",
+        app_url="https://t.test/123",
+        state="To do",
+    )
+    session_tickets.remember("old", "shortcut", story, now=1.0)
+
+    rename.rename_session(_srv(_Inst("old")), "old", "new")
+
+    assert hand_edits.pending("old") == []
+    line, _ = hand_edits.ride_enter("new")
+    assert "src/app.py line 7" in line
+    assert session_tickets.row_field("old") is None
+    assert session_tickets.row_field("new")["key"] == "sc-123"
 
 
 def test_flights_guests_and_fences_follow():

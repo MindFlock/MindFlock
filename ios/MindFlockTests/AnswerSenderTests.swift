@@ -8,7 +8,7 @@ import XCTest
 /// by its identity.
 final class FakeDecisions: HTTPTransport {
     let identity = Curve25519.Signing.PrivateKey()
-    let origin = Origin("https://ethan-laptop.tail1234.ts.net")!
+    let origin = Origin("https://studio-laptop.tail1234.ts.net")!
     var answerStatus = 200
     var answerJSON: [String: Any] = ["ok": true, "outcome": ""]
     var answerFails: URLError?
@@ -39,7 +39,7 @@ final class FakeDecisions: HTTPTransport {
 
     var computer: Computer {
         let pub = identity.publicKey.rawRepresentation
-        return Computer(id: "p-laptop", name: "ethan-laptop", phoneID: "ph_1", phoneName: "iPhone", pairedOrigin: origin,
+        return Computer(id: "p-laptop", name: "studio-laptop", phoneID: "ph_1", phoneName: "iPhone", pairedOrigin: origin,
                         httpsOrigins: [origin], plainOrigins: [], fingerprint: HelloCheck.fingerprint(of: pub),
                         identityKey: pub.base64EncodedString(), tlsKeySHA256: nil, cookieName: "mf_auth_0123456789ab",
                         canType: true, push: .ready, pairedAt: Date(timeIntervalSince1970: 1_800_000_000))
@@ -65,7 +65,7 @@ final class AnswerSenderTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    let info = ["pairing": "p-laptop", "card": "c_1.0a1b2c3d", "kind": "k-stop", "computer": "ethan-laptop",
+    let info = ["pairing": "p-laptop", "card": "c_1.0a1b2c3d", "kind": "k-stop", "computer": "studio-laptop",
                 "yes": "yes", "yesLabel": "All good", "no": "no", "noLabel": "Not quite…", "session": "docs-refresh"]
 
     func yes() -> NotificationAnswer { NotificationAnswer(info: info, yes: true, reply: nil)! }
@@ -76,16 +76,16 @@ final class AnswerSenderTests: XCTestCase {
     /// address the computer just signed.
     func testYesGoesToTheAnswerRouteOnce() async throws {
         let out = await sender.answer(yes())
-        XCTAssertEqual(out, .sent("Sent to ethan-laptop: All good"))
+        XCTAssertEqual(out, .sent("Sent to studio-laptop: All good"))
         XCTAssertEqual(net.answers.count, 1)
         let (req, body) = try XCTUnwrap(net.answers.first)
-        XCTAssertEqual(req.url?.absoluteString, "https://ethan-laptop.tail1234.ts.net/api/mobile/cards/answer")
+        XCTAssertEqual(req.url?.absoluteString, "https://studio-laptop.tail1234.ts.net/api/mobile/cards/answer")
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer mfp_cred")
         XCTAssertEqual(body as NSDictionary, ["id": "c_1.0a1b2c3d", "kind": "k-stop", "answer": "yes"] as NSDictionary)
         // Pressed again (or iOS hands the action over again): nothing is sent.
         let again = await sender.answer(yes())
-        XCTAssertEqual(again, .already("Sent to ethan-laptop: All good"))
+        XCTAssertEqual(again, .already("Sent to studio-laptop: All good"))
         XCTAssertFalse(again.wasSent)
         XCTAssertEqual(net.answers.count, 1)
     }
@@ -132,19 +132,19 @@ final class AnswerSenderTests: XCTestCase {
         XCTAssertTrue(net.answers.isEmpty)
     }
 
-    /// The computer can't be reached: "Couldn't reach ethan-laptop. Your
+    /// The computer can't be reached: "Couldn't reach studio-laptop. Your
     /// answer was not sent." Never shown as sent, and it can be answered again.
     func testCouldNotReach() async {
         net.helloFails = URLError(.cannotConnectToHost)
         let out = await sender.answer(yes())
-        XCTAssertEqual(out, .notSent("Couldn't reach ethan-laptop. Your answer was not sent."))
+        XCTAssertEqual(out, .notSent("Couldn't reach studio-laptop. Your answer was not sent."))
         XCTAssertFalse(out.wasSent)
         XCTAssertTrue(net.answers.isEmpty)
         net.helloFails = nil
         net.answerFails = URLError(.cannotConnectToHost)
-        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent("Couldn't reach ethan-laptop. Your answer was not sent.")) }
+        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent("Couldn't reach studio-laptop. Your answer was not sent.")) }
         net.answerFails = nil
-        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .sent("Sent to ethan-laptop: All good"), "not sent, so it may go now") }
+        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .sent("Sent to studio-laptop: All good"), "not sent, so it may go now") }
     }
 
     /// No answer came back: it may have arrived, so it is neither called sent
@@ -152,11 +152,11 @@ final class AnswerSenderTests: XCTestCase {
     func testNoWordBackIsNeitherSentNorSentAgain() async {
         net.answerFails = URLError(.timedOut)
         let out = await sender.answer(yes())
-        XCTAssertEqual(out, .unknown(AnswerOutcome.noWordBack("ethan-laptop")))
+        XCTAssertEqual(out, .unknown(AnswerOutcome.noWordBack("studio-laptop")))
         XCTAssertFalse(out.wasSent)
         net.answerFails = nil
         let again = await sender.answer(yes())
-        XCTAssertEqual(again, .already(AnswerOutcome.noWordBack("ethan-laptop")))
+        XCTAssertEqual(again, .already(AnswerOutcome.noWordBack("studio-laptop")))
         XCTAssertEqual(net.answers.count, 1)
     }
 
@@ -165,17 +165,17 @@ final class AnswerSenderTests: XCTestCase {
     func testTheComputersRefusalsAreNotSent() async {
         let cases: [(Int, [String: Any], String)] = [
             (404, ["error": "This question was already answered or has changed", "code": "gone"],
-             AnswerOutcome.gone("ethan-laptop")),
-            (400, ["error": "A No needs a note", "code": "note_required"], AnswerOutcome.noteRequired("ethan-laptop")),
-            (400, ["error": "Open the card", "code": "not_plain"], AnswerOutcome.notPlain("ethan-laptop")),
-            (403, ["error": "This phone may only answer", "code": "answer_only"], AnswerOutcome.answerOnly("ethan-laptop")),
-            (403, ["error": "Not a phone", "code": "not_a_phone"], AnswerOutcome.notAPhone("ethan-laptop")),
-            (409, ["error": "The card is of another kind", "code": "kind"], AnswerOutcome.changedKind("ethan-laptop")),
+             AnswerOutcome.gone("studio-laptop")),
+            (400, ["error": "A No needs a note", "code": "note_required"], AnswerOutcome.noteRequired("studio-laptop")),
+            (400, ["error": "Open the card", "code": "not_plain"], AnswerOutcome.notPlain("studio-laptop")),
+            (403, ["error": "This phone may only answer", "code": "answer_only"], AnswerOutcome.answerOnly("studio-laptop")),
+            (403, ["error": "Not a phone", "code": "not_a_phone"], AnswerOutcome.notAPhone("studio-laptop")),
+            (409, ["error": "The card is of another kind", "code": "kind"], AnswerOutcome.changedKind("studio-laptop")),
             (400, ["error": "Bad request", "code": "bad_request"],
-             "ethan-laptop didn't take this answer: Bad request. Your answer was not sent."),
-            (401, ["error": "This iPhone was signed out", "signed_out": true], AnswerOutcome.signedOut("ethan-laptop")),
-            (404, ["detail": "Not Found"], AnswerOutcome.olderComputer("ethan-laptop")),
-            (405, ["detail": "Method Not Allowed"], AnswerOutcome.olderComputer("ethan-laptop")),
+             "studio-laptop didn't take this answer: Bad request. Your answer was not sent."),
+            (401, ["error": "This iPhone was signed out", "signed_out": true], AnswerOutcome.signedOut("studio-laptop")),
+            (404, ["detail": "Not Found"], AnswerOutcome.olderComputer("studio-laptop")),
+            (405, ["detail": "Method Not Allowed"], AnswerOutcome.olderComputer("studio-laptop")),
         ]
         for (status, json, line) in cases {
             net.answerStatus = status
@@ -202,9 +202,9 @@ final class AnswerSenderTests: XCTestCase {
         net.answerStatus = 500
         net.answerJSON = ["error": "internal"]
         let out = await sender.answer(yes())
-        XCTAssertEqual(out, .unknown(AnswerOutcome.noWordBack("ethan-laptop")))
+        XCTAssertEqual(out, .unknown(AnswerOutcome.noWordBack("studio-laptop")))
         let again = await sender.answer(yes())
-        XCTAssertEqual(again, .already(AnswerOutcome.noWordBack("ethan-laptop")))
+        XCTAssertEqual(again, .already(AnswerOutcome.noWordBack("studio-laptop")))
         XCTAssertEqual(net.answers.count, 1)
     }
 
@@ -225,7 +225,7 @@ final class AnswerSenderTests: XCTestCase {
         let locked = ComputerStore(store: LockedAfterRecord(base: store.store), prefix: "t157",
                                    defaults: UserDefaults(suiteName: "t157-" + UUID().uuidString)!)
         let s = AnswerSender(store: locked, client: PairClient(transport: net), folder: folder)
-        do { let got = await s.answer(yes()); XCTAssertEqual(got, .notSent(AnswerOutcome.noSignIn("ethan-laptop"))) }
+        do { let got = await s.answer(yes()); XCTAssertEqual(got, .notSent(AnswerOutcome.noSignIn("studio-laptop"))) }
         XCTAssertTrue(net.answers.isEmpty)
     }
 
@@ -234,7 +234,7 @@ final class AnswerSenderTests: XCTestCase {
         var c = net.computer
         c.httpsOrigins = [Origin("https://elsewhere.example")!]
         try store.update(c)
-        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent("Couldn't reach ethan-laptop. Your answer was not sent.")) }
+        do { let got = await sender.answer(yes()); XCTAssertEqual(got, .notSent("Couldn't reach studio-laptop. Your answer was not sent.")) }
         XCTAssertTrue(net.answers.isEmpty)
     }
 
@@ -244,16 +244,16 @@ final class AnswerSenderTests: XCTestCase {
         original.title = "docs-refresh"
         original.body = "Step 3 of 5 is done"
         original.categoryIdentifier = "k-stop.abc"
-        let failed = NotificationHub.outcomeContent(.notSent(AnswerOutcome.couldNotReach("ethan-laptop")),
+        let failed = NotificationHub.outcomeContent(.notSent(AnswerOutcome.couldNotReach("studio-laptop")),
                                                     original: original, info: info)
-        XCTAssertEqual(failed.body, "Couldn't reach ethan-laptop. Your answer was not sent.")
+        XCTAssertEqual(failed.body, "Couldn't reach studio-laptop. Your answer was not sent.")
         XCTAssertEqual(failed.title, "docs-refresh")
         XCTAssertEqual(failed.categoryIdentifier, "", "no answer buttons on the outcome")
         XCTAssertEqual((failed.userInfo["mf"] as? [String: String])?["outcome"], "not-sent")
         let sent = NotificationHub.outcomeContent(.sent("PR #412 opened into main"), original: original, info: info)
         XCTAssertEqual(sent.body, "PR #412 opened into main")
         XCTAssertEqual((sent.userInfo["mf"] as? [String: String])?["outcome"], "sent")
-        let unknown = NotificationHub.outcomeContent(.unknown(AnswerOutcome.noWordBack("ethan-laptop")), original: original, info: info)
+        let unknown = NotificationHub.outcomeContent(.unknown(AnswerOutcome.noWordBack("studio-laptop")), original: original, info: info)
         XCTAssertFalse(unknown.body.contains("Sent"))
     }
 }
@@ -300,7 +300,7 @@ final class RetireTests: XCTestCase {
     func scan(_ net: FakeComputer) -> PairLink {
         let secret = String(repeating: "5a", count: 32)
         net.pushSecret = Data(hex: secret)
-        return try! PairLink.parse("https://ethan-laptop.tail1234.ts.net/pair#AbCdEfGhIjKlMnOpQrStUvWxYz012345.\(net.fingerprint).\(secret)",
+        return try! PairLink.parse("https://studio-laptop.tail1234.ts.net/pair#AbCdEfGhIjKlMnOpQrStUvWxYz012345.\(net.fingerprint).\(secret)",
                                    source: .scan).get()
     }
 

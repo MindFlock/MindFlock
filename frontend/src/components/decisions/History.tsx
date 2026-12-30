@@ -8,9 +8,8 @@
  * A server too old to keep the record: the answers given in this browser
  * (components/decisions/AnswerHistory) instead. Pure helpers first. */
 
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../api/client";
 import { ANSWERS_KEY, type ServerAnswer } from "../../lib/oneList";
+import { AfterSteps, parseAfter, parseAnswers, useServerAnswers } from "./AfterSteps";
 import { answeredWhen } from "../../lib/answerLog";
 import { CHANGE_THIS, changeAt } from "../../lib/changeAt";
 import { openSettings } from "../../lib/openSettings";
@@ -41,21 +40,8 @@ export function fromWords(source: string): string {
   return source === "phone" ? "on your phone" : "";
 }
 
-/** The record from a body of `GET /api/decisions?answers=1`; null when the
- * server keeps none (an older one). Pure. */
-export function parseAnswers(body: unknown): ServerAnswer[] | null {
-  const b = (body && typeof body === "object" ? body : {}) as { answers?: unknown };
-  if (!Array.isArray(b.answers)) return null;
-  return b.answers.filter((a): a is ServerAnswer => !!a && typeof a === "object" && typeof (a as ServerAnswer).said === "string");
-}
-
-async function fetchAnswers(): Promise<ServerAnswer[] | null> {
-  try {
-    return parseAnswers(await api("/api/decisions?answers=1"));
-  } catch {
-    return null;
-  }
-}
+/** The record from a body of `GET /api/decisions?answers=1` (AfterSteps). */
+export { parseAnswers };
 
 /** A question no agent asked (Can mac-mini take sessions…?): the answer is
  * changed where its own No line said, in Settings (lib/changeAt). */
@@ -70,9 +56,8 @@ function ChangeThis({ kind }: { kind: string }) {
 }
 
 export function YourAnswers({ nameOf, onOpen }: { nameOf(t: string): string; onOpen(t: string): void }) {
-  const q = useQuery({ queryKey: ANSWERS_KEY, queryFn: fetchAnswers, staleTime: 5_000 });
-  if (q.isLoading) return null;
-  const rows = q.data;
+  const rows = useServerAnswers();
+  if (rows === undefined) return null;
   // A server that keeps no record: this browser's own.
   if (!rows) return <AnswerHistory nameOf={nameOf} onOpen={onOpen} />;
   const now = Date.now();
@@ -104,6 +89,7 @@ export function YourAnswers({ nameOf, onOpen }: { nameOf(t: string): string; onO
                 ) : (
                   <ChangeThis kind={a.kind} />
                 )}
+                {!a.undone && <AfterSteps steps={parseAfter(a.after)} now={now} />}
               </li>
             );
           })}

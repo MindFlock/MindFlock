@@ -312,6 +312,12 @@ export interface DecisionCard {
    * was drawn from its copy or the stack matched it to one. */
   story?: string;
   storyFrom?: string;
+  /** The server's project line, what happens if nobody answers and the
+   * offer to make a project (w150), when the card was drawn from its copy
+   * or the stack matched it to one. */
+  project?: import("./oneList").ProjectLine | null;
+  ifNoAnswer?: string;
+  offer?: import("./oneList").ProjectOffer | null;
   /** A dialog MindFlock could not read as data: the card shows the
    * session's own terminal, live (components/decisions/QuestionBlock
    * LiveTerm). */

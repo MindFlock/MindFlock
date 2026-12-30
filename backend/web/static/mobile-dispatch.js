@@ -900,41 +900,46 @@ var MindFlockDispatch = (function () {
     f.value = (f.value.trim() ? f.value.replace(/\s*$/, " ") : "") + words;
     paintCount();
   }
-  function listen() {
+  // One way to listen, for Dispatch's box and Home's field (mobile-thread.js):
+  // onWords gets each finished phrase, onState(listening) each change.
+  // Returns a handle with stop(), or null when there is no way to listen.
+  function startSpeech(onWords, onState) {
     var A = appSpeech();
-    if (A && !D.listening) {
-      D.listening = true;
-      D.rec = { app: true };
-      paint();
-      A.startSpeech("", function (text, final) { if (final) addWords(text); }).then(function (r) {
-        if (!r.ok) { D.listening = false; D.rec = null; paint(); }
+    if (A) {
+      onState(true);
+      A.startSpeech("", function (text, final) { if (final) onWords(text); }).then(function (r) {
+        if (!r.ok) onState(false);
       });
-      return;
+      return { stop: function () { A.stopSpeech(); onState(false); } };
     }
     var R = Recognizer();
-    if (!R || D.listening) return;
+    if (!R) return null;
     var r = new R();
     r.continuous = true;
     r.interimResults = false;
-    r.onstart = function () { D.listening = true; paint(); };
-    r.onend = function () { D.listening = false; D.rec = null; paint(); };
-    r.onerror = function () { D.listening = false; paint(); };
+    r.onstart = function () { onState(true); };
+    r.onend = function () { onState(false); };
+    r.onerror = function () { onState(false); };
     r.onresult = function (ev) {
-      var f = D.els && D.els.field;
-      if (!f) return;
       for (var k = ev.resultIndex; k < ev.results.length; k++) {
         if (!ev.results[k].isFinal) continue;
         var words = String(ev.results[k][0].transcript || "").trim();
-        if (words) f.value = (f.value.trim() ? f.value.replace(/\s*$/, " ") : "") + words;
+        if (words) onWords(words);
       }
-      paintCount();
     };
-    D.rec = r;
-    try { r.start(); } catch (e) { D.rec = null; }
+    try { r.start(); } catch (e) { return null; }
+    return { stop: function () { try { r.stop(); } catch (e) { /* already stopped */ } } };
+  }
+  function listen() {
+    if (D.listening) return;
+    D.rec = startSpeech(addWords, function (on) {
+      D.listening = on;
+      if (!on) D.rec = null;
+      paint();
+    });
   }
   function stopListening() {
-    if (D.rec && D.rec.app) { D.rec = null; D.listening = false; var A = appSpeech(); if (A) A.stopSpeech(); paint(); return; }
-    if (D.rec) try { D.rec.stop(); } catch (e) { /* already stopped */ }
+    if (D.rec) D.rec.stop();
   }
   // Text shared to the page (mobile-bridge.js: the manifest's share_target
   // or the app's share sheet): Dispatch opens with it in the box, not sent.
@@ -947,6 +952,8 @@ var MindFlockDispatch = (function () {
     var p = D.pending;
     if (!p) return;
     D.pending = null;
+    var T = window.MindFlockThread;
+    if (T && T.ready && T.ready() && T.prefill) return T.prefill(p.text, p.note);
     show(false);
     if (p.text) { D.els.field.value = p.text; paintCount(); }
     if (p.note) { D.error = p.note; paint(); }
@@ -958,7 +965,11 @@ var MindFlockDispatch = (function () {
     if (!home || document.getElementById("dsp-bar")) return;
     var bar = el("div", "dsp-bar");
     bar.id = "dsp-bar";
-    var open = button("dsp-bar-open", "", function () { show(false); });
+    // Home's thread first (mobile-thread.js), where everything sent is kept;
+    // Dispatch full screen on a server without Home.
+    // Opened with an entry of its own, so the phone's Back closes it.
+    var thread = function (mode) { var T = window.MindFlockThread; return !!(T && T.ready && T.ready() && (T.open || T.show)(mode)); };
+    var open = button("dsp-bar-open", "", function () { if (!thread()) show(false); });
     open.appendChild(icon("send", 16));
     open.appendChild(el("span", "", "Tell your agents anything\u2026"));
     bar.appendChild(open);
@@ -969,6 +980,7 @@ var MindFlockDispatch = (function () {
       bar.appendChild(mic);
     }
     var plus = button("dsp-round", "", function () {
+      if (thread("new")) return;
       var n = document.getElementById("home-new");
       if (n) n.click();
     });
@@ -1277,6 +1289,7 @@ var MindFlockDispatch = (function () {
 
   return {
     mount: mount, show: show, hide: hide, prefill: prefill, hooks: hooks,
+    upload: upload, canSpeak: canSpeak, startSpeech: startSpeech,
     verbOnName: verbOnName, verbQuestion: verbQuestion,
     kindAction: kindAction, serverCommandText: serverCommandText, keepDraft: keepDraft, keptDraft: keptDraft,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,

@@ -126,7 +126,8 @@ def test_the_harness_stands_in_for_what_flockhome_and_the_page_do():
     poll = MOBILE[MOBILE.index("  function poll() {") :]
     poll = poll[: poll.index("\n  }\n")]
     assert "        flockHome();\n        workSync();" in poll
-    paint = MOBILE[MOBILE.index("  function v1Paint(") :][:200]
+    # (past its first line, the press gate's)
+    paint = MOBILE[MOBILE.index("  function v1Paint(") :][:400]
     assert "H.refresh();" in paint
     assert re.search(
         r"schedulePoll\(\);\n  document\.addEventListener\(\"visibilitychange\", function \(\) \{\n"

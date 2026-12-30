@@ -1,5 +1,5 @@
-/** The New dialog's runs, pure half (lib/runStart): reading a batch's box,
- * the rows, ✕, the POST /api/runs body (SPEC §5), the auto-split's N, the
+/** Runs, pure half (lib/runStart): reading a box of lines and ticket IDs,
+ * the POST /api/runs body (SPEC §5), the auto-split's N, the
  * button and the sentence — and that a typed box is still exactly today's
  * single session. */
 import { describe, expect, it } from "vitest";
@@ -7,19 +7,13 @@ import {
   clampConcurrency,
   clampSplit,
   defaultLaneFor,
-  fallbackName,
   isTicketToken,
-  itemRows,
   localItems,
-  removeItem,
-  requestItems,
   runBody,
   startLabel,
   startTogetherText,
   summarySentence,
-  type PreviewResponse,
 } from "../lib/runStart";
-import { optionsSummary } from "../components/dialogs/NewList";
 
 describe("one plain line is today's single session", () => {
   const one = localItems("fix the login bug in acme-api");
@@ -118,56 +112,6 @@ describe("reading the box", () => {
   });
 });
 
-describe("the rows and ✕", () => {
-  const preview: PreviewResponse = {
-    items: [
-      {
-        kind: "ticket",
-        source: "jira-payments",
-        id: "PAY-412",
-        ref: "PAY-412",
-        title: "Retry refund webhooks",
-        repo: "quickpay",
-      },
-      { kind: "ticket", ref: "PAY-999", error: "not found in any source" },
-      { kind: "task", text: "Per-user rate limit", repo: "quickpay" },
-    ],
-    name_suggestion: "Q4 payments",
-  };
-
-  it("the server's reading when it has one; an unresolved ticket stays red", () => {
-    const rows = itemRows([], preview, "fallback", (k) => "<" + k + ">");
-    expect(rows.map((r) => [r.kind, r.ref, r.title, r.where, r.error])).toEqual([
-      ["ticket", "PAY-412", "Retry refund webhooks", "<jira-payments>", ""],
-      ["ticket", "PAY-999", "", "", "not found in any source"],
-      ["task", "", "Per-user rate limit", "quickpay", ""],
-    ]);
-  });
-
-  it("placeholders from the local reading while the server answers", () => {
-    const rows = itemRows(localItems("PAY-1\ndo it"), null, "quickpay");
-    expect(rows.map((r) => [r.kind, r.pending, r.where])).toEqual([
-      ["ticket", true, ""],
-      ["task", false, "quickpay"],
-    ]);
-  });
-
-  it("✕ takes a task's line, or a ticket's token (and an emptied line)", () => {
-    const text = "PAY-412 PAY-415\nRate limit\nPAY-419";
-    expect(removeItem(text, { kind: "task", token: "Rate limit" })).toBe("PAY-412 PAY-415\nPAY-419");
-    expect(removeItem(text, { kind: "ticket", token: "PAY-412" })).toBe("PAY-415\nRate limit\nPAY-419");
-    expect(removeItem(text, { kind: "ticket", token: "PAY-419" })).toBe("PAY-412 PAY-415\nRate limit");
-    expect(removeItem("A-1, A-2, A-3", { kind: "ticket", token: "A-2" })).toBe("A-1, A-3");
-  });
-
-  it("never sends an unresolved row, and sends only §5's fields", () => {
-    expect(requestItems(preview)).toEqual([
-      { kind: "ticket", source: "jira-payments", id: "PAY-412" },
-      { kind: "task", text: "Per-user rate limit" },
-    ]);
-  });
-});
-
 describe("POST /api/runs body (SPEC §5)", () => {
   it("matches the contract", () => {
     expect(
@@ -232,13 +176,6 @@ describe("POST /api/runs body (SPEC §5)", () => {
     expect(startLabel(1)).toBe("Create session");
   });
 
-  it("a name when the server suggested none", () => {
-    expect(fallbackName(localItems("Per-user rate limit on the webhooks\nb"))).toBe(
-      "Per-user rate limit on"
-    );
-    expect(fallbackName(localItems("PAY-1 PAY-2"))).toBe("PAY tickets");
-    expect(fallbackName(localItems("PAY-1 #3"))).toBe("Batch");
-  });
 });
 
 describe("the sentence", () => {
@@ -299,7 +236,7 @@ describe("the sentence", () => {
 });
 
 describe("Intake → Start together", () => {
-  it("one line: the tracker's ID, else the slug, else the link", () => {
+  it("one line a ticket (a card each in Home's field): the tracker's ID, else the slug, else the link", () => {
     expect(
       startTogetherText([
         { slug: "jira-PAY-412", id: "PAY-412" },
@@ -307,16 +244,6 @@ describe("Intake → Start together", () => {
         { slug: "Fix the thing", url: "https://app.shortcut.com/x/story/9", id: "9" },
         { slug: "", id: 77 },
       ])
-    ).toBe("PAY-412 sc-21 https://app.shortcut.com/x/story/9 77");
-  });
-});
-
-describe("the single-session Options fold", () => {
-  it("names the route it is hiding, and says when it will ask first", () => {
-    // A closed fold must still say what a start does: New's first page is
-    // one box, and the summary is the only trace of the choice under it.
-    expect(optionsSummary("leave", false)).toBe("Options · Route: Just the agent");
-    expect(optionsSummary("pr", false)).toBe("Options · Route: Open a PR");
-    expect(optionsSummary("commit", true)).toBe("Options · Route: Commit, asks first");
+    ).toBe("PAY-412\nsc-21\nhttps://app.shortcut.com/x/story/9\n77");
   });
 });

@@ -1,11 +1,13 @@
-/** Opening Home, and where the person left it (in app.js: the grid's Home
- * pane may be the first thing on screen, so this decides before anything of
- * Home is fetched). MindFlock opens where it was left, never forced; on the
- * first day (no sessions yet) it opens on Home. */
+/** Opening Home (in app.js: the grid's Home pane may be the first thing on
+ * screen, so this decides before anything of Home is fetched). Opening the
+ * app lands on Home, "Home + what needs me" (the owner's pick), unless the
+ * address names a place: a session, a page, a deep link. A reload of a page
+ * that named one stays there. Within a visit, a click off Home goes where it
+ * was clicked (lib/wentElsewhere), and Home stays closed until opened. */
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useUi, windowKey } from "../../state/store";
-import { useConfig, useInstances } from "../../state/queries";
+import { useConfig } from "../../state/queries";
 import { selectWindow } from "../../lib/sessionActions";
 import { HOME_TOGGLE_EVENT } from "../../lib/keymap";
 import { dropHeldKeys, holdKeysForHome } from "./heldKeys";
@@ -13,23 +15,15 @@ import { onWentElsewhere } from "../../lib/wentElsewhere";
 
 export const HOME_WINDOW = windowKey("home");
 
-/** "1" open, "0" closed; unset until the first day decides. */
-const KEEP = "mf.home.open";
+/** The address the page opened with, read when this module loads: the
+ * app writes the view's own hash (lib/surfaceHash, `#terminals`) into a bare
+ * address as soon as it mounts, before Home's config has come. */
+const OPENED_AT = typeof location !== "undefined" ? location.hash : "";
 
-function kept(): string | null {
-  try {
-    return localStorage.getItem(KEEP);
-  } catch {
-    return null;
-  }
-}
-
-function keep(open: boolean): void {
-  try {
-    localStorage.setItem(KEEP, open ? "1" : "0");
-  } catch {
-    /* private mode: the day decides each time */
-  }
+/** Whether an address names a place to open on (anything but none, or
+ * Home's own #home). Pure. */
+export function namesPlace(hash: string): boolean {
+  return !!hash && hash !== "#" && hash !== "#home";
 }
 
 /** Where Home opens: "over" the grid, large (so a terminal someone is
@@ -99,7 +93,11 @@ function leaveHomeAddress(by: "back" | "away"): void {
   try {
     if (location.hash !== "#home") return;
     if (by === "back" && ours) history.back();
-    else history.replaceState(history.state, "", location.pathname + location.search);
+    // The place under it, said in the address: Home open large sits on
+    // Terminals (showHome), lib/surfaceHash's TERMINALS_HASH; a click to
+    // another view has its hash written by lib/surfaceHash. A bare address
+    // opens on Home, and a reload of where the person went stays there.
+    else history.replaceState(history.state, "", location.pathname + location.search + (useUi.getState().view === "grid" ? "#terminals" : ""));
   } catch {
     /* a sandboxed frame: the app still works */
   }
@@ -113,8 +111,8 @@ export function homeLeftAway(): boolean {
 // A click elsewhere goes there (lib/wentElsewhere): a tab (Terminals too),
 // a row, a link or notification, a key that does the same, Back. Home open
 // large gets out of the way; its words stay in the field's draft (topBoxDraft)
-// for the next time it opens, and it stays closed after a reload (the kept
-// "mf.home.open" follows). The tile is a tile like any other: not touched.
+// for the next time it opens, and a reload of where it went stays there (the
+// address names it). The tile is a tile like any other: not touched.
 onWentElsewhere(() => setOver(false, "away"));
 
 /** Whether Home is open over the grid. */
@@ -154,7 +152,13 @@ function showHome(push: boolean): void {
   if (page) ui.closeDialog();
   if (ui.view !== "grid") ui.setView("grid");
   if (homePlace() === "tile") return openTile();
-  if (!over && push && !page) pushHomeAddress();
+  // Already open (the first screen is Home): the person asking for it again
+  // (its row, a key) means its field, ready to type.
+  if (over && push) {
+    if (typeof document !== "undefined") document.querySelector<HTMLTextAreaElement>("section.home-over .home-input")?.focus();
+    return;
+  }
+  if (push && !page) pushHomeAddress();
   setOver(true);
 }
 
@@ -166,10 +170,13 @@ export function homeOnScreen(): boolean {
 }
 
 /** What + New asked Home's field for: New session chosen, with these words
- * or this project. Taken once, by the field (now, or when it mounts). */
+ * or this project, and maybe one of Options' panels open ("schedule":
+ * Incoming › Scheduled's "+ Schedule a task"). Taken once, by the field
+ * (now, or when it mounts). */
 export interface HomeNew {
   text?: string;
   repo?: string;
+  keep?: "schedule" | "setup";
 }
 let wantNew: HomeNew | null = null;
 const newSubs = new Set<() => void>();
@@ -189,6 +196,29 @@ export function openHomeNew(w: HomeNew = {}): void {
   wantNew = w;
   openHome();
   for (const f of [...newSubs]) f();
+}
+
+/** Home at one entry of its thread: Incoming's ticket that waits in Home
+ * for a few answers (the start's `home`, its entry id). The thread brings
+ * it to the middle (now, or once a poll has it); taken once. */
+let wantAt: string | null = null;
+const atSubs = new Set<() => void>();
+export function onHomeAt(f: () => void): () => void {
+  atSubs.add(f);
+  return () => void atSubs.delete(f);
+}
+export function peekHomeAt(): string | null {
+  return wantAt;
+}
+export function takeHomeAt(): string | null {
+  const w = wantAt;
+  wantAt = null;
+  return w;
+}
+export function openHomeAt(id: string): void {
+  wantAt = id || null;
+  openHome();
+  for (const f of [...atSubs]) f();
 }
 
 /** Ctrl+Shift+Space: Home, or away from it when it is open large. */
@@ -217,29 +247,18 @@ export function liftHome(): void {
   setOver(true);
 }
 
-/** Left open: open at once. Never decided: Home when there are no sessions
- * yet. Then every open and close is kept. Not for a guest link. */
+/** Opening the app: Home, unless the address the page opened with names a
+ * place (a link to #home opens it too: the phone, a note, a bookmark). Not
+ * for a guest link. */
 export function useHomeKeep(): void {
   const { data: config } = useConfig();
-  const { data: instances } = useInstances();
-  const tile = useUi((s) => s.specialOpen.includes("home"));
-  const open = useHomeOver() || tile;
   const guest = !!config?.guest;
-  const read = instances !== undefined && config !== undefined;
   useEffect(() => {
-    // A link to #home opens it too (the phone, a note, a bookmark).
-    const linked = location.hash === "#home";
-    if ((linked || kept() === "1") && !guest && config !== undefined) showHome(false);
+    if (config === undefined || guest) return;
+    // With its own entry (#home), as a person's open takes: a reload is Home
+    // again, and Back closes it instead of leaving MindFlock on a fresh tab.
+    if (!namesPlace(OPENED_AT)) showHome(true);
   }, [guest, config !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!read || guest || kept() !== null) return;
-    const none = instances.length === 0;
-    if (none) showHome(false);
-    keep(none);
-  }, [read]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (read && !guest && kept() !== null) keep(open);
-  }, [open, read, guest]);
   useEffect(() => {
     if (guest) return;
     window.addEventListener(HOME_TOGGLE_EVENT, toggleHome);

@@ -8,6 +8,9 @@
    "glyph": "k-account",
    "headline": "The account_switch card: what happened, in a sentence",
    "id": "account_switch-5b534ae4d2b4",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "account_switch",
    "look_at": {
     "text": "The one thing to look at"
@@ -39,6 +42,9 @@
    "glyph": "k-paused",
    "headline": "The budget card: what happened, in a sentence",
    "id": "budget-f9181283e336",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "budget",
    "look_at": {
     "text": "The one thing to look at"
@@ -89,6 +95,9 @@
    "glyph": "k-question",
    "headline": "The choice card: what happened, in a sentence",
    "id": "choice-03cff4ae438c",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "choice",
    "look_at": {
     "text": "The one thing to look at"
@@ -113,6 +122,9 @@
    "glyph": "k-move",
    "headline": "The memory card: what happened, in a sentence",
    "id": "memory-d8a1fc280088",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "memory",
    "look_at": {
     "text": "The one thing to look at"
@@ -130,7 +142,7 @@
     "title": "s-memory"
    },
    "short": "The memory card: what happened, in a\u2026",
-   "since": 1799997180.0,
+   "since": 1799997240.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -148,6 +160,9 @@
    "glyph": "k-move",
    "headline": "The memory_move card: what happened, in a sentence",
    "id": "memory_move-18a30aea534c",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "memory_move",
    "look_at": {
     "text": "The one thing to look at"
@@ -161,7 +176,7 @@
    "ref": "card:memory_move-18a30aea534c",
    "session": null,
    "short": "The memory_move card: what happened\u2026",
-   "since": 1799997240.0,
+   "since": 1799997300.0,
    "subject": "mac-mini",
    "yes": {
     "careful": false,
@@ -179,6 +194,9 @@
    "glyph": "k-paused",
    "headline": "The paused card: what happened, in a sentence",
    "id": "paused-1496b2b995f6",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "paused",
    "look_at": {
     "text": "The one thing to look at"
@@ -196,7 +214,7 @@
     "title": "s-paused"
    },
    "short": "The paused card",
-   "since": 1799997360.0,
+   "since": 1799997420.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -214,6 +232,9 @@
    "glyph": "k-permission",
    "headline": "The permission card: what happened, in a sentence",
    "id": "permission-a32cfe2deed3",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "permission",
    "look_at": {
     "text": "The one thing to look at"
@@ -231,7 +252,7 @@
     "title": "s-permission"
    },
    "short": "The permission card: what happened, in\u2026",
-   "since": 1799997420.0,
+   "since": 1799997480.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -249,6 +270,9 @@
    "glyph": "k-plan",
    "headline": "The plan card: what happened, in a sentence",
    "id": "plan-4641a496d27c",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "plan",
    "look_at": {
     "text": "The one thing to look at"
@@ -266,7 +290,7 @@
     "title": "s-plan"
    },
    "short": "The plan card: what happened, in a\u2026",
-   "since": 1799997480.0,
+   "since": 1799997540.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -284,6 +308,9 @@
    "glyph": "k-question",
    "headline": "The project_production card: what happened, in a sentence",
    "id": "project_production-c95a04f512ec",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "project_production",
    "look_at": {
     "text": "The one thing to look at"
@@ -297,7 +324,7 @@
    "ref": "card:project_production-c95a04f512ec",
    "session": null,
    "short": "The project_production card: what\u2026",
-   "since": 1799997600.0,
+   "since": 1799997660.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -315,6 +342,9 @@
    "glyph": "k-question",
    "headline": "The question card: what happened, in a sentence",
    "id": "question-470ae3a3bf5e",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "question",
    "look_at": {
     "text": "The one thing to look at"
@@ -332,7 +362,7 @@
     "title": "s-question"
    },
    "short": "The question card: what happened, in a\u2026",
-   "since": 1799997660.0,
+   "since": 1799997720.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -350,6 +380,9 @@
    "glyph": "k-ship",
    "headline": "The ready_for_pr card: what happened, in a sentence",
    "id": "ready_for_pr-16cde5d23659",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "ready_for_pr",
    "look_at": {
     "text": "The one thing to look at"
@@ -367,7 +400,7 @@
     "title": "s-ready-for-pr"
    },
    "short": "Ready for a PR",
-   "since": 1799997720.0,
+   "since": 1799997780.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -385,6 +418,9 @@
    "glyph": "k-permission",
    "headline": "The scope card: what happened, in a sentence",
    "id": "scope-d59140d4e9c5",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "scope",
    "look_at": {
     "text": "The one thing to look at"
@@ -402,7 +438,7 @@
     "title": "s-scope"
    },
    "short": "The scope card: what happened, in a\u2026",
-   "since": 1799997900.0,
+   "since": 1799997960.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -420,6 +456,9 @@
    "glyph": "k-permission",
    "headline": "The setup card: what happened, in a sentence",
    "id": "setup-f2cefd3d6055",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "setup",
    "look_at": {
     "text": "The one thing to look at"
@@ -437,7 +476,7 @@
     "title": "s-setup"
    },
    "short": "The setup card: what happened, in a\u2026",
-   "since": 1799997960.0,
+   "since": 1799998020.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -455,6 +494,9 @@
    "glyph": "k-account",
    "headline": "The share_history card: what happened, in a sentence",
    "id": "share_history-ec293888813e",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "share_history",
    "look_at": {
     "text": "The one thing to look at"
@@ -468,7 +510,7 @@
    "ref": "card:share_history-ec293888813e",
    "session": null,
    "short": "The share_history card: what happened\u2026",
-   "since": 1799998020.0,
+   "since": 1799998080.0,
    "subject": "mac-mini",
    "yes": {
     "careful": false,
@@ -486,6 +528,9 @@
    "glyph": "k-ship",
    "headline": "The ship card: what happened, in a sentence",
    "id": "ship-5aec551645d2",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "ship",
    "look_at": {
     "text": "The one thing to look at"
@@ -503,7 +548,7 @@
     "title": "s-ship"
    },
    "short": "The ship card: what happened, in a\u2026",
-   "since": 1799998080.0,
+   "since": 1799998140.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -521,6 +566,9 @@
    "glyph": "k-stop",
    "headline": "The stop card: what happened, in a sentence",
    "id": "stop-5b5910f73b79",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "stop",
    "look_at": {
     "text": "The one thing to look at"
@@ -538,7 +586,7 @@
     "title": "s-stop"
    },
    "short": "The stop card: what happened, in a\u2026",
-   "since": 1799998200.0,
+   "since": 1799998260.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -556,6 +604,9 @@
    "glyph": "k-plan",
    "headline": "The team_step card: what happened, in a sentence",
    "id": "team_step-f2145148e05c",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "team_step",
    "look_at": {
     "text": "The one thing to look at"
@@ -573,7 +624,7 @@
     "title": "s-team-step"
    },
    "short": "The team_step card: what happened, in\u2026",
-   "since": 1799998260.0,
+   "since": 1799998320.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -591,6 +642,9 @@
    "glyph": "k-move",
    "headline": "Can mac-mini take sessions when this computer runs short?",
    "id": "device_takes-4a7f58218046",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "device_takes",
    "look_at": {
     "text": "Only when this computer runs low, one session at a time, and you can bring it back."
@@ -622,6 +676,9 @@
    "glyph": "st-offline",
    "headline": "The agent_closed card: what happened, in a sentence",
    "id": "agent_closed-a04f08358772",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "agent_closed",
    "look_at": {
     "text": "The one thing to look at"
@@ -657,6 +714,9 @@
    "glyph": "k-ship",
    "headline": "The branch_moved card: what happened, in a sentence",
    "id": "branch_moved-92d79d204dfa",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "branch_moved",
    "look_at": {
     "text": "The one thing to look at"
@@ -692,6 +752,9 @@
    "glyph": "k-question",
    "headline": "The checks card: what happened, in a sentence",
    "id": "checks-760f1eb05f26",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "checks",
    "look_at": {
     "text": "The one thing to look at"
@@ -727,6 +790,9 @@
    "glyph": "k-failed",
    "headline": "The couldnt_start card: what happened, in a sentence",
    "id": "couldnt_start-a398ec330c47",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "couldnt_start",
    "look_at": {
     "text": "The one thing to look at"
@@ -762,6 +828,9 @@
    "glyph": "k-failed",
    "headline": "The failed_stop card: what happened, in a sentence",
    "id": "failed_stop-5c114d917e9e",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "failed_stop",
    "look_at": {
     "text": "The one thing to look at"
@@ -797,6 +866,9 @@
    "glyph": "k-failed",
    "headline": "The pr_checks card: what happened, in a sentence",
    "id": "pr_checks-8920b20f3393",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "pr_checks",
    "look_at": {
     "text": "The one thing to look at"
@@ -814,7 +886,7 @@
     "title": "s-pr-checks"
    },
    "short": "The PR's checks failed",
-   "since": 1799997540.0,
+   "since": 1799997600.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -832,6 +904,9 @@
    "glyph": "k-failed",
    "headline": "The scheduled_failure card: what happened, in a sentence",
    "id": "scheduled_failure-da548967ec50",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "scheduled_failure",
    "look_at": {
     "text": "The one thing to look at"
@@ -845,7 +920,7 @@
    "ref": "unattended:nightly",
    "session": null,
    "short": "Scheduled run failed",
-   "since": 1799997840.0,
+   "since": 1799997900.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -863,6 +938,9 @@
    "glyph": "k-account",
    "headline": "The sign_in card: what happened, in a sentence",
    "id": "sign_in-ce79221cca77",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "sign_in",
    "look_at": {
     "text": "The one thing to look at"
@@ -880,7 +958,41 @@
     "title": "s-sign-in"
    },
    "short": "Waits for sign-in",
-   "since": 1799998140.0,
+   "since": 1799998200.0,
+   "subject": "acme-api",
+   "yes": {
+    "careful": false,
+    "effect": "What Yes does",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "",
+   "band": "to_check",
+   "extras": [],
+   "folds": [],
+   "glyph": "k-plan",
+   "headline": "The finish_line card: what happened, in a sentence",
+   "id": "finish_line-f67c8bbf25d3",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "finish_line",
+   "look_at": {
+    "text": "The one thing to look at"
+   },
+   "no": {
+    "effect": "What No does",
+    "label": "No",
+    "note_required": false,
+    "op": "no"
+   },
+   "ref": "card:finish_line-f67c8bbf25d3",
+   "session": null,
+   "short": "A finish line to agree to",
+   "since": 1799997000.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -898,6 +1010,9 @@
    "glyph": "k-review",
    "headline": "The finished card: what happened, in a sentence",
    "id": "finished-6fcf0f9ffb50",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "finished",
    "look_at": {
     "text": "The one thing to look at"
@@ -915,7 +1030,7 @@
     "title": "s-finished"
    },
    "short": "Finished, not committed",
-   "since": 1799997000.0,
+   "since": 1799997060.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -933,6 +1048,9 @@
    "glyph": "k-followup",
    "headline": "The followup card: what happened, in a sentence",
    "id": "followup-8339a74bbc4b",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "followup",
    "look_at": {
     "text": "The one thing to look at"
@@ -950,7 +1068,7 @@
     "title": "s-followup"
    },
    "short": "A follow-up came back",
-   "since": 1799997060.0,
+   "since": 1799997120.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -968,6 +1086,9 @@
    "glyph": "k-question",
    "headline": "The live_check card: what happened, in a sentence",
    "id": "live_check-7c3e4941b74b",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "live_check",
    "look_at": {
     "text": "The one thing to look at"
@@ -985,7 +1106,7 @@
     "title": "s-live-check"
    },
    "short": "The live_check card: what happened, in\u2026",
-   "since": 1799997120.0,
+   "since": 1799997180.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1008,6 +1129,9 @@
    "glyph": "merge",
    "headline": "The overlap card: what happened, in a sentence",
    "id": "overlap-b57fc60add11",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "overlap",
    "look_at": {
     "text": "The one thing to look at"
@@ -1031,7 +1155,7 @@
    "ref": "card:overlap-b57fc60add11",
    "session": null,
    "short": "2 sessions change one file",
-   "since": 1799997300.0,
+   "since": 1799997360.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1049,6 +1173,9 @@
    "glyph": "k-review",
    "headline": "The review card: what happened, in a sentence",
    "id": "review-c333a49f11b9",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "review",
    "look_at": {
     "text": "The one thing to look at"
@@ -1066,7 +1193,7 @@
     "title": "s-review"
    },
    "short": "Ready to review",
-   "since": 1799997780.0,
+   "since": 1799997840.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1084,6 +1211,9 @@
    "glyph": "k-review",
    "headline": "The verify card: what happened, in a sentence",
    "id": "verify-73500bdb3250",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "verify",
    "look_at": {
     "text": "The one thing to look at"
@@ -1101,7 +1231,7 @@
     "title": "s-verify"
    },
    "short": "Verify waits on you",
-   "since": 1799998320.0,
+   "since": 1799998380.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1119,6 +1249,9 @@
    "glyph": "k-review",
    "headline": "The verify_stop card: what happened, in a sentence",
    "id": "verify_stop-089a21d4dae2",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "verify_stop",
    "look_at": {
     "text": "The one thing to look at"
@@ -1136,7 +1269,7 @@
     "title": "s-verify-stop"
    },
    "short": "The verify_stop card: what happened\u2026",
-   "since": 1799998380.0,
+   "since": 1799998440.0,
    "subject": "acme-api",
    "yes": {
     "careful": false,
@@ -1154,6 +1287,9 @@
    "glyph": "check",
    "headline": "The approval card: what happened, in a sentence",
    "id": "approval-4a84f541a932",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
    "kind": "approval",
    "look_at": {
     "text": "The one thing to look at"
@@ -1189,6 +1325,7 @@
   "couldnt_start",
   "device_takes",
   "failed_stop",
+  "finish_line",
   "finished",
   "followup",
   "live_check",

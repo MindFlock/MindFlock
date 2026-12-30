@@ -203,6 +203,7 @@ RULE_OF: Dict[str, Optional[str]] = {
     "share_history": None,  # share an account's history
     "memory_move": None,  # move a session to another computer
     "device_takes": None,  # may that computer take sessions
+    "finish_line": None,  # a project's finish line to agree to (only opens)
 }
 
 #: A card must stay in the list this long before it is pushed (seconds).

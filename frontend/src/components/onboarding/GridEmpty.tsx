@@ -16,6 +16,7 @@ import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Empty } from "../ui/Empty";
 import { shownKey } from "../../lib/platform";
 import { Button } from "../ui/Button";
+import { openHome } from "../home/homeOpen";
 import "./gridEmpty.css";
 
 /** The empty main window's one line (SPEC §3.1). */
@@ -50,7 +51,32 @@ export const LOOP_CARDS: ReadonlyArray<{ id: string; icon: IconName; title: stri
   },
 ];
 
-export function GridEmpty() {
+/** A new install's empty Grid (Home closed before anything started): one
+ * line and the way back to Home's box, never the loop's three cards. */
+export const GRID_FIRST_LINE = "Say what you want done in Home, and an agent starts on it.";
+
+export function GridEmpty({ firstDay = false }: { firstDay?: boolean }) {
+  if (firstDay)
+    return (
+      <Empty
+        flock
+        className="grid-empty"
+        title="No sessions yet"
+        line={GRID_FIRST_LINE}
+        action={
+          <Button
+            variant="primary"
+            className="grid-empty-home"
+            onClick={(e) => {
+              e.stopPropagation();
+              openHome();
+            }}
+          >
+            Open Home
+          </Button>
+        }
+      />
+    );
   return (
     <Empty
       flock

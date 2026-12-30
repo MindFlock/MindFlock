@@ -52,7 +52,7 @@ describe("fast path — Name → Enter creates, no model turn", () => {
     // see openingMode in newSessionDraft.test.ts.
     expect(DIALOG).toContain("const [page, setPage] = useState(1);");
     expect(DIALOG).toContain("const openedPage = useRef(1);");
-    const reset = DIALOG.slice(DIALOG.indexOf("const resetForm = (prefill: string) => {"), DIALOG.indexOf("setNewFolderOk(false);"));
+    const reset = DIALOG.slice(DIALOG.indexOf("const resetForm = () => {"), DIALOG.indexOf("setNewFolderOk(false);"));
     expect(reset).toContain("openedPage.current = 1;");
     expect(reset).toContain("setPage(1);");
     expect(reset).toContain('openedFocus.current = "describe";');
@@ -117,7 +117,7 @@ describe("fast path — Name → Enter creates, no model turn", () => {
 
 describe("page 1 — the sentence card, as in v0.7", () => {
   it("draws the box and ONE line saying what Start does, and nothing of the form", () => {
-    expect(DESCRIBE).toContain('"What do you want to work on?"');
+    expect(DESCRIBE).toContain("What do you want to work on?");
     expect(DESCRIBE).toContain('placeholder="e.g. fix the login bug in acme-api"');
     // No folder on page 1 (owner, 2026-12-01): "Runs in [folder ▾] · on a new
     // branch" read as where the session runs (it runs in its own worktree),

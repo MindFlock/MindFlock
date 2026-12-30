@@ -606,6 +606,32 @@ async def unresolved_threads(
     return dict(out)
 
 
+#: Review threads listed on the checks strip (the rest are counted).
+THREADS_SHOWN = 5
+
+
+def thread_rows(threads: List[dict]) -> List[dict]:
+    """The strip's rows for unresolved review threads: ``{path, line, url,
+    author, text}`` each — where the thread is in the code (the file view
+    opens there), its page on the code host, and the first words of its
+    first comment. At most :data:`THREADS_SHOWN`. Pure."""
+    out = []
+    for t in threads[:THREADS_SHOWN]:
+        first = (t.get("comments") or [{}])[0] or {}
+        body = " ".join(str(first.get("body") or "").split())
+        line = t.get("line")
+        out.append(
+            {
+                "path": str(t.get("path") or ""),
+                "line": line if isinstance(line, int) and line > 0 else None,
+                "url": str(t.get("url") or first.get("url") or ""),
+                "author": str(first.get("author") or ""),
+                "text": body[:160] + ("…" if len(body) > 160 else ""),
+            }
+        )
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Prompts (pure)
 # --------------------------------------------------------------------------- #
@@ -973,7 +999,11 @@ async def session_checks(title: str, *, force: bool = False) -> dict:
         th = await unresolved_threads(
             facts["wt"], pr.get("number"), pr.get("author") or "", force=force
         )
-        comments = {"unresolved": len(th["threads"]), "error": th["error"]}
+        comments = {
+            "unresolved": len(th["threads"]),
+            "error": th["error"],
+            "threads": thread_rows(th["threads"]),
+        }
         if th["error"]:
             comments["unresolved"] = None
     facts_for_step = dict(facts["row"] or {})

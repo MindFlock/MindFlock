@@ -533,7 +533,7 @@ def test_a_time_next_to_a_session_name_alone_asks():
         for got in _both(text):
             (p,) = got
             assert p["to"] is None, text
-            assert p["choices"][0] == {"kind": "session", "title": "flaky-ci"}
+            assert _bare(p["choices"][0]) == {"kind": "session", "title": "flaky-ci"}
 
 
 def test_a_time_next_to_an_order_for_an_agent_is_a_schedule():
@@ -892,3 +892,35 @@ def test_two_sessions_named_together_are_never_cut_apart(words, joined, a, b):
 def test_all_but_one_is_asked(words):
     [p] = _one(words)
     assert p["to"] is None and p.get("ask") != "command", p
+
+
+def test_note_to_self_that_weighs_up_the_work_is_an_idea():
+    # "note to self" is the person's own errand (a reminder), unless what
+    # follows weighs up the work with no time: then it is for later.
+    for text in (
+        "note to self: look at a cheaper carrier api",
+        "note to self: maybe try a smaller tokenizer",
+        "note to self, look into caching the font files",
+    ):
+        for got in _both(text):
+            (p,) = got
+            assert p["to"] and p["to"]["kind"] == "idea", (text, p)
+    for text in ("note to self: buy more runners", "note to self: look at it at 5pm"):
+        for got in _both(text):
+            (p,) = got
+            assert p["to"] and p["to"]["kind"] == "remind", (text, p)
+
+
+def test_an_ordinal_before_a_noun_is_no_date():
+    # "the 6th try" is the sixth try, wherever it stands in the line; "the
+    # 5th to …" and "on the 5th …" stay days.
+    for text in (
+        "login limit: the 6th try should wait 1 minute",
+        "lock the account after the 5th attempt fails",
+    ):
+        for got in _both(text):
+            (p,) = got
+            assert (p["to"] or {}).get("kind") not in ("schedule", "remind"), (text, p)
+            assert p.get("how") != "kind", (text, p)
+    for text in ("remind me the 5th to pay rent", "on the 5th bump the versions"):
+        assert mk._ON_DATE_RE.search(text), text

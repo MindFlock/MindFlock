@@ -18,7 +18,7 @@ final class QuietAndTestNoteTests: XCTestCase {
         NoteInbox(folder: folder, clock: { Date(timeIntervalSince1970: SealedNoteTests.iat + 60) })
     }
 
-    func record(_ id: String = "p-laptop", _ name: String = "ethan-laptop") -> PushPairingRecord {
+    func record(_ id: String = "p-laptop", _ name: String = "studio-laptop") -> PushPairingRecord {
         PushPairingRecord(id: id, name: name, canType: true,
                           keys: PushKeys(phonePrivate: Data(count: 32), computerPublic: Data(count: 32),
                                          aeadKey: SealedNoteTests.aeadKey, senderToken: String(repeating: "a", count: 64)))
@@ -63,12 +63,12 @@ final class QuietAndTestNoteTests: XCTestCase {
     /// headline shows, with no answer buttons, and a tap opens the app (the
     /// computer, no card).
     func testTheTestNotificationHasNoButtonsAndOpensTheApp() throws {
-        let card: [String: Any] = ["id": "", "test": true, "computer": "ethan-laptop",
-                                   "headline": "A test notification from ethan-laptop. Nothing to answer.",
+        let card: [String: Any] = ["id": "", "test": true, "computer": "studio-laptop",
+                                   "headline": "A test notification from studio-laptop. Nothing to answer.",
                                    "yes": ["label": "All good", "op": "yes"]]
         let o = try open(SealedNoteTests.message(kind: "k-followup", card: card), kind: "k-followup")
         XCTAssertEqual(o.card?.isTest, true)
-        XCTAssertEqual(o.content.body, "A test notification from ethan-laptop. Nothing to answer.")
+        XCTAssertEqual(o.content.body, "A test notification from studio-laptop. Nothing to answer.")
         XCTAssertTrue(o.content.actions.isEmpty, "no answer buttons, even if the card had some")
         XCTAssertEqual(o.content.category, "k-followup", "the kind's own category carries no answer")
         XCTAssertEqual(o.content.info["pairing"], "p-laptop", "a tap opens this computer in the app")
@@ -108,7 +108,7 @@ final class BusyAnswerTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    let info = ["pairing": "p-laptop", "card": "c_1.0a1b2c3d", "kind": "k-stop", "computer": "ethan-laptop",
+    let info = ["pairing": "p-laptop", "card": "c_1.0a1b2c3d", "kind": "k-stop", "computer": "studio-laptop",
                 "yes": "yes", "yesLabel": "All good"]
     var yes: NotificationAnswer { NotificationAnswer(info: info, yes: true, reply: nil)! }
     let busy: (Int, [String: Any], [String: String]) = (503, ["code": "busy"], ["Retry-After": "5"])
@@ -117,7 +117,7 @@ final class BusyAnswerTests: XCTestCase {
     func testBusyIsTriedOnceMoreAfterItsWait() async {
         net.answerQueue = [busy]
         let out = await sender.answer(yes)
-        XCTAssertEqual(out, .sent("Sent to ethan-laptop: All good"))
+        XCTAssertEqual(out, .sent("Sent to studio-laptop: All good"))
         XCTAssertEqual(net.answers.count, 2)
         XCTAssertEqual(slept, [5])
     }
@@ -127,12 +127,12 @@ final class BusyAnswerTests: XCTestCase {
     func testBusyTwiceSaysNothingWasDone() async {
         net.answerQueue = [busy, busy]
         let out = await sender.answer(yes)
-        XCTAssertEqual(out, .notSent(AnswerOutcome.busy("ethan-laptop")))
+        XCTAssertEqual(out, .notSent(AnswerOutcome.busy("studio-laptop")))
         XCTAssertTrue(out.line.contains("nothing was done"))
         XCTAssertEqual(net.answers.count, 2, "only one try again")
         // Nothing was done, so a second press goes.
         let again = await sender.answer(yes)
-        XCTAssertEqual(again, .sent("Sent to ethan-laptop: All good"))
+        XCTAssertEqual(again, .sent("Sent to studio-laptop: All good"))
         XCTAssertEqual(net.answers.count, 3)
     }
 
@@ -140,7 +140,7 @@ final class BusyAnswerTests: XCTestCase {
     func testAWaitTooLongForIOSIsNotTried() async {
         net.answerQueue = [(503, ["code": "busy"], ["Retry-After": "30"])]
         let out = await sender.answer(yes)
-        XCTAssertEqual(out, .notSent(AnswerOutcome.busy("ethan-laptop")))
+        XCTAssertEqual(out, .notSent(AnswerOutcome.busy("studio-laptop")))
         XCTAssertEqual(net.answers.count, 1)
         XCTAssertTrue(slept.isEmpty)
         // Time already spent counts: 25 s gone leaves no room after a 5 s wait.
@@ -149,7 +149,7 @@ final class BusyAnswerTests: XCTestCase {
         net.answerQueue = [busy]
         let late = await sender.answer(NotificationAnswer(info: info.merging(["card": "c_9.0a1b2c3d"]) { $1 },
                                                           yes: true, reply: nil)!)
-        XCTAssertEqual(late, .notSent(AnswerOutcome.busy("ethan-laptop")))
+        XCTAssertEqual(late, .notSent(AnswerOutcome.busy("studio-laptop")))
         XCTAssertEqual(net.answers.count, 2)
     }
 
@@ -165,20 +165,20 @@ final class BusyAnswerTests: XCTestCase {
     func testEveryRefusalHasItsPlainSentence() {
         let a = yes
         let cases: [(Int, String, String)] = [
-            (404, "gone", AnswerOutcome.gone("ethan-laptop")),
-            (400, "not_plain", AnswerOutcome.notPlain("ethan-laptop")),
-            (409, "kind", AnswerOutcome.changedKind("ethan-laptop")),
-            (400, "note_required", AnswerOutcome.noteRequired("ethan-laptop")),
-            (403, "answer_only", AnswerOutcome.answerOnly("ethan-laptop")),
-            (503, "busy", AnswerOutcome.busy("ethan-laptop")),
+            (404, "gone", AnswerOutcome.gone("studio-laptop")),
+            (400, "not_plain", AnswerOutcome.notPlain("studio-laptop")),
+            (409, "kind", AnswerOutcome.changedKind("studio-laptop")),
+            (400, "note_required", AnswerOutcome.noteRequired("studio-laptop")),
+            (403, "answer_only", AnswerOutcome.answerOnly("studio-laptop")),
+            (503, "busy", AnswerOutcome.busy("studio-laptop")),
         ]
         var lines = Set<String>()
         for (status, code, line) in cases {
-            let out = AnswerSender.outcome(PairClient.Answer(status: status, json: ["code": code]), a, name: "ethan-laptop")
+            let out = AnswerSender.outcome(PairClient.Answer(status: status, json: ["code": code]), a, name: "studio-laptop")
             XCTAssertEqual(out, .notSent(line), code)
             XCTAssertFalse(out.wasSent, code)
             XCTAssertTrue(line.contains("not sent") || line.contains("nothing was done"), code)
-            XCTAssertTrue(line.contains("ethan-laptop"), code)
+            XCTAssertTrue(line.contains("studio-laptop"), code)
             lines.insert(line)
         }
         XCTAssertEqual(lines.count, cases.count, "one sentence each")
@@ -229,13 +229,13 @@ final class FollowRefusalTests: XCTestCase {
     func testEveryWordHasOnePlainSentence() {
         var seen = Set<String>()
         for w in FollowController.Word.allCases {
-            let line = FollowController.message(w, name: "ethan-laptop")
+            let line = FollowController.message(w, name: "studio-laptop")
             XCTAssertFalse(line.isEmpty, w.rawValue)
             XCTAssertTrue(line.hasSuffix("."), w.rawValue)
             XCTAssertFalse(line.contains("\n"), w.rawValue)
-            if w != .noStartAddress { XCTAssertTrue(line.contains("ethan-laptop"), w.rawValue) }
+            if w != .noStartAddress { XCTAssertTrue(line.contains("studio-laptop"), w.rawValue) }
             seen.insert(line)
-            let reply = FollowController.reply(w, name: "ethan-laptop")
+            let reply = FollowController.reply(w, name: "studio-laptop")
             XCTAssertEqual(reply["ok"] as? Bool, false)
             XCTAssertEqual(reply["error"] as? String, w.rawValue)
             XCTAssertEqual(reply["message"] as? String, line)
@@ -269,7 +269,7 @@ final class FollowRefusalTests: XCTestCase {
         net.queue = [(503, ["code": "busy"], ["Retry-After": "60"]), (503, ["code": "busy"], [:])]
         let busy = await f.tell("p-laptop", session: "docs-refresh", on: true)
         XCTAssertEqual(busy.result, .failure(.busy))
-        XCTAssertEqual(busy.name, "ethan-laptop")
+        XCTAssertEqual(busy.name, "studio-laptop")
         XCTAssertEqual(net.calls.count, 4, "only one try again")
         XCTAssertEqual(slept, [5, 10], "a long Retry-After waits at most 10 s")
     }

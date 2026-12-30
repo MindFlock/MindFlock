@@ -22,7 +22,19 @@ import { answerLog, subscribeAnswers } from "../../lib/answerLog";
 import { ANSWERED_HOLD_MS } from "../../lib/oneList";
 import { topBoxDraft } from "../../lib/topBoxOpen";
 import { putEntry } from "./useHome";
-import { askingWords, confirmButton, legRowTitle, withGivenBack, type AnsweredHere, type HomeEntry, type HomeLeg, type HomePlace } from "./homeApi";
+import { StartRightBlock, startLate, startOffered, startOpen, type StartPress } from "./StartRight";
+import { useUi, windowKey } from "../../state/store";
+import {
+  askingWords,
+  confirmButton,
+  legRowTitle,
+  replyOpen,
+  withGivenBack,
+  type AnsweredHere,
+  type HomeEntry,
+  type HomeLeg,
+  type HomePlace,
+} from "./homeApi";
 
 /** The server's words for a refusal, or a plain line. */
 export function refusalWords(err: unknown): string {
@@ -36,7 +48,11 @@ export function refusalWords(err: unknown): string {
 }
 
 export interface LegAct {
-  act: "undo" | "move" | "pick";
+  /** just / full / answer / skip / yes: Start right's presses (StartRight). */
+  act: "undo" | "now" | "move" | "pick" | "just" | "full" | "answer" | "skip" | "yes";
+  /** The question answered (answer) and the words. */
+  q?: string;
+  text?: string;
   to?: HomePlace;
   choice?: number;
   /** A start refused for memory, started anyway (the person's press). */
@@ -104,8 +120,8 @@ function correctIn(leg: HomeLeg): void {
 
 /** Whether a leg can go elsewhere: held, taken back or failed (Elsewhere…),
  * or landed and still movable (Move it…). */
-export function canMove(leg: Pick<HomeLeg, "state" | "kind">): boolean {
-  if (leg.kind === "home") return false;
+export function canMove(leg: Pick<HomeLeg, "state" | "kind" | "run">): boolean {
+  if (leg.kind === "home" || leg.run) return false;
   return ["held", "undone", "failed", "waiting", "sent", "queued"].includes(leg.state);
 }
 
@@ -120,7 +136,14 @@ export function moveEntries(leg: Pick<HomeLeg, "state" | "session">, sessions: r
   ];
 }
 
-function LegMove({ leg, busy, go }: { leg: HomeLeg; busy: boolean; go: (to: HomePlace) => void }) {
+/** A start that may be told Plan it first: a new session or a ticket still
+ * in its Undo grace, not already on the fuller way. Pure. */
+export function canPlanFirst(leg: Pick<HomeLeg, "state" | "kind" | "run" | "start">): boolean {
+  if (leg.run || leg.state !== "waiting" || (leg.kind !== "new" && leg.kind !== "ticket")) return false;
+  return !leg.start || (leg.start.step === "offer" && leg.start.way !== "full" && leg.start.size !== "feature");
+}
+
+function LegMove({ leg, busy, go, plan }: { leg: HomeLeg; busy: boolean; go: (to: HomePlace) => void; plan?: () => void }) {
   const m = useMenuTrigger();
   // Read when drawn (the menu draws on open), not followed: a thread of 300
   // entries holds no query per leg.
@@ -131,6 +154,8 @@ function LegMove({ leg, busy, go }: { leg: HomeLeg; busy: boolean; go: (to: Home
   const item = (e: (typeof list)[number]): MenuEntry => ({ id: e.id, label: e.label, icon: icon(e.id), onSelect: () => go(e.to) });
   const sessions = list.filter((e) => e.id.startsWith("s:"));
   const entries: MenuEntry[] = [
+    // Start right's force: kept in this menu so a small start shows nothing new.
+    ...(plan ? [{ id: "plan", label: "Plan it first (a few questions)", icon: "idea" as IconName, onSelect: plan }, { kind: "group" as const }] : []),
     ...(sessions.length ? [{ kind: "group" as const, label: "Sessions" }, ...sessions.map(item), { kind: "group" as const }] : []),
     ...list.filter((e) => !e.id.startsWith("s:")).map(item),
   ];
@@ -189,6 +214,12 @@ function HeldChoices({ leg, busy, pick }: { leg: HomeLeg; busy: boolean; pick: (
   );
 }
 
+/** A part waiting out its Undo grace can go at once (Send now). Not a line
+ * of a group: it starts when its turn comes. Pure. */
+export function sendsNow(leg: Pick<HomeLeg, "state" | "batch" | "run">): boolean {
+  return leg.state === "waiting" && !!leg.batch && !leg.run;
+}
+
 /** The buttons under one leg. Only what the leg's state allows. */
 export function LegActs({ entry, leg }: { entry: HomeEntry; leg: HomeLeg }) {
   const [busy, setBusy] = useState(false);
@@ -215,7 +246,18 @@ export function LegActs({ entry, leg }: { entry: HomeEntry; leg: HomeLeg }) {
   const canUndo = !!leg.undo?.can && (leg.state === "waiting" || leg.state === "held" || leg.state === "later" || leg.state === "queued");
 
   let buttons: ReactElement[] = [];
-  if (leg.state === "held") {
+  const press = (p: StartPress) => run(p as LegAct);
+  if ((startOpen(leg) || startLate(leg)) && leg.start) {
+    // The interview or the notes: drawn under the leg, Undo beside them
+    // (after a start by itself: the questions left, answered to the agent).
+    buttons = [<StartRightBlock key="start" start={leg.start} busy={busy} press={press} />];
+  } else if (startOffered(leg)) {
+    buttons = [
+      <Button key="just" size="sm" variant="secondary" disabled={busy} title="Start it now as it is, without the questions" onClick={() => press({ act: "just" })}>
+        Just start
+      </Button>,
+    ];
+  } else if (leg.state === "held") {
     buttons = [<HeldChoices key="held" leg={leg} busy={busy} pick={(i) => run({ act: "pick", choice: i })} />];
   } else if (leg.state === "failed" || leg.state === "undone") {
     buttons = [
@@ -238,13 +280,31 @@ export function LegActs({ entry, leg }: { entry: HomeEntry; leg: HomeLeg }) {
     );
   }
   if (canUndo) {
+    // A held part goes nowhere yet: its Undo drops it.
+    const held = leg.state === "held";
     buttons.push(
-      <Button key="undo" size="sm" variant="quiet" disabled={busy} title={leg.undo?.words || "Take it back"} onClick={undo}>
-        Undo
+      <Button key="undo" size="sm" variant="quiet" disabled={busy} title={leg.undo?.words || (held ? "Drop it: it goes nowhere" : "Take it back")} onClick={undo}>
+        {held ? "Drop it" : "Undo"}
       </Button>
     );
   }
-  if (canMove(leg)) buttons.push(<LegMove key="move" leg={leg} busy={busy} go={(to) => run(leg.state === "held" ? { act: "pick", to } : { act: "move", to })} />);
+  if (sendsNow(leg) && !leg.start) {
+    buttons.push(
+      <Button key="now" size="sm" variant="quiet" className="home-leg-now" disabled={busy} title="Send it now, without waiting out the 5 s" onClick={() => run({ act: "now" })}>
+        Send now
+      </Button>
+    );
+  }
+  if (canMove(leg) && !startOpen(leg))
+    buttons.push(
+      <LegMove
+        key="move"
+        leg={leg}
+        busy={busy}
+        go={(to) => run(leg.state === "held" ? { act: "pick", to } : { act: "move", to })}
+        plan={canPlanFirst(leg) ? () => press({ act: "full" }) : undefined}
+      />
+    );
   if (!buttons.length && !said) return null;
   return (
     <>
@@ -369,5 +429,58 @@ export function ConfirmBlock({ entry }: { entry: HomeEntry }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Home's agent's terminal, as a pane (the Assistant's window). */
+export function openHomeAgent(): void {
+  const ui = useUi.getState();
+  if (ui.specialOpen.includes("chat")) ui.touchMru(windowKey("chat"));
+  else ui.toggleSpecial("chat");
+}
+
+/** Under Home's agent's part: Stop while it works (the person's press;
+ * Esc in the field never stops it), then "Open Home's agent" to see its
+ * pane, on the computer it runs on. */
+export function ReplyActs({ entry, here }: { entry: HomeEntry; here: boolean }) {
+  const r = entry.reply;
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  if (!r) return null;
+  if (replyOpen(r)) {
+    const stop = (ev: MouseEvent) => {
+      if (busy || !personPressed(ev)) return;
+      setBusy(true);
+      setSaid("");
+      api<{ entry: HomeEntry }>("/api/home/stop", { method: "POST", json: { entry: entry.id } }).then(
+        (res) => {
+          setBusy(false);
+          putEntry(res.entry);
+        },
+        (err) => {
+          setBusy(false);
+          setSaid(refusalWords(err));
+        }
+      );
+    };
+    return (
+      <>
+        {r.agent_asks && here ? (
+          <Button size="sm" variant="secondary" className="home-reply-open" onClick={openHomeAgent}>
+            Open Home's agent
+          </Button>
+        ) : null}
+        <Button size="sm" variant="quiet" className="home-reply-stop" disabled={busy} onClick={stop}>
+          Stop
+        </Button>
+        {said ? <span className="home-reply-said">{said}</span> : null}
+      </>
+    );
+  }
+  if (!here || r.state === "waiting" || r.state === "off") return null;
+  return (
+    <Button size="sm" variant="quiet" className="home-reply-how-btn" onClick={openHomeAgent}>
+      Open Home's agent
+    </Button>
   );
 }

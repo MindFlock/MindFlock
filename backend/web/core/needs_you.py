@@ -138,6 +138,7 @@ _SHORT = {
     "branch_moved": "The branch moved",
     "budget": "Reached its budget",
     "overlap": "2 sessions change one file",
+    "finish_line": "A finish line to agree to",
 }
 
 #: How long a row's words may be before they are cut (at a word).
@@ -290,8 +291,12 @@ def record(
     op: str = "",
     source: str = "web",
     now: Optional[float] = None,
+    card_obj: Optional[dict] = None,
 ) -> Optional[dict]:
-    """Write one answer down → the entry (None when ``said`` is empty)."""
+    """Write one answer down → the entry (None when ``said`` is empty).
+    An answer about a project is also kept with it (core.projects
+    ``note_decision``, with ``card_obj`` the card it was given on), and the
+    entry says which project (``project: {id, name, statement}``)."""
     said = _text(said, 160)
     if not said:
         return None
@@ -312,6 +317,14 @@ def record(
         "source": _text(source, 20) or "web",
         "undone": False,
     }
+    try:
+        from backend.web.core import projects as _projects
+
+        line = _projects.note_decision(entry, card_obj)
+        if line:
+            entry["project"] = line
+    except Exception:  # noqa: BLE001 — the answer is written down regardless
+        pass
     with _LOCK:
         path = _load_locked()
         keep = [a for a in _ANSWERS if now - float(a.get("at") or 0) < ANSWERS_KEEP_S]
@@ -364,14 +377,25 @@ def record_card(
         op=op,
         source=source,
         now=now,
+        card_obj=card,
     )
 
 
 def answers(limit: int = 200) -> List[dict]:
-    """The record, newest first (at most ``limit``)."""
+    """The record, newest first (at most ``limit``). Each answer about a
+    project says which (``project``), and the newest say what came after
+    them (``after: [{text, state: done|now|next, at?}]``, core.projects
+    ``answers_after``: from the route and the project's facts only)."""
     with _LOCK:
         _load_locked()
-        return [dict(a) for a in _ANSWERS[: max(0, int(limit))]]
+        out = [dict(a) for a in _ANSWERS[: max(0, int(limit))]]
+    try:
+        from backend.web.core import projects as _projects
+
+        _projects.answers_after(out)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def mark_undone(card: str) -> bool:
@@ -390,4 +414,10 @@ def mark_undone(card: str) -> bool:
             return False
         hit["undone"] = True
         _save_locked(path)
+    try:
+        from backend.web.core import projects as _projects
+
+        _projects.note_undone(str(hit.get("id") or ""))
+    except Exception:  # noqa: BLE001
+        pass
     return True

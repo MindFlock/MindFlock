@@ -73,10 +73,15 @@ def test_stop_sends_the_providers_key_and_sits_above_close_session():
     stop = _whole(js, "stopAgent")
     # The key is the provider's (GET /keys → stop), never a hardcoded Esc.
     assert '"/keys?dialog=0"' in stop and "map.stop.bytes" in stop
-    assert "send(k.bytes);" in stop
+    assert "pressOnce(title, k.bytes)" in stop
     assert '"\\x1b"' not in stop and "\\u001b" not in stop
-    # A socket that is not this agent's says so rather than sending.
-    assert 'tab !== "agent"' in stop and "ws.readyState !== WebSocket.OPEN" in stop
+    # Only the agent's own terminal: never through the Terminal tab's shell.
+    assert 'tab !== "agent"' in stop
+    # The agent's open socket when its terminal is on screen; behind Chat
+    # (no socket there) one for the moment it takes, closed again.
+    once = _whole(js, "pressOnce")
+    assert "ws.readyState === WebSocket.OPEN) { send(bytes); return true; }" in once
+    assert '"/terminal"' in once and "once.close()" in once
 
 
 def test_home_with_no_sessions_says_what_mindflock_is():

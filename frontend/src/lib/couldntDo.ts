@@ -221,8 +221,9 @@ const squash = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 export function tryAgain(item: CouldntDoItem) {
   pending = { id: item.id, head: squash(item.task).slice(0, 40), at: Date.now() };
   useUi.getState().openNewWith(tryAgainText(item), {
-    batch: false,
-    form: { repo: item.repo, program: item.program, model: newestNewer(item) || item.model },
+    repo: item.repo,
+    program: item.program,
+    model: newestNewer(item) || item.model,
   });
 }
 

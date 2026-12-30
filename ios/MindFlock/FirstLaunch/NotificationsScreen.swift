@@ -70,7 +70,7 @@ extension AppModel {
     }
 }
 
-/// Screen 2: "Connected to ethan-laptop", a real notification as it will
+/// Screen 2: "Connected to studio-laptop", a real notification as it will
 /// look, with its two buttons; **Turn on notifications** · *Not now*.
 struct NotificationsScreen: View {
     @EnvironmentObject private var model: AppModel

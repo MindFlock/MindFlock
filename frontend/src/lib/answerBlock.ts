@@ -22,6 +22,8 @@ export interface AnswerRow {
   field: "why" | "text" | null;
   /** A box to tick (a question with several answers), else null. */
   checked: boolean | null;
+  /** The agent's own pick (it marked it "Recommended"): the card says so. */
+  pick?: boolean;
 }
 
 export interface AnswerModel {
@@ -74,6 +76,7 @@ export function normAnswer(v: unknown): AnswerModel | null {
       kind: str(a.kind),
       field,
       checked: typeof a.checked === "boolean" ? a.checked : null,
+      pick: a.pick === true,
     };
   });
   return {
@@ -183,17 +186,20 @@ export function titleShown(m: Pick<AnswerModel, "title">, headline = ""): string
   return headline && norm(m.title) === norm(headline) ? "" : m.title;
 }
 
-/** A question card's headline when its block shows the question. */
+/** A question card's headline when its block shows the question: one in
+ * steps says how many it asks (each step's question is the block's title). */
 export const QUESTION_HEAD = "Has a question for you";
-const norm = (s: string) => s.trim().replace(/[\s.?!…:]+$/, "").toLowerCase();
+export const stepsHead = (of: number) => (of > 1 ? "Has " + of + " questions for you" : QUESTION_HEAD);
 
 /** The card's headline without the command its block shows ("Wants to run a
  * command: uv add redis" → "Wants to run a command"): the block's box shows
  * it whole, so the card says it once. A list row keeps the whole headline. */
 export function headWords(headline: string, m: Pick<AnswerModel, "what" | "shape" | "title" | "steps"> | null): string {
-  // A question is the block's title (with its step beside it): the card's
-  // headline does not say it again.
-  if (m?.shape === "question" && (m.steps || norm(m.title) === norm(headline))) return QUESTION_HEAD;
+  // A question in steps: each step's question is the block's title (its
+  // step beside it); the card's headline says how many it asks. A question
+  // alone is the headline itself, the decision in its own words, and the
+  // block leaves it out (titleShown).
+  if (m?.shape === "question" && m.steps) return stepsHead(m.steps.of);
   const cmd = m?.what.command || "";
   const i = headline.indexOf(": ");
   if (!cmd || i < 0) return headline;

@@ -405,7 +405,9 @@ def test_the_phone_draws_the_same_model():
     assert 'op = "allow_always"' in js and 'op = "pick_" + (++pick)' in js
     assert "What it said before it asked" in js
     # Steps or boxes: the phone's question sheet, never "in the session".
-    assert "if (!S.hooks.ask(c.session.title)) openSession(c);" in js
+    # (askSheet: from Home's thread too, Home stepping aside first.)
+    assert "if (!askSheet(c.session.title)) openSession(c);" in js
+    assert "leaveInline();\n    return S.hooks.ask(t);" in js
     mob = (Path(__file__).parents[2] / "backend/web/static/mobile.js").read_text()
     assert 'ask: function (t) { return askOpenFor(t, "row"); },' in mob
 
@@ -641,3 +643,46 @@ def test_switching_to_auto_mode_says_it_stops_asking_everything():
         words
         == "From now on, it works in auto mode and stops asking you before it acts."
     )
+
+
+def test_the_agents_own_pick_is_marked_and_its_label_said_plainly():
+    """A choice whose answer the agent marked "(Recommended)": that answer
+    is the agent's pick (w152), its label without the mark; the others are
+    not picks."""
+    d = {
+        "kind": "select",
+        "parsed": True,
+        "question": "Which database should the dashboard stats use?",
+        "options": [
+            {
+                "key": "1",
+                "label": "Postgres (Recommended)",
+                "desc": "what the API already uses",
+            },
+            {"key": "2", "label": "SQLite", "desc": "one file, no server"},
+            {"key": "3", "label": "Redis (recommended for caching)", "desc": "fast"},
+        ],
+    }
+    m = ab.model(d)
+    assert [(a["label"], a["pick"]) for a in m["answers"]] == [
+        ("Postgres", True),
+        ("SQLite", False),
+        ("Redis (recommended for caching)", False),
+    ]
+
+
+def test_a_plan_whose_no_says_tell_claude_what_to_change_keeps_planning():
+    """The live run (w152): claude 2.1.358 words its keep-planning answer
+    "Tell Claude what to change". It is the plan's No (it starts nothing),
+    so it says it keeps planning and has the box for what to change, as
+    "No, keep planning" does."""
+    m = ab.model(_dialog("claude_plan_tell_2_1_358"))
+    assert m["shape"] == "plan"
+    rows = _rows(m)
+    assert rows[-1][1] == "Tell Claude what to change"
+    assert rows[-1][2] == "It keeps planning. Say what to change."
+    assert rows[-1][4] == "why"
+    assert [r[2] for r in rows[:-1]] == [
+        "Starts and edits files without asking.",
+        "Starts and asks before each edit.",
+    ]

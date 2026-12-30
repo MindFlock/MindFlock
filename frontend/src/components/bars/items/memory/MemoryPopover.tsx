@@ -3,7 +3,7 @@
  * bottom bar's memory item opens it while this computer runs short; the
  * Devices popover's "This computer ›" row opens it at any time.
  *
- *   This computer  ethan-laptop
+ *   This computer  studio-laptop
  *   Memory ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ 22.4 of 25.4 GB
  *          Sessions 9.6 GB · MindFlock 0.8 GB · everything else 12.0 GB
  *   CPU    ▬▬▬▬▬▬▬▬▬▬                         34%

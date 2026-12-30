@@ -59,6 +59,7 @@ export type BarView =
   | "incoming"
   | "routes"
   | "needs-you"
+  | "projects"
   | "reports"
   | "settings"
   | "session";

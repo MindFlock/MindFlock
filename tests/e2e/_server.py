@@ -42,6 +42,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 STUB_AGENT = """#!/bin/sh
 # Stub coding agent for the journey tests: accepts any args, announces itself,
 # then idles so the tmux session stays alive like a real agent waiting for input.
+# A one-shot call (-p / --print: the prompt router's model ask) has no model
+# behind it: it fails at once, so the router falls back to its words instead
+# of waiting out its timeout behind an agent that never answers.
+for a in "$@"; do
+  case "$a" in -p|--print) echo "[stub-claude] no model here" >&2; exit 1;; esac
+done
 echo "[stub-claude] started with args: $*"
 while true; do sleep 60; done
 """
@@ -288,6 +294,39 @@ class SandboxServer:
                 "GIT_CONFIG_NOSYSTEM": "1",
                 "PYTHONPATH": str(REPO_ROOT),
                 "PYTHONUNBUFFERED": "1",
+            }
+        )
+        # No real network neighbours: the developer's tailnet would show
+        # their own computers in Home's top line, and a "Best place" send
+        # could pick one of them. A tailnet of this one computer, named
+        # like a stranger's, and no CLI to ask (as scripts/preview.py does).
+        tailnet = self.scratch / "no-tailnet.json"
+        tailnet.write_text(
+            json.dumps(
+                {
+                    "BackendState": "Running",
+                    "Self": {
+                        "DNSName": "studio-laptop.example.ts.net.",
+                        "HostName": "studio-laptop",
+                        "TailscaleIPs": ["100.64.0.1"],
+                        "Online": True,
+                        "OS": "macOS",
+                    },
+                    "Peer": {},
+                }
+            )
+        )
+        env.update(
+            {
+                "MINDFLOCK_TAILSCALE_STATUS_FILE": str(tailnet),
+                "MINDFLOCK_TAILSCALE_BIN": str(self.scratch / "bin" / "no-tailscale"),
+                "MINDFLOCK_PEER_HOME": str(self.home / ".mindflock-peer"),
+                "MINDFLOCK_CLAUDE_JSON": str(self.home / ".claude.json"),
+                "MINDFLOCK_ASSISTANT_DIR": str(self.home / ".mindflock-assistant"),
+                # Branch names start with the user's login ("me/…"): a
+                # stranger's, not the developer's, in every screenshot.
+                "USER": "stranger",
+                "LOGNAME": "stranger",
             }
         )
         (self.scratch / "extensions").mkdir(exist_ok=True)

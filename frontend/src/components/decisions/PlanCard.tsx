@@ -59,6 +59,12 @@ function blockEl(b: Block, i: number): ReactNode {
   }
 }
 
+/** A plan's text drawn from its Markdown (headings, lists, code, bold),
+ * with no frame of its own: the answer block's plan box holds it. */
+export function PlanText({ text }: { text: string }) {
+  return <div className="plan-body">{planBlocks(text).map(blockEl)}</div>;
+}
+
 export function PlanBlock({ plan, size = "full", onOpen }: { plan: DialogPlan | null | undefined; size?: "full" | "corner"; onOpen?: () => void }) {
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [plan?.text]);

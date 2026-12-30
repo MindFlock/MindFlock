@@ -486,6 +486,10 @@ export interface Instance {
   work?: import("../lib/workOpen").WorkRef | null;
   /** Present only at the "pr" stage; null = could not find out. */
   merge_state?: MergeState | null;
+  /** The ticket it was started from (backend core.session_tickets): its
+   * link, and its state on the board as last read (every few minutes);
+   * `moved_at` (epoch s, 0 = never) when that state last changed. */
+  ticket?: SessionTicket | null;
   failed_step?: string | null;
   /** The failing pre-commit hook's ID (not its display name — pre-commit's
    * `name:` is free text and cannot be mapped back to an id). Keys the retry. */
@@ -3207,4 +3211,15 @@ export interface KeepAwakeStatus {
   supported: boolean;
   /** Why the server can't hold a lock here (WSL, Windows, refused), else "". */
   note: string;
+}
+
+/** `Instance.ticket`: where the session's work came from. */
+export interface SessionTicket {
+  source: string;
+  id: string;
+  key: string;
+  name: string;
+  url: string;
+  state: string;
+  moved_at: number;
 }

@@ -518,9 +518,11 @@ def test_more_lists_the_desktops_names_for_a_phone_that_may_act():
     ]
     order = [
         block.index('row("' + w + '"')
-        for w in ("Your list", "Recently closed", "Extensions", "Reports", "Settings")
+        for w in ("Your list", "Recently closed", "Extensions", "Numbers", "Settings")
     ]
     assert order == sorted(order)
+    # Update 3: Incoming left the head for Projects; ⋯ keeps it, every phone.
+    assert block.index('incomingArrived ? "Incoming \\u00b7 "') < order[1]
     assert "if (flock.v1 && mayAct) {" in block
     # The words table: never "To-dos" or "Repo stats" on the phone.
     for banned in ('"To-dos"', '"Repo stats"'):

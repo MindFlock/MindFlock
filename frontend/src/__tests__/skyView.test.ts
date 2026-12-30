@@ -127,7 +127,7 @@ describe("the isomorphism", () => {
     expect(v).toContain("onFitFocused={() => fitFocused()}");
   });
 
-  it("New is the Overview's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the Overview; elsewhere Home's field with New session, and the dialog on a phone-narrow window", async () => {
+  it("New is the Overview's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the Overview; elsewhere Home's field with New session, a phone-narrow window too", async () => {
     const { takeHomeNew } = await import("../components/home/homeOpen");
     const here = vi.fn();
     const off = registerSkyHost({ newHere: here, ready: () => true, lineRects: () => new Map() });
@@ -142,10 +142,11 @@ describe("the isomorphism", () => {
     off();
     newSession();
     expect(takeHomeNew()).toEqual({});
+    // A phone-narrow window: Home's field too (Home fits it, step 8).
     useUi.setState({ narrow: true });
     newSession();
-    expect(useUi.getState().openDialog).toBe("new-session");
-    expect(takeHomeNew()).toBeNull();
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(takeHomeNew()).toEqual({});
     useUi.setState({ narrow: false });
     setView("sky");
     for (const k of KEYMAP.filter((e) => e.id === "new" || e.aliasOf === "new")) {
@@ -215,9 +216,10 @@ describe("the switch points", () => {
     const norm = (t: string) => t.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     const app = code("App.tsx");
     // ... unless the Sky (or Decisions) is in a window of its own
-    // (lib/popout): the grid stays.
+    // (lib/popout): the grid stays. Projects (and its Numbers tab, once
+    // Reports) take the same place when picked.
     expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
-      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : view === "reports" ? ( <ReportsSlot /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : view === "projects" ? ( <ProjectsSlot /> ) : view === "reports" ? ( <ReportsSlot /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
     expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");

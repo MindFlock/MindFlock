@@ -32,7 +32,7 @@ const noop = () => {};
 
 describe("the flock behind the first-run card", () => {
   it("is the real flock's canvas, behind the card, decorative", () => {
-    const html = renderToStaticMarkup(createElement(FirstRun, { initialStep: 1, onStep: noop, onClose: noop, inline: true }));
+    const html = renderToStaticMarkup(createElement(FirstRun, { onClose: noop, inline: true }));
     const canvas = html.indexOf('<canvas class="fr-flock" aria-hidden="true">');
     expect(canvas).toBeGreaterThan(html.indexOf('class="fr-layer"'));
     // painted first, so the card sits over it
