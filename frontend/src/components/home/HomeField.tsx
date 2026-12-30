@@ -15,6 +15,7 @@ import { giveBackToField, refusalWords } from "./homeActs";
 import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
 import { onHomeNew, takeHomeNew } from "./homeOpen";
 import { takeHeldKeys } from "./heldKeys";
+import { codesOnly, pressEnter, useTopBoxFiles } from "../omnibox/topBoxFiles";
 import { NewStart } from "./NewStart";
 import { queryClient } from "../../state/queries";
 import { addressedAll, namesAnd, unknownName } from "../dialogs/newSession/startWords";
@@ -132,6 +133,9 @@ export interface HomeFieldProps {
   onEscape?: () => boolean;
 }
 
+/** Said when Enter is pressed on a picture with no words. */
+export const PICTURE_ALONE = "Add a few words: what should be done with the picture?";
+
 export function HomeField({ agent, computers = [], onMode, onEscape }: HomeFieldProps) {
   const [text, setText] = useState(() => topBoxDraft.read());
   const mine = useRef(text);
@@ -159,6 +163,12 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
     setText(t);
     topBoxDraft.save(t);
   };
+  // Pictures and files: pasted, dropped or picked, a chip at once, and a
+  // send waits until they are in (the top box's own: omnibox/topBoxFiles).
+  const files = useTopBoxFiles(box, text, write);
+  // Enter on a picture with no words: said under the field until words come.
+  const [alone, setAlone] = useState(false);
+  if (alone && !codesOnly(text.trim())) setAlone(false);
 
   // + New: New session chosen, with its words or its project.
   const [repoFirst, setRepoFirst] = useState<string>("");
@@ -191,6 +201,9 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
   const send = () => {
     const t = text.trim();
     if (!t || badName) return;
+    if (files.waitThen(() => pressEnter(box.current))) return;
+    // Only a picture: nothing guesses where it goes.
+    if (codesOnly(t)) return void setAlone(true);
     // A typed @name is an order: it goes, in New too.
     if (mode === "new" && !t.startsWith("@")) return startNow.current?.();
     sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null });
@@ -199,6 +212,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
   };
   const newMode = mode === "new" && !text.trim().startsWith("@");
   const onKey = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (files.composer.onKeyDown(ev)) return; // the file picker took the key
     if (ev.key === "Escape" && onEscape?.()) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -211,7 +225,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
   };
 
   return (
-    <div className={"home-field" + (text.trim() ? " has-text" : "")}>
+    <div className={"home-field" + (text.trim() ? " has-text" : "") + (files.composer.dropping ? " is-dropping" : "")}>
       <div className="home-modes" role="radiogroup" aria-label="Where it goes">
         {MODES.filter((m) => modes.includes(m.mode)).map((m) => (
           <button
@@ -229,7 +243,10 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
             {m.label}
           </button>
         ))}
+        <span className="home-attach">{files.composer.attach}</span>
       </div>
+      {files.composer.chips}
+      {files.composer.popup}
       <textarea
         ref={box}
         className="home-input"
@@ -237,7 +254,14 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
         value={text}
         placeholder={fieldPlaceholder(mode)}
         aria-label="Say what you want done"
-        onChange={(e) => write(e.target.value)}
+        onChange={(e) => {
+          write(e.target.value);
+          files.composer.onInput(e.target);
+        }}
+        onPaste={files.composer.onPaste}
+        onDragOver={files.composer.onDragOver}
+        onDragLeave={files.composer.onDragLeave}
+        onDrop={files.composer.onDrop}
         onKeyDown={onKey}
         onFocus={(e) => {
           // What was typed while this field was on its way (./heldKeys).
@@ -249,6 +273,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
           requestAnimationFrame(() => el.setSelectionRange(t.length, t.length));
         }}
       />
+      {alone ? (
+        <p className="home-hint is-bad home-alone" role="status">
+          {PICTURE_ALONE}
+        </p>
+      ) : null}
       {newMode ? (
         <NewStart
           text={text}

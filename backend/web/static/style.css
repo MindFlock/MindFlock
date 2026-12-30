@@ -52179,6 +52179,18 @@ button.home-held-row:focus-visible {
 .home-fold:hover {
   color: var(--text);
 }
+.home-modes .home-attach {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+.home-field.is-dropping .home-input {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.home-field .home-alone {
+  margin: var(--s1) 0 0;
+}
 .past-session .ui-dlg-title {
   overflow-wrap: anywhere;
 }

@@ -45,6 +45,10 @@ describe("a session is named from its task", () => {
     ["Fix the typo in the README", "fix-typo-readme"],
     ["fix the bug with", "fix-bug"],
     ["Write the follow-up note about", "write-follow-up-note"],
+    // A pasted picture's code is not a word of the task.
+    ["file:rmbw make the header look like this", "make-header-look-like"],
+    ["Match this mock file@mac-mini:k3pq and hub:abcd", "match-mock"],
+    ["file:rmbw", ""],
   ])("%j → %j", (prompt, title) => {
     expect(titleFromPrompt(prompt)).toBe(title);
   });
