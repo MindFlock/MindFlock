@@ -113,5 +113,8 @@ describe("letters typed before Home's field has the keyboard", () => {
       /export function openHome\(\): void \{\n[^\n]*\n\s*holdKeysForHome\(\);/,
     );
     expect(FIELD).toContain("const k = takeHeldKeys();");
+    // The caret goes after them in the same moment, never a frame later.
+    expect(FIELD).toMatch(/el\.value = t;\s+el\.setSelectionRange\(t\.length, t\.length\);\s+write\(t\);/);
+    expect(FIELD).not.toMatch(/requestAnimationFrame\(\(\) => el\.setSelectionRange/);
   });
 });

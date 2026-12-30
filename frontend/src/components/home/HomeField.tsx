@@ -265,12 +265,16 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
         onKeyDown={onKey}
         onFocus={(e) => {
           // What was typed while this field was on its way (./heldKeys).
+          // Put in at once, caret after them: a caret set a frame later
+          // jumped back in front of letters typed in that frame ("quick
+          // heron" arrived as "qick heronu").
           const k = takeHeldKeys();
           if (!k) return;
           const el = e.currentTarget;
           const t = el.value + k;
+          el.value = t;
+          el.setSelectionRange(t.length, t.length);
           write(t);
-          requestAnimationFrame(() => el.setSelectionRange(t.length, t.length));
         }}
       />
       {alone ? (

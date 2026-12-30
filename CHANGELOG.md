@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   send waits until it is in, and a picture with no words asks for a few. Its
   code is no longer part of the name suggested for a new session.
 - A letter typed right after pressing + New is no longer lost: what is typed
-  before Home's field is ready is put into it.
+  before Home's field is ready is put into it, in the order it was typed.
 - After a key pressed too early on a new card is refused, the next press
   answers it.
 - A session renamed at the moment MindFlock re-reads its saved list no longer

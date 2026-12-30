@@ -50163,8 +50163,9 @@ function HomeField({ agent, computers = [], onMode, onEscape }) {
 					if (!k) return;
 					const el = e.currentTarget;
 					const t = el.value + k;
+					el.value = t;
+					el.setSelectionRange(t.length, t.length);
 					write(t);
-					requestAnimationFrame(() => el.setSelectionRange(t.length, t.length));
 				}
 			}),
 			alone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
