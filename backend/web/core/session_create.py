@@ -1967,6 +1967,13 @@ _TITLE_DANGLING = _TITLE_FILLER | frozenset(
 TITLE_FROM_PROMPT_MAX = 32
 # A word of a task, a hyphenated one whole: "to-do" stays "to-do", never "do".
 _TITLE_WORD = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+# A shared file's code in a task (core.hub HANDLE_RE's shape, without a
+# lookbehind so the phone's copy of this rule can be the same).
+_TITLE_CODE = re.compile(
+    r"(^|[^A-Za-z0-9_./:@-])(?:file|hub)(?:@[A-Za-z0-9-]{1,63})?"
+    r":[A-Za-z0-9]{4,8}(?![A-Za-z0-9_])",
+    re.I,
+)
 
 
 def title_from_prompt(prompt: str) -> str:
@@ -1979,6 +1986,8 @@ def title_from_prompt(prompt: str) -> str:
     (``frontend/src/components/dialogs/newSession.ts``: titleFromPrompt;
     ``static/mobile.js``: titleFromPrompt)."""
     first = next((ln for ln in str(prompt or "").splitlines() if ln.strip()), "")
+    # A pasted picture's code ("file:rmbw") is not a word of the task.
+    first = _TITLE_CODE.sub(r"\1 ", first)
     words = _TITLE_WORD.findall(first.lower())
     kept = [w for w in words if w not in _TITLE_FILLER]
     filtered = bool(kept)

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- A picture pasted or dropped into Home's field is taken: a chip at once, the
+  send waits until it is in, and a picture with no words asks for a few. Its
+  code is no longer part of the name suggested for a new session.
 - A letter typed right after pressing + New is no longer lost: what is typed
   before Home's field is ready is put into it.
 - After a key pressed too early on a new card is refused, the next press
@@ -161,12 +164,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   computers there is one Home: it lives on one computer on 1.0, sends from
   another are kept and join it when it is back, and moving it never leaves
   two threads.
-- After Rename… from a session's menu the keyboard stays on that session's
-  row instead of jumping to the first row of the list.
-- Closing several sessions at once names each one with words typed in its box
-  and not sent, as it names uncommitted files, before they are lost.
-- After closing several, the Undo stays 30 s instead of 10; Recently closed
-  can Reopen all the ticked sessions at once instead of one list visit each.
+- The router knows what each session is about: the words of what you asked
   it, what its agent said it did, the files it changed and its PR, kept per
   session (closed ones for 14 days, other computers' too) and read when a
   turn ends. A rare word (a file, a feature, an error) is kept for the
@@ -204,19 +202,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disk; it goes when you delete the folder too, and only once no other closed
   session shares it.
 
-- Home's thread is kept on the server: everything sent from Home, Ctrl+P,
-  + New or the phone is one entry, with each place it went (session and
-  computer), its state as Dispatch has it and what that session is doing
-  now, live over `/api/home/live`, for 30 days. Home's agent sleeps until
-  asked and answers in the thread; it can only ask for a close, delete, merge
-  or push, and the server does it after your own press. With several
-  computers there is one Home: it lives on one computer on 1.0, sends from
-  another are kept and join it when it is back, and moving it never leaves
-  two threads.
-- Reopening a session whose folder was tidied away brings its own `.env` and
-  other untracked files back, even when the project's checkout hook had just
-  made a fresh one; a copy that can't go back stays kept. It no longer touches
-  git's note of your other worktrees (one on an unplugged drive).
 - One account is one line, however many of your computers use it. The bar's
   usage shows the accounts in use now and on which computer ("41% laptop,
   63% ml-rig"); the pop-up lists each account once with where it is used.

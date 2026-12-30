@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const { api, ApiError } = vi.hoisted(() => {
   class ApiError extends Error {
@@ -43,7 +44,10 @@ function entry(id: string, over: Partial<HomeEntry> = {}): HomeEntry {
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const draw = (el: (p: any) => unknown, props: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(el as never, props as never));
+// The field's picture handling reads Shared files (a query): the app's own
+// provider, as App gives it.
+const draw = (el: (p: any) => unknown, props: Record<string, unknown> = {}) =>
+  renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(el as never, props as never)));
 
 beforeEach(() => {
   api.mockReset();

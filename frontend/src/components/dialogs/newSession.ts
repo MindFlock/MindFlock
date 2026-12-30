@@ -882,7 +882,8 @@ export const TITLE_FROM_PROMPT_MAX = 32;
  * "" when the task has no letters or digits — the server then calls it
  * "untitled". */
 export function titleFromPrompt(prompt: string): string {
-  const first = (prompt || "").split(/\r?\n/).find((l) => l.trim()) || "";
+  // A pasted picture's code ("file:rmbw") is not a word of the task.
+  const first = ((prompt || "").split(/\r?\n/).find((l) => l.trim()) || "").replace(/(^|[^A-Za-z0-9_./:@-])(?:file|hub)(?:@[A-Za-z0-9-]{1,63})?:[A-Za-z0-9]{4,8}(?![A-Za-z0-9_])/gi, "$1 ");
   const words = first.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
   const kept = words.filter((w) => !TITLE_FILLER.has(w));
   const filtered = kept.length > 0;

@@ -992,6 +992,9 @@ def test_mobile_names_a_start_from_its_task_by_the_servers_rule(tmp_path):
         "Make a small web page that keeps a to-do list",
         "Write tests for adding and removing to-dos",
         "fix the bug with",
+        "file:rmbw make the header look like this",
+        "Match this mock file@mac-mini:k3pq and hub:abcd",
+        "file:rmbw",
     ]
     folders = ["/home/me/Allure/sitecheck-bot7", "/r/acme-api/", "", "C:\\code\\My App"]
     got = _run_lifted(

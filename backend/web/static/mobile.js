@@ -3899,6 +3899,8 @@
     var lines = String(prompt || "").split(/\r?\n/);
     var first = "";
     for (var i = 0; i < lines.length; i++) { if (lines[i].trim()) { first = lines[i]; break; } }
+    // A pasted picture's code ("file:rmbw") is not a word of the task.
+    first = first.replace(/(^|[^A-Za-z0-9_./:@-])(?:file|hub)(?:@[A-Za-z0-9-]{1,63})?:[A-Za-z0-9]{4,8}(?![A-Za-z0-9_])/gi, "$1 ");
     // A hyphenated word stays whole: "to-do", never "do".
     var words = first.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
     var kept = [];
