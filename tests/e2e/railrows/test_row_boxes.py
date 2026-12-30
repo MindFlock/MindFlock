@@ -278,6 +278,17 @@ def _walk(page, density, where):
     flock.click()
     # Picked for the selection bar: no row draws a box, and nothing on any
     # row moves when picking starts, or when it ends.
+    # The fleet is live: when the minute turns, every row's time re-cuts its
+    # line at once and too few rows are left to compare. That says nothing
+    # about picking, so that one answer is asked for again, once.
+    got = _pick_round(page, density, where)
+    if any("held still" in b for b in got):
+        got = _pick_round(page, density, where)
+    return bad + got
+
+
+def _pick_round(page, density, where):
+    bad = []
     page.keyboard.press("Escape")
     _away(page)
     page.wait_for_timeout(100)
