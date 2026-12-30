@@ -625,3 +625,19 @@ def test_the_phone_offers_yes_in_all_and_presses_each():
     for t in ("w2", "w3"):
         assert "/api/decisions/%s/yes" % by[t]["id"] in urls
     assert "/api/decisions/%s/yes" % by["w1"]["id"] in urls
+
+
+def test_switching_to_auto_mode_says_it_stops_asking_everything():
+    """Live run: "Yes, and switch to auto mode · auto mode handles these
+    prompts for you" read "From now on, it won't ask about this again", but
+    auto mode answers all of its prompts, not this one."""
+    from backend.web.core import answer_block as AB
+
+    words = AB.grant_words(
+        "Yes, and switch to auto mode · auto mode handles these prompts for you"
+    )
+    assert "this again" not in words
+    assert (
+        words
+        == "From now on, it works in auto mode and stops asking you before it acts."
+    )

@@ -194,7 +194,7 @@ def build(
     listed_ship = set()
 
     for r in rows:
-        if id(r) not in keep or r.get("pending"):
+        if r.get("pending"):
             continue
         title = str(r.get("title") or "")
         run, task = member.get(title, (None, None))
@@ -206,6 +206,16 @@ def build(
         # pops the ask pop-up: its agent asking is not a person's to answer
         # (only its verify is, which the session row says).
         hidden = bool(r.get("hidden_by"))
+        # Every window asks for itself: each runs its own agent, so a second
+        # window on the driver's branch that asks is waiting too (one row per
+        # branch is for what ships, below).
+        asks = str(r.get("activity") or "") == "clarify" or (
+            (r.get("asking") or {}).get("kind") == "question"
+            if isinstance(r.get("asking"), dict)
+            else False
+        )
+        if id(r) not in keep and not asks:
+            continue
         if str(r.get("activity") or "") == "clarify" and not hidden:
             waiting.append(
                 {
@@ -242,6 +252,8 @@ def build(
                 }
             )
             listed_wait.add(title)
+            continue
+        if id(r) not in keep:
             continue
         if rec and _lanes.awaiting_approval(rec):
             held = str(rec.get("depth") or "")

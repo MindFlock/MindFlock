@@ -87,7 +87,12 @@ _FILE_LINE_RE = re.compile(
 )
 _TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
 _HEADING_ONLY_RE = re.compile(r"^\s{0,3}#{1,6}\s+\S.{0,60}$")
-_SENTENCE_RE = re.compile(r"(?<=[.!?])[\"'”’)]*\s+")
+# A sentence ends at . ! ? with any closing quotes or brackets kept on it,
+# and only before what starts a new one: a question quoted inside a sentence
+# ('first "Which language?" with options …') goes on (live run).
+_SENTENCE_RE = re.compile(
+    r"(?:(?<=[.!?])|(?<=[.!?][\"'”’)])|(?<=[.!?][\"'”’)]{2}))\s+(?=[A-Z0-9\"'“‘(\[*`])"
+)
 _PROCEED_RE = re.compile(
     r"\s*(?:Do you want to proceed|Would you like to proceed|Proceed)\?\s*$", re.I
 )
@@ -653,6 +658,36 @@ def _keep(cid: str, out: Dict[str, str]) -> None:
                 _KEPT.pop(k, None)
 
 
+def _stop_reply(title: str) -> Optional[tuple]:
+    """``(ts, text)`` the Stop hook filed at the end of the session's last
+    turn, or None."""
+    try:
+        from backend.session.tmux.tmux import to_mindflock_tmux_name
+        from backend.web.core import spoken
+
+        return spoken.read_reply(to_mindflock_tmux_name(title))
+    except Exception:  # noqa: BLE001 — no file: nothing to compare
+        return None
+
+
+def _last_turns(card: dict, title: str, text: str) -> bool:
+    """Whether ``text`` (the transcript's newest words) is the reply of a turn
+    that ended before this ask: the Stop hook filed it earlier than the card,
+    and an ask only comes in a later turn. Never for a finished card, whose
+    reply is exactly that one."""
+    if str(card.get("kind") or "") not in _ASKS or not clean(text):
+        return False
+    filed = _stop_reply(title)
+    if not filed:
+        return False
+    ts, said = filed
+    since = float(card.get("since") or 0.0)
+    if not said or not since or float(ts or 0.0) >= since:
+        return False
+    tail = _norm(text)[-160:]
+    return bool(tail) and tail in _norm(said)
+
+
 def _fill(
     card: dict,
     row: Optional[dict],
@@ -665,9 +700,14 @@ def _fill(
     try:
         title = str((card.get("session") or {}).get("title") or "")
         text = reply(title) if title else ""
+        if title and _last_turns(card, title, text):
+            text = ""
         if not clean(text):
-            # Another computer's session: its row's short snippet.
+            # Another computer's session: its row's short snippet — never
+            # the person's own prompt, which that snippet may hold.
             text = str((row or {}).get("last_turn") or "")
+            if _norm(text) and _norm(text) == _norm(latest_prompt(row)[1]):
+                text = ""
         out = compose(card, row, reply=text)
         if out["from"] == "facts":
             said = model(card, row)
@@ -678,6 +718,8 @@ def _fill(
             {
                 "story": out["story"] if out["from"] != "facts" else "",
                 "from": out["from"],
+                # Written from this prompt: a newer one is read again (attach).
+                "prompt": latest_prompt(row)[1],
             },
         )
         # Also with nothing found: the facts may now say no message was left.
@@ -722,6 +764,10 @@ def attach(
         with _LOCK:
             kept = _KEPT.get(cid)
             pending = cid in _PENDING
+            # Read while the row still held an older prompt: read it again.
+            if kept and "prompt" in kept and kept["prompt"] != latest_prompt(row)[1]:
+                _KEPT.pop(cid, None)
+                kept = None
         if kept and kept.get("story"):
             card["story"], card["story_from"] = kept["story"], kept["from"]
             continue

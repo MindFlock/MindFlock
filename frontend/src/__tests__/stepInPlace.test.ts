@@ -37,7 +37,7 @@ describe("a question's next step stays in place", () => {
   it("the deck asks the block's flow whether a session is between steps", () => {
     const view = VIEW;
     expect(view).toMatch(/const stepping = \(t: string\) => selectFlows\.active\(t\)/);
-    expect(view).toMatch(/heldKey\(natural, held, stepping\)/);
+    expect(view).toMatch(/heldKey\(natural, held, stepping[,)]/);
     expect(view).toMatch(/changedUnder\([^)]*stepping\)/);
   });
 

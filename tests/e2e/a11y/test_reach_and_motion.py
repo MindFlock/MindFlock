@@ -142,7 +142,8 @@ def _hits(page, need, allow=(), skip="", only="", pairs=()):
 
 def _put_the_corner_card_away(page):
     later = page.locator(".corner-card :is(.corner-later, .corner-later-text)")
-    if later.count():
+    # With no clear corner the card is there and not shown: away already.
+    if later.count() and later.first.is_visible():
         later.first.click()
         page.wait_for_timeout(200)
 

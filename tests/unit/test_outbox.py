@@ -184,14 +184,28 @@ def test_shipping_and_shipped_today():
     assert done["verify"] == {"id": "plan-b"}
 
 
-def test_a_duplicated_window_is_one_row_named_after_its_driver():
+def test_a_duplicated_window_ships_as_one_row_but_asks_for_itself():
+    """A Duplicate session runs its own agent on the driver's branch: what
+    ships is one row named after the driver, but each window that asks is
+    waiting (live run: the copy's ask was hidden, and a key meant for its
+    card answered the driver's)."""
     rows = [
         _row("foo-copy", branch="feat/x", activity="clarify"),
         _row("foo", branch="feat/x", activity="clarify"),
     ]
     ap = {"foo": {"state": "running", "depth": "pr", "step": ""}}
     out = _build(rows, ap=ap)
-    assert [w["title"] for w in out["groups"]["waiting"]] == ["foo"]
+    assert sorted(w["title"] for w in out["groups"]["waiting"]) == ["foo", "foo-copy"]
+    rows = [
+        _row("foo-copy", branch="feat/x", activity="idle"),
+        _row("foo", branch="feat/x", activity="idle"),
+    ]
+    out = _build(rows, ap=ap)
+    assert out["groups"]["waiting"] == []
+    shipped_titles = [
+        x["title"] for g in ("shipping", "shipped") for x in out["groups"][g]
+    ]
+    assert "foo-copy" not in shipped_titles
 
 
 def test_run_escalations_queue_and_group_filter():

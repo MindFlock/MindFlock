@@ -30,6 +30,7 @@
 
 import type { Dialog } from "../api/types";
 import { ANSWER_GUARD_MS, notYet } from "./askGuard";
+import { isSelect, selectFinal } from "./askSelect";
 
 /** How long after the top card changed a decision is ignored: the one
  * guard every card that takes a key uses (lib/askGuard). */
@@ -111,11 +112,19 @@ export function sameAsk(was: AskFace, now: AskFace, ids: { was?: string; now?: s
 /** Where the held card is now in `cards`: its key, the key of the same
  * session's card for the same ask (its key changed: `sameAsk`), or "" when
  * it is gone. */
-export function heldKey(cards: readonly AskFace[], held: Held | null, stepping: (title: string) => boolean = () => false): string {
+export function heldKey(
+  cards: readonly AskFace[],
+  held: Held | null,
+  stepping: (title: string) => boolean = () => false,
+  sameServed: (c: AskFace) => boolean = () => false
+): string {
   if (!held || !held.key) return "";
   if (cards.some((c) => c.key === held.key)) return held.key;
   if (!held.title) return "";
-  const same = cards.find((c) => c.title === held.title && (sameAsk(held, c) || nextStep(held, c, stepping)));
+  // `sameServed`: the server's card for it is the held one's (a question in
+  // steps keeps one server card from step 1 to its review: core.decisions),
+  // also while its next step is still being read (a loading card).
+  const same = cards.find((c) => c.title === held.title && (sameAsk(held, c) || nextStep(held, c, stepping) || (STEP_KINDS.has(held.kind) && (STEP_KINDS.has(c.kind) || !!c.loading) && sameServed(c))));
   return same ? same.key : "";
 }
 
@@ -194,6 +203,25 @@ export function nextShowing(prev: Showing, face: AskFace | null, o: { now?: numb
 export function pressedAt(ev: { timeStamp: number } | undefined = globalThis.window?.event, now: number = Date.now(), clock: number = performance.now()): number {
   const late = ev && ev.timeStamp > 0 ? clock - ev.timeStamp : 0;
   return late > 0 ? now - late : now;
+}
+
+/** Does answering `op` on the prompt `d` leave the question going on: a pick
+ * on a step with another step after it (claude's tabs), not the review's
+ * Submit or Cancel? Then the card stays: the answer only moves it to its
+ * next step (live run 3: the deck ended the card at step 1 and showed the
+ * next session's, and a "2" meant for step 2 answered that one). Pure. */
+export function stepGoesOn(d: Dialog | null | undefined, op: { op: string; key?: string } | null | undefined): boolean {
+  if (!d || !op || op.op !== "answer" || !op.key || !isSelect(d)) return false;
+  if (!Array.isArray(d.steps) || d.steps.length < 2) return false;
+  return !selectFinal(d, { type: "pick", key: op.key });
+}
+
+/** Was a press aimed at the card shown now? Only when the card painted on
+ * the screen is that card and was painted before the key went down (`pressed`,
+ * {@link pressedAt}): a card that came while the finger went down never takes
+ * the press — it is refused, never sent on to another card. Pure. */
+export function aimedAt(painted: { key: string; at: number }, shown: string, pressed: number): boolean {
+  return !!shown && painted.key === shown && painted.at <= pressed;
 }
 
 /** What a press at `now` does: `take` it; `changed` (the question became

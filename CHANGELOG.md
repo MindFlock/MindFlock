@@ -16,6 +16,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sessions below don't move two seconds in.
 - A finished session's card in a tile gives its words the whole width and its
   buttons a row of their own: it took half the terminal.
+- A question in steps stays one card through step 1, step 2 and the review,
+  in its place: Needs you no longer goes to the next session's card while
+  the agent still waits on step 2 or on Submit — not when a key answers a
+  step, and not while the next step is being read.
+- A session's next question shows in Needs you at once, also after you
+  answered one from it earlier in the same visit (it was taken as answered
+  and hidden).
+- A key answers only the card that was on the screen when it went down; a
+  card that came in that moment, or a corner card that became another one,
+  refuses it instead of taking it.
+- "Yes, and switch to auto mode" now says it stops asking before it acts,
+  not that it won't ask "about this" again.
+- A prompt with a quoted question in it is no longer cut inside the quote on
+  a card ("first "Which language?" with options …").
+- Two sessions on one branch (a Duplicate session, or several in one folder)
+  that ask at once each get their own card in Needs you. Only the driving
+  window's ask was listed, so the others' asks went missing, and a key meant
+  for one card could answer another session's.
+- A card's paragraph follows the newest prompt: a second permission no
+  longer says what the first prompt asked, never quotes the reply that ended
+  the previous turn as what it said before asking, and never gives your own
+  prompt as its words.
 - In a 200 % window the corner card no longer vanishes: with no clear place
   for its folded line it now shows a shorter line (the name, Answer, ✕) at
   the right edge, and a terminal row of box rules no longer counts as text

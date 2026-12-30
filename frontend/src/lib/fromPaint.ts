@@ -78,3 +78,23 @@ export function usePaintClock(key: string): { current: number } {
     },
   }).current;
 }
+
+/** The key on the screen, and since when: set two frames after `key` was
+ * drawn, so it is painted by then. A press is aimed at this card (lib/
+ * deckHold `aimedAt`), never at one that came while the key went down. */
+export function usePaintedKey(key: string): { readonly current: { key: string; at: number } } {
+  const ref = useRef({ key: "", at: 0 });
+  useLayoutEffect(() => {
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(() => {
+        ref.current = { key, at: Date.now() };
+      });
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, [key]);
+  return ref;
+}

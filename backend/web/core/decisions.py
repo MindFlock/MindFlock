@@ -340,6 +340,77 @@ def _num(value) -> float:
     return out if math.isfinite(out) else 0.0
 
 
+# A question asked in steps (claude's tabs: step 1, step 2, the review) is
+# one card from its first step until it is sent: one id and one place in
+# the list. title → {"sig", "gen", "since", "open"}.
+_STEPS: Dict[str, dict] = {}
+_STEPS_LOCK = threading.Lock()
+
+
+def reset_steps() -> None:
+    """Forget the questions in steps (tests)."""
+    with _STEPS_LOCK:
+        _STEPS.clear()
+
+
+def _stepped_key(
+    title: str, row: dict, dialog: Optional[dict], since: float
+) -> Optional[tuple]:
+    """``(key, since)`` for a question in steps, the same for each of its
+    steps and its review: from the session, its steps' labels and the turn's
+    prompt, numbered again each time the ask ended (Submit, Cancel, the agent
+    moving on), so a NEW question with the same labels is a new card. None
+    for any other ask."""
+    steps = (dialog or {}).get("steps")
+    if not isinstance(steps, list):
+        return None
+    labels = [
+        str(s.get("label") or "")
+        for s in steps
+        if isinstance(s, dict) and not s.get("submit")
+    ]
+    if len(labels) < 2 and not any(
+        isinstance(s, dict) and s.get("submit") for s in steps
+    ):
+        return None
+    turn = str(
+        row.get("last_prompt_full") or row.get("last_prompt") or row.get("task") or ""
+    )
+    sig = hashlib.sha1(
+        ("\x1f".join(labels) + "\x1e" + turn).encode("utf-8")
+    ).hexdigest()[:12]
+    with _STEPS_LOCK:
+        m = _STEPS.get(title)
+        if not (m and m["open"] and m["sig"] == sig):
+            m = {
+                "sig": sig,
+                "gen": (m["gen"] + 1) if m else 0,
+                "since": since,
+                "open": True,
+            }
+            _STEPS[title] = m
+        return "ask:%s~steps:%s~%d" % (title, sig, m["gen"]), m["since"]
+
+
+def _asks_in_steps(row: dict) -> bool:
+    asking = row.get("asking") if isinstance(row.get("asking"), dict) else {}
+    dialog = asking.get("dialog") if isinstance(asking.get("dialog"), dict) else {}
+    return str(row.get("activity") or "") == "clarify" and isinstance(
+        dialog.get("steps"), list
+    )
+
+
+def _steps_seen(rows: Iterable[dict]) -> None:
+    """A session that no longer asks a question in steps: its last one ended
+    (sent, cancelled, or the agent moved on). Read off the row itself, never
+    off which cards this build made."""
+    with _STEPS_LOCK:
+        for r in rows:
+            t = str((r or {}).get("title") or "")
+            if t in _STEPS and not _asks_in_steps(r):
+                _STEPS[t]["open"] = False
+
+
 def _card_id(kind: str, key: str) -> str:
     """Stable, URL-safe: the kind and a hash of what the ask is."""
     return "%s-%s" % (kind, hashlib.sha1(key.encode("utf-8")).hexdigest()[:12])
@@ -810,6 +881,9 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         else "@%s" % (asking.get("dialog_id") or (dialog or {}).get("id") or since)
     )
     key = "ask:%s%s" % (title, ident)
+    stepped = _stepped_key(title, row, dialog, since)
+    if stepped is not None:
+        key, since = stepped
     open_x = {"label": "Open session", "op": "open"}
     acts: Dict[str, List[dict]] = {"open": [_open(title)]}
     question = str((dialog or {}).get("question") or asking.get("text") or "")
@@ -2645,6 +2719,7 @@ def build(
             cards = list(narrow(cards))
         except Exception:  # noqa: BLE001 — never empties the list
             gap("narrow")
+    _steps_seen(rows)
     gone = set(dismissed or ())
     seen_ids = set()
     order = {b: i for i, b in enumerate(BANDS)}
