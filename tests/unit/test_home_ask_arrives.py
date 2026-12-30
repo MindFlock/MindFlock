@@ -156,6 +156,9 @@ def test_asked_asleep_its_cli_slow_to_draw_its_prompt_the_question_is_typed_once
     monkeypatch.setattr(ha, "_start", lambda: None)
     monkeypatch.setattr(ha, "_activity", lambda: "idle")  # too early: no prompt yet
     monkeypatch.setattr(ha, "_type", lambda text: typed_by_ask.append(text) or True)
+    # A CLI whose box no sign can read: the ready gate goes on its state
+    # alone (core.home_agent._wait_ready), so this first typing is lost.
+    monkeypatch.setattr(ha, "_box", lambda: "unknown")
     r = ask.post(
         "/api/home/say", json={"text": "how is api-auth doing?", "mode": "ask"}
     )
@@ -403,3 +406,27 @@ def test_the_follower_looks_with_no_page_open_and_stops_when_none_is_open(
     state["open"] = False
     first.join(timeout=2)
     assert not first.is_alive()
+
+
+def test_not_at_its_prompt_it_is_never_typed_into_and_ends_in_words(ask):
+    """A sign-in or a menu on its screen: Enter there picks a row."""
+    rt = ask.home_rt
+    e1 = _asked(ask)
+    ask.box["v"] = "busy"
+    now = time.time()
+    _ticks(rt, now, rt.READY_GRACE_S - 2)
+    assert ask.typed == [] and _reply(e1)["state"] == "answering"
+    _ticks(rt, now + rt.READY_GRACE_S, 1)
+    r = _reply(e1)
+    assert ask.typed == [] and r["state"] == "failed"
+    assert r["text"] == ha.NOT_AT_PROMPT
+
+
+def test_a_persons_own_words_in_its_box_are_never_typed_into_or_sent(ask):
+    """Someone writing in Home's agent's terminal: no Enter (it would send
+    their half-written words), no second copy on the end of them."""
+    rt = ask.home_rt
+    e1 = _asked(ask)
+    ask.box["v"] = "draft"
+    _ticks(rt, time.time(), rt.READY_GRACE_S + 5)
+    assert ask.typed == [] and _reply(e1)["state"] == "answering"

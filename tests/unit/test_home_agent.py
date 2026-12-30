@@ -318,6 +318,9 @@ def fake_assistant(monkeypatch):
     monkeypatch.setattr(ha, "_end", end)
     monkeypatch.setattr(ha, "_type", lambda text: s["typed"].append(text) or True)
     monkeypatch.setattr(ha, "_STATE", {"last_ask": 0.0, "woke_at": 0.0})
+    # Never the real agent's screen: its input box as the test draws it.
+    s["box"] = "ready"
+    monkeypatch.setattr(ha, "_box", lambda: s["box"])
     return s
 
 
@@ -346,6 +349,163 @@ def test_asking_an_asleep_agent_wakes_it_then_types_the_framed_question(fake_ass
         "what is running on rig?" in typed
         and 'home_reply(entry="%s"' % e["id"] in typed
     )
+
+
+def _boxes(fake_assistant, monkeypatch, seq):
+    """The agent's input box, one value per look (the last one stays); each
+    look recorded with what was typed by then."""
+    looks = []
+    it = iter(seq)
+    last = {"v": seq[-1]}
+
+    def box():
+        last["v"] = next(it, last["v"])
+        looks.append((last["v"], len(fake_assistant["typed"])))
+        return last["v"]
+
+    monkeypatch.setattr(ha, "_box", box)
+    monkeypatch.setattr(ha, "READY_POLL_S", 0.001)
+    return looks
+
+
+def test_woken_the_question_waits_for_the_cli_to_draw_its_prompt(
+    fake_assistant, monkeypatch
+):
+    """The owner, 22:37: its state read idle before the CLI drew its prompt
+    and the question typed then was lost. Now nothing is typed until the
+    box is drawn."""
+    looks = _boxes(fake_assistant, monkeypatch, ["busy", "busy", "busy", "ready"])
+    states = []
+    ha.ask(
+        _home_entry(),
+        set_state=lambda i, st, t=None: states.append(st),
+        background=False,
+    )
+    assert states == ["waking", "answering"]
+    assert looks == [("busy", 0), ("busy", 0), ("busy", 0), ("ready", 0)]
+    assert len(fake_assistant["typed"]) == 1
+
+
+def test_a_box_no_sign_can_see_is_typed_at_the_wake_limit_not_dropped(
+    fake_assistant, monkeypatch
+):
+    seq = iter(["offline"] * 5)
+    monkeypatch.setattr(ha, "_activity", lambda: next(seq, "offline"))
+    looks = _boxes(fake_assistant, monkeypatch, ["unknown"])
+    monkeypatch.setattr(ha, "WAKE_WAIT_S", 0.05)
+    states = []
+    ha.ask(
+        _home_entry(),
+        set_state=lambda i, st, t=None: states.append(st),
+        background=False,
+    )
+    assert states == ["waking", "answering"] and len(fake_assistant["typed"]) == 1
+    # Still offline: its screen is looked at once, at the limit, before typing.
+    assert looks == [("unknown", 0)]
+
+
+def test_never_at_its_prompt_nothing_is_typed_and_it_says_what_to_do(
+    fake_assistant, monkeypatch
+):
+    """Its CLI at a sign-in menu (2026-12-29 in a scratch copy): the
+    question plus Enter picked the menu's first row. Now nothing is typed."""
+    _boxes(fake_assistant, monkeypatch, ["busy"])
+    monkeypatch.setattr(ha, "WAKE_WAIT_S", 0.05)
+    states = []
+    ha.ask(
+        _home_entry(),
+        set_state=lambda i, st, t=None: states.append((st, t)),
+        background=False,
+    )
+    assert fake_assistant["typed"] == []
+    assert states == [("waking", None), ("failed", ha.NOT_AT_PROMPT)]
+    assert ha.NOT_AT_PROMPT.endswith("Open Home's agent, then ask again.")
+
+
+def test_a_persons_words_in_its_box_are_never_typed_into_until_the_limit(
+    fake_assistant, monkeypatch
+):
+    fake_assistant.update(running=True, activity="idle")
+    looks = _boxes(fake_assistant, monkeypatch, ["draft", "draft", "ready"])
+    ha.ask(_home_entry(), set_state=lambda i, st, t=None: None, background=False)
+    assert [b for b, _t in looks] == ["draft", "draft", "ready"]
+    assert len(fake_assistant["typed"]) == 1
+
+
+def test_awake_but_redrawing_waits_briefly_for_its_box(fake_assistant, monkeypatch):
+    fake_assistant.update(running=True, activity="idle")
+    looks = _boxes(fake_assistant, monkeypatch, ["busy", "busy", "busy", "ready"])
+    states = []
+    ha.ask(
+        _home_entry(),
+        set_state=lambda i, st, t=None: states.append(st),
+        background=False,
+    )
+    assert states == ["answering"] and len(fake_assistant["typed"]) == 1
+    assert [b for b, _t in looks] == ["busy", "busy", "busy", "ready"]
+
+
+def test_awake_and_never_at_its_prompt_nothing_is_typed(fake_assistant, monkeypatch):
+    fake_assistant.update(running=True, activity="idle")
+    _boxes(fake_assistant, monkeypatch, ["busy"])
+    monkeypatch.setattr(ha, "READY_WAIT_AWAKE_S", 0.05)
+    states = []
+    ha.ask(
+        _home_entry(),
+        set_state=lambda i, st, t=None: states.append(st),
+        background=False,
+    )
+    assert states == ["failed"] and fake_assistant["typed"] == []
+
+
+def test_still_starting_its_state_offline_the_question_waits(
+    fake_assistant, monkeypatch
+):
+    looks = _boxes(fake_assistant, monkeypatch, ["ready"])
+    seq = iter(["offline", "offline", "idle"])
+    monkeypatch.setattr(ha, "_activity", lambda: next(seq, "idle"))
+    ha.ask(_home_entry(), set_state=lambda i, st, t=None: None, background=False)
+    assert len(fake_assistant["typed"]) == 1 and len(looks) == 1
+
+
+@pytest.mark.parametrize(
+    "pattern,reads,draft,holds,screen,want",
+    [
+        ("^> ?$", False, None, None, "> ", "ready"),
+        ("^> ?$", False, None, None, "starting…", "busy"),
+        ("", True, None, None, "starting…", "busy"),
+        ("", True, False, None, "box", "ready"),
+        ("", True, True, None, "box", "draft"),
+        ("", True, None, True, "box", "holds"),
+        ("", False, None, None, "anything", "unknown"),
+        ("", True, False, None, None, "unknown"),  # no screen: no evidence
+    ],
+)
+def test_the_input_box_by_the_providers_own_signs(
+    monkeypatch, pattern, reads, draft, holds, screen, want
+):
+    from backend import providers
+    from backend.web.core import agent_io, send_outcome
+
+    class P:
+        def input_holds(self, s, t):
+            return holds
+
+        def reads_input_box(self):
+            return reads
+
+        def input_draft(self, a):
+            return draft
+
+    monkeypatch.setattr(providers, "resolve", lambda prog: P())
+    monkeypatch.setattr(send_outcome, "ready_pattern_of", lambda p: pattern)
+    monkeypatch.setattr(ha, "_program", lambda: "claude")
+    monkeypatch.setattr(
+        agent_io,
+        "capture_screen",
+        lambda name, colors=False, back=0: (screen, None if screen else "gone"),
+    )
+    assert ha.input_box("[Home entry h1]" if holds else "") == want
 
 
 def test_asking_an_awake_agent_types_at_once(fake_assistant):
@@ -418,3 +578,54 @@ def test_a_browser_press_is_not_an_agent(monkeypatch):
         headers={"X-MindFlock-Agent": "home"},
     )
     assert r.status_code == 403 and r.json()["code"] == "home_confirm"
+
+
+# The ready gate against Claude Code's own box reader, on its screens: never
+# typed into its folder-trust or sign-in screen (typed there, the question
+# was lost, or it picked a menu row).
+_RULE = "\x1b[38;5;245m" + "─" * 40 + "\x1b[39m"
+
+
+def _claude_box(line: str) -> str:
+    return "\n".join(["● Done.", _RULE, line, _RULE, "  ? for shortcuts"])
+
+
+_SIGN_IN = "\n".join(
+    [
+        " Welcome to Claude Code v2.1.358",
+        " Select login method:",
+        " ❯ 1. Claude account with subscription · Individual, Team, or Enterprise",
+        "   2. Anthropic Console account · API usage billing",
+    ]
+)
+
+
+def _dialog(name: str) -> str:
+    from pathlib import Path
+
+    return (Path(__file__).parent / "data" / "dialogs" / name).read_text()
+
+
+@pytest.mark.parametrize(
+    "screen,text,want",
+    [
+        (_claude_box("\x1b[38;5;240m❯\xa0\x1b[39m"), "", "ready"),
+        (_claude_box("\x1b[39m❯\xa0\x1b[38;5;240mrun the tests\x1b[39m"), "", "ready"),
+        (_claude_box("\x1b[39m❯\xa0half a thought"), "", "draft"),
+        (
+            _claude_box("\x1b[39m❯\xa0[Pasted text #1 +3 lines]"),
+            "[Home entry h1 · from…]\nhi",
+            "holds",
+        ),
+        (_dialog("claude_trust_folder_2_1_358.screen.txt"), "", "busy"),
+        (_SIGN_IN, "", "busy"),
+    ],
+)
+def test_the_input_box_on_claude_codes_own_screens(monkeypatch, screen, text, want):
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(ha, "_program", lambda: "claude")
+    monkeypatch.setattr(
+        agent_io, "capture_screen", lambda name, colors=False, back=0: (screen, None)
+    )
+    assert ha.input_box(text) == want
