@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Says what it does
 
+- The corner card no longer covers what you are about to press. On a slow
+  computer it sat on Home's Start and "One session with all 3 lines" (Home's
+  field grew under it as lines were typed) and on the middle of the terminal
+  being clicked into, and the press landed on the card. It now treats Home's
+  buttons as buttons, keeps Home's typing box, plans and foot clear, moves
+  when a button comes under it, leaves the newer half of the terminal you
+  type in free (folding to its line where it would reach it), and lets a
+  press in its first half second at a new place through to what is under it.
+
 - A picture sent from Home shows in its thread as its chip (its small picture and name, opening it), where the bare code used to be.
 - A question for Home's agent asked while it was asleep is no longer lost: one that never reached it is typed once more when its prompt is up, and "answering" always ends, in words with what to do.
 - A picture pasted or dropped into Home's field is taken: a chip at once, the

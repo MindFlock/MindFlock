@@ -38,7 +38,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
-import { isGoToAsk, notYet } from "../../lib/askGuard";
+import { ANSWER_GUARD_MS, isGoToAsk, notYet } from "../../lib/askGuard";
 import { agoWords, lookLine } from "../../lib/cardFace";
 import { aimedAt, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { useFromPaint, usePaintedKey } from "../../lib/fromPaint";
@@ -146,8 +146,32 @@ export const PAGE_CONTROL =
 /** What is not the page's: the card itself, the toasts that share its
  * corner, and the terminal panes (the card is for asks while you type in a
  * terminal: it may sit over one, even one that fills the screen, and only
- * the pane with the keyboard moves it, cornerPlace). */
-const NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane";
+ * the pane with the keyboard moves it, cornerPlace). Home is drawn as a pane
+ * but is no terminal: its buttons are buttons (CI 631: the card sat on its
+ * Start and on "One session with all 3 lines"). */
+const NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane:not(.home-pane)";
+
+/** What the card keeps clear whether or not it has the keyboard: Home's
+ * typing box, its plans and its foot's row of buttons (the typed line alone
+ * was not enough: Start grew under the card as lines were typed). Not the
+ * field's whole box: under Home open large it fills the screen, and the card
+ * may still lie over Home's thread. */
+const KEEP_CLEAR = ".home-input, .home-plans, .home-field-foot";
+
+/** The boxes of what the card keeps clear (KEEP_CLEAR), on screen. */
+export function keepClearBoxes(doc: Pick<Document, "querySelectorAll"> = document): Box[] {
+  const out: Box[] = [];
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(KEEP_CLEAR))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) out.push({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  }
+  return out;
+}
+
+/** Whether the card's box lies over any of these (a control, a field). Pure. */
+export function coversAny(card: Box, boxes: readonly Box[]): boolean {
+  return boxes.some((b) => overlaps(card, b));
+}
 
 /** The boxes of the page's controls under either place the card can take. */
 export function controlBoxes(places: readonly Box[], doc: Pick<Document, "querySelectorAll"> = document): Box[] {
@@ -573,6 +597,24 @@ export function typingBand(pane: Box, rowPx: number, rows = 4): Box {
   return { left: pane.left, right: pane.right, top: Math.max(pane.top, pane.bottom - rows * rowPx), bottom: pane.bottom };
 }
 
+/** The newer half of the terminal with the keyboard: from its middle to its
+ * foot, the line being typed and what the agent just wrote above it. The
+ * card may lie over the older lines at the pane's top right, never over
+ * these (CI 631: the whole card reached the middle of the terminal being
+ * clicked into); a whole card that would reach them folds. Pure. */
+export function newerHalf(screen: Box): Box {
+  return { left: screen.left, right: screen.right, top: Math.round((screen.top + screen.bottom) / 2), bottom: screen.bottom };
+}
+
+/** Whether the card, at `next` (its place and form, "" when not shown),
+ * arrives somewhere it was not (`was`): where none was, or at another place
+ * or form. A card that becomes another question in the same place does not
+ * arrive: the hand may be on it, and the guard's "not taken" sign answers a
+ * press there. Pure. */
+export function arrivesAt(was: string, next: string): boolean {
+  return !!next && next !== was;
+}
+
 /** The text boxes not inside `pane`: with the keyboard in a pane, its own
  * lines under the top corner do not keep the card off it (the card sits at
  * the pane's top right, the line being typed stays clear). Pure. */
@@ -723,13 +765,28 @@ export function CornerCard() {
       clearTimeout(again);
       again = window.setTimeout(() => setTick((n) => n + 1), SETTLE_LOOK_MS);
     };
+    // Typing and clicks change the page under the card (Home's field grows a
+    // line, a plan, a button): one look soon after, at most one waiting.
+    let soonT = 0;
+    const soon = () => {
+      if (soonT) return;
+      soonT = window.setTimeout(() => {
+        soonT = 0;
+        setTick((n) => n + 1);
+      }, SETTLE_LOOK_MS);
+    };
     window.addEventListener("focusin", onFocus);
     window.addEventListener("resize", onFocus);
+    window.addEventListener("input", soon, true);
+    window.addEventListener("click", soon, true);
     return () => {
       clearInterval(t);
       clearTimeout(again);
+      clearTimeout(soonT);
       window.removeEventListener("focusin", onFocus);
       window.removeEventListener("resize", onFocus);
+      window.removeEventListener("input", soon, true);
+      window.removeEventListener("click", soon, true);
     };
   }, []);
 
@@ -805,7 +862,16 @@ export function CornerCard() {
     // the window, the view, the panes open, Home open large. Anything else
     // (lines scrolling under it, a toast) never moves it.
     const why = [kp?.dataset.title || "", editedBoxes().length, window.innerWidth, window.innerHeight, location.hash, paneTitles(), !!document.querySelector(".home-over")].join("|");
-    if (pinned.current?.id === id && pinned.current.why === why) return;
+    // It stays as it came, unless a control or a field has come under it
+    // (CI 631: Home's field grew under the card, and a press meant for Start
+    // landed on it): then it is placed again.
+    const now = el.getBoundingClientRect();
+    const under = () => {
+      const r = { top: now.top, bottom: now.bottom, left: now.left, right: now.right };
+      const kept = [...keepClearBoxes(), ...editedBoxes().map((b) => b.getBoundingClientRect())];
+      return [...kept, ...controlBoxes([r])];
+    };
+    if (pinned.current?.id === id && pinned.current.why === why && !coversAny(now, under())) return;
     const pin = (s: CornerSpot) => {
       // A card in sight keeps its place; one not shown is looked at again on
       // every look (nothing is under the hand there).
@@ -833,9 +899,11 @@ export function CornerCard() {
     const left = right - (wholeW.current || r.width);
     const bottomBox = { top: low - h, bottom: low, left, right };
     const topBox = { top: high, bottom: high + h, left, right };
-    // The line being typed in the pane with the keyboard is never covered.
+    // The line being typed in the pane with the keyboard is never covered,
+    // nor the newer half of its terminal; nor Home's field, typed in or not.
     const band = typingBandNow();
-    const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...(band ? [band] : [])];
+    const screen = termBox(kp);
+    const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...keepClearBoxes(), ...(band ? [band] : []), ...(screen ? [newerHalf(screen)] : [])];
     const pane = kp?.getBoundingClientRect() || null;
     const probe = textAt();
     // The bottom right first: free there, the top is not looked under.
@@ -858,7 +926,6 @@ export function CornerCard() {
     // typed at the bottom, its own tabs at the top): the pane's top right,
     // under its header, on its terminal's top lines — whole if it fits there,
     // before a fold (owner's laptop, update 2).
-    const screen = termBox(kp);
     if (screen && (spot.place === "off" || spot.fold)) {
       const at = underHeader(screen);
       if (at > high) {
@@ -923,6 +990,23 @@ export function CornerCard() {
     hintCard = id;
     markHintSeen();
   };
+  // A card arriving where it was not (it appeared, or moved to another place
+  // or form) takes no press for its first half second: a press then was aimed
+  // at what is under it, and goes there (CornerCard.css data-arriving).
+  const [arriving, setArriving] = useState(false);
+  const lastSpot = useRef("");
+  const spotKey = card && !off ? [place, spot.at ?? "", folded ? "line" : "whole", spot.narrow ? "narrow" : ""].join("|") : "";
+  useLayoutEffect(() => {
+    const was = lastSpot.current;
+    lastSpot.current = spotKey;
+    if (!arrivesAt(was, spotKey)) return;
+    setArriving(true);
+    const t = window.setTimeout(() => setArriving(false), ANSWER_GUARD_MS);
+    return () => {
+      clearTimeout(t);
+      setArriving(false);
+    };
+  }, [spotKey]);
   // The toasts share the corner: they stack above the card while it is up.
   useLayoutEffect(() => {
     const el = root.current;
@@ -1064,6 +1148,7 @@ export function CornerCard() {
       ref={root}
       className="corner-card"
       data-armed={armed ? "true" : "false"}
+      data-arriving={arriving ? "true" : undefined}
       data-place={place}
       style={place === "top" && spot.at !== undefined ? { top: spot.at } : undefined}
       data-fold={fold ? "true" : undefined}

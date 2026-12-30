@@ -20831,6 +20831,9 @@ details.fl-group-waiting > summary {
 .corner-card .corner-block .ab {
   padding: var(--sp-3);
 }
+.corner-card[data-arriving] {
+  pointer-events: none;
+}
 .chat-dock {
   position: fixed;
   right: 16px;

@@ -258,15 +258,26 @@ before any other card, even in the moment before the server lists its ask.
     its tile under Home open large (a covered tile is not seen). When every
     corner has other tiles' lines under it, it sits over those rather than
     not at all.
-  - It never moves or folds by itself while it is up: it keeps the place it
-    came in until you fold it or change the screen yourself: the window's
-    size, the view, a pane opened, closed or switched to another tab, Home
-    opened, the keyboard moved to another pane or a field. A press in its first moment is answered or visibly
-    refused (the "not yet" dimming), never lost.
+  - It never covers what you are using. It keeps the place it came in
+    until you change the screen yourself (the window's size, the view, a
+    pane opened, closed or switched to another tab, Home opened, the
+    keyboard moved to another pane or a field), or until a button or a
+    field comes under it: Home's field growing a plan or a button as you
+    type moves it to the other corner, or folds it to its one line. Text
+    arriving under it never moves it. It looks again as you type and click.
+  - Home's typing box, its plans and its foot's row of buttons are kept
+    clear whether or not the box has the keyboard; Home's buttons count as
+    buttons (Home is drawn as a pane, but is no terminal).
+  - In its first half second at a new place (it just appeared, or moved)
+    it takes no press: a press then was aimed at what is under it and goes
+    there. A card that became another question in the same place answers a
+    press in its first moment with the "not yet" dimming; nothing is lost.
   - It and the notices keep clear of the line you type on: while a pane has
-    the keyboard, its last lines are left free (the card goes to that pane's
-    top right, under its tabs, or folds; the notices sit above those lines).
-    Only a terminal's lines may lie under it, never a pane's own buttons.
+    the keyboard, the newer half of its terminal (the line being typed and
+    what the agent just wrote) is left free: the card goes to that pane's
+    top right, under its tabs, whole if it ends above the middle, else
+    folded; the notices sit above the last lines. Only a terminal's lines
+    may lie under it, never a pane's own buttons.
   - Its ways out: Escape gives the keys back to what had them; a click
     elsewhere goes there; going to it takes no history entry, so Back
     changes place as it would without it; after a reload it is there again

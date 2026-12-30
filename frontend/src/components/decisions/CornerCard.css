@@ -262,3 +262,9 @@
 .corner-card .corner-block .ab {
   padding: var(--sp-3);
 }
+
+/* Its first half second at a new place: a press goes to what is under it,
+ * where it was aimed (CornerCard.tsx arrivesAt). */
+.corner-card[data-arriving] {
+  pointer-events: none;
+}

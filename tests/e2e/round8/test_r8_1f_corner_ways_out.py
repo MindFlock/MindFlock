@@ -29,6 +29,15 @@ STATE = """
 """
 
 
+def _card_in_needs_you(page, went):
+    """The card the corner showed, on Needs you: its article, named by its
+    session and its whole headline. Once the prompt is read, the card's
+    heading is the ask ("Wants to run a command") and the command sits in its
+    answer block ("Allow this? $ rm -rf build/receipts"), so the corner's
+    headline is not one run of text there (CI 631)."""
+    return page.locator("main").get_by_role("article", name=went["card"])
+
+
 def _went_to_the_card(page):
     """On Reports, the keys on the Incoming tab, then Alt+A to the card."""
     page.set_viewport_size({"width": 1500, "height": 950})
@@ -72,7 +81,7 @@ def test_a_tab_goes_there_and_needs_you_has_the_card_itself(fleet, surface):
     now = page.evaluate(STATE)
     assert now["hash"].startswith("#needs-you") and now["card"] is None, now
     # The card it was is on the page, not in the corner.
-    expect(page.locator("main").get_by_text(went["card"]).first).to_be_visible()
+    expect(_card_in_needs_you(page, went)).to_be_visible()
 
 
 def test_back_changes_place_once_and_stays_in_mindflock(fleet, surface):
@@ -116,7 +125,7 @@ def test_answer_in_needs_you_opens_the_card_there_like_a_tab(fleet, surface):
     went = _went_to_the_card(page)
     page.locator(CARD + " button.corner-open").click()
     expect(page).to_have_url(re.compile(r"#needs-you"))
-    expect(page.locator("main").get_by_text(went["card"]).first).to_be_visible()
+    expect(_card_in_needs_you(page, went)).to_be_visible()
     # A change of view, as a tab is: no history entry of its own, so Back
     # goes where it goes from Reports, and stays in MindFlock.
     assert page.evaluate(STATE)["entries"] == went["entries"]

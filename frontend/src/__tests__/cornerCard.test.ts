@@ -202,7 +202,9 @@ describe("never over the page's controls, never an ask the page shows", async ()
     const top = { top: 50, bottom: 250, left: 890, right: 1270 };
     const stop = el(rect(600, 628)); // flaky-ci's "Stop here…" under the bottom corner
     const far = el(rect(400, 428)); // in the middle: under neither
-    const term = el(rect(700, 720), [".pane"]); // a terminal pane's own (its hidden typing field, its tabs)
+    // A terminal pane's own (its hidden typing field, its tabs); Home is a
+    // pane too, but its buttons count (cornerKeepsClear.test).
+    const term = el(rect(700, 720), [".pane:not(.home-pane)"]);
     const own = el(rect(600, 628), [".corner-card"]);
     const seen: string[] = [];
     const got = controlBoxes([bottom, top], docOf((s) => (seen.push(s), [stop, far, term, own])));
@@ -224,7 +226,9 @@ describe("never over the page's controls, never an ask the page shows", async ()
     expect(src).toContain('const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;');
     // The line being typed in the pane with the keyboard is avoided too
     // (cornerStays.test), and that pane's own text does not keep it off.
-    expect(src).toContain("const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...(band ? [band] : [])];");
+    // Home's field and the newer half of that pane's terminal too
+    // (cornerKeepsClear.test).
+    expect(src).toContain("const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...keepClearBoxes(), ...(band ? [band] : []), ...(screen ? [newerHalf(screen)] : [])];");
     expect(src).toContain("const controls = controlBoxes([bottomBox, topBox]);");
     expect(src).toContain("const read = readBoxes([bottomBox, topBox], probe);");
     expect(src).toContain("const cover = [...controls, ...outsidePane(read, termBox(kp))];");

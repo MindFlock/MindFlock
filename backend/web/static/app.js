@@ -133576,10 +133576,10 @@ function inUseBoxes(now) {
 	if (f && f !== document.body && !f.closest?.(".xterm")) out.push(controlBox(f, vw, vh));
 	return out.filter((b) => !!b);
 }
-var KEEP_CLEAR = "#topbar, .mf-lower-bar, .mf-bar--bottom, [role=tablist], #away-strip, .rail-notices";
-function keepClearBoxes() {
+var KEEP_CLEAR$1 = "#topbar, .mf-lower-bar, .mf-bar--bottom, [role=tablist], #away-strip, .rail-notices";
+function keepClearBoxes$1() {
 	if (typeof document === "undefined") return [];
-	return [...document.querySelectorAll(KEEP_CLEAR)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({
+	return [...document.querySelectorAll(KEEP_CLEAR$1)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({
 		left: r.left,
 		top: r.top,
 		right: r.right,
@@ -133598,7 +133598,7 @@ function tipPlace(selector, cardH = CARD_H) {
 	}, window.innerWidth, window.innerHeight, {
 		w: CARD_W$1,
 		h: cardH
-	}, keepClearBoxes());
+	}, keepClearBoxes$1());
 }
 function tipCoversInUse(selector, now) {
 	const boxes = inUseBoxes(now);
@@ -166569,7 +166569,24 @@ function askOnPage(card, given) {
 	return false;
 }
 var PAGE_CONTROL = "button, a[href], input, select, textarea, summary, [role=\"button\"], [role=\"link\"], [role=\"tab\"], [role=\"menuitem\"], [role=\"checkbox\"], [role=\"switch\"], [role=\"option\"], [contenteditable=\"true\"], [contenteditable=\"\"]";
-var NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane";
+var NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane:not(.home-pane)";
+var KEEP_CLEAR = ".home-input, .home-plans, .home-field-foot";
+function keepClearBoxes(doc = document) {
+	const out = [];
+	for (const el of Array.from(doc.querySelectorAll(KEEP_CLEAR))) {
+		const r = el.getBoundingClientRect();
+		if (r.width > 0 && r.height > 0) out.push({
+			top: r.top,
+			bottom: r.bottom,
+			left: r.left,
+			right: r.right
+		});
+	}
+	return out;
+}
+function coversAny(card, boxes) {
+	return boxes.some((b) => overlaps(card, b));
+}
 function controlBoxes(places, doc = document) {
 	const out = [];
 	for (const el of Array.from(doc.querySelectorAll(PAGE_CONTROL))) {
@@ -166844,6 +166861,17 @@ function typingBand(pane, rowPx, rows = 4) {
 		bottom: pane.bottom
 	};
 }
+function newerHalf(screen) {
+	return {
+		left: screen.left,
+		right: screen.right,
+		top: Math.round((screen.top + screen.bottom) / 2),
+		bottom: screen.bottom
+	};
+}
+function arrivesAt(was, next) {
+	return !!next && next !== was;
+}
 function outsidePane(boxes, pane) {
 	if (!pane) return boxes.slice();
 	return boxes.filter((b) => !(b.left >= pane.left && b.right <= pane.right && b.top >= pane.top && b.bottom <= pane.bottom));
@@ -166956,13 +166984,26 @@ function CornerCard() {
 			clearTimeout(again);
 			again = window.setTimeout(() => setTick((n) => n + 1), SETTLE_LOOK_MS);
 		};
+		let soonT = 0;
+		const soon = () => {
+			if (soonT) return;
+			soonT = window.setTimeout(() => {
+				soonT = 0;
+				setTick((n) => n + 1);
+			}, SETTLE_LOOK_MS);
+		};
 		window.addEventListener("focusin", onFocus);
 		window.addEventListener("resize", onFocus);
+		window.addEventListener("input", soon, true);
+		window.addEventListener("click", soon, true);
 		return () => {
 			clearInterval(t);
 			clearTimeout(again);
+			clearTimeout(soonT);
 			window.removeEventListener("focusin", onFocus);
 			window.removeEventListener("resize", onFocus);
+			window.removeEventListener("input", soon, true);
+			window.removeEventListener("click", soon, true);
 		};
 	}, []);
 	const narrow = typeof window !== "undefined" && window.innerWidth < 600;
@@ -167033,7 +167074,17 @@ function CornerCard() {
 			paneTitles(),
 			!!document.querySelector(".home-over")
 		].join("|");
-		if (pinned.current?.id === id && pinned.current.why === why) return;
+		const now = el.getBoundingClientRect();
+		const under = () => {
+			const r = {
+				top: now.top,
+				bottom: now.bottom,
+				left: now.left,
+				right: now.right
+			};
+			return [...[...keepClearBoxes(), ...editedBoxes().map((b) => b.getBoundingClientRect())], ...controlBoxes([r])];
+		};
+		if (pinned.current?.id === id && pinned.current.why === why && !coversAny(now, under())) return;
 		const pin = (s) => {
 			pinned.current = id && s.place !== "off" ? {
 				id,
@@ -167068,7 +167119,13 @@ function CornerCard() {
 			right
 		};
 		const band = typingBandNow();
-		const edit = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...band ? [band] : []];
+		const screen = termBox(kp);
+		const edit = [
+			...editedBoxes().map((b) => b.getBoundingClientRect()),
+			...keepClearBoxes(),
+			...band ? [band] : [],
+			...screen ? [newerHalf(screen)] : []
+		];
 		const pane = kp?.getBoundingClientRect() || null;
 		const probe = textAt();
 		if (!edit.some((b) => overlaps(b, bottomBox)) && !(pane && overlaps(pane, bottomBox)) && !controlBoxes([bottomBox]).length && !readBoxes([bottomBox], probe).length) return pin({
@@ -167107,7 +167164,6 @@ function CornerCard() {
 			bottom: bottomBox,
 			top: topBox
 		}, line, edit, cover, pane, slim);
-		const screen = termBox(kp);
 		if (screen && (spot.place === "off" || spot.fold)) {
 			const at = underHeader(screen);
 			if (at > high) {
@@ -167188,6 +167244,25 @@ function CornerCard() {
 		hintCard = id;
 		markHintSeen();
 	};
+	const [arriving, setArriving] = (0, import_react.useState)(false);
+	const lastSpot = (0, import_react.useRef)("");
+	const spotKey = card && !off ? [
+		place,
+		spot.at ?? "",
+		folded ? "line" : "whole",
+		spot.narrow ? "narrow" : ""
+	].join("|") : "";
+	(0, import_react.useLayoutEffect)(() => {
+		const was = lastSpot.current;
+		lastSpot.current = spotKey;
+		if (!arrivesAt(was, spotKey)) return;
+		setArriving(true);
+		const t = window.setTimeout(() => setArriving(false), ANSWER_GUARD_MS);
+		return () => {
+			clearTimeout(t);
+			setArriving(false);
+		};
+	}, [spotKey]);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = root.current;
 		const doc = document.documentElement;
@@ -167313,6 +167388,7 @@ function CornerCard() {
 		ref: root,
 		className: "corner-card",
 		"data-armed": armed ? "true" : "false",
+		"data-arriving": arriving ? "true" : void 0,
 		"data-place": place,
 		style: place === "top" && spot.at !== void 0 ? { top: spot.at } : void 0,
 		"data-fold": fold ? "true" : void 0,
