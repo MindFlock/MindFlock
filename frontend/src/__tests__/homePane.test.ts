@@ -270,7 +270,7 @@ describe("where Home is wired", () => {
   it("the row's place is kept from the first paint, so no session moves when it is drawn", () => {
     expect(code("components/home/HomeRowSlot.tsx")).toContain("<pages.HomeRow /> : <HomeRowWait />");
     expect(code("components/home/HomeRow.tsx")).toContain("isPending ? <HomeRowWait /> : null");
-    expect(stripComments(css("components/sidebar/SidebarRow.css"))).toMatch(/\.home-row-wait \{[^}]*height: 45px/);
+    expect(stripComments(css("components/sidebar/SidebarRow.css"))).toMatch(/\.home-row-wait,\s*\.inst\.home-row \{[^}]*\bheight: 44px/);
   });
 
   it("does not move or cut words a person reads", () => {

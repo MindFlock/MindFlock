@@ -28216,9 +28216,12 @@ p.set-hint {
 .inst.active .inst-row {
   background: var(--press);
 }
-.home-row-wait {
+.home-row-wait,
+.inst.home-row {
   list-style: none;
-  height: 45px;
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0;
 }
 .inst.is-hidden {
   opacity: 0.5;
@@ -51589,8 +51592,9 @@ span.acct-grip {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s1) var(--s2);
-  margin-bottom: var(--s1);
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--s2);
   border-radius: var(--r6);
   cursor: pointer;
 }

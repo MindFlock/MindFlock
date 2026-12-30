@@ -26,6 +26,7 @@ import time
 
 import pytest
 
+from tests.e2e.round8 import keys_log
 from tests.e2e.round8._fleet import WALK_BURST, WALK_SHIP, settle, wait_for
 from tests.e2e.round8.conftest import ARTIFACTS
 
@@ -237,15 +238,19 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
         page.locator("#new-btn").click()
         box = page.locator(".home-input")
         expect(box).to_be_focused(timeout=10_000)
+        keys_log.start(page, ".home-input")
         for i, line in enumerate(WALK_BURST):
             if i:
                 box.press("Shift+Enter")
             box.type(line)
         # Every letter of every line, as typed.
-        expect(box).to_have_value("\n".join(WALK_BURST))
+        typed = box.input_value()
+        assert typed == "\n".join(WALK_BURST), (typed, keys_log.story(page))
         plans = page.locator(".home-plans .home-plan")
         expect(plans).to_have_count(len(WALK_BURST), timeout=40_000)
-        expect(page.locator(".home-plans .home-plan-line")).to_have_text(list(WALK_BURST))
+        expect(page.locator(".home-plans .home-plan-line")).to_have_text(
+            list(WALK_BURST)
+        )
         start = page.locator(".home-field-foot button.btn-primary").last
         expect(start).to_have_text("Start %d" % len(WALK_BURST), timeout=40_000)
         project = page.locator(".home-plans").get_by_text("acme-web").first.is_visible()
