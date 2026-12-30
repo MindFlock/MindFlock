@@ -28,6 +28,13 @@ _PASTE = """([sel, b64]) => {
 }"""
 
 
+#: Pictures name no real machine: host names read "laptop".
+_MASK = """() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const v = n.nodeValue.replace(/[A-Za-z0-9-]+\\.local\\b/g, 'laptop')
+    .replace(/^[a-z][a-z0-9-]*\\/(?=[a-z])/, (m) => (/^(feature|fix|dev)\\//.test(m) ? m : 'dev/'));
+    if (v !== n.nodeValue) n.nodeValue = v; } }"""
+
+
 def test_a_picture_pasted_into_homes_field_is_taken(fleet, surface):
     page = surface("desk", "")
     page.locator("#new-btn").click()
@@ -54,3 +61,47 @@ def test_a_picture_pasted_into_homes_field_is_taken(fleet, surface):
     expect(chip).to_have_count(1)
     box.fill("")
     expect(chip).to_have_count(0)
+
+
+def test_a_picture_sent_from_home_shows_as_its_chip_in_the_thread(fleet, surface):
+    """Sent, the thread drew the bare code ("file:2wt2"): now its chip,
+    where the code stands, as the field draws it: its small picture, its
+    name, opening it."""
+    import re
+
+    page = surface("desk", "")
+    page.locator("#new-btn").click()
+    box = page.locator(".home-over .home-input")
+    expect(box).to_be_visible(timeout=10_000)
+    page.locator(".home-over").get_by_role("radio", name="Ask Home").click()
+    page.evaluate(_PASTE, [".home-over .home-input", PNG])
+    expect(box).to_have_value(re.compile(r"file:[a-z0-9]{4,8}"), timeout=15_000)
+    code = re.search(r"file:[a-z0-9]{4,8}", box.input_value()).group(0)
+    box.press("End")
+    box.type(" what is wrong in this picture?")
+    box.press("Enter")
+    said = page.locator(".home-entry .home-text").filter(
+        has_text="what is wrong in this picture?"
+    )
+    expect(said).to_have_count(1, timeout=15_000)
+    chip = said.locator("a.home-chip")
+    expect(chip).to_have_count(1)
+    expect(chip).to_contain_text("shot.png")
+    expect(chip.locator("img.home-chip-thumb")).to_have_attribute(
+        "src", re.compile(r"^/api/hub/items/[a-z0-9]+/raw$")
+    )
+    expect(said).not_to_contain_text(code)  # never the bare code
+    # It opens the picture.
+    assert chip.get_attribute("target") == "_blank"
+    loaded = page.evaluate(
+        "(img) => img.complete && img.naturalWidth > 0",
+        chip.locator("img").element_handle(),
+    )
+    assert loaded
+    if __import__("os").environ.get("MINDFLOCK_E2E_SHOTS") == "1":
+        from pathlib import Path
+
+        out = Path(__file__).resolve().parents[1] / "_artifacts" / "home-picture"
+        out.mkdir(parents=True, exist_ok=True)
+        page.evaluate(_MASK)  # no machine's own names in a picture
+        page.screenshot(path=str(out / "picture-chip-in-thread.png"))

@@ -32,7 +32,20 @@ def home(client, monkeypatch):  # noqa: F811 — the dispatch client
     monkeypatch.setattr(rt, "_hand_to_agent", lambda entry: asked.append(entry["id"]))
     agent = {"state": "asleep", "line": "", "program": "claude", "enabled": True}
     monkeypatch.setattr(rt, "_agent", lambda: dict(agent))
+    # Never the real Home's agent: its transcript, its screen, its keys.
+    typed = []
+    monkeypatch.setattr(rt, "_agent_transcript", lambda: (None, ""))
+    monkeypatch.setattr(rt, "_transcript_fresh", lambda: False)
+    monkeypatch.setattr(rt, "_agent_box", lambda text: "unknown")
+    monkeypatch.setattr(
+        rt,
+        "_type_again",
+        lambda entry, enter_only: typed.append((entry["id"], enter_only)) or True,
+    )
+    monkeypatch.setattr(rt, "_follow", lambda: None)
+    monkeypatch.setattr(rt, "_SEEN", {})
     client.home_rt, client.rows, client.asked, client.agent = rt, rows, asked, agent
+    client.typed = typed
     return client
 
 

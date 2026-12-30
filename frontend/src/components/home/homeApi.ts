@@ -77,6 +77,15 @@ export interface HomeReply {
   confirm?: HomeConfirm | null;
 }
 
+/** A file an entry carries: a path the field attached, or a Shared files
+ * item its words point at by `code` (drawn where the code stands). */
+export interface HomeFile {
+  name: string;
+  path: string;
+  code?: string;
+  kind?: string;
+}
+
 export interface HomeEntry {
   id: string;
   at: number;
@@ -84,7 +93,7 @@ export interface HomeEntry {
   text: string;
   mode: HomeMode;
   here?: string | null;
-  files?: Array<{ name: string; path: string }>;
+  files?: HomeFile[];
   legs: HomeLeg[];
   reply?: HomeReply | null;
   kept?: "waiting" | null;

@@ -74,7 +74,7 @@ describe("Every answer in the stack is written down", () => {
     // A served card's own op (POST /api/decisions/{id}/{op}) is written
     // down by the server: not sent a second time (judge 11, finding 8: one
     // Skip, two rows in Your answers).
-    expect(view).toContain('logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card" });');
+    expect(view).toContain('logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card", goesOn: stepGoesOn(d?.d, op) });');
     expect(view).toContain("markUndone(last.key);");
   });
 });
@@ -94,7 +94,7 @@ describe("History lists what you answered", () => {
   });
   it("answers in the block and on a row are written down too", () => {
     const strip = code("components/AnswerStrip.tsx");
-    expect(strip).toContain('logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from });');
+    expect(strip).toContain('logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from, goesOn: stepGoesOn(d, { op: "answer", key }) });');
     // The answer block (w138: the pop-up is gone) writes its answers down.
     expect(code("components/decisions/AnswerBlock.tsx")).toContain("logAnswer(");
   });

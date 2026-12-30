@@ -4,7 +4,7 @@
 with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
-    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "odd" | "file" | "crash",
+    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "steps" | "plan" | "odd" | "file" | "crash",
                  "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
@@ -208,7 +208,36 @@ SPIN = "✢✳✶✻✽"
 VERBS = ["Thinking", "Reading", "Editing", "Testing", "Sublimating"]
 
 
-def screen(mode, title, role, extra, t0, tokens, typed=""):
+#: Screen ``steps``: Claude Code 2.1.358's ask with two questions
+#: (tests/unit/data/dialogs/claude358_ask_tabs / _review): each step's header,
+#: question and choices; a key answers the step shown (its first choice) and
+#: the next one comes, then the review with Submit answers / Cancel.
+STEPS = [
+    ["Color", "Which colour should the button be?", [["Blue", "matches the logo"], ["Green", "stands out more"]]],
+    ["Size", "How big should it be?", [["Large", "easier to hit"], ["Small", "takes less room"]]],
+]
+
+
+def steps_screen(step):
+    rule = "─" * width()
+    tabs = "  Ask  " + "   ".join(h + (" ✔" if i < step else "") for i, (h, _q, _o) in enumerate(STEPS)) + "   Submit"
+    lines = [rule, tabs, ""]
+    if step < len(STEPS):
+        _h, q, opts = STEPS[step]
+        lines += ["  " + q]
+        for i, (word, why) in enumerate(opts):
+            lines += [("  ❯ " if i == 0 else "    ") + "%d. %s" % (i + 1, word), "       " + why]
+        lines += ["    %d. Type something else" % (len(opts) + 1), ""]
+        lines += ["  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"]
+    else:
+        for h, _q, opts in STEPS:
+            lines += ["  %s:  %s" % (h, opts[0][0])]
+        lines += ["", "  ❯ 1. Submit answers", "    2. Cancel", "",
+                  "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"]
+    return lines
+
+
+def screen(mode, title, role, extra, t0, tokens, typed="", step=0):
     top = header(title) + transcript(role, extra)
     if mode == "working":
         secs = int(time.time() - t0)
@@ -244,6 +273,8 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                    "  %d. Chat about this" % (len(opts) + 2), "",
                    "Enter to select · ↑/↓ to navigate · Esc to cancel"]
         paint(top, bottom)
+    elif mode == "steps":
+        paint(header(title)[:1], steps_screen(step))
     elif mode == "plan":
         # A plan waiting for approval, as Claude Code 2.1.358 draws it in
         # plan mode (tests/unit/data/dialogs/claude_plan_2_1_358.screen.txt):
@@ -332,7 +363,7 @@ def main():
     if sys.stdout.isatty():
         sys.stdout.write("\x1b[?2004h")
         sys.stdout.flush()
-    t0, tokens = time.time(), 120
+    t0, tokens, step = time.time(), 120, 0
     busy_until = 0.0
     last_marker = 0.0
     last_roles = 0.0
@@ -344,20 +375,20 @@ def main():
                 last_roles = now
                 title, role = load_role()
                 want = role.get("screen") or "idle"
-                if want != mode and want in ("working", "idle", "ask", "choose", "plan", "odd", "file"):
-                    mode, t0 = want, now
+                if want != mode and want in ("working", "idle", "ask", "choose", "steps", "plan", "odd", "file"):
+                    mode, t0, step = want, now, 0
             if busy_until and now > busy_until:
                 busy_until = 0.0
                 mode = "idle"
                 extra.append("(preview stub) Done — nothing was really changed.")
-            marker = {{"working": "working", "ask": "clarify", "choose": "clarify",
+            marker = {{"working": "working", "ask": "clarify", "choose": "clarify", "steps": "clarify",
                        "plan": "clarify", "odd": "clarify", "file": "clarify"}}.get(mode, "idle")
             if marker != shown or (mode == "working" and now - last_marker > 15):
                 write_marker(marker)
                 shown, last_marker = marker, now
             if mode == "working":
                 tokens += 37
-            screen(mode, title, role, extra, t0, tokens, typed)
+            screen(mode, title, role, extra, t0, tokens, typed, step)
             keys = carry + read_keys(1.0)
             carry = ""
             if not keys:
@@ -378,9 +409,20 @@ def main():
                 keys = head + tail
                 if not keys:
                     continue
-            if mode in ("ask", "plan", "choose", "file"):
+            if mode in ("ask", "plan", "choose", "steps", "file"):
                 note_keys(title, mode, keys)
-            if mode == "ask":
+            if mode == "steps":
+                # A digit or Enter answers the step shown; arrows only move.
+                if any(c.isdigit() or c in "\r\n" for c in keys):
+                    if step < len(STEPS):
+                        step += 1
+                    elif "2" in keys:
+                        mode, step = "idle", 0
+                        extra.append("Cancelled the questions.")
+                    else:
+                        extra.append("Answered: " + ", ".join(o[0][0] for _h, _q, o in STEPS))
+                        mode, t0, busy_until, step = "working", time.time(), time.time() + 5, 0
+            elif mode == "ask":
                 extra.append("Ran " + ((role.get("ask") or {{}}).get("command") or "the command"))
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
             elif mode == "plan":

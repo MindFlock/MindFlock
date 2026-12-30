@@ -18699,6 +18699,9 @@
     "new-sheet": "new-cancel", "ask-sheet": "ask-cancel", "voice-sheet": "voice-done",
     "voice-tut": "voice-tut-ok", "keys-sheet": "keys-done", "phones-sheet": "phones-done",
   };
+  // Sheets built by script the first time they open, not in mobile.html:
+  // Tell your agents (mobile-dispatch.js). Back closes it too.
+  FLOCK_SHEET_CLOSE["dsp-full"] = "dsp-back";
   var sheetBack = { held: [], popping: 0 };
   // A Back of ours on its way, or one about to start: a held sheet already
   // closed whose entry the observer has not popped yet (it runs after the
@@ -18736,10 +18739,25 @@
       }
       opened.forEach(sheetBackPush);
     });
-    Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) mo.observe(el, { attributes: true, attributeFilter: ["class"] });
-    });
+    var watched = [];
+    function watch(el) {
+      if (!el || watched.indexOf(el) >= 0) return;
+      watched.push(el);
+      mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+    }
+    Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) { watch(document.getElementById(id)); });
+    // A sheet built the first time it opens (Tell your agents): watched once
+    // it is in the page, and given its entry when it came in open — Back
+    // then closes it instead of leaving the phone page.
+    var app = document.getElementById("app");
+    if (app) new MutationObserver(function () {
+      Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el || watched.indexOf(el) >= 0) return;
+        watch(el);
+        if (!el.classList.contains("hidden")) sheetBackPush(id);
+      });
+    }).observe(app, { childList: true });
   }
   // From the Flock's popstate: true when the entry was a sheet's.
   function sheetBackPopstate() {

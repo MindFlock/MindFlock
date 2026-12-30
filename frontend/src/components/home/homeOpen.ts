@@ -66,16 +66,40 @@ function setOver(on: boolean, by: "back" | "away" = "back"): void {
   over = on;
   if (!on) {
     closedBy = by;
-    dropHomeAddress();
+    leaveHomeAddress(by);
   }
   overSubs.forEach((f) => f());
 }
 
-/** A link to #home opened it: closed, the address stops saying so, or a
- * reload would open it again over a place the person left it for. */
-function dropHomeAddress(): void {
+/** Home open large is a place in the history, as New, Incoming and Settings
+ * are (lib/surfaceHash): the person's open pushes one entry, #home, so Back
+ * closes Home instead of leaving MindFlock, and Forward opens it again.
+ * Whether the entry on screen is that one. */
+let pushedHome = false;
+
+function pushHomeAddress(): void {
   try {
-    if (location.hash === "#home") history.replaceState(history.state, "", location.pathname + location.search);
+    if (location.hash === "#home") return;
+    history.pushState(history.state, "", location.pathname + location.search + "#home");
+    pushedHome = true;
+  } catch {
+    /* a sandboxed frame: the app still works */
+  }
+}
+
+/** Closed: the address stops saying #home, or a reload would open it again
+ * over a place the person left it for. Closed with Escape or its ✕: back
+ * over the entry its open pushed, so Back after it does not land on Home's
+ * address and do nothing. Closed by going elsewhere: that entry becomes the
+ * new place's (lib/surfaceHash says the view there), so Back undoes the one
+ * change of place — to where Home was opened. */
+function leaveHomeAddress(by: "back" | "away"): void {
+  const ours = pushedHome;
+  pushedHome = false;
+  try {
+    if (location.hash !== "#home") return;
+    if (by === "back" && ours) history.back();
+    else history.replaceState(history.state, "", location.pathname + location.search);
   } catch {
     /* a sandboxed frame: the app still works */
   }
@@ -112,15 +136,26 @@ function openTile(): void {
 
 /** Open Home where the person keeps it, or bring it forward. */
 export function openHome(): void {
+  showHome(true);
+}
+
+/** `push`: the person opened it (a row, + New, a key, a toast), so it takes
+ * an entry in the history; not when MindFlock opens where it was left, nor
+ * for Forward onto the entry it already has. */
+function showHome(push: boolean): void {
   // Letters typed before the field has the keyboard are kept for it.
   holdKeysForHome();
   const ui = useUi.getState();
   // Incoming and Settings are pages over the view: Home opened from one
   // (its row, + New, a toast) is what the person sees, not drawn under it.
-  if (ui.openDialog === "intake" || ui.openDialog === "settings") ui.closeDialog();
+  // The page's own entry is stepped back over (lib/surfaceHash): Home takes
+  // no entry of its own then, or that step would take it.
+  const page = ui.openDialog === "intake" || ui.openDialog === "settings";
+  if (page) ui.closeDialog();
   if (ui.view !== "grid") ui.setView("grid");
-  if (homePlace() === "tile") openTile();
-  else setOver(true);
+  if (homePlace() === "tile") return openTile();
+  if (!over && push && !page) pushHomeAddress();
+  setOver(true);
 }
 
 /** Whether Home is on screen now: open large, or its tile is the grid's
@@ -194,12 +229,12 @@ export function useHomeKeep(): void {
   useEffect(() => {
     // A link to #home opens it too (the phone, a note, a bookmark).
     const linked = location.hash === "#home";
-    if ((linked || kept() === "1") && !guest && config !== undefined) openHome();
+    if ((linked || kept() === "1") && !guest && config !== undefined) showHome(false);
   }, [guest, config !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!read || guest || kept() !== null) return;
     const none = instances.length === 0;
-    if (none) openHome();
+    if (none) showHome(false);
     keep(none);
   }, [read]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -208,6 +243,18 @@ export function useHomeKeep(): void {
   useEffect(() => {
     if (guest) return;
     window.addEventListener(HOME_TOGGLE_EVENT, toggleHome);
-    return () => window.removeEventListener(HOME_TOGGLE_EVENT, toggleHome);
+    // Forward onto Home's entry opens it again (after lib/surfaceHash's own
+    // popstate, which says "went elsewhere" for every Back and Forward).
+    const onPop = () =>
+      setTimeout(() => {
+        if (location.hash !== "#home" || over) return;
+        pushedHome = true;
+        showHome(false);
+      }, 0);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener(HOME_TOGGLE_EVENT, toggleHome);
+      window.removeEventListener("popstate", onPop);
+    };
   }, [guest]);
 }

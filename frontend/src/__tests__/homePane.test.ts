@@ -257,7 +257,8 @@ describe("where Home is wired", () => {
   it("is never forced: opens where the person left it, Home on the first day", () => {
     const keep = code("components/home/homeOpen.ts");
     expect(keep).toContain('"mf.home.open"');
-    expect(keep).toMatch(/if \(none\) openHome\(\)/);
+    // Opened by MindFlock itself, not the person: no history entry (showHome(false)).
+    expect(keep).toMatch(/if \(none\) showHome\(false\)/);
     expect(keep).toMatch(/kept\(\) === "1"/);
   });
 

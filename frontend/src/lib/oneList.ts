@@ -540,10 +540,24 @@ export function noteAnswered(refs: readonly string[], key = "", now = Date.now()
   setTimeout(() => forgetAnswered(), ANSWERED_HOLD_MS + 50);
 }
 
+/** Sessions whose question goes on to a next step here, by title → when that
+ * step was answered (the owner's try of update 2b). The server says
+ * `session.answered` for a step too; while it goes on here, its card stays
+ * listed, so the deck keeps it for the next step. Marked at the press,
+ * before the answer goes: the event can come before the answer's reply. */
+const stepsGoOn = new Map<string, number>();
+/** How long a step's mark covers the server's word for it (ms). */
+export const STEP_GOES_ON_MS = 5_000;
+export function noteStepGoesOn(title: string, now = Date.now()): void {
+  if (title) stepsGoOn.set(title, now);
+}
+
 /** `title`'s prompt was answered (anywhere): its WAITING card — the one
  * listed now, never a newer prompt's card, never its card to check — is off
  * the numbers until the server's list drops it (or the hold lapses). */
 export function noteSessionAnswered(title: string, now = Date.now()): void {
+  const step = stepsGoOn.get(title);
+  if (step !== undefined && now - step < STEP_GOES_ON_MS) return;
   const list = queryClient.getQueryData<OneList | null>(ONE_LIST_KEY) || null;
   const ref = "session:" + title;
   const ids = (list?.cards || []).filter((c) => c.ref === ref && c.band === "blocked").map((c) => c.id);

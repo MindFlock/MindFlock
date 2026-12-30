@@ -139,7 +139,10 @@ before any other card, even in the moment before the server lists its ask.
   moves on: it keeps its place in Needs you, the corner and the phone, and
   the cards waiting behind it stay behind it. A key that answers a step
   leaves the card on top for the next step, and so does a step that is
-  still being read. A new question with the same steps later is a new card,
+  still being read, however the card was opened and however many other
+  cards wait: a click or a number key on the card's own answers, a key on
+  the card, a tile's answers. A step answered is written down in Your
+  answers but does not count the session as answered. A new question with the same steps later is a new card,
   shown at once.
 - MindFlock's own questions ("Can mac-mini take sessions when this computer
   runs short?", "Move search-index to mac-mini?", "Continue on Work?") are

@@ -25,6 +25,8 @@ import { answerSelect, isSelect, selectFlows, selectKey, selectStage, SELECT_POL
 import { answeredInStack, sendAnswer } from "../../lib/ask";
 import { sayOnSend } from "../../lib/voiceDesktop";
 import { logAnswer } from "../../lib/answerLog";
+import { stepGoesOn } from "../../lib/deckHold";
+import { noteStepGoesOn } from "../../lib/oneList";
 import { useWsTerm } from "../../lib/wsTerm";
 import { windowName } from "../../lib/windowName";
 import { questionText } from "../AnswerStrip";
@@ -134,6 +136,9 @@ export function QuestionBlock({ title, cardKey, active, onUnread }: QuestionProp
   const act = useCallback(
     async (a: SelectAct) => {
       const before = selectFlows.get(title);
+      // A pick with a step after it: the server's word that it was answered
+      // must not take the card off while it goes on (marked before it goes).
+      if (before && a.type === "pick" && stepGoesOn(before.dialog, { op: "answer", key: a.key })) noteStepGoesOn(title);
       await selectFlows.act(title, a, {
         answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
         send: (text) => sendAnswer(title, text, sayOnSend(false)),
@@ -144,7 +149,9 @@ export function QuestionBlock({ title, cardKey, active, onUnread }: QuestionProp
       const said = before ? selectSaid(before, a) : "";
       if (!before || !said || /^Couldn't answer/.test(after?.note || "")) return;
       const step = before.dialog.step ?? 0;
-      logAnswer({ title, want: questionText(before.dialog, "thread") || "A question", answer: said, key: "ask:" + title + ":" + (before.dialog.id || "") + ":" + step, from: "deck" });
+      // A step with another after it leaves the session listed: its card
+      // stays, held, for the next step (the owner's try of update 2b).
+      logAnswer({ title, want: questionText(before.dialog, "thread") || "A question", answer: said, key: "ask:" + title + ":" + (before.dialog.id || "") + ":" + step, from: "deck", goesOn: !(after?.sent || after?.ended) });
     },
     [title]
   );

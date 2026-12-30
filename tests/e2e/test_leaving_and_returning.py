@@ -168,3 +168,78 @@ def test_escape_closes_home_after_words_typed_and_cleared_in_new_session(
     field.fill("")
     page.keyboard.press("Escape")
     expect(over).to_have_count(0)
+
+
+# --------------------------------------------------------------------------- #
+# Part 2: the same question for what opens over or beside something else
+# --------------------------------------------------------------------------- #
+def test_back_with_home_open_on_a_fresh_tab_closes_home_and_stays(
+    mf_server, page, open_app
+):
+    """No earlier entry in the tab: Home's open takes one, so Back closes it
+    instead of leaving MindFlock; Forward opens it again; Escape steps back
+    over its entry (the address stops saying #home)."""
+    _ready(page, mf_server, open_app)
+    _open_home(page)
+    assert page.evaluate("location.hash") == "#home"
+    page.go_back()
+    expect(page.locator("section.home-over")).to_have_count(0, timeout=10_000)
+    assert page.url.startswith(mf_server.base_url)
+    expect(page.locator("#sidebar")).to_be_visible()
+    page.go_forward()
+    expect(page.locator("section.home-over")).to_be_visible(timeout=10_000)
+    page.keyboard.press("Escape")
+    expect(page.locator("section.home-over")).to_have_count(0)
+    page.wait_for_timeout(500)
+    assert page.evaluate("location.hash") != "#home"
+    page.reload()
+    expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+    page.wait_for_timeout(1500)
+    expect(page.locator("section.home-over")).to_have_count(0)
+
+
+def test_a_reload_does_not_bring_new_back_but_keeps_its_words(
+    mf_server, page, open_app
+):
+    """390 px: + New is the New dialog (#new). A reload shows the page under
+    it, not the dialog; the words typed are there on the next + New."""
+    _create_session(mf_server, TITLE)
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_app(mf_server)
+    page.locator("#new-btn").click()
+    box = page.locator("#new-box")
+    expect(box).to_be_visible(timeout=10_000)
+    box.fill("a lamp for the harbor")
+    page.wait_for_timeout(600)
+    page.reload()
+    expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+    page.wait_for_timeout(1500)
+    expect(page.locator("#new-form")).to_have_count(0)
+    assert page.evaluate("location.hash") != "#new"
+    page.locator("#new-btn").click()
+    expect(page.locator("#new-box")).to_have_value(
+        "a lamp for the harbor", timeout=10_000
+    )
+
+
+def test_phone_back_closes_the_tell_sheet_and_stays_on_the_phone_page(
+    mf_server, page, open_app
+):
+    """/m: Tell your agents is a sheet over Home. The phone's Back closes it
+    (it used to leave the phone page); the words are there when it opens."""
+    _create_session(mf_server, TITLE)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(mf_server.base_url + "/m")
+    bar = page.locator(".dsp-bar-open").first
+    expect(bar).to_be_visible(timeout=30_000)
+    bar.click()
+    sheet = page.locator("#dsp-full")
+    expect(sheet).to_be_visible(timeout=10_000)
+    sheet.locator(".dsp-field").fill("half told")
+    page.wait_for_timeout(300)
+    page.go_back()
+    expect(sheet).to_be_hidden(timeout=10_000)
+    assert "/m" in page.url, page.url
+    expect(bar).to_be_visible()
+    bar.click()
+    expect(sheet.locator(".dsp-field")).to_have_value("half told", timeout=10_000)

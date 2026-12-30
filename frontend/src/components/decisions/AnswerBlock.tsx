@@ -31,6 +31,8 @@ import { guarded, notYet } from "../../lib/askGuard";
 import { usePaintClock } from "../../lib/fromPaint";
 import { answerSelect, isSelect, selectFlows, SELECT_POLL_MS, type SelectAct } from "../../lib/askSelect";
 import { logAnswer } from "../../lib/answerLog";
+import { stepGoesOn } from "../../lib/deckHold";
+import { noteStepGoesOn } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
 import { diffTone, isAsk, normAnswer, normChange, rowOfKey, sentWords, alsoWords, stepWords, whereWords, digitOf, keyVerdict, type AnswerModel, type AnswerRow, type PendingChange, metaShown, slimFit, stepTitle } from "../../lib/answerBlock";
 import { claimInlineKeys, LiveTerm } from "./QuestionBlock";
@@ -582,6 +584,11 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
   const act = useCallback(
     async (a: SelectAct) => {
       if (guarded(shownAt.current)) return notYet(root.current, shownAt.current);
+      // A pick with a step after it, or Next between steps: the server says
+      // the session was answered, and its card must stay for the next step
+      // (the owner's try of update 2b). Marked before the answer goes.
+      const d = selectFlows.get(title)?.dialog;
+      if (d && ((a.type === "pick" && stepGoesOn(d, { op: "answer", key: a.key })) || (a.type === "next" && (d.steps?.length || 0) >= 2))) noteStepGoesOn(title);
       await selectFlows.act(title, a, {
         answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
         send: (text) => sendAnswer(title, text),

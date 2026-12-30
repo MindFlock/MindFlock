@@ -364,7 +364,12 @@ export function NewSessionDialog() {
   /** The opening's target was not on screen yet (page 2 still mounted from
    * the last opening): focus it once it is. */
   const focusOpeningNext = useRef(false);
-  const [describe, setDescribe] = useState("");
+  // The task typed in the box outlives a reload, as Home's and the top box's
+  // words do (lib/topBoxOpen topBoxDraft): a reload no longer opens New again
+  // (lib/surfaceHash), and the next + New finds the sentence where it was.
+  // Emptied by Start, Clear or a fresh opening (resetForm), it goes.
+  const [describe, setDescribe] = useState(readNewDraft);
+  useEffect(() => keepNewDraft(describe), [describe]);
   const [describing, setDescribing] = useState(false);
   const [describeSlow, setDescribeSlow] = useState(false);
   // When page 1's Start began the read (the wait line carries the clock), and
@@ -3237,4 +3242,24 @@ export function NewSessionDialog() {
 function NewHead({ onClose, help, plain }: { onClose(): void; help?: ReactNode; plain?: boolean }) {
   // "It starts on its own branch" only while it is true (wave 1.20, N5).
   return <NewWorkHead title={NEW_TITLE} purpose={plain ? NEW_PURPOSE_PLAIN : NEW_PURPOSE} onClose={onClose} titleId="new-dialog-title" help={help} />;
+}
+
+/** New's typed task, kept for the next opening after a reload. */
+const NEW_DRAFT_KEY = "mf.new.draft";
+
+function readNewDraft(): string {
+  try {
+    return localStorage.getItem(NEW_DRAFT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function keepNewDraft(text: string): void {
+  try {
+    if (text.trim()) localStorage.setItem(NEW_DRAFT_KEY, text);
+    else localStorage.removeItem(NEW_DRAFT_KEY);
+  } catch {
+    /* private mode: the draft lives as long as the page */
+  }
 }

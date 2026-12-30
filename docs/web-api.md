@@ -1451,6 +1451,10 @@ batch and piece.
 | POST | `/api/home/merge` | On the home computer: `{from, epoch, entries, update?}` → `{merged, skipped, updated, epoch}`; by id, each send once. 409 `not_home` elsewhere |
 | POST | `/api/home/move` | A person's press: `{to}` → `{host}`; the epoch goes up by one |
 
+A picture or file sent from the field travels as its Shared files code in
+the words (`file:2wt2`); the entry's `files` names it too (`{name, path,
+code, kind}`, `name` empty for another computer's code or one gone from
+Shared files), and the thread draws each code as its chip where it stands.
 A leg's `state` is Dispatch's piece state; what its session is doing now
 (`session_state`, `line`, `asking`) is read from the session rows when the
 thread is read, never stored. In `auto`, a question about MindFlock or the
@@ -1471,6 +1475,22 @@ MindFlock tools carry `X-MindFlock-Agent: home` (another session's carry
 delete, merge or push sent with that header (403 `home_confirm`): it asks
 with `home_reply(confirm=…)`, and only the person's press on
 `/api/home/confirm` makes the server do it.
+
+**A question arrives, and its reply always ends** (`routes/home.py`).
+While a reply is `waking` or `answering`, the home computer looks once a
+second (a thread of its own while any is open, page or no page; also the
+live pump and each `GET /api/home`) at what Home's agent's transcript grew
+since the last look (no model call). A question typed and not in it 8 s
+later, the agent idle, is given once more when the agent's input box is
+drawn (its provider's own sign; after 30 s, drawn or not): Enter alone when
+the question sits in the box unsent. An agent CLI whose transcript can't be
+read is never typed into twice. A reply ends `failed`, in words with what
+to do, when: the question is still not taken 20 s after the second typing;
+the wake passes 75 s; the agent's terminal is gone 4 s, or it was turned
+off; it took the question and sat idle 25 s without answering (60 s when
+its transcript can't be read); 15 minutes pass. A reply open from before
+the server started is ended at the first look, unless the agent is still
+working on it. An answer that comes after an end still lands.
 
 **One Home for all computers** (`core/home_link.py`). Home lives on one
 computer. A computer holds Home only on 1.0 or later (`hello.home`); a 0.24

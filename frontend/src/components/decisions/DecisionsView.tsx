@@ -43,7 +43,7 @@ import { keepsCard, overlapCards } from "./kinds/extra";
 import { hasOwnLater, reconcileDeck, stillFresh } from "./kinds/served";
 import { CHANGE_THIS, changeAt, changeLine } from "../../lib/changeAt";
 import { openSettings } from "../../lib/openSettings";
-import { groupNext, groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { groupNext, groupOfBand, nextAfterAnswer, noteAnswered, noteStepGoesOn, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -744,7 +744,9 @@ function Deck({
           // The last answer's kind: Z says where an answer no agent took is changed.
           lastAnswered.current = card.served?.kind || card.kind;
           // Written down: what was asked, what you said, to whom, when.
-          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card" });
+          // A step with another after it (by its number key) keeps the
+          // session listed, so its card stays for the next step.
+          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck", kept: op.op === "extra" && op.act === "card", goesOn: stepGoesOn(d?.d, op) });
           if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
@@ -891,6 +893,7 @@ function Deck({
       // and the card stays on top for its next step — nothing is struck,
       // nothing is next. Only Submit, Cancel or the agent moving on ends it.
       if (stepGoesOn(dialogsRef.current[card.title]?.d, op)) {
+        noteStepGoesOn(card.title);
         hold(card);
         send(card, op, text, revive, line, word);
         return;

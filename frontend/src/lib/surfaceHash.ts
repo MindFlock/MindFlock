@@ -250,6 +250,16 @@ function landedHash(old: string): string {
 const urlHash = (s: Parameters<typeof viewHash>[0] & { openDialog: DialogName | null; dialogTarget: string | null }) =>
   hashFor(s.openDialog, s.dialogTarget) || viewHash(s);
 
+/** Whether this page load is the person's reload (not a link, not Back). */
+export function wasReload(win: Window = window): boolean {
+  try {
+    const nav = win.performance?.getEntriesByType?.("navigation")?.[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === "reload";
+  } catch {
+    return false;
+  }
+}
+
 /** Wire the store to the URL; returns the unhook. */
 export function installSurfaceHash(win: Window = window): () => void {
   const hist = win.history;
@@ -278,7 +288,13 @@ export function installSurfaceHash(win: Window = window): () => void {
   // landed (#incoming/tickets, #incoming/scheduled), so Back from it closes rather than
   // re-opens. A view hash sets the view; no hash keeps the one this device
   // remembers.
-  const first = parseHash(loc.hash);
+  // A reload shows the page that was on screen, without the moment on top
+  // (docs/qa/1.0-leaving-and-returning.md, rule 5): New is a dialog, and its
+  // words are kept in its draft for the next + New, so a reload of #new
+  // lands on the view under it. A link to #new still opens it.
+  const named = parseHash(loc.hash);
+  const reloadedNew = named?.name === "new-session" && wasReload(win);
+  const first = reloadedNew ? null : named;
   const firstView = parseViewHash(loc.hash);
   const firstFlights = parseFlightsHash(loc.hash);
   const firstBehaviors = parseBehaviorsLink(loc.hash);
@@ -292,7 +308,7 @@ export function installSurfaceHash(win: Window = window): () => void {
     const at = behaviorsAddress(loc.hash);
     if (at !== loc.hash) replace(at);
   }
-  if (first || firstView || firstFlights !== null || !loc.hash) {
+  if (first || firstView || firstFlights !== null || !loc.hash || reloadedNew) {
     if (first) useUi.getState().openDialogFor(first.name, first.target);
     const now =
       firstFlights !== null
