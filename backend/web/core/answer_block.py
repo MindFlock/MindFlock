@@ -153,6 +153,8 @@ def grant_words(label: str, folder: str = "", home: str = "") -> str:
         return until + "edits any file without asking."
     if re.search(r"accept edits", low):
         return until + "edits files and runs common file commands without asking."
+    if re.search(r"\bauto mode\b", low):
+        return since + "works in auto mode and stops asking you before it acts."
     m = re.search(r"don'?t ask again for:?\s+(.*)$", text, re.I)
     if not m:
         if _SESSION_RE.search(text):

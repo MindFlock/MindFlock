@@ -44,19 +44,22 @@ export function notYetFor(shownAt: number, now: number = Date.now()): number {
 const notYetTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
 /** The guard dropped a key meant for the card `el`: its buttons dim
- * (`[data-not-yet]`, styles/system.css) until the card takes answers. */
-export function notYet(el: Element | null | undefined, shownAt: number, now: number = Date.now()): void {
+ * (`[data-not-yet]`, styles/system.css) until the card takes answers.
+ * `shownAt` may be a clock to read again at the end: a card pressed before
+ * it was painted starts its half second later than the press. */
+export function notYet(el: Element | null | undefined, shownAt: number | (() => number), now: number = Date.now()): void {
   if (!el) return;
+  const at = typeof shownAt === "function" ? shownAt : () => shownAt;
   el.setAttribute("data-not-yet", "");
   const was = notYetTimers.get(el);
   if (was) clearTimeout(was);
-  notYetTimers.set(
-    el,
-    setTimeout(() => {
-      el.removeAttribute("data-not-yet");
-      notYetTimers.delete(el);
-    }, notYetFor(shownAt, now)),
-  );
+  const end = () => {
+    const left = typeof shownAt === "function" && at() ? ANSWER_GUARD_MS - (Date.now() - at()) : 0;
+    if (left > 0) return void notYetTimers.set(el, setTimeout(end, left));
+    el.removeAttribute("data-not-yet");
+    notYetTimers.delete(el);
+  };
+  notYetTimers.set(el, setTimeout(end, notYetFor(at(), now)));
 }
 
 /** The "go to the ask" shortcut: Alt+A, matched on the physical key (macOS

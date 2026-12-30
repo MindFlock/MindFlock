@@ -305,6 +305,90 @@ def test_attach_reads_the_transcript_once_and_keeps_it():
     assert calls == ["billing-export"]
 
 
+def test_a_kept_paragraph_is_written_again_for_a_new_prompt(monkeypatch):
+    """Live run: a session's second permission (touch perm-two.txt) said "You
+    asked it to … touch perm-ok.txt" — the paragraph was read while the row
+    still held the first prompt, then kept for good."""
+    monkeypatch.setattr(st, "_stop_reply", lambda title: None)
+    old = dict(ROW, task="Run this shell command: touch perm-ok.txt")
+    new = dict(old, last_prompt_full="Now run this shell command: touch perm-two.txt")
+    card = lambda: _perm(id="p2", headline="Wants to run a command: touch perm-two.txt")
+    kw = dict(
+        reply=lambda t: "Creating it now.", model=lambda c, r: "", background=False
+    )
+    first = [card()]
+    st.attach(first, {"billing-export": old}, now=1000.0, **kw)
+    assert "perm-ok" in first[0]["story"]
+    later = [card()]
+    st.attach(later, {"billing-export": new}, now=1001.0, **kw)
+    assert "perm-two" in later[0]["story"] and "perm-ok" not in later[0]["story"]
+
+
+def test_an_ask_does_not_quote_the_last_turns_reply_as_said_before_it(monkeypatch):
+    """The transcript's newest words were the previous turn's ("I ran touch
+    perm-ok.txt…", filed by the Stop hook before this card): not what it
+    said before this ask."""
+    prev = "I ran touch perm-ok.txt. It produced no output, which means it worked."
+    monkeypatch.setattr(st, "_stop_reply", lambda title: (900.0, prev))
+    kw = dict(model=lambda c, r: "", background=False, now=1000.0)
+    cards = [_perm(id="p3", since=1000.0)]
+    st.attach(cards, {"billing-export": ROW}, reply=lambda t: prev, **kw)
+    assert "perm-ok" not in cards[0]["story"]
+    # A reply of THIS turn (newer than the filed one) is said.
+    cards = [_perm(id="p4", since=1000.0)]
+    st.attach(
+        cards,
+        {"billing-export": ROW},
+        reply=lambda t: "I need redis for the queue.",
+        **kw,
+    )
+    assert "I need redis" in cards[0]["story"]
+    # A finished card's reply is the filed one, and is said.
+    cards = [_perm(id="p5", kind="finished", since=1000.0)]
+    st.attach(cards, {"billing-export": ROW}, reply=lambda t: prev, **kw)
+    assert "perm-ok" in cards[0]["story"]
+
+
+def test_the_persons_own_prompt_is_never_what_it_said(monkeypatch):
+    """Live run: with no transcript words the row's ``last_turn`` stood in,
+    and it held the prompt: "Before asking, it said: Now run … touch
+    perm-three.txt"."""
+    monkeypatch.setattr(st, "_stop_reply", lambda title: None)
+    p = "Now run this shell command and nothing else: touch perm-three.txt"
+    row = dict(ROW, last_prompt_full=p, last_turn=p)
+    cards = [_perm(id="p6")]
+    st.attach(
+        cards,
+        {"billing-export": row},
+        reply=lambda t: "",
+        model=lambda c, r: "",
+        background=False,
+        now=1000.0,
+    )
+    assert "it said" not in cards[0]["story"]
+
+
+def test_a_prompt_with_a_quoted_question_is_never_cut_inside_it():
+    """Live run: a finished card said 'first "Which language for the demo?
+    with options …; second "Which test runner?' — the quote after the
+    question was eaten and the sentence ended inside the next quote."""
+    p = (
+        "Use your AskUserQuestion tool to ask me two questions in one go: first "
+        '"Which language for the demo?" with options Python and Go; second '
+        '"Which test runner?" with options pytest and unittest. Ask them, then stop.'
+    )
+    line = st.asked_line({"last_prompt_full": p})
+    assert '"Which language for the demo?" with options Python and Go' in line
+    assert '"Which test runner?" with options pytest and unittest.' in line
+    assert line.count('"') % 2 == 0
+    # Sentences still end where one does.
+    assert st.sentences('It ran. "Done?" he asked. Yes!') == [
+        "It ran.",
+        '"Done?" he asked.',
+        "Yes!",
+    ]
+
+
 def test_attach_asks_the_model_once_when_nothing_was_said():
     asked = []
 

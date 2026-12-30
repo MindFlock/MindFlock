@@ -122,8 +122,11 @@ export function QuestionBlock({ title, cardKey, active, onUnread }: QuestionProp
   }, [polling, title]);
   // The last answer went through: the stack moves on.
   const told = useRef(false);
+  // A flow already over when this card came is the question before's (the
+  // flows are kept per session): it says nothing about this one.
+  const over = useRef(flow && (flow.sent || flow.ended) ? flow : null);
   useEffect(() => {
-    if (told.current || !flow || !(flow.sent || flow.ended === "done")) return;
+    if (told.current || !flow || flow === over.current || !(flow.sent || flow.ended === "done")) return;
     told.current = true;
     answeredInStack(title, cardKey);
   }, [flow, title, cardKey]);

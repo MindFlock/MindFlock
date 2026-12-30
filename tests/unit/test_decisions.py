@@ -1163,3 +1163,113 @@ def test_the_sessions_own_verify_is_a_check_once_it_has_an_answer():
     )
     names = [c["name"] for c in card["review"]["checks"]]
     assert names.count("Verify") == 1 and "Its Verify" not in names
+
+
+def _stepped(step, seq, *, submit=False, turn="Ask me two things"):
+    steps = [
+        {"label": "Language"},
+        {"label": "Test runner"},
+        {"submit": True, "label": "Submit"},
+    ]
+    q = ["Which language?", "Which test runner?", "Ready to submit your answers?"][step]
+    dialog = {
+        "kind": "select",
+        "id": "q%d" % seq,
+        "parsed": True,
+        "question": q,
+        "step": step,
+        "steps": steps,
+        "options": [
+            {"key": "1", "label": "One", "kind": "pick"},
+            {"key": "2", "label": "Two", "kind": "pick"},
+        ],
+    }
+    return _row(
+        "ask-two",
+        activity="clarify",
+        activity_since=NOW - 10 + seq,
+        last_prompt_full=turn,
+        asking={
+            "kind": "dialog",
+            "select": True,
+            "seq": seq,
+            "ts": NOW - 10 + seq,
+            "dialog": dialog,
+        },
+    )
+
+
+def _ask_card(row, now=NOW):
+    waiting = outbox.build([row], [], {}, now=now, today_start=now - 3600)["groups"][
+        "waiting"
+    ]
+    return [c for c in D.build([row], waiting, now=now) if c["kind"] == "choice"][0]
+
+
+def test_a_question_in_steps_is_one_card_until_it_is_sent():
+    """Live run: each step of a two-step question was a new card (its id the
+    hash of each step's ask), so Needs you went to the next session's card
+    after step 1 and again at the review. One id from what does not change:
+    the session, the steps' labels, the prompt's turn — and its place in the
+    list stays where step 1 put it."""
+    D.reset_steps()
+    one = _ask_card(_stepped(0, 1))
+    two = _ask_card(_stepped(1, 2))
+    review = _ask_card(_stepped(2, 3))
+    assert one["id"] == two["id"] == review["id"]
+    assert one["since"] == two["since"] == review["since"]
+    # Sent (claude moves on): the ask is gone, and the next question with the
+    # same labels is a new card.
+    idle = _row("ask-two", activity="working")
+    D.build([idle], [], now=NOW)
+    again = _ask_card(_stepped(0, 4))
+    assert again["id"] != one["id"]
+    # A new turn with the same labels is a new card too.
+    D.reset_steps()
+    other = _ask_card(_stepped(0, 5, turn="Ask me again"))
+    assert other["id"] != one["id"]
+
+
+def test_a_question_in_steps_keeps_its_place_ahead_of_two_cards_behind_it():
+    """The page, the corner and the phone show the list's order: with two
+    cards waiting behind, the question stays first through step 1, step 2
+    and the review (live run: at step 2 a newer `since` put it behind them)."""
+    D.reset_steps()
+    behind = [
+        _row(
+            "perm-c",
+            activity="clarify",
+            activity_since=NOW - 8,
+            asking={
+                "kind": "dialog",
+                "seq": 1,
+                "ts": NOW - 8,
+                "dialog": dict(DIALOG, id="dc"),
+            },
+        ),
+        _row(
+            "perm-a",
+            activity="clarify",
+            activity_since=NOW - 7,
+            asking={
+                "kind": "dialog",
+                "seq": 1,
+                "ts": NOW - 7,
+                "dialog": dict(DIALOG, id="da", command="ls"),
+            },
+        ),
+    ]
+    firsts = []
+    for step, seq in ((0, 1), (1, 6), (2, 9)):
+        rows = [_stepped(step, seq)] + behind
+        waiting = outbox.build(rows, [], {}, now=NOW, today_start=NOW - 3600)["groups"][
+            "waiting"
+        ]
+        cards = D.build(rows, waiting, now=NOW)
+        assert [c["session"]["title"] for c in cards][:3] == [
+            "ask-two",
+            "perm-c",
+            "perm-a",
+        ], step
+        firsts.append(cards[0]["id"])
+    assert len(set(firsts)) == 1

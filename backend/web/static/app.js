@@ -77752,13 +77752,17 @@ function notYetFor(shownAt, now = Date.now()) {
 var notYetTimers = /* @__PURE__ */ new WeakMap();
 function notYet(el, shownAt, now = Date.now()) {
 	if (!el) return;
+	const at = typeof shownAt === "function" ? shownAt : () => shownAt;
 	el.setAttribute("data-not-yet", "");
 	const was = notYetTimers.get(el);
 	if (was) clearTimeout(was);
-	notYetTimers.set(el, setTimeout(() => {
+	const end = () => {
+		const left = typeof shownAt === "function" && at() ? ANSWER_GUARD_MS - (Date.now() - at()) : 0;
+		if (left > 0) return void notYetTimers.set(el, setTimeout(end, left));
 		el.removeAttribute("data-not-yet");
 		notYetTimers.delete(el);
-	}, notYetFor(shownAt, now)));
+	};
+	notYetTimers.set(el, setTimeout(end, notYetFor(at(), now)));
 }
 function isGoToAsk(e) {
 	if (!e.altKey || e.ctrlKey || e.metaKey) return false;
@@ -77823,6 +77827,28 @@ function usePaintClock(key) {
 			c.at = v;
 		}
 	}).current;
+}
+function usePaintedKey(key) {
+	const ref = (0, import_react.useRef)({
+		key: "",
+		at: 0
+	});
+	(0, import_react.useLayoutEffect)(() => {
+		let b = 0;
+		const a = requestAnimationFrame(() => {
+			b = requestAnimationFrame(() => {
+				ref.current = {
+					key,
+					at: Date.now()
+				};
+			});
+		});
+		return () => {
+			cancelAnimationFrame(a);
+			cancelAnimationFrame(b);
+		};
+	}, [key]);
+	return ref;
 }
 //#endregion
 //#region src/lib/wavRecorder.ts
@@ -85691,8 +85717,9 @@ function QuestionBlock({ title, cardKey, active, onUnread }) {
 		};
 	}, [polling, title]);
 	const told = (0, import_react.useRef)(false);
+	const over = (0, import_react.useRef)(flow && (flow.sent || flow.ended) ? flow : null);
 	(0, import_react.useEffect)(() => {
-		if (told.current || !flow || !(flow.sent || flow.ended === "done")) return;
+		if (told.current || !flow || flow === over.current || !(flow.sent || flow.ended === "done")) return;
 		told.current = true;
 		answeredInStack(title, cardKey);
 	}, [
@@ -86401,8 +86428,9 @@ function QuestionAnswers({ title, model: given, cardKey, active, size = "full", 
 		};
 	}, [polling, title]);
 	const told = (0, import_react.useRef)(false);
+	const over = (0, import_react.useRef)(flow && (flow.sent || flow.ended) ? flow : null);
 	(0, import_react.useEffect)(() => {
-		if (told.current || !flow || !(flow.sent || flow.ended === "done")) return;
+		if (told.current || !flow || flow === over.current || !(flow.sent || flow.ended === "done")) return;
 		told.current = true;
 		if (cardKey) answeredInStack(title, cardKey);
 		onSent?.();
@@ -86656,11 +86684,11 @@ function sameAsk(was, now, ids = {}) {
 	if (oldAskKey(was.key) !== oldAskKey(now.key) && !was.want) return false;
 	return (was.want || "") === (now.want || "");
 }
-function heldKey(cards, held, stepping = () => false) {
+function heldKey(cards, held, stepping = () => false, sameServed = () => false) {
 	if (!held || !held.key) return "";
 	if (cards.some((c) => c.key === held.key)) return held.key;
 	if (!held.title) return "";
-	const same = cards.find((c) => c.title === held.title && (sameAsk(held, c) || nextStep$1(held, c, stepping)));
+	const same = cards.find((c) => c.title === held.title && (sameAsk(held, c) || nextStep$1(held, c, stepping) || STEP_KINDS.has(held.kind) && (STEP_KINDS.has(c.kind) || !!c.loading) && sameServed(c)));
 	return same ? same.key : "";
 }
 var STEP_KINDS = /* @__PURE__ */ new Set([
@@ -86712,6 +86740,17 @@ function nextShowing(prev, face, o = {}) {
 function pressedAt(ev = globalThis.window?.event, now = Date.now(), clock = performance.now()) {
 	const late = ev && ev.timeStamp > 0 ? clock - ev.timeStamp : 0;
 	return late > 0 ? now - late : now;
+}
+function stepGoesOn(d, op) {
+	if (!d || !op || op.op !== "answer" || !op.key || !isSelect(d)) return false;
+	if (!Array.isArray(d.steps) || d.steps.length < 2) return false;
+	return !selectFinal(d, {
+		type: "pick",
+		key: op.key
+	});
+}
+function aimedAt(painted, shown, pressed) {
+	return !!shown && painted.key === shown && painted.at <= pressed;
 }
 function pressVerdict(s, now = pressedAt()) {
 	if (!s.face) return "settling";
@@ -166906,8 +166945,9 @@ function CornerCard() {
 	}, [id, off]);
 	(0, import_react.useEffect)(() => {
 		setLine("");
-		if (!id) setArmed(false);
+		setArmed(false);
 	}, [id]);
+	const painted = usePaintedKey(id);
 	const arm = () => {
 		if (armed || !root.current) return;
 		readHint();
@@ -167097,6 +167137,12 @@ function CornerCard() {
 		useUi.getState().openDecisions({ target: title });
 	};
 	const onKeyDown = (e) => {
+		if (armed && e.key !== "Escape" && !aimedAt(painted.current, id, pressedAt(e.nativeEvent))) {
+			e.preventDefault();
+			e.stopPropagation();
+			notYet(root.current, () => shown.current.at);
+			return;
+		}
 		if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -177400,9 +177446,13 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		startKey
 	]);
 	const stepping = (t) => selectFlows.active(t);
-	const heldNow = heldKey(natural, held, stepping);
-	const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
 	const sidOf = (c) => c.key.startsWith("card:") ? c.key.slice(5) : oneList && serverCardFor(c, oneList.cards)?.id || "";
+	const heldSid = (0, import_react.useRef)("");
+	const heldCard = held ? natural.find((c) => c.key === held.key) : void 0;
+	if (heldCard) heldSid.current = sidOf(heldCard);
+	else if (!held) heldSid.current = "";
+	const heldNow = heldKey(natural, held, stepping, (c) => !!heldSid.current && sidOf(c) === heldSid.current);
+	const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
 	const shownTop = (0, import_react.useRef)(null);
 	const letGo = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const acted = (k) => doneSet.has(k) || later.includes(k) || decided.some((d) => d.key === k) || letGo.current.has(k);
@@ -177453,6 +177503,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		acted
 	});
 	useFromPaint(topChange);
+	const paintedTop = usePaintedKey(top?.key || "");
 	(0, import_react.useEffect)(() => {
 		if (staleNow) return;
 		if (!top) {
@@ -177766,6 +177817,11 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
 		const queue = keep ? [] : [...sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k) || laterRef.current.includes(k)), ...deckRef.current[0]?.key === card.key && deckRef.current[1] ? [deckRef.current[1]] : []];
+		if (stepGoesOn(dialogsRef.current[card.title]?.d, op)) {
+			hold(card);
+			send(card, op, text, revive, line, word);
+			return;
+		}
 		if (!keep) noteAnswered(refsOf(card), card.key);
 		const { state } = send(card, op, text, revive, line, word);
 		toast(line, {
@@ -177997,6 +178053,15 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	(0, import_react.useLayoutEffect)(() => {
 		onKeyNow.current = (e) => {
 			if (e.defaultPrevented || overlayOpen()) return;
+			if (top && !exit && !isEditingTarget(document.activeElement)) {
+				const c0 = deckKey(e, false);
+				if ((inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter") || !!stackKey(e, document.activeElement) || !!c0 && decides(c0.cmd)) && !aimedAt(paintedTop.current, top.key, pressedAt(e))) {
+					e.preventDefault();
+					e.stopPropagation();
+					notYet(topCardEl(), () => topChange.current.at);
+					return;
+				}
+			}
 			if (top && !exit && inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter" || e.key === "Escape") && !isEditingTarget(document.activeElement)) {
 				if (pressVerdict(topChange.current) !== "take") {
 					e.preventDefault();

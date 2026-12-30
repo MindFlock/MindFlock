@@ -38,10 +38,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
-import { isGoToAsk } from "../../lib/askGuard";
+import { isGoToAsk, notYet } from "../../lib/askGuard";
 import { agoWords, lookLine } from "../../lib/cardFace";
-import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
-import { useFromPaint } from "../../lib/fromPaint";
+import { aimedAt, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
+import { useFromPaint, usePaintedKey } from "../../lib/fromPaint";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { notePrefWrite } from "../../lib/prefs";
@@ -623,10 +623,13 @@ export function CornerCard() {
     return () => cornerCard.set(false);
   }, [id, off]);
   // A new card starts unarmed, with nothing said.
+  // A card that becomes another one disarms: a key meant for the one before
+  // never answers it (a question's steps keep one id: core.decisions).
   useEffect(() => {
     setLine("");
-    if (!id) setArmed(false);
+    setArmed(false);
   }, [id]);
+  const painted = usePaintedKey(id);
 
   const arm = () => {
     if (armed || !root.current) return;
@@ -821,6 +824,12 @@ export function CornerCard() {
     useUi.getState().openDecisions({ target: title });
   };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    // Only the card that was on the screen when the key went down answers.
+    if (armed && e.key !== "Escape" && !aimedAt(painted.current, id, pressedAt(e.nativeEvent))) {
+      e.preventDefault();
+      e.stopPropagation();
+      return void notYet(root.current, () => shown.current.at);
+    }
     // The block takes its number keys, Enter and Esc in a box (w138).
     if (block && armed && e.key !== "Escape" && inlineQuestionKey(title, e.nativeEvent)) {
       e.preventDefault();

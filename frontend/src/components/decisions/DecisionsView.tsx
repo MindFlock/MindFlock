@@ -99,8 +99,8 @@ import { errMsg } from "../../lib/format";
 import { notYet } from "../../lib/askGuard";
 import { READ_FIRST_LINE, wasRead } from "../../lib/approvalRead";
 import { selectFlows } from "../../lib/askSelect";
-import { CHANGED_EXACT, CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
-import { useFromPaint } from "../../lib/fromPaint";
+import { aimedAt, stepGoesOn, CHANGED_EXACT, CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, ENTER_SETTLE_MS, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressedAt, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
+import { useFromPaint, usePaintedKey } from "../../lib/fromPaint";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
@@ -522,7 +522,15 @@ function Deck({
   // A question being answered step by step here: its next step is the same
   // card going on, never "changed", never another card on top (item 6).
   const stepping = (t: string) => selectFlows.active(t);
-  const heldNow = heldKey(natural, held, stepping);
+  const sidOf = (c: DecisionCard) => (c.key.startsWith("card:") ? c.key.slice(5) : (oneList && serverCardFor(c, oneList.cards)?.id) || "");
+  // The held card's server card: a question in steps keeps it from step 1
+  // to its review (core.decisions), so the hold follows its next step even
+  // when the block is not stepping it (the deck's own keys answered it).
+  const heldSid = useRef("");
+  const heldCard = held ? natural.find((c) => c.key === held.key) : undefined;
+  if (heldCard) heldSid.current = sidOf(heldCard);
+  else if (!held) heldSid.current = "";
+  const heldNow = heldKey(natural, held, stepping, (c) => !!heldSid.current && sidOf(c as DecisionCard) === heldSid.current);
   const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
   // The card shown never turns into another question under the hand (lib/
   // deckHold `changedUnder`, judge 2 finding D4: a review card became
@@ -531,7 +539,6 @@ function Deck({
   // changed", and takes no answer until the person goes to the new one.
   // Worked out here, in the render, so no frame shows the new question
   // under a key already on its way.
-  const sidOf = (c: DecisionCard) => (c.key.startsWith("card:") ? c.key.slice(5) : (oneList && serverCardFor(c, oneList.cards)?.id) || "");
   const shownTop = useRef<{ card: DecisionCard; sid: string } | null>(null);
   const letGo = useRef(new Set<string>());
   const acted = (k: string) => doneSet.has(k) || later.includes(k) || decided.some((d) => d.key === k) || letGo.current.has(k);
@@ -578,6 +585,8 @@ function Deck({
   // `nextShowing`): a prompt that was only read is the same one.
   topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, { id: top ? sidOf(top) : undefined, acted });
   useFromPaint(topChange);
+  // The card on the screen when a key goes down: a key answers only it.
+  const paintedTop = usePaintedKey(top?.key || "");
   useEffect(() => {
     if (staleNow) return;
     if (!top) {
@@ -878,6 +887,14 @@ function Deck({
             ...sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k) || laterRef.current.includes(k)),
             ...(deckRef.current[0]?.key === card.key && deckRef.current[1] ? [deckRef.current[1]] : []),
           ];
+      // A step of a question with another step after it: the answer goes,
+      // and the card stays on top for its next step — nothing is struck,
+      // nothing is next. Only Submit, Cancel or the agent moving on ends it.
+      if (stepGoesOn(dialogsRef.current[card.title]?.d, op)) {
+        hold(card);
+        send(card, op, text, revive, line, word);
+        return;
+      }
       // Off every Needs you number now (lib/oneList): noted at the press, while
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
@@ -1135,6 +1152,20 @@ function Deck({
   useLayoutEffect(() => {
     onKeyNow.current = (e: KeyboardEvent) => {
       if (e.defaultPrevented || overlayOpen()) return;
+      // A key that answers goes to the card that was on the screen when it
+      // went down, or nowhere: never on to a card that came in between.
+      if (top && !exit && !isEditingTarget(document.activeElement)) {
+        const c0 = deckKey(e, false);
+        const inline = inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter");
+        const answers = inline || !!stackKey(e, document.activeElement) || (!!c0 && decides(c0.cmd));
+        if (answers && !aimedAt(paintedTop.current, top.key, pressedAt(e))) {
+          e.preventDefault();
+          e.stopPropagation();
+          // Dim for as long as THIS card takes no answer (its own clock, not
+          // that of the card painted before it).
+          return void notYet(topCardEl(), () => topChange.current.at);
+        }
+      }
       // A question answered in its card takes its own keys (1–9, Enter),
       // past the same guard as every answer here.
       if (top && !exit && inlineQuestionLive(top.title) && (/^[1-9]$/.test(digitOf(e)) || e.key === "Enter" || e.key === "Escape") && !isEditingTarget(document.activeElement)) {

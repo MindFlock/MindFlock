@@ -466,6 +466,35 @@ def test_outbox_lists_a_prose_question_with_the_answers():
     assert q["actions"] == outbox.WAITING_ACTIONS["question"]
 
 
+def test_every_window_of_one_branch_that_asks_is_waiting():
+    """Live run: three sessions in one folder on one branch asked at once and
+    Needs you listed one, the driving window's; when it went idle the others'
+    asks vanished and a key meant for one card answered another. One row per
+    branch is for shipping; each window runs its own agent, so each ask is
+    listed."""
+    now = 200_000.0
+
+    def row(title, **kw):
+        base = {"title": title, "repo": "r", "branch": "main"}
+        base.update(kw)
+        return base
+
+    rows = [
+        row("drives", activity="idle", activity_since=now - 30),
+        row("two", activity="clarify", activity_since=now - 3),
+        row(
+            "three",
+            activity="idle",
+            asking={"kind": "question", "text": "Merge it?", "ts": now - 2},
+        ),
+    ]
+    out = outbox.build(rows, [], {}, now=now, today_start=now - 3600)
+    assert sorted((w["title"], w["kind"]) for w in out["groups"]["waiting"]) == [
+        ("three", "question"),
+        ("two", "prompt"),
+    ]
+
+
 # --------------------------------------------------------------------------- #
 # session.question                                                             #
 # --------------------------------------------------------------------------- #

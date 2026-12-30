@@ -130,6 +130,17 @@ before any other card, even in the moment before the server lists its ask.
   number for a push; a click for the rest), in Needs you, the corner and a
   tile's Shell or Diff tab; No is always one key. A tile whose terminal
   shows the prompt takes no key of MindFlock's: its keys are the agent's.
+- A key answers only the card that was on the screen when it went down. If
+  another card came in that moment, or the corner card became another one,
+  the key is refused (the buttons dim), never sent on to the new card; the
+  corner lets go of the keyboard when its card changes.
+- A question asked in steps (claude's tabs: step 1, step 2, the review) is
+  one card from its first step until you press Submit or Cancel, or the agent
+  moves on: it keeps its place in Needs you, the corner and the phone, and
+  the cards waiting behind it stay behind it. A key that answers a step
+  leaves the card on top for the next step, and so does a step that is
+  still being read. A new question with the same steps later is a new card,
+  shown at once.
 - MindFlock's own questions ("Can mac-mini take sessions when this computer
   runs short?", "Move search-index to mac-mini?", "Continue on Work?") are
   cards in **Waiting on you** like the rest, with the same two buttons and
@@ -173,6 +184,9 @@ before any other card, even in the moment before the server lists its ask.
   the to-do rows' strips draw the same block, never a window. When several
   sessions ask the very same command, the block offers **Yes in all 3** and
   names them, on the phone too.
+- Every session that asks has its own card, also a **Duplicate session**
+  on another window's branch: one row per branch is for what ships, never
+  for what asks.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer. It never covers a button, link or field of the page: with one
   under the bottom right it goes to the top right, under the two top bars,
@@ -193,7 +207,10 @@ before any other card, even in the moment before the server lists its ask.
   passed"). A command it wants to run stays on the card, whole.
   - *What it was asked* is the prompt this turn works on: the newest one
     typed in the session (yours, or a lead's MindFlock message), not the one
-    it started with. An order reads "You asked it to fix the sum line." or
+    it started with; a paragraph written before the session's row caught
+    up with a new prompt is written again. What it said before asking is
+    this turn's words only: never the reply that ended the last turn, and
+    never your own prompt. An order reads "You asked it to fix the sum line." or
     "lead asked it to delete the old cart test and run the suite."; anything
     else is quoted, never glued onto a verb ("You asked: “the --total flag
     prints a sum line”.").
