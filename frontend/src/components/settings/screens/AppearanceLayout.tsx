@@ -6,7 +6,6 @@
  *   Show the state word on rows   ui.row_items "state-word"  (SidebarRow)
  *   Show running time             ui.row_items "running-time" (SidebarRow)
  *   Version in the bar            ui.bars upper.version
- *   Memory and CPU when calm      ui.bars bottom.memcpu
  *   Scheduled button in the bar   ui.bars upper.scheduled
  *   Ideas button in the bar       ui.bars upper.ideas
  *
@@ -18,7 +17,7 @@ import { useBarsPref, isItemShown, setBarItemShown } from "../../../state/bars";
 import { barItem } from "../../bars/registry";
 import { useRowItem, type RowItemId } from "../../../lib/experiments";
 import { setRowItem } from "../../../lib/experimentsSync";
-import { IDEAS_ITEM_ID, MEMCPU_ITEM_ID, SCHEDULED_ITEM_ID, VERSION_ITEM_ID } from "../../bars/items/optional/OptionalBarItems";
+import { IDEAS_ITEM_ID, SCHEDULED_ITEM_ID, VERSION_ITEM_ID } from "../../bars/items/optional/OptionalBarItems";
 import { Card } from "../../ui/Card";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
@@ -34,7 +33,6 @@ export const OPTIONAL_ITEMS: readonly OptionalItem[] = [
   { kind: "row", id: "state-word", label: "Show the state word on rows", help: "“Asks you” or “Failed” in words, beside the icon" },
   { kind: "row", id: "running-time", label: "Show running time", help: "How long each session has been going, on its row" },
   { kind: "bar", id: VERSION_ITEM_ID, label: "Version in the bar", help: "The version beside the logo. Help always shows it" },
-  { kind: "bar", id: MEMCPU_ITEM_ID, label: "Memory and CPU when calm", help: "Their numbers in the bottom bar, not only when this computer runs short" },
   { kind: "bar", id: SCHEDULED_ITEM_ID, label: "Scheduled button in the bar", help: "One click to Incoming › Scheduled, with how many runs failed" },
   { kind: "bar", id: IDEAS_ITEM_ID, label: "Ideas button in the bar", help: "One click to your ideas, from the upper bar" },
 ];
@@ -78,7 +76,6 @@ export function OptionalItemsCard() {
       <OptionalRow id="appearance-layout-state-word" item="state-word" />
       <OptionalRow id="appearance-layout-running-time" item="running-time" />
       <OptionalRow id="appearance-layout-upper-version" item={VERSION_ITEM_ID} />
-      <OptionalRow id="appearance-layout-bottom-memcpu" item={MEMCPU_ITEM_ID} />
       <OptionalRow id="appearance-layout-upper-scheduled" item={SCHEDULED_ITEM_ID} />
       <OptionalRow id="appearance-layout-upper-ideas" item={IDEAS_ITEM_ID} />
     </Card>

@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before Home's field is ready is put into it, in the order it was typed.
 - After a key pressed too early on a new card is refused, the next press
   answers it.
+- No tick boxes on session rows: Ctrl/⌘+click picks a row, and it lights up.
+- The bottom bar shows the computer you are working on, and beside its name
+  only what is wrong there (*laptop · disk 6 GB*); one click opens Computers
+  with memory, CPU and free disk for each. It replaces the disk, devices and
+  memory items, and usage shows only that computer's account.
 - A session renamed at the moment MindFlock re-reads its saved list no longer
   shows up a second time under its old name.
 - Home open large no longer switches off the shortcuts, the corner card and

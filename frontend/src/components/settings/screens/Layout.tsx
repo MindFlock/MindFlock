@@ -26,7 +26,7 @@ import { isItemShown, setBarItemShown, useBarsPref } from "../../../state/bars";
 import { BAR_LABEL, BAR_NAMES, barItems, subscribeBarItems, type BarItemSpec, type BarName } from "../../bars/registry";
 import { BRANCH_ITEM_ID, PORTS_ITEM_ID, ROUTE_ITEM_ID } from "../../bars/items/session/SessionItems";
 import { FLEET_ITEM_ID } from "../../bars/items/fleet/FleetItem";
-import { DEVICES_ITEM_ID } from "../../bars/items/devices/DevicesItem";
+import { COMPUTER_ITEM_ID } from "../../bars/items/computer/ComputerItem";
 import { USAGE_ITEM_ID } from "../../bars/items/usage/UsageItem";
 import { resetLayout } from "../../customize/CustomizeDialog";
 import { SidebarBarsPicker } from "../../customize/SidebarBarsPicker";
@@ -47,7 +47,7 @@ const BAR_ITEM_HELP: Readonly<Record<string, string>> = {
   [ROUTE_ITEM_ID]: "The focused session's route and how far along it is",
   [PORTS_ITEM_ID]: "The ports the focused session listens on",
   [FLEET_ITEM_ID]: "How many sessions are working, and how many wait",
-  [DEVICES_ITEM_ID]: "Your computers, and a mark when one is not connected",
+  [COMPUTER_ITEM_ID]: "The computer you work on, and what is wrong there",
   [USAGE_ITEM_ID]: "Each agent's 5-hour usage",
 };
 

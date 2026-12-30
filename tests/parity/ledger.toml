@@ -672,39 +672,37 @@ id = "T16"
 area = "Top bar"
 was = "CPU gauge and Memory gauge in the top bar, always showing numbers"
 status = "harder"
-way = "Bottom bar › Devices (each computer's memory and CPU) or › This computer; \"● Memory tight / CPU busy\" shows by itself; Appearance › Layout › Optional items › Memory and CPU for numbers when calm"
-where = ["frontend/src/components/bars/items/optional/OptionalBarItems.tsx", "frontend/src/components/bars/items/devices/DevicesItem.tsx", "frontend/src/components/bars/items/memory/MemoryItem.tsx"]
+way = "Bottom bar › the computer item (\"laptop · CPU busy\", \"· disk 6 GB\" beside the name by itself; this computer's memory in the banner above it) › Computers: Memory, CPU and Free disk rows of the working computer, with numbers and a meter"
+where = ["frontend/src/components/bars/items/computer/ComputerItem.tsx", "frontend/src/components/bars/items/computer/computerItemModel.ts"]
 walked = "desktop"
 spec = "§12.2 T16, OD-23, OD-63, OD-80"
 then = "Numbers always on the top bar (0 clicks)"
-now = "Bottom bar › Devices popover (1 click), or turn on the Memory and CPU item first"
+now = "Bottom bar › Computers menu (1 click); trouble is said beside the name with no click"
 [[row.checks]]
 kind = "bar_item"
-id = "bottom.memcpu"
+id = "bottom.computer"
 [[row.checks]]
-kind = "bar_item"
-id = "bottom.devices"
-[[row.checks]]
-kind = "bar_item"
-id = "bottom.memory"
+kind = "symbol"
+path = "frontend/src/components/bars/items/computer/computerItemModel.ts"
+name = "gaugeRows"
 
 [[row]]
 id = "T17"
 area = "Top bar"
 was = "Gauges that follow another device"
 status = "works"
-way = "Bottom bar › Devices: each computer with its memory and CPU"
-where = ["frontend/src/components/bars/items/devices/DevicesItem.tsx", "frontend/src/components/bars/items/devices/devicesItemModel.ts"]
+way = "Bottom bar › the computer item follows the focused session's computer; its Computers menu opens each computer to its memory, CPU and free disk"
+where = ["frontend/src/components/bars/items/computer/ComputerItem.tsx", "frontend/src/components/bars/items/computer/computerItemModel.ts"]
 walked = "desktop"
 spec = "§5.5"
 note = "Needs a second computer joined to see more than one row"
 [[row.checks]]
 kind = "bar_item"
-id = "bottom.devices"
+id = "bottom.computer"
 [[row.checks]]
 kind = "symbol"
-path = "frontend/src/components/bars/items/devices/DevicesItem.tsx"
-name = "computerRows"
+path = "frontend/src/components/bars/items/computer/computerItemModel.ts"
+name = "workingComputer"
 
 [[row]]
 id = "T18"
@@ -4312,8 +4310,8 @@ id = "N9"
 area = "Notifications, banners, learning"
 was = "Memory notice (low memory, biggest holders, Hide)"
 status = "works"
-way = "Shows by itself while memory is low; also Bottom bar › ● Memory tight › This computer"
-where = ["frontend/src/components/MemoryNotice.tsx", "frontend/src/App.tsx", "frontend/src/components/bars/items/memory/MemoryItem.tsx"]
+way = "Shows by itself while memory is low; also Bottom bar › laptop › Computers › This computer's details"
+where = ["frontend/src/components/MemoryNotice.tsx", "frontend/src/App.tsx", "frontend/src/components/bars/items/computer/ComputerItem.tsx"]
 walked = "code"
 spec = "§13.1"
 note = "Needs low memory"
@@ -4323,7 +4321,7 @@ path = "frontend/src/App.tsx"
 name = "MemoryNotice"
 [[row.checks]]
 kind = "bar_item"
-id = "bottom.memory"
+id = "bottom.computer"
 
 [[row]]
 id = "N10"
@@ -7468,14 +7466,14 @@ id = "U5"
 area = "Usage, cost and stats"
 was = "Memory / CPU popover from the top-bar gauges: this machine, last-hour graph, per session, \"Outside MindFlock\", \"MindFlock itself\", \"Your other devices\""
 status = "works"
-way = "Bottom bar Devices › This computer › Details (last-hour graph, Outside MindFlock, MindFlock itself; calm or short, read only while open); memory split and CPU above it, Your other computers while calm; while memory is low also the notice's See what's using it"
-where = ["frontend/src/components/bars/items/memory/MemoryPopover.tsx", "frontend/src/components/usage/OverallMemory.tsx", "frontend/src/components/bars/items/devices/DevicesItem.tsx", "frontend/src/components/MemoryNotice.tsx"]
+way = "Bottom bar Computers › This computer's details › Details (last-hour graph, Outside MindFlock, MindFlock itself; calm or short, read only while open); memory split and CPU above it, Your other computers while calm; while memory is low also the notice's See what's using it"
+where = ["frontend/src/components/bars/items/memory/MemoryPopover.tsx", "frontend/src/components/usage/OverallMemory.tsx", "frontend/src/components/bars/items/computer/ComputerItem.tsx", "frontend/src/components/MemoryNotice.tsx"]
 walked = "desktop"
 spec = "§12.2(b) U5: This computer popover: a Details fold with the last-hour graph, Outside MindFlock and MindFlock itself"
-note = "Two clicks (Devices › This computer), one more to open Details, as the old gauge's one click plus the fold; the Details fold mounts MemoryDetails only while open"
+note = "Two clicks (Computers › This computer's details), one more to open Details, as the old gauge's one click plus the fold; the Details fold mounts MemoryDetails only while open. Memory, CPU and free disk numbers are one click away, in the Computers menu"
 [[row.checks]]
 kind = "bar_item"
-id = "bottom.devices"
+id = "bottom.computer"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/bars/items/memory/MemoryPopover.tsx"
@@ -8340,16 +8338,16 @@ area = "Devices, people, shared files"
 was = "Add a device: one-time code, ask to join, approve / deny; a command line for a new computer"
 status = "works"
 way = "Bottom bar Computers › Add a computer… (or Settings › Your computers › Add a computer): one code, `mindflock join CODE`; join requests on Your computers"
-where = ["frontend/src/components/devices/AddComputer.tsx", "frontend/src/components/bars/items/devices/DevicesItem.tsx", "frontend/src/components/settings/screens/DevicesPairAlerts.tsx"]
+where = ["frontend/src/components/devices/AddComputer.tsx", "frontend/src/components/bars/items/computer/ComputerItem.tsx", "frontend/src/components/settings/screens/DevicesPairAlerts.tsx"]
 walked = "code"
 spec = "§13.1.2"
 [[row.checks]]
 kind = "symbol"
-path = "frontend/src/components/bars/items/devices/DevicesItem.tsx"
+path = "frontend/src/components/bars/items/computer/ComputerItem.tsx"
 name = "openAddComputer"
 [[row.checks]]
 kind = "bar_item"
-id = "bottom.devices"
+id = "bottom.computer"
 [[row.checks]]
 kind = "cli"
 command = "join"
@@ -8526,7 +8524,7 @@ walked = "both"
 spec = "§12.2(a) DV9: Devices popover rows open each computer's report; scores under Experimental › Placement details"
 then = "Settings › Show all settings › Your devices › Placement"
 now = "Settings › Experimental › Placement details on › Your computers › device cards"
-note = "The Devices popover rows do not open a report yet (DevicesItem.tsx); only the Experimental route exists"
+note = "The bar's Computers menu rows open to memory, CPU and free disk, not each computer's report (items/computer); only the Experimental route exists"
 [[row.checks]]
 kind = "experiment"
 id = "placement"

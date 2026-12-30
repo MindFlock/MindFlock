@@ -29,8 +29,35 @@ export type BarsPref = { items: Record<string, boolean> };
 
 export const EMPTY_BARS_PREF: BarsPref = Object.freeze({ items: Object.freeze({}) as Record<string, boolean> });
 
+/** Items that are gone, and the one that took their place: the bottom bar's
+ * disk item (at the left), devices item, Memory and CPU item and memory item
+ * are its computer item now (bars/items/computer). Listed left to right, as
+ * they sat in the bar. */
+export const RETIRED_BAR_ITEMS = {
+  into: "bottom.computer",
+  ids: ["bottom.disk", "bottom.devices", "bottom.memcpu", "bottom.memory"],
+} as const;
+
+/** A layout saved on an older version still loads: the retired ids are
+ * dropped quietly, and the item that replaced them takes the tick of the
+ * right-most of them the layout names (unless it has a tick of its own).
+ * Memory and CPU's "off" is skipped: that was its default (numbers only
+ * while calm), never "hide this computer". Any other id the registry does
+ * not know is left alone: an item may register later, and isItemShown only
+ * reads the ids it is asked about. */
+export function withoutRetired(items: Record<string, boolean>): Record<string, boolean> {
+  const { into, ids } = RETIRED_BAR_ITEMS;
+  const named = ids.filter((id) => id in items && !(id === "bottom.memcpu" && items[id] === false));
+  if (!ids.some((id) => id in items)) return items;
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(items)) if (!(ids as readonly string[]).includes(k)) out[k] = v;
+  if (!(into in out) && named.length) out[into] = items[named[named.length - 1]];
+  return out;
+}
+
 /** The same cleaning the server does (settings.py `_opt_bars`): string ids
- * up to 64 characters, real booleans only. */
+ * up to 64 characters, real booleans only; then the retired ids go
+ * (withoutRetired). */
 export function normalizeBarsPref(raw: unknown): BarsPref {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return EMPTY_BARS_PREF;
   const src = (raw as { items?: unknown }).items;
@@ -40,7 +67,7 @@ export function normalizeBarsPref(raw: unknown): BarsPref {
     const id = k.trim();
     if (id && id.length <= 64 && typeof v === "boolean") items[id] = v;
   }
-  return { items };
+  return { items: withoutRetired(items) };
 }
 
 /** `ui.bars` out of a whole settings document (GET /api/settings). */

@@ -36,11 +36,9 @@ import {
   type HereSession,
   type ThisComputerInput,
 } from "../components/bars/items/memory/thisComputerModel";
-import { EASED_MS, easedMoved, memoryItemState } from "../components/bars/items/memory/memoryItemModel";
 import { ThisComputerBody, dontMove, moveTo, type ThisComputerView } from "../components/bars/items/memory/MemoryPopover";
-import { devicesFooter } from "../components/bars/items/devices/DevicesItem";
-import MEM_ITEM from "../components/bars/items/memory/MemoryItem.tsx?raw";
-import DEV_ITEM from "../components/bars/items/devices/DevicesItem.tsx?raw";
+import { computerFooter } from "../components/bars/items/computer/ComputerItem";
+import CMP_ITEM from "../components/bars/items/computer/ComputerItem.tsx?raw";
 import POPOVER from "../components/bars/items/memory/MemoryPopover.tsx?raw";
 
 const GB = 1024 * 1024 * 1024;
@@ -322,31 +320,14 @@ describe("what the buttons do", () => {
 });
 
 describe("the bar item", () => {
-  it("Eased · 1 moved for ten minutes after the episode that moved one", () => {
-    const { track } = memoryItemState(reading({ level: "low" }), null, 1000);
-    expect(memoryItemState(reading(), track, 2000, 1).view).toMatchObject({ kind: "eased", text: "Eased · 1 moved", dot: false });
-    expect(memoryItemState(reading(), track, 2000, 0).view?.text).toBe("Eased");
-    expect(memoryItemState(reading(), track, 1000 + EASED_MS, 1).view).toBeNull();
-  });
-
-  it("counts the moves of the episode that ended within the ten minutes", () => {
-    const now = 1_000_000_000;
-    const ep = (endedS: number) => ({ recent: [{ ended: endedS, moved: [{ title: "a" }] }] });
-    expect(easedMoved(ep(now / 1000 - 60), now)).toBe(1);
-    expect(easedMoved(ep((now - EASED_MS) / 1000 - 1), now)).toBe(0);
-    expect(easedMoved(null, now)).toBe(0);
-  });
-
-  it("the memory item and the Devices popover's This computer row open the This computer popover", () => {
-    expect(MEM_ITEM).toContain("<ThisComputerPopover anchor={anchor}");
-    expect(DEV_ITEM).toContain('open?.what === "this" && <ThisComputerPopover');
-    expect(MEM_ITEM).not.toContain("MemoryPopAt");
-    expect(DEV_ITEM).not.toContain("MemoryPopAt");
-    expect(devicesFooter(() => {})[0]).toMatchObject({ id: "this-computer", label: "This computer" });
+  it("the computer item's This computer's details row opens the This computer popover", () => {
+    expect(CMP_ITEM).toContain('open?.what === "details" && <ThisComputerPopover anchor={open.el}');
+    expect(CMP_ITEM).not.toContain("MemoryPopAt");
+    expect(computerFooter(() => {})[1]).toMatchObject({ id: "this-computer", label: "This computer's details" });
   });
 
   it("no lazy chunk of its own", () => {
-    for (const src of [MEM_ITEM, DEV_ITEM, POPOVER]) {
+    for (const src of [CMP_ITEM, POPOVER]) {
       expect(src).not.toMatch(/React\.lazy|\blazy\(|import\(/);
     }
   });

@@ -195,7 +195,7 @@ describe("since when", () => {
   it("line 2 carries it at the right end, 11 px tabular, and the row's aria label says it", () => {
     const ROW = normCode("components/sidebar/SidebarRow.tsx");
     expect(has(ROW, "{!editing && !moveLine && <Since place={place} />}")).toBe(true);
-    expect(has(ROW, 'aria-label={rowAria(shown, status, [sinceAria(place, Date.now()), agent].filter(Boolean).join(", "))}')).toBe(true);
+    expect(has(ROW, 'aria-label={(picked ? "Selected: " : "") + rowAria(shown, status, [sinceAria(place, Date.now()), agent].filter(Boolean).join(", "))}')).toBe(true);
   });
 });
 

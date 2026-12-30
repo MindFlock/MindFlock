@@ -1,4 +1,7 @@
-/** One account is one line, however many of your computers use it.
+/** One account is one line, however many of your computers use it: the
+ * Usage pop-up lists each account once with the computers that use it
+ * (acrossPopover). The bar shows only the working computer's account
+ * (workingItem), and a dot for another computer's that is nearly out.
  *
  * Each computer answers `GET /api/usage` for itself. An account is the same
  * on two of them when its fingerprint is (`pools[].accounts[].who`); a
@@ -19,11 +22,13 @@ import {
   shareOf,
   resetWord,
   shortAgent,
+  usageItemModel,
   weekOf,
   type AccountReading,
   type PoolAccount,
   type UsageAgentView,
   type UsageAnswer,
+  type UsageItemAgent,
   type UsageItemModel,
   type UsageRow,
 } from "./usageItemModel";
@@ -118,55 +123,73 @@ export function whereWords(uses: AccountAcross["uses"]): string {
   return n.length > 2 ? n.length + " computers" : n.join(" and ");
 }
 
-/** What stands beside an account's share: the computers that use it. Several
- * in use on the same ones are told apart by their names, alone when every
- * account in the bar is on those computers. An email says its first part. */
-export function besideWords(x: AccountAcross, used: readonly AccountAcross[]): string {
-  if (used.length < 2) return "";
-  const where = whereWords(x.uses);
-  if (used.filter((u) => whereWords(u.uses) === where).length < 2) return where;
-  const name = x.name.startsWith("Login on ") ? x.agentName + " login" : x.name.replace(/@.*$/, "");
-  return used.every((u) => whereWords(u.uses) === where) ? name : where + " · " + name;
+/** An account in use on another computer that is nearly out or waiting:
+ * the bar's dot, never its number. */
+export interface ElsewhereHot {
+  key: string;
+  /** "Claude Work". */
+  name: string;
+  /** "rig", "rig and mac-mini". */
+  where: string;
+  /** "is nearly out", "is waiting until 3:40 pm". */
+  words: string;
 }
 
-/** The most accounts the bar draws; the rest are in the pop-up. */
-export const ACROSS_MAX = 3;
+/** The accounts in use on other computers than `device` ("" for this one)
+ * that are at USAGE_HOT or more, or out. An account in use on `device`
+ * too is the working computer's own, shown already. */
+export function elsewhereHot(list: readonly AccountAcross[], device: string, nowSec: number): ElsewhereHot[] {
+  const out: ElsewhereHot[] = [];
+  for (const x of list) {
+    if (!x.uses.length || x.uses.some((u) => u.device === device)) continue;
+    const head = shareOf(x.window);
+    const gone = accountOut({ ...x.account, reading: x.window as AccountReading | null }, nowSec);
+    if (!gone && !(head?.pct != null && head.pct >= USAGE_HOT)) continue;
+    const end = x.account.cooling_until || head?.end || null;
+    out.push({
+      key: x.key,
+      name: x.agentName + " " + x.name,
+      where: whereWords(x.uses),
+      words: gone ? "is waiting" + (end ? " until " + resetWord(end, nowSec) : "") : "is nearly out",
+    });
+  }
+  return out;
+}
 
-/** The bar: the accounts in use now, on which computer, least room first. */
-export function acrossItem(list: readonly AccountAcross[], base: UsageItemModel, nowSec: number, max = ACROSS_MAX): UsageItemModel {
-  const used = list.filter((x) => x.uses.length);
-  if (!used.length) return base;
-  const agents = used
-    .map((x) => {
-      const head = shareOf(x.window);
-      const out = accountOut({ ...x.account, reading: x.window as AccountReading | null }, nowSec);
-      return {
-        key: x.key,
-        agent: x.agent,
-        name: x.agentName,
-        pct: out ? 100 : (head?.pct ?? null),
-        end: x.account.cooling_until || head?.end || null,
-        weekly: !!head?.weekly,
-        allOut: false,
-        out,
-        account: x.name,
-        sessions: x.uses.reduce((n, u) => n + u.sessions, 0),
-        where: besideWords(x, used),
-      };
-    })
-    .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
+/** The bar: the account in use on the computer you are working on, one logo
+ * and one share (its dot at USAGE_HOT), or "all waiting" when every account
+ * of that agent is out; `elsewhere`, the accounts of other computers that
+ * are nearly out or waiting (a dot of their own, no number). The tooltip
+ * says both. `device`: the working computer ("" for this one); a computer
+ * whose numbers are missing gives nothing to draw. */
+export function workingItem(
+  sources: readonly UsageSource[],
+  device: string,
+  focusedAgent: string | null,
+  nowSec: number,
+): UsageItemModel & { elsewhere: ElsewhereHot[] } {
+  const src = sources.find((s) => s.device === device) ?? sources[0];
+  const here = src && src.device === device ? src : null;
+  const read = here ? usageItemModel(here.usage, { focusedAgent, nowSec, max: 1, rows: here.rows }) : null;
+  // A computer not read yet still shows its session's agent, not known (–),
+  // so the Usage menu stays one click away.
+  const base: UsageItemModel =
+    read && (read.agents.length || read.cost)
+      ? read
+      : focusedAgent && device
+        ? { agents: [unread(focusedAgent)], dot: false, title: "Usage: " + shortAgent(focusedAgent) + " not read yet", cost: null }
+        : (read ?? { agents: [], dot: false, title: "Usage", cost: null });
+  const elsewhere = elsewhereHot(accountsAcross(sources, nowSec), device, nowSec);
+  const name = here?.name ?? sources.find((s) => s.device === device)?.name ?? "";
+  const where = name && sources.length > 1 ? " (on " + name + ")" : "";
   const title =
-    "Usage: " +
-    used
-      .map((x) => {
-        const a = agents.find((v) => v.key === x.key)!;
-        const n = a.sessions;
-        const at = " on " + whereWords(x.uses) + (n ? " (" + n + (n === 1 ? " session)" : " sessions)") : "");
-        const share = a.out ? "out" + (a.end ? " until " + resetWord(a.end, nowSec) : "") : a.pct == null ? "no numbers yet" : a.pct + "% used" + (a.end ? ", starts over " + resetWord(a.end, nowSec) : "");
-        return x.agentName + " " + x.name + at + ": " + share;
-      })
-      .join(" · ");
-  return { agents: agents.slice(0, max), dot: agents.some((a) => a.pct != null && a.pct >= USAGE_HOT), title, cost: null };
+    base.title.replace(/^Usage: /, "Usage" + where + ": ") +
+    (elsewhere.length ? ". " + elsewhere.map((e) => e.name + " on " + e.where + " " + e.words).join(". ") + "." : "");
+  return { ...base, title, elsewhere };
+}
+
+function unread(agent: string): UsageItemAgent {
+  return { agent, name: shortAgent(agent), pct: null, end: null, weekly: false, allOut: false, account: "", sessions: 0 };
 }
 
 /** The pop-up: each account once, saying which computers use it. Agents that

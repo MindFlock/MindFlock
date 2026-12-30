@@ -1,18 +1,14 @@
-/** The rail's tick boxes (SPEC §5.2.1): one on every session row, in the
- * gutter left of its status icon, and one on each computer's header.
+/** Picking groups of rows at once (SPEC §5.2.1). The rail draws no tick
+ * boxes: a row is picked by the row itself (./Selection: ⌘/Ctrl+click,
+ * Shift+click, ⌘/Ctrl+A, Space, Shift+↑/↓; once something is picked a
+ * plain click adds or removes a row) and a picked row is highlighted
+ * (SidebarRow.css .bulk-picked). What only a box could do keeps a menu row:
  *
- * A row's box is drawn while the row is hovered or has keyboard focus, on a
- * touch screen, and on every row as soon as anything is selected; the gutter
- * is always there, so nothing moves when the boxes show. A click ticks or
- * unticks; Shift+click ticks the run from the last one ticked (the store's
- * pickRow); with something ticked, a plain click on another row's box adds
- * it. A lead's box ticks it with all its workers (folded or not), and shows
- * a dash while only some of them are ticked; a header's box does the same
- * for every session of that computer. Ctrl/⌘-click on a row (./Selection)
- * still picks that one row only, a lead without its workers.
+ *   a lead with its workers   the row's ⋯ › "Select with its 3 workers"
+ *   every session of a computer  the header's ⋯ › "Select its 5 sessions"
+ *   starting on a touch screen  the row's ⋯ › "Select" (then a tap adds)
  *
- * The keyboard: Space on a focused row ticks it, Shift+↑/↓ extends the run
- * (./Selection). The box itself takes no Tab stop; the row is the stop. */
+ * Each says "Unselect …" while all of its sessions are picked. */
 
 import { useUi } from "../../state/store";
 
@@ -26,9 +22,9 @@ export function pickStateOf(picked: ReadonlySet<string>, titles: readonly string
   return n === titles.length ? "on" : "some";
 }
 
-/** The selection after a press on a box for `group` (a row: itself; a lead:
- * itself and its workers; a header: its sessions): all of them go when all
- * were ticked, else all of them are ticked. Pure. */
+/** The selection after picking `group` (a lead and its workers; a
+ * computer's sessions): all of them go when all were picked, else all of
+ * them are picked. Pure. */
 export function toggledGroup(picked: ReadonlySet<string>, group: readonly string[]): Set<string> {
   const next = new Set(picked);
   const all = pickStateOf(picked, group) === "on";
@@ -39,20 +35,8 @@ export function toggledGroup(picked: ReadonlySet<string>, group: readonly string
   return next;
 }
 
-/** A press on a row's box. `group` is the row and, for a lead, its workers.
- * Shift: the run from the last tick to this row (pickRow), then the group. */
-export function pressPick(title: string, group: readonly string[], shift = false): void {
-  const ui = useUi.getState();
-  if (shift && ui.bulkAnchor && ui.bulkAnchor !== title && ui.bulkSelected.size) {
-    ui.pickRow(title, true);
-    if (group.length > 1) useUi.getState().setBulk(group.slice(), true);
-    return;
-  }
-  const next = toggledGroup(ui.bulkSelected, group.length ? group : [title]);
-  useUi.setState({ bulkSelected: next, bulkAnchor: title, bulkMode: next.size > 0 || ui.bulkMode });
-}
-
-/** A press on a header's box: every session in it ticked, or all let go. */
+/** Pick (or let go) a whole group, and turn select mode on. The last of
+ * them is where a Shift+click's run starts. */
 export function pressGroup(titles: readonly string[]): void {
   if (!titles.length) return;
   const ui = useUi.getState();
@@ -60,9 +44,14 @@ export function pressGroup(titles: readonly string[]): void {
   useUi.setState({ bulkSelected: next, bulkAnchor: titles[titles.length - 1], bulkMode: next.size > 0 || ui.bulkMode });
 }
 
-/** The box's name: "Select api-auth", "Select orchestrator and its 3
- * workers", "Unselect …" while all of them are ticked. Pure. */
-export function pickLabelOf(name: string, workers: number, state: PickState): string {
-  const what = workers ? name + " and its " + workers + (workers === 1 ? " worker" : " workers") : name;
-  return (state === "on" ? "Unselect " : "Select ") + what;
+/** A lead's ⋯ row: "Select with its 3 workers", "Unselect …" while all of
+ * them are picked. Pure. */
+export function familyLabelOf(workers: number, state: PickState): string {
+  return (state === "on" ? "Unselect" : "Select") + " with its " + workers + (workers === 1 ? " worker" : " workers");
+}
+
+/** A computer header's ⋯ row: "Select its 5 sessions", "Unselect …" while
+ * all of them are picked. Pure. */
+export function groupLabelOf(n: number, state: PickState): string {
+  return (state === "on" ? "Unselect" : "Select") + " its " + n + (n === 1 ? " session" : " sessions");
 }

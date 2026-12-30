@@ -22,10 +22,13 @@ describe("the selection bar", () => {
   });
 
   it("has no per-row bulk checkbox", () => {
-    // 0.24's per-row bulk-select checkbox stays gone; the 1.0 row has its own
-    // tick box in a gutter it always keeps (sidebar/rowPick, "row-pick").
+    // 0.24's per-row bulk-select checkbox stays gone, and so does 1.0's tick
+    // box (owner, 2026-12-29: "no need for the check box on the hover"): the
+    // row itself is picked and highlighted (sidebar/Selection, rowPick).
     expect(ALL_CODE).not.toContain('class="bulk-cb"');
     expect(ALL_CODE).not.toContain('"bulk-cb"');
+    expect(ALL_CODE).not.toContain("row-pick");
+    expect(ALL_CODE).not.toContain("dev-pick");
   });
 
   it("is styled", () => {

@@ -124,7 +124,7 @@ import { rowAria, rowStatus } from "./rowStatus";
 import { useRowCard } from "./RowCard";
 import { rowLinks, type RowLinkId } from "./rowLinks";
 import { useRowItem } from "../../lib/experiments";
-import { pickLabelOf, pickStateOf, pressPick } from "./rowPick";
+import { familyLabelOf, pickStateOf, pressGroup } from "./rowPick";
 
 /** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
  * default row; Alt+N still focuses the Nth). One listener for the page,
@@ -152,14 +152,13 @@ function displayTitle(inst: Instance): string {
 }
 
 /** Family nesting geometry (px, in the row's own box). The status icon of a
- * flat row is centred at x=31 (8px padding + the 14px tick-box gutter, see
- * ./rowPick, + half its 18px); each level
+ * flat row is centred at x=17 (8px padding + half its 18px); each level
  * moves the row's left edge (SidebarRow.css --nest) and so its icon right by
  * NEST_STEP, and a level's connector runs down the centre of its PARENT's
  * icon. The 1–9 index (Alt) is drawn over the icon: numbering is
  * railOrder's, nesting is paint. */
 const NEST_STEP = 14;
-const NEST_X0 = 31;
+const NEST_X0 = 17;
 const nestX = (depth: number) => NEST_X0 + NEST_STEP * (depth - 1);
 
 /** The connector lines of one nested row. `part` "row" draws inside the
@@ -804,11 +803,10 @@ export const SidebarRow = memo(function SidebarRow({
   // not clickable until they are back (lib/peerSessions).
   const theirs = isPeerRow(inst);
   const offlinePeer = isOfflinePeerRow(inst);
-  // The row's tick box (./rowPick): a lead's ticks its workers with it.
-  const pickable = !pending && !offlinePeer;
+  // A lead and its workers, for its ⋯'s "Select with its 3 workers"
+  // (./rowPick): no tick box on the row.
   const family = useMemo(() => [title, ...kids.filter((k) => !k.pending).map((k) => k.title)], [title, kids]);
-  const pickState = useUi((s) => pickStateOf(s.bulkSelected, family));
-  const pickLabel = pickLabelOf(shown, family.length - 1, pickState);
+  const familyState = useUi((s) => (family.length > 1 ? pickStateOf(s.bulkSelected, family) : "off"));
   const startRename = (fromTerm = false): boolean => {
     if (pending || picking || theirs) return false;
     editFromTerm.current = fromTerm;
@@ -1244,7 +1242,9 @@ export const SidebarRow = memo(function SidebarRow({
         aria-current={isFocused ? "true" : undefined}
         // "api-auth, asks you: wants to run uv add redis, Claude Code" (SPEC
         // §5.2): the state word the row never prints.
-        aria-label={rowAria(shown, status, [sinceAria(place, Date.now()), agent].filter(Boolean).join(", "))}
+        // Picked for the selection bar: said in its name (a list item takes
+        // no aria-selected), as the highlight shows it.
+        aria-label={(picked ? "Selected: " : "") + rowAria(shown, status, [sinceAria(place, Date.now()), agent].filter(Boolean).join(", "))}
         onFocus={card.onRowFocus}
         onBlur={card.onRowBlur}
         onKeyDown={(e) => {
@@ -1344,31 +1344,6 @@ export const SidebarRow = memo(function SidebarRow({
           <span className="idx" aria-hidden="true">
             {num}
           </span>
-          {/* The row's tick box (./rowPick), in the gutter left of the
-              status icon: drawn on hover, keyboard focus, touch and while
-              anything is selected, so nothing moves when it shows. A lead's
-              ticks it with its workers. */}
-          {pickable && (
-            <button
-              type="button"
-              className={"row-pick" + (pickState !== "off" ? " is-on" : "")}
-              role="checkbox"
-              aria-checked={pickState === "some" ? "mixed" : pickState === "on"}
-              aria-label={pickLabel}
-              title={pickLabel + " (Shift+click: the run from the last one)"}
-              tabIndex={-1}
-              onMouseDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                pressPick(title, family, e.shiftKey);
-              }}
-            >
-              <span className="row-pick-box" aria-hidden="true">
-                {pickState === "on" ? <Icon name="check" size={12} /> : pickState === "some" ? <span className="row-pick-dash" /> : null}
-              </span>
-            </button>
-          )}
           {/* Line 1 never wraps (SidebarRow.css .row-l1): the name gives way
               first, and the right end keeps the ⋯ and ✕ their own room. */}
           <div className="row-l1">
@@ -2004,6 +1979,16 @@ export const SidebarRow = memo(function SidebarRow({
                 closeMenu();
               },
               picked,
+              family:
+                family.length > 1 && !pending && !offlinePeer
+                  ? {
+                      label: familyLabelOf(family.length - 1, familyState),
+                      run: () => {
+                        pressGroup(family);
+                        closeMenu();
+                      },
+                    }
+                  : undefined,
             })}
             ending={ending}
             onInUse={setInUse}

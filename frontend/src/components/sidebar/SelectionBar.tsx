@@ -18,7 +18,7 @@
  * While the lower bar's is up it has the middle to itself: a view's own
  * tabs there (Routes' Saved · Running by itself · Canvas, Incoming's, Needs
  * you's) fold into the ▾ beside it. Rows are picked in the sidebar
- * (./rowPick: each row's tick box and each computer's; ./Selection:
+ * (./rowPick: a lead with its workers, a computer's sessions; ./Selection:
  * Ctrl/⌘-click, Shift-click, Space, Shift+↑/↓, Ctrl+A; ./SelectByState:
  * Select ▾).
  *

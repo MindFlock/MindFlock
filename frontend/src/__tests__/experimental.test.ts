@@ -120,12 +120,14 @@ describe("a new install", () => {
     X._adoptForTests({ ui: {} });
     const html = render(OptionalItemsCard, {});
     for (const it of OPTIONAL_ITEMS) expect(rowOn(html, "appearance-layout-" + it.id.replace(/\./g, "-")), it.id).toBe(false);
-    // …and the bars agree: each of the four bar items starts hidden.
-    for (const id of [Opt.VERSION_ITEM_ID, Opt.SCHEDULED_ITEM_ID, Opt.IDEAS_ITEM_ID, Opt.MEMCPU_ITEM_ID]) {
+    // …and the bars agree: each of the three bar items starts hidden.
+    for (const id of [Opt.VERSION_ITEM_ID, Opt.SCHEDULED_ITEM_ID, Opt.IDEAS_ITEM_ID]) {
       const spec = barItem(id)!;
       expect(spec.optional, id).toBe(true);
       expect(isItemShown(spec, EMPTY_BARS_PREF), id).toBe(false);
     }
+    // Memory and CPU when calm is the computer item's menu now: no item.
+    expect(barItem(Opt.MEMCPU_ITEM_ID)).toBeNull();
   });
 });
 
@@ -176,11 +178,6 @@ describe("the flags", () => {
     expect(imports).toEqual(['import { useSyncExternalStore } from "react";']);
   });
 
-  it("Memory and CPU when calm says both numbers", () => {
-    const GiB = 1024 ** 3;
-    expect(Opt.calmNumbers({ level: "ok", cpu: { util: 17.6 }, total: 16 * GiB, available: 7 * GiB } as never)).toBe("Memory 9 of 16 GB · CPU 18%");
-    expect(Opt.calmNumbers(null)).toBe("");
-  });
 });
 
 describe("each switch is read where its feature lives", () => {

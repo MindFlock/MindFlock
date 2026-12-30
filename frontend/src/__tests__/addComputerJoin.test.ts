@@ -8,7 +8,7 @@ import ADD_SRC from "../components/devices/AddComputer.tsx?raw";
 import JOIN_SRC from "../components/firstrun/JoinFlock.tsx?raw";
 import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
 import GATE_SRC from "../components/firstrun/FirstRunGate.tsx?raw";
-import DEVICES_ITEM_SRC from "../components/bars/items/devices/DevicesItem.tsx?raw";
+import COMPUTER_ITEM_SRC from "../components/bars/items/computer/ComputerItem.tsx?raw";
 import MOVE_SRC from "../components/devices/MoveToMenu.tsx?raw";
 import CHIP_SRC from "../components/setup/SetupChip.tsx?raw";
 import MEMLOW_SRC from "../components/settings/screens/MemoryLow.tsx?raw";
@@ -107,8 +107,8 @@ describe("the inviter: who joined", () => {
 });
 
 describe("Add a computer", () => {
-  it("opens from every door: the Devices popover, Settings › Your computers, Move to, Finish setting up", () => {
-    expect(DEVICES_ITEM_SRC).toContain('{ id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: openAddComputer }');
+  it("opens from every door: the bar's Computers menu, Settings › Your computers, Move to, Finish setting up", () => {
+    expect(COMPUTER_ITEM_SRC).toContain('{ id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: openAddComputer }');
     expect(MOVE_SRC).toContain('{ id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: openAddComputer }');
     expect(CHIP_SRC).toMatch(/case "computer":[\s\S]{0,120}openAddComputer\(\);/);
     expect(MEMLOW_SRC).toMatch(/function addComputer\(\) \{\s+openAddComputer\(\);\s+\}/);

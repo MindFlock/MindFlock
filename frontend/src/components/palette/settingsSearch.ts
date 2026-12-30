@@ -659,7 +659,6 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
       ["state-word", "Show the state word on rows", "“Asks you” or “Failed” in words on sidebar rows", ["state word", "status word", "state chip", "words on rows"]],
       ["running-time", "Show running time", "How long each session has been going, on its row", ["running time", "run time", "how long", "elapsed", "age"]],
       ["upper-version", "Version in the bar", "The version beside the logo", ["version", "version number", "show version"]],
-      ["bottom-memcpu", "Memory and CPU when calm", "Their numbers in the bottom bar all the time", ["memory", "cpu", "ram", "gauges", "memory numbers"]],
       ["upper-scheduled", "Scheduled button in the bar", "One click to Incoming › Scheduled", ["schedule button", "scheduled button", "schedule in the bar"]],
       ["upper-ideas", "Ideas button in the bar", "One click to your ideas", ["ideas button", "ideas in the bar"]],
     ] as const

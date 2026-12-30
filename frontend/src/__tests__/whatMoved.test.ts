@@ -129,7 +129,7 @@ describe("what it says (SPEC §14.4 is the authority: eight rows)", () => {
   it("Show me pulses the three places once: usage, your computers, the session side", () => {
     expect(wm.SHOW_ME_TARGETS).toEqual([
       '.mf-bar--bottom [data-bar-item="bottom.usage"]',
-      '.mf-bar--bottom [data-bar-item="bottom.devices"]',
+      '.mf-bar--bottom [data-bar-item="bottom.computer"]',
       '.mf-bar--bottom .mf-bar-zone[data-zone="left"]',
     ]);
     const css = code("components/onboarding/WhatMoved.css");

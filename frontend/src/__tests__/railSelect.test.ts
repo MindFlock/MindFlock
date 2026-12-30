@@ -1,17 +1,29 @@
-/** The rail's tick boxes, the one Delete question's split, and where the
- * rail goes after several rows leave (sidebar/rowPick, lib/deleteCheck,
- * sidebar/railPlace, sidebar/Selection isDeleteKey). */
+/** Picking rows without tick boxes, the one Delete question's split, and
+ * where the rail goes after several rows leave (sidebar/rowPick,
+ * lib/deleteCheck, sidebar/railPlace, sidebar/Selection isDeleteKey). */
 import { beforeEach, describe, expect, it } from "vitest";
 import { useUi } from "../state/store";
-import { pickLabelOf, pickStateOf, pressGroup, pressPick, toggledGroup } from "../components/sidebar/rowPick";
+import { familyLabelOf, groupLabelOf, pickStateOf, pressGroup, toggledGroup } from "../components/sidebar/rowPick";
 import { deleteAskButtons, deleteLoses, splitForDelete } from "../lib/deleteCheck";
 import { nextAfter } from "../components/sidebar/railPlace";
 import { isDeleteKey } from "../components/sidebar/Selection";
+import { selectEntries } from "../components/sidebar/SelectByState";
+import { code } from "./sourceText";
 
 const keys = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
 
-describe("tick boxes", () => {
-  beforeEach(() => useUi.setState({ bulkSelected: new Set(), bulkAnchor: null, bulkMode: false, railOrder: ["a", "lead", "w1", "w2", "b"] }));
+describe("picking rows (no tick boxes)", () => {
+  beforeEach(() =>
+    useUi.setState({ bulkSelected: new Set(), bulkAnchor: null, bulkMode: false, railOrder: ["a", "lead", "w1", "w2", "b"], focused: null, railClicked: null })
+  );
+
+  it("no row and no computer header draws a box", () => {
+    for (const f of ["components/sidebar/SidebarRow.tsx", "components/sidebar/DeviceGroups.tsx"]) {
+      const c = code(f);
+      expect(c, f).not.toContain("row-pick");
+      expect(c, f).not.toContain('role="checkbox"');
+    }
+  });
 
   it("say all, some or none of a group", () => {
     expect(pickStateOf(new Set(), ["a"])).toBe("off");
@@ -20,38 +32,72 @@ describe("tick boxes", () => {
     expect(pickStateOf(new Set(["x"]), [])).toBe("off");
   });
 
-  it("a press ticks the whole group, or lets it all go when all were ticked", () => {
+  it("a group is picked whole, or let go when all were picked", () => {
     expect([...toggledGroup(new Set(["lead"]), ["lead", "w1"])].sort()).toEqual(["lead", "w1"]);
     expect([...toggledGroup(new Set(["lead", "w1", "a"]), ["lead", "w1"])]).toEqual(["a"]);
   });
 
-  it("a row's box ticks it (a lead's with its workers) and turns select mode on", () => {
-    pressPick("a", ["a"]);
+  it("a row is picked by the row (Ctrl/⌘+click) and turns select mode on; again lets it go", () => {
+    useUi.getState().pickRow("a", false);
     expect([...useUi.getState().bulkSelected]).toEqual(["a"]);
     expect(useUi.getState().bulkMode).toBe(true);
-    pressPick("lead", ["lead", "w1", "w2"]);
-    expect([...useUi.getState().bulkSelected].sort()).toEqual(["a", "lead", "w1", "w2"]);
-    pressPick("a", ["a"]);
+    useUi.getState().pickRow("a", false);
     expect(useUi.getState().bulkSelected.has("a")).toBe(false);
   });
 
-  it("Shift ticks the run from the last tick", () => {
-    pressPick("a", ["a"]);
-    pressPick("w2", ["w2"], true);
+  it("a lead's ⋯ picks it with its workers, beside what was picked", () => {
+    useUi.getState().pickRow("a", false);
+    pressGroup(["lead", "w1", "w2"]);
+    expect([...useUi.getState().bulkSelected].sort()).toEqual(["a", "lead", "w1", "w2"]);
+    pressGroup(["lead", "w1", "w2"]);
+    expect([...useUi.getState().bulkSelected]).toEqual(["a"]);
+  });
+
+  it("Shift+click picks the run from the last pick", () => {
+    useUi.getState().pickRow("a", false);
+    useUi.getState().pickRow("w2", true);
     expect([...useUi.getState().bulkSelected].sort()).toEqual(["a", "lead", "w1", "w2"]);
   });
 
-  it("a header's box ticks every session of that computer, then lets them go", () => {
+  it("a header's ⋯ picks every session of that computer, then lets them go", () => {
     pressGroup(["a", "b"]);
     expect([...useUi.getState().bulkSelected].sort()).toEqual(["a", "b"]);
+    expect(useUi.getState().bulkMode).toBe(true);
     pressGroup(["a", "b"]);
     expect(useUi.getState().bulkSelected.size).toBe(0);
   });
 
-  it("names what it ticks", () => {
-    expect(pickLabelOf("api-auth", 0, "off")).toBe("Select api-auth");
-    expect(pickLabelOf("lead", 3, "some")).toBe("Select lead and its 3 workers");
-    expect(pickLabelOf("lead", 1, "on")).toBe("Unselect lead and its 1 worker");
+  it("names what the ⋯ rows pick", () => {
+    expect(familyLabelOf(3, "some")).toBe("Select with its 3 workers");
+    expect(familyLabelOf(1, "on")).toBe("Unselect with its 1 worker");
+    expect(groupLabelOf(5, "off")).toBe("Select its 5 sessions");
+    expect(groupLabelOf(1, "on")).toBe("Unselect its 1 session");
+  });
+
+  it("the menus carry what only the boxes did: a lead with its workers, a computer, a start on touch", () => {
+    const row = code("components/sidebar/SidebarRow.tsx");
+    expect(row).toContain("label: familyLabelOf(family.length - 1, familyState),");
+    expect(row).toContain("pressGroup(family);");
+    expect(row).toContain('useUi.getState().pickRow(title, false);');
+    const menu = code("lib/sessionMenu.ts");
+    expect(menu).toContain('key: "select-family",');
+    expect(menu).toContain('key: "select",');
+    const dev = code("components/sidebar/DeviceGroups.tsx");
+    expect(dev).toContain("label: groupLabelOf(pickTitles.length, pickState)");
+    expect(dev).toContain("onSelect: () => pressGroup(pickTitles)");
+  });
+
+  it("a picked row says so in its name, as the highlight shows it", () => {
+    expect(code("components/sidebar/SidebarRow.tsx")).toContain('aria-label={(picked ? "Selected: " : "") + rowAria(');
+  });
+
+  it("Select ▾ teaches the row's way in one short line", () => {
+    const empty = { all: [], merged: [], stale: [], projects: [], waiting: [], stopped: [], finished: [], sleeping: [], working: [], idle: [] };
+    const out = selectEntries(empty as never, () => {});
+    const last = out[out.length - 1] as { kind?: string; label?: string };
+    expect(last.kind).toBe("group");
+    expect(last.label).toBe("Or Ctrl/⌘+click rows, Shift+click for a run");
+    expect(last.label!.length).toBeLessThan(50);
   });
 });
 

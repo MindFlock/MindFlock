@@ -1,9 +1,5 @@
 /* --- Picked rows (select mode; the bar that acts on them is SelectionBar,
-   in the lower bar): tinted, with a check where the slot number was. --- */
-.inst.bulk-picked .inst-row {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
+   in the lower bar): drawn in SidebarRow.css (tint and accent edge). --- */
 .inst.bulk-picked .idx {
   color: var(--accent);
   font-weight: 600;

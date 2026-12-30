@@ -5,37 +5,34 @@
  *   upper.scheduled  one click to Incoming › Scheduled, with how many
  *                    scheduled runs failed
  *   upper.ideas      one click to Ideas
- *   bottom.memcpu    Memory and CPU numbers while this computer is calm
- *                    (the memory item says "Memory tight" / "CPU busy" by
- *                    itself when it is not)
+ *
+ * (bottom.memcpu, Memory and CPU numbers while calm, is part of the bottom
+ * bar's computer item now: its menu shows them, items/computer.)
  *
  * Each is an ordinary optional bar item with `defaultShown: false`, so its
  * switch is the person's `ui.bars` tick: Appearance › Layout › Optional items
  * (settings/screens/AppearanceLayout.tsx) and the bar's own right-click "Show
  * in the bar" write the same thing. The upper bar is drawn by hand
- * (TopBar.tsx places these two slots); the bottom bar draws from the
- * registry. */
+ * (TopBar.tsx places these slots). */
 
-import { useState } from "react";
 import { Icon } from "../../../../icons";
-import { useDoctor, useMemory } from "../../../../state/queries";
+import { useDoctor } from "../../../../state/queries";
 import { useUi } from "../../../../state/store";
 import { useScheduleStatus } from "../../../../lib/useScheduleStatus";
 import { failingSchedules } from "../../../../lib/templates";
 import { engineVersion } from "../../../sidebar/engineVersion";
-import { fmtUsedOfTotal, machineFromReading } from "../../../usage/memoryModel";
 import { btnClass } from "../../../ui/Button";
 import { Tooltip } from "../../../ui/Tooltip";
-import { BarButton } from "../../BarItem";
 import { registerBarItem } from "../../registry";
-import { ThisComputerPopover } from "../memory/MemoryPopover";
-import { shortNow } from "../memory/memoryItemModel";
-import type { MemoryReading } from "../../../../api/types";
 import "./optional.css";
 
 export const VERSION_ITEM_ID = "upper.version";
 export const SCHEDULED_ITEM_ID = "upper.scheduled";
 export const IDEAS_ITEM_ID = "upper.ideas";
+/** Retired: the bottom bar's computer item shows Memory and CPU in its menu
+ * (a saved layout's tick is dropped, state/bars). Kept only because
+ * Appearance › Layout › Optional items still names it: drop it with that
+ * row. */
 export const MEMCPU_ITEM_ID = "bottom.memcpu";
 
 /** The version beside the logo: "1.0.0". */
@@ -85,34 +82,6 @@ export function IdeasItem() {
   );
 }
 
-/** "Memory 9.1 of 16 GB · CPU 18%", or "" when the reading has neither.
- * Pure. */
-export function calmNumbers(r: MemoryReading | null | undefined): string {
-  if (!r) return "";
-  const m = machineFromReading(r);
-  const mem = fmtUsedOfTotal(m.usedMb, m.totalMb);
-  const util = r.cpu?.util;
-  const cpu = typeof util === "number" && Number.isFinite(util) ? "CPU " + Math.round(util) + "%" : "";
-  return [mem ? "Memory " + mem.replace(" / ", " of ") : "", cpu].filter(Boolean).join(" · ");
-}
-
-/** Memory and CPU numbers while this computer is calm; nothing while it runs
- * short (the memory item speaks then). Opens the This computer popover. */
-export function MemCpuItem() {
-  const { data } = useMemory();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const text = shortNow(data) ? "" : calmNumbers(data);
-  if (!text) return null;
-  return (
-    <>
-      <BarButton label="This computer: what is using memory and CPU" mono active={!!anchor} onClick={(el) => setAnchor((a) => (a ? null : el))}>
-        {text}
-      </BarButton>
-      {anchor && <ThisComputerPopover anchor={anchor} onClose={() => setAnchor(null)} />}
-    </>
-  );
-}
-
 registerBarItem({
   id: VERSION_ITEM_ID,
   bar: "upper",
@@ -142,14 +111,4 @@ registerBarItem({
   optional: true,
   defaultShown: false,
   render: IdeasItem,
-});
-registerBarItem({
-  id: MEMCPU_ITEM_ID,
-  bar: "bottom",
-  zone: "right",
-  order: 79,
-  label: "Memory and CPU",
-  optional: true,
-  defaultShown: false,
-  render: MemCpuItem,
 });

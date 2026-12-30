@@ -557,32 +557,25 @@ you turn on **Auto-start…** for that source.
 ## Free disk space
 
 A computer that runs out of disk cannot save anything, and swap files can
-take the last gigabytes without warning. So the bottom bar's first item, at
-the left before the session's facts (`components/bars/items/disk/`), says
-how much space is free where MindFlock keeps its work on each connected
-computer: *This computer 212 GB · mac-mini 35 GB*, short names as in the
-computers item. With one computer it reads *212 GB free*. With more than
-three, this computer and those running low, then *+2*. A computer that does
-not report is left out of the words (the tooltip and the popover name it).
-The tooltip and the button's name spell it out: *Free disk space: this
-computer 212 GB free, mac-mini 35 GB free.* A computer under 10 GB free turns
-amber and says *low*; under 2 GB it turns red and says *almost full*; only
-that computer's part changes. On a narrow window it folds first to this
-computer plus any low one, then to the lowest number alone (*6.1 GB low*),
-both before the session's facts fold (`FOLD.diskSome`, `FOLD.diskLeast`).
+take the last gigabytes without warning. So the bottom bar's computer item
+([Layout](#layout), the bottom bar) watches free disk space where MindFlock
+keeps its work, beside memory and the CPU. A computer under 10 GB free says
+so beside its name in amber (*laptop · disk 6.1 GB*); under 2 GB in red. Any
+other computer running low puts a dot after the name, never its number.
 
-A click opens **Disk space**: each computer with *35 GB free of 228 GB* and a
-thin meter; *Counted on Windows drive C:, which holds its Linux disk* when
-that drive is the tighter one inside WSL; *Not connected*, *Not reporting* or
-*This MindFlock is older and doesn't say* when there is no number; *Clean up
-from its own Settings › Disk cleanup* under another computer that is low. Its
-footer row **Clean up this computer** opens Settings › Disk cleanup. The
-numbers are each computer's own report (`headroom.disk`, read with
-`GET /api/placement/devices` once a minute while the window is seen;
-[placement.md](placement.md)). The computers item's list and the phone's Your
-computers say the same beside memory (*Disk 35 GB free*, *Disk 6.1 GB free,
-low*), amber and red the same way. Sizes use one rule everywhere: *215 MB*,
-*1.4 GB*, *35 GB*, *1.8 TB* (`fmtMb`).
+The **Computers** menu's **Free disk** row reads *48 GB of 228 GB* with a thin
+meter; under it *Counted on Windows drive C:, which holds its Linux disk*
+when that drive is the tighter one inside WSL, and *Clean up from its own
+Settings › Disk cleanup* under another computer that is low. A computer that
+is not connected, not reporting, or too old to say has *Not reported* in
+place of a number. **Clean up this computer**, under the computers, opens
+Settings › Disk cleanup. The numbers are each computer's own report
+(`headroom.disk`, read with `GET /api/placement/devices` once a minute while
+the window is seen, every 30 s while the menu is open;
+[placement.md](placement.md)). The phone's Your computers says the same
+beside memory (*Disk 35 GB free*, *Disk 6.1 GB free, low*), amber and red the
+same way. Sizes use one rule everywhere: *215 MB*, *1.4 GB*, *35 GB*,
+*1.8 TB* (`fmtMb`).
 
 ### Give Windows back the space of the Linux disk file
 
@@ -590,7 +583,7 @@ Inside WSL, Linux keeps all its files in one file on Windows, the
 distribution's `ext4.vhdx`. That file grows as Linux writes and never shrinks
 by itself: deleting files inside Linux frees space for Linux, but Windows
 gets none of it back. When the file holds 20 GB or more that Linux no longer
-uses, the Disk space popover says so under this computer: *Linux's disk file
+uses, the Computers menu says so under this computer's rows: *Linux's disk file
 holds 140 GB it no longer uses. Windows gets it back only when the file is
 compacted.* MindFlock measures this once an hour in the background (where
 the file is: `reg.exe query` of the distribution's `BasePath`; its size
@@ -613,10 +606,12 @@ To compact it yourself:
 
 ## Your computers: adding one, and moving a session
 
-The bottom bar's computers item ("ethans-laptop +1") opens a list of your
-computers, each with its memory, free disk space and CPU, and for each other computer a
-**Takes sessions when another runs short** switch. Below the list: **This
-computer**, **Add a computer…** and **Your phone…**. A computer takes
+The bottom bar's computer item (*laptop*) opens **Computers**: the computer
+you are working on, open with its memory, CPU and free disk, then each other
+computer on one line that opens to the same three rows and its **Takes
+sessions when another runs short** switch. Below them:
+**Clean up this computer**, **This computer's details**, **Add a computer…**
+and **Your phone…**. A computer takes
 sessions only after you say so: Needs you asks once for each computer you
 link, and the switch here or Settings › Your computers › When this computer
 runs short › **Move them to** changes it (the same tick).
@@ -924,9 +919,8 @@ is the drag region that moves the desktop shell's window.
 **The bottom bar** (`components/bars/BottomBar.tsx`, SPEC §5.5) is a quiet
 30 px bar at the window's foot, on the page background with a hairline above:
 what is true right now. Its text is small and muted, it has no pills and no
-fills, and its only colours are an amber dot and a computer's disk running
-low (below). First at the left, each computer's **free disk space**
-([Free disk space](#free-disk-space)). Then the focused session's
+fills, and its only colours are amber and red for a computer in trouble and
+an amber dot. First at the left, the focused session's
 facts, shown on Terminals (and anything drawn over it) and hidden where no
 session is in sight: its **branch** and, when it has one, **PR #318** with the
 PR's checks icon (`components/bars/items/session/`; a click opens the branch
@@ -934,17 +928,47 @@ menu: Copy branch name · Open in your editor · Open on GitHub · Open the PR �
 View checks · Copy link), its **route** as *Ship it 2/5* (opens the Route
 tab), and its **ports** as *:5173 :8000* (one port opens in the browser,
 several open a menu of them; read from `GET /api/ports`, asked only while the
-window is visible). At the right, the **memory item**
-(`components/bars/items/memory/`): *● Memory tight* while memory is low or
-critical, *● CPU busy* while the CPU is busy and memory is calm, *Eased* for
-10 minutes after, and nothing at all while the computer is calm; it opens the
-memory popover described under the Mem gauge below. At the far right, the
-**usage item** (`components/bars/items/usage/`): the accounts in use now on
-any of your computers, each once, with its agent's logo, its 5-hour share and
-where it runs (*[C] 63% ml-rig │ [C] 41% laptop*), the one with the least room
-first, at most three; with one account in use the computer is left out; an
-amber dot in front at 80 % or more; every account
-out reads *all waiting · 3:40 pm*. It opens the **Usage** popover upward: per
+window is visible).
+
+At the right, after the working counts, the **computer item**
+(`components/bars/items/computer/`): the computer the focused session runs
+on, or this computer when none is focused (and on Home). Calm, it is the
+name alone (*laptop*). Beside the name it says only what is wrong there, in
+words: *laptop · disk 6.1 GB*, *· CPU busy* in amber; *· CPU very busy*
+and a disk under 2 GB in red; another computer's memory as *· memory tight*
+or *· memory nearly full*. This computer's memory is left to the memory
+banner just above the bar, which says it with what to do; its Hide keeps
+both quiet until it gets worse, and the menu's Memory row still says it. A dot
+after it means another computer needs a look (not connected, low disk, short
+of memory); its numbers are never on the bar, the tooltip names it. On a
+narrow window the words fold and the name stays, coloured as the worst of
+them (`FOLD.computerWords`).
+
+A click opens one menu, **Computers**: the working computer first and open,
+with **Memory**, **CPU** and **Free disk** as three rows of one shape (the
+number, *22.4 of 25.4 GB*, *83% busy*, *48 GB of 228 GB*, and a thin meter;
+a word such as *Tight*, *Busy* or *Low* only where it is not fine), then
+*Uses the most:* the biggest sessions and programs there. Every other
+computer is one line: its name alone while it is calm, else only what is
+wrong (*disk 6.1 GB*, *not connected*, *not reporting*). It opens to the
+same three rows and its **Takes sessions when another runs short** switch
+([Your computers](#your-computers-adding-one-and-moving-a-session)). Under
+the computers, each once: **Clean up this computer** (Settings › Disk cleanup), **This
+computer's details** (the This computer popover described below), **Add a
+computer…** and **Your phone…**. It reads `GET /api/devices`,
+`GET /api/system/memory` and `GET /api/placement/devices`, the last once a
+minute and every 30 s while the menu is open. It took the place of four
+items: the disk item at the left, the devices item, the memory item and the
+optional Memory and CPU item. A layout saved by Customize… with their ids
+still loads: the old ids are dropped quietly and the computer item takes the
+tick of the right-most of them (`RETIRED_BAR_ITEMS` in `state/bars.ts`).
+
+At the far right, the **usage item** (`components/bars/items/usage/`): the
+account in use on the working computer, one logo and its 5-hour share
+(*[C] 41%*), an amber dot in front at 80 % or more; every account out reads
+*all waiting · 3:40 pm*. When an account in use only on another computer is
+nearly out or waiting, a dot after it, not its number (the tooltip names it).
+It opens the **Usage** popover upward: per
 agent its accounts, one line per account however many computers use it, with
 *In use on laptop (2), ml-rig (1)* under its name (the `pools` part of `GET /api/usage` when the server sends
 one, else the agent's own reading), each with a 5-hour bar and a week bar
@@ -953,7 +977,7 @@ Ideas, and the rows **What scheduled runs cost ›** and **Usage history ›**
 (both open in place; the arrow in the head goes back) and **Accounts and
 switching… ›** (Settings › Accounts & limits). Opening it asks `GET
 /api/usage?refresh=1`, the only call that reads each account. On a narrow
-window the session facts fold to the branch alone and usage keeps one agent.
+window the session facts fold to the branch alone.
 Each optional item is a tick under the bar's right-click **Show in the bar**.
 Usage and memory used to be gauges at the top bar's right end; they moved
 here so nothing lives in two bars, and the gauge code went with them.
@@ -5414,24 +5438,26 @@ the same.)
 
 ## Bulk session actions
 
-Select sessions right on the rail. Every row has a **tick box** in a narrow
-column at its left, kept always so nothing moves when it shows: it shows on
-the row's hover or keyboard focus, on every row as soon as anything is
-selected, and always on a touch screen. A click ticks the row — a lead's box
-ticks it **with its workers** — and **Shift**+click ticks the run from the
-last tick. Once anything is ticked a plain click on the box column adds.
-A computer's header has the same box: every session on that computer at once
-(a dash when some are ticked). **Ctrl/⌘-click** a row also picks it,
-**Shift-click** the range from the last pick (with nothing picked yet,
-the row a plain click chose counts as the first pick), **Space** on a focused
-row adds or drops it, **Shift+↑/↓** grows the pick, and the head's
-**Select ▾** picks a set, the clean-up ones first: *All finished*, *All
+Select sessions right on the rail, by the row itself; rows have no tick
+boxes. **Ctrl/⌘-click** a row picks it (again lets it go), **Shift-click**
+the range from the last pick (with nothing picked yet, the row a plain click
+chose counts as the first pick), **Ctrl/⌘+A** with the list focused picks
+every row, **Space** on a focused row adds or drops it and **Shift+↑/↓**
+grows the pick. Once anything is picked a plain click on another row adds or
+drops it. A row's **⋯ › Select** starts picking without a key (on a touch
+screen, then a tap adds); a lead's **⋯ › Select with its 3 workers** picks it
+with all of them, folded or not; a computer's header **⋯ › Select its 5
+sessions** picks every session on that computer. Each says *Unselect…* while
+all of its sessions are picked. The head's **Select ▾** picks a set, the
+clean-up ones first: *All finished*, *All
 merged* (its pull request merged, or landed), *All crashed or offline*,
 *Idle for more than a day* (not working nor asking, and unchanged for a day),
 *Every session*; then *By state* (*All waiting on you*, *All sleeping*, *All
 working*, *All idle or waiting their turn*) and, with more than one project,
-*By project*. Each has its count. Picked rows are tinted with their box
-ticked. While rows are picked the rail holds its order: no re-sort, and a
+*By project*. Each has its count. A picked row is highlighted: the
+selection tint with a solid accent bar down its left edge (with Windows'
+high contrast, the system's selection colours), and its name for a screen
+reader starts with "Selected". Nothing moves when picking starts or ends. While rows are picked the rail holds its order: no re-sort, and a
 session that starts meanwhile goes to the end of the list instead of pushing
 the rows down; it catches up when the selection ends.
 
@@ -11447,7 +11473,7 @@ labels above the inputs.
   [people.md](people.md))
   comes LAST, after **Add a computer** and Settings sync — you come here to add a
   computer, not to fill in a form. **Add a computer** (here, the bottom bar's
-  devices item, Move to's last row, Finish setting up and When this computer
+  Computers menu, Move to's last row, Finish setting up and When this computer
   runs short) opens one dialog (`devices/AddComputer.tsx`, T-145): an
   8-character code good for 10 minutes and once, `mindflock join CODE`, and
   the install line for a computer without MindFlock. When the other computer

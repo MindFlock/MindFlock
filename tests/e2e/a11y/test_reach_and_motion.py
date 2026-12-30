@@ -120,9 +120,6 @@ HITS = r"""([sel, need, allow, skip, only, pairs]) => {
 DESK_ALLOW = [
     # A row's menu and close buttons sit 2 px apart, in the name line's room.
     [".inst .row-kebab, .inst .kill", 24, 28],
-    # A row's tick box: the list's left padding and the box column, both
-    # lines high; wider would reach the status icon's target.
-    [".inst .row-pick, .device-group .row-pick", 24, 28],
     # The pane's route strip under a card: the pinned prompt starts at its foot.
     [".tile-route-strip .prs-chip", 28, 25],
 ]

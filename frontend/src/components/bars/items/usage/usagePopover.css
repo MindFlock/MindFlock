@@ -123,11 +123,21 @@
   gap: var(--s1);
   font-variant-numeric: tabular-nums;
 }
-/* The hairline between two agents ("[C] 42% │ [Codex] 18%"). */
+/* The hairline between two agents (a flash's words beside a share). */
 .mf-usage-sep {
   width: 1px;
   height: var(--s3);
   background: var(--hair);
+}
+/* An account in use on another computer is nearly out or waiting: a dot
+   after the share, never its number (usageAcross workingItem). */
+.mf-usage-elsewhere {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: calc(var(--s1) - var(--s2));
+  border-radius: 50%;
+  background: var(--attn);
 }
 
 /* The 10 s flash after an automatic switch: the same quiet text, the swap
@@ -164,7 +174,7 @@
   font-family: inherit;
 }
 
-/* The computers an account runs on, beside its share in the bar. */
+/* The computers an account runs on, beside its share. */
 .mf-usage-where {
   color: var(--muted);
 }

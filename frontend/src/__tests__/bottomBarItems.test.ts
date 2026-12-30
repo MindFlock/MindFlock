@@ -32,7 +32,7 @@ import {
   weekOf,
   type UsageAnswer,
 } from "../components/bars/items/usage/usageItemModel";
-import { EASED_MS, memoryItemState, shortNow } from "../components/bars/items/memory/memoryItemModel";
+import { shortNow } from "../components/bars/items/memory/memoryItemModel";
 import {
   branchTitle,
   branchUrl,
@@ -46,7 +46,7 @@ import {
 import { USAGE_REFRESH_PATH, UsagePopoverBody, usageRefreshQuery } from "../components/usage/UsagePopover";
 import { allBarItems, barItem, foldRules, sessionInSight, type BarContext } from "../components/bars/registry";
 import { branchMenu } from "../components/bars/items/session/SessionItems";
-import "../components/bars/items/memory/MemoryItem";
+import "../components/bars/items/computer/ComputerItem";
 import "../components/bars/items/usage/UsageItem";
 import { barViewOf } from "../components/bars/BottomBar";
 import { code, css } from "./sourceText";
@@ -232,38 +232,21 @@ describe("the Usage popover", () => {
   });
 });
 
-describe("the memory item: only when this computer runs short", () => {
+describe("this computer runs short (the computer item says it, barComputer.test)", () => {
   const GB = 1024 ** 3;
   const reading = (level: MemoryReading["level"], cpu?: string): MemoryReading =>
     ({ level, total: 25.4 * GB, available: 3 * GB, cpu: cpu ? { level: cpu, util: 97 } : undefined }) as MemoryReading;
 
-  it("draws nothing while memory and the CPU are calm", () => {
-    expect(memoryItemState(reading("ok"), null, 0)).toEqual({ view: null, track: null });
-  });
-
-  it("memory low or critical: `Memory tight` with the amber dot, the numbers in the tooltip", () => {
-    for (const level of ["low", "critical"] as const) {
-      const { view } = memoryItemState(reading(level), null, 0);
-      expect(view).toMatchObject({ kind: "tight", text: "Memory tight", dot: true });
-      expect(view!.title).toContain("22.4 of 25.4 GB in use");
-    }
-  });
-
-  it("the CPU busy while memory is calm: `CPU busy`", () => {
+  it("memory low or critical, else the CPU busy; calm: nothing", () => {
+    expect(shortNow(reading("ok"))).toBeNull();
+    expect(shortNow(reading("low"))).toBe("memory");
+    expect(shortNow(reading("critical", "busy"))).toBe("memory");
     expect(shortNow(reading("ok", "busy"))).toBe("cpu");
-    expect(memoryItemState(reading("ok", "overloaded"), null, 0).view).toMatchObject({ text: "CPU busy", dot: true });
+    expect(shortNow(null)).toBeNull();
   });
 
-  it("after easing: `Eased`, neutral, for 10 minutes, then nothing", () => {
-    const { track } = memoryItemState(reading("low"), null, 1000);
-    const eased = memoryItemState(reading("ok"), track, 1000 + EASED_MS - 1);
-    expect(eased.view).toMatchObject({ kind: "eased", text: "Eased", dot: false });
-    expect(memoryItemState(reading("ok"), eased.track, 1000 + EASED_MS).view).toBeNull();
-  });
-
-  it("is not optional and lives at the bottom bar's right", () => {
-    expect(barItem("bottom.memory")).toMatchObject({ bar: "bottom", zone: "right" });
-    expect(barItem("bottom.memory")!.optional).toBeFalsy();
+  it("there is no memory item of its own any more", () => {
+    expect(barItem("bottom.memory")).toBeNull();
   });
 });
 
@@ -346,7 +329,7 @@ describe("the bottom bar in the shell", () => {
   it("usage and memory live only in the bottom bar: the top bar's gauges are gone", () => {
     expect(code("components/TopBar.tsx")).not.toMatch(/<TopGauges\b/);
     const ids = allBarItems().map((i) => i.id);
-    expect(ids).toEqual(expect.arrayContaining(["bottom.usage", "bottom.memory", "bottom.branch", "bottom.route", "bottom.ports"]));
+    expect(ids).toEqual(expect.arrayContaining(["bottom.usage", "bottom.computer", "bottom.branch", "bottom.route", "bottom.ports"]));
   });
 
   beforeEach(() => apiMock.mockReset());

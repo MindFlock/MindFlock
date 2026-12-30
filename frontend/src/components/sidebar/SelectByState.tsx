@@ -15,7 +15,7 @@
  *              ─────────  By project
  *              acme-api                  7
  *              ─────────
- *              Or tick the rows' boxes, Shift for a run
+ *              Or Ctrl/⌘+click rows, Shift+click for a run
  *
  * The useful sets for a clean-up come first. The six state groups
  * (finished, crashed or offline, and the four under By state) split the
@@ -173,7 +173,7 @@ export function selectEntries(groups: StateGroups, pick: (titles: string[]) => v
     out.push({ kind: "group", label: "By project" });
     for (const p of groups.projects) out.push(item("project:" + p.name, p.name, p.titles));
   }
-  out.push({ kind: "group", label: "Or tick the rows' boxes, Shift for a run" });
+  out.push({ kind: "group", label: "Or Ctrl/⌘+click rows, Shift+click for a run" });
   return out;
 }
 
