@@ -513,3 +513,42 @@ def test_a_reason_shows_the_words_as_typed_not_their_stems():
     best = st.rank("fix the export rounding in billing", rows, here="", learned={})[0]
     assert best["row"]["title"] == "billing-export"
     assert best["why"] == "Its name says “export billing”"
+
+
+def test_a_burst_of_sends_writes_the_store_once_now_and_once_after(monkeypatch):
+    """Every send changed the store and the whole file was serialised each
+    time, under the lock every preview reads under (test_router_scale spent
+    68 of its 110 s there). A burst writes once at once and once when
+    SAVE_EVERY_S is up; nothing is lost: a reset (a restart) reads the last."""
+    import json
+    import os
+
+    from backend import fsutil
+
+    writes = []
+    real = fsutil.atomic_write_json
+
+    def counted(path, obj, **kw):
+        writes.append(path)
+        return real(path, obj, **kw)
+
+    monkeypatch.setattr(fsutil, "atomic_write_json", counted)
+    monkeypatch.setattr(st, "SAVE_EVERY_S", 0.4)
+    st._LAST_WRITE[0] = 0.0
+    for i in range(30):
+        st.update(
+            "api-auth",
+            lambda r, i=i: st.note_prompt(r, "token%d refresh" % i, time.time()),
+        )
+    assert len(writes) == 1  # the first, at once; the rest wait their turn
+    until = time.time() + 5
+    while len(writes) < 2 and time.time() < until:
+        time.sleep(0.05)
+    assert len(writes) == 2
+    on_disk = json.loads(open(st.store_path()).read())
+    assert "token29" in json.dumps(on_disk["records"]["api-auth"])
+    # A change still waiting is written by a reset (and at exit: flush).
+    st.update("api-auth", lambda r: st.note_prompt(r, "lastword here", time.time()))
+    st.reset()
+    assert len(writes) == 3 and os.path.exists(st.store_path())
+    assert "lastword" in json.dumps(st.record("api-auth"))

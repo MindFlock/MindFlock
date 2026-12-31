@@ -386,8 +386,8 @@ async function answerTap(page, sel) {
   await sleep(650);
   await page.click(sel);
 }
-async function waitFor(page, fn, ms, label) {
-  try { await page.waitForFunction(fn, null, { timeout: ms, polling: 50 }); return true; }
+async function waitFor(page, fn, ms, label, arg) {
+  try { await page.waitForFunction(fn, arg === undefined ? null : arg, { timeout: ms, polling: 50 }); return true; }
   catch (e) {
     // Where the page stood, so a timeout names its cause.
     const at = await page.evaluate(() => ({
@@ -681,8 +681,12 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page.click("#voice-btn");
     await waitFor(page, () => window.mfVoice.state === "listening", 3000, "listening for bad switch");
     await page.evaluate(() => window.__hear("switch to banana"));
-    await waitFor(page, () => window.__spokenHas("No session called banana"), 3000, "no match line");
-    check("no match → reads the sessions", await said(page, "No session called banana. Sessions: Login fix, Invoice parser, API docs."));
+    // The voice says a line sentence by sentence: wait for the whole line
+    // (both sentences said), not for its first sentence and a moment.
+    const NO_MATCH = "No session called banana. Sessions: Login fix, Invoice parser, API docs.";
+    await waitFor(page, (t) => window.__spokenHas(t), 8000, "no match line, both sentences", NO_MATCH);
+    const noMatchSaid = await said(page, NO_MATCH);
+    check("no match → reads the sessions", noMatchSaid, noMatchSaid ? "" : await saidAll(page));
     state.routeStatus = 0;
 
     // ---- the router: "new session …" (the server creates it), "what sessions…"

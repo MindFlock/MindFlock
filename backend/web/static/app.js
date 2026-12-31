@@ -30157,23 +30157,25 @@ function movedMomentWhy(c) {
 	if (c.toastUp) return "toast";
 	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
 	if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
-	if (!c.lastActedAt && c.now - c.loadedAt > AT_LOAD_MS && c.now - c.loadedAt < ACT_QUIET_MS) return "busy";
+	if (!c.lastActedAt && !c.firstFree && c.now - c.loadedAt > AT_LOAD_MS && c.now - c.loadedAt < ACT_QUIET_MS) return "busy";
 	return "";
 }
 function toastUp(doc = typeof document === "undefined" ? null : document) {
 	if (!doc || typeof doc.querySelector !== "function") return false;
 	return !!doc.querySelector(".ui-toast, #cs-toast.show, #cs-toast-held.show");
 }
-function movedMoment(now = Date.now()) {
+function movedMoment(now = Date.now(), firstFree = false) {
 	listenForTyping();
 	return movedMomentWhy({
 		now,
 		loadedAt: PAGE_LOADED_AT,
 		lastActedAt,
 		lastTypedAt,
-		toastUp: toastUp()
+		toastUp: toastUp(),
+		firstFree
 	}) === "";
 }
+listenForTyping();
 //#endregion
 //#region src/lib/featureTips.ts
 var TIP_VIEWS = ["grid"];
@@ -134345,7 +134347,10 @@ function watchOf() {
 function fieldFocused(el = typeof document !== "undefined" ? document.activeElement : null) {
 	if (!el || typeof el.closest !== "function") return false;
 	if (el.closest(".xterm, .ftip")) return false;
-	return isTypingTarget(el);
+	if (!isTypingTarget(el)) return false;
+	const value = el.value;
+	if (typeof value === "string" && !el.isContentEditable) return value.trim() !== "";
+	return true;
 }
 function anchorEl(selector) {
 	if (typeof document === "undefined") return null;
@@ -173292,6 +173297,8 @@ function useMovedTurn() {
 	const deciding = useUi((s) => s.view === "decisions");
 	const list = useOneList();
 	const [tick, setTick] = (0, import_react.useState)(0);
+	const looked = (0, import_react.useRef)(false);
+	const drawnAt = (0, import_react.useRef)(Date.now());
 	(0, import_react.useEffect)(() => {
 		if (stage !== "due") return;
 		const t = window.setInterval(() => setTick((n) => n + 1), 1e3);
@@ -173299,14 +173306,16 @@ function useMovedTurn() {
 	}, [stage]);
 	(0, import_react.useEffect)(() => {
 		if (stage !== "due") return;
-		if (movedMayOpen({
+		if (!movedMayOpen({
 			otherOpen: !!dialog || touring || overlayOpen(),
 			whatsNewOpen,
 			deciding,
 			listLoaded: !!list || tick >= LIST_WAIT_TICKS,
-			questionUp: cornerCard.up(),
-			quiet: movedMoment()
-		})) useWhatsNew.setState({ moved: "shown" });
+			questionUp: cornerCard.up()
+		})) return;
+		const first = !looked.current && Date.now() - drawnAt.current <= AT_LOAD_MS;
+		looked.current = true;
+		if (movedMoment(Date.now(), first)) useWhatsNew.setState({ moved: "shown" });
 	}, [
 		stage,
 		whatsNewOpen,

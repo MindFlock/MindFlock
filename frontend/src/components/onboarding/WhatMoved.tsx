@@ -16,8 +16,8 @@
  * Help › What's new, the logo and the palette reopen it for this person
  * (whatsNew/open.ts). */
 
-import { movedMoment } from "../../lib/quietMoment";
-import { useEffect, useState } from "react";
+import { AT_LOAD_MS, movedMoment } from "../../lib/quietMoment";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { Icon } from "../../icons";
@@ -115,6 +115,14 @@ function useMovedTurn() {
   const deciding = useUi((s) => s.view === "decisions");
   const list = useOneList();
   const [tick, setTick] = useState(0);
+  // Whether the screen has been free for it once: that first look is the
+  // load's own moment (lib/quietMoment movedMomentWhy, firstFree) — when it
+  // comes within AT_LOAD_MS of the app's first screen being drawn (this
+  // mounting), however late a slow computer drew it. A first look seconds
+  // later (the seen version, the list still on their way) is over a Home
+  // the person is reading: it waits for a pause like any other.
+  const looked = useRef(false);
+  const drawnAt = useRef(Date.now());
 
   // The corner card and menus are not in the store: look again each second.
   useEffect(() => {
@@ -125,15 +133,17 @@ function useMovedTurn() {
 
   useEffect(() => {
     if (stage !== "due") return;
-    const free = movedMayOpen({
+    const screenFree = movedMayOpen({
       otherOpen: !!dialog || touring || overlayOpen(),
       whatsNewOpen,
       deciding,
       listLoaded: !!list || tick >= LIST_WAIT_TICKS,
       questionUp: cornerCard.up(),
-      quiet: movedMoment(),
     });
-    if (free) useWhatsNew.setState({ moved: "shown" });
+    if (!screenFree) return;
+    const first = !looked.current && Date.now() - drawnAt.current <= AT_LOAD_MS;
+    looked.current = true;
+    if (movedMoment(Date.now(), first)) useWhatsNew.setState({ moved: "shown" });
   }, [stage, whatsNewOpen, dialog, touring, deciding, list, tick]);
 }
 

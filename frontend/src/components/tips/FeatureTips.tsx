@@ -55,13 +55,19 @@ function watchOf(): TipWatch {
   };
 }
 
-/** A text field outside a terminal has the focus (a rename in place, a
- * form, the top box): no tip now. A terminal's helper textarea does not
- * count, or a focused terminal would hold every tip off. */
+/** A text field outside a terminal has the focus with words in it (a
+ * rename in place, a form, a draft): no tip now. A terminal's helper
+ * textarea does not count, or a focused terminal would hold every tip off;
+ * nor does an empty field waiting for a first word — Home's, which takes the
+ * focus as it opens, held every tip off for good (round8 r8_0b at 1440 on a
+ * slow runner). The first key typed counts (lastTypedAt). */
 export function fieldFocused(el: Element | null = typeof document !== "undefined" ? document.activeElement : null): boolean {
   if (!el || typeof (el as HTMLElement).closest !== "function") return false;
   if ((el as HTMLElement).closest(".xterm, .ftip")) return false;
-  return isTypingTarget(el);
+  if (!isTypingTarget(el)) return false;
+  const value = (el as HTMLInputElement).value;
+  if (typeof value === "string" && !(el as HTMLElement).isContentEditable) return value.trim() !== "";
+  return true;
 }
 
 /** The anchor, when it is drawn and inside the window. */

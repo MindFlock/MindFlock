@@ -164,9 +164,11 @@ def test_a_code_never_changes_where_the_words_go(monkeypatch):
 
 
 def test_a_tickets_session_gets_the_picture_on_its_queue(monkeypatch):
-    queued = []
+    queued, routes = [], []
 
-    async def start(place, request):
+    async def start(place, request, **route):
+        # route: Start right's plan and extra_prompt (dispatch._start_ticket)
+        routes.append(route)
         return 200, {"title": "sc-12"}
 
     async def queue(title, text):
@@ -182,6 +184,8 @@ def test_a_tickets_session_gets_the_picture_on_its_queue(monkeypatch):
     }
     state, _f = asyncio.run(rt._land(piece, None))
     assert state == "sent" and queued == [("sc-12", "file:k7m2")]
+    # Once, on the queue: not also in the words the session starts with.
+    assert routes and not any("file:k7m2" in str(r) for r in routes)
 
 
 # --------------------------------------------------------------------------- #

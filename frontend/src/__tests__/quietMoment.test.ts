@@ -37,7 +37,12 @@ describe("who reads it", () => {
     const free = { otherOpen: false, whatsNewOpen: false, deciding: false, listLoaded: true, questionUp: false };
     expect(movedMayOpen({ ...free, quiet: false })).toBe(false);
     expect(movedMayOpen({ ...free, quiet: true })).toBe(true);
-    expect(MOVED_SRC).toContain("quiet: movedMoment(),");
+    // Asked once the screen is free; its first such look is the load's moment.
+    expect(MOVED_SRC).toContain("if (movedMoment(Date.now(), first)) useWhatsNew.setState({ moved: \"shown\" });");
+    // The load's own moment is the first look within AT_LOAD_MS of the app's
+    // first screen being drawn, not any first look (it popped seconds later
+    // over Home: test_leaving_and_returning).
+    expect(MOVED_SRC).toContain("const first = !looked.current && Date.now() - drawnAt.current <= AT_LOAD_MS;");
   });
   it("What moved opens at load, or later only in a pause with no toast up (daily judge D7)", () => {
     const now = t0 + 5 * 60_000;
@@ -48,6 +53,14 @@ describe("who reads it", () => {
     expect(AT_LOAD_MS).toBe(1_500);
     expect(movedMomentWhy({ now: t0 + 4_000, loadedAt: t0, lastActedAt: 0, lastTypedAt: 0, toastUp: false })).toBe("busy");
     expect(movedMomentWhy({ now: t0 + 31_000, loadedAt: t0, lastActedAt: 0, lastTypedAt: 0, toastUp: false })).toBe("");
+    // The first look with the screen free is the load's own moment, however
+    // late a slow computer gets there; a later look waits for the pause.
+    expect(movedMomentWhy({ now: t0 + 9_000, loadedAt: t0, lastActedAt: 0, lastTypedAt: 0, toastUp: false, firstFree: true })).toBe("");
+    expect(movedMomentWhy({ now: t0 + 9_000, loadedAt: t0, lastActedAt: 0, lastTypedAt: 0, toastUp: false, firstFree: false })).toBe("busy");
+    // ...but not once the person has pressed something, nor over a toast or typing.
+    expect(movedMomentWhy({ now: t0 + 9_000, loadedAt: t0, lastActedAt: t0 + 8_000, lastTypedAt: 0, toastUp: false, firstFree: true })).toBe("busy");
+    expect(movedMomentWhy({ now: t0 + 9_000, loadedAt: t0, lastActedAt: t0 + 8_000, lastTypedAt: t0 + 8_000, toastUp: false, firstFree: true })).toBe("typing");
+    expect(movedMomentWhy({ now: t0 + 9_000, loadedAt: t0, lastActedAt: 0, lastTypedAt: 0, toastUp: true, firstFree: true })).toBe("toast");
     // Right after Start (a click 5 s ago): not over the work.
     expect(movedMomentWhy({ now, loadedAt: t0, lastActedAt: now - 5_000, lastTypedAt: 0, toastUp: false })).toBe("busy");
     expect(ACT_QUIET_MS).toBe(30_000);

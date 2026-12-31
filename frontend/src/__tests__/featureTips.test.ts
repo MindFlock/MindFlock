@@ -33,6 +33,7 @@ storage.set("mf_hints", "false");
 
 const T = await import("../lib/featureTips");
 const { useUi } = await import("../state/store");
+const { fieldFocused } = await import("../components/tips/FeatureTips");
 
 const NEUTRAL: import("../lib/featureTips").TipWatch = {
   openDialog: null,
@@ -208,6 +209,21 @@ describe("when a tip may show", () => {
     expect(TIPS_SRC).toMatch(/else if \(cur && useUi\.getState\(\)\.openDialog\) setUp\(null\);/);
     // A focused terminal does not count, or no tip would ever show.
     expect(TIPS_SRC).toMatch(/closest\("\.xterm, \.ftip"\)\) return false;/);
+  });
+
+  it("an empty field waiting for a first word is not being edited; one with words is", () => {
+    const field = (tag: string, value: string, inside = "") =>
+      ({ tagName: tag, value, isContentEditable: false, closest: (sel: string) => (inside && sel.includes(inside) ? {} : null) }) as unknown as Element;
+    // Home's field, focused as Home opens: tips may still show.
+    expect(fieldFocused(field("TEXTAREA", ""))).toBe(false);
+    expect(fieldFocused(field("TEXTAREA", "   "))).toBe(false);
+    // A draft, a rename in place: no tip.
+    expect(fieldFocused(field("TEXTAREA", "fix the login"))).toBe(true);
+    expect(fieldFocused(field("INPUT", "api-auth"))).toBe(true);
+    // A terminal's helper textarea never counts.
+    expect(fieldFocused(field("TEXTAREA", "ls", ".xterm"))).toBe(false);
+    const editable = { tagName: "DIV", isContentEditable: true, closest: () => null } as unknown as Element;
+    expect(fieldFocused(editable)).toBe(true);
   });
 
   it("skips a retired tip and one whose control isn't on screen", () => {

@@ -8098,7 +8098,9 @@ The rules:
   the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
 - Never over a dialog, a popover or a tour, never while a text field outside
-  a terminal has the focus (a rename in place, a form, the top box), never
+  a terminal has the focus with words in it (a rename in place, a form, a
+  draft in the top box; an empty field waiting for a first word, as Home's
+  is when it opens, does not hold them off), never
   while a terminal or a text box had keys in the last 8 seconds, and never in
   a hidden tab, a pop-out window, a guest view or a narrow window. A tip whose
   control isn't on screen waits. One already up goes the moment a dialog

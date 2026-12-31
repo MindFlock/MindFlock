@@ -1062,6 +1062,101 @@
     "op": "no",
     "note_required": false
    }
+  },
+  {
+   "id": "c36",
+   "kind": "home_held",
+   "glyph": "k-question",
+   "band": "blocked",
+   "subject": "Home",
+   "since": 1798300000,
+   "headline": "Not sure where this goes: “tidy the release notes”",
+   "choice": {
+    "options": [
+     {
+      "key": "1",
+      "label": "release-notes",
+      "op": "pick_1"
+     },
+     {
+      "key": "2",
+      "label": "docs-site",
+      "op": "pick_2"
+     },
+     {
+      "key": "3",
+      "label": "New session",
+      "op": "pick_3"
+     }
+    ],
+    "more": false
+   },
+   "topic": "tidy the release notes",
+   "story": "Two sessions could take it.",
+   "story_from": "facts",
+   "ref": "card:c36"
+  },
+  {
+   "id": "c37",
+   "kind": "home_interview",
+   "glyph": "k-question",
+   "band": "blocked",
+   "subject": "Home",
+   "since": 1798300000,
+   "headline": "Who can send an invite?",
+   "extras": [
+    {
+     "label": "Skip the rest",
+     "op": "skip"
+    }
+   ],
+   "choice": {
+    "options": [
+     {
+      "key": "1",
+      "label": "Owners only",
+      "op": "pick_1"
+     },
+     {
+      "key": "2",
+      "label": "Any member",
+      "op": "pick_2"
+     }
+    ],
+    "more": false
+   },
+   "story": "Question 1 of 3 before “add team invites” starts as a feature.",
+   "if_no_answer": {
+    "text": "It starts by itself in a moment, with what it has."
+   },
+   "story_from": "facts",
+   "topic": "add team invites",
+   "ref": "card:c37"
+  },
+  {
+   "id": "c38",
+   "kind": "home_confirm",
+   "glyph": "k-permission",
+   "band": "blocked",
+   "subject": "Home",
+   "since": 1798300000,
+   "headline": "Close search-index and old-banner? Both are merged.",
+   "yes": {
+    "label": "Close",
+    "effect": "Home's agent does it",
+    "op": "yes",
+    "outward": false,
+    "careful": true
+   },
+   "no": {
+    "label": "Don't",
+    "effect": "Nothing is done",
+    "op": "no",
+    "note_required": false
+   },
+   "story": "Home's agent asked this after: “close the finished sessions”",
+   "story_from": "facts",
+   "ref": "card:c38"
   }
  ]
 }

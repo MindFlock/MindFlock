@@ -43,6 +43,7 @@ model, no network, no text logged.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import contextvars
 import difflib
@@ -360,6 +361,58 @@ def _load() -> dict:
     return _DATA
 
 
+#: The store is written at most this often (seconds). Every send and every
+#: turn's end changes it, and the whole file (two hundred records, tens of
+#: thousands of words: about 1.5 MB) was serialised each time under
+#: :data:`_LOCK`, the lock every preview reads under (test_router_scale:
+#: 68 of its 110 s; past 300 s on a slow runner). A change waits at most
+#: this long on disk; memory is a help, never a failure.
+SAVE_EVERY_S = 2.0
+#: The write waiting for its turn: ``{"timer", "path"}``; and when the last
+#: write was (monotonic).
+_PENDING: dict = {"timer": None, "path": None}
+_LAST_WRITE = [0.0]
+
+
+def _write(path: str) -> None:
+    """Write the store to ``path`` now (``_LOCK`` held)."""
+    _LAST_WRITE[0] = time.monotonic()
+    try:
+        from backend.config.home_guard import guard
+        from backend.fsutil import atomic_write_json
+
+        guard(path)
+        atomic_write_json(path, _load())
+    except Exception:  # noqa: BLE001 — memory is a help, never a failure
+        pass
+
+
+def _flush_locked() -> None:
+    """The waiting write, now (``_LOCK`` held)."""
+    timer, path = _PENDING["timer"], _PENDING["path"]
+    _PENDING["timer"] = _PENDING["path"] = None
+    if timer is not None:
+        timer.cancel()
+    if path:
+        _write(path)
+
+
+def flush() -> None:
+    """Write a change still waiting for its turn (at exit, before a reset)."""
+    with _LOCK:
+        _flush_locked()
+
+
+def _on_timer() -> None:
+    with _LOCK:
+        if _PENDING["timer"] is not None:
+            _PENDING["timer"] = None
+            path = _PENDING["path"]
+            _PENDING["path"] = None
+            if path:
+                _write(path)
+
+
 def _save() -> None:
     data = _load()
     now = time.time()
@@ -376,20 +429,25 @@ def _save() -> None:
     path = store_path()
     if path == os.devnull:
         return
-    try:
-        from backend.config.home_guard import guard
-        from backend.fsutil import atomic_write_json
-
-        guard(path)
-        atomic_write_json(path, data)
-    except Exception:  # noqa: BLE001 — memory is a help, never a failure
-        pass
+    if _PENDING["path"] and _PENDING["path"] != path:
+        _flush_locked()  # another store (a test's): the old one first
+    wait = SAVE_EVERY_S - (time.monotonic() - _LAST_WRITE[0])
+    if wait <= 0 and _PENDING["timer"] is None:
+        _write(path)
+        return
+    _PENDING["path"] = path
+    if _PENDING["timer"] is None:
+        t = threading.Timer(max(wait, 0.05), _on_timer)
+        t.daemon = True
+        _PENDING["timer"] = t
+        t.start()
 
 
 def reset() -> None:
     """Forget what was loaded (tests)."""
     global _DATA
     with _LOCK:
+        _flush_locked()
         _DATA = None
         _DF.clear()
         _NRECS[0] = 0
@@ -1650,3 +1708,7 @@ def fits(
             else [f for f in out[:1] if f["sure"] == "yes" and f["title"] != here]
         )
     return {"fits": out, "here_fits": here_fits, "new": not good}
+
+
+# A change still waiting for its turn is written when the server stops.
+atexit.register(flush)
