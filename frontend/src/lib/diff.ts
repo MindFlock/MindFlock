@@ -30,10 +30,14 @@ export function parseUnifiedDiff(text: string): UnifiedLine[] {
 /** The unified view without git's per-file header (`diff --git`, `index`,
  * `---`/`+++`, mode and rename lines): the pane already titles each file.
  * Only lines before a file's first hunk are dropped, so a removed line that
- * reads `--- x` inside a hunk stays; `Binary files … differ` stays too. */
+ * reads `--- x` inside a hunk stays; `Binary files … differ` stays too. The
+ * top of the text counts as a header as well: the Diff tab hands each file's
+ * segment over without its `diff --git` line (splitDiffByFile), and its
+ * `index …` / `--- a/` / `+++ b/` showed raw in a small tile (whole-day
+ * judge, fault 20). */
 export function unifiedBody(lines: UnifiedLine[]): UnifiedLine[] {
   const out: UnifiedLine[] = [];
-  let inHeader = false;
+  let inHeader = true;
   for (const l of lines) {
     if (l.text.startsWith("diff --git")) {
       inHeader = true;

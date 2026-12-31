@@ -121,6 +121,17 @@ describe("the Diff tab wires it", () => {
     expect(src).toContain("shown: () => !document.hidden && !!rootNow.current && rootNow.current.getClientRects().length > 0,");
     expect(src).toContain("}, [active, title]);");
   });
+  it("the root is known to the watch's first ask, so an edit in the tab's first second is shown", () => {
+    // From state it came a render late: the first ask found no root, waited a
+    // round, and an edit made meanwhile went into the starting stamp (CI).
+    expect(src).toMatch(/const rootRef = useCallback\(\(el: HTMLElement \| null\) => \{\s*rootNow\.current = el;\s*setRootEl\(el\);\s*\}, \[\]\);/);
+    expect(src).not.toContain("rootNow.current = rootEl;");
+    expect(src).not.toContain("ref={setRootEl}");
+  });
+  it("a hand edit in the file view loads the diff again at once", () => {
+    expect(src).toContain("onSaved={() => void load()}");
+    expect(code("components/files/FileView.tsx")).toContain("p.onSaved?.();");
+  });
   it("a moved stamp loads the diff again, like the row's stats", () => {
     expect(src).toContain("onChange: () => setLive((n) => n + 1),");
     expect(src).toContain("}, [active, load, stamp, live]);");

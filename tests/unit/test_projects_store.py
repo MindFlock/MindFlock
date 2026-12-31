@@ -347,7 +347,11 @@ def test_offers_group_by_certain_links_and_single_prompts(rows):
     assert offers[0]["why"] == "One worker tree, 2 computers"
     assert offers[0]["proposed_statement"] == "The invoice CSV export is added"
     assert offers[1]["why"] == "Started from your prompt; no project fits it"
-    assert P.new_project_offer_for("l8")["name"] == "Release notes"
+    assert [
+        o["name"]
+        for o in P.offers(rows, now=now, singles=0, limit=0)
+        if [x["lineage_id"] for x in o["sessions"]] == ["l8"]
+    ] == ["Release notes"]
 
 
 # --------------------------------------------------------------------------- #
@@ -470,7 +474,11 @@ def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows
     ]
     offers = P.offers(rows, now=now)
     assert len(offers) == P.MAX_SINGLE_OFFERS
-    assert P.new_project_offer_for("l5")["name"] == "acme-app: Task number 5 here"
+    assert [
+        o["name"]
+        for o in P.offers(rows, now=now, singles=0, limit=0)
+        if [x["lineage_id"] for x in o["sessions"]] == ["l5"]
+    ] == ["acme-app: Task number 5 here"]
 
 
 def test_a_moved_session_keeps_its_name_after_it_closes(rows):

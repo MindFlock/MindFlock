@@ -317,7 +317,7 @@ def test_c_the_diff_tab_has_the_same_files_and_says_who_else(fleet, surface):
 # d) several at once
 # --------------------------------------------------------------------------- #
 SELECT_ITEMS = [
-    "All waiting on you",
+    "All that need you",
     "All crashed or offline",
     "All finished",
     "All sleeping",
@@ -367,13 +367,17 @@ def test_d_the_selection_bar_carries_every_verb_and_moves_nothing(fleet, surface
 def test_d_select_by_state_counts_as_needs_you_does_and_one_message_reaches_each(
     fleet, surface
 ):
-    """P19d: Select ▾ offers every state with its count; "All waiting on you"
-    picks exactly the sessions in Needs you's Waiting on you group; one
-    message to "All working" reaches each of them, and the receipt counts."""
+    """P19d: Select ▾ offers every state with its count; "All that need you"
+    says THE count, the one GET /api/decisions gives (the number the Needs
+    you tab, Home, the corner card and the phone say), and picks every
+    session with a card on that list, whatever its group (a card with no
+    session behind it is counted, not picked); one message to "All working"
+    reaches each of them, and the receipt counts."""
     d = fleet.decisions()
-    waiting = sorted(
-        {_title(c) for c in d["cards"] if c["band"] == "blocked" and _title(c)}
-    )
+    count = int(d["count"])
+    live = {r["title"] for r in fleet.rows()}
+    need = sorted({_title(c) for c in d["cards"] if _title(c) in live})
+    assert count >= len(need) > 0, (count, need)
     page = surface("desk", "")
     expect(page.locator("li.inst").first).to_be_visible(timeout=15_000)
     page.locator("#rail-select").click()
@@ -383,15 +387,15 @@ def test_d_select_by_state_counts_as_needs_you_does_and_one_message_reaches_each
     ]
     for want in SELECT_ITEMS:
         assert any(lab.startswith(want) for lab in labels), (want, labels)
-    first = next(lab for lab in labels if lab.startswith("All waiting on you"))
-    assert first == "All waiting on you, %d" % len(waiting), (first, waiting)
-    page.locator("[role=menuitem][aria-label^='All waiting on you']").click()
+    first = next(lab for lab in labels if lab.startswith("All that need you"))
+    assert first == "All that need you, %d" % count, (first, count)
+    page.locator("[role=menuitem][aria-label^='All that need you']").click()
     picked = page.locator("li.inst.bulk-picked")
-    expect(picked).to_have_count(len(waiting))
+    expect(picked).to_have_count(len(need))
     got = sorted(
         picked.nth(i).get_attribute("data-title") for i in range(picked.count())
     )
-    assert got == waiting, (got, waiting)
+    assert got == need, (got, need)
     page.keyboard.press("Escape")
     expect(picked).to_have_count(0)
     working = sorted(r["title"] for r in fleet.rows() if r.get("urgency") == 3)

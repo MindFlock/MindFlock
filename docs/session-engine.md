@@ -1344,8 +1344,7 @@ someone needs it.
   soonest. A pass that sleeps any for memory emits ONE `system.sessions_slept`
   event — the notify rule **Idle agents are put to sleep to free memory**
   (on by default): *"Memory is low: 2.1 GB free of 20.0 GB (10%), so 2 idle
-  agents were put to sleep: a, b. They wake when you open or message
-  them."* An agent mid-turn is never a candidate at any level (the *turn not
+  agents were put to sleep: a, b. They wake on your next message."* An agent mid-turn is never a candidate at any level (the *turn not
   ended* / *not idle* vetoes). `POST /api/instances/{title}/sleep` and `mindflock
   sleep` sleep one now: every rule above except the timing ones.
 - **Wake.** `sleep.ensure_awake(inst, title, why)` is the one helper: it

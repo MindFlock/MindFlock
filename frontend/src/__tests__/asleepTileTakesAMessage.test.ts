@@ -44,7 +44,7 @@ beforeEach(() => {
 describe("the asleep tile", () => {
   it("draws a message box, the tile's focus home, over Wake it now", () => {
     const html = renderToStaticMarkup(createElement(PaneStatusBody, { title: "count-py", status: asleep }));
-    expect(html).toContain("Wakes on your next message");
+    expect(html).toContain(">Asleep</h3>");
     expect(html).toMatch(/<textarea[^>]*data-focus-home=""/);
     expect(html).toMatch(/<textarea[^>]*placeholder="Type a message: it wakes and reads it"/);
     expect(html).toMatch(/<textarea[^>]*aria-label="Message to count-py"/);

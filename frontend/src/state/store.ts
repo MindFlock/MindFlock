@@ -718,8 +718,17 @@ function savedSidebarHidden(view: MainView, openDialog?: string | null): boolean
   return load<string>("cs_sidebar", "", false) === "hidden";
 }
 
+/** The session the person was on when the page last went away: the newest
+ * session (not a window) of the stored MRU. A reload starts focused on it,
+ * so Auto draws the same tiles (grid/layout autoTitles keeps the focused
+ * one) and its pane opens on the tab it showed (`lastTab`); the grid drops
+ * it if that session is gone. */
+function lastFocused(): string | null {
+  return load<string[]>("cs_mru", []).find((t) => typeof t === "string" && !!t && !t.startsWith("\u0000")) ?? null;
+}
+
 export const useUi = create<UiState>((set, get) => ({
-  focused: null,
+  focused: lastFocused(),
   prevFocused: null,
   railPulse: null,
   viewMode: load<ViewMode>("cs_viewmode", "auto", false),

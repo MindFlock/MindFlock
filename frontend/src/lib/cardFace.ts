@@ -42,7 +42,7 @@ import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
 import { agentCheckButton, CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
-import type { ProjectLine, ProjectOffer, ServerReview } from "./oneList";
+import type { ProjectLine, ServerReview } from "./oneList";
 import { projectOf } from "../components/decisions/kinds/served";
 import { planFace } from "./planPrompt";
 import { alwaysWords, isTrustPrompt, trustWords } from "./promptTruth";
@@ -217,9 +217,6 @@ export interface CardFace {
   /** What happens if nobody answers, said last ("" an older server's card:
    * no line). */
   ifNoAnswer?: string;
-  /** "New project: Invoice export? · Make it · No" on a session's first
-   * card. */
-  offer?: ProjectOffer | null;
 }
 
 /** A project line in words: the name, which point of the finish line it
@@ -242,13 +239,12 @@ export function ifNoWords(text: string, project: ProjectLine | null | undefined)
   return t + " " + behind;
 }
 
-/** The server's project line, what happens if nobody answers and its offer
- * (w150): the served card's, else the copy's own. Pure. */
-export function servedProject(face: CardFace, card: Pick<DecisionCard, "project" | "ifNoAnswer" | "offer">, server: ServerKeys | null): CardFace {
+/** The server's project line and what happens if nobody answers (w150):
+ * the served card's, else the copy's own. Pure. */
+export function servedProject(face: CardFace, card: Pick<DecisionCard, "project" | "ifNoAnswer">, server: ServerKeys | null): CardFace {
   const own = server?.served ? projectOf(server.served) : null;
   face.project = own?.project || card.project || null;
   face.ifNoAnswer = own?.ifNoAnswer || card.ifNoAnswer || "";
-  face.offer = own ? own.offer || null : card.offer || null;
   return face;
 }
 

@@ -37,8 +37,14 @@ the model) on one background thread; once a better paragraph is in,
 ``core.decisions.poke`` rebuilds the list and readers redraw. Kept per card
 id (stable for the life of the ask), so each card is read once.
 
+A card about work done (a stop, a review: :data:`CHANGE_KINDS`) says what
+was changed — its commits and where, read from git on the same background
+thread (:func:`read_change`) — instead of the task it was asked; a stop then
+says what the person is deciding. The files themselves stay under the
+card's Files.
+
 ``story_from`` says where it came from: ``report`` · ``reply`` · ``model`` ·
-``facts``. ``topic`` (a few words: what the work is) is what a list row says
+``change`` · ``facts``. ``topic`` (a few words: what the work is) is what a list row says
 for a card whose state word would say nothing ("Ready to review").
 """
 
@@ -51,9 +57,13 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Dict, List, Optional, Tuple
 
 __all__ = [
+    "CHANGE_KINDS",
     "attach",
+    "change_line",
     "clean",
     "compose",
+    "deciding_line",
+    "read_change",
     "reset",
     "risk_line",
     "topic_of",
@@ -206,6 +216,10 @@ def topic_of(row: Optional[dict], card: Optional[dict] = None) -> str:
             return text.rstrip(".")
     return ""
 
+
+#: The kinds whose builder writes the paragraph itself, from facts only it
+#: holds (core.decisions_home: Home's own questions, no session behind them).
+OWN_STORY = frozenset({"home_held", "home_interview", "home_confirm"})
 
 #: The kinds whose card is the agent asking (a prompt on its screen).
 _ASKS = frozenset({"permission", "choice", "question", "plan", "plan_prompt"})
@@ -492,12 +506,16 @@ def compose(
     report: str = "",
     reply: str = "",
     model: str = "",
+    change: Optional[dict] = None,
     now: Optional[float] = None,
     read: bool = True,
 ) -> Dict[str, str]:
     """The paragraph for ``card`` from what was found → ``{story, from}``.
     Pure: the sources are passed in. ``read`` False: the transcript is not
-    read yet (the facts then claim no missing message)."""
+    read yet (the facts then claim no missing message). ``change``
+    (:func:`read_change`): on a card about work done (:data:`CHANGE_KINDS`)
+    the paragraph says what was changed instead of what it was asked, and a
+    stop says what the person is deciding (judge fault 11)."""
     now = time.time() if now is None else now
     del read  # the facts never speak of a message, read or not
     kind = str(card.get("kind") or "")
@@ -532,17 +550,152 @@ def compose(
         if said:
             src = "model"
             said = _end(said)
+    changed = change_line(card, row, change) if kind in CHANGE_KINDS else ""
     if src == "model":
         # The model's own words say what the work is.
         parts.append(said)
     else:
-        parts.append(_work_line(card, row))
+        parts.append(changed or _work_line(card, row))
         if said:
             parts.append(said)
+        if changed and src == "facts":
+            src = "change"
     parts.append(risk_line(card, row))
     parts.append(then_line(card, row))
+    parts.append(deciding_line(card))
     story = _cut(" ".join(p for p in parts if p), STORY_CHARS)
     return {"story": story, "from": src}
+
+
+# --------------------------------------------------------------------------- #
+# The change itself (judge fault 11)
+# --------------------------------------------------------------------------- #
+#: The kinds whose card decides on work done: their paragraph says what was
+#: changed, never only what it was asked (the files stay under Files).
+CHANGE_KINDS = frozenset(
+    {"stop", "verify_stop", "paused", "review", "finished", "ready_for_pr"}
+)
+#: The stops where the person looks the work over before the route goes on.
+_STOP_KINDS = frozenset({"stop", "verify_stop"})
+#: Files named in the sentence at most; more are counted, by folder.
+NAMED_FILES = 2
+
+
+def _lines_words(added: int, removed: int) -> str:
+    def n(k: int, word: str) -> str:
+        return "%d %s %s" % (k, "line" if k == 1 else "lines", word)
+
+    if added and removed:
+        return "%s, %s" % (n(added, "added"), n(removed, "removed"))
+    return n(added, "added") if added else n(removed, "removed")
+
+
+def _where_words(files: List[Tuple[str, int, int]]) -> str:
+    """ "docs/guide.md", "a.py and b.py", "7 files, most in src/api and docs"."""
+    if len(files) <= NAMED_FILES:
+        return " and ".join(f[0] for f in files)
+    weight: Dict[str, int] = {}
+    for path, a, r in files:
+        if "/" in path:
+            folder = path.rsplit("/", 1)[0]
+            weight[folder] = weight.get(folder, 0) + a + r + 1
+    top = sorted(weight, key=lambda k: -weight[k])[:2]
+    if not top:
+        return "%d files" % len(files)
+    return "%d files, most in %s" % (len(files), " and ".join(top))
+
+
+def change_line(card: dict, row: Optional[dict], change: Optional[dict]) -> str:
+    """What was changed, in words: "Its commit “Rewrite the install steps”
+    changed docs/getting-started.md: 2 lines added, 1 removed." From
+    ``change`` (``{files: [{path, added, removed}], subjects: [...]}``, read
+    from git), else the row's diff size alone ("It changed 1 file: …"). ""
+    when nothing changed or nothing is known."""
+    change = change if isinstance(change, dict) else {}
+    files = [
+        (str(f.get("path") or ""), int(f.get("added") or 0), int(f.get("removed") or 0))
+        for f in change.get("files") or []
+        if isinstance(f, dict) and f.get("path")
+    ]
+    if files:
+        added = sum(f[1] for f in files)
+        removed = sum(f[2] for f in files)
+        where = _where_words(files)
+    else:
+        ds = (row or {}).get("diff_stat")
+        ds = ds if isinstance(ds, dict) else {}
+        n = int(ds.get("files") or 0)
+        added, removed = int(ds.get("additions") or 0), int(ds.get("deletions") or 0)
+        if not n:
+            return ""
+        where = "%d %s" % (n, "file" if n == 1 else "files")
+    size = _lines_words(added, removed) if (added or removed) else ""
+    subjects: List[str] = []
+    for sub in change.get("subjects") or []:
+        t = clean(str(sub or ""), 1, 140).rstrip(".")
+        if t and t not in subjects:
+            subjects.append(t)
+    tail = (": " + size) if size else ""
+    if len(subjects) == 1:
+        return "Its commit “%s” changed %s%s." % (subjects[0], where, tail)
+    if len(subjects) > 1:
+        return "In %d commits, the last “%s”, it changed %s%s." % (
+            len(subjects),
+            subjects[0],
+            where,
+            tail,
+        )
+    return "It changed %s%s." % (where, tail)
+
+
+def deciding_line(card: dict) -> str:
+    """What the person decides on a stop: "You are deciding whether this is
+    right before it goes on to “Build the docs”." "" off a stop."""
+    kind = str(card.get("kind") or "")
+    if kind not in _STOP_KINDS:
+        return ""
+    what = "it works as it should" if kind == "verify_stop" else "this is right"
+    effect = str((card.get("yes") or {}).get("effect") or "")
+    if effect.startswith("Goes on to "):
+        return "You are deciding whether %s before it goes on to %s." % (
+            what,
+            effect[len("Goes on to ") :],
+        )
+    return "You are deciding whether %s before the route goes on." % what
+
+
+def read_change(title: str, row: Optional[dict]) -> Optional[dict]:
+    """``{files, subjects}`` of the session's work against its fork point:
+    the changed files (the Diff tab's own list, ``core.code_map``) and its
+    commit subjects, newest first (at most five). None when it can't be read
+    (another computer's session, no worktree). Blocking: the background read
+    only."""
+    folder = str((row or {}).get("folder") or "")
+    if not title or not folder or (row or {}).get("device"):
+        return None
+    try:
+        from backend.web.core import code_map as _code_map
+        from backend.web.core import snapshot as _snapshot
+
+        inst = _code_map._server().ENGINE.instances.get(title)
+        if inst is None:
+            return None
+        files = _code_map.changed_files(inst, folder)
+        fork = _code_map._rev(_snapshot._session_fork_point(inst, folder))
+        subjects: List[str] = []
+        if fork:
+            out = _code_map._git(
+                folder, "log", "--no-merges", "-5", "--format=%s", fork + "..HEAD", "--"
+            )
+            if out is not None:
+                subjects = [
+                    l.strip()
+                    for l in out.decode("utf-8", "replace").splitlines()
+                    if l.strip()
+                ]
+        return {"files": files, "subjects": subjects}
+    except Exception:  # noqa: BLE001 — the row's diff size stands in
+        return None
 
 
 #: A sentence that says what was not done or is not sure: kept from a
@@ -763,11 +916,16 @@ def _fill(
     reply: Callable[[str], str],
     model: Callable[[dict, Optional[dict]], str],
     done: Callable[[], None],
+    change: Callable[[str, Optional[dict]], Optional[dict]] = lambda t, r: None,
 ) -> None:
-    """The background read: the transcript, else the model, else facts."""
+    """The background read: the transcript, else the model, else facts; on
+    a card about work done, the change itself too (:func:`read_change`)."""
     cid = str(card.get("id") or "")
     try:
         title = str((card.get("session") or {}).get("title") or "")
+        moved = (
+            change(title, row) if str(card.get("kind") or "") in CHANGE_KINDS else None
+        )
         text = reply(title) if title else ""
         if title and _last_turns(card, title, text):
             text = ""
@@ -777,11 +935,11 @@ def _fill(
             text = str((row or {}).get("last_turn") or "")
             if _norm(text) and _norm(text) == _norm(latest_prompt(row)[1]):
                 text = ""
-        out = compose(card, row, reply=text)
-        if out["from"] == "facts":
+        out = compose(card, row, reply=text, change=moved)
+        if out["from"] in ("facts", "change"):
             said = model(card, row)
             if clean(said):
-                out = compose(card, row, model=said)
+                out = compose(card, row, model=said, change=moved)
         _keep(
             cid,
             {
@@ -813,6 +971,7 @@ def attach(
     now: Optional[float] = None,
     reply: Callable[[str], str] = read_reply,
     model: Callable[[dict, Optional[dict]], str] = ask_model,
+    change: Callable[[str, Optional[dict]], Optional[dict]] = read_change,
     background: bool = True,
     done: Callable[[], None] = _poke,
 ) -> List[dict]:
@@ -823,6 +982,8 @@ def attach(
     now = time.time() if now is None else now
     for card in cards:
         if not isinstance(card, dict) or not card.get("id"):
+            continue
+        if str(card.get("kind") or "") in OWN_STORY:
             continue
         cid = str(card["id"])
         title = str((card.get("session") or {}).get("title") or "")
@@ -855,12 +1016,12 @@ def attach(
         row_snap = dict(row) if isinstance(row, dict) else None
         if background:
             try:
-                _pool().submit(_fill, snap, row_snap, reply, model, done)
+                _pool().submit(_fill, snap, row_snap, reply, model, done, change)
             except Exception:  # noqa: BLE001 — shutting down: the facts stay
                 with _LOCK:
                     _PENDING.discard(cid)
         else:
-            _fill(snap, row_snap, reply, model, lambda: None)
+            _fill(snap, row_snap, reply, model, lambda: None, change)
             with _LOCK:
                 kept = _KEPT.get(cid)
             if kept and kept.get("story"):

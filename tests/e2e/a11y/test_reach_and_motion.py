@@ -330,8 +330,11 @@ def test_the_phone_follows_the_reduce_motion_switch(kb, fleet):
 
 def test_the_diffs_mode_buttons_say_which_is_on(kb):
     """All changes / Uncommitted and Split / Unified carry aria-pressed: one
-    of each pair is pressed, and pressing the other moves it."""
-    page = kb()
+    of each pair is pressed, and pressing the other moves it. A window wide
+    enough for a tile to read Split in (lib/diffFit SPLIT_MIN_PX, 700 px):
+    a smaller tile reads Unified and draws no Split / Unified switch
+    (day-polish)."""
+    page = kb(w=1900, h=900)
     page.locator(".pane.focused").get_by_role("tab", name=re.compile(r"^Diff")).click()
     groups = page.locator(".pane.focused .diff-modes")
     expect(groups).to_have_count(2, timeout=10_000)

@@ -50,7 +50,12 @@ included. Nothing used to offload it. Sleeping does:
   queue's post-boot grace, so whatever triggered it is typed only once the
   CLI has drawn its prompt (a prompt is put on the queue rather than typed
   into a booting CLI). The prompt queue's own drain wakes a sleeper simply
-  by relaunching it (its ``offline`` path).
+  by relaunching it (its ``offline`` path). The story a person is told, in
+  every place (the row menu, the pane, the phone, the docs): *Wakes on your
+  next message*. So the web pane and the phone do NOT open a sleeper's agent
+  terminal when it is opened to read (that attach would be a wake and spend
+  the memory it gave back); they show the Asleep line, a box for that
+  message and Wake it now, and attach once it is awake.
 
 * **After a shutdown** — the computer was turned off (or WSL restarted)
   while agents ran: at the next server start
@@ -1627,8 +1632,8 @@ def tick(srv=None, now: Optional[float] = None) -> List[str]:
 
 def memory_notice_text(titles: List[str], why: str = "") -> str:
     """The one calm sentence for a memory sleep: ``Memory is low (2.1 GB free
-    of 20.0 GB), so 2 idle agents were put to sleep: a, b. They wake when you
-    open or message them.``"""
+    of 20.0 GB), so 2 idle agents were put to sleep: a, b. They wake on your
+    next message.``"""
     names = ", ".join(titles[:5]) + (
         " and %d more" % (len(titles) - 5) if len(titles) > 5 else ""
     )
@@ -1636,12 +1641,11 @@ def memory_notice_text(titles: List[str], why: str = "") -> str:
     count = (
         "1 idle agent was" if len(titles) == 1 else "%d idle agents were" % len(titles)
     )
-    return "%s, so %s put to sleep: %s. %s when you open or message %s." % (
+    return "%s, so %s put to sleep: %s. %s on your next message." % (
         lead,
         count,
         names,
         "It wakes" if len(titles) == 1 else "They wake",
-        "it" if len(titles) == 1 else "them",
     )
 
 

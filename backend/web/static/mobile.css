@@ -4733,9 +4733,6 @@ html.v1 .v1s-story { margin: 0; font-size: 15px; line-height: 1.5; color: var(--
 /* Needs you reworked (w152): the project line first, "If you don't answer" last. */
 html.v1 .v1s-project { font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 html.v1 .v1s-project b { color: var(--text); font-weight: var(--fw-semibold); }
-html.v1 .v1s-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
-html.v1 .v1s-offer b { color: var(--text); font-weight: var(--fw-semibold); }
-html.v1 .v1s-offer-text { min-width: 0; overflow-wrap: anywhere; }
 html.v1 .v1s-if-no { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 html.v1 .v1s-if-no b { color: var(--text); font-weight: var(--fw-semibold); }
 html.v1 .v1s-unchecked { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }

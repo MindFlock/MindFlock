@@ -1180,7 +1180,7 @@ asks `placement_offload.wake_there` when all of these hold:
   `send_message` to a sleeper, and the queue drain). Paths that send their
   text only after the wake (a route step, a PR note, a prompt a person
   sends) wake it here;
-- no person is at its terminal (opening it wakes it here);
+- no person is at its terminal (a person's message wakes it here);
 - memory on the agents' machine reads low or critical (not the Windows host
   alone);
 - placement picks another computer for it under the target rules, it passes

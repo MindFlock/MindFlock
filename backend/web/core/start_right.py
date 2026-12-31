@@ -105,6 +105,12 @@ _PARTS: Tuple[Tuple[str, str, str, str], ...] = (
         "connections",
     ),
     (
+        "look",
+        r"(?:(?:dark|light|night|high[ -]contrast) mode|themes?|theming)",
+        "new look",
+        "new looks",
+    ),
+    (
         "flow",
         r"(?:flow|onboarding|sign(?:ing)?[ -]?in|log(?:ging)?[ -]?in|"
         r"authentication|checkout|export|import|search|notifications?|"
@@ -158,14 +164,30 @@ def _words(text: str) -> List[str]:
     return re.findall(r"[a-z0-9][a-z0-9'-]*", str(text or "").lower())
 
 
+#: A screen named as the place the work goes ("a spinner to the dashboard",
+#: "the typo on the pricing page"): where, not a screen to make. Screens
+#: only: "book a slot from our calendar" names the calendar to build.
+_PLACE_RE = re.compile(
+    r"\b(?:to|on|in|into|onto|at|from|under|inside)\s+"
+    r"(?:the|this|that|our|my|your|its|their)\s+(?:[\w-]+\s+)?$"
+)
+
+
 def _parts(text: str) -> Dict[str, int]:
     """``{kind: how many}`` of the parts the words name ("three screens and
-    a new setting" → screen 3, setting 1)."""
+    a new setting" → screen 3, setting 1). A screen named only as where the
+    work goes ("add a loading spinner to the dashboard") is not counted."""
     low = str(text or "").lower()
     out: Dict[str, int] = {}
     for kind, noun, _one, _many in _PARTS:
         # Whole words only: "acme-api" is a name, not an API.
-        hits = re.findall(r"(?:\b(\w+)\s+)?(?<![\w/-])(" + noun + r")(?![\w-])", low)
+        found = re.finditer(r"(?:\b(\w+)\s+)?(?<![\w/-])(" + noun + r")(?![\w-])", low)
+        hits = [
+            (m.group(1), m.group(2))
+            for m in found
+            if kind != "screen"
+            or not _PLACE_RE.search(low[max(0, m.start(2) - 40) : m.start(2)])
+        ]
         if not hits:
             continue
         n = 0
@@ -260,15 +282,40 @@ def size(text: str, ticket: Optional[dict] = None) -> dict:
 # --------------------------------------------------------------------------- #
 # The interview
 # --------------------------------------------------------------------------- #
-#: At most five questions; each has picks and a free line. ``note`` says
-#: which of the three notes the answer feeds.
+#: At most five questions, one thing asked in each; each has picks and a
+#: free line. ``note`` says which of the three notes the answer feeds. Two
+#: sets, picked from what the sizer saw (:func:`asks_for`): work that shows
+#: something (a screen, a setting, a new look, or nothing said) is asked how
+#: it should look; work behind the scenes (a webhook, a sync, an export with
+#: no screen) is asked what should happen when it fails.
+_FOR = {
+    "id": "for",
+    "ask": "Who is it for?",
+    "picks": ["Me, for my own work", "My team", "Everyone who uses it"],
+    "note": "for",
+}
+_SAFE = {
+    "id": "safe",
+    "ask": "What must stay safe?",
+    "picks": [
+        "People's data and settings",
+        "Everything that works today",
+        "Nothing special",
+    ],
+    "note": "safe",
+}
+_DONE = {
+    "id": "done",
+    "ask": "How will we know it works?",
+    "picks": [
+        "Its tests pass",
+        "A page shows it working",
+        "I try it myself",
+    ],
+    "note": "for",
+}
 QUESTIONS: Tuple[dict, ...] = (
-    {
-        "id": "for",
-        "ask": "Who is it for, and what should they be able to do?",
-        "picks": ["Me, for my own work", "My team", "Everyone who uses it"],
-        "note": "for",
-    },
+    _FOR,
     {
         "id": "look",
         "ask": "How should it look?",
@@ -279,42 +326,69 @@ QUESTIONS: Tuple[dict, ...] = (
         ],
         "note": "look",
     },
-    {
-        "id": "safe",
-        "ask": "What must stay safe?",
-        "picks": [
-            "People's data and settings",
-            "Everything that works today",
-            "Nothing special",
-        ],
-        "note": "safe",
-    },
-    {
-        "id": "done",
-        "ask": "How will we know it works?",
-        "picks": [
-            "Its tests pass",
-            "A page shows it working",
-            "I try it myself",
-        ],
-        "note": "for",
-    },
+    _SAFE,
+    _DONE,
 )
+#: Work with no screen: what it does when something goes wrong is its look.
+WORK_QUESTIONS: Tuple[dict, ...] = (
+    _FOR,
+    {
+        "id": "fails",
+        "ask": "What should happen when it fails?",
+        "picks": [
+            "Try again, then tell someone",
+            "Stop and tell me",
+            "Write it to the log and carry on",
+        ],
+        "note": "look",
+    },
+    _SAFE,
+    _DONE,
+)
+#: Which set a start is asked (``start["asks"]``).
+ASKS = {"look": QUESTIONS, "work": WORK_QUESTIONS}
+
+#: Words of work behind the scenes; with no screen named, it is asked the
+#: :data:`WORK_QUESTIONS`.
+_WORK_RE = re.compile(
+    r"\b(?:webhooks?|api|apis|endpoints?|integrat\w*|sync\w*|jobs?|cron|queues?|"
+    r"exports?|imports?|notif\w*|e-?mails?|emailed|slack|retr(?:y|ies)|"
+    r"migrations?|workers?|backend|server|database|db|cache|caching|"
+    r"backups?|pipeline|batch|events?|logs?|logging|metrics?)\b",
+    re.I,
+)
+
+
+def asks_for(text: str) -> str:
+    """The question set for ``text`` (a key of :data:`ASKS`): ``work`` when
+    the words are about work behind the scenes and name nothing a person
+    sees, else ``look``."""
+    parts = _parts(text)
+    if parts.get("screen") or parts.get("setting") or parts.get("look"):
+        return "look"
+    return "work" if _WORK_RE.search(str(text or "")) else "look"
+
+
+def _set(asks: Optional[str]) -> Tuple[dict, ...]:
+    return ASKS.get(str(asks or ""), QUESTIONS)
+
 
 FREE_MAX = 400
 
 
-def question(i: int) -> Optional[dict]:
-    """The ``i``-th question as a page draws it, or None past the last."""
-    if not 0 <= i < len(QUESTIONS):
+def question(i: int, asks: Optional[str] = None) -> Optional[dict]:
+    """The ``i``-th question of the ``asks`` set as a page draws it, or None
+    past the last."""
+    qs = _set(asks)
+    if not 0 <= i < len(qs):
         return None
-    q = QUESTIONS[i]
+    q = qs[i]
     return {
         "id": q["id"],
         "ask": q["ask"],
         "picks": list(q["picks"]),
         "n": i + 1,
-        "of": len(QUESTIONS),
+        "of": len(qs),
     }
 
 
@@ -322,10 +396,14 @@ def _clean(text) -> str:
     return " ".join(str(text or "").split())[:FREE_MAX]
 
 
-def notes(text: str, answers: Dict[str, str]) -> Dict[str, str]:
+def notes(
+    text: str, answers: Dict[str, str], asks: Optional[str] = None
+) -> Dict[str, str]:
     """The three notes, written from the request and the answers: what it is
     for, how it looks, what must stay safe. A question left unanswered is
-    written from the request alone ("the agent decides, and says so")."""
+    written from the request alone ("the agent decides, and says so"). For
+    work behind the scenes (``asks`` ``work``) how it looks is what it does
+    when it fails."""
     a = {k: _clean(v) for k, v in (answers or {}).items() if _clean(v)}
     req = _clean(text)[:200]
     for_ = "%s." % req.rstrip(".")
@@ -333,11 +411,16 @@ def notes(text: str, answers: Dict[str, str]) -> Dict[str, str]:
         for_ += " For: %s." % a["for"].rstrip(".")
     if a.get("done"):
         for_ += " Done when: %s." % a["done"].rstrip(".")
-    look = (
-        "%s." % a["look"].rstrip(".")
-        if a.get("look")
-        else "Like the rest of the app; the agent decides and says why."
-    )
+    if asks == "work":
+        look = "No new screen. When it fails: %s." % (
+            a["fails"].rstrip(".")
+            if a.get("fails")
+            else "the agent decides and says why"
+        )
+    elif a.get("look"):
+        look = "%s." % a["look"].rstrip(".")
+    else:
+        look = "Like the rest of the app; the agent decides and says why."
     safe = (
         "%s." % a["safe"].rstrip(".")
         if a.get("safe")
@@ -397,6 +480,7 @@ def fresh(text: str, ticket: Optional[dict] = None) -> dict:
         "step": "offer",
         "q": 0,
         "answers": {},
+        "asks": asks_for(text),
     }
 
 
@@ -427,7 +511,7 @@ def open_interview(st: dict) -> dict:
 def answer(st: dict, qid: str, text: str, request: str = "") -> dict:
     """The answer to the current question; the next one, or the notes after
     the last. A question id that is not the current one is refused."""
-    q = question(int(st.get("q") or 0))
+    q = question(int(st.get("q") or 0), st.get("asks"))
     if st.get("step") != "asking" or q is None:
         raise ValueError("There is no question waiting.")
     if qid and qid != q["id"]:
@@ -436,14 +520,14 @@ def answer(st: dict, qid: str, text: str, request: str = "") -> dict:
     if said:
         st.setdefault("answers", {})[q["id"]] = said
     st["q"] = int(st.get("q") or 0) + 1
-    if question(st["q"]) is None:
+    if question(st["q"], st.get("asks")) is None:
         to_notes(st, request)
     return st
 
 
 def to_notes(st: dict, text: str) -> dict:
     st["step"] = "notes"
-    st["notes"] = notes(text, st.get("answers") or {})
+    st["notes"] = notes(text, st.get("answers") or {}, st.get("asks"))
     return st
 
 
@@ -458,7 +542,7 @@ def final_notes(st: dict, text: str) -> Dict[str, str]:
     kept = st.get("notes")
     if isinstance(kept, dict) and kept.get("for"):
         return kept
-    return notes(text, st.get("answers") or {})
+    return notes(text, st.get("answers") or {}, st.get("asks"))
 
 
 def is_late(st: Optional[dict], piece: dict) -> bool:
@@ -471,7 +555,7 @@ def is_late(st: Optional[dict], piece: dict) -> bool:
         and piece.get("state") != "waiting"
         and bool(res.get("start_right"))
         and st.get("step") == "asking"
-        and question(int(st.get("q") or 0)) is not None
+        and question(int(st.get("q") or 0), st.get("asks")) is not None
     )
 
 
@@ -480,7 +564,7 @@ def late_answer(st: dict, qid: str, text: str, request: str = "") -> str:
     :func:`answer` does → the words typed to the running agent ("" when
     there is nothing to tell: an empty answer). After the last question the
     three notes go with it."""
-    q = question(int(st.get("q") or 0))
+    q = question(int(st.get("q") or 0), st.get("asks"))
     answer(st, qid, text, request)
     said = _clean(text)
     lines = []
@@ -514,7 +598,7 @@ def leg_view(
         "why": st.get("why") or "",
         "way": st.get("way") or "auto",
         "step": step,
-        "questions": len(QUESTIONS),
+        "questions": len(_set(st.get("asks"))),
     }
     if state != "waiting":
         res = piece.get("result") or {}
@@ -526,7 +610,7 @@ def leg_view(
         if is_late(st, piece):
             out["late"] = True
             out["words"] = LATE_WORDS
-            out["question"] = question(int(st.get("q") or 0))
+            out["question"] = question(int(st.get("q") or 0), st.get("asks"))
         return out
     if step == "offer":
         if not wants_interview(st):
@@ -535,12 +619,182 @@ def leg_view(
     goes = float(piece.get("goes_at") or 0)
     out["starts_in"] = max(0, int(round(goes - now)))
     if step == "asking":
-        out["question"] = question(int(st.get("q") or 0))
+        out["question"] = question(int(st.get("q") or 0), st.get("asks"))
     elif step == "notes":
         n = st.get("notes") or {}
         out["notes"] = [
             {"key": k, "title": t, "text": str(n.get(k) or "")} for k, t in NOTE_TITLES
         ]
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# A detail sent while it waits: it joins the waiting start
+# --------------------------------------------------------------------------- #
+#: The most details one waiting start takes.
+DETAILS_MAX = 10
+
+
+def is_waiting_start(piece: Optional[dict]) -> bool:
+    """A piece that waits as a start that is not just starting: a feature's
+    offer, its interview, its notes (or anything told Plan it first). It is
+    a place a detail about the same work goes (routes/dispatch.py
+    ``_to_waiting_starts``), never a reason for a second session."""
+    if not isinstance(piece, dict) or piece.get("state") != "waiting":
+        return False
+    to = piece.get("to") or {}
+    if to.get("kind") not in ("new", "ticket") or to.get("device"):
+        return False
+    st = piece.get("start")
+    if not isinstance(st, dict) or st.get("way") == "just":
+        return False
+    return st.get("step") in ("asking", "notes") or wants_interview(st)
+
+
+def join_detail(st: dict, text: str, key: str) -> None:
+    """Keep a detail on the waiting start ``st`` under ``key`` (the detail's
+    own token): it goes into the first prompt when it starts
+    (:func:`with_details`)."""
+    said = _clean(text)
+    if not said:
+        return
+    rows = [d for d in st.get("details") or [] if isinstance(d, dict)]
+    rows.append({"text": said, "key": str(key)})
+    st["details"] = rows[-DETAILS_MAX:]
+
+
+def drop_detail(st: dict, key: str) -> bool:
+    """Take back the detail kept under ``key`` → whether it was there."""
+    rows = [d for d in st.get("details") or [] if isinstance(d, dict)]
+    kept = [d for d in rows if d.get("key") != str(key)]
+    st["details"] = kept
+    return len(kept) != len(rows)
+
+
+def with_details(text: str, st: Optional[dict]) -> str:
+    """The request with the details sent while it waited, as the agent reads
+    it ("" details: ``text`` unchanged)."""
+    rows = [
+        d
+        for d in ((st or {}).get("details") or [])
+        if isinstance(d, dict) and d.get("text")
+    ]
+    if not rows:
+        return str(text or "")
+    lines = [str(text or "").rstrip(), "", "Added while it waited to start:"]
+    lines += ["- %s" % d["text"] for d in rows]
+    return "\n".join(lines)
+
+
+def joined_words(title: str) -> str:
+    """The why on a detail that joined a waiting start."""
+    return "%s has not started yet: this goes in with it." % (title or "It")
+
+
+# --------------------------------------------------------------------------- #
+# A route that never left its first stop
+# --------------------------------------------------------------------------- #
+#: How long the route's first stop may wait for its agent to begin before
+#: Home's line and Needs you say so. An agent begins its first prompt in
+#: seconds; a cold start (a clone, a long setup) in a minute or two.
+STALL_S = 300.0
+
+
+def stalled(flight: Optional[dict], now: Optional[float] = None) -> str:
+    """What a Start right route whose agent has not begun its first stop
+    after :data:`STALL_S` says ("<name> has not started: …"), else ""."""
+    if not isinstance(flight, dict) or flight.get("plan_id") != ROUTE_ID:
+        return ""
+    if flight.get("state") != "running" or int(flight.get("cursor") or 0) != 0:
+        return ""
+    steps = flight.get("steps") or []
+    if not steps:
+        return ""
+    ss = (flight.get("step_states") or {}).get(steps[0].get("id")) or {}
+    if ss.get("state") not in ("pending", "running"):
+        return ""
+    detail = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+    if detail.get("worked_at"):
+        return ""
+    now = time.time() if now is None else now
+    since = float(ss.get("since") or flight.get("started") or 0)
+    if not since or now - since < STALL_S:
+        return ""
+    name = str(flight.get("session") or "").split("::")[-1] or "It"
+    return "%s has not started: its agent has not begun the first stop in %d min" % (
+        name,
+        int((now - since) // 60),
+    )
+
+
+#: What to do about it, under the words.
+STALL_HOW = (
+    "Open it and look at its window: the agent may be waiting at a question, "
+    "a sign-in or a trust prompt. Answer it there and the route carries on."
+)
+
+
+def stall_of(session: str, flights: Optional[List[dict]] = None, now=None) -> str:
+    """:func:`stalled` for the unfinished route of ``session`` ("" when it
+    has none, or it is under way)."""
+    if not session:
+        return ""
+    if flights is None:
+        from backend.web.core import flights as _flights
+
+        flights = _flights.list_flights(include_finished=False)
+    for f in flights or ():
+        if str(f.get("session") or "") == session:
+            got = stalled(f, now)
+            if got:
+                return got
+    return ""
+
+
+def stalled_cards(ctx, flights, dismissed=()) -> List[dict]:
+    """A Needs you card for each stalled route (:func:`stalled`), in
+    core.decisions' contract (``ctx`` is its ``_Ctx``): Open it, or stop
+    the route (the session stays, as a plain session). It goes by itself
+    once the agent begins."""
+    from backend.web.core import decisions as D
+
+    gone = set(dismissed or ())
+    out: List[dict] = []
+    for f in flights or ():
+        words = stalled(f, ctx.now)
+        if not words:
+            continue
+        title = str(f.get("session") or "")
+        fid = str(f.get("id") or "")
+        ss = (f.get("step_states") or {}).get(
+            (f.get("steps") or [{}])[0].get("id")
+        ) or {}
+        since = float(ss.get("since") or f.get("started") or ctx.now)
+        card = D._card(
+            ctx,
+            "couldnt_start",
+            "stalled:%s" % fid,
+            title,
+            since,
+            words,
+            "trouble",
+            yes=D._yes("Open it", "Shows its window, where the agent waits"),
+            no=D._no(
+                "Stop the route",
+                "Ends %s here; the session stays and you work in it as usual"
+                % ROUTE_NAME,
+            ),
+            acts={
+                "yes": [D._open(title)],
+                "no": [D._post("/api/flights/%s/cancel" % D._enc(fid))],
+                "open": [D._open(title)],
+            },
+            look_at={"text": STALL_HOW},
+            folds=[D._details(ctx.by_title.get(title) or {}, [("Route", ROUTE_NAME)])],
+            subject=title,
+        )
+        if card["id"] not in gone:
+            out.append(card)
     return out
 
 
@@ -698,7 +952,18 @@ def corpus_report(items: List[dict]) -> dict:
 
 
 __all__ = [
+    "ASKS",
     "FEATURE",
+    "STALL_S",
+    "WORK_QUESTIONS",
+    "asks_for",
+    "drop_detail",
+    "is_waiting_start",
+    "join_detail",
+    "stall_of",
+    "stalled",
+    "stalled_cards",
+    "with_details",
     "INTERVIEW_WAIT_S",
     "LATE_WORDS",
     "PROOF_FILE",

@@ -258,7 +258,7 @@ describe("the field in New", () => {
   it("Enter starts the plan; a typed @name is an order and goes at once", () => {
     const field = code("components/home/HomeField.tsx");
     expect(field).toContain('if (mode === "new" && !t.startsWith("@")) return startNow.current?.();');
-    expect(field).toContain('sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null });');
+    expect(field).toContain('sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null, target: mode === "auto" ? talking?.title ?? "" : undefined });');
     // An @name draws no cards (they read no plan); the plan is read again as
     // the words change.
     expect(field).toContain('const newMode = mode === "new" && !text.trim().startsWith("@");');
@@ -404,7 +404,8 @@ describe("the thread folds for New session", () => {
     // unfold the thread first and close only on a second press).
     expect(pane).toContain("onEscape={() => (folded && !large ? (setOpened(true), true) : false)}");
     expect(code("components/home/HomeOverView.tsx")).toContain("<HomePane large />");
-    expect(pane).toContain("<NeedsLine count={waiting.length} onStep={folded ? unfoldTo : step} />");
+    // Folded, what needs you is its head line only (the one list's count).
+    expect(pane).toContain("<HomeNeeds compact={folded} />");
     expect(pane).toContain("Your thread · show");
   });
 });

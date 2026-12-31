@@ -32,6 +32,12 @@ export function startLate(leg: Pick<HomeLeg, "start">): boolean {
   return leg.start?.step === "started" && !!leg.start.late && !!leg.start.question;
 }
 
+/** The leg is drawn whole, not folded to one line: questions left under
+ * it, or its route that has not started (and what to do). Pure. */
+export function startWhole(leg: Pick<HomeLeg, "start">): boolean {
+  return startLate(leg) || (leg.start?.step === "started" && !!leg.start.stalled);
+}
+
 /** The leg is in its Undo grace with Start right's offer. Pure. */
 export function startOffered(leg: Pick<HomeLeg, "state" | "start">): boolean {
   return leg.state === "waiting" && leg.start?.step === "offer";
@@ -141,9 +147,23 @@ export function StartRightBlock({ start, busy, press }: { start: LegStart; busy:
   );
 }
 
+/** A started leg's word on its line: "on Start right", or "has not
+ * started" when its agent never began the first stop. Pure. */
+export function startRouteWords(start: Pick<LegStart, "route" | "stalled">): string {
+  return start.stalled ? "has not started" : "on " + (start.route || "Start right");
+}
+
 /** Under a started leg: its route, and the page that shows it working once
- * the route's last stop wrote it. */
+ * the route's last stop wrote it; or, when its agent never began, that and
+ * what to do. */
 export function StartRightDone({ start }: { start: LegStart }) {
+  if (start.stalled) {
+    return (
+      <div className="home-leg-why home-start-done home-leg-warn" role="status">
+        {start.stalled}. {start.stalled_how || ""}
+      </div>
+    );
+  }
   return (
     <div className="home-leg-why home-start-done">
       On {start.route || "Start right"}: checks first, then a second agent reviews.

@@ -28,6 +28,7 @@ SOURCES = [
     ("backend.web.core.limit_switch.cards", "limit_switch"),
     ("backend.web.core.test_plans.list_plans", "plans"),
     ("backend.web.core.overlap.current", "overlap"),
+    ("backend.web.core.decisions_home.cards", "home"),
 ]
 
 
@@ -52,6 +53,7 @@ def sources(monkeypatch):
     monkeypatch.setattr("backend.web.core.limit_switch.cards", lambda gaps=None: [])
     monkeypatch.setattr("backend.web.core.test_plans.list_plans", lambda: [])
     monkeypatch.setattr("backend.web.core.overlap.current", lambda rows: [])
+    monkeypatch.setattr("backend.web.core.decisions_home.cards", lambda now=None: [])
     monkeypatch.setattr(
         "backend.web.core.overlap.cards", lambda ctx, overlaps, dismissed=(): []
     )

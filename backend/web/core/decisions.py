@@ -180,6 +180,10 @@ GLYPHS = {
     "overlap": "merge",
     # core.projects: "Is this the finish line?" (person only)
     "finish_line": "k-plan",
+    # core.decisions_home: Home's own questions (judge fault 1)
+    "home_held": "k-question",
+    "home_interview": "k-question",
+    "home_confirm": "k-permission",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words —
@@ -244,6 +248,12 @@ YES_KEYS = {
     # It agrees to a project's finish line: written down here, nothing runs
     # or leaves this computer, and the points can be changed afterwards.
     "finish_line": "plain",
+    # Home's own questions (core.decisions_home): a place picked, Start right
+    # started with its notes: nothing leaves this computer. Home's agent's
+    # confirm closes, deletes, merges or pushes: a click only.
+    "home_held": "plain",
+    "home_interview": "plain",
+    "home_confirm": "careful",
 }
 
 #: MindFlock's own questions that come in built (``build``'s ``cards_in``:
@@ -2664,7 +2674,6 @@ def build(
     finish_lines: Iterable[dict] = (),
     annotate: Optional[Callable[[List[dict]], None]] = None,
     order: Optional[Callable[[dict], tuple]] = None,
-    offer: Optional[Callable[[List[dict]], None]] = None,
     answers: "Iterable[dict] | Callable[[], Iterable[dict]]" = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
@@ -2706,7 +2715,6 @@ def build(
     ``annotate_cards``) puts ``project`` and ``if_no_answer`` on the cards,
     and ``order`` (``card_order``) is the order inside a band before age:
     the last open point, a named person waits, more points behind.
-    ``offer`` (``offer_cards``) puts ``project_offer`` on the listed cards.
     Without them every card still says ``if_no_answer``."""
     from backend.web.core import decisions_extra as _extra
 
@@ -2896,11 +2904,6 @@ def build(
         seen_ids.add(c["id"])
         out.append(c)
     _same_asks(out)
-    if offer is not None:
-        try:
-            offer(out)
-        except Exception:  # noqa: BLE001
-            gap("projects")
     if session:
         out = [
             c for c in out if ((c.get("session") or {}).get("title") or "") == session
@@ -3180,6 +3183,8 @@ GAP_KINDS: Dict[str, Optional[frozenset]] = {
     # core.projects: its finish-line cards (the other cards only miss their
     # project line and keep the plain "If you don't answer").
     "projects": frozenset({"finish_line"}),
+    # core.decisions_home: Home's own questions.
+    "home": frozenset({"home_held", "home_interview", "home_confirm"}),
 }
 
 
@@ -3405,6 +3410,12 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("limit_switch")
         pass
+    try:  # Home's own questions (judge fault 1): core.decisions_home.
+        from backend.web.core import decisions_home as _home_cards
+
+        device_asks = list(device_asks) + _home_cards.cards()
+    except Exception:  # noqa: BLE001
+        gap("home")
     narrow = None
     try:  # Open work's two cards (wave 1.28): core.work_open_cards.
         from backend.web.core import work_open_cards as _work_open_cards
@@ -3442,13 +3453,26 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("overlap")
         overlaps = []
+    try:  # A Start right route whose agent never began (core.start_right).
+        from backend.web.core import start_right as _start_right
+
+        ctx = _Ctx(
+            {str(r.get("title") or ""): r for r in rows}, {}, {}, words, time.time()
+        )
+        device_asks = list(device_asks) + _start_right.stalled_cards(
+            ctx, flights, dismissed=gone
+        )
+    except Exception:  # noqa: BLE001
+        gap("start_right")
     try:
         carry = _carry.snapshot(rows)
         carry["files"] = _review_files(reviews)
     except Exception:  # noqa: BLE001
         carry = None
     # Projects (core.projects): the project line, "If you don't answer", the
-    # in-band order, the "New project?" offer and "Is this the finish line?".
+    # in-band order and "Is this the finish line?". Whether a session is a
+    # new project is asked on Projects only, never above a decision (judge
+    # fault 12).
     hooks: Dict[str, object] = {}
     try:
         from backend.web.core import projects as _projects
@@ -3457,7 +3481,6 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
             "finish_lines": _projects.finish_line_asks(),
             "annotate": _projects.annotate_cards,
             "order": _projects.card_order,
-            "offer": _projects.offer_cards,
         }
     except Exception:  # noqa: BLE001 — the cards go out without them
         gap("projects")

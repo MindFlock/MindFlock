@@ -124,7 +124,8 @@ describe("letters typed before Home's field has the keyboard", () => {
     expect(OPEN).toContain("export function openHome(): void {\n  showHome(true);\n}");
     expect(FIELD).toContain("const k = takeHeldKeys();");
     // The caret goes after them in the same moment, never a frame later.
-    expect(FIELD).toMatch(/el\.value = t;\s+el\.setSelectionRange\(t\.length, t\.length\);\s+write\(t\);/);
+    // (writeWords: the textarea holds the words; the pictures' codes stay.)
+    expect(FIELD).toMatch(/el\.value = t;\s+el\.setSelectionRange\(t\.length, t\.length\);\s+writeWords\(t\);/);
     expect(FIELD).not.toMatch(/requestAnimationFrame\(\(\) => el\.setSelectionRange/);
   });
 });

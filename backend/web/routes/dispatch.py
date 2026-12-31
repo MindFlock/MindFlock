@@ -56,8 +56,10 @@ import asyncio
 import contextvars
 import json
 import os
+import re
 import threading
 import time
+import uuid
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Request
@@ -120,6 +122,13 @@ def _person(request: Request) -> str:
 #: Who the piece being landed is for (its batch's person), for the send
 #: history: a follow-up follows the same person's last send, never another's.
 _WHO: contextvars.ContextVar[str] = contextvars.ContextVar("dispatch_who", default="")
+#: When the person sent the piece being landed (its batch's ``at``), for the
+#: send history: who Home talks to follows when people acted, never when a
+#: line landed (a line held in its Undo grace or on a busy session's queue
+#: lands late). 0: unknown, the landing time stands in.
+_ACTED: contextvars.ContextVar[float] = contextvars.ContextVar(
+    "dispatch_acted", default=0.0
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -280,6 +289,315 @@ def _focus(
     return {"here": title, "sent_at": at, "sent_text": said, "recent": recent}
 
 
+#: A conversation in Home lapses to Best place after this long with nothing
+#: sent to its session and nothing from it (the lead's brief: "after a
+#: quiet time"; an agent's reply keeps it going).
+TARGET_QUIET_S = 20 * 60.0
+
+
+def _target(
+    payload: dict,
+    rows: list,
+    person: Optional[str] = None,
+    now: Optional[float] = None,
+) -> dict:
+    """Who Home is talking to → ``{"title", "since", "lapses_at", "how"}``,
+    or ``{}`` for Best place.
+
+    ``target`` in the payload is what Home's field shows, used as it is
+    (``""``: Best place), so a line never goes to a target the person did
+    not see. Without it: the newer of the person's last send or answer to a
+    session (the send history) and the last one picked by hand
+    (``POST /api/dispatch/target``), while that session is open and not
+    quiet: something sent to it, or its agent busy or done, within
+    :data:`TARGET_QUIET_S`."""
+    now = time.time() if now is None else now
+    live = {
+        str(r.get("title") or ""): r
+        for r in rows
+        if isinstance(r, dict) and r.get("title") and not r.get("closed")
+    }
+    if isinstance(payload, dict) and "target" in payload:
+        title = str(payload.get("target") or "").strip()
+        return {"title": title, "how": "shown"} if title in live else {}
+    title, at, how = "", 0.0, ""
+    try:
+        items = _pr.state()["items"]
+    except Exception:  # noqa: BLE001 — no history: no target
+        items = []
+    # The person's last attention, by when they ACTED (the batch's send
+    # time), never by when a line landed: a line held in its Undo grace or
+    # on a busy session's queue lands after a later send, or after ×, and
+    # keeps its own destination without moving the target.
+    for it in items:
+        if person is not None and str(it.get("person") or "") != person:
+            continue
+        if it.get("wrong") or it.get("status") in ("failed", "undone"):
+            continue
+        if not it.get("target"):
+            continue
+        when = float(it.get("acted") or it.get("at") or 0)
+        if when >= at:
+            title, at, how = str(it["target"]), when, "sent"
+    try:
+        picked = _pr.target_picked(person or "")
+    except Exception:  # noqa: BLE001
+        picked = None
+    if picked and float(picked.get("at") or 0) >= at:
+        title, at, how = str(picked.get("title") or ""), float(picked["at"]), "picked"
+    row = live.get(title)
+    if row is None:
+        return {}
+    lively = max(at, float(row.get("activity_since") or 0))
+    if now - lively > TARGET_QUIET_S:
+        return {}
+    return {
+        "title": title,
+        "since": at,
+        "lapses_at": lively + TARGET_QUIET_S,
+        "how": how,
+    }
+
+
+#: A new session asked for in so many words, at the start of a piece ("new
+#: session: ...", "start a new session to ...", "in a new session, ...").
+#: Further in, "new session" is the work's own words ("the new session
+#: button is broken"): for the session talked to.
+_NEW_CUE_RE = re.compile(
+    r"^\W*(?:(?:please|can\s+you|could\s+you|let'?s|and|then|also|now)\s+)*"
+    r"(?:(?:in|on|with|start|open|spin\s+up|use|make|create)\s+)?"
+    r"(?:a\s+|an\s+)?(?:new|another|fresh|separate)\s+session\b"
+    # ... and then the work, its place or nothing ("a new session should
+    # not be needed" asks for none).
+    r"(?=\s*[:,\-\u2014]|\s+(?:on|in|for|to|that|which|about|please|and|with)\b|\s*$)"
+    r"|^\W*(?:start|open|spin\s+up)\s+a\s+session\b",
+    re.I,
+)
+#: Your list asked for, at the start of a piece.
+_LIST_LEAD_RE = re.compile(
+    r"^\W*(?:please\s+)?(?:remind\s+me\b|reminder\s*[:\-\u2014]|"
+    r"don'?t\s+let\s+me\s+forget\b)"
+    r"|^\W*ideas?\s*[:\-\u2014]"
+    r"|^\W*every\s+(?:day|morning|evening|night|week|weekday|month|"
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
+    re.I,
+)
+#: Why each piece went where it did while Home talks to a session, by
+#: fixed names (never its words): the replay counts them. Set to a list to
+#: collect; None (the default) collects nothing.
+_RULES: contextvars.ContextVar = contextvars.ContextVar("target_rules", default=None)
+
+
+def _rule(name: str) -> None:
+    got = _RULES.get()
+    if got is not None:
+        got.append(name)
+
+
+#: Before a session's name that is talked to ("tell refund-api ...", "open
+#: refund-api", "send this to refund-api").
+_TO_NAME_BEFORE_RE = re.compile(
+    r"(?:^|[.;!?\n]\s*|,\s*|\b(?:and|then|also|please|now|so)\s+)"
+    r"(?:tell|ask|have|get|let|ping|message|remind|nudge|open|"
+    r"show(?:\s+me)?(?:\s+(?:what|how|where|why|whether|if))?|"
+    r"switch\s+to|go\s+to|over\s+to|(?:send|pass|give|hand)\s+(?:this|it|that)\s+to)"
+    r"\s+(?:the\s+)?@?$",
+    re.I,
+)
+#: A name that opens a piece and is talked to: "refund-api, retry", "refund-api:
+#: retry", "refund-api should retry".
+_TO_NAME_OPEN_RE = re.compile(
+    r"^\W*(?:(?:hey|ok|okay|so|and|also|now|then|please)\s+)*@?$", re.I
+)
+_TO_NAME_AFTER_RE = re.compile(
+    r"^(?:\s*[,:\u2014]|\s+-\s|\s+(?:session\b|should\b|needs?\s+to\b|must\b|"
+    r"can\s+you\b|could\s+you\b|will\s+need\b|has\s+to\b|please\b))",
+    re.I,
+)
+
+
+def _talked_to(quote: str, rows: list) -> Optional[dict]:
+    """The session ``quote`` talks to by its name, a clear lead off the
+    session Home talks to: addressed (:func:`prompt_router.addressed`),
+    after "tell" / "ask" / "open" / "send this to", or opening the piece as
+    whom it is for ("refund-api, retry", "refund-api should retry"); one
+    only mentioned ("the badge looks off on refund-api too") is None."""
+    got = _pr.addressed(quote, rows)
+    if got is not None and got.get("row") is not None:
+        return got["row"]
+    row, how = _pr.named_inside(quote, rows)
+    if row is None or how != "name":
+        return None
+    low = quote.lower()
+    short = _pr._name(row).split("::")[-1].lower()
+    for m in re.finditer(r"(?<![\w-])%s(?![\w-])" % re.escape(short), low):
+        before, after = low[: m.start()], low[m.end() :]
+        if before.endswith("@") or _TO_NAME_BEFORE_RE.search(before):
+            return row
+        if _TO_NAME_OPEN_RE.match(before) and _TO_NAME_AFTER_RE.match(after):
+            return row
+    return None
+
+
+def _cue_only(t: str) -> bool:
+    """A piece that is only "in a new session" (its cue, no work)."""
+    return not re.sub(
+        r"(?i)\b(?:in|on|a|an|the|start|open|new|another|fresh|separate|session|"
+        r"please|do\s+this|for\s+this)\b|[\W_]+",
+        "",
+        t,
+    )
+
+
+def _to_target(pieces: list, target: dict, rows: list, text: str = "") -> list:
+    """Home's rule while it talks to a session (``target``): a piece goes to
+    it unless its words leave it on a clear lead, and never anywhere else
+    on less. A clear lead: another session talked to by name ("tell
+    refund-api to ...", "@refund-api ...", "refund-api: ..."), a choice
+    picked by hand, a new session or your list asked for at the start of
+    the piece ("new session: ...", "remind me ...", "idea: ...", "every
+    monday ..."), opening a named session, or a question to MindFlock
+    itself (help, a command, what needs you). Another session only
+    mentioned ("the badge looks off on refund-api too"), named nearly, or
+    one of its files pasted is no clear lead: the line stays with the
+    session talked to, without a question (the field and its Send button
+    name it). A question that names no session ("why did the ci fail") is
+    for the session talked to too."""
+    title = str((target or {}).get("title") or "")
+    if not title:
+        return pieces
+    new_asked = any(
+        _NEW_CUE_RE.search(str(p.get("quote") or p.get("text") or ""))
+        for p in pieces
+        if isinstance(p, dict)
+    ) or bool(_NEW_CUE_RE.search(text))
+    if new_asked and len(pieces) > 1:
+        # "in a new session, write ...": the cue alone is no piece of work.
+        pieces = [
+            p
+            for p in pieces
+            if not (isinstance(p, dict) and _cue_only(str(p.get("text") or "")))
+        ] or pieces
+    one = len(pieces) == 1
+    cands = None
+    out = []
+    for p in pieces:
+        if not isinstance(p, dict):
+            out.append(p)
+            continue
+        # Why it stays, when it names another session that is no clear
+        # lead (counted by the replay; the place is the same).
+        stays = ""
+        said = str(p.get("text") or "")
+        quote = str(p.get("quote") or said)
+        whole = text if one else quote
+        look = str(p.get("look") or "")
+        if look:
+            named = _pr.named_inside(text, rows)[0]
+            if named is not None and _pr._name(named) == look:
+                _rule("opens a named session")
+                out.append(p)
+                continue
+            p = {k: v for k, v in p.items() if k not in ("look", "look_tab")}
+        ask = p.get("ask")
+        if ask is not None and ask != "status":
+            _rule("a question to MindFlock")
+            out.append(p)
+            continue
+        p.pop("ask", None) if ask == "status" else None
+        to = p.get("to") if isinstance(p.get("to"), dict) else None
+        kind = (to or {}).get("kind")
+        if p.get("how") == "picked" and (to or p.get("choices")):
+            _rule("picked by hand")
+            out.append(p)
+            continue
+        row = _talked_to(quote, rows) or (_talked_to(text, rows) if one else None)
+        if row is not None:
+            other = _pr._name(row)
+            if other != title:
+                _rule("talked to by name")
+                if not (kind == "session" and to.get("title") == other):
+                    p = dict(
+                        p,
+                        to=_pr.place_session(other),
+                        confidence="high",
+                        why="You named %s." % other,
+                        how="name",
+                        choices=[],
+                    )
+                out.append(p)
+                continue
+        else:
+            named = _pr.named_inside(quote, rows)[0] or (
+                _pr.named_inside(text, rows)[0] if one else None
+            )
+            if named is not None and _pr._name(named) != title:
+                stays = "a name mentioned: the session talked to"
+            elif (
+                kind == "session"
+                and p.get("how") == "name"
+                and to.get("title") != title
+            ):
+                stays = "a near name: the session talked to"
+        if new_asked and _NEW_CUE_RE.search(whole):
+            fresh = (
+                to
+                if kind == "new"
+                else next(
+                    (c for c in p.get("choices") or [] if c.get("kind") == "new"), None
+                )
+            )
+            if fresh is not None:
+                _rule("a new session asked for")
+                out.append(
+                    p
+                    if kind == "new"
+                    else dict(
+                        p,
+                        to=fresh,
+                        confidence="high",
+                        why="You asked for a new session.",
+                        how="cue",
+                        choices=[],
+                    )
+                )
+                continue
+        if kind in ("remind", "schedule", "idea") and _LIST_LEAD_RE.search(whole):
+            _rule("your list asked for")
+            out.append(p)
+            continue
+        if kind in ("ticket", "repo") and p.get("how") in ("name", "cue"):
+            _rule("a ticket or project named")
+            out.append(p)
+            continue
+        if not stays and "/" in said:
+            cands = _pr.candidates(rows) if cands is None else cands
+            path = _pr._path_piece(said, cands)
+            other = str(((path or {}).get("to") or {}).get("title") or "")
+            if other and other != title:
+                stays = "a file of another session: the session talked to"
+        _rule(stays or "the session talked to")
+        out.append(
+            dict(
+                p,
+                to=_pr.place_session(title),
+                confidence="high",
+                why="Talking to %s." % _pr.place_words(_pr.place_session(title)),
+                how="target",
+                choices=[],
+            )
+        )
+    return out
+
+
+def _talking_here(payload: dict, target: Optional[dict]) -> dict:
+    """The payload :func:`_focus` reads: the session Home talks to stands in
+    for the one on screen when the page sent none."""
+    if target and target.get("title") and not str(payload.get("here") or "").strip():
+        return dict(payload, here=target["title"])
+    return payload
+
+
 def _learn(text: str, was: Optional[dict], now: Optional[dict]) -> None:
     """A place changed by hand: the words count less for the session it
     showed and more for the one picked (core.session_topics ``learn``)."""
@@ -321,11 +639,20 @@ def _split(
     likely: Optional[dict] = None,
     projects: Optional[list] = None,
     computers: Optional[list] = None,
+    target: Optional[dict] = None,
 ) -> list:
     """:func:`core.prompt_router.split` with the real model. Shared-file
     codes (a pasted picture) sit out the split and go back into their
-    pieces (core.route_codes)."""
-    guess = _pr.with_like_work(_guess_for(here, likely), rows, projects)
+    pieces (core.route_codes). ``target``: who Home is talking to
+    (:func:`_target`, :func:`_to_target`)."""
+    if target and "session" not in text.lower():
+        # Talking to one session, new work is only ever asked for ("new
+        # session: ..."): where it would run is not worked out.
+        def guess(t: str) -> Optional[dict]:
+            return None
+
+    else:
+        guess = _pr.with_like_work(_guess_for(here, likely), rows, projects)
 
     def words(t: str) -> list:
         pieces = _pr.split(
@@ -341,9 +668,13 @@ def _split(
             pieces = _pr.hold_unclear(pieces, rows, here or likely)
         return _pr.hold_guesses(pieces, guess) if _pr.ask_first() else pieces
 
-    return _remembered(
+    pieces = _remembered(
         _alone_follows(_by_paths(_route_codes.split_keeping(text, words), rows), rows)
     )
+    if not target:
+        return pieces
+    with _pr.line_memo():
+        return _to_target(pieces, target, rows, text)
 
 
 def _remembered(pieces: list) -> list:
@@ -1160,6 +1491,7 @@ def _record(piece: dict, target: str, new: bool, status: str) -> None:
                 "confidence": piece.get("confidence"),
                 "status": status,
                 "person": _WHO.get(),
+                "acted": _ACTED.get() or None,
             }
         )
     except Exception:  # noqa: BLE001 — the history is a nicety
@@ -1177,6 +1509,9 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
     text = str(piece.get("text") or "")
     # Kept at Enter for a computer that was off (:func:`_keep_files`).
     carry = piece.get("carry") if request is None else None
+    if kind == "session" and isinstance(to.get("start_of"), dict):
+        # Start right: a detail for a start still waiting at its questions.
+        return await _join_start(piece, request)
     if kind == "session":
         titles = [to.get("title")] + list(to.get("also") or [])
         queued: Dict[str, str] = {}
@@ -1199,9 +1534,7 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                 if status >= 300:
                     there, name = title.split("::", 1)
                     errors.append(
-                        body.get("error")
-                        or "%s on %s did not take it (it answered %s)"
-                        % (name, there, status)
+                        body.get("error") or _pr.refused_words(name, there, status)
                     )
                     continue
                 queued[title] = str(body.get("id") or "")
@@ -1320,9 +1653,12 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
         # Gone by itself with a question still open: the agent is told the
         # answers may come later (they are typed in as they come).
         late = full and isinstance(st, dict) and st.get("step") == "asking"
+        # The details sent while it waited go in with it.
+        whole = _sr.with_details(text, st)
+        added = whole[len(text) :].strip()
         if kind == "new":
             status, body = await _start_new(
-                _sr.first_prompt(text, kept, late) if full else text,
+                _sr.first_prompt(whole, kept, late) if full else whole,
                 str(to.get("repo_path") or ""),
                 piece.get("start_anyway") is True,
                 request,
@@ -1344,10 +1680,10 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                 to,
                 request,
                 plan=_sr.ROUTE_ID,
-                extra_prompt=_sr.first_prompt("", kept, late).strip(),
+                extra_prompt=_sr.first_prompt(added, kept, late).strip(),
             )
         else:
-            status, body = await _start_ticket(to, request)
+            status, body = await _start_ticket(to, request, extra_prompt=added)
         if status >= 300:
             fields = {"error": str(body.get("error") or "HTTP %d" % status)}
             if body.get("memory_confirm"):
@@ -1355,9 +1691,16 @@ async def _land(piece: dict, request) -> Tuple[str, dict]:
                     body.get("message") or "This computer is short of memory"
                 )
                 fields["memory_confirm"] = True
+            await asyncio.to_thread(
+                _settle_joined,
+                st,
+                "failed",
+                error="It did not start: " + fields["error"],
+            )
             return "failed", fields
         title = str(body.get("title") or body.get("session") or "")
         result = {"session": title, "since": asked}
+        await asyncio.to_thread(_settle_joined, st, "sent", result={"session": title})
         if full:
             result["start_right"] = True
             try:
@@ -1592,6 +1935,9 @@ async def _reverse(piece: dict, request) -> Tuple[Optional[str], List[str]]:
     to = piece.get("to") or {}
     res = piece.get("result") or {}
     kind = to.get("kind")
+    if kind == "session" and res.get("joined"):
+        # Start right: a detail kept on a start that has not gone yet.
+        return await asyncio.to_thread(_unjoin, res), []
     if kind == "session":
         if res.get("answered"):
             return (
@@ -1717,12 +2063,11 @@ async def _go(batch_id: str, piece_id: str, request, now=None) -> None:
     if piece is None:
         return
     try:
-        who = str(
-            (await asyncio.to_thread(_pr.get_batch, batch_id)).get("person") or ""
-        )
+        batch = await asyncio.to_thread(_pr.get_batch, batch_id)
     except Exception:  # noqa: BLE001 — unknown: the shared history, as before
-        who = ""
-    _WHO.set(who)
+        batch = {}
+    _WHO.set(str(batch.get("person") or ""))
+    _ACTED.set(float(batch.get("at") or 0))
     try:
         state, fields = await _land(piece, request)
     except Exception as err:  # noqa: BLE001 — a crash is a failed piece, said
@@ -1760,6 +2105,12 @@ async def send_later() -> int:
             continue
         to = dict(piece.get("to") or {})
         to.pop("when_back", None)
+        try:
+            batch = await asyncio.to_thread(_pr.get_batch, batch_id)
+        except Exception:  # noqa: BLE001
+            batch = {}
+        _WHO.set(str(batch.get("person") or ""))
+        _ACTED.set(float(batch.get("at") or 0))
         try:
             state, fields = await _land(dict(piece, to=to), None)
         except Exception as err:  # noqa: BLE001 — said, never a stuck piece
@@ -1968,6 +2319,9 @@ def _sized(pieces: list, payload: dict) -> None:
         way = "auto"
     hint = payload.get("ticket") if isinstance(payload.get("ticket"), dict) else None
     for p in pieces:
+        # A held line picked (or moved) onto a new session later is sized
+        # then, the same way (:func:`_resized`).
+        p["sized"] = way
         to = p.get("to") or {}
         kind = to.get("kind")
         if kind not in ("new", "ticket") or to.get("device") or p.get("start"):
@@ -1991,6 +2345,254 @@ def _first_start_due() -> bool:
         return bool(_fs.due())
     except Exception:
         return False
+
+
+def _resized(p: dict, place: dict) -> None:
+    """Under the store's lock, a piece given a new place by hand (a pick out
+    of "Not sure where this goes", a move): one that now starts work is
+    sized as :func:`_sized` would have at Enter, when its send was sized;
+    one that no longer starts work loses its start (no interview for a line
+    sent to a session)."""
+    starts = place.get("kind") in ("new", "ticket") and not place.get("device")
+    if not starts:
+        p.pop("start", None)
+        return
+    way = p.get("sized")
+    if not way or isinstance(p.get("start"), dict):
+        return
+    words = str(p.get("text") or p.get("quote") or place.get("title") or "")
+    if place.get("kind") == "ticket":
+        words = str(place.get("title") or words)
+    st = _sr.fresh(
+        words, {"type": "", "labels": []} if place["kind"] == "ticket" else None
+    )
+    st["way"] = way if way in _sr.WAYS else "auto"
+    p["start"] = st
+
+
+def _to_waiting_starts(pieces: list, rows: list, person: str) -> list:
+    """A start that waits at its offer, interview or notes (``core.
+    start_right.is_waiting_start``) is a place for the same person's next
+    words: scored by the router's own scorer (core.session_topics ``rank``)
+    beside the sessions, as the session it is about to be. Sure, a line that
+    was going to start new work (or was held) goes there without asking;
+    likely, it is held with that start offered first. A line placed by a
+    name, an @ or a cue stays where it is. Never a second session for the
+    same work."""
+    waiting = []
+    try:
+        for b in _pr.batches():
+            if str(b.get("person") or "") != person:
+                continue
+            for p in b.get("pieces") or []:
+                if _sr.is_waiting_start(p):
+                    waiting.append((b["id"], p))
+    except Exception:  # noqa: BLE001 — no history: no waiting starts
+        return pieces
+    if not waiting:
+        return pieces
+    live = [r for r in rows if isinstance(r, dict) and r.get("title")]
+    names = {str(r["title"]) for r in live}
+    # A project's name says which project, not which work ("in acme-web").
+    projects = {_pr._repo(r) for r in live} | {
+        str((p.get("to") or {}).get("repo_name") or "") for _b, p in waiting
+    }
+    starts = []
+    for bid, p in waiting:
+        to = p.get("to") or {}
+        text = str(p.get("text") or p.get("quote") or "")
+        title = str(to.get("title") or "") or (
+            _router_routes._session_create.title_from_prompt(text) or ""
+        )
+        if not title or title in names:
+            continue
+        place = _pr.place_session(title)
+        place["start_of"] = {"batch": bid, "piece": str(p.get("id") or "")}
+        starts.append(
+            (
+                {"title": title, "task": _no_projects(text, projects), "topics": {}},
+                place,
+            )
+        )
+    if not starts:
+        return pieces
+
+    def own(place: dict) -> dict:
+        # Each detail its own token: it is kept, taken back and told by it.
+        return dict(place, start_of=dict(place["start_of"], detail=uuid.uuid4().hex))
+
+    out = []
+    for piece in pieces:
+        to = piece.get("to")
+        open_ = to is None or (
+            isinstance(to, dict)
+            and (
+                (to.get("kind") == "new" and not to.get("named"))
+                or (to.get("kind") == "session" and piece.get("how") == "words")
+            )
+        )
+        text = str(piece.get("text") or piece.get("quote") or "")
+        if (
+            not open_
+            or not text.strip()
+            or (_pr.opens_new_work(text) and _sr.size(text)["size"] == _sr.FEATURE)
+        ):
+            # A feature of its own is new work, not a detail of another.
+            out.append(piece)
+            continue
+        try:
+            ranked = _topics.rank(
+                _no_projects(text, projects), live + [r for r, _pl in starts], here=""
+            )
+        except Exception:  # noqa: BLE001 — unscored: as the router placed it
+            out.append(piece)
+            continue
+        mine = [f for f in ranked if any(f["row"] is r for r, _pl in starts)]
+        best = mine[0] if mine else None
+        if best is None or best["evidence"] < _topics.LIKELY_MIN:
+            out.append(piece)
+            continue
+        place = next(pl for r, pl in starts if r is best["row"])
+        title = place["title"]
+        if best is ranked[0] and best["sure"]:
+            out.append(
+                dict(
+                    piece,
+                    to=own(place),
+                    confidence="high",
+                    how="words",
+                    why=_sr.joined_words(title),
+                    choices=[],
+                )
+            )
+            continue
+        if to is not None and to.get("kind") == "session":
+            # Placed on a session by its words, and the waiting start is
+            # only likely: the router's place stands.
+            out.append(piece)
+            continue
+        others = [c for c in piece.get("choices") or [] if isinstance(c, dict)]
+        if to is not None:
+            others = [to] + others
+        others = [c for c in others if not _pr._same_place(c, place)]
+        out.append(
+            dict(
+                piece,
+                to=None,
+                confidence="low",
+                why="It may be more for %s, which has not started yet." % title,
+                choices=[own(place)] + others[:3],
+            )
+        )
+    return out
+
+
+def _no_projects(text: str, projects) -> str:
+    """``text`` without the project names in it."""
+    for name in projects or ():
+        if name:
+            text = re.sub(
+                r"(?<![\w-])%s(?![\w-])" % re.escape(name), " ", text, flags=re.I
+            )
+    return text
+
+
+def _join(ref: dict, text: str) -> dict:
+    """Keep ``text`` on the waiting start ``ref`` → ``{"joined": True}``,
+    or what it is now (``{"state", "session"}``) when it no longer waits."""
+    out: dict = {}
+
+    def fn(p, _b):
+        if _sr.is_waiting_start(p):
+            _sr.join_detail(p["start"], text, ref.get("detail") or "")
+            out["joined"] = True
+            return
+        out["state"] = str(p.get("state") or "")
+        out["session"] = str((p.get("result") or {}).get("session") or "")
+
+    _pr.change_piece(ref["batch"], ref["piece"], fn)
+    return out
+
+
+async def _join_start(piece: dict, request) -> Tuple[str, dict]:
+    """Land a detail on the start it was placed with: kept on it while it
+    waits (it goes into the first prompt), sent to its session once it
+    started, refused in words when it was taken back."""
+    to = piece.get("to") or {}
+    ref = to["start_of"]
+    title = str(to.get("title") or "")
+    try:
+        got = await asyncio.to_thread(_join, ref, str(piece.get("text") or ""))
+    except _pr.DispatchError:
+        got = {"state": "undone"}
+    if got.get("joined"):
+        _record(piece, title, False, "queued")
+        return "queued", {"result": {"queued": {}, "joined": dict(ref, title=title)}}
+    if got.get("session") and got.get("state") in ("sent", "queued"):
+        # It started meanwhile: the detail goes to it like any message.
+        return await _land(dict(piece, to=_pr.place_session(got["session"])), request)
+    if got.get("state") in ("sending", "stopping"):
+        return "failed", {
+            "error": "%s is starting right now: send it again in a moment." % title
+        }
+    return "failed", {
+        "error": "%s was taken back before it started: Move this where it goes." % title
+    }
+
+
+def _unjoin(res: dict) -> Optional[str]:
+    """Undo of a detail kept on a waiting start → None, or why not."""
+    ref = res.get("joined") or {}
+    said: dict = {}
+
+    def fn(p, _b):
+        st = p.get("start")
+        if p.get("state") == "waiting" and isinstance(st, dict):
+            said["ok"] = _sr.drop_detail(st, ref.get("detail", ""))
+
+    try:
+        _pr.change_piece(ref.get("batch", ""), ref.get("piece", ""), fn)
+    except _pr.DispatchError:
+        return None  # the start is gone: nothing holds the detail
+    if said:
+        return None
+    return "%s already started with it." % (ref.get("title") or "It")
+
+
+def _settle_joined(st: Optional[dict], state: str, **fields) -> None:
+    """The details kept on a start, once it went (``sent``, with its
+    session), failed or was taken back: each one's own piece says so."""
+    keys = {
+        str(d.get("key"))
+        for d in (st or {}).get("details") or []
+        if isinstance(d, dict) and d.get("key")
+    }
+    if not keys:
+        return
+
+    def fn(p, _b):
+        joined = (p.get("result") or {}).get("joined") or {}
+        if p.get("state") != "queued" or joined.get("detail") not in keys:
+            return
+        p["state"] = state
+        p["goes_at"] = None
+        for k, v in fields.items():
+            p[k] = v
+
+    try:
+        found = [
+            (b["id"], p["id"])
+            for b in _pr.batches()
+            for p in b.get("pieces") or []
+            if ((p.get("result") or {}).get("joined") or {}).get("detail") in keys
+        ]
+    except Exception:  # noqa: BLE001 — no history: nothing to say
+        return
+    for bid, pid in found:
+        try:
+            _pr.change_piece(bid, pid, fn)
+        except Exception:  # noqa: BLE001 — a cleared history: nothing to say
+            continue
 
 
 #: What a person may do to a start (``POST …/start``).
@@ -2401,9 +3003,22 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     rows = await asyncio.to_thread(_session_rows, request)
     extra = await _where(payload, rows)
     comps = await asyncio.to_thread(_computers)
-    with _topics.context(**_focus(payload, rows, _person(request))):
+    person = _person(request)
+    talking = await asyncio.to_thread(_target, payload, rows, person)
+    applied = talking if "target" in payload else None
+    with _topics.context(
+        **_focus(_talking_here(payload, applied), rows, person),
+        words=not applied,
+    ):
         pieces = await asyncio.to_thread(
-            _split, text, rows, tickets, settings, **_with_computers(comps), **extra
+            _split,
+            text,
+            rows,
+            tickets,
+            settings,
+            **_with_computers(comps),
+            **extra,
+            **({"target": applied} if applied else {}),
         )
     pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
     pieces = _mark_here(await _places_there(pieces, comps), comps)
@@ -2419,9 +3034,44 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
                     **{k: p[k] for k in extra_keys if p.get(k)},
                 )
                 for p in pieces
-            ]
+            ],
+            # Who Home is talking to (what its field shows), or null.
+            "target": talking or None,
         }
     )
+
+
+@router.get("/api/dispatch/target")
+async def dispatch_target(request: Request) -> JSONResponse:
+    """Who Home is talking to → ``{"target": {"title", "since", "lapses_at",
+    "how"} | null, "quiet_s"}`` (:func:`_target`)."""
+    refused = _refused(request)
+    if refused is not None:
+        return refused
+    rows = await asyncio.to_thread(_session_rows, request)
+    got = await asyncio.to_thread(_target, {}, rows, _person(request))
+    return JSONResponse({"target": got or None, "quiet_s": TARGET_QUIET_S})
+
+
+@router.post("/api/dispatch/target")
+async def dispatch_set_target(payload: dict, request: Request) -> JSONResponse:
+    """Talk to another session, or to none: ``{"title": "<session>"}``, or
+    ``{"title": ""}`` for Best place until the next send. One press on
+    Home's field. → as ``GET /api/dispatch/target``."""
+    refused = _refused(request)
+    if refused is not None:
+        return refused
+    payload = payload if isinstance(payload, dict) else {}
+    title = str(payload.get("title") or "").strip()
+    rows = await asyncio.to_thread(_session_rows, request)
+    if title and not any(
+        str(r.get("title") or "") == title and not r.get("closed") for r in rows
+    ):
+        return _bad("no open session is called that")
+    person = _person(request)
+    await asyncio.to_thread(_pr.target_set, person, title)
+    got = await asyncio.to_thread(_target, {}, rows, person)
+    return JSONResponse({"target": got or None, "quiet_s": TARGET_QUIET_S})
 
 
 @router.post("/api/dispatch")
@@ -2461,14 +3111,29 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         if why:
             return _bad(why)
     else:
-        with _topics.context(**_focus(payload, rows, _person(request))):
+        person = _person(request)
+        applied = None
+        if "target" in payload:
+            applied = await asyncio.to_thread(_target, payload, rows, person)
+        with _topics.context(
+            **_focus(_talking_here(payload, applied), rows, person),
+            words=not applied,
+        ):
             pieces = await asyncio.to_thread(
-                _split, text, rows, tickets, settings, **_with_computers(comps), **extra
+                _split,
+                text,
+                rows,
+                tickets,
+                settings,
+                **_with_computers(comps),
+                **extra,
+                **({"target": applied} if applied else {}),
             )
         pieces = _onto(pieces, comps, str(payload.get("computer") or ""))
     pieces = _mark_here(await _places_there(pieces, comps), comps)
     if not pieces:
         return _bad("nothing to send")
+    pieces = _to_waiting_starts(pieces, rows, _person(request))
     _sized(pieces, payload)
     try:
         batch = await asyncio.to_thread(
@@ -2552,6 +3217,10 @@ async def dispatch_undo(batch_id: str, piece_id: str, request: Request):
     except _pr.DispatchError as err:
         return _err(err)
     if not took:
+        # A start taken back while it waited: the details kept on it too.
+        await asyncio.to_thread(
+            _settle_joined, out["piece"].get("start"), "undone", reached=False
+        )
         return _answer(out)
     why, typed = await _reverse_safely(out["piece"], request)
     if why is None:
@@ -2748,6 +3417,7 @@ async def _move(
             p["stopping"] = stopping
         if start_anyway:
             p["start_anyway"] = True
+        _resized(p, place)
 
     try:
         out = await asyncio.to_thread(_pr.change_piece, batch_id, piece_id, place_it)

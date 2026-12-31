@@ -73,6 +73,10 @@
     {"text": "Allow guests to view a project read-only", "ticket": {"type": "story", "labels": ["enhancement"]}, "want": "feature"},
     {"text": "Notification preferences", "ticket": {"type": "task", "labels": ["feature"]}, "want": "feature"},
     {"text": "Bulk edit for products", "ticket": {"type": "story", "labels": []}, "want": "feature"},
-    {"text": "Add a status page for the API", "ticket": {"type": "task", "labels": []}, "want": "feature"}
+    {"text": "Add a status page for the API", "ticket": {"type": "task", "labels": []}, "want": "feature"},
+    {"text": "Add dark mode", "want": "feature"},
+    {"text": "support a high contrast theme for the reader", "want": "feature"},
+    {"text": "fix the dark mode contrast on the buttons", "want": "small"},
+    {"text": "the theme toggle is misaligned on mobile", "want": "small"}
   ]
 }

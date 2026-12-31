@@ -90,6 +90,10 @@ export interface LegStart {
   late?: boolean;
   /** The words for that: "Started without the notes: answer any time and the agent is told". */
   words?: string;
+  /** Its agent has not begun the route's first stop after a while:
+   * "<name> has not started: …", and what to do (`stalled_how`). */
+  stalled?: string;
+  stalled_how?: string;
 }
 
 export interface HomeConfirm {
@@ -305,24 +309,22 @@ export function needsYou(e: HomeEntry, answered?: AnsweredHere): boolean {
   return !asks.length || asks.some((l) => !answered(legRowTitle(l)));
 }
 
-/** Home counts only its own parts that wait on you (Needs you counts every
- * session), so it says so: "1 of yours needs you", "2 of yours here need
- * you". */
-export function needsWords(n: number, here = false): string {
-  return n + " of yours" + (here ? " here" : "") + (n === 1 ? " needs you" : " need you");
+/** "1 needs you", "10 need you": THE count (lib/oneList, the server's one
+ * list, Home's own questions among its cards), never one of Home's own. */
+export function needsWords(n: number): string {
+  return n + (n === 1 ? " needs you" : " need you");
 }
 
-/** The line under "Home" in the session list: "1 of yours needs you · 5
- * working". */
-export function homeRowLine(entries: HomeEntry[], answered?: AnsweredHere): string {
-  let needs = 0;
+/** The line under "Home" in the session list: "10 need you · 5 working" —
+ * `need` is THE count (lib/oneList); the working ones are Home's sends
+ * still on their way. */
+export function homeRowLine(entries: HomeEntry[], need: number, answered?: AnsweredHere): string {
   let working = 0;
   for (const e of entries) {
-    if (needsYou(e, answered)) needs++;
-    else if (e.state === "working") working++;
+    if (!needsYou(e, answered) && e.state === "working") working++;
   }
   const parts: string[] = [];
-  if (needs) parts.push(needsWords(needs));
+  if (need > 0) parts.push(needsWords(need));
   if (working) parts.push(working + " working");
   return parts.join(" · ");
 }

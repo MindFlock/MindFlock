@@ -1,20 +1,23 @@
 /** Home: one pane for every computer (HOME-DESIGN.md, layout A). Read from
- * top to bottom it is the thread of everything typed in Home, the top box,
- * New and the phone, oldest first, opening at the newest; what needs you is
- * one line above it, pressed to step through. In the lazy chunk
- * (lazyPages.ts): the grid's Home pane and the phone draw it from there. */
+ * top to bottom it is what needs you (the server's one list, the same cards
+ * and number as Needs you: decisions/HomeNeeds), then the thread of
+ * everything typed in Home, the top box, New and the phone, oldest first,
+ * opening at the newest. In the lazy chunk (lazyPages.ts): the grid's Home
+ * pane and the phone draw it from there. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../icons";
 import { Button } from "../ui/Button";
 import { clockWords } from "../../lib/tileState";
 import { fetchEarlier, useHome } from "./useHome";
 import { EntryView, type EntryProps } from "./HomeThread";
-import { needsWords, needsYou, legRowTitle, type AnsweredHere, type HomeAgent, type HomeComputer, type HomeHost, type HomeLeg } from "./homeApi";
+import { needsYou, legRowTitle, type AnsweredHere, type HomeAgent, type HomeComputer, type HomeHost, type HomeLeg } from "./homeApi";
 import { ConfirmBlock, LegActs, LegAnswer, ReplyActs, openHomeAgent, useAnsweredHere } from "./homeActs";
 import { HomeField, PendingSends } from "./HomeField";
 import { StartLine } from "../firstrun/StartLine";
 import { onHomeAt, peekHomeAt, takeHomeAt } from "./homeOpen";
+import { HomeNeeds } from "../decisions/HomeNeeds";
+import { useOneCount } from "../../lib/oneList";
 import "./home.css";
 
 /** Every computer Home knows, the home computer first. */
@@ -43,16 +46,17 @@ export function AgentLine({ agent, here }: { agent: HomeAgent; here: boolean }) 
   );
 }
 
-/** "Lives on mac-mini" and a dot per computer; a computer older than 1.0
- * shows its version (it sends and is sent to, but holds no Home). */
+/** "Lives on this computer" (or "Lives on mac-mini") and a dot per OTHER
+ * computer; a computer older than 1.0 shows its version (it sends and is
+ * sent to, but holds no Home). Home's own computer is named once, never
+ * again as a dot beside it (whole-day judge, fault 19: three times). */
 export function HomeTop({ host, agent }: { host: HomeHost; agent: HomeAgent }) {
-  const all = homeComputers(host);
+  const all = homeComputers(host).filter((c) => c.name !== host.computer);
   return (
     <div className="home-top">
       <div className="home-comps">
-        <span className={"home-comps-home" + (host.on ? "" : " is-off")}>
-          Lives on {host.computer}
-          {host.this_computer ? " (this one)" : ""}
+        <span className={"home-comps-home" + (host.on ? "" : " is-off")} title={host.computer}>
+          {host.this_computer ? "Lives on this computer" : "Lives on " + host.computer}
           {host.on ? "" : " · off"}
         </span>
         <span className="home-comps-all">
@@ -99,19 +103,6 @@ export function OffBanner({ host }: { host: HomeHost }) {
         {host.pending ? " " + host.pending + " sent from here wait to join." : ""}
       </div>
     </div>
-  );
-}
-
-/** What needs you, as ONE line: "2 need you", pressed to step to the next
- * one in the thread (never a stack of rows over it). */
-export function NeedsLine({ count, onStep }: { count: number; onStep: () => void }) {
-  if (!count) return null;
-  return (
-    <button type="button" className="home-needs" onClick={onStep} title="Show the next one that needs you">
-      <span className="home-needs-dot" aria-hidden="true" />
-      {needsWords(count, true)}
-      <span className="home-muted">· show</span>
-    </button>
   );
 }
 
@@ -225,20 +216,9 @@ export function HomeView({
   const [current, setCurrent] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
   const [earlier, setEarlier] = useState<"" | "busy" | "failed">("");
-
-  // Step to the next one that needs you, newest first, round again.
-  const step = useCallback(() => {
-    if (!waiting.length) return;
-    const order = waiting.slice().reverse();
-    const at = current ? order.indexOf(current) : -1;
-    const next = order[(at + 1) % order.length];
-    setCurrent(next);
-    const el = scroller.current?.querySelector<HTMLElement>('[data-id="' + CSS.escape(next) + '"]');
-    el?.scrollIntoView({ block: "center" });
-    // A part not sure where it goes: the keyboard on its first place, so 1
-    // to 4 pick at once.
-    el?.querySelector<HTMLButtonElement>("button.home-held-row")?.focus({ preventScroll: true });
-  }, [waiting, current]);
+  // What needs you, everywhere one number (lib/oneList): while anything
+  // waits, Home's first screen is that list, not the first-day words.
+  const needCount = useOneCount()?.count || 0;
   useEffect(() => {
     if (current && !waiting.includes(current)) setCurrent(null);
   }, [waiting, current]);
@@ -280,18 +260,11 @@ export function HomeView({
     );
   };
 
-  // Folded, the needs line is the one line: pressed, the thread comes back
-  // on the one that needs you.
-  const unfoldTo = () => {
-    onUnfold?.();
-    requestAnimationFrame(step);
-  };
-
   return (
     <div className={"home" + (folded ? " is-folded" : "")} aria-label="Home">
       <HomeTop host={host} agent={agent} />
-      <NeedsLine count={waiting.length} onStep={folded ? unfoldTo : step} />
-      {folded && !waiting.length && entries.length ? (
+      <HomeNeeds compact={folded} />
+      {folded && entries.length ? (
         <button type="button" className="home-fold" onClick={onUnfold} title="Escape">
           Your thread · show
         </button>
@@ -306,7 +279,7 @@ export function HomeView({
               </Button>
             </div>
           ) : null}
-          {entries.length === 0 ? <FirstDay /> : null}
+          {entries.length === 0 && !needCount ? <FirstDay /> : null}
           {thread.map((e) => (
             <EntryView key={e.id} entry={e} current={e.id === current} needs={waiting.includes(e.id)} homeOff={homeOff} {...entryHooks} />
           ))}

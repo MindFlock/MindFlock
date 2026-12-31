@@ -52,7 +52,7 @@
 import { useUi, type DialogName, type MainView } from "../state/store";
 import { behaviorsHash, openBehaviors, parseBehaviorsHash, type BehaviorsTarget } from "./behaviorsFocus";
 import { legacyFlightsRoute } from "./flights";
-import { wentElsewhere } from "./wentElsewhere";
+import { leftHome, wentElsewhere } from "./wentElsewhere";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
 import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
@@ -336,10 +336,20 @@ export function installSurfaceHash(win: Window = window): () => void {
   const unsub = useUi.subscribe((s, prev) => {
     if (s.openDialog === prev.openDialog && s.dialogTarget === prev.dialogTarget) {
       // Only the view moved: it shows in the URL unless a surface owns it
-      // (then closing that surface lands on the view's hash).
+      // (then closing that surface lands on the view's hash). Out of Home
+      // (#home) it takes an entry of its own: Back is Home again.
       const v = viewHash(s);
       if (v === viewHash(prev) || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
-      if (v !== loc.hash) replace(v);
+      if (v === loc.hash) return;
+      // Home open large sits on the grid: #home says it (Back onto Home's
+      // entry from another view switches to the grid under it).
+      if (loc.hash === "#home" && v === TERMINALS_HASH && !leftHome()) return;
+      if (!leftHome()) return replace(v);
+      try {
+        hist.pushState(null, "", urlWith(v));
+      } catch {
+        /* a sandboxed frame: the app still works */
+      }
       return;
     }
     const want = hashFor(s.openDialog, s.dialogTarget);
@@ -411,9 +421,10 @@ export function installSurfaceHash(win: Window = window): () => void {
     if (stepping) {
       stepping = false;
       // Back over our surface's entry lands on the view it was opened from:
-      // say the view as it is now.
+      // say the view as it is now. Opened from Home (#home), it lands on
+      // Home again (components/home/homeOpen opens it on this popstate).
       const v = viewHash(ui);
-      if (v !== loc.hash) replace(v);
+      if (v !== loc.hash && loc.hash !== "#home") replace(v);
       return;
     }
     // The person's Back (or Forward) is a change of place: what is open

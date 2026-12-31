@@ -130,4 +130,10 @@ describe("unifiedBody", () => {
     const got = unifiedBody(parseUnifiedDiff(text)).map((l) => l.text);
     expect(got).toEqual(["@@ -0,0 +1,2 @@", "+a", "--- not a header", "Binary files a/img.png and b/img.png differ"]);
   });
+
+  it("drops the header of one file's segment too, which comes without its diff --git line (fault 20)", () => {
+    const seg = splitDiffByFile(["diff --git a/CHANGELOG.md b/CHANGELOG.md", "index a35858d..9c70168 100644", "--- a/CHANGELOG.md", "+++ b/CHANGELOG.md", "@@ -1,3 +1,5 @@", " # Changelog", "+## 1.4.0"].join("\n"))[0];
+    const got = unifiedBody(parseUnifiedDiff(seg.lines.join("\n"))).map((l) => l.text);
+    expect(got).toEqual(["@@ -1,3 +1,5 @@", " # Changelog", "+## 1.4.0"]);
+  });
 });

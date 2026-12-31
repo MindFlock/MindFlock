@@ -315,7 +315,8 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(sub("couldntDo")).toBe(STOP_LINES.couldntDo);
     // What stops, what stays, how to get it back.
     expect(STOP_LINES.pause).toMatch(/Stops the agent.*Resume/);
-    expect(STOP_LINES.sleep).toMatch(/free memory.*wakes/);
+    // Sleep tells one story (whole-day judge, fault 14): the pane's words.
+    expect(STOP_LINES.sleep).toMatch(/free memory\. Wakes on your next message$/);
     expect(STOP_LINES.close).toMatch(/Recently closed/);
     // Delete keeps a branch whose commits are nowhere else (judge 10 daily 5).
     expect(STOP_LINES.delete).toMatch(/folder.*unsaved work too.*Unmerged commits stay/);

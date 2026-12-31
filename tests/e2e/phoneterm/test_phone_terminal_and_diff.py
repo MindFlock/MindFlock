@@ -238,6 +238,58 @@ def test_the_keys_row_sends_ctrl_c_and_the_arrows(kb, w):
     _wait_text(page, r"phone-42")
 
 
+#: Each key's four edges, 1 px in, and what a press there meets.
+KEY_EDGES = """() => [...document.querySelectorAll('#keys .key')].filter(k => k.offsetWidth).flatMap(k => {
+  const r = k.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+  return [['top', cx, r.top + 1], ['bottom', cx, r.bottom - 1], ['left', r.left + 1, cy], ['right', r.right - 1, cy]]
+    .filter(([, x]) => x >= 0 && x < innerWidth)
+    .map(([side, x, y]) => { const t = document.elementFromPoint(x, y);
+      return k.contains(t) ? '' : k.dataset.key + ' ' + side + ': ' + (t ? t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0] : 'nothing'); });
+}).filter(Boolean)"""
+
+#: Where xterm's hidden text box is, and the box it lies in.
+HELPER = """() => { const ta = document.querySelector('#term .xterm-helper-textarea');
+  const r = ta.getBoundingClientRect(), s = document.querySelector('#term .xterm-screen').getBoundingClientRect();
+  return {focused: document.activeElement === ta, l: r.left, t: r.top, b: r.bottom, sr: s.right, sb: s.bottom}; }"""
+
+
+@pytest.mark.parametrize("w", WIDTHS)
+def test_the_terminals_hidden_text_box_never_takes_a_keys_press(kb, w):
+    """xterm keeps a hidden text box at the cursor, a cell's size; with
+    Linux's fonts the cell at the last row reached into the keys row and
+    took "Arrow up"'s edge. The cursor at the last row and column, the
+    terminal tapped (the box has focus: the phone's keyboard path), the box
+    then made as tall as any font could make it: every key's edges are the
+    key's own."""
+    page = _phone(kb, w)
+    _open_from_list(page, "worker-api")
+    _tab(page, "shell")
+    _wait_live(page, 1)
+    page.wait_for_timeout(1500)
+    _type_line(page, "clear; printf '\\033[999;999H'; sleep 60")
+    page.wait_for_timeout(1200)
+    page.locator("#term .xterm-screen").tap()
+    # At the cursor once xterm has drawn it there: the last row and column.
+    at_end = "(a => a.b > a.sb - 40 && a.l > a.sr - 40)((" + HELPER + ")())"
+    try:
+        page.wait_for_function("() => " + at_end, timeout=8000)
+    except _pw.TimeoutError:
+        pass  # the assert below says where it is
+    at = page.evaluate(HELPER)
+    assert at["focused"], "a tap on the terminal gives xterm's text box focus"
+    assert at["b"] > at["sb"] - 40 and at["l"] > at["sr"] - 40, at
+    assert page.evaluate(KEY_EDGES) == []
+    # Any font's cell: from the cursor down past the keys row, and wider.
+    page.evaluate(
+        """() => { const ta = document.querySelector('#term .xterm-helper-textarea');
+          const r = ta.getBoundingClientRect(), k = document.querySelector('#keys').getBoundingClientRect();
+          ta.style.height = (k.bottom - r.top + 20) + 'px';
+          ta.style.width = (k.width) + 'px'; ta.style.left = (parseFloat(ta.style.left) - k.width / 2) + 'px'; }"""
+    )
+    assert page.evaluate(KEY_EDGES) == []
+    _key(page, "ctrl-c")
+
+
 # ---- the diff ------------------------------------------------------------------
 
 
@@ -494,6 +546,51 @@ def test_ctrl_c_pressed_while_output_streams_still_stops_it(kb, fleet):
     # Output lines, not the typed command (which names both).
     lines = [ln.strip() for ln in _term_text(page).splitlines()]
     assert "tick-600" not in lines and "loop-done" not in lines, lines[-12:]
+
+
+def test_no_key_tap_is_lost_while_output_streams_on_a_slow_phone(kb, fleet):
+    """xterm parses output that came just before the finger went down in
+    timed chunks, and on a slow phone that runs into the press: the screen
+    scrolls, and each scroll redraws every row through the selection layer,
+    past the row drawing the press holds. iOS then eats the tap (one in 50
+    on a slow runner; 15 in 15 at 6x CPU here). Every press on the keys row
+    here lands, and the output held meanwhile is drawn after it."""
+    page = _phone(kb, 390)
+    page.goto(fleet.base_url + "/m?s=flaky-ci")
+    expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
+    _tab(page, "shell")
+    _wait_live(page, 1)
+    page.wait_for_timeout(1500)
+    _type_line(
+        page,
+        "for i in $(seq 1 20000); do echo tock-$i; sleep 0.005; done; echo tock-end",
+    )
+    _wait_text(page, r"tock-\d")
+    key = page.locator('#keys .key[data-key="esc"]')
+    key.scroll_into_view_if_needed()
+    _ios_rule(page)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": 6})
+    try:
+        box = key.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        for _ in range(12):
+            page.mouse.down()
+            page.wait_for_timeout(200)
+            page.mouse.up()
+            page.wait_for_timeout(400)
+    finally:
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+    assert page.evaluate("window.__dropped") == 0, "iOS would have eaten a tap"
+    # What came during the presses is drawn after them.
+    before = re.findall(r"tock-(\d+)", _term_text(page))
+    page.wait_for_timeout(1500)
+    after = re.findall(r"tock-(\d+)", _term_text(page))
+    assert after and before and int(after[-1]) > int(before[-1]), (
+        before[-3:],
+        after[-3:],
+    )
+    _key(page, "ctrl-c")
 
 
 # --------------------------------------------------------------------------- #

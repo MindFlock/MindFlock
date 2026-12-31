@@ -1159,8 +1159,8 @@ also fall asleep on their own after `general.sleep_idle_minutes`. `wake` calls
 conversation, and prints `woke <title>` (or `<title> was not asleep`; for a
 session whose agent closed or is held closed it adds that `mindflock resume
 <title>` starts it).
-Opening the session anywhere, or sending it anything, wakes it too — and
-`attach` wakes a sleeper before landing in its tmux. `ls` shows a sleeper's
+Sending it anything wakes it too (opening it in the web or on the phone to
+read does not) — and `attach` wakes a sleeper before landing in its tmux. `ls` shows a sleeper's
 STATE as `asleep`. Titles resolve like `close`. While memory is low `wake`
 is refused with the memory confirm (under `new`); `wake --start-anyway` wakes
 them regardless.

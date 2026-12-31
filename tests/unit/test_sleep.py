@@ -654,7 +654,7 @@ def test_everyday_sleep_off_still_sheds_for_memory_with_one_notice(monkeypatch):
     assert notices[0]["data"]["titles"] == ["a", "b"]
     assert detail.startswith("Memory is low: 2.0 GB free of 20.0 GB")
     assert "2 idle agents were put to sleep: a, b." in detail
-    assert detail.endswith("They wake when you open or message them.")
+    assert detail.endswith("They wake on your next message.")
 
 
 def test_an_everyday_idle_sleep_sends_no_memory_notice(monkeypatch):
@@ -671,7 +671,7 @@ def test_the_memory_notice_reads_for_one_agent():
     text = sleep.memory_notice_text(["a"], "memory is critically low: 0.9 GB free")
     assert text == (
         "Memory is critically low: 0.9 GB free, so 1 idle agent was put to "
-        "sleep: a. It wakes when you open or message it."
+        "sleep: a. It wakes on your next message."
     )
 
 

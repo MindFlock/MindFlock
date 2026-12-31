@@ -43,6 +43,7 @@ model, no network, no text logged.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import contextvars
 import difflib
@@ -119,6 +120,10 @@ W = {
 _FileName = "session_topics.json"
 _LOCK = threading.Lock()
 _DATA: Optional[dict] = None
+#: Each record's changes, counted (:func:`doc_of` builds a row's doc again
+#: when its record's count moves), and the store's reloads.
+_REC_GEN: Dict[str, int] = {}
+_GEN = [0]
 #: How many records each word went into, and how many records there are:
 #: what makes a word common (:func:`common`). Rebuilt when the file loads.
 _DF: Dict[str, int] = {}
@@ -341,6 +346,7 @@ def _load() -> dict:
             data = {}
         if not isinstance(data, dict):
             data = {}
+        _GEN[0] += 1
         data.setdefault("records", {})
         data.setdefault("signals", {})
         data.setdefault("picks", [])
@@ -355,7 +361,66 @@ def _load() -> dict:
     return _DATA
 
 
-def _save() -> None:
+#: The store is written at most this often (seconds). Every send and every
+#: turn's end changes it, and the whole file (two hundred records, tens of
+#: thousands of words: about 1.5 MB) was serialised each time under
+#: :data:`_LOCK`, the lock every preview reads under (test_router_scale:
+#: 68 of its 110 s; past 300 s on a slow runner). A change waits at most
+#: this long on disk; memory is a help, never a failure.
+SAVE_EVERY_S = 2.0
+#: The write waiting for its turn: ``{"timer", "path"}``; and when the last
+#: write was (monotonic). Never yet: long ago, so the first change is written
+#: at once. Not 0: the monotonic clock counts from the machine's start, and a
+#: machine (a CI runner) started less than :data:`SAVE_EVERY_S` ago held even
+#: the first change back.
+_PENDING: dict = {"timer": None, "path": None}
+_LAST_WRITE = [float("-inf")]
+
+
+def _write(path: str) -> None:
+    """Write the store to ``path`` now (``_LOCK`` held)."""
+    _LAST_WRITE[0] = time.monotonic()
+    try:
+        from backend.config.home_guard import guard
+        from backend.fsutil import atomic_write_json
+
+        guard(path)
+        atomic_write_json(path, _load())
+    except Exception:  # noqa: BLE001 — memory is a help, never a failure
+        pass
+
+
+def _flush_locked() -> None:
+    """The waiting write, now (``_LOCK`` held)."""
+    timer, path = _PENDING["timer"], _PENDING["path"]
+    _PENDING["timer"] = _PENDING["path"] = None
+    if timer is not None:
+        timer.cancel()
+    if path:
+        _write(path)
+
+
+def flush() -> None:
+    """Write a change still waiting for its turn (at exit, before a reset)."""
+    with _LOCK:
+        _flush_locked()
+
+
+def _on_timer() -> None:
+    with _LOCK:
+        if _PENDING["timer"] is not None:
+            _PENDING["timer"] = None
+            path = _PENDING["path"]
+            _PENDING["path"] = None
+            if path:
+                _write(path)
+
+
+def _save(at_once: bool = False) -> None:
+    """Write the store: at most every :data:`SAVE_EVERY_S` for the derived
+    words a send or a turn adds (a burst of sends is one write), but ``at_once``
+    for what a person did and the index can't read back — a correction, a
+    pick, a rename, a removal (a crash in those 2 s would lose it)."""
     data = _load()
     now = time.time()
     recs = data["records"]
@@ -371,23 +436,40 @@ def _save() -> None:
     path = store_path()
     if path == os.devnull:
         return
-    try:
-        from backend.config.home_guard import guard
-        from backend.fsutil import atomic_write_json
-
-        guard(path)
-        atomic_write_json(path, data)
-    except Exception:  # noqa: BLE001 — memory is a help, never a failure
-        pass
+    if _PENDING["path"] and _PENDING["path"] != path:
+        _flush_locked()  # another store (a test's): the old one first
+    if at_once:
+        # Whatever waits goes with it: one write.
+        timer = _PENDING["timer"]
+        _PENDING["timer"] = _PENDING["path"] = None
+        if timer is not None:
+            timer.cancel()
+        _write(path)
+        return
+    wait = SAVE_EVERY_S - (time.monotonic() - _LAST_WRITE[0])
+    if wait <= 0 and _PENDING["timer"] is None:
+        _write(path)
+        return
+    _PENDING["path"] = path
+    if _PENDING["timer"] is None:
+        t = threading.Timer(max(wait, 0.05), _on_timer)
+        t.daemon = True
+        _PENDING["timer"] = t
+        t.start()
 
 
 def reset() -> None:
     """Forget what was loaded (tests)."""
     global _DATA
     with _LOCK:
+        _flush_locked()
+        _LAST_WRITE[0] = float("-inf")
         _DATA = None
         _DF.clear()
         _NRECS[0] = 0
+        _GEN[0] += 1
+        _DOCS.clear()
+        _INDEX.clear()
 
 
 def record(title: str) -> Optional[dict]:
@@ -406,6 +488,7 @@ def update(title: str, fn) -> dict:
         rec.pop("closed_at", None)
         fn(rec)
         recs[title] = rec
+        _REC_GEN[title] = _REC_GEN.get(title, 0) + 1
         _save()
         return dict(rec)
 
@@ -420,6 +503,8 @@ def rename_session(old: str, new: str) -> None:
     session for good (the lead's ruling, brief w155)."""
     with _LOCK:
         data = _load()
+        _REC_GEN[old] = _REC_GEN.get(old, 0) + 1
+        _REC_GEN[new] = _REC_GEN.get(new, 0) + 1
         if old in data["records"]:
             rec = data["records"][new] = data["records"].pop(old)
             was = [w for w in (rec.get("was") or []) if w not in (old, new)]
@@ -427,7 +512,7 @@ def rename_session(old: str, new: str) -> None:
         sig = data["signals"]
         for k in [k for k in sig if k.split("\t", 1)[0] == old]:
             sig[new + "\t" + k.split("\t", 1)[1]] = sig.pop(k)
-        _save()
+        _save(at_once=True)
 
 
 def on_removed(title: str, kept: Optional[bool] = None) -> None:
@@ -448,7 +533,7 @@ def on_removed(title: str, kept: Optional[bool] = None) -> None:
             recs[title]["closed_at"] = time.time()
         else:
             recs.pop(title, None)
-        _save()
+        _save(at_once=True)
 
 
 def attach(rows: Iterable) -> List[dict]:
@@ -630,7 +715,7 @@ def learn(text: str, away: str = "", to: str = "") -> None:
                 sig[k] = v  # newest last: the oldest go first
         while len(sig) > SIGNALS_MAX:
             sig.pop(next(iter(sig)))
-        _save()
+        _save(at_once=True)
 
 
 #: Picks remembered (a question answered by hand), newest last, at most
@@ -676,7 +761,7 @@ def remember_pick(
         ]
         picks.append({"terms": ws, "offered": offered, "pick": picked, "at": now})
         del picks[: max(0, len(picks) - PICKS_MAX)]
-        _save()
+        _save(at_once=True)
 
 
 def picked_before(
@@ -707,7 +792,7 @@ def picked_before(
 def clear_picks() -> None:
     with _LOCK:
         _load()["picks"] = []
-        _save()
+        _save(at_once=True)
 
 
 def place_key(place: Optional[dict]) -> str:
@@ -729,7 +814,7 @@ def place_key(place: Optional[dict]) -> str:
 def clear_signals() -> None:
     with _LOCK:
         _load()["signals"] = {}
-        _save()
+        _save(at_once=True)
 
 
 def signals() -> Dict[str, float]:
@@ -751,11 +836,15 @@ def context(
     sent_at: Optional[float] = None,
     sent_text: str = "",
     recent: Optional[List[str]] = None,
+    words: bool = True,
 ):
     """Who is in focus and what time it is, for every :func:`rank` inside
     (Dispatch's split passes them through many helpers). ``sent_at``: the
     focus is not the session on screen but the one the person's last
-    message went to, this long ago (a follow-up goes where that went)."""
+    message went to, this long ago (a follow-up goes where that went).
+    ``words=False``: no session fits by shared words (:func:`rank` is
+    empty): while Home talks to one session, words never take a line
+    elsewhere, so they are not worked out."""
     tok = _CTX.set(
         {
             "here": here or "",
@@ -764,6 +853,7 @@ def context(
             "sent_at": sent_at,
             "sent_text": sent_text or "",
             "recent": list(recent or []),
+            "words": bool(words),
         }
     )
     try:
@@ -815,12 +905,25 @@ def _recent(at: float, now: float, half_h: float = 12.0) -> float:
     return 0.5 + 0.5 * math.exp(-max(0.0, now - float(at)) / (half_h * 3600))
 
 
-def _put(doc: dict, key: str, weight: float, fact: tuple, fade: float = 1.0) -> None:
-    """``doc[key] = (weight, fact, fade)``, the strongest fact kept. ``fade``
-    (at most 1) is how far it has faded with age."""
+def _put(
+    doc: dict,
+    key: str,
+    weight: float,
+    fact: tuple,
+    at: Optional[float] = None,
+    now: float = 0.0,
+) -> None:
+    """``doc[key] = (weight, fact, at)``, the strongest fact kept. ``at``:
+    when it was said, for how far it has faded with age (:func:`faded`);
+    None for what never fades (a name, a task)."""
     old = doc.get(key)
-    if old is None or weight * fade > old[0] * old[2]:
-        doc[key] = (weight, fact, fade)
+    if old is None or weight * faded(at, now) > old[0] * faded(old[2], now):
+        doc[key] = (weight, fact, at)
+
+
+def faded(at: Optional[float], now: float) -> float:
+    """How much of a doc entry's weight is left at ``now`` (1: all)."""
+    return 1.0 if at is None else _recent(at, now)
 
 
 def _name_of(row: dict) -> str:
@@ -855,23 +958,133 @@ def former_names(row: dict, linked: Optional[dict] = None) -> List[str]:
     return out
 
 
+#: Docs built, kept across typed lines (the preview asks at every pause,
+#: over every session): ``key → (record, doc)``.
+_DOCS: Dict[tuple, tuple] = {}
+DOCS_MAX = 4096
+#: A row with no record: one empty one, so its doc is kept too.
+_NO_RECORD: dict = {}
+
+
 def doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
-    """``{term: (weight, fact)}``: what ``row`` is known by. Inside one
-    :func:`context` (one typed line: the router ranks the same rows many
-    times) it is built once per row and second."""
+    """``{term: (weight, fact, at)}``: what ``row`` is known by. Built once
+    while the row's own fields and its record stay the same (how far a word
+    has faded is read at ranking, :func:`faded`): rebuilding every
+    session's doc for every typed line was most of a line's time with 200
+    sessions."""
+    # Within one typed line the same row is ranked many times: by itself.
     c = _CTX.get()
-    cache = c.setdefault("_docs", {}) if c is not None else None
-    # ``linked`` (what other computers sent) is rebuilt by each rank but
-    # is the same within one line: not part of the key.
-    key = (id(row), bool(linked), int(now))
-    if cache is not None:
-        got = cache.get(key)
-        # The row is kept with its doc: its id names no other row meanwhile.
+    near = c.setdefault("_docs", {}) if c is not None else None
+    if near is not None:
+        got = near.get(id(row))
         if got is not None and got[0] is row:
             return got[1]
+    doc = _doc_kept(row, now, linked)
+    if near is not None:
+        near[id(row)] = (row, doc)
+    return doc
+
+
+def _rows_known(
+    rows: List[dict], now: float, linked: Optional[dict]
+) -> Tuple[List[dict], List[float]]:
+    """Each row's doc and when it was last used (its record's time or its
+    activity's): once per set of rows within one typed line. A line ranks
+    the same sessions many times over (each piece, with and without a
+    project's name, ...), often as fresh copies of the rows."""
+    c = _CTX.get()
+    if c is None:
+        return _rows_docs(rows, now, linked)
+    # The same dicts again (most asks within a line): by who they are.
+    same = c.setdefault("_rowids", {})
+    ids = (tuple(map(id, rows)), id(linked) if linked else 0)
+    hit = same.get(ids)
+    if hit is not None and all(a is b for a, b in zip(hit[0], rows)):
+        return hit[1]
+    # Else by what the doc is made of, not by the dicts: callers rank copies.
+    key = (tuple(map(_row_sig, rows)), id(linked) if linked else 0)
+    near = c.setdefault("_rowsets", {})
+    got = near.get(key)
+    if got is None:
+        got = near[key] = _rows_docs(rows, now, linked)
+    same[ids] = (list(rows), got)
+    return got
+
+
+def _row_sig(r: dict) -> tuple:
+    """What a row's doc and its time last used are made of (with its record,
+    the same all through one typed line)."""
+    t = r.get("topics")
+    return (
+        r.get("title"),
+        r.get("name"),
+        r.get("device"),
+        r.get("task_headline"),
+        r.get("purpose"),
+        r.get("task"),
+        r.get("last_turn"),
+        r.get("last_say"),
+        r.get("pr_url"),
+        r.get("activity_since"),
+        id(t) if isinstance(t, dict) else None,
+    )
+
+
+def _rows_docs(
+    rows: List[dict], now: float, linked: Optional[dict]
+) -> Tuple[List[dict], List[float]]:
+    docs = [doc_of(r, now, linked) for r in rows]
+    lasts = []
+    for r in rows:
+        t = _record_now(r, linked)
+        lasts.append(max(float(t.get("at") or 0), float(r.get("activity_since") or 0)))
+    return docs, lasts
+
+
+def _record_now(row: dict, linked: Optional[dict]) -> dict:
+    """:func:`_topics_of`, once per row within one typed line."""
+    c = _CTX.get()
+    near = c.setdefault("_recs", {}) if c is not None else None
+    if near is not None:
+        got = near.get(id(row))
+        if got is not None and got[0] is row:
+            return got[1]
+    t = _topics_of(row, linked)
+    if near is not None:
+        near[id(row)] = (row, t)
+    return t
+
+
+def _doc_kept(row: dict, now: float, linked: Optional[dict]) -> dict:
+    t = _topics_of(row, linked) or _NO_RECORD
+    title = str(row.get("title") or "")
+    key = (
+        title,
+        _name_of(row),
+        str(row.get("task_headline") or row.get("purpose") or row.get("task") or ""),
+        str(row.get("last_turn") or row.get("last_say") or ""),
+        str(row.get("pr_url") or ""),
+        _GEN[0],
+        _REC_GEN.get(title, 0),
+        id(t),
+        id(t.get("words")),
+        id(t.get("said")),
+        id(t.get("files")),
+        id(t.get("asked")),
+        len(t.get("words") or ()),
+        len(t.get("said") or ()),
+        len(t.get("files") or ()),
+        len(t.get("asked") or ()),
+        str(t.get("pr") or ""),
+    )
+    got = _DOCS.get(key)
+    # The record is kept with its doc: its id names no other record meanwhile.
+    if got is not None and got[0] is t:
+        return got[1]
     doc = _doc_of(row, now, linked)
-    if cache is not None:
-        cache[key] = (row, doc)
+    if len(_DOCS) >= DOCS_MAX:
+        _DOCS.clear()
+    _DOCS[key] = (t, doc)
     return doc
 
 
@@ -894,19 +1107,21 @@ def _doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
     t = _topics_of(row, linked)
     for at, gist in t.get("asked") or []:
         for w in terms(gist):
-            _put(doc, w, W["asked"], ("asked", at, gist), _recent(at, now))
+            _put(doc, w, W["asked"], ("asked", at, gist), at, now)
+    # Most of a record's words are new to its doc: those go straight in (as
+    # _put does with no entry yet), the rest through _put's comparison.
+    weight = W["words"]
     for w, (n, at) in (t.get("words") or {}).items():
-        _put(
-            doc,
-            w,
-            W["words"] * min(1.0, 0.6 + 0.2 * n),
-            ("asked", at, ""),
-            _recent(at, now),
-        )
+        if w in doc:
+            _put(doc, w, weight * min(1.0, 0.6 + 0.2 * n), ("asked", at, ""), at, now)
+        else:
+            doc[w] = (weight * min(1.0, 0.6 + 0.2 * n), ("asked", at, ""), at)
+    weight = W["said"]
     for w, (n, at) in (t.get("said") or {}).items():
-        _put(
-            doc, w, W["said"] * min(1.0, 0.6 + 0.2 * n), ("said", at), _recent(at, now)
-        )
+        if w in doc:
+            _put(doc, w, weight * min(1.0, 0.6 + 0.2 * n), ("said", at), at, now)
+        else:
+            doc[w] = (weight * min(1.0, 0.6 + 0.2 * n), ("said", at), at)
     for path, (op, n, at) in (t.get("files") or {}).items():
         for k in _file_keys(path):
             _put(
@@ -992,6 +1207,69 @@ def task_line(head: str) -> str:
     return "It works on “%s”" % str(head or "").strip().rstrip(".")
 
 
+#: For a set of docs (the rows one rank weighs): which docs hold each key,
+#: and their words by first letter (for slips). Kept for the last few sets,
+#: so the ranks of one typed line, and the next line's while no session's
+#: words changed, count each word once.
+_INDEX: Dict[tuple, dict] = {}
+INDEX_MAX = 8
+
+
+def _index(docs: List[dict]) -> dict:
+    sig = tuple(map(id, docs))
+    idx = _INDEX.get(sig)
+    # The docs are kept with it: their ids name no other docs meanwhile.
+    if idx is None or any(a is not b for a, b in zip(idx["docs"], docs)):
+        if len(_INDEX) >= INDEX_MAX:
+            _INDEX.clear()
+        idx = _INDEX[sig] = {
+            "docs": list(docs),
+            "holders": {},
+            "by_first": None,
+            "slips": {},
+        }
+    return idx
+
+
+def _holders(idx: dict, key: str) -> List[int]:
+    """The positions of the docs in ``idx`` that hold ``key``."""
+    got = idx["holders"].get(key)
+    if got is None:
+        got = idx["holders"][key] = [i for i, d in enumerate(idx["docs"]) if key in d]
+    return got
+
+
+def _by_first(idx: dict) -> Dict[str, List[str]]:
+    """Every word of the docs in ``idx`` (no ``file:`` keys), by its first
+    letter."""
+    if idx["by_first"] is None:
+        vocab = set()
+        for d in idx["docs"]:
+            vocab.update(k for k in d if ":" not in k)
+        by_first: Dict[str, List[str]] = {}
+        for v in vocab:
+            by_first.setdefault(v[:1], []).append(v)
+        idx["by_first"] = by_first
+    return idx["by_first"]
+
+
+def _slip_of(w: str, idx: dict) -> List[str]:
+    """The docs' word ``w`` is a slip of (at most one), else []."""
+    like = [v for v in _by_first(idx).get(w[:1], ()) if abs(len(v) - len(w)) <= 2]
+    # Two letters swapped ("invocie"): a slip difflib's ratio misses.
+    swaps = {w[:i] + w[i + 1] + w[i] + w[i + 2 :] for i in range(len(w) - 1)}
+    swaps |= {_rg._stem(x) for x in swaps}
+    near = [v for v in like if v in swaps or any(x[:-1] == v for x in swaps)][:1] or (
+        # A slip, not another real word: "charting" is no "carting"
+        # ("chart" read as "cart" named cart-badge). Short words only
+        # by a swap.
+        difflib.get_close_matches(w, like, n=1, cutoff=0.84)
+        if len(w) >= 6
+        else []
+    )
+    return near
+
+
 def rank(
     text: str,
     rows: List[dict],
@@ -1004,15 +1282,44 @@ def rank(
     facts only; ``score`` adds the session in focus (``here``, the
     :func:`context`'s by default), recency and the person's corrections."""
     ctx = _CTX.get() or {}
+    if ctx.get("words") is False:
+        return []
     here = ctx.get("here", "") if here is None else here
-    now = (ctx.get("now") or time.time()) if now is None else now
+    if now is None:
+        # One time for the whole context (one typed line): its ranks are
+        # then the same ranks, kept below, not one new clock read each.
+        now = ctx.get("now") or ctx.setdefault("_now", time.time())
     if learned is None:
         learned = ctx.get("signals")
         if learned is None:
-            learned = signals()
+            # Read once a context too (a copy each read, so its id names it).
+            learned = ctx.get("_signals")
+            if learned is None:
+                learned = ctx["_signals"] = signals()
     rows = [r for r in rows or [] if isinstance(r, dict) and r.get("title")]
     if not rows:
         return []
+    # One typed line ranks the same words over the same rows many times
+    # (its pieces' fits, near fits, reasons): within one context, once.
+    memo = ctx.setdefault("_ranks", {}) if _CTX.get() is not None else None
+    key = (str(text or ""), here, now, id(learned), tuple(map(id, rows)))
+    if memo is not None:
+        got = memo.get(key)
+        if got is not None and all(a is b for a, b in zip(got[0], rows)):
+            return list(got[1])
+    out = _rank(text, rows, here, now, learned)
+    if memo is not None:
+        # The same entries to each caller in a new list: no caller changes
+        # an entry (only its lazy reason and facts fill in, the same each
+        # time).
+        memo[key] = (rows, out)
+        return list(out)
+    return out
+
+
+def _rank(
+    text: str, rows: List[dict], here: str, now: float, learned: Optional[dict]
+) -> List[dict]:
     linked = (
         _linked()
         if any(
@@ -1021,85 +1328,109 @@ def rank(
         )
         else {}
     )
-    docs = [doc_of(r, now, linked) for r in rows]
+    docs, lasts = _rows_known(rows, now, linked)
+    idx = _index(docs)
     n = len(rows)
     said = _said(text)
     typed = _as_typed(text)
-    vocab = set()
-    for d in docs:
-        vocab.update(k for k in d if ":" not in k)
-    by_first: Dict[str, List[str]] = {}
-    for v in vocab:
-        by_first.setdefault(v[:1], []).append(v)
     fixed = []
     for w in said:
-        if w in vocab or ":" in w or len(w) < 5 or w in WEAK:
+        if ":" in w or len(w) < 5 or w in WEAK or _holders(idx, w):
             fixed.append((w, w, 1.0))
             continue
-        like = [v for v in by_first.get(w[:1], ()) if abs(len(v) - len(w)) <= 2]
-        # Two letters swapped ("invocie"): a slip difflib's ratio misses.
-        swaps = {w[:i] + w[i + 1] + w[i] + w[i + 2 :] for i in range(len(w) - 1)}
-        swaps |= {_rg._stem(x) for x in swaps}
-        near = [v for v in like if v in swaps or any(x[:-1] == v for x in swaps)][
-            :1
-        ] or (
-            # A slip, not another real word: "charting" is no "carting"
-            # ("chart" read as "cart" named cart-badge). Short words only
-            # by a swap.
-            difflib.get_close_matches(w, like, n=1, cutoff=0.84)
-            if len(w) >= 6
-            else []
-        )
+        near = idx["slips"].get(w)
+        if near is None:
+            near = idx["slips"][w] = _slip_of(w, idx)
         fixed.append((w, near[0], W["typo"]) if near and W["typo"] else (w, w, 1.0))
-    df = {}
-    for _w, key, _f in fixed:
-        df[key] = sum(1 for d in docs if key in d)
+    # Each word visits only the docs that hold it (in the words' order, so
+    # facts and sums come out as a word-by-word pass over every doc would).
+    # What a word is worth (its rarity, weak or not) is the same in every
+    # doc that holds it: worked out once per word.
+    hits_of: List[list] = [[] for _ in rows]
+    # How far each time has faded at ``now``: the same for every rank in the
+    # line (its time is one), so worked out once a line, not once a rank.
+    c = _CTX.get()
+    fades: Dict[Optional[float], float] = (
+        c.setdefault("_fades", {}).setdefault(now, {}) if c is not None else {}
+    )
+    # Each row's evidence and telling keys, summed as its hits are found (in
+    # the words' order, as a pass over each row's hits afterwards summed
+    # them): one pass over the hits, not two.
+    evs = [0.0] * len(rows)
+    tells_of = [0] * len(rows)
+    for w, key, factor in fixed:
+        holders = _holders(idx, key)
+        df = len(holders)
+        if not holders:
+            continue
+        idf = math.log((n + 1) / df, 2) if df else 0.0
+        idf = max(min(idf, IDF_MAX), 0.6 if ":" in key else 0.15)
+        weak = 0.25 if key in WEAK else 1.0
+        tells = (2 if ":" in key else 1) if weak == 1.0 and idf >= 0.9 else 0
+        # The word the fact is on: a slip read as a word of this session
+        # ("cahce" for "cache") shows that word, so a reason never says
+        # the person wrote what they did not.
+        said = w if key == w else key
+        said = said[6:] if said.startswith("name2:") else said
+        word = (key, factor, idf, weak, tells, said)
+        for i in holders:
+            hit = docs[i][key]
+            hits_of[i].append((word, hit))
+            fade = fades.get(hit[2])
+            if fade is None:
+                fade = fades[hit[2]] = faded(hit[2], now)
+            evs[i] += hit[0] * fade * idf * weak * factor
+            tells_of[i] += tells
+    bonus: Dict[str, float] = {}
+    if learned:
+        want: Dict[str, int] = {}
+        for _w, key, _f in fixed:
+            want[key] = want.get(key, 0) + 1
+        for k, v in learned.items():
+            who, _tab, key = str(k).partition("\t")
+            if want.get(key):
+                bonus[who] = bonus.get(who, 0.0) + float(v or 0) * want[key]
+    # Each row's recency, the same for every rank in the line (the rows'
+    # times and the line's time are).
+    c = _CTX.get()
+    near = c.setdefault("_recency", {}) if c is not None else {}
+    got = near.get((id(lasts), now))
+    if got is None or got[0] is not lasts:
+        got = near[(id(lasts), now)] = (
+            lasts,
+            [
+                (
+                    RECENT_WEIGHT
+                    * math.exp(-max(0.0, now - last) / (RECENT_HALF_H * 3600))
+                    if last
+                    else None
+                )
+                for last in lasts
+            ],
+        )
+    recency = got[1]
     out = []
-    for r, d in zip(rows, docs):
+    for i, (r, hits) in enumerate(zip(rows, hits_of)):
         title = str(r["title"])
-        ev, facts, keys = 0.0, [], 0
-        for w, key, factor in fixed:
-            hit = d.get(key)
-            if not hit:
-                continue
-            idf = math.log((n + 1) / df[key], 2) if df[key] else 0.0
-            idf = max(min(idf, IDF_MAX), 0.6 if ":" in key else 0.15)
-            weak = 0.25 if key in WEAK else 1.0
-            c = hit[0] * hit[2] * idf * weak * factor
-            ev += c
-            if weak == 1.0 and idf >= 0.9:
-                keys += 2 if ":" in key else 1
-            # The word the fact is on: a slip read as a word of this session
-            # ("cahce" for "cache") shows that word, so a reason never says
-            # the person wrote what they did not.
-            said = w if key == w else key
-            facts.append((c, hit[1], said[6:] if said.startswith("name2:") else said))
-        hit_keys = [key for _w, key, _f in fixed if d.get(key) and key not in WEAK]
+        ev, keys = evs[i], tells_of[i]
+        mine = bool(title == here and here)
         score = ev
-        if title == here and here:
+        if mine:
             score += W["here"]
-            facts.append((W["here"], ("here",), ""))
-        t = _topics_of(r, linked)
-        last = max(float(t.get("at") or 0), float(r.get("activity_since") or 0))
-        if last:
-            score += RECENT_WEIGHT * math.exp(
-                -max(0.0, now - last) / (RECENT_HALF_H * 3600)
-            )
-        if learned:
-            score += sum(
-                float(learned.get("%s\t%s" % (title, key), 0)) for _w, key, _f in fixed
-            )
-        facts.sort(key=lambda f: -f[0])
+        if recency[i] is not None:
+            score += recency[i]
+        if bonus:
+            score += bonus.get(title, 0.0)
         out.append(
-            {
-                "row": r,
-                "score": round(score, 3),
-                "evidence": round(ev, 3),
-                "keys": keys,
-                "hits": hit_keys,
-                "facts": facts,
-                "typed": typed,
-            }
+            _Ranked(
+                now,
+                (hits, fades, mine),
+                row=r,
+                score=round(score, 3),
+                evidence=round(ev, 3),
+                keys=keys,
+                typed=typed,
+            )
         )
     out.sort(key=lambda x: -x["score"])
     for i, f in enumerate(out):
@@ -1136,8 +1467,55 @@ def rank(
                 or (f["keys"] >= 3 and _covers(f, out[1:]))
             )
         )
-        f["why"] = _why(f, now)
     return out
+
+
+class _Ranked(dict):
+    """An entry of :func:`rank`. Its ``why``, ``facts`` (each word's or
+    fact's weight, heaviest first) and ``hits`` (its telling words) are
+    worked out when first read: every session gets an entry, few are ever
+    shown or compared, and working them all out was most of a long typed
+    line's time with 200 sessions."""
+
+    __slots__ = ("_now", "_raw")
+
+    _LAZY = ("why", "facts", "hits")
+
+    def __init__(self, now: float, raw, *args, **kw) -> None:
+        super().__init__(*args, **kw)
+        self._now = now
+        self._raw = raw
+
+    def __missing__(self, key):
+        if key == "facts":
+            hits, fades, mine = self._raw
+            facts = [
+                (hit[0] * fades[hit[2]] * idf * weak * factor, hit[1], said)
+                for (_key, factor, idf, weak, _tells, said), hit in hits
+            ]
+            if mine:
+                facts.append((W["here"], ("here",), ""))
+            facts.sort(key=lambda f: -f[0])
+            got = facts
+        elif key == "hits":
+            got = [w[0] for w, _h in self._raw[0] if w[0] not in WEAK]
+        elif key == "why":
+            got = _why(self, self._now)
+        else:
+            raise KeyError(key)
+        self[key] = got
+        return got
+
+    def get(self, key, default=None):
+        if key in self._LAZY:
+            return self[key]
+        return super().get(key, default)
+
+    def __contains__(self, key) -> bool:
+        return key in self._LAZY or super().__contains__(key)
+
+    def copy(self) -> "_Ranked":
+        return _Ranked(self._now, self._raw, self)
 
 
 #: How far ahead a session that covers every runner-up must be (its evidence).
@@ -1197,14 +1575,29 @@ def _facts_as_typed(f: dict) -> list:
 
 
 def _why(f: dict, now: float) -> str:
-    facts = _facts_as_typed(f)
-    if not facts:
+    raw = f["facts"]
+    if not raw:
         return ""
-    best = facts[0]
-    if best[1][0] in ("reply", "name") and len(facts) > 1:
-        better = [x for x in facts if x[1][0] not in ("reply", "name")]
-        if better and better[0][0] >= best[0] * 0.5:
-            best = better[0]
+    # Only the facts the reason can show are put as typed (every ranked
+    # session gets a reason: most are never shown, a list built for each
+    # was a tenth of a typed line's time with 200 sessions).
+    best = raw[0]
+    if best[1][0] in ("reply", "name") and len(raw) > 1:
+        better = next((x for x in raw if x[1][0] not in ("reply", "name")), None)
+        if better is not None and better[0] >= best[0] * 0.5:
+            best = better
+    kind = best[1][0]
+    facts = _facts_as_typed(
+        dict(
+            f,
+            facts=[
+                x
+                for x in raw
+                if (x[1][0] == kind if kind in ("asked", "said") else x[1] == best[1])
+            ],
+        )
+    )
+    best = next(x for x in facts if x[1] == best[1] and x[0] == best[0])
     if best[1][0] == "asked":
         words = [x[2] for x in facts if x[1][0] == "asked" and x[1][1] == best[1][1]]
         words = words or [x[2] for x in facts if x[1][0] == "asked"]
@@ -1344,3 +1737,7 @@ def fits(
             else [f for f in out[:1] if f["sure"] == "yes" and f["title"] != here]
         )
     return {"fits": out, "here_fits": here_fits, "new": not good}
+
+
+# A change still waiting for its turn is written when the server stops.
+atexit.register(flush)

@@ -310,19 +310,19 @@ export function reconcileDeck(
       if (!s) return w;
       const story = s.story && s.story !== w.story ? { story: s.story, storyFrom: s.story_from || "" } : null;
       const p = projectOf(s);
-      const same = (w.project?.id || "") === (p.project?.id || "") && sameLine(w.project, p.project) && (w.ifNoAnswer || "") === p.ifNoAnswer && (w.offer?.offer_id || "") === (p.offer?.offer_id || "");
+      const same = (w.project?.id || "") === (p.project?.id || "") && sameLine(w.project, p.project) && (w.ifNoAnswer || "") === p.ifNoAnswer;
       return story || !same ? { ...w, ...(story || {}), ...p } : w;
     });
   return [...told, ...copies];
 }
 
-/** A served card's project line, what happens if nobody answers and its
- * offer, as a web card carries them (each optional: an older computer's
- * card has none). Pure. */
-export function projectOf(c: Pick<ServerCard, "project" | "if_no_answer" | "project_offer">): Pick<DecisionCard, "project" | "ifNoAnswer" | "offer"> {
+/** A served card's project line and what happens if nobody answers, as a
+ * web card carries them (each optional: an older computer's card has none).
+ * Whether a session is a new project is asked on Projects only (judge
+ * fault 12). Pure. */
+export function projectOf(c: Pick<ServerCard, "project" | "if_no_answer">): Pick<DecisionCard, "project" | "ifNoAnswer"> {
   const p = c.project && typeof c.project === "object" && c.project.id && c.project.name ? c.project : null;
-  const o = c.project_offer && typeof c.project_offer === "object" && c.project_offer.offer_id ? c.project_offer : null;
-  return { project: p, ifNoAnswer: String(c.if_no_answer?.text || "").trim(), offer: o };
+  return { project: p, ifNoAnswer: String(c.if_no_answer?.text || "").trim() };
 }
 
 const sameLine = (a: DecisionCard["project"], b: DecisionCard["project"]) =>

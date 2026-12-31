@@ -30,9 +30,10 @@ from __future__ import annotations
 
 import datetime as _dt
 import difflib
+import functools
 import re
 import time
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 # --------------------------------------------------------------------------- #
 # Names
@@ -56,15 +57,23 @@ def _distinct(title: str) -> bool:
 _TYPO_MIN = 4
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _close(a: str, b: str) -> bool:
     """One typed word is a slip of a name's word ("wroker" ↔ "worker"):
-    the same word, or 4+ letters and very alike."""
+    the same word, or 4+ letters and very alike. (Kept: every typed line
+    tries its words against every session's name words.)"""
     if a == b:
         return True
     if min(len(a), len(b)) < _TYPO_MIN:
         return False
     if sorted(a) == sorted(b):
         return True  # letters swapped
+    # difflib's ratio is at most 2·shared letters/(both lengths): below 0.8
+    # it is never alike, and that is cheaper to see than the ratio.
+    if 2 * min(len(a), len(b)) < 0.8 * (len(a) + len(b)):
+        return False
+    if 2 * sum(min(a.count(c), b.count(c)) for c in set(a)) < 0.8 * (len(a) + len(b)):
+        return False
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
@@ -85,7 +94,99 @@ def slip(win: List[str], parts: List[str]) -> bool:
     )
 
 
+def _may_name(low: str, words: List[str], rows: Iterable[dict]) -> List[dict]:
+    """The rows :func:`named` may find in ``low``: every word of the name in
+    it (as named, or its words together), or a typed word that may be a
+    slip of the name's first word (:func:`slip` holds only if the first
+    word of the window is alike, the same, or the name's first word cut
+    short), or of the name written as one word. The rest it can never find:
+    leaving them out changes nothing, and spares a slip test of every name
+    at every word (most of a typed line's time with 200 sessions)."""
+    rows = list(rows)
+    idx = _names_index(tuple(_title(r) for r in rows))
+    seen = idx["firsts"]
+    if len(seen) > 20000:
+        seen.clear()  # each word typed to this fleet, kept within bounds
+    firsts: set = set()
+    by_len: Dict[int, List[str]] = {}
+    for w in set(words):
+        got = seen.get(w)
+        if got is None:
+            got = seen[w] = frozenset(_firsts_for(w, idx))
+        firsts |= got
+        by_len.setdefault(len(w), []).append(w)
+    out = []
+    for r, (parts, one) in zip(rows, idx["rows"]):
+        if not parts:
+            continue
+        if parts[0] in firsts or (parts[0] in low and all(x in low for x in parts[1:])):
+            out.append(r)
+            continue
+        n = len(one)
+        # The name as one word: a typed word as long, less one, up to the
+        # half again longer that :func:`_close` can still find alike.
+        if n >= 8 and any(
+            _close(w, one)
+            for k in range(n - 1, n + n // 2 + 1)
+            for w in by_len.get(k, ())
+        ):
+            out.append(r)
+    return out
+
+
+@functools.lru_cache(maxsize=64)
+def _names_index(titles: tuple) -> dict:
+    """Each title's name words and the name as one word, and the names'
+    first words by length and by their first three letters."""
+    rows, by_len, by_start = [], {}, {}
+    for title in titles:
+        parts = _toks(title.split("::", 1)[-1])
+        rows.append((parts, "".join(parts)))
+        if parts:
+            p = parts[0]
+            by_len.setdefault(len(p), set()).add(p)
+            by_start.setdefault(p[:3], set()).add(p)
+    return {"rows": rows, "by_len": by_len, "by_start": by_start, "firsts": {}}
+
+
+def _firsts_for(w: str, idx: dict) -> set:
+    """The names' first words typed word ``w`` may be in a slip: itself,
+    one it starts (3 letters or more), or, 4 letters or more, one alike
+    (:func:`_close`)."""
+    out = set()
+    if len(w) >= 3:
+        out |= {p for p in idx["by_start"].get(w[:3], ()) if p.startswith(w)}
+    if w in idx["by_len"].get(len(w), ()):
+        out.add(w)
+    if len(w) < _TYPO_MIN:
+        return out
+    for lp, ps in idx["by_len"].items():
+        if 2 * min(len(w), lp) >= 0.8 * (len(w) + lp):
+            out |= {p for p in ps if p not in out and _close(w, p)}
+    return out
+
+
+#: :func:`named`'s last answers: one typed line asks it again of the same
+#: words over the same sessions (each piece's kind, command, address).
+_NAMED_SEEN: Dict[tuple, tuple] = {}
+
+
 def named(text: str, rows: Iterable[dict]) -> Tuple[Optional[dict], str]:
+    """See :func:`_named`; the same words over the same rows (the same
+    dicts, the same titles) answered once."""
+    rows = list(rows)
+    key = (str(text or ""), tuple(_title(r) for r in rows))
+    got = _NAMED_SEEN.get(key)
+    if got is not None and all(a is b for a, b in zip(got[0], rows)):
+        return got[1]
+    out = _named(text, rows)
+    if len(_NAMED_SEEN) >= 256:
+        _NAMED_SEEN.clear()
+    _NAMED_SEEN[key] = (rows, out)
+    return out
+
+
+def _named(text: str, rows: Iterable[dict]) -> Tuple[Optional[dict], str]:
     """The ONE session a piece of text names → ``(row, how)``: ``"name"``
     (written as named, "flaky-ci"), ``"words"`` (its words together in any
     spacing, "flaky ci", "nightly deps"), ``"typo"`` (a slip in it,
@@ -98,13 +199,13 @@ def named(text: str, rows: Iterable[dict]) -> Tuple[Optional[dict], str]:
         return None, ""
     joined = " " + " ".join(words) + " "
     hits = {"name": [], "words": [], "typo": []}
-    for r in rows:
+    for r in _may_name(low, words, rows):
         title = _title(r)
         name = title.split("::", 1)[-1]
         if not name or not _distinct(name):
             continue
         n = name.lower()
-        if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(n), low):
+        if n in low and re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(n), low):
             hits["name"].append(r)
             continue
         parts = _toks(n)

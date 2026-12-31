@@ -41,12 +41,17 @@ def test_a_picture_pasted_into_homes_field_is_taken(fleet, surface):
     box = page.locator(".home-over .home-input")
     expect(box).to_be_visible(timeout=10_000)
     page.evaluate(_PASTE, [".home-over .home-input", PNG])
-    # A chip at once, and its code in the words once it is in Shared files.
+    # A chip at once, and its code once it is in Shared files: on the chip,
+    # never in the words (the whole-day judge: the chip AND "file:886m" in
+    # the field was the same picture said twice).
     chip = page.locator(".home-over .hub-att-chip")
     expect(chip).to_have_count(1, timeout=15_000)
-    expect(box).to_have_value(
-        __import__("re").compile(r"file(@[a-z0-9-]+)?:[a-z0-9]{4,8}")
+    expect(chip.and_(page.locator(":not(.is-pending)"))).to_have_attribute(
+        "title",
+        __import__("re").compile(r"file(@[a-z0-9-]+)?:[a-z0-9]{4,8}"),
+        timeout=15_000,
     )
+    expect(box).to_have_value("")
     # Only a picture: nothing guesses where it goes, and it says so.
     plans = page.locator(".home-over .home-plan")
     box.press("Enter")
@@ -59,8 +64,13 @@ def test_a_picture_pasted_into_homes_field_is_taken(fleet, surface):
     expect(plans).to_have_count(1, timeout=10_000)
     expect(said).to_have_count(0)
     expect(chip).to_have_count(1)
-    box.fill("")
+    assert "file:" not in box.input_value()
+    # Its ✕ takes it out; the words stay.
+    chip.locator(".hub-att-x").click()
     expect(chip).to_have_count(0)
+    expect(box).to_have_value(
+        __import__("re").compile(r"^ make the header look like this ?$")
+    )
 
 
 def test_a_picture_sent_from_home_shows_as_its_chip_in_the_thread(fleet, surface):
@@ -75,8 +85,12 @@ def test_a_picture_sent_from_home_shows_as_its_chip_in_the_thread(fleet, surface
     expect(box).to_be_visible(timeout=10_000)
     page.locator(".home-over").get_by_role("radio", name="Ask Home").click()
     page.evaluate(_PASTE, [".home-over .home-input", PNG])
-    expect(box).to_have_value(re.compile(r"file:[a-z0-9]{4,8}"), timeout=15_000)
-    code = re.search(r"file:[a-z0-9]{4,8}", box.input_value()).group(0)
+    done = page.locator(".home-over .hub-att-chip:not(.is-pending)")
+    expect(done).to_have_attribute(
+        "title", re.compile(r"file:[a-z0-9]{4,8}"), timeout=15_000
+    )
+    code = re.search(r"file:[a-z0-9]{4,8}", done.get_attribute("title")).group(0)
+    expect(box).to_have_value("")  # the chip only, never its code in the words
     box.press("End")
     box.type(" what is wrong in this picture?")
     box.press("Enter")

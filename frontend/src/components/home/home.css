@@ -35,11 +35,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-row-count {
-  font-size: var(--fs-micro);
-  border-radius: var(--radius-pill);
-  padding: 0 var(--s1);
-}
 
 /* ---- The pane ----------------------------------------------------------- */
 .pane-body > .home {
@@ -122,27 +117,6 @@
 }
 .home-agent.is-waiting .home-agent-line {
   color: var(--attn-text);
-}
-
-.home-needs {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s1) var(--s4);
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--tone-attention-tint);
-  color: var(--tone-attention-text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.home-needs-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--attn);
 }
 
 /* column-reverse: the thread opens at the newest, with no scroll on load. */
@@ -311,6 +285,25 @@ a.home-chip:focus-visible {
 }
 .home-leg-place {
   overflow-wrap: anywhere;
+}
+/* A session's name on its line: one press and Home talks to it. Drawn as
+   the name it is (bold on a full leg), with a line under it on hover. */
+.home-leg-talk {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.home-leg-talk:hover {
+  text-decoration: underline;
+}
+.home-leg-talk:focus-visible,
+.home-talking-off:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .home-leg-warn {
   color: var(--attn-text);
@@ -766,6 +759,13 @@ button.home-held-row:focus-visible {
 .home-place:hover {
   color: var(--text);
 }
+/* A narrow window has one column: a tile of its own would be the whole
+   screen, so there is nothing to dock into (whole-day judge, fault 18). */
+@media (max-width: 700px) {
+  .home-place {
+    display: none;
+  }
+}
 
 /* New session chosen: the thread folds to one line, the cards take the room. */
 .home.is-folded .home-scroll {
@@ -823,6 +823,41 @@ button.home-held-row:focus-visible {
   margin: 0;
   color: var(--danger-text);
   font-size: var(--fs-sm);
+}
+/* Who a line that names nothing goes to, beside the modes; × is Best place. */
+.home-talking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  padding-left: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.home-talking b {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: 600;
+}
+.home-talking-off {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.home-talking-off:hover {
+  color: var(--text);
+  background: var(--panel-2);
 }
 /* The paperclip, at the end of the modes' row; a file dragged over the field. */
 .home-modes .home-attach {

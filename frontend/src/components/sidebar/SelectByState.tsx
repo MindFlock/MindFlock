@@ -8,7 +8,7 @@
  *              Idle for more than a day  4
  *              Every session            12
  *              ─────────  By state
- *              All waiting on you        2
+ *              All that need you        10
  *              All sleeping              0   (greyed)
  *              All working               4
  *              All idle or waiting their turn   2
@@ -19,12 +19,14 @@
  *
  * The useful sets for a clean-up come first. The six state groups
  * (finished, crashed or offline, and the four under By state) split the
- * sessions with nothing left over and nothing counted twice, so they add
- * up to Every session; merged and idle-for-a-day cut across them. "All
- * waiting on you" is the sessions in Needs you's Waiting on you group (the
- * server's one list, lib/oneList, band `blocked`): the same number the page
- * shows. A pick selects exactly that set (what was selected before is let
- * go); the selection bar (./SelectionBar) then acts on it.
+ * sessions with nothing left over and nothing counted twice; merged and
+ * idle-for-a-day cut across them. "All that need you" says THE count (the
+ * server's one list, lib/oneList: the number the Needs you tab, Home, the
+ * corner card and the phone say) and selects every session with a card on
+ * that list, whatever its group; a card with no session behind it (Home's
+ * own question, "Can mac-mini take sessions…") is counted, not selected.
+ * A pick selects exactly that set (what was selected before is let go); the
+ * selection bar (./SelectionBar) then acts on it.
  *
  * While select mode is on, the head IS the selection bar: "4 selected ▾ ·
  * Close · Delete… · ⋯ · ✕" instead of "Sessions 12 · sort · filter", the
@@ -36,7 +38,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
 import { isEditingTarget } from "../../lib/keymap";
-import { BAND_ORDER, useOneList, type Band } from "../../lib/oneList";
+import { BAND_ORDER, useOneCount, useOneList, type Band } from "../../lib/oneList";
 import { deriveSessionState } from "../../lib/sessionState";
 import { useUi } from "../../state/store";
 import type { StateId } from "../../words";
@@ -50,7 +52,7 @@ export type StateGroupId = "waiting" | "stopped" | "finished" | "sleeping" | "wo
 
 /** The groups in the menu's order, with their words. */
 export const STATE_GROUPS: ReadonlyArray<{ id: StateGroupId; label: string }> = [
-  { id: "waiting", label: "All waiting on you" },
+  { id: "waiting", label: "All that need you" },
   { id: "stopped", label: "All crashed or offline" },
   { id: "finished", label: "All finished" },
   { id: "sleeping", label: "All sleeping" },
@@ -98,6 +100,9 @@ export function bandsBySession(cards: ReadonlyArray<{ band: Band; session: { tit
 
 export type StateGroups = Record<StateGroupId, string[]> & {
   all: string[];
+  /** Every session with a card on the server's one list (any group): what
+   * "All that need you" selects. Without the list: the waiting ones. */
+  need?: string[];
   /** Its pull request merged, or landed. */
   merged: string[];
   /** Not working nor asking, and in that state for more than a day. */
@@ -116,7 +121,7 @@ export function groupSessions(
   stateOf: (inst: Instance) => StateId = (inst) => rowStatus(inst, deriveSessionState(inst)).state,
   now: number = Date.now(),
 ): StateGroups {
-  const out: StateGroups = { waiting: [], stopped: [], finished: [], sleeping: [], working: [], idle: [], all: [], merged: [], stale: [], projects: [] };
+  const out: StateGroups = { waiting: [], stopped: [], finished: [], sleeping: [], working: [], idle: [], all: [], need: [], merged: [], stale: [], projects: [] };
   const byRepo = new Map<string, string[]>();
   const nowS = now / 1000;
   for (const inst of sessions) {
@@ -125,6 +130,7 @@ export function groupSessions(
     const st = stateOf(inst);
     const g = stateGroupOf(st, bands.get(inst.title) ?? null, haveList);
     out[g].push(inst.title);
+    if (g === "waiting" || (haveList && bands.has(inst.title))) out.need!.push(inst.title);
     if (inst.pr_merged || st === "landed") out.merged.push(inst.title);
     const since = Number(inst.since || 0);
     if (g !== "working" && g !== "waiting" && since > 0 && nowS - since > DAY_S) out.stale.push(inst.title);
@@ -151,13 +157,15 @@ function repoOf(inst: Instance): string {
   return r ? r.split(/[\\/]/).pop() || "" : "";
 }
 
-/** The menu's rows: the clean-up sets first. Pure. */
-export function selectEntries(groups: StateGroups, pick: (titles: string[]) => void): MenuEntry[] {
-  const item = (id: string, label: string, titles: string[]): MenuEntry => ({
+/** The menu's rows: the clean-up sets first. `need`: THE count (lib/oneList
+ * `useOneCount`), said on "All that need you"; without it, how many it
+ * selects. Pure. */
+export function selectEntries(groups: StateGroups, pick: (titles: string[]) => void, need?: number | null): MenuEntry[] {
+  const item = (id: string, label: string, titles: string[], n: number = titles.length): MenuEntry => ({
     id: "select." + id,
     label,
-    detail: String(titles.length),
-    disabled: titles.length ? undefined : "None now",
+    detail: String(n),
+    disabled: titles.length ? undefined : n ? "No session among them" : "None now",
     onSelect: () => pick(titles),
   });
   const label = (id: StateGroupId) => STATE_GROUPS.find((g) => g.id === id)!.label;
@@ -168,7 +176,12 @@ export function selectEntries(groups: StateGroups, pick: (titles: string[]) => v
   out.push(item("stale", "Idle for more than a day", groups.stale));
   out.push(item("all", EVERY_SESSION, groups.all));
   out.push({ kind: "group", label: "By state" });
-  for (const id of BY_STATE) out.push(item(id, label(id), groups[id]));
+  for (const id of BY_STATE) {
+    if (id === "waiting") {
+      const titles = groups.need || groups.waiting;
+      out.push(item(id, label(id), titles, typeof need === "number" ? need : titles.length));
+    } else out.push(item(id, label(id), groups[id]));
+  }
   if (groups.projects.length) {
     out.push({ kind: "group", label: "By project" });
     for (const p of groups.projects) out.push(item("project:" + p.name, p.name, p.titles));
@@ -192,6 +205,7 @@ export function SelectByState({ sessions }: { sessions: readonly Instance[] }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const groups = useStateGroups(sessions);
+  const need = useOneCount()?.count ?? null;
   return (
     <>
       <Tooltip label="Select sessions by state">
@@ -217,7 +231,7 @@ export function SelectByState({ sessions }: { sessions: readonly Instance[] }) {
           anchor={{ ref: btn }}
           align="end"
           width={260}
-          entries={selectEntries(groups, selectExactly)}
+          entries={selectEntries(groups, selectExactly, need)}
           onClose={() => setOpen(false)}
         />
       )}
@@ -239,6 +253,7 @@ export function SelectionHead({ sessions }: { sessions: readonly Instance[] }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const groups = useStateGroups(sessions);
+  const need = useOneCount()?.count ?? null;
   let n = 0;
   for (const t of picked) if (live.has(t)) n += 1;
   // The last pick let go (a box unticked, or an action that closed them
@@ -284,7 +299,7 @@ export function SelectionHead({ sessions }: { sessions: readonly Instance[] }) {
           anchor={{ ref: btn }}
           align="start"
           width={260}
-          entries={selectEntries(groups, selectExactly)}
+          entries={selectEntries(groups, selectExactly, need)}
           onClose={() => setOpen(false)}
         />
       )}

@@ -11,6 +11,9 @@
   width: 380px;
   max-width: calc(100vw - var(--s5));
   display: grid;
+  /* Its one column never wider than the card: a line too long for it gives
+     way inside (below), its buttons never pushed past the card's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
   padding: var(--s3) var(--s3) var(--s2);
   background: var(--float);
@@ -131,6 +134,12 @@
   color: var(--muted);
   font-size: var(--fs-micro);
   white-space: nowrap;
+  /* "asks you · when" gives way first on the folded line (THE count, Answer
+     and Later stay whole and inside the card: their press was outside the
+     window at 1280 and 1500 px once "10 need you" joined the line). */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The project its session serves (w152): one short quiet line above the
@@ -286,4 +295,13 @@
  * where it was aimed (CornerCard.tsx arrivesAt). */
 .corner-card[data-arriving] {
   pointer-events: none;
+}
+
+/* THE count at the foot of the card ("3 need you"): opens Needs you. */
+.corner-need {
+  color: var(--muted);
+  padding-left: 0;
+}
+.corner-card[data-fold="true"] .corner-need {
+  white-space: nowrap;
 }

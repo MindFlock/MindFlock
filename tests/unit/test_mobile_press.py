@@ -138,7 +138,10 @@ def test_a_poll_that_brings_nothing_new_leaves_homes_nodes_where_they_are():
     thread = (STATIC / "mobile-thread.js").read_text()
     paint = thread[thread.index("  function paint() {") :]
     paint = paint[: paint.index("\n  }\n")]
-    assert "if (T.needsDrawn !== waiting) {" in paint
+    # What needs you (the server's one list) keeps its nodes the same way.
+    assert "paintNeeds();" in paint
+    needs = thread[thread.index("  function paintNeeds() {") :][:900]
+    assert "if (T.needsDrawn === sig) return;" in needs
     assert (
         "if (T.painted && logSig === T.logSig) { inlineCard(); paintField(); return; }"
         in paint
@@ -154,6 +157,7 @@ def test_a_poll_that_brings_nothing_new_leaves_homes_nodes_where_they_are():
         "T.current",
         "T.how",
         "T.files.map",
+        "!T.needCount",
         "counting ? Math.floor(Date.now() / 1000) : 0",
     ):
         assert part in paint[paint.index("var logSig") :][:400], part
@@ -189,6 +193,21 @@ def test_xterms_own_row_drawing_waits_for_the_press():
         in hold
     )
     assert "return draw.call(rs, start, end);" in hold
+    # Rows drawn past _renderRows wait too: each scroll redraws every row
+    # through the selection layer (15 taps in 15 lost at 6x CPU without it).
+    assert (
+        "this._onScroll.event((e=>{this.viewport.syncScrollArea(),this._selectionService.refresh()}))"
+        in xterm
+    )
+    assert "this.renderRows(0,this._bufferService.rows-1)" in xterm
+    for method, name in (
+        ("handleSelectionChanged", "term-selection"),
+        ("handleFocus", "term-focus"),
+        ("handleBlur", "term-focus"),
+        ("clear", "term-clear"),
+    ):
+        assert '["%s", "%s"],' % (method, name) in hold, method
+    assert "if (termLater(m[1], function () { own.apply(rs, args); })) return;" in hold
     # Output that comes during the press waits as well.
     assert (
         'if (termHeld.length || termLater("term-output", termFlush)) { termHeld.push(data); return; }'

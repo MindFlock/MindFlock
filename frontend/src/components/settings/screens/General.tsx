@@ -107,7 +107,7 @@ export function General(_: ScreenProps) {
 /** The switch's words (exported for tests). */
 export const REVIVE_LABEL = "Restart agents when MindFlock starts again";
 export const REVIVE_NOTE =
-  "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
+  "Off: after the computer was turned off, sessions come back asleep and wake on your next message; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
 
 /** Saved scrollback (backend/web/core/scrollback_store.py): each agent pane's
  * text is saved when it changed and printed, dimmed under a dated divider,
@@ -276,7 +276,7 @@ export type EnvChip = (id: string) => string[] | undefined;
 /** Sleeping agents (backend/web/core/sleep.py): an agent whose turn ended
  * and that has sat idle, unwatched, with nothing queued or waiting for it
  * this many minutes has its CLI and MCP servers stopped to give their memory
- * back; opening it or sending it anything wakes it. Empty = 45, 0 = never. */
+ * back; your next message wakes it. Empty = 45, 0 = never. */
 function SleepIdleRow() {
   return (
     <SettingNumberRow
@@ -290,12 +290,12 @@ function SleepIdleRow() {
           Put idle agents to sleep after
           <InfoTip>
             An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers
-            to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same
+            to free their memory and shows Asleep. Your next message wakes it, back in the same
             conversation. While memory is low this happens after 5 minutes.
           </InfoTip>
         </>
       }
-      help="Frees an unwatched agent's memory; it wakes when you open it. 0 is never"
+      help="Frees an unwatched agent's memory; it wakes on your next message. 0 is never"
     />
   );
 }

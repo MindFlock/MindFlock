@@ -575,8 +575,8 @@ EVENT_NAMES = (
     # (core.sleep.announce_memory_sleep): ONE per pass, never per agent.
     # ``session`` is "", ``new`` the count (data: {"count", "titles",
     # "reason": "memory", "memory", "detail"} — ``detail`` is "Memory is low
-    # (…), so 2 idle agents were put to sleep: a, b. They wake when you open
-    # or message them.").
+    # (…), so 2 idle agents were put to sleep: a, b. They wake on your next
+    # message.").
     "system.sessions_slept",
     # A memory episode ended (core.memory_episode): memory turned tight and
     # eased again; ONE per episode, after the fact, instead of a notice per

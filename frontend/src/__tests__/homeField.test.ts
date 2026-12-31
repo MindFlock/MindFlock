@@ -183,8 +183,8 @@ describe("a leg's buttons", () => {
     expect(Acts.heldKey({ key: "1", ctrlKey: true }, 4)).toBe(-1);
     expect(Acts.heldKey({ key: "a" }, 4)).toBe(-1);
     expect(code("components/home/homeActs.tsx")).toContain('pick={(i) => run({ act: "pick", choice: i })}');
-    // Stepping to it from the needs line puts the keyboard on its first place.
-    expect(code("components/home/HomePane.tsx")).toContain('el?.querySelector<HTMLButtonElement>("button.home-held-row")?.focus({ preventScroll: true });');
+    // A held part is also a Needs you card (core.decisions_home): its rows
+    // there press the same pick.
   });
   it("offers Send it again on a part that didn't go, and Undo only while Undo can", () => {
     const failed = leg("l1", { state: "failed", error: "rig is off" });
@@ -259,7 +259,7 @@ describe("a session's question", () => {
     const answered = (r: string) => r === "rig::invoice-pdf";
     expect(A.needsYou(e, none)).toBe(true);
     expect(A.needsYou(e, answered)).toBe(false);
-    expect(A.homeRowLine([e], answered)).toBe("");
+    expect(A.homeRowLine([e], 0, answered)).toBe("");
     // A held part or a confirm still needs you.
     expect(A.needsYou({ ...e, legs: [asking, leg("l2", { state: "held" })] }, answered)).toBe(true);
     // Read from the answer log every answer surface writes, not a second record.

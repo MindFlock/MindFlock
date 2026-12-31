@@ -10,11 +10,15 @@
  * What moved has its own moment (daily judge D7: held for the first
  * minutes, it came up 3 to 7 minutes in, right after Start and over an
  * error toast). SPEC §14.4 says the first launch: it opens at load, before
- * the person has clicked or pressed anything; once they have, it waits for
- * a real pause — no click or key for ACT_QUIET_MS (30 s) and no toast on
- * screen (movedMomentWhy).
+ * the person has clicked or pressed anything — the first moment the screen
+ * is free for it (`firstFree`), if that comes within AT_LOAD_MS of the app's
+ * first screen being drawn, however long a slow computer took to draw it;
+ * otherwise, or once they have acted, it waits for a real pause — no click or key for
+ * ACT_QUIET_MS (30 s) and no toast on screen (movedMomentWhy). Never while
+ * they type, in Home's field or anywhere.
  *
- * The key listener is installed once, by the first caller in a browser. */
+ * The key listener is installed when this module loads in a browser, so a
+ * key pressed before the first check counts. */
 
 /** When this page loaded. */
 export const PAGE_LOADED_AT = Date.now();
@@ -98,21 +102,38 @@ export function quietMoment(news: boolean, now = Date.now()): boolean {
 /** No click or key this long = a pause What moved may use. */
 export const ACT_QUIET_MS = 30_000;
 
+/** "At load": the first screen's own moment. Past it, What moved never pops
+ * in a few seconds later over what the person has started reading or using
+ * (the whole-day judge: it came seconds in, over Home); it waits for a
+ * pause instead, from the load or the last click or key. The first moment
+ * the screen is free (`firstFree`) within AT_LOAD_MS of the app's first
+ * screen being drawn is at load too, however late a slow computer drew it:
+ * a clock from the page's load alone lost that race (GitHub's runner,
+ * test_what_moved_opens_at_load). */
+export const AT_LOAD_MS = 1_500;
+
 export interface MovedCtx {
   now: number;
+  /** When the page loaded. */
+  loadedAt: number;
   /** The last click or key anywhere, 0 for none since the page loaded. */
   lastActedAt: number;
   lastTypedAt: number;
   /** A toast is on screen (an error, a confirmation): never cover it. */
   toastUp: boolean;
+  /** The first look with the screen free for it (no question, dialog, Needs
+   * you; the list in): the first screen's own moment. */
+  firstFree?: boolean;
 }
 
-/** Why What moved may not open now ("" = it may). Pure. At load, before
- * the person has done anything, it may; after that only in a pause. */
+/** Why What moved may not open now ("" = it may). Pure. At load (its first
+ * moment, AT_LOAD_MS), before the person has done anything, it may; after
+ * that only in a pause, counted from the load or the last click or key. */
 export function movedMomentWhy(c: MovedCtx): "" | "toast" | "typing" | "busy" {
   if (c.toastUp) return "toast";
   if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
   if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
+  if (!c.lastActedAt && !c.firstFree && c.now - c.loadedAt > AT_LOAD_MS && c.now - c.loadedAt < ACT_QUIET_MS) return "busy";
   return "";
 }
 
@@ -123,8 +144,13 @@ export function toastUp(doc: Pick<Document, "querySelector"> | null = typeof doc
   return !!doc.querySelector(".ui-toast, #cs-toast.show, #cs-toast-held.show");
 }
 
-/** May What moved open by itself now? */
-export function movedMoment(now = Date.now()): boolean {
+/** May What moved open by itself now? `firstFree`: this is the first look
+ * with the screen free for it. */
+export function movedMoment(now = Date.now(), firstFree = false): boolean {
   listenForTyping();
-  return movedMomentWhy({ now, lastActedAt, lastTypedAt, toastUp: toastUp() }) === "";
+  return movedMomentWhy({ now, loadedAt: PAGE_LOADED_AT, lastActedAt, lastTypedAt, toastUp: toastUp(), firstFree }) === "";
 }
+
+// A key or click before the first check counts (the sheet's first look
+// comes once the list is in, seconds after a slow load).
+listenForTyping();

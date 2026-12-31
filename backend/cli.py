@@ -459,7 +459,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "back; the session, worktree and conversation stay. Refused while an "
         "agent is mid-turn, on a dialog, running a background job, has "
         "something queued or waiting for it, or has a terminal attached. "
-        "Opening it, sending it anything, or `wake` brings it back, resuming "
+        "Your next message, or `wake`, brings it back, resuming "
         "its conversation. Idle agents also fall asleep on their own after "
         "general.sleep_idle_minutes. TITLE may be any unambiguous prefix.",
     )

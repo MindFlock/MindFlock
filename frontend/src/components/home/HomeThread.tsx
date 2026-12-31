@@ -12,6 +12,7 @@ import type { StateTone } from "../../lib/stateWords";
 import { clockWords } from "../../lib/tileState";
 import { selectSession } from "../../lib/sessionActions";
 import { TextWithFiles } from "./HomeFiles";
+import { talkTo } from "./homeTalk";
 import {
   askingWords,
   elapsedWords,
@@ -25,7 +26,7 @@ import {
   type HomeReply,
   type SessionState,
 } from "./homeApi";
-import { offerWords, StartRightDone, startLate, startOffered, startOpen } from "./StartRight";
+import { offerWords, StartRightDone, startOffered, startOpen, startRouteWords, startWhole } from "./StartRight";
 
 /** The chip a leg wears once it reached a session: the words table's. */
 export function sessionChip(s: SessionState | null | undefined): { label: string; tone: StateTone } | null {
@@ -91,8 +92,8 @@ export function legMoving(leg: HomeLeg, now = Date.now()): string {
 /** A part that went well and needs nothing: it reached its place (sent or
  * in its queue), asks nothing and didn't fail. Drawn on one line. Pure. */
 export function legWell(leg: Pick<HomeLeg, "state" | "kind" | "asking" | "error" | "start">): boolean {
-  // A Start right leg with questions left is drawn whole (its question under it).
-  return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error && !startLate(leg);
+  // A Start right leg with questions left, or not started, is drawn whole.
+  return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error && !startWhole(leg);
 }
 
 /** A well part's one line: "api-auth on laptop", then its state. Pure. */
@@ -122,11 +123,15 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
         {leg.text ? <div className="home-leg-part"><TextWithFiles text={leg.text} /></div> : null}
         <div className="home-leg-head">
           <Icon name={leg.kind === "new" ? "plus" : "terminal"} size={12} />
-          <span className="home-leg-place" title={leg.named ? "You named it." : leg.why || undefined}>
-            {w.where}
-          </span>
+          {at ? (
+            <TalkButton title={at} name={w.where} why={leg.named ? "You named it." : leg.why || ""} />
+          ) : (
+            <span className="home-leg-place" title={leg.named ? "You named it." : leg.why || undefined}>
+              {w.where}
+            </span>
+          )}
           {w.state ? <span className="home-muted">· {w.state}</span> : null}
-          {leg.start?.step === "started" ? <span className="home-muted">· on {leg.start.route || "Start right"}</span> : null}
+          {leg.start?.step === "started" ? <span className="home-muted">· {startRouteWords(leg.start)}</span> : null}
           {leg.start?.step === "started" && leg.start.proof ? (
             <a className="home-start-proof" href={leg.start.proof} target="_blank" rel="noopener noreferrer">
               See it working
@@ -134,7 +139,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
           ) : null}
           <span className="home-leg-tools">
             {at ? (
-              <Button size="sm" variant="quiet" title={"Open " + w.where} onClick={() => selectSession(at)}>
+              <Button size="sm" variant="quiet" title={"Open " + w.where} onClick={() => openTalking(at)}>
                 Open
               </Button>
             ) : null}
@@ -180,7 +185,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
             ) : (
               <Icon name={leg.kind === "home" ? "flock" : leg.kind === "new" ? "plus" : "terminal"} size={12} />
             )}
-            <b className="home-leg-place">{legPlace(leg)}</b>
+            {row ? <TalkButton title={row} name={legPlace(leg)} bold /> : <b className="home-leg-place">{legPlace(leg)}</b>}
             {waiting && why ? <span className="home-leg-why is-inline">· {why}</span> : null}
             {chip ? <StateChip label={chip.label} tone={chip.tone} /> : null}
             {moving ? <span className="home-muted">{waiting ? "· " + moving : moving}</span> : null}
@@ -188,7 +193,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
           </>
         )}
         {row && !held && !gone ? (
-          <Button size="sm" variant="quiet" className="home-leg-open" title={"Open " + legPlace(leg)} onClick={() => selectSession(row)}>
+          <Button size="sm" variant="quiet" className="home-leg-open" title={"Open " + legPlace(leg)} onClick={() => openTalking(row)}>
             Open
           </Button>
         ) : null}
@@ -204,7 +209,7 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
       {failed && leg.error ? <div className="home-leg-why">{leg.error}</div> : null}
       {/* Started by itself with questions left: the routing reason ("New work:
           no session has it yet.") is stale, the start's own lines say it all. */}
-      {!held && !failed && !waiting && leg.why && !startLate(leg) ? <div className="home-leg-why">{leg.named ? "You named it." : leg.why}</div> : null}
+      {!held && !failed && !waiting && leg.why && !startWhole(leg) ? <div className="home-leg-why">{leg.named ? "You named it." : leg.why}</div> : null}
       {held && leg.choices?.length && !acts ? (
         <ol className="home-held">
           {leg.choices.slice(0, 4).map((c, i) => (
@@ -220,6 +225,29 @@ export function LegView({ leg, acts, answer, compact }: LegProps) {
       {acts && (!waiting || block) ? <div className="home-leg-acts">{acts}</div> : null}
     </div>
   );
+}
+
+/** A session's name on its line: one press and Home talks to it (lines
+ * that name nothing go there, and Send says so). */
+function TalkButton({ title, name, why, bold }: { title: string; name: string; why?: string; bold?: boolean }) {
+  // A full leg's place stays its bold name (the line's other parts line up
+  // on it); the press is around it.
+  return (
+    <button
+      type="button"
+      className={"home-leg-talk" + (bold ? "" : " home-leg-place")}
+      title={"Talk to " + name + ": lines that name nothing go there" + (why ? " · " + why : "")}
+      onClick={() => void talkTo(title)}
+    >
+      {bold ? <b className="home-leg-place">{name}</b> : name}
+    </button>
+  );
+}
+
+/** Opening a session from Home is attention too: Home talks to it after. */
+function openTalking(title: string): void {
+  void talkTo(title);
+  selectSession(title);
 }
 
 /** Until the answer's block is in its slot: the question, whole. */

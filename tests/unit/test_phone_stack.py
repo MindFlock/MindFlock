@@ -1578,47 +1578,19 @@ def test_mobile_js_opens_a_link_as_a_link():
     assert "window.MindFlockStack.open({ id: id, session: id, link: true });" in js
 
 
-def test_a_sessions_first_card_offers_its_project_once_on_the_phone():
-    """As on the desktop (w152): one line where the project line goes, "New
-    project: <name>? · Make it · No"; Make it keeps the group as a project,
-    No says it is not one; either takes the line away. A card that has its
-    project shows that instead."""
+def test_no_card_asks_the_project_question_on_the_phone():
+    """Judge fault 12: "New project: <name>? · Make it · No" sat above every
+    decision. It is asked on Projects only; a card that still carries an old
+    server's offer draws none."""
     offer = {"offer_id": "o1", "name": "Invoice export"}
-    first = _card(cid="p1", project_offer=offer)
-    script = (
-        "S.open(); await tick(); await tick();\n"
-        "const card = () => all(home, cls('v1s-card'))[0];\n"
-        "const line = () => all(card(), cls('v1s-offer'))[0];\n"
-        "const kids = card().childNodes;\n"
-        "const out = { text: all(line(), cls('v1s-offer-text'))[0].textContent, buttons: all(line(), (n) => n.tagName === 'BUTTON').map((b) => b.textContent),\n"
-        "  before: kids.indexOf(line()) >= 0 && kids.indexOf(line()) < kids.indexOf(all(card(), cls('v1s-hl'))[0]) };\n"
-        "all(line(), (n) => n.tagName === 'BUTTON').filter((b) => b.textContent === 'WHICH')[0].fire('click'); await tick(); await tick();\n"
-        "out.posts = made.posts.slice(); out.left = all(card(), cls('v1s-offer')).length;\n"
-        "done(out);"
-    )
-    got = screen(_body(first), script.replace("WHICH", "Make it"))
-    assert got["text"] == "New project: Invoice export?"
-    assert got["buttons"] == ["Make it", "No"]
-    assert got["before"] is True
-    assert got["posts"] == [{"url": "/api/projects/make", "body": {"offer_id": "o1"}}]
-    assert got["left"] == 0
-    got = screen(_body(first), script.replace("WHICH", "No"))
-    assert got["posts"] == [
-        {"url": "/api/projects/not-one", "body": {"offer_id": "o1"}}
-    ]
-    assert got["left"] == 0
-    has = _card(
-        cid="p2",
-        project_offer=offer,
-        project={"id": "p-inv", "name": "Invoice export", "statement": None},
-    )
     got = screen(
-        _body(has),
+        _body(_card(cid="p1", project_offer=offer)),
         "S.open(); await tick(); await tick();\n"
         "const card = all(home, cls('v1s-card'))[0];\n"
-        "done({ offer: all(card, cls('v1s-offer')).length, project: all(card, cls('v1s-project')).length });",
+        "done({ offer: all(card, cls('v1s-offer')).length, words: card.textContent.indexOf('New project') });",
     )
-    assert got == {"offer": 0, "project": 1}
+    assert got == {"offer": 0, "words": -1}
+    assert "project_offer" not in STACK.read_text()
 
 
 def test_an_answer_given_anywhere_takes_its_card_off_the_phones_stack_now():

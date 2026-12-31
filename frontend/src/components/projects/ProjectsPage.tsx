@@ -69,7 +69,7 @@ function OnePage({ id, rows }: { id: string; rows: readonly ListRow[] }) {
   }
   return (
     <>
-      <ProjectView page={p.data} projects={rows} />
+      <ProjectView key={p.data.id} page={p.data} projects={rows} />
       {tell !== null && <TellDialog page={p.data} person={tell} />}
     </>
   );

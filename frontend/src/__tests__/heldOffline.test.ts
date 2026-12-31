@@ -292,7 +292,7 @@ describe("Settings → General", () => {
   it("names the switch for what it does, and reads unset as off", () => {
     expect(REVIVE_LABEL).toBe("Restart agents when MindFlock starts again");
     expect(REVIVE_NOTE).toBe(
-      "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory."
+      "Off: after the computer was turned off, sessions come back asleep and wake on your next message; after a crash their agent stays closed until you press Start, so a crash can't refill memory."
     );
     // The row kit reads unset as its `dflt`, which this row leaves false.
     const general = code("components/settings/screens/General.tsx");

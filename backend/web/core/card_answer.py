@@ -135,6 +135,17 @@ NOT_PUSHED: Dict[str, str] = {
         "where a project runs is a form to fill in (where, how a deploy is "
         "seen), asked once per project; a phone push cannot hold it"
     ),
+    # Home's own questions (core.decisions_home): listed and counted like any
+    # card, answered on the card itself.
+    "home_held": "where a send goes: its answers are several places, not a Yes and a No",
+    "home_interview": (
+        "Start right's question has several picks, and its notes are read "
+        "before the one Yes"
+    ),
+    "home_confirm": (
+        "Home's agent asks before it closes, deletes, merges or pushes: "
+        "answered where you can read what it names (a click, no key)"
+    ),
 }
 
 

@@ -171,10 +171,8 @@ before any other card, even in the moment before the server lists its ask.
   and last, in one quiet line, **If you don't answer:** and what then
   happens, with what waits behind it ("Nothing happens, it waits. Point 5
   waits with it."). A card from an older computer has no project line and
-  no such line. A session with no project yet has, once, on its first card,
-  **New project: <name>? · Make it · No** in that place: Make it keeps its
-  sessions together as a project, No says it is not one and it is never
-  offered again; either takes the line away. A choice on a route says what the pick lets go on ("Your
+  no such line. No card asks whether its session is a new project: that
+  question is asked on Projects only. A choice on a route says what the pick lets go on ("Your
   pick lets it go on with “Write the stats tables”, stop 2 of 5 of “Ship
   the dashboard”."), and offers no Details: kind, session and repo help
   nobody decide. A failed stop says which stop failed and why, in plain
@@ -429,14 +427,19 @@ beside **Stop**.
 **Start right: a small fix just starts, a feature is planned first.** When
 work starts from Home's field (Best place or New session) or from a ticket's
 **Begin work**, MindFlock sizes it by its words (plain
-rules, no model, well under a millisecond). A small fix starts exactly as
+rules, no model, well under a millisecond). Every way in is sized the same:
+Best place, New session (a feature starts new there; a session that fits
+stays on its card as "may do this already · Continue there"), and a line
+that asked "Not sure where this goes" once you pick **A new session**. A small fix starts exactly as
 before, one key press, nothing new on its line. A feature shows one line
 under its part during the usual Undo grace, saying why ("This looks like a
 feature: a screen and a setting · I'll ask 4 short questions first") with
 **Just start** beside it, which starts it the plain way in one press. When
 the grace ends with no answer the part keeps waiting as a short interview:
-at most 5 questions (who it is for, how it looks, what must stay safe, how
-you will know it is done), each with three picks (number keys) and a line
+at most 5 questions, one thing asked in each (who it is for, how it looks,
+what must stay safe, how you will know it is done; work with no screen, such
+as a webhook or a nightly export, is asked what should happen when it fails
+instead of how it looks), each with three picks (number keys) and a line
 for your own words, and **Skip the rest**. Then the three notes it wrote
 down (What it is for, How it looks, What must stay safe) and **Yes, start**.
 It never blocks: Undo works throughout, and with no answers it starts by
@@ -449,7 +452,22 @@ its line, and **See it working** once the agent has made the page that shows
 it: how to try it yourself in a minute, what was checked (the checks written
 first, what the second agent found and what was fixed) and what changed in
 the code, in plain words. When the route finishes, one note (the bell and
-your phone) says so and opens that page. **Plan it first (a few questions)** at the top of **Move it…** forces
+your phone) says so and opens that page. When its agent has not begun the
+route's first stop after 5 minutes, its line says "<name> has not started:
+…" with what to do (open it: the agent may wait at a question, a sign-in or
+a trust prompt; the phone's Home says the same, never "idle"), and Needs
+you has a card for it: **Open it**, or **Stop the
+route** (the session stays, as a plain session). Both go by themselves once
+the agent begins.
+
+A detail typed while a feature waits at its offer, questions or notes goes
+to that feature: the waiting part is a place the router scores like the
+session it is about to be. Words that surely fit it go there without asking
+("<name> has not started yet: this goes in with it"), and they reach the
+agent with its first prompt; words that only might fit it ask, with that
+feature offered first. It never starts a second session for the same work.
+Undo on the detail takes it back out; Undo on the feature takes its details
+with it. A line that is a feature of its own is new work, not a detail. **Plan it first (a few questions)** at the top of **Move it…** forces
 the fuller way on a small start. The top box, Ctrl+P and the phone are not
 sized: they start as before. The notes are kept per project and given to
 the agent; the route is **Start right** (`docs/flights.md`). A ticket's
@@ -470,7 +488,11 @@ goes: to a running session, as new sessions, as an idea for later, or on a
 schedule. In the docs and in Settings this is called **Dispatch**. What is
 sent from the box is an entry in **Home**, with each part and where it went;
 the empty box shows the last three, and Ctrl+Shift+Space opens Home.
-Opening MindFlock lands on Home, with what needs you, unless the address
+Opening MindFlock lands on Home, with what needs you at its top: the
+Needs you count and its groups, the first five cards of the one list (each
+opens that card; **Go through them** starts at the first) and "and N more";
+Home's own questions are cards there like any other, and the first-day
+words show only while nothing waits. It lands there unless the address
 names a place (a session's `#needs-you/<title>`, a page such as `#projects`,
 any other link): then it opens there, and a reload of it stays there. Within
 a visit, a click off Home goes where it was clicked, and Home stays closed
@@ -569,7 +591,8 @@ until it is opened again.
   sits at the right end of the modes row; in a narrow window it is the
   paperclip alone, on the same row. Each shows at once as a chip
   (its thumbnail, name and ✕) while it goes into Shared files; its code
-  (`file:k7m2`) goes into your words. Enter while one is still on its way
+  (`file:k7m2`) goes into your words. In Home's field it is the chip only:
+  the code rides with the words it sends, never shown among them. Enter while one is still on its way
   waits for it ("Sending the picture…") and never sends without it. A
   picture with no words is not guessed: the box asks where it goes (pick a
   place below, or add words); Dispatch holds it the same way. The code takes
@@ -888,15 +911,16 @@ phone can't reach this computer yet, click **Let your phone reach this
 computer** there. The phone opens on **Home**: the same thread as the
 desktop's, in one column, under the page's head (its pills, **need you**
 among them, stay a press away: need you opens the cards, and Home is back
-when they close), with what needs you as one line ("2 of yours need
-you · show", pressed to step through) and the field at the bottom (Best
-place · New session · Ask Home). After an absence, **While you were away**
-and its four numbers sit at the top of Home (the same strip as on the
-list): need you opens the cards over Home, another number closes Home on
-that list, and ✕ puts it away in both places. The list Home covers is out of
-reach while Home is open; **‹ Sessions** brings it back. On the desktop the
-same numbers are the line in the lower bar, which Home open large leaves in
-sight. While a finger is on the screen nothing
+when they close). After an absence, **While you were away** and its four
+numbers come first (the same strip as on the list): need you opens the
+cards over Home, another number closes Home on that list, and ✕ puts it
+away in both places. Under it, in the same block, what needs you (the
+pill's count and the first five cards of the one list, each opening the
+cards at that one; **Go through them** opens them at the first), then the
+thread, and the field at the bottom (Best place · New session · Ask Home).
+The list Home covers is out of reach while Home is open; **‹ Sessions**
+brings it back. On the desktop the same numbers are the line in the lower
+bar, which Home open large leaves in sight. While a finger is on the screen nothing
 under it is drawn again (the list, the pills, a card): iOS drops a tap whose
 page changed under it, so the redraw waits until the press is over.
 The paperclip adds a photo or file (a
@@ -935,7 +959,10 @@ is back on screen, and what you type in Reader goes through the server.
 A press in a session is not lost either: while a finger is down on a key,
 ‹ ›, a file in Files or a row of the sessions list, the terminal's new
 output, a diff that finished loading and what a poll brought wait, and are
-drawn the moment the press ends, as on Home. From a diff file, **Read the
+drawn the moment the press ends, as on Home. That includes the terminal's
+rows redrawn for output that arrived just before the press (each scroll
+redraws them through the selection layer), so a slow phone loses no tap
+on ^C while a command prints. From a diff file, **Read the
 whole file** (the row at its top) opens the file at its first change: find
 in it, go to a line, or search all files; its lines wrap under their
 numbers. Back, or its ‹, returns to the same diff file.
@@ -2522,7 +2549,9 @@ the API (including the friendly 400 in this case) surface as toasts.
   under 700px reads Unified (Split's four columns crush the code there). The
   open tab reloads when the session's diff stats move, within a second or
   two of an edit while it is on screen (it asks `…/diff-stamp` every 1.2 s,
-  `lib/diffLive.ts`; a hidden tab or window asks nothing), and on **↻**. A diff
+  `lib/diffLive.ts`; a hidden tab or window asks nothing; its first ask goes
+  out as the tab opens, so an edit in that first second is not taken for
+  where the tab stands), on a hand edit saved in the file view, and on **↻**. A diff
   past 2,500 lines draws only the files near the view (each other file holds
   an empty box of its height), so a 200-file diff opens and scrolls like a
   small one; a note's jump draws its file first. Each
@@ -3548,7 +3577,7 @@ items into sight above them (a 1280×720 window shows every item of the
 unfolded fold at once). A click outside, scrolling the list or resizing the
 window closes it. The items, in groups:
 
-**Move to repo…** (the Session group; `dialogs/MoveToRepoDialog.tsx`) gives a
+**Move to › Another project…** (the Session group; `dialogs/MoveToRepoDialog.tsx`) gives a
 General session, or one that started in the wrong place, a new branch in
 another repo. The field is seeded with the repo guessed from the session's
 task, and the guess's other repos are chips under it; the repo the session
@@ -3560,7 +3589,7 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
 (ship or move it first). The General folder stays until disk cleanup's
 `auto` sweep.
 
-- **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *sent when the agent is free*
+- **Work** — **Message…** (`Ctrl+K S`)
 - **Ship** — **Commit…** (only once there is something to commit) · **Push** ·
   **Open PR** · **Merge PR** once there is a PR · **View PR ↗** (while the
   session's diff-stat reads zero, **Push** and **Open PR** stay in place
@@ -3569,15 +3598,20 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   button and the `Ctrl+K` chords still answer) ·
   **Route…** (opens the session's Route tab, where its
   [route](#routes-commit-push-open-a-pr-merge-when-green) is switched, with
-  the current one under it) · **Checklist…** (when the session has a branch: Verify on
-  that branch's checklist, `openDialogFor("verify", branch)`) · **Run checks
-  now** · **Bring work home…** on a shared folder
-- **Session** — **Rename…** · **Move to a folder…** (this machine's own
-  rows; greyed with *moving…* while a move runs — see
-  **Move to a folder** under Rename below) · **Resume session** (*starts the
-  agent again in the same worktree*; only on a paused session — neither menu
-  offers Pause)
-- **More ▸** (folded) — **Terminal** · **Code map** (row menu only: the pane
+  the current one under it) · **Run checks now** · **Bring work home…** on a
+  shared folder
+- **Session** — **Rename…** · **Move to ›**, the one entry for the three
+  moves, drawn as the pane's ⋯ draws it: your other computers (when one
+  answers), then **A folder…** (this machine's own rows; greyed with
+  *moving…* while a move runs — see **Move to a folder** under Rename below)
+  and **Another project…** · **Resume session** (*starts the agent again in
+  the same worktree*; only on a paused session) · **Wake** (a sleeping one) ·
+  **Sleep** · **Workers…** · **Add to Favorites**
+- **More ▸** (folded; the rare ones first, so the open menu is twelve rows,
+  not nineteen) — **Queue prompt…** *sent when the agent is free* · **Pause
+  session** · **Open in new window** · **Verify steps…** (when the session has
+  a branch: Verify on that branch's checklist) · **Couldn’t do this…** ·
+  **Terminal** · **Code map** (row menu only: the pane
   header always has those tabs) · **Team run** (only on a team run's lead) · **Browse history** (pane only,
   calm header) · **Copy entire history** (pane only, on a terminal tab) ·
   **Split into parallel pieces…** · **Move out of {team
@@ -3599,9 +3633,10 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
 - then the two ways to leave a session: **✕ Close** and **Delete…**.
 
 Each way to stop a session carries a muted short line under it saying how it
-differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** *Stops the
-agent. Stays in the sidebar; Resume starts it again* · **Sleep** *Stops the
-agent to free memory. Opening it wakes it, same chat* · **Close** *Stops it
+differs (`STOP_LINES` in `lib/sessionMenu.ts`): **Pause session** (under
+**More ▸**) *Stops the agent until you press Resume. Messages wait for it* ·
+**Sleep** *Stops the agent to free memory. Wakes on your next message* ·
+**Close** *Stops it
 and leaves the sidebar. Reopen it from Recently closed* · **Delete…**
 *Deletes its folder and branch, unsaved work too. No way back* (a session
 working in place: *Removes it from MindFlock. Its folder and branch stay*).
@@ -3653,8 +3688,13 @@ in both ⋯ menus and the command palette, `mindflock pause` or the API (the pan
 header has no Pause button); the row says *Paused* at the click. A paused session
 shows **▶ Resume** in its pane header and **Resume session** in both menus.
 The same menus and the palette offer **Sleep** (`POST …/sleep`: the agent stops
-and gives its memory back; opening the session or sending it anything wakes it)
-and, on a sleeping session, **Wake**. Sleep is greyed, saying why, for a session
+and gives its memory back; your next message wakes it) and, on a sleeping
+session, **Wake**. Sleep tells one story everywhere: opening a sleeping session
+to read it does NOT wake it (that would spend the memory it gave back) — its
+pane, and the phone's Terminal tab, say *Asleep. Wakes on your next message*
+with a box to type that message and **Wake it now**; whatever you send it
+(that box, the composer, Message…, a card's answer) wakes it into the same
+conversation. Sleep is greyed, saying why, for a session
 that is on screen in this window: the server refuses to sleep one that is open
 in a terminal. Each shows on the row at the click and is taken back if the
 server refuses. A prompt typed straight into the agent's terminal marks the
@@ -3703,7 +3743,10 @@ it is about in front, even from Needs you (`EventToasts` `openSession`).
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
-and *Merged <name> into <base>*.
+and *Merged <name> into <base>*. A PR that opens while you type (in Home's
+box, a terminal, any field) never opens its tab over your typing: a new tab
+takes the keyboard, and the letters typed next went to it. The toast says
+*… — click to open* instead (`offerUrl`).
 After a ✕ the next row slides up under the pointer, so the row's ✕ ignores a
 second click within 400 ms. **Delete…** removes the worktree and its branch; the
 first click turns the item into an inline strip — *Deletes the folder and
@@ -5450,6 +5493,94 @@ latest main`) send the same words to each.
    was the first place offered. Answers take 13 to 18 ms at p95 (CPU 13 to
    14 ms) with 37 sessions; no model is asked while typing.
 
+   **Talking to a session (Home).** Prompts typed inside a session are
+   mostly follow-ups that name nothing ("yes", "continue", "do that", a
+   pasted log): typed into the top box with nothing on screen, about half
+   of them are asked. Home's field talks to one session, shown on it: the
+   one whose thread you opened or whose line you pressed, else the one
+   your last message or answer went to, by when you sent it, never by when
+   it landed (`GET`/`POST /api/dispatch/target`): a line still in its Undo
+   grace or on a busy session's queue when you send another, or press ×,
+   keeps its own destination and moves nothing (the page sends Home's lines
+   and × one at a time, in the order pressed, so a × pressed a moment after
+   a send still reaches the server after it); one set by a send lapses to Best place after 20
+   quiet minutes (nothing sent to it and nothing from it: its agent's
+   reply counts). While it is set, a line goes there ("Talking to
+   checkout-tax.") unless its words leave it on a clear lead, and never
+   anywhere else on less. A clear lead: another session talked to by name
+   ("tell refund-api to ...", "@refund-api ...", "refund-api: ...",
+   "refund-api, ...", "refund-api should ...", "send this to refund-api"),
+   a choice picked by hand, a new session or your list asked for at the
+   start of a piece ("new session: ...", "in a new session, ...", "remind
+   me ...", "idea: ...", "every monday at 9 ..."), opening a named session
+   ("open refund-api", "show me what refund-api said"), or a question to
+   MindFlock itself. Another session only mentioned ("the badge looks off
+   on refund-api too"), a name nearly written, or one of its files pasted
+   is no clear lead: the line stays with the session talked to, without a
+   question (the field and its Send button name it; on the replay of one
+   computer's prompts, all 231 such lines belonged to the session they
+   were typed into). "new session" or "reminder" further into
+   a line are the work's own words ("the new session button should stay
+   pinned"), and so is a note that only mentions a time; a question that
+   names no session ("why did the ci fail") is for the session talked to.
+   Shared words never take a line elsewhere, so they are not worked out.
+   Home sends what its field shows as `target`; without it (the top box,
+   the phone) nothing changes. On the field (Best place) it is a chip
+   beside the modes, **Talking to checkout-tax ×**; Send reads **Send to
+   checkout-tax** and the hint "Lines that name nothing go to
+   checkout-tax". A session's name on its line in Home's thread is a
+   press that talks to it; its Open and a press in its answer do too; ×
+   is Best place (`GET`/`POST /api/home/target`). The page lapses it by
+   its own clock as well, so a field left open twenty quiet minutes shows
+   Best place without a reload.
+
+   Measured on 437 invented lines in 68 conversations
+   (`tests/unit/router_target_corpus.py`). Round 1, 356 lines: notes and
+   pasted logs 36%, short follow-ups 38%, lines that read like new work
+   17%, then names, new sessions, reminders, a target changed by hand and
+   lapsed ones. Round 2, 81 lines: another session talked to by name or
+   only mentioned, its files pasted, cue words further into a line. Each
+   round's conversations split by a hash of their id before any run, a
+   third held out; this round's code was tuned on the tuning part only,
+   then both parts run on it:
+
+   | | lines | wrong place | a question |
+   |---|---|---|---|
+   | tuning part | 280 | 0 | 1 (1 in 280) |
+   | held out | 157 | 0 | 2 (1 in 78) |
+
+   The three questions are lines typed after the quiet time ("fix it",
+   "continue"), when nothing is talked to. One held-out line opened the
+   session it asked about ("ask report-csv whether march is in yet")
+   instead of sending to it. (With mentions asking, target first: 10 and 6
+   questions, the same 0 wrong.) Round 1's held-out part
+   had been run before (round 1: 0 wrong, 2 questions in 126); the same
+   356 lines with no target: 228 asked.
+
+   **At a real computer's scale.** On an invented fleet as large as the
+   replay of one computer's prompts counted (187 sessions listed, 88
+   alive; 235 session records with about 50,000 words; a full send
+   history; lines in its shares by length: 8% up to 40 characters, 56%
+   from 41 to 1000, 36% longer; `tests/unit/test_router_scale.py`), the
+   preview takes on the CPU clock, measured 2026-12-31 on a machine where
+   the calibration loop takes about 31-34 ms: for lines of 41 to 1000
+   characters, 11 ms at p50 and 25-30 ms at p95 in the top box, 8 and
+   16-18 ms talking to one session; over 1000 characters (a pasted brief,
+   one piece) 7 and 10-12 ms; up to 40, 5 and 7-9 ms. The test holds two
+   bars per length, as shares of that loop timed in the same passes (so a
+   slower runner gets bars as much higher): the middle line close to
+   today's (0.48 of the loop for 41-1000, 0.31 over 1000), so a slower
+   path fails; and the slowest lines under 1.6 loops, about 50 ms, so no
+   one waits (the preview is feedback while typing; no one can tell 25 ms
+   from 40, and a 25 ms tail bar passed or failed by the runner's load).
+   Lines up to 40 characters have only the second bar: their middle line
+   is mostly the web framework. A passing run reports its room in its
+   warnings summary. Each session's words are kept between
+   lines and indexed; within a typed line its ranks, names, candidates and
+   routes are worked out once; a rank's reasons and facts only when read;
+   a long pasted brief goes as one piece; the store is read once while it
+   is unchanged.
+
 **On another computer.** With more than one computer, every session on every
 computer is a place like one here: named ("tell trainer to …") or by what it
 works on, the words go on its queue there (`POST /api/instances/<name>/queue`
@@ -5895,9 +6026,11 @@ all of its sessions are picked. The head's **Select ▾** picks a set, the
 clean-up ones first: *All finished*, *All
 merged* (its pull request merged, or landed), *All crashed or offline*,
 *Idle for more than a day* (not working nor asking, and unchanged for a day),
-*Every session*; then *By state* (*All waiting on you*, *All sleeping*, *All
+*Every session*; then *By state* (*All that need you*, *All sleeping*, *All
 working*, *All idle or waiting their turn*) and, with more than one project,
-*By project*. Each has its count. A picked row is highlighted: the
+*By project*. Each has its count; *All that need you* says the one Needs you
+count (the tab's, Home's, the phone's) and picks every session with a card
+there. A picked row is highlighted: the
 selection tint with a solid accent bar down its left edge (with Windows'
 high contrast, the system's selection colours), and its name for a screen
 reader starts with "Selected". Nothing moves when picking starts or ends. While rows are picked the rail holds its order: no re-sort, and a
@@ -7984,7 +8117,9 @@ The rules:
   the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
 - Never over a dialog, a popover or a tour, never while a text field outside
-  a terminal has the focus (a rename in place, a form, the top box), never
+  a terminal has the focus with words in it (a rename in place, a form, a
+  draft in the top box; an empty field waiting for a first word, as Home's
+  is when it opens, does not hold them off), never
   while a terminal or a text box had keys in the last 8 seconds, and never in
   a hidden tab, a pop-out window, a guest view or a narrow window. A tip whose
   control isn't on screen waits. One already up goes the moment a dialog
@@ -11805,7 +11940,7 @@ labels above the inputs.
   the gate it shares with `wait_for_limit`). Off leaves it parked; the "Usage comes back"
   notification fires either way.
 - **General → Restart agents when MindFlock starts again**
-  (`general.revive_on_start`, **default off**; note: *Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.*) — on, the server
+  (`general.revive_on_start`, **default off**; note: *Off: after the computer was turned off, sessions come back asleep and wake on your next message; after a crash their agent stays closed until you press Start, so a crash can't refill memory.*) — on, the server
   relaunches, in the background after it boots, every session whose agent was
   running when it went down (see [One session state](#one-session-state)),
   and an agent the system killed for memory once memory recovers. Off (the
@@ -11827,7 +11962,7 @@ labels above the inputs.
   **45** when empty, **0 = never**) — how long an agent must have sat idle,
   its turn over, unwatched and with nothing waiting for it, before its CLI and
   MCP servers are stopped to free their memory (the row then reads
-  **Asleep**; opening it or sending it anything wakes it). While memory is
+  **Asleep**; your next message wakes it). While memory is
   low, 5 minutes (never longer than the value set). Per computer: never synced.
 - **General → Take a break** (`mf_break_on` / `mf_break_every`, **off by
   default**) — one switch whose whole description is the sentence it configures:
@@ -13798,9 +13933,11 @@ terminal-first switch, the layout switch, and the page notification button
 (moved there from the Sessions sheet). The name in a session's header still
 opens the numbered **Sessions** sheet that voice's "session 2" uses.
 
-`?s=<title>` opens that session's screen, and back goes to Home. The link
-is dropped from the address once used, so a reload starts on Home. Browser
-Forward after Back reopens the session. On phones in landscape the tabs share
+`?s=<title>` opens that session's screen, and back goes to the list, and
+only the next Back leaves the page. It is also the address of a session open
+on the phone (`&tab=diff`, `agent` or `shell` past Chat): a reload, or a
+phone waking the tab, reopens on that session and tab, without its ask sheet.
+Browser Forward after Back reopens the session. On phones in landscape the tabs share
 the header row and Home uses the width: two columns of cards, the first
 Needs-you card beside the next ones; headings, the summary line and **Show N
 more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,

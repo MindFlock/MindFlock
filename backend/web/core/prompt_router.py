@@ -52,7 +52,11 @@ docs/web-api.md "Dispatch".
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import copy
 import difflib
+import functools
 import json
 import math
 import os
@@ -96,6 +100,23 @@ Ask = Callable[[str], str]
 # Sessions
 # --------------------------------------------------------------------------- #
 def candidates(rows: Iterable) -> List[dict]:
+    """See :func:`_candidates`; within one :func:`split` the same list's
+    answer is kept (a typed line asks it again for each piece and check)."""
+    memo = _LINE.get()
+    if memo is None or not isinstance(rows, list):
+        return _candidates(rows)
+    # By the rows it holds: callers pass the same rows in new lists
+    # (filtered, copied), each asked again.
+    key = ("cand", tuple(map(id, rows)))
+    got = memo.get(key)
+    if got is not None and all(a is b for a, b in zip(got[0], rows)):
+        return list(got[1])
+    out = _candidates(rows)
+    memo[key] = (list(rows), out)
+    return list(out)
+
+
+def _candidates(rows: Iterable) -> List[dict]:
     """The rows a prompt may go to: every computer's titled sessions, not
     pending, not hidden by a feature (a Verify checklist), not a quiet
     agent check — the ones a person types to. A session on another computer
@@ -285,6 +306,21 @@ def _folder(row: dict) -> str:
 
 def _repo(row: dict) -> str:
     return str(row.get("repo") or "") or _folder(row)
+
+
+def _repo_names(rows: List[dict]) -> List[str]:
+    """The projects the sessions run in, longest name first: once per list
+    of rows within a typed line (each piece and check asks)."""
+    memo = _LINE.get(None)
+    key = ("repos", id(rows))
+    if memo is not None:
+        got = memo.get(key)
+        if got is not None and got[0] is rows and got[1] == len(rows):
+            return got[2]
+    out = sorted({n for n in map(_repo, rows) if n}, key=len, reverse=True)
+    if memo is not None:
+        memo[key] = (rows, len(rows), out)
+    return out
 
 
 def _headline(row: dict) -> str:
@@ -851,6 +887,20 @@ def route(text: str, sessions: Iterable, ask: Optional[Ask] = None) -> dict:
     :func:`ask_model`); one that raises leaves the pick to the words.
     A target stopped at its usage limit adds ``waits``: one
     :func:`waits_note` per such target."""
+    line = _LINE.get(None) if ask is _no_model else None
+    if line is not None and isinstance(sessions, list):
+        # Within a typed line the words-only route of the same words over
+        # the same sessions is asked again (is a sentence a new thing, then
+        # placing it): once, each caller its own copy.
+        key = ("route", str(text or ""), id(sessions))
+        got = line.get(key)
+        if got is None or got[0] is not sessions or got[1] != len(sessions):
+            got = line[key] = (sessions, len(sessions), _route_all(text, sessions, ask))
+        return copy.deepcopy(got[2])
+    return _route_all(text, sessions, ask)
+
+
+def _route_all(text: str, sessions: Iterable, ask: Optional[Ask]) -> dict:
     sessions = list(sessions or [])
     out = _route(text, sessions, ask)
     names = list(out.get("targets") or []) or (
@@ -956,13 +1006,14 @@ def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
             "reason": unknown_name_words(at.group("name")),
             "choices": closest_names(at.group("name"), rows, CHOICES_MAX),
         }
-    shown = _recent_first(rows)[:MODEL_SESSIONS_MAX]
     picked = None
-    try:
-        raw = (ask or ask_model)(build_prompt(text, shown))
-        picked = parse_answer(raw, shown)
-    except Exception:  # noqa: BLE001 — no model, a timeout: the words decide
-        picked = None
+    if ask is not _no_model:  # words only: no prompt to build
+        shown = _recent_first(rows)[:MODEL_SESSIONS_MAX]
+        try:
+            raw = (ask or ask_model)(build_prompt(text, shown))
+            picked = parse_answer(raw, shown)
+        except Exception:  # noqa: BLE001 — no model, a timeout: the words decide
+            picked = None
     if picked is not None:
         if picked["new"]:
             return dict(
@@ -1123,8 +1174,16 @@ _LOCK = threading.Lock()
 def store_path() -> str:
     env = os.environ.get("MINDFLOCK_ROUTER_FILE")
     if env:
-        return guard(env, "router history")
+        return _guarded_path(env)
     return os.path.join(GetConfigDir(), _FileName)
+
+
+@functools.lru_cache(maxsize=16)
+def _guarded_path(path: str) -> str:
+    """:func:`home_guard.guard` once per path: it resolves the path and the
+    real home on disk, and the store is looked at on every typed line. (A
+    path it refuses raises, and is asked again next time.)"""
+    return guard(path, "router history")
 
 
 def _load() -> dict:
@@ -1136,21 +1195,79 @@ def _load() -> dict:
         i for i in (data.get("items") or []) if isinstance(i, dict) and i.get("id")
     ]
     out = {"items": items, "ask_first": data.get("ask_first") is True}
-    for key in ("batches", "dispatch", "stops", "requests"):
+    for key in ("batches", "dispatch", "stops", "requests", "talking"):
         if key in data:
             out[key] = data[key]
     return out
 
 
 def _save(data: dict) -> None:
+    _WRITES[0] += 1
     atomic_write_json(store_path(), data, prefix=".router.")
+    _WRITES[0] += 1
+
+
+#: Writes through :func:`_save` (before and after each): a snapshot read
+#: across one is read again.
+_WRITES = [0]
+_PEEK: Dict[str, object] = {}
+
+
+def _peek() -> dict:
+    """The whole store (:func:`_load_all`) for READING ONLY: parsed again
+    only when the file is another (its inode, size or time) or this process
+    wrote it. The preview reads the store three times at every pause in
+    typing, and with a full history (long pasted briefs) that file is large;
+    parsing it each time was a few milliseconds a read. Never change what
+    it returns: change a :func:`_load_all` of your own and :func:`_save` it."""
+    path = store_path()
+    try:
+        st = os.stat(path)
+        ident = (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        ident = None
+    key = (path, ident, _WRITES[0])
+    if _PEEK.get("key") == key:
+        return _PEEK["data"]  # type: ignore[return-value]
+    data = _load_all()
+    _PEEK.clear()
+    _PEEK.update(key=key, data=data)
+    return data
 
 
 def state() -> dict:
-    """``{"items": [oldest … newest], "ask_first"}``."""
+    """``{"items": [oldest … newest], "ask_first"}``. Read only: the lines
+    are the store's own (:func:`_peek`)."""
+    with _LOCK:
+        data = _peek()
+        return {"items": list(data["items"]), "ask_first": data["ask_first"]}
+
+
+def target_set(person: str, title: str, now: Optional[float] = None) -> dict:
+    """Who Home is talking to, picked by hand (one press on the field):
+    ``title``, or ``""`` for Best place until the next send. → ``{"title",
+    "at"}``. A send after it sets it again (``routes.dispatch``)."""
+    got = {
+        "title": str(title or "")[:200],
+        "at": time.time() if now is None else float(now),
+    }
     with _LOCK:
         data = _load()
-        return {"items": data["items"], "ask_first": data["ask_first"]}
+        talking = data.get("talking") if isinstance(data.get("talking"), dict) else {}
+        talking[str(person or "")] = got
+        # A few people at most; the newest kept.
+        data["talking"] = dict(
+            sorted(talking.items(), key=lambda kv: -float(kv[1].get("at") or 0))[:20]
+        )
+        _save(data)
+    return got
+
+
+def target_picked(person: str) -> Optional[dict]:
+    """The last target picked by hand by ``person`` (:func:`target_set`)."""
+    with _LOCK:
+        got = (_peek().get("talking") or {}).get(str(person or ""))
+    return dict(got) if isinstance(got, dict) else None
 
 
 def set_ask_first(on: bool) -> dict:
@@ -1176,6 +1293,9 @@ _ENTRY_KEYS = (
     "repo",
     # Who sent it: a follow-up follows the same person's last send only.
     "person",
+    # When the person acted (the batch was sent): who Home talks to follows
+    # that order, not when a line happened to land (routes.dispatch._target).
+    "acted",
 )
 
 
@@ -1561,14 +1681,70 @@ def schedule_cue(text: str, now: Optional[float] = None) -> Optional[dict]:
     return {"when": when, "schedule": sched, "prompt": prompt}
 
 
+@functools.lru_cache(maxsize=4096)
 def _distinct(title: str) -> bool:
     """A name distinct enough to be found inside a sentence: two words or
-    more, or one with a digit ("api-auth", "bot7"); never a lone "docs"."""
+    more, or one with a digit ("api-auth", "bot7"); never a lone "docs".
+    (Kept: every line asks it of every session's name.)"""
     toks = [w for w in re.split(r"[-_\s./]+", title) if w]
     return len(toks) >= 2 or bool(re.search(r"\d", title))
 
 
+@functools.lru_cache(maxsize=64)
+def _inside_names(titles: tuple) -> tuple:
+    """For :func:`named_inside`: ``(position, bare name lower, its words
+    spaced)`` of each distinct name, longest names first."""
+    order = sorted(range(len(titles)), key=lambda i: -len(titles[i]))
+    out = []
+    for i in order:
+        title = titles[i]
+        if not title or not _distinct(_bare(title)):
+            continue
+        t = _bare(title).lower()
+        out.append((i, t, re.sub(r"[^a-z0-9]+", " ", t).strip()))
+    return tuple(out)
+
+
+def _former_names(row: dict) -> List[str]:
+    """:func:`session_topics.former_names`, once per row and typed line
+    (every name lookup asks it of every session)."""
+    line = _LINE.get(None)
+    t = row.get("topics")
+    key = (
+        "was",
+        row.get("title"),
+        row.get("name"),
+        row.get("device"),
+        id(t) if isinstance(t, dict) else None,
+        tuple(row.get("renamed_from") or ()),
+    )
+    if line is not None and key in line:
+        return line[key]
+    try:
+        olds = _topics.former_names(row)
+    except Exception:  # noqa: BLE001 — no record: no former names
+        olds = []
+    if line is not None:
+        line[key] = olds
+    return olds
+
+
 def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
+    """See :func:`_named_inside`; kept for the typed line (its pieces and
+    checks ask it again of the same words)."""
+    line = _LINE.get(None)
+    if line is None or not isinstance(rows, list):
+        return _named_inside(text, rows)
+    key = ("inside", str(text or ""), id(rows))
+    got = line.get(key)
+    if got is not None and got[0] is rows and got[1] == len(rows):
+        return got[2]
+    out = _named_inside(text, rows)
+    line[key] = (rows, len(rows), out)
+    return out
+
+
+def _named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
     """A session whose distinct name stands inside ``text`` → ``(row,
     how)``: ``"name"`` when written as named ("flaky-ci"), ``"words"`` when
     its words stand together ("the csv export" ↔ csv-export). One row only:
@@ -1576,18 +1752,17 @@ def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
     low = " " + re.sub(r"\s+", " ", str(text or "").lower()) + " "
     spaced = " " + re.sub(r"[^a-z0-9]+", " ", low).strip() + " "
     exact, loose = [], []
-    for r in sorted(rows, key=lambda r: -len(_name(r))):
-        title = _name(r)
-        if not title or not _distinct(_bare(title)):
-            continue
+    for i, t, words in _inside_names(tuple(_name(r) for r in rows)):
+        r = rows[i]
         # Another computer's session by the name a person calls it (its
         # title carries the computer: "mac-mini::flaky-tests"): a name
         # used on two computers is found twice, so it alone says nothing.
-        t = _bare(title).lower()
-        if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
+        # (A name not inside the words at all is skipped before any pattern
+        # is built: a pattern per name each line was most of a line's time
+        # with 200 sessions, past re's cache.)
+        if t in low and re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
             exact.append(r)
             continue
-        words = re.sub(r"[^a-z0-9]+", " ", t).strip()
         if words and (" %s " % words) in spaced:
             loose.append(r)
     for found, how in ((exact, "name"), (loose, "words")):
@@ -1611,23 +1786,41 @@ def named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
             return None, ""
     # A name the session had before it was renamed keeps reaching it for
     # good, unless a live session holds that name now.
-    live = {_name(r).split("::")[-1].lower() for r in rows}
     was = []
-    for r in rows:
-        try:
-            olds = _topics.former_names(r)
-        except Exception:  # noqa: BLE001 — no record: no former names
-            olds = []
-        for o in olds:
-            t = o.lower()
-            if t in live or not _distinct(o):
-                continue
-            if re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
+    for r, olds in _former_index(rows):
+        for t in olds:
+            if t in low and re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
                 was.append(r)
                 break
     if len(was) == 1:
         return was[0], "name"
     return None, ""
+
+
+def _former_index(rows: List[dict]) -> List[Tuple[dict, List[str]]]:
+    """``(row, [former name lower])`` for the rows with a former name that
+    may still reach them (distinct, and no live session holds it now), in
+    the rows' order: once per list of rows within a typed line (every name
+    lookup in it asked every session's former names again)."""
+    line = _LINE.get(None)
+    key = ("was-index", id(rows))
+    if line is not None:
+        got = line.get(key)
+        if got is not None and got[0] is rows and got[1] == len(rows):
+            return got[2]
+    live = {_name(r).split("::")[-1].lower() for r in rows}
+    out = []
+    for r in rows:
+        olds = [
+            o.lower()
+            for o in _former_names(r)
+            if o.lower() not in live and _distinct(o)
+        ]
+        if olds:
+            out.append((r, olds))
+    if line is not None:
+        line[key] = (rows, len(rows), out)
+    return out
 
 
 # --- places ------------------------------------------------------------------- #
@@ -2700,8 +2893,8 @@ def _without_projects(text: str, rows: List[dict]) -> str:
     acme-api"): a project says where new work runs, not which session is
     on it, so its words never pick a session."""
     out = str(text or "")
-    for repo in sorted({_repo(r) for r in rows if _repo(r)}, key=len, reverse=True):
-        if _distinct(repo):
+    for repo in _repo_names(rows):
+        if repo.lower() in out.lower() and _distinct(repo):
             out = re.sub(
                 r"(?<![\w-])%s(?![\w-])" % re.escape(repo), " ", out, flags=re.I
             )
@@ -2830,6 +3023,37 @@ def wait_words(title: str, wait: str) -> str:
     if wait == "question":
         return "%s is waiting on you; this waits behind its question." % title
     return "%s is working; it gets this next." % title
+
+
+def refused_words(name: str, there: str, status: int) -> str:
+    """Why a session on another computer did not take a piece, in a person's
+    words, from the status that computer answered (whole-day judge, fault
+    16: "did not take it (it answered 501)" is a riddle)."""
+    head = "%s on %s did not take it" % (name, there)
+    if status in (404, 405, 501):
+        return (
+            "%s: %s runs an older MindFlock that can't take messages from here. Update MindFlock there."
+            % (
+                head,
+                there,
+            )
+        )
+    if status in (401, 403):
+        return (
+            "%s: %s did not let this computer in. Link them again in Settings, Your computers."
+            % (
+                head,
+                there,
+            )
+        )
+    if status in (408, 502, 503, 504) or status <= 0:
+        return "%s: %s did not answer in time. Is it on and awake?" % (head, there)
+    if status == 409:
+        return (
+            "%s: the session is busy there (moving, or closed). Try again once it settles."
+            % head
+        )
+    return "%s: something went wrong there. Try again in a moment." % head
 
 
 #: Words of a reply that carry no choice of their own ("yes, go ahead with
@@ -3278,8 +3502,9 @@ def _other_project(text: str, row: dict, rows: List[dict]) -> bool:
     low = str(text or "").lower()
     said = [
         n
-        for n in {_repo(r) for r in rows if _repo(r)}
-        if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n.lower()), low)
+        for n in _repo_names(rows)
+        if n.lower() in low
+        and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n.lower()), low)
     ]
     return bool(said) and _repo(row) not in said
 
@@ -3291,7 +3516,7 @@ def _weak(text: str, said: str, row: dict, rows: List[dict]) -> bool:
     name or task too ("fix the search" with search-ui, search-index and
     docs-search open), or the text is a fragment with no verb."""
     low = str(text or "").lower()
-    names = {_repo(r) for r in rows if _repo(r)}
+    names = _repo_names(rows)
     for n in names:
         if (
             n
@@ -3431,6 +3656,7 @@ def _new_in_named_project(
             _repo(r)
             for r in rows
             if _repo(r)
+            and _repo(r).lower() in low
             and re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(_repo(r).lower()), low)
         }
     )
@@ -3832,7 +4058,7 @@ ASK_FIRST_WHY = "You asked to pick every time. Is this for %s?"
 def ask_first() -> bool:
     """Settings › New work › Always ask before sending."""
     with _LOCK:
-        return _load_all().get("ask_first") is True
+        return _peek().get("ask_first") is True
 
 
 #: Why new work is held though a project was at hand (:func:`hold_unclear`).
@@ -4133,7 +4359,14 @@ def _projects_of(rows: List[dict], projects: Optional[List[dict]]) -> List[str]:
     """The project names the words may hold: the given projects', and the
     repositories the sessions run in."""
     out = [str(p.get("name") or "") for p in projects or [] if isinstance(p, dict)]
-    out += [_repo(r) for r in rows if _repo(r)]
+    memo = _LINE.get(None)
+    key = ("repo_list", id(rows))
+    got = memo.get(key) if memo is not None else None
+    if got is None or got[0] is not rows or got[1] != len(rows):
+        got = (rows, len(rows), [n for n in map(_repo, rows) if n])
+        if memo is not None:
+            memo[key] = got
+    out += got[2]
     return [n for n in dict.fromkeys(out) if n]
 
 
@@ -4503,7 +4736,10 @@ def _project_lead(
     """ "acme-api: add rate limiting …", "in acme-web, upgrade …": a project
     named first, then a work verb → that project ``{"path", "name"}``."""
     t = str(text or "").strip()
+    low = t.lower()
     for name in sorted(_projects_of(rows, projects), key=len, reverse=True):
+        if name.lower() not in low:
+            continue
         m = re.match(
             r"^(?:in\s+|for\s+|on\s+)?%s\s*[:,\-\u2014]\s*(?P<rest>\S.*)$"
             % re.escape(name),
@@ -4523,11 +4759,170 @@ def _project_lead(
     return None
 
 
+@functools.lru_cache(maxsize=1 << 16)
+def _alike_or_cut(w: str, p: str) -> bool:
+    """A typed word that may stand for a name's word ``p`` in a slip
+    (message_kind ``slip``): alike (``_close``), or ``p`` cut short. Kept:
+    the same pairs come back every line."""
+    if w == p or (len(w) >= 3 and p.startswith(w)):
+        return True
+    lw, lp = len(w), len(p)
+    # difflib's ratio is at most 2·matches/(sum), its matches at most the
+    # letters the two share (and their lengths): below 0.8 never alike.
+    if 2 * min(lw, lp) < 0.8 * (lw + lp):
+        return False
+    shared = sum(min(w.count(ch), p.count(ch)) for ch in set(w))
+    if 2 * shared < 0.8 * (lw + lp):
+        return False
+    return _mk._close(w, p)
+
+
+def _may_be_named(text: str, rows: List[dict]) -> List[dict]:
+    """The rows message_kind ``named`` may find in ``text``: every word of
+    the name in it (as named, or its words together), or a typed word that
+    may be a slip of the name's first word, or of the name written as one
+    word. The rest it can never find, so leaving them out changes nothing,
+    and spares a slip test of every name at every word."""
+    low = str(text or "").lower()
+    words = set(_mk._toks(low))
+    names = _name_index(tuple(str(r.get("title") or "") for r in rows))
+    firsts = set()
+    ones = set()
+    for w in words:
+        firsts |= _firsts_for(w, names)
+        ones |= _ones_for(w, names)
+    out = []
+    for r, (parts, one) in zip(rows, names["rows"]):
+        if not parts:
+            continue
+        if (
+            parts[0] in firsts
+            or one in ones
+            or (parts[0] in low and all(x in low for x in parts[1:]))
+        ):
+            out.append(r)
+    return out
+
+
+@functools.lru_cache(maxsize=64)
+def _name_index(titles: tuple) -> dict:
+    """Each title's name words and the name as one word, and the names'
+    first words by length and by their first three letters."""
+    rows, by_len, by_start, ones = [], {}, {}, {}
+    for title in titles:
+        parts = _mk._toks(title.split("::", 1)[-1].lower())
+        one = "".join(parts)
+        rows.append((parts, one))
+        if parts:
+            p = parts[0]
+            by_len.setdefault(len(p), set()).add(p)
+            by_start.setdefault(p[:3], set()).add(p)
+        if len(one) >= 8:
+            ones.setdefault(len(one), set()).add(one)
+    return {"rows": rows, "by_len": by_len, "by_start": by_start, "ones": ones}
+
+
+def _firsts_for(w: str, names: dict) -> set:
+    """The names' first words that typed word ``w`` may stand for
+    (:func:`_alike_or_cut`): itself, one it starts (3 letters or more), or,
+    4 letters or more, one of a length difflib could find alike."""
+    out = set()
+    if len(w) >= 3:
+        out |= {p for p in names["by_start"].get(w[:3], ()) if p.startswith(w)}
+    if len(w) < _mk._TYPO_MIN:
+        if w in names["by_len"].get(len(w), ()):
+            out.add(w)
+        return out
+    lw = len(w)
+    for lp, ps in names["by_len"].items():
+        # 2·min/(sum) at least 0.8, as in _alike_or_cut.
+        if 2 * min(lw, lp) >= 0.8 * (lw + lp):
+            out |= {p for p in ps if p not in out and _alike_or_cut(w, p)}
+    return out
+
+
+def _ones_for(w: str, names: dict) -> set:
+    """The names written as one word (8 letters or more) that typed word
+    ``w`` may be a slip of (:func:`_alike_or_cut`), looked for only among
+    the lengths that could be: ``w`` at most one letter shorter, and a
+    length difflib could find alike (the startswith case is always one of
+    those). Once a word, not once a row (test_router_scale: a slip test
+    of 300 names at every word)."""
+    lw = len(w)
+    out = set()
+    for lo, os_ in names["ones"].items():
+        if lw >= lo - 1 and 2 * min(lw, lo) >= 0.8 * (lw + lo):
+            out |= {o for o in os_ if _alike_or_cut(w, o)}
+    return out
+
+
+#: A text longer than this is one piece (a pasted brief, a log), placed by
+#: its opening (:func:`_brief_head`).
+BRIEF_CHARS = 1000
+
+
+def _brief_head(text: str) -> Tuple[str, str]:
+    """A long text's opening and the rest: up to the first sentence end past
+    120 letters, at most about 400 (cut at a space)."""
+    end = 0
+    for m in re.finditer(r"[.!?](?=\s)|\n", text):
+        if m.end() >= 120:
+            end = m.end() if m.end() <= 400 else 0
+            break
+    if not end:
+        end = text.rfind(" ", 0, 400)
+        end = end if end > 0 else min(len(text), 400)
+    return text[:end].strip(), text[end:]
+
+
+#: How many words of a text a slip in a session's name is looked for in,
+#: and of each piece: a name written to with a slip in it opens what is
+#: said ("wroker-schema go with sqlite", "the cart bagde count is wrnog"),
+#: as message_kind's ``_addressed`` reads only a piece's first 4 words.
+SLIP_WORDS = 60
+SLIP_HEAD_WORDS = 8
+#: Within one :func:`split` (one typed line): each piece's words left to
+#: search for a slip (``""``: the words counted so far), and answers kept
+#: for the line (:func:`candidates`).
+_LINE: contextvars.ContextVar = contextvars.ContextVar("router_line", default=None)
+
+
+@contextlib.contextmanager
+def line_memo():
+    """A memo for work on one typed line outside :func:`split` (Dispatch's
+    pass over the pieces after it): names, candidates, former names."""
+    tok = _LINE.set({})
+    try:
+        yield
+    finally:
+        _LINE.reset(tok)
+
+
 def _typo_fixed(text: str, rows: List[dict]) -> str:
     """``text`` with a slip in a session's name put right ("wroker-schema go
     with sqlite" → "worker-schema go with sqlite"), so the name is read as
-    written; ``text`` as it is when no slip names one session."""
-    row, how = _mk.named(text, rows)
+    written; ``text`` as it is when no slip names one session. Only the
+    first :data:`SLIP_HEAD_WORDS` words of a piece, within the first
+    :data:`SLIP_WORDS` of the typed line, are searched: a slip is tried
+    against every name at every word, which took most of a line's time with
+    200 sessions, and a name one writes to stands near the start."""
+    head = text
+    words = list(re.finditer(r"\S+", text or ""))
+    seen = _LINE.get()
+    if seen is not None:
+        # One typed line, split: its pieces share the budget, in order.
+        if text not in seen:
+            seen[text] = max(0, SLIP_WORDS - seen.get("", 0))
+            seen[""] = seen.get("", 0) + len(words)
+        allowed = seen[text]
+    else:
+        allowed = SLIP_WORDS
+    allowed = min(allowed, SLIP_HEAD_WORDS)
+    if not allowed:
+        return text
+    if len(words) > allowed:
+        head = text[: words[allowed - 1].end()]
+    row, how = _mk.named(head, _may_be_named(head, rows))
     if row is None or how != "typo":
         return text
     if _other_project(text, row, rows):
@@ -4913,7 +5308,7 @@ def _project_named(text: str, rows: List[dict], projects) -> Optional[dict]:
     low = text.lower()
     for name, path in known:
         parts = [x for x in re.split(r"[\s_.-]+", name.lower()) if x]
-        if not parts:
+        if not parts or not all(x in low for x in parts):
             continue
         pat = r"(?<![\w-])" + r"[\s_.-]*".join(map(re.escape, parts)) + r"(?![\w-])"
         if re.search(pat, low):
@@ -4954,6 +5349,27 @@ _PROJECT_NICKNAMES = [
 
 
 def _known_projects(rows: List[dict], projects) -> List[Tuple[str, str]]:
+    memo = _LINE.get(None)
+    if memo is None:
+        return _known_projects_of(rows, projects)
+    key = ("known", id(rows), id(projects))
+    got = memo.get(key)
+    if (
+        got is None
+        or got[0] is not rows
+        or got[1] is not projects
+        or got[2] != len(rows)
+    ):
+        got = memo[key] = (
+            rows,
+            projects,
+            len(rows),
+            _known_projects_of(rows, projects),
+        )
+    return list(got[3])
+
+
+def _known_projects_of(rows: List[dict], projects) -> List[Tuple[str, str]]:
     out = {}
     for p in projects or []:
         if isinstance(p, dict) and p.get("name"):
@@ -5690,10 +6106,17 @@ def _model_sends(item: dict) -> bool:
     return to.get("kind") in ("session", "new") and item.get("confidence") == "high"
 
 
+#: The most words a message that is one command as a whole has.
+COMMAND_WORDS_MAX = 30
+
+
 def _whole_command(text, rows, sessions, guess, projects) -> Optional[dict]:
     """A message of more than one sentence that is, as a whole, a command
-    ("db migration agent closed? restart it") → its one held piece."""
-    if len(sentences(text)) < 2:
+    ("db migration agent closed? restart it") → its one held piece. A
+    command is a few words: a longer message is never one as a whole (and
+    reading it as one tried a name at each of its words, against every
+    session)."""
+    if len(text.split()) > COMMAND_WORDS_MAX or len(sentences(text)) < 2:
         return None
     every = rows + [r for r in sessions if "::" in str(r.get("title") or "")]
     if _mk.command(" ".join(text.split()), every) is None:
@@ -5771,18 +6194,10 @@ def _starts_with_name(c: str, rows: List[dict]) -> bool:
     """The clause opens with a session's name (any spacing), maybe after
     "tell", "ask" or "@"."""
     low = c.strip().lower()
-    for r in rows:
-        parts = [
-            x for x in re.split(r"[\s_.:-]+", _name(r).split("::")[-1].lower()) if x
-        ]
-        if not parts:
+    for parts, pat in _name_openers(tuple(_name(r) for r in rows)):
+        if not parts or parts[0] not in low or not all(x in low for x in parts):
             continue
-        pat = (
-            r"^(?:(?:please\s+)?(?:tell|ask)\s+|@)?"
-            + r"[\s_-]*".join(map(re.escape, parts))
-            + r"(?![\w-])"
-        )
-        m = re.match(pat, low)
+        m = pat.match(low)
         # An addressee: the name, then ":" or an instruction of its own
         # ("release notes: mention tsv"), not a thing named ("the api docs
         # examples").
@@ -5791,6 +6206,22 @@ def _starts_with_name(c: str, rows: List[dict]) -> bool:
         ):
             return True
     return False
+
+
+@functools.lru_cache(maxsize=64)
+def _name_openers(titles: tuple) -> list:
+    """Each name's words and the pattern of a clause opening with it, for
+    :func:`_starts_with_name` (asked of every session for every clause)."""
+    out = []
+    for title in titles:
+        parts = [x for x in re.split(r"[\s_.:-]+", title.split("::")[-1].lower()) if x]
+        pat = re.compile(
+            r"^(?:(?:please\s+)?(?:tell|ask)\s+|@)?"
+            + r"[\s_-]*".join(map(re.escape, parts))
+            + r"(?![\w-])"
+        )
+        out.append((parts, pat))
+    return out
 
 
 #: "tell the worker …, and tell the export one …": two messages.
@@ -5881,7 +6312,12 @@ _ALL_BUT_RE = re.compile(
 
 def _name_re(rows: List[dict]) -> str:
     """Any session's name, in any spacing, as one pattern."""
-    names = sorted((_name(r) for r in rows if _mk._distinct(_name(r))), key=len)
+    return _names_pattern(tuple(_name(r) for r in rows))
+
+
+@functools.lru_cache(maxsize=64)
+def _names_pattern(titles: tuple) -> str:
+    names = sorted((n for n in titles if _mk._distinct(n)), key=len)
     alts = [r"[-_\s]+".join(map(re.escape, re.split(r"[-_\s]+", n))) for n in names]
     return r"(?:the\s+)?@?(?:%s)(?:\s+(?:session|one))?(?![\w-])" % "|".join(
         reversed(alts)
@@ -6256,6 +6692,25 @@ def split(
     (core.computer_words ``computers``): the computers a piece may name
     ("on ml-rig"); a piece that names one goes there first
     (:func:`_computer_piece`)."""
+    tok = _LINE.set({})
+    try:
+        return _split_all(
+            text, sessions, ask, tickets, settings, guess, projects, computers
+        )
+    finally:
+        _LINE.reset(tok)
+
+
+def _split_all(
+    text: str,
+    sessions: Iterable,
+    ask: Optional[Ask],
+    tickets: Optional[List[dict]],
+    settings: Optional[dict],
+    guess,
+    projects: Optional[List[dict]],
+    computers: Optional[List[dict]],
+) -> List[dict]:
     text = str(text or "").strip()[:TEXT_MAX]
     if not text:
         return []
@@ -6266,6 +6721,7 @@ def split(
     settings = dict(DISPATCH_DEFAULTS, **(settings or {}))
     guess = guess or (lambda _t: None)
     items = None
+    brief_rest = ""
     if settings.get("model") != "words":
         shown = _recent_first(rows)[:MODEL_SESSIONS_MAX]
         try:
@@ -6309,6 +6765,16 @@ def split(
                 )
             p = p or _place_one(it["text"], rows, sessions, remote, guess, projects)
             pieces.append(p)
+    elif len(text) > BRIEF_CHARS:
+        # A pasted brief or log is one thing: placed by its opening, all of
+        # it goes there (split into pieces, its sentences were each asked
+        # about, a reminder here, a schedule there; and placing each one
+        # over every session was most of the preview's time).
+        head, brief_rest = _brief_head(text)
+        rest = None
+        pieces.append(
+            _place_where(head, rows, sessions, remote, guess, projects, computers)
+        )
     else:
         thoughts = sentences(text)
         rest = _over_cap(thoughts)
@@ -6340,6 +6806,8 @@ def split(
                     continue
                 pieces.append(p)
     pieces = _once_per_session([_spoken_of(p, rows) for p in pieces])
+    if brief_rest:
+        pieces = pieces[:1]
     out = []
     for p in pieces:
         p = _finish(p, rows, guess, projects)
@@ -6361,7 +6829,19 @@ def split(
         )
     if rest is not None:
         out.append(_rest_piece(rest, guess))
+    if brief_rest and out:
+        out[0] = _with_rest(out[0], brief_rest, text)
     return out
+
+
+def _with_rest(p: dict, rest: str, whole: str) -> dict:
+    """A brief's piece (placed by its opening) carrying all of it: what goes
+    is the whole text, and so is what a schedule would run."""
+    p = dict(p, text=str(p.get("text") or "").rstrip() + rest, quote=whole)
+    to = p.get("to")
+    if isinstance(to, dict) and to.get("kind") == "schedule" and to.get("prompt"):
+        p["to"] = dict(to, prompt=str(to["prompt"]).rstrip() + rest)
+    return p
 
 
 #: A question shows at most this many places (brief w155: 1–4 to pick).
@@ -6654,7 +7134,7 @@ def _load_all() -> dict:
 
 def dispatch_settings() -> dict:
     with _LOCK:
-        return _load_all()["dispatch"]
+        return dict(_peek()["dispatch"])
 
 
 def set_dispatch_settings(patch: dict) -> dict:
@@ -6885,6 +7365,17 @@ def settle(batch_id: str, piece_id: str, state: str, **fields) -> dict:
                 p.pop(k, None)
             else:
                 p[k] = v
+        if state == "failed":
+            # What it would have waited behind ("X is working; it gets this
+            # next") never happens now: the failure is the one story told
+            # (whole-day judge, fault 16).
+            to = p.get("to") if isinstance(p.get("to"), dict) else {}
+            wait = str(to.get("wait") or "")
+            title = str(to.get("title") or "")
+            why = str(p.get("why") or "")
+            line = wait_words(title, wait) if wait and title else ""
+            if line and line in why:
+                p["why"] = " ".join(why.replace(line, "").split())
 
     return change_piece(batch_id, piece_id, fn)["piece"]
 

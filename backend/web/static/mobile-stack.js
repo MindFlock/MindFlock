@@ -564,7 +564,7 @@ var MindFlockStack = (function () {
     confirm: "", fold: "", say: null, diff: null, timer: null, seq: 0,
     // The answer block: each card's pending change and "what it said", by id.
     abChange: {}, abSaid: {},
-    pushed: false, popping: false, sig: "", mine: {}, offers: {}, answered: {}, toastTimer: null,
+    pushed: false, popping: false, sig: "", mine: {}, answered: {}, toastTimer: null,
     // The answer guard (guard:begin above): the card shown, since when, and
     // the cards the person passed by hand (Not now, a swipe up), which are
     // not "changed under the thumb" when the next one comes up.
@@ -923,10 +923,6 @@ var MindFlockStack = (function () {
       pb.appendChild(top);
       card.appendChild(pb);
     }
-    // A session's first card offers its group as a project once (w152), in
-    // the project line's place: New project: <name>? · Make it · No.
-    var of = c.project_offer;
-    if (!pl && of && of.offer_id && !S.offers[of.offer_id]) card.appendChild(offerEl(of));
     var abm = abModel(c);
     // Each fact once (answerBlock.ts headWords): the block's box shows the
     // command, so the headline does not.
@@ -1071,37 +1067,6 @@ var MindFlockStack = (function () {
     stamp.setAttribute("aria-hidden", "true");
     card.appendChild(stamp);
     return card;
-  }
-
-  // The project offer's line. Make it keeps the group as a project; No says
-  // it is not one, and it is never offered again. Either takes the line away.
-  function offerEl(of) {
-    var p = el("p", "v1s-offer");
-    var t = el("span", "v1s-offer-text");
-    t.appendChild(document.createTextNode("New project: "));
-    t.appendChild(el("b", "", str(of.name)));
-    t.appendChild(document.createTextNode("?"));
-    p.appendChild(t);
-    [["Make it", "/api/projects/make"], ["No", "/api/projects/not-one"]].forEach(function (a) {
-      var b = el("button", "v1s-qbtn", a[0]);
-      b.type = "button";
-      b.addEventListener("click", function () {
-        S.offers[of.offer_id] = true;
-        paint(true);
-        fetch(a[1], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ offer_id: of.offer_id }) })
-          .then(function (r) {
-            if (!(r.status >= 200 && r.status < 300)) throw new Error(String(r.status));
-            if (a[0] === "Make it") toast("Made the project " + str(of.name), "");
-          })
-          .catch(function () {
-            delete S.offers[of.offer_id];
-            toast("Not sent", "Try again in a moment");
-            paint(true);
-          });
-      });
-      p.appendChild(b);
-    });
-    return p;
   }
 
   // An open fold: its lines; Files lists the changed files and a file opens

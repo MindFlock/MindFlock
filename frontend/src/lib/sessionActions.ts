@@ -417,11 +417,26 @@ export function hasPrSupport(c?: Partial<Caps>): boolean {
   return (c ?? caps()).github !== false;
 }
 
+/** Whether the person is typing now: the keyboard is in a text field, a
+ * picker or a terminal (xterm's own textarea). (lib/keymap's
+ * isEditingTarget, which imports this module.) */
+function typingNow(): boolean {
+  const el = typeof document !== "undefined" ? document.activeElement : null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (el as HTMLElement).isContentEditable === true;
+}
+
 /** Open `url` in a new tab, and if the popup blocker ate it (we are in an
  * async continuation, not a click handler) fall back to a clickable toast —
- * the user's click then counts as the gesture. Never blocks the UI. */
+ * the user's click then counts as the gesture. Never blocks the UI.
+ *
+ * Not while the person is typing: the answer comes seconds after the click
+ * (a PR opening), a new tab takes the keyboard, and the letters typed next
+ * went to it (Home's box lost "po " of a line typed as the PR arrived).
+ * Then the toast offers it, and the click opens it. */
 export function offerUrl(url: string, msg: string, id?: string) {
-  const win = window.open(url, "_blank");
+  const win = typingNow() ? null : window.open(url, "_blank");
   if (win) {
     toast(msg, { duration: 6000, ...(id ? { id } : {}) });
     return;

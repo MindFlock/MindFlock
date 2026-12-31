@@ -1417,6 +1417,14 @@ async def lifespan(app: FastAPI):
         # pytest like the boot pass — the config dir is the developer's.
         if _hold_on_start_enabled():
             _revive.note_clean_stop()
+        # The topics store's change still waiting its 2 s turn: written here,
+        # not only at exit — uvicorn re-raises the SIGTERM it caught once the
+        # lifespan is done, and a process ended by a signal runs no atexit
+        # (tests/unit/test_session_topics.py).
+        try:
+            _session_topics.flush()
+        except Exception:  # noqa: BLE001
+            pass
         # The last scrollback save of every pane that changed, and the sleep
         # lock let go (it would go with the process anyway).
         if not _restart._under_pytest():

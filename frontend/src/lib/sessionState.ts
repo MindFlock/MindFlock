@@ -629,11 +629,11 @@ function sleepingState(info: NonNullable<Instance["sleeping"]>, now: number): Se
     // hold_on_boot): the computer was off. Only a person wakes it.
     hint += " — the computer was turned off or restarted";
     if (info.mid_turn) hint += " in the middle of its work; when it wakes it is asked to continue where it left off";
-    return { state: "idle", label: SLEEPING_LABEL, tone: "muted", inBell: false, restartable: false, hint: hint + ". Opening it or sending it anything wakes it, resuming the conversation." };
+    return { state: "idle", label: SLEEPING_LABEL, tone: "muted", inBell: false, restartable: false, hint: hint + ". Your next message wakes it, resuming the conversation." };
   }
   hint += info.reason === "memory" ? " — memory was low" : info.reason === "manual" ? "" : " — it was idle";
   if (freed > 0) hint += "; freed ~" + (freed >= 1024 ? (freed / 1024).toFixed(1) + " GB" : freed + " MB");
-  hint += ". Opening it or sending it anything wakes it, resuming the conversation.";
+  hint += ". Your next message wakes it, resuming the conversation.";
   return { state: "idle", label: SLEEPING_LABEL, tone: "muted", inBell: false, restartable: false, hint };
 }
 

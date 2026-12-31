@@ -13,11 +13,13 @@ import { topBoxDraft } from "../../lib/topBoxOpen";
 import { putEntry } from "./useHome";
 import { giveBackToField, refusalWords } from "./homeActs";
 import { newRequestId, type HomeAgent, type HomeComputer, type HomeMode } from "./homeApi";
-import { onHomeNew, takeHomeNew } from "./homeOpen";
+import { keepHomeMode, keptHomeMode, onHomeNew, takeHomeNew } from "./homeOpen";
 import { takeHeldKeys } from "./heldKeys";
 import { codesOnly, pressEnter, useTopBoxFiles } from "../omnibox/topBoxFiles";
 import { NewStart } from "./NewStart";
 import { queryClient } from "../../state/queries";
+import { TARGET_KEY, talkTo, talkingName, useTalking } from "./homeTalk";
+import { fieldCodes, fieldValue, fieldWords, joinField } from "./fieldCodes";
 import { addressedAll, namesAnd, unknownName } from "../dialogs/newSession/startWords";
 
 /** A send on its way, or one that didn't go. */
@@ -26,6 +28,8 @@ export interface PendingSend {
   text: string;
   mode: HomeMode;
   here: string | null;
+  /** Who the field talked to when it was sent ("" = Best place). */
+  target?: string;
   state: "sending" | "failed";
   error?: string;
   at: number;
@@ -45,14 +49,16 @@ function subscribePending(f: () => void): () => void {
 
 /** Send to Home (POST /api/home/say). Sent again with the same request id,
  * the server answers the first entry and nothing goes twice. */
-export function sendSay(p: Pick<PendingSend, "text" | "mode" | "here"> & { request_id?: string }): void {
+export function sendSay(p: Pick<PendingSend, "text" | "mode" | "here" | "target"> & { request_id?: string }): void {
   const request_id = p.request_id || newRequestId();
-  const one: PendingSend = { request_id, text: p.text, mode: p.mode, here: p.here, state: "sending", at: Date.now() / 1000 };
+  const one: PendingSend = { request_id, text: p.text, mode: p.mode, here: p.here, target: p.target, state: "sending", at: Date.now() / 1000 };
   setPending([...pending.filter((x) => x.request_id !== request_id), one]);
-  homeSay({ text: p.text, mode: p.mode, here: p.here, via: "home", request_id }).then(
+  homeSay({ text: p.text, mode: p.mode, here: p.here, target: p.target, via: "home", request_id }).then(
     (entry) => {
       putEntry(entry);
       setPending(pending.filter((x) => x.request_id !== request_id));
+      // A send is attention: who it went to is who Home talks to now.
+      void queryClient.invalidateQueries({ queryKey: TARGET_KEY });
     },
     (err) => {
       setPending(pending.map((x) => (x.request_id === request_id ? { ...x, state: "failed", error: refusalWords(err) } : x)));
@@ -137,32 +143,45 @@ export interface HomeFieldProps {
 export const PICTURE_ALONE = "Add a few words: what should be done with the picture?";
 
 export function HomeField({ agent, computers = [], onMode, onEscape }: HomeFieldProps) {
-  const [text, setText] = useState(() => topBoxDraft.read());
+  // The field's value: its words, then its pictures' and files' codes,
+  // which show as chips only (./fieldCodes); the textarea shows the words.
+  const [text, setText] = useState(() => fieldValue(topBoxDraft.read()));
   const mine = useRef(text);
   mine.current = text;
   const box = useRef<HTMLTextAreaElement | null>(null);
   const here = useUi((s) => s.focused);
-  const [mode, setMode] = useState<HomeMode>("auto");
+  const [mode, setMode] = useState<HomeMode>(keptHomeMode);
   const modes = fieldModes(agent);
+  // Who a line that names nothing goes to (Best place only): shown on the
+  // field and on Send, so the destination is seen before Enter.
+  const talking = useTalking(mode === "auto");
+  const talkName = talking ? talkingName(talking) : "";
   useEffect(() => {
     if (!modes.includes(mode)) setMode("auto");
   }, [modes.join(), mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => onMode?.(mode), [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    keepHomeMode(mode);
+    onMode?.(mode);
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The top box's words, as they change there (and Undo's words back).
   useEffect(
     () =>
       topBoxDraft.subscribe(() => {
         const d = topBoxDraft.read();
-        if (d !== (mine.current.trim() ? mine.current : "")) setText(d);
+        if (d !== (mine.current.trim() ? mine.current : "")) setText(fieldValue(d));
       }),
     []
   );
 
-  const write = (t: string) => {
+  const write = (raw: string) => {
+    const t = fieldValue(raw);
+    mine.current = t;
     setText(t);
     topBoxDraft.save(t);
   };
+  // The textarea's words, with the codes the field already holds.
+  const writeWords = (w: string) => write(joinField(w, fieldCodes(mine.current)));
   // Pictures and files: pasted, dropped or picked, a chip at once, and a
   // send waits until they are in (the top box's own: omnibox/topBoxFiles).
   const files = useTopBoxFiles(box, text, write);
@@ -208,7 +227,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
     if (codesOnly(t)) return void setAlone(true);
     // A typed @name is an order: it goes, in New too.
     if (mode === "new" && !t.startsWith("@")) return startNow.current?.();
-    sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null });
+    sendSay({ text: t, mode: mode === "new" ? "auto" : mode, here: here || null, target: mode === "auto" ? talking?.title ?? "" : undefined });
     write("");
     box.current?.focus();
   };
@@ -245,6 +264,14 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
             {m.label}
           </button>
         ))}
+        {talking ? (
+          <span className="home-talking" role="status">
+            Talking to <b>{talkName}</b>
+            <button type="button" className="home-talking-off" aria-label="Best place" title="Best place: Home picks where each line goes" onClick={() => void talkTo("")}>
+              ×
+            </button>
+          </span>
+        ) : null}
         <span className="home-attach">{files.composer.attach}</span>
       </div>
       {files.composer.chips}
@@ -253,11 +280,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
         ref={box}
         className="home-input"
         rows={2}
-        value={text}
+        value={fieldWords(text)}
         placeholder={fieldPlaceholder(mode)}
         aria-label="Say what you want done"
         onChange={(e) => {
-          write(e.target.value);
+          writeWords(e.target.value);
           files.composer.onInput(e.target);
         }}
         onPaste={files.composer.onPaste}
@@ -276,7 +303,7 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
           const t = el.value + k;
           el.value = t;
           el.setSelectionRange(t.length, t.length);
-          write(t);
+          writeWords(t);
         }}
       />
       {alone ? (
@@ -302,10 +329,11 @@ export function HomeField({ agent, computers = [], onMode, onEscape }: HomeField
       ) : (
         <div className="home-field-foot">
           <span className={"home-hint" + (badName ? " is-bad" : "")} id="home-sendto" role={ordered ? "status" : undefined}>
+            {talking && !badName && !goesTo.length ? <span className="home-hint-talk">{"Lines that name nothing go to " + talkName + " · "}</span> : null}
             {badName || (goesTo.length ? "Goes to " + namesAnd(goesTo) : "Enter sends · Shift+Enter for a new line")}
           </span>
           <Button size="sm" variant="primary" disabled={!text.trim() || !!badName} onClick={send}>
-            {goesTo.length > 1 ? "Send to " + goesTo.length + " sessions" : goesTo.length === 1 ? "Send to " + goesTo[0] : "Send"}
+            {goesTo.length > 1 ? "Send to " + goesTo.length + " sessions" : goesTo.length === 1 ? "Send to " + goesTo[0] : talking ? "Send to " + talkName : "Send"}
           </Button>
         </div>
       )}

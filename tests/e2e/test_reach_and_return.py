@@ -8,6 +8,7 @@ vendor's CLI.
 * find across the workspace opens a hit's file at its line;
 * a hand edit lands in the worktree, the Diff tab shows it, and the agent
   reads one line about it with its next prompt (typed into its terminal);
+* an edit made in the second the Diff tab opens is shown too;
 * a 20,000-line file opens and jumps to its end without a long frame;
 * Open in my editor runs the editor on that file at that line;
 * the checks strip's failed check and new review thread arrive without a
@@ -219,6 +220,41 @@ def test_a_hand_edit_is_saved_seen_in_the_diff_and_told_to_the_agent(
     ]
 
 
+def test_an_edit_made_as_the_diff_tab_opens_is_shown(mf_server, page, open_app):
+    """The open Diff tab follows the worktree (lib/diffLive): its first ask
+    is the stamp it starts from. That ask waited a whole round when the tab
+    had just opened (its root was not known yet), so an edit made in that
+    second went into the starting stamp and was never shown: a hand edit
+    saved right after opening the file view stayed out of the diff (CI, a
+    slow runner). The edit here keeps the file's line count, so the row's
+    diff stats do not move: only the watch can bring it."""
+    wt, pane = _ready(page, mf_server, open_app, {"src/app.py": APP})
+    _changed_app(wt)
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if (_row(mf_server).get("diff_stat") or {}).get("additions") == 40:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("no diff stats: %r" % _row(mf_server))
+    # The page has the stats too (the tab's count): they do not move again.
+    expect(pane.locator("button.tile-tab[data-tab='diff']")).to_contain_text(
+        "1", timeout=30_000
+    )
+    _no_dialog(page)
+    _diff_tab(pane)
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 20 CHANGED by the agent")
+    ).to_be_visible(timeout=15_000)
+    text = (wt / "src" / "app.py").read_text()
+    (wt / "src" / "app.py").write_text(
+        text.replace("line 9 of the app", "line 9 edited just after")
+    )
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 9 edited just after")
+    ).to_be_visible(timeout=10_000)
+
+
 def test_a_20000_line_file_opens_without_freezing(mf_server, page, open_app):
     big = "".join(
         "row %05d = compute(%d)  # filler\n" % (i, i) for i in range(1, 20001)
@@ -232,33 +268,56 @@ def test_a_20000_line_file_opens_without_freezing(mf_server, page, open_app):
     fv = pane.locator(".fv[data-path='src/app.py']")
     expect(fv).to_be_visible(timeout=10_000)
     page.evaluate("""() => { window.__long = [];
-          new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); })
-            .observe({ type: "longtask", buffered: false }); }""")
+          window.__lo = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); });
+          window.__lo.observe({ type: "longtask", buffered: false }); }""")
     fv.locator("button.fv-ws-btn").click()
     box = fv.locator("input.fv-ws")
     box.fill("row 19999 =")
     box.press("Enter")
     hit = fv.locator("button.fv-hit[data-hit='data/big.py:19999']")
     expect(hit).to_be_visible(timeout=15_000)
-    t0 = page.evaluate("() => performance.now()")
-    hit.click()
-    target = pane.locator(
-        ".fv[data-path='data/big.py'] .fv-line.is-sel[data-line='19999']"
+    sel = ".fv[data-path='data/big.py'] .fv-line.is-sel[data-line='19999']"
+    # The page notes the press and the moment the line is drawn itself: how
+    # long the open took, not how often the test looked (expect polls at up
+    # to 1 s apart, and a slow machine paid that on top).
+    page.evaluate(
+        """(sel) => {
+          window.__t0 = null; window.__shown = null;
+          document.addEventListener("pointerdown", () => { if (window.__t0 === null) window.__t0 = performance.now(); }, { capture: true, once: true });
+          const seen = () => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().height > 0; };
+          const mo = new MutationObserver(() => { if (seen()) { window.__shown = performance.now(); mo.disconnect(); } });
+          mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+        }""",
+        sel,
     )
-    expect(target).to_be_visible(timeout=10_000)
-    took = page.evaluate("() => performance.now()") - t0
+    hit.click()
+    target = pane.locator(sel)
+    expect(target).to_be_visible(timeout=15_000)
+    page.wait_for_function("() => window.__shown !== null && window.__t0 !== null")
+    took = page.evaluate("() => window.__shown - window.__t0")
     drawn = pane.locator(".fv[data-path='data/big.py'] .fv-line").count()
-    # Scroll back to the top and down again: still only the lines near the view.
+    # Scroll back to the top: still only the lines near the view, once the
+    # first line is drawn (not after a set wait).
     page.evaluate(
         """() => { const b = document.querySelector(".fv[data-path='data/big.py'] .fv-body"); b.scrollTop = 0; }"""
     )
-    page.wait_for_timeout(200)
-    longest = max(page.evaluate("() => window.__long") or [0])
+    expect(
+        pane.locator(".fv[data-path='data/big.py'] .fv-line[data-line='1']")
+    ).to_be_visible(timeout=10_000)
+    drawn_top = pane.locator(".fv[data-path='data/big.py'] .fv-line").count()
+    # Every long task up to now, delivered or still queued in the observer.
+    longest = max(
+        page.evaluate(
+            "() => window.__long.concat(window.__lo.takeRecords().map((e) => e.duration))"
+        )
+        or [0]
+    )
     print(
-        "20,000-line file: opened at line 19999 in %.0f ms, %d lines drawn, longest task %.0f ms"
-        % (took, drawn, longest)
+        "20,000-line file: opened at line 19999 in %.0f ms, %d lines drawn "
+        "(%d at the top), longest task %.0f ms" % (took, drawn, drawn_top, longest)
     )
     assert drawn < 200, drawn
+    assert drawn_top < 200, drawn_top
     assert took < 3000, took
     assert longest < 300, longest
 

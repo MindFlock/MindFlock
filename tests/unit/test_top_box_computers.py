@@ -592,7 +592,12 @@ def test_a_session_there_that_refuses_says_so_in_words(route, monkeypatch):
     b = _send(route, "trainer: lower the learning rate and run again")
     [p] = b["pieces"]
     assert p["state"] == "failed"
-    assert p["error"] == "trainer on ml-rig-2023-1 did not take it (it answered 501)"
+    # In a person's words, from the status it answered (whole-day judge,
+    # fault 16: "(it answered 501)" was a riddle).
+    assert p["error"] == (
+        "trainer on ml-rig-2023-1 did not take it: ml-rig-2023-1 runs an older "
+        "MindFlock that can't take messages from here. Update MindFlock there."
+    )
 
 
 def test_offline_then_when_it_is_back_it_starts_there_once(route):

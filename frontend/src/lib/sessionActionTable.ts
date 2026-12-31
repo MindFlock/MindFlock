@@ -428,12 +428,12 @@ export const SESSION_ACTIONS = {
     run: (t) => void resumeSession(t),
   },
   // Sleep stops the agent to give its memory back and keeps everything else;
-  // opening the session or sending it anything wakes it (backend
-  // core/sleep.py). This machine's own running rows. One that is on screen
+  // your next message wakes it (backend core/sleep.py). Opening it to read
+  // does not: the pane and the phone show "Wakes on your next message". This machine's own running rows. One that is on screen
   // here is listed greyed, saying why (lib/wake sleepWhy).
   sleep: {
     label: "Sleep",
-    note: "stops the agent to free its memory; it wakes when you open it",
+    note: "stops the agent to free its memory; your next message wakes it",
     enabled: (c) => sleepable(c) && !sleepWhy(c.title),
     why: (c) => (sleepable(c) ? sleepWhy(c.title) : ""),
     run: (t) => void sleepSession(t),

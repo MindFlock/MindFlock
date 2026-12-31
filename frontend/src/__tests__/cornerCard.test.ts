@@ -367,3 +367,17 @@ describe("tune-up 1.35: small and out of the way", () => {
     expect(css).toMatch(/-webkit-line-clamp: none;/);
   });
 });
+
+describe("the folded line stays inside the card", () => {
+  it("'asks you · when' gives way; THE count, Answer and Later are never pushed past the card's edge", () => {
+    const css = code("components/decisions/CornerCard.css");
+    const card = /^\.corner-card \{([^}]*)\}/m.exec(css)?.[1] || "";
+    expect(card).toContain("grid-template-columns: minmax(0, 1fr);");
+    const when = /^\.corner-when \{([^}]*)\}/m.exec(css)?.[1] || "";
+    expect(when).toContain("min-width: 0;");
+    expect(when).toContain("overflow: hidden;");
+    expect(when).toContain("text-overflow: ellipsis;");
+    // The buttons on that line do not give way.
+    expect(css).toMatch(/\.corner-card\[data-fold="true"\] \.corner-need \{\s*white-space: nowrap;/);
+  });
+});

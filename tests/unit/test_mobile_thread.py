@@ -53,14 +53,49 @@ def leg(**over):
 
 
 @needs_node
-def test_what_needs_you_is_one_line_and_says_it_is_yours():
-    assert run("[T.needsWords(1), T.needsWords(3)]") == [
-        "1 of yours needs you",
-        "3 of yours need you",
+def test_what_needs_you_is_the_one_list_with_its_first_cards():
+    """Judge fault 1: Home's own "2 of yours need you" said a smaller number
+    than the pill. Home shows the server's one list (GET /api/decisions,
+    read by mobile-home.js): its count, its first cards, each opening the
+    stack at that card."""
+    assert run("[T.needsWords(1), T.needsWords(3)]") == ["1 needs you", "3 need you"]
+    body = {
+        "count": 5,
+        "cards": [
+            {
+                "id": "a",
+                "headline": "Allow npm test?",
+                "session": {"title": "api-auth"},
+            },
+            {
+                "id": "b",
+                "headline": "Not sure where this goes: “x”",
+                "session": None,
+                "subject": "Home",
+            },
+            {
+                "id": "c",
+                "headline": "Who is it for?",
+                "session": None,
+                "subject": "Home",
+            },
+            {"id": "d", "headline": "d"},
+        ],
+    }
+    got = run(f"T.needsRows({json.dumps(body)}, 3)")
+    assert got["count"] == 5 and got["more"] == "and 2 more"
+    assert [(r["id"], r["who"]) for r in got["rows"]] == [
+        ("a", "api-auth"),
+        ("b", "Home"),
+        ("c", "Home"),
     ]
+    assert run("T.needsRows(null, 3)") == {"count": 0, "rows": [], "more": ""}
     src = THREAD.read_text()
-    # One button, stepping; no keyboard hint anywhere on the phone's Home.
-    assert 'var needs = button("hth-needs hidden", "", step);' in src
+    assert "var body = Hm && Hm.decisions ? Hm.decisions() : null;" in src
+    assert "St.open(id || undefined);" in src
+    # The first-day words only while nothing waits.
+    assert "!T.pending.length && !T.needCount) log.appendChild(firstDay());" in src
+    # No keyboard hint anywhere on the phone's Home.
     for hint in ("Enter sends", "Shift+Enter", "Tab:", "Esc"):
         assert hint not in src
 
@@ -101,6 +136,34 @@ def test_a_good_send_is_two_lines():
     assert run(f"T.legWell({json.dumps(leg(asking={'text': 'Allow?'}))})") is False
     assert run(f"T.legWell({json.dumps(leg(state='failed'))})") is False
     assert run(f"T.wellLine({json.dumps(leg())})") == "api-auth on laptop · working"
+
+
+@needs_node
+def test_a_start_right_route_that_never_began_says_so_as_on_the_desktop():
+    """start-right-everywhere: the desktop's line says "<name> has not
+    started: ..." and what to do; the phone said "idle"."""
+    stalled = leg(
+        session_state="idle",
+        start={
+            "step": "started",
+            "route": "Start right",
+            "stalled": "api-auth has not started: its agent has not begun"
+            " the first stop in 6 min",
+            "stalled_how": "Open it, or stop the route.",
+        },
+    )
+    assert run(f"T.startStalled({json.dumps(stalled)})") is True
+    # Drawn whole, never folded to "api-auth on laptop · idle".
+    assert run(f"T.legWell({json.dumps(stalled)})") is False
+    going = leg(start={"step": "started", "route": "Start right"})
+    assert run(f"T.startStalled({json.dumps(going)})") is False
+    assert run(f"T.legWell({json.dumps(going)})") is True
+    src = THREAD.read_text()
+    assert 'if (startStalled(leg)) w = "has not started";' in src
+    assert (
+        'leg.start.stalled + "." + (leg.start.stalled_how ? " " + leg.start.stalled_how : "")'
+        in src
+    )
 
 
 @needs_node

@@ -461,7 +461,7 @@ def _host(on: bool = True) -> Dict[str, Any]:
 
 AGENT_ON = {
     "state": "asleep",
-    "line": "Home's agent is asleep · wakes on the next question",
+    "line": "Home's agent is asleep · wakes on your next message",
     "program": "claude",
     "enabled": True,
 }
