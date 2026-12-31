@@ -307,7 +307,7 @@ def _end() -> None:
 # State, asking, sleeping
 # --------------------------------------------------------------------------- #
 LINES = {
-    "asleep": "Asleep · wakes on the next question",
+    "asleep": "Asleep · wakes on your next message",
     "waking": "Waking Home's agent…",
     "idle": "Ready",
     "working": "Working on an answer",

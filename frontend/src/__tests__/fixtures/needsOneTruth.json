@@ -1,0 +1,508 @@
+{
+ "cards": [
+  {
+   "age_text": "15 min ago",
+   "band": "blocked",
+   "extras": [
+    {
+     "label": "Skip this stop",
+     "op": "skip"
+    },
+    {
+     "label": "Open session",
+     "op": "open"
+    }
+   ],
+   "folds": [
+    {
+     "body": "Repo: acme-api\nBranch: feat/docs-refresh",
+     "id": "details",
+     "title": "Details"
+    }
+   ],
+   "glyph": "k-stop",
+   "headline": "Look over the new guide",
+   "id": "stop-86b9b377909e",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "stop",
+   "look_at": null,
+   "no": {
+    "effect": "The agent gets your why and fixes it",
+    "label": "Not quite\u2026",
+    "note_required": true,
+    "op": "no"
+   },
+   "ref": "session:docs-refresh",
+   "session": {
+    "agent": "claude",
+    "agent_logo": "/agents/claude.svg",
+    "device": "",
+    "lineage_id": "docs-refresh",
+    "title": "docs-refresh"
+   },
+   "short": "Look over the new guide",
+   "since": 499100.0,
+   "subject": "docs-refresh",
+   "yes": {
+    "careful": false,
+    "effect": "The route moves on",
+    "label": "All good",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "10 min ago",
+   "answer": {
+    "answers": [],
+    "button": null,
+    "care": "",
+    "multi": false,
+    "reply": true,
+    "review": [],
+    "risk": "",
+    "shape": "text",
+    "steps": null,
+    "title": "Should the index skip archived projects too?",
+    "what": {},
+    "where": "/src/acme-api",
+    "why": ""
+   },
+   "band": "blocked",
+   "extras": [
+    {
+     "label": "Stop asking",
+     "op": "dismiss"
+    },
+    {
+     "label": "Open session",
+     "op": "open"
+    }
+   ],
+   "folds": [
+    {
+     "body": "Repo: acme-api\nBranch: feat/search-index",
+     "id": "details",
+     "title": "Details"
+    }
+   ],
+   "glyph": "k-question",
+   "headline": "Should the index skip archived projects too?",
+   "id": "question-eac12548c9ba",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "question",
+   "look_at": null,
+   "no": {
+    "effect": "Sends No and your why",
+    "label": "No\u2026",
+    "note_required": true,
+    "op": "no"
+   },
+   "ref": "session:search-index",
+   "session": {
+    "agent": "claude",
+    "agent_logo": "/agents/claude.svg",
+    "device": "",
+    "lineage_id": "search-index",
+    "title": "search-index"
+   },
+   "short": "Should the index skip archived\u2026",
+   "since": 499400.0,
+   "subject": "search-index",
+   "yes": {
+    "careful": false,
+    "effect": "Sends \u201cYes\u201d",
+    "label": "Yes",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "4 min ago",
+   "band": "blocked",
+   "choice": {
+    "more": false,
+    "options": [
+     {
+      "key": "1",
+      "label": "theme-toggle \u00b7 rig",
+      "op": "pick_1"
+     },
+     {
+      "key": "2",
+      "label": "A new session \u00b7 rig",
+      "op": "pick_2"
+     }
+    ]
+   },
+   "extras": [],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "Not sure where this goes: \u201cAdd a settings screen to switch the theme, saved per user\u201d",
+   "id": "home_held-de886d919e83",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "home_held",
+   "look_at": null,
+   "no": null,
+   "ref": "card:home_held-de886d919e83",
+   "session": null,
+   "short": "Not sure where this goes: \u201cAdd a\u2026",
+   "since": 499760.0,
+   "story": "Only 'theme' points to theme-toggle.",
+   "story_from": "facts",
+   "subject": "Home",
+   "topic": "Add a settings screen to switch the theme, saved per user",
+   "yes": null
+  },
+  {
+   "age_text": "2 min ago",
+   "answer": {
+    "answers": [
+     {
+      "checked": null,
+      "field": null,
+      "key": "1",
+      "keys": [
+       "1"
+      ],
+      "kind": "yes",
+      "label": "Yes",
+      "n": "1",
+      "pick": false,
+      "says": "Runs this one command."
+     },
+     {
+      "checked": null,
+      "field": null,
+      "key": "2",
+      "keys": [
+       "2"
+      ],
+      "kind": "always",
+      "label": "Yes, and don't ask again",
+      "n": "2",
+      "pick": false,
+      "says": "From now on, it won't ask about this again."
+     },
+     {
+      "checked": null,
+      "field": "why",
+      "key": "3",
+      "keys": [
+       "3"
+      ],
+      "kind": "no",
+      "label": "No",
+      "n": "3",
+      "pick": false,
+      "says": "It does not run it. Say what to do instead, or leave the box empty."
+     }
+    ],
+    "button": null,
+    "care": "",
+    "multi": false,
+    "reply": false,
+    "review": [],
+    "risk": "",
+    "shape": "permission",
+    "steps": null,
+    "title": "Allow this?",
+    "what": {
+     "command": "npm test -- --watch=false"
+    },
+    "where": "/src/acme-api",
+    "why": ""
+   },
+   "band": "blocked",
+   "extras": [
+    {
+     "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+     "label": "Allow always",
+     "op": "allow_always"
+    },
+    {
+     "label": "Open session",
+     "op": "open"
+    }
+   ],
+   "folds": [
+    {
+     "body": "Repo: acme-api\nBranch: feat/api-auth",
+     "id": "details",
+     "title": "Details"
+    }
+   ],
+   "glyph": "k-permission",
+   "headline": "Wants to run a command: npm test -- --watch=false",
+   "id": "permission-5b62537bc337",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "permission",
+   "look_at": {
+    "kind": "command",
+    "text": "npm test -- --watch=false"
+   },
+   "no": {
+    "effect": "Answers No and tells it why",
+    "label": "No thanks\u2026",
+    "note_required": true,
+    "op": "no"
+   },
+   "ref": "session:api-auth",
+   "session": {
+    "agent": "claude",
+    "agent_logo": "/agents/claude.svg",
+    "device": "",
+    "lineage_id": "api-auth",
+    "title": "api-auth"
+   },
+   "short": "Wants to run a command: npm test\u2026",
+   "since": 499880.0,
+   "subject": "api-auth",
+   "yes": {
+    "careful": false,
+    "effect": "Runs this one command",
+    "label": "Sure, just this once",
+    "op": "yes",
+    "outward": false
+   }
+  },
+  {
+   "age_text": "1 min ago",
+   "band": "blocked",
+   "choice": {
+    "more": false,
+    "options": [
+     {
+      "key": "1",
+      "label": "Me, for my own work",
+      "op": "pick_1"
+     },
+     {
+      "key": "2",
+      "label": "My team",
+      "op": "pick_2"
+     },
+     {
+      "key": "3",
+      "label": "Everyone who uses it",
+      "op": "pick_3"
+     }
+    ]
+   },
+   "extras": [
+    {
+     "label": "Skip the rest",
+     "op": "skip"
+    }
+   ],
+   "folds": [],
+   "glyph": "k-question",
+   "headline": "Who is it for?",
+   "id": "home_interview-8d59e0b9c5c4",
+   "if_no_answer": {
+    "text": "It starts by itself in a moment, with what it has."
+   },
+   "kind": "home_interview",
+   "look_at": null,
+   "no": null,
+   "ref": "card:home_interview-8d59e0b9c5c4",
+   "session": null,
+   "short": "Who is it for?",
+   "since": 499940.0,
+   "story": "Question 1 of 4 before \u201cBuild a webhook so customers hear when a receipt is emailed\u201d starts as a feature.",
+   "story_from": "facts",
+   "subject": "Home",
+   "topic": "Build a webhook so customers hear when a receipt is emailed",
+   "yes": null
+  },
+  {
+   "age_text": "just now",
+   "answer": {
+    "answers": [
+     {
+      "checked": null,
+      "field": null,
+      "key": "1",
+      "keys": [
+       "1"
+      ],
+      "kind": "always",
+      "label": "Yes, and auto-accept edits",
+      "n": "1",
+      "pick": false,
+      "says": "Starts and edits files without asking."
+     },
+     {
+      "checked": null,
+      "field": null,
+      "key": "2",
+      "keys": [
+       "2"
+      ],
+      "kind": "yes",
+      "label": "Yes, and manually approve edits",
+      "n": "2",
+      "pick": false,
+      "says": "Starts and asks before each edit."
+     },
+     {
+      "checked": null,
+      "field": "why",
+      "key": "3",
+      "keys": [
+       "3"
+      ],
+      "kind": "no",
+      "label": "No, keep planning",
+      "n": "3",
+      "pick": false,
+      "says": "It keeps planning. Say what to change."
+     }
+    ],
+    "button": null,
+    "care": "",
+    "multi": false,
+    "reply": false,
+    "review": [],
+    "risk": "",
+    "shape": "plan",
+    "steps": null,
+    "title": "Start on this plan?",
+    "what": {
+     "plan": "Add a per-user RateLimiter to billing, search and upload, one worker each.",
+     "plan_title": ""
+    },
+    "where": "/src/acme-api",
+    "why": ""
+   },
+   "band": "blocked",
+   "extras": [
+    {
+     "effect": "It starts on this plan and changes files without asking you. Answers \u201c1. Yes, and auto-accept edits\u201d",
+     "key": "1",
+     "label": "Start, and edit without asking",
+     "op": "start_1",
+     "role": "auto"
+    },
+    {
+     "label": "Open session",
+     "op": "open"
+    }
+   ],
+   "folds": [
+    {
+     "body": "Repo: acme-api\nBranch: feat/rate-limit-plan",
+     "id": "details",
+     "title": "Details"
+    }
+   ],
+   "glyph": "k-plan",
+   "headline": "Wants to start on this plan",
+   "id": "plan-40d18edc97d2",
+   "if_no_answer": {
+    "text": "Nothing happens, it waits."
+   },
+   "kind": "plan",
+   "look_at": null,
+   "no": {
+    "effect": "It keeps planning and reads your note. Answers \u201c3. No, keep planning\u201d, then your note",
+    "label": "Keep planning\u2026",
+    "note_required": true,
+    "op": "no"
+   },
+   "plan": {
+    "choices": [
+     {
+      "fresh": false,
+      "key": "1",
+      "label": "Yes, and auto-accept edits",
+      "role": "auto"
+     },
+     {
+      "fresh": false,
+      "key": "2",
+      "label": "Yes, and manually approve edits",
+      "role": "manual"
+     },
+     {
+      "fresh": false,
+      "key": "3",
+      "label": "No, keep planning",
+      "role": "keep"
+     }
+    ],
+    "cut": false,
+    "found": true,
+    "note": "MindFlock copied this plan from the agent's terminal.",
+    "source": "screen",
+    "text": "Add a per-user RateLimiter to billing, search and upload, one worker each.",
+    "title": ""
+   },
+   "ref": "session:rate-limit-plan",
+   "session": {
+    "agent": "claude",
+    "agent_logo": "/agents/claude.svg",
+    "device": "",
+    "lineage_id": "rate-limit-plan",
+    "title": "rate-limit-plan"
+   },
+   "short": "Wants to start on this plan",
+   "since": 499970.0,
+   "subject": "rate-limit-plan",
+   "yes": {
+    "careful": false,
+    "effect": "It starts on this plan and asks you before it changes each file. Answers \u201c2. Yes, and manually approve edits\u201d",
+    "label": "Start, and ask before each edit",
+    "op": "yes",
+    "outward": false
+   }
+  }
+ ],
+ "count": 6,
+ "counts": {
+  "blocked": 6,
+  "to_check": 0,
+  "trouble": 0,
+  "yours": 0
+ },
+ "groups": [
+  {
+   "band": "blocked",
+   "count": 6,
+   "heading": "Waiting on you",
+   "id": "waiting",
+   "short": "waiting"
+  },
+  {
+   "band": "trouble",
+   "count": 0,
+   "heading": "Stopped or failing",
+   "id": "stopped",
+   "short": "stopped"
+  },
+  {
+   "band": "to_check",
+   "count": 0,
+   "heading": "To check",
+   "id": "check",
+   "short": "to check"
+  },
+  {
+   "band": "yours",
+   "count": 0,
+   "heading": "From your list",
+   "id": "yours",
+   "short": "from your list"
+  }
+ ],
+ "head": "Needs you 6 \u00b7 6 waiting",
+ "parts": "6 waiting"
+}

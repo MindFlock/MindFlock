@@ -1,0 +1,112 @@
+/* What needs you, on Home's first screen (HomeNeeds.tsx): the head line in
+   the attention tint, then the first cards as Needs you's own rows. */
+.home-need {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--tone-attention-tint);
+  padding: var(--s1) var(--s3) var(--s2);
+}
+.home-need-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 28px;
+  color: var(--tone-attention-text);
+  font-size: var(--fs-sm);
+}
+.home-need-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--attn);
+  flex: 0 0 auto;
+}
+.home-need-word {
+  font-weight: var(--fw-semibold);
+}
+.home-need-n {
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.home-need-parts {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.home-need-go {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.home-need-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.home-need-btn {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: baseline;
+  gap: var(--s2);
+  width: 100%;
+  padding: 5px var(--s2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.home-need-btn:hover,
+.home-need-btn:focus-visible {
+  background: var(--panel-2);
+}
+.home-need-mark {
+  align-self: center;
+  display: inline-flex;
+  color: var(--tone-attention);
+}
+.home-need-row[data-tone="failed"] .home-need-mark {
+  color: var(--tone-failed);
+}
+.home-need-row[data-tone="done"] .home-need-mark {
+  color: var(--tone-working);
+}
+.home-need-what {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.home-need-who {
+  min-width: 0;
+  max-width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.home-need-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.home-need-more {
+  margin: 2px 0 0 calc(18px + var(--s2) * 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.home-need-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+}

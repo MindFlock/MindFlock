@@ -47,6 +47,9 @@ PINNED = {
     "pr_checks": "plain",  # queues the Fix checks prompt
     "overlap": "plain",  # writes down who goes first, merges nothing
     "finish_line": "plain",  # agrees to a project's points; nothing runs
+    "home_held": "plain",  # picks where Home's send goes; nothing leaves
+    "home_interview": "plain",  # starts the feature with its notes, here
+    "home_confirm": "careful",  # Home's agent closes, deletes, merges or pushes
     # Send work out of this computer: never plain Y.
     "ready_for_pr": "outward",  # opens the PR
     "branch_moved": "outward",  # rebases and pushes
@@ -83,9 +86,11 @@ def _built_kinds() -> set:
         "decision_kinds.py",
         "decisions_start.py",
         "overlap.py",
+        "decisions_home.py",
     ):
         src = (CORE / name).read_text()
         kinds |= set(re.findall(r'_card\(\s*ctx,\s*"([a-z_]+)"', src))
+        kinds |= set(re.findall(r'_base\(\s*"([a-z_]+)"', src))
         kinds |= set(
             re.findall(r'^\s*(?:(?:card)?kind|KIND) = "([a-z_]+)"$', src, re.M)
         )

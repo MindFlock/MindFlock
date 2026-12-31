@@ -70,8 +70,8 @@ export function sleepRefusedText(name: string, veto: string): string {
 
 /** Put a session's agent to sleep: `POST /api/instances/{title}/sleep`. The
  * row says Sleeping at the click; a sleep the server refuses takes that back
- * and says why. Its memory comes back; opening it or sending it anything
- * wakes it. → whether it sleeps. */
+ * and says why. Its memory comes back; your next message wakes it
+ * (opening it to read does not). → whether it sleeps. */
 export async function sleepSession(title: string): Promise<boolean> {
   if (!title) return false;
   const rows = queryClient.getQueryData<Instance[]>(["instances"]) || [];

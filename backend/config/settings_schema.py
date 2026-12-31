@@ -1399,7 +1399,7 @@ _PLACED: Dict[str, _Place] = {
         "health",
         "This computer",
         "Put idle agents to sleep after",
-        "Frees an unwatched agent's memory; it wakes when you open it. 0 is never",
+        "Frees an unwatched agent's memory; it wakes on your next message. 0 is never",
         "sleep",
         "idle",
         "free memory",

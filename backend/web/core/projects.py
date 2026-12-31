@@ -151,7 +151,6 @@ def _blank() -> dict:
         "not_one": {},
         "seen": {},
         "reports": {},
-        "offered": {},
         "routes": {},
     }
 
@@ -193,7 +192,6 @@ def _norm(raw: object) -> dict:
         "not_one",
         "seen",
         "reports",
-        "offered",
     ):
         val = raw.get(key, {})
         if not isinstance(val, dict):
@@ -229,7 +227,7 @@ def _norm(raw: object) -> dict:
         ]
         items.sort(key=lambda kv: kv[1])
         data[key] = dict(items[-cap:])
-    for key in ("seen", "reports", "offered"):
+    for key in ("seen", "reports"):
         val = raw.get(key) or {}
         data[key] = {k: v for k, v in val.items() if isinstance(k, str)}
     routes = raw.get("routes") if isinstance(raw.get("routes"), dict) else {}
@@ -682,6 +680,34 @@ def sync_delete(key: str) -> None:
 # --------------------------------------------------------------------------- #
 # Rows, cards and open work (module-level: tests replace them)
 # --------------------------------------------------------------------------- #
+#: The route states a project's "Happening now" names (lib/flights isLive).
+_LIVE_ROUTES = ("running", "waiting_you", "paused", "halted")
+
+
+def _route_of(row: dict) -> Optional[dict]:
+    """The session's route while it is in the air, from its row's ``flight``
+    (``{plan, n, total, kind, step}``: "Ship the dashboard", stop 2 of 3, its
+    state, the stop's title), else None. The bottom bar and the phone show
+    "Step 2 of 3"; the project page says the same (whole-day judge, fault
+    13)."""
+    f = row.get("flight")
+    if not isinstance(f, dict) or str(f.get("state") or "") not in _LIVE_ROUTES:
+        return None
+    try:
+        total = max(0, int(f.get("total") or 0))
+        n = min(max(1, int(f.get("cursor") or 0) + 1), total) if total else 0
+    except (TypeError, ValueError):
+        return None
+    step = f.get("step") if isinstance(f.get("step"), dict) else {}
+    return {
+        "plan": W.clean(f.get("plan_name"), 80),
+        "n": n,
+        "total": total,
+        "kind": str(f.get("state") or ""),
+        "step": W.clean(step.get("title"), 80),
+    }
+
+
 def _rows() -> List[dict]:
     """Every session row: this computer's published list and each linked
     computer's (``remote.merged_instances``)."""
@@ -1182,22 +1208,6 @@ def offers(
     return picked
 
 
-def new_project_offer_for(lineage_id: str) -> Optional[dict]:
-    """The "New project: *Invoice export*? · Make it · No" line for a
-    session's first card: the single-session offer for it, or None."""
-    if not lineage_id:
-        return None
-    rows = _rows()
-    for o in offers(rows, singles=0, limit=0):
-        if [s["lineage_id"] for s in o["sessions"]] == [lineage_id]:
-            return {
-                "offer_id": o["offer_id"],
-                "name": o["name"],
-                "proposed_statement": o["proposed_statement"],
-            }
-    return None
-
-
 # --------------------------------------------------------------------------- #
 # Facts
 # --------------------------------------------------------------------------- #
@@ -1316,7 +1326,7 @@ def _session_fact(
         "card": card,
         "waiting_on": [],
         "report": report,
-        "route": None,
+        "route": _route_of(row),
         "touched_at": touched,
         "created_at": float(row.get("created_at") or 0.0),
         # Where its work runs, for "All the way"'s lock (never sent out).
@@ -1462,10 +1472,14 @@ def _estimate_dto(c: dict) -> dict:
 def _state_dto(c: dict, now: float) -> dict:
     st = c["state"]
     since = float(st.get("since") or 0.0)
+    # Worded as of ``now``, as the page's other sentences are: the board is
+    # built on events, and its own words said "Waiting on you · a moment"
+    # above "Your move, waiting 2 min" for the same wait (fault 13).
+    words = W.state_words(st, c["count"], now)
     out = {
         "word": st["word"],
-        "label": c["words"]["label"],
-        "reason": c["words"]["reason"],
+        "label": words["label"],
+        "reason": words["reason"],
         "since": since,
         "age_s": F.age_s(since, now),
         "whose_move": dict(st["whose_move"]),
@@ -1663,7 +1677,9 @@ def _project_view(pid: str) -> dict:
     st = _state_dto(c, now)
     card = c["state"].get("card")
     in_the_way = {
-        "text": W.in_the_way_words(c["state"], c["count"], now),
+        # The box's own words: its head already says "In the way · your
+        # move", and the lede says the whole sentence once.
+        "text": W.in_the_way_box(c["state"], c["count"], now),
         "whose_move": st["whose_move"],
     }
     if card:
@@ -1726,7 +1742,11 @@ def _project_view(pid: str) -> dict:
             "text": W.now_words(c["facts"]),
             "sessions": [s["lineage_id"] for s in working],
         },
-        "next": {"text": W.next_words(c["statements"], c["state"], now)},
+        "next": {
+            "text": W.box_words(
+                W.next_words(c["statements"], c["state"], now), "Next: "
+            )
+        },
         "statements": [
             (
                 dict(x, unchecked_words=W.day_words(x["unchecked_since"], now))
@@ -1972,86 +1992,6 @@ def card_order(card: dict) -> tuple:
     for a card that serves no project)."""
     o = card.get("_order")
     return o if isinstance(o, tuple) else NO_ORDER
-
-
-#: The most sessions whose first card is remembered (local, never synced).
-MAX_OFFERED = 2000
-_OFFER_MEMO: Dict[str, object] = {"key": None, "by_lid": {}}
-
-
-def _offer_for(lid: str) -> Optional[dict]:
-    """The single-session offer for ``lid``. Every such offer is worked out
-    in one pass (grouping reads every row), once per store change and at
-    most once a minute, then each card is a dict lookup."""
-    key = (_key(), int(time.time() // 60))
-    with _LOCK:
-        if _OFFER_MEMO["key"] == key:
-            return _OFFER_MEMO["by_lid"].get(lid)  # type: ignore[union-attr]
-    by_lid: Dict[str, dict] = {}
-    for o in offers(_rows(), singles=0, limit=0):
-        lids = [x["lineage_id"] for x in o["sessions"]]
-        if len(lids) == 1:
-            by_lid[lids[0]] = {
-                "offer_id": o["offer_id"],
-                "name": o["name"],
-                "proposed_statement": o["proposed_statement"],
-            }
-    with _LOCK:
-        _OFFER_MEMO["key"] = key
-        _OFFER_MEMO["by_lid"] = by_lid
-    return by_lid.get(lid)
-
-
-def offer_cards(cards: List[dict]) -> None:
-    """In place, on the cards as listed: ``project_offer: {offer_id, name}``
-    on a session's FIRST card while no project fits it. That card is
-    remembered (``offered``, kept locally), so the session's later cards
-    never carry it; after Make it or No it is gone for good."""
-    data = _load()
-    remembered = data["offered"]
-    new: Dict[str, str] = {}
-    by_title: Dict[str, str] = {}
-    for c in cards:
-        if c.get("project") or c.get("kind") == "finish_line":
-            continue
-        sess = c.get("session") if isinstance(c.get("session"), dict) else None
-        if not sess or sess.get("device"):
-            continue
-        lid = str(sess.get("lineage_id") or "")
-        if not lid:
-            if not by_title:
-                by_title = {
-                    str(r.get("title") or ""): _lid(r) for r in _rows() if _lid(r)
-                }
-            lid = by_title.get(str(sess.get("title") or ""), "")
-        if not lid:
-            continue
-        first = remembered.get(lid)
-        if first is not None and first != c["id"]:
-            continue
-        offer = _offer_for(lid)
-        if offer is None or offer["offer_id"] in data["not_one"]:
-            continue
-        c["project_offer"] = {"offer_id": offer["offer_id"], "name": offer["name"]}
-        if first is None:
-            new[lid] = c["id"]
-    if new:
-        _remember_offered(new)
-
-
-def _remember_offered(new: Dict[str, str]) -> None:
-    def apply(d: dict) -> None:
-        for lid, cid in new.items():
-            d["offered"].setdefault(lid, cid)
-        extra = len(d["offered"]) - MAX_OFFERED
-        if extra > 0:
-            for old in list(d["offered"])[:extra]:
-                d["offered"].pop(old, None)
-
-    try:
-        _mutate(apply, person=False)
-    except OSError as err:
-        _log_error("projects: keeping which card offered a project failed: %v", err)
 
 
 def finish_line_asks() -> List[dict]:
@@ -3394,4 +3334,3 @@ def _reset_for_tests() -> None:
             index_key=None,
             prints={},
         )
-        _OFFER_MEMO.update(key=None, by_lid={})

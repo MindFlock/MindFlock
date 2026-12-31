@@ -237,11 +237,12 @@ def _views(entries: List[dict]) -> List[dict]:
     return views
 
 
-#: Where a start is sized (core.start_right): Home's own field (a ticket
-#: started from Incoming comes in as "home" too); the thread is where its
-#: offer and interview show. Ctrl+P's quick send ("quick") and the phone
-#: start as before: their pages do not draw the interview.
-START_RIGHT_VIA = ("home",)
+#: Where a start is sized (core.start_right): Home's own field, Best place
+#: ("home"; a ticket started from Incoming comes in as "home" too) and New
+#: session ("new", ``POST /api/home/start``); the thread is where its offer
+#: and interview show. Ctrl+P's quick send ("quick") and the phone start as
+#: before: their pages do not draw the interview.
+START_RIGHT_VIA = ("home", "new")
 
 #: Start right's presses on a leg (``POST /api/home/leg``).
 _START_ACTS = ("just", "full", "answer", "skip", "yes")
@@ -269,6 +270,7 @@ def _with_starts(views: List[dict], rows: Dict[str, dict], now: float) -> None:
         if any(l["batch"] == b["id"] for l in legs)
         for p in b.get("pieces") or []
     }
+    flights = None
     for leg in legs:
         p = pieces.get((leg["batch"], leg.get("piece")))
         if p is None:
@@ -285,7 +287,25 @@ def _with_starts(views: List[dict], rows: Dict[str, dict], now: float) -> None:
                 view["proof"] = "/api/start-right/proof/" + quote(
                     view["session"], safe=""
                 )
+            if flights is None:
+                flights = _flights_now()
+            stalled = _sr.stall_of(view["session"], flights, now)
+            if stalled:
+                # Its agent never began the first stop: said on its line.
+                view["stalled"] = stalled
+                view["stalled_how"] = _sr.STALL_HOW
         leg["start"] = view
+
+
+def _flights_now() -> List[dict]:
+    """The unfinished routes, for a started leg's stall (core.start_right
+    ``stall_of``); [] when they can't be read."""
+    from backend.web.core import flights as _flights
+
+    try:
+        return _flights.list_flights(include_finished=False)
+    except Exception:  # noqa: BLE001 — no routes: nothing stalled
+        return []
 
 
 def _view(entry: dict) -> dict:
@@ -521,6 +541,10 @@ async def say(
         body = {"text": text, "request_id": "home-" + entry["id"]}
         if entry["here"]:
             body["here"] = entry["here"]
+        if "target" in payload:
+            # Who Home's field talks to, as it shows it ("" = Best place):
+            # a line that names nothing goes there (routes.dispatch).
+            body["target"] = str(payload.get("target") or "")
         if mode == "new":
             body["pieces"] = [
                 {"quote": l, "to": {"kind": "new"}, "picked": True}
@@ -1075,6 +1099,27 @@ async def home_say(payload: dict, request: Request) -> JSONResponse:
     return await say(payload if isinstance(payload, dict) else {}, request)
 
 
+@router.get("/api/home/target")
+async def home_target(request: Request) -> JSONResponse:
+    """Who Home's field talks to → as ``GET /api/dispatch/target``. On this
+    computer: Home's lines go out from its Dispatch (``say``), so its router
+    holds who they are talking to."""
+    from backend.web.routes import dispatch as _d
+
+    return await _d.dispatch_target(request)
+
+
+@router.post("/api/home/target")
+async def home_set_target(payload: dict, request: Request) -> JSONResponse:
+    """Talk to a session from Home's field (``{"title"}``; ``""`` is Best
+    place) → as ``POST /api/dispatch/target``."""
+    from backend.web.routes import dispatch as _d
+
+    return await _d.dispatch_set_target(
+        payload if isinstance(payload, dict) else {}, request
+    )
+
+
 async def _forward(key: str, path: str, payload: dict) -> Optional[JSONResponse]:
     """The same request on computer ``key`` → its answer, or a 503 when it
     does not answer."""
@@ -1456,6 +1501,12 @@ def _button(items: List[dict]) -> str:
     return "Start %d, %s" % (new, there)
 
 
+def _new_feature(line: str) -> bool:
+    """A line that opens new work and sizes as a feature (core.start_right):
+    "build a webhook…", not "make the csv export handle refunds"."""
+    return _pr.opens_new_work(line) and _sr.size(line)["size"] == _sr.FEATURE
+
+
 def plan_items(text: str, here: Optional[str], request: Request) -> dict:
     """``POST /api/home/plan``'s answer (blocking; no model, nothing written)."""
     from backend.web.core import session_create as _sc
@@ -1483,8 +1534,13 @@ def plan_items(text: str, here: Optional[str], request: Request) -> dict:
                 "agent": agent,
                 "route": _default_route(repo),
                 "fits": fits,
+                # A new feature (core.start_right) is new work: it starts new
+                # and is sized there; the session that fits stays on its card
+                # ("may do this already · Continue there").
                 "action": (
-                    "continue" if fits and fits[0].get("sure") == "yes" else "new"
+                    "continue"
+                    if fits and fits[0].get("sure") == "yes" and not _new_feature(line)
+                    else "new"
                 ),
                 "stops": _stops(repo, agent),
             }
@@ -1944,6 +2000,9 @@ async def home_start(payload: dict, request: Request) -> JSONResponse:
             "pieces": pieces,
             "request_id": "home-" + entry["id"],
         }
+        if entry["from"]["via"] in START_RIGHT_VIA:
+            # Start right sizes a New session start as it sizes Best place.
+            body["start_right"] = True
         status, got = await _dispatch(body, request)
         if status != 200 or not isinstance(got.get("batch"), dict):
             if not any(legs):

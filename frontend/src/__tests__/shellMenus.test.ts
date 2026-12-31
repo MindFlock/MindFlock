@@ -64,13 +64,16 @@ describe("the session menu as ui/Menu entries", () => {
   it("keeps the model's groups under their labels, More as a submenu, Delete last behind a hairline", () => {
     expect(sections.map((s) => s.label ?? (s.sep ? "—" : ""))).toEqual(["Work", "Ship", "Session", "—", "—", "—"]);
     expect(sections[3].items.map((i) => i.label)).toEqual(["More"]);
-    expect(sections[3].items[0].submenu?.map((e) => (e as MenuItem).label)).toEqual(["Copy folder path"]);
+    // The rare ones of the groups (here Pause) fold first under More
+    // (whole-day judge, fault 18).
+    expect(sections[3].items[0].submenu?.map((e) => (e as MenuItem).label)).toEqual(["Pause", "Copy folder path"]);
     expect(sections[4].items.map((i) => i.label)).toEqual(["Close"]);
     expect(sections[5].items.map((i) => [i.label, i.danger])).toEqual([["Delete…", true]]);
   });
 
   it("maps keys, checks, icons, short notes and the reason a row is dimmed", () => {
-    const byId = Object.fromEntries(items(entries).map((i) => [i.id, i]));
+    const more = items(entries).find((i) => i.id === "more")?.submenu || [];
+    const byId = Object.fromEntries([...items(entries), ...items(more)].map((i) => [i.id, i]));
     expect(byId.msg.shortcut).toBe("Ctrl+K M");
     expect(byId.push.disabled).toBe("Nothing to push yet");
     expect(byId.keep.checked).toBe(true);

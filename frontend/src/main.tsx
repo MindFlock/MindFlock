@@ -17,6 +17,7 @@ import { installJoinLink } from "./lib/joinLink";
 import { installRepaintTriggers } from "./lib/wsTerm";
 import { isPopoutWindow, popoutView, popoutTitle } from "./lib/popout";
 import { installPopoutWindow } from "./popout/boot";
+import { homeAtBoot } from "./components/home/homeOpen";
 import App from "./App";
 // After App: its sheets keep their order in the bundle, the pop-out's own
 // CSS comes after them (docs: CSS order follows imports).
@@ -54,6 +55,9 @@ installRepaintTriggers(window, document);
 // prefs sync of its own (it never pushes a pref — popout/boot.ts).
 const popout = isPopoutWindow();
 if (popout) installPopoutWindow();
+// The main window opens on Home unless its address names a place: decided
+// before the first paint, so the first screen is Home (components/home/homeOpen).
+else homeAtBoot();
 const view = popoutTitle() === null ? popoutView() : null;
 
 createRoot(document.getElementById("root")!).render(

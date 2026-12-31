@@ -163,6 +163,19 @@ describe("started", () => {
     expect(SR.startLate(answered)).toBe(false);
     expect(legWell(answered)).toBe(true);
   });
+  it("a route whose agent never began says so on its line, drawn whole with what to do", () => {
+    const stalled = "notify-settings has not started: its agent has not begun the first stop in 20 min";
+    const how = "Open it and look at its window: the agent may be waiting at a question, a sign-in or a trust prompt. Answer it there and the route carries on.";
+    const l = leg({ state: "sent", session: "notify-settings", start: start({ step: "started", route: "Start right", session: "notify-settings", stalled, stalled_how: how }) });
+    expect(legWell(l)).toBe(false);
+    expect(SR.startRouteWords(l.start!)).toBe("has not started");
+    const html = draw(LegView, { leg: l });
+    expect(html).toContain(stalled);
+    expect(html).toContain("Open it and look at its window");
+    expect(html).not.toContain("On Start right: checks first");
+    expect(draw(LegView, { leg: l, compact: true })).toContain("· has not started");
+    expect(draw(LegView, { leg: l, compact: true })).not.toContain("on Start right");
+  });
   it("words its wait", () => {
     expect(SR.startsInWords(540)).toBe("starts by itself in 9 min");
     expect(SR.startsInWords(40)).toBe("starts by itself in 40 s");

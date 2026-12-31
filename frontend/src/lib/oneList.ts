@@ -105,9 +105,6 @@ export interface ServerCard {
   /** What happens if nobody answers, a whole sentence ("Nothing happens, it
    * waits. Point 5 waits with it, and so does Sam."). */
   if_no_answer?: { text: string } | null;
-  /** On a session's first card while no project fits: "New project:
-   * Invoice export? · Make it · No". */
-  project_offer?: ProjectOffer | null;
 }
 
 /** A card's project line (w150 `project`). `statement` is null while the
@@ -130,12 +127,6 @@ export interface ProjectLine {
   state_word?: string;
   /** The project's place on the page: lower first (most waits behind it). */
   rank?: number;
-}
-
-/** The offer to make a project of a session's work (w150 `project_offer`). */
-export interface ProjectOffer {
-  offer_id: string;
-  name: string;
 }
 
 /** A served card's `trust` (backend core/decision_kinds `trust_card`). */
@@ -653,6 +644,21 @@ export function useAnsweredCards(): ReadonlySet<string> {
 }
 
 /** THE count, its groups and words, with answers given here taken off. */
+/** The cards that still wait: the list's, less those answered in this
+ * window (the same rule as `countOf`, so the rows and the number agree).
+ * Pure. */
+export function liveCards(list: Pick<OneList, "cards">, answered: ReadonlySet<string>): ServerCard[] {
+  if (!answered.size) return list.cards.slice();
+  return list.cards.filter((c) => !answered.has(c.ref) && !answered.has(c.id));
+}
+
+/** `liveCards` of the list as served, live (null: not read yet). */
+export function useLiveCards(): ServerCard[] | null {
+  const list = useOneList();
+  const answered = useSyncExternalStore(subscribeAnswered, answeredCardsNow, answeredCardsNow);
+  return list ? liveCards(list, answered) : null;
+}
+
 export function useOneCount(): OneCount | null {
   const list = useOneList();
   const answered = useSyncExternalStore(subscribeAnswered, answeredCardsNow, answeredCardsNow);

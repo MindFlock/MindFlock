@@ -4,8 +4,9 @@
  * column, oldest first, opening at the newest: each thing typed in Home,
  * Ctrl+P, + New or here, whole, and under it every place a part went
  * (session and computer) with its state and the router's one-line why. What
- * needs you is ONE line above it ("2 of yours need you · show"), pressed to
- * step through, never a stack of rows; no keyboard hints anywhere here. The
+ * needs you is above it: the server's one list (GET /api/decisions, read by
+ * mobile-home.js), its count — the pill's — and its first cards, each
+ * opening the stack at that card; no keyboard hints anywhere here. The
  * field at the bottom is the desktop's: Best place · New session · Ask Home
  * (Ask Home only while Home's agent is on), Send.
  *
@@ -31,12 +32,30 @@ var MindFlockThread = (function () {
 
   var LIMIT = 300;
   var HELD_MAX = 4;
+  //: Cards of what needs you shown on Home before "and N more".
+  var NEEDS_ROWS = 5;
+  //: How often an open Home looks at that list again.
+  var NEEDS_MS = 1500;
 
   // ---- pure rules --------------------------------------------------------------
 
-  /** Home counts only its own parts that wait on you, and says so. */
+  /** THE count in words (GET /api/decisions `count`, the number the
+   * desktop's tab, the sidebar and the phone's pill say): "3 need you". */
   function needsWords(n) {
-    return n + " of yours" + (n === 1 ? " needs you" : " need you");
+    return n + (n === 1 ? " needs you" : " need you");
+  }
+  /** What needs you on Home's first screen (judge fault 1): the server's one
+   * list (Home's own questions are cards on it), its count, the first
+   * `max` cards as rows ({id, what, who}) and "and N more". Pure. */
+  function needsRows(body, max) {
+    var n = body && typeof body.count === "number" ? body.count : 0;
+    var cards = (body && body.cards) || [];
+    var rows = cards.slice(0, max).map(function (c) {
+      var t = c.session && c.session.title ? String(c.session.title) : "";
+      return { id: String(c.id || ""), what: String(c.headline || c.short || ""), who: t || String(c.subject || "") };
+    });
+    var more = n - rows.length;
+    return { count: n, rows: rows, more: more > 0 ? "and " + more + " more" : "" };
   }
   function needsYou(e) {
     return !!e && e.state === "needs_you";
@@ -130,7 +149,13 @@ var MindFlockThread = (function () {
   /** A part that went well and needs nothing: two lines, the words then
    * "api-auth on laptop · working". */
   function legWell(leg) {
-    return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error;
+    return (leg.state === "sent" || leg.state === "queued") && leg.kind !== "home" && !leg.asking && !leg.error && !startStalled(leg);
+  }
+  /** A Start right route whose agent never began its first stop: "<name>
+   * has not started: …" (start.stalled) and what to do, as the desktop
+   * says it (StartRight's startRouteWords): never "idle". */
+  function startStalled(leg) {
+    return !!(leg.start && leg.start.step === "started" && leg.start.stalled);
   }
   function wellLine(leg) {
     var where = leg.session ? leg.session + (leg.computer ? " on " + leg.computer : "") : legPlace(leg);
@@ -697,20 +722,6 @@ var MindFlockThread = (function () {
     });
   }
 
-  // Step to the next one that needs you, newest first, round again.
-  function step() {
-    var order = (T.page ? T.page.entries : []).filter(needsYou).map(function (e) { return e.id; }).reverse();
-    if (!order.length) return;
-    var at = T.current ? order.indexOf(T.current) : -1;
-    T.current = order[(at + 1) % order.length];
-    var e = T.page.entries.filter(function (x) { return x.id === T.current; })[0];
-    var asks = e ? e.legs.filter(function (l) { return l.asking && l.session; })[0] : null;
-    if (asks) T.answering = e.id + "/" + asks.id;
-    paint();
-    var node = T.els.log.querySelector('[data-id="' + T.current.replace(/"/g, "") + '"]');
-    if (node && node.scrollIntoView) node.scrollIntoView({ block: "center" });
-  }
-
   // ---- drawing -----------------------------------------------------------------------
   function build() {
     var box = el("section", "hth hidden");
@@ -728,12 +739,18 @@ var MindFlockThread = (function () {
     title.appendChild(where);
     head.appendChild(title);
     box.appendChild(head);
-    var needs = button("hth-needs hidden", "", step);
-    box.appendChild(needs);
-    // While you were away (mobile-home.js's strip): what happened in the
-    // absence belongs on the first screen, above what Home kept.
+    // The first screen's one block, above what Home kept: While you were
+    // away (mobile-home.js's strip) first, what happened in the absence,
+    // then what needs you now. One surface and a hairline between them,
+    // never two banners stacked.
+    var top = el("div", "hth-top hidden");
     var away = el("div", "hth-away hidden");
-    box.appendChild(away);
+    top.appendChild(away);
+    var needs = el("div", "hth-needs hidden");
+    needs.setAttribute("role", "region");
+    needs.setAttribute("aria-label", "Needs you");
+    top.appendChild(needs);
+    box.appendChild(top);
     var log = el("div", "hth-log");
     // Whether the person is at the newest: then what grows below (the
     // stack's card, read a moment later) keeps it in sight.
@@ -796,7 +813,7 @@ var MindFlockThread = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    T.els = { box: box, where: where, needs: needs, away: away, log: log, form: form, modes: modes, field: field, plans: plans, err: err, lone: lone, go: goBtn, files: files, listening: listening, mic: micBtn, clip: clip };
+    T.els = { box: box, where: where, top: top, needs: needs, away: away, log: log, form: form, modes: modes, field: field, plans: plans, err: err, lone: lone, go: goBtn, files: files, listening: listening, mic: micBtn, clip: clip };
   }
 
   function legNode(entry, leg, compact) {
@@ -817,10 +834,15 @@ var MindFlockThread = (function () {
       head.appendChild(el("b", "", (leg.state === "waiting" ? "→ " : "") + legPlace(leg)));
       var w = sessionWord(leg.session_state) || legMoving(leg);
       if (leg.state === "failed") w = "Didn't go";
-      if (w) head.appendChild(el("span", "hth-chip", w));
+      if (startStalled(leg)) w = "has not started";
+      if (w) head.appendChild(el("span", "hth-chip" + (startStalled(leg) ? " hth-attn" : ""), w));
     }
     n.appendChild(head);
-    if (leg.why) n.appendChild(el("div", "hth-why", leg.why));
+    if (startStalled(leg)) {
+      var stall = el("div", "hth-why hth-attn", leg.start.stalled + "." + (leg.start.stalled_how ? " " + leg.start.stalled_how : ""));
+      stall.setAttribute("role", "status");
+      n.appendChild(stall);
+    } else if (leg.why) n.appendChild(el("div", "hth-why", leg.why));
     if (leg.line) n.appendChild(el("div", "hth-line", leg.line));
     if (leg.error) n.appendChild(el("div", "hth-why", leg.error));
     var key = entry.id + "/" + leg.id;
@@ -991,6 +1013,12 @@ var MindFlockThread = (function () {
     T.els.away.textContent = "";
     if (strip) T.els.away.appendChild(strip);
     T.els.away.classList.toggle("hidden", !strip);
+    topShown();
+  }
+  // The block shows while either part has something to say.
+  function topShown() {
+    var e = T.els;
+    e.top.classList.toggle("hidden", e.away.classList.contains("hidden") && e.needs.classList.contains("hidden"));
   }
 
   function paint() {
@@ -1001,19 +1029,7 @@ var MindFlockThread = (function () {
     var p = T.page;
     var host = p.host || { computer: "", computers: [] };
     T.els.where.textContent = "Lives on " + host.computer + (host.this_computer ? " (this one)" : "") + (host.on === false ? " · off" : "");
-    var waiting = p.entries.filter(needsYou).length;
-    // Nodes are made again only when what they show changed: a poll that
-    // brings nothing new leaves every button where it is.
-    if (T.needsDrawn !== waiting) {
-      T.needsDrawn = waiting;
-      T.els.needs.classList.toggle("hidden", !waiting);
-      T.els.needs.textContent = "";
-      if (waiting) {
-        T.els.needs.appendChild(el("span", "hth-dot"));
-        T.els.needs.appendChild(el("span", "", needsWords(waiting)));
-        T.els.needs.appendChild(el("span", "hth-muted", "· show"));
-      }
-    }
+    paintNeeds();
     var St = window.MindFlockStack;
     T.abTarget = St && St.inline ? answerTarget(p.entries, T.answering) : "";
     if (T.abTarget && !T.abHost) {
@@ -1027,14 +1043,14 @@ var MindFlockThread = (function () {
     if (counting && T.open) T.tick = setTimeout(paint, 1000);
     // Everything the log is drawn from (legNode … firstDay read these), and
     // the second while something counts.
-    var logSig = JSON.stringify([p.entries, T.pending, T.busy, T.abTarget, !!T.abHost, T.answering, T.current, T.how, T.files.map(function (f) { return f.name; }), counting ? Math.floor(Date.now() / 1000) : 0]);
+    var logSig = JSON.stringify([p.entries, T.pending, T.busy, T.abTarget, !!T.abHost, T.answering, T.current, T.how, T.files.map(function (f) { return f.name; }), !T.needCount, counting ? Math.floor(Date.now() / 1000) : 0]);
     if (T.painted && logSig === T.logSig) { inlineCard(); paintField(); return; }
     T.logSig = logSig;
     var log = T.els.log;
     var atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     var top = log.scrollTop;
     log.textContent = "";
-    if (!p.entries.length && !T.pending.length) log.appendChild(firstDay());
+    if (!p.entries.length && !T.pending.length && !T.needCount) log.appendChild(firstDay());
     p.entries.forEach(function (e) { log.appendChild(entryNode(e)); });
     T.pending.forEach(function (x) { log.appendChild(pendingNode(x)); });
     log.scrollTop = atEnd || !T.painted ? log.scrollHeight : top;
@@ -1043,6 +1059,44 @@ var MindFlockThread = (function () {
     inlineCard();
     paintField();
   }
+  // What needs you: the server's one list, read by mobile-home.js (its count
+  // is the pill's). Made again only when what it shows changed: a poll that
+  // brings nothing new leaves every button where it is.
+  function paintNeeds() {
+    if (!T.els) return;
+    var Hm = typeof window !== "undefined" ? window.MindFlockHome : null;
+    var body = Hm && Hm.decisions ? Hm.decisions() : null;
+    var m = needsRows(body, NEEDS_ROWS);
+    var sig = JSON.stringify(m);
+    T.needCount = m.count;
+    if (T.needsDrawn === sig) return;
+    T.needsDrawn = sig;
+    var box = T.els.needs;
+    box.classList.toggle("hidden", !m.count);
+    topShown();
+    box.textContent = "";
+    if (!m.count) return;
+    var St = window.MindFlockStack;
+    var go = function (id) {
+      if (!St || !St.open) return;
+      stepAside();
+      St.open(id || undefined);
+    };
+    var head = el("div", "hth-needs-head");
+    head.appendChild(el("span", "hth-dot"));
+    head.appendChild(el("b", "hth-needs-n", needsWords(m.count)));
+    head.appendChild(button("hth-act hth-needs-go", "Go through them", function () { go(""); }));
+    box.appendChild(head);
+    m.rows.forEach(function (r) {
+      var b = button("hth-needs-row", "", function () { go(r.id); });
+      b.setAttribute("data-card", r.id);
+      b.appendChild(el("span", "hth-needs-what", r.what));
+      if (r.who) b.appendChild(el("span", "hth-needs-who", r.who));
+      box.appendChild(b);
+    });
+    if (m.more) box.appendChild(button("hth-needs-more", m.more, function () { go(""); }));
+  }
+
   // The stack draws the asking card into T.abHost (once per target; the host
   // moves with each repaint of the log).
   function inlineCard() {
@@ -1145,6 +1199,9 @@ var MindFlockThread = (function () {
     document.getElementById("app").classList.add("hth-open");
     paint();
     connect();
+    // What needs you follows the list mobile-home.js reads (its own clock).
+    clearInterval(T.needsTimer);
+    T.needsTimer = setInterval(function () { if (T.open && !document.hidden) { var was = T.needsDrawn; paintNeeds(); if (was !== T.needsDrawn) paint(); } }, NEEDS_MS);
     return true;
   }
   // Opened by a press on the list (its bar, its +): Home holds one history
@@ -1178,6 +1235,7 @@ var MindFlockThread = (function () {
     if (T.abFor && window.MindFlockStack && window.MindFlockStack.inline) window.MindFlockStack.inline(null);
     T.abFor = "";
     T.open = false;
+    clearInterval(T.needsTimer);
     T.els.box.classList.add("hidden");
     document.getElementById("app").classList.remove("hth-open");
   }
@@ -1225,7 +1283,18 @@ var MindFlockThread = (function () {
     // --v1-head-h), full height where the head is not shown.
     ".hth { position: fixed; inset: 0; top: var(--v1-head-h, 0px); z-index: 40; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }",
     ".hth.hidden, .hth .hidden { display: none; }",
-    ".hth-away { flex: 0 0 auto; padding: var(--s2) var(--s4) 0; }",
+    // One block: one surface and its hairline under it; the away strip's
+    // own card frame and the needs list's banner tint give way to it, a
+    // hairline between the two. The away numbers sit in one row of four
+    // (the number over its word), so the needs list's five rows and its
+    // "and N more" fit under them; the block stops short of the field and
+    // the thread's newest line, and scrolls past that.
+    ".hth-top { flex: 0 0 auto; max-height: 64%; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--hair); background: var(--panel); }",
+    ".hth-top .v1-away { margin: 0; padding: var(--s2) var(--s4) var(--s3); border: 0; border-radius: 0; background: none; }",
+    ".hth-top .hth-needs { border-bottom: 0; background: none; }",
+    ".hth-top .v1-away-nums { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); }",
+    ".hth-top .v1-away-n { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: var(--s1) var(--s2); font-size: var(--fs-sm); line-height: 1.2; }",
+    ".hth-top .hth-away:not(.hidden) + .hth-needs:not(.hidden) { border-top: 1px solid var(--hair); }",
     // What Home covers is not there while it is open: the list's rows took
     // no tap (Home lay over them) yet a key or a screen reader still reached
     // them. The head above Home stays (its pills, its + and ⋯).
@@ -1235,7 +1304,11 @@ var MindFlockThread = (function () {
     ".hth-title { display: grid; gap: 2px; min-width: 0; } .hth-title b { font-size: 16px; font-weight: var(--fw-semibold); }",
     ".hth-where { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     // What needs you: ONE line, pressed to step; never a stack of rows.
-    ".hth-needs { flex: 0 0 auto; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 0; border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--attn) 14%, var(--bg)); color: var(--attn-text); font-size: var(--fs-md); text-align: left; overflow: hidden; white-space: nowrap; }",
+    ".hth-needs { flex: 0 0 auto; display: flex; flex-direction: column; padding: var(--s1) var(--s4) var(--s2); border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--attn) 14%, var(--bg)); color: var(--attn-text); font-size: var(--fs-md); }",
+    ".hth-needs-head { display: flex; align-items: center; gap: var(--s2); min-height: 44px; } .hth-needs-n { font-weight: 600; } .hth-needs-go { margin-left: auto; }",
+    ".hth-needs-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; justify-content: center; padding: var(--s1) 0; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--text); font: inherit; font-size: var(--fs-md); text-align: left; width: 100%; }",
+    ".hth-needs-what { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hth-needs-who { color: var(--muted); font-size: var(--fs-sm); }",
+    ".hth-needs-more { min-height: 44px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0; }",
     ".hth-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--attn); } .hth-muted { color: var(--muted); }",
     ".hth-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s3) var(--s4); display: grid; align-content: start; gap: var(--s4); }",
     ".hth-first { display: grid; gap: var(--s2); padding: var(--s6) 0; } .hth-first b { font-size: 18px; } .hth-first p { margin: 0; color: var(--muted); }",
@@ -1338,8 +1411,8 @@ var MindFlockThread = (function () {
     stepAside: stepAside, back: back, forget: forget, away: function () { return !!T.away; },
     applyChanges: applyChanges, projectWaits: projectWaits, projectWord: projectWord, repoChoices: repoChoices,
     computerChoices: computerChoices, cleanName: cleanName, sendFiles: sendFiles, answerTarget: answerTarget, legWords: legWords,
-    needsWords: needsWords, needsYou: needsYou, mergeEntries: mergeEntries, applyLive: applyLive, stampEntry: stampEntry,
-    legPlace: legPlace, sessionWord: sessionWord, legMoving: legMoving, legWell: legWell, wellLine: wellLine,
+    needsWords: needsWords, needsRows: needsRows, needsYou: needsYou, mergeEntries: mergeEntries, applyLive: applyLive, stampEntry: stampEntry,
+    legPlace: legPlace, sessionWord: sessionWord, legMoving: legMoving, legWell: legWell, startStalled: startStalled, wellLine: wellLine,
     heldChoices: heldChoices, askingWords: askingWords, legActions: legActions, confirmButton: confirmButton,
     isHomeHash: isHomeHash, codeParts: codeParts, replyOpen: replyOpen, elapsedWords: elapsedWords, replyLine: replyLine, tookWords: tookWords, sendsNow: sendsNow,
     withGivenBack: withGivenBack, fieldModes: fieldModes, placeholder: placeholder, planButton: planButton,

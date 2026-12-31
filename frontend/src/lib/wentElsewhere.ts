@@ -14,8 +14,20 @@
 
 const subs = new Set<() => void>();
 
+/** This move leaves Home's address (#home): until it is done, the place it
+ * goes to takes a history entry of its own instead of replacing Home's
+ * (lib/surfaceHash), so Back returns to Home. */
+let fromHome = false;
+export function leftHome(): boolean {
+  return fromHome;
+}
+
 /** A person went elsewhere on purpose: tell whatever is open over the place. */
 export function wentElsewhere(): void {
+  if (typeof location !== "undefined" && location.hash === "#home" && !fromHome) {
+    fromHome = true;
+    queueMicrotask(() => (fromHome = false));
+  }
   for (const f of [...subs]) f();
 }
 

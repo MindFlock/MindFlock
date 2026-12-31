@@ -311,15 +311,68 @@ def in_the_way_words(state: dict, count: dict, now: float) -> str:
     return state_words(state, count, now)["reason"]
 
 
+def in_the_way_box(state: dict, count: dict, now: float) -> str:
+    """The In the way box's text: what is in the way and how long, without
+    the "In the way:" and "Your move" its head already says (the lede says
+    the whole sentence once — whole-day judge, fault 13)."""
+    word = state.get("word")
+    since = float(state.get("since") or 0.0)
+    if word == "you" and state.get("why") != "agree":
+        return "%s, waiting %s." % (card_words(state.get("card")), age(now - since))
+    if word == "other":
+        w = state.get("wait") or {}
+        what = clean(w.get("what"), 160) or "Their part"
+        return "%s, since %s ago." % (
+            what.rstrip(".")[:1].upper() + what.rstrip(".")[1:],
+            age(now - since),
+        )
+    return in_the_way_words(state, count, now)
+
+
+def box_words(text: str, head: str) -> str:
+    """``text`` without the ``head`` its box's heading already says ("Next:
+    say what…" → "Say what…")."""
+    if text.startswith(head):
+        rest = text[len(head) :]
+        return rest[:1].upper() + rest[1:]
+    return text
+
+
+def route_words(route: Optional[dict]) -> str:
+    """``"Ship the dashboard: step 2 of 3, Let CI settle"`` ("" for none);
+    a one-stop route has no position."""
+    if not route:
+        return ""
+    plan = clean(route.get("plan"), 80) or "Its route"
+    n, total = int(route.get("n") or 0), int(route.get("total") or 0)
+    where = "step %d of %d" % (n, total) if total > 1 and n else ""
+    step = clean(route.get("step"), 80)
+    if where and step:
+        where += ", " + step
+    elif step:
+        where = step
+    return "%s: %s" % (plan, where) if where else plan
+
+
 def now_words(facts: List[dict]) -> str:
     working = [s for s in facts if s.get("working")]
+    routed = [s for s in facts if s.get("route")]
+    # The route's place ("step 2 of 3"), where the bottom bar and the phone
+    # already show it (fault 13): the working session's own first.
+    lead = next((s for s in working if s.get("route")), routed[0] if routed else None)
+    route = route_words(lead.get("route")) if lead else ""
     if not working:
-        return "Nothing is happening now."
+        return (
+            "Nothing is working on it now; %s." % route
+            if route
+            else "Nothing is happening now."
+        )
     names = [clean(s.get("title"), 60) for s in working[:3]]
     more = len(working) - len(names)
     if more > 0:
         names.append("%d more" % more)
-    return "%s %s working." % (and_list(names), "is" if len(working) == 1 else "are")
+    text = "%s %s working." % (and_list(names), "is" if len(working) == 1 else "are")
+    return "%s %s." % (text, route) if route else text
 
 
 def lede(

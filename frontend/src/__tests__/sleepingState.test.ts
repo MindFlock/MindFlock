@@ -197,7 +197,8 @@ describe("the rail row", () => {
     expect(t).toMatchObject({ icon: "st-review", sentence: "Ready to review · asleep. Wakes on your next message", body: "asleep" });
     const body = renderToStaticMarkup(createElement(PaneStatusBody, { title: "zz", status: t }));
     expect(body).toContain("Ready to review");
-    expect(body).toContain("Asleep: wakes on your next message");
+    // "asleep. Wakes on your next message" is the status line's (above), said once.
+    expect(body).not.toContain("wakes on your next message");
     expect(body).toContain("Wake it now");
     // with nothing to check it is the plain Asleep body
     const plain = tileStatus(row({ title: "zz", activity: "offline", sleeping: asleep }), ss, { now: NOW });

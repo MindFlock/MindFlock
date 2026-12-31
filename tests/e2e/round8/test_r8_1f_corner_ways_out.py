@@ -123,7 +123,11 @@ def test_later_stays_later_after_a_reload(fleet, surface):
 def test_answer_in_needs_you_opens_the_card_there_like_a_tab(fleet, surface):
     page = surface("desk", "")
     went = _went_to_the_card(page)
-    page.locator(CARD + " button.corner-open").click()
+    # Its way to Needs you: "Answer in Needs you" under a prompt's own
+    # answers, or Answer on a card with none (a pause, a review): both open
+    # the card there (CornerCard openCard). Which card the corner shows is
+    # the shared fleet's order at that moment.
+    page.locator(CARD + " :is(button.corner-open, button.corner-answer)").click()
     expect(page).to_have_url(re.compile(r"#needs-you"))
     expect(_card_in_needs_you(page, went)).to_be_visible()
     # A change of view, as a tab is: no history entry of its own, so Back

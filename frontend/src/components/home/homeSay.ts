@@ -20,13 +20,34 @@ export interface SayBody {
   /** The quick form's computer picker (omnibox/placeChoice), as Dispatch
    * takes it. */
   computer?: string;
+  /** Who the field talks to, as it shows it ("" = Best place); left out by
+   * the quick form, which shows none. */
+  target?: string;
+}
+
+/** Home's sends and who its field talks to (× included) reach the server in
+ * the order they were pressed: the server orders attention by when each
+ * arrives, and two presses a few milliseconds apart could otherwise land the
+ * other way round (a line sent before × winning over it). One at a time; a
+ * failed one does not hold the next. */
+let order: Promise<unknown> = Promise.resolve();
+let going = 0;
+export function inOrder<T>(f: () => Promise<T>): Promise<T> {
+  // Nothing on its way: it goes at once (the press is the request).
+  const next = going ? order.then(f, f) : f();
+  going += 1;
+  const done = () => {
+    going -= 1;
+  };
+  order = next.then(done, done);
+  return next;
 }
 
 export async function homeSay(b: SayBody): Promise<HomeEntry> {
-  const res = await api<{ entry: HomeEntry }>("/api/home/say", {
+  const res = await inOrder(() => api<{ entry: HomeEntry }>("/api/home/say", {
     method: "POST",
-    json: { text: b.text, mode: b.mode, here: b.here || "", files: [], via: b.via, request_id: b.request_id, pieces: b.pieces?.length ? b.pieces : null, ...(b.computer ? { computer: b.computer } : {}) },
-  });
+    json: { text: b.text, mode: b.mode, here: b.here || "", files: [], via: b.via, request_id: b.request_id, pieces: b.pieces?.length ? b.pieces : null, ...(b.computer ? { computer: b.computer } : {}), ...(b.target !== undefined ? { target: b.target } : {}) },
+  }));
   // The quick form's Lately and Home's thread read it again (Home's thread
   // also gets it over its live socket).
   void queryClient.invalidateQueries({ queryKey: LATELY_KEY });

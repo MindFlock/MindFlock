@@ -46,7 +46,7 @@ import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { notePrefWrite } from "../../lib/prefs";
 import { firstPrefsPull, prefsPulled } from "../../lib/prefsSync";
-import { noteAnswered, refreshAnswers, unnoteAnswered, useOneList, type ProjectLine, type ServerCard } from "../../lib/oneList";
+import { noteAnswered, refreshAnswers, unnoteAnswered, useOneCount, useOneList, type ProjectLine, type ServerCard } from "../../lib/oneList";
 import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
 import { toast } from "../../lib/toast";
 import { useUi } from "../../state/store";
@@ -72,6 +72,12 @@ export const CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key.
 export const CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
 /** The way to the whole card when the card shows the prompt's own answers. */
 export const CORNER_OPEN = "Answer in Needs you";
+
+/** "3 need you" at the foot of the card: THE count, this card among them
+ * (shown from two up). Pure. */
+export function needWordsCorner(n: number): string {
+  return n + (n === 1 ? " needs you" : " need you");
+}
 
 /** A served card as the guard compares two of them (lib/deckHold
  * `sameAsk`): the server's id, stable for the life of an ask, is its key. */
@@ -742,6 +748,9 @@ const SETTLE_LOOK_MS = 250;
 export function CornerCard() {
   const on = useAskPopup();
   const list = useOneList();
+  // THE count (lib/oneList): the number the Needs you tab, Home, the
+  // sidebar and the phone say, at the foot of the card.
+  const need = useOneCount()?.count || 0;
   const view = useUi((s) => s.view);
   const dialog = useUi((s) => s.openDialog);
   // Re-read what is on screen when the grid changes, and now and then.
@@ -1149,6 +1158,13 @@ export function CornerCard() {
   // Folded to one line while no corner is free (the session, "asks you",
   // Answer: never a cut question), until the person goes to it.
   const fold = folded;
+  // THE count (the Needs you list's), from two up: this card is one of them.
+  const needBtn =
+    need > 1 ? (
+      <button type="button" className={btnClass("quiet", "sm") + " corner-need"} title="Opens Needs you: everything that waits on you" onClick={() => useUi.getState().openDecisions({})}>
+        {needWordsCorner(need)}
+      </button>
+    ) : null;
   const answerBtn = (
     <button type="button" className={btnClass(pair ? "secondary" : "primary", "sm") + " corner-answer"} title="Opens this card in Needs you" onClick={openCard}>
       {q.fits ? CORNER_ANSWER : CORNER_READ}
@@ -1185,6 +1201,7 @@ export function CornerCard() {
         <AgentLogo agent={card.session?.agent || ""} size={16} decorative />
         <b className="corner-title">{title}</b>
         <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        {fold && needBtn}
         {fold && answerBtn}
         {/* Later on the head's line: the buttons' row is the answers'. */}
         {fold ? (
@@ -1214,6 +1231,7 @@ export function CornerCard() {
       )}
       {!fold && (
         <div className="corner-buttons">
+          {needBtn}
           <span className="corner-sp" />
           {pair && no && (
             <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>

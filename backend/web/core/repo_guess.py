@@ -36,12 +36,13 @@ never a random repo.
 
 from __future__ import annotations
 
+import functools
 import math
 import os
 import re
 import threading
 import time
-from typing import Callable, Dict, Iterable, List, Optional
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 #: Bytes of a README read for its keywords.
 README_BYTES = 6000
@@ -128,14 +129,21 @@ def _stem(word: str) -> str:
 
 def words(text: str) -> List[str]:
     """Lower-cased, lightly stemmed content words of ``text`` (stopwords and
-    one/two-letter words dropped). ``camelCase`` and ``snake_case`` split."""
+    one/two-letter words dropped). ``camelCase`` and ``snake_case`` split.
+    (Kept for the texts seen lately: every session's task and name is read
+    again for each typed line.)"""
+    return list(_words(str(text or "")))
+
+
+@functools.lru_cache(maxsize=8192)
+def _words(text: str) -> tuple:
     out: List[str] = []
     for raw in _WORD_RE.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")):
         w = raw.lower()
         if len(w) < 3 or w in STOPWORDS:
             continue
         out.append(_stem(w))
-    return out
+    return tuple(out)
 
 
 #: Parent folders whose name says nothing about the repo inside.
@@ -230,6 +238,65 @@ def _idf(docs: Iterable[Iterable[str]]) -> Callable[[str], float]:
     return idf
 
 
+@functools.lru_cache(maxsize=4096)
+def _real(path: str) -> str:
+    """``os.path.realpath``, kept: the same folders come back every line."""
+    return os.path.realpath(path)
+
+
+def _history_rows(history: List[dict]) -> Tuple[tuple, Dict[str, int]]:
+    """``history`` as ``((row, words), …)`` and in how many rows each word
+    is: worked out once while the history stays the same (every typed line
+    asks again)."""
+    key = tuple(
+        (
+            str(h.get("title") or ""),
+            str(h.get("task") or ""),
+            str(h.get("repo") or ""),
+            bool(h.get("general")),
+            float(h.get("at") or 0),
+        )
+        for h in history[:MAX_HISTORY]
+    )
+    return _prepared_history(key)
+
+
+@functools.lru_cache(maxsize=16)
+def _prepared_history(key: tuple) -> Tuple[tuple, Dict[str, int]]:
+    rows, df = [], {}
+    for title, task, repo, general, at in key:
+        ws = frozenset(words(("%s %s" % (title, task)).replace("-", " ")))
+        if not ws:
+            continue
+        h = {
+            "title": title,
+            "task": task,
+            "repo": _real(repo) if repo else "",
+            "general": general,
+            "at": at,
+        }
+        rows.append((h, ws))
+        for w in ws:
+            df[w] = df.get(w, 0) + 1
+    return tuple(rows), df
+
+
+def _idf_with(
+    df: Dict[str, int], n: int, more: Iterable[Iterable[str]]
+) -> Callable[[str], float]:
+    """:func:`_idf` over ``n`` documents counted in ``df`` and ``more``."""
+    df = dict(df)
+    for doc in more:
+        n += 1
+        for w in set(doc):
+            df[w] = df.get(w, 0) + 1
+
+    def idf(w: str) -> float:
+        return math.log((n + 1.0) / (df.get(w, 0) + 0.5)) + 0.2
+
+    return idf
+
+
 def _decay(at: float, now: float) -> float:
     if not at:
         return 0.5
@@ -277,7 +344,7 @@ def guess(
     for r in repos:
         if not r:
             continue
-        key = os.path.realpath(r)
+        key = _real(r)
         if key in seen:
             continue
         seen.add(key)
@@ -287,16 +354,9 @@ def guess(
 
     pwords = words(prompt)
     pset = set(pwords)
-    rows = []
-    for h in history[:MAX_HISTORY]:
-        text = "%s %s" % (h.get("title") or "", h.get("task") or "")
-        ws = set(words(text.replace("-", " ")))
-        if not ws:
-            continue
-        h = dict(h, repo=os.path.realpath(h["repo"]) if h.get("repo") else "")
-        rows.append((h, ws))
+    rows, hist_df = _history_rows(history)
     readmes = {r: set(readme_of(r)) for r in cands}
-    idf = _idf([ws for _, ws in rows] + list(readmes.values()))
+    idf = _idf_with(hist_df, len(rows), readmes.values())
 
     results = []
     for rank, repo in enumerate(cands):
@@ -308,8 +368,11 @@ def guess(
         squashed = re.sub(r"[^a-z0-9]", "", lowered)
 
         def _said(part: str) -> bool:
-            return part in pset or bool(
-                re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(part), lowered)
+            return part in pset or (
+                part in lowered
+                and bool(
+                    re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(part), lowered)
+                )
             )
 
         named: List[str] = []

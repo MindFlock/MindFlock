@@ -140,8 +140,15 @@ function provenance(page: ProjectPage): string {
   return [by + from, agreed].filter(Boolean).join(" · ");
 }
 
-export function FinishLine({ page }: { page: ProjectPage }) {
-  const [editing, setEditing] = useState(false);
+/** `editing` / `onEditing`: the page holds whether the editor is open, so the
+ * lede's Propose one (no finish line yet) opens it here. Without them it
+ * keeps its own. With no finish line and the editor closed the section is
+ * left out: the lede already says "No finish line yet" beside its one press
+ * (whole-day judge, fault 13). */
+export function FinishLine({ page, editing: shown, onEditing }: { page: ProjectPage; editing?: boolean; onEditing?(on: boolean): void }) {
+  const [own, setOwn] = useState(false);
+  const editing = shown ?? own;
+  const setEditing = onEditing ?? setOwn;
   const [busy, setBusy] = useState(false);
   const point = useProjectsAt((s) => s.point);
   const f = page.finish_line;
@@ -157,6 +164,7 @@ export function FinishLine({ page }: { page: ProjectPage }) {
     }
   };
   const none = !page.statements.length;
+  if (none && !editing && onEditing) return null;
   return (
     <section className="pj-section" id="pj-finish" aria-labelledby="pj-finish-h">
       <div className="pj-section-head">

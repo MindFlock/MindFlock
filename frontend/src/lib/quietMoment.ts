@@ -98,8 +98,16 @@ export function quietMoment(news: boolean, now = Date.now()): boolean {
 /** No click or key this long = a pause What moved may use. */
 export const ACT_QUIET_MS = 30_000;
 
+/** "At load": the first screen's own moment. Past it, What moved never pops
+ * in a few seconds later over what the person has started reading or using
+ * (the whole-day judge: it came seconds in, over Home); it waits for a
+ * pause instead, from the load or the last click or key. */
+export const AT_LOAD_MS = 1_500;
+
 export interface MovedCtx {
   now: number;
+  /** When the page loaded. */
+  loadedAt: number;
   /** The last click or key anywhere, 0 for none since the page loaded. */
   lastActedAt: number;
   lastTypedAt: number;
@@ -107,12 +115,14 @@ export interface MovedCtx {
   toastUp: boolean;
 }
 
-/** Why What moved may not open now ("" = it may). Pure. At load, before
- * the person has done anything, it may; after that only in a pause. */
+/** Why What moved may not open now ("" = it may). Pure. At load (its first
+ * moment, AT_LOAD_MS), before the person has done anything, it may; after
+ * that only in a pause, counted from the load or the last click or key. */
 export function movedMomentWhy(c: MovedCtx): "" | "toast" | "typing" | "busy" {
   if (c.toastUp) return "toast";
   if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
   if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
+  if (!c.lastActedAt && c.now - c.loadedAt > AT_LOAD_MS && c.now - c.loadedAt < ACT_QUIET_MS) return "busy";
   return "";
 }
 
@@ -126,5 +136,5 @@ export function toastUp(doc: Pick<Document, "querySelector"> | null = typeof doc
 /** May What moved open by itself now? */
 export function movedMoment(now = Date.now()): boolean {
   listenForTyping();
-  return movedMomentWhy({ now, lastActedAt, lastTypedAt, toastUp: toastUp() }) === "";
+  return movedMomentWhy({ now, loadedAt: PAGE_LOADED_AT, lastActedAt, lastTypedAt, toastUp: toastUp() }) === "";
 }

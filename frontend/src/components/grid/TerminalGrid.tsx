@@ -4,6 +4,7 @@
  * so React unmount/remount just re-adopts the same xterm DOM. */
 
 import { HomeOver } from "../home/HomeOver";
+import { useHomeOver } from "../home/homeOpen";
 import { newSession } from "../../lib/viewMode";
 import { AllOutBanner } from "../banners/AllOutBanner";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -259,7 +260,10 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
 
   const booting = !ready;
   const noneAtAll = (instances || []).length === 0;
-  const showEmpty = !booting && visible.length === 0 && specialPanes.length === 0;
+  // Never under Home open large: it is the first screen, and the empty state
+  // must not show for the moment before Home is drawn over it.
+  const homeUp = useHomeOver();
+  const showEmpty = !booting && !homeUp && visible.length === 0 && specialPanes.length === 0;
   // Nothing here because they are all in windows of their own (lib/popout),
   // not because they were hidden: say so.
   const allOut =

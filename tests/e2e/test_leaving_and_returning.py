@@ -202,10 +202,11 @@ def test_a_reload_does_not_bring_new_back_but_keeps_its_words(
     mf_server, page, open_app
 ):
     """390 px: + New is Home's field with New session chosen (it was the New
-    dialog, #new). A reload brings back no dialog and no New session choice:
-    Home opens as it was left (its own rule, components/home/homeOpen), on
-    Best place. The words typed are kept: in Home's field after the reload,
-    and on the next + New, with New session chosen again."""
+    dialog, #new). A reload brings back no dialog: Home opens as it was left
+    (its own rule, components/home/homeOpen), still on New session, with the
+    words typed (the whole-day judge, fault 7: a reload that dropped the
+    mode sent the half-written start to Best place). The next + New keeps
+    both."""
     _create_session(mf_server, TITLE)
     page.set_viewport_size({"width": 390, "height": 844})
     open_app(mf_server)
@@ -221,9 +222,9 @@ def test_a_reload_does_not_bring_new_back_but_keeps_its_words(
     page.wait_for_timeout(1500)
     expect(page.locator("#new-form")).to_have_count(0)
     assert page.evaluate("location.hash") != "#new"
-    # Home was left open, so it is open again; New session is not chosen.
+    # Home was left open, so it is open again, as it was: New session.
     expect(field).to_have_value("a lamp for the harbor", timeout=10_000)
-    expect(chosen).to_have_text("Best place")
+    expect(chosen).to_have_text("New session")
     page.locator("#new-btn").click()
     expect(field).to_have_value("a lamp for the harbor", timeout=10_000)
     expect(chosen).to_have_text("New session")
@@ -305,3 +306,116 @@ def test_a_reload_on_projects_stays_on_projects(mf_server, page, open_app):
     page.wait_for_timeout(1500)
     expect(page.locator("section.home-over")).to_have_count(0)
     assert page.evaluate("location.hash").startswith("#projects")
+
+
+#: Each animation frame from the page's start: whether the Terminals empty
+#: state (#empty: "Start your first session", "Get set up", "All sessions
+#: hidden") is drawn, and whether Home open large is.
+_FRAMES = """
+window.__frames = [];
+(function tick() {
+  const e = document.getElementById('empty');
+  const r = e && e.getBoundingClientRect();
+  window.__frames.push({
+    empty: !!(r && r.width && r.height),
+    home: !!document.querySelector('section.home-over textarea.home-input'),
+  });
+  if (window.__frames.length < 5000) requestAnimationFrame(tick);
+})();
+"""
+
+
+def _frames_until_home(page):
+    expect(page.locator("section.home-over textarea.home-input")).to_be_visible(
+        timeout=15_000
+    )
+    page.wait_for_timeout(1500)
+    return page.evaluate("window.__frames")
+
+
+def test_the_first_paint_on_home_never_shows_the_terminals_empty_state(mf_server, page):
+    """The first screen is Home (the owner's pick): opening the app with no
+    sessions draws Home first, never the Terminals empty state for a moment
+    before Home lands over it. Every frame from the page's start is looked
+    at, on the first open and on a reload. And "What moved" (this sandbox
+    is a person updating from 0.x) does not pop in seconds later over Home
+    the person is reading: it had its moment at load, or waits for a
+    pause."""
+    page.add_init_script(script=_FRAMES)
+    for step in ("open", "reload"):
+        if step == "open":
+            page.goto(mf_server.base_url + "/")
+        else:
+            page.reload()
+        frames = _frames_until_home(page)
+        assert len(frames) >= 5, "too few frames recorded on %s: %d" % (
+            step,
+            len(frames),
+        )
+        shown = [i for i, f in enumerate(frames) if f["empty"]]
+        assert not shown, (
+            "on %s the Terminals empty state was drawn in %d of %d frames "
+            "(first at frame %d) before Home"
+            % (step, len(shown), len(frames), shown[0])
+        )
+        assert frames[-1]["home"]
+        if step == "open":
+            # Reading Home, no click yet, a few seconds in.
+            page.wait_for_timeout(4000)
+            expect(page.get_by_text("MindFlock 1.0: what moved")).to_have_count(0)
+
+
+def test_back_after_leaving_home_returns_to_home(mf_server, page, open_app):
+    """Rule 3: Back undoes the last change of place. Home → a tab, Home → a
+    session's row, Home → Settings: each is one change of place, so Back
+    (or Settings' own way back) is Home again, and the address says #home.
+    It used to land on whatever was under Home before it was opened."""
+    row = _ready(page, mf_server, open_app)
+    over = page.locator("section.home-over")
+    _open_home(page)
+    page.locator("button.lb-tab[data-view=routes]").click()
+    expect(over).to_have_count(0, timeout=10_000)
+    page.go_back()
+    expect(over).to_be_visible(timeout=10_000)
+    assert page.evaluate("location.hash") == "#home"
+
+    row.locator(".inst-row").first.click()
+    expect(over).to_have_count(0, timeout=10_000)
+    expect(page.locator("section.pane[data-title='%s']" % TITLE)).to_be_visible(
+        timeout=SESSION_UP_TIMEOUT_MS
+    )
+    page.go_back()
+    expect(over).to_be_visible(timeout=10_000)
+    assert page.evaluate("location.hash") == "#home"
+
+    page.locator("#settings-btn").click()
+    expect(page.get_by_text("Back to your flock")).to_be_visible(timeout=10_000)
+    expect(over).to_have_count(0)
+    page.get_by_text("Back to your flock").click()
+    expect(over).to_be_visible(timeout=10_000)
+    # Still MindFlock after one Back more: the tab's first entry, the grid.
+    page.go_back()
+    expect(over).to_have_count(0, timeout=10_000)
+    assert page.url.startswith(mf_server.base_url)
+    expect(page.locator("#sidebar")).to_be_visible()
+
+
+def test_phone_back_from_a_notification_link_goes_to_the_list_then_leaves(
+    mf_server, page
+):
+    """/m?s=<title> (a notification's tap) opens that session. The phone's
+    Back goes to the list, still on the phone page (it used to leave at
+    once: the link was the tab's only entry); its address says the list
+    then (/m), and a reload of the session's address reopens the session."""
+    _create_session(mf_server, TITLE)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(mf_server.base_url + "/")
+    page.goto(mf_server.base_url + "/m?s=" + TITLE)
+    tabs = page.get_by_role("button", name="Terminal")
+    expect(tabs).to_be_visible(timeout=30_000)
+    assert "s=" + TITLE in page.url, page.url
+    page.reload()
+    expect(tabs).to_be_visible(timeout=30_000)
+    page.go_back()
+    expect(tabs).to_be_hidden(timeout=10_000)
+    assert page.url.endswith("/m"), page.url

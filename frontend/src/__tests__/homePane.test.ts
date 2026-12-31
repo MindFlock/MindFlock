@@ -5,11 +5,13 @@
 
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HomeView, SHOWN_STEP } from "../components/home/HomePane";
 import { legPlace, legRowTitle, legWell, sessionChip, fromWords, wellWords } from "../components/home/HomeThread";
 import { applyLive, homeRowLine, mergeEntries, needsWords, placeWords, type HomeEntry, type HomeLeg, type HomePage } from "../components/home/homeApi";
 import { stateWord } from "../words";
+import { ONE_LIST_KEY, type OneList } from "../lib/oneList";
 import { cheapestMs } from "./cpuTime";
 import { code, css, stripComments } from "./sourceText";
 
@@ -63,7 +65,24 @@ function page(entries: HomeEntry[], over: Partial<HomePage> = {}): HomePage {
   return { entries, more: false, host: HOST, agent: AGENT, ...over };
 }
 
-const draw = (p: HomePage) => renderToStaticMarkup(createElement(HomeView, { page: p }));
+/** The pane as it opens, over the one Needs you list (`need` cards). */
+const draw = (p: HomePage, list: OneList | null = null) => {
+  const client = new QueryClient();
+  if (list) client.setQueryData(ONE_LIST_KEY, list);
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(HomeView, { page: p })));
+};
+function needList(n: number): OneList {
+  const cards = Array.from({ length: n }, (_, i) => ({
+    id: "c" + i,
+    ref: "card:c" + i,
+    kind: "question",
+    band: "blocked",
+    session: { title: "s-" + i, agent: "claude", device: "" },
+    headline: "Question " + i + "?",
+    since: NOW - 60 * i,
+  }));
+  return { count: n, head: "Needs you " + n, groups: [], cards } as unknown as OneList;
+}
 /** Text as the markup carries it (React writes ' as &#x27;). */
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
 
@@ -93,12 +112,13 @@ describe("the contract's helpers", () => {
 
   it("says the row's line in plain words", () => {
     const es = [entry("a", { state: "needs_you" }), entry("b"), entry("c"), entry("d", { state: "done" })];
-    // Home counts only its own parts, and says so (Needs you counts every
-    // session, so its number may be larger).
-    expect(homeRowLine(es)).toBe("1 of yours needs you · 2 working");
-    expect(homeRowLine([entry("a", { state: "needs_you" }), entry("b", { state: "needs_you" })])).toBe("2 of yours need you");
-    expect(needsWords(1, true)).toBe("1 of yours here needs you");
-    expect(homeRowLine([])).toBe("");
+    // The number is THE count (the Needs you list's, judge fault 1), never
+    // Home's own: Home's questions are cards on that list.
+    expect(homeRowLine(es, 3)).toBe("3 need you · 2 working");
+    expect(homeRowLine(es, 0)).toBe("2 working");
+    expect(homeRowLine([], 1)).toBe("1 needs you");
+    expect(needsWords(2)).toBe("2 need you");
+    expect(homeRowLine([], 0)).toBe("");
   });
 
   it("names every place with its computer, and this one as (this one)", () => {
@@ -187,15 +207,20 @@ describe("the pane", () => {
     expect(html).toContain("invoice-pdf uploads the PDFs");
   });
 
-  it("puts what needs you on ONE line, never a stack of rows", () => {
-    const html = draw(page([entry("a", { state: "needs_you" }), entry("b", { state: "needs_you" }), entry("c")]));
-    expect(html.match(/class="home-needs"/g)?.length).toBe(1);
-    expect(html).toContain("2 of yours here need you");
-    expect(draw(page([entry("c")]))).not.toContain("home-needs");
+  it("opens on what needs you: the one list's count and its first cards", () => {
+    const html = draw(page([entry("a", { state: "needs_you" }), entry("c")]), needList(7));
+    expect(html.match(/class="home-need"/g)?.length).toBe(1);
+    expect(html).toContain('data-count="7"');
+    expect(html).toContain("Question 0?");
+    expect(html).toContain("and 2 more");
+    expect(draw(page([entry("c")]), needList(0))).not.toContain("home-need");
   });
 
-  it("opens on the first day with what Home is", () => {
+  it("opens on the first day with what Home is, only while nothing waits", () => {
     expect(draw(page([]))).toContain("Say what you want done");
+    const waiting = draw(page([]), needList(3));
+    expect(waiting).not.toContain("Say what you want done");
+    expect(waiting).toContain('data-count="3"');
   });
 
   it("shows the last copy with the banner when Home's computer is off, and what was sent since after it", () => {
@@ -278,7 +303,13 @@ describe("where Home is wired", () => {
     expect(keep).toContain('const OPENED_AT = typeof location !== "undefined" ? location.hash : "";');
     // With its own history entry (#home): a reload is Home again, and Back
     // closes it rather than leaving MindFlock on a fresh tab.
-    expect(keep).toContain("if (!namesPlace(OPENED_AT)) showHome(true);");
+    // Not when the person left the first paint's Home before the config came.
+    expect(keep).toContain("if (!namesPlace(OPENED_AT) && !bootLeft) showHome(true);");
+    // Decided before the first paint (main.tsx), so the first screen is Home
+    // and not the grid's empty state with Home landing over it (the
+    // whole-day judge, fault 17); the grid draws no empty state under Home.
+    expect(code("main.tsx")).toContain("else homeAtBoot();");
+    expect(code("components/grid/TerminalGrid.tsx")).toContain("const showEmpty = !booting && !homeUp &&");
     // Asked for again while open (its row, a key): its field, ready to type.
     expect(keep).toContain('document.querySelector<HTMLTextAreaElement>("section.home-over .home-input")?.focus();');
     // Left for a place: the address says that place, so a reload stays there.

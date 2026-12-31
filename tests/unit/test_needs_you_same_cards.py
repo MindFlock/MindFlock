@@ -73,6 +73,9 @@ BAND = {
     "live_check": "to_check",
     "project_production": "blocked",
     "approval": "yours",
+    "home_held": "blocked",
+    "home_interview": "blocked",
+    "home_confirm": "blocked",
 }
 
 #: Kinds whose card is about no one session.
@@ -82,6 +85,9 @@ NO_SESSION = {
     "scheduled_failure",
     "project_production",
     "finish_line",
+    "home_held",
+    "home_interview",
+    "home_confirm",
 } | set(D.MINDFLOCK_ASKS)
 
 
@@ -108,9 +114,50 @@ def _takes_card() -> dict:
     return card
 
 
+def _home_card(kind: str) -> dict:
+    """Home's own question, from core.decisions_home's real builders."""
+    from backend.web.core import decisions_home as DH
+
+    entry = {
+        "id": "h0123456789ab",
+        "at": NOW - 300,
+        "text": "Add a CSV export to the usage report",
+    }
+    leg = {"id": "l1", "text": entry["text"], "kind": "new"}
+    if kind == "home_held":
+        return DH._held_card(
+            entry,
+            dict(leg, state="held"),
+            [{"label": "usage-report · rig"}, {"label": "A new session · rig"}],
+            "Only 'usage' points to usage-report",
+            NOW,
+        )
+    if kind == "home_interview":
+        view = {
+            "step": "asking",
+            "question": {
+                "id": "for",
+                "ask": "Who is it for?",
+                "picks": ["Me", "My team"],
+                "n": 1,
+                "of": 4,
+            },
+        }
+        return DH._keyed(DH._interview_card(entry, leg, view, NOW))
+    conf = {
+        "id": "c0123456789",
+        "act": "close",
+        "words": "Close usage-report?",
+        "state": "asked",
+    }
+    return DH._keyed(DH._confirm_card(entry, conf, NOW))
+
+
 def _card(kind: str, i: int) -> dict:
     if kind == "device_takes":
         return _takes_card()
+    if kind.startswith("home_"):
+        return _home_card(kind)
     title = "" if kind in NO_SESSION else "s-" + kind.replace("_", "-")
     card = {
         "id": D._card_id(kind, "fixture:%s" % kind),

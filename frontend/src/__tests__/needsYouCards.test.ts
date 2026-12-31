@@ -11,21 +11,11 @@ import type { ServerCard } from "../lib/oneList";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} });
 
-const offerCalls: string[] = [];
-vi.mock("../components/projects/projectsApi", async (orig) => {
-  const real = await orig<typeof import("../components/projects/projectsApi")>();
-  return {
-    ...real,
-    makeFromOffer: vi.fn(async (id: string) => (offerCalls.push("make " + id), {})),
-    notOne: vi.fn(async (id: string) => void offerCalls.push("not-one " + id)),
-  };
-});
-
 const { headWords, normAnswer } = await import("../lib/answerBlock");
 const { AnswerBlock } = await import("../components/decisions/AnswerBlock");
 const { reconcileDeck } = await import("../components/decisions/kinds/served");
 const { cardFace, projectWords, ifNoWords } = await import("../lib/cardFace");
-const { DecisionCard, goOf, answerOffer } = await import("../components/decisions/DecisionCard");
+const { DecisionCard, goOf } = await import("../components/decisions/DecisionCard");
 
 const LINE = {
   id: "p-inv",
@@ -99,11 +89,10 @@ describe("the project line", () => {
   it("a project with no finish line yet: its name, no point", () => {
     expect(projectWords({ ...LINE, statement: null, behind: "" })).toEqual({ name: "Invoice export", point: "", behind: "" });
   });
-  it("the face carries the project, what happens if you don't answer and the offer", () => {
-    const { face } = faceOf(served({ project_offer: { offer_id: "o1", name: "Invoice export" } }));
+  it("the face carries the project and what happens if you don't answer", () => {
+    const { face } = faceOf(served({}));
     expect(face.project?.name).toBe("Invoice export");
     expect(face.ifNoAnswer).toBe("Nothing happens, it waits. Point 5 waits with it, and so does Sam.");
-    expect(face.offer).toEqual({ offer_id: "o1", name: "Invoice export" });
   });
   it("an older computer's card has none of them, and the card draws none", () => {
     const sc = served({ project: undefined, if_no_answer: undefined });
@@ -317,24 +306,13 @@ describe("the page grouped by project (w152)", () => {
   });
 });
 
-describe("the project offer on a session's first card (w152)", () => {
-  const OFFER = { offer_id: "o1", name: "Invoice export" };
-  const offered = () => served({ project: undefined, project_offer: OFFER });
-  it("one line above the headline: New project: <name>? · Make it · No", () => {
-    const h = html(offered());
-    expect(h).toContain('class="dc-offer"');
-    expect(text(h)).toMatch(/New project: Invoice export ?\? Make it No/);
-    expect(h.indexOf("dc-offer")).toBeLessThan(h.indexOf("dc-want"));
-  });
-  it("a card that already has its project shows the project, not the offer", () => {
-    const h = html(served({ project_offer: OFFER }));
-    expect(h).toContain('class="dc-project"');
+describe("no card asks New project: <name>? (judge fault 12)", () => {
+  // It sat above every decision; the question lives on Projects only.
+  it("a card with no project draws no project question above the headline", () => {
+    const h = html(served({ project: undefined, project_offer: { offer_id: "o1", name: "Invoice export" } } as never));
     expect(h).not.toContain("dc-offer");
-  });
-  it("Make it keeps the group as a project; No is never offered again", async () => {
-    offerCalls.length = 0;
-    await answerOffer(OFFER, true);
-    await answerOffer(OFFER, false);
-    expect(offerCalls).toEqual(["make o1", "not-one o1"]);
+    expect(text(h)).not.toMatch(/New project:|Make it/);
+    expect(code("components/decisions/DecisionCard.tsx")).not.toContain("makeFromOffer");
   });
 });
+

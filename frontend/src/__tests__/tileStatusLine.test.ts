@@ -139,11 +139,11 @@ describe("PaneStatus: one row, and its two slots", () => {
 });
 
 describe("the special bodies (ui/Empty)", () => {
-  it("Asleep · Wakes on your next message", () => {
+  it("Asleep (the status line above says Wakes on your next message, once)", () => {
     const html = renderToStaticMarkup(createElement(PaneStatusBody, { title: "api-docs", status: st({ body: "asleep", icon: "st-waiting" }) }));
     expect(html).toContain('class="ui-empty"');
     expect(html).toContain(">Asleep</h3>");
-    expect(html).toContain(">Wakes on your next message</p>");
+    expect(html).not.toContain("ui-empty-line");
   });
 
   it("Moving…: dimmed, no buttons", () => {

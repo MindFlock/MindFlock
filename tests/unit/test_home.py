@@ -252,6 +252,48 @@ def test_the_computer_picked_beside_the_field_goes_with_the_send(home, monkeypat
     assert "computer" not in sent[1]
 
 
+def test_who_the_field_talks_to_goes_with_the_send(home, monkeypatch):
+    """The field sends who it shows as ``target`` ("" = Best place), and
+    Dispatch places a line that names nothing there; without it (the top
+    box, the phone) nothing is added."""
+    from backend.web.routes import home as rh
+
+    sent = []
+
+    async def dispatch(payload, request):
+        sent.append(payload)
+        return 409, {"error": "stop here"}
+
+    monkeypatch.setattr(rh, "_dispatch", dispatch)
+    body = {"text": "also cover the empty case", "mode": "auto"}
+    home.post("/api/home/say", json=dict(body, target="search-index"))
+    home.post("/api/home/say", json=dict(body, target=None))
+    home.post("/api/home/say", json=body)
+    assert sent[0]["target"] == "search-index"
+    assert sent[1]["target"] == ""
+    assert "target" not in sent[2]
+
+
+def test_homes_target_is_dispatchs(home, monkeypatch):
+    """Home's field reads and sets who it talks to on Home's own routes:
+    Dispatch's answers, the same refusals."""
+    from backend.web.routes import dispatch as d
+
+    monkeypatch.setattr(d, "_session_rows", lambda request: [{"title": "search-index"}])
+    r = home.get("/api/home/target")
+    assert r.status_code == 200, r.text
+    assert set(r.json()) == {"target", "quiet_s"}
+    assert home.post("/api/home/target", json={"title": "nobody"}).status_code == 400
+    r = home.post("/api/home/target", json={"title": "search-index"})
+    assert r.status_code == 200, r.text
+    assert r.json()["target"]["title"] == "search-index"
+    assert (
+        home.get("/api/home/target").json() == home.get("/api/dispatch/target").json()
+    )
+    r = home.post("/api/home/target", json={"title": ""})
+    assert r.json()["target"] is None
+
+
 def test_bad_says(home):
     for body in (
         {"text": "  "},
@@ -754,6 +796,8 @@ def test_a_plain_start_is_byte_for_byte_what_it_was(home, monkeypatch):
                 },
             ],
             "request_id": "home-" + e["id"],
+            # Sized as Best place is (core.start_right, the whole-day judge).
+            "start_right": True,
         }
     ]
     for leg in e["legs"]:

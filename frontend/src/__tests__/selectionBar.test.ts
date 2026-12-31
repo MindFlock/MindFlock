@@ -123,7 +123,7 @@ describe("Select ▾ by state", () => {
       "All crashed or offline",
       "Idle for more than a day",
       "Every session",
-      "All waiting on you",
+      "All that need you",
       "All sleeping",
       "All working",
       "All idle or waiting their turn",

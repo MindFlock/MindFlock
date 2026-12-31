@@ -206,6 +206,11 @@
   var PAUSED_CLOSE = 4423;
   var PAUSED_LINE = "Paused · the agent is stopped; your worktree and " +
     "conversation are kept. ⋯ → Resume session starts it again.";
+  // Asleep (core/sleep.py): opening it to read must not spend the memory it
+  // gave back, so its agent tab does not attach (an attach is a wake). Your
+  // next message wakes it — the desktop pane's words — and the poll tick
+  // attaches once it is awake (attachWhenReady). The shell tab still attaches.
+  var ASLEEP_LINE = "Asleep. Wakes on your next message";
 
   // --- terminal bootstrap --------------------------------------------------
   function buildTerm() {
@@ -369,6 +374,7 @@
   function connect() {
     if (!current) return;
     if (!termOnScreen()) return;
+    if (agentAsleep(current)) { awaitingReady = current; setStatus(ASLEEP_LINE); return; }
     // Flock: the socket goes only to the session on screen (socketFor), never
     // from Home — the rule verify/check_flock_nav.mjs checks.
     if (flock.on && FL.socketFor(flock.state, flockList()) !== current) return;
@@ -557,6 +563,11 @@
   function agentPaused(title) {
     return tab !== "shell" && statusOf(title) === "paused";
   }
+  // A sleeping session's AGENT tab waits for your next message (ASLEEP_LINE).
+  function agentAsleep(title) {
+    var inst = tab !== "shell" ? instByTitle(title) : null;
+    return !!(inst && inst.sleeping && inst.status !== "paused");
+  }
   // What a session is CALLED: the server's `name` (the rename, else the label
   // the desktop rail shows), else the title. Display only — every route below
   // is still addressed by `title`.
@@ -615,6 +626,10 @@
   var deepLink = new URLSearchParams(location.search).get("s");
   // &no=1 on that link: the push's No… button (mobile_announce.click_for).
   var deepNote = !!deepLink && new URLSearchParams(location.search).get("no") === "1";
+  // The same address is where a session open here is said (flockAddress):
+  // a reload of it (a phone waking a tab) finds its own entry, marked, and
+  // reopens on that session and tab, with no ask sheet and no new entry.
+  var flockRestore = deepLink && !deepNote && history.state && history.state.mfFlock === "session" ? history.state : null;
   var selfDevice = null; // null = not known yet
   function resolveDeepLink(s, titles) {
     if (!s) return null;
@@ -1669,8 +1684,8 @@
   //   offline    broken     Agent closed (actions: Restart)
   //
   // Three rows sit outside the table, as on the rail: "Paused", "Missing" and
-  // the table's "Asleep" (an agent stopped on purpose, idle, to free memory — opening
-  // it or sending it anything wakes it) — none is a state of a running AGENT. No debounce here: the phone reads one
+  // the table's "Asleep" (an agent stopped on purpose, idle, to free memory — your
+  // next message wakes it; opening it to read does not) — none is a state of a running AGENT. No debounce here: the phone reads one
   // 4s poll, not the desktop's event stream.
   var SESSION_STATES = {
     starting:  { tone: "muted",     label: "Starting" },
@@ -1905,13 +1920,13 @@
     // finding 3; the desktop's lib/tileState the same).
     if (inst.sleeping && inst.ready_to_check && inst.ready_to_check.card && !(typeof pastReviewOf === "function" && pastReviewOf(inst)))
       return st("idle", { label: "Ready to review · asleep", tone: "neutral",
-                          hint: "Finished: its work waits in Needs you › To check — opening it or sending it anything wakes it" });
+                          hint: "Finished: its work waits in Needs you › To check — your next message wakes it" });
     if (inst.sleeping)
       return st("idle", { label: "Asleep" /*w:state.asleep*/, tone: "muted",
                           hint: (inst.sleeping.reason === "shutdown"
                                   ? "Asleep since the computer was turned off"
                                   : "Asleep to free memory") +
-                                " — opening it or sending it anything wakes it" });
+                                " — your next message wakes it" });
     // Held back until its card in Needs you is answered (backend
     // core/setup_trust; lib/sessionState.ts approvalOf the same).
     var asked = (inst.approval && inst.approval.id) ||
@@ -3311,8 +3326,11 @@
     }
     // The terminal off screen (Reader) holds no socket by design: what is
     // typed there goes through the server (POST /send), not "not connected".
+    // So does a draft for a sleeping session, whose agent terminal is not
+    // attached while it sleeps: the server wakes it and types it once it is
+    // up ("Wakes on your next message", ASLEEP_LINE).
     var sockOpen = !!(ws && ws.readyState === WebSocket.OPEN);
-    var target = composeTarget(!!current, sockOpen || (!!current && !termOnScreen()));
+    var target = composeTarget(!!current, sockOpen || (!!current && (!termOnScreen() || agentAsleep(current))));
     if (flockTo) {
       if (flockTo.kind === "new") target = "new";
       else if (flockTo.title !== current) target = "hold";
@@ -5018,6 +5036,8 @@
     if (isLoading(current)) return;
     // Paused: the Paused line stays up; attach once Resume flips the status.
     if (agentPaused(current)) return;
+    // Asleep: the Asleep line stays up; attach once a message woke it.
+    if (agentAsleep(current)) return;
     awaitingReady = "";
     connect();                 // onopen clears the provisioning line
   }
@@ -14863,7 +14883,7 @@
     later: {}, answered: {}, seen: {}, notified: {}, spoken: {},
     polls: 0,
     lastPollAt: 0,
-    deepDone: !deepLink, // the ?s= link's sheet: opened (or given up on)
+    deepDone: !deepLink || !!flockRestore, // the ?s= link's sheet: opened (or given up on); not for a reload
     deepTries: 0,
     pollAsked: 0,        // when an event last fetched the rows (one per second at most)
     history: false, popping: false,
@@ -17171,6 +17191,7 @@
     flock.state = next;
     flockPaint();
     if (was.screen !== next.screen) flockHistory(next.screen);
+    else flockAddress();   // another session from the picker: its address
   }
 
   // select(title) — before the selection moves: the screen follows it.
@@ -17203,10 +17224,19 @@
         window.MindFlockStack.open({ session: t || deepLink, note: true });
         return;
       }
+      if (t && flockRestore) {
+        // A reload of a session's own address: its entry is here already.
+        flock.deepDone = true;
+        flock.history = true;
+        select(t);
+        if (flockRestore.view && flock.state.screen === "session") flockTab(flockRestore.view);
+        return;
+      }
       if (t) {
         flock.deepDone = true;
-        // The link has done its job: a reload or a relaunch starts on Home.
-        try { var u = new URL(location.href); u.searchParams.delete("s"); history.replaceState(history.state, "", u.toString()); } catch (x) {}
+        // A notification's link: the list goes under it, so Back from the
+        // session is the list, and only the next Back leaves the page.
+        try { history.replaceState(null, "", flockUrl(null)); } catch (x) {}
         select(t);
         return;
       }
@@ -17270,9 +17300,43 @@
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
       if (sheetBackPending()) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
-      try { history.pushState({ mfFlock: "session", title: flock.state.current }, ""); flock.history = true; } catch (e) {}
+      try { history.pushState(flockEntry(), "", flockUrl(flock.state)); flock.history = true; } catch (e) {}
+      return;
     }
     if (screen === "home") flock.history = false;
+    flockAddress();
+  }
+  // Every place on the phone has an address: a session is /m?s=<title>
+  // (&tab=<tab> past Chat), the link a notification taps through to; Home
+  // and the list are /m. A reload shows what was on screen
+  // (docs/qa/1.0-leaving-and-returning.md, rule 5).
+  function flockEntry() {
+    return { mfFlock: "session", title: flock.state.current, view: flock.state.view };
+  }
+  function flockUrl(st) {
+    var u = new URL(location.href);
+    ["s", "no", "tab"].forEach(function (k) { u.searchParams.delete(k); });
+    if (st && st.screen === "session" && st.current) {
+      u.searchParams.set("s", st.current);
+      if (st.view && st.view !== "chat") u.searchParams.set("tab", st.view);
+    }
+    return u.pathname + u.search + u.hash;
+  }
+  // Said in place: a tab, or the list after a session went away. Not while
+  // a Back of ours is on its way (it lands on the list's own entry), nor
+  // over a sheet's entry (the sheet keeps the address it opened on).
+  function flockAddress() {
+    if (!flock.on || flock.popping) return;
+    var st = history.state;
+    if (st && (st.mfSheet || st.mfAsk || st.mfReader)) return;
+    try {
+      var url = flockUrl(flock.state);
+      if (url === location.pathname + location.search + location.hash) return;
+      // A session's entry left for the list (the session went away) is the
+      // list's from now on: Back onto it is not a session to reopen.
+      var keep = st && st.mfFlock ? (flock.state.screen === "session" ? flockEntry() : null) : st;
+      history.replaceState(keep, "", url);
+    } catch (e) {}
   }
   window.addEventListener("popstate", function () {
     if (!flock.on) return;
@@ -17286,8 +17350,12 @@
     }
     if (history.state && history.state.mfFlock) {
       // Forward after Back: the entry names its session; open it again.
-      var t = history.state.title;
-      if (flock.state.screen === "home" && t && instByTitle(t)) { flock.history = true; select(t); }
+      var t = history.state.title, v = history.state.view;
+      if (flock.state.screen === "home" && t && instByTitle(t)) {
+        flock.history = true;
+        select(t);
+        if (v && flock.state.screen === "session") flockTab(v);
+      }
       return;
     }
     if (history.state && (history.state.mfReader || history.state.mfAsk)) return;
@@ -17317,9 +17385,11 @@
     var next = FL.nav(flock.state, { type: "tab", view: v }, flockList());
     if (next === flock.state && flock.state.view !== v) return;   // refused (a peer's Shell / Diff)
     flock.state = next;
-    // A tab tap is for this visit; only Home ⋯ → terminal first is remembered.
+    // A tab tap is for this visit (and its address); only Home ⋯ → terminal
+    // first is remembered.
     flockShowView(v);
     flockPaint();
+    flockAddress();
   }
   function flockShowView(v) {
     if (v === "chat") {
@@ -17555,6 +17625,9 @@
   function flockDeadNote(inst) {
     if (!inst || isPeerRow(inst)) return "";
     if (inst.workspace_missing) return "This session's folder is gone. Delete it from ⋯.";
+    // Asleep is not gone: its agent was stopped to free memory and your next
+    // message wakes it (ASLEEP_LINE), so the box sends as it always does.
+    if (inst.sleeping) return "";
     if (inst.activity === "offline")
       return "The agent's terminal is gone. " + (inst.held_offline ? "Start" : "Restart") + " (above) brings it back with its conversation.";
     return "";

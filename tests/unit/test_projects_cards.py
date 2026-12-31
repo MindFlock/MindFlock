@@ -1,5 +1,5 @@
 """Projects on the Needs you cards (w150 contract): ``project``,
-``if_no_answer`` and ``project_offer`` on every card, the order inside a
+``if_no_answer`` on every card (and never ``project_offer``), the order inside a
 band, and the ``finish_line`` card (``core.projects`` through
 ``core.decisions.build``). All names and data invented."""
 
@@ -54,7 +54,6 @@ def listed(cards, finish_lines=()):
         finish_lines=finish_lines,
         annotate=P.annotate_cards,
         order=P.card_order,
-        offer=P.offer_cards,
     )
     return [D.public(c) for c in out]
 
@@ -110,29 +109,17 @@ def test_the_project_line_carries_the_projects_lists_order(rows):
     assert {a, b} == set(ranks)
 
 
-def test_the_offer_rides_on_a_sessions_first_card_only_and_never_after_no(rows):
+def test_no_decision_card_carries_the_project_question(rows):
+    """Judge fault 12: "New project: …? Make it / No" sat above every
+    decision. Whether a session is a new project is asked on Projects only:
+    with a single-session offer standing for it, its cards carry none."""
     rows += [
         row("l1", "alpha", task="Fix the login redirect on mobile", created_at=NOW)
     ]
-    first = listed([card("c1", "alpha", "l1")])[0]
-    assert first["project_offer"]["name"] == "Login redirect"
-    offer_id = first["project_offer"]["offer_id"]
-    # the same card keeps it; a later card of the same session never has it
-    assert listed([card("c1", "alpha", "l1")])[0]["project_offer"]["offer_id"] == (
-        offer_id
-    )
-    assert "project_offer" not in listed([card("c2", "alpha", "l1")])[0]
-    # after No it is gone from the first card too
-    P.not_one(offer_id)
-    assert "project_offer" not in listed([card("c1", "alpha", "l1")])[0]
-
-
-def test_no_offer_once_a_project_holds_the_session(rows):
-    rows += [
-        row("l1", "alpha", task="Fix the login redirect on mobile", created_at=NOW)
-    ]
-    P.make(name="Sign-in", sessions=["l1"])
-    assert "project_offer" not in listed([card("c1", "alpha", "l1")])[0]
+    assert [o["name"] for o in P.offers(rows, now=NOW)] == ["Login redirect"]
+    for kind in ("question", "permission", "stop", "review", "paused"):
+        [c] = listed([card("c-" + kind, "alpha", "l1", kind=kind)])
+        assert "project_offer" not in c, kind
 
 
 # --------------------------------------------------------------------------- #
@@ -222,17 +209,6 @@ def test_under_a_millisecond_a_card_and_nothing_measurable_without_projects(rows
     for _ in range(20):
         P.annotate_cards([dict(c) for c in cards])
     per_card_empty = (time.perf_counter() - t0) / (20 * 60)
-    # the offers read every row once a minute at most, then a dict lookup
-    rows += [
-        row("l%d" % i, "s%d" % i, task="Fix the export number %d" % i, created_at=NOW)
-        for i in range(60)
-    ]
-    P.offer_cards([dict(c) for c in cards])
-    t0 = time.perf_counter()
-    for _ in range(20):
-        P.offer_cards([dict(c) for c in cards])
-    per_card_offer = (time.perf_counter() - t0) / (20 * 60)
-    del rows[:]
     # 60 sessions, 20 projects
     rows += [row("l%d" % i, "s%d" % i) for i in range(60)]
     for j in range(20):
@@ -247,9 +223,7 @@ def test_under_a_millisecond_a_card_and_nothing_measurable_without_projects(rows
     per_card = statistics.median(runs)
     print(
         "\nannotate: no projects %.1f µs a card; 60 sessions, 20 projects "
-        "%.1f µs a card; offers %.1f µs a card"
-        % (per_card_empty * 1e6, per_card * 1e6, per_card_offer * 1e6)
+        "%.1f µs a card" % (per_card_empty * 1e6, per_card * 1e6)
     )
     assert per_card_empty < 0.00005
-    assert per_card_offer < 0.001
     assert per_card < 0.001

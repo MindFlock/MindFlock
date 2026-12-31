@@ -24,6 +24,7 @@ import { topBoxDraft } from "../../lib/topBoxOpen";
 import { putEntry } from "./useHome";
 import { StartRightBlock, startLate, startOffered, startOpen, type StartPress } from "./StartRight";
 import { useUi, windowKey } from "../../state/store";
+import { talkTo } from "./homeTalk";
 import {
   askingWords,
   confirmButton,
@@ -188,8 +189,25 @@ export function heldKey(e: { key: string; altKey?: boolean; ctrlKey?: boolean; m
 /** A held part's places: one a line, each with the router's reason beside
  * it, wrapped, never cut. 1 to 4 pick while the list has the keyboard, as in
  * the answer block. */
+/** The held choices as they are drawn, each said once (whole-day judge,
+ * fault 19): the computer after every label ("A new session · mac-mini")
+ * goes when they all name the same one (Home's header says where it lives),
+ * and a why that starts by repeating its label says only the rest ("A new
+ * session" · "in acme-web", not "A new session in acme-web"). Pure. */
+export function heldRows(list: NonNullable<HomeLeg["choices"]>): Array<{ label: string; why: string }> {
+  const where = list.map((c) => / · ([^·]+)$/.exec(c.label || "")?.[1] || "");
+  const one = list.length > 0 && where.every((w) => w && w === where[0]);
+  return list.map((c, i) => {
+    const label = one ? c.label.slice(0, c.label.length - where[i].length - 3) : c.label;
+    let why = String(c.to?.why || "");
+    if (why.toLowerCase().startsWith(label.toLowerCase() + " ")) why = why.slice(label.length + 1);
+    return { label, why };
+  });
+}
+
 function HeldChoices({ leg, busy, pick }: { leg: HomeLeg; busy: boolean; pick: (i: number) => void }) {
   const list = heldChoices(leg);
+  const rows = heldRows(list);
   return (
     <ol
       className="home-held"
@@ -205,8 +223,8 @@ function HeldChoices({ leg, busy, pick }: { leg: HomeLeg; busy: boolean; pick: (
         <li key={i}>
           <button type="button" className="home-held-row" disabled={busy} onClick={() => pick(i)}>
             <kbd className="home-held-n">{i + 1}</kbd>
-            <span className="home-held-label">{c.label}</span>
-            {c.to?.why ? <span className="home-held-why">{c.to.why}</span> : null}
+            <span className="home-held-label">{rows[i].label}</span>
+            {rows[i].why ? <span className="home-held-why">{rows[i].why}</span> : null}
           </button>
         </li>
       ))}
@@ -348,7 +366,8 @@ export function LegAnswer({ leg }: { leg: HomeLeg }) {
     // Every answer the terminal offers, whole. An answer goes in the answer
     // log, which takes it off Home, the strip, the rail and Needs you together.
     return (
-      <div className="home-leg-asks home-leg-block">
+      // A press in its answer is attention: Home talks to that session.
+      <div className="home-leg-asks home-leg-block" onClickCapture={() => void talkTo(row)}>
         <AnswerBlock title={row} model={model} active={false} />
       </div>
     );

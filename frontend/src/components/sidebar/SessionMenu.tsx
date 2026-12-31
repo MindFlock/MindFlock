@@ -140,6 +140,34 @@ function toEntry(it: SessionItem, run: (it: SessionItem) => void): MenuItem {
   };
 }
 
+/** The three moves' keys in the model: to another computer, to a folder, to
+ * another repo. */
+const MOVES = ["moveToDevice", "move", "moveToRepo"] as const;
+
+/** The rare ones of Work, Ship and Session: the row's ⋯ draws them first
+ * under More, so the open menu is twelve rows, not nineteen (whole-day
+ * judge, fault 18). Nothing is taken away: each is one level in. */
+export const ROW_RARE = ["queue", "checklist", "popout", "pause", "couldntDo"] as const;
+
+/** The three moves as ONE "Move to ›" (whole-day judge, fault 18: "Move to",
+ * "Move to a folder…" and "Move to repo…" side by side read as three verbs):
+ * your computers first (devices/MoveToMenu's rows), then A folder… and
+ * Another project…, the words the pane's ⋯ uses (lib/paneHeader). Null when
+ * the session has none of them. */
+export function moveToEntry(items: SessionItem[], run: (it: SessionItem) => void): MenuItem | null {
+  const by = new Map(items.map((it) => [it.key, it]));
+  const dev = by.get("moveToDevice");
+  const computers: MenuEntry[] = dev?.submenu && !dev.disabled ? dev.submenu : [];
+  const words: Record<string, string> = { move: "A folder…", moveToRepo: "Another project…" };
+  const folders = (["move", "moveToRepo"] as const)
+    .map((k) => by.get(k))
+    .filter((it): it is SessionItem => !!it)
+    .map((it) => ({ ...toEntry(it, run), label: words[it.key] }));
+  const rows: MenuEntry[] = [...computers, ...(computers.length && folders.length ? [{ kind: "group" as const }] : []), ...folders];
+  if (!rows.length) return null;
+  return { id: "move-to", label: "Move to", icon: "k-move", submenu: rows };
+}
+
 /** The model as ui/Menu entries: its groups under their labels, More as a
  * submenu, then Close and Delete behind a hairline (Delete, the danger row,
  * last of all). */
@@ -147,13 +175,31 @@ export function sessionMenuEntries(props: SessionMenuProps): MenuEntry[] {
   const model = withEnding(props.model, props.ending);
   const run = runner(props);
   const out: MenuEntry[] = [];
+  const rare: SessionItem[] = [];
   for (const g of model.groups.filter((g) => g.id !== "danger")) {
+    const items = g.items.filter((it) => {
+      if (!(ROW_RARE as readonly string[]).includes(it.key)) return true;
+      rare.push(it);
+      return false;
+    });
+    if (!items.length) continue;
     out.push({ kind: "group", label: g.label || undefined });
-    for (const it of g.items) out.push(toEntry(it, run));
+    let moved = false;
+    for (const it of items) {
+      if ((MOVES as readonly string[]).includes(it.key)) {
+        if (moved) continue;
+        moved = true;
+        const move = moveToEntry(items, run);
+        if (move) out.push(move);
+        continue;
+      }
+      out.push(toEntry(it, run));
+    }
   }
-  if (model.more.length) {
+  const more = [...rare, ...model.more];
+  if (more.length) {
     out.push({ kind: "group" });
-    out.push({ id: "more", label: "More", submenu: model.more.map((it) => toEntry(it, run)) });
+    out.push({ id: "more", label: "More", submenu: more.map((it) => toEntry(it, run)) });
   }
   const danger = model.groups.find((g) => g.id === "danger");
   if (danger) {

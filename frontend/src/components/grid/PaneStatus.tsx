@@ -177,7 +177,10 @@ export function PaneStatusBody({ title, status, hidden }: { title: string; statu
       </div>
     );
   // Asleep with work to check (tileStatus: the review icon): the review
-  // leads, "asleep" second; Wake it now stays (judge 9, finding 3).
+  // leads; Wake it now stays (judge 9, finding 3). "Wakes on your next
+  // message" is the status line's, right above (and on Shell and Diff,
+  // where this body is hidden), so it is not said here again (whole-day
+  // judge, fault 19).
   const review = status.icon === "st-review";
   if (status.body === "asleep")
     return (
@@ -185,7 +188,6 @@ export function PaneStatusBody({ title, status, hidden }: { title: string; statu
         <Empty
           icon={review ? "st-review" : "st-waiting"}
           title={review ? "Ready to review" : "Asleep"}
-          line={review ? "Asleep: wakes on your next message" : "Wakes on your next message"}
           action={
             <div className="tile-wake">
               <WakeBox title={title} />

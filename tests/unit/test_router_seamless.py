@@ -5,6 +5,9 @@
 from __future__ import annotations
 
 import datetime as _dt
+import difflib
+import re
+import statistics
 import time
 import types
 
@@ -46,6 +49,39 @@ def test_the_corpus_is_341_lines_with_a_third_held_out():
     assert not {c["text"] for c in parts["holdout"]} & C.SEEN
 
 
+#: Words for the calibration loop: names of sessions, as typed lines hold.
+_CALIB_WORDS = (
+    "worker api schema billing export flaky nightly deps search index "
+    "invoice parser login fix release notes theme toggle dark mode"
+).split()
+
+#: The CPU bar as a share of the calibration loop measured in the same test:
+#: 25 ms on the machine where the loop takes 31 ms (the bar this test had
+#: as a fixed 25 ms), more on a machine slower at the same work.
+CPU_P95_PER_CALIB = 0.8
+
+
+def _calibration_ms(runs: int = 5) -> float:
+    """CPU ms (the same clock as the corpus's cpu_p95) of a fixed loop of the
+    work the typing path does, regexes over a line and words compared with
+    difflib: the median of ``runs``. Pure CPU, no disk."""
+    out = []
+    for _ in range(runs):
+        c0, n = time.process_time(), 0
+        for i in range(60):
+            line = " ".join(
+                _CALIB_WORDS[(i + k) % len(_CALIB_WORDS)] for k in range(12)
+            )
+            for w in _CALIB_WORDS:
+                n += len(re.findall(r"(?<![\w-])%s(?![\w-])" % re.escape(w), line))
+                for v in _CALIB_WORDS[:8]:
+                    n += difflib.SequenceMatcher(None, w, v).ratio() >= 0.8
+            n += len(sorted(set(line.split())))
+        out.append((time.process_time() - c0) * 1000)
+    assert n > 0
+    return statistics.median(out)
+
+
 def test_measure(fleet):
     # The owner's bar, "never wrong, asks rarely": never the wrong place;
     # a question at most about 1 time in 10. Reported per part: the tuning
@@ -53,7 +89,11 @@ def test_measure(fleet):
     # code was frozen (4ca2567c2); see docs/web-ui.md "How often it asks".
     parts = C.split()
     for name, ask_one_in in (("tune", 5), ("holdout", 4)):
+        before = _calibration_ms()
         res = C.run(fleet["client"], parts[name])
+        # Measured again after: a machine busy during the run is slower at
+        # both, and the slower of the two sets the bar.
+        calib = max(before, _calibration_ms())
         print("\n%s\n%s\n%s" % (name, C.table(res), C.misses(res)))
         for r in sorted(res["rows"], key=lambda r: -r["ms"])[:3]:
             print("slow %.1f ms  %r" % (r["ms"], r["case"]["text"]))
@@ -71,10 +111,18 @@ def test_measure(fleet):
         # Asked: 1 in 5.8 (tune) and 1 in 4.8 (held out), above the bar of
         # 1 in 10; what keeps those questions is in the docs.
         assert res["asked"] * ask_one_in <= res["n"], (name, C.table(res))
-        # No model call on the typing path; p95 under 25 ms with 37 sessions,
-        # on the CPU clock (the wall clock is printed: 13-18 ms on a quiet
-        # run, more while other jobs share the machine).
-        assert res["cpu_p95"] < 25, (name, C.table(res))
+        # No model call on the typing path; p95 under 0.8 of the calibration
+        # loop with 37 sessions, both on the CPU clock (25 ms where the loop
+        # takes 31 ms; 3.5-4.1 ms there with core.message_kind's name index,
+        # 4.5-4.8 ms before it). A slow machine is slow at both: the bar is
+        # the ratio, never a fixed number of ms (once over 25 ms on GitHub's
+        # runners, under it on the rerun).
+        bar = CPU_P95_PER_CALIB * calib
+        print(
+            "cpu_p95 %.1f ms, calibration %.1f ms, bar %.1f ms"
+            % (res["cpu_p95"], calib, bar)
+        )
+        assert res["cpu_p95"] < bar, (name, calib, C.table(res))
 
 
 # --------------------------------------------------------------------------- #

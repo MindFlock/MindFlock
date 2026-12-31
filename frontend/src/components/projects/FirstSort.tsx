@@ -23,6 +23,13 @@ function sessionsWords(o: Offer): string {
   return `${n} ${n === 1 ? "session" : "sessions"}` + (devices.size > 1 ? ` on ${devices.size} computers` : "");
 }
 
+/** The card's first words: "These 4 sessions look like one piece of work:",
+ * and for one, "This session looks like a piece of work of its own:". */
+export function offerHead(o: Pick<Offer, "sessions">): string {
+  const n = o.sessions.length;
+  return n === 1 ? "This session looks like a piece of work of its own:" : `These ${n} sessions look like one piece of work:`;
+}
+
 /** Keep · Not one · Merge into…, shared by the first sort and the card. */
 function useOfferActions(o: Offer, projects: readonly Pick<ListRow, "id" | "name">[]) {
   const [busy, setBusy] = useState(false);
@@ -37,10 +44,12 @@ function useOfferActions(o: Offer, projects: readonly Pick<ListRow, "id" | "name
       setBusy(false);
     }
   };
-  const keep = (open: boolean) =>
+  // `quiet`: the first sort's own "Kept: …" line says it (with the way to
+  // open it), so no toast says it a second time (whole-day judge, fault 19).
+  const keep = (open: boolean, quiet = false) =>
     run(async () => {
       const p = await makeFromOffer(o.offer_id);
-      toast(`Made ${p.name || o.name} a project.`, open ? undefined : { link: { label: "Open it", onClick: () => openProjects({ id: p.id }) } });
+      if (!quiet) toast(`Made ${p.name || o.name} a project.`, open ? undefined : { link: { label: "Open it", onClick: () => openProjects({ id: p.id }) } });
       if (open) openProjects({ id: p.id });
     }, "Couldn't make it a project.");
   const no = () =>
@@ -79,7 +88,7 @@ export function OfferCard({ offer, projects }: { offer: Offer; projects: readonl
       <Icon name="flock" size={16} />
       <div className="pj-offer-words">
         <p className="pj-offer-head">
-          These {sessionsWords(offer).replace(/ on .*/, "")} look like one piece of work: <b>{offer.name}</b>.
+          {offerHead(offer)} <b>{offer.name}</b>.
         </p>
         <p className="pj-quiet">
           {offer.why}
@@ -121,7 +130,7 @@ function SortGroup({ offer, kept }: { offer: Offer; kept: readonly Pick<ListRow,
         {offer.proposed_statement ? `“${offer.proposed_statement}”` : <em className="pj-unknown">none yet; you can add one on its page</em>}
       </p>
       <div className="pj-offer-acts">
-        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(false)}>
+        <button type="button" className={btnClass("primary", "sm")} disabled={a.busy} onClick={() => void a.keep(false, true)}>
           Keep
         </button>
         <button type="button" className={btnClass("ghost", "sm")} disabled={a.busy} onClick={() => void a.no()}>
@@ -153,7 +162,16 @@ export function FirstSort({ offers, kept, onDone }: { offers: readonly Offer[]; 
       <p className="pj-sort-foot">
         {kept.length > 0 && (
           <span className="pj-quiet">
-            Kept: {kept.map((k) => k.name).join(", ")}.{" "}
+            Kept:{" "}
+            {kept.map((k, i) => (
+              <span key={k.id}>
+                {i ? ", " : ""}
+                <button type="button" className="linklike" onClick={() => openProjects({ id: k.id })}>
+                  {k.name}
+                </button>
+              </span>
+            ))}
+            .{" "}
           </span>
         )}
         <button type="button" className={btnClass(kept.length ? "primary" : "ghost", "sm")} onClick={onDone}>

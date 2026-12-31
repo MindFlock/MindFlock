@@ -12,6 +12,7 @@ import { selectWindow } from "../../lib/sessionActions";
 import { HOME_TOGGLE_EVENT } from "../../lib/keymap";
 import { dropHeldKeys, holdKeysForHome } from "./heldKeys";
 import { onWentElsewhere } from "../../lib/wentElsewhere";
+import { loadPages } from "../../lib/pagesChunk";
 
 export const HOME_WINDOW = windowKey("home");
 
@@ -48,6 +49,31 @@ function setPlace(p: HomePlace): void {
   }
 }
 
+/** Home's field's mode (Best place, New session, Ask Home) is part of where
+ * the person was: a reload of the tab brings it back with the half-written
+ * words (lib/topBoxOpen's draft). Per tab, as the address is: a new tab
+ * starts at Best place. */
+const MODE = "mf.home.mode";
+export type FieldMode = "auto" | "new" | "ask";
+
+export function keptHomeMode(): FieldMode {
+  try {
+    const m = sessionStorage.getItem(MODE);
+    return m === "new" || m === "ask" ? m : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function keepHomeMode(m: FieldMode): void {
+  try {
+    if (m === "auto") sessionStorage.removeItem(MODE);
+    else sessionStorage.setItem(MODE, m);
+  } catch {
+    /* private mode: Best place after a reload */
+  }
+}
+
 let over = false;
 /** How Home open large was last closed: "back" (Escape, its ✕, the key
  * that toggles it, docking it) gives the focus back to what opened it;
@@ -57,6 +83,9 @@ const overSubs = new Set<() => void>();
 function setOver(on: boolean, by: "back" | "away" = "back"): void {
   if (!on) dropHeldKeys();
   if (over === on) return;
+  // Left before the config came (a row, Escape): the opening the first
+  // paint decided is spent, and nothing reopens it by itself.
+  if (!on && atBoot) (atBoot = false), (bootLeft = true);
   over = on;
   if (!on) {
     closedBy = by;
@@ -71,33 +100,53 @@ function setOver(on: boolean, by: "back" | "away" = "back"): void {
  * Whether the entry on screen is that one. */
 let pushedHome = false;
 
+/** The mark on an entry Home's open pushed: Back onto it, then Escape, steps
+ * back over it; an entry the tab opened on (a link to #home) has none, so
+ * Escape there never steps out of MindFlock. */
+const PUSHED = "mfHome";
+
 function pushHomeAddress(): void {
   try {
     if (location.hash === "#home") return;
-    history.pushState(history.state, "", location.pathname + location.search + "#home");
+    history.pushState({ ...(history.state || {}), [PUSHED]: true }, "", location.pathname + location.search + "#home");
     pushedHome = true;
   } catch {
     /* a sandboxed frame: the app still works */
   }
 }
 
+/** The place under Home, said in the address: Home open large sits on
+ * Terminals (showHome), lib/surfaceHash's TERMINALS_HASH. */
+function underHome(): string {
+  return location.pathname + location.search + (useUi.getState().view === "grid" ? "#terminals" : "");
+}
+
 /** Closed: the address stops saying #home, or a reload would open it again
  * over a place the person left it for. Closed with Escape or its ✕: back
  * over the entry its open pushed, so Back after it does not land on Home's
- * address and do nothing. Closed by going elsewhere: that entry becomes the
- * new place's (lib/surfaceHash says the view there), so Back undoes the one
- * change of place — to where Home was opened. */
+ * address and do nothing. Closed by going elsewhere (a session's Open, a
+ * row, a tab, a page): Home keeps its entry and the new place takes the next
+ * one, so Back undoes that one change of place, back to Home (rule 3). A
+ * view or a page pushes its own (lib/surfaceHash, while
+ * lib/wentElsewhere leftHome() says so); a session on the grid under Home
+ * changes no view, so its entry is pushed here once the move is done. */
 function leaveHomeAddress(by: "back" | "away"): void {
   const ours = pushedHome;
   pushedHome = false;
   try {
     if (location.hash !== "#home") return;
-    if (by === "back" && ours) history.back();
-    // The place under it, said in the address: Home open large sits on
-    // Terminals (showHome), lib/surfaceHash's TERMINALS_HASH; a click to
-    // another view has its hash written by lib/surfaceHash. A bare address
-    // opens on Home, and a reload of where the person went stays there.
-    else history.replaceState(history.state, "", location.pathname + location.search + (useUi.getState().view === "grid" ? "#terminals" : ""));
+    if (by === "back") {
+      if (ours) history.back();
+      else history.replaceState(history.state, "", underHome());
+      return;
+    }
+    queueMicrotask(() => {
+      try {
+        if (location.hash === "#home") history.pushState(null, "", underHome());
+      } catch {
+        /* a sandboxed frame: the app still works */
+      }
+    });
   } catch {
     /* a sandboxed frame: the app still works */
   }
@@ -137,6 +186,22 @@ export function openHome(): void {
   showHome(true);
 }
 
+/** Opening the app on Home: decided before the first paint (main.tsx calls
+ * this before React draws), so the first screen is Home, not the grid's
+ * empty state or its tiles with Home landing over them a second later. Its
+ * code is fetched at once, beside the sessions. useHomeKeep finishes the
+ * opening (its address) once the config is in, and takes it back for a
+ * guest's link; HomeOver draws nothing until then. */
+let atBoot = false;
+let bootLeft = false;
+export function homeAtBoot(): void {
+  if (namesPlace(OPENED_AT) || homePlace() !== "over") return;
+  atBoot = true;
+  over = true;
+  if (useUi.getState().view !== "grid") useUi.getState().setView("grid");
+  void loadPages().catch(() => {});
+}
+
 /** `push`: the person opened it (a row, + New, a key, a toast), so it takes
  * an entry in the history; not when MindFlock opens where it was left, nor
  * for Forward onto the entry it already has. */
@@ -153,8 +218,11 @@ function showHome(push: boolean): void {
   if (ui.view !== "grid") ui.setView("grid");
   if (homePlace() === "tile") return openTile();
   // Already open (the first screen is Home): the person asking for it again
-  // (its row, a key) means its field, ready to type.
-  if (over && push) {
+  // (its row, a key) means its field, ready to type. Not the opening the app
+  // decided before the first paint: that one still takes its entry.
+  const boot = atBoot;
+  atBoot = false;
+  if (over && push && !boot) {
     if (typeof document !== "undefined") document.querySelector<HTMLTextAreaElement>("section.home-over .home-input")?.focus();
     return;
   }
@@ -254,20 +322,26 @@ export function useHomeKeep(): void {
   const { data: config } = useConfig();
   const guest = !!config?.guest;
   useEffect(() => {
-    if (config === undefined || guest) return;
+    if (config === undefined) return;
+    // A guest's link: no Home (the first paint's opening is taken back).
+    if (guest) {
+      atBoot = false;
+      return setOver(false);
+    }
     // With its own entry (#home), as a person's open takes: a reload is Home
     // again, and Back closes it instead of leaving MindFlock on a fresh tab.
-    if (!namesPlace(OPENED_AT)) showHome(true);
+    if (!namesPlace(OPENED_AT) && !bootLeft) showHome(true);
   }, [guest, config !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (guest) return;
     window.addEventListener(HOME_TOGGLE_EVENT, toggleHome);
-    // Forward onto Home's entry opens it again (after lib/surfaceHash's own
-    // popstate, which says "went elsewhere" for every Back and Forward).
+    // Back or Forward onto Home's entry opens it again (after
+    // lib/surfaceHash's own popstate, which says "went elsewhere" for every
+    // Back and Forward).
     const onPop = () =>
       setTimeout(() => {
         if (location.hash !== "#home" || over) return;
-        pushedHome = true;
+        pushedHome = !!history.state?.[PUSHED];
         showHome(false);
       }, 0);
     window.addEventListener("popstate", onPop);

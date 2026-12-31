@@ -40,8 +40,7 @@ import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
 import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, ifNoWords, projectWords, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
-import type { ProjectLine, ProjectOffer } from "../../lib/oneList";
-import { makeFromOffer, notOne } from "../projects/projectsApi";
+import type { ProjectLine } from "../../lib/oneList";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { nameWithComputer, windowName } from "../../lib/windowName";
@@ -613,7 +612,6 @@ function FullCard(p: DecisionCardProps) {
       {presence !== "up" && card.kind !== "agent_stopped" && <PresenceBanner card={card} />}
 
       {face.project && !(card.served?.finishLine && !projectWords(face.project).point) && <ProjectLineBox project={face.project} />}
-      {!face.project && face.offer && <OfferLine key={face.offer.offer_id} offer={face.offer} />}
       <h2 className="dc-want">{block ? headWords(face.headline, block) : face.headline}</h2>
       {face.story && (
         <p className="dc-story" data-from={face.storyFrom || undefined}>
@@ -811,48 +809,6 @@ export function ProjectLineBox({ project }: { project: ProjectLine }) {
         {w.point && <> · {w.point}</>}
       </span>
     </a>
-  );
-}
-
-/** Make the offered group a project (yes), or say it is not one: then it is
- * never offered again (backend core.projects). */
-export async function answerOffer(offer: ProjectOffer, yes: boolean): Promise<void> {
-  if (yes) await makeFromOffer(offer.offer_id);
-  else await notOne(offer.offer_id);
-}
-
-/** A session's first card offers its group as a project once, in one quiet
- * line where the project line goes (w152): New project: <name>? · Make it ·
- * No. Either answer takes the line away; the card stays. */
-export function OfferLine({ offer }: { offer: ProjectOffer }) {
-  const [gone, setGone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (gone) return null;
-  const go = async (yes: boolean) => {
-    setBusy(true);
-    try {
-      await answerOffer(offer, yes);
-      setGone(true);
-      if (yes) toast("Made the project " + offer.name);
-    } catch (e) {
-      toast("Not sent: " + (e instanceof Error ? e.message : String(e)), { error: true });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <p className="dc-offer">
-      <Icon name="route" size={12} className="dc-project-icon" />
-      <span className="dc-offer-text">
-        New project: <b>{offer.name}</b>?
-      </span>
-      <button type="button" className={btnClass("quiet", "sm")} disabled={busy} title={"Keeps these sessions together as the project " + offer.name} onClick={() => void go(true)}>
-        Make it
-      </button>
-      <button type="button" className={btnClass("quiet", "sm")} disabled={busy} title="Not a project: it is not offered again" onClick={() => void go(false)}>
-        No
-      </button>
-    </p>
   );
 }
 

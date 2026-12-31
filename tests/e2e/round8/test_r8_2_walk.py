@@ -99,6 +99,20 @@ def _toasts(page) -> list:
     )
 
 
+def _toasts_by_one(page) -> list:
+    """``[(id, words)]`` of the toasts on screen, each toast by its own
+    element: a toast that updates its words in place stays one toast."""
+    return [
+        tuple(x)
+        for x in page.evaluate(
+            "() => [...document.querySelectorAll('.ui-toasts > *')].map(e => {"
+            " if (!e.__walkId) e.__walkId = (window.__walkIds = (window.__walkIds || 0) + 1);"
+            " return [e.__walkId, (e.innerText || '').replace(/\\s+/g, ' ').trim()]; })"
+            ".filter(x => x[1])"
+        )
+    ]
+
+
 def _remote_has(fleet, repo: str, branch: str) -> bool:
     out = subprocess.run(
         [
@@ -194,12 +208,32 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             after = _counts(page)
             step["counts"] = _delta(before, after)
             step["log"] = after["log"][len(before["log"]) :]
-            # What the person sees next: the next card (same group, SPEC §6.3)
-            # and the toast.
-            time.sleep(0.8)
+            # What the person sees next: the next card (same group, SPEC §6.3),
+            # read once it is there (the top card names another session, or
+            # none is left), not after a set wait; and the toasts.
             nxt = page.locator(
                 "#decisions-view article.dc-card[data-size=full] .dc-session"
             )
+
+            # Every toast seen from the press until the next card is up, and
+            # for no less than the 0.8 s the walk once waited: one answer,
+            # one toast is read over the whole of it, never one look.
+            seen_toasts: dict = {}  # each toast's element → its last words
+
+            def _moved_on():
+                for k, x in _toasts_by_one(page):
+                    seen_toasts[k] = x
+                if time.time() - step["answered_at"] < 0.8:
+                    return False
+                try:
+                    return not nxt.count() or nxt.first.inner_text().strip() != t
+                except Exception:  # noqa: BLE001 — the card being replaced
+                    return False
+
+            try:
+                wait_for(_moved_on, 20, 0.1, "the card after %s" % t)
+            except AssertionError:
+                record["notes"].append("%s: its card stayed on top" % t)
             step["next_card"] = nxt.first.inner_text() if nxt.count() else ""
             cards_now = fleet.decisions()["cards"]
             bands = {
@@ -226,7 +260,9 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 x for x, band in bands.items() if x and band == "to_check" and x != t
             )
             NEXT.append(step)
-            step["toasts"] = _toasts(page)
+            for k, x in _toasts_by_one(page):
+                seen_toasts[k] = x
+            step["toasts"] = list(seen_toasts.values())
             record["ship"].append(step)
         # ---------------------------------------------------------------- 2
         # The burst, straight after: a person does not wait for the PRs.
@@ -270,7 +306,8 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
         # card while its PR was being opened.
         seen, back = [], {}
         shipped = {st["session"] for st in record["ship"]}
-        end = time.time() + 90
+        # Until every PR is open (the state); the bound only guards a hang.
+        end = time.time() + 240
         while time.time() < end and len(fleet.prs()) < len(WALK_SHIP):
             for x in _toasts(page):
                 if x not in seen:
@@ -308,20 +345,54 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             step["seconds_to_pr"] = (
                 round(at[0] - step["answered_at"], 1) if at else None
             )
+
         # The burst's three: made, and each started or waiting for memory.
+        # Waited for by the state of the burst's own entry in Home, every
+        # line settled (sent: its session made; or failed), never by a
+        # clock: on a slow machine the PRs above take longer and the starts
+        # behind them too. (The bound only guards a hang: a line kept at its
+        # Start right offer starts by itself at 2 minutes and settles.)
+        def _burst_legs():
+            for e in fleet.get("/api/home").get("entries") or []:
+                if WALK_BURST[0] in str(e.get("text") or ""):
+                    return e.get("legs") or []
+            return []
+
         try:
             wait_for(
-                lambda: len(fleet.rows()) >= n0 + len(WALK_BURST),
-                30,
+                lambda: len(_burst_legs()) == len(WALK_BURST)
+                and all(
+                    l.get("state") in ("sent", "failed", "undone")
+                    for l in _burst_legs()
+                ),
+                180,
                 0.5,
-                "three new sessions",
+                "the burst's three lines settled",
             )
         except AssertionError as err:
             burst["error"] = str(err)
+        burst["legs"] = [
+            {
+                "state": l.get("state"),
+                "session": l.get("session"),
+                "start": (l.get("start") or {}).get("step"),
+            }
+            for l in _burst_legs()
+        ]
         new = [r for r in fleet.rows() if r["title"] not in rows]
         burst["sessions"] = sorted(r["title"] for r in new)
         burst["seconds_to_all_made"] = round(time.time() - t0, 1)
-        time.sleep(2)
+        # Each new row says how it is (started, or waiting for memory) once
+        # it has a status at all.
+        try:
+            wait_for(
+                lambda: all((fleet.row(r["title"]) or {}).get("status") for r in new),
+                30,
+                0.5,
+                "the new rows' status",
+            )
+        except AssertionError:
+            pass
         burst["status"] = {
             r["title"]: (fleet.row(r["title"]) or {}).get("status") for r in new
         }

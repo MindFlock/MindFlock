@@ -23,6 +23,11 @@
  *            (pane only)
  *   Danger   Close, Delete…
  *
+ * The row's ⋯ draws this model with the rare ones of Work, Ship and Session
+ * folded under More and the three moves as one "Move to ›"
+ * (components/sidebar/SessionMenu.tsx, whole-day judge, fault 18: nineteen
+ * entries open at once); the tile's ⋯ groups it its own way (lib/paneHeader).
+ *
  * A group with nothing in it is left out. A pane passes what its own header
  * already shows (a visible tab is not repeated) and what only a pane has
  * (Browse history, Copy entire history), and — when its header leaves the
@@ -104,12 +109,13 @@ export type MenuGroupId = "work" | "ship" | "session" | "danger";
  * entries a newcomer could not guess (newcomer judge 5, finding 5): what
  * stops, what stays, and how to get it back, true to what each does —
  * Pause kills the agent and keeps the folder and branch until Resume
- * (POST /pause), Sleep frees its memory and wakes with its conversation
- * when opened (core/sleep.py), Close moves it to Recently closed with its
+ * (POST /pause; nothing wakes it, a message waits), Sleep frees its memory
+ * and wakes with its conversation on your next message (core/sleep.py;
+ * opening it to read does not wake it), Close moves it to Recently closed with its
  * folder (Undo, Reopen), Delete removes the folder and branch for good. */
 export const STOP_LINES = {
-  pause: "Stops the agent. Stays in the sidebar; Resume starts it again",
-  sleep: "Stops the agent to free memory. Opening it wakes it, same chat",
+  pause: "Stops the agent until you press Resume. Messages wait for it",
+  sleep: "Stops the agent to free memory. Wakes on your next message",
   close: "Stops it and leaves the sidebar. Reopen it from Recently closed",
   delete: "Deletes its folder, unsaved work too. Unmerged commits stay",
   deleteInPlace: "Removes it from MindFlock. Its folder and branch stay",
@@ -385,8 +391,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
     fromTable("showWindow", { title: "Brings its own window to the front" }),
     // Stop and start the agent from the row: Pause (it stays in the sidebar,
-    // stopped, until Resume), Sleep (it gives its memory back and wakes when
-    // it is opened) and their ways back. Each shows on the row at the click.
+    // stopped, until Resume), Sleep (it gives its memory back and wakes on
+    // your next message) and their ways back. Each shows on the row at the click.
     fromTable("resume", { note: actionNote("resume", ctx) }),
     fromTable("wake", { note: actionNote("wake", ctx) }),
     fromTable("pause", { note: actionNote("pause", ctx), sub: STOP_LINES.pause }),

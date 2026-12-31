@@ -671,3 +671,339 @@ def test_a_renamed_session_keeps_its_notes_and_its_interview(home):
     )
     _press(home, e, "answer", q="for", text="My team")
     assert home.sent[-1][0] == "notify-settings"
+
+
+# --------------------------------------------------------------------------- #
+# Every way in (the whole-day judge, faults 2, 3, 4 and 10)
+# --------------------------------------------------------------------------- #
+WEBHOOK = (
+    "Build a webhook integration in acme-api so customers get notified when a "
+    "receipt is emailed"
+)
+
+
+def test_new_session_mode_sizes_a_feature_as_best_place_does(home):
+    """Home's New session mode starts through ``POST /api/home/start`` (via
+    "new"): the same offer, then the same interview."""
+    _grace(home, 5)
+    r = home.post(
+        "/api/home/start",
+        json={
+            "text": FEATURE,
+            "via": "new",
+            "items": [{"line": FEATURE, "action": "new"}],
+        },
+    )
+    assert r.status_code == 200, r.text
+    e = r.json()["entry"]
+    assert e["from"]["via"] == "new"
+    leg = e["legs"][0]
+    assert leg["start"]["step"] == "offer" and leg["start"]["size"] == "feature"
+    _flush(home)
+    assert _leg(home, e["id"])["start"]["step"] == "asking"
+    assert home.created == []
+    # A small fix the same way: nothing new.
+    r = home.post(
+        "/api/home/start",
+        json={"text": SMALL, "via": "new", "items": [{"line": SMALL, "action": "new"}]},
+    )
+    assert "start" not in r.json()["entry"]["legs"][0]
+
+
+def test_a_held_line_picked_as_a_new_session_is_sized_then(home):
+    """ "Not sure where this goes" → "A new session": the pick sizes it as
+    Enter would have, so a feature still gets the offer; picked onto a
+    session it has none."""
+    _grace(home, 5)
+    r = home.post(
+        "/api/home/say",
+        json={"text": FEATURE, "pieces": [{"quote": FEATURE, "held": True}]},
+    )
+    e = r.json()["entry"]
+    assert e["legs"][0]["state"] == "held" and "start" not in e["legs"][0]
+    leg = _press(home, e, "pick", to={"kind": "new"})
+    assert leg["state"] == "waiting" and leg["start"]["size"] == "feature"
+    assert leg["start"]["step"] == "offer"
+    # Picked onto a session instead: a message, no interview.
+    other = "add a dashboard page that lists every export with its size"
+    r = home.post(
+        "/api/home/say",
+        json={"text": other, "pieces": [{"quote": other, "held": True}]},
+    )
+    e2 = r.json()["entry"]
+    assert e2["legs"][0]["state"] == "held"
+    leg = _press(home, e2, "pick", to={"kind": "session", "title": "csv-export"})
+    assert "start" not in leg
+    # A top-box send (not sized at Enter) is not sized on its pick either.
+    third = "build a calendar view of every scheduled export with a new setting"
+    b = home.post(
+        "/api/dispatch",
+        json={"text": third, "pieces": [{"quote": third, "held": True}]},
+    ).json()["batch"]
+    p = b["pieces"][0]
+    got = home.post(
+        "/api/dispatch/%s/%s/pick" % (b["id"], p["id"]), json={"to": {"kind": "new"}}
+    ).json()["piece"]
+    assert "start" not in got
+
+
+SLACK = (
+    "Build a Slack integration in acme-web so the team gets a message when a "
+    "nightly export finishes"
+)
+DETAIL = "Also make the Slack message say how long the nightly export took"
+
+
+def _waiting_feature(c):
+    _grace(c, 5)
+    e = _one_new(c, SLACK)
+    _flush(c)  # the grace is over: its interview opens
+    leg = _leg(c, e["id"])
+    assert leg["start"]["step"] == "asking" and leg["session"]
+    return e, leg
+
+
+def test_a_detail_sent_while_a_feature_waits_joins_that_feature(home):
+    e, feature = _waiting_feature(home)
+    d = _say(home, DETAIL)
+    leg = d["legs"][0]
+    assert leg["kind"] == "session" and leg["session"] == feature["session"]
+    assert "has not started yet" in leg["why"]
+    _flush(home, ahead=10)  # the detail's own grace (the feature still waits)
+    leg = _leg(home, d["id"])
+    assert leg["state"] == "queued" and home.created == []
+    assert _leg(home, e["id"])["start"]["step"] == "asking"  # still asking
+    # The feature starts: the detail goes in with it, one session.
+    _press(home, e, "skip")
+    _press(home, e, "yes")
+    assert len(home.created) == 1
+    prompt = home.created[-1][0]
+    assert prompt.startswith(SLACK) and "Added while it waited to start:" in prompt
+    assert "say how long the nightly export took" in prompt
+    started = _leg(home, e["id"])["session"]  # the name it got
+    leg = _leg(home, d["id"])
+    assert leg["state"] == "sent" and leg["session"] == started
+
+
+def test_a_detail_that_joined_can_be_taken_back_before_it_starts(home):
+    e, _feature = _waiting_feature(home)
+    d = _say(home, DETAIL)
+    _flush(home, ahead=10)
+    leg = _press(home, d, "undo")
+    assert leg["state"] == "undone"
+    _press(home, e, "skip")
+    _press(home, e, "yes")
+    assert "nightly export took" not in home.created[-1][0]
+
+
+def test_undo_of_the_waiting_feature_takes_its_details_back_too(home):
+    e, _feature = _waiting_feature(home)
+    d = _say(home, DETAIL)
+    _flush(home, ahead=10)
+    _press(home, e, "undo")
+    assert _leg(home, d["id"])["state"] == "undone"
+    _flush(home, ahead=sr.INTERVIEW_WAIT_S + 600)
+    assert home.created == []
+
+
+def test_other_words_are_not_pulled_into_a_waiting_feature(home):
+    _e, feature = _waiting_feature(home)
+    d = _say(home, "fix the typo in the README install section")
+    places = [l.get("session") for l in d["legs"]]
+    offered = [c["label"] for l in d["legs"] for c in l.get("choices") or []]
+    assert feature["session"] not in places
+    assert not any(o.startswith(feature["session"]) for o in offered)
+
+
+def test_a_detail_that_only_might_fit_is_offered_the_waiting_feature_first(
+    home, monkeypatch
+):
+    _e, feature = _waiting_feature(home)
+    from backend.web.core import session_topics as topics
+
+    real = topics.rank
+
+    def unsure(text, rows, **kw):
+        out = real(text, rows, **kw)
+        for f in out:
+            f["sure"] = False
+        return out
+
+    monkeypatch.setattr(topics, "rank", unsure)
+    d = _say(home, DETAIL)
+    leg = d["legs"][0]
+    assert leg["state"] == "held"
+    assert leg["choices"][0]["label"].startswith(feature["session"] + " ·")
+    assert "has not started yet" in leg["why"]
+
+
+def test_the_questions_fit_work_behind_the_scenes():
+    """No "How should it look?" for a webhook: the set follows what the
+    sizer saw; each question asks one thing."""
+    assert sr.asks_for(WEBHOOK) == "work"
+    assert sr.asks_for(SLACK) == "work"
+    assert sr.asks_for(FEATURE) == "look"  # a settings page
+    assert sr.asks_for("Add dark mode") == "look"
+    st = sr.fresh(WEBHOOK)
+    asks = [sr.question(i, st["asks"])["ask"] for i in range(len(sr.WORK_QUESTIONS))]
+    assert "How should it look?" not in asks
+    assert "What should happen when it fails?" in asks
+    for qs in sr.ASKS.values():
+        assert 1 <= len(qs) <= 5
+        assert {q["note"] for q in qs} == {"for", "look", "safe"}
+        for q in qs:
+            # One question: one "?", no "and" joining two asks.
+            assert q["ask"].count("?") == 1 and ", and " not in q["ask"], q["ask"]
+    n = sr.notes(WEBHOOK, {"fails": "Stop and tell me"}, "work")
+    assert n["look"] == "No new screen. When it fails: Stop and tell me."
+
+
+def test_a_webhook_is_interviewed_with_the_work_questions(home):
+    _grace(home, 5)
+    e = _one_new(home, WEBHOOK)
+    _flush(home)
+    leg = _leg(home, e["id"])
+    assert leg["start"]["question"]["ask"] == "Who is it for?"
+    leg = _press(home, e, "answer", q="for", text="Everyone who uses it")
+    assert leg["start"]["question"]["id"] == "fails"
+
+
+def test_a_screen_named_as_the_place_is_not_a_screen_to_make():
+    """ "Add a loading spinner to the dashboard" changes the dashboard: a
+    small start (round8's walk starts it with two other lines, at once). A
+    screen that is the thing made still makes it a feature."""
+    assert sr.size("Add a loading spinner to the dashboard")["size"] == sr.SMALL
+    assert sr._parts("add a loading spinner to the dashboard") == {}
+    assert sr.size("Fix the typo on the pricing page")["size"] == sr.SMALL
+    got = sr.size("add a new tab to the dashboard for saved reports")
+    assert got["size"] == sr.FEATURE and got["why"] == (
+        "This looks like a feature: a screen"
+    )
+    assert sr.size(FEATURE)["size"] == sr.FEATURE
+
+
+def test_add_dark_mode_sizes_as_a_feature():
+    got = sr.size("Add dark mode")
+    assert (
+        got["size"] == sr.FEATURE
+        and got["why"] == "This looks like a feature: a new look"
+    )
+    assert sr.size("fix the dark mode contrast on the buttons")["size"] == sr.SMALL
+
+
+def _flight(started, worked=False, cursor=0, state="running", plan=sr.ROUTE_ID):
+    return {
+        "id": "fl1",
+        "plan_id": plan,
+        "plan_name": "Start right",
+        "session": "add-slack-export-note",
+        "state": state,
+        "cursor": cursor,
+        "started": started,
+        "steps": [{"id": "s1", "kind": "agent", "title": "Write the checks first"}],
+        "step_states": {
+            "s1": {
+                "state": "running",
+                "since": started,
+                "note": "waiting for the agent to start",
+                "detail": {"worked_at": started + 5} if worked else {},
+            }
+        },
+    }
+
+
+def test_a_route_whose_agent_never_began_says_so_after_five_minutes():
+    now = 10_000.0
+    assert sr.STALL_S == 300
+    assert sr.stalled(_flight(now - 60), now) == ""  # a minute: starting
+    words = sr.stalled(_flight(now - 20 * 60), now)
+    assert words == (
+        "add-slack-export-note has not started: its agent has not begun the "
+        "first stop in 20 min"
+    )
+    # Working on its checks for long is fine; so is any later stop, a paused
+    # route, or another route.
+    assert sr.stalled(_flight(now - 3600, worked=True), now) == ""
+    assert sr.stalled(_flight(now - 3600, cursor=1), now) == ""
+    assert sr.stalled(_flight(now - 3600, state="paused"), now) == ""
+    assert sr.stalled(_flight(now - 3600, plan="builtin:bugfix"), now) == ""
+
+
+def test_the_stalled_route_is_a_needs_you_card_with_what_to_do():
+    from backend.web.core import decisions as D
+
+    now = 10_000.0
+    ctx = D._Ctx(
+        {"add-slack-export-note": {"title": "add-slack-export-note"}},
+        {},
+        {},
+        D.DEFAULT_WORDS,
+        now,
+    )
+    cards = sr.stalled_cards(ctx, [_flight(now - 20 * 60), _flight(now - 30)])
+    assert len(cards) == 1
+    c = cards[0]
+    assert c["headline"].startswith("add-slack-export-note has not started: ")
+    assert c["band"] == "trouble" and c["kind"] == "couldnt_start"
+    assert "Open it and look at its window" in c["look_at"]["text"]
+    assert c["yes"]["label"] == "Open it" and c["_acts"]["yes"][0]["method"] == "OPEN"
+    assert c["no"]["label"] == "Stop the route"
+    assert c["_acts"]["no"][0]["path"] == "/api/flights/fl1/cancel"
+    # Left once ("Leave it closed"): not again.
+    assert sr.stalled_cards(ctx, [_flight(now - 20 * 60)], dismissed=[c["id"]]) == []
+
+
+def test_needs_you_gathers_the_stalled_route_card(monkeypatch):
+    from backend.web.core import decisions as D
+    from backend.web.core import flights as _flights
+
+    fl = _flight(1.0)
+    monkeypatch.setattr(_flights, "list_flights", lambda include_finished=False: [fl])
+    gaps = []
+    got = D.decisions(gaps=gaps)
+    assert "start_right" not in gaps
+    assert any(
+        c["headline"].startswith("add-slack-export-note has not started") for c in got
+    )
+
+
+def test_homes_line_says_a_stalled_route_has_not_started(home, monkeypatch):
+    _grace(home, 5)
+    e = _one_new(home, FEATURE)
+    _press(home, e, "full")
+    leg = _press(home, e, "yes")
+    session = leg["start"]["session"]
+    fl = dict(_flight(1.0), session=session)
+    monkeypatch.setattr(home.home_rt, "_flights_now", lambda: [fl])
+    leg = _leg(home, e["id"])
+    assert leg["start"]["stalled"].startswith(session + " has not started: ")
+    assert "Open it and look at its window" in leg["start"]["stalled_how"]
+    monkeypatch.setattr(home.home_rt, "_flights_now", lambda: [])
+    assert "stalled" not in _leg(home, e["id"])["start"]
+
+
+def test_new_sessions_plan_starts_a_new_feature_new_and_offers_the_fit(
+    home, monkeypatch
+):
+    """In New session mode a new feature is new work: its card starts new
+    (and is sized), the session that fits stays offered ("may do this
+    already · Continue there"). A change to what exists still continues."""
+    rt = home.home_rt
+    sure = [
+        {
+            "title": "pdf-receipts",
+            "name": "pdf-receipts",
+            "computer": "",
+            "state": "idle",
+            "sure": "yes",
+            "why": "It works on receipts",
+            "score": 5,
+        }
+    ]
+    monkeypatch.setattr(rt, "_fits", lambda line, here, rows, request: list(sure))
+    got = home.post("/api/home/plan", json={"text": WEBHOOK}).json()["items"][0]
+    assert got["action"] == "new" and got["fits"][0]["title"] == "pdf-receipts"
+    got = home.post(
+        "/api/home/plan", json={"text": "make the csv export handle refunds"}
+    ).json()["items"][0]
+    assert got["action"] == "continue"

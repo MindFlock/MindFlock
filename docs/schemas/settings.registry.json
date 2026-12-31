@@ -6291,7 +6291,7 @@
       "section": "health",
       "card": "This computer",
       "label": "Put idle agents to sleep after",
-      "help": "Frees an unwatched agent's memory; it wakes when you open it. 0 is never",
+      "help": "Frees an unwatched agent's memory; it wakes on your next message. 0 is never",
       "control": "number",
       "default": 45,
       "scope": "computer",

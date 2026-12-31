@@ -137,8 +137,11 @@ function Head({ page }: { page: ProjectPage }) {
 
 // ---- 2. the lede -------------------------------------------------------------------
 
-function Lede({ page }: { page: ProjectPage }) {
+function Lede({ page, onPropose }: { page: ProjectPage; onPropose?(): void }) {
   const l = page.lede;
+  // No finish line yet: the lede says so, with the one press that sets it
+  // (fault 13); the When line ("no finish line to measure against") goes.
+  const none = !page.statements.length;
   const text = l.sentences.map((s) => s.text).join(" ");
   // Only what a reader needs from the foot: how old it is when a computer
   // is not answering ("as of 3 h ago (mac-mini is off)").
@@ -168,13 +171,18 @@ function Lede({ page }: { page: ProjectPage }) {
           )
         ).flatMap((el, i) => (i ? [" ", el] : [el]))}
       </p>
-      {page.estimate && (
+      {page.estimate && !(none && page.estimate.kind === "no_finish") && (
         <p className={"pj-estimate is-" + page.estimate.kind}>
           <span className="pj-estimate-head">When:</span> <b>{page.estimate.short}</b>: {page.estimate.basis}.
         </p>
       )}
       <p className="pj-lede-foot pj-quiet">
         <span>{foot && foot[0].toUpperCase() + foot.slice(1) + "."}</span>
+        {none && onPropose && (
+          <button type="button" className={btnClass("primary", "sm")} id="pj-propose" onClick={onPropose}>
+            Propose a finish line
+          </button>
+        )}
         <button type="button" className={btnClass("secondary", "sm")} onClick={() => void copyText(text).then((ok) => toast(ok ? "Copied." : "Couldn't copy: select the words instead."))}>
           <Icon name="copy" size={12} />
           Copy
@@ -454,13 +462,14 @@ function Work({ page, projects }: { page: ProjectPage; projects: readonly Pick<L
 // ---- the page ------------------------------------------------------------------------------
 
 export function ProjectView({ page, projects }: { page: ProjectPage; projects: readonly Pick<ListRow, "id" | "name">[] }) {
+  const [proposing, setProposing] = useState(false);
   return (
     <article className="pj-page" data-project={page.id} data-word={page.state.word} aria-label={page.name}>
       <Head page={page} />
-      <Lede page={page} />
+      <Lede page={page} onPropose={proposing ? undefined : () => setProposing(true)} />
       <LimitLine page={page} />
       <Boxes page={page} />
-      <FinishLine page={page} />
+      <FinishLine page={page} editing={proposing} onEditing={setProposing} />
       <People page={page} />
       <Decisions page={page} />
       <Work page={page} projects={projects} />
