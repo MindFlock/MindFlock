@@ -298,6 +298,13 @@
   // called through `this` from the frame it queued
   // (tests/unit/test_mobile_press.py holds that); an xterm without it draws
   // as before.
+  // Rows are also drawn past _renderRows: every scroll asks the selection
+  // layer to redraw (xterm's onScroll → selection refresh, a frame later),
+  // and the DOM renderer draws every row for it; focus draws the cursor's
+  // row, clear() empties them. Output parsed during the press (xterm parses
+  // what came just before it in timed chunks) scrolled, and those drew all
+  // the same: one tap in 50 lost on a slow runner, 15 in 15 at 6× CPU. So
+  // those wait for the press too, the last of each, and run when it ends.
   function holdTermDraws(t) {
     var rs = t && t._core && t._core._renderService;
     if (!rs || typeof rs._renderRows !== "function") return;
@@ -306,6 +313,20 @@
       if (termLater("term-draw", function () { if (t === term) t.refresh(0, t.rows - 1); })) return;
       return draw.call(rs, start, end);
     };
+    [
+      ["handleSelectionChanged", "term-selection"],
+      ["handleFocus", "term-focus"],
+      ["handleBlur", "term-focus"],
+      ["clear", "term-clear"],
+    ].forEach(function (m) {
+      var own = rs[m[0]];
+      if (typeof own !== "function") return;
+      rs[m[0]] = function () {
+        var args = arguments;
+        if (termLater(m[1], function () { own.apply(rs, args); })) return;
+        return own.apply(rs, args);
+      };
+    });
   }
   function termWrite(sock, data) {
     if (sock !== ws || !term) return;

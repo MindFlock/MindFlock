@@ -193,6 +193,21 @@ def test_xterms_own_row_drawing_waits_for_the_press():
         in hold
     )
     assert "return draw.call(rs, start, end);" in hold
+    # Rows drawn past _renderRows wait too: each scroll redraws every row
+    # through the selection layer (15 taps in 15 lost at 6x CPU without it).
+    assert (
+        "this._onScroll.event((e=>{this.viewport.syncScrollArea(),this._selectionService.refresh()}))"
+        in xterm
+    )
+    assert "this.renderRows(0,this._bufferService.rows-1)" in xterm
+    for method, name in (
+        ("handleSelectionChanged", "term-selection"),
+        ("handleFocus", "term-focus"),
+        ("handleBlur", "term-focus"),
+        ("clear", "term-clear"),
+    ):
+        assert '["%s", "%s"],' % (method, name) in hold, method
+    assert "if (termLater(m[1], function () { own.apply(rs, args); })) return;" in hold
     # Output that comes during the press waits as well.
     assert (
         'if (termHeld.length || termLater("term-output", termFlush)) { termHeld.push(data); return; }'

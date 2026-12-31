@@ -959,7 +959,10 @@ is back on screen, and what you type in Reader goes through the server.
 A press in a session is not lost either: while a finger is down on a key,
 ‹ ›, a file in Files or a row of the sessions list, the terminal's new
 output, a diff that finished loading and what a poll brought wait, and are
-drawn the moment the press ends, as on Home. From a diff file, **Read the
+drawn the moment the press ends, as on Home. That includes the terminal's
+rows redrawn for output that arrived just before the press (each scroll
+redraws them through the selection layer), so a slow phone loses no tap
+on ^C while a command prints. From a diff file, **Read the
 whole file** (the row at its top) opens the file at its first change: find
 in it, go to a line, or search all files; its lines wrap under their
 numbers. Back, or its ‹, returns to the same diff file.

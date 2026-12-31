@@ -2793,6 +2793,18 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const LINE = "I fixed the login bug in the auth module today. The token check was off by one. Should I push it now?";
     const SENTS = ["I fixed the login bug in the auth module today.", "The token check was off by one.", "Should I push it now?"];
     check("speak: the AudioContext is running (the server's voice plays through it)", (await S(() => window.mfVoice.audioCtx && window.mfVoice.audioCtx.state)) === "running");
+    // This run's own delay from a sentence being made to its sound (the
+    // fetch, the decode, the start: 140 ms on a slow runner, 10 here):
+    // a sentence as long as sentence 1 said alone first (another one: the
+    // page keeps a clip it has made), so the line's first sound is judged
+    // with it taken off, not against a fixed number of milliseconds.
+    const CTRL = "I renamed the config file and updated the docs.";
+    if (CTRL.length !== SENTS[0].length) throw new Error("the control sentence must be as long as sentence 1");
+    const t0C = await S((one) => { window.__said = 0; window.__plays = []; const t = Date.now(); window.mfVoice.tts.speak(one).then(() => { window.__said = Date.now(); }); return t; }, CTRL);
+    await waitFor(pageS, () => window.__said > 0, 8000, "a sentence said alone");
+    const lagS = (await S(() => (window.__plays[0] ? window.__plays[0].at : 0))) - t0C - CTRL.length * state.speakMsPerChar;
+    state.speaks = [];
+    await S(() => { window.__plays = []; });
     const t0S = await S((line) => { window.__said = 0; const t = Date.now(); window.mfVoice.tts.speak(line).then(() => { window.__said = Date.now(); }); return t; }, LINE);
     await waitFor(pageS, () => window.__said > 0, 8000, "the line said");
     const playsS = await S(() => window.__plays.slice());
@@ -2803,8 +2815,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const clientS = sp.map((x) => x.client);
     check("speak: every /api/voice/speak carries this page's client id (one per page, 'm-…')", clientS.length === 3 && clientS.every((c) => typeof c === "string" && /^m-/.test(c) && c === clientS[0]), JSON.stringify(clientS));
     const firstSound = playsS.length ? playsS[0].at - t0S : -1, wholeMs = LINE.length * state.speakMsPerChar;
-    check("speak: the first sound starts once sentence 1 is made — not the whole line (" + firstSound + " ms; the whole line takes " + wholeMs + " ms to make)", playsS.length === 3 && firstSound >= SENTS[0].length * state.speakMsPerChar - 20 && firstSound < SENTS[0].length * state.speakMsPerChar + 250 && firstSound < wholeMs - 300, JSON.stringify({ firstSound, wholeMs, plays: playsS }));
-    console.log("  speak: first sound " + firstSound + " ms after speak() (sentence 1 takes " + SENTS[0].length * state.speakMsPerChar + " ms to make, the whole line " + wholeMs + " ms)");
+    // Waiting for the whole line would put it past wholeMs + lagS; sentence 1
+    // first puts it at its own make time + lagS, give or take 150 ms.
+    const makeS1 = SENTS[0].length * state.speakMsPerChar;
+    check("speak: the first sound starts once sentence 1 is made — not the whole line (" + firstSound + " ms, this run's make-to-sound delay " + lagS + " ms; sentence 1 takes " + makeS1 + " ms to make, the whole line " + wholeMs + " ms)", playsS.length === 3 && lagS >= -20 && firstSound >= makeS1 - 20 && firstSound - lagS < makeS1 + 150, JSON.stringify({ firstSound, lagS, makeS1, wholeMs, plays: playsS }));
+    console.log("  speak: first sound " + firstSound + " ms after speak(), " + lagS + " ms of it this run's make-to-sound delay (sentence 1 takes " + makeS1 + " ms to make, the whole line " + wholeMs + " ms)");
     check("speak: two ahead — sentences 1 and 2 asked for at once, 3 as 1 starts playing (a serial voice is never idle between sentences)", sp.length === 3 && sp[1].at - sp[0].at < 60 && sp[2].at >= playsS[0].at - 60 && sp[2].at < playsS[1].at, JSON.stringify({ sp, plays: playsS }));
     // Against the moment the sink reported the clip ended (headless Chrome's
     // timers can fire late or early; what matters is that the next clip
