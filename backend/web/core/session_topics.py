@@ -1108,17 +1108,20 @@ def _doc_of(row: dict, now: float, linked: Optional[dict] = None) -> dict:
     for at, gist in t.get("asked") or []:
         for w in terms(gist):
             _put(doc, w, W["asked"], ("asked", at, gist), at, now)
+    # Most of a record's words are new to its doc: those go straight in (as
+    # _put does with no entry yet), the rest through _put's comparison.
+    weight = W["words"]
     for w, (n, at) in (t.get("words") or {}).items():
-        _put(
-            doc,
-            w,
-            W["words"] * min(1.0, 0.6 + 0.2 * n),
-            ("asked", at, ""),
-            at,
-            now,
-        )
+        if w in doc:
+            _put(doc, w, weight * min(1.0, 0.6 + 0.2 * n), ("asked", at, ""), at, now)
+        else:
+            doc[w] = (weight * min(1.0, 0.6 + 0.2 * n), ("asked", at, ""), at)
+    weight = W["said"]
     for w, (n, at) in (t.get("said") or {}).items():
-        _put(doc, w, W["said"] * min(1.0, 0.6 + 0.2 * n), ("said", at), at, now)
+        if w in doc:
+            _put(doc, w, weight * min(1.0, 0.6 + 0.2 * n), ("said", at), at, now)
+        else:
+            doc[w] = (weight * min(1.0, 0.6 + 0.2 * n), ("said", at), at)
     for path, (op, n, at) in (t.get("files") or {}).items():
         for k in _file_keys(path):
             _put(
@@ -1344,6 +1347,17 @@ def _rank(
     # What a word is worth (its rarity, weak or not) is the same in every
     # doc that holds it: worked out once per word.
     hits_of: List[list] = [[] for _ in rows]
+    # How far each time has faded at ``now``: the same for every rank in the
+    # line (its time is one), so worked out once a line, not once a rank.
+    c = _CTX.get()
+    fades: Dict[Optional[float], float] = (
+        c.setdefault("_fades", {}).setdefault(now, {}) if c is not None else {}
+    )
+    # Each row's evidence and telling keys, summed as its hits are found (in
+    # the words' order, as a pass over each row's hits afterwards summed
+    # them): one pass over the hits, not two.
+    evs = [0.0] * len(rows)
+    tells_of = [0] * len(rows)
     for w, key, factor in fixed:
         holders = _holders(idx, key)
         df = len(holders)
@@ -1360,8 +1374,13 @@ def _rank(
         said = said[6:] if said.startswith("name2:") else said
         word = (key, factor, idf, weak, tells, said)
         for i in holders:
-            hits_of[i].append((word, docs[i][key]))
-    fades: Dict[Optional[float], float] = {}
+            hit = docs[i][key]
+            hits_of[i].append((word, hit))
+            fade = fades.get(hit[2])
+            if fade is None:
+                fade = fades[hit[2]] = faded(hit[2], now)
+            evs[i] += hit[0] * fade * idf * weak * factor
+            tells_of[i] += tells
     bonus: Dict[str, float] = {}
     if learned:
         want: Dict[str, int] = {}
@@ -1393,13 +1412,7 @@ def _rank(
     out = []
     for i, (r, hits) in enumerate(zip(rows, hits_of)):
         title = str(r["title"])
-        ev, keys = 0.0, 0
-        for (key, factor, idf, weak, tells, said), hit in hits:
-            fade = fades.get(hit[2])
-            if fade is None:
-                fade = fades[hit[2]] = faded(hit[2], now)
-            ev += hit[0] * fade * idf * weak * factor
-            keys += tells
+        ev, keys = evs[i], tells_of[i]
         mine = bool(title == here and here)
         score = ev
         if mine:

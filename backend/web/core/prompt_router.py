@@ -1786,19 +1786,41 @@ def _named_inside(text: str, rows: List[dict]) -> Tuple[Optional[dict], str]:
             return None, ""
     # A name the session had before it was renamed keeps reaching it for
     # good, unless a live session holds that name now.
-    live = {_name(r).split("::")[-1].lower() for r in rows}
     was = []
-    for r in rows:
-        for o in _former_names(r):
-            t = o.lower()
-            if t in live or not _distinct(o):
-                continue
+    for r, olds in _former_index(rows):
+        for t in olds:
             if t in low and re.search(r"(?<![\w-])@?%s(?![\w-])" % re.escape(t), low):
                 was.append(r)
                 break
     if len(was) == 1:
         return was[0], "name"
     return None, ""
+
+
+def _former_index(rows: List[dict]) -> List[Tuple[dict, List[str]]]:
+    """``(row, [former name lower])`` for the rows with a former name that
+    may still reach them (distinct, and no live session holds it now), in
+    the rows' order: once per list of rows within a typed line (every name
+    lookup in it asked every session's former names again)."""
+    line = _LINE.get(None)
+    key = ("was-index", id(rows))
+    if line is not None:
+        got = line.get(key)
+        if got is not None and got[0] is rows and got[1] == len(rows):
+            return got[2]
+    live = {_name(r).split("::")[-1].lower() for r in rows}
+    out = []
+    for r in rows:
+        olds = [
+            o.lower()
+            for o in _former_names(r)
+            if o.lower() not in live and _distinct(o)
+        ]
+        if olds:
+            out.append((r, olds))
+    if line is not None:
+        line[key] = (rows, len(rows), out)
+    return out
 
 
 # --- places ------------------------------------------------------------------- #
@@ -4765,19 +4787,18 @@ def _may_be_named(text: str, rows: List[dict]) -> List[dict]:
     words = set(_mk._toks(low))
     names = _name_index(tuple(str(r.get("title") or "") for r in rows))
     firsts = set()
+    ones = set()
     for w in words:
         firsts |= _firsts_for(w, names)
+        ones |= _ones_for(w, names)
     out = []
     for r, (parts, one) in zip(rows, names["rows"]):
         if not parts:
             continue
         if (
             parts[0] in firsts
-            or all(x in low for x in parts)
-            or (
-                len(one) >= 8
-                and any(len(w) >= len(one) - 1 and _alike_or_cut(w, one) for w in words)
-            )
+            or one in ones
+            or (parts[0] in low and all(x in low for x in parts[1:]))
         ):
             out.append(r)
     return out
@@ -4787,15 +4808,18 @@ def _may_be_named(text: str, rows: List[dict]) -> List[dict]:
 def _name_index(titles: tuple) -> dict:
     """Each title's name words and the name as one word, and the names'
     first words by length and by their first three letters."""
-    rows, by_len, by_start = [], {}, {}
+    rows, by_len, by_start, ones = [], {}, {}, {}
     for title in titles:
         parts = _mk._toks(title.split("::", 1)[-1].lower())
-        rows.append((parts, "".join(parts)))
+        one = "".join(parts)
+        rows.append((parts, one))
         if parts:
             p = parts[0]
             by_len.setdefault(len(p), set()).add(p)
             by_start.setdefault(p[:3], set()).add(p)
-    return {"rows": rows, "by_len": by_len, "by_start": by_start}
+        if len(one) >= 8:
+            ones.setdefault(len(one), set()).add(one)
+    return {"rows": rows, "by_len": by_len, "by_start": by_start, "ones": ones}
 
 
 def _firsts_for(w: str, names: dict) -> set:
@@ -4814,6 +4838,21 @@ def _firsts_for(w: str, names: dict) -> set:
         # 2·min/(sum) at least 0.8, as in _alike_or_cut.
         if 2 * min(lw, lp) >= 0.8 * (lw + lp):
             out |= {p for p in ps if p not in out and _alike_or_cut(w, p)}
+    return out
+
+
+def _ones_for(w: str, names: dict) -> set:
+    """The names written as one word (8 letters or more) that typed word
+    ``w`` may be a slip of (:func:`_alike_or_cut`), looked for only among
+    the lengths that could be: ``w`` at most one letter shorter, and a
+    length difflib could find alike (the startswith case is always one of
+    those). Once a word, not once a row (test_router_scale: a slip test
+    of 300 names at every word)."""
+    lw = len(w)
+    out = set()
+    for lo, os_ in names["ones"].items():
+        if lw >= lo - 1 and 2 * min(lw, lo) >= 0.8 * (lw + lo):
+            out |= {o for o in os_ if _alike_or_cut(w, o)}
     return out
 
 

@@ -5554,11 +5554,20 @@ latest main`) send the same words to each.
    alive; 235 session records with about 50,000 words; a full send
    history; lines in its shares by length: 8% up to 40 characters, 56%
    from 41 to 1000, 36% longer; `tests/unit/test_router_scale.py`), the
-   preview takes, at p95 on the CPU clock, 24 ms for lines of 41 to 1000
-   characters in the top box and 16 ms talking to one session (every
-   length under 25 ms either way; the bar is 0.8 of a calibration loop
-   timed in the same run, 31 ms here, so a runner slower at everything
-   gets a bar as much higher). Each session's words are kept between
+   preview takes on the CPU clock, measured 2026-12-31 on a machine where
+   the calibration loop takes about 31-34 ms: for lines of 41 to 1000
+   characters, 11 ms at p50 and 25-30 ms at p95 in the top box, 8 and
+   16-18 ms talking to one session; over 1000 characters (a pasted brief,
+   one piece) 7 and 10-12 ms; up to 40, 5 and 7-9 ms. The test holds two
+   bars per length, as shares of that loop timed in the same passes (so a
+   slower runner gets bars as much higher): the middle line close to
+   today's (0.48 of the loop for 41-1000, 0.31 over 1000), so a slower
+   path fails; and the slowest lines under 1.6 loops, about 50 ms, so no
+   one waits (the preview is feedback while typing; no one can tell 25 ms
+   from 40, and a 25 ms tail bar passed or failed by the runner's load).
+   Lines up to 40 characters have only the second bar: their middle line
+   is mostly the web framework. A passing run reports its room in its
+   warnings summary. Each session's words are kept between
    lines and indexed; within a typed line its ranks, names, candidates and
    routes are worked out once; a rank's reasons and facts only when read;
    a long pasted brief goes as one piece; the store is read once while it

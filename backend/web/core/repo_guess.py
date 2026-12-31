@@ -244,10 +244,10 @@ def _real(path: str) -> str:
     return os.path.realpath(path)
 
 
-def _history_rows(history: List[dict]) -> Tuple[tuple, Dict[str, int]]:
-    """``history`` as ``((row, words), …)`` and in how many rows each word
-    is: worked out once while the history stays the same (every typed line
-    asks again)."""
+def _history_rows(history: List[dict]) -> Tuple[tuple, Dict[str, int], dict]:
+    """``history`` as ``((row, words), …)``, in how many rows each word is,
+    and the rows each word is in (their places, in order): worked out once
+    while the history stays the same (every typed line asks again)."""
     key = tuple(
         (
             str(h.get("title") or ""),
@@ -262,8 +262,8 @@ def _history_rows(history: List[dict]) -> Tuple[tuple, Dict[str, int]]:
 
 
 @functools.lru_cache(maxsize=16)
-def _prepared_history(key: tuple) -> Tuple[tuple, Dict[str, int]]:
-    rows, df = [], {}
+def _prepared_history(key: tuple) -> Tuple[tuple, Dict[str, int], dict]:
+    rows, df, holders = [], {}, {}
     for title, task, repo, general, at in key:
         ws = frozenset(words(("%s %s" % (title, task)).replace("-", " ")))
         if not ws:
@@ -275,24 +275,45 @@ def _prepared_history(key: tuple) -> Tuple[tuple, Dict[str, int]]:
             "general": general,
             "at": at,
         }
-        rows.append((h, ws))
         for w in ws:
             df[w] = df.get(w, 0) + 1
-    return tuple(rows), df
+            holders.setdefault(w, []).append(len(rows))
+        rows.append((h, ws))
+    return tuple(rows), df, {w: tuple(i) for w, i in holders.items()}
+
+
+def _sharing(rows: tuple, at: dict, pset: set) -> Tuple[Dict[str, list], list]:
+    """The history rows that share a word with the prompt, in their order:
+    by repo, and the General ones. A row sharing none adds nothing to any
+    score, so only these are looked at (400 rows for each of 30 repos was
+    most of a guess, and a guess is asked per piece of a typed line)."""
+    hits = set()
+    for w in pset:
+        hits.update(at.get(w, ()))
+    by_repo: Dict[str, list] = {}
+    general: list = []
+    for i in sorted(hits):
+        h, ws = rows[i]
+        if h.get("general"):
+            general.append((h, ws))
+        else:
+            by_repo.setdefault(h["repo"], []).append((h, ws))
+    return by_repo, general
 
 
 def _idf_with(
     df: Dict[str, int], n: int, more: Iterable[Iterable[str]]
 ) -> Callable[[str], float]:
-    """:func:`_idf` over ``n`` documents counted in ``df`` and ``more``."""
-    df = dict(df)
+    """:func:`_idf` over ``n`` documents counted in ``df`` and ``more``
+    (``df`` is the history's, kept between lines: read, never copied)."""
+    extra: Dict[str, int] = {}
     for doc in more:
         n += 1
         for w in set(doc):
-            df[w] = df.get(w, 0) + 1
+            extra[w] = extra.get(w, 0) + 1
 
     def idf(w: str) -> float:
-        return math.log((n + 1.0) / (df.get(w, 0) + 0.5)) + 0.2
+        return math.log((n + 1.0) / (df.get(w, 0) + extra.get(w, 0) + 0.5)) + 0.2
 
     return idf
 
@@ -354,7 +375,8 @@ def guess(
 
     pwords = words(prompt)
     pset = set(pwords)
-    rows, hist_df = _history_rows(history)
+    rows, hist_df, hist_at = _history_rows(history)
+    sharing, sharing_general = _sharing(rows, hist_at, pset)
     readmes = {r: set(readme_of(r)) for r in cands}
     idf = _idf_with(hist_df, len(rows), readmes.values())
 
@@ -406,12 +428,8 @@ def guess(
             why = "“%s” is named in the prompt" % max(named, key=len)
         # 2. Like past sessions there.
         best_row, best_sim, hist, best_n = None, 0.0, 0.0, 0
-        for h, ws in rows:
-            if h.get("general") or h["repo"] != repo:
-                continue
+        for h, ws in sharing.get(repo, ()):
             shared = pset & ws
-            if not shared:
-                continue
             sim = sum(idf(w) for w in shared) * _decay(float(h.get("at") or 0), now)
             hist += sim
             if sim > best_sim:
@@ -447,12 +465,8 @@ def guess(
     # General: past General sessions, the computer/question vocabulary.
     g_score, g_why = 0.0, ""
     g_hist, g_best, g_row, g_n = 0.0, 0.0, None, 0
-    for h, ws in rows:
-        if not h.get("general"):
-            continue
+    for h, ws in sharing_general:
         shared = pset & ws
-        if not shared:
-            continue
         sim = sum(idf(w) for w in shared) * _decay(float(h.get("at") or 0), now)
         g_hist += sim
         if sim > g_best:
