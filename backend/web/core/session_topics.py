@@ -413,7 +413,11 @@ def _on_timer() -> None:
                 _write(path)
 
 
-def _save() -> None:
+def _save(at_once: bool = False) -> None:
+    """Write the store: at most every :data:`SAVE_EVERY_S` for the derived
+    words a send or a turn adds (a burst of sends is one write), but ``at_once``
+    for what a person did and the index can't read back — a correction, a
+    pick, a rename, a removal (a crash in those 2 s would lose it)."""
     data = _load()
     now = time.time()
     recs = data["records"]
@@ -431,6 +435,14 @@ def _save() -> None:
         return
     if _PENDING["path"] and _PENDING["path"] != path:
         _flush_locked()  # another store (a test's): the old one first
+    if at_once:
+        # Whatever waits goes with it: one write.
+        timer = _PENDING["timer"]
+        _PENDING["timer"] = _PENDING["path"] = None
+        if timer is not None:
+            timer.cancel()
+        _write(path)
+        return
     wait = SAVE_EVERY_S - (time.monotonic() - _LAST_WRITE[0])
     if wait <= 0 and _PENDING["timer"] is None:
         _write(path)
@@ -496,7 +508,7 @@ def rename_session(old: str, new: str) -> None:
         sig = data["signals"]
         for k in [k for k in sig if k.split("\t", 1)[0] == old]:
             sig[new + "\t" + k.split("\t", 1)[1]] = sig.pop(k)
-        _save()
+        _save(at_once=True)
 
 
 def on_removed(title: str, kept: Optional[bool] = None) -> None:
@@ -517,7 +529,7 @@ def on_removed(title: str, kept: Optional[bool] = None) -> None:
             recs[title]["closed_at"] = time.time()
         else:
             recs.pop(title, None)
-        _save()
+        _save(at_once=True)
 
 
 def attach(rows: Iterable) -> List[dict]:
@@ -699,7 +711,7 @@ def learn(text: str, away: str = "", to: str = "") -> None:
                 sig[k] = v  # newest last: the oldest go first
         while len(sig) > SIGNALS_MAX:
             sig.pop(next(iter(sig)))
-        _save()
+        _save(at_once=True)
 
 
 #: Picks remembered (a question answered by hand), newest last, at most
@@ -745,7 +757,7 @@ def remember_pick(
         ]
         picks.append({"terms": ws, "offered": offered, "pick": picked, "at": now})
         del picks[: max(0, len(picks) - PICKS_MAX)]
-        _save()
+        _save(at_once=True)
 
 
 def picked_before(
@@ -776,7 +788,7 @@ def picked_before(
 def clear_picks() -> None:
     with _LOCK:
         _load()["picks"] = []
-        _save()
+        _save(at_once=True)
 
 
 def place_key(place: Optional[dict]) -> str:
@@ -798,7 +810,7 @@ def place_key(place: Optional[dict]) -> str:
 def clear_signals() -> None:
     with _LOCK:
         _load()["signals"] = {}
-        _save()
+        _save(at_once=True)
 
 
 def signals() -> Dict[str, float]:

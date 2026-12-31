@@ -13,10 +13,16 @@ guard and take the runner out of it:
 * :func:`cheapest` — a cost budget: the least time over a few runs, on this
   process's CPU clock. A pause from elsewhere (another process on the core,
   a GC) lands on one run; code that is really slow is slow every run.
+* :func:`calibration_ms` — how fast this machine is at the typing path's
+  kind of work, measured in the test that sets a CPU bar: the bar is a share
+  of it, so a runner slower at everything is not read as slow code.
 """
 
 from __future__ import annotations
 
+import difflib
+import re
+import statistics
 import threading
 import time
 from typing import Any, Callable
@@ -67,3 +73,34 @@ def cheapest(
         fn()
         best = min(best, clock() - t0)
     return best
+
+
+#: Words for the calibration loop: names of sessions, as typed lines hold.
+_CALIB_WORDS = (
+    "worker api schema billing export flaky nightly deps search index "
+    "invoice parser login fix release notes theme toggle dark mode"
+).split()
+
+
+def calibration_ms(runs: int = 5) -> float:
+    """CPU ms (the clock of :func:`cheapest`) of a fixed loop of the work the
+    typing path does, regexes over a line and words compared with difflib:
+    the median of ``runs``. Pure CPU, no disk. About 31 ms on the machine
+    the router's bars were set on (test_router_seamless, test_router_scale);
+    a test measures it before and after its timed work and takes the slower,
+    as a machine busy during the run is slower at both."""
+    out = []
+    for _ in range(runs):
+        c0, n = time.process_time(), 0
+        for i in range(60):
+            line = " ".join(
+                _CALIB_WORDS[(i + k) % len(_CALIB_WORDS)] for k in range(12)
+            )
+            for w in _CALIB_WORDS:
+                n += len(re.findall(r"(?<![\w-])%s(?![\w-])" % re.escape(w), line))
+                for v in _CALIB_WORDS[:8]:
+                    n += difflib.SequenceMatcher(None, w, v).ratio() >= 0.8
+            n += len(sorted(set(line.split())))
+        out.append((time.process_time() - c0) * 1000)
+    assert n > 0
+    return statistics.median(out)

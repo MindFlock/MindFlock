@@ -8,7 +8,10 @@ Invented names and words.
 The bar (the lead, after the replay measured 1.3 s, then 88 ms, at p95 for
 41-1000 characters): under 25 ms p95 on the CPU clock for every length,
 both in the top box (Best place) and in Home talking to one session, asked
-at every pause in typing (``POST /api/dispatch/preview``, no model).
+at every pause in typing (``POST /api/dispatch/preview``, no model). The
+25 ms is this machine's: the bar is a share of a calibration loop measured
+in the same run (:data:`P95_PER_CALIB`), so a slower runner gets a bar as
+much higher as it is slower at the same work.
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+
+from tests._timing import calibration_ms
 
 #: Words the invented sessions and lines are made of.
 WORDS = """
@@ -98,6 +103,14 @@ N_HISTORY = 200
 N_LINES = 300
 SHARE_SHORT, SHARE_MID = 0.08, 0.56
 PASSES = 3
+#: The p95 bar as a share of the calibration loop (tests/_timing.py
+#: ``calibration_ms``) measured in the same test, as in test_router_seamless:
+#: 25 ms on this machine, where the loop takes 31 ms (the bar this test had
+#: as a fixed 25 ms). GitHub's runner is about 2.7 times slower at every
+#: bucket, the shortest lines too (p50 11.5 ms there for 4.0 here): the
+#: machine, not the code. A runner slower at the same work gets a bar to
+#: match, never a code path that got slower.
+P95_PER_CALIB = 0.8
 
 #: Each project's own words (its components, fields, flags): invented from
 #: syllables, 2000 of them. With the 330 words above only, every session's
@@ -408,6 +421,7 @@ def test_the_preview_stays_quick_at_a_real_computers_scale(scale):
     # A running server has its modules loaded and its stores read.
     client.post("/api/dispatch/preview", json={"text": "warm up"})
     report, worst = [], 0.0
+    before = calibration_ms()
     for talking in (False, True):
         best, by = measure(client, rows, lines, talking)
         p = {k: _p95(v) for k, v in by.items()}
@@ -429,5 +443,10 @@ def test_the_preview_stays_quick_at_a_real_computers_scale(scale):
                 "  %.1f ms  %d chars  %r"
                 % (took, len(text), text[:60].replace("\n", " "))
             )
+    # Measured again after: a machine busy during the run is slower at both,
+    # and the slower of the two sets the bar.
+    calib = max(before, calibration_ms())
+    bar = P95_PER_CALIB * calib
+    report.append("calibration %.1f ms, bar %.1f ms" % (calib, bar))
     print("\n".join(report))
-    assert worst < 25, "\n".join(report)
+    assert worst < bar, "\n".join(report)

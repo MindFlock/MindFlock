@@ -5556,7 +5556,9 @@ latest main`) send the same words to each.
    from 41 to 1000, 36% longer; `tests/unit/test_router_scale.py`), the
    preview takes, at p95 on the CPU clock, 24 ms for lines of 41 to 1000
    characters in the top box and 16 ms talking to one session (every
-   length under 25 ms either way). Each session's words are kept between
+   length under 25 ms either way; the bar is 0.8 of a calibration loop
+   timed in the same run, 31 ms here, so a runner slower at everything
+   gets a bar as much higher). Each session's words are kept between
    lines and indexed; within a typed line its ranks, names, candidates and
    routes are worked out once; a rank's reasons and facts only when read;
    a long pasted brief goes as one piece; the store is read once while it

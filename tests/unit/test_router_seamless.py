@@ -5,9 +5,6 @@
 from __future__ import annotations
 
 import datetime as _dt
-import difflib
-import re
-import statistics
 import time
 import types
 
@@ -15,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.web.core import message_kind as _mk
+from tests._timing import calibration_ms
 
 from . import router_seamless_corpus as C
 
@@ -49,37 +47,10 @@ def test_the_corpus_is_341_lines_with_a_third_held_out():
     assert not {c["text"] for c in parts["holdout"]} & C.SEEN
 
 
-#: Words for the calibration loop: names of sessions, as typed lines hold.
-_CALIB_WORDS = (
-    "worker api schema billing export flaky nightly deps search index "
-    "invoice parser login fix release notes theme toggle dark mode"
-).split()
-
 #: The CPU bar as a share of the calibration loop measured in the same test:
 #: 25 ms on the machine where the loop takes 31 ms (the bar this test had
 #: as a fixed 25 ms), more on a machine slower at the same work.
 CPU_P95_PER_CALIB = 0.8
-
-
-def _calibration_ms(runs: int = 5) -> float:
-    """CPU ms (the same clock as the corpus's cpu_p95) of a fixed loop of the
-    work the typing path does, regexes over a line and words compared with
-    difflib: the median of ``runs``. Pure CPU, no disk."""
-    out = []
-    for _ in range(runs):
-        c0, n = time.process_time(), 0
-        for i in range(60):
-            line = " ".join(
-                _CALIB_WORDS[(i + k) % len(_CALIB_WORDS)] for k in range(12)
-            )
-            for w in _CALIB_WORDS:
-                n += len(re.findall(r"(?<![\w-])%s(?![\w-])" % re.escape(w), line))
-                for v in _CALIB_WORDS[:8]:
-                    n += difflib.SequenceMatcher(None, w, v).ratio() >= 0.8
-            n += len(sorted(set(line.split())))
-        out.append((time.process_time() - c0) * 1000)
-    assert n > 0
-    return statistics.median(out)
 
 
 def test_measure(fleet):
@@ -89,11 +60,11 @@ def test_measure(fleet):
     # code was frozen (4ca2567c2); see docs/web-ui.md "How often it asks".
     parts = C.split()
     for name, ask_one_in in (("tune", 5), ("holdout", 4)):
-        before = _calibration_ms()
+        before = calibration_ms()
         res = C.run(fleet["client"], parts[name])
         # Measured again after: a machine busy during the run is slower at
         # both, and the slower of the two sets the bar.
-        calib = max(before, _calibration_ms())
+        calib = max(before, calibration_ms())
         print("\n%s\n%s\n%s" % (name, C.table(res), C.misses(res)))
         for r in sorted(res["rows"], key=lambda r: -r["ms"])[:3]:
             print("slow %.1f ms  %r" % (r["ms"], r["case"]["text"]))
