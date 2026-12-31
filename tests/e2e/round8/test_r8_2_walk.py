@@ -37,7 +37,15 @@ expect = pytest.importorskip("playwright.sync_api").expect
 #: counted; Shift+Enter in a text box is a "line" (it adds a line).
 COUNTER = r"""
 (() => {
-  const r = window.__r8 = { clicks: 0, keys: 0, typed: 0, lines: 0, log: [] };
+  const r = window.__r8 = { clicks: 0, keys: 0, typed: 0, lines: 0, log: [], opened: [] };
+  // A tab the page opens takes the keyboard: where it was then (a PR that
+  // arrived while the person typed in Home took four letters, CI).
+  const open = window.open;
+  window.open = function (...a) {
+    const el = document.activeElement;
+    r.opened.push([String(a[0]).slice(0, 80), el ? el.tagName + "." + String(el.className || "").slice(0, 40) : "", Date.now()]);
+    return open.apply(this, a);
+  };
   const what = (el) => {
     if (!el || !el.closest) return "";
     const b = el.closest("button, [role=menuitem], [role=menuitemcheckbox], [role=tab], a, li.inst, textarea, input");
@@ -279,8 +287,19 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             if i:
                 box.press("Shift+Enter")
             box.type(line)
-        # Every letter of every line, as typed.
+        # Every letter of every line, as typed. No tab opened by the page
+        # while the person typed (it takes the keyboard: offerUrl).
         typed = box.input_value()
+        opened = page.evaluate("() => window.__r8.opened")
+        while_typing = [
+            o for o in opened if o[1].split(".")[0] in ("TEXTAREA", "INPUT", "SELECT")
+        ]
+        assert not while_typing, (
+            "a tab opened while the person typed",
+            while_typing,
+            typed,
+            keys_log.story(page),
+        )
         assert typed == "\n".join(WALK_BURST), (typed, keys_log.story(page))
         plans = page.locator(".home-plans .home-plan")
         expect(plans).to_have_count(len(WALK_BURST), timeout=40_000)

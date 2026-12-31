@@ -47,6 +47,9 @@ export interface FileViewProps {
   /** Changes the open line again when it moves (a second "open at"). */
   seq?: number;
   onClose(): void;
+  /** A hand edit is in the file: whoever shows its diff loads it again
+   * (the Diff tab, so ← Changes shows the edit at once). */
+  onSaved?(): void;
   /** Opens another file of the workspace (a workspace search hit). */
   onOpen(path: string, line?: number): void;
   readOnly?: boolean;
@@ -229,6 +232,7 @@ export function FileView(p: FileViewProps) {
       const done = await saveLines(title, path, editing.start, editing.end, editing.text, doc.sha);
       setEditing(null);
       setSel(done.end >= done.start ? [done.start, done.end] : null);
+      p.onSaved?.();
       toast("Saved " + linesWord(done.start, Math.max(done.start, done.end)) + ". The agent is told with its next prompt.");
       await load();
     } catch (err) {

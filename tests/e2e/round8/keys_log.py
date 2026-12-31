@@ -3,7 +3,11 @@
 A letter missing from the box says nothing about why: another handler took
 it, the focus was elsewhere for a moment, or the box was put back to older
 text. start() watches the box from the page's side and story() tells which,
-for the assertion's message.
+for the assertion's message: a key that went elsewhere or was refused, an
+input refused before it went in, a key that reached the box and put nothing
+in, the focus moving, and any write to the box's value from code (React's
+own put-back included: a person's typing is not a write) with the text
+before and after it and who wrote it.
 """
 
 _WATCH = """(sel) => {
@@ -25,7 +29,34 @@ _WATCH = """(sel) => {
   document.addEventListener('focusout', (e) => { if (e.target === box) put('focus left', name(e.relatedTarget), who()); }, true);
   window.addEventListener('blur', (e) => { if (e.target === window) put('window blurred'); });
   window.addEventListener('error', (e) => put('error', String(e.message).slice(0, 200)));
+  // Writes to the value from code: around whatever setter the box has now
+  // (React's own tracker, which keeps working: every read and write still
+  // goes through it). Typing changes the value without this setter.
+  const own = Object.getOwnPropertyDescriptor(box, 'value') || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  Object.defineProperty(box, 'value', {
+    configurable: true,
+    enumerable: own.enumerable,
+    get() { return own.get.call(this); },
+    set(v) {
+      const was = own.get.call(this);
+      const now = String(v);
+      if (now !== was && !now.startsWith(was)) put('set from code', JSON.stringify(was.slice(-20)), JSON.stringify(now.slice(-20)), who());
+      own.set.call(this, v);
+    },
+  });
+  const typed = (window.__keysTyped = { keys: 0, inputs: 0 });
+  window.addEventListener('keydown', (e) => {
+    if (e.target === box && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      typed.keys++;
+      const before = typed.inputs;
+      setTimeout(() => { if (typed.inputs === before && !e.defaultPrevented) put('key put nothing in', e.key); }, 0);
+    }
+  }, true);
+  box.addEventListener('beforeinput', (e) => {
+    setTimeout(() => { if (e.defaultPrevented) put('input refused', e.inputType, String(e.data)); }, 0);
+  });
   box.addEventListener('input', () => {
+    typed.inputs++;
     const v = box.value;
     setTimeout(() => {
       const now = document.querySelector(sel);
@@ -41,4 +72,11 @@ def start(page, selector: str) -> None:
 
 
 def story(page) -> str:
-    return "\n".join(str(x) for x in page.evaluate("() => window.__keysLog || []"))
+    got = page.evaluate("() => [window.__keysLog || [], window.__keysTyped || {}]")
+    return "\n".join(
+        [
+            "keys to the box %(keys)s, inputs %(inputs)s"
+            % {"keys": got[1].get("keys"), "inputs": got[1].get("inputs")}
+        ]
+        + [str(x) for x in got[0]]
+    )

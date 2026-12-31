@@ -8,6 +8,7 @@ vendor's CLI.
 * find across the workspace opens a hit's file at its line;
 * a hand edit lands in the worktree, the Diff tab shows it, and the agent
   reads one line about it with its next prompt (typed into its terminal);
+* an edit made in the second the Diff tab opens is shown too;
 * a 20,000-line file opens and jumps to its end without a long frame;
 * Open in my editor runs the editor on that file at that line;
 * the checks strip's failed check and new review thread arrive without a
@@ -217,6 +218,41 @@ def test_a_hand_edit_is_saved_seen_in_the_diff_and_told_to_the_agent(
     assert "Keep their change; don't overwrite it.] carry on please" in flat, flat[
         -800:
     ]
+
+
+def test_an_edit_made_as_the_diff_tab_opens_is_shown(mf_server, page, open_app):
+    """The open Diff tab follows the worktree (lib/diffLive): its first ask
+    is the stamp it starts from. That ask waited a whole round when the tab
+    had just opened (its root was not known yet), so an edit made in that
+    second went into the starting stamp and was never shown: a hand edit
+    saved right after opening the file view stayed out of the diff (CI, a
+    slow runner). The edit here keeps the file's line count, so the row's
+    diff stats do not move: only the watch can bring it."""
+    wt, pane = _ready(page, mf_server, open_app, {"src/app.py": APP})
+    _changed_app(wt)
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if (_row(mf_server).get("diff_stat") or {}).get("additions") == 40:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("no diff stats: %r" % _row(mf_server))
+    # The page has the stats too (the tab's count): they do not move again.
+    expect(pane.locator("button.tile-tab[data-tab='diff']")).to_contain_text(
+        "1", timeout=30_000
+    )
+    _no_dialog(page)
+    _diff_tab(pane)
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 20 CHANGED by the agent")
+    ).to_be_visible(timeout=15_000)
+    text = (wt / "src" / "app.py").read_text()
+    (wt / "src" / "app.py").write_text(
+        text.replace("line 9 of the app", "line 9 edited just after")
+    )
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 9 edited just after")
+    ).to_be_visible(timeout=10_000)
 
 
 def test_a_20000_line_file_opens_without_freezing(mf_server, page, open_app):

@@ -37448,8 +37448,14 @@ function mergedText(name, base) {
 function hasPrSupport(c) {
 	return (c ?? caps()).github !== false;
 }
+function typingNow() {
+	const el = typeof document !== "undefined" ? document.activeElement : null;
+	if (!el) return false;
+	const tag = el.tagName;
+	return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable === true;
+}
 function offerUrl(url, msg, id) {
-	if (window.open(url, "_blank")) {
+	if (typingNow() ? null : window.open(url, "_blank")) {
 		toast(msg, {
 			duration: 6e3,
 			...id ? { id } : {}
@@ -149068,6 +149074,7 @@ function FileView(p) {
 			const done = await saveLines(title, path, editing.start, editing.end, editing.text, doc.sha);
 			setEditing(null);
 			setSel(done.end >= done.start ? [done.start, done.end] : null);
+			p.onSaved?.();
 			toast("Saved " + linesWord(done.start, Math.max(done.start, done.end)) + ". The agent is told with its next prompt.");
 			await load();
 		} catch (err) {
@@ -149501,6 +149508,11 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	const [pinned, setPinned] = (0, import_react.useState)(null);
 	const [reloading, setReloading] = (0, import_react.useState)(false);
 	const [rootEl, setRootEl] = (0, import_react.useState)(null);
+	const rootNow = (0, import_react.useRef)(null);
+	const rootRef = (0, import_react.useCallback)((el) => {
+		rootNow.current = el;
+		setRootEl(el);
+	}, []);
 	(0, import_react.useEffect)(() => {
 		const host = rootEl?.parentElement;
 		if (!host || typeof ResizeObserver === "undefined") return;
@@ -149567,8 +149579,6 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		file
 	]);
 	const [live, setLive] = (0, import_react.useState)(0);
-	const rootNow = (0, import_react.useRef)(null);
-	rootNow.current = rootEl;
 	(0, import_react.useEffect)(() => {
 		if (!active) return;
 		return watchDiff({
@@ -149630,7 +149640,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	});
 	if (view) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-diff-inner pane-file-view",
-		ref: setRootEl,
+		ref: rootRef,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileView, {
 			title,
 			path: view.path,
@@ -149638,7 +149648,8 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 			seq: view.seq,
 			base,
 			onClose: () => setView(null),
-			onOpen: openView
+			onOpen: openView,
+			onSaved: () => void load()
 		})
 	});
 	const onLineOpen = (ev) => {
@@ -149652,7 +149663,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	const failure = diffFailure(payload, error);
 	if (!payload && !failure && !switching) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "diff-loading muted",
-		ref: setRootEl,
+		ref: rootRef,
 		children: "Loading diff…"
 	});
 	const reloadButton = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -149718,7 +149729,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	})] });
 	if (!payload && !failure) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "pane-diff-inner",
-		ref: setRootEl,
+		ref: rootRef,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "diff-toolbar",
 			children: [
@@ -149738,7 +149749,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	});
 	if (failure || !payload) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "pane-diff-inner",
-		ref: setRootEl,
+		ref: rootRef,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "diff-toolbar",
 			children: [
@@ -149769,7 +149780,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	});
 	if (file) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-diff-inner",
-		ref: setRootEl,
+		ref: rootRef,
 		onDoubleClick: onLineOpen,
 		children: withNotes(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -149822,7 +149833,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	const long = diffIsLong(segments);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-diff-inner",
-		ref: setRootEl,
+		ref: rootRef,
 		onDoubleClick: onLineOpen,
 		children: withNotes(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {

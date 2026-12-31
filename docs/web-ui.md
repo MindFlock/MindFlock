@@ -2546,7 +2546,9 @@ the API (including the friendly 400 in this case) surface as toasts.
   under 700px reads Unified (Split's four columns crush the code there). The
   open tab reloads when the session's diff stats move, within a second or
   two of an edit while it is on screen (it asks `…/diff-stamp` every 1.2 s,
-  `lib/diffLive.ts`; a hidden tab or window asks nothing), and on **↻**. A diff
+  `lib/diffLive.ts`; a hidden tab or window asks nothing; its first ask goes
+  out as the tab opens, so an edit in that first second is not taken for
+  where the tab stands), on a hand edit saved in the file view, and on **↻**. A diff
   past 2,500 lines draws only the files near the view (each other file holds
   an empty box of its height), so a 200-file diff opens and scrolls like a
   small one; a note's jump draws its file first. Each
@@ -3738,7 +3740,10 @@ it is about in front, even from Needs you (`EventToasts` `openSession`).
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
-and *Merged <name> into <base>*.
+and *Merged <name> into <base>*. A PR that opens while you type (in Home's
+box, a terminal, any field) never opens its tab over your typing: a new tab
+takes the keyboard, and the letters typed next went to it. The toast says
+*… — click to open* instead (`offerUrl`).
 After a ✕ the next row slides up under the pointer, so the row's ✕ ignores a
 second click within 400 ms. **Delete…** removes the worktree and its branch; the
 first click turns the item into an inline strip — *Deletes the folder and
