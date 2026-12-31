@@ -369,9 +369,12 @@ def _load() -> dict:
 #: this long on disk; memory is a help, never a failure.
 SAVE_EVERY_S = 2.0
 #: The write waiting for its turn: ``{"timer", "path"}``; and when the last
-#: write was (monotonic).
+#: write was (monotonic). Never yet: long ago, so the first change is written
+#: at once. Not 0: the monotonic clock counts from the machine's start, and a
+#: machine (a CI runner) started less than :data:`SAVE_EVERY_S` ago held even
+#: the first change back.
 _PENDING: dict = {"timer": None, "path": None}
-_LAST_WRITE = [0.0]
+_LAST_WRITE = [float("-inf")]
 
 
 def _write(path: str) -> None:
@@ -460,6 +463,7 @@ def reset() -> None:
     global _DATA
     with _LOCK:
         _flush_locked()
+        _LAST_WRITE[0] = float("-inf")
         _DATA = None
         _DF.clear()
         _NRECS[0] = 0

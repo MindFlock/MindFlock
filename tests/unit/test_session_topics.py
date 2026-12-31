@@ -534,7 +534,7 @@ def test_a_burst_of_sends_writes_the_store_once_now_and_once_after(monkeypatch):
 
     monkeypatch.setattr(fsutil, "atomic_write_json", counted)
     monkeypatch.setattr(st, "SAVE_EVERY_S", 0.4)
-    st._LAST_WRITE[0] = 0.0
+    st._LAST_WRITE[0] = float("-inf")
     for i in range(30):
         st.update(
             "api-auth",
@@ -574,7 +574,7 @@ def test_what_a_person_did_is_written_at_once(monkeypatch):
 
     monkeypatch.setattr(fsutil, "atomic_write_json", counted)
     monkeypatch.setattr(st, "SAVE_EVERY_S", 60.0)
-    st._LAST_WRITE[0] = 0.0
+    st._LAST_WRITE[0] = float("-inf")
     st.update("api-auth", lambda r: st.note_prompt(r, "token refresh", time.time()))
     st.update("api-auth", lambda r: st.note_prompt(r, "rotate keys", time.time()))
     assert len(writes) == 1  # the second waits its turn
@@ -591,14 +591,53 @@ def test_what_a_person_did_is_written_at_once(monkeypatch):
     assert len(writes) == 4
 
 
+@pytest.mark.parametrize("started", [5.0, 1e6])
+def test_the_first_change_is_written_at_once_however_long_the_machine_has_run(
+    tmp_path, monkeypatch, started
+):
+    """The monotonic clock counts from the machine's start: on one started
+    seconds ago (a CI runner) the first change was held back like the
+    rest, and a stop before the timer lost it."""
+    import os
+    import types
+
+    monkeypatch.setenv("MINDFLOCK_TOPICS_FILE", str(tmp_path / "topics.json"))
+    st.reset()  # as a process starts: nothing loaded, nothing written yet
+    base = time.monotonic()
+    clock = types.SimpleNamespace(
+        **{k: getattr(time, k) for k in dir(time) if not k.startswith("_")}
+    )
+    clock.monotonic = lambda: started + time.monotonic() - base
+    monkeypatch.setattr(st, "time", clock)
+    monkeypatch.setattr(st, "SAVE_EVERY_S", 600.0)
+    try:
+        st.update("api-auth", lambda r: st.note_prompt(r, "token refresh", time.time()))
+        assert os.path.exists(st.store_path())
+        st.update("api-auth", lambda r: st.note_prompt(r, "rotate keys", time.time()))
+        assert st._PENDING["timer"] is not None  # the second waits its turn
+    finally:
+        st.reset()
+
+
 _SIGTERM_CHILD = r"""
-import os, sys, time
+import os, sys, time, types
 sys.path.insert(0, %(root)r)
 from backend.web.core import session_topics as st
+# A machine started seconds ago, as a CI runner often is: its monotonic
+# clock (counted from the start) is under SAVE_EVERY_S.
+_base = time.monotonic()
+st.time = types.SimpleNamespace(
+    **{k: getattr(time, k) for k in dir(time) if not k.startswith("_")}
+)
+st.time.monotonic = lambda: 5.0 + time.monotonic() - _base
 st.SAVE_EVERY_S = 600.0
 st.update("api-auth", lambda r: st.note_prompt(r, "token refresh", time.time()))
 st.update("api-auth", lambda r: st.note_prompt(r, "quarterlyexport wording", time.time()))
-assert st._PENDING["timer"] is not None, "the second change should wait"
+print(
+    "ready: first change on disk %%s, second waiting %%s"
+    %% (os.path.exists(st.store_path()), st._PENDING["timer"] is not None),
+    flush=True,
+)
 
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
@@ -652,14 +691,26 @@ def test_a_sigterm_to_the_server_writes_the_waiting_change(tmp_path, lifespan_fl
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
+
+    def on_disk() -> str:
+        # The api-auth record as written; nothing written reads as nothing.
+        if not store.exists():
+            return ""
+        return json.dumps(json.loads(store.read_text())["records"].get("api-auth"))
+
     try:
+        # The child's own word that the first change is on disk and the
+        # second waits, said before it serves: not a guess at its timing.
+        ready = p.stdout.readline().decode()
+        assert ready.startswith("ready:"), ready + p.stdout.read().decode()
+        assert "first change on disk True, second waiting True" in ready, ready
         until = time.time() + 30
         while not os.path.exists(uds) and time.time() < until:
             assert p.poll() is None, p.stdout.read().decode()
             time.sleep(0.05)
         assert os.path.exists(uds), "the child never served"
         # Before the stop only the first change is on disk.
-        assert "quarterlyexport" not in store.read_text()
+        assert "token" in on_disk() and "quarterlyexport" not in on_disk()
         p.send_signal(signal.SIGTERM)
         out = p.communicate(timeout=30)[0].decode()
     finally:
@@ -668,8 +719,7 @@ def test_a_sigterm_to_the_server_writes_the_waiting_change(tmp_path, lifespan_fl
         shutil.rmtree(short, ignore_errors=True)
     # Ended by the signal uvicorn re-raised: no atexit ran.
     assert p.returncode == -signal.SIGTERM, out
-    words = json.dumps(json.loads(store.read_text())["records"]["api-auth"])
-    assert ("quarterlyexport" in words) is lifespan_flush, out
+    assert ("quarterlyexport" in on_disk()) is lifespan_flush, out
     if lifespan_flush:
         from backend.web import server
 
