@@ -623,7 +623,10 @@ def test_w5_every_row_says_where_its_commits_are(env):
     c, _ = holding.put(nest, "t", repo=repo)
     items = {i["id"]: i for i in holding.summary()["items"]}
     # Leftovers, next (2): the repository's name, not its path.
-    assert items[a["id"]]["commits"] == holding.K_COMMITS_IN % os.path.basename(repo)
+    # ... then what Put back does with its branch (test_holding).
+    assert items[a["id"]]["commits"].split("; ")[0] == holding.K_COMMITS_IN % (
+        os.path.basename(repo)
+    )
     assert items[a["id"]]["clone"] is False
     assert (
         items[b["id"]]["commits"]

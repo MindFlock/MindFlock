@@ -3778,11 +3778,17 @@ takes the keyboard, and the letters typed next went to it. The toast says
 After a ✕ the next row slides up under the pointer, so the row's ✕ ignores a
 second click within 400 ms. **Delete…** ends the session for good and moves its
 worktree whole to [Left over](#tidy-up-left-over-sessions) (Put back there returns it; its
-branch goes too, unless it has commits that are nowhere else); the
+branch goes too, unless it has commits that are nowhere else; its commits stay
+in the repository either way); the
 first click turns the item into an inline strip — *Ends the session and moves
 its folder to Left over, uncommitted changes and all; Put back there returns
-it. Its branch “<branch>” goes too. The session itself can't be brought back:
-use Close to keep it.* The toast after it says where the folder went —
+it. Its branch “<branch>” goes too; its commits stay in the repository, and
+Put back brings the branch back. The session itself can't be brought back:
+use Close to keep it.* Left over's row says the same from its side: *Its
+commits stay in the <repo> repository; Put back puts it on its branch <branch>
+again* (or that the branch moved on, or is checked out in another folder, so
+Put back leaves it on its commit, and then its result line names a branch to
+make: *git switch -c <branch>-2*). The toast after it says where the folder went —
 *Deleted <name>: its folder is in Left over* (and a branch that stays, when
 one does) — and its **Open Left over** button opens that tab (a session of
 another computer: *… in Left over on <computer>*, no button). (an in-place session: *Removes this session. Its folder and

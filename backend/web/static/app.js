@@ -37923,9 +37923,9 @@ var MOVES_ONE = "Ends the session and moves its folder to Left over, uncommitted
 function deleteConfirmText(inst, risk) {
 	if (inst?.in_place) return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
 	const branch = inst?.branch ? " “" + inst.branch + "”" : "";
-	if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. The session itself can't be brought back: use Close to keep it.";
+	if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. The session itself can't be brought back: use Close to keep it.";
 	if (risk) return MOVES_ONE + " " + riskLine([risk]) + " The session itself can't be brought back: use Close to keep it.";
-	return MOVES_ONE + " Its branch" + branch + " goes too. The session itself can't be brought back: use Close to keep it.";
+	return MOVES_ONE + " Its branch" + branch + " goes too; its commits stay in the repository, and Put back brings the branch back. The session itself can't be brought back: use Close to keep it.";
 }
 function deleteMenuTitle(inst) {
 	return inst?.in_place ? "Removes it from MindFlock; its folder and branch stay (asks first)" : "Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
@@ -37935,9 +37935,9 @@ function deleteManyConfirmText(insts, risks) {
 	const inPlace = insts.filter((i) => i.in_place).length;
 	if (inPlace === insts.length) return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
 	const moves = "Ends these sessions and moves their folders to Left over" + (inPlace ? " (the " + inPlace + " working in place keep theirs)" : "") + ", uncommitted changes and all; Put back there returns them.";
-	if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed. The sessions themselves can't be brought back: use Close to keep them.";
+	if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed; their commits stay in the repository either way. The sessions themselves can't be brought back: use Close to keep them.";
 	if (risks && risks.length) return moves + " " + riskLine(risks, true) + " The sessions themselves can't be brought back: use Close to keep them.";
-	return moves + " Their branches go too. The sessions themselves can't be brought back: use Close to keep them.";
+	return moves + " Their branches go too; their commits stay in the repository, and Put back brings each branch back. The sessions themselves can't be brought back: use Close to keep them.";
 }
 var askDeleteNow = null;
 function setAskDelete(ask) {

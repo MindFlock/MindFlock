@@ -655,6 +655,34 @@ def test_a_branch_that_moved_on_is_left_alone_and_a_free_name_offered(env):
     )
 
 
+def test_the_row_says_what_put_back_will_do_with_its_branch(env):
+    # Delete's question and the row say the same: the commits stay in the
+    # repository, and Put back brings the branch back, unless it can't.
+    entry, path = closed(env, "w1")
+    head = git(path, "rev-parse", "HEAD")
+    assert ft.tidy(entry, usage(env), person=True)["ok"]
+    rec = holding.find(path)
+    repo = os.path.basename(env["repo"].rstrip(os.sep))
+
+    def row():
+        return {i["id"]: i for i in holding.summary()["items"]}[rec["id"]]["commits"]
+
+    back = "Its commits stay in the %s repository; Put back puts it on its branch u/w1 again"
+    assert row() == back % repo
+    git(env["repo"], "branch", "-D", "u/w1")  # deleted: Put back makes it again
+    assert row() == back % repo
+    git(env["repo"], "branch", "u/w1", head + "~1")
+    assert row().endswith(
+        "its branch u/w1 has moved on since, so Put back leaves it on its commit"
+    )
+    git(env["repo"], "branch", "-f", "u/w1", head)
+    other = os.path.join(env["root"], "u", "other")
+    git(env["repo"], "worktree", "add", "-q", other, "u/w1")
+    assert row().endswith(
+        "its branch u/w1 is checked out in another folder, so Put back leaves it on its commit"
+    )
+
+
 # ------------------------------------------------------------- the readings
 
 

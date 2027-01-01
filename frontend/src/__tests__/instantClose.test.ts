@@ -121,7 +121,7 @@ describe("Delete keeps a branch whose commits are nowhere else (judge 10 daily 5
     expect(keptBranchText(check.sessions, true)).toBe("");
     // Not known yet: it never promises the branch goes.
     expect(deleteConfirmText({ branch: "me/a" }, "checking")).toBe(
-      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” goes too, unless it has commits that are not merged or pushed. The session itself can't be brought back: use Close to keep it."
+      "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it. Its branch “me/a” goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. The session itself can't be brought back: use Close to keep it."
     );
     const two = [check.sessions[0], { title: "b", branch: "me/b", commits: 3 }];
     expect(deleteManyConfirmText([{}, {}], two)).toBe(

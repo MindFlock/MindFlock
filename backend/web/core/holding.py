@@ -2977,8 +2977,36 @@ def _clone_words(rec: dict) -> str:
         # path, four lines on a phone); Put back's title has the folder's.
         # Not "under Commits kept": a held folder's pin is listed there
         # only once it goes to the Trash.
-        return K_COMMITS_IN % os.path.basename(_repo_name(repo))
+        words = K_COMMITS_IN % os.path.basename(_repo_name(repo))
+        branch = _branch_words(rec)
+        return words + ("; " + branch if branch else "")
     return ""
+
+
+K_BRANCH_BACK = "Put back puts it on its branch %s again"
+K_BRANCH_MOVED = "its branch %s has moved on since, so Put back leaves it on its commit"
+K_BRANCH_ELSEWHERE = (
+    "its branch %s is checked out in another folder, so Put back leaves it "
+    "on its commit"
+)
+
+
+def _branch_words(rec: dict) -> str:
+    """What Put back will do with the branch it was on, as the row says it
+    (the same check as :func:`_put_back`): back on it (made again if it was
+    deleted), or left on its commit because the branch moved on or is
+    checked out elsewhere. "" when it was on no branch."""
+    repo = str(rec.get("repo") or "")
+    branch = str(rec.get("detached_from") or "")
+    head = str(rec.get("head") or "")
+    if not (repo and branch and head and os.path.isdir(repo)):
+        return ""
+    why = _branch_free(repo, branch, head, str(rec.get("path") or ""))
+    if not why or why == K_BRANCH_GONE % branch:
+        return K_BRANCH_BACK % branch
+    if why == "its branch %s has moved on" % branch:
+        return K_BRANCH_MOVED % branch
+    return K_BRANCH_ELSEWHERE % branch
 
 
 def _repo_name(repo: str) -> str:

@@ -349,7 +349,7 @@ describe("the row menu ends a session in exactly two ways", () => {
     // uncommitted work, Put back returns it, the branch goes, and only the
     // session can't come back — Close is the keeping alternative.
     expect(del.confirm).toContain("Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.");
-    expect(del.confirm).toContain("goes too. The session itself can't be brought back: use Close to keep it.");
+    expect(del.confirm).toContain("goes too; its commits stay in the repository, and Put back brings the branch back. The session itself can't be brought back: use Close to keep it.");
     expect(del.confirm).not.toContain("can't be undone");
     // Already asked (the strip): it deletes for real.
     expect(read("lib/sessionMenu.ts")).toContain("run: (how?: DeleteHow) => deleteSession(title, true, how)");

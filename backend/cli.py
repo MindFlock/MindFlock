@@ -387,14 +387,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "delete",
         parents=[server_opts],
         help="delete sessions: stop the agent and move the worktree to Left "
-        "over (the branch goes too, unless it has commits that are nowhere else)",
+        "over (the branch goes too, unless it has commits that are nowhere else; "
+        "its commits stay in the repository)",
         description="Delete one or more sessions on the running server: the "
         "agent is stopped and the session ends for good; its worktree moves "
         "whole to Left over, uncommitted work and all: Put back there (or "
         "`mindflock leftovers put-back`) returns it, Move to Trash there sends "
         "it to your Trash. The branch "
         "goes too, unless it has commits that are not merged or pushed: then "
-        "it stays, unless --delete-branch. Asks y/N on a terminal, and "
+        "it stays, unless --delete-branch. Either way its commits stay in the "
+        "repository, and Put back brings the branch back. Asks y/N on a "
+        "terminal, and "
         "refuses without --yes when stdin is not one. TITLE may be any "
         "unambiguous prefix.",
     )
@@ -2248,7 +2251,9 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                         plural,
                         listed,
                         (
-                            "Branches go too, even with commits that are nowhere else."
+                            "Branches go too, even with commits that are "
+                            "nowhere else; their commits stay in the repository "
+                            "and Put back brings a branch back."
                             if getattr(args, "delete_branch", False)
                             else "A branch with commits that are not merged or "
                             "pushed stays."
