@@ -114,3 +114,134 @@ def test_no_test_makes_a_folder_under_a_literal_temp_root():
             if _MAKES.search(code):
                 bad.append("%s:%d: %s" % (rel, n, line.strip()))
     assert not bad, "use tests/short_tmp.py:\n" + "\n".join(bad)
+
+
+# 3. On Debian and Ubuntu ``vim`` is a link to ``vim.basic`` (``python3`` to
+#    python3.13, ``editor`` to vim.basic): a card said "vim.basic", a word a
+#    person doesn't know. It says what was typed when the program file is
+#    only that word's link target; the file still decides what it is.
+
+
+def _stand_in(d, real="vim.basic"):
+    """A program file ``real`` with the links ``vim`` → it and ``editor`` →
+    ``vim``, as Debian's alternatives make them."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if not shutil.which("cc"):
+        pytest.skip("no C compiler to make a stand-in program")
+    exe = os.path.join(d, real)
+    with open(exe + ".c", "w") as f:
+        f.write("#include <unistd.h>\nint main(void){sleep(300);return 0;}\n")
+    subprocess.run(["cc", "-o", exe, exe + ".c"], check=True, capture_output=True)
+    os.symlink(real, os.path.join(d, "vim"))
+    os.symlink("vim", os.path.join(d, "editor"))
+    return os.path.realpath(exe)
+
+
+def test_a_linked_name_is_shown_as_typed(tmp_path, monkeypatch):
+    from backend.web.core import session_reap as sr
+
+    d = str(tmp_path)
+    exe = _stand_in(d)
+    monkeypatch.setenv("PATH", d + os.pathsep + os.environ.get("PATH", ""))
+    assert sr.shown_name(exe, "vim -u NONE -N") == "vim"
+    assert sr.shown_name(exe, "editor notes.txt") == "editor"
+    assert sr.shown_name(exe, os.path.join(d, "vim") + " x") == "vim"
+    assert sr.shown_name(exe, "vim.basic") == "vim.basic"
+    assert sr.shown_name(exe, "") == "vim.basic"
+    # A command line that only says vim names nothing it doesn't lead to.
+    other = os.path.join(d, "other")
+    os.symlink("/bin/sh", other)
+    assert sr.shown_name(exe, other) == "vim.basic"
+    assert sr.shown_name(exe, "nano x") == "vim.basic"
+    assert sr.shown_name("", "vim") == ""
+
+
+def _orphan(argv0):
+    """Start ``argv0`` with no parent of ours (as a pane's program is) → pid."""
+    import subprocess
+
+    out = subprocess.run(
+        ["sh", "-c", '"$0" >/dev/null 2>&1 </dev/null & echo $!', argv0],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return int(out.strip())
+
+
+def _gone(pid):
+    import signal
+
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def test_a_running_linked_editor_is_spared_by_its_file_and_shown_as_typed(tmp_path):
+    import subprocess
+    import time
+
+    from backend.web.core import session_reap as sr
+
+    d = str(tmp_path)
+    _stand_in(d)
+    pid = _orphan(os.path.join(d, "vim"))
+    try:
+        deadline = time.time() + 5
+        while not sr.command(pid) and time.time() < deadline:
+            time.sleep(0.05)
+        assert sr.command(pid) == "vim.basic"  # the program file
+        why = sr.never_ended([pid])[pid]
+        assert why == sr.W_KEPT % ("an editor", "vim"), why
+    finally:
+        _gone(pid)
+
+
+def test_a_program_named_vim_basic_typed_as_such_keeps_its_name(tmp_path):
+    import subprocess
+    import time
+
+    from backend.web.core import session_reap as sr
+
+    d = str(tmp_path)
+    exe = _stand_in(d)
+    pid = _orphan(exe)
+    try:
+        deadline = time.time() + 5
+        while not sr.command(pid) and time.time() < deadline:
+            time.sleep(0.05)
+        assert sr.never_ended([pid])[pid] == sr.W_KEPT % ("an editor", "vim.basic")
+    finally:
+        _gone(pid)
+
+
+def test_a_close_lists_a_linked_editor_as_typed(tmp_path):
+    """The capture a close makes records the typed name beside the program
+    file; the row left running and its why show the typed one."""
+    import subprocess
+    import time
+
+    from backend.web.core import session_reap as sr
+
+    d = str(tmp_path)
+    exe = _stand_in(d)
+    p = subprocess.Popen([os.path.join(d, "vim")], stdin=subprocess.DEVNULL)
+    try:
+        deadline = time.time() + 5
+        while not sr.command(p.pid) and time.time() < deadline:
+            time.sleep(0.05)
+        start = 0.0
+        name = sr.shown_name(exe, os.path.join(d, "vim"))
+        tree = [{"pid": p.pid, "start": start, "exe": exe, "name": name}]
+        ok, left = sr.judge([(p.pid, start)], {"tree": tree})
+        assert ok == [] and len(left) == 1, left
+        assert left[0]["command"] == "vim"
+        assert left[0]["why"] == sr.W_KEPT % ("an editor", "vim")
+    finally:
+        p.kill()
+        p.wait(timeout=10)

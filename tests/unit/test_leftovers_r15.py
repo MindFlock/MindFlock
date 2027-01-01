@@ -263,13 +263,12 @@ def test_a_background_sleep_is_named(shell_tab):
 def test_vim_open_is_named(shell_tab):
     if not shutil.which("vim"):
         pytest.skip("vim is not installed")
-    # Named by its program file, as every program is: vim on a Mac, vim.basic
-    # on Debian and Ubuntu (vim there is a link to it); an editor either way.
-    want = os.path.basename(os.path.realpath(shutil.which("vim")))
+    # Named as typed: on Debian and Ubuntu vim is a link to vim.basic, a
+    # name nobody knows (session_reap.shown_name).
     shell_tab["typed"]("vim -u NONE -N")
-    got = _programs(shell_tab["name"], [want])
+    got = _programs(shell_tab["name"], ["vim"])
     shell_tab["t"]["started"].extend(r["pid"] for r in got["running"])
-    assert _busy(shell_tab["name"])["programs"] == [want]
+    assert _busy(shell_tab["name"])["programs"] == ["vim"]
 
 
 @pytest.mark.parametrize("shell_tab", ALL, indirect=True)

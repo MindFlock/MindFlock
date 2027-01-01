@@ -118,6 +118,30 @@ def command(pid: int) -> str:
     return os.path.basename(_exe(pid))
 
 
+def shown_name(exe: str, cmd: str = "") -> str:
+    """The name a person knows a program by: the first word of its command
+    line (``vim``, ``python3``, ``editor``) when that word leads to the
+    program file only through links (Debian's vim is vim.basic, python3 is
+    python3.13), else the program file's own name. The file, never this
+    name, decides what a program is (:func:`kept_program`): a command line
+    that merely says ``vim`` names nothing it doesn't lead to."""
+    real = os.path.basename(exe or "")
+    words = str(cmd or "").split()
+    first = words[0].lstrip("-") if words else ""  # "-zsh": a login shell
+    typed = os.path.basename(first)
+    if not real or not typed or typed == real:
+        return real
+    import shutil
+
+    where = first if os.sep in first else shutil.which(typed)
+    try:
+        if where and os.path.realpath(where) == os.path.realpath(exe):
+            return typed
+    except (OSError, ValueError):
+        pass
+    return real
+
+
 # --------------------------------------------------------------------------- #
 # Reading processes
 # --------------------------------------------------------------------------- #
@@ -347,10 +371,15 @@ def capture(
     }
 
     def rec(pids):
-        return [
-            {"pid": p, "start": float(by_pid[p]["start"]), "exe": _exe(p)}
-            for p in sorted(pids)
-        ]
+        out = []
+        for p in sorted(pids):
+            exe = _exe(p)
+            r = {"pid": p, "start": float(by_pid[p]["start"]), "exe": exe}
+            name = shown_name(exe, str(by_pid[p].get("cmd") or ""))
+            if name and name != os.path.basename(exe):
+                r["name"] = name  # what the person typed (vim, not vim.basic)
+            out.append(r)
+        return out
 
     roots = sorted(p for p in pane_pids if p in by_pid)
     out = {
@@ -949,7 +978,9 @@ def shell_programs(tmux_name: str) -> Dict[str, List[dict]]:
         row = {
             "pid": pid,
             "start": float(r.get("start") or 0),
-            "command": os.path.basename(str(r.get("exe") or "")) or "process",
+            "command": str(r.get("name") or "")
+            or os.path.basename(str(r.get("exe") or ""))
+            or "process",
             "leader": pid in leaders,
         }
         (detached if pid in off else running).append(row)
@@ -1073,6 +1104,7 @@ def judge(
     tree = list((captured or {}).get("tree") or ())
     recs = tree + list((captured or {}).get("left") or ())
     recorded = {int(r["pid"]): str(r.get("exe") or "") for r in recs}
+    shown = {int(r["pid"]): str(r.get("name") or "") for r in recs}
     in_tree = {int(r["pid"]) for r in tree}
     off = {int(p) for p in (captured or {}).get("detached") or ()}
     serves = listening([p for p, _s in procs]) if own and procs else {}
@@ -1093,12 +1125,15 @@ def judge(
             why = W_UNREAD
         elif kept_program(name):
             why = kept_program(name)
+            if shown.get(pid):
+                why = why.replace("(%s)" % name, "(%s)" % shown[pid])
         elif on is None:
             why = W_UNSURE
         elif on:
             why = "it serves " + ", ".join(on)
         if why:
-            row = {"pid": pid, "start": start, "command": name, "why": why}
+            row = {"pid": pid, "start": start, "command": shown.get(pid) or name}
+            row["why"] = why
             row["serves"] = list(on or ())
             left.append(row)
         else:
@@ -1205,16 +1240,21 @@ def never_ended(
     out: Dict[int, str] = {}
     if not pids:
         return out
-    spared = _spared((rows() if table is None else table) or [])
+    table = (rows() if table is None else table) or []
+    spared = _spared(table)
+    cmds = {int(r["pid"]): str(r.get("cmd") or "") for r in table}
     serves = listening([p for p in pids if p not in spared])
     for pid in pids:
         on = serves.get(pid)
+        name = command(pid)
         if pid in spared:
             out[pid] = "a MindFlock server or what it started"
-        elif not command(pid):
+        elif not name:
             out[pid] = W_UNREAD
-        elif kept_program(command(pid)):
-            out[pid] = kept_program(command(pid))
+        elif kept_program(name):
+            # Judged by its program file, shown by what the person typed.
+            shown = shown_name(_exe(pid), cmds.get(pid, ""))
+            out[pid] = kept_program(name).replace("(%s)" % name, "(%s)" % shown)
         elif on is None:
             out[pid] = W_UNSURE
         elif on:
