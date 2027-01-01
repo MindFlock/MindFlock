@@ -5637,6 +5637,27 @@ def _focus_piece(
             and mine_ev < _topics.LIKELY_MIN
         ):
             return None
+    if (
+        sent_at
+        and _topics.sent_started_now()
+        and _topics.now_now() - sent_at <= STARTED_ASK_S
+        and _new_after_send(t, mine)
+    ):
+        # A moment after a send STARTED it, a task of its own that shares
+        # nothing with that first task: asked, a new session first (a second
+        # task is the usual case in that minute), never sent to either.
+        p = _held(
+            t,
+            "%s just started on other work, and this shares no words with it."
+            " Which is it?" % here,
+            "words",
+            [place_new(t, guess(t)), place_session(here)],
+        )
+        p["_only"] = True  # these two: no other session is offered
+        # Enter takes the first (the new session); the top box says both
+        # before it is pressed.
+        p["enter_first"] = True
+        return p
     if not sent_at and _edit_of_it(t, ranked, mine):
         # On screen, a code edit in generic words ("rename the variable",
         # "add a test"): the work in front of you, which no other session
@@ -5700,6 +5721,56 @@ def _edit_of_it(t: str, ranked: List[dict], mine: Optional[dict]) -> bool:
     return all(
         f is mine or f["keys"] < 1 or f["evidence"] < _topics.LIKELY_MIN for f in ranked
     )
+
+
+#: How long after a send that started a session (its first task) a line of
+#: new work of its own is asked rather than sent to it.
+STARTED_ASK_S = 120.0
+
+#: Words that carry a line on from the one before ("also ...", "and the
+#: empty case", "... instead", "... as well").
+_CARRIES_ON_RE = re.compile(
+    r"^\s*(?:also|and|plus|or)\b|\b(?:also|instead|as well)\b", re.I
+)
+#: Past this many words, or with a line break, a line is a note, a log or a
+#: brief, never "a new task" by these words alone.
+STANDS_ALONE_WORDS = 25
+
+
+def _new_after_send(t: str, mine: Optional[dict]) -> bool:
+    """Just after a send that started the session, whether ``t`` is new work
+    rather than a follow-up (:func:`new_after_send_why` says why not)."""
+    return not new_after_send_why(t, mine)
+
+
+def new_after_send_why(t: str, mine: Optional[dict]) -> str:
+    """ "" when ``t`` is new work of its own just after a send that started
+    the session (the desktop walk: "Speed up the login page", typed right
+    after "Add a dark mode toggle", went to the dark mode session), else
+    the first reason it is not, one word (scripts/qa/router_replay.py
+    counts them). A one-line task that opens with a work verb and names
+    things of its own, sharing nothing with that session (no key word, no
+    evidence): it does not point back (it, that, again, same), carry on
+    (also, and, instead), go on with it or speak of work under way without
+    naming it, and it is no generic code edit ("rename the variable")."""
+    t = str(t or "").strip()
+    if "\n" in t:
+        return "lines"
+    if not _WORK_VERB_RE.match(t):
+        return "verb"
+    if len(_repo_guess._WORD_RE.findall(t)) > STANDS_ALONE_WORDS:
+        return "long"
+    if _POINTS_BACK_RE.search(t) or _CARRIES_ON_RE.search(t):
+        return "back"
+    if vague(t) or _topics.goes_on(t) or _mk.is_question(t):
+        return "goes_on"
+    telling = [w for w in _repo_guess.words(t) if w not in COMMON_WORDS]
+    if len(telling) < 2 or all(w in _EDIT_WORDS for w in telling):
+        return "edit"
+    if mine and (mine["keys"] >= 1 or mine["evidence"] >= _topics.LIKELY_MIN):
+        return "fits"
+    said = set(_repo_guess.words(_topics.sent_text_now())) - COMMON_WORDS
+    return "shares" if said & set(telling) else ""
 
 
 #: "same as before but for invoices", "do the same for the report": the

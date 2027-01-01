@@ -217,17 +217,18 @@ FOLLOW_S = 300.0
 
 def _last_sent(
     rows: list, now: Optional[float] = None, person: Optional[str] = None
-) -> Tuple[str, float, str]:
-    """``(title, at, text)`` of the session the person's last message went
-    to, sent within :data:`FOLLOW_S` and still among ``rows``; ``("", 0,
-    "")`` otherwise. A line marked wrong (moved, undone elsewhere) is passed over:
+) -> Tuple[str, float, str, bool]:
+    """``(title, at, text, started)`` of the session the person's last
+    message went to, sent within :data:`FOLLOW_S` and still among ``rows``
+    (``started``: that message started it); ``("", 0, "", False)``
+    otherwise. A line marked wrong (moved, undone elsewhere) is passed over:
     its correction is the line after it. ``person``: only that person's
     lines (another person's send is never what this one follows)."""
     now = time.time() if now is None else now
     try:
         items = _pr.state()["items"]
     except Exception:  # noqa: BLE001 — no history: no follow-up
-        return "", 0.0, ""
+        return "", 0.0, "", False
     titles = {str(r.get("title") or "") for r in rows if isinstance(r, dict)}
     for it in reversed(items):
         at = float(it.get("at") or 0)
@@ -239,10 +240,10 @@ def _last_sent(
             continue
         target = str(it.get("target") or "")
         if target and target in titles:
-            return target, at, str(it.get("text") or "")
+            return target, at, str(it.get("text") or ""), bool(it.get("new"))
         if target:
             break
-    return "", 0.0, ""
+    return "", 0.0, "", False
 
 
 #: What "lately" is for the places a clueless question offers first.
@@ -284,10 +285,16 @@ def _focus(
     recent = _recent_sent(rows, person=person)
     if here:
         return {"here": here, "recent": recent}
-    title, at, said = _last_sent(rows, person=person)
+    title, at, said, started = _last_sent(rows, person=person)
     if not title:
         return {"here": "", "recent": recent}
-    return {"here": title, "sent_at": at, "sent_text": said, "recent": recent}
+    return {
+        "here": title,
+        "sent_at": at,
+        "sent_text": said,
+        "sent_started": started,
+        "recent": recent,
+    }
 
 
 #: A conversation in Home lapses to Best place after this long with nothing
@@ -3048,7 +3055,16 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     keep = ("quote", "text", "to", "confidence", "why", "how", "choices", "where")
     # The kind's rows (brief w130): a command, Ask, Open a session; only
     # when the router set them.
-    extra_keys = ("ask", "look", "look_tab", "command", "offer_help", "at")
+    # ``enter_first``: Enter takes its first choice (asked in the box).
+    extra_keys = (
+        "ask",
+        "look",
+        "look_tab",
+        "command",
+        "offer_help",
+        "at",
+        "enter_first",
+    )
     return JSONResponse(
         {
             "pieces": [

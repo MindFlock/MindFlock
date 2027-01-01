@@ -852,7 +852,16 @@ with helpers in `tests/_timing.py` and `frontend/src/__tests__/cpuTime.ts`:
    threads too) and `cheapestMs(run, tries)` (frontend). When CPU time is
    not to be had, compare with a baseline measured in the same run: the
    Home page's 1,200 kept entries cost less than twice its 80 drawn ones,
-   200 sky routes less than 32 times 50. Where the code's own clock decides
+   200 sky routes less than 32 times 50. A yardstick must be the same kind
+   of work as what it measures, about as long as one measured piece, and
+   timed beside it: a short loop held in the fastest cache moves with the
+   runner differently from work over a whole fleet's records (the router's
+   scale bar, as a share of such a loop, ran 0.33 to 0.54 on six Linux runs
+   while the router itself moved far less). `fleet_work_ms` is the router's
+   kind, and `test_router_scale.py` reads the router's own work (its part
+   of each preview, on the clock of the thread it runs on, without the web
+   framework a busy machine slows more) against the runs either side of
+   it. Where the code's own clock decides
    the outcome, give it a virtual one without touching the app: the phone
    speech scenarios run on a `Date.now`/`setTimeout` that jump to the next
    timer, and `mindflock wait` gets a `time` whose `sleep` moves it on.

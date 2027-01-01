@@ -177,3 +177,37 @@ describe("the server's command, in words the top box reads", () => {
     expect(p.command).toEqual({ verb: "reopen", title: "mac-mini::ledger-sync", back: true });
   });
 });
+
+describe("a task of its own a moment after a start: asked in the box, Enter takes the new session", () => {
+  // The lead's router rule (b): the server holds it with a new session
+  // first and the session just started second, and says Enter takes the
+  // first (`enter_first`).
+  const raw = {
+    quote: "Speed up the login page",
+    to: null,
+    why: "add-dark-mode just started on other work, and this shares no words with it. Which is it?",
+    choices: [
+      { kind: "new", repo_path: "/w/shop", repo_name: "shop" },
+      { kind: "session", title: "add-dark-mode" },
+    ],
+    enter_first: true,
+  };
+
+  it("the wire says so only for a new session first", () => {
+    expect(S.pieceOf(raw).enterFirst).toBe(true);
+    expect(S.pieceOf({ ...raw, choices: [...raw.choices].reverse() }).enterFirst).toBeUndefined();
+    expect(S.pieceOf({ ...raw, enter_first: undefined }).enterFirst).toBeUndefined();
+  });
+
+  it("Enter's row starts the new session with the question; Send names the session just started", () => {
+    const p = S.pieceOf(raw);
+    expect(TB.oneSendWords(p)).toBe("Start a new session");
+    expect(TB.enterLine("one", p, true)).toBe(raw.why);
+    expect(TB.hiddenDest("one", p)).toBe("new");
+    expect(S.leadOf(p)).toEqual({
+      session: "add-dark-mode",
+      why: "It just started; this sends your words there",
+      repo: { path: "/w/shop", name: "shop" },
+    });
+  });
+});

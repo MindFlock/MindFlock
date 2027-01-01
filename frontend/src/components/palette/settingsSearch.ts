@@ -292,6 +292,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     ],
   },
   {
+    key: "cleanup",
+    label: "Disk cleanup → Left over",
+    sub: "Deleted sessions' folders and what cleanup moved; Put back returns them",
+    terms: ["left over", "leftover", "leftovers", "put back", "put away", "deleted folder", "restore folder", "recover", "undelete"],
+    anchor: "#cleanup-left-over",
+  },
+  {
     key: "workspace",
     label: "Projects & git → Default live branch",
     sub: "The branch that means shipped, unless a repository sets its own",

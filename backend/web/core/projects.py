@@ -1221,6 +1221,24 @@ def _seen_at(data: dict, key: str, now: float, pending: Dict[str, float]) -> flo
     return now
 
 
+def _has_changes(row: dict) -> bool:
+    """Whether the session's folder holds changes against its base: its
+    diff-stat, committed or not, reads more than zero."""
+    d = row.get("diff_stat") if isinstance(row.get("diff_stat"), dict) else {}
+    u = d.get("uncommitted") if isinstance(d.get("uncommitted"), dict) else {}
+
+    def n(x: dict) -> int:
+        total = 0
+        for k in ("files", "additions", "deletions"):
+            try:
+                total += int(x.get(k) or 0)
+            except (TypeError, ValueError):
+                pass
+        return total
+
+    return n(d) + n(u) > 0
+
+
 def _session_fact(
     row: dict,
     item: dict,
@@ -1296,6 +1314,9 @@ def _session_fact(
     working = str(row.get("activity") or "") == "working" and not row.get(
         "device_quiet"
     )
+    # Work in its folder that is not merged: committed or not (the diff-stat
+    # the session menu reads for Push). Unknown (no stat) is none.
+    unshipped = not merged_at and _has_changes(row)
     touched = max(
         float(row.get("activity_since") or 0.0),
         float(row.get("created_at") or 0.0),
@@ -1312,6 +1333,7 @@ def _session_fact(
         "heard_at": float(row.get("device_heard") or 0.0) if row.get("device") else 0.0,
         "quiet": bool(row.get("device_quiet")),
         "working": working,
+        "unshipped": unshipped,
         "repo": W.clean(row.get("repo"), 120),
         "task": W.clean(row.get("task"), 600),
         "pr": pr,
@@ -1645,6 +1667,27 @@ def _board_list() -> dict:
     }
 
 
+def _ship_act(c: dict, rows: List[dict]) -> dict:
+    """The button when the work is done and not merged: ``{label, hash,
+    ship}``. The page opens the session's diff, where it ships (as the top
+    box's "ship X" does: nothing ships from here); ``hash`` is its card in
+    Needs you, for a page that does not know ``ship``."""
+    s = c["state"].get("ship") or {}
+    title = ""
+    lid = str(s.get("lineage_id") or "")
+    for r in rows:
+        if _lid(r) == lid:
+            title = str(r.get("title") or "")
+    if not title:
+        return _stuck_act(c, rows)
+    name = str(s.get("title") or title)
+    return {
+        "label": "Open %s to ship it" % name,
+        "hash": "#needs-you/%s" % title,
+        "ship": title,
+    }
+
+
 def _stuck_act(c: dict, rows: List[dict]) -> dict:
     """The button a Stuck project's "In the way" box carries: ``{label,
     hash}``. Nobody's move, so the person's: open the session the work
@@ -1697,7 +1740,9 @@ def _project_view(pid: str) -> dict:
             "hash": card["hash"],
             "if_no_answer": "it waits",
         }
-    if c["state"].get("word") == "stuck" or c["state"].get("why") in (
+    if c["state"].get("why") == "ship":
+        in_the_way["act"] = _ship_act(c, b["rows"])
+    elif c["state"].get("word") == "stuck" or c["state"].get("why") in (
         "agreed",
         "start",
     ):

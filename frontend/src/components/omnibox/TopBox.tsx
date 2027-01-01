@@ -1037,6 +1037,12 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (r.kind === "dispatch") {
       // An "@name" the server has not answered for yet: Enter waits.
       if (atWaiting) return;
+      // Asked here, a new session first: Enter starts it (through Home,
+      // with its wait and Undo), as the row below would.
+      if (onePiece?.enterFirst) {
+        wb.viewProps.onDo(DEST_ORDER.indexOf("new"));
+        return;
+      }
       void send(text);
       return;
     }
@@ -1317,8 +1323,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
  * while it goes to a session ("Goes to api-auth", with Wrong one? on it), so
  * the same place is never listed twice (judge 9, finding 6; the lead's
  * Ctrl+P note). */
-export function hiddenDest(mode: string, piece: Pick<Piece, "to"> | null | undefined): string {
+export function hiddenDest(mode: string, piece: Pick<Piece, "to" | "enterFirst"> | null | undefined): string {
   if (mode !== "one") return "";
+  // Enter starts the new session: it is not listed twice.
+  if (piece?.enterFirst) return "new";
   const k = piece?.to?.kind;
   return k === "new" ? "new" : k === "session" ? "send" : "";
 }
@@ -1345,6 +1353,7 @@ export function lookWords(tab: Piece["lookTab"], name: string): { label: string;
 /** The Enter row's words for one thought: a held one is not sent by Enter,
  * it asks where it goes ("Send it · Not sent yet" said two things). */
 export function oneSendWords(one: Piece | null): string {
+  if (one?.enterFirst) return "Start a new session";
   return one && !one.to && one.choices.length ? "Choose where it goes" : sendAllWords(1);
 }
 

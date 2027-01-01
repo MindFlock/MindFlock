@@ -7,13 +7,15 @@ Invented names and words.
 
 The bar (the lead, after the replay measured 1.3 s, then 88 ms, at p95 for
 41-1000 characters) was under 25 ms p95 on the CPU clock for every length.
-It is now two bars per length (:data:`P50_PER_CALIB`, :data:`P95_PER_CALIB`),
+It is now two bars per length (:data:`P50_PER_YARD`, :data:`P95_PER_YARD`),
 both in the top box (Best place) and in Home talking to one session, asked
 at every pause in typing (``POST /api/dispatch/preview``, no model): the
-middle line held close to what the code takes today, so a slower path
-fails, and the slowest lines under about 50 ms, so no one waits. Both are
-shares of a calibration loop timed in the same passes, so a slower runner
-gets bars as much higher as it is slower at the same work.
+router's own work on the middle line held close to what it takes today, so
+a slower path fails, and the whole preview's slowest lines under about
+50 ms, so no one waits. Both are
+shares of the same kind of work timed beside each preview
+(``tests/_timing.py`` ``fleet_work_ms``), so a runner slower at this work,
+for its CPU or for a neighbour on the core, gets bars as much higher.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import warnings
 import pytest
 from fastapi.testclient import TestClient
 
-from tests._timing import calibration_ms
+from tests._timing import fleet_work_ms
 
 #: Words the invented sessions and lines are made of.
 WORDS = """
@@ -112,34 +114,53 @@ class RouterScaleReport(UserWarning):
     """The scale preview's measurement: the loop's ms and every share."""
 
 
-#: The calibration loop runs once every this many previews, in the passes.
-CALIB_EVERY = 50
-#: The bars, as shares of the calibration loop (tests/_timing.py
-#: ``calibration_ms``: about 31 ms on the machine they were set on, more on
-#: a slower one), timed inside the same passes. Two per bucket, the median
-#: of the passes:
+#: The yardstick (``fleet_work_ms``) runs once every this many previews, in
+#: the passes; each preview is read against the two runs either side of it.
+YARD_EVERY = 5
+#: The bars, as shares of the yardstick: each line's ms over the mean of
+#: the two yardstick runs either side of it, the median of the passes. The
+#: yardstick is the router's own kind of work (a line's words looked up in
+#: every record of a fleet through small functions), about as long as a
+#: preview (about 9 ms on the machine the bars were set on), so what slows
+#: one slows the other.
 #:
-#: * p50, the regression guard, for the lines the router really works on
-#:   (41 to 1000 characters, over 1000): the middle line is steady, so its
-#:   bar sits close to what the code takes. Set 2026-12-31 from best place
-#:   (the heavier way): 0.33 of the loop for 41-1000 and 0.20 over 1000 on
-#:   a quiet machine, 0.38 and 0.25 at worst with two other processes
-#:   busy on the cores; each bar leaves that worst at 0.8 of it. A path a
-#:   good half slower fails here. Lines up to 40 characters have no p50
-#:   bar: their middle line is mostly the web framework and the test
-#:   client (about 3 ms of a 5 ms line), which a busy machine slows more
-#:   than it slows the loop; their p95 bar stays.
-#: * p95, "a person never waits": 1.6 loops, about 50 ms here, every
-#:   length. The preview is feedback while typing, asked at each pause: no
-#:   one can tell 25 ms from 40, and the tail held to 25 ms sat at 0.95 of
-#:   its bar, passing or failing by the runner's load. 41-1000 measured
-#:   0.75-0.85 of a loop (27-32 ms here), 0.54 of this bar at worst under
-#:   load.
+#: Until 2027-01-01 the yardstick was ``calibration_ms``, a 31 ms loop of
+#: regexes and difflib over a 12-word line, timed every 50 previews, held
+#: in the fastest cache, and the p50 read the whole preview. On six Linux
+#: runs the router took 18-25 ms (best place, 41-1000 p50) while that loop
+#: took 38-78 ms: the share ran 0.33-0.54, and the run whose loop was
+#: fastest failed a bar of 0.48 with the router in the middle of its range.
 #:
-#: A passing run says how much room it had: the loop's ms and every share,
-#: as a :class:`RouterScaleReport` warning in the run's warnings summary.
-P50_PER_CALIB = {"41-1000": 0.48, "over 1000": 0.31}
-P95_PER_CALIB = 1.6
+#: * p50, the regression guard, reads the router's own work: the preview's
+#:   ``_split`` (all ``prompt_router`` decides) on the clock of the thread
+#:   it runs on, without the web framework and the test client. Those are
+#:   about half of a long line's 5 ms, and a busy machine slows them more
+#:   than it slows the yardstick: read with them, a busy run and a router
+#:   twice as slow came within 10% of each other. For the lines the router
+#:   really works on (41 to 1000 characters, over 1000), each way its own
+#:   bar. Lines up to 40 characters have no p50 bar (about 2 ms of router).
+#: * p95, "a person never waits", reads the whole preview: 5.5 yardsticks,
+#:   about 50 ms here, every length (41-1000 at worst 2.9 of a yardstick,
+#:   about 27 ms, under load).
+#:
+#: Set 2027-01-01 (p50; best place 41-1000 / over 1000, talking 41-1000 /
+#: over 1000): quiet 0.68 / 0.31, 0.47 / 0.33; on the efficiency cores,
+#: where everything takes five times as long, 0.66 / 0.30, 0.40 / 0.28; the
+#: worst of 20 runs with ``yes > /dev/null`` on two cores and the machine
+#: otherwise busy 0.82 / 0.43, 0.54 / 0.43. With all of ``_split`` costing
+#: twice its CPU (the same code twice as slow): 1.48 / 0.70, 0.94 / 0.68
+#: quiet, 1.50 / 0.74, 0.95 / 0.75 busy. Each bar sits halfway between the
+#: worst busy run and the router twice as slow (their geometric mean): the
+#: busy run at 0.75-0.79 of it, twice as slow at 1.26-1.34 of it.
+#:
+#: A passing run says how much room it had: the yardstick's ms and every
+#: share, as a :class:`RouterScaleReport` warning in the run's warnings
+#: summary.
+P50_PER_YARD = {
+    "best place": {"41-1000": 1.10, "over 1000": 0.55},
+    "talking to one": {"41-1000": 0.70, "over 1000": 0.54},
+}
+P95_PER_YARD = 5.5
 
 #: Each project's own words (its components, fields, flags): invented from
 #: syllables, 2000 of them. With the 330 words above only, every session's
@@ -367,11 +388,26 @@ def scale(monkeypatch):
     monkeypatch.setattr(rt, "_guess", guess)
     monkeypatch.setattr(rt, "_likely", lambda rows: None)
     monkeypatch.setattr(rt, "_projects", lambda: projects)
+    # The router's own work, on the clock of the thread it runs on: the
+    # preview's ``_split`` (everything ``prompt_router`` decides), without
+    # the web framework and the test client around it.
+    router = {"ms": 0.0}
+    split = rt._split
+
+    def timed(*a, **k):
+        c0 = time.thread_time()
+        try:
+            return split(*a, **k)
+        finally:
+            router["ms"] += (time.thread_time() - c0) * 1000
+
+    monkeypatch.setattr(rt, "_split", timed)
     return {
         "client": TestClient(server.app),
         "rows": rows,
         "lines": lines,
         "now": now,
+        "router": router,
     }
 
 
@@ -394,14 +430,16 @@ def _p95(xs):
     return xs[max(0, int(len(xs) * 0.95) - 1)] if xs else 0.0
 
 
-def measure(client, rows, lines, talking: bool):
+def measure(client, rows, lines, talking: bool, router: dict):
     """Every line previewed once a pass, :data:`PASSES` passes, each preview
-    on this process's CPU clock; and the calibration loop (one run) every
-    :data:`CALIB_EVERY` previews, in the same passes, so a pass slowed by
+    on this process's CPU clock; and the yardstick (one run) every
+    :data:`YARD_EVERY` previews and at the end, so a moment slowed by
     another process's load is slowed on both. With ``talking``, Home's field
     talks to the session the line is typed into (``target``). After each
     line it is sent there, as a person goes on. ``[{"took": [ms per line],
-    "calib": [ms per run]}]``, one per pass."""
+    "router": [of it, the router's own ms, per line], "yard": [the
+    yardstick's ms either side of each line, their mean]}]``, one per
+    pass."""
     from backend.web.core import prompt_router as pr
     from backend.web.core import session_topics as st
 
@@ -409,17 +447,19 @@ def measure(client, rows, lines, talking: bool):
     alive = [r["title"] for r in rows if r["status"] != "closed"]
     passes = []
     for _pass in range(PASSES):
-        took, calib = [], []
+        took, own, runs = [], [], []
         here = rnd.choice(alive)
         for i, text in enumerate(lines):
-            if i % CALIB_EVERY == 0:
-                calib.append(calibration_ms(runs=1))
+            if i % YARD_EVERY == 0:
+                runs.append(fleet_work_ms())
             body = {"text": text}
             if talking:
                 body["target"] = here
+            router["ms"] = 0.0
             c0 = time.process_time()
             r = client.post("/api/dispatch/preview", json=body)
             took.append((time.process_time() - c0) * 1000)
+            own.append(router["ms"])
             assert r.status_code == 200, r.text
             pr.record(
                 {"text": text, "target": here, "how": "dispatch", "status": "sent"}
@@ -427,8 +467,12 @@ def measure(client, rows, lines, talking: bool):
             st.update(here, lambda rec, t=text: st.note_prompt(rec, t, time.time()))
             if len(text) > 40 and rnd.random() < 0.6:
                 here = rnd.choice(alive)  # on to another session
-        calib.append(calibration_ms(runs=1))
-        passes.append({"took": took, "calib": calib})
+        runs.append(fleet_work_ms())
+        yard = [
+            (runs[i // YARD_EVERY] + runs[i // YARD_EVERY + 1]) / 2
+            for i in range(len(lines))
+        ]
+        passes.append({"took": took, "router": own, "yard": yard, "runs": runs})
     return passes
 
 
@@ -439,8 +483,10 @@ def _median(xs):
 
 # message_kind's name finder tries a slip of every session's name at every
 # typed word (its own file: the change was sent as a patch, adding
-# ``_may_name``). Without it this fleet's 41-1000 lines are about twice as
-# slow.
+# ``_may_name``). Without it this fleet's 41-1000 lines were about twice as
+# slow; since then the rest of the path has grown cheaper, and without it
+# the whole preview is about 1.2 times as slow (2027-01-01), the router's
+# own work enough to fail its p50 bar (1.06 of it).
 @pytest.mark.xfail(
     not _named_is_filtered(),
     reason="needs message_kind's name pre-filter (_may_name)",
@@ -462,37 +508,48 @@ def test_the_preview_stays_quick_at_a_real_computers_scale(scale):
     buckets = ("up to 40", "41-1000", "over 1000")
     for talking in (False, True):
         way = "talking to one" if talking else "best place"
-        passes = measure(client, rows, lines, talking)
-        # Each pass against its own calibration runs: each bucket's p50 and
-        # p95 as shares of the loop, and the median of the passes.
-        shares, ms, calibs = {}, {}, []
-        for one in passes:
-            calib = _median(one["calib"])
-            calibs.append(calib)
-            by = {k: [] for k in buckets}
-            for text, took in zip(lines, one["took"]):
-                by[_bucket(text)].append(took)
-            for k, v in by.items():
-                for stat, val in (("p50", _median(v)), ("p95", _p95(v))):
-                    shares.setdefault((k, stat), []).append(val / calib)
-                    ms.setdefault((k, stat), []).append(val)
-        calib = _median(calibs)
+        passes = measure(client, rows, lines, talking, scale["router"])
+        # Each line against the yardstick beside it, the median of the
+        # passes: the p50 reads the router's own work (the regression
+        # guard), the p95 the whole preview (what a person waits for). The
+        # ms, for the report: each pass's bucket p50 and p95, their median.
+        of = {"p50": "router", "p95": "took"}
+        per_line = {
+            st: [
+                _median([p[key][i] / p["yard"][i] for p in passes])
+                for i in range(len(lines))
+            ]
+            for st, key in of.items()
+        }
+        shares, ms = {}, {}
+        for k in buckets:
+            mine = {
+                st: [x for x, t in zip(per_line[st], lines) if _bucket(t) == k]
+                for st in of
+            }
+            shares[k] = {"p50": _median(mine["p50"]), "p95": _p95(mine["p95"])}
+            for one in passes:
+                for st, key, how in (("p50", "router", _median), ("p95", "took", _p95)):
+                    v = [x for x, t in zip(one[key], lines) if _bucket(t) == k]
+                    ms.setdefault((k, st), []).append(how(v))
+        yards = [_median(p["runs"]) for p in passes]
+        yard = _median(yards)
         parts = []
         for k in buckets:
-            got = {st: _median(shares[(k, st)]) for st in ("p50", "p95")}
-            bars = {"p50": P50_PER_CALIB.get(k), "p95": P95_PER_CALIB}
+            got = shares[k]
+            bars = {"p50": P50_PER_YARD[way].get(k), "p95": P95_PER_YARD}
             for st in ("p50", "p95"):
                 if bars[st] is not None:
                     worst["%s %s %s" % (way, k, st)] = got[st] / bars[st]
 
             def said(st):
                 if bars[st] is None:
-                    return "%s %.1f ms (%.3f of the loop, no bar)" % (
+                    return "%s %.1f ms (%.3f of the yardstick, no bar)" % (
                         st,
                         _median(ms[(k, st)]),
                         got[st],
                     )
-                return "%s %.1f ms (%.3f of the loop, bar %.2f: %.2f of it)" % (
+                return "%s %.1f ms (%.3f of the yardstick, bar %.2f: %.2f of it)" % (
                     st,
                     _median(ms[(k, st)]),
                     got[st],
@@ -505,8 +562,9 @@ def test_the_preview_stays_quick_at_a_real_computers_scale(scale):
                 % (k, sum(_bucket(t) == k for t in lines), said("p50"), said("p95"))
             )
         report.append(
-            "%s; loop %.1f ms (passes %s):\n  %s"
-            % (way, calib, "/".join("%.1f" % c for c in calibs), "\n  ".join(parts))
+            "%s; yardstick %.1f ms (passes %s); p50 the router's own work,"
+            " p95 the whole preview:\n  %s"
+            % (way, yard, "/".join("%.1f" % c for c in yards), "\n  ".join(parts))
         )
         slowest = [min(p["took"][i] for p in passes) for i in range(len(lines))]
         for took, text in sorted(zip(slowest, lines), reverse=True)[:3]:
@@ -520,6 +578,7 @@ def test_the_preview_stays_quick_at_a_real_computers_scale(scale):
     # Shown in the warnings summary of a passing run too (a pass's output
     # is not), so a runner's log says how much room the pass had.
     warnings.warn(RouterScaleReport("\n".join(report)))
-    # The median pass, every bucket, both ways: p50 under its bar (the
-    # regression guard) and p95 under the never-waits bar.
+    # Every bucket, both ways: the router's p50 under its bar (the
+    # regression guard) and the whole preview's p95 under the never-waits
+    # bar.
     assert worst[top] < 1.0, "\n".join(report)

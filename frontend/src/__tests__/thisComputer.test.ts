@@ -323,7 +323,7 @@ describe("the bar item", () => {
   it("the computer item's This computer's details row opens the This computer popover", () => {
     expect(CMP_ITEM).toContain('open?.what === "details" && <ThisComputerPopover anchor={open.el}');
     expect(CMP_ITEM).not.toContain("MemoryPopAt");
-    expect(computerFooter(() => {})[1]).toMatchObject({ id: "this-computer", label: "This computer's details" });
+    expect(computerFooter(() => {})[2]).toMatchObject({ id: "this-computer", label: "This computer's details" });
   });
 
   it("no lazy chunk of its own", () => {

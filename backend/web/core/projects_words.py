@@ -160,6 +160,12 @@ def state_words(state: dict, count: dict, now: float) -> Dict[str, str]:
             "reason": "The finish line is agreed and no session is on it yet. "
             "Your move: start one.",
         }
+    if word == "you" and why == "ship":
+        return {
+            "label": "Waiting on you · %s" % age(now - since),
+            "reason": "%s has work that is not merged yet. Your move: ship it."
+            % _ship_name(state),
+        }
     if word == "you" and why == "agreed":
         return {
             "label": "Waiting on you · %s" % age(now - since),
@@ -302,6 +308,11 @@ def in_the_way_words(state: dict, count: dict, now: float) -> str:
             )
         if why == "start":
             return "In the way: no session is on it yet. Your move: start one."
+        if why == "ship":
+            return (
+                "In the way: %s has work that is not merged yet. Your move: "
+                "ship it." % _ship_name(state)
+            )
         if why == "agreed":
             return (
                 "In the way: no session has worked on it since the finish line "
@@ -324,6 +335,11 @@ def in_the_way_words(state: dict, count: dict, now: float) -> str:
     return state_words(state, count, now)["reason"]
 
 
+def _ship_name(state: dict) -> str:
+    """The session whose work waits to ship, by name (else "Its session")."""
+    return clean((state.get("ship") or {}).get("title"), 120) or "Its session"
+
+
 def in_the_way_box(state: dict, count: dict, now: float) -> str:
     """The In the way box's text: what is in the way and how long, without
     the "In the way:" and "Your move" its head already says (the lede says
@@ -332,6 +348,8 @@ def in_the_way_box(state: dict, count: dict, now: float) -> str:
     since = float(state.get("since") or 0.0)
     if word == "you" and state.get("why") == "start":
         return "No session is on it yet."
+    if word == "you" and state.get("why") == "ship":
+        return "%s has work that is not merged yet." % _ship_name(state)
     if word == "you" and state.get("why") == "agreed":
         return "No session has worked on it since it was agreed, %s ago." % age(
             now - since
@@ -798,19 +816,79 @@ def _order_parts(sentence: str) -> Optional[Tuple[str, List[str], List[str]]]:
     return _ORDERS[verb], head, place
 
 
+#: What "make X …" or "speed up X" can end on: a comparison or a plain
+#: quality, read only from these ("Make the login page load faster").
+_BETTER = frozenset(
+    (
+        "faster quicker smaller bigger larger shorter longer clearer simpler "
+        "easier lighter darker brighter safer cleaner smoother sharper wider "
+        "narrower taller louder quieter stronger better readable accessible "
+        "responsive optional configurable consistent visible sticky clickable "
+        "searchable sortable"
+    ).split()
+)
+#: The verb a quality may follow ("load faster", "run quicker").
+_DOES = frozenset("load run start open render respond scroll build sync".split())
+
+
+def _made_parts(sentence: str) -> Optional[Tuple[List[str], List[str], str]]:
+    """``(noun phrase words, verb words, quality)`` of "Make the login page
+    load faster" (``["the", "login", "page"], ["load"], "faster"``), "Make
+    the font bigger" and "Speed up the login page" (quality "faster");
+    None for anything else. The noun phrase is plain: one to four words,
+    no pronoun, no second action."""
+    words = sentence.split()
+    if len(words) < 3 or len(words) > 9 or any(ch in sentence for ch in '?"`/*:'):
+        return None
+    low = [w.lower().strip(".,!") for w in words]
+    if low[:2] == ["speed", "up"]:
+        head, does, quality = words[2:], [], "faster"
+    elif low[0] == "make" and low[-1] in _BETTER:
+        quality = low[-1]
+        does = [words[-2]] if low[-2] in _DOES else []
+        head = words[1 : len(words) - 1 - len(does)]
+    else:
+        return None
+    noun = [w for w in head if w.lower() not in _ARTICLES]
+    if not 1 <= len(noun) <= 4:
+        return None
+    if any(w.lower().strip(".,'") in _NOT_PLAIN | _PLACE_WORDS for w in head):
+        return None
+    return head, does, quality
+
+
+def _does(verb: str) -> str:
+    """ "load" -> "loads", "sync" -> "syncs", "refresh" -> "refreshes"."""
+    v = verb.lower()
+    return v + "es" if v.endswith(("s", "sh", "ch", "x")) else v + "s"
+
+
 def claim_from(sentence: str) -> str:
     """What will be true when the order in ``sentence`` is done, by a plain
     rule only: "Fix the login redirect on mobile" -> "The login redirect is
     fixed on mobile". ``""`` when the rule cannot do it safely (the caller
     then asks :data:`FINISH_QUESTION` instead of proposing a clumsy claim)."""
-    parts = _order_parts(clean(sentence, STATEMENT_CHARS).rstrip(".!"))
+    plain = clean(sentence, STATEMENT_CHARS).rstrip(".!")
+    made = _made_parts(plain)
+    if made is not None:
+        # "Make the login page load faster" -> "The login page loads faster".
+        head, does, quality = made
+        tail = [_does(does[0]), quality] if does else [_be(head), quality]
+        text = " ".join(head + tail)
+        return text[:1].upper() + text[1:]
+    parts = _order_parts(plain)
     if parts is None:
         return ""
     participle, head, place = parts
+    text = " ".join(head + [_be(head), participle] + place)
+    return text[:1].upper() + text[1:]
+
+
+def _be(head: List[str]) -> str:
+    """ "are" after a plural noun phrase ("flaky tests"), else "is"."""
     last = head[-1].lower()
     plural = last.endswith("s") and not last.endswith(("ss", "us", "is", "ics"))
-    text = " ".join(head + ["are" if plural else "is", participle] + place)
-    return text[:1].upper() + text[1:]
+    return "are" if plural else "is"
 
 
 def _whole_words(text: str) -> str:
@@ -832,6 +910,11 @@ def name_from(prompt: str, repo: str = "") -> str:
     text = gist(prompt, 200)
     if not text:
         return clean(repo, NAME_CHARS)
+    made = _made_parts(text)
+    if made is not None:
+        # "Make the login page load faster" -> "Faster login page".
+        noun = " ".join(w for w in made[0] if w.lower() not in _ARTICLES)
+        return clean(made[2][:1].upper() + made[2][1:] + " " + noun, NAME_CHARS)
     parts = _order_parts(text)
     if parts is not None:
         noun = [w for w in parts[1] if w.lower() not in _ARTICLES]

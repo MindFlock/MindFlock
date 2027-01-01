@@ -504,6 +504,26 @@ def project_state(
             "why": "start",
             "fact": fact("start", "No session is on it yet", 0.0, now),
         }
+    ship = [s for s in facts if s.get("unshipped")]
+    if ship and not late and agreed and total:
+        # Agreed, nothing working, and a session's work sits unmerged (done
+        # before the finish line was agreed, in the desktop walk): what is
+        # left is to ship it, not to send a session on it.
+        s = max(ship, key=lambda x: float(x.get("touched_at") or 0.0))
+        since = max(agreed_at, float(s.get("touched_at") or 0.0))
+        return {
+            "word": "you",
+            "since": since,
+            "whose_move": {
+                "who": "you",
+                "card": None,
+                "move": "ship",
+                "asked_at": since,
+            },
+            "why": "ship",
+            "ship": s,
+            "fact": fact("ship", "Its work is not merged yet", since, now, s),
+        }
     if facts and not late and agreed_at and touched <= agreed_at:
         # Agreed, and no open session has done anything since: agreeing tells
         # no session to start, so nothing went and stopped. The person's move

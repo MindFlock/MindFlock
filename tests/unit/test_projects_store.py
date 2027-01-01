@@ -493,6 +493,38 @@ def test_a_finish_line_just_agreed_waits_on_you_to_send_a_session_on_it(rows):
     assert again["state"]["word"] == "track" and "act" not in again["in_the_way"]
 
 
+def test_agreed_after_its_session_did_the_work_it_offers_to_ship_it(rows):
+    """The desktop walk: the session had done the work before "Sounds good";
+    the page said to send a session on it. Its work is there, unmerged: the
+    move is to ship it, and the button opens it to ship (its diff)."""
+    changed = {"files": 2, "additions": 14, "deletions": 3}
+    rows += [row("l1", "invoice-csv", activity_since=5000.0, diff_stat=changed)]
+    pid = P.make(name="Invoice export", sessions=["l1"], from_prompt="Fix the CSV")
+    P.edit_statements(pid, {"agree": True}, person=True)
+    P._bump()
+    view = P.project_view(pid)
+    assert view["state"]["word"] == "you"
+    assert view["state"]["whose_move"]["move"] == "ship"
+    assert view["in_the_way"]["text"] == "invoice-csv has work that is not merged yet."
+    assert view["in_the_way"]["act"] == {
+        "label": "Open invoice-csv to ship it",
+        "hash": "#needs-you/invoice-csv",
+        "ship": "invoice-csv",
+    }
+    # only uncommitted changes count too; none at all: send one on it
+    rows[0] = row(
+        "l1",
+        "invoice-csv",
+        activity_since=5000.0,
+        diff_stat={"files": 0, "uncommitted": {"files": 1}},
+    )
+    P._bump()
+    assert P.project_view(pid)["state"]["whose_move"]["move"] == "ship"
+    rows[0] = row("l1", "invoice-csv", activity_since=5000.0, diff_stat={"files": 0})
+    P._bump()
+    assert P.project_view(pid)["state"]["whose_move"]["move"] == "send"
+
+
 def test_single_session_offers_are_few_in_the_list_but_each_card_still_asks(rows):
     import time
 
