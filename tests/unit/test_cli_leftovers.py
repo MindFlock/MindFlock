@@ -85,6 +85,8 @@ class _Server:
             return self.empty(body)
         if path == "/api/leftovers/put-back":
             return self.put_back(body)
+        if path == "/api/leftovers/forget":
+            return {"forgot": list(body["ids"]), "kept": {}}
         raise AssertionError(path)
 
 
@@ -313,3 +315,58 @@ def test_one_clock_reading_for_the_whole_list(monkeypatch):
     }
     out = cli_leftovers.render(held)
     assert len(reads) == 1 and out.count("just now") == 2, out
+
+
+LOST = {
+    "id": "20270101-101000_d4_ac322d",
+    "name": "csv-export_18f6c2f1aae04c28",
+    "title": "csv-export",
+    "path": "/home/sam/.mindflock/worktrees/acme/csv-export_18f6c2f1aae04c28",
+    "words": "csv-export_18f6c2f1aae04c28: no longer where MindFlock put it in "
+    "the Trash (emptied, moved or can't be read)",
+    "repo": "/home/sam/src/acme-api",
+}
+
+
+def test_a_folder_no_longer_in_the_trash_is_listed_as_the_app_lists_it(server, capsys):
+    # The app's "No longer in the Trash" group: the terminal said "Nothing is
+    # put away" while git still kept the folder's note locked.
+    server.held = {"items": [], "count": 0, "bytes": 0, "lost": [LOST]}
+    code, out, _ = _run([], capsys)
+    assert code == 0 and cli_leftovers.K_NONE[:20] not in out
+    assert out.startswith("No longer in the Trash: 1.")
+    assert "  ac322d  csv-export" in out
+    assert (
+        "No longer where MindFlock put it in the Trash (emptied, moved or can't be "
+        "read). Its commits stay in the acme-api repository."
+    ) in " ".join(out.split())
+    assert "mindflock leftovers forget ID" in out
+    assert "put-back ID" not in out  # nothing put away to put back
+    assert max(len(ln) for ln in out.splitlines()) <= 80, out
+    # Beside folders put away: both groups, each with its own commands.
+    server.held = dict(HELD, lost=[LOST])
+    code, out, _ = _run([], capsys)
+    assert out.startswith("Put away: 3 folders")
+    assert "No longer in the Trash: 1." in out
+    assert "put-back ID" in out and "forget ID" in out
+
+
+def test_forget_asks_first_and_sends_the_name_the_row_showed(server, capsys):
+    server.held = {"items": [], "count": 0, "bytes": 0, "lost": [LOST]}
+    code, out, _ = _run(["forget", "ac322d"], capsys, tty=False)
+    assert code == 1 and not server.posts
+    assert "stops being a git checkout" in " ".join(out.split())
+    assert "Nothing forgotten. (No terminal to ask: add --yes.)" in out
+    code, out, _ = _run(["forget", "csv-export"], capsys, tty=True, answer="y\n")
+    assert code == 0
+    assert server.posts == [
+        (
+            "/api/leftovers/forget",
+            {"ids": [LOST["id"]], "seen": {LOST["id"]: LOST["name"]}},
+        )
+    ]
+    assert "Forgot csv-export. Its commits stay in the acme-api repository." in out
+    # A folder put away is not forgotten by its ID: forget is for the lost.
+    server.posts.clear()
+    code, _out, err = _run(["forget", "3f9a1c", "--yes"], capsys)
+    assert code == 1 and not server.posts and "nothing put away matches" in err

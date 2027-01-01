@@ -44,7 +44,7 @@ mindflock restart           # restart this install's server (onto whatever is in
 mindflock settings list     # every setting by its id, with its value, grouped like the Settings nav
 mindflock settings set ID VALUE  # …change one (get ID reads it, reset ID puts the default back)
 mindflock clean             # list leftover worktrees: size, which can go to Left over, why the rest stays (a dry run)
-mindflock leftovers         # the folders put away in Left over: size, age; put-back ID, trash ID
+mindflock leftovers         # the folders put away in Left over: size, age; put-back ID, trash ID, forget ID
 mindflock clean --collect   # …remove the provably safe ones now
 mindflock slot -- CMD ...   # run a heavy command (tests, builds) once a machine-wide slot is free
 mindflock --version         # print the installed version
@@ -453,7 +453,7 @@ knows its live sessions and serializes removals; with none, or with
 `--local`, it does the same work in-process from the files a stopped server
 would use (`state.json`, the recently-closed store, routes, runs, queues).
 
-### `mindflock leftovers [list [--json] | put-back ID... | trash ID... [--yes] [--anyway]]`
+### `mindflock leftovers [list [--json] | put-back ID... | trash ID... [--yes] [--anyway] | forget ID... [--yes]]`
 
 Left over's **Put away** from a terminal: the folders MindFlock moved whole
 into its holding folder — a deleted session's, one `mindflock clean` took,
@@ -461,8 +461,8 @@ one Left over put away. MindFlock deletes nothing: `put-back` moves a folder
 back to where it was, `trash` sends it to your Trash, where you can still get
 it back; it leaves the disk only when you empty the Trash. Through the running
 server only (`GET /api/leftovers`, `POST /api/leftovers/put-back`, `POST
-/api/leftovers/empty`: the same checks as the app's buttons); with none it says
-so. Every line fits 80 columns.
+/api/leftovers/empty`, `POST /api/leftovers/forget`: the same checks as the
+app's buttons); with none it says so. Every line fits 80 columns.
 
 ```
 Put away: 2 folders, 2.0 GB.
@@ -501,6 +501,19 @@ Move to Trash: mindflock leftovers trash ID
   it. Close it, or add --anyway" (exit 1); `--anyway` is the app's Move
   anyway. A folder with no Trash on its disk is never sent: the line says why
   and where it is.
+- A folder MindFlock sent to the Trash and no longer sees where it put it
+  there (the Trash was emptied, or it was moved) is listed as the app lists
+  it, under *No longer in the Trash: N.*, each with where its commits stay
+  (*Its commits stay in the acme-api repository.*), and the list ends with
+  `Forget: mindflock leftovers forget ID`. Until it is forgotten git keeps the
+  folder's note locked.
+- `forget ID...`: the app's Forget it. It says what it costs (if the folder
+  still exists it stops being a git checkout when git next cleans up its
+  worktrees; its files stay as they are; its commits and what was staged stay
+  in the repository, the app listing them under Commits kept), asks "Forget
+  csv-export? [y/N]" (`--yes` skips it; no terminal and no `--yes`: nothing is
+  forgotten, exit 1), and then says "Forgot csv-export. Its commits stay in
+  the acme-api repository."
 
 ### `mindflock wsl-drive [status | install | repair | remove]`
 
@@ -1163,12 +1176,19 @@ returns it; Move to Trash there, or `mindflock leftovers trash`, sends it to
 your Trash). The branch goes too, unless it has commits that are not
 merged or pushed: such a branch stays (the server keeps it whoever asks),
 unless `--delete-branch` is passed (`{"delete_branch": true}`). On a terminal
-it asks `Delete session '<title>'? This stops the agent and ends the session
-for good; its worktree moves to Left over, uncommitted work and all (Put back
-there returns it). A branch with commits that are not merged or pushed stays.
-[y/N]`; `--yes` skips the question, and it prints `deleted session <title>:
-its worktree is in Left over (`mindflock leftovers`)` (an in-place session keeps its folder, and the
-line says only `deleted session <title>`). When stdin is **not** a
+it asks the app's Delete question: `Delete session '<title>'? This stops the
+agent and ends the session for good; its folder moves to Left over,
+uncommitted work and all (Put back there returns it). Its branch “<branch>”
+goes too; its commits stay in the repository, and Put back brings the branch
+back. [y/N]`. What it says of the branch comes from `GET /api/delete-check`,
+as in the app: a branch with commits that are not merged or pushed *has N
+commits that are not merged or pushed, so it stays unless you pass
+--delete-branch*; a server that can't say gives *goes too, unless it has
+commits that are not merged or pushed*. A session working in place is asked
+*its folder and branch stay as they are*. `--yes` skips the question, and it
+prints `deleted session <title>: its folder is in Left over (`mindflock
+leftovers`)` (an in-place session keeps its folder, and the line says only
+`deleted session <title>`). When stdin is **not** a
 terminal (a pipe, a script, CI) and `--yes` is absent it refuses with exit 1
 and says so, instead of guessing. If the server answers 409 because another
 session still uses the same folder (a copy session, say), the refusal names

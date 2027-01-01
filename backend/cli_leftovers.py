@@ -4,11 +4,15 @@ What MindFlock moved whole into its holding folder (a deleted session's
 folder, one ``mindflock clean`` took, one Left over put away) is listed with
 its size and age; ``put-back ID`` moves one back to where it was and
 ``trash ID`` sends one to your Trash, asking first (``--yes`` for scripts).
+A folder MindFlock sent to the Trash and no longer sees there is listed
+under No longer in the Trash, as in the app; ``forget ID`` drops its row
+(its commits stay in the repository, asking first).
 MindFlock deletes nothing: a folder leaves the disk only when you empty the
 Trash.
 
 Through the running server only (``GET /api/leftovers``, ``POST
-/api/leftovers/put-back``, ``POST /api/leftovers/empty``): it holds the
+/api/leftovers/put-back``, ``POST /api/leftovers/empty``, ``POST
+/api/leftovers/forget``): it holds the
 holding folder's lock, and the same checks the app's buttons get.
 """
 
@@ -38,6 +42,7 @@ K_HOW = (
     "Put back:      mindflock leftovers put-back ID\n"
     "Move to Trash: mindflock leftovers trash ID"
 )
+K_FORGET_HOW = "Forget:        mindflock leftovers forget ID"
 K_SPACE = (
     "MindFlock deleted none of them. The space comes back only when a folder "
     "is moved to the Trash and you empty the Trash."
@@ -88,6 +93,15 @@ def add_parser(sub, server_opts, server_opts_nested) -> None:
         "--anyway",
         action="store_true",
         help="move it even while a program works in it (the app's Move anyway)",
+    )
+    fg = lsub.add_parser(
+        "forget",
+        parents=[server_opts_nested],
+        help="drop the row of a folder no longer in the Trash (asks first)",
+    )
+    fg.add_argument("ids", nargs="+", metavar="ID", help=K_ID)
+    fg.add_argument(
+        "--yes", "-y", action="store_true", help="don't ask first (for scripts)"
     )
     p.add_argument(
         "--json", action="store_true", dest="as_json", help=argparse.SUPPRESS
@@ -157,14 +171,19 @@ def render(held: dict, now: Optional[float] = None) -> str:
     # One reading for the whole list: two rows never straddle a boundary.
     now = _clock() if now is None else now
     items = held.get("items") or []
-    if not items:
+    lost = held.get("lost") or []
+    if not items and not lost:
         return textwrap.fill(K_NONE, WIDTH)
     n = len(items)
-    out = [
-        "Put away: %d folder%s, %s."
-        % (n, "" if n == 1 else "s", human(held.get("bytes"))),
-        "",
-    ]
+    out = (
+        [
+            "Put away: %d folder%s, %s."
+            % (n, "" if n == 1 else "s", human(held.get("bytes"))),
+            "",
+        ]
+        if items
+        else []
+    )
     wrap = textwrap.TextWrapper(
         width=WIDTH,
         initial_indent=" " * 10,
@@ -183,8 +202,47 @@ def render(held: dict, now: Optional[float] = None) -> str:
         path = str(h.get("path") or "")
         if path:
             out.append(" " * 10 + "Was at " + cut_middle(home_short(path), WIDTH - 17))
-    out += ["", textwrap.fill(K_SPACE, WIDTH), "", K_HOW]
-    return "\n".join(out)
+    if items:
+        out += ["", textwrap.fill(K_SPACE, WIDTH)]
+    if lost:
+        # The app's "No longer in the Trash" group: moved to the Trash by
+        # MindFlock, no longer where it put it there.
+        out += ["" if items else "", "No longer in the Trash: %d." % len(lost), ""]
+        for f in lost:
+            out.append("  %-6s  %s" % (short_id(f["id"]), name_of(f)))
+            out.append(wrap.fill(lost_line(f)))
+    out += [""] + ([K_HOW] if items else []) + ([K_FORGET_HOW] if lost else [])
+    return "\n".join(out).lstrip("\n")
+
+
+def lost_line(f: dict) -> str:
+    """A "No longer in the Trash" row's words: why it is listed, and where
+    its commits stay."""
+    words = str(f.get("words") or "")
+    name = str(f.get("name") or "")
+    if name and words.startswith(name + ": "):
+        words = words[len(name) + 2 :]
+    words = (words[:1].upper() + words[1:]) if words else "Not where MindFlock put it"
+    return "%s. Its commits stay in %s." % (words, repo_words(f))
+
+
+def repo_words(f: dict) -> str:
+    repo = str(f.get("repo") or "")
+    return (
+        "the %s repository" % os.path.basename(repo.rstrip("/\\"))
+        if repo
+        else "its repository"
+    )
+
+
+def forget_body(f: dict) -> str:
+    """The app's Forget it question (tidyModel forgetBody), for a terminal."""
+    return (
+        "If the folder still exists (in the Trash, or moved somewhere), it "
+        "stops being a git checkout when git next cleans up its worktrees. Its "
+        "files stay as they are. Its commits and what was staged stay in %s "
+        "(the app lists them under Commits kept)." % repo_words(f)
+    )
 
 
 def cut_middle(s: str, room: int) -> str:
@@ -254,6 +312,47 @@ def _confirm(prompt: str) -> bool:
         return False
 
 
+def _forget(base: str, args: argparse.Namespace, lost: List[dict]) -> int:
+    picked = _resolve(lost, list(args.ids))
+    if picked is None:
+        return 1
+    if not args.yes:
+        for f in picked:
+            print(name_of(f))
+            print(
+                textwrap.fill(
+                    forget_body(f), WIDTH, initial_indent="  ", subsequent_indent="  "
+                )
+            )
+        q = (
+            "Forget %s?" % name_of(picked[0])
+            if len(picked) == 1
+            else "Forget these %d folders?" % len(picked)
+        )
+        if not _confirm(q):
+            print(
+                "Nothing forgotten."
+                + ("" if sys.stdin.isatty() else " (No terminal to ask: add --yes.)")
+            )
+            return 1
+    res = client.post(
+        base,
+        "/api/leftovers/forget",
+        {
+            "ids": [f["id"] for f in picked],
+            # The name each row showed: the server forgets only that one.
+            "seen": {f["id"]: str(f.get("name") or "") for f in picked},
+        },
+    )
+    names = {f["id"]: name_of(f) for f in picked}
+    for hid in res.get("forgot") or []:
+        f = next(x for x in picked if x["id"] == hid)
+        print("Forgot %s. Its commits stay in %s." % (names[hid], repo_words(f)))
+    for hid, why in (res.get("kept") or {}).items():
+        print("%s stays listed: %s." % (names.get(hid, hid), why), file=sys.stderr)
+    return 1 if res.get("kept") else 0
+
+
 def _resolve(items: List[dict], needles: List[str]) -> Optional[List[dict]]:
     got, bad = [], False
     for nd in needles:
@@ -277,6 +376,8 @@ def cmd_leftovers(args: argparse.Namespace) -> int:
         else:
             print(render(held))
         return 0
+    if action == "forget":
+        return _forget(base, args, held.get("lost") or [])
     picked = _resolve(items, list(args.ids))
     if picked is None:
         return 1
