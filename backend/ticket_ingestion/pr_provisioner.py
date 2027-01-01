@@ -595,7 +595,7 @@ def _free_leftover_worktree(base: str, held: str, branch: str, known: list) -> s
         ):
             _logger.info(
                 "moved leftover review worktree %s (%s) to the holding folder "
-                "(Left over > Put away puts it back)",
+                "(Put back in Left over returns it)",
                 held,
                 branch,
             )

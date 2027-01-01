@@ -220,7 +220,7 @@ describe("pruneMessage", () => {
     // so the confirmation has to say that it goes too — this is the only place
     // the user is told.
     expect(msg).toContain("Files git ignores");
-    expect(msg).toContain("Left over › Put away");
+    expect(msg).toContain("Left over");
     expect(msg).not.toContain("cannot be undone");
   });
 });

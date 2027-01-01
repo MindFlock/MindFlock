@@ -10,7 +10,7 @@
  * what it holds (GET /api/cleanup/inspect), and it goes only from there —
  * at once when nothing in it could be lost, else after two in-page confirm
  * steps that name its size and how many files look like work, moved whole
- * to Left over › Put away (`even_unchecked`). The mode (Ask me · Off; never chosen is Off, and
+ * to Left over (`even_unchecked`). The mode (Ask me · Off; never chosen is Off, and
  * Automatic shows only while it is chosen: it lives in Settings ›
  * Experimental, not yet proven) and the age line save through POST
  * /api/cleanup/settings.

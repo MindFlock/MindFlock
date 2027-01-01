@@ -198,7 +198,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer names it. The preview's scratch MindFlock has its own Trash, and a
   MindFlock on a scratch home never asks the system Trash. No doc or screen
   says a cleanup deletes in place any more: every one moves the folder to
-  Left over › Put away.
+  Left over.
 - **Merged with v1.36.** A deleted session's hand edits waiting to be told,
   its ticket and its messages kept for Send again go with it; the file
   view's and First commit's git calls carry the pinned git settings like

@@ -8541,7 +8541,7 @@ session from the list; the directory stays, and comes back as an on-disk row).
 "Delete folders unused for a week": untrue, nothing is deleted) is the page's
 one bulk action and its only git-gated control (`POST
 /api/workspaces/prune-worktrees`). It moves every worktree no session is using
-and nothing has touched for over a week whole to Left over › Put away
+and nothing has touched for over a week whole to Left over
 (`holding.put`: Put back brings one back, Move to Trash there sends it to the
 Trash). What it may take is
 decided by the server, twice — once to build the list, again immediately before
@@ -11768,7 +11768,7 @@ A few screens got quieter:
   **Remove**; a safe one goes at once, anything else first shows the app's
   own `InlineConfirm` under the row (never `window.confirm`, which the desktop
   app does not have) saying what happens to the work — "It moves whole,
-  its work with it, to Left over › Put away: Put back brings it back, Move
+  its work with it, to Left over: Put back brings it back, Move
   to Trash sends it to your Trash", "Its branch … is kept, with its commits" — and
   **Remove anyway** then sends `confirm`; the toast after says it moved
   (1.0: Disk cleanup deletes nothing in place). A folder whose files **can't be
@@ -11786,10 +11786,10 @@ A few screens got quieter:
   follows; otherwise **Remove anyway…** opens two in-page `InlineConfirm`
   steps under it (never `window.confirm`): "Remove *name* (*size*)? It
   holds *N* files (*X*), *M* of them look like work … it moves whole to
-  Left over › Put away; Move to Trash there sends it to your Trash."
+  Left over; Move to Trash there sends it to your Trash."
   → **Continue…** → "Last check: move *name* to Put away?" → **Move it**
   (sends `even_unchecked`; Cancel backs out at either step). The toast says
-  "Moved *name* to Left over › Put away, as it was." The
+  "Moved *name* to Left over, as it was." The
   header adds "*K* can't be checked (*X*): look inside each to decide." and
   **Remove *M* safe** never includes them. **Clean up** is the mode
   (`cleanup.mode`): **Automatic**, **Ask me** (one toast and
@@ -11817,7 +11817,7 @@ A few screens got quieter:
   Trash). Rows of the list name their kind and session ("Claude temp folder ·
   fix-bug · 40 MB"); an agent's leftover that holds work has no **Remove**
   (the server refuses it), one only changed recently asks first and is
-  moved to the holding folder (Left over → Put away; Move to Trash from there).
+  moved to the holding folder (Left over; Move to Trash from there).
   **Explains itself** (`worktree_gc.py`): each row carries its reasons as
   closed codes too — `blockers` (index for index with the plain `kept`:
   `in_use`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,

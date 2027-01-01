@@ -141,7 +141,7 @@ export function notListedText(active: number, kept: number, keptSize = ""): stri
 
 /** The clean-up button: what it does, by age ("Put away folders unused for
  * a week"; it was "Delete folders unused for a week", but each folder moves
- * whole to Left over › Put away: workspaces._remove_worktree_path →
+ * whole to Left over: workspaces._remove_worktree_path →
  * holding.put, nothing is deleted). */
 export function pruneLabel(days: number): string {
   const n = Math.round(days);
@@ -377,7 +377,7 @@ export function RecentDialog() {
         ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n"
         : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") +
       (risks.length ? "\n" + branchStaysLine(targets, risks) : "") +
-      "\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
+      "\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.";
     setAsk({
       text: msg,
       okLabel: `Delete ${targets.length}`,
@@ -655,8 +655,8 @@ export function RecentDialog() {
               disabled={busy}
               title={
                 e.worktree
-                  ? "Move this copy of the repo whole to Left over › Put away (its branch and commits stay in the repository it came from)"
-                  : "Move this directory whole to Left over › Put away"
+                  ? "Move this copy of the repo whole to Left over (its branch and commits stay in the repository it came from)"
+                  : "Move this directory whole to Left over"
               }
               onClick={async () => {
                 // Its branch stays (judge 10 daily 5): said, with the
@@ -668,7 +668,7 @@ export function RecentDialog() {
                     (e.size_bytes != null ? ` (${humanSize(e.size_bytes)})` : "") +
                     "?\n" +
                     branchStaysLine([e], risks) +
-                    "It moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.",
+                    "It moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.",
                   okLabel: "Delete",
                   danger: true,
                   run: async () => {
@@ -721,7 +721,7 @@ export function RecentDialog() {
       id="recent-dialog"
       panelId="recent-panel"
       title="Recently closed"
-      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over › Put away."
+      purpose="Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over."
       onCancel={closeDialog}
     >
       <div className="dlg-filter-row">
@@ -779,7 +779,7 @@ export function RecentDialog() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            title="Move the selected directories whole to Left over › Put away"
+            title="Move the selected directories whole to Left over"
             disabled={busy}
             onClick={deleteSelected}
           >
@@ -853,7 +853,7 @@ export function RecentDialog() {
           data-caps="git"
           title={
             "Move every copy of a repo no session is using and nothing has touched in " +
-            `${Math.round(data?.stale_days ?? 7)} days to Left over › Put away. Repositories and clones are never touched.`
+            `${Math.round(data?.stale_days ?? 7)} days to Left over. Repositories and clones are never touched.`
           }
           disabled={busy}
           onClick={pruneUnused}

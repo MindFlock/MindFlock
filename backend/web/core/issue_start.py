@@ -336,7 +336,7 @@ async def launch(
                 # Said where the person looks: nothing was deleted.
                 srv.log.InfoLog.Printf(
                     "%s: a closed folder held branch %s; it was moved to the "
-                    "holding folder (Left over > Put away), not deleted",
+                    "holding folder (Left over), not deleted",
                     title,
                     branch,
                 )

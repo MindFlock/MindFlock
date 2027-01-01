@@ -12058,7 +12058,7 @@ async def instance_cursor(title: str, request: Request) -> JSONResponse:
 async def instance_cleanup(title: str, request: Request) -> JSONResponse:
     """Kill the session AND take its workspace folder out of its place.
 
-    Moved whole into the holding folder (Left over › Put away; Move to Trash
+    Moved whole into the holding folder (Left over; Move to Trash
     there sends it to the Trash), as DELETE does, and the shell session
     killed. The frontend confirms before calling this. Same door as DELETE
     (:func:`core.session_end.end_session`, ``wipe=True, scrub=True``): **409**
@@ -18018,7 +18018,7 @@ async def delete_workspace(payload: dict) -> JSONResponse:
 
     def _remove() -> str:
         # 1.0: moved whole into the holding folder (core.holding), never
-        # deleted in place; Left over → Put away lists it, with Put back.
+        # deleted in place; Left over lists it, with Put back.
         from backend.web.core import holding as _holding
 
         if os.path.lexists(real):

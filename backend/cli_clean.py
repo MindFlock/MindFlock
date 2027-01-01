@@ -606,7 +606,7 @@ def _remove_unchecked(be, args, it: dict) -> int:
         return 1
     d = out.get("deleted") or {}
     print(
-        "moved %s to Left over > Put away (%s files, %s); Put back there returns it, "
+        "moved %s to Left over (%s files, %s); Put back there returns it, "
         "Move to Trash sends it to your Trash"
         % (it.get("path"), d.get("files", 0), human(d.get("bytes")))
     )
@@ -713,7 +713,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
         if not res.get("ok"):
             print("error: %s" % (res.get("error") or "not moved"), file=sys.stderr)
             return 1
-        print("moved %s to Left over > Put away" % it.get("path"))
+        print("moved %s to Left over" % it.get("path"))
         print("Put back there returns it; Move to Trash sends it to your Trash.")
         if res.get("branch_deleted"):
             print("deleted merged branch %s" % res["branch_deleted"])

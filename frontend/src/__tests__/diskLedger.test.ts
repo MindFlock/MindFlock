@@ -130,7 +130,7 @@ describe("the ledger's words", () => {
 
   it("toasts what Clean now removed", () => {
     expect(lib.collectedText({ removed: [1, 2], freed_bytes: GB })).toBe(
-      "Moved 2 leftovers (1.0 GB) to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it.",
+      "Moved 2 leftovers (1.0 GB) to Left over. Nothing is deleted: the space comes back when you move them to the Trash and empty it.",
     );
     expect(lib.collectedText({ removed: [], freed_bytes: 0 })).toContain("Nothing moved");
   });
@@ -147,7 +147,7 @@ describe("an agent's leftover in the list", () => {
     const recent: Item = { ...scratch, state: "recent", kept: ["changed 2 hours ago"], blockers: ["recent"] };
     expect(lib.canRemove(recent)).toBe(true);
     expect(lib.needsConfirm(recent)).toBe(true);
-    expect(lib.confirmText(recent)).toContain("Left over › Put away");
+    expect(lib.confirmText(recent)).toContain("Left over");
     expect(lib.confirmText(recent)).not.toContain("for good");
   });
 

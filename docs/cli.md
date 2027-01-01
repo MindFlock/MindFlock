@@ -354,7 +354,7 @@ other worktrees of the same repositories (an agent's own
 its state, size, the space only it takes (OWN: what the Trash gives back
 once it is emptied; shared hard links not counted), last use and the reason
 it can go or stays. MindFlock deletes nothing: what goes moves whole to Left
-over (the app's Left over > Put away), where Put back returns it and Move to
+over (the app's Left over), where Put back returns it and Move to
 Trash sends it to your Trash; the space comes back when you empty the Trash.
 
 ```
@@ -437,7 +437,7 @@ measured. `--no-size` lists at once with only the sizes already known.
   with `--even-unchecked`, after a `y` (or `--yes`; no terminal refuses):
   "Move <name> to Left over (N files, X, M that look like work)?". It moves
   whole into Left over, nothing taken out of it, and the CLI says so ("moved
-  <path> to Left over > Put away (N files, X); Put back there returns it,
+  <path> to Left over (N files, X); Put back there returns it,
   Move to Trash sends it to your Trash").
   It moves only a folder strictly inside
   MindFlock's own worktree (or session-clone) folders, symlinks resolved; never

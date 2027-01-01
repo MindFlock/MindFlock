@@ -199,7 +199,7 @@ export interface RemoveResult {
   needs_confirm?: boolean;
   branch_deleted?: string;
   saved?: { dir: string; patch: string; bundle: string; kept_branch: string; ignored?: string };
-  /** 1.0: it moved whole to the holding folder (Left over › Put away). */
+  /** 1.0: it moved whole to the holding folder (Left over). */
   held?: boolean;
   deleted?: { files: number; work_files: number; bytes: number };
 }
@@ -460,7 +460,7 @@ export function logLine(e: LedgerLogEntry, now = Date.now() / 1000): string {
 export function collectedText(r: { removed: unknown[]; freed_bytes: number }): string {
   const n = r.removed.length;
   return n
-    ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it."
+    ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over. Nothing is deleted: the space comes back when you move them to the Trash and empty it."
     : "Nothing moved: everything left holds work or is in use.";
 }
 
@@ -533,12 +533,12 @@ export function uncheckedConfirm(
       body:
         "It holds " +
         factsLine(f) +
-        ". Its files can't be checked, so it moves whole to Left over › Put away; Move to Trash there sends it to your Trash.",
+        ". Its files can't be checked, so it moves whole to Left over; Move to Trash there sends it to your Trash.",
       confirmLabel: "Continue…",
     };
   }
   return {
-    title: "Last check: move " + it.name + " to Put away?",
+    title: "Last check: move " + it.name + " to Left over?",
     body:
       f.work_files +
       (f.work_files === 1 ? " file that looks" : " files that look") +
@@ -553,14 +553,14 @@ export function uncheckedConfirm(
 export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work"): string {
   const parts: string[] = [];
   if (it.kind === "orphan") {
-    return "Its files can't be checked: look inside first. Removing it moves it whole to Left over › Put away.";
+    return "Its files can't be checked: look inside first. Removing it moves it whole to Left over.";
   }
   if (isLedgerKind(it)) {
-    return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over › Put away.";
+    return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over.";
   }
   void keptDir;
   if (it.tracked_changes || it.untracked_files || it.unsaved_commits) {
-    parts.push("It moves whole, its work with it, to Left over › Put away: Put back brings it back, Move to Trash sends it to your Trash.");
+    parts.push("It moves whole, its work with it, to Left over: Put back brings it back, Move to Trash sends it to your Trash.");
   }
   if (it.unsaved_commits && it.kind !== "clone" && it.branch) {
     parts.push("Its branch " + it.branch + " is kept, with its commits.");
@@ -573,7 +573,7 @@ export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work")
 /** What the removal kept, for the toast after it. */
 export function removedText(it: CleanupItem, r: RemoveResult): string {
   if (r.held) {
-    const bits = ["Moved " + it.name + " to Left over › Put away, as it was."];
+    const bits = ["Moved " + it.name + " to Left over, as it was."];
     if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
     return bits.join(" ");
   }

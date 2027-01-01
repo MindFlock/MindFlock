@@ -20,7 +20,7 @@ describe("the buttons say what they do to what", () => {
     expect(pruneLabel(7)).toBe("Put away folders unused for a week");
     expect(pruneLabel(14)).toBe("Put away folders unused for 14 days");
     expect(RECENT).not.toContain("Delete unused worktrees{");
-    // It moves them to Left over › Put away: never "Delete" on the button.
+    // It moves them to Left over: never "Delete" on the button.
     expect(RECENT).not.toContain('"Delete folders unused for "');
   });
   it("a row's two ways out: from the disk, or from the list", () => {

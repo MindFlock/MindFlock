@@ -1981,7 +1981,7 @@ def _take_back(repo: str, path: str, mark: dict) -> str:
             return K_LEFT_AS_IS % path
         return ""
     # 1.0: even its own checkout is moved, not deleted (the person may have
-    # saved a file into it meanwhile): Left over → Put away lists it.
+    # saved a file into it meanwhile): Left over lists it.
     from backend.web.core import holding
 
     _rec, err = holding.put(path, why, repo=repo, kind="reopen")

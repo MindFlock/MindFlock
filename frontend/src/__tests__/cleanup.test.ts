@@ -60,7 +60,7 @@ describe("the words", () => {
     const wip = item({ safe: false, state: "holds_work", untracked_files: 1, kept: ["1 untracked file"] });
     expect(lib.needsConfirm(wip)).toBe(true);
     // 1.0 (after judge 8): nothing is deleted in place; the folder moves whole.
-    expect(lib.confirmText(wip, "/h/.mindflock/kept-work")).toContain("moves whole, its work with it, to Left over › Put away");
+    expect(lib.confirmText(wip, "/h/.mindflock/kept-work")).toContain("moves whole, its work with it, to Left over");
     expect(lib.confirmText(item({ safe: false, unsaved_commits: 2 }))).toContain("branch u/done is kept");
     expect(lib.confirmText(item({ kind: "orphan", safe: false }))).toContain("can't be checked");
   });
@@ -256,20 +256,20 @@ describe("folders that can't be checked", () => {
     expect(one.body).toContain("120 files (5.0 MB), 3 of them look like work");
     expect(one.body).toContain("Move to Trash there sends it to your Trash");
     const two = lib.uncheckedConfirm(gone, facts(), 2);
-    expect(two.title).toContain("Put away");
+    expect(two.title).toBe("Last check: move u/gone_1 to Left over?");
     expect(two.body).toContain("3 files that look like work and 6.0 MB");
     expect(two.confirmLabel).toBe("Move it");
   });
 
   it("says a move to the holding folder as one", () => {
     expect(lib.removedText(gone, { ok: true, held: true, branch_deleted: "" })).toBe(
-      "Moved u/gone_1 to Left over › Put away, as it was.",
+      "Moved u/gone_1 to Left over, as it was.",
     );
   });
 
   it("says an unchecked folder's removal as the move it is, never a deletion", () => {
     expect(lib.removedText(gone, { ok: true, held: true, deleted: { files: 120, work_files: 3, bytes: 1024 } })).toBe(
-      "Moved u/gone_1 to Left over › Put away, as it was.",
+      "Moved u/gone_1 to Left over, as it was.",
     );
   });
 });
@@ -311,7 +311,7 @@ describe("the screen", () => {
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain("Remove u/wip?");
     expect(html).toContain("Remove anyway");
-    expect(html).toContain("Left over › Put away");
+    expect(html).toContain("Left over");
   });
 
   it("offers Look inside for a folder that can't be checked, and no Remove", () => {

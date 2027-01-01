@@ -153,7 +153,7 @@ def test_a_look_inside_counts_work_apart_from_dependencies(env):
     assert tops["node_modules"]["files"] == 5
     assert facts["newest"] and facts["complete"]
     assert facts["verdict"] == "unknown" and not facts["safe"]
-    assert any("Put away" in ln for ln in facts["summary"])
+    assert any("whole to Left over: Put back" in ln for ln in facts["summary"])
 
 
 def test_a_dangling_gitdir_and_a_gone_repo_are_said(env, tmp_path):
@@ -252,7 +252,7 @@ def test_without_even_unchecked_it_stays_and_the_facts_come_back(env):
     res = remove(env, the(env, "left"))
     assert res["needs_confirm"] and res["unchecked"] and not res["ok"]
     assert res["facts"]["work_files"] == 1 and os.path.isdir(path)
-    assert "Put away" in res["error"] and "Trash" in res["error"]
+    assert "to Left over" in res["error"] and "Trash" in res["error"]
     res = remove(env, the(env, "left"), even_unchecked=True)
     # 1.0: moved whole to the holding folder; MindFlock deletes nothing.
     assert (
