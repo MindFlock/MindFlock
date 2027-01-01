@@ -837,12 +837,14 @@ def context(
     sent_text: str = "",
     recent: Optional[List[str]] = None,
     words: bool = True,
+    sent_started: bool = False,
 ):
     """Who is in focus and what time it is, for every :func:`rank` inside
     (Dispatch's split passes them through many helpers). ``sent_at``: the
     focus is not the session on screen but the one the person's last
     message went to, this long ago (a follow-up goes where that went).
-    ``words=False``: no session fits by shared words (:func:`rank` is
+    ``sent_started``: that last message started the session (its first
+    task). ``words=False``: no session fits by shared words (:func:`rank` is
     empty): while Home talks to one session, words never take a line
     elsewhere, so they are not worked out."""
     tok = _CTX.set(
@@ -854,6 +856,7 @@ def context(
             "sent_text": sent_text or "",
             "recent": list(recent or []),
             "words": bool(words),
+            "sent_started": bool(sent_started),
         }
     )
     try:
@@ -878,6 +881,20 @@ def sent_text_now() -> str:
     """The words of that last message (``context(sent_text=)``), or ""."""
     c = _CTX.get()
     return str((c or {}).get("sent_text") or "")
+
+
+def sent_started_now() -> bool:
+    """Whether that last message started the session it went to
+    (``context(sent_started=)``): its first task, nothing sent since."""
+    c = _CTX.get()
+    return bool((c or {}).get("sent_started"))
+
+
+def now_now() -> float:
+    """The context's clock (``context(now=)``), else the time now."""
+    c = _CTX.get()
+    at = (c or {}).get("now")
+    return float(at) if at else time.time()
 
 
 def sent_at_now() -> Optional[float]:

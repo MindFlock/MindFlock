@@ -23,6 +23,8 @@ import { useDevices, useInstances, useMemory, useMemoryDetail } from "../../../.
 import { RETIRED_BAR_ITEMS, useBarQuery } from "../../../../state/bars";
 import { placementApi, type PlacementDevices } from "../../../../lib/placement";
 import { openSettings } from "../../../../lib/openSettings";
+import { OPEN_LEFT_OVER } from "../../../../lib/sessionActions";
+import { useUi } from "../../../../state/store";
 import { openAddComputer } from "../../../devices/AddComputer";
 import { docsUrl, openInBrowser } from "../../../help/helpUi";
 import { Icon } from "../../../../icons";
@@ -130,7 +132,10 @@ export function ComputerItem({ ctx, folded }: BarItemProps) {
 
 /** What the old disk, devices and memory menus offered, each once: Settings ›
  * Disk cleanup, the This computer popover, the Add a computer dialog and
- * Settings › Your phone. (Each computer's switch sits above them.) */
+ * Settings › Your phone; and Left over, where a deleted session's folder and
+ * what cleanup moved wait (the desktop walk: without the Delete toast it
+ * was three presses down in Needs you). (Each computer's switch sits above
+ * them.) */
 export function computerFooter(onDetails: () => void, close?: () => void): MenuItem[] {
   return [
     {
@@ -140,6 +145,15 @@ export function computerFooter(onDetails: () => void, close?: () => void): MenuI
       onSelect: () => {
         close?.();
         openSettings("cleanup");
+      },
+    },
+    {
+      id: "left-over",
+      label: OPEN_LEFT_OVER,
+      icon: "folder",
+      onSelect: () => {
+        close?.();
+        useUi.getState().openDecisions({ tab: "leftovers" });
       },
     },
     { id: "this-computer", label: "This computer's details", icon: "memory", onSelect: onDetails },

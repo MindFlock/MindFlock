@@ -827,7 +827,9 @@ when that drive is the tighter one inside WSL, and *Clean up from its own
 Settings › Disk cleanup* under another computer that is low. A computer that
 is not connected, not reporting, or too old to say has *Not reported* in
 place of a number. **Clean up this computer**, under the computers, opens
-Settings › Disk cleanup. The numbers are each computer's own report
+Settings › Disk cleanup, and **Open Left over** under it opens Left over,
+where a deleted session's folder and what cleanup moved wait (Settings ›
+Disk cleanup has the same button). The numbers are each computer's own report
 (`headroom.disk`, read with `GET /api/placement/devices` once a minute while
 the window is seen, every 30 s while the menu is open;
 [placement.md](placement.md)). The phone's Your computers says the same
@@ -868,8 +870,8 @@ The bottom bar's computer item (*laptop*) opens **Computers**: the computer
 you are working on, open with its memory, CPU and free disk, then each other
 computer on one line that opens to the same three rows and its **Takes
 sessions when another runs short** switch. Below them:
-**Clean up this computer**, **This computer's details**, **Add a computer…**
-and **Your phone…**. A computer takes
+**Clean up this computer**, **Open Left over**, **This computer's
+details**, **Add a computer…** and **Your phone…**. A computer takes
 sessions only after you say so: Needs you asks once for each computer you
 link, and the switch here or Settings › Your computers › When this computer
 runs short › **Move them to** changes it (the same tick).
@@ -1268,7 +1270,8 @@ computer is one line: its name alone while it is calm, else only what is
 wrong (*disk 6.1 GB*, *not connected*, *not reporting*). It opens to the
 same three rows and its **Takes sessions when another runs short** switch
 ([Your computers](#your-computers-adding-one-and-moving-a-session)). Under
-the computers, each once: **Clean up this computer** (Settings › Disk cleanup), **This
+the computers, each once: **Clean up this computer** (Settings › Disk cleanup), **Open
+Left over** (Needs you's Left over tab), **This
 computer's details** (the This computer popover described below), **Add a
 computer…** and **Your phone…**. It reads `GET /api/devices`,
 `GET /api/system/memory` and `GET /api/placement/devices`, the last once a
@@ -5479,7 +5482,13 @@ latest main`) send the same words to each.
    Before the words are weighed: a line within **5 minutes** of the same
    person's send (remembered on the server; Home sends no `here`) goes
    where that went ("also gzip it", "commit it": "You were just talking to
-   it."), unless its words plainly fit another session or name one; "same as
+   it."), unless its words plainly fit another session or name one. Within
+   **2 minutes** of a send that *started* that session (its first task,
+   nothing sent since), a one-line task of its own that shares no word with
+   that first task ("Speed up the login page" after "Add a dark mode toggle
+   to settings") is asked instead, a new session first and that session
+   second: the top box says both before Enter, and Enter starts the new
+   session; "also …" and "make it …" still go to it. "same as
    before but for invoices" goes to the session invoices fit, the last
    message carried along. A session only open on screen takes words that fit
    it, or an instruction that goes on with it ("make it smaller on mobile");

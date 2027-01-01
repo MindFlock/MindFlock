@@ -93,6 +93,10 @@ export type Piece = {
   /** Which computer it goes to, when the words said one or the place
    * picker did (the server's `where`). */
   where?: { key: string; label: string; here: boolean };
+  /** Held, and Enter takes its first place, a new session (the server's
+   * `enter_first`: a task of its own a moment after a send started a
+   * session). The top box says both places before Enter. */
+  enterFirst?: boolean;
 };
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

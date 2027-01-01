@@ -80,6 +80,9 @@ import { Card } from "../../ui/Card";
 import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
 import { Segment } from "../../ui/Segment";
+import { btnClass } from "../../ui/Button";
+import { OPEN_LEFT_OVER } from "../../../lib/sessionActions";
+import { useUi } from "../../../state/store";
 
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
@@ -289,6 +292,13 @@ export function CleanupView(p: {
               options={modeChoices(mode).map((m) => ({ value: m.value, label: m.label }))}
             />
           </span>
+        </Row>
+        {/* What cleanup moves waits there (the desktop walk: Left over was
+            three presses down in Needs you, found only from a toast). */}
+        <Row id="cleanup-left-over" label="Left over" help="Everything cleanup moves waits there, and Put back returns it">
+          <button type="button" className={btnClass("secondary", "sm")} onClick={() => useUi.getState().openDecisions({ tab: "leftovers" })}>
+            {OPEN_LEFT_OVER}
+          </button>
         </Row>
         <Row id="cleanup.after_days" label="Unused for" help="Days before a worktree or temp folder counts as safe" default={14}>
           <Field

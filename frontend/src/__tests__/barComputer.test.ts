@@ -276,9 +276,12 @@ describe("the Computers menu", () => {
     expect(renderToStaticMarkup(createElement(ComputersBody, { list, workingKey: "laptop", detail: null, targets: null, onTakes: () => {} }))).not.toContain("mf-cmp-take");
   });
 
-  it("under them, what the old menus offered, each once", () => {
+  it("under them, what the old menus offered, each once, and Left over", () => {
     expect(computerFooter(() => {}).map((r) => [r.id, r.label])).toEqual([
       ["cleanup", "Clean up this computer"],
+      // The desktop walk: without the Delete toast, Left over was three
+      // presses down in Needs you.
+      ["left-over", "Open Left over"],
       ["this-computer", "This computer's details"],
       ["add-computer", "Add a computer…"],
       ["phone", "Your phone…"],

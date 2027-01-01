@@ -445,6 +445,40 @@ def test_an_order_turns_into_what_will_be_true_only_where_a_plain_rule_is_safe()
         assert W.statements_from_prompt(unsafe, ["merged"]) == []
 
 
+def test_make_it_better_and_speed_up_read_as_plain_orders():
+    # The desktop walk: "Make the login page load faster" was offered as
+    # "my-project: Make the login page load faster" with no finish line.
+    named = {
+        "Make the login page load faster": (
+            "Faster login page",
+            "The login page loads faster",
+        ),
+        "Make the font bigger": ("Bigger font", "The font is bigger"),
+        "Make the error messages readable": (
+            "Readable error messages",
+            "The error messages are readable",
+        ),
+        "Speed up the login page": ("Faster login page", "The login page is faster"),
+        "Make the dashboard sync quicker": (
+            "Quicker dashboard",
+            "The dashboard syncs quicker",
+        ),
+    }
+    for order, (name, claim) in named.items():
+        assert W.name_from(order, "shop") == name, order
+        assert W.claim_from(order) == claim, order
+        assert W.statements_from_prompt(order, ["merged"])[0]["text"] == claim
+    for not_plain in (
+        "Make it faster",  # a pronoun
+        "Make the tests run faster and fix the flaky one",  # a second action
+        "Make sure the login page loads",  # no quality the rule knows
+        "Make the page on mobile faster",  # a place inside the noun phrase
+        "Speed up it",
+    ):
+        assert W.claim_from(not_plain) == "", not_plain
+        assert W.name_from(not_plain, "shop").startswith("shop: "), not_plain
+
+
 def test_a_report_line_is_kept_as_a_claim_turned_or_dropped_never_clumsy():
     got = W.statements_from_report(
         {
@@ -517,6 +551,41 @@ def test_stuck_only_when_work_was_going_and_stopped_with_no_move_to_name():
     # a session at work: no finish line yet reads On track, never Stuck
     busy = F.project_state([], False, [S("l1", working=True)], NOW)
     assert busy["word"] == "track"
+
+
+def test_agreed_after_the_work_was_done_the_move_is_to_ship_it():
+    """The desktop walk: "Sounds good" on a project whose session had done
+    its work read "no session has worked on it since… send one on it".
+    What is left is to ship that work."""
+    agreed = [view(stmt(), [S("l1")])]
+    done = S("l1", touched_at=NOW - 600, unshipped=True)
+    st = F.project_state(agreed, True, [done], NOW, agreed_at=NOW - 60)
+    assert st["word"] == "you" and st["why"] == "ship"
+    assert st["whose_move"] == {
+        "who": "you",
+        "card": None,
+        "move": "ship",
+        "asked_at": NOW - 60,
+    }
+    words = W.state_words(st, F.count(agreed, True), NOW)
+    assert words["label"] == "Waiting on you · 1 min"
+    assert words["reason"] == (
+        "invoice-l1 has work that is not merged yet. Your move: ship it."
+    )
+    assert W.in_the_way_box(st, F.count(agreed, True), NOW) == (
+        "invoice-l1 has work that is not merged yet."
+    )
+    # worked after the agreement and stopped with its work unmerged: ship it
+    after = S("l1", touched_at=NOW - 30, unshipped=True)
+    assert F.project_state(agreed, True, [after], NOW, agreed_at=NOW - 60)["why"] == (
+        "ship"
+    )
+    # still at work: On track; not agreed yet: agreeing comes first
+    busy = S("l1", touched_at=NOW - 30, unshipped=True, working=True)
+    assert F.project_state(agreed, True, [busy], NOW, agreed_at=NOW - 60)["word"] == (
+        "track"
+    )
+    assert F.project_state(agreed, False, [done], NOW)["why"] != "ship"
 
 
 def test_a_finish_line_just_agreed_is_your_move_to_send_work_not_stuck():

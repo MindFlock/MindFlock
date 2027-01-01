@@ -177,6 +177,23 @@ describe("In the way: the server's action", () => {
     });
     expect(wayAct(way({ act: { label: "Start a new session", hash: "#new" } }))).toEqual({ label: "Start a new session", hash: "#new" });
   });
+  it("work waiting to ship keeps its session: the button opens its diff (core.projects._ship_act)", async () => {
+    const { wayAct } = await import("../components/projects/ProjectView");
+    const act = { label: "Open footer-links to ship it", hash: "#needs-you/footer-links", ship: "footer-links" };
+    expect(wayAct(way({ act }))).toEqual(act);
+    expect(wayAct(way({ act: { ...act, ship: " " } }))).toEqual({ label: act.label, hash: act.hash });
+    const { src: read } = await import("./sourceText");
+    const src = read("components/projects/ProjectView.tsx");
+    expect(src).toContain('useUi.getState().setView("grid");');
+    expect(src).toContain("useUi.getState().openDiff(act.ship)");
+    expect(src).toContain('onClick={() => doAct(act)}');
+  });
+  it("a session named on the page opens its tile on the grid, not behind Projects", async () => {
+    const { src: read } = await import("./sourceText");
+    const src = read("components/projects/openFact.ts");
+    expect(src.indexOf('useUi.getState().setView("grid");')).toBeGreaterThan(-1);
+    expect(src.indexOf('useUi.getState().setView("grid");')).toBeLessThan(src.indexOf("openSession(t);"));
+  });
   it("draws it as the box's primary, and nothing when it is absent", async () => {
     const { createElement } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");

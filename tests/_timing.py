@@ -16,6 +16,12 @@ guard and take the runner out of it:
 * :func:`calibration_ms` — how fast this machine is at the typing path's
   kind of work, measured in the test that sets a CPU bar: the bar is a share
   of it, so a runner slower at everything is not read as slow code.
+* :func:`fleet_work_ms` — the same idea for work over a whole fleet's
+  records (the router's preview at scale): lookups in a few hundred word
+  tables through small Python functions, run as long as one preview, so it
+  is slowed as the preview is, by a slower CPU, a smaller cache or a
+  neighbour on the core, where a short loop held in the fastest cache is
+  not.
 """
 
 from __future__ import annotations
@@ -104,3 +110,74 @@ def calibration_ms(runs: int = 5) -> float:
         out.append((time.process_time() - c0) * 1000)
     assert n > 0
     return statistics.median(out)
+
+
+#: :func:`fleet_work_ms`'s invented fleet, made on its first call.
+_FLEET: dict = {}
+
+
+def _fleet_data() -> dict:
+    if not _FLEET:
+        import random
+
+        rnd = random.Random(7)
+        syl = "ka lo mi ne su ta vo ri pe da zu fa go hi ju be ci".split()
+        vocab = sorted(
+            {
+                "".join(rnd.choice(syl) for _ in range(rnd.randint(2, 4)))
+                for _ in range(30000)
+            }
+        )
+        _FLEET["records"] = [
+            {w: rnd.randint(1, 9) for w in rnd.sample(vocab, 220)} for _ in range(235)
+        ]
+        _FLEET["topics"] = [
+            {
+                "name": "".join(rnd.choice(syl) for _ in range(3)),
+                "words": rnd.sample(vocab, 12),
+            }
+            for _ in range(235)
+        ]
+        _FLEET["lines"] = [
+            " ".join(rnd.choice(vocab) for _ in range(rnd.randint(8, 60)))
+            for _ in range(64)
+        ]
+    return _FLEET
+
+
+_FLEET_WORD = re.compile(r"[a-z]{3,}")
+
+
+def _fleet_score(rec: dict, toks: list, topic: dict) -> float:
+    got = [rec.get(w, 0) for w in toks]
+    hit = sum(1 for g in got if g)
+    near = min((abs(len(w) - len(topic["name"])) for w in toks), default=0)
+    return hit * 2 + sum(got) / (1 + near) + sum(1 for t in topic["words"] if t in rec)
+
+
+def fleet_work_ms(lines: int = 12) -> float:
+    """CPU ms of this thread (``time.thread_time``: no other thread of the
+    process counts) of ``lines`` typed lines
+    scored against an invented fleet of 235 records of 220 words each: a
+    line's words looked up in every record through a small function, the
+    hits sorted. About 9 ms on the machine the router's scale bars were set
+    on, about as long as one of its previews: a run that long is preempted,
+    and finds its cache cold, as often as a preview does (a 1 ms run almost
+    never is). One run, not a median: time it beside the work it measures,
+    and pair the two."""
+    data = _fleet_data()
+    recs, topics = data["records"], data["topics"]
+    c0, n = time.thread_time(), 0.0
+    for i in range(lines):
+        line = data["lines"][i % len(data["lines"])]
+        toks = _FLEET_WORD.findall(line.lower())
+        best = []
+        for rec, topic in zip(recs, topics):
+            s = _fleet_score(rec, toks, topic)
+            if s:
+                best.append((s, topic["name"]))
+        best.sort(reverse=True)
+        n += len(best) + line.count(toks[0])
+    took = (time.thread_time() - c0) * 1000
+    assert n > 0
+    return took

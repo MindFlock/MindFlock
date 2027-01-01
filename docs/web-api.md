@@ -1645,7 +1645,7 @@ follow a rename (`core.rename_stores`, `projects`).
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/projects` | `{projects, summary, knows, offers, done_earlier, as_of, oldest_fact_age_s, devices_quiet}`: slipping first (Stuck, then Waiting on you oldest first, No finish line yet, then someone else, On track, Done). `summary` counts `stuck`, `you`, `no_finish`, `track`, `done_week` (and `other` only once `knows.waiting_on_people` is true). With no projects: empty lists, and nothing else is read |
-| GET | `/api/project/{id}` | the whole page: `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash}}`; `act` while Stuck, or waiting on you to start or send a session on an agreed finish line: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work`, `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
+| GET | `/api/project/{id}` | the whole page: `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash, ship?}}`; `act` while Stuck, or waiting on you to start or send a session on an agreed finish line: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`; on an agreed finish line with nothing at work and a session's work not merged (its diff-stat, committed or not: "invoice-csv has work that is not merged yet", `whose_move.move: "ship"`), "Open invoice-csv to ship it" with `ship: <title>`, which opens its diff, where it ships), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work`, `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
 | GET | `/api/projects/line?for=<lineage_id>[,…]` | `{lines: {lineage_id: null \| {id, name, statement: {id, n, of, text} \| null, behind, proposed, state, state_word, rank}}}` (`state`: the state as the list words it, without its age; `rank`: the project's place in the list, 0 first); the server side is `projects.project_line_for(row_or_card)` |
 | POST | `/api/projects/make` | `{offer_id}` or `{name, sessions: [lineage_id], from_prompt?}` → the project, **201** |
 | POST | `/api/projects/not-one` | `{offer_id}` → the list; that group is never offered again |
@@ -1788,8 +1788,11 @@ plus deployed and checked live where the project runs somewhere) only when
 its first sentence is a plain order a rule turns into what will be true
 ("Fix the login redirect on mobile" → "The login redirect is fixed on
 mobile": a known verb and a short object with no second action, pronoun or
-path); anything else proposes nothing and the page asks `finish_line.ask`
-instead. A name is that order's noun phrase ("Login redirect"), else the
+path), or asks for something to be made better ("Make the login page load
+faster" → "The login page loads faster"; "Speed up the login page" → "The
+login page is faster": a known quality after a plain noun phrase); anything
+else proposes nothing and the page asks `finish_line.ask` instead. A name is
+that order's noun phrase ("Login redirect"; "Faster login page"), else the
 repository and the prompt's first words, whole words only ("shop: Find out
 why the dashboard test fails"). Also from the session's first `report_result` (each claim with evidence and
 each how-to-check item that already says what is true, an order turned by

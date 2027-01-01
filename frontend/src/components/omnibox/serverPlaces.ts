@@ -140,6 +140,7 @@ export function pieceOf(raw: unknown): Piece {
     ...(!to && ask === "command" && obj(r.command).verb ? { command: commandOf(obj(r.command)) } : {}),
     ...(!to && ask === "command" && str(r.at) ? { timed: true } : {}),
     ...(!to && r.offer_help === true ? { offerHelp: true } : {}),
+    ...(!to && r.enter_first === true && choices[0]?.kind === "new" ? { enterFirst: true } : {}),
     ...where,
   };
 }
@@ -250,6 +251,13 @@ export function leadOf(piece: Piece | null): WorkLead | undefined {
   if (to?.kind === "new" || to?.kind === "schedule") return to.repoPath ? { repo: { path: to.repoPath, name: to.repoName || folderName(to.repoPath) } } : undefined;
   if (to) return undefined;
   const sessions = piece.choices.filter((c) => c.kind === "session").map((c) => (c as { title: string }).title);
+  if (piece.enterFirst && sessions.length) {
+    // Enter starts the new session (the first place); Send names the
+    // session second, for the person who meant it.
+    const first = piece.choices[0];
+    const repo = first?.kind === "new" && first.repoPath ? { repo: { path: first.repoPath, name: first.repoName || folderName(first.repoPath) } } : {};
+    return { session: sessions[0], why: "It just started; this sends your words there", ...repo };
+  }
   const projects = piece.choices.filter((c) => c.kind === "new" && c.repoPath);
   // Held with no session to pick ("docs-search is on mac-mini"): Enter
   // sends to none, so Send names none either (choices: []).

@@ -22,6 +22,8 @@ import { toast } from "../../lib/toast";
 import { copyText } from "../../lib/clipboard";
 import { openReports } from "../reports/address";
 import { openHash, openProjects, openTell } from "./address";
+import { selectSession } from "../../lib/sessionActions";
+import { useUi } from "../../state/store";
 import { FinishLine } from "./FinishLine";
 import { LimitLine } from "./Limit";
 import { openFact, opens } from "./openFact";
@@ -202,11 +204,25 @@ function Lede({ page, onPropose }: { page: ProjectPage; onPropose?(): void }) {
 // ---- 3. the three boxes ----------------------------------------------------------------
 
 /** The server's action for the box, when it sent a usable one. */
-export function wayAct(w: ProjectPage["in_the_way"]): { label: string; hash: string } | null {
+export function wayAct(w: ProjectPage["in_the_way"]): { label: string; hash: string; ship?: string } | null {
   const a = w.act;
   if (!a || typeof a.label !== "string" || typeof a.hash !== "string") return null;
   const label = a.label.trim();
-  return label && a.hash.startsWith("#") ? { label, hash: a.hash } : null;
+  const ship = typeof a.ship === "string" && a.ship.trim() ? { ship: a.ship.trim() } : {};
+  return label && a.hash.startsWith("#") ? { label, hash: a.hash, ...ship } : null;
+}
+
+/** The box's button: a session's work waiting to ship opens its diff, where
+ * it ships (the top box's "ship X" does the same); else its address. */
+function doAct(act: { hash: string; ship?: string }) {
+  if (act.ship) {
+    // Projects is a view of its own: the session's tile is on the grid.
+    useUi.getState().setView("grid");
+    selectSession(act.ship, { open: true });
+    useUi.getState().openDiff(act.ship);
+    return;
+  }
+  openHash(act.hash);
 }
 
 export function InTheWay({ page }: { page: ProjectPage }) {
@@ -229,7 +245,7 @@ export function InTheWay({ page }: { page: ProjectPage }) {
       )}
       {act && (
         // The box's primary; with an Answer beside it, the second choice.
-        <button type="button" className={btnClass(w.card ? "secondary" : "primary", "sm")} id="pj-way-act" onClick={() => openHash(act.hash)}>
+        <button type="button" className={btnClass(w.card ? "secondary" : "primary", "sm")} id="pj-way-act" onClick={() => doAct(act)}>
           {act.label}
         </button>
       )}

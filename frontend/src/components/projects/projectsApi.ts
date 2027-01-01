@@ -236,7 +236,9 @@ export interface ProjectPage {
     card?: { id: string; hash: string; if_no_answer?: string | { text: string } | null };
     /** What the owner can do when it is nobody's move ("Ask partner-keys to
      *  deploy PR #312"): the server's words and where it goes. Absent: no button. */
-    act?: { label: string; hash: string } | null;
+    /** `ship`: the session whose work waits to ship; the button opens its
+     * diff, where it ships (`hash` for a page that does not know it). */
+    act?: { label: string; hash: string; ship?: string } | null;
   };
   now: { text: string; sessions: string[] };
   next: { text: string };

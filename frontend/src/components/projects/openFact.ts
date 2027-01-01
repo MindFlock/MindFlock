@@ -2,6 +2,7 @@
  * (`open`: a hash, a URL or a session). Nothing is worked out here. */
 
 import { openSession } from "../../lib/quietSession";
+import { useUi } from "../../state/store";
 import { instances } from "../../lib/sessionActions";
 import { openHash } from "./address";
 import type { Fact, WorkRow } from "./projectsApi";
@@ -28,6 +29,11 @@ export function openFact(f: Fact | null | undefined, work: readonly WorkRow[] = 
   else if (o.url) window.open(o.url, "_blank", "noopener");
   else if (o.session) {
     const t = titleOf(o.session, work);
-    if (t) openSession(t);
+    if (!t) return;
+    // Projects is a view of its own: the session's tile is on the grid (a
+    // session named on the page was selected behind it, and nothing seemed
+    // to happen).
+    useUi.getState().setView("grid");
+    openSession(t);
   }
 }

@@ -491,11 +491,77 @@ def _with_topics(rows: List[dict], fleet) -> List[dict]:
     return out
 
 
+#: How many prompts the ``started`` scorer met a moment after a start.
+JUST_STARTED: collections.Counter = collections.Counter()
+
+
+def _just_started(here: str, now: float, fleet) -> Optional[tuple]:
+    """``(at, text)`` of ``here``'s first prompt when the person typed it
+    there a moment ago, as its first task with nothing since (the case
+    prompt_router._focus_piece asks in, ``sent_started``); None otherwise."""
+    x = next((x for x in fleet or [] if x.title == here), None)
+    if x is None or x.task or len(x.prompts) != 1:
+        return None
+    at, text = x.prompts[0]
+    if now - at > pr.STARTED_ASK_S:
+        return None
+    return at, text
+
+
+def started_topbox(
+    text: str, rows: List[dict], here: str, now: float, fleet=None, rule=True
+) -> dict:
+    """The top box a moment after the person's first prompt started
+    ``here``: focus by that send (``sent_at``), as Dispatch has it. Any
+    other prompt: as ``fits``. ``rule=False``: the same focus without the
+    ask (``--diff started_before,started``)."""
+    first = _just_started(here, now, fleet) if here else None
+    if first is None:
+        return fits_topbox(text, rows, here, now, fleet)
+    if rule:
+        JUST_STARTED["prompts"] += 1
+    rows = _with_topics(rows, fleet)
+    gate = []
+    keep = pr.new_after_send_why
+
+    def why(t, mine):
+        gate.append(keep(t, mine) or "asked")
+        return gate[-1] if gate[-1] != "asked" else ""
+
+    pr.new_after_send_why = why
+    try:
+        with topics.context(
+            here=here,
+            now=now,
+            signals_={},
+            sent_at=first[0],
+            sent_text=first[1],
+            sent_started=rule,
+        ):
+            ans = today_topbox(text, rows, here, now)
+    finally:
+        pr.new_after_send_why = keep
+    ans["just_started"] = True
+    ans["just_gate"] = gate[0] if gate else "not reached"
+    if ans.get("sent"):
+        ans["just_to"] = "it" if here in (ans.get("sent_to") or []) else "elsewhere"
+    return ans
+
+
+def started_before_topbox(
+    text: str, rows: List[dict], here: str, now: float, fleet=None
+) -> dict:
+    """``started`` without the ask (it was sent to ``here``, as before)."""
+    return started_topbox(text, rows, here, now, fleet, rule=False)
+
+
 SCORERS = {"today": today_topbox}
 TILES = {"today": today_tile}
 if topics is not None:
     SCORERS["fits"] = fits_topbox
     TILES["fits"] = fits_tile
+    SCORERS["started"] = started_topbox
+    SCORERS["started_before"] = started_before_topbox
 
 
 def grade(truth: str, ans: dict) -> str:
@@ -596,6 +662,12 @@ def main(argv=None) -> int:
         "--until", default="", help="ISO time: replay up to here (default now)"
     )
     ap.add_argument("--scorer", default="all")
+    ap.add_argument(
+        "--diff",
+        default="",
+        help="a,b: count the prompts whose answer changed from scorer a to b,"
+        " by kind and by grade (counts only)",
+    )
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument(
         "--show", type=int, default=0, help="prompt N, for a person at a terminal"
@@ -641,6 +713,8 @@ def main(argv=None) -> int:
     tiles = {k: v for k, v in TILES.items() if k in scorers}
     tilec = {name: collections.Counter() for name in tiles}
     cut = until - args.cut_days * 86400
+    diff = tuple(x for x in args.diff.split(",") if x) if args.diff else ()
+    changed = collections.Counter()
     for n, k, truth, ans, size, text, key, tile, ts in replay(
         events, scorers, tiles, args.limit
     ):
@@ -660,11 +734,27 @@ def main(argv=None) -> int:
             for name, a in ans.items():
                 print("%s: %s" % (name, a))
             return 0
+        grades = {}
         for name, a in ans.items():
             g = grade(truth, a)
+            grades[name] = g
             by[name][k][g] += 1
             if g in ("wrong",) or (a.get("sent") and g == "needless_new"):
                 disagree[name].append(n)
+        if ans.get("started", {}).get("just_started"):
+            g = grades.get("started")
+            to = ans["started"].get("just_to")
+            gate = ans["started"].get("just_gate")
+            JUST_STARTED[
+                (k, g + (" (sent to %s)" % to if to else "") + ", rule: " + gate)
+            ] += 1
+        if diff and all(d in ans for d in diff):
+            was, now_ = (ans[d] for d in diff)
+            if (was.get("places"), was.get("sent")) != (
+                now_.get("places"),
+                now_.get("sent"),
+            ):
+                changed[(k, grades[diff[0]], grades[diff[1]])] += 1
     took = time.time() - started
     part = {
         "all": "",
@@ -695,6 +785,32 @@ def main(argv=None) -> int:
         "Columns: sent✓ sent to the right place; first? held, right place first; top3 held,"
         " right place 2nd/3rd; WRONG sent elsewhere; new! a new session though one fitted."
     )
+    if "started" in scorers:
+        print(
+            "\nA moment after a first prompt started the session in focus: %d prompts%s"
+            % (
+                JUST_STARTED["prompts"],
+                "".join(
+                    "\n  %s: %s: %d" % (k, g, v)
+                    for (k, g), v in sorted(
+                        (x, v) for x, v in JUST_STARTED.items() if x != "prompts"
+                    )
+                ),
+            )
+        )
+    if diff:
+        print(
+            "\nChanged from %s to %s: %d prompts%s"
+            % (
+                diff[0],
+                diff[1],
+                sum(changed.values()),
+                "".join(
+                    "\n  %s: %s -> %s: %d" % (k, g0, g1, v)
+                    for (k, g0, g1), v in sorted(changed.items())
+                ),
+            )
+        )
     for name in scorers:
         print("\n[%s]" % name)
         print(table(by[name]))
