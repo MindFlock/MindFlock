@@ -59,11 +59,24 @@
   display: none;
 }
 .corner-card[data-fold="true"][data-narrow="true"] .corner-title {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   max-width: none;
 }
 .corner-card[data-narrow="true"] .corner-head > .btn {
   flex: none;
+}
+/* The narrow line holds its buttons at any font: a wider one (Linux's
+   against a Mac's) put Later 4 px past the card's edge at 240 px. Tighter
+   gaps and button padding, and past those the line wraps rather than
+   overflows. The name's basis is 0, so it always gives way first and a
+   line wraps only when the buttons alone don't fit
+   (tests/unit/test_corner_card_fits.py, with wider letters too). */
+.corner-card[data-fold="true"][data-narrow="true"] .corner-head {
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.corner-card[data-fold="true"][data-narrow="true"] .corner-head > .btn:not(.btn-icon) {
+  padding-inline: var(--s2);
 }
 :root {
   --corner-slim-line: 240px;

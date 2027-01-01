@@ -462,6 +462,50 @@ class FleetSandbox(Sandbox):
     def decisions(self) -> dict:
         return self.get("/api/decisions")
 
+    #: How long a session's sends must stay settled to count as settled: a
+    #: sentence typed into a stub that never shows it in its box is kept as
+    #: unconfirmed a few seconds after the router says sent (a "Did your
+    #: message arrive?" card), and let go about five seconds later, when
+    #: the stub is seen working after it.
+    SETTLED_FOR_S = 10.0
+
+    def in_flight(self, titles: Optional[List[str]] = None) -> List[str]:
+        """The sessions (of ``titles``, else all) with a send not settled: a
+        sentence MindFlock could not confirm arrived (core.send_outcome:
+        ``unconfirmed``, ``unsure``, ``kept``), the one that raises a card.
+        A prompt queued for a working stub is not: it waits there for good
+        (the stub never stops working) and raises no card."""
+        out = []
+        for r in self.rows():
+            if titles is not None and r["title"] not in titles:
+                continue
+            q = r.get("queue") if isinstance(r.get("queue"), dict) else {}
+            if any(q.get(k) for k in ("unconfirmed", "unsure", "kept")):
+                out.append(r["title"])
+        return out
+
+    def settle_sends(
+        self, titles: Optional[List[str]] = None, timeout: float = 90.0
+    ) -> None:
+        """Wait until the sends to ``titles`` (else every session) have
+        settled and stayed so for :data:`SETTLED_FOR_S`: a test that sends
+        leaves no card coming and going for the tests after it, and a test
+        that counts cards starts from a list that holds still."""
+        deadline = time.time() + timeout
+        quiet_since = None
+        while True:
+            busy = self.in_flight(titles)
+            now = time.time()
+            if busy:
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = now
+            elif now - quiet_since >= self.SETTLED_FOR_S:
+                return
+            if now > deadline:
+                raise AssertionError("sends never settled: %s" % busy)
+            time.sleep(0.5)
+
     def set_screen(self, title: str, screen: str) -> None:
         """What the stub for ``title`` plays from its next look (every 2 s)."""
         roles = json.loads(self.roles_path.read_text())

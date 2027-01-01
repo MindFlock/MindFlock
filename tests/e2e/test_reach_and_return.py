@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -361,6 +362,57 @@ def test_a_20000_line_file_opens_without_freezing(mf_server, page, open_app):
     assert drawn_top < 200, drawn_top
     assert took < 3000, took
     assert longest < 300, longest
+
+
+def test_a_file_opened_at_a_line_stays_there_when_its_changes_come_later(
+    mf_server, page, open_app
+):
+    """CI, under load: a search hit opened data/big.py at line 19,999, the
+    text drew there, and the file's changed lines (every line: a new file)
+    came after it and pulled the view back to line 1. The header still said
+    "line 19999". Here the changed lines are held back until the text is
+    drawn at the asked line, so that order happens every time."""
+    big = "".join(
+        "row %05d = compute(%d)  # filler\n" % (i, i) for i in range(1, 20001)
+    )
+    wt, pane = _ready(
+        page, mf_server, open_app, {"src/app.py": APP, "data/big.py": big}
+    )
+    _changed_app(wt)
+    _diff_tab(pane)
+    held = []
+    page.route(
+        re.compile(r".*/file-diff\?path=data%2Fbig\.py.*"),
+        lambda route: held.append(route),
+    )
+    pane.locator(".diff-file .sd-file[data-file='src/app.py']").click()
+    fv = pane.locator(".fv[data-path='src/app.py']")
+    expect(fv).to_be_visible(timeout=10_000)
+    fv.locator("button.fv-ws-btn").click()
+    box = fv.locator("input.fv-ws")
+    box.fill("row 19999 =")
+    box.press("Enter")
+    fv.locator("button.fv-hit[data-hit='data/big.py:19999']").click()
+    sel = ".fv[data-path='data/big.py'] .fv-line.is-sel[data-line='19999']"
+    expect(pane.locator(sel)).to_be_visible(timeout=15_000)
+    wait_for_held = time.time() + 10
+    while not held and time.time() < wait_for_held:
+        page.wait_for_timeout(100)
+    assert held, "the file's changed lines were never asked for"
+    for r in held:
+        r.continue_()
+    # The changed lines are in (every drawn line is marked) …
+    expect(
+        pane.locator(".fv[data-path='data/big.py'] .fv-line.is-changed").first
+    ).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(500)
+    # … and the view is still at the asked line.
+    expect(pane.locator(sel)).to_be_visible()
+    top = page.evaluate(
+        """() => document.querySelector(".fv[data-path='data/big.py'] .fv-body").scrollTop"""
+    )
+    assert top > 19000 * 10, top
+    page.unroute(re.compile(r".*/file-diff\?path=data%2Fbig\.py.*"))
 
 
 def test_open_in_my_editor_opens_the_file_at_the_line(mf_server, page, open_app):

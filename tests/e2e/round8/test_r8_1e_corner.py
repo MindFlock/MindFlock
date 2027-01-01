@@ -264,10 +264,19 @@ def test_a_tile_under_home_open_large_gets_its_corner_card(fleet, surface):
 
 def test_in_a_grid_of_four_the_card_of_a_session_not_in_it_shows(fleet, surface):
     """Typing in one of four tiles: the card of a session not in the grid is
-    shown (whole or as its line), never left off for seconds."""
+    shown (whole or as its line), never left off for seconds.
+
+    The grid opens with the session looked at last among its tiles. Here
+    that is db-migration, whose agent closed after a crash, as an earlier
+    test left it in CI (where it was the first tile): its tile says so and
+    has no terminal, so the typing goes into a tile that has one."""
     page = surface("desk", "")
     page.set_viewport_size({"width": 1500, "height": 950})
     expect(page.locator("li.inst").first).to_be_visible(timeout=15_000)
+    page.locator("li.inst[data-title='db-migration']").click()
+    expect(page.locator("section.pane[data-title='db-migration']")).to_be_visible(
+        timeout=10_000
+    )
     page.locator("#panes-btn").click()
     page.locator("[role^=menuitem]:has-text('4')").first.click()
     panes = page.locator("section.pane:not(.missing-pane):not(.loading-pane)")
@@ -277,22 +286,32 @@ def test_in_a_grid_of_four_the_card_of_a_session_not_in_it_shows(fleet, surface)
     )
     outside = "api-auth"
     assert outside not in shown, shown
-    # Every card of the four tiles is theirs (no corner card): typing in one,
-    # a session outside the grid starts to ask.
-    panes.first.locator(".xterm, .term, [class*=terminal]").first.click()
+    term = ".xterm, .term, [class*=terminal]"
+    assert "db-migration" in shown, shown
+    closed = page.locator("section.pane[data-title='db-migration']")
+    expect(closed).to_contain_text("Agent closed")
+    expect(closed.locator(term)).to_have_count(0)
+    # Every card of the four tiles is theirs (no corner card): typing in one
+    # that runs, a session outside the grid starts to ask.
+    live = panes.filter(has=page.locator(term))
+    expect(live).to_have_count(3, timeout=10_000)
+    live.first.locator(term).first.click()
     page.keyboard.type("a few words")
     try:
         fleet.set_screen(outside, "choose")
         # The corner shows one card at a time: one of a session outside the
         # grid (api-auth's, or one ranked before it).
-        page.wait_for_function(
-            """(shown) => { const c = document.querySelector('aside.corner-card');
-                 if (!c) return false;
-                 const who = (c.getAttribute('aria-label') || '').replace(/ asks you$/, '');
-                 return who && !shown.includes(who) }""",
-            arg=shown,
-            timeout=15_000,
-        )
+        try:
+            page.wait_for_function(
+                """(shown) => { const c = document.querySelector('aside.corner-card');
+                     if (!c) return false;
+                     const who = (c.getAttribute('aria-label') || '').replace(/ asks you$/, '');
+                     return who && !shown.includes(who) }""",
+                arg=shown,
+                timeout=15_000,
+            )
+        except Exception:
+            raise AssertionError(_diag(fleet, page))
         # While it is there it is in sight (its session may move on and the
         # card go: that is no fault).
         places, end = [], time.time() + 6.0

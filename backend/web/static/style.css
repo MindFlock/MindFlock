@@ -21051,11 +21051,18 @@ details.fl-group-waiting > summary {
   display: none;
 }
 .corner-card[data-fold="true"][data-narrow="true"] .corner-title {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   max-width: none;
 }
 .corner-card[data-narrow="true"] .corner-head > .btn {
   flex: none;
+}
+.corner-card[data-fold="true"][data-narrow="true"] .corner-head {
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.corner-card[data-fold="true"][data-narrow="true"] .corner-head > .btn:not(.btn-icon) {
+  padding-inline: var(--s2);
 }
 :root {
   --corner-slim-line: 240px;

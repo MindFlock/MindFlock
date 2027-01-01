@@ -126006,6 +126006,11 @@ function firstChanged(changed) {
 	for (const n of changed) if (!best || n < best) best = n;
 	return best || 1;
 }
+function openAt(asked, placed, changed) {
+	if (asked) return asked;
+	if (placed || !changed.size) return 0;
+	return firstChanged(changed);
+}
 function linesWord(a, b) {
 	return a === b ? "line " + a : "lines " + a + "–" + b;
 }
@@ -149019,6 +149024,7 @@ function FileView(p) {
 	const gotoRef = (0, import_react.useRef)(null);
 	const wsRef = (0, import_react.useRef)(null);
 	const pendingLine = (0, import_react.useRef)(p.line || null);
+	const placed = (0, import_react.useRef)(false);
 	const load = (0, import_react.useCallback)(async () => {
 		setError("");
 		try {
@@ -149044,6 +149050,7 @@ function FileView(p) {
 		setSel(null);
 		setEditing(null);
 		pendingLine.current = p.line || null;
+		placed.current = false;
 		load();
 	}, [load]);
 	(0, import_react.useEffect)(() => {
@@ -149069,10 +149076,11 @@ function FileView(p) {
 		if (!doc || doc.text == null) return;
 		const el = bodyRef.current;
 		if (el) setViewH(el.clientHeight || 600);
-		const target = pendingLine.current || (changed.size ? firstChanged(changed) : 0);
+		const target = openAt(pendingLine.current, placed.current, changed);
 		if (target) {
 			if (pendingLine.current) setSel([target, target]);
 			jumpTo(target);
+			placed.current = true;
 			if (pendingLine.current) pendingLine.current = null;
 		}
 	}, [doc, changed]);

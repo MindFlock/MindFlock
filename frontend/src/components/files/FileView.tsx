@@ -22,7 +22,7 @@ import {
   fetchFile,
   findInLines,
   FIND_MAX,
-  firstChanged,
+  openAt,
   lineWindow,
   LINE_PX,
   linesWord,
@@ -86,6 +86,9 @@ export function FileView(p: FileViewProps) {
   const gotoRef = useRef<HTMLInputElement | null>(null);
   const wsRef = useRef<HTMLInputElement | null>(null);
   const pendingLine = useRef<number | null>(p.line || null);
+  // Placed at its asked or first changed line once (lib/fileView openAt): a
+  // later answer, or a reload after an edit, never moves the view again.
+  const placed = useRef(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -112,6 +115,7 @@ export function FileView(p: FileViewProps) {
     setSel(null);
     setEditing(null);
     pendingLine.current = p.line || null;
+    placed.current = false;
     void load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -142,10 +146,11 @@ export function FileView(p: FileViewProps) {
     if (!doc || doc.text == null) return;
     const el = bodyRef.current;
     if (el) setViewH(el.clientHeight || 600);
-    const target = pendingLine.current || (changed.size ? firstChanged(changed) : 0);
+    const target = openAt(pendingLine.current, placed.current, changed);
     if (target) {
       if (pendingLine.current) setSel([target, target]);
       jumpTo(target);
+      placed.current = true;
       if (pendingLine.current) pendingLine.current = null;
     }
   }, [doc, changed]); // eslint-disable-line react-hooks/exhaustive-deps

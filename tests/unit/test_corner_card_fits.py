@@ -98,8 +98,24 @@ SHAPES = {
 }
 
 
+#: Letters as this machine draws them, 15 % wider (Linux's fonts against a
+#: Mac's: CI's Chrome put Later 4 px past the folded narrow line's edge),
+#: and far wider (a person's large or wide font): the card holds its buttons
+#: whole at every one, shrinking or wrapping, never overflowing.
+LETTERS = {"this-font": "", "15pct-wider": "0.08em", "much-wider": "0.3em"}
+
+
 @pytest.mark.skipif(not _chrome(), reason="no Chrome (set MF_CHROME)")
-def test_every_button_is_inside_the_card_and_the_window(tmp_path):
+@pytest.mark.parametrize("letters", list(LETTERS))
+def test_every_button_is_inside_the_card_and_the_window(tmp_path, letters):
+    spacing = LETTERS[letters]
+    page = (
+        PAGE.replace(
+            "</head>", "<style>*{letter-spacing:%s !important}</style></head>" % spacing
+        )
+        if spacing
+        else PAGE
+    )
     from playwright.sync_api import sync_playwright
 
     bad = []
@@ -110,7 +126,7 @@ def test_every_button_is_inside_the_card_and_the_window(tmp_path):
             for name, (place, attrs, body) in SHAPES.items():
                 f = tmp_path / (name + ".html")
                 f.write_text(
-                    PAGE
+                    page
                     % (
                         (STATIC / "theme.css").as_uri(),
                         (STATIC / "style.css").as_uri(),

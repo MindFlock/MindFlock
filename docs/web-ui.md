@@ -5965,7 +5965,9 @@ through, *3 of 12*), **Line** (Ctrl+G), **Search files** (Ctrl+Shift+F:
 every file git does not ignore, grouped by file; a hit opens there) and
 **Open in my editor** (the configured editor at this file and line, one
 click). Only the lines near the view are drawn, so a 20,000-line file opens
-at once.
+at once. It opens at the line asked for (a search hit, a thread), else at its
+first change, and stays there: the changed lines arriving a moment after the
+text, or the file reloading after an edit, never move it.
 
 **A small edit.** Click a line number (Shift+click for a range), press
 **Edit lines**, change the text and **Save** (Ctrl+Enter). It is written into
