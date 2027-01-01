@@ -437,8 +437,10 @@ not CI: CI still runs everything.
 
 A plain `uv run pytest` is **serial** — that is what the run-tests hook and
 most quick local runs use, and it stays that way. The `dev` group also ships
-`pytest-xdist` and `pytest-timeout`, which do nothing until you pass their
-flags:
+`pytest-xdist`, which does nothing until you pass `-n`, and `pytest-timeout`,
+which fails any one test that runs past 300 s (`timeout` in `pyproject.toml`,
+local runs too, so a hang fails in minutes instead of holding a run for hours;
+`--timeout=N` overrides it, `--timeout=0` turns it off):
 
 ```bash
 uv run pytest -n 4 --dist worksteal              # the suite on 4 workers
