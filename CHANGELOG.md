@@ -220,6 +220,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A submodule works in the Trash.** A folder with a submodule sent to the
   Trash was refused by git there until it came back: git is told where the
   submodule went, and told again when the Trash's Put Back returns it.
+- **Windows: Left over says why a folder stays.** A folder a program
+  holds open (an editor, a terminal in it) can't be moved on Windows, and
+  Left over said "Access is denied" or "Windows didn't move it to the
+  Recycle Bin (code 120)". It now says a program most likely has it or a
+  file in it open; the Recycle Bin's other answers are words too. A
+  junction inside a folder is a link now, as a symlink is: its target is
+  no longer counted in the folder's size or in the Recycle Bin's size
+  check, and a junction itself is never put away as a folder.
 - **Left over lists Commits kept fast with many pins.** It counted what
   each pin alone holds with a git command per pin, about 300 each time the
   page loaded for 100 folders in the Trash; one walk per repository now.

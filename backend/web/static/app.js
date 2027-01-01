@@ -39633,7 +39633,7 @@ function seenOf(items) {
 	return out;
 }
 function shownPath(path, max = 56) {
-	const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+	const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:[\\/]Users[\\/](?!(?:Public|Default|Default User|All Users)(?:[\\/]|$))[^\\/]+)(?=[/\\]|$)/i, "~");
 	if (p.length <= max) return p;
 	const keep = max - 1;
 	const head = Math.ceil(keep * .4);

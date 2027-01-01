@@ -304,9 +304,12 @@ export function seenOf(items: Pick<HeldFolder, "id" | "trash">[]): Record<string
 }
 
 /** A folder's path as a line says it: the home folder as ~, and a long one
- * cut in the middle (the start says where, the end names it). */
+ * cut in the middle (the start says where, the end names it). Windows: any
+ * drive's Users folder, either slash, any case ("c:/users/sam/w" is ~/w);
+ * a folder on another drive keeps its letter ("D:\\work\\w"), and the shared
+ * profiles (Public, Default) are nobody's home. */
 export function shownPath(path: string, max = 56): string {
-  const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+  const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:[\\/]Users[\\/](?!(?:Public|Default|Default User|All Users)(?:[\\/]|$))[^\\/]+)(?=[/\\]|$)/i, "~");
   if (p.length <= max) return p;
   const keep = max - 1;
   const head = Math.ceil(keep * 0.4);

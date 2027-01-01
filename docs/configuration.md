@@ -884,6 +884,11 @@ because a folder is absent. Such a record is a row of Left over's **No
 longer in the Trash** ("w1: no longer where MindFlock put it in the Trash
 (emptied, moved or can't be read)"; a Recycle Bin that names no path:
 "w1: in the Recycle Bin, where MindFlock can't see it", from the start)
+(Windows: a move into the holding folder or the Recycle Bin that Windows
+refuses says why in words, not its code: most often a program has the
+folder, or a file in it, open, and Windows moves no folder while one does.
+A directory junction is a link there, as a symlink is: never entered when
+a folder is sized or compared, never put away itself)
 with one press, **Forget it** (and **Forget all**), owner-only: `POST
 /api/leftovers/forget`. Until that press the note stays locked and pinned,
 so nothing is lost if the folder is dragged back anywhere; a folder that

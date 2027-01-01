@@ -805,7 +805,7 @@ def in_the_way(folder: str, targets: Iterable[str]) -> List[str]:
         if not (d in files or d in folders or any(a in files for a in _ancestors(d))):
             continue  # nothing of the targets reaches into this folder
         for top, dirs, names in os.walk(os.path.join(folder, d)):
-            dirs[:] = [x for x in dirs if not os.path.islink(os.path.join(top, x))]
+            dirs[:] = [x for x in dirs if not removals.is_link(os.path.join(top, x))]
             for n in names:
                 rel = os.path.relpath(os.path.join(top, n), folder).replace(os.sep, "/")
                 if hit(rel):
@@ -2504,8 +2504,8 @@ def _put(path, why, repo, title, kind, size):
         st = os.lstat(path)
     except OSError:
         return None, K_NOT_THERE
-    if stat.S_ISLNK(st.st_mode):
-        return None, K_LINK
+    if stat.S_ISLNK(st.st_mode) or removals.is_link(path):
+        return None, K_LINK  # a symlink, or a Windows junction
     folder = stat.S_ISDIR(st.st_mode)
     if not folder and not stat.S_ISREG(st.st_mode):
         return None, K_NOT_THERE

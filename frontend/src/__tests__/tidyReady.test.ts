@@ -134,6 +134,14 @@ describe("folders put away", () => {
     expect(shownPath("/Users/samantha")).toBe("~");
     expect(shownPath("/Users/sam2/x")).toBe("~/x");
     expect(shownPath("C:\\Users\\sam\\w")).toBe("~\\w");
+    expect(shownPath("c:\\users\\Sam\\w")).toBe("~\\w");
+    expect(shownPath("C:/Users/sam/w")).toBe("~/w");
+    expect(shownPath("D:\\Users\\sam\\w")).toBe("~\\w");
+    expect(shownPath("D:\\work\\w")).toBe("D:\\work\\w");
+    expect(shownPath("C:\\Users\\Public\\w")).toBe("C:\\Users\\Public\\w");
+    expect(shownPath("C:\\Users\\Default")).toBe("C:\\Users\\Default");
+    expect(shownPath("C:\\Users\\Publicity\\w")).toBe("~\\w");
+    expect(shownPath("\\\\server\\share\\w")).toBe("\\\\server\\share\\w");
     expect(
       putBackLine({ back: [], kept: { h1: "something is at /p now" } }, () => "fix"),
     ).toBe("fix stays put away: something is at /p now.");
