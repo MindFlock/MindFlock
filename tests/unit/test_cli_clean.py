@@ -114,7 +114,7 @@ def test_remove_yes_moves_the_work_whole_and_says_where(setup, capsys):
     out = capsys.readouterr().out
     assert not setup["wip"].exists()
     assert "moved %s to Left over" % setup["wip"] in out
-    assert "Put away" in out
+    assert "to Left over" in out and "Put back there returns it" in out
     held = holding.find(str(setup["wip"]))["folder"]
     assert any(
         "unsaved idea" in open(os.path.join(d, f), errors="replace").read()
@@ -195,7 +195,7 @@ def test_even_unchecked_asks_and_refuses_without_a_terminal(setup, capsys, monke
     assert "Nothing moved." in capsys.readouterr().out and path.is_dir()
     assert cli.main(argv + ["--yes"]) == 0
     out = capsys.readouterr().out
-    assert "moved %s to Left over > Put away (2 files" % path in out
+    assert "moved %s to Left over (2 files" % path in out
     assert not path.exists()
 
 

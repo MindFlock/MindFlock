@@ -245,6 +245,7 @@ an amber dot when memory is tight or usage is at 80% or more.
 | **Don't move it** (this once) · **Never move this one** (the pin) | Keep it here (collides with Keep on screen) |
 | **Reports** (its tabs: Projects · Work · Sent back · Usage · Couldn't do), on the phone too | Repo stats, Workflow, Optimizer (as place names) |
 | **Your list** (chores for you, and Ideas), on the phone too | To-dos |
+| **Left over** (the page) the first time a sentence names where a folder went: "its folder moves to Left over", "Moved sc-41 to Left over"; **Put away** (its section), **Put back**, **Move to Trash** on rows and buttons there; `mindflock leftovers` in a terminal | "Left over › Put away" in a sentence (one place, said once), the holding folder (in the UI), Empty (for Move to Trash), removed, freed or deleted for a folder that only moved |
 | Join your flock; Back to your flock (bird words stay only where §3.3 lists them) | pair, link a device |
 | Asks you · Review it · Paused · Failed · Agent closed · Waits · 3:40 pm (tooltip and card words; never printed in rows) | Asks permission, Ready to check, Step failed, halted |
 | the agent's logo | agent mark, agent icon (in the UI); "mark" stays a docs word for the monogram fallback |

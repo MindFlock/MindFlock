@@ -100177,7 +100177,7 @@ function logLine(e, now = Date.now() / 1e3) {
 }
 function collectedText(r) {
 	const n = r.removed.length;
-	return n ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it." : "Nothing moved: everything left holds work or is in use.";
+	return n ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over. Nothing is deleted: the space comes back when you move them to the Trash and empty it." : "Nothing moved: everything left holds work or is in use.";
 }
 function splitDismissed(items) {
 	return {
@@ -100214,20 +100214,20 @@ function uncheckedConfirm(it, f, step) {
 	const size = humanBytes(it.size_bytes ?? f.bytes);
 	if (step === 1) return {
 		title: "Remove " + it.name + " (" + size + ")?",
-		body: "It holds " + factsLine(f) + ". Its files can't be checked, so it moves whole to Left over › Put away; Move to Trash there sends it to your Trash.",
+		body: "It holds " + factsLine(f) + ". Its files can't be checked, so it moves whole to Left over; Move to Trash there sends it to your Trash.",
 		confirmLabel: "Continue…"
 	};
 	return {
-		title: "Last check: move " + it.name + " to Put away?",
+		title: "Last check: move " + it.name + " to Left over?",
 		body: f.work_files + (f.work_files === 1 ? " file that looks" : " files that look") + " like work and " + size + " move with it, as they are. Put back brings it back.",
 		confirmLabel: "Move it"
 	};
 }
 function confirmText(it, keptDir = "~/.mindflock/kept-work") {
 	const parts = [];
-	if (it.kind === "orphan") return "Its files can't be checked: look inside first. Removing it moves it whole to Left over › Put away.";
-	if (isLedgerKind(it)) return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over › Put away.";
-	if (it.tracked_changes || it.untracked_files || it.unsaved_commits) parts.push("It moves whole, its work with it, to Left over › Put away: Put back brings it back, Move to Trash sends it to your Trash.");
+	if (it.kind === "orphan") return "Its files can't be checked: look inside first. Removing it moves it whole to Left over.";
+	if (isLedgerKind(it)) return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over.";
+	if (it.tracked_changes || it.untracked_files || it.unsaved_commits) parts.push("It moves whole, its work with it, to Left over: Put back brings it back, Move to Trash sends it to your Trash.");
 	if (it.unsaved_commits && it.kind !== "clone" && it.branch) parts.push("Its branch " + it.branch + " is kept, with its commits.");
 	if (!it.ours) parts.push(it.agent ? "A session's agent made it." : "MindFlock didn't create it.");
 	if (!parts.length) parts.push("Nothing in it is lost: its branch stays.");
@@ -100235,7 +100235,7 @@ function confirmText(it, keptDir = "~/.mindflock/kept-work") {
 }
 function removedText(it, r) {
 	if (r.held) {
-		const bits = ["Moved " + it.name + " to Left over › Put away, as it was."];
+		const bits = ["Moved " + it.name + " to Left over, as it was."];
 		if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
 		return bits.join(" ");
 	}
@@ -170869,12 +170869,12 @@ function pruneMessage(r) {
 	const dirty = r.dirty_count || 0;
 	return `Put away ${n} unused ${copies(n)}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
 
-Only copies git made from a repo are ever taken — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) move with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which move with the folder — asked about separately.` : "") + `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`;
+Only copies git made from a repo are ever taken — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) move with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which move with the folder — asked about separately.` : "") + `\n\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.`;
 }
 function dirtyMessage(r) {
 	const dirty = r.candidates.filter((c) => c.dirty);
 	const clean = r.candidates.length - dirty.length;
-	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Put ${plural(dirty.length, "it", "them")} away anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes move with the folder. Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
+	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Put ${plural(dirty.length, "it", "them")} away anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes move with the folder. Each folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.";
 	return `Include the ${dirty.length} ${copies(dirty.length)} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nPut away all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
 }
 function dirtyChoices(r) {
@@ -171122,7 +171122,7 @@ function RecentDialog() {
 		const sized = targets.filter((e) => e.size_bytes != null);
 		const sum = sumBytes(sized);
 		const risks = await closedRisks(targets);
-		const msg = `Put away ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") + (risks.length ? "\n" + branchStaysLine(targets, risks) : "") + "\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
+		const msg = `Put away ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") + (risks.length ? "\n" + branchStaysLine(targets, risks) : "") + "\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.";
 		setAsk({
 			text: msg,
 			okLabel: `Delete ${targets.length}`,
@@ -171353,11 +171353,11 @@ function RecentDialog() {
 						deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm recent-wipe",
 							disabled: busy,
-							title: e.worktree ? "Move this copy of the repo whole to Left over › Put away (its branch and commits stay in the repository it came from)" : "Move this directory whole to Left over › Put away",
+							title: e.worktree ? "Move this copy of the repo whole to Left over (its branch and commits stay in the repository it came from)" : "Move this directory whole to Left over",
 							onClick: async () => {
 								const risks = await closedRisks([e]);
 								setAsk({
-									text: `Put away '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\n" + branchStaysLine([e], risks) + "It moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.",
+									text: `Put away '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\n" + branchStaysLine([e], risks) + "It moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.",
 									okLabel: "Delete",
 									danger: true,
 									run: async () => {
@@ -171401,7 +171401,7 @@ function RecentDialog() {
 		id: "recent-dialog",
 		panelId: "recent-panel",
 		title: "Recently closed",
-		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over › Put away.",
+		purpose: "Closed sessions and what they left on disk. Reopen one to carry on, or delete it: its folder moves to Left over.",
 		onCancel: closeDialog,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -171460,7 +171460,7 @@ function RecentDialog() {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "btn btn-ghost btn-sm",
-						title: "Move the selected directories whole to Left over › Put away",
+						title: "Move the selected directories whole to Left over",
 						disabled: busy,
 						onClick: deleteSelected,
 						children: "Put away"
@@ -171518,7 +171518,7 @@ function RecentDialog() {
 						type: "button",
 						id: "recent-prune",
 						"data-caps": "git",
-						title: `Move every copy of a repo no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days to Left over › Put away. Repositories and clones are never touched.`,
+						title: `Move every copy of a repo no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days to Left over. Repositories and clones are never touched.`,
 						disabled: busy,
 						onClick: pruneUnused,
 						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]

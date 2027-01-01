@@ -377,7 +377,7 @@ def words(res: Dict[str, Any]) -> str:
             s += (
                 " The tidy keeps that folder for them, but Put away folders unused "
                 "for a week, in Recently closed, does not look at files git "
-                "ignores and would move them with it to Left over › Put away."
+                "ignores and would move them with it to Left over."
             )
         return s + _there_words(res, away) + earlier
     copy = str(res.get("copy") or "")

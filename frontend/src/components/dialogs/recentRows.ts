@@ -327,7 +327,7 @@ export function pruneMessage(r: PruneResult): string {
       ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} ` +
         `uncommitted changes, which move with the folder — asked about separately.`
       : "") +
-    `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`
+    `\n\nEach folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.`
   );
 }
 
@@ -345,7 +345,7 @@ export function dirtyMessage(r: PruneResult): string {
       `${plural(dirty.length, "it", "them")} away anyway?\n\n` +
       previewList(dirty.map((c) => c.name)) +
       `\n\nCommitted work stays on the branch; these changes move with the folder. ` +
-      `Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`
+      `Each folder moves whole to Left over: Put back brings it back, Move to Trash there sends it to your Trash.`
     );
   }
   return (

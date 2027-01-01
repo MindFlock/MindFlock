@@ -92,7 +92,7 @@ an orphan is looked inside only on request — counts, newest change, the
 files that look like work, and what git can still tell, down to comparing
 its files with the branch it was on when the repository still has it. It
 goes when nothing in it could be lost, else only with ``even_unchecked``:
-moved whole into the holding folder (Left over › Put away; Move to Trash
+moved whole into the holding folder (Left over; Move to Trash
 there sends it to the Trash), only inside MindFlock's own folders, never
 through a symlink or across filesystems.
 """
@@ -4166,7 +4166,7 @@ def inspect_unchecked(
         )
     else:
         lines.append(
-            "Removing it moves its %s whole to Left over › Put away: Put back "
+            "Removing it moves its %s whole to Left over: Put back "
             "brings them back, Move to Trash sends them to your Trash."
             % _plural(walk["files"], "file")
         )
@@ -4264,7 +4264,7 @@ def _remove_unchecked(
             "needs_confirm": True,
             "unchecked": True,
             "facts": facts,
-            "error": "Its files can't be checked. Removing it moves %s (%s, %s that look like work) to Put away, where Move to Trash sends them to your Trash; ask for that explicitly."
+            "error": "Its files can't be checked. Removing it moves %s (%s, %s that look like work) to Left over, where Move to Trash sends them to your Trash; ask for that explicitly."
             % (
                 _plural(facts["files"], "file"),
                 _human_bytes(facts["bytes"]),
@@ -4283,7 +4283,7 @@ def _remove_unchecked(
     return {
         "ok": True,
         "branch_deleted": "",
-        # Moved whole into the holding folder (Left over → Put away): Empty
+        # Moved whole into the holding folder (Left over): Empty
         # there is the one real delete.
         "permanent": False,
         "held": True,
