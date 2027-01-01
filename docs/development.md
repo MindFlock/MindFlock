@@ -993,6 +993,44 @@ devices (stubbed off).
   index would otherwise get a new `sharedindex.<sha>` in the REAL gitdir on
   every poll). `tests/unit/test_spawn_review_fixes.py` pins both.
 
+- **Everything MindFlock makes has an owner and an end.** A file, folder,
+  ref, tmux session or process the code creates goes in the table of
+  `backend/web/core/made_by_us.py` (`THINGS`): where it lives, who owns it,
+  what ends it, its bound and the code that removes it.
+  `tests/unit/test_made_by_us.py` scans the source for every path built under
+  the config home, `~/.mindflock-assistant` and the temp dir and fails on one
+  the table doesn't name; `tests/integration/test_no_leftovers_run.py` runs a
+  session's whole life on a scratch server and fails on anything left that
+  the table doesn't name with an end. A temp folder a process makes for
+  itself is named with `made_by_us.temp_name(prefix)` (the name carries the
+  pid) and removed by that process; what a crash leaves goes at the next
+  start of the same kind of process (`made_by_us.sweep_temp`, only our own
+  prefixes, only when no live process holds it; a name with no pid waits its
+  row's own age: a day, two for a move's, three for a preview's). Run tests
+  with `MINDFLOCK_TEMP_SWEEP=0` on a machine whose temp dir isn't yours to
+  clean.
+- **Every removal and kill goes through one door.** The leftover cleanup
+  removes a file, folder, git ref or worktree registration, or ends a
+  process, only through `backend/web/core/removals.py` (`remove`, `git`,
+  `forget`, `end`), each call with its reason, each written to
+  `<home>/logs/removals.log`. `tests/unit/test_removals.py` reads the
+  cleanup's modules, server.py's cleanup routes and the helpers they reach
+  and fails on a removal in the ordinary spellings anywhere else. A
+  worktree registration is forgotten only by the step that removed that
+  folder, by name; a repo-wide `git worktree prune` is never run, and a
+  registration whose folder is merely missing is never touched.
+- **A worktree nobody asked to remove goes only with `may_go`'s pass.**
+  `finished_tidy.may_go(path)` answers "may this go, losing nothing?" with
+  the one true reason it stays, or a `removals.Pass` (it is `""`); only
+  `removals.away(pass, why)` removes it (plain `git worktree remove`, or
+  `rmdir` for an empty General folder). The tidy, Disk cleanup's pass and
+  its Clear, the re-run and review reclaims and the General sweep all ask
+  it; its last step reads the ignored files again. `removals.git` refuses
+  `worktree remove` and `removals.remove` refuses a linked worktree unless
+  the call says `pressed_by_person=True`, which `test_removals.py` allows
+  only in the person's own presses (Put it away, Disk cleanup's Remove of
+  one item, the session's Delete, a Reopen undoing its own fresh checkout).
+
 ## Known issues
 
 Re-verified against the codebase 2026-10-10; useful when touching these areas:

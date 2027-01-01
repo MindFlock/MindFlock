@@ -307,69 +307,100 @@ def test_prune_on_clean_repo_succeeds(repo):
 # ---------------------------------------------------------------------------
 # combine_errors integration (via Cleanup collecting multiple failures)
 # ---------------------------------------------------------------------------
-def test_cleanup_combines_multiple_errors(repo, monkeypatch):
-    """Force two failures and assert combine_errors joins them."""
+def test_cleanup_reports_a_branch_delete_that_fails(repo, monkeypatch):
+    """The folder is moved to the holding folder (never deleted); a branch
+    delete that fails after it is raised with its words."""
     wt = _make_worktree(repo, "multi", isExistingBranch=False)
-    # Make the worktree path "exist" so removal is attempted and fails.
-    os.makedirs(wt.worktreePath, exist_ok=True)
+    wt.Setup()
+    write = os.path.join(wt.worktreePath, "notes.txt")
+    with open(write, "w") as f:
+        f.write("kept\n")
 
-    real = wt.run_git_command
+    # The branch goes through the one door (holding.move_branch, judge 14);
+    # here that door's git fails.
+    from backend.web.core import holding
 
-    def boom(path, *args):
-        # Fail 'worktree remove', 'branch -D' and 'worktree prune'.
-        if args[:2] == ("worktree", "remove"):
-            raise RuntimeError("git command failed: boom-remove (exit status 1)")
-        if args[:2] == ("branch", "-D"):
-            raise RuntimeError("git command failed: boom-branch (exit status 1)")
-        if args[:2] == ("worktree", "prune"):
-            raise RuntimeError("git command failed: boom-prune (exit status 1)")
-        return real(path, *args)
+    real = holding.move_branch
 
-    monkeypatch.setattr(wt, "run_git_command", boom)
+    def boom(repo, branch, to, why, **kw):
+        if kw.get("how") == "delete":
+            return False, "git command failed: boom-branch (exit status 1)"
+        return real(repo, branch, to, why, **kw)
+
+    monkeypatch.setattr(holding, "move_branch", boom)
 
     with pytest.raises(RuntimeError) as ei:
         wt.Cleanup()
-    msg = str(ei.value)
-    assert "multiple errors occurred:" in msg
-    assert "boom-remove" in msg
-    assert "boom-prune" in msg
-    # branch -D error mentions 'failed to remove branch'
-    assert "failed to remove branch multi" in msg
+    assert "failed to remove branch multi" in str(ei.value)
+    from backend.web.core import holding
+
+    rec = holding.find(wt.worktreePath)
+    assert rec and open(os.path.join(rec["folder"], "notes.txt")).read() == "kept\n"
+
+
+def test_cleanup_keeps_the_folder_and_its_branch_when_the_move_fails(repo, monkeypatch):
+    """A folder that can't be moved to the holding folder stays where it
+    is, and so does its branch: nothing is deleted instead."""
+    from backend.web.core import holding
+
+    wt = _make_worktree(repo, "stays", isExistingBranch=False)
+    wt.Setup()
+    monkeypatch.setattr(
+        holding, "put", lambda *a, **kw: (None, "it is on another disk: it stays")
+    )
+    with pytest.raises(RuntimeError) as ei:
+        wt.Cleanup()
+    assert "another disk" in str(ei.value)
+    assert os.path.isdir(wt.worktreePath)
+    assert _branch_exists(repo, "stays")
 
 
 # ---------------------------------------------------------------------------
 # cleanup_worktrees (free function) — real repo, real worktrees
 # ---------------------------------------------------------------------------
-def test_cleanup_worktrees_removes_dirs_and_prunes(repo, monkeypatch):
+def test_cleanup_worktrees_moves_dirs_and_deletes_branches_once_pinned(
+    repo, monkeypatch
+):
+    from backend.web.core import holding
+
     # Create two managed worktrees.
     wt1 = _make_worktree(repo, "cw-alpha")
     wt2 = _make_worktree(repo, "cw-beta")
     wt1.Setup()
     wt2.Setup()
-    assert os.path.isdir(wt1.worktreePath)
-    assert os.path.isdir(wt2.worktreePath)
-    assert _branch_exists(repo, "cw-alpha")
-    assert _branch_exists(repo, "cw-beta")
+    tips = {
+        b: _run(["git", "-C", repo, "rev-parse", b], cwd=repo).strip()
+        for b in ("cw-alpha", "cw-beta")
+    }
 
     # Explicit repo argument: git commands run with `-C <repo>` regardless of
     # the process CWD.
     cleanup_worktrees(repo)
 
-    # Both worktree DIRECTORIES are removed and the stale worktree
-    # registrations are pruned away.
-    assert not os.path.isdir(wt1.worktreePath)
-    assert not os.path.isdir(wt2.worktreePath)
+    # Both folders are moved whole into the holding folder (never deleted),
+    # and git is told where they are.
     listing = _run(["git", "-C", repo, "worktree", "list"], cwd=repo)
-    assert wt1.worktreePath not in listing
-    assert wt2.worktreePath not in listing
-
-    # NOTE ON ACTUAL BEHAVIOR: cleanup_worktrees() runs `git branch -D`
-    # *before* pruning, while the worktree is still registered. Git refuses to
-    # delete a branch checked out in a (still-registered) worktree, so the
-    # delete fails, is only logged, and the branch SURVIVES. We assert the real
-    # behavior here rather than the seemingly-intended one. See "concerns".
-    assert _branch_exists(repo, "cw-alpha")
-    assert _branch_exists(repo, "cw-beta")
+    for wt in (wt1, wt2):
+        assert not os.path.isdir(wt.worktreePath)
+        rec = holding.find(wt.worktreePath)
+        assert rec and os.path.isdir(rec["folder"])
+        assert rec["folder"] in listing
+    # Their HEADs were detached and pinned, so the branch deletes went
+    # through, and each tip is still held by its pin.
+    pinned = _run(
+        [
+            "git",
+            "-C",
+            repo,
+            "for-each-ref",
+            "--format=%(objectname)",
+            holding.PIN_PREFIX,
+        ],
+        cwd=repo,
+    ).split()
+    for b, tip in tips.items():
+        assert not _branch_exists(repo, b)
+        assert tip in pinned
 
 
 def test_cleanup_worktrees_empty_dir(repo, monkeypatch):
@@ -418,17 +449,25 @@ def test_cleanup_worktrees_exact_path_match_no_substring_deletes(repo, monkeypat
     def fake_run(cmd, *args, **kwargs):
         # Commands now carry a `git -C <repo>` prefix — match on the suffix.
         if cmd[-3:] == ["worktree", "list", "--porcelain"]:
+            text = kwargs.get("text")  # core.removals reads it as text
+            out = porcelain if text else porcelain.encode()
             return subprocess.CompletedProcess(
-                cmd, 0, stdout=porcelain.encode(), stderr=b""
+                cmd, 0, stdout=out, stderr="" if text else b""
             )
-        if "-D" in cmd and "branch" in cmd:
-            deleted.append(cmd[cmd.index("-D") + 1])
-            return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
         if cmd[-2:] == ["worktree", "prune"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(worktree_ops.subprocess, "run", fake_run)
+    # Branches go through the one door (holding.move_branch, judge 14).
+    from backend.web.core import holding
+
+    def fake_move(repo, branch, to, why, **kw):
+        if kw.get("how") == "delete":
+            deleted.append(branch)
+        return True, ""
+
+    monkeypatch.setattr(holding, "move_branch", fake_move)
     monkeypatch.chdir(repo)
     cleanup_worktrees()
 

@@ -12,6 +12,7 @@ import time
 
 from backend import git_auth_hints
 from typing import Dict, Optional
+from backend import gitutil as _gitutil
 
 
 def git_available() -> bool:
@@ -32,8 +33,9 @@ def _run_git(args, **kw):
     A default 30s timeout keeps a wedged git from hanging a poll; a hung
     command degrades to None exactly like a missing binary."""
     kw.setdefault("timeout", 30)
+    env = _gitutil.safe_env(kw.pop("env", None))
     try:
-        return subprocess.run(["git", *args], **kw)
+        return subprocess.run(_gitutil.pin_argv(["git", *args]), env=env, **kw)
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -185,7 +187,9 @@ def _origin_branch_sha(wt: str, branch: str, force: bool = False):
             stdin=subprocess.DEVNULL,
             timeout=12,
             # Prompts off; the connected GitHub sign-in answers for github.com.
-            env=git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV),
+            env=_gitutil.safe_env(
+                git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV)
+            ),
         )
         if cp.returncode == 0:
             out = cp.stdout.decode("utf-8", "replace").strip()
@@ -206,6 +210,7 @@ def _is_git_repo(path: str) -> bool:
     try:
         r = subprocess.run(
             ["git", "-C", path, "rev-parse", "--is-inside-work-tree"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=30,
@@ -220,6 +225,7 @@ def _git_has_commits(path: str) -> bool:
     try:
         r = subprocess.run(
             ["git", "-C", path, "rev-parse", "--verify", "HEAD"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=30,
@@ -241,12 +247,14 @@ def _make_initial_commit(path: str) -> None:
     try:
         have_email = subprocess.run(
             ["git", "-C", path, "config", "user.email"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=30,
         ).stdout.strip()
         have_name = subprocess.run(
             ["git", "-C", path, "config", "user.name"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=30,
@@ -262,16 +270,19 @@ def _make_initial_commit(path: str) -> None:
     ident = _person.git_identity_args() or ident
     try:
         r = subprocess.run(
-            [
-                "git",
-                "-C",
-                path,
-                *ident,
-                "commit",
-                "--allow-empty",
-                "-m",
-                "Initial commit",
-            ],
+            _gitutil.pin_argv(
+                [
+                    "git",
+                    "-C",
+                    path,
+                    *ident,
+                    "commit",
+                    "--allow-empty",
+                    "-m",
+                    "Initial commit",
+                ]
+            ),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=60,

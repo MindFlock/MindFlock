@@ -38,6 +38,7 @@ from backend.web.core import proc as proc_mod
 from backend.web.core.events import EventBus
 from backend.web.core.state_events import DialogRow, DialogWatch
 from tests._timing import cheapest
+from tests import short_tmp
 
 DATA = Path(__file__).parent / "data" / "dialogs"
 CODEX_EXEC = (DATA / "codex_exec.screen.txt").read_text()
@@ -390,7 +391,7 @@ def scratch_tmux(monkeypatch):
     never kill-server."""
     if not shutil.which("tmux"):
         pytest.skip("no tmux")
-    d = tempfile.mkdtemp(prefix="mfdw", dir="/tmp")
+    d = short_tmp.mkdtemp("mfdw")
     monkeypatch.delenv("TMUX", raising=False)
     monkeypatch.setenv("TMUX_TMPDIR", d)
     made = []

@@ -49,6 +49,7 @@ import subprocess
 import sys
 import time
 from typing import Dict, List, Optional, Tuple
+from backend import gitutil as _gitutil
 
 #: Cap on one local git call (status, rev-parse…).
 GIT_TIMEOUT_S = 20
@@ -88,12 +89,12 @@ def _git(checkout: str, *args: str, timeout: float = GIT_TIMEOUT_S) -> Tuple[int
     git can't run at all. Never raises."""
     try:
         cp = subprocess.run(
-            ["git", "-C", checkout, *args],
+            _gitutil.pin_argv(["git", "-C", checkout, *args]),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
             timeout=timeout,
-            env=_env(),
+            env=_gitutil.safe_env(_env()),
         )
     except (OSError, subprocess.SubprocessError):
         return 127, ""
@@ -445,12 +446,16 @@ def install_lines(st: dict, refresh: Optional[List[str]]) -> List[str]:
     remote = st.get("remote") or "origin"
     refresh_line = _q(refresh) if refresh else ""
     lines = [
+        # MindFlock's own git here runs with the pinned settings (judge 18,
+        # A2-2): a function of this script only, so the server it restarts
+        # doesn't inherit them.
+        _gitutil.shell_git_fn(),
         "code=0; ERR=''",
         *_undo_attach_fn(attach),
         'if ! cd %s; then code=1; ERR="the checkout is gone"; fi'
         % shlex.quote(st["checkout"]),
         'if [ "$code" -eq 0 ]; then',
-        '  git fetch --quiet %s >> "$LOG" 2>&1 || printf "=== fetch failed; using what is already here ===\\n" >> "$LOG"'
+        '  git fetch --no-prune --quiet %s >> "$LOG" 2>&1 || printf "=== fetch failed; using what is already here ===\\n" >> "$LOG"'
         % shlex.quote(remote),
         "fi",
         *_attach_lines(attach, st),
@@ -596,6 +601,7 @@ def rollback_lines(refresh: Optional[List[str]]) -> List[str]:
     ``put failed`` and exit themselves when the tree is no longer clean: a
     ``reset --keep`` then could take someone's edits with it."""
     lines = [
+        _gitutil.shell_git_fn(),
         'if [ -n "$(git status --porcelain --untracked-files=no)" ]; then',
         '  put failed 1 \',"error":"the new version did not start, and the checkout has changes now, so it was left on the new version"\'',
         '  printf "=== the checkout has changes; not moving it back ===\\n" >> "$LOG"',
@@ -620,7 +626,11 @@ def _run(argv: List[str], cwd: str, timeout: float = NET_TIMEOUT_S) -> int:
     try:
         return int(
             subprocess.run(
-                argv, cwd=cwd, check=False, timeout=timeout, env=_env()
+                _gitutil.pin_argv(argv),
+                cwd=cwd,
+                check=False,
+                timeout=timeout,
+                env=_gitutil.safe_env(_env()) if argv[:1] == ["git"] else _env(),
             ).returncode
         )
     except (OSError, subprocess.SubprocessError) as err:
@@ -652,7 +662,17 @@ def attach_here(st: dict) -> Tuple[bool, str]:
             False,
             "%s is checked out in another worktree; nothing was changed" % name,
         )
-    if _git(checkout, "update-ref", ref, prev, str(attach.get("from") or ""))[0] != 0:
+    from backend.web.core import holding
+
+    if not holding.move_branch(
+        checkout,
+        name,
+        prev,
+        "attach MindFlock's dev checkout to its branch",
+        how="ref",
+        label="dev-update",
+        expect=str(attach.get("from") or "") or holding.ZERO_SHA,
+    )[0]:
         return (
             False,
             "the local %s moved since it was checked; nothing was changed" % name,
@@ -669,15 +689,28 @@ def attach_here(st: dict) -> Tuple[bool, str]:
 
 
 def _restore_branch(checkout: str, attach: dict) -> bool:
+    from backend.web.core import holding
+
     name = str(attach["branch"])
     if attach.get("create"):
-        return _git(checkout, "branch", "--quiet", "-D", name)[0] == 0
-    return (
-        _git(
-            checkout, "update-ref", "refs/heads/" + name, str(attach.get("from") or "")
+        # This update made it (attach_here): it goes again, nothing to keep.
+        return holding.move_branch(
+            checkout,
+            name,
+            "",
+            "undo the dev checkout's attach",
+            how="delete",
+            created=True,
+            label="dev-update",
         )[0]
-        == 0
-    )
+    return holding.move_branch(
+        checkout,
+        name,
+        str(attach.get("from") or ""),
+        "undo the dev checkout's attach",
+        how="ref",
+        label="dev-update",
+    )[0]
 
 
 def detach_back(checkout: str, prev: str, attach: Optional[dict]) -> bool:
@@ -707,6 +740,20 @@ def apply_here(st: dict) -> Tuple[bool, str]:
         return False, st.get("why_not") or "nothing to update to"
     if _run(["git", "fetch", "--quiet", st.get("remote") or "origin"], checkout) != 0:
         print("fetch failed; using what is already here")
+    # The one rule (judge 18, A2-1): an ignored file the new commits write,
+    # kept as it was before the fast-forward writes over it.
+    from backend.web.core import holding
+
+    kept = holding.keep_rewrite(
+        checkout, "update", "the development checkout", [target]
+    )
+    if kept["why"]:
+        return False, (
+            "what the checkout holds couldn't be kept before the update (%s): "
+            "nothing was changed" % kept["why"]
+        )
+    for w in kept["words"]:
+        print(w)
     ok, why = attach_here(st)
     if not ok:
         return False, why
@@ -735,7 +782,19 @@ def move_back(
     rc, porcelain = _git(checkout, "status", "--porcelain", "--untracked-files=no")
     if rc != 0 or porcelain:
         return False
-    if _run(["git", "reset", "--quiet", "--keep", prev], checkout) != 0:
+    from backend.web.core import holding
+
+    print("$ git reset --quiet --keep %s" % prev)
+    ok, why = holding.move_branch(
+        checkout,
+        "",
+        prev,
+        "move MindFlock's dev checkout back",
+        how="reset-keep",
+        label="dev-update",
+    )
+    if not ok:
+        print("error: %s" % why, file=sys.stderr)
         return False
     detach_back(checkout, prev, attach)
     cmd = refresh_command(checkout) if refresh else None

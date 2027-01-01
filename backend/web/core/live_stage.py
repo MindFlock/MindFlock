@@ -85,7 +85,7 @@ def set_loop(loop) -> None:
 
 
 #: The push the Push button types (``POST /push-branch``), before its log.
-PUSH_BASE = "GIT_TERMINAL_PROMPT=0 git push --no-verify -u origin HEAD"
+PUSH_BASE = "GIT_TERMINAL_PROMPT=0 git push --no-verify --no-follow-tags --recurse-submodules=no -u origin HEAD"
 _PUSH_LOG = "mindflock_push.log"
 
 

@@ -51,6 +51,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+from backend import gitutil as _gitutil
 
 __all__ = [
     "FARS",
@@ -189,6 +190,7 @@ def has_remote(path: str) -> Optional[bool]:
     try:
         cp = subprocess.run(
             ["git", "-C", path, "remote"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=10,

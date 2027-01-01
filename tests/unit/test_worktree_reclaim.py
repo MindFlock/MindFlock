@@ -12,6 +12,7 @@ this worktree", which a mock cannot answer.
 
 from __future__ import annotations
 
+import os
 import subprocess
 
 import pytest
@@ -123,6 +124,17 @@ class TestPristine:
         assert not worktree_is_pristine(str(tmp_path / "gone"))
 
 
+@pytest.fixture(autouse=True)
+def _ours(tmp_path, monkeypatch):
+    """The test's worktrees stand under MindFlock's worktrees root (may_go
+    takes nothing else), and no program runs in them."""
+    from backend.web.core import finished_tidy as ft
+    from backend.web.core import worktree_gc as gc
+
+    monkeypatch.setattr(gc, "worktrees_root", lambda: str(tmp_path))
+    monkeypatch.setattr(ft, "_using_now", lambda path, usage: "")
+
+
 class TestReclaim:
     def test_reclaims_a_pristine_orphan(self, repo, tmp_path):
         path = _add_worktree(repo, "feature/x", tmp_path)
@@ -183,3 +195,45 @@ class TestLaunchPathsPreflightTheReclaim:
         for fn in (server._ticket_start.launch, server._issue_start.launch):
             src = inspect.getsource(fn)
             assert "_worktree_reclaim.reclaim_for_launch" in src, fn.__name__
+
+
+def _out(path, *args) -> str:
+    return subprocess.run(
+        ["git", "-C", str(path), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_a_merge_or_bisect_under_way_is_work_for_every_door(repo, tmp_path):
+    """Judge 4 of the leftovers, fault 6, and its family. A bisect's marks
+    live in the worktree's own git folder and go with it: the one rule
+    (finished_tidy.unseen_work, asked by the tidy's two doors, Disk
+    cleanup's classify, the re-run reclaim and the hand-off) names it. A
+    merge under way whose tree is clean (git status says nothing,
+    MERGE_HEAD is set: here ``merge -s ours --no-commit``) is the case the
+    reclaim met: it leaves the folder now."""
+    from backend.web.core import finished_tidy as ft
+    from backend.web.core import work_pin
+
+    path = _add_worktree(repo, "feature/x", tmp_path)
+    side = _add_worktree(repo, "side", tmp_path, name="side")
+    (side / "s.txt").write_text("s\n")
+    _git(side, "add", "-A")
+    _git(side, "commit", "-m", "s")
+    _git(path, "merge", "-s", "ours", "--no-commit", "side")  # its tree: HEAD's
+    merging = _out(
+        path, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"
+    )
+    assert _out(path, "status", "--porcelain") == "" and os.path.exists(merging)
+    assert ft.unseen_work(str(path), str(repo), "feature/x") == work_pin.K_BUSY
+    assert reclaim_for_branch(str(repo), "feature/x", NOTHING_OWNS_IT) == ""
+    assert path.is_dir()
+    _git(path, "merge", "--abort")
+    good = _out(path, "rev-parse", "main")
+    for i in range(2):
+        (path / "b.txt").write_text("b%d\n" % i)
+        _git(path, "add", "-A")
+        _git(path, "commit", "-m", "b%d" % i)
+    _git(path, "bisect", "start")
+    _git(path, "bisect", "bad")
+    _git(path, "bisect", "good", good)
+    assert ft.unseen_work(str(path), str(repo), "feature/x") == work_pin.K_BUSY

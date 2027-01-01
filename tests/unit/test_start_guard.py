@@ -29,6 +29,7 @@ from backend.web.core import proc as _proc
 
 from tests.unit.test_start_failures import CLAUDE_POLICY_EIO, CLAUDE_SETTINGS_DIALOG
 from tests._timing import returns_within
+from tests import short_tmp
 
 POLICY = "/mnt/c/Program Files/ClaudeCode/managed-settings.json"
 NOSPC = CLAUDE_POLICY_EIO.replace("EIO: i/o error", "ENOSPC: no space left on device")
@@ -426,7 +427,7 @@ def test_end_to_end_a_cli_that_refuses_to_start_leaves_its_screen(
     # A short folder under /tmp, not tmp_path: a Mac's tmp_path
     # (/private/var/folders/…/pytest-of-…/…) makes the socket path longer than
     # the 104 bytes a unix socket may have, and `new-session` failed there.
-    sockdir = Path(tempfile.mkdtemp(prefix="mf-sg-", dir="/tmp"))
+    sockdir = Path(short_tmp.mkdtemp("mf-sg-"))
     sockdir.chmod(0o700)
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
     env["TMUX_TMPDIR"] = str(sockdir)

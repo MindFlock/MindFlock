@@ -122,7 +122,7 @@ through the things both of you already use.
   re-fetches every 5 minutes in the background). Every push — shared or not
   — first fetches its branch; when somebody pushed in the meantime the push
   stops with "x moved on origin: N new commits by Ada" and a card offering
-  **Rebase onto origin/x and push** (`git pull --rebase`; a conflict is
+  **Rebase onto origin/x and push** (one fetch, then `git rebase` onto exactly that commit; a conflict is
   aborted, the tree left as it was, and the files named) or **Cancel**.
   Nothing here ever force-pushes. The MCP's `ship_session` reports the same
   stop as a `diverged` step; `get_session` rows carry `shared_branch` and

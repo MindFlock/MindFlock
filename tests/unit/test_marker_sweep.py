@@ -27,6 +27,13 @@ def now():
     return time.time()
 
 
+@pytest.fixture(autouse=True)
+def _marker_dir_is_tmp(tmp_path, monkeypatch):
+    """The sweep deletes only MindFlock's own state files, by where they
+    lie (``removals.drop_state``): the test's folder is the marker folder."""
+    monkeypatch.setenv("MINDFLOCK_ACTIVITY_MARKER_DIR", str(tmp_path))
+
+
 def test_an_old_dead_sessions_files_go(tmp_path, now):
     a = _touch(tmp_path, "mindflock_gone.json", 30 * DAY, now)
     b = _touch(tmp_path, "mindflock_gone.reply.json", 30 * DAY, now)
@@ -65,12 +72,20 @@ def test_a_failure_to_delete_is_swallowed(tmp_path, now):
     _touch(tmp_path, "mindflock_a.json", 30 * DAY, now)
     b = _touch(tmp_path, "mindflock_b.json", 30 * DAY, now)
 
-    def flaky(path):
-        if path.endswith("mindflock_a.json"):
-            raise PermissionError(path)
-        os.unlink(path)
+    from backend.web.core import removals
 
-    assert ms.sweep(tmp_path, set(), now=now, unlink=flaky) == 1
+    real = removals.drop_state
+
+    def flaky(path, why, **kw):
+        if path.endswith("mindflock_a.json"):
+            return "permission denied"
+        return real(path, why, **kw)
+
+    removals.drop_state = flaky
+    try:
+        assert ms.sweep(tmp_path, set(), now=now) == 1
+    finally:
+        removals.drop_state = real
     assert not b.exists()
 
 
@@ -121,6 +136,7 @@ def test_a_pass_keeps_state_and_tmux_sessions(tmp_path, monkeypatch, now):
     ]
     gone = _touch(tmp_path, "mindflock_gone.json", 30 * DAY, now)
     monkeypatch.setattr(ms, "_tmux_sessions", lambda: {"pipeline-run"})
+    monkeypatch.setattr(ms, "own_assistant", lambda: True)
     assert ms.pass_once(_srv(["asleep"])) == 1
     assert all(p.exists() for p in kept) and not gone.exists()
 
@@ -177,3 +193,50 @@ def test_off_under_pytest_and_by_env(monkeypatch):
     assert ms.enabled() is True
     monkeypatch.setenv("MINDFLOCK_MARKER_SWEEP", "0")
     assert ms.enabled() is False
+
+
+def test_the_named_sweep_never_reaches_a_folder_outside_its_assistant_root(
+    tmp_path, monkeypatch
+):
+    """terminal._EXIT_MARKER_DIR is fixed at import from the real home: a
+    test or scratch server with its own assistant root must not sweep it."""
+    from backend.web.core import terminal
+
+    monkeypatch.delenv("MINDFLOCK_EXIT_MARKER_DIR", raising=False)
+    monkeypatch.delenv("MINDFLOCK_SEED_PROMPT_DIR", raising=False)
+    monkeypatch.setenv("MINDFLOCK_ASSISTANT_DIR", str(tmp_path / "assistant"))
+    monkeypatch.setattr(
+        terminal, "_EXIT_MARKER_DIR", tmp_path / "elsewhere" / ".exit-markers"
+    )
+    dirs = [d for d, _ in ms.named_dirs()]
+    assert dirs == [str(tmp_path / "assistant" / ".seed-prompts")]
+    # Under the root it uses, it is swept.
+    monkeypatch.setattr(
+        terminal, "_EXIT_MARKER_DIR", tmp_path / "assistant" / ".exit-markers"
+    )
+    assert str(tmp_path / "assistant" / ".exit-markers") in [
+        d for d, _ in ms.named_dirs()
+    ]
+
+
+def test_a_second_home_never_sweeps_the_shared_assistant_folder(
+    tmp_path, monkeypatch, now
+):
+    """A scratch or second MindFlock home shares ~/.mindflock-assistant with
+    the real one: its live list is not the real server's, so it sweeps nothing."""
+    monkeypatch.setenv("MINDFLOCK_ACTIVITY_MARKER_DIR", str(tmp_path))
+    p = _touch(tmp_path, "mindflock_gone.json", 30 * DAY, now)
+    monkeypatch.setattr(ms, "_tmux_sessions", lambda: set())
+    monkeypatch.setenv("MINDFLOCK_HOME", str(tmp_path / "scratch-home"))
+    assert not ms.own_assistant()
+    assert ms.pass_once(_srv([])) == 0 and p.exists()
+    monkeypatch.delenv("MINDFLOCK_HOME")
+    assert ms.own_assistant()
+
+
+def test_a_folder_in_the_real_assistant_home_is_never_named(monkeypatch):
+    from backend.config import home_guard
+
+    real = os.path.join(home_guard.real_home(), ".mindflock-assistant", ".exit-markers")
+    monkeypatch.setenv("MINDFLOCK_EXIT_MARKER_DIR", real)
+    assert real not in [d for d, _ in ms.named_dirs()]

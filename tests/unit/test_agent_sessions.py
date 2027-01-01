@@ -19,6 +19,7 @@ from backend.web import server
 from backend.web.core import agent_sessions
 from backend.web.core import proc
 from tests._timing import wait_until
+from tests import short_tmp
 
 
 class FakeProc:
@@ -659,7 +660,7 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
 
     # A short dir under /tmp: macOS's pytest tmp_path (/private/var/folders/…)
     # is longer than a unix socket path may be, and tmux refuses to start.
-    short = tempfile.mkdtemp(prefix="mft", dir="/tmp")
+    short = short_tmp.mkdtemp("mft")
     sock = os.path.join(short, "t.sock")
     env = {k: v for k, v in os.environ.items() if k != "TMUX"}
     base = ["tmux", "-S", sock]
@@ -686,7 +687,8 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
         wait_until(lambda: "b;" in tmux_out("capture-pane", "-p", "-t", "t"))
         assert "echo a; b;" in tmux_out("capture-pane", "-p", "-t", "t")
     finally:
-        subprocess.run(base + ["kill-session", "-t", "t"], env=env)
+        subprocess.run(base + ["kill-server"], env=env)
+        __import__("shutil").rmtree(short, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- #

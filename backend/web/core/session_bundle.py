@@ -44,6 +44,7 @@ import stat
 import subprocess
 import tempfile
 from typing import Callable, Dict, List, Optional, Tuple
+from backend import gitutil as _gitutil
 
 #: The most commits re-created on the snapshot; older ones fold into it.
 MAX_COMMITS = 200
@@ -89,11 +90,11 @@ def _run(
 ) -> Tuple[int, bytes, str]:
     try:
         cp = subprocess.run(
-            ["git", *args],
+            _gitutil.pin_argv(["git", *args]),
             input=stdin,
             capture_output=True,
             timeout=timeout,
-            env=env if env is not None else _env(),
+            env=_gitutil.safe_env(env if env is not None else _env()),
         )
     except (OSError, subprocess.TimeoutExpired) as err:
         return -1, b"", str(err)

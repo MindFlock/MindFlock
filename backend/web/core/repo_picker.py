@@ -35,6 +35,7 @@ from collections import deque
 from typing import Iterable, Optional
 
 from backend.web.core.git_ops import _git_has_commits, _is_git_repo
+from backend import gitutil as _gitutil
 
 # Where people actually keep repos. The home directory itself is a root too —
 # plenty of machines have ~/myproject and nothing else.
@@ -598,6 +599,7 @@ def _remote_urls(path: str) -> list:
     try:
         cp = subprocess.run(
             ["git", "-C", path, "config", "--get-regexp", r"^remote\..*\.url$"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=5,

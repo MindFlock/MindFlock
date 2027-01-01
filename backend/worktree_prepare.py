@@ -96,6 +96,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from backend import gitutil as _gitutil
 
 __all__ = [
     "DEFAULT_CARRY",
@@ -317,8 +318,11 @@ def plan_dependencies(checkout: str, source: str = "") -> List[DepStep]:
     can't list the files."""
     try:
         cp = subprocess.run(
-            ["git", "-C", checkout, "ls-files", "-z", "--"]
-            + [":(glob)**/" + name for name, _m in _LOCKFILES],
+            _gitutil.pin_argv(
+                ["git", "-C", checkout, "ls-files", "-z", "--"]
+                + [":(glob)**/" + name for name, _m in _LOCKFILES]
+            ),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -518,6 +522,7 @@ def _git_ignored(checkout: str, rel: str) -> bool:
     try:
         cp = subprocess.run(
             ["git", "-C", checkout, "check-ignore", "-q", "--", rel],
+            env=_gitutil.safe_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -912,7 +917,8 @@ def _join(d: str, name: str) -> str:
 def _git_out(checkout: str, *args: str, timeout: float = 20) -> Optional[bytes]:
     try:
         cp = subprocess.run(
-            ["git", "-C", checkout, *args],
+            _gitutil.pin_argv(["git", "-C", checkout, *args]),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -938,6 +944,7 @@ def _is_ancestor(checkout: str, a: str, b: str) -> bool:
         return (
             subprocess.run(
                 ["git", "-C", checkout, "merge-base", "--is-ancestor", a, b],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
@@ -1775,7 +1782,10 @@ def tree_id(folder: str, skip: Sequence[str] = ()) -> str:
     def git(*args: str) -> Optional[bytes]:
         try:
             cp = subprocess.run(
-                ["git", "-c", "core.fsmonitor=false", "-C", folder, *args],
+                _gitutil.pin_argv(
+                    ["git", "-c", "core.fsmonitor=false", "-C", folder, *args]
+                ),
+                env=_gitutil.safe_env(),
                 capture_output=True,
                 timeout=120,
                 stdin=subprocess.DEVNULL,

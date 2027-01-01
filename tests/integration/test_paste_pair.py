@@ -27,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 pytestmark = [
     pytest.mark.timeout(600),
@@ -47,7 +48,7 @@ OLD = os.environ.get("MINDFLOCK_OLD_CHECKOUT", "")
 def _run(tmp_path: Path, *extra: str) -> list:
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
-    run = Path(tempfile.mkdtemp(prefix="mfpp-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfpp-"))
     env = {
         k: v
         for k, v in os.environ.items()

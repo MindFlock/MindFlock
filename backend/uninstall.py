@@ -34,6 +34,12 @@ So this module walks every workdir recorded in ``state.json`` and reverses
 those writes, then (only under ``--purge``) removes MindFlock's two home
 directories.
 
+This is the one place in MindFlock that DELETES a session's folder rather
+than moving it to the holding folder: the person asked to remove MindFlock,
+so there is no MindFlock left to put anything back. Its words say so (``cli``
+``uninstall``), and ``--purge`` deletes the holding folder itself
+(``~/.mindflock/held``) with every folder put away in it.
+
 Deliberately conservative:
 
 * It never deletes a user directory — only MindFlock's own scratch files
@@ -70,6 +76,33 @@ _GIT_TIMEOUT_S = 60
 #: ``~/.mindflock`` holds state/settings/worktrees; ``~/.mindflock-assistant``
 #: holds usage history, pricing and the activity/thread markers.
 _HOME_DIR_NAMES = (".mindflock", ".mindflock-assistant")
+
+
+def held_dir() -> str:
+    """The holding folder (``~/.mindflock/held``), when there is one: named
+    by uninstall among what ``--purge`` deletes."""
+    try:
+        from backend.web.core import holding
+
+        path = holding.root()
+    except Exception:  # noqa: BLE001 — a preview must not fail on it
+        return ""
+    return path if os.path.isdir(path) else ""
+
+
+def held_count() -> int:
+    """How many folders are put away in the holding folder."""
+    path = held_dir()
+    if not path:
+        return 0
+    try:
+        return sum(
+            1
+            for e in os.scandir(path)
+            if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
+        )
+    except OSError:
+        return 0
 
 
 def home_dirs() -> List[str]:
@@ -445,10 +478,12 @@ def _git(repo: str, *args: str) -> tuple[int, str]:
 def remove_session_worktree(
     target: SessionTarget, report: Report, dry_run: bool = False
 ) -> None:
-    """Remove one session's worktree + branch, then prune the repo.
+    """Remove one session's worktree + branch, then forget its registration.
 
-    This is the step that keeps the user's repo consistent: without the prune,
-    the repo is left with a registered worktree pointing at a deleted path.
+    This is the step that keeps the user's repo consistent: without it, the
+    repo is left with a registered worktree pointing at a deleted path. Only
+    that one (and MindFlock's own gone ones) is forgotten, never every gone
+    worktree of the repository (a person's on an unplugged drive).
     """
     if not target.removable_worktree:
         if target.worktree_path and not target.in_place:
@@ -459,7 +494,7 @@ def remove_session_worktree(
         return
     if dry_run:
         report.did(
-            "would remove worktree %s and prune %s"
+            "would remove worktree %s and forget it in %s"
             % (target.worktree_path, target.repo_path)
         )
         if target.branch and not target.is_existing_branch:
@@ -468,7 +503,8 @@ def remove_session_worktree(
             )
         return
 
-    if os.path.exists(target.worktree_path):
+    removed_here = os.path.exists(target.worktree_path)
+    if removed_here:
         code, out = _git(
             target.repo_path, "worktree", "remove", "-f", target.worktree_path
         )
@@ -476,8 +512,8 @@ def remove_session_worktree(
             report.did("removed worktree %s" % target.worktree_path)
         else:
             # git refuses when the repo is gone or the worktree is corrupt;
-            # fall back to deleting the directory so the prune below can
-            # deregister it.
+            # fall back to deleting the directory so removals.forget below
+            # can deregister it.
             report.failed(
                 "git worktree remove failed for %s (%s) — deleting the directory"
                 % (target.worktree_path, out.splitlines()[0] if out else "no output")
@@ -487,17 +523,31 @@ def remove_session_worktree(
     # A session branch MindFlock created has no value once its worktree is
     # gone; one that pre-existed the session belongs to the user.
     if target.branch and not target.is_existing_branch:
-        code, out = _git(target.repo_path, "branch", "-D", target.branch)
+        from backend.web.core import holding
+
+        done, out = holding.move_branch(
+            target.repo_path,
+            target.branch,
+            "",
+            "mindflock uninstall",
+            how="delete",
+            label="uninstall",
+            title=target.branch,
+        )
+        code = 0 if done else 1
         if code == 0:
             report.did("deleted branch %s in %s" % (target.branch, target.repo_path))
         elif "not found" not in out:
             report.failed("could not delete branch %s: %s" % (target.branch, out))
 
-    code, out = _git(target.repo_path, "worktree", "prune")
-    if code == 0:
-        report.did("pruned stale worktree registrations in %s" % target.repo_path)
-    else:
-        report.failed("git worktree prune failed in %s: %s" % (target.repo_path, out))
+    # Only this worktree's registration, by its name: never a repo-wide
+    # prune, which forgets a person's worktree on an unplugged drive too.
+    from backend.web.core import removals
+
+    if removed_here and removals.forget(
+        target.repo_path, target.worktree_path, "uninstall removed its folder"
+    ):
+        report.did("forgot the worktree registration in %s" % target.repo_path)
 
 
 def _purge_dir(path: str, report: Report, dry_run: bool = False) -> None:

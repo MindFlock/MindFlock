@@ -53,6 +53,88 @@ def atomic_write_bytes(
         except OSError:
             pass
         raise
+    sweep_stale_temps(directory, prefix, suffix, keep=path)
+
+
+#: A temp file a killed save left goes after this long (a live save takes
+#: milliseconds; a clock that jumped back keeps everything "in the future").
+STALE_TEMP_S = 86400.0
+#: Each (folder, prefix) is swept at most this often per process.
+SWEEP_EVERY_S = 3600.0
+_swept: dict = {}
+#: Characters of mkstemp's random part.
+_RAND = set("abcdefghijklmnopqrstuvwxyz0123456789_")
+
+
+def sweep_stale_temps(
+    directory: PathLike,
+    prefix: str,
+    suffix: str,
+    *,
+    keep: Optional[PathLike] = None,
+    now: Optional[float] = None,
+    force: bool = False,
+) -> list:
+    """Remove the temp files a killed save of this store left in
+    ``directory``: names of exactly ``prefix`` + mkstemp's 8 random
+    characters + ``suffix``, plain files (never a link or a folder), owned by
+    this user, older than :data:`STALE_TEMP_S` and not in the future; never
+    ``keep`` (the target). Nothing when ``suffix`` is empty (a name could
+    then be the store itself) or under ``MINDFLOCK_TEMP_SWEEP=0``. At most
+    every :data:`SWEEP_EVERY_S` per folder and prefix unless ``force``.
+    → the paths removed. Never raises."""
+    import time
+
+    removed: list = []
+    try:
+        if not prefix or not suffix:
+            return removed
+        if os.environ.get("MINDFLOCK_TEMP_SWEEP", "").strip().lower() in (
+            "0",
+            "off",
+            "false",
+        ):
+            return removed
+        directory = os.fspath(directory)
+        now = time.time() if now is None else now
+        key = (os.path.realpath(directory), prefix, suffix)
+        if not force and now - _swept.get(key, 0.0) < SWEEP_EVERY_S:
+            return removed
+        _swept[key] = now
+        target = os.path.realpath(os.fspath(keep)) if keep else ""
+        uid = os.getuid() if hasattr(os, "getuid") else None
+        size = len(prefix) + 8 + len(suffix)
+        for name in os.listdir(directory):
+            if (
+                len(name) != size
+                or not name.startswith(prefix)
+                or not name.endswith(suffix)
+            ):
+                continue
+            if not set(name[len(prefix) : len(prefix) + 8]) <= _RAND:
+                continue
+            full = os.path.join(directory, name)
+            if target and os.path.realpath(full) == target:
+                continue
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            import stat as _stat
+
+            if not _stat.S_ISREG(st.st_mode) or (uid is not None and st.st_uid != uid):
+                continue
+            age = now - st.st_mtime
+            if age < STALE_TEMP_S or st.st_mtime > now + 60:
+                continue
+            try:
+                os.unlink(full)
+                removed.append(full)
+            except OSError:
+                continue
+    except Exception:  # noqa: BLE001 — a save never fails on its sweep
+        return removed
+    return removed
 
 
 def atomic_write_text(

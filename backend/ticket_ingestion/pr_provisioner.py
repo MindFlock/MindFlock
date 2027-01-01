@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import os
-import shutil
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -51,6 +50,17 @@ def _step(pr_number: int, label: str):
         )
 
 
+def _room(directory: Path, number: int) -> None:
+    """Clear a PR's clone folder through the one door (make_room): what
+    may go goes, anything else is kept beside it."""
+    from backend.ticket_ingestion.make_room import NoRoom, make_room
+
+    try:
+        make_room(directory, "PR #%d" % number)
+    except NoRoom as exc:
+        raise PRProvisioningError("PR #%d: %s" % (number, exc)) from exc
+
+
 class PRProvisioningError(Exception):
     """Raised when cloning, fetching or checking out a PR's workspace fails."""
 
@@ -96,12 +106,11 @@ class PRProvisioner:
                     pr.number,
                     e,
                 )
-                shutil.rmtree(directory, ignore_errors=True)
+                _room(directory, pr.number)
                 with _step(pr.number, "git clone"):
                     await self._clone(pr, directory)
         else:
-            if directory.exists():
-                shutil.rmtree(directory)
+            _room(directory, pr.number)
             with _step(pr.number, "git clone"):
                 await self._clone(pr, directory)
 
@@ -180,7 +189,18 @@ class PRProvisioner:
                 pr.number,
                 stderr.decode(errors="replace").strip(),
             )
-            shutil.rmtree(directory, ignore_errors=True)
+            from backend.web.core import removals
+
+            # git removes the folder it made when a clone fails: what is
+            # there now is not the clone's (an editor that recreated the
+            # folder, a file saved into it). It is moved to the holding
+            # folder, never deleted; if it can't be moved, the retry fails
+            # on it and says so.
+            removals.remove(
+                str(directory),
+                "what was at a PR clone's path when its clone failed",
+                kind="clone_failed",
+            )
             rc, _, stderr = await _run_network(
                 "git",
                 "clone",
@@ -217,36 +237,87 @@ class PRProvisioner:
                 f"{stderr.decode(errors='replace').strip()} "
                 f"[{clone_failure_hint(pr.clone_url)}]"
             )
-        # Pin the local branch to the exact head SHA we recorded. Fall back to the
-        # fetched tip (FETCH_HEAD) if the PR was force-pushed since we polled and the
-        # SHA is no longer reachable.
+        # What a prior run left in this checkout (an agent's edits, a commit
+        # on its branch, an ignored file the new head tracks) is kept first,
+        # never overwritten unkept (judges 11, 12): under
+        # refs/mindflock/kept/pr-refresh-<time>, Left over → Commits kept.
+        from backend.web.core import holding
+
+        targets = [pr.head_sha, "FETCH_HEAD"]
+        if await asyncio.to_thread(
+            holding.needs_keep, str(directory), pr.head_ref, "FETCH_HEAD", targets
+        ):
+            said: list = []
+            _kept, why = await asyncio.to_thread(
+                holding.keep_worktree,
+                str(directory),
+                "pr-refresh",
+                f"PR #{pr.number}",
+                targets,
+                said,
+            )
+            if why and holding.CLONE_REFUSAL in why:
+                raise PRProvisioningError(f"PR #{pr.number}: {why}")
+            for words in said:
+                _logger.info("PR #%d refresh: %s", pr.number, words)
+            if why:
+                raise PRProvisioningError(
+                    f"PR #{pr.number}: what the checkout holds couldn't be kept "
+                    f"first ({why}), so it was left as it is"
+                )
+        # Move the local branch to the exact head SHA we recorded (fall back to
+        # the fetched tip, FETCH_HEAD, if the PR was force-pushed since we
+        # polled). Through holding.move_branch (judge 14): the PR branch's
+        # own old tip is kept first unless the new head or a local branch or
+        # tag still holds it — HEAD may be on another branch entirely.
         target = pr.head_sha
-        rc, _, stderr = await _run(
-            "git", "checkout", "-B", pr.head_ref, target, cwd=str(directory)
+        moved, why = await asyncio.to_thread(
+            holding.move_branch,
+            str(directory),
+            pr.head_ref,
+            target,
+            f"PR #{pr.number} refresh",
+            how="checkout",
+            label="pr-refresh",
+            title=f"PR #{pr.number}",
         )
-        if rc != 0:
+        if not moved:
             _logger.warning(
                 "PR #%d: head SHA %s not reachable (%s); falling back to FETCH_HEAD",
                 pr.number,
                 pr.head_sha[:8],
-                stderr.decode(errors="replace").strip(),
+                why,
             )
             target = "FETCH_HEAD"
-            rc, _, stderr = await _run(
-                "git", "checkout", "-B", pr.head_ref, target, cwd=str(directory)
+            moved, why = await asyncio.to_thread(
+                holding.move_branch,
+                str(directory),
+                pr.head_ref,
+                target,
+                f"PR #{pr.number} refresh",
+                how="checkout",
+                label="pr-refresh",
+                title=f"PR #{pr.number}",
             )
-            if rc != 0:
+            if not moved:
                 raise PRProvisioningError(
-                    f"git checkout -B {pr.head_ref} failed for PR #{pr.number}: "
-                    f"{stderr.decode(errors='replace').strip()}"
+                    f"git checkout -B {pr.head_ref} failed for PR #{pr.number}: {why}"
                 )
         # Discard any leftover working-tree changes from a prior provision so the
-        # workspace is pristine at the recorded head.
-        rc, _, stderr = await _run("git", "reset", "--hard", target, cwd=str(directory))
-        if rc != 0:
+        # workspace is pristine at the recorded head (kept first, above).
+        moved, why = await asyncio.to_thread(
+            holding.move_branch,
+            str(directory),
+            "",
+            target,
+            f"PR #{pr.number} refresh",
+            how="reset-hard",
+            label="pr-refresh",
+            title=f"PR #{pr.number}",
+        )
+        if not moved:
             raise PRProvisioningError(
-                f"git reset --hard {target} failed for PR #{pr.number}: "
-                f"{stderr.decode(errors='replace').strip()}"
+                f"git reset --hard {target} failed for PR #{pr.number}: {why}"
             )
 
 
@@ -395,7 +466,10 @@ def prepare_pr_worktree(
     # The head an earlier review fetched, before this fetch replaces it: a
     # branch tip within it holds only PR history even after a force-push.
     previous = _out(_git(base, "rev-parse", "--verify", "--quiet", ref))
-    pull = f"+refs/pull/{pr.number}/head:{ref}"
+    # Into FETCH_HEAD only, then onto the ref through holding.move_ref (judge
+    # 15, X1): the head it held before is kept unless the new one or a
+    # branch, tag or pin holds it. A forced fetch into it would drop it.
+    pull = f"refs/pull/{pr.number}/head"
     refspecs = [pull]
     if pr.base_ref and not pr.base_ref.startswith("-"):
         refspecs.append(f"+refs/heads/{pr.base_ref}:refs/remotes/origin/{pr.base_ref}")
@@ -418,6 +492,26 @@ def prepare_pr_worktree(
             f"git fetch pull/{pr.number}/head failed: {_out(cp)[-500:]} "
             f"[{clone_failure_hint(origin or want)}]"
         )
+    from backend.web.core import holding
+
+    fetched = _out(_git(base, "rev-parse", "--verify", "--quiet", "FETCH_HEAD"))
+    if not fetched:
+        raise PRWorktreeUnavailable(f"pull/{pr.number}/head did not resolve")
+    if fetched != previous:
+        kept, why = holding.move_ref(
+            base,
+            ref,
+            fetched,
+            f"the head of PR #{pr.number} was fetched again",
+            expect=previous,
+            label="pr-head",
+            title=f"PR #{pr.number}",
+        )
+        if not kept:
+            raise PRWorktreeUnavailable(
+                f"the head an earlier review of PR #{pr.number} fetched "
+                f"couldn't be kept, so it stays: {why}"
+            )
 
     # The recorded head SHA when it is here (what the prompt names), else the
     # fetched tip — the PR was force-pushed since it was listed.
@@ -450,9 +544,19 @@ def prepare_pr_worktree(
         _logger.info(
             "PR #%d: moving %s from %s to %s", pr.number, branch, old[:8], target[:8]
         )
-    cp = _git(base, "branch", "-f", branch, target)
-    if cp.returncode != 0:
-        raise PRWorktreeUnavailable(f"git branch -f {branch} failed: {_out(cp)}")
+    from backend.web.core import holding
+
+    moved, why = holding.move_branch(
+        base,
+        branch,
+        target,
+        f"PR #{pr.number} review",
+        how="ref",
+        label="pr-review",
+        title=f"PR #{pr.number}",
+    )
+    if not moved:
+        raise PRWorktreeUnavailable(f"git branch -f {branch} failed: {why}")
     _prov.record_base_branch(base, branch, pr.base_ref)
     return PRWorktree(
         base_repo=base,
@@ -483,12 +587,18 @@ def _free_leftover_worktree(base: str, held: str, branch: str, known: list) -> s
     clean = status.returncode == 0 and not _out(status)
     head = _out(_git(held, "rev-parse", "--verify", "--quiet", "HEAD"))
     if clean and head and _within(base, head, known):
-        cp = _git(base, "worktree", "remove", held)
-        if cp.returncode != 0:
-            cp = _git(base, "worktree", "remove", "--force", held)
-        if cp.returncode == 0:
-            _git(base, "worktree", "prune")
-            _logger.info("removed leftover review worktree %s (%s)", held, branch)
+        from backend.web.core import finished_tidy, removals
+
+        ok = finished_tidy.may_go(held)  # the one rule: else detached below
+        if not ok and not removals.away(
+            ok, "a leftover review worktree", kind="launch"
+        ):
+            _logger.info(
+                "moved leftover review worktree %s (%s) to the holding folder "
+                "(Left over > Put away puts it back)",
+                held,
+                branch,
+            )
             return held
     cp = _git(held, "checkout", "--detach")
     if cp.returncode != 0:

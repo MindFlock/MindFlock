@@ -34,6 +34,7 @@ from backend.providers import auth_profiles as ap
 from backend.web import server
 from backend.web.core import auth, fleet, phone_gate, provider_login, remote
 from backend.web.core import remote_login as rl
+from tests import short_tmp
 
 KEY = "fleet-key-0123456789abcdefABCDEF"
 OWN_TOKEN = "own-token-0123456789abcdef"
@@ -553,7 +554,7 @@ def test_tmux_keys_open_no_shell_beside_the_sign_in(monkeypatch, locked):
 
     monkeypatch.delenv("TMUX", raising=False)
     # A short folder: a tmux socket path has a length limit.
-    with tempfile.TemporaryDirectory(prefix="mfrl-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="mfrl-", dir=short_tmp.root()) as tmp:
         monkeypatch.setenv("TMUX_TMPDIR", tmp)
         if not locked:
             monkeypatch.setattr(provider_login, "_lock_window", lambda s: True)

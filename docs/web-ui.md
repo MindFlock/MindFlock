@@ -2830,7 +2830,7 @@ The pane shows a single **guided next-step button**:
 |---|---|---|
 | agent | **Commit…** | Prompts for a message; runs `git commit` in the Terminal tab (pre-commit hooks visible; auto-fix retries up to 5×). Closing the dialog without committing (`Esc`, Cancel, a click outside) keeps what you wrote for that session; a failed commit is a card that stays, with **Edit message** to reopen Commit with your text |
 | pre-commit ✗ | **Re-commit** | Restages the hook auto-fixes and retries with the same message |
-| committed | **Push** | `git push --no-verify -u origin HEAD` (hooks already ran) — plain git over your own remote, SSH or HTTPS |
+| committed | **Push** | `git push --no-verify --no-follow-tags --recurse-submodules=no -u origin HEAD` (hooks already ran; no tag or submodule you didn't mean) — plain git over your own remote, SSH or HTTPS |
 | pushed | **Open PR** | `gh pr create --base <base> --fill` when `gh` is authenticated; else the GitHub REST API with a token; else opens a prefilled compare URL in your browser |
 | PR open | **Merge** | Confirms in the app (*Merge this PR?* — a bottom-right card, since the desktop app has no browser `confirm()`), then `gh pr merge --merge`; else the REST API with a token; else opens the PR page |
 | merged | **View PR ↗** | Opens the PR page |
@@ -3781,8 +3781,32 @@ the app: a session is closed or deleted, nothing else.
 When another live session shares the folder (a **Duplicate session** runs in
 place), Delete is refused and the row grows a small card — *Folder in use by
 &lt;names&gt;. Close those first.* — until you dismiss it; from the palette the
-same sentence shows on a bottom-right card. When a closed or deleted session
-had workers that stay up, the confirmation toast adds *N worker sessions kept
+same sentence shows on a bottom-right card. When the session's Shell tab
+still runs programs the person started (a shell at its prompt, with only
+its own prompt helpers, never asks), Delete changes nothing and asks on
+a card — *Its Shell tab is still running npm. They're yours: Delete ends
+them only if you say so.* — with **End them and delete** or Cancel; a job
+detached to keep running (nohup, setsid) is named as one that keeps running
+either way (judge 14). Anything still running whose working folder is inside
+the folder Delete moves (from either pane, detached or not) is named on the
+same card — *node is still running in this folder, and would keep writing
+into it in the Trash. Delete ends it only if you say so.* — and End them
+and delete ends it too (judge 15, X5). Programs MindFlock didn't start
+(your own terminal, a dev server started outside MindFlock) are found by
+one look at every process of yours whose working folder is inside it (one
+`lsof` or `/proc` pass, at most a second, one pass for a bulk Delete too).
+They are named and never signalled: *Also in use by programs MindFlock
+didn't start: zsh, vim. They keep running; the folder moves under them.*,
+with **Delete anyway** or Cancel (the route's 409 is `{"error": "in use",
+"others": […]}`; `anyway` goes on). Left over's **Move to Trash** asks the
+same way, with **Move anyway**. When the look can't run (no `lsof`, past its
+second), nothing is said about what runs there (judge 17, Z2). In the agent pane everything
+descended from the agent is the agent's, wherever its session is: MindFlock
+keeps a snapshot of the agent's descendants (every 15 s, with start times),
+so Close ends one even after it was reparented; only a job that ignores
+hang-up on purpose (nohup) is left running and listed with End it. Close never signals the Shell tab: one still running
+programs stays open, listed under Left over's Programs still running. When
+a closed or deleted session had workers that stay up, the confirmation toast adds *N worker sessions kept
 running*.
 
 **Merge PR** asks first in the app (*Merge this PR?*, with a **Merge PR**
@@ -7332,23 +7356,118 @@ at a time back as the default.
 
 ## Tidy up (Left over sessions)
 
-**Finished sessions agents started that are still open**, in one place, with
-one button to close the ones that are safe to close
-(`components/tidy/TidyView.tsx`, pure logic in `components/tidy/tidyModel.ts`;
-the server decides in `backend/web/core/leftovers.py`, routes in
-[web-api.md](web-api.md#left-over-sessions)). The auto-close sweep closes a
-finished worker by itself only when nothing can be lost
-([mcp.md](mcp.md#finished-workers-close-themselves)); what it keeps —
-unmerged commits, uncommitted changes, a background job still alive, more
-given after its report — used to pile up for the person to close one at a
-time, with no view of what was left or why.
+**Everything finished work left behind, in one calm place** ("List, one
+click", the owner, 2026-12-30): grouped, each row one line of why and one
+button, each group with its count and (folders) the total it frees
+(`components/tidy/TidyView.tsx`, pure words in `components/tidy/tidyModel.ts`;
+the server decides in `backend/web/core/leftovers.py`,
+`finished_tidy_driver.ready`, `kept_work.py`, `session_reap.py` and
+`branch_tidy.py`; routes in [web-api.md](web-api.md#left-over-sessions)).
+Nothing here goes by itself: with the default settings MindFlock removes no
+folder, branch or file and ends no program without a press (automatic tidy
+is `cleanup.mode = auto`, Settings › Experimental, not yet proven). Every
+press is judged again on the server, and what is no longer safe stays, with
+why.
 
-- **Where it shows.** Decisions' **Left over** tab (with its count; one name
-  everywhere — the help calls it *finished agent sessions you can tidy up*).
-  With nothing left over it says so and the footer actions are not drawn, so
-  the window shrinks to the message. While the count is above
-  zero a narrow window's ⋯ has a **Left over — tidy up** row (dialog target
+- **Where it shows.** Decisions' **Left over** tab, with its count (the
+  sessions, the folders, the failed cleanups). With nothing left over it says
+  so in one sentence and draws nothing else. While the count is above zero a
+  narrow window's ⋯ has a **Left over — tidy up** row (dialog target
   `leftovers`).
+- **Folders** (`#tidy-folders`). Closed sessions' folders that can lose
+  nothing (`ReadyRow`; the list's `ready`): the name, its size, one line of
+  why ("Nothing to lose: every commit is on its branch u/w1 and nothing is
+  uncommitted. Reopen brings the folder back.") and **Remove** (the folder
+  moves to Put away, below); above them
+  **Remove all that are safe · frees 4.20 GB** (`POST /api/leftovers/remove`,
+  owner-only). While the first judgement is made: *Measuring closed
+  sessions' folders…*. Then the folders kept for **work nobody saved**
+  (`KeptRow`; `kept_work`): "“nl-work” was closed with work nobody saved",
+  what is there, and one button — **Put it away** (the folder goes; its work
+  is pinned and Open brings it back as it was), **Open** for one put away
+  already, **Delete** (asked first) for kept copies or a folder kept only
+  for large files git doesn't track. **More** shows the rest: **Open**,
+  **Save it to its branch** (one commit, gitignored files stay out, never
+  pushed) and **Throw it away** (asked first; the folder moves whole to Put
+  away, where Move to Trash sends it to the Trash). Then cleanups that failed (**Try again**,
+  Dismiss). A folder another session or a live program uses is refused, and
+  so is one whose programs can't be seen.
+- **Put away** (`#tidy-held`). Every folder in the holding folder
+  (`HeldRow`; the list's `held`, `core/holding.py`): moved whole by one
+  rename by a Remove, Put it away, Throw it away, Clear, Delete or a launch
+  that needed its branch, never deleted in place. Each row: its name, size
+  and who moved it ("You removed it from Left over"), where its commits are
+  (always, judge 14: "Its commits stay in <repo>, under Commits kept", or
+  for a whole clone "A whole clone: commits never pushed exist only in it";
+  when the clone search didn't see all of it, "May hold a whole clone (not
+  all of it was searched): …", and Move to Trash's dialog says so),
+  **Put back** (the
+  folder back at its path, exactly as it was; `POST
+  /api/leftovers/put-back`) and, under More, **Move to Trash** (asked first:
+  "Moves it to the Trash. It leaves your disk when you empty the Trash.";
+  for a whole clone it says its never-pushed commits "leave with it when
+  you empty the Trash"; it
+  sends the rows it listed as `seen`). The group's one button, **Move all to
+  Trash · 4.20 GB** (`#tidy-empty-all`), asks first too (`POST
+  /api/leftovers/empty`, owner-only); nothing goes to the Trash by itself.
+  MindFlock deletes nothing: the folder goes whole into the system's Trash
+  by one rename (judge 12). A row whose disk has no Trash offers no Move to
+  Trash and says why and where the folder is, for the person to remove it
+  themselves. The Trash's Put Back brings a folder back into the holding
+  folder, and its row back here.
+- **No longer in the Trash** (`#tidy-lost`, `LostRow`; the list's
+  `held.lost`). A folder MindFlock moved to the Trash and no longer sees
+  where it put it: "w1: no longer where MindFlock put it in the Trash
+  (emptied, moved or can't be read)" (a Recycle Bin with no path: "in the
+  Recycle Bin, where MindFlock can't see it"). MindFlock can't tell which,
+  so it never forgets one by itself: one press, **Forget it**, or **Forget
+  all** (`#tidy-forget-all`), owner-only (`POST /api/leftovers/forget`),
+  each asking first in plain words: "If this folder still exists (in the
+  Recycle Bin, or moved somewhere), it stops being a git checkout when git
+  next cleans up its worktrees … Its files stay as they are. Its commits and
+  what was staged stay in <repo>, under Commits kept." Its commits, the HEAD
+  reflog's and what was staged too, are kept first under Commits kept, then
+  git's note is left to git. Until then a folder dragged back is its old row
+  again; one that turns up in the holding folder after Forget is a row under
+  **Without a record** (`#tidy-strays`, `StrayRow`; the list's
+  `held.strays`): "w1: a folder without its git record", with Move to Trash
+  only (asked first; `POST /api/leftovers/stray-trash`).
+- **Commits kept** (`#tidy-kept-pins`, `KeptPinRow`, `KeptGroupRow`; the
+  list's `held.kept_pins`). The pins one held record left are one row
+  ("w1: 40 commits from its history") with one **Drop** — its dialog names
+  the count and the newest commit's subject — and **Show 40** lists them
+  one by one (judge 15, X4); there is no Drop all. Each commit MindFlock keeps, with why (its `why`): a
+  folder Put back brought back while its commit was on no branch, the pin of
+  a folder that went to the Trash ("w1 went to the Trash; its commit lives in
+  the repository, so MindFlock still keeps it"), the work a Rewind, a PR
+  refresh or a clone's resume kept before it overwrote a checkout (ignored
+  files in its way too). The row says what a **Drop** takes ("2 commits only
+  this pin holds. A Drop deletes the pin only: git deletes them at its own
+  next clean-up (git gc)"); only a local branch, a tag or a MindFlock pin
+  counts as holding a commit, never a remote-tracking ref, a checkpoint or
+  a PR head.
+  Drop asks first, naming them, and sends that count (`POST
+  /api/leftovers/drop-pin {ref, seen}`, owner-only; more by then and it
+  stays); it is disabled when MindFlock can't tell.
+  The group also lists git's notes of worktrees that went to the Trash and
+  hold their submodules' repositories (`KeptNoteRow`, the list's
+  `held.kept_notes`): "History of w1's submodules, 12 MB" with **Drop**,
+  which asks first, naming the worktree and that unpushed submodule commits
+  go (`POST /api/leftovers/drop-note {note, seen}`, owner-only).
+- **Branches** (`#tidy-branches`). Expired branch pins kept because they are
+  the only copy of an agent's commits, each with where it is and how to
+  delete it.
+- **Programs still running** (`#tidy-left`). What a closed or sleeping
+  session left running that MindFlock did not end — a server, an editor, a
+  job detached from the pane, the Shell tab's, or anything a close or sleep
+  nobody pressed left (auto-close, a quiet session, sleep by itself) — each
+  with why and **End it**, for that very process only.
+- **Sessions still open** (`#tidy-sessions`). Finished agent sessions still
+  open, below; one button each: **Close** (nothing to lose), **Close, keep
+  branch** (unmerged commits: the branch stays in git) or **Open** (uncommitted
+  changes or a job running: never closed from here), and **Close all with
+  nothing to lose** above them. A close is the session's own ✕: the agent
+  stops, folder and branch stay, **Recently closed** reopens it.
 - **What is listed.** A sub-session (agent-spawned, under a parent or
   orphaned by one) that is **finished** — it reported done/failed and has
   been quiet since for the grace window, or, with no report (or given more
@@ -7356,30 +7475,23 @@ time, with no view of what was left or why.
   parent is idle, asleep or gone. A session that is working, asking, blocked
   on someone, queued, on a route or a team run, kept open or a favorite is
   never listed, and neither is one that closes by itself within a minute.
-- **Grouped by parent** (*Under api-lead*, or *old-lead · parent gone*), the
-  longest-forgotten pile first, oldest row first. Each row: its name, its
-  kind as a chip, how long it has been quiet, the reason in plain words, its
-  branch and its report, and the safe action:
+- **Why each session is still open.** Each row: its name, its kind as a
+  chip, how long it has been quiet, and the reason in plain words with its
+  branch:
 
-  | Kind | Why it is still open | Action |
+  | Kind | Why it is still open | Its button |
   |---|---|---|
-  | *finished* | nothing to lose (no commits, merged, pushed, PR open/merged/closed) — listed when the sweep is off, or held only by "given more since its report" | **Close** (ticked) |
-  | *ticket done* | an intake session whose PR merged or was closed | **Close** (ticked) |
-  | *unmerged commits* | N commits on its branch, merged nowhere | **Close, keep branch** — the branch stays in git (the row says where); ticked with *Include unmerged work* or by hand |
+  | *finished* | nothing to lose (no commits, merged, pushed, PR open/merged/closed) — listed when the sweep is off, or held only by "given more since its report" | **Close** |
+  | *ticket done* | an intake session whose PR merged or was closed | **Close** |
+  | *unmerged commits* | N commits on its branch, merged nowhere | **Close, keep branch** — the branch stays in git |
   | *pushed, parent gone* | its PR waits and nobody carries it | **Close, keep branch** |
-  | *uncommitted changes* | files changed in its folder | **Needs a look** (a warning chip beside the kind chip; the row has no checkbox at all) — never closed from here: **Open** it |
-  | *background job* | a job still alive (its command, state and age shown) | **Needs a look** |
+  | *uncommitted changes* | files changed in its folder | **Open** — never closed from here |
+  | *background job* | a job still alive | **Open** |
 
-- **Closing.** **Select all safe** ticks the rows with nothing to lose (plus
-  the unmerged ones while *Include unmerged work (keep branch)* is on); the
-  one button (the standard primary) reads **Close N finished sessions**, and
-  with nothing ticked it is disabled and its tooltip says *Tick the sessions
-  to close*. Each title is re-judged
-  on the server at that moment, and anything no longer safe — a turn that
-  started, a file that changed — is refused and named in the line beside the
-  button (*Not closed: lab-judge (Uncommitted changes…)*). A close is the
-  session's own ✕: the agent stops, folder and branch stay, **Recently
-  closed** reopens it. **Open** on any row opens that session.
+  Each title is re-judged on the server at that moment, and anything no
+  longer safe — a turn that started, a file that changed — is refused and
+  named in the one line under the intro (*Not closed: lab-judge
+  (Uncommitted changes…)*).
 - **Agents tidy their own.** An orchestrator ends its work with
   `kill_session(mode="tidy")` ([mcp.md](mcp.md#kill_session)), which closes
   its finished workers with the same rules (unmerged ones only with
@@ -11603,7 +11715,14 @@ A few screens got quieter:
 - **Disk cleanup** (key `cleanup`, basic since the 2026-12 sweep; `screens/Cleanup.tsx`,
   `lib/cleanup.ts`) is the worktree garbage collector: what agents left
   behind, how much space it takes, what would be removed and why the rest is
-  kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). The header line
+  kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). Above the list
+  one line (`#cleanup-own`, `ownLine`, from the report's `own`,
+  `core/made_by_us.honest`) says what MindFlock uses now and what it frees by
+  itself, and when: "MindFlock uses 12 GB now. It frees 4.0 GB by itself (3
+  finished folders) by 14:10." — the folders of closed sessions whose wait
+  ends and that nothing keeps (no uncommitted or untracked files, no stash),
+  plus the safe set at the next pass in Automatic; "Cleanup is off, so
+  nothing goes by itself." when it is off. The header line
   says "MindFlock made *N* of these: *X GB*. *M* can go safely, freeing *Y
   GB*." (plus how many other worktrees of the same repos are listed, and
   their size, kept out of both numbers, and "Agents left *K* more (*Z*)")
@@ -11622,10 +11741,11 @@ A few screens got quieter:
   size and last use. Every row except one in use or locked has its own
   **Remove**; a safe one goes at once, anything else first shows the app's
   own `InlineConfirm` under the row (never `window.confirm`, which the desktop
-  app does not have) saying what happens to the work — "Its uncommitted
-  changes are saved first as a patch in ~/.mindflock/kept-work", "Its branch
-  … is kept, with its commits" — and **Remove anyway** then sends `confirm`;
-  the toast after says where the patch went. A folder whose files **can't be
+  app does not have) saying what happens to the work — "It moves whole,
+  its work with it, to Left over › Put away: Put back brings it back, Move
+  to Trash sends it to your Trash", "Its branch … is kept, with its commits" — and
+  **Remove anyway** then sends `confirm`; the toast after says it moved
+  (1.0: Disk cleanup deletes nothing in place). A folder whose files **can't be
   checked** (its repository, or git's record of it, is gone; state
   `unchecked`) sits in its own fold, **Can't be checked (never removed
   automatically)**, with the plain reason and, instead of Remove, **Look
@@ -11638,11 +11758,12 @@ A few screens got quieter:
   When the look found nothing that could be lost (its files match the
   branch, or it holds only dependencies and caches) a plain **Remove**
   follows; otherwise **Remove anyway…** opens two in-page `InlineConfirm`
-  steps under it (never `window.confirm`): "Delete *name* (*size*) for good?
-  It holds *N* files (*X*), *M* of them look like work … this is permanent."
-  → **Continue…** → "Last check: delete *name* permanently?" → **Delete
-  permanently** (sends `even_unchecked`; **Keep it** backs out at either
-  step). The toast says "Deleted *name* permanently (*N* files, *X*)." The
+  steps under it (never `window.confirm`): "Remove *name* (*size*)? It
+  holds *N* files (*X*), *M* of them look like work … it moves whole to
+  Left over › Put away; Move to Trash there sends it to your Trash."
+  → **Continue…** → "Last check: move *name* to Put away?" → **Move it**
+  (sends `even_unchecked`; Cancel backs out at either step). The toast says
+  "Moved *name* to Left over › Put away, as it was." The
   header adds "*K* can't be checked (*X*): look inside each to decide." and
   **Remove *M* safe** never includes them. **Clean up** is the mode
   (`cleanup.mode`): **Automatic**, **Ask me** (the default: one toast and
@@ -11669,7 +11790,7 @@ A few screens got quieter:
   back). Rows of the list name their kind and session ("Claude temp folder ·
   fix-bug · 40 MB"); an agent's leftover that holds work has no **Remove**
   (the server refuses it), one only changed recently asks first and is
-  deleted for good.
+  moved to the holding folder (Left over → Put away; Move to Trash from there).
   **Explains itself** (`worktree_gc.py`): each row carries its reasons as
   closed codes too — `blockers` (index for index with the plain `kept`:
   `in_use`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,

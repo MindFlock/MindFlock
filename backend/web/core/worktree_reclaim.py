@@ -19,7 +19,10 @@ So force-start reclaims the leftover first, under two absolute rules:
   caller (it is the engine that knows its sessions), passed in as ``is_owned``.
 * **Never destroy work.** A worktree with uncommitted changes, a stash, or
   commits its branch hasn't pushed is left exactly where it is, and the original
-  clear error stands. Reclaiming is only ever for a pristine checkout.
+  clear error stands. Reclaiming is only ever for a pristine checkout, and in
+  1.0 it deletes nothing: the folder moves whole into the holding folder
+  (``core/holding.py``), its HEAD detached and pinned, and Left over → Put
+  away lists it with Put back.
 
 Anything it declines to touch keeps the existing behaviour, so the worst case is
 the error message the user already got.
@@ -122,55 +125,29 @@ def reclaim_for_branch(
             )
         return ""
 
-    # Gitignored files that exist only here (a hand-written .env) go with the
-    # folder: copy them into the kept-work folder first, and leave the
-    # worktree alone when that can't be done (core.worktree_gc).
-    kept = _save_ignored(base_repo, held_at)
-    if kept is None:
-        return ""
+    # Then the one rule of every removal nobody asked for (a bisect under
+    # way, a checkout inside, an ignored file that exists only here, a
+    # program in it…): any of them, or doubt, keeps it, and the clear error
+    # stands.
+    try:
+        from backend.web.core import finished_tidy as _ft
+        from backend.web.core import removals
 
-    rc, _ = _git(base_repo, "worktree", "remove", held_at)
-    if rc != 0:
-        # --force only escalates past git's own dirty/locked checks, which
-        # worktree_is_pristine has already cleared; it is still refused for a
-        # worktree that has work, because we never get here in that case.
-        rc, _ = _git(base_repo, "worktree", "remove", "--force", held_at)
-    if rc != 0:
+        ok = _ft.may_go(held_at)
+        why = "an orphaned worktree with nothing unsaved, freed for a re-run"
+        if ok or removals.away(ok, why, timeout=_GIT_TIMEOUT, kind="launch"):
+            return ""
+    except Exception:  # noqa: BLE001 — unsure = keep it
         return ""
-    _git(base_repo, "worktree", "prune")
     if log.InfoLog is not None:
         log.InfoLog.Printf(
-            "reclaimed orphaned worktree %s (branch %s, no live session, no local "
-            "work) so the run can proceed%s",
+            "moved the closed folder %s (branch %s, no live session) to the "
+            "holding folder so the run can use its branch; Left over > Put "
+            "away puts it back",
             held_at,
             branch_name,
-            (
-                "; its gitignored files that existed only there are in %s" % kept
-                if kept
-                else ""
-            ),
         )
     return held_at
-
-
-def _save_ignored(base_repo: str, path: str):
-    """Copy ``path``'s gitignored files that exist nowhere else into a new
-    kept-work folder → that folder, "" when there were none, None when they
-    could not be saved (then nothing may be removed). Never raises."""
-    try:
-        from backend.web.core import worktree_gc as _gc
-
-        return _gc.save_ignored(
-            {"path": _gc.norm(path), "repo": base_repo, "kind": _gc.KIND_WORKTREE}
-        )
-    except Exception as err:  # noqa: BLE001 — unsure = keep it
-        if log.InfoLog is not None:
-            log.InfoLog.Printf(
-                "leftover worktree %s kept: its gitignored files couldn't be saved (%s)",
-                path,
-                err,
-            )
-        return None
 
 
 def base_repo_for(repo_url: str) -> str:

@@ -34,8 +34,8 @@ import { TodoListEmbed, type TodoListControls } from "./TodoListEmbed";
 import { CheckCardDetail, ReadyToCheckList, type ReviewCard } from "./review";
 import { CouldntDoView } from "./CouldntDoView";
 import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../lib/couldntDo";
-import { TidyView, TIDY_INTRO } from "../tidy/TidyView";
-import { TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
+import { TIDY_INTRO, TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
+import { usePagesChunk } from "../../lib/pagesChunk";
 import { useLeftovers } from "../tidy/useLeftovers";
 import { leftoverCount as countLeftovers } from "../tidy/tidyModel";
 import { focusLead, startIndex, useWaiting, checkKey, type WaitingList } from "../../lib/waiting";
@@ -326,8 +326,17 @@ export function useListTabs(): DialogTab[] {
  * here (lib/decisionsPick) — its item is picked and shown. */
 export function ListView({ view, leave, target = "", nonce = 0 }: { view: TodoView; leave(): void; target?: string; nonce?: number }) {
   if (view === "couldnt") return <CouldntDoView onLeave={leave} target={target} nonce={nonce} />;
-  if (view === "leftovers") return <TidyView onLeave={leave} target={target} nonce={nonce} />;
+  if (view === "leftovers") return <TidySlot onLeave={leave} target={target} nonce={nonce} />;
   return <TodoBoard parts={{ yours: true }} listTab={view === "history" ? "history" : "todo"} leave={leave} target={target} nonce={nonce} />;
+}
+
+/** Leftovers: TidyView loads with the pages that load on first open
+ * (lazyPages.ts, SPEC §16), and is drawn the moment that chunk is in. */
+function TidySlot(props: { onLeave(): void; target: string; nonce: number }) {
+  const pages = usePagesChunk(true);
+  if (!pages) return null; // on its way (lib/pagesChunk)
+  const { TidyView } = pages;
+  return <TidyView {...props} />;
 }
 
 /** "+ Add": straight to your list's Add box. */

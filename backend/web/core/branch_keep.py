@@ -28,6 +28,7 @@ from __future__ import annotations
 import os
 import subprocess
 from typing import Any, Optional
+from backend import gitutil as _gitutil
 
 #: Each git call's limit. A teardown waits for it; a confirm too.
 GIT_TIMEOUT = 15.0
@@ -36,7 +37,8 @@ GIT_TIMEOUT = 15.0
 def _git(repo: str, *args: str) -> Optional[str]:
     try:
         cp = subprocess.run(
-            ["git", "-C", repo, *args],
+            _gitutil.pin_argv(["git", "-C", repo, *args]),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=GIT_TIMEOUT,

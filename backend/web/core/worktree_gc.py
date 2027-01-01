@@ -92,14 +92,16 @@ an orphan is looked inside only on request — counts, newest change, the
 files that look like work, and what git can still tell, down to comparing
 its files with the branch it was on when the repository still has it. It
 goes when nothing in it could be lost, else only with ``even_unchecked``:
-deleted for good (there is no trash), only inside MindFlock's own folders,
-never through a symlink or across filesystems.
+moved whole into the holding folder (Left over › Put away; Move to Trash
+there sends it to the Trash), only inside MindFlock's own folders, never
+through a symlink or across filesystems.
 """
 
 from __future__ import annotations
 
 import base64
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
@@ -114,6 +116,7 @@ import zlib
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from backend import gitutil
+from backend.web.core import removals
 from backend.session.git.created import forget_records, load_records
 
 DAY = 24 * 3600.0
@@ -511,10 +514,9 @@ def _write_stamps(d: Dict[str, dict]) -> None:
     p = os.path.join(state_dir(), FETCH_STATE_FILE)
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = "%s.%d.tmp" % (p, os.getpid())
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(tmp, p)
+        from backend import fsutil
+
+        fsutil.atomic_write_json(p, d, indent=None, newline=False)
     except OSError:
         pass
 
@@ -1511,11 +1513,11 @@ class SizeCache:
             doc = {"v": self.VERSION, "shared": self.table, "items": items}
             self.dirty = False
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = "%s.%d.%d.tmp" % (self.path, os.getpid(), threading.get_ident())
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(doc, f, separators=(",", ":"))
-            os.replace(tmp, self.path)
+            from backend import fsutil
+
+            fsutil.atomic_write_json(
+                self.path, doc, indent=None, newline=False, separators=(",", ":")
+            )
         except OSError:
             pass
 
@@ -1769,8 +1771,10 @@ class Usage:
         if self.procs is not None:
             try:
                 return self.procs(p) or ""
-            except Exception:  # noqa: BLE001 — unknown is "not seen"
-                return ""
+            except Exception:  # noqa: BLE001 — unread: it can't tell
+                from backend.web.core import disk_ledger as _dl
+
+                return _dl.BLIND_WHY
         return ""
 
     def use(self, path: str, why: str) -> None:
@@ -2072,7 +2076,20 @@ def _classify(
         blockers.append(code)
 
     if not ours and not agent:
-        keep(B_NOT_OURS, "not created by MindFlock")
+        # Listed for the person only (Remove asks, saves work first). A
+        # marker MindFlock left in its git admin folder is said, never acted
+        # on by itself.
+        from backend.session.git import created as _created
+
+        marked = _created.read_marker(str(item.get("path") or "")) is not None
+        keep(
+            B_NOT_OURS,
+            (
+                "not in MindFlock's records (its marker says MindFlock made it)"
+                if marked
+                else "not created by MindFlock"
+            ),
+        )
     if item["in_use"]:
         keep(B_IN_USE, item["in_use"])
     if rec.get("locked"):
@@ -2137,16 +2154,17 @@ def _classify(
             holds = True
 
     if kind == KIND_WORKTREE and sc is not None:
-        # The same rule as "Clear it" (finished_tidy.unseen_work): an edit
-        # git was told not to look at, or a commit no branch has, goes with
-        # the folder, so the folder is never "safe" (judge 12, blocker 1).
+        # The same rule as "Clear it" (finished_tidy.unseen_work): a merge,
+        # rebase or bisect under way, an edit git was told not to look at,
+        # or a commit no branch has, goes with the folder, so the folder is
+        # never "safe" (judge 12, blocker 1; judge 4 of the leftovers, 6).
         from backend.web.core import finished_tidy as _ft
 
         unseen = _ft.unseen_work(
             path, rec.get("repo") or "", str(rec.get("branch") or "")
         )
         if unseen:
-            keep(B_UNCOMMITTED if unseen == _ft.K_HIDDEN else B_UNPUSHED, unseen)
+            keep(B_UNPUSHED if unseen == _ft.K_LOOSE else B_UNCOMMITTED, unseen)
             holds = True
 
     unsaved_at = -1
@@ -2669,6 +2687,21 @@ def local_settings_no_work(path: str, rel: str, main: str = "") -> bool:
     return False
 
 
+def _tracked_dirs(path: str) -> Optional[set]:
+    """Every folder (relative to ``path``) that holds a file git tracks, at
+    any depth; None when git can't say."""
+    cp = _git(path, "ls-files", "-z")
+    if cp.returncode != 0:
+        return None
+    dirs: set = set()
+    for rel in (cp.stdout or "").split("\0"):
+        d = os.path.dirname(rel)
+        while d and d not in dirs:
+            dirs.add(d)
+            d = os.path.dirname(d)
+    return dirs
+
+
 def at_risk_ignored(
     path: str, repo: str = "", *, full: bool = False, output: bool = False
 ) -> dict:
@@ -2681,11 +2714,31 @@ def at_risk_ignored(
     must lose none of them). Read-only."""
 
     built: Dict[str, Optional[frozenset]] = {}
+    out = {"files": [], "count": 0, "bytes": 0, "complete": True}
+    # A folder named like a rebuildable one (node_modules, .venv…) that git
+    # keeps files in (a patched package added with ``git add -f``) is no
+    # cache: what git ignores next to those files may be the only copy.
+    tracked = _tracked_dirs(path)
+    if tracked is None:
+        out["complete"] = False
+        return out
 
     def rebuilt(rel: str) -> bool:
-        return _surely_regenerable(path, rel, built) if output else _regenerable(rel)
+        ok = _surely_regenerable(path, rel, built) if output else _regenerable(rel)
+        if not ok or not tracked:
+            return ok
+        parts = [p for p in rel.replace("\\", "/").split("/") if p]
+        for i in range(1, len(parts) + 1):
+            if "/".join(parts[:i]) in tracked and (
+                is_dependency_dir(parts[i - 1])
+                or parts[i - 1] in _REGENERABLE_EXTRA
+                or any(
+                    is_dependency_dir(q) or q in _REGENERABLE_EXTRA for q in parts[:i]
+                )
+            ):
+                return False
+        return True
 
-    out = {"files": [], "count": 0, "bytes": 0, "complete": True}
     cp = _git(
         path,
         "ls-files",
@@ -2720,9 +2773,8 @@ def at_risk_ignored(
             return True
         if not os.path.isfile(full_path):
             return True
-        env = output and os.path.basename(rel).startswith(".env")
-        if main and not env and _same_file(full_path, os.path.join(main, rel)):
-            return True  # (an .env comes back with the folder: it runs on it)
+        if main and _same_file(full_path, os.path.join(main, rel)):
+            return True  # the same bytes are in the main checkout
         if local_settings_no_work(path, rel, main):
             return True
         found.append(rel)
@@ -3140,28 +3192,53 @@ def branch_deletable(
     return True
 
 
-def _delete_branch(repo: str, branch: str) -> bool:
-    if gitutil.worktree_for_branch(repo, branch, timeout=GIT_TIMEOUT):
+def _delete_branch(repo: str, branch: str, head: str) -> bool:
+    """Delete ``branch`` only while it still points at ``head``, the commit
+    that was judged merged: ``update-ref -d`` with the old value checks and
+    deletes in one step, so a commit made on it since keeps it. Not -d:
+    that knows only ancestry, and a squash-merged branch (the case this
+    exists for) is never an ancestor; branch_deletable established
+    merged-ness the stricter way."""
+    if not head or gitutil.worktree_for_branch(repo, branch, timeout=GIT_TIMEOUT):
         return False
-    # -D, not -d: -d knows only ancestry, and a squash-merged branch (the
-    # case this exists for) is never an ancestor. branch_deletable already
-    # established merged-ness the stricter way.
-    return _git(repo, "branch", "-D", "--", branch).returncode == 0
+    why = "its worktree went and every commit of it is in a base branch"
+    from backend.web.core import holding
+
+    if not holding.move_branch(
+        repo, branch, "", why, how="delete", expect=head, label="cleanup"
+    )[0]:
+        return False
+    removals.git(repo, ["config", "--remove-section", "branch." + branch], why)
+    return True
 
 
-def _remove_worktree(repo: str, path: str, force: bool = False) -> str:
-    """``git worktree remove``; "" on success, else git's reason."""
-    args = ["worktree", "remove"] + (["--force"] if force else []) + [path]
-    cp = _git(repo, *args, timeout=600)
-    if cp.returncode == 0:
-        return ""
-    return (cp.stderr or cp.stdout or "git worktree remove failed").strip()
+def _hold(item: dict, why: str) -> str:
+    """1.0: Disk cleanup's Remove and Clear MOVE the folder whole into the
+    holding folder (``core/holding.py``: one rename, git told where a
+    worktree went); nothing is deleted in place. "" when it moved, else why
+    it stays."""
+    from backend.web.core import holding
+
+    repo = str(item.get("repo") or "") if item.get("kind") == KIND_WORKTREE else ""
+    _rec, err = holding.put(
+        item["path"],
+        why,
+        repo=repo,
+        kind="cleared",
+        size=(
+            item.get("free_bytes")
+            if item.get("free_bytes") is not None
+            else item.get("size_bytes")
+        ),
+    )
+    return err
 
 
 def _remove_folder(item: dict, root: str, usage: Usage) -> str:
-    """rmtree a clone — only strictly under a root MindFlock owns, never a
-    mount point. (A folder that can't be checked goes only through
-    :func:`remove_one` ``even_unchecked``.) "" on success, else why not."""
+    """A clone moves to the holding folder — only strictly under a root
+    MindFlock owns, never a mount point. (A folder that can't be checked
+    goes only through :func:`remove_one` ``even_unchecked``.) "" on
+    success, else why not."""
     path = norm(item["path"])
     roots = [root] + list(usage.clone_roots)
     if not any(strictly_under(path, r) for r in roots):
@@ -3172,23 +3249,24 @@ def _remove_folder(item: dict, root: str, usage: Usage) -> str:
         return "its files can't be checked"
     if not os.path.isdir(os.path.join(path, ".git")):
         return "it is no longer a clone"
-    shutil.rmtree(path, ignore_errors=True)
-    return "" if not os.path.exists(path) else "some files could not be deleted"
+    return _hold(item, "Disk cleanup: a session's clone with nothing unsaved")
 
 
 def nested_checkout(path: str, limit_s: float = SIZE_TIMEOUT) -> str:
     """The first git checkout INSIDE ``path`` (a ``.git`` below its top), ""
-    when there is none, or ``"?"`` when the walk ran out of time. Removing a
-    worktree takes everything git ignores along with it, and an agent's own
-    worktree under an ignored ``.claude/worktrees/`` is exactly such a thing."""
+    when there is none, or ``"?"`` when the walk ran out of time or met a
+    folder it couldn't read (can't tell). Removing a worktree takes
+    everything git ignores along with it, and an agent's own worktree under
+    an ignored ``.claude/worktrees/`` is exactly such a thing."""
     deadline = time.monotonic() + limit_s
-    for root, dirs, files in os.walk(path):
-        if time.monotonic() > deadline:
+    unread: list = []
+    for root, dirs, files in os.walk(path, onerror=unread.append):
+        if unread or time.monotonic() > deadline:
             return "?"
         if root != path and (".git" in dirs or ".git" in files):
             return root
         dirs[:] = [d for d in dirs if d != ".git"]
-    return ""
+    return "?" if unread else ""
 
 
 def _nested_refusal(path: str) -> str:
@@ -3200,16 +3278,22 @@ def _nested_refusal(path: str) -> str:
     return ""
 
 
-def _remove(item: dict, root: str, usage: Usage, *, force: bool) -> str:
+def _remove(
+    item: dict, root: str, usage: Usage, *, force: bool, pressed_by_person: bool = False
+) -> str:
     kind = item.get("kind")
     if os.path.isdir(item["path"]):
-        # Never take another checkout down with this one (git deletes what
-        # it ignores along with the worktree).
+        # Never move another checkout with this one: git's note of it would
+        # point at a folder that is gone, and a prune would drop its HEAD
+        # and index.
         refusal = _nested_refusal(item["path"])
         if refusal:
             return "Not removed: " + refusal + "."
     if kind == KIND_WORKTREE:
-        return _remove_worktree(item["repo"], item["path"], force=force)
+        if not pressed_by_person:
+            return removals.NO_PASS
+        # Moved whole (a checkout inside it moves with it): nothing is lost.
+        return _hold(item, "Disk cleanup: the person removed it")
     return _remove_folder(item, root, usage)
 
 
@@ -3224,8 +3308,13 @@ def collect(
 ) -> dict:
     """Remove the safe items (at most ``limit``), each re-classified by
     ``recheck`` right before, so a session that started on one since the
-    scan keeps it. Returns ``{"removed", "skipped", "branches_deleted",
-    "freed_bytes"}``."""
+    scan keeps it. A worktree or clone goes only when
+    ``finished_tidy.may_go`` lets it (by the background pass and by Clear
+    alike: only what can lose nothing; what stays is skipped with that
+    reason and offered). Returns ``{"removed", "skipped",
+    "branches_deleted", "freed_bytes"}``."""
+    from backend.web.core import finished_tidy as ft
+
     usage = usage or Usage()
     root = worktrees_root() if root is None else root
     records = load_records()
@@ -3253,19 +3342,13 @@ def collect(
                 }
             )
             continue
-        kept_ignored = ""
-        if (fresh.get("at_risk") or {}).get("count"):
-            try:
-                kept_ignored = save_ignored(fresh)
-            except (OSError, RuntimeError) as exc:
-                skipped.append(
-                    {
-                        "path": it["path"],
-                        "reason": "couldn't save its gitignored files first: %s" % exc,
-                    }
-                )
-                continue
-        err = _remove(fresh, root, usage, force=False)
+        if fresh.get("kind") in (KIND_WORKTREE, KIND_CLONE):
+            ok = ft.may_go(fresh["path"], usage)
+            err = ok or removals.away(
+                ok, "Disk cleanup: a folder that can lose nothing"
+            )
+        else:
+            err = _remove(fresh, root, usage, force=False)
         if err:
             skipped.append({"path": it["path"], "reason": err})
             continue
@@ -3289,12 +3372,12 @@ def collect(
                 "branch": fresh.get("branch") or "",
                 "merged": fresh.get("merged") or "",
                 "freed_bytes": size,
-                "saved_ignored": kept_ignored,
+                "saved_ignored": "",
             }
         )
         freed += int(size or 0)
         if branch_deletable(fresh, usage, records) and _delete_branch(
-            fresh["repo"], fresh["branch"]
+            fresh["repo"], fresh["branch"], str(fresh.get("head") or "")
         ):
             branches.append(fresh["branch"])
         if after_remove is not None:
@@ -3309,6 +3392,107 @@ def collect(
         "branches_deleted": branches,
         "freed_bytes": freed,
     }
+
+
+#: The flags of every patch MindFlock saves to be applied again: binary-safe
+#: with full object names, never through an external diff or a textconv
+#: driver (git-crypt, *.docx: their converted text is no patch), no colour,
+#: no renames, and the standard ``a/`` ``b/`` prefixes whatever the person's
+#: diff config says (``diff.noprefix``, ``diff.relative``, ``color.diff``).
+PATCH_FLAGS = (
+    "--binary",
+    "--full-index",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--no-relative",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+)
+
+
+@contextlib.contextmanager
+def _scratch_index(path: str, copy_of: str = ""):
+    """An env whose ``GIT_INDEX_FILE`` is a throwaway index in a private temp
+    folder (a copy of ``copy_of`` when given): the real index and the folder
+    are never written."""
+    from backend.web.core import made_by_us
+
+    d, proof = removals.mkdtemp(prefix=made_by_us.temp_name("mf-proof-"))
+    try:
+        idx = os.path.join(d, "index")
+        if copy_of:
+            shutil.copy2(copy_of, idx)
+        env = {
+            "GIT_INDEX_FILE": idx,
+            "GIT_TEST_SPLIT_INDEX": "",
+            "GIT_OPTIONAL_LOCKS": "0",
+        }
+        yield env
+    finally:
+        removals.remove(d, "its own scratch index after a patch proof", proof=proof)
+
+
+def tree_after_patch(path: str, base: str, patch: bytes) -> str:
+    """The tree ``patch`` makes when applied onto commit ``base``, worked out
+    in a scratch index (the folder and its index untouched) → the tree's
+    object name, or "" when it does not apply."""
+    with _scratch_index(path) as env:
+        cp = _git(path, "read-tree", base, env=env, timeout=600)
+        if cp.returncode != 0:
+            return ""
+        if patch:
+            cp = _git(
+                path,
+                "-c",
+                "core.splitIndex=false",
+                "apply",
+                "--cached",
+                "--whitespace=nowarn",
+                "-",
+                env=env,
+                timeout=600,
+                text=False,
+                input=patch,
+            )
+            if cp.returncode != 0:
+                return ""
+        cp = _git(path, "write-tree", env=env, timeout=600)
+        return cp.stdout.strip() if cp.returncode == 0 else ""
+
+
+def folder_tree(path: str) -> str:
+    """The tree of ``path`` as it is on disk now — its tracked files and the
+    new ones git doesn't ignore — written from a scratch copy of its index
+    → the tree's object name, or "" when git can't say."""
+    cp = _git(path, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    real = cp.stdout.strip() if cp.returncode == 0 else ""
+    with _scratch_index(path, real if real and os.path.isfile(real) else "") as env:
+        if not real or not os.path.isfile(real):
+            cp = _git(path, "read-tree", "HEAD", env=env, timeout=600)
+            if cp.returncode != 0:
+                return ""
+        cp = _git(
+            path, "-c", "core.splitIndex=false", "add", "-A", env=env, timeout=600
+        )
+        if cp.returncode != 0:
+            return ""
+        cp = _git(path, "write-tree", env=env, timeout=600)
+        return cp.stdout.strip() if cp.returncode == 0 else ""
+
+
+def prove_patch(path: str, base: str, patch: bytes, want: str) -> str:
+    """ "" when ``patch`` applied onto commit ``base`` gives exactly tree
+    ``want``; else why not. Nothing is thrown away on a patch not proven."""
+    if not want:
+        return "git couldn't read what the folder holds now"
+    got = tree_after_patch(path, base, patch)
+    if not got:
+        return "the saved patch does not apply to its commit"
+    if got != want:
+        return "the saved patch does not give back exactly what the folder holds"
+    return ""
 
 
 def save_work(item: dict, now: Optional[float] = None) -> dict:
@@ -3336,7 +3520,7 @@ def save_work(item: dict, now: Optional[float] = None) -> dict:
         try:
             with scratch_index_env(path) as env:
                 cp = gitutil.git(
-                    ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff"],
+                    ["diff", *PATCH_FLAGS, "HEAD"],
                     path,
                     timeout=600,
                     env=env,
@@ -3349,6 +3533,11 @@ def save_work(item: dict, now: Optional[float] = None) -> dict:
             raise RuntimeError(
                 "couldn't save its uncommitted changes (git diff failed)"
             )
+        # Proven before anything goes: the patch onto HEAD gives exactly the
+        # folder as it is (a scratch index; the folder is not touched).
+        why = prove_patch(path, "HEAD", cp.stdout, folder_tree(path))
+        if why:
+            raise RuntimeError("couldn't save its uncommitted changes: %s" % why)
         patch = os.path.join(dest, "changes.patch")
         with open(patch, "wb") as f:
             f.write(cp.stdout)
@@ -3416,14 +3605,25 @@ def remove_one(
     else needs ``confirmed`` and has its work saved first
     (:func:`save_work`). A folder that can't be checked (an orphan) is
     looked inside first (:func:`inspect_unchecked`): it goes when nothing
-    in it could be lost, else only with ``even_unchecked`` — deleted for
-    good (``permanent``), after the path checks of
+    in it could be lost, else only with ``even_unchecked`` — moved whole
+    into the holding folder (``held``; ``permanent`` is always False), after
+    the path checks of
     :func:`unchecked_refusal`. Never: a worktree a session uses, a locked
     one. Returns ``{"ok", "error"?, "needs_confirm"?, "unchecked"?,
     "facts"?, "saved"?, "branch_deleted"?, "permanent"?}``."""
     usage = usage or Usage()
     root = worktrees_root() if root is None else root
     if item.get("in_use"):
+        from backend.web.core import disk_ledger as dl
+
+        if item["in_use"] == dl.BLIND_WHY:
+            return {
+                "ok": False,
+                "error": "%s, so it can't check that nothing runs in it."
+                % dl.BLIND_WHY,
+            }
+        if dl.cant_tell(item["in_use"]):
+            return {"ok": False, "error": "%s, so it stays." % item["in_use"]}
         return {
             "ok": False,
             "error": "It is in use: %s. Close that first." % item["in_use"],
@@ -3436,13 +3636,16 @@ def remove_one(
     if item.get("state") == MISSING:
         if item.get("kind") != KIND_WORKTREE or not item.get("repo"):
             return {"ok": True}
-        # Forget THIS record only: `git worktree remove` of a folder that is
-        # gone drops its admin entry, where `prune` would sweep every other
-        # stale one in the repo too (one on an unmounted drive, say).
-        err = _remove_worktree(item["repo"], item["path"])
-        if not err:
-            forget_records([item["path"]])
-        return {"ok": not err, "error": err}
+        # Never git's record of a folder that is merely missing: it may have
+        # been moved by hand or be on a drive that isn't plugged in, and
+        # forgetting it would break that folder's git.
+        return {
+            "ok": False,
+            "error": "Its folder isn't there, so git's record of it is left "
+            "alone: if it was moved or is on a drive that isn't plugged in, "
+            "forgetting it would break its git. If you're sure it is gone, "
+            "run git worktree prune in %s." % item["repo"],
+        }
     if item.get("kind") == KIND_ORPHAN:
         return _remove_unchecked(
             item,
@@ -3460,34 +3663,16 @@ def remove_one(
         }
     records = load_records()
     saved: Optional[dict] = None
-    if item.get("safe"):
-        if (item.get("at_risk") or {}).get("count"):
-            try:
-                kept_dir = save_ignored(item, now=now)
-            except (OSError, RuntimeError) as exc:
-                return {"ok": False, "error": "Nothing was removed: %s" % exc}
-            if kept_dir:
-                saved = {
-                    "dir": kept_dir,
-                    "patch": "",
-                    "bundle": "",
-                    "kept_branch": "",
-                    "ignored": kept_dir,
-                }
-        err = _remove(item, root, usage, force=False)
-    else:
-        try:
-            saved = save_work(item, now=now)
-        except (OSError, RuntimeError) as exc:
-            return {"ok": False, "error": "Nothing was removed: %s" % exc}
-        err = _remove(item, root, usage, force=True)
+    # 1.0: the folder moves whole into the holding folder, its work and its
+    # ignored files with it: nothing needs saving first, nothing is deleted.
+    err = _remove(item, root, usage, force=False, pressed_by_person=True)
     if err:
         out = {"ok": False, "error": err}
         if saved:
             out["saved"] = saved
         return out
     deleted = branch_deletable(item, usage, records) and _delete_branch(
-        item["repo"], item["branch"]
+        item["repo"], item["branch"], str(item.get("head") or "")
     )
     forget_records([item["path"]])
     if after_remove is not None:
@@ -3495,7 +3680,11 @@ def remove_one(
             after_remove(item)
         except Exception:  # noqa: BLE001
             pass
-    out = {"ok": True, "branch_deleted": item["branch"] if deleted else ""}
+    out = {
+        "ok": True,
+        "branch_deleted": item["branch"] if deleted else "",
+        "held": True,
+    }
     if saved:
         out["saved"] = saved
     return out
@@ -3509,10 +3698,10 @@ def remove_one(
 # a person's call, and they need to see what is in it to make it:
 # :func:`inspect_unchecked` looks inside on request (one bounded walk, and
 # whatever git can still tell), and :func:`remove_one` with
-# ``even_unchecked`` deletes it — only inside MindFlock's own folders, never
-# following a symlink out, never crossing into another filesystem. MindFlock
-# has no trash or holding folder, so that deletion is permanent and every
-# message about it says so. When the look finds nothing that could be lost
+# ``even_unchecked`` moves it whole into the holding folder — only inside
+# MindFlock's own folders, never following a symlink out, never crossing into
+# another filesystem; Move to Trash in Left over is what sends it to the
+# Trash, and every message about it says so. When the look finds nothing that could be lost
 # (its files match a branch the repository still has, or it holds only
 # dependencies, caches and build output) it is removable without
 # ``even_unchecked`` — still only one item at a time, on a person's request.
@@ -3973,7 +4162,8 @@ def inspect_unchecked(
         )
     else:
         lines.append(
-            "Removing it deletes %s for good: nothing is saved first, and there is no undo."
+            "Removing it moves its %s whole to Left over › Put away: Put back "
+            "brings them back, Move to Trash sends them to your Trash."
             % _plural(walk["files"], "file")
         )
     out = dict(walk)
@@ -4042,97 +4232,6 @@ def unchecked_refusal(
     return ""
 
 
-def _delete_tree(path: str) -> str:
-    """Delete the folder ``path`` and everything in it, fd-relative all the
-    way down: a symlink is removed as a link and never followed (a folder
-    swapped for a link mid-way is noticed and left), and a folder on
-    another filesystem is never entered (``-xdev``) — it is left, and said.
-    A read-only folder is made writable by its owner to empty it. "" when
-    it is all gone, else what is left."""
-    try:
-        st = os.lstat(path)
-    except FileNotFoundError:
-        return ""
-    if not stat.S_ISDIR(st.st_mode):
-        return "it is not a folder"
-    dev = st.st_dev
-    left: List[str] = []
-
-    def retry(fn, dfd: int) -> None:
-        try:
-            fn()
-        except PermissionError:
-            os.fchmod(dfd, (os.fstat(dfd).st_mode & 0o7777) | 0o700)
-            fn()
-
-    def open_dir(name: str, dfd: Optional[int], want) -> int:
-        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
-        fst = os.fstat(fd)
-        if (fst.st_dev, fst.st_ino) != (want.st_dev, want.st_ino):
-            os.close(fd)
-            raise OSError("it changed while being deleted")
-        return fd
-
-    def clear(dfd: int, rel: str) -> None:
-        with os.scandir(dfd) as it:
-            names = [e.name for e in it]
-        for name in names:
-            r = os.path.join(rel, name)
-            try:
-                est = os.stat(name, dir_fd=dfd, follow_symlinks=False)
-                if stat.S_ISDIR(est.st_mode):
-                    if est.st_dev != dev:
-                        left.append("%s (another filesystem)" % r)
-                        continue
-                    try:
-                        fd = open_dir(name, dfd, est)
-                    except PermissionError:
-                        # An unreadable folder: let its owner read it, once.
-                        os.chmod(name, 0o700, dir_fd=dfd, follow_symlinks=False)
-                        fd = open_dir(name, dfd, est)
-                    try:
-                        clear(fd, r)
-                    finally:
-                        os.close(fd)
-                    retry(lambda: os.rmdir(name, dir_fd=dfd), dfd)
-                else:
-                    retry(lambda: os.unlink(name, dir_fd=dfd), dfd)
-            except FileNotFoundError:
-                continue
-            except (OSError, NotImplementedError) as exc:
-                left.append("%s (%s)" % (r, getattr(exc, "strerror", None) or exc))
-            except RecursionError:
-                left.append("%s (nested too deep)" % r)
-
-    try:
-        pfd = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as exc:
-        return "couldn't open the folder it is in (%s)" % exc
-    try:
-        base = os.path.basename(path)
-        try:
-            fd = open_dir(base, pfd, st)
-        except OSError as exc:
-            return "couldn't open it (%s)" % exc
-        try:
-            clear(fd, "")
-        finally:
-            os.close(fd)
-        if not left:
-            try:
-                os.rmdir(base, dir_fd=pfd)
-            except OSError as exc:
-                left.append("%s (%s)" % (base, exc.strerror or exc))
-    finally:
-        os.close(pfd)
-    if not left:
-        return ""
-    return "%s could not be deleted: %s" % (
-        _plural(len(left), "thing"),
-        ", ".join(left[:3]) + ("…" if len(left) > 3 else ""),
-    )
-
-
 def _remove_unchecked(
     item: dict,
     *,
@@ -4161,16 +4260,16 @@ def _remove_unchecked(
             "needs_confirm": True,
             "unchecked": True,
             "facts": facts,
-            "error": "Its files can't be checked. Removing it deletes %s (%s, %s that look like work) permanently; ask for that explicitly."
+            "error": "Its files can't be checked. Removing it moves %s (%s, %s that look like work) to Put away, where Move to Trash sends them to your Trash; ask for that explicitly."
             % (
                 _plural(facts["files"], "file"),
                 _human_bytes(facts["bytes"]),
                 facts["work_files"],
             ),
         }
-    err = _delete_tree(item["path"])
+    err = _hold(item, "Disk cleanup: the person asked, told what it holds")
     if err:
-        return {"ok": False, "facts": facts, "error": "Not fully removed: %s." % err}
+        return {"ok": False, "facts": facts, "error": "Not moved: %s." % err}
     forget_records([item["path"]])
     if after_remove is not None:
         try:
@@ -4180,7 +4279,10 @@ def _remove_unchecked(
     return {
         "ok": True,
         "branch_deleted": "",
-        "permanent": True,
+        # Moved whole into the holding folder (Left over → Put away): Empty
+        # there is the one real delete.
+        "permanent": False,
+        "held": True,
         "verdict": facts["verdict"],
         "deleted": {
             "files": facts["files"],

@@ -41,6 +41,7 @@ from backend.web.core import ntfy as _ntfy
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import test_plans as _test_plans
 from backend.web.core import worktree_setup as _wt_setup
+from backend import gitutil as _gitutil
 
 
 def _server():
@@ -1252,8 +1253,8 @@ def _free_stale_verify_worktree(repo_root: str, title: str) -> str:
     first and never touched — this must not be able to reclaim the tree an agent
     is working in, which is the one thing worse than the bug it fixes. A
     worktree registered to a path that no longer exists on disk is also fair
-    game (that is what ``git worktree prune`` is for) and is the commonest shape
-    of the leftover.
+    left as it is (:func:`removals.forget` drops only the registration of
+    a folder this step removed: a missing one may be an unplugged drive).
 
     Returns a short description of what it freed, for the log; "" when there was
     nothing to do, which is the normal case.
@@ -1285,17 +1286,28 @@ def _free_stale_verify_worktree(repo_root: str, title: str) -> str:
         return ""
 
     def _remove(path: str, branch: str) -> None:
-        # Best effort, in order (a failed step never raises).
-        for args in (
-            ["worktree", "remove", "--force", path],
-            ["worktree", "prune"],
-        ) + ((["branch", "-D", branch],) if branch else ()):
-            gitutil.git(
-                args,
+        # The folder is MOVED whole into the holding folder (git told where
+        # it went, its HEAD pinned), never deleted (judge 10). Only this
+        # worktree, never a repo-wide prune. The branch goes only once a ref
+        # other than it holds its tip (else the held folder pins it).
+        from backend.web.core import holding, removals
+
+        if os.path.lexists(path):
+            _rec, err = holding.put(
+                path, "a verify run's leftover checkout", repo=repo, kind="verify"
+            )
+            if err:
+                return
+        else:
+            removals.forget(repo, path, "a verify run's leftover, its folder gone")
+        if branch and not holding.keep_tip(repo, branch, path):
+            holding.move_branch(
                 repo,
-                stdin=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
+                branch,
+                "",
+                "a verify run's leftover branch",
+                how="delete",
+                label="verify",
             )
 
     # The directory name a worktree for THIS session would have:
@@ -1961,15 +1973,17 @@ def _prepare_verify_checkout(repo_root: str, title: str, ref: str) -> dict:
 
             with worktree_lock(repo):
                 if os.path.lexists(path):
-                    # Only this function makes a "<title>_checkout" directory,
-                    # and no live session is in it (above): a dead run's
-                    # leftover.
-                    _checkout_git(["worktree", "remove", "--force", path], repo, unbare)
-                    if os.path.lexists(path) and path.endswith(_CHECKOUT_SUFFIX):
-                        import shutil
+                    # A dead run's leftover (no live session is in it, above):
+                    # MOVED whole into the holding folder (git told where it
+                    # went), never deleted — a person or an agent may have
+                    # written in it (judge 10).
+                    from backend.web.core import holding
 
-                        shutil.rmtree(path, ignore_errors=True)
-                _checkout_git(["worktree", "prune"], repo, unbare)
+                    _rec, err = holding.put(
+                        path, "a dead verify run's checkout", repo=repo, kind="verify"
+                    )
+                    if err:
+                        return fail("%s is in the way: %s" % (path, err))
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 res = _checkout_git(
                     [*no_hooks, "worktree", "add", "--detach", path, sha],
@@ -2186,6 +2200,7 @@ def _verify_run_trees(plan: dict) -> tuple:
         root = str(plan.get("repo_root") or "") or wt
         out = subprocess.run(
             ["git", "-C", root, "rev-parse", "--verify", "-q", checkout],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -2205,6 +2220,7 @@ def _verify_run_trees(plan: dict) -> tuple:
             break
         out = subprocess.run(
             ["git", "-C", root, "rev-parse", "--verify", "-q", ref],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -2240,6 +2256,7 @@ def _in_session_trees(plan: dict, run: dict, wt: str, tested: str) -> tuple:
     try:
         out = subprocess.run(
             ["git", "-C", wt, "merge-base", "--is-ancestor", want, tested],
+            env=_gitutil.safe_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -3295,6 +3312,7 @@ def _closed_session_plan_inputs(title: str) -> tuple:
         for ref in (branch, "origin/%s" % branch):
             out = subprocess.run(
                 ["git", "-C", repo_root, "rev-parse", "--verify", "-q", ref],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,

@@ -22,7 +22,8 @@ describe("the buttons say what they do to what", () => {
     expect(RECENT).not.toContain("Delete unused worktrees{");
   });
   it("a row's two ways out: from the disk, or from the list", () => {
-    expect(RECENT).toContain("Delete from disk\n");
+    expect(RECENT).toContain("Put away\n");
+    expect(RECENT).not.toContain("Permanently");
     expect(RECENT).toContain("Remove from the list\n");
     expect(RECENT).not.toMatch(/>\s*Forget\s*</);
     expect(RECENT).not.toMatch(/>\s*Delete\s*</);

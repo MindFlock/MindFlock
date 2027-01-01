@@ -75,6 +75,112 @@ class FolderInUse(RuntimeError):
         return {"error": "folder in use", "sessions": list(self.sessions)}
 
 
+class ShellBusy(RuntimeError):
+    """A Delete was not gone ahead with: the session's Shell tab still runs
+    programs the person started (session_reap.jobs_of: never a shell's own
+    prompt helpers), and they are the person's (judge 14). The
+    route answers **409** ``{"error": "shell busy", "programs": [names],
+    "detached": [names]}``; the dialog offers "End them and delete"
+    (``end_shell``), which ends them, or Cancel. Nothing has changed.
+
+    ``others`` (judge 17, Z2): processes of this user that are not the
+    session's but work inside its folder (the person's own terminal, a dev
+    server started outside MindFlock). MindFlock never signals them; they
+    are named, and alone they answer ``{"error": "in use", "others":
+    [names]}``: "Delete anyway" (``anyway``) or Cancel."""
+
+    def __init__(
+        self,
+        running: List[dict],
+        detached: List[dict],
+        here: Optional[List[dict]] = None,
+        others: Optional[List[dict]] = None,
+    ):
+        super().__init__("shell busy" if running or here else "in use")
+        self.running = list(running)
+        self.here = list(here or ())
+        self.others = list(others or ())
+        mine = {int(r["pid"]) for r in self.here}
+        self.detached = [r for r in detached if int(r.get("pid") or 0) not in mine]
+
+    def to_json(self) -> dict:
+        def names(rows: List[dict]) -> List[str]:
+            # Each job by its own first process (``sleep``, ``vim``,
+            # ``make``), not every compiler a build started.
+            lead = [r for r in rows if r.get("leader", True)] or rows
+            return sorted({r["command"] for r in lead})
+
+        out = {
+            "error": "shell busy" if self.running or self.here else "in use",
+            "programs": names(self.running),
+            "detached": names(self.detached),
+            # Everything that would keep running in the folder that moves
+            # (judge 15, X5; judge 17, Z2): the session's own and others.
+            "here": sorted({r["command"] for r in self.here + self.others}),
+        }
+        if self.others:
+            # Of those, what MindFlock didn't start: never signalled. Only
+            # when there are some, so the body without them stays as it was.
+            out["others"] = sorted({r["command"] for r in self.others})
+        return out
+
+
+def shell_busy(
+    title: str,
+    inst: Any = None,
+    others_ok: bool = False,
+    users: Optional[tuple] = None,
+    siblings: Iterable[str] = (),
+) -> Optional[ShellBusy]:
+    """:class:`ShellBusy` when ``title``'s Shell tab runs programs the
+    person started, or (``inst`` given, its folder moving: not an in-place
+    session) anything from either pane would keep running inside its
+    folder (judge 15, X5: :func:`session_reap.survivors_in`), or — unless
+    ``others_ok`` (the person's "Delete anyway") — a process that is not
+    the session's works inside it (judge 17, Z2: one
+    :func:`session_reap.cwd_users` look; ``users`` is that look's answer
+    when the caller made it for several sessions at once; ``siblings``:
+    live sessions in the same folder, whose processes are theirs, not
+    strangers'). None otherwise,
+    also when nothing can be read: a look that couldn't run names no one
+    and promises nothing."""
+    from backend.session import tmux
+    from backend.web.core import session_reap
+
+    srv = _server()
+    try:
+        got = session_reap.shell_programs(srv._shell_tmux_name(title))
+    except Exception:  # noqa: BLE001
+        got = {"running": [], "detached": []}
+    here: List[dict] = []
+    others: List[dict] = []
+    folder = _worktree_of(inst) if inst is not None else ""
+    if folder and not getattr(inst, "InPlace", False):
+        agent = tmux.to_mindflock_tmux_name(title)
+        shell = srv._shell_tmux_name(title)
+        try:
+            here = session_reap.survivors_in(agent, shell, folder)
+        except Exception:  # noqa: BLE001
+            here = []
+        if not others_ok:
+            try:
+                found, _looked = users or session_reap.cwd_users([folder])
+                own = session_reap.session_pids(agent, shell)
+                for sib in siblings:
+                    own |= session_reap.session_pids(
+                        tmux.to_mindflock_tmux_name(sib), srv._shell_tmux_name(sib)
+                    )
+                own |= {int(r["pid"]) for r in here}
+                others = [
+                    r for r in found.get(folder) or () if int(r["pid"]) not in own
+                ]
+            except Exception:  # noqa: BLE001
+                others = []
+    if not got["running"] and not here and not others:
+        return None
+    return ShellBusy(got["running"], got["detached"], here, others)
+
+
 #: How long a resolved path is remembered. Short: it only has to span the
 #: closes of one burst.
 REAL_TTL_S = 5.0
@@ -207,6 +313,8 @@ def end_sessions(
     scrub: bool = False,
     wait: bool = False,
     delete_branch: bool = False,
+    pressed: bool = False,
+    reap_shell: bool = False,
     _record_each: bool = False,
 ) -> dict:
     """Commit the end of every session in ``titles`` together: ONE Recently
@@ -290,6 +398,8 @@ def end_sessions(
             entry=entry if isinstance(entry, dict) else None,
             context=_removal_context(srv, a["title"], wipe),
             delete_branch=delete_branch,
+            pressed=pressed,
+            reap_shell=reap_shell,
         )
         records.append(a["record"])
     _teardown.register(records)
@@ -349,6 +459,9 @@ def end_session(
     scrub: bool = False,
     wait: bool = True,
     delete_branch: bool = False,
+    pressed: bool = False,
+    end_shell: bool = False,
+    anyway: bool = False,
 ) -> dict:
     """End the session ``title``; see the module docstring for the contract.
 
@@ -358,7 +471,14 @@ def end_session(
     refusal (the caller has confirmed the other sessions may lose the folder).
     ``scrub`` (the /cleanup route) additionally ``rmtree``s whatever ``Kill``
     left behind — never for an in-place session, whose folder is the user's
-    own checkout.
+    own checkout. ``pressed``: a person pressed it (the routes): only then
+    does the teardown end what the agent left in its pane
+    (core.session_teardown ``Teardown.pressed``). A pressed wipe whose Shell
+    tab runs programs raises :class:`ShellBusy` unless ``end_shell`` (the
+    person pressed "End them and delete"): nothing has changed. So does one
+    whose folder another program works in (``ShellBusy.others``), unless
+    ``anyway`` (the person pressed "Delete anyway") or ``end_shell`` (the
+    card that offered it named them too); they are never signalled.
 
     ``wait`` (the default) returns once the teardown has run too: tmux is
     stopped, the folder of a wipe is gone, the per-title stores are dropped.
@@ -371,6 +491,23 @@ def end_session(
     has already begun and must not be reported as failed by its housekeeping.
     Blocking: call it off the event loop.
     """
+    if wipe and pressed and not end_shell and title in engine.instances:
+        inst = engine.instances.get(title)
+        wt = _worktree_of(inst)
+        sibs = folder_in_use(engine, title, wt) if wt else []
+        # A sibling session in the same folder: refused below as "folder in
+        # use" first; when the wipe goes on anyway (forced, in place), the
+        # siblings' own processes are no strangers in it.
+        refused = (
+            sibs and not force and not getattr(inst, "InPlace", False)
+        ) and os.path.isdir(wt)
+        busy = (
+            None
+            if refused
+            else shell_busy(title, inst, others_ok=anyway, siblings=sibs)
+        )
+        if busy is not None:
+            raise busy
     out = end_sessions(
         engine,
         [title],
@@ -379,6 +516,8 @@ def end_session(
         scrub=scrub,
         wait=wait,
         delete_branch=delete_branch,
+        pressed=pressed,
+        reap_shell=wipe and pressed and end_shell,
         _record_each=True,
     )
     if title in out["in_use"]:

@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
-import shutil
+import sys
 import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional
@@ -133,6 +133,9 @@ class Teardown:
         "done",
         "failed",
         "data",
+        "panes",
+        "pressed",
+        "reap_shell",
     )
 
     def __init__(self, **kw: Any) -> None:
@@ -165,6 +168,18 @@ class Teardown:
         #: ``{"step", "error", "at"}`` once a teardown failed for good.
         self.failed: Optional[dict] = kw.get("failed") or None
         self.data: Optional[dict] = kw.get("data") or None
+        #: ``{"agent"|"shell": {"socket", "ids"}}``: the tmux panes read
+        #: before the kill; what still carries them is the session's own.
+        self.panes: dict = dict(kw.get("panes") or {})
+        #: The person pressed "End them and delete" on a Delete whose Shell
+        #: tab still ran programs (judge 14): only then are they ended, and
+        #: never what was detached on purpose (nohup, setsid).
+        self.reap_shell: bool = bool(kw.get("reap_shell"))
+        #: A person pressed this close or delete (the routes): only then does
+        #: the reap end what the agent's pane left. A close nobody pressed
+        #: (auto-close, a quiet session, a route step) ends nothing more than
+        #: the agent; what is left is listed in Tidy up with End it.
+        self.pressed: bool = bool(kw.get("pressed"))
         # In memory only.
         self.inst: Any = kw.get("inst")
         self.engine: Any = kw.get("engine")
@@ -214,6 +229,8 @@ def capture(
     entry: Optional[dict] = None,
     context: Optional[dict] = None,
     delete_branch: bool = False,
+    pressed: bool = False,
+    reap_shell: bool = False,
 ) -> Teardown:
     """The teardown record for ``inst``, read while it is still registered.
     Touches nothing: no file, no subprocess."""
@@ -241,6 +258,8 @@ def capture(
         force=force,
         shared=shared,
         delete_branch=delete_branch,
+        pressed=pressed,
+        reap_shell=bool(reap_shell and wipe),
         created=_created_of(inst),
         at=time.time(),
         entry_id=str((entry or {}).get("id") or "") if isinstance(entry, dict) else "",
@@ -497,8 +516,8 @@ def _instance_of(record: Teardown) -> Any:
 def _step_agent(record: Teardown, srv: Any) -> None:
     """Stop the agent: its tmux session by exact name, then whatever of the
     pane's process tree outlives the hangup (an MCP server that ignores a
-    closed stdin). A Delete also removes the worktree and branch here,
-    through the instance's own ``Kill``."""
+    closed stdin). Only then does a Delete move the worktree to the holding
+    folder (and the instance's own ``Kill`` take its branch)."""
     from backend.web.core import sleep as _sleep
 
     namesake = _namesake(record)
@@ -508,20 +527,35 @@ def _step_agent(record: Teardown, srv: Any) -> None:
             tree = _sleep._pane_tree(record.agent_tmux)
         except Exception:  # noqa: BLE001
             tree = []
+        _capture_panes(record)
     wt = record.worktree
-    if record.wipe:
-        _wipe(record, srv, namesake)
-    elif not namesake:
-        # Keep the worktree: only the agent's tmux session (and PTY) goes.
-        srv._kill_agent_session(record.title)
     if not namesake:
+        # The agent and its tmux session end FIRST (judge 10), then the
+        # folder moves (``_wipe``), then its pins are taken: no commit of a
+        # still-running agent lands in the held folder after its pin. If the
+        # agent won't end, nothing moves and the teardown says why.
+        srv._kill_agent_session(record.title)
         if _tmux_live(record.agent_tmux):
-            # Kill is a no-op for an instance that never finished starting.
             srv._kill_named_session(record.agent_tmux)
             if _tmux_live(record.agent_tmux):
-                raise RuntimeError("the agent's tmux session is still running")
+                raise RuntimeError(
+                    "the agent's tmux session is still running, so its folder stays"
+                )
+        tree = _not_detached(record, "agent", tree)
         if tree:
             _sleep._reap(tree)
+        _reap_marked(record, "agent")
+        if record.wipe:
+            # Everything the session runs ends before its folder moves
+            # (judge 13): the agent's tmux session (every pane of it) above,
+            # and its shell here — a commit running there would land after
+            # the pin. Programs the Shell tab runs are the person's: they end
+            # only on "End them and delete" (judge 14), else nothing moves.
+            _end_shell(record, srv, "so its folder stays", reap=record.reap_shell)
+            if record.reap_shell:
+                _end_in_folder(record)
+    if record.wipe:
+        _wipe(record, srv, namesake)
     if record.wipe and wt and not record.in_place and not record.kept:
         if os.path.isdir(wt):
             raise RuntimeError("the folder could not be removed: %s" % wt)
@@ -602,32 +636,280 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
                     record.title,
                     ", ".join(named),
                 )
+    if removable and _managed(wt, srv):
+        # 1.0: Delete (and the /cleanup route's scrub) deletes nothing in
+        # place. A folder under a root MindFlock manages is moved here,
+        # before Kill, with its title; any other folder of a worktree or a
+        # clone is moved by Kill's own door (the engine's Cleanup: judge 9),
+        # whatever root it sits under. It moves whole into the holding
+        # folder (one rename; its HEAD detached and pinned, so the branch
+        # delete takes no commit with it), and Empty in Left over is the one
+        # real delete. A folder that can't be moved stays, and the teardown
+        # says why (listed, retried).
+        from backend.web.core import holding
+
+        _held, err = holding.put(
+            wt, "the person deleted the session", title=record.title, kind="deleted"
+        )
+        if err:
+            raise RuntimeError("its folder %s stays: %s" % (wt, err))
     try:
         if inst is not None:
             inst.Kill()
     except Exception as err:  # noqa: BLE001
         # The checks after this step say whether anything is really left.
         _warn("kill error for %s: %v", record.title, err)
-    if record.scrub and wt and not record.in_place:
-        # Belt and braces over Kill: whatever it left (a worktree remove
-        # that failed on a lock file, a clone it does not own) goes too.
-        shutil.rmtree(wt, ignore_errors=True)
+    if wt and not os.path.lexists(wt):
+        from backend.web.core import holding
+
+        held = holding.find(wt)
+        if held and not held.get("title"):
+            holding.label(str(held["id"]), title=record.title)
+    if record.scrub and wt and not record.in_place and os.path.isdir(wt):
+        # The /cleanup route's scrub: whatever Kill left (a clone it does
+        # not own, one made meanwhile) is moved too, never deleted.
+        from backend.web.core import holding
+
+        holding.put(
+            wt, "the person deleted the session", title=record.title, kind="deleted"
+        )
     # The dying agent's last Post hooks can recreate the feed file between
     # forget and Kill; and the zones go only with a folder that is gone.
     srv._red_zone_monitor.after_kill(record.title, wt, record.shared)
 
 
-def _step_shell(record: Teardown, srv: Any) -> None:
-    if _namesake(record):
+def _managed(wt: str, srv: Any) -> bool:
+    """``wt`` lies strictly under a root MindFlock manages (its worktrees
+    dir, a provisioning workspace dir): the folders the engine's Kill
+    deletes on a Delete."""
+    from backend.web.core import worktree_gc as gc
+
+    roots = []
+    for get in (lambda: [gc.worktrees_root()], lambda: list(srv._workspace_roots())):
+        try:
+            roots += get()
+        except Exception:  # noqa: BLE001 — a root that can't be read: not ours
+            pass
+    return any(gc.strictly_under(wt, r) for r in roots if r)
+
+
+def _capture_panes(record: Teardown) -> None:
+    """The process trees of the session's agent and shell panes, with the
+    boot and each start time, read before either is killed: only those are
+    the session's own to end (:mod:`core.session_reap`)."""
+    if getattr(record, "panes", None):
         return
+    from backend.web.core import session_reap
+
+    got = {}
+    for which, name in (("agent", record.agent_tmux), ("shell", record.shell_tmux)):
+        try:
+            # The Shell tab's: which are the person's jobs (judge 15).
+            p = session_reap.panes(name, jobs=which == "shell")
+        except Exception:  # noqa: BLE001
+            p = {}
+        if p:
+            got[which] = p
+    record.panes = got
+    if got:
+        # A crash before the reap must still know whose processes they are.
+        _journal_put([record])
+
+
+def _created_epoch(record: Teardown) -> float:
+    try:
+        import datetime as _dt
+
+        c = _dt.datetime.fromisoformat(record.created) if record.created else None
+        if c is None:
+            return 0.0
+        if c.tzinfo is None:
+            return time.mktime(c.timetuple()) + c.microsecond / 1e6
+        return c.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+#: Why what a close nobody pressed left is still running (Tidy up).
+W_OFF = "Cleanup is off, so nothing the session left was ended"
+W_UNPRESSED = "the session closed by itself, so nothing it left is ended without you"
+
+
+def _not_detached(record: Teardown, which: str, tree: list) -> list:
+    """``tree`` (``[(pid, start)]``) without what was detached on purpose
+    (``nohup``, ``setsid``: :func:`session_reap.detached_in`): never
+    signalled (judge 14)."""
+    if not tree:
+        return tree
+    from backend.web.core import session_reap
+
+    cap = (getattr(record, "panes", None) or {}).get(which) or {}
+    off = {int(p) for p in cap.get("detached") or ()}
+    try:
+        off |= session_reap.detached_in(
+            [p for p, _s in tree], [int(r) for r in cap.get("roots") or ()]
+        )
+    except Exception:  # noqa: BLE001 — unsure about one: it is not signalled
+        return []
+    return [(p, s) for p, s in tree if p not in off]
+
+
+def _reap_marked(record: Teardown, which: str, end: bool = False) -> None:
+    """End what is left of the AGENT pane's process tree as it was read
+    before the kill, or of what carries its pane in its environment (same
+    boot, same start times, started after the session was made), but never
+    a program that serves a port or socket (:func:`session_reap.judge`).
+    The Shell tab's (``which`` "shell") is the person's: never ended, only
+    listed with the rest that is left running. A close nobody pressed
+    (``record.pressed`` False) ends nothing either: all of it is listed, with
+    :data:`W_UNPRESSED`. ``cleanup.mode = off`` ends nothing, and lists all
+    of it too (:data:`W_OFF`): under every mode the person sees what is
+    left running. ``end`` (the Shell tab's, on the person's "End them and
+    delete" only): ended like the agent's, never what was detached."""
+    from backend.web.core import made_by_us
+    from backend.web.core import session_reap
+
+    try:
+        off = made_by_us._mode_off()
+    except Exception:  # noqa: BLE001 — unsure: end nothing
+        off = True
+    captured = (getattr(record, "panes", None) or {}).get(which) or {}
+    if not captured:
+        return
+    procs = session_reap.find([captured], since=_created_epoch(record))
+    if which == "shell" and "jobs" in captured:
+        # Only the person's own jobs (session_reap.jobs_of): a prompt helper
+        # the shell started by itself ends with it and is never listed.
+        mine = {int(p) for p in captured.get("jobs") or ()}
+        procs = [(p, s) for p, s in procs if p in mine]
+    pressed = bool(getattr(record, "pressed", False))
+    may_end = (which == "agent" and pressed and not off) or (end and pressed)
+    procs, left = session_reap.judge(procs, captured, own=may_end)
+    if which == "agent" and not may_end:
+        for r in left:
+            r["why"] = W_OFF if off else W_UNPRESSED
+    if not procs and not left:
+        return
+    session_reap.note_left(record.title, record.worktree, left)
+    names = {p: session_reap.command(p) for p, _s in procs}
+    hit = session_reap.end(procs)
+    if hit:
+        ended = ["%s (pid %d)" % (names.get(p) or "process", p) for p in hit]
+        _warn(
+            "teardown %s: ended what its %s left running: %v",
+            record.title,
+            which,
+            ended,
+        )
+        _note_ended(record, ended)
+    if left:
+        _warn(
+            "teardown %s: left running (not its own to end): %v",
+            record.title,
+            [
+                "%s (pid %d): %s" % (r["command"] or "process", r["pid"], r["why"])
+                for r in left
+            ],
+        )
+
+
+def _note_ended(record: Teardown, ended: list) -> None:
+    """Name what the close ended on its Recently closed line."""
+    if not record.entry_id or not ended:
+        return
+    try:
+        from backend.web.core import recently_closed as rc
+
+        def add(items: list) -> list:
+            for e in items:
+                if isinstance(e, dict) and e.get("id") == record.entry_id:
+                    e["ended"] = (list(e.get("ended") or []) + ended)[-20:]
+            return items
+
+        rc.update(add)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _end_shell(record: Teardown, srv: Any, then: str = "", reap: bool = False) -> None:
+    """End the session's shell tmux session (raises when it is still
+    running; ``then`` says what that means). Programs the Shell tab runs
+    the person started (session_reap.jobs_of) are theirs (judge 14): a Close or a Move leaves
+    the tab open and lists them as left running — nothing in it is
+    signalled; a Delete goes ahead only on the person's "End them and
+    delete" (``reap``), which ends them; otherwise it raises and nothing
+    moves. What was detached on purpose (``nohup``, ``setsid``) is never
+    signalled, only listed."""
     # Most sessions never opened a shell: when tmux ANSWERS that there is no
     # such session there is nothing to kill, and the kill (a second tmux
     # process, a fifth of a plain close) is skipped. No answer is not "gone".
     if _tmux_gone(record.shell_tmux):
+        _reap_marked(record, "shell")
         return
+    from backend.web.core import session_reap
+    from backend.web.core import sleep as _sleep
+
+    try:
+        running = session_reap.shell_programs(record.shell_tmux)["running"]
+    except Exception:  # noqa: BLE001 — unread: as if it ran nothing
+        running = []
+    if running and not reap:
+        names = ", ".join(sorted({r["command"] for r in running}))
+        if record.wipe:
+            raise RuntimeError(
+                "the Shell tab still runs %s%s: Delete again and press End "
+                "them and delete" % (names, ", " + then if then else "")
+            )
+        _capture_panes(record)
+        _reap_marked(record, "shell")
+        _warn(
+            "teardown %s: its Shell tab stays open, it still runs %v",
+            record.title,
+            names,
+        )
+        return
+    tree: list = []
+    if reap:
+        try:
+            tree = _sleep._pane_tree(record.shell_tmux)  # every pane of it
+        except Exception:  # noqa: BLE001
+            tree = []
+        _capture_panes(record)
+        tree = _not_detached(record, "shell", tree)
     srv._kill_shell_session(record.title)
     if _tmux_live(record.shell_tmux):
-        raise RuntimeError("the shell's tmux session is still running")
+        raise RuntimeError(
+            "the session's shell (%s) is still running%s"
+            % (record.shell_tmux, ", " + then if then else "")
+        )
+    if tree:
+        _sleep._reap(tree)  # what its panes ran that outlived the hangup
+    if reap:  # the person's "End them and delete"
+        _reap_marked(record, "shell", end=True)
+    else:
+        _reap_marked(record, "shell")
+
+
+def _end_in_folder(record: Teardown) -> None:
+    """The person's "End them and delete" (judge 15, X5): whatever from
+    either pane still runs inside the folder that moves — what the agent's
+    reap spared (nohup, a server), what the Shell tab detached — ends now,
+    so nothing keeps writing into a folder in the Trash unseen."""
+    from backend.web.core import session_reap
+
+    caps = list((getattr(record, "panes", None) or {}).values())
+    try:
+        here = session_reap.still_in(record.worktree, caps)
+    except Exception:  # noqa: BLE001
+        here = []
+    if here:
+        session_reap.end([(int(r["pid"]), float(r["start"])) for r in here])
+
+
+def _step_shell(record: Teardown, srv: Any) -> None:
+    if _namesake(record):
+        return
+    _end_shell(record, srv)
 
 
 def _step_window(record: Teardown, srv: Any) -> None:

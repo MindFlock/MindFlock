@@ -28,6 +28,7 @@ from backend.peer import share as sh
 from backend.web.core import mailbox
 from tests.unit.peer.test_agent_api import TITLE, TOKEN, FakeService
 from tests.unit.peer.test_share import LINK, repo  # noqa: F401 — fixture
+from tests import short_tmp
 
 ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -144,7 +145,7 @@ class ApiThread:
 
 @pytest.fixture
 def short_home(monkeypatch):
-    d = tempfile.mkdtemp(prefix="mfp", dir="/tmp")
+    d = short_tmp.mkdtemp("mfp")
     monkeypatch.setenv("MINDFLOCK_PEER_HOME", d)
     yield d
     sh._rmtree(d)

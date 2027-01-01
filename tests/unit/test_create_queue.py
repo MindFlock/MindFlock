@@ -27,6 +27,8 @@ from tests.unit.test_webui import _stub_create
 
 #: A folder that exists: the preflight refuses a repo_path with no folder.
 _FOLDER = __import__("tempfile").mkdtemp(prefix="mf-create-queue-")
+# This module's own: it goes with the test process (82 had piled up).
+__import__("atexit").register(__import__("shutil").rmtree, _FOLDER, True)
 
 
 def _parent():

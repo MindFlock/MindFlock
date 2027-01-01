@@ -63,6 +63,7 @@ import {
   branchStaysLine,
   closedRisks,
   refreshNote,
+  endedBadge,
 } from "./recentRows";
 
 const SORTS: SortOption[] = [
@@ -360,7 +361,7 @@ export function RecentDialog() {
     const sum = sumBytes(sized);
     const risks = await closedRisks(targets);
     const msg =
-      `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` +
+      `Put away ${targets.length} director${targets.length === 1 ? "y" : "ies"}` +
       (sized.length ? ` (${humanSize(sum)}${sized.length < targets.length ? "+" : ""})` : "") +
       "?\n\n" +
       previewList(targets.map(label)) +
@@ -371,10 +372,10 @@ export function RecentDialog() {
           `running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n`
         : "") +
       (targets.every((e) => e.worktree)
-        ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n"
-        : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") +
+        ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n"
+        : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") +
       (risks.length ? "\n" + branchStaysLine(targets, risks) : "") +
-      "\nThis cannot be undone.";
+      "\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
     setAsk({
       text: msg,
       okLabel: `Delete ${targets.length}`,
@@ -400,7 +401,7 @@ export function RecentDialog() {
     const targets = picked.filter((e) => e.source === "closed");
     if (!targets.length) {
       setAsk({
-        text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Delete from disk to remove a leftover directory.",
+        text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Put away to move a leftover directory out of the way.",
         okLabel: "Got it",
       });
       return;
@@ -564,6 +565,11 @@ export function RecentDialog() {
                 saved in git
               </span>
             )}
+            {!!e.ended?.length && (
+              <span className="ws-badge kind" title={"Its close ended what it left running: " + e.ended.join(", ")}>
+                {endedBadge(e.ended)}
+              </span>
+            )}
             {/* Only ever a CLOSED row: the server withholds the disk
                 rows a live session is using. It means a still-running
                 session shares this directory, which is why there is no
@@ -647,8 +653,8 @@ export function RecentDialog() {
               disabled={busy}
               title={
                 e.worktree
-                  ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)"
-                  : "Permanently delete this directory"
+                  ? "Move this copy of the repo whole to Left over › Put away (its branch and commits stay in the repository it came from)"
+                  : "Move this directory whole to Left over › Put away"
               }
               onClick={async () => {
                 // Its branch stays (judge 10 daily 5): said, with the
@@ -656,11 +662,11 @@ export function RecentDialog() {
                 const risks = await closedRisks([e]);
                 setAsk({
                   text:
-                    `Permanently delete '${label(e)}'` +
+                    `Put away '${label(e)}'` +
                     (e.size_bytes != null ? ` (${humanSize(e.size_bytes)})` : "") +
                     "?\n" +
                     branchStaysLine([e], risks) +
-                    "This cannot be undone.",
+                    "It moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.",
                   okLabel: "Delete",
                   danger: true,
                   run: async () => {
@@ -677,7 +683,7 @@ export function RecentDialog() {
                 });
               }}
             >
-              Delete from disk
+              Put away
             </button>
           )}
           {e.source === "closed" && (
@@ -771,11 +777,11 @@ export function RecentDialog() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            title="Permanently delete the selected directories"
+            title="Move the selected directories whole to Left over › Put away"
             disabled={busy}
             onClick={deleteSelected}
           >
-            Delete from disk
+            Put away
           </button>
         </BulkRowBar>
       )}

@@ -204,11 +204,17 @@ def read(wt: str, rel: Any) -> Dict[str, Any]:
 def _git(
     wt: str, args: List[str], timeout: float = 15.0
 ) -> subprocess.CompletedProcess:
+    from backend import gitutil as _gitutil
+
+    # The pinned git settings, as every git MindFlock runs (gitutil.SAFE_CONFIG).
     return subprocess.run(
-        ["git", "-C", wt, "-c", "core.quotepath=off", "--no-pager", *args],
+        _gitutil.pin_argv(
+            ["git", "-C", wt, "-c", "core.quotepath=off", "--no-pager", *args]
+        ),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         timeout=timeout,
+        env=_gitutil.safe_env(),
     )
 
 

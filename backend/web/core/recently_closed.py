@@ -4,7 +4,9 @@ Ending a session (the ✕ button / Delete key) keeps its worktree on disk and
 stashes the instance's serialized data here, so it can be reopened later as a
 fresh agent session pointed at the same worktree. Persisted next to the engine
 state in ``~/.mindflock/recently_closed.json``. Every closed session is kept
-until it is reopened or forgotten: there is no cap.
+until it is reopened or forgotten. A deleted session's entry (``wiped``:
+listed for Undo and the lead's Thread, not reopenable) is capped: the newest
+:data:`WIPED_KEEP`, and any younger than :data:`WIPED_MIN_AGE_S`.
 
 Split out of ``backend.web.server`` (which re-imports these names — the
 recently-closed routes and tests reference them through the server namespace).
@@ -164,6 +166,11 @@ def _save_recently_closed(items: list) -> None:
         os.replace(tmp, path)
         tmp = ""
         _GOOD_SIG = _sig(path)
+        from backend import fsutil
+
+        fsutil.sweep_stale_temps(
+            folder, os.path.basename(path) + ".", ".tmp", keep=path
+        )
     except OSError as err:  # noqa: BLE001
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("failed to save recently-closed: %v", err)
@@ -356,6 +363,41 @@ def _same_session(e, key, title) -> bool:
     return ef == key or os.path.realpath(ef) == key
 
 
+#: Deleted sessions' entries kept (newest first), and the age under which
+#: one is never dropped.
+WIPED_KEEP = 200
+WIPED_MIN_AGE_S = 7 * 86400.0
+
+
+def _closed_epoch(e: dict) -> float:
+    import datetime as _dt
+
+    v = e.get("closed_at")
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return _dt.datetime.fromisoformat(str(v)).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def cap_wiped(items: list, now: "float | None" = None) -> list:
+    """``items`` (newest first) without the deleted sessions' entries past
+    the newest :data:`WIPED_KEEP` that are older than
+    :data:`WIPED_MIN_AGE_S`. A closed (reopenable) entry is never dropped;
+    one whose date can't be read is kept."""
+    now = time.time() if now is None else now
+    out, n = [], 0
+    for e in items:
+        if isinstance(e, dict) and e.get("wiped"):
+            n += 1
+            ts = _closed_epoch(e)
+            if n > WIPED_KEEP and ts and now - ts > WIPED_MIN_AGE_S:
+                continue
+        out.append(e)
+    return out
+
+
 def record_entries(entries: list) -> None:
     """Put ``entries`` (from :func:`_closed_entry`, oldest first) at the top
     of the store in ONE locked read-modify-write — what a bulk close uses so
@@ -382,7 +424,7 @@ def record_entries(entries: list) -> None:
         ]
         for entry in entries:
             kept.insert(0, entry)
-        return kept
+        return cap_wiped(kept)
 
     # Through the server module, as before the lock: its seams are how the
     # tests (and the routes) point the store somewhere else.

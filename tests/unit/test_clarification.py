@@ -231,24 +231,20 @@ class TestClarificationContext:
 
 
 class TestInvokeClarificationSession:
-    """The standalone-session path: writes a prompt file, then invokes Claude."""
+    """The standalone-session path: the prompt goes inline to Claude."""
 
     @pytest.mark.asyncio
-    async def test_writes_prompt_file_and_invokes(
+    async def test_invokes_with_the_prompt_inline_and_leaves_no_file(
         self, handler, sample_story, tmp_path, monkeypatch
     ):
         env = ProvisionedEnvironment(
             directory=tmp_path, branch_name="b", cursor_window_id=0
         )
-        # Confine the temp prompt file to tmp_path so it doesn't leak into /tmp.
+        made = []
         real_mkstemp = __import__("tempfile").mkstemp
         monkeypatch.setattr(
-            "backend.ticket_ingestion.clarification.tempfile.mkstemp",
-            lambda *a, **k: real_mkstemp(
-                prefix=k.get("prefix", ""),
-                suffix=k.get("suffix", ""),
-                dir=str(tmp_path),
-            ),
+            "tempfile.mkstemp",
+            lambda *a, **k: made.append(k) or real_mkstemp(dir=str(tmp_path)),
         )
         with patch.object(
             handler._claude_runner, "invoke", new_callable=AsyncMock
@@ -257,35 +253,5 @@ class TestInvokeClarificationSession:
         _, kwargs = mock_invoke.call_args
         assert kwargs["supplemental_context"] == "the prompt"
         assert kwargs["env"] is env
-
-    @pytest.mark.asyncio
-    async def test_write_failure_cleans_up_and_reraises(
-        self, handler, sample_story, tmp_path, monkeypatch
-    ):
-        env = ProvisionedEnvironment(
-            directory=tmp_path, branch_name="b", cursor_window_id=0
-        )
-        created = {}
-        real_mkstemp = __import__("tempfile").mkstemp
-
-        def tracking_mkstemp(*a, **k):
-            fd, path = real_mkstemp(
-                prefix=k.get("prefix", ""),
-                suffix=k.get("suffix", ""),
-                dir=str(tmp_path),
-            )
-            created["path"] = path
-            return fd, path
-
-        monkeypatch.setattr(
-            "backend.ticket_ingestion.clarification.tempfile.mkstemp",
-            tracking_mkstemp,
-        )
-        # The prompt-file write blows up -> the handler must unlink the temp
-        # file it created and re-raise.
-        monkeypatch.setattr(
-            "builtins.open", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
-        )
-        with pytest.raises(OSError, match="disk full"):
-            await handler._invoke_clarification_session(env, "prompt", sample_story)
-        assert not Path(created["path"]).exists()
+        # A copy in the temp dir was never read and never removed: none now.
+        assert made == []

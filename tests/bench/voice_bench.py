@@ -82,9 +82,15 @@ if str(ROOT) not in sys.path:
 
 # A bare settings file: nothing here may read or write the owner's.
 if not os.environ.get("MINDFLOCK_SETTINGS_FILE"):
+    import atexit
+    import shutil
     import tempfile
 
-    _settings_file = Path(tempfile.mkdtemp(prefix="voice-bench-")) / "settings.json"
+    from backend.web.core import made_by_us
+
+    _own = tempfile.mkdtemp(prefix=made_by_us.temp_name("voice-bench-"))
+    atexit.register(shutil.rmtree, _own, True)
+    _settings_file = Path(_own) / "settings.json"
     _settings_file.write_text(json.dumps({"onboarded": True}))
     os.environ["MINDFLOCK_SETTINGS_FILE"] = str(_settings_file)
 

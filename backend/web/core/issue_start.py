@@ -327,11 +327,19 @@ async def launch(
         try:
             story, prompt, branch = await prepare_start(issue)
             # Same leftover-worktree reclaim as the ticket path.
-            await asyncio.to_thread(
+            moved = await asyncio.to_thread(
                 srv._worktree_reclaim.reclaim_for_launch,
                 getattr(story, "repo_url", "") or "",
                 branch,
             )
+            if moved and srv.log.InfoLog is not None:
+                # Said where the person looks: nothing was deleted.
+                srv.log.InfoLog.Printf(
+                    "%s: a closed folder held branch %s; it was moved to the "
+                    "holding folder (Left over > Put away), not deleted",
+                    title,
+                    branch,
+                )
             # This start's own pick outranks the repo card's Agent CLI, which
             # prepare_start already resolved onto the story. Resolved before the
             # options because this start's effort has to be translated into THAT

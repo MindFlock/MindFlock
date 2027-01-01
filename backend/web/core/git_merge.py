@@ -312,6 +312,13 @@ def merge_into(
     * ``error`` — anything else (an unknown branch, an untracked file in the
       way, git missing), with git's own words in ``error``.
 
+    The one rule (judge 18, A2-1): before the merge writes ``branch``'s files
+    the worktree is kept as it is (``holding.keep_rewrite``: an ignored file
+    in their way too), in ``kept`` / ``kept_words``; no keep, no merge
+    (``refused``). After a conflict's abort the tree is compared with the
+    keep and what the abort changed is put back (``put_back``); what still
+    differs is in ``changed`` and the error says so.
+
     Merge hooks are skipped (``--no-verify``): every commit being merged went
     through the pre-commit gate when the piece committed it, and the check
     runs on the merged branch afterwards — a hook firing here would only block
@@ -355,13 +362,50 @@ def merge_into(
         res["error"] = "the lead's worktree has uncommitted changes"
         return res
     target = rev_parse(worktree, branch)
+    if not target:
+        res["error"] = "merge: %s - not something we can merge" % branch
+        return res
     if is_ancestor(worktree, target, "HEAD"):
         res["result"] = "up_to_date"
         res["head"] = rev_parse(worktree, "HEAD")
         return res
+    from backend.web.core import holding
+
+    kept = holding.keep_rewrite(worktree, "merge", os.path.basename(worktree), [target])
+    if kept["why"]:
+        res["result"] = "refused"
+        res["error"] = (
+            "what the lead's worktree holds couldn't be kept before the merge "
+            "(%s): nothing was changed" % kept["why"]
+        )
+        return res
+    if kept["ref"]:
+        res["kept"], res["kept_words"] = kept["ref"], kept["words"]
+
+    def _put_back() -> None:
+        newer: dict = {}
+        put, still = holding.put_back_kept(worktree, str(kept["ref"]), [target], newer)
+        if put:
+            res["put_back"] = put
+        saved = holding.newer_words(newer, "merge")
+        if saved:
+            res["newer"] = newer
+            res["error"] = "%s; %s" % (res["error"] or "git merge failed", saved)
+        if still:
+            res["changed"] = still
+            res["error"] = (
+                "%s; the merge was aborted, but %s %s not as before (the copies "
+                "from before are kept under Commits kept, %s)"
+                % (
+                    res["error"] or "git merge failed",
+                    ", ".join(still[:5]),
+                    "is" if len(still) == 1 else "are",
+                    kept["ref"],
+                )
+            )
+
     args = ["merge", "--no-ff", "--no-edit", "--no-verify"]
-    if message:
-        args += ["-m", message]
+    args += ["-m", message or "Merge branch '%s'" % branch]
     key = os.path.realpath(worktree)
     marker = _git_path(worktree, _MARKER)
     _RUNNING.add(key)
@@ -372,7 +416,9 @@ def merge_into(
                     f.write(branch + "\n")
             except OSError:
                 marker = ""
-        cp = _git(worktree, *_identity(), *args, branch)
+        # Exactly the commit kept against (judge 19, B4), never the branch
+        # as it is by then: a commit the worker made meanwhile stays out.
+        cp = _git(worktree, *_identity(), *args, target)
         if cp is not None and cp.returncode == 0:
             res["result"] = "clean"
             res["head"] = rev_parse(worktree, "HEAD")
@@ -383,12 +429,14 @@ def merge_into(
             res["result"] = "conflict"
             res["files"] = files
             res["error"] = "conflicts in %s" % ", ".join(files[:5])
+            _put_back()
             return res
         # A failure that left a half-merge behind (rare) is unwound too: the
         # worktree must always come back exactly as it was.
         if merge_in_progress(worktree):
             _git(worktree, "merge", "--abort", timeout=60)
         res["error"] = _err(cp) or "git merge failed"
+        _put_back()
         return res
     finally:
         _RUNNING.discard(key)

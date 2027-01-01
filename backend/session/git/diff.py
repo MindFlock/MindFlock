@@ -23,6 +23,7 @@ from typing import Dict, Iterator, Optional, Tuple
 
 from backend import gitutil
 from backend.session.git.util import _exit_error
+from backend import gitutil as _gitutil
 
 __all__ = [
     "DiffStats",
@@ -121,7 +122,7 @@ def scratch_index_env(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
-            env=env,
+            env=_gitutil.safe_env(env),
             timeout=timeout,
         )
         yield env

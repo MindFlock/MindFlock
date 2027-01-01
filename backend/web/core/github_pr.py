@@ -37,6 +37,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 from backend.session.git import RemoteRef, parse_remote
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 
@@ -82,6 +83,7 @@ def origin_url(wt: str) -> str:
     try:
         cp = subprocess.run(
             ["git", "-C", wt, "remote", "get-url", "origin"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=_GIT_TIMEOUT_S,
@@ -262,6 +264,7 @@ def _commit_messages(wt: str, base: str, head: str) -> list[str]:
                     "--format=%B%x00",
                     "{}..{}".format(ref, head),
                 ],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 timeout=_GIT_TIMEOUT_S,

@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -41,7 +42,7 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture
 def outside_home():
     """A temp dir that is not inside any home the test process sees."""
-    d = tempfile.mkdtemp(prefix="mfpv-test-", dir="/tmp")
+    d = short_tmp.mkdtemp("mfpv-test-")
     try:
         yield Path(d)
     finally:

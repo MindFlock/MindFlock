@@ -674,8 +674,9 @@ def test_sweep_ignores_a_worktree_outside_the_worktrees_root(wt_world, monkeypat
     assert os.path.isdir(outside)
 
 
-def test_partial_rmtree_is_not_reported_as_removed(wt_world, monkeypatch):
-    """rmtree(ignore_errors=True) swallows an EACCES deep inside the tree.
+def test_a_move_that_fails_is_not_reported_as_removed(wt_world, monkeypatch):
+    """1.0 (after judge 8): the sweep moves a folder whole into the holding
+    folder; a move that fails leaves it, and says so.
 
     Reporting that as removed would drop the closed entry that is the only
     handle back to a half-deleted checkout.
@@ -691,7 +692,11 @@ def test_partial_rmtree_is_not_reported_as_removed(wt_world, monkeypatch):
     monkeypatch.setattr(
         server, "_save_recently_closed", lambda items: saved.append(items)
     )
-    monkeypatch.setattr(ws.shutil, "rmtree", lambda p, **kw: None)  # nothing goes
+    from backend.web.core import removals
+
+    monkeypatch.setattr(
+        removals, "move", lambda src, dst, why: "Permission denied"
+    )  # nothing goes
     body = ws.prune_stale_worktrees(days=7, dry_run=False)
     assert body["removed"] == []
     assert body["failed"] == ["feature/stuck_d4"]

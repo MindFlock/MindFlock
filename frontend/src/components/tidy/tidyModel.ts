@@ -1,3 +1,4 @@
+import { humanSize } from "../../lib/format";
 /** Tidy up — the words and the pure logic of the "Left over" view (the
  * server decides what is left over and what is safe: backend
  * core/leftovers.py; this module only groups, selects and says it). Pure,
@@ -57,12 +58,425 @@ export interface LeftoverList {
   safe: number;
   /** Absent from a server that predates it. */
   teardowns?: FailedTeardown[];
+  /** Closed sessions whose folder stays only for unfinished work
+   * (backend core/kept_work.py). */
+  kept_work?: KeptWork[];
+  /** What a closed session left running that wasn't its own to end
+   * (backend core/session_reap.py judge). */
+  left_running?: LeftRunning[];
+  /** Expired branch pins kept: the only copy of an agent's commits. */
+  pins_kept?: PinKept[];
+  /** Closed sessions' folders that can go, judged in the background and
+   * never removed without a press (backend finished_tidy_driver.ready). */
+  ready?: ReadyList;
+  /** Folders in MindFlock's holding folder (backend core/holding.py):
+   * moved whole by a Remove, Put it away, Clear or Delete, never deleted in
+   * place. Put back brings one back; Move to Trash moves one into the
+   * system's Trash (MindFlock deletes nothing). */
+  held?: HeldList;
 }
 
-/** What the Left over tab counts: the finished sessions and the cleanups
- * that failed. One number for the tab, the top bar and the To-do window. */
-export function leftoverCount(list: Pick<LeftoverList, "count" | "teardowns"> | null | undefined): number {
-  return (list?.count ?? 0) + (list?.teardowns?.length ?? 0);
+/** A folder in the holding folder, exactly as it was when it went. */
+export interface HeldFolder {
+  /** The holding folder's id (what Put back and Move to Trash send). */
+  id: string;
+  title: string;
+  /** Where it was, and where Put back puts it. */
+  path: string;
+  branch: string;
+  bytes: number;
+  /** When it went (epoch s). */
+  at: number;
+  /** Who moved it, in a few words ("You removed it from Left over"). */
+  why: string;
+  /** Where it is now, in the holding folder. */
+  folder?: string;
+  /** Move to Trash can be offered: a Trash is on its own disk. */
+  trash?: boolean;
+  /** Else why not, and where the folder is ("" when it can). */
+  trash_words?: string;
+  state?: string;
+  /** Where its commits are, always said (judge 14): "A whole clone:
+   * commits never pushed exist only in it", or "Its commits stay in
+   * <repo>, under Commits kept". */
+  commits?: string;
+  /** It is (or holds) a whole clone: its unpushed commits leave with it
+   * when the Trash is emptied. */
+  clone?: boolean;
+}
+
+/** A folder MindFlock moved to the Trash and no longer sees where it put
+ * it (backend holding.lost, judge 14): emptied, moved or unreadable — it
+ * can't tell which, so the row stays until Forget it. */
+export interface LostFolder {
+  id: string;
+  /** What the row and Forget it name (sent back as ``seen``). */
+  name: string;
+  title: string;
+  path: string;
+  /** "w1: no longer where MindFlock put it in the Trash (emptied, moved or
+   * can't be read)". */
+  words: string;
+  /** The repository its commits and what was staged stay in (Forget's
+   * dialog names it: judge 15, X2); "" when it names none. */
+  repo?: string;
+}
+
+/** A folder in the holding folder with no record (backend holding.strays,
+ * judge 15): one put back there from the Trash after its row was
+ * forgotten. Move to Trash is its only button. */
+export interface StrayFolder {
+  /** "<record id>/<name>". */
+  id: string;
+  /** What the row and the dialog name (sent back as ``seen``). */
+  name: string;
+  folder: string;
+  bytes: number;
+  /** "w1: a folder without its git record". */
+  words: string;
+}
+
+/** A ref MindFlock keeps (backend holding.kept_pins): a pin of a folder
+ * that went back or to the Trash while its commit was on no branch, or the
+ * work a Rewind or a PR refresh kept before it overwrote a checkout. */
+export interface KeptPin {
+  ref: string;
+  repo: string;
+  sha: string;
+  /** Where the folder went back to. */
+  path: string;
+  title?: string;
+  /** Commits only this pin holds now (-1: MindFlock can't tell). */
+  only: number;
+  /** Why it is kept, in words ("w1 went to the Trash; its commit …"). */
+  why?: string;
+  /** That in words. */
+  words: string;
+  /** A group (judge 15, X4): every pin one held record left, one row and
+   * one Drop; ``members`` are its single rows. */
+  group?: string;
+  members?: KeptPin[];
+  count?: number;
+  /** The subject of the group's newest commit (its Drop names it). */
+  newest?: string;
+}
+
+/** git's note of a worktree that went to the Trash, kept because it holds
+ * its submodules' repositories (backend holding.kept_notes, judge 13). */
+export interface KeptNote {
+  /** The note's folder (in the main repository's .git/worktrees). */
+  admin: string;
+  /** The worktree's name, as the Drop dialog names it. */
+  name: string;
+  path?: string;
+  bytes: number;
+  /** "History of w1's submodules, 12.0 MB". */
+  words: string;
+}
+
+export interface HeldList {
+  items: HeldFolder[];
+  count: number;
+  bytes: number;
+  kept_pins?: KeptPin[];
+  kept_notes?: KeptNote[];
+  lost?: LostFolder[];
+  strays?: StrayFolder[];
+}
+
+export interface ForgetResult {
+  forgot: string[];
+  kept: Record<string, string>;
+}
+
+/** What Forget it does, said on the row's title (judge 14). */
+export const FORGET_TITLE =
+  "Forget it: its commits are kept first, with what was staged (under Commits kept), then MindFlock stops looking for it";
+
+/** Forget it's dialog: what it costs, in plain words, before the press
+ * (judge 15, X2). git's note is left to git: the folder stops being a git
+ * checkout at git's own next clean-up of its worktrees. */
+export function forgetBody(f: Pick<LostFolder, "repo">): string {
+  const repo = f.repo || "its repository";
+  return `If this folder still exists (in the Recycle Bin, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in ${repo}, under Commits kept.`;
+}
+
+/** Forget all's dialog: the same, for every row. */
+export function forgetAllBody(rows: Pick<LostFolder, "repo">[]): string {
+  const repos = Array.from(new Set(rows.map((r) => r.repo || "").filter(Boolean)));
+  const where = repos.length === 1 ? repos[0] : "their repositories";
+  return `If these ${rows.length} folders still exist (in the Recycle Bin, or moved somewhere), they stop being git checkouts when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Their files stay as they are. Their commits and what was staged stay in ${where}, under Commits kept.`;
+}
+
+/** A stray folder's Move to Trash dialog. */
+export function strayBody(_f?: Pick<StrayFolder, "bytes">): string {
+  return "Moves it to the Trash. MindFlock has no record of it, so it can't be put back from here. It leaves your disk when you empty the Trash.";
+}
+
+/** A Commits kept group's Drop dialog (judge 15, X4): the count and the
+ * newest commit's subject. */
+export function dropGroupBody(p: Pick<KeptPin, "only" | "newest" | "count">): string {
+  const newest = p.newest ? `, the newest “${p.newest}”` : "";
+  if (p.only > 0)
+    return `Only the pins are deleted now. ${p.only === 1 ? "1 commit" : p.only + " commits"} only they hold${newest}, ${p.only === 1 ? "goes" : "go"} when git next cleans up (git gc). Nothing else is touched.`;
+  const pins = p.count ? `${p.count} pins` : "pins";
+  return `A local branch, a tag or another kept pin has these commits too${newest}: only the ${pins} are deleted.`;
+}
+
+export interface PutBackResult {
+  back: { id: string; path: string; note: string; title: string }[];
+  kept: Record<string, string>;
+}
+
+export interface EmptyResult {
+  emptied: { id: string; bytes: number }[];
+  kept: Record<string, string>;
+  bytes: number;
+}
+
+/** The held group's one button: "Move all to Trash · 4.2 GB". */
+export function emptyAllLabel(bytes: number): string {
+  return "Move all to Trash" + (bytes ? " · " + humanSize(bytes) : "");
+}
+
+/** One held row's line: who moved it, and, when no Trash is on its disk,
+ * why it can't go there and where it is. */
+export function heldLine(h: Pick<HeldFolder, "why" | "trash" | "trash_words"> & Partial<Pick<HeldFolder, "commits">>): string {
+  return h.why + "." + (h.commits ? " " + h.commits + "." : "") + (h.trash === false && h.trash_words ? " " + h.trash_words + "." : "");
+}
+
+/** A kept pin's row: whose folder, and what a Drop takes. */
+export function keptPinLine(p: Pick<KeptPin, "title" | "path" | "words" | "why">): string {
+  const name = p.title || p.path.split("/").filter(Boolean).pop() || p.path;
+  const why = p.why || `${name} went back, but its commit was on no branch, so MindFlock still keeps it`;
+  return `${why}. ${p.words}.`;
+}
+
+/** The Drop dialog of a kept pin: only the pin is deleted; git deletes a
+ * commit nothing else holds at its own next clean-up (judge 12). */
+export function dropPinBody(p: Pick<KeptPin, "only" | "sha">): string {
+  const sha = p.sha.slice(0, 9);
+  if (p.only > 0)
+    return `Only the pin is deleted now. ${p.only === 1 ? "1 commit" : p.only + " commits"} only it holds (${sha}) ${p.only === 1 ? "goes" : "go"} when git next cleans up (git gc). Nothing else is touched.`;
+  return `A local branch, a tag or another kept pin has its commit (${sha}) too: only the pin is deleted.`;
+}
+
+/** The Drop dialog of a kept worktree note: it names the worktree, and
+ * says its submodules' history goes for good (judge 13). */
+export function dropNoteBody(n: Pick<KeptNote, "name">): string {
+  return `Deletes the history of ${n.name}'s submodules that git kept in the repository after ${n.name} went to the Trash: commits in them that were never pushed are lost. Nothing else is touched.`;
+}
+
+/** The Move to Trash dialog of one held folder (judge 12: MindFlock
+ * never deletes it; the person's own Trash does, when they empty it). */
+export function emptyBody(h?: Partial<Pick<HeldFolder, "bytes" | "clone" | "commits">>): string {
+  if (h?.clone && h.commits?.startsWith("May hold"))
+    // Judge 16: the search didn't see all of it, so it says no more than that.
+    return "Moves it to the Trash. It may hold a whole clone (not all of it was searched): commits never pushed could exist only in it, and would leave with it when you empty the Trash.";
+  if (h?.clone && h.commits?.startsWith("Holds"))
+    return "Moves it to the Trash. It h" + h.commits.slice(1).replace(/: commits never pushed exist only in it$/, "") + ": commits in it that were never pushed exist only there, and leave with it when you empty the Trash.";
+  if (h?.clone)
+    return "Moves it to the Trash. It is a whole clone: commits in it that were never pushed exist only in it, and leave with it when you empty the Trash.";
+  return "Moves it to the Trash. It leaves your disk when you empty the Trash.";
+}
+
+/** The Move all to Trash dialog: the folders that can go, and those that
+ * stay because no Trash is on their disk. */
+export function emptyAllBody(items: Pick<HeldFolder, "trash" | "bytes">[], _bytes?: number): string {
+  const go = items.filter((h) => h.trash !== false);
+  const stay = items.length - go.length;
+  const size = go.reduce((n, h) => n + (h.bytes || 0), 0);
+  return (
+    (go.length === 1 ? "Moves it" : "Moves them") +
+    ` to the Trash${size ? " (" + humanSize(size) + ")" : ""}. ` +
+    (go.length === 1 ? "It leaves" : "They leave") +
+    " your disk when you empty the Trash." +
+    (stay ? ` ${stay === 1 ? "1 folder stays" : stay + " folders stay"}: no Trash is on its disk.` : "")
+  );
+}
+
+/** The rows the dialog listed, sent with Move to Trash: the server moves
+ * only those (a row no dialog showed is never moved). */
+export function seenOf(items: Pick<HeldFolder, "id" | "trash">[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const h of items) if (h.trash !== false) out[h.id] = 0;
+  return out;
+}
+
+/** What a Put back did, in one line. */
+export function putBackLine(r: PutBackResult, name: (id: string) => string = (id) => id): string {
+  const parts: string[] = [];
+  if (r.back.length === 1) parts.push(`${name(r.back[0].id)} is back where it was.`);
+  else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
+  for (const b of r.back) if (b.note) parts.push(b.note);
+  const kept = Object.entries(r.kept);
+  if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
+  return parts.join(" ");
+}
+
+/** What a Move to Trash did, in one line. */
+export function emptiedLine(r: EmptyResult): string {
+  const n = r.emptied.length;
+  const parts: string[] = [];
+  if (n)
+    parts.push(
+      `Moved ${n === 1 ? "1 folder" : n + " folders"} to the Trash` +
+        (r.bytes ? ` (${humanSize(r.bytes)})` : "") +
+        `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`,
+    );
+  const kept = Object.entries(r.kept);
+  if (kept.length) parts.push(`${kept.length} not moved: ${kept[0][1]}.`);
+  return parts.join(" ");
+}
+
+/** A closed session's folder that can lose nothing: its size and why. */
+export interface ReadyFolder {
+  /** The Recently closed entry's id (what Remove sends). */
+  id: string;
+  title: string;
+  path: string;
+  branch: string;
+  bytes: number;
+  /** Why it is safe, in one line. */
+  why: string;
+}
+
+export interface ReadyList {
+  /** Absent until the first judgement is in. */
+  items?: ReadyFolder[];
+  bytes?: number;
+  count?: number;
+  at?: number;
+  /** A judgement is being made now. */
+  judging?: boolean;
+}
+
+export interface RemoveResult {
+  removed: { id: string; title: string; bytes: number }[];
+  kept: Record<string, string>;
+  bytes: number;
+}
+
+/** "3 closed sessions' folders can go, 4.2 GB in all" (the section head). */
+export function readyHead(n: number, bytes: number): string {
+  const what = n === 1 ? "1 closed session's folder can go" : `${n} closed sessions' folders can go`;
+  return bytes ? `${what}, ${humanSize(bytes)} in all` : what;
+}
+
+/** The one button for every row: "Remove all that are safe · frees 4.2 GB". */
+export function removeAllLabel(bytes: number): string {
+  return "Remove all that are safe" + (bytes ? " · frees " + humanSize(bytes) : "");
+}
+
+/** What a Remove did, in one line. */
+export function removedLine(r: RemoveResult, name: (id: string) => string = (id) => id): string {
+  const parts: string[] = [];
+  if (r.removed.length)
+    parts.push(
+      `Moved ${r.removed.length === 1 ? "1 folder" : r.removed.length + " folders"}` +
+        (r.bytes ? ` (${humanSize(r.bytes)})` : "") +
+        " to Put away, as they were. Put back brings any of them back; Move to Trash sends them to your Trash.",
+    );
+  const kept = Object.entries(r.kept);
+  if (kept.length === 1) parts.push(`${name(kept[0][0])} stays: ${kept[0][1]}.`);
+  else if (kept.length) parts.push(`${kept.length} stay, each no longer safe: open the list again to see why.`);
+  return parts.join(" ");
+}
+
+export interface LeftRunning {
+  title: string;
+  pid: number;
+  /** Its start time (epoch s): End it ends only that very process. */
+  start?: number;
+  command: string;
+  cwd: string;
+  why: string;
+  /** What it listens on ("port 8000"); absent or [] when nothing. */
+  serves?: string[];
+}
+
+export interface PinKept {
+  repo: string;
+  ref: string;
+  why: string;
+}
+
+/** "python3 from “x” is still running on port 8000. …" — or, serving
+ * nothing, "node (pid 41) from “x” is still running: <why>. …". */
+export function leftRunningLine(r: LeftRunning, name: string): string {
+  const what = r.command || "A program";
+  if (r.serves && r.serves.length > 0)
+    return `${what} from “${name}” is still running on ${r.serves.join(", ")}. MindFlock never ends a program that serves a port by itself.`;
+  return `${what} (pid ${r.pid}) from “${name}” is still running: ${r.why}. MindFlock left it for you.`;
+}
+
+/** The kept pin, by its repository's folder name and branch. */
+export function pinKeptLine(p: PinKept): string {
+  const repo = p.repo.split("/").filter(Boolean).pop() || p.repo;
+  const branch = p.ref.split("/").slice(4).join("/") || p.ref;
+  return `${branch} in ${repo}: kept, because ${p.why}. It stays until you delete it (git update-ref -d ${p.ref}).`;
+}
+
+/** A closed session whose folder stays because of changes nobody saved. */
+export interface KeptWork {
+  /** The Recently closed entry's id (Open reopens it). */
+  id: string;
+  title: string;
+  folder: string;
+  branch: string;
+  changed: number;
+  untracked: number;
+  /** A few of the file names. */
+  files: string[];
+  closed_at: number;
+  /** Its folder went with this work pinned (Reopen lays it back). */
+  saved?: boolean;
+  /** Kept only for large files git doesn't track, said with their size. */
+  ignored?: string;
+  /** The one reason the tidy kept its folder (backend finished_tidy). */
+  why?: string;
+  /** The folder's size as Disk cleanup last measured it. */
+  bytes?: number | null;
+  /** Kept copies a Reopen couldn't put back (only Delete removes them). */
+  copy?: boolean;
+}
+
+/** "“x” was closed with work nobody saved". */
+export function keptHead(name: string): string {
+  return `“${name}” was closed with work nobody saved`;
+}
+
+/** What is there, the files, and that it stays until the person chooses. */
+export function keptLeft(
+  k: Pick<KeptWork, "changed" | "untracked" | "files" | "saved" | "ignored" | "bytes" | "why" | "copy">,
+): string {
+  const holds = k.bytes ? ` The folder holds ${humanSize(k.bytes)}.` : "";
+  if (k.copy) return (k.why || "Kept copies") + ". They stay until you delete them." + holds;
+  if (k.ignored) return k.ignored + ". Its folder stays until you choose." + holds;
+  if (k.why && !k.changed && !k.untracked && !k.saved) return k.why + ". Its folder stays until you choose." + holds;
+  const parts: string[] = [];
+  if (k.changed) parts.push(k.changed === 1 ? "1 changed file" : k.changed + " changed files");
+  if (k.untracked) parts.push(k.untracked === 1 ? "1 new file" : k.untracked + " new files");
+  const more = k.changed + k.untracked - k.files.length;
+  const names = k.files.length ? " (" + k.files.join(", ") + (more > 0 ? ", …" : "") + ")" : "";
+  const what = (parts.join(" and ") || "Changes") + names;
+  return k.saved
+    ? what + ". Its folder went; MindFlock kept them, and Open puts them back as they were."
+    : what + ". Its folder stays until you choose." + holds;
+}
+
+/** What the Left over tab counts: the finished sessions, the cleanups
+ * that failed, the closed folders kept for unsaved work and the closed
+ * folders that can go. One number for the tab, the top bar and the To-do window. */
+export function leftoverCount(
+  list: Pick<LeftoverList, "count" | "teardowns" | "kept_work" | "ready"> | null | undefined,
+): number {
+  return (
+    (list?.count ?? 0) +
+    (list?.teardowns?.length ?? 0) +
+    (list?.kept_work?.length ?? 0) +
+    (list?.ready?.items?.length ?? 0)
+  );
 }
 
 /** "“name” was deleted" / "was closed": what the person did. */
@@ -92,6 +506,13 @@ export interface CloseResult {
 
 /** The To-do dialog target that opens it on the Left over view. */
 export const TIDY_TODO_TARGET = "leftovers";
+
+/** The Leftovers view's one line of intro (also its tab's title, in the
+ * to-do list: here, not in TidyView, which loads with the pages that load on
+ * first open). */
+export const TIDY_INTRO =
+  "What finished work left behind, each with why and one button. Nothing goes by itself, and MindFlock deletes nothing: a folder you remove waits under Put away, as it was, until you put it back or move it to your Trash. " +
+  "MindFlock sees only your own programs: one another user or the system runs in a folder isn't seen, so end it before you tidy.";
 
 export const KIND_LABEL: Record<LeftoverKind, string> = {
   finished: "finished",

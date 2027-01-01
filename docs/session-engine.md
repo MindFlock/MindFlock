@@ -371,7 +371,7 @@ carry) and **before** the agent launches; the web server sets it to
    (`heads`, kept), that no base branch the person already has holds
    yet: the ones Settings name for the repository, or `origin/HEAD`, never
    the session's own base (a child session, a branch, a Verify checkout).
-   `Instance.Kill` (a session deleted for good) frees the title and keeps
+   `Instance.Kill` (a deleted session, not a closed one) frees the title and keeps
    only the commits marked (`setup_trust.session_gone`). For such a tree the engine's git runner
    (`GitWorktree.run_git_command`, and the clone strategy's checkout) adds
    `-c core.hooksPath=<null device>` to every command that can run hooks.
@@ -2285,9 +2285,13 @@ action for each, and closable in bulk there or by the parent agent
 (`kill_session(mode="tidy")`), always re-judged at close time and never when
 the folder has uncommitted changes.
 
-**After the close** the folder goes too: 10 minutes after an agent's session
-closes (a day for one you started), a clean folder whose commits are all on
-its branch is removed and Reopen rebuilds it at the same path from the branch
+**After the close** the folder goes too, but only when nothing in it can be
+lost: 10 minutes after an agent's session closes (a day for one you
+started), a clean folder whose commits are all on its branch, whose ignored
+files are rebuildable or the main checkout's and with no program in it is
+removed (`git worktree remove`, never `--force`) and Reopen rebuilds it at
+the same path from the branch. Any other folder stays, loses only its
+rebuildable folders, and is offered in Tidy up with its reason
 (`backend/web/core/finished_tidy.py`; the rule table is in
 [configuration.md](configuration.md#finished-works-folders-and-the-one-rule-for-what-goes)).
 The branch, the conversation and the Recently closed entry stay.

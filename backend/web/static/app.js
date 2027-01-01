@@ -29137,7 +29137,7 @@ function isHeldOffline(inst) {
 function heldSince(reason) {
 	return "Offline since " + (String(reason || "").trim().replace(/[.\s]+$/, "") || "a crash") + ".";
 }
-function heldLine$2(reason) {
+function heldLine$3(reason) {
 	return heldSince(reason) + " It won't start by itself.";
 }
 function heldHint(reason) {
@@ -33790,7 +33790,7 @@ function planProgress$1(plan) {
 		agent_done: done
 	} });
 }
-function tallyLine$1(plan) {
+function tallyLine(plan) {
 	const t = checkTally(plan);
 	return [
 		t.passed ? t.passed + " passed" : "",
@@ -37497,6 +37497,41 @@ function folderInUse(err) {
 	if (!body || body.error !== "folder in use") return null;
 	return Array.isArray(body.sessions) ? body.sessions.map(String) : [];
 }
+function shellBusy(err) {
+	if (!(err instanceof ApiError) || err.status !== 409) return null;
+	const body = err.body;
+	if (!body || body.error !== "shell busy" && body.error !== "in use") return null;
+	const list = (v) => Array.isArray(v) ? v.map(String) : [];
+	return {
+		programs: list(body.programs),
+		detached: list(body.detached),
+		here: list(body.here),
+		others: list(body.others)
+	};
+}
+function inUseOthers(err) {
+	if (!(err instanceof ApiError) || err.status !== 409) return null;
+	const body = err.body;
+	if (!body || body.error !== "in use" || !Array.isArray(body.others)) return null;
+	return body.others.map(String);
+}
+function othersText(names) {
+	return "Also in use by programs MindFlock didn't start: " + names.join(", ") + ". They keep running; the folder moves under them.";
+}
+function onlyOthers(busy) {
+	const others = busy.others ?? [];
+	return !!others.length && !busy.programs.length && !(busy.here ?? []).some((h) => !others.includes(h));
+}
+function shellBusyText(busy) {
+	const others = busy.others ?? [];
+	const here = (busy.here ?? []).filter((h) => !others.includes(h));
+	const parts = [];
+	if (busy.programs.length || !here.length && !others.length) parts.push("Its Shell tab is still running " + (busy.programs.length ? busy.programs.join(", ") : "programs") + ". They're yours: Delete ends them only if you say so.");
+	if (here.length) parts.push(here.join(", ") + (here.length === 1 ? " is" : " are") + " still running in this folder, and would keep writing into it in the Trash. Delete ends " + (here.length === 1 ? "it" : "them") + " only if you say so.");
+	if (others.length) parts.push(othersText(others));
+	if (busy.detached.length) parts.push(busy.detached.join(", ") + " was detached to keep running, so it keeps running either way.");
+	return parts.join(" ");
+}
 function folderInUseText(titles) {
 	const names = titles.map((t) => displayName(t));
 	return "Folder in use by " + (names.length ? names.join(", ") : "another session") + ". Close those first.";
@@ -37643,10 +37678,11 @@ async function endOne(kind, title, out, deleteBranch = false) {
 		out.kept += r?.children?.length || 0;
 	} catch (err) {
 		const held = folderInUse(err);
+		const busy = shellBusy(err);
 		if (held) out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
 		out.failed.push({
 			title,
-			why: held ? folderInUseText(held) : errMsg(err)
+			why: held ? folderInUseText(held) : busy ? shellBusyText(busy) : errMsg(err)
 		});
 	}
 }
@@ -37769,13 +37805,39 @@ async function deleteNow(title, how = {}) {
 	toast(said);
 	let r = null;
 	try {
-		r = await trackEnd(instApi(title, "/cleanup", how.deleteBranch ? {
+		const json = {
+			...how.deleteBranch ? { delete_branch: true } : {},
+			...how.endShell ? { end_shell: true } : {},
+			...how.anyway ? { anyway: true } : {}
+		};
+		r = await trackEnd(instApi(title, "/cleanup", Object.keys(json).length ? {
 			method: "POST",
-			json: { delete_branch: true }
+			json
 		} : { method: "POST" }));
 	} catch (err) {
 		retractToast(said);
 		await endRefused(before);
+		const busy = shellBusy(err);
+		if (busy) {
+			confirmPop("Delete " + name + "?", shellBusyText(busy), [onlyOthers(busy) ? {
+				label: "Delete anyway",
+				primary: true,
+				danger: true,
+				run: () => void deleteSession(title, true, {
+					...how,
+					anyway: true
+				})
+			} : {
+				label: "End them and delete",
+				primary: true,
+				danger: true,
+				run: () => void deleteSession(title, true, {
+					...how,
+					endShell: true
+				})
+			}]);
+			return null;
+		}
 		const held = folderInUse(err);
 		if (held) return { inUse: held };
 		errorPop("Delete failed", closeFailedText(err, name));
@@ -38256,7 +38318,7 @@ async function pushSession(title, force = false, overrideRedZones = false, leave
 			confirmPop("Push blocked — " + where + " moved on", displayName(title) + ": " + div.error + ". Rebase its commits onto " + where + " and push?", [{
 				label: "Rebase onto " + where + " and push",
 				primary: true,
-				title: "git pull --rebase " + div.remote + " " + div.branch + ", then push (never a force-push)",
+				title: "git fetch " + div.remote + " " + div.branch + ", rebase onto exactly that commit, then push (never a force-push)",
 				run: () => void rebaseRemoteAndPush(title, div.remote, force, overrideRedZones)
 			}], "Cancel");
 		} else if (rz) {
@@ -39501,8 +39563,117 @@ function pushedDialog(asking) {
 }
 //#endregion
 //#region src/components/tidy/tidyModel.ts
+var FORGET_TITLE = "Forget it: its commits are kept first, with what was staged (under Commits kept), then MindFlock stops looking for it";
+function forgetBody(f) {
+	return `If this folder still exists (in the Recycle Bin, or moved somewhere), it stops being a git checkout when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Its files stay as they are. Its commits and what was staged stay in ${f.repo || "its repository"}, under Commits kept.`;
+}
+function forgetAllBody(rows) {
+	const repos = Array.from(new Set(rows.map((r) => r.repo || "").filter(Boolean)));
+	const where = repos.length === 1 ? repos[0] : "their repositories";
+	return `If these ${rows.length} folders still exist (in the Recycle Bin, or moved somewhere), they stop being git checkouts when git next cleans up its worktrees (git worktree prune, or a git gc after 3 months). Their files stay as they are. Their commits and what was staged stay in ${where}, under Commits kept.`;
+}
+function strayBody(_f) {
+	return "Moves it to the Trash. MindFlock has no record of it, so it can't be put back from here. It leaves your disk when you empty the Trash.";
+}
+function dropGroupBody(p) {
+	const newest = p.newest ? `, the newest “${p.newest}”` : "";
+	if (p.only > 0) return `Only the pins are deleted now. ${p.only === 1 ? "1 commit" : p.only + " commits"} only they hold${newest}, ${p.only === 1 ? "goes" : "go"} when git next cleans up (git gc). Nothing else is touched.`;
+	return `A local branch, a tag or another kept pin has these commits too${newest}: only the ${p.count ? `${p.count} pins` : "pins"} are deleted.`;
+}
+function emptyAllLabel(bytes) {
+	return "Move all to Trash" + (bytes ? " · " + humanSize$1(bytes) : "");
+}
+function heldLine$2(h) {
+	return h.why + "." + (h.commits ? " " + h.commits + "." : "") + (h.trash === false && h.trash_words ? " " + h.trash_words + "." : "");
+}
+function keptPinLine(p) {
+	const name = p.title || p.path.split("/").filter(Boolean).pop() || p.path;
+	return `${p.why || `${name} went back, but its commit was on no branch, so MindFlock still keeps it`}. ${p.words}.`;
+}
+function dropPinBody(p) {
+	const sha = p.sha.slice(0, 9);
+	if (p.only > 0) return `Only the pin is deleted now. ${p.only === 1 ? "1 commit" : p.only + " commits"} only it holds (${sha}) ${p.only === 1 ? "goes" : "go"} when git next cleans up (git gc). Nothing else is touched.`;
+	return `A local branch, a tag or another kept pin has its commit (${sha}) too: only the pin is deleted.`;
+}
+function dropNoteBody(n) {
+	return `Deletes the history of ${n.name}'s submodules that git kept in the repository after ${n.name} went to the Trash: commits in them that were never pushed are lost. Nothing else is touched.`;
+}
+function emptyBody(h) {
+	if (h?.clone && h.commits?.startsWith("May hold")) return "Moves it to the Trash. It may hold a whole clone (not all of it was searched): commits never pushed could exist only in it, and would leave with it when you empty the Trash.";
+	if (h?.clone && h.commits?.startsWith("Holds")) return "Moves it to the Trash. It h" + h.commits.slice(1).replace(/: commits never pushed exist only in it$/, "") + ": commits in it that were never pushed exist only there, and leave with it when you empty the Trash.";
+	if (h?.clone) return "Moves it to the Trash. It is a whole clone: commits in it that were never pushed exist only in it, and leave with it when you empty the Trash.";
+	return "Moves it to the Trash. It leaves your disk when you empty the Trash.";
+}
+function emptyAllBody(items, _bytes) {
+	const go = items.filter((h) => h.trash !== false);
+	const stay = items.length - go.length;
+	const size = go.reduce((n, h) => n + (h.bytes || 0), 0);
+	return (go.length === 1 ? "Moves it" : "Moves them") + ` to the Trash${size ? " (" + humanSize$1(size) + ")" : ""}. ` + (go.length === 1 ? "It leaves" : "They leave") + " your disk when you empty the Trash." + (stay ? ` ${stay === 1 ? "1 folder stays" : stay + " folders stay"}: no Trash is on its disk.` : "");
+}
+function seenOf(items) {
+	const out = {};
+	for (const h of items) if (h.trash !== false) out[h.id] = 0;
+	return out;
+}
+function putBackLine(r, name = (id) => id) {
+	const parts = [];
+	if (r.back.length === 1) parts.push(`${name(r.back[0].id)} is back where it was.`);
+	else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
+	for (const b of r.back) if (b.note) parts.push(b.note);
+	const kept = Object.entries(r.kept);
+	if (kept.length) parts.push(`${name(kept[0][0])} stays put away: ${kept[0][1]}.`);
+	return parts.join(" ");
+}
+function emptiedLine(r) {
+	const n = r.emptied.length;
+	const parts = [];
+	if (n) parts.push(`Moved ${n === 1 ? "1 folder" : n + " folders"} to the Trash` + (r.bytes ? ` (${humanSize$1(r.bytes)})` : "") + `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`);
+	const kept = Object.entries(r.kept);
+	if (kept.length) parts.push(`${kept.length} not moved: ${kept[0][1]}.`);
+	return parts.join(" ");
+}
+function readyHead(n, bytes) {
+	const what = n === 1 ? "1 closed session's folder can go" : `${n} closed sessions' folders can go`;
+	return bytes ? `${what}, ${humanSize$1(bytes)} in all` : what;
+}
+function removeAllLabel(bytes) {
+	return "Remove all that are safe" + (bytes ? " · frees " + humanSize$1(bytes) : "");
+}
+function removedLine(r, name = (id) => id) {
+	const parts = [];
+	if (r.removed.length) parts.push(`Moved ${r.removed.length === 1 ? "1 folder" : r.removed.length + " folders"}` + (r.bytes ? ` (${humanSize$1(r.bytes)})` : "") + " to Put away, as they were. Put back brings any of them back; Move to Trash sends them to your Trash.");
+	const kept = Object.entries(r.kept);
+	if (kept.length === 1) parts.push(`${name(kept[0][0])} stays: ${kept[0][1]}.`);
+	else if (kept.length) parts.push(`${kept.length} stay, each no longer safe: open the list again to see why.`);
+	return parts.join(" ");
+}
+function leftRunningLine(r, name) {
+	const what = r.command || "A program";
+	if (r.serves && r.serves.length > 0) return `${what} from “${name}” is still running on ${r.serves.join(", ")}. MindFlock never ends a program that serves a port by itself.`;
+	return `${what} (pid ${r.pid}) from “${name}” is still running: ${r.why}. MindFlock left it for you.`;
+}
+function pinKeptLine(p) {
+	const repo = p.repo.split("/").filter(Boolean).pop() || p.repo;
+	return `${p.ref.split("/").slice(4).join("/") || p.ref} in ${repo}: kept, because ${p.why}. It stays until you delete it (git update-ref -d ${p.ref}).`;
+}
+function keptHead(name) {
+	return `“${name}” was closed with work nobody saved`;
+}
+function keptLeft(k) {
+	const holds = k.bytes ? ` The folder holds ${humanSize$1(k.bytes)}.` : "";
+	if (k.copy) return (k.why || "Kept copies") + ". They stay until you delete them." + holds;
+	if (k.ignored) return k.ignored + ". Its folder stays until you choose." + holds;
+	if (k.why && !k.changed && !k.untracked && !k.saved) return k.why + ". Its folder stays until you choose." + holds;
+	const parts = [];
+	if (k.changed) parts.push(k.changed === 1 ? "1 changed file" : k.changed + " changed files");
+	if (k.untracked) parts.push(k.untracked === 1 ? "1 new file" : k.untracked + " new files");
+	const more = k.changed + k.untracked - k.files.length;
+	const names = k.files.length ? " (" + k.files.join(", ") + (more > 0 ? ", …" : "") + ")" : "";
+	const what = (parts.join(" and ") || "Changes") + names;
+	return k.saved ? what + ". Its folder went; MindFlock kept them, and Open puts them back as they were." : what + ". Its folder stays until you choose." + holds;
+}
 function leftoverCount(list) {
-	return (list?.count ?? 0) + (list?.teardowns?.length ?? 0);
+	return (list?.count ?? 0) + (list?.teardowns?.length ?? 0) + (list?.kept_work?.length ?? 0) + (list?.ready?.items?.length ?? 0);
 }
 function teardownHead(t, name = t.title) {
 	return t.wipe ? `“${name}” was deleted, but not everything was removed` : `“${name}” was closed, but not everything was stopped`;
@@ -39511,6 +39682,7 @@ function teardownLeft(t) {
 	const error = String(t.error || "");
 	return (t.step === "agent" && t.folder && error.includes(t.folder) ? "Its folder is still on disk: " + t.folder + "." : t.step === "agent" ? "Its agent could not be stopped." : t.step === "shell" ? "Its terminal could not be stopped." : "Some of its saved state could not be cleared.") + (error ? " Reason: " + error : "");
 }
+var TIDY_INTRO = "What finished work left behind, each with why and one button. Nothing goes by itself, and MindFlock deletes nothing: a folder you remove waits under Put away, as it was, until you put it back or move it to your Trash. MindFlock sees only your own programs: one another user or the system runs in a folder isn't seen, so end it before you tidy.";
 var KIND_LABEL$2 = {
 	finished: "finished",
 	ticket_done: "ticket done",
@@ -39524,64 +39696,14 @@ var ACTION_LABEL = {
 	close_keep_branch: "Close, keep branch",
 	open: "Needs a look"
 };
-function groupByParent(items) {
-	const by = /* @__PURE__ */ new Map();
-	for (const it of items) {
-		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
-		let g = by.get(key);
-		if (!g) {
-			g = {
-				parent: it.parent || "",
-				gone: !!it.parent_gone,
-				items: []
-			};
-			by.set(key, g);
-		}
-		g.items.push(it);
-	}
-	const groups = Array.from(by.values());
-	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
-	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
-	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
-	return groups;
-}
-function groupLabel(g) {
-	if (!g.parent) return "No parent";
-	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
-}
 function tickable(it) {
 	return it.action === "close" || it.action === "close_keep_branch";
 }
 function selectAllSafe(items, keepBranch) {
 	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
 }
-function toggle(sel, it) {
-	const next = new Set(sel);
-	if (next.has(it.title)) next.delete(it.title);
-	else if (tickable(it)) next.add(it.title);
-	return next;
-}
 function toClose(items, sel) {
 	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
-}
-function closeLabel(n) {
-	if (n <= 0) return "Close finished sessions";
-	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
-}
-function closeTitle(n, busy = false) {
-	if (busy) return "Closing…";
-	if (n <= 0) return "Tick the sessions to close";
-	return "Closes the ticked sessions — their folder and branch stay; reopen any from Recently closed";
-}
-function tallyLine(items) {
-	const safe = items.filter((i) => i.action === "close").length;
-	const keep = items.filter((i) => i.action === "close_keep_branch").length;
-	const look = items.filter((i) => i.action === "open").length;
-	return [
-		safe ? `${safe} can close safely` : "",
-		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
-		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
-	].filter(Boolean).join(" · ");
 }
 function ageText$2(s) {
 	return relTime(0, {
@@ -46584,7 +46706,7 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 	const verify = session ? verifyOf(session) : null;
 	const s = verifyCardView(plan, behaviorSummary(plan), verify, session?.title || "");
 	const steps = plan.steps || [];
-	const tally = tallyLine$1(plan);
+	const tally = tallyLine(plan);
 	const running = plan.state === "running";
 	const watch = watchSessionOf(plan);
 	const { data: flights } = useFlights(!!flightStep);
@@ -50910,6 +51032,9 @@ var REWIND_ITEM = {
 function canRewind(n, flightId) {
 	return !!flightId && n.kind === "stop" && n.step?.kind === "checkpoint" && n.state === "done";
 }
+function rewindClonesText(clones) {
+	return clones && clones.length ? " (" + clones.join("; ") + ")" : "";
+}
 function withRewind(items, n, flightId) {
 	if (!canRewind(n, flightId)) return items.slice();
 	const out = items.slice();
@@ -51351,9 +51476,9 @@ function FlywayCanvas(p) {
 			error: ""
 		});
 		try {
-			await api(flightPath(flight, "/steps/" + encodeURIComponent(sid) + "/op/rewind"), { json: {} });
+			const res = await api(flightPath(flight, "/steps/" + encodeURIComponent(sid) + "/op/rewind"), { json: {} });
 			setRewind(null);
-			toast("Rewound to “" + rewindNode.title + "” — the route goes on from the stop after it");
+			toast("Rewound to “" + rewindNode.title + "”: the work since then is under Left over › Commits kept" + rewindClonesText(res?.clones));
 			refreshFlights();
 			refreshInstances();
 		} catch (err) {
@@ -52205,7 +52330,7 @@ function FlywayCanvas(p) {
 				}),
 				rewind && rewindNode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogIsland, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 					title: "Rewind to “" + rewindNode.title + "”?",
-					body: "The worktree goes back to " + (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") + " — work since then is lost unless it was committed somewhere else — and the route goes on from the stop after it.",
+					body: "The worktree goes back to " + (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") + ". The work since then, untracked files and later commits too, is kept first under Left over › Commits kept, and the route goes on from the stop after it.",
 					verb: "Rewind",
 					destructive: true,
 					busy: rewind.busy,
@@ -58890,7 +59015,7 @@ function leadSubline(run, leadName) {
 	});
 	return parts;
 }
-function modeChoices(run, leadName) {
+function modeChoices$1(run, leadName) {
 	const lead = run.lead || { title: "" };
 	const branch = lead.branch || "";
 	return [{
@@ -90078,6 +90203,7 @@ var MOVED_ROWS = [
 		text: "Your shortcuts still work; Y no longer presses a button that pushes or opens a PR"
 	}
 ];
+var TIDY_OFF_LINE = "Nothing is removed by itself any more: automatic tidy is off. Left over lists each folder with its size and why it is safe; one press removes it";
 function rowText(row, mac) {
 	return mac ? row.text.replace("(Ctrl+Space)", "(⌘K)") : row.text;
 }
@@ -99700,25 +99826,28 @@ function useTitleBadge() {
 }
 //#endregion
 //#region src/lib/cleanup.ts
-var CLEANUP_MODES = [
-	{
-		value: "auto",
-		label: "Automatic",
-		hint: "Removes the safe ones by itself every few hours. Anything that holds work is never touched."
-	},
-	{
-		value: "ask",
-		label: "Ask me",
-		hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press the button."
-	},
-	{
-		value: "off",
-		label: "Off",
-		hint: "No background scan and no notice. This list still works when you open it."
-	}
-];
+var CLEANUP_MODES = [{
+	value: "ask",
+	label: "Ask me",
+	hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press a button."
+}, {
+	value: "off",
+	label: "Off",
+	hint: "Nothing is removed by itself and nothing is said. Left over and this list still work when you open them."
+}];
+var AUTO_MODE = {
+	value: "auto",
+	label: "Automatic",
+	hint: "Not yet proven. Removes the safe ones by itself every few hours; anything that holds work is never touched. Settings › Experimental."
+};
+var AUTO_TIDY_LABEL = "Tidy up by itself";
+var AUTO_TIDY_HELP = "Removes finished folders and safe leftovers without asking. Off: one press each";
+var AUTO_TIDY_CHIP = "Not yet proven";
+function modeChoices(mode) {
+	return mode === "auto" ? [AUTO_MODE, ...CLEANUP_MODES] : CLEANUP_MODES;
+}
 function cleanupModeOf(v) {
-	return v === "auto" || v === "off" ? v : "ask";
+	return v === "auto" || v === "ask" ? v : "off";
 }
 function humanBytes(n) {
 	if (n == null) return "…";
@@ -99867,30 +99996,31 @@ function factsLine(f) {
 function uncheckedConfirm(it, f, step) {
 	const size = humanBytes(it.size_bytes ?? f.bytes);
 	if (step === 1) return {
-		title: "Delete " + it.name + " (" + size + ") for good?",
-		body: "It holds " + factsLine(f) + ". Its files can't be checked, so nothing is saved first, and MindFlock has no trash: this is permanent.",
+		title: "Remove " + it.name + " (" + size + ")?",
+		body: "It holds " + factsLine(f) + ". Its files can't be checked, so it moves whole to Left over › Put away; Move to Trash there sends it to your Trash.",
 		confirmLabel: "Continue…"
 	};
 	return {
-		title: "Last check: delete " + it.name + " permanently?",
-		body: f.work_files + (f.work_files === 1 ? " file that looks" : " files that look") + " like work and " + size + " go with it. There is no undo.",
-		confirmLabel: "Delete permanently"
+		title: "Last check: move " + it.name + " to Put away?",
+		body: f.work_files + (f.work_files === 1 ? " file that looks" : " files that look") + " like work and " + size + " move with it, as they are. Put back brings it back.",
+		confirmLabel: "Move it"
 	};
 }
 function confirmText(it, keptDir = "~/.mindflock/kept-work") {
 	const parts = [];
-	if (it.kind === "orphan") return "Its files can't be checked or saved: look inside first, then remove it for good if nothing in it matters.";
-	if (isLedgerKind(it)) return "It was changed recently. Nothing in it holds work, and it is deleted for good (there is no trash).";
-	if (it.tracked_changes || it.untracked_files) parts.push("Its uncommitted changes are saved first as a patch in " + keptDir + ".");
-	if (it.unsaved_commits) parts.push(it.kind === "clone" ? "Its unpushed commits are saved there as a bundle." : it.branch ? "Its branch " + it.branch + " is kept, with its commits." : "Its commits are kept on a mindflock-kept/… branch.");
+	if (it.kind === "orphan") return "Its files can't be checked: look inside first. Removing it moves it whole to Left over › Put away.";
+	if (isLedgerKind(it)) return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over › Put away.";
+	if (it.tracked_changes || it.untracked_files || it.unsaved_commits) parts.push("It moves whole, its work with it, to Left over › Put away: Put back brings it back, Move to Trash sends it to your Trash.");
+	if (it.unsaved_commits && it.kind !== "clone" && it.branch) parts.push("Its branch " + it.branch + " is kept, with its commits.");
 	if (!it.ours) parts.push(it.agent ? "A session's agent made it." : "MindFlock didn't create it.");
 	if (!parts.length) parts.push("Nothing in it is lost: its branch stays.");
 	return parts.join(" ");
 }
 function removedText(it, r) {
-	if (r.permanent) {
-		const n = r.deleted?.files ?? 0;
-		return "Deleted " + it.name + " permanently (" + n + (n === 1 ? " file" : " files") + ", " + humanBytes(r.deleted?.bytes ?? 0) + ").";
+	if (r.held) {
+		const bits = ["Moved " + it.name + " to Left over › Put away, as it was."];
+		if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
+		return bits.join(" ");
 	}
 	const bits = ["Removed " + it.name + "."];
 	if (r.saved?.patch) bits.push("Uncommitted changes saved to " + r.saved.patch + ".");
@@ -99899,6 +100029,30 @@ function removedText(it, r) {
 	if (r.saved?.ignored) bits.push("Gitignored files only it had saved to " + r.saved.ignored + "/ignored.");
 	if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
 	return bits.join(" ");
+}
+function byWhen(ts, now = Date.now() / 1e3) {
+	const d = /* @__PURE__ */ new Date(ts * 1e3);
+	const hm = d.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+	const day = (x) => Math.floor((x.getTime() - x.getTimezoneOffset() * 6e4) / 864e5);
+	const n = day(d) - day(/* @__PURE__ */ new Date(now * 1e3));
+	if (n <= 0) return "by " + hm;
+	if (n === 1) return "by tomorrow " + hm;
+	if (n < 7) return "by " + d.toLocaleDateString([], { weekday: "short" }) + " " + hm;
+	return "by " + d.toLocaleDateString([], {
+		month: "short",
+		day: "numeric"
+	});
+}
+function ownLine(o, now = Date.now() / 1e3) {
+	if (!o) return "";
+	const used = "MindFlock uses " + humanBytes(o.used_bytes) + " now.";
+	if (o.mode !== "auto") return used + " Nothing goes by itself: Left over lists what can go, one press each.";
+	if (!o.frees_count) return used + " Nothing more goes by itself right now.";
+	const what = o.frees_count === 1 ? "1 finished folder" : o.frees_count + " finished folders";
+	return used + " It frees " + humanBytes(o.frees_bytes) + " by itself (" + what + ")" + (o.frees_by ? " " + byWhen(o.frees_by, now) : "") + ".";
 }
 function summaryLine(s) {
 	if (!s) return "";
@@ -151388,7 +151542,7 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 				]
 			})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "paused-text",
-				children: heldLine$2(reason)
+				children: heldLine$3(reason)
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				className: "paused-resume held-start " + btnClass("primary"),
 				type: "button",
@@ -152519,7 +152673,7 @@ function RunLeadPanel({ title, me, run, rows }) {
 			refreshRuns();
 		}
 	};
-	const choices = modeChoices(run, myName);
+	const choices = modeChoices$1(run, myName);
 	const chosen = choices.find((c) => c.mode === mode) || choices[0];
 	const approve = async () => {
 		if (busy) return;
@@ -170427,12 +170581,12 @@ function pruneMessage(r) {
 	const dirty = r.dirty_count || 0;
 	return `Delete ${n} unused ${copies(n)}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
 
-Only copies git made from a repo are ever removed — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) go with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which would be lost — asked about separately.` : "") + `\n\nThis cannot be undone.`;
+Only copies git made from a repo are ever removed — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) move with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which move with the folder — asked about separately.` : "") + `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`;
 }
 function dirtyMessage(r) {
 	const dirty = r.candidates.filter((c) => c.dirty);
 	const clean = r.candidates.length - dirty.length;
-	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Delete ${plural(dirty.length, "it", "them")} anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes do not.\n\nThis cannot be undone.";
+	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Delete ${plural(dirty.length, "it", "them")} anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes move with the folder. Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
 	return `Include the ${dirty.length} ${copies(dirty.length)} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
 }
 function dirtyChoices(r) {
@@ -170485,6 +170639,10 @@ function branchStaysLine(rows, risks) {
 	}
 	if (!risks.length) return "";
 	return (risks.length === 1 ? "1 of their branches stays" : risks.length + " of their branches stay") + ", with " + commits + " nowhere else.\n";
+}
+function endedBadge(ended) {
+	const names = [...new Set(ended.map((x) => x.replace(/ \(pid \d+\)$/, "")))];
+	return "ended " + names.slice(0, 2).join(", ") + (names.length > 2 ? " +" + (names.length - 2) : "");
 }
 //#endregion
 //#region src/components/dialogs/RecentDialog.tsx
@@ -170676,7 +170834,7 @@ function RecentDialog() {
 		const sized = targets.filter((e) => e.size_bytes != null);
 		const sum = sumBytes(sized);
 		const risks = await closedRisks(targets);
-		const msg = `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") + (risks.length ? "\n" + branchStaysLine(targets, risks) : "") + "\nThis cannot be undone.";
+		const msg = `Put away ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, moves with the folder.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything moves with the folder, committed or not.\n") + (risks.length ? "\n" + branchStaysLine(targets, risks) : "") + "\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.";
 		setAsk({
 			text: msg,
 			okLabel: `Delete ${targets.length}`,
@@ -170699,7 +170857,7 @@ function RecentDialog() {
 		const targets = picked.filter((e) => e.source === "closed");
 		if (!targets.length) {
 			setAsk({
-				text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Delete from disk to remove a leftover directory.",
+				text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Put away to move a leftover directory out of the way.",
 				okLabel: "Got it"
 			});
 			return;
@@ -170837,6 +170995,11 @@ function RecentDialog() {
 									title: "Its folder was tidied away after it finished. Everything is in git: Reopen puts the folder back where it was.",
 									children: "saved in git"
 								}),
+								!!e.ended?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ws-badge kind",
+									title: "Its close ended what it left running: " + e.ended.join(", "),
+									children: endedBadge(e.ended)
+								}),
 								e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "ws-badge active",
 									title: "A running session is still working in this directory",
@@ -170902,11 +171065,11 @@ function RecentDialog() {
 						deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm recent-wipe",
 							disabled: busy,
-							title: e.worktree ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
+							title: e.worktree ? "Move this copy of the repo whole to Left over › Put away (its branch and commits stay in the repository it came from)" : "Move this directory whole to Left over › Put away",
 							onClick: async () => {
 								const risks = await closedRisks([e]);
 								setAsk({
-									text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\n" + branchStaysLine([e], risks) + "This cannot be undone.",
+									text: `Put away '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\n" + branchStaysLine([e], risks) + "It moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.",
 									okLabel: "Delete",
 									danger: true,
 									run: async () => {
@@ -170922,7 +171085,7 @@ function RecentDialog() {
 									}
 								});
 							},
-							children: "Delete from disk"
+							children: "Put away"
 						}),
 						e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							className: "btn btn-ghost btn-sm recent-forget",
@@ -171009,10 +171172,10 @@ function RecentDialog() {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "btn btn-ghost btn-sm",
-						title: "Permanently delete the selected directories",
+						title: "Move the selected directories whole to Left over › Put away",
 						disabled: busy,
 						onClick: deleteSelected,
-						children: "Delete from disk"
+						children: "Put away"
 					})
 				]
 			}),
@@ -173512,6 +173675,7 @@ function savedKeymap() {
 	}
 }
 function useOwnLines(open) {
+	const config = useConfig().data;
 	const ideas = useQuery({
 		queryKey: IDEAS_KEY,
 		queryFn: () => api(IDEAS_PATH),
@@ -173529,6 +173693,10 @@ function useOwnLines(open) {
 	if (keys) out.push({
 		icon: "keyboard",
 		text: keys
+	});
+	if (config?.tidy_switched_off) out.push({
+		icon: "trash",
+		text: TIDY_OFF_LINE
 	});
 	return out;
 }
@@ -178336,6 +178504,10 @@ async function retryTeardown(id) {
 	await api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" });
 	for (const ms of [800, 4e3]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
 }
+async function endLeftRunning(pid, start) {
+	await api("/api/left-running/" + encodeURIComponent(String(pid)) + "/end", { json: { start } });
+	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
+}
 async function dismissTeardown(id) {
 	await api("/api/teardowns/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
 	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
@@ -178349,327 +178521,96 @@ async function closeLeftovers(titles) {
 		left: r?.left ?? []
 	};
 }
-//#endregion
-//#region src/components/tidy/TidyView.tsx
-var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
-function TidyView({ onLeave, target = "", nonce = 0 }) {
-	const q = useLeftovers();
-	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
-	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
-	const teardowns = (0, import_react.useMemo)(() => q.data?.teardowns ?? [], [q.data]);
-	const [keepBranch, setKeepBranch] = (0, import_react.useState)(false);
-	const [sel, setSel] = (0, import_react.useState)(/* @__PURE__ */ new Set());
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [result, setResult] = (0, import_react.useState)("");
-	const seeded = (0, import_react.useRef)(false);
-	(0, import_react.useEffect)(() => {
-		if (seeded.current || !q.data) return;
-		seeded.current = true;
-		setSel(selectAllSafe(items, false));
-	}, [q.data, items]);
-	const picked = target && items.some((i) => i.title === target) ? target : "";
-	(0, import_react.useEffect)(() => {
-		if (!picked) return;
-		requestAnimationFrame(() => [...document.querySelectorAll("#tidy-view [data-leftover]")].find((el) => el.dataset.leftover === picked)?.scrollIntoView({ block: "nearest" }));
-	}, [picked, nonce]);
-	const sending = toClose(items, sel);
-	const tally = tallyLine(items);
-	const onKeepBranch = (on) => {
-		setKeepBranch(on);
-		setSel((prev) => {
-			const next = new Set(prev);
-			for (const it of items) if (it.action === "close_keep_branch") on ? next.add(it.title) : next.delete(it.title);
-			return next;
-		});
-	};
-	const doClose = async () => {
-		if (!sending.length || busy) return;
-		setBusy(true);
-		setResult("");
-		try {
-			const r = await closeLeftovers(sending);
-			setResult(resultLine(r));
-			setSel((prev) => {
-				const next = new Set(prev);
-				for (const c of r.closed) next.delete(c.title);
-				return next;
-			});
-		} catch (err) {
-			setResult("Couldn’t close: " + errMsg(err));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const open = (title) => {
-		openSession$2(title);
-		onLeave();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-body",
-		id: "tidy-view",
-		children: [
-			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-intro muted",
-					children: TIDY_INTRO
-				}), tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-tally",
-					id: "tidy-tally",
-					children: tally
-				})]
-			}),
-			teardowns.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "tidy-failed",
-				id: "tidy-failed",
-				"aria-label": "Not fully cleaned up",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
-					className: "tidy-group-head",
-					children: ["Not fully cleaned up", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "muted",
-						children: [" · ", teardowns.length]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "tidy-rows",
-					children: teardowns.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeardownRow, { t }) }, t.id))
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tidy-list",
-				"aria-label": "Left over sessions",
-				children: q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty muted",
-					children: "Loading…"
-				}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "tidy-empty muted",
-					children: ["Couldn’t load the list: ", errMsg(q.error)]
-				}) : !items.length && teardowns.length ? null : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty todo-empty-line muted",
-					id: "tidy-empty",
-					children: "Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted changes, a job still running) show up here."
-				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "tidy-group" + (g.gone ? " is-gone" : ""),
-					"aria-label": groupLabel(g),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
-						className: "tidy-group-head",
-						children: [g.parent ? g.gone ? g.parent : displayName(g.parent) : "", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "muted",
-							children: [
-								g.gone ? " · parent gone" : g.parent ? "" : "No parent",
-								" · ",
-								g.items.length
-							]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "tidy-rows",
-						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
-							it,
-							ticked: sel.has(it.title),
-							picked: picked === it.title,
-							onTick: () => setSel((s) => toggle(s, it)),
-							onOpen: () => open(it.title)
-						}) }, it.title))
-					})]
-				}, (g.gone ? "gone:" : "live:") + g.parent))
-			}),
-			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-foot",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("secondary"),
-						id: "tidy-select-safe",
-						title: "Tick every row with nothing to lose",
-						onClick: () => setSel(selectAllSafe(items, keepBranch)),
-						children: "Select all safe"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "tidy-keep",
-						title: "Also close sessions whose commits are not merged — their branch stays in git",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							className: "tidy-check",
-							checked: keepBranch,
-							onChange: (e) => onKeepBranch(e.target.checked)
-						}), "Include unmerged work (keep branch)"]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tidy-result muted",
-						id: "tidy-result",
-						"aria-live": "polite",
-						children: result
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("primary"),
-						id: "tidy-close",
-						disabled: !sending.length || busy,
-						title: closeTitle(sending.length, busy),
-						onClick: doClose,
-						children: busy ? "Closing…" : closeLabel(sending.length)
-					})
-				]
-			})
-		]
-	});
+async function saveKeptWork(id) {
+	await api("/api/kept-work/" + encodeURIComponent(id) + "/save", { method: "POST" });
+	refreshLeftovers().catch(() => void 0);
 }
-function TeardownRow({ t }) {
-	const [state, setState] = (0, import_react.useState)("");
-	const [err, setErr] = (0, import_react.useState)("");
-	const act = async (what) => {
-		if (state) return;
-		setState(what);
-		setErr("");
-		try {
-			await (what === "trying" ? retryTeardown(t.id) : dismissTeardown(t.id));
-		} catch (e) {
-			setErr((what === "trying" ? "Couldn’t try again: " : "Couldn’t dismiss it: ") + errMsg(e));
-			setState("");
-			return;
-		}
-		if (what === "trying") setTimeout(() => setState(""), 5e3);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-row tidy-failed-row",
-		"data-teardown": t.id,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "tidy-tick tidy-tick-none",
-				"aria-hidden": "true"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-main",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tidy-top",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "tidy-title",
-							children: teardownHead(t, displayName(t.title))
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tidy-reason",
-						children: teardownLeft(t)
-					}),
-					err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tidy-reason tidy-failed-err",
-						role: "alert",
-						children: err
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-acts",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("secondary", "sm"),
-					disabled: !!state,
-					title: "Stop listing it. Nothing more is removed",
-					onClick: () => void act("dismissing"),
-					children: "Dismiss"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("primary", "sm") + " tidy-retry",
-					disabled: !!state,
-					title: "Finish cleaning up after this session",
-					onClick: () => void act("trying"),
-					children: state === "trying" ? "Trying…" : "Try again"
-				})]
-			})
-		]
-	});
+async function putAwayKeptWork(id) {
+	await api("/api/kept-work/" + encodeURIComponent(id) + "/put-away", { method: "POST" });
+	refreshLeftovers().catch(() => void 0);
 }
-function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
-	const can = tickable(it);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "") + (picked ? " is-picked" : ""),
-		"data-leftover": it.title,
-		"aria-current": picked ? "true" : void 0,
-		children: [
-			can ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				className: "tidy-tick tidy-check",
-				checked: ticked,
-				title: ACTION_LABEL[it.action],
-				"aria-label": "Close " + displayName(it.title),
-				onChange: onTick
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "tidy-tick tidy-tick-none",
-				"aria-hidden": "true"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-main",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "tidy-top",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tidy-title",
-								children: displayName(it.title)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: stateChipClass("quiet") + " tidy-chip tidy-chip-" + it.kind,
-								children: KIND_LABEL$2[it.kind]
-							}),
-							!can && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: stateChipClass("attention") + " tidy-look",
-								title: "Never closed from here — open it",
-								children: ACTION_LABEL[it.action]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "tidy-age muted",
-								title: it.asleep ? "Asleep" : "Idle",
-								children: ["quiet ", ageText$2(it.age_s)]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tidy-reason",
-						children: it.reason
-					}),
-					(it.branch || it.report) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "tidy-meta muted",
-						children: [it.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-							className: "tidy-branch",
-							children: it.branch
-						}), it.report && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "tidy-report",
-							children: [
-								" ",
-								"· reported ",
-								it.report.status,
-								it.report.summary ? ": " + it.report.summary : ""
-							]
-						})]
-					}),
-					it.kind === "job" && it.jobs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "tidy-jobs",
-						children: it.jobs.map((j) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							className: "muted",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: (j.command.split("\n")[0] || "").slice(0, 100) }),
-								j.state ? ` · ${j.state}` : "",
-								j.age_s != null ? ` · started ${ageText$2(j.age_s)} ago` : ""
-							]
-						}, j.id || j.command))
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-acts",
-				children: [can && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tidy-action tidy-action-" + it.action,
-					children: ACTION_LABEL[it.action]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("secondary", "sm") + " tidy-open",
-					onClick: onOpen,
-					title: "Open " + displayName(it.title),
-					children: "Open"
-				})]
-			})
-		]
-	});
+async function discardKeptWork(id) {
+	const r = await api("/api/kept-work/" + encodeURIComponent(id) + "/discard", { json: { confirm: true } });
+	refreshLeftovers().catch(() => void 0);
+	return r?.saved ?? "";
+}
+async function putBackHeld(ids) {
+	const r = await api("/api/leftovers/put-back", { json: { ids } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		back: r?.back ?? [],
+		kept: r?.kept ?? {}
+	};
+}
+async function emptyHeld(ids, seen = {}, anyway = false) {
+	const r = await api("/api/leftovers/empty", { json: {
+		...ids === "all" ? {
+			all: true,
+			seen
+		} : {
+			ids,
+			seen
+		},
+		...anyway ? { anyway: true } : {}
+	} });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		emptied: r?.emptied ?? [],
+		kept: r?.kept ?? {},
+		bytes: r?.bytes ?? 0
+	};
+}
+async function dropKeptPin(ref, seen) {
+	await api("/api/leftovers/drop-pin", { json: {
+		ref,
+		seen: Math.max(0, seen)
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function dropKeptGroup(group, seen) {
+	await api("/api/leftovers/drop-pin", { json: {
+		group,
+		seen: Math.max(0, seen)
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function trashStray(id, seen, anyway = false) {
+	await api("/api/leftovers/stray-trash", { json: {
+		id,
+		seen,
+		...anyway ? { anyway: true } : {}
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function dropKeptNote(note, seen) {
+	await api("/api/leftovers/drop-note", { json: {
+		note,
+		seen
+	} });
+	refreshLeftovers().catch(() => void 0);
+}
+async function forgetLost(ids, seen) {
+	const r = await api("/api/leftovers/forget", { json: ids === "all" ? {
+		all: true,
+		seen
+	} : {
+		ids,
+		seen
+	} });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		forgot: r?.forgot ?? [],
+		kept: r?.kept ?? {}
+	};
+}
+async function removeReady(ids) {
+	const r = await api("/api/leftovers/remove", { json: { ids } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		removed: r?.removed ?? [],
+		kept: r?.kept ?? {},
+		bytes: r?.bytes ?? 0
+	};
 }
 //#endregion
 //#region src/components/todo/TodoDialog.tsx
@@ -178947,7 +178888,7 @@ function ListView({ view, leave, target = "", nonce = 0 }) {
 		target,
 		nonce
 	});
-	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, {
+	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidySlot, {
 		onLeave: leave,
 		target,
 		nonce
@@ -178959,6 +178900,12 @@ function ListView({ view, leave, target = "", nonce = 0 }) {
 		target,
 		nonce
 	});
+}
+function TidySlot(props) {
+	const pages = usePagesChunk(true);
+	if (!pages) return null;
+	const { TidyView } = pages;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { ...props });
 }
 function AddDoor({ onAdd, id = "todo-add-door" }) {
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
@@ -187206,4 +187153,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { NEW_ROUTE_STARTS_ON as $, SettingChoiceRow as $_, PathField as $a, optHead as $c, joinSettingsNote as $d, inviteMessage as $f, zoomAt as $g, PALETTE_MAX as $h, ModelRow as $i, shareableSessions as $l, moveWithAsk as $m, HOME_LIMIT as $n, searchIndex as $o, getKeyOverride as $p, localItems as $r, logLine as $s, stopSelection as $t, saveProseQuestions as $u, useTraffic as $v, findPlan as $y, nextStep as A, stepRetry as A_, newFolderGate as Aa, pathBasename as Ab, RANGE_WORDS as Ac, termStateText as Ad, FAR_CONFIRM_TITLE as Af, lerpCamera as Ag, CAM_EASE_MS as Ah, SEND_TITLE as Ai, SHOW_WELCOME_AGAIN as Al, fiveHourOf as Am, markDone as An, needsSession as Ao, openRoutesView as Ap, MANAGE_KEY as Ar, fetchSnapshot as As, popUndo as At, phraseError as Au, refreshAuthProfiles as Av, ASK_FIRST_LABEL as Ay, zoneDoc as B, useMenuTrigger as B_, provisionBlockReason as Ba, QueryClientProvider as Bb, fmtClock as Bc, FAR_SUMMARY as Bd, farInviteLine as Bf, pickThisSession as Bg, INTAKE_W as Bh, sendInsteadText as Bi, VISION_PARTS as Bl, AgentLogo as Bm, FinishSetupCount as Bn, NODE_H as Bo, onHomeNew as Bp, Modal as Br, agoText as Bs, isStopNode as Bt, productionQuestion as Bu, useConfig as Bv, setCardWordSet as By, findPattern as C, saveStop as C_, homeOrAbove as Ca, LANE_ORDER as Cb, useOptimizer as Cc, closeLoginTerminal as Cd, thisDeviceLine as Cf, fitRoute as Cg, loopStepTo as Ch, NEW_PURPOSE as Ci, loadSent as Cl, needsYouTitles as Cm, selectedChip as Cn, groundedShown as Co, REPORTS_LEDE as Cp, rowHead as Cr, browserOrder as Cs, pillAimer as Ct, PRONOUNCE_MAX as Cu, Chip as Cv, useHubUi as Cy, isTestPath as D, startGrounded as D_, matchFolderInSentence as Da, stateWord$1 as Db, HINT_OFF as Dc, sameAccountText as Dd, ANYWHERE_LABEL as Df, inSky as Dg, flightAsk as Dh, ROUTE_SAID_KEY as Di, noteSent as Dl, DEFAULT_WORKERS_TEMPLATE as Dm, tokenize as Dn, isGroundedKey as Do, openReports as Dp, setCapped as Dr, askPlan as Ds, sessionDragData as Dt, PHRASE_KINDS as Du, InfoTip as Dv, planForSession as Dy, isGreenDeny as E, startFlightOn as E_, leafName as Ea, toneClass as Eb, AFTER_PHASES as Ec, loginTerminalPath as Ed, ANYWHERE_HINT as Ef, grownOver as Eg, askRetries as Eh, NO_DEFAULT_ROUTE as Ei, clockWords$1 as El, DEFAULT_WORKERS_MODEL as Em, joinTokens as En, isFreeRun as Eo, REPORTS_TITLE as Ep, queueAge as Er, allowPath as Es, StopShelf as Et, BUILTIN_VOICE_WORDS as Eu, Icon as Ev, orphanPlans as Ey, reverseIndex as F, tackOnPlan as F_, planInPlace as Fa, splitPath as Fb, STATUS_WORDS as Fc, DEVICES_FOCUS_EVENT as Fd, anywhereLine as Ff, menuSpot as Fg, INTAKE_MAX_H as Fh, namesAnd as Fi, OVERVIEW_EMPTY_LEAD as Fl, otherComputers as Fm, roomPickFor as Fn, savedStopOrder as Fo, dockHome as Fp, AgentCard as Fr, setExempt as Fs, SKY_TOOLS as Ft, MIC_CONSTRAINTS as Fu, refreshTraffic as Fv, useNotifyConfig as Fy, SkyLine as G, runInfoFor as G_, sessionsInFolder as Ga, fmtTokensShort as Gc, admitLine as Gd, carrierText as Gf, screenBoxCovers as Gg, LANDING_W as Gh, TaskField as Gi, headChip as Gl, AUTO as Gm, COME_BACK_KEY as Gn, scheduledActions as Go, useHomeOver as Gp, CONCURRENCY_DEFAULT as Gr, confirmText as Gs, pruneSelection as Gt, answerLog as Gu, useFlightPlans as Gv, showSettingsPlace as Gy, Loading as H, btnClass as H_, rememberedProfileVerdict as Ha, require_jsx_runtime as Hb, fmtDay as Hc, ROTATE_TOKENS_LABEL as Hd, CONTRACT_TEMPLATE as Hf, renameSkyLine as Hg, LANDING_KEY as Hh, startNote as Hi, readinessLine as Hl, openAddComputer as Hm, CheckRow as Hn, chainGraph as Ho, peekHomeAt as Hp, NewTicketPane as Hr, canRemove as Hs, mergeTargetAt as Ht, storedAnswer as Hu, useDoctor as Hv, copyText as Hy, scopeRequests as I, tackOnSteps as I_, planNoteFor as Ia, lacksWords as Ib, USAGE_RANGES as Ic, joinPeerInvite as Id, anywherePollMs as If, nearLines as Ig, INTAKE_MAX_W as Ih, newRouteWhy as Ii, SKY_LINE as Il, linkedDevices as Im, shownProfile as In, savedWords as Io, homeLeftAway as Ip, agentRowFor as Ir, waiveZone as Is, addSelection as It, startWavRecording as Iu, refreshUsage as Iv, useOutbox as Iy, atGlance as J, templateScheduleLine as J_, startPlanRun as Ja, itemLead as Jc, candidateBlocker as Jd, defaultMirrorBranch as Jf, skyLineTitles as Jg, NOTE_H as Jh, FolderField as Ji, canShare as Jl, autoTaskText as Jm, codesOnly as Jn, StateChip$1 as Jo, chordKeyFor as Jp, SPLIT_DEFAULT as Jr, groupItems as Js, saveSkyTool as Jt, ONE_LIST_KEY as Ju, useInstances as Jv, forgetNewSessionProfile as Jy, FIT_MIN_Z as K, runProblem as K_, sessionsInRepo as Ka, fmtWhen as Kc, admitToast as Kd, connectedText as Kf, skyDrawerOpen as Kg, LINES_LEFT as Kh, insertSaved as Ki, pinFairShare as Kl, askedHereBody as Km, useComeBack as Kn, openFolderPicker as Ko, takeHeldKeys as Kp, CONCURRENCY_MAX as Kr, failSentence as Ks, rectFrom as Kt, subscribeAnswers as Ku, useFlights as Kv, displayName as Ky, sessionsOnWorktree as L, ungroupStops as L_, plannedName as La, useQuery as Lb, WORK_RANGES as Lc, takePendingDevicesFocus as Ld, anywhereWarn as Lf, objectFrame as Lg, INTAKE_MIN_H as Lh, routeName as Li, STOP_TEST as Ll, deviceApi as Lm, CodeTreeRow as Ln, sourcePlanId as Lo, keepHomeMode as Lp, loadAgentRows as Lr, CLEANUP_MODES as Ls, clickSelect as Lt, PRODUCTION_WORDS as Lu, reprobeDoctor as Lv, topBoxDraft as Ly, peeksOf as M, tackOn as M_, openingMode as Ma, agentName as Mb, SB_INTRO as Mc, openConnectGitHub as Md, FAR_REACHABLE_LABEL as Mf, linePerched as Mg, FULL_DETAIL_LODS as Mh, addressedBody as Mi, GRID_LINE as Ml, resetWord as Mm, tryAgain as Mn, planToSave as Mo, registerSkyHost as Mp, SignInTerm as Mr, previewZone as Ms, undoAction as Mt, wakeError as Mu, refreshExtensions as Mv, SERVER_NO_TOGETHER as My, planProgress as N, tackOnNew as N_, planFolderReducer as Na, noteServerHome as Nb, SPLIT_LABEL as Nc, GATE_ON_NOTE as Nd, FAR_TURN_ON_BODY as Nf, loadSkyLayout as Ng, GROUNDED_HIDDEN_LINE as Nh, boxHintShown as Ni, OVERVIEW_EMPTY_ACTION as Nl, usagePopoverModel as Nm, useCouldntDo as Nn, readRouteEdits as No, HOME_WINDOW as Np, installAgent as Nr, removeZone as Ns, MARQUEE_MIN as Nt, wakeName as Nu, refreshInstances as Nv, askFirstApplies as Ny, keepOutWarn as O, stepDone as O_, mayTakeOpeningFocus as Oa, errMsg as Ob, HINT_ON as Oc, signInLink as Od, FAR_ADD_HINT as Of, intakeFrame as Og, BLOCK_H as Oh, ROUTE_SAYS as Oi, SkyGuide as Ol, FLOCK_KEYS as Om, REASON_LABEL as On, isRemoveKey as Oo, useReportsTab as Op, AgentFlagsField as Or, fetchFileView as Os, useShelfPick as Ot, applyVoiceView as Ou, fetchSettingsDoc as Ov, planName as Oy, planScope as P, tackOnParallel as P_, planGatePath as Pa, pathLeaf as Pb, SPLIT_ROWS as Pc, turnGateOn as Pd, FAR_TURN_ON_TITLE as Pf, lodFor as Pg, INTAKE_KEY as Ph, defaultRouteFor as Pi, OVERVIEW_EMPTY_DETAIL as Pl, weekOf as Pm, accountFace as Pn, runChip as Po, closeHomeOver as Pp, runVerdict as Pr, searchCode as Ps, NO_SELECTION as Pt, wordsFrom as Pu, refreshProviders as Pv, teamRunCaps as Py, shownCount as Q, ChoiceControl as Q_, worktreeClampReason as Qa, miniLine as Qc, joinLine as Qd, inviteExpiryText as Qf, withLiveFlights as Qg, PALETTE_H as Qh, AgentFields as Qi, sharePeerSession as Ql, logLine$1 as Qm, useFileDropTextarea as Qn, openTarget as Qo, defaultCombosFor as Qp, defaultLaneFor as Qr, ledgerRowFacts as Qs, selectionEmpty as Qt, saveAskPopup as Qu, useTestPlans as Qv, windowKey as Qy, snapStale as R, Tooltip as R_, prNeedsGithubReason as Ra, keepPreviousData as Rb, basisNote as Rc, PEER_JOIN_EVENT as Rd, farConfirmBody as Rf, paletteFrame as Rg, INTAKE_MIN_W as Rh, routeSaysShown as Ri, VIEWS_LINE as Rl, deviceLabel as Rm, fetchFits as Rn, triggerHeadFor as Ro, keptHomeMode as Rp, SKIP_PERMS_LABEL as Rr, KIND_ONE as Rs, deleteFor as Rt, answerLine as Ru, useAgentChoices$1 as Rv, WORD_SETS as Ry, feedState as S, savePlan as S_, hasTypedDraft as Sa, newStep as Sb, setReportCsv as Sc, agentDisplayName as Sd, syncLabel as Sf, fitCamera as Sg, loopSlotAfter as Sh, BOX_PLACEHOLDER as Si, workQuery as Sl, subscribeHost as Sm, placeChips as Sn, groundedKey as So, scheduledJobRows as Sp, rowGlyph as Sr, scheduledLine as Ss, TileIcon as St, voiceAudioCtx as Su, RowExtrasContext as Sv, useHubDevices as Sy, isGreen as T, setIntakeDefault as T_, keptStill as Ta, routeOfLane as Tb, useSentBack as Tc, loginClosePath as Td, updateAllLine as Tf, groundedLanding as Tg, askOffers as Th, NEW_TITLE as Ti, setAskFirst as Tl, ASK_WORKERS_KEYS as Tm, FlagChips as Tn, isDefaultEditor as To, REPORTS_TAB_LABEL as Tp, rowTone as Tr, addZone as Ts, SaveRouteAsk as Tt, normalizePronounce as Tu, Card as Tv, nextNeedingYou as Ty, SkySelectionBar as U, ensureTemplates as U_, remoteBranchName as Ua, require_react_dom as Ub, fmtDur as Uc, SYNC_RESUME as Ud, PEER_LIVE_EVENTS as Uf, rightColumn as Ug, LANDING_MAX as Uh, unknownName as Ui, runTemplateNow as Ul, useAddComputerOpen as Um, takeAccountsIntent as Un, ScheduleWhen$1 as Uo, takeHomeAt as Up, AddRepoFlow as Ur, cleanupModeOf as Us, nodeById as Ut, useProjectProduction as Uu, useExtensions as Uv, DEFAULT_SETTINGS_SCREEN as Uy, MessageThread as V, Button as V_, readyAgentFor as Va, useQueryClient as Vb, fmtDate as Vc, MAKE_REACHABLE_TEXT as Vd, farSafetyLine as Vf, pinnedPositions as Vg, LANDING_H as Vh, sentToWords as Vi, hasSyncedAgentStep as Vl, agentPickerItem as Vm, FinishSetupRow as Vn, PITCH_X as Vo, openHome as Vp, LEGACY_SCREEN_TABS as Vr, atRiskLine as Vs, loadSkyTool as Vt, saveProduction as Vu, useDevices as Vv, errorPop as Vy, moveSelectedStops as W, hasSchedule as W_, selectAllText as Wa, require_react as Wb, fmtHours as Wc, addPairedNote as Wd, baseName$2 as Wf, sameCamera as Wg, LANDING_MIN as Wh, PlanFirstRow as Wi, flightChip as Wl, joinable as Wm, JointCheck as Wn, scheduleName$1 as Wo, takeHomeNew as Wp, RepoEditor as Wr, collectedText as Ws, planeToScreen as Wt, useServerCards as Wu, useFlightKinds as Wv, openSettings as Wy, lineShown as X, templatesTarget as X_, templateFromForm as Xa, lastMergeCell as Xc, fmtCountdown as Xd, exportDoneText as Xf, tidySkyLayout as Xg, NOTE_MIN as Xh, matchPicker as Xi, isPeerRow as Xl, credChips as Xm, useTopBoxFiles as Xn, landOnHit as Xo, comboLabel as Xp, clampConcurrency as Xr, isUnchecked as Xs, select as Xt, useOneCount as Xu, useProviderCaps as Xv, pageShown as Xy, legibleFit as Y, templatesNow as Y_, takenNames as Ya, itemTitle as Yc, candidateNote as Yd, disableConfirmText as Yf, spotNear as Yg, NOTE_MAX as Yh, MissingFolderRow as Yi, fetchPeerSessions as Yl, capsHeadline as Ym, pressEnter as Yn, DRILL_EVENT as Yo, chordShadowedBy as Yp, SPLIT_MIN as Yr, humanBytes as Ys, screenToPlane as Yt, useLiveCards as Yu, usePeerLinks as Yv, lastNewSessionChoice as Yy, shortNote as Z, setExperiment as Z_, templateNameTaken as Za, liveFacts as Zc, formatCode as Zd, exportErrorText as Zf, toPlane as Zg, NOTE_W as Zh, useFolderLookups as Zi, mineLine as Zl, gpuLine as Zm, attachedRefs as Zn, openSettingRow as Zo, comboProblem as Zp, clampSplit as Zr, kindLabel$1 as Zs, selectLines as Zt, openAsk as Zu, useSettingsDoc as Zv, useUi as Zy, changedUnder as _, getIntakeDefault as __, describeBlockReason as _a, toast as _b, wakeSwitchHint as _c, runTest as _d, rolloutLine as _f, closeSkyWindows as _g, birdPerch as _h, WorksIn as _i, weeklyFacts as _l, inDoorOrder as _m, placeWords as _n, editorLabel as _o, syncedText as _p, inOrder$1 as _r, defaultSchedule as _s, useSkyWiring as _t, dictHint as _u, platformKeys as _v, humanSize as _y, birdSprite as a, ModalFocus as a_, PLAN_FOLDER_NONE as aa, useExperiment as ab, sessionLabel as ac, serverNow as ad, matchText as af, SKY_DRAWER_KEY as ag, liveBoxParts as ah, useWaiting as ai, prsFailingCell as al, resetChordOverride as am, dropLanding as an, LaneRoutePicker as ao, jointPath as ap, legRowTitle as ar, withBrowserValues as as, optimisticDelete as at, UPDATE_MODES as au, SECRET_MASK as av, PR_FALLBACK_HINT as ay, effectiveTests as b, patchStopGroup as b_, enterAction as ba, canFixStep as bb, rememberSettingsScreen as bc, useSetup as bd, routeCode as bf, estimateLine as bg, findNode as bh, BOX_HINT_LINES as bi, workEmptyLine as bl, extActivationError as bm, GUESS_DEBOUNCE_MS as bn, groundedFlights as bo, ScheduledJobsTable as bp, IDEAS_PATH as br, scheduleProblem as bs, SkyChain as bt, onVoicePrefs as bu, Field as bv, remoteItems as by, TOUR_REVEAL as c, useModalFocus as c_, advancedSummary as ca, isDevShell as cb, summaryLine as cc, loadUserPresets as cd, pasteJoinBody as cf, SKY_MODES$1 as cg, HINGE$1 as ch, WorkGroup as ci, sbShare as cl, sameCombo as cm, ManyLines as cn, savedChainLabel as co, mirrorStatusText as cp, newRequestId as cr, ageText$1 as cs, withoutSteps as ct, runFailText as cu, useSettings as cv, moveErrorText as cy, JoinFlock as d, DEFAULT_SESSION as d_, agentPickNote as da, memoryConfirmDeps as db, whyLine as dc, GuestLinks as dd, plausibleCode as df, assignSpots as dg, StopIcon as dh, Empty as di, sentBackCell as dl, setRebindCapturing as dm, overMaxWords as dn, addedToRouteText as do, reconnectKind as dp, replyOpen as dr, handoffCreateBody as ds, handoffWires as dt, updateModeOf as du, noteTouched as dv, reopenFromList as dy, OverflowMenu as e_, accountSetter as ea, openBehaviors as eb, needsConfirm as ec, useAskPopup as ed, joinableCandidates as ef, PALETTE_MIN as eg, peerHeadline as eh, oneForAllLane as ei, paceTone as el, hasOverrides as em, toggleLine as en, useClickOrDouble as eo, inviteOpensText as ep, applyLive as er, SCHEMA_KEY as es, inspectorDef as et, theirsLine as eu, SettingNumberRow as ev, useUsage as ey, KIND_GLYPH as f, attachGrounded as f_, agentSignedOutLine as fa, sleptLine as fb, micDiagnostics as fc, errText$4 as fd, readmittedLines as ff, boundsOf as fg, prefersReducedMotion as fh, StopCatalogBody as fi, sentBackCsv as fl, subscribeKeymap as fm, useManyLines as fn, buildingRoute as fo, rememberSas as fp, stampEntry as fr, oneLine$1 as fs, HEAD as ft, updateStateLine as fu, Picker as fv, selectSession as fy, blastRows as g, dropStop as g_, ctrlEnterAction as ga, instApi as gb, wakeStatus as gc, notifyConnectionsChanged as gd, requestNote as gf, clearRightColumn as gg, atHaltPoint as gh, PlainFolderAsk as gi, verifyCell as gl, doorName as gm, otherPlace as gn, editedPlanOf as go, shareErrorText as gp, homeSay as gr, usePastSession as gs, useNodeMoves as gt, REPLIES_CHOICES as gu, onMac as gv, hasThumb as gy, blastFrom as h, dropGroup as h_, caretToEnd as ha, apiRaw as hb, onWakeStatus as hc, Connections as hd, removedToast$1 as hf, clampZoom as hg, startSavedRoute as hh, GitOptions as hi, usageCsv as hl, doorLine as hm, looksLike as hn, defaultStepFor as ho, shareClosed as hp, LATELY_KEY as hr, setSearchEnabled as hs, useChainRegistry as ht, DEFAULT_VOICE_CFG as hu, Kbd as hv, findByRef as hy, Flock as i, Dialog as i_, FOLDER_INIT as ia, experimentOn as ib, scanNote as ic, markCodemapSeen as id, liveInvite as if, ROUTE_FIT_MIN as ig, Popover as ih, openDefaultEditor as ii, projectsCsv as il, resetAllOverrides as im, armLanding as in, TextField as io, joinedText as ip, homeRowLine as ir, scopeChip as is, optimistic as it, expectUpdateRestart as iu, storedOn as iv, MAX_TITLE_LEN as iy, nextStepText as j, stepSkip as j_, newSessionResume as ja, relTime as jb, SB_ADVICE as jc, useAccountLoginWatch as jd, FAR_REACHABLE_HINT as jf, lineLayout as jg, FLYWAY_MIME as jh, addressedAll as ji, showWelcome as jl, poolsOf as jm, triesLabel as jn, perchWhy as jo, reducedMotion$2 as jp, defaultAgentName as jr, goPlan as js, pushUndo as jt, quoted as ju, refreshConfig as jv, SERVER_NO_SPLIT as jy, liveAllowState as k, stepFix as k_, newFolderBlockReason as ka, firstLine$3 as kb, OPT_HOW as kc, signInSteps as kd, FAR_ADD_LABEL as kf, intakeSize as kg, BLOCK_W as kh, SEND_PURPOSE as ki, SkyGuideButton as kl, USAGE_HOT as km, fixableNote as kn, lastRunWords as ko, leavePageOver as kp, CodingCli as kr, fetchLive as ks, popRedo as kt, normPhrase as ku, queryClient as kv, ASK_FIRST_DESC as ky, findTarget as l, askBehaviorsForBranch as l_, agentMissingReason as la, create as lb, uncheckedConfirm as lc, Appearance as ld, phoneLinkLine as lf, ZOOM_MAX as lg, SPRITE_H$1 as lh, useAutosave as li, sbVerdict as ll, setChordKey as lm, manyStartLabel as ln, toggleShelf as lo, newOpId as lp, placeWords$1 as lr, closePastSession as ls, ChainPanels as lt, updateAvailable as lu, useSettingsModel as lv, moveRefusal as ly, autoMode as m, deleteFlight as m_, cancelPlanRun as ma, api as mb, useVoiceWords as mc, InstallMissing as md, removeConfirmText as mf, centerOn as mg, watchMotion as mh, hasOwnRoute as mi, stateLabel$1 as ml, doorIcon as mm, batchTasks as mn, defaultChanged as mo, sasChanged as mp, withGivenBack as mr, searchStatusText as ms, useChainEntry as mt, AnswerBlock as mu, openerBehind as mv, useWsTerm as my, SkyDrawer as n, BehaviorsCard as n_, DESCRIBE_MAX_CHARS as na, deriveSessionState as nb, nextPassText as nc, viewTearProps as nd, keyConflicts as nf, PLACE_GAP as ng, powerLine as nh, summarySentence as ni, pct$1 as nl, keymapVersion as nm, KEEP_AS_IDEA as nn, kindName as no, isoSeconds as np, confirmButton as nr, changedSettings as ns, shelfPlanFor as nt, openWhatsNew as nu, SettingTextRow as nv, splitSuggestion as ny, tinted as o, ModalPortal as o_, START_LABEL as oa, useExperiments as ob, sizeText as oc, BUILTIN_PRESETS as od, memberStatus as of, SKY_GAP as og, useCancelAsk as oh, AutomationSwitch as oi, sbEmptyLine as ol, resetKeyOverride as om, registerLandingHost as on, catalogMatch as oo, jointPhase as op, mergeEntries as or, CONTINUE_LABEL as os, stopToOpen as ot, installPath as ou, SettingField as ov, hasPrSupport as oy, anchoredZonePath as p, controlFlight as p_, agentSwapLine as pa, ApiError as pb, talkHotkey as pc, useAct as pd, removalLines as pf, catalogFrame as pg, motionReduced as ph, TakeoffDialog as pi, stackPieces as pl, addsText as pm, useRoom as pn, chainRunFor as po, roleText as pp, tookWords as pr, searchStatus as ps, runWireIntent as pt, vLabel as pu, focusBackTarget as pv, windowName as py, atFit as q, saveTemplate as q_, shortPath as qa, itemFacts as qc, automationLine as qd, contractLineDiff as qf, skyIsNarrow as qg, NEW_SESSION_MIME as qh, FolderAids as qi, MODE_CHOICES as ql, autoLine$1 as qm, HomeRowWait as qn, RoutePickerView as qo, CHORDS as qp, CONCURRENCY_MIN as qr, groupFreesText as qs, removableBox as qt, ANSWERED_HOLD_MS$1 as qu, useGithubConnected as qv, effectiveViewMode as qy, folderErrorText as r, Confirm as r_, DESCRIBE_SLOW_MS as ra, viewPopoutSupported as rb, removedText as rc, onSessionRenamed as rd, leftLines as rf, QUICK_ADD_SIZE as rg, revealInSettings as rh, IntakeLane as ri, phaseLabels as rl, overlayOpen as rm, newSessionSubmit as rn, ChipRow as ro, joinPeerCode as rp, elapsedWords as rr, fetchSettingsSchema as rs, StopDialog as rt, clearUpdateRestart as ru, savedAt as rv, suggestionPill as ry, CoachTour as s, trapTab as s_, SUBMIT_ARM_MS as sa, inShell as sb, splitDismissed as sc, PRESETS_CHANGED as sd, memberUpdateChips as sf, SKY_MARGIN as sg, Bird as sh, HeadAction as si, sbNoteMeta as sl, restoreKeyOverrides as sm, MANY_PURPOSE as sn, onShelf as so, listenText as sp, needsYou as sr, CONTINUE_TITLE as ss, withSteps as st, restartLanded as su, SettingsCtx as sv, instances$2 as sy, DrawerBandTab as t, useNow as t_, DESCRIBE_CAP_MS as ta, useBehaviorsFocus as tb, needsPersonText as tc, useProseQuestions as td, joinedToast as tf, PALETTE_W as tg, placementApi as th, runBody as ti, paceWords as tl, keyOverridesSnapshot as tm, undoAt as tn, StopPalette as to, isCutOffInvite as tp, askingWords as tr, SEARCH_LIMIT as ts, orderedPlans as tt, withdrawPeerSession as tu, SettingSwitchRow as tv, splitGate as ty, openJoinFlock as u, fetchVerifyRepos as u_, agentModelChoices as ua, normAnswer as ub, usedAgo as uc, hereSession as ud, pinChoices as uf, ZOOM_MIN as ug, SPRITE_W$1 as uh, useCardWordSet as ui, scoreNote as ul, setKeyCombos as um, manyTitle as un, ROUTE_EDITS_KEY as uo, openProposals as up, replyLine as ur, fetchHandoff as us, SkyWires as ut, updateButtonLabel as uu, flashSaved as uv, popOutView as uy, classifyPath as v, moveStop as v_, effectiveProfileId as va, PICKED_STARTS_ON as vb, wakeSwitchLabel as vc, checkLabel as vd, rolloutRowText as vf, crowded as vg, collapseGroups as vh, nameClashText as vi, workBasisNote as vl, openDoor as vm, useLineGuesses as vn, editorTitle as vo, UsageHistoryBody as vp, openRoutes as vr, scheduleBody$1 as vs, useTourHooks as vt, loadVoicePrefs as vu, Switch as vv, rawUrl as vy, guardPill as w, setHalt as w_, homeRelative as wa, laneOfRoute as wb, useProjects as wc, identityLine as wd, unpinReplaces as wf, fitSelection as wg, sessionDiagram as wh, NEW_PURPOSE_PLAIN as wi, recentFirst as wl, useNeedsYou as wm, shouldGuess as wn, handoffLinks as wo, REPORTS_TABS as wp, rowSub as wr, buildSheet as ws, useChainMenu as wt, PRONOUNCE_MAX_CHARS as wu, chipClass as wv, behaviorSummary as wy, exemptSet as x, renameFlight as x_, folderReducer as xa, isShown$1 as xb, exportCsv as xc, SignInWindow as xd, syncDeviceLine as xf, fillWidth as xg, firstStepOf as xh, BOX_HINT_NAME as xi, workKpis as xl, hostVersion as xm, guessMayApply as xn, groundedIdOf as xo, fetchJobUsage as xp, ProductionForm as xr, scheduleWords as xs, stopTileBoxes as xt, saveVoicePrefs as xu, Row$2 as xv, useHub as xy, currentBreaches as y, patchStop as y_, elapsedLabel as ya, STOP_MIME as yb, lastSettingsScreen as yc, isRequiredCheck as yd, rotatedToast as yf, easeOut as yg, drawnCanvas as yh, useBaseBranches as yi, workCsv as yl, opensInReports as ym, GENERAL_SAYS as yn, groundedDiagram as yo, UsagePopoverBody as yp, IDEAS_KEY as yr, scheduleFromText as ys, groupByDevice as yt, localVoice as yu, Segment as yv, refreshHub as yy, zoneAddTell as z, Menu as z_, preferInstalled as za, QueryClientContext as zb, checksCell as zc, takePendingPeerJoin as zd, farConfirmLabel as zf, patchSkyLine as zg, INTAKE_OPEN_W as zh, routeWhose as zi, VISION_BREATH as zl, startableDevices as zm, learnRouter as zn, BIRD_LANE as zo, onHomeAt as zp, SKIP_PERMS_TITLE as zr, STATE_LABEL as zs, gestureFor as zt, defaultAnswer as zu, useAuthProfiles as zv, WORD_SET_LABELS as zy };
+export { sessionsOnWorktree as $, stepSkip as $_, plannedName as $a, windowKey as $b, SB_INTRO as $c, openConnectGitHub as $d, FAR_REACHABLE_LABEL as $f, lineLayout as $g, FLYWAY_MIME as $h, routeName as $i, GRID_LINE as $l, poolsOf as $m, CodeTreeRow as $n, sourcePlanId as $o, registerSkyHost as $p, loadAgentRows as $r, waiveZone as $s, clickSelect as $t, wakeError as $u, refreshConfig as $v, toClose as $y, autoMode as A, useModalFocus as A_, cancelPlanRun as Aa, ASK_FIRST_DESC as Ab, uncheckedConfirm as Ac, Appearance as Ad, phoneLinkLine as Af, SKY_MODES$1 as Ag, HINGE$1 as Ah, hasOwnRoute as Ai, sbVerdict as Al, setChordKey as Am, batchTasks as An, defaultChanged as Ao, newOpId as Ap, withGivenBack as Ar, searchStatus as As, useChainEntry as At, updateAvailable as Au, useSettings as Av, firstLine$3 as Ax, dropPinBody as Ay, guardPill as B, moveStop as B_, homeRelative as Ba, WORD_SET_LABELS as Bb, lastSettingsScreen as Bc, isRequiredCheck as Bd, rotatedToast as Bf, crowded as Bg, collapseGroups as Bh, NEW_PURPOSE_PLAIN as Bi, workCsv as Bl, opensInReports as Bm, shouldGuess as Bn, handoffLinks as Bo, UsagePopoverBody as Bp, rowSub as Br, browserOrder as Bs, useChainMenu as Bt, localVoice as Bu, Switch as Bv, keepPreviousData as Bx, keptPinLine as By, CoachTour as C, useNow as C_, SUBMIT_ARM_MS as Ca, useHubDevices as Cb, ownLine as Cc, viewTearProps as Cd, keyConflicts as Cf, PALETTE_W as Cg, placementApi as Ch, HeadAction as Ci, pct$1 as Cl, keymapVersion as Cm, MANY_PURPOSE as Cn, onShelf as Co, isoSeconds as Cp, needsYou as Cr, CONTINUE_LABEL as Cs, withSteps as Ct, openWhatsNew as Cu, SettingSwitchRow as Cv, newStep as Cx, ACTION_LABEL as Cy, JoinFlock as D, ModalFocus as D_, agentPickNote as Da, orphanPlans as Db, sizeText as Dc, BUILTIN_PRESETS as Dd, memberStatus as Df, SKY_DRAWER_KEY as Dg, liveBoxParts as Dh, Empty as Di, sbEmptyLine as Dl, resetKeyOverride as Dm, overMaxWords as Dn, addedToRouteText as Do, jointPhase as Dp, replyOpen as Dr, fetchHandoff as Ds, handoffWires as Dt, installPath as Du, SECRET_MASK as Dv, toneClass as Dx, ageText$2 as Dy, openJoinFlock as E, Dialog as E_, agentModelChoices as Ea, nextNeedingYou as Eb, sessionLabel as Ec, serverNow as Ed, matchText as Ef, ROUTE_FIT_MIN as Eg, Popover as Eh, useCardWordSet as Ei, prsFailingCell as El, resetChordOverride as Em, manyTitle as En, ROUTE_EDITS_KEY as Eo, jointPath as Ep, replyLine as Er, closePastSession as Es, SkyWires as Et, UPDATE_MODES as Eu, storedOn as Ev, routeOfLane as Ex, TIDY_INTRO as Ey, currentBreaches as F, controlFlight as F_, elapsedLabel as Fa, teamRunCaps as Fb, useVoiceWords as Fc, InstallMissing as Fd, removeConfirmText as Ff, catalogFrame as Fg, motionReduced as Fh, useBaseBranches as Fi, stateLabel$1 as Fl, doorIcon as Fm, GENERAL_SAYS as Fn, groundedDiagram as Fo, sasChanged as Fp, IDEAS_KEY as Fr, scheduleBody$1 as Fs, groupByDevice as Ft, AnswerBlock as Fu, focusBackTarget as Fv, noteServerHome as Fx, forgetAllBody as Fy, liveAllowState as G, saveStop as G_, newFolderBlockReason as Ga, openSettings as Gb, useProjects as Gc, identityLine as Gd, unpinReplaces as Gf, fitRoute as Gg, loopStepTo as Gh, SEND_PURPOSE as Gi, recentFirst as Gl, needsYouTitles as Gm, fixableNote as Gn, lastRunWords as Go, REPORTS_TABS as Gp, CodingCli as Gr, fetchFileView as Gs, popRedo as Gt, PRONOUNCE_MAX_CHARS as Gu, Chip as Gv, require_react_dom as Gx, removeAllLabel as Gy, isGreenDeny as H, patchStopGroup as H_, leafName as Ha, errorPop as Hb, exportCsv as Hc, SignInWindow as Hd, syncDeviceLine as Hf, estimateLine as Hg, findNode as Hh, NO_DEFAULT_ROUTE as Hi, workKpis as Hl, hostVersion as Hm, joinTokens as Hn, isFreeRun as Ho, fetchJobUsage as Hp, queueAge as Hr, addZone as Hs, StopShelf as Ht, saveVoicePrefs as Hu, Field as Hv, QueryClientProvider as Hx, pinKeptLine as Hy, effectiveTests as I, deleteFlight as I_, enterAction as Ia, useNotifyConfig as Ib, onWakeStatus as Ic, Connections as Id, removedToast$1 as If, centerOn as Ig, watchMotion as Ih, BOX_HINT_LINES as Ii, usageCsv as Il, doorLine as Im, GUESS_DEBOUNCE_MS as In, groundedFlights as Io, shareClosed as Ip, IDEAS_PATH as Ir, scheduleFromText as Is, SkyChain as It, DEFAULT_VOICE_CFG as Iu, openerBehind as Iv, pathLeaf as Ix, forgetBody as Iy, peeksOf as J, startFlightOn as J_, openingMode as Ja, effectiveViewMode as Jb, HINT_OFF as Jc, sameAccountText as Jd, ANYWHERE_LABEL as Jf, grownOver as Jg, askRetries as Jh, addressedBody as Ji, noteSent as Jl, DEFAULT_WORKERS_MODEL as Jm, tryAgain as Jn, planToSave as Jo, openReports as Jp, SignInTerm as Jr, goPlan as Js, undoAction as Jt, PHRASE_KINDS as Ju, Icon as Jv, seenOf as Jy, nextStep as K, setHalt as K_, newFolderGate as Ka, showSettingsPlace as Kb, useSentBack as Kc, loginClosePath as Kd, updateAllLine as Kf, fitSelection as Kg, sessionDiagram as Kh, SEND_TITLE as Ki, setAskFirst as Kl, useNeedsYou as Km, markDone as Kn, needsSession as Ko, REPORTS_TAB_LABEL as Kp, MANAGE_KEY as Kr, fetchLive as Ks, popUndo as Kt, normalizePronounce as Ku, chipClass as Kv, require_react as Kx, removedLine as Ky, exemptSet as L, dropGroup as L_, folderReducer as La, useOutbox as Lb, wakeStatus as Lc, notifyConnectionsChanged as Ld, requestNote as Lf, clampZoom as Lg, startSavedRoute as Lh, BOX_HINT_NAME as Li, verifyCell as Ll, doorName as Lm, guessMayApply as Ln, groundedIdOf as Lo, shareErrorText as Lp, ProductionForm as Lr, scheduleProblem as Ls, stopTileBoxes as Lt, REPLIES_CHOICES as Lu, Kbd as Lv, splitPath as Lx, heldLine$2 as Ly, blastRows as M, fetchVerifyRepos as M_, ctrlEnterAction as Ma, SERVER_NO_SPLIT as Mb, whyLine as Mc, GuestLinks as Md, plausibleCode as Mf, ZOOM_MIN as Mg, SPRITE_W$1 as Mh, PlainFolderAsk as Mi, sentBackCell as Ml, setRebindCapturing as Mm, otherPlace as Mn, editedPlanOf as Mo, reconnectKind as Mp, homeSay as Mr, setSearchEnabled as Ms, useNodeMoves as Mt, updateModeOf as Mu, flashSaved as Mv, pathBasename as Mx, emptyAllBody as My, changedUnder as N, DEFAULT_SESSION as N_, describeBlockReason as Na, SERVER_NO_TOGETHER as Nb, micDiagnostics as Nc, errText$4 as Nd, readmittedLines as Nf, assignSpots as Ng, StopIcon as Nh, WorksIn as Ni, sentBackCsv as Nl, subscribeKeymap as Nm, placeWords as Nn, editorLabel as No, rememberSas as Np, inOrder$1 as Nr, usePastSession as Ns, useSkyWiring as Nt, updateStateLine as Nu, noteTouched as Nv, relTime as Nx, emptyAllLabel as Ny, KIND_GLYPH as O, ModalPortal as O_, agentSignedOutLine as Oa, planForSession as Ob, splitDismissed as Oc, PRESETS_CHANGED as Od, memberUpdateChips as Of, SKY_GAP as Og, useCancelAsk as Oh, StopCatalogBody as Oi, sbNoteMeta as Ol, restoreKeyOverrides as Om, useManyLines as On, buildingRoute as Oo, listenText as Op, stampEntry as Or, handoffCreateBody as Os, HEAD as Ot, restartLanded as Ou, SettingField as Ov, stateWord$1 as Ox, dropGroupBody as Oy, classifyPath as P, attachGrounded as P_, effectiveProfileId as Pa, askFirstApplies as Pb, talkHotkey as Pc, useAct as Pd, removalLines as Pf, boundsOf as Pg, prefersReducedMotion as Ph, nameClashText as Pi, stackPieces as Pl, addsText as Pm, useLineGuesses as Pn, editorTitle as Po, roleText as Pp, openRoutes as Pr, defaultSchedule as Ps, useTourHooks as Pt, vLabel as Pu, Picker as Pv, agentName as Px, emptyBody as Py, scopeRequests as Q, stepRetry as Q_, planNoteFor as Qa, useUi as Qb, SB_ADVICE as Qc, useAccountLoginWatch as Qd, FAR_REACHABLE_HINT as Qf, lerpCamera as Qg, CAM_EASE_MS as Qh, newRouteWhy as Qi, showWelcome as Ql, fiveHourOf as Qm, shownProfile as Qn, savedWords as Qo, reducedMotion$2 as Qp, agentRowFor as Qr, setExempt as Qs, addSelection as Qt, quoted as Qu, refreshAuthProfiles as Qv, teardownLeft as Qy, feedState as R, dropStop as R_, hasTypedDraft as Ra, topBoxDraft as Rb, wakeSwitchHint as Rc, runTest as Rd, rolloutLine as Rf, clearRightColumn as Rg, atHaltPoint as Rh, BOX_PLACEHOLDER as Ri, weeklyFacts as Rl, inDoorOrder as Rm, placeChips as Rn, groundedKey as Ro, syncedText as Rp, rowGlyph as Rr, scheduleWords as Rs, TileIcon as Rt, dictHint as Ru, onMac as Rv, lacksWords as Rx, keptHead as Ry, tinted as S, OverflowMenu as S_, START_LABEL as Sa, useHub as Sb, nextPassText as Sc, useProseQuestions as Sd, joinedToast as Sf, PALETTE_MIN as Sg, peerHeadline as Sh, AutomationSwitch as Si, paceWords as Sl, keyOverridesSnapshot as Sm, registerLandingHost as Sn, catalogMatch as So, isCutOffInvite as Sp, mergeEntries as Sr, withBrowserValues as Ss, stopToOpen as St, withdrawPeerSession as Su, SettingNumberRow as Sv, isShown$1 as Sx, useUsage as Sy, findTarget as T, Confirm as T_, agentMissingReason as Ta, behaviorSummary as Tb, scanNote as Tc, markCodemapSeen as Td, liveInvite as Tf, QUICK_ADD_SIZE as Tg, revealInSettings as Th, useAutosave as Ti, projectsCsv as Tl, resetAllOverrides as Tm, manyStartLabel as Tn, toggleShelf as To, joinedText as Tp, placeWords$1 as Tr, ageText$1 as Ts, ChainPanels as Tt, expectUpdateRestart as Tu, savedAt as Tv, laneOfRoute as Tx, KIND_LABEL$2 as Ty, isTestPath as U, renameFlight as U_, matchFolderInSentence as Ua, copyText as Ub, setReportCsv as Uc, agentDisplayName as Ud, syncLabel as Uf, fillWidth as Ug, firstStepOf as Uh, ROUTE_SAID_KEY as Ui, workQuery as Ul, subscribeHost as Um, tokenize as Un, isGroundedKey as Uo, scheduledJobRows as Up, setCapped as Ur, allowPath as Us, sessionDragData as Ut, voiceAudioCtx as Uu, Row$2 as Uv, useQueryClient as Ux, putBackLine as Uy, isGreen as V, patchStop as V_, keptStill as Va, setCardWordSet as Vb, rememberSettingsScreen as Vc, useSetup as Vd, routeCode as Vf, easeOut as Vg, drawnCanvas as Vh, NEW_TITLE as Vi, workEmptyLine as Vl, extActivationError as Vm, FlagChips as Vn, isDefaultEditor as Vo, ScheduledJobsTable as Vp, rowTone as Vr, buildSheet as Vs, SaveRouteAsk as Vt, onVoicePrefs as Vu, Segment as Vv, QueryClientContext as Vx, leftRunningLine as Vy, keepOutWarn as W, savePlan as W_, mayTakeOpeningFocus as Wa, DEFAULT_SETTINGS_SCREEN as Wb, useOptimizer as Wc, closeLoginTerminal as Wd, thisDeviceLine as Wf, fitCamera as Wg, loopSlotAfter as Wh, ROUTE_SAYS as Wi, loadSent as Wl, openSession$2 as Wm, REASON_LABEL as Wn, isRemoveKey as Wo, REPORTS_LEDE as Wp, AgentFlagsField as Wr, askPlan as Ws, useShelfPick as Wt, PRONOUNCE_MAX as Wu, RowExtrasContext as Wv, require_jsx_runtime as Wx, readyHead as Wy, planScope as X, stepDone as X_, planGatePath as Xa, lastNewSessionChoice as Xb, OPT_HOW as Xc, signInSteps as Xd, FAR_ADD_LABEL as Xf, intakeFrame as Xg, BLOCK_H as Xh, defaultRouteFor as Xi, SkyGuideButton as Xl, FLOCK_KEYS as Xm, accountFace as Xn, runChip as Xo, leavePageOver as Xp, runVerdict as Xr, removeZone as Xs, NO_SELECTION as Xt, normPhrase as Xu, fetchSettingsDoc as Xv, strayBody as Xy, planProgress as Y, startGrounded as Y_, planFolderReducer as Ya, forgetNewSessionProfile as Yb, HINT_ON as Yc, signInLink as Yd, FAR_ADD_HINT as Yf, inSky as Yg, flightAsk as Yh, boxHintShown as Yi, SkyGuide as Yl, DEFAULT_WORKERS_TEMPLATE as Ym, useCouldntDo as Yn, readRouteEdits as Yo, useReportsTab as Yp, installAgent as Yr, previewZone as Ys, MARQUEE_MIN as Yt, applyVoiceView as Yu, InfoTip as Yv, selectAllSafe as Yy, reverseIndex as Z, stepFix as Z_, planInPlace as Za, pageShown as Zb, RANGE_WORDS as Zc, termStateText as Zd, FAR_CONFIRM_TITLE as Zf, intakeSize as Zg, BLOCK_W as Zh, namesAnd as Zi, SHOW_WELCOME_AGAIN as Zl, USAGE_HOT as Zm, roomPickFor as Zn, savedStopOrder as Zo, openRoutesView as Zp, AgentCard as Zr, searchCode as Zs, SKY_TOOLS as Zt, phraseError as Zu, queryClient as Zv, teardownHead as Zy, DrawerBandTab as _, spotNear as __, DESCRIBE_CAP_MS as _a, hasThumb as _b, ledgerRowFacts as _c, useOneCount as _d, fmtCountdown as _f, NOTE_MAX as _g, capsHeadline as _h, runBody as _i, lastMergeCell as _l, comboLabel as _m, undoAt as _n, StopPalette as _o, exportDoneText as _p, askingWords as _r, SCHEMA_KEY as _s, orderedPlans as _t, isPeerRow as _u, templatesNow as _v, instApi as _x, usePeerLinks as _y, dropKeptNote as a, objectFrame as a_, unknownName as aa, hasPrSupport as ab, agoText as ac, answerLine as ad, PEER_JOIN_EVENT as af, INTAKE_MIN_H as ag, deviceApi as ah, AddRepoFlow as ai, basisNote as al, keptHomeMode as am, nodeById as an, remoteBranchName as ao, farConfirmBody as ap, takeAccountsIntent as ar, ScheduleWhen$1 as as, SkySelectionBar as at, VIEWS_LINE as au, ungroupStops as av, experimentOn as ax, reprobeDoctor as ay, Flock as b, withLiveFlights as b_, FOLDER_INIT as ba, refreshHub as bb, needsConfirm as bc, saveProseQuestions as bd, joinSettingsNote as bf, PALETTE_H as bg, logLine$1 as bh, openDefaultEditor as bi, optHead as bl, getKeyOverride as bm, armLanding as bn, TextField as bo, inviteMessage as bp, homeRowLine as br, fetchSettingsSchema as bs, optimistic as bt, shareableSessions as bu, ChoiceControl as bv, STOP_MIME as bx, useTestPlans as by, endLeftRunning as c, pickThisSession as c_, insertSaved as ca, moveErrorText as cb, cleanupModeOf as cc, saveProduction as cd, MAKE_REACHABLE_TEXT as cf, INTAKE_W as cg, AgentLogo as ch, CONCURRENCY_MAX as ci, fmtDate as cl, openHome as cm, rectFrom as cn, sessionsInRepo as co, farSafetyLine as cp, useComeBack as cr, openFolderPicker as cs, FIT_MIN_Z as ct, hasSyncedAgentStep as cu, useMenuTrigger as cv, inShell as cx, useConfig as cy, putBackHeld as d, rightColumn as d_, MissingFolderRow as da, popOutView as db, failSentence as dc, useServerCards as dd, addPairedNote as df, LANDING_MAX as dg, useAddComputerOpen as dh, SPLIT_MIN as di, fmtHours as dl, takeHomeNew as dm, screenToPlane as dn, takenNames as do, baseName$2 as dp, pressEnter as dr, stateChipClass as ds, legibleFit as dt, flightChip as du, ensureTemplates as dv, normAnswer as dx, useExtensions as dy, linePerched as e_, routeSaysShown as ea, splitGate as eb, AUTO_TIDY_CHIP as ec, wakeName as ed, GATE_ON_NOTE as ef, FULL_DETAIL_LODS as eg, resetWord as eh, SKIP_PERMS_LABEL as ei, SPLIT_LABEL as el, HOME_WINDOW as em, deleteFor as en, prNeedsGithubReason as eo, FAR_TURN_ON_BODY as ep, fetchFits as er, triggerHeadFor as es, snapStale as et, OVERVIEW_EMPTY_ACTION as eu, tackOn as ev, findPlan as ex, refreshExtensions as ey, removeReady as f, sameCamera as f_, matchPicker as fa, reopenFromList as fb, groupFreesText as fc, answerLog as fd, admitLine as ff, LANDING_MIN as fg, joinable as fh, clampConcurrency as fi, fmtTokensShort as fl, useHomeOver as fm, select as fn, templateFromForm as fo, carrierText as fp, useTopBoxFiles as fr, DRILL_EVENT as fs, lineShown as ft, headChip as fu, hasSchedule as fv, memoryConfirmDeps as fx, useFlightKinds as fy, useLeftovers as g, skyLineTitles as g_, accountSetter as ga, findByRef as gb, kindLabel$1 as gc, useLiveCards as gd, candidateNote as gf, NOTE_H as gg, autoTaskText as gh, oneForAllLane as gi, itemTitle as gl, chordShadowedBy as gm, toggleLine as gn, useClickOrDouble as go, disableConfirmText as gp, applyLive as gr, searchIndex as gs, inspectorDef as gt, fetchPeerSessions as gu, templateScheduleLine as gv, apiRaw as gx, useInstances as gy, trashStray as h, skyIsNarrow as h_, ModelRow as ha, useWsTerm as hb, isUnchecked as hc, ONE_LIST_KEY as hd, candidateBlocker as hf, NEW_SESSION_MIME as hg, autoLine$1 as hh, localItems as hi, itemLead as hl, chordKeyFor as hm, stopSelection as hn, PathField as ho, defaultMirrorBranch as hp, HOME_LIMIT as hr, openTarget as hs, NEW_ROUTE_STARTS_ON as ht, canShare as hu, saveTemplate as hv, api as hx, useGithubConnected as hy, dropKeptGroup as i, nearLines as i_, startNote as ia, PR_FALLBACK_HINT as ib, STATE_LABEL as ic, PRODUCTION_WORDS as id, takePendingDevicesFocus as if, INTAKE_MAX_W as ig, linkedDevices as ih, NewTicketPane as ii, WORK_RANGES as il, keepHomeMode as im, mergeTargetAt as in, rememberedProfileVerdict as io, anywhereWarn as ip, CheckRow as ir, chainGraph as is, Loading as it, STOP_TEST as iu, tackOnSteps as iv, viewPopoutSupported as ix, refreshUsage as iy, blastFrom as j, askBehaviorsForBranch as j_, caretToEnd as ja, ASK_FIRST_LABEL as jb, usedAgo as jc, hereSession as jd, pinChoices as jf, ZOOM_MAX as jg, SPRITE_H$1 as jh, GitOptions as ji, scoreNote as jl, setKeyCombos as jm, looksLike as jn, defaultStepFor as jo, openProposals as jp, LATELY_KEY as jr, searchStatusText as js, useChainRegistry as jt, updateButtonLabel as ju, useSettingsModel as jv, humanSize$1 as jx, emptiedLine as jy, anchoredZonePath as k, trapTab as k_, agentSwapLine as ka, planName as kb, summaryLine as kc, loadUserPresets as kd, pasteJoinBody as kf, SKY_MARGIN as kg, Bird as kh, TakeoffDialog as ki, sbShare as kl, sameCombo as km, useRoom as kn, chainRunFor as ko, mirrorStatusText as kp, tookWords as kr, oneLine$1 as ks, runWireIntent as kt, runFailText as ku, SettingsCtx as kv, errMsg as kx, dropNoteBody as ky, forgetLost as l, pinnedPositions as l_, FolderAids as la, moveRefusal as lb, collectedText as lc, storedAnswer as ld, ROTATE_TOKENS_LABEL as lf, LANDING_H as lg, agentPickerItem as lh, CONCURRENCY_MIN as li, fmtDay as ll, peekHomeAt as lm, removableBox as ln, shortPath as lo, CONTRACT_TEMPLATE as lp, HomeRowWait as lr, RoutePickerView as ls, atFit as lt, readinessLine as lu, Button as lv, isDevShell as lx, useDevices as ly, saveKeptWork as m, skyDrawerOpen as m_, AgentFields as ma, windowName as mb, humanBytes as mc, ANSWERED_HOLD_MS$1 as md, automationLine as mf, LINES_LEFT as mg, askedHereBody as mh, defaultLaneFor as mi, itemFacts as ml, CHORDS as mm, selectionEmpty as mn, worktreeClampReason as mo, contractLineDiff as mp, useFileDropTextarea as mr, openSettingRow as ms, shownCount as mt, MODE_CHOICES as mu, runProblem as mv, ApiError as mx, useFlights as my, discardKeptWork as n, lodFor as n_, sendInsteadText as na, suggestionPill as nb, AUTO_TIDY_LABEL as nc, MIC_CONSTRAINTS as nd, DEVICES_FOCUS_EVENT as nf, INTAKE_KEY as ng, weekOf as nh, Modal as ni, STATUS_WORDS as nl, dockHome as nm, isStopNode as nn, provisionBlockReason as no, anywhereLine as np, FinishSetupCount as nr, NODE_H as ns, zoneDoc as nt, OVERVIEW_EMPTY_LEAD as nu, tackOnParallel as nv, useBehaviorsFocus as nx, refreshProviders as ny, dropKeptPin as o, paletteFrame as o_, PlanFirstRow as oa, inUseOthers as ob, atRiskLine as oc, defaultAnswer as od, takePendingPeerJoin as of, INTAKE_MIN_W as og, deviceLabel as oh, RepoEditor as oi, checksCell as ol, onHomeAt as om, planeToScreen as on, selectAllText as oo, farConfirmLabel as op, JointCheck as or, scheduleName$1 as os, moveSelectedStops as ot, VISION_BREATH as ou, Tooltip as ov, useExperiment as ox, useAgentChoices$1 as oy, retryTeardown as p, screenBoxCovers as p_, useFolderLookups as pa, selectSession as pb, groupItems as pc, subscribeAnswers as pd, admitToast as pf, LANDING_W as pg, AUTO as ph, clampSplit as pi, fmtWhen as pl, takeHeldKeys as pm, selectLines as pn, templateNameTaken as po, connectedText as pp, attachedRefs as pr, landOnHit as ps, shortNote as pt, pinFairShare as pu, runInfoFor as pv, sleptLine as px, useFlightPlans as py, nextStepText as q, setIntakeDefault as q_, newSessionResume as qa, displayName as qb, AFTER_PHASES as qc, loginTerminalPath as qd, ANYWHERE_HINT as qf, groundedLanding as qg, askOffers as qh, addressedAll as qi, clockWords$1 as ql, ASK_WORKERS_KEYS as qm, triesLabel as qn, perchWhy as qo, REPORTS_TITLE as qp, defaultAgentName as qr, fetchSnapshot as qs, pushUndo as qt, BUILTIN_VOICE_WORDS as qu, Card as qv, resultLine as qy, dismissTeardown as r, menuSpot as r_, sentToWords as ra, MAX_TITLE_LEN as rb, KIND_ONE as rc, startWavRecording as rd, joinPeerInvite as rf, INTAKE_MAX_H as rg, otherComputers as rh, LEGACY_SCREEN_TABS as ri, USAGE_RANGES as rl, homeLeftAway as rm, loadSkyTool as rn, readyAgentFor as ro, anywherePollMs as rp, FinishSetupRow as rr, PITCH_X as rs, MessageThread as rt, SKY_LINE as ru, tackOnPlan as rv, deriveSessionState as rx, refreshTraffic as ry, emptyHeld as s, patchSkyLine as s_, TaskField as sa, instances$2 as sb, canRemove as sc, productionQuestion as sd, FAR_SUMMARY as sf, INTAKE_OPEN_W as sg, startableDevices as sh, CONCURRENCY_DEFAULT as si, fmtClock as sl, onHomeNew as sm, pruneSelection as sn, sessionsInFolder as so, farInviteLine as sp, COME_BACK_KEY as sr, scheduledActions as ss, SkyLine as st, VISION_PARTS as su, Menu as sv, useExperiments as sx, useAuthProfiles as sy, closeLeftovers as t, loadSkyLayout as t_, routeWhose as ta, splitSuggestion as tb, AUTO_TIDY_HELP as tc, wordsFrom as td, turnGateOn as tf, GROUNDED_HIDDEN_LINE as tg, usagePopoverModel as th, SKIP_PERMS_TITLE as ti, SPLIT_ROWS as tl, closeHomeOver as tm, gestureFor as tn, preferInstalled as to, FAR_TURN_ON_TITLE as tp, learnRouter as tr, BIRD_LANE as ts, zoneAddTell as tt, OVERVIEW_EMPTY_DETAIL as tu, tackOnNew as tv, openBehaviors as tx, refreshInstances as ty, putAwayKeptWork as u, renameSkyLine as u_, FolderField as ua, othersText as ub, confirmText as uc, useProjectProduction as ud, SYNC_RESUME as uf, LANDING_KEY as ug, openAddComputer as uh, SPLIT_DEFAULT as ui, fmtDur as ul, takeHomeAt as um, saveSkyTool as un, startPlanRun as uo, PEER_LIVE_EVENTS as up, codesOnly as ur, StateChip$1 as us, atGlance as ut, runTemplateNow as uu, btnClass as uv, create as ux, useDoctor as uy, SkyDrawer as v, tidySkyLayout as v_, DESCRIBE_MAX_CHARS as va, humanSize as vb, logLine as vc, openAsk as vd, formatCode as vf, NOTE_MIN as vg, credChips as vh, summarySentence as vi, liveFacts as vl, comboProblem as vm, KEEP_AS_IDEA as vn, kindName as vo, exportErrorText as vp, confirmButton as vr, SEARCH_LIMIT as vs, shelfPlanFor as vt, mineLine as vu, templatesTarget as vv, toast as vx, useProviderCaps as vy, TOUR_REVEAL as w, BehaviorsCard as w_, advancedSummary as wa, useHubUi as wb, removedText as wc, onSessionRenamed as wd, leftLines as wf, PLACE_GAP as wg, powerLine as wh, WorkGroup as wi, phaseLabels as wl, overlayOpen as wm, ManyLines as wn, savedChainLabel as wo, joinPeerCode as wp, newRequestId as wr, CONTINUE_TITLE as ws, withoutSteps as wt, clearUpdateRestart as wu, SettingTextRow as wv, LANE_ORDER as wx, FORGET_TITLE as wy, birdSprite as x, zoomAt as x_, PLAN_FOLDER_NONE as xa, remoteItems as xb, needsPersonText as xc, useAskPopup as xd, joinableCandidates as xf, PALETTE_MAX as xg, moveWithAsk as xh, useWaiting as xi, paceTone as xl, hasOverrides as xm, dropLanding as xn, LaneRoutePicker as xo, inviteOpensText as xp, legRowTitle as xr, scopeChip as xs, optimisticDelete as xt, theirsLine as xu, SettingChoiceRow as xv, canFixStep as xx, useTraffic as xy, folderErrorText as y, toPlane as y_, DESCRIBE_SLOW_MS as ya, rawUrl as yb, modeChoices as yc, saveAskPopup as yd, joinLine as yf, NOTE_W as yg, gpuLine as yh, IntakeLane as yi, miniLine as yl, defaultCombosFor as ym, newSessionSubmit as yn, ChipRow as yo, inviteExpiryText as yp, elapsedWords as yr, changedSettings as ys, StopDialog as yt, sharePeerSession as yu, setExperiment as yv, PICKED_STARTS_ON as yx, useSettingsDoc as yy, findPattern as z, getIntakeDefault as z_, homeOrAbove as za, WORD_SETS as zb, wakeSwitchLabel as zc, checkLabel as zd, rolloutRowText as zf, closeSkyWindows as zg, birdPerch as zh, NEW_PURPOSE as zi, workBasisNote as zl, openDoor as zm, selectedChip as zn, groundedShown as zo, UsageHistoryBody as zp, rowHead as zr, scheduledLine as zs, pillAimer as zt, loadVoicePrefs as zu, platformKeys as zv, useQuery as zx, keptLeft as zy };

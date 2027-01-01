@@ -38,6 +38,7 @@ import os
 from typing import Any, Optional
 
 from backend import git_auth_hints
+from backend import gitutil as _gitutil
 from backend.session.git.remote_url import (
     is_local_path,
     parse_remote,
@@ -277,10 +278,11 @@ async def run_network_git(
         "stdin": asyncio.subprocess.DEVNULL,
         "stdout": asyncio.subprocess.PIPE,
         "stderr": asyncio.subprocess.PIPE,
-        "env": headless_git_env(env),
+        "env": _gitutil.safe_env(headless_git_env(env)),
     }
     if cwd is not None:
         kwargs["cwd"] = cwd
+    args = tuple(_gitutil.pin_argv(args))
     proc = await asyncio.create_subprocess_exec(*args, **kwargs)
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)

@@ -71,7 +71,16 @@ def test_fetch_branches_argv_is_fetch_prune(monkeypatch):
 
     monkeypatch.setattr(worktree_git.subprocess, "run", _capture)
     fetch_branches("/repo/x")
-    assert seen["argv"] == ["git", "-C", "/repo/x", "fetch", "--prune"]
+    # --no-prune-tags (judge 17, Z1): a person's pruneTags never takes
+    # their tags with the pruned remote-tracking refs.
+    assert seen["argv"] == [
+        "git",
+        "-C",
+        "/repo/x",
+        "fetch",
+        "--no-prune-tags",
+        "--prune",
+    ]
 
 
 # ---------------------------------------------------------------------------

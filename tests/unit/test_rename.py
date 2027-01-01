@@ -509,6 +509,8 @@ def test_a_failing_store_never_stops_the_rename(monkeypatch):
 # --------------------------------------------------------------------------- #
 #: Config-dir JSON files that are NOT keyed by session title, and why.
 NOT_SESSION_KEYED = {
+    "left_running.json": "what a closed session left running (core.session_reap.note_left): rows keyed by pid and start time; the title is the closed session's name as it was, said in the row, not a key",
+    "held.json": "a held folder's own record in the holding folder (core.holding): keyed by the held id, with the path it came from; no title is a key",
     "decisions.json": "dismissed decision-card ids (core.decisions): hashes of the ask, kept 14 days; no title is a key",
     "carry.json": "how far looks good goes (core.carry): rules keyed by project (repo slug or folder) and chips keyed by check-card id; no title is a key",
     "away.json": "While you were away (core.away): when the person last gave input, the last absence, and the sessions that landed with when; a record of what happened, read only for sessions that still exist under that name, no title is a key",

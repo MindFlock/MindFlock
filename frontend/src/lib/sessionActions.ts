@@ -483,6 +483,67 @@ export function folderInUse(err: unknown): string[] | null {
   return Array.isArray(body.sessions) ? body.sessions.map(String) : [];
 }
 
+export interface ShellBusy {
+  programs: string[];
+  detached: string[];
+  /** Everything that would keep running in the folder that moves. */
+  here: string[];
+  /** Of `here`, what MindFlock didn't start (judge 17, Z2): never
+   * signalled. */
+  others?: string[];
+}
+
+/** What a 409 "shell busy" names: the programs the Shell tab still runs (a
+ * Delete ends them only on "End them and delete") and those detached on
+ * purpose (nohup, setsid: never signalled, they keep running) — or a 409
+ * "in use": programs MindFlock didn't start work in the folder (judge 17,
+ * Z2). Null for any other error. */
+export function shellBusy(err: unknown): ShellBusy | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const body = err.body as { error?: unknown; programs?: unknown; detached?: unknown; here?: unknown; others?: unknown } | null;
+  if (!body || (body.error !== "shell busy" && body.error !== "in use")) return null;
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  return { programs: list(body.programs), detached: list(body.detached), here: list(body.here), others: list(body.others) };
+}
+
+/** The programs a 409 "in use" names (a Move to Trash over a folder others
+ * work in, judge 17, Z2), or null for any other error. */
+export function inUseOthers(err: unknown): string[] | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const body = err.body as { error?: unknown; others?: unknown } | null;
+  if (!body || body.error !== "in use" || !Array.isArray(body.others)) return null;
+  return body.others.map(String);
+}
+
+/** The sentence about programs MindFlock didn't start in a folder that is
+ * about to move (judge 17, Z2): they are named, never ended. */
+export function othersText(names: string[]): string {
+  return "Also in use by programs MindFlock didn't start: " + names.join(", ") + ". They keep running; the folder moves under them.";
+}
+
+/** Only programs MindFlock didn't start: the card's button is "Delete
+ * anyway" (nothing of the session's to end). */
+export function onlyOthers(busy: ShellBusy): boolean {
+  const others = busy.others ?? [];
+  return !!others.length && !busy.programs.length && !(busy.here ?? []).some((h) => !others.includes(h));
+}
+
+/** The "shell busy" card's words: what still runs is the person's; what
+ * would keep running in the folder that moves is named too (judge 15); and
+ * what MindFlock didn't start (judge 17). */
+export function shellBusyText(busy: ShellBusy): string {
+  const others = busy.others ?? [];
+  const here = (busy.here ?? []).filter((h) => !others.includes(h));
+  const parts: string[] = [];
+  if (busy.programs.length || (!here.length && !others.length))
+    parts.push("Its Shell tab is still running " + (busy.programs.length ? busy.programs.join(", ") : "programs") + ". They're yours: Delete ends them only if you say so.");
+  if (here.length)
+    parts.push(here.join(", ") + (here.length === 1 ? " is" : " are") + " still running in this folder, and would keep writing into it in the Trash. Delete ends " + (here.length === 1 ? "it" : "them") + " only if you say so.");
+  if (others.length) parts.push(othersText(others));
+  if (busy.detached.length) parts.push(busy.detached.join(", ") + " was detached to keep running, so it keeps running either way.");
+  return parts.join(" ");
+}
+
 /** "Folder in use by a, b. Close those first." — one sentence, shared by the
  * row's inline card, the corner card and the bulk bar. */
 export function folderInUseText(titles: string[]): string {
@@ -734,8 +795,9 @@ async function endOne(kind: EndKind, title: string, out: EndManyResult, deleteBr
     out.kept += r?.children?.length || 0;
   } catch (err) {
     const held = folderInUse(err);
+    const busy = shellBusy(err);
     if (held) out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
-    out.failed.push({ title, why: held ? folderInUseText(held) : errMsg(err) });
+    out.failed.push({ title, why: held ? folderInUseText(held) : busy ? shellBusyText(busy) : errMsg(err) });
   }
 }
 
@@ -874,6 +936,12 @@ export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in
 export interface DeleteHow {
   deleteBranch?: boolean;
   risks?: BranchRisk[];
+  /** The person pressed "End them and delete" on the card that named what
+   * the Shell tab still runs (a 409 "shell busy"). */
+  endShell?: boolean;
+  /** The person pressed "Delete anyway" on the card that named programs
+   * MindFlock didn't start (a 409 "in use", judge 17): never ended. */
+  anyway?: boolean;
 }
 
 /** The Delete question with the branch's number and its box: the one
@@ -934,12 +1002,23 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   toast(said);
   let r: EndResult | null = null;
   try {
-    r = await trackEnd(
-      instApi<EndResult>(title, "/cleanup", how.deleteBranch ? { method: "POST", json: { delete_branch: true } } : { method: "POST" })
-    );
+    const json = { ...(how.deleteBranch ? { delete_branch: true } : {}), ...(how.endShell ? { end_shell: true } : {}), ...(how.anyway ? { anyway: true } : {}) };
+    r = await trackEnd(instApi<EndResult>(title, "/cleanup", Object.keys(json).length ? { method: "POST", json } : { method: "POST" }));
   } catch (err) {
     retractToast(said);
     await endRefused(before);
+    const busy = shellBusy(err);
+    if (busy) {
+      // Nothing was changed: the programs are the person's, so the Delete
+      // asks once more, naming them (judge 14). Programs MindFlock didn't
+      // start are named too, and never ended: "Delete anyway" (judge 17).
+      confirmPop("Delete " + name + "?", shellBusyText(busy), [
+        onlyOthers(busy)
+          ? { label: "Delete anyway", primary: true, danger: true, run: () => void deleteSession(title, true, { ...how, anyway: true }) }
+          : { label: "End them and delete", primary: true, danger: true, run: () => void deleteSession(title, true, { ...how, endShell: true }) },
+      ]);
+      return null;
+    }
     const held = folderInUse(err);
     // The row is back, and with it the menu that asked: it says who holds
     // the folder under the row. Anything else goes on a card.
@@ -1600,7 +1679,7 @@ export function divergedPush(err: unknown): DivergedPush | null {
 }
 
 /** The diverged card's "Rebase onto <remote>/<branch> and push": POST
- * /rebase-remote (git pull --rebase; on a conflict the server aborts and the
+ * /rebase-remote (one fetch, then a rebase onto exactly that commit; on a conflict the server aborts and the
  * tree is as it was), then the same push again. Never a force-push. */
 /** The headline of a rebase that stopped: the server aborts a conflicted
  * rebase (nothing changed) unless the abort itself failed (`mid_rebase`:
@@ -1690,7 +1769,7 @@ export async function pushSession(title: string, force = false, overrideRedZones
           {
             label: "Rebase onto " + where + " and push",
             primary: true,
-            title: "git pull --rebase " + div.remote + " " + div.branch + ", then push (never a force-push)",
+            title: "git fetch " + div.remote + " " + div.branch + ", rebase onto exactly that commit, then push (never a force-push)",
             run: () => void rebaseRemoteAndPush(title, div.remote, force, overrideRedZones),
           },
         ],

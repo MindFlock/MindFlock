@@ -12,6 +12,7 @@ import pytest
 
 from backend.config import ide as I
 from backend.web.core import ide_launch as L
+from tests import short_tmp
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +46,7 @@ def short_sockdir():
     import tempfile
     from pathlib import Path
 
-    d = tempfile.mkdtemp(prefix="mfk-ipc-", dir="/tmp")
+    d = short_tmp.mkdtemp("mfk-ipc-")
     try:
         yield Path(d)
     finally:

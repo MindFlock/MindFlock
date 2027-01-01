@@ -822,6 +822,7 @@ from backend.web.routes.peer import (
     _peer_service,
 )
 from backend.web.routes.team_runs import _run_error
+from backend import gitutil as _gitutil
 
 # --------------------------------------------------------------------------- #
 # Engine bootstrap
@@ -962,6 +963,14 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(_experimental.seed_once)
         except Exception:  # noqa: BLE001 — never block startup on a migration
             pass
+        # Nothing is removed by itself in 1.0 (core.tidy_default): an "auto"
+        # chosen before is switched to off, once, and the UI says so.
+        try:
+            from backend.web.core import tidy_default as _tidy_default
+
+            await asyncio.to_thread(_tidy_default.switch_once)
+        except Exception:  # noqa: BLE001 — never block startup on a migration
+            pass
     # Voice: warmed at boot only when "Read everything" is on (lines will be
     # spoken with nobody asking), 6 s after start on a daemon thread;
     # otherwise a local voice host (Voice Lab, gigabytes) is woken by the
@@ -1004,6 +1013,10 @@ async def lifespan(app: FastAPI):
     # _RED_ZONE_LOOP_ENABLED): ENGINE is the developer's real state there.
     if _red_zone_loop_enabled():
         _register_task(_red_zone_loop())
+    # The agent panes' descendants, seen while each session lives (judge 15,
+    # X5): one reparented later is still known to be its agent's at Close.
+    if _agent_seen_loop_enabled():
+        _register_task(_agent_seen_loop())
     # Cursor auto-adopt: always runs; checks its runtime flag each tick.
     _register_task(_cursor_autoadopt_loop())
     # Prompt-queue drain: feed queued prompts to idle agents (keeps runs going
@@ -1309,6 +1322,12 @@ async def lifespan(app: FastAPI):
 
     if _marker_sweep.enabled():
         _register_task(_marker_sweep.run_loop(sys.modules[__name__]))
+    # What a crash left in the temp dir, and the config home's own bounds
+    # (core.made_by_us: logs, old safety copies). Off under pytest.
+    from backend.web.core import made_by_us as _made_by_us
+
+    if _made_by_us.enabled():
+        _register_task(_made_by_us.run_loop(sys.modules[__name__]))
     # Shared conversation history that waits for a session to let go of an
     # account (core.history_sweep): retried every minute. Off under pytest.
     from backend.web.core import history_sweep as _history_sweep
@@ -3815,6 +3834,31 @@ def _red_zone_tick() -> None:
     _red_zone_monitor.tick(dict(ENGINE.instances), activity)
 
 
+_AGENT_SEEN_INTERVAL = 15.0
+#: None = on in a real server, off under pytest (ENGINE is the real state).
+_AGENT_SEEN_LOOP_ENABLED: Optional[bool] = None
+
+
+def _agent_seen_loop_enabled() -> bool:
+    if _AGENT_SEEN_LOOP_ENABLED is not None:
+        return bool(_AGENT_SEEN_LOOP_ENABLED)
+    return not _restart._under_pytest()
+
+
+async def _agent_seen_loop() -> None:
+    """Keep core.session_reap's record of each agent pane's descendants
+    fresh (started by the lifespan)."""
+    from backend.web.core import session_reap as _reap
+
+    while True:
+        try:
+            names = [tmux.to_mindflock_tmux_name(t) for t in list(ENGINE.instances)]
+            await _in_bg_pool(lambda: _reap.remember_all(names))
+        except Exception:  # noqa: BLE001 — the loop must never die
+            pass
+        await asyncio.sleep(_AGENT_SEEN_INTERVAL)
+
+
 async def _red_zone_loop() -> None:
     """Drive :func:`_red_zone_tick` forever (started by the lifespan)."""
     if not _red_zone_loop_enabled():
@@ -5353,6 +5397,9 @@ def get_config(request: Request) -> JSONResponse:
             # An update from 0.x rather than a new install: the UI keeps what
             # 0.24 showed someone who never chose (its sidebar bars).
             "used_before_1_0": _used_before_1_0(),
+            # This install's tidy removed by itself before 1.0 and is off now
+            # (core.tidy_default): the 1.0 news says so in one line.
+            "tidy_switched_off": _tidy_switched_off(),
             # Auth gate state so Settings can show the current effective mode.
             "auth_mode": _auth.effective_mode(),
             "auth_enabled": _auth.auth_enabled(),
@@ -6565,7 +6612,12 @@ def _session_branches() -> Dict[str, str]:
 
 
 @app.delete("/api/instances/{title}")
-async def delete_instance(title: str, delete_branch: bool = False) -> JSONResponse:
+async def delete_instance(
+    title: str,
+    delete_branch: bool = False,
+    end_shell: bool = False,
+    anyway: bool = False,
+) -> JSONResponse:
     """Kill the session and remove it (worktree + branch via ``inst.Kill``).
 
     One of the four doors through :func:`core.session_end.end_session`
@@ -6576,14 +6628,23 @@ async def delete_instance(title: str, delete_branch: bool = False) -> JSONRespon
     nothing changes — when another live session (a copy made by Duplicate
     session) works in the same folder. → ``{ok, title, wiped, children}``.
     A branch with commits that are nowhere else stays unless
-    ``?delete_branch=1`` (core.branch_keep)."""
+    ``?delete_branch=1`` (core.branch_keep). **409** ``{"error": "shell
+    busy", "programs", "detached"}`` — nothing changes — while the Shell tab
+    runs programs the person started (session_reap.jobs_of): they are theirs, ended only with
+    ``?end_shell=1`` (the dialog's "End them and delete"); what was detached
+    (nohup, setsid) is never signalled (core.session_end.ShellBusy).
+    **409** ``{"error": "in use", "others": [names]}`` — nothing changes —
+    while programs that are not the session's work inside its folder
+    (judge 17, Z2): never signalled; ``?anyway=1`` (the card's "Delete
+    anyway") moves the folder under them."""
     moving = _moving_refusal(title)  # moving between devices: wait for it
     if moving is not None:
         return moving
     inst = ENGINE.instances.get(title)
     if inst is None:
         return _session_gone(title)
-    return await _end_session_response(title, wipe=True, delete_branch=delete_branch)
+    how = {"delete_branch": delete_branch, "end_shell": end_shell, "anyway": anyway}
+    return await _end_session_response(title, wipe=True, **how)
 
 
 #: What a person reads when they close/delete a session that is gone already
@@ -6601,7 +6662,13 @@ def _session_gone(title: str) -> JSONResponse:
 
 
 async def _end_session_response(
-    title: str, *, wipe: bool, scrub: bool = False, delete_branch: bool = False
+    title: str,
+    *,
+    wipe: bool,
+    scrub: bool = False,
+    delete_branch: bool = False,
+    end_shell: bool = False,
+    anyway: bool = False,
 ):
     """Run :func:`core.session_end.end_session` off the event loop and shape
     its answer for the DELETE / /close / /cleanup routes.
@@ -6619,8 +6686,11 @@ async def _end_session_response(
             scrub=scrub,
             wait=False,
             delete_branch=delete_branch,
+            pressed=True,
+            end_shell=end_shell,
+            anyway=anyway,
         )
-    except _session_end.FolderInUse as err:
+    except (_session_end.FolderInUse, _session_end.ShellBusy) as err:
         return JSONResponse(err.to_json(), status_code=409)
     except _session_end.SessionNotFound:
         return _session_gone(title)
@@ -6686,19 +6756,21 @@ async def instance_diff(title: str, base: str = "fork") -> JSONResponse:
         fork = _session_fork_point(inst, wtp)
         with scratch_index_env_or_none(wtp) as env:
             cp = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    wtp,
-                    *_DIFF_STABLE_CONFIG,
-                    "--no-pager",
-                    "diff",
-                    *_DIFF_STABLE_FLAGS,
-                    fork,
-                ],
+                _gitutil.pin_argv(
+                    [
+                        "git",
+                        "-C",
+                        wtp,
+                        *_DIFF_STABLE_CONFIG,
+                        "--no-pager",
+                        "diff",
+                        *_DIFF_STABLE_FLAGS,
+                        fork,
+                    ]
+                ),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                env=env,
+                env=_gitutil.safe_env(env),
                 timeout=60,
             )
         if cp.returncode != 0:
@@ -6796,7 +6868,7 @@ async def instance_file_diff(
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                env=env,
+                env=_gitutil.safe_env(env),
                 timeout=60,
             )
         if cp.returncode != 0:
@@ -11984,11 +12056,11 @@ async def instance_cursor(title: str, request: Request) -> JSONResponse:
 
 @app.post("/api/instances/{title}/cleanup")
 async def instance_cleanup(title: str, request: Request) -> JSONResponse:
-    """Kill the session AND fully remove its workspace directory (destructive).
+    """Kill the session AND take its workspace folder out of its place.
 
-    Belt-and-suspenders over delete: after Kill (which removes the worktree /
-    branch or rmtrees the clone), force-rmtree anything left and kill the shell
-    session. The frontend confirms before calling this. Same door as DELETE
+    Moved whole into the holding folder (Left over › Put away; Move to Trash
+    there sends it to the Trash), as DELETE does, and the shell session
+    killed. The frontend confirms before calling this. Same door as DELETE
     (:func:`core.session_end.end_session`, ``wipe=True, scrub=True``): **409**
     ``{"error": "folder in use", "sessions": [...]}`` and nothing changes
     while another live session works in the folder; the session lands in
@@ -12004,8 +12076,13 @@ async def instance_cleanup(title: str, request: Request) -> JSONResponse:
     peer_err = _peer_guard.refusal(inst, "cleanup (unshare the folder instead)")
     if peer_err is not None:
         return peer_err
-    drop = (await _body_dict(request)).get("delete_branch") is True
-    return await _end_session_response(title, wipe=True, scrub=True, delete_branch=drop)
+    body = await _body_dict(request)
+    how = {
+        "delete_branch": body.get("delete_branch") is True,
+        "end_shell": body.get("end_shell") is True,
+        "anyway": body.get("anyway") is True,
+    }
+    return await _end_session_response(title, wipe=True, scrub=True, **how)
 
 
 @app.post("/api/instances/{title}/close")
@@ -12065,7 +12142,13 @@ async def end_instances(request: Request) -> JSONResponse:
     Delete) a shared-folder session are in ``failed``; a wipe refused because
     another live session works in the folder is in ``in_use``; neither has
     changed anything. Titles are judged in order, each as if the ones before
-    it had ended. **400** for a bad body. Sessions on other devices
+    it had ended. A Delete of a session whose Shell tab runs programs (beyond
+    its shells) is in ``failed`` ("its Shell tab still runs …"): those are
+    the person's, ended only by that session's own Delete with "End them and
+    delete". So is one whose folder a program that is not the session's
+    works in ("also in use by programs MindFlock didn't start: …"), unless
+    the body says ``"anyway": true``: one look for all their folders.
+    **400** for a bad body. Sessions on other devices
     (``device::title``) are not taken here: end those one by one.
     """
     body = await _body_dict(request)
@@ -12083,6 +12166,9 @@ async def end_instances(request: Request) -> JSONResponse:
     scrub = wipe and body.get("scrub") is True
     # A branch with commits that are nowhere else stays unless this says so.
     drop = wipe and body.get("delete_branch") is True
+    # The person's "Delete anyway" over programs MindFlock didn't start
+    # (judge 17, Z2): never signalled either way.
+    anyway = body.get("anyway") is True
     refused: Dict[str, str] = {}
     go: List[str] = []
     waited: List[str] = []
@@ -12111,6 +12197,63 @@ async def end_instances(request: Request) -> JSONResponse:
                 refused[title] = "refused"
             continue
         go.append(title)
+    # A Delete never ends what a Shell tab runs without the person's own
+    # "End them and delete" (judge 14): a session whose tab runs programs is
+    # left out, in ``failed`` with their names; delete it on its own.
+    if wipe and go:
+
+        def _busy_all():
+            # ONE look at who works in all their folders (judge 17, Z2).
+            from backend.web.core import session_reap as _reap
+
+            insts = {t: ENGINE.instances.get(t) for t in go}
+            folders = [
+                _session_end._worktree_of(i)
+                for i in insts.values()
+                if i is not None and not getattr(i, "InPlace", False)
+            ]
+            users = _reap.cwd_users([f for f in folders if f])
+
+            def sibs(t, i):
+                f = _session_end._worktree_of(i) if i is not None else ""
+                return _session_end.folder_in_use(ENGINE, t, f) if f else []
+
+            return {
+                t: _session_end.shell_busy(
+                    t, i, others_ok=anyway, users=users, siblings=sibs(t, i)
+                )
+                for t, i in insts.items()
+            }
+
+        busy = await asyncio.to_thread(_busy_all)
+        for title, b in busy.items():
+            if b is not None:
+                j = b.to_json()
+                j.setdefault("others", [])
+                refused[title] = "; ".join(
+                    x
+                    for x in (
+                        (
+                            "its Shell tab still runs %s" % ", ".join(j["programs"])
+                            if j["programs"]
+                            else ""
+                        ),
+                        (
+                            "%s still running in this folder"
+                            % ", ".join(h for h in j["here"] if h not in j["others"])
+                            if set(j["here"]) - set(j["others"])
+                            else ""
+                        ),
+                        (
+                            "also in use by programs MindFlock didn't start: %s"
+                            % ", ".join(j["others"])
+                            if j["others"]
+                            else ""
+                        ),
+                    )
+                    if x
+                )
+        go = [t for t in go if busy.get(t) is None]
     out = {"ended": [], "in_use": {}, "failed": {}}
     if go:
         out = await asyncio.to_thread(
@@ -12121,6 +12264,7 @@ async def end_instances(request: Request) -> JSONResponse:
             scrub=scrub,
             wait=False,
             delete_branch=drop,
+            pressed=True,
         )
         for title in out["failed"]:
             out["failed"][title] = SESSION_GONE_DETAIL
@@ -12250,8 +12394,22 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
     from backend.web.core import leftovers as _leftovers
 
     items = await asyncio.to_thread(_leftovers.scan, None, None, fresh=fresh)
+    ready = await asyncio.to_thread(_leftovers_ready, fresh)
     return JSONResponse(
         {
+            # Closed sessions' folders that can go, each with its size and
+            # why in one line, judged in the background and never removed
+            # without a press (core.finished_tidy_driver.ready): {items:
+            # [{id, title, path, branch, bytes, why}], bytes, count, at,
+            # judging}. Remove one or all: POST /api/leftovers/remove.
+            "ready": ready,
+            # Folders in MindFlock's holding folder (core.holding): moved
+            # whole by a Remove, Put it away, Clear, Delete or a launch that
+            # needed their branch; {items: [{id, title, path, branch, bytes,
+            # at, why, loose, state}], count, bytes}. Put back: POST
+            # /api/leftovers/put-back; the one real delete: POST
+            # /api/leftovers/empty.
+            "held": await asyncio.to_thread(_leftovers_held),
             "items": items,
             "count": len(items),
             "safe": sum(1 for i in items if i.get("safe")),
@@ -12259,8 +12417,141 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
             # Agents MindFlock started that no session owns, left running
             # for the person (core.launch_guard): [{name, since, why}].
             "loose_agents": _launch_guard_left(),
+            # Closed sessions whose folder stays only because of unfinished
+            # work (core.kept_work): said once, with Open / Save / Throw away.
+            "kept_work": await asyncio.to_thread(_kept_work_scan, fresh),
+            # What a closed session left running that wasn't its own to end
+            # (core.session_reap.judge), still running now.
+            "left_running": await asyncio.to_thread(_left_running),
+            # Expired branch pins kept: the only copy of an agent's commits
+            # (core.branch_tidy.expire_pins).
+            "pins_kept": _branch_pins_kept(),
         }
     )
+
+
+def _leftovers_held() -> dict:
+    from backend.web.core import finished_tidy_driver as _ftd
+
+    try:
+        return _ftd.held()
+    except Exception:  # noqa: BLE001 — the list never fails on it
+        return {"items": [], "count": 0, "bytes": 0}
+
+
+def _leftovers_ready(fresh: bool = False) -> dict:
+    from backend.web.core import finished_tidy_driver as _ftd
+
+    try:
+        return _ftd.ready(sys.modules[__name__], refresh=fresh)
+    except Exception:  # noqa: BLE001 — the list never fails on it
+        return {"judging": False}
+
+
+def _tidy_switched_off() -> bool:
+    from backend.web.core import tidy_default as _td
+
+    return _td.switched_off()
+
+
+def _left_running() -> list:
+    from backend.web.core import session_reap as _sr
+
+    try:
+        return [
+            {
+                k: r.get(k)
+                for k in (
+                    "title",
+                    "pid",
+                    "start",
+                    "command",
+                    "cwd",
+                    "why",
+                    "serves",
+                    "folder",
+                    "at",
+                )
+            }
+            for r in _sr.left_running()
+        ]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+@app.post("/api/left-running/{pid}/end")
+async def post_left_running_end(pid: int, request: Request) -> JSONResponse:
+    """The person pressed End it on a program a closed session left running
+    (Tidy up): body ``{start}``, the start time the row showed. Ends it only
+    while it is that very process (core.session_reap.end_left) → ``{ok}``;
+    **409** ``{ok: false, error}`` when it can't."""
+    from backend.web.core import session_reap as _sr
+
+    try:
+        body = await request.json()
+        start = float((body or {}).get("start"))
+    except Exception:  # noqa: BLE001
+        return JSONResponse(
+            {"ok": False, "error": "start is required"}, status_code=400
+        )
+    err = await asyncio.to_thread(_sr.end_left, pid, start)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=409)
+    return JSONResponse({"ok": True})
+
+
+def _branch_pins_kept() -> list:
+    from backend.web.core import branch_tidy as _bt
+
+    try:
+        return _bt.pins_kept()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _kept_work_scan(fresh: bool = False) -> list:
+    from backend.web.core import kept_work as _kw
+
+    return _kw.scan(None, fresh=fresh)
+
+
+@app.post("/api/kept-work/{entry_id}/save")
+async def post_kept_work_save(entry_id: str) -> JSONResponse:
+    """Save a closed session's unfinished work to its own branch: one commit
+    of everything (gitignored files stay out), never pushed; its folder then
+    goes like any finished one (core.kept_work.save). → ``{ok, commit}``;
+    **409** ``{ok: false, error}`` when it can't (in use, gone, git said no)."""
+    from backend.web.core import kept_work as _kw
+
+    r = await asyncio.to_thread(_kw.save, entry_id, sys.modules[__name__])
+    return JSONResponse(r, status_code=200 if r.get("ok") else 409)
+
+
+@app.post("/api/kept-work/{entry_id}/put-away")
+async def post_kept_work_put_away(entry_id: str) -> JSONResponse:
+    """The person's door for a closed folder the tidy kept: its work is
+    pinned and its small ignored files kept aside first, then the folder
+    goes; Open brings it back as it was (core.kept_work.put_away). →
+    ``{ok, folder, bytes}``; **409** ``{ok: false, error}`` when it stays."""
+    from backend.web.core import kept_work as _kw
+
+    r = await asyncio.to_thread(_kw.put_away, entry_id, sys.modules[__name__])
+    return JSONResponse(r, status_code=200 if r.get("ok") else 409)
+
+
+@app.post("/api/kept-work/{entry_id}/discard")
+async def post_kept_work_discard(entry_id: str, request: Request) -> JSONResponse:
+    """Throw a closed session's unfinished work away — only with
+    ``{"confirm": true}`` — after saving it as a patch under kept-work/
+    (core.kept_work.discard). → ``{ok, saved}``; **409** ``{ok: false,
+    error}`` when it can't, and then nothing was thrown away."""
+    from backend.web.core import kept_work as _kw
+
+    body = await _body_dict(request)
+    r = await asyncio.to_thread(
+        _kw.discard, entry_id, body.get("confirm") is True, sys.modules[__name__]
+    )
+    return JSONResponse(r, status_code=200 if r.get("ok") else 409)
 
 
 def _launch_guard_left() -> list:
@@ -12699,7 +12990,12 @@ def recently_closed() -> JSONResponse:
                 "closed_at": e.get("closed_at"),
                 # A tidied folder counts: Reopen puts it back.
                 "exists": _finished_tidy.restorable(e),
-                "tidied": bool(_finished_tidy.tidied(e)),
+                # Never "tidied" while its folder stands (a tidy that
+                # stopped before its removal: the next pass settles it).
+                "tidied": bool(_finished_tidy.tidied(e))
+                and not _finished_tidy.half_away(e),
+                # What its close ended that its panes left running.
+                "ended": [str(x) for x in (e.get("ended") or [])][:20],
                 "wiped": bool(e.get("wiped")),
                 # Why it left when the user didn't close it ("workspace
                 # missing": dropped at load), and whether its branch survives.
@@ -13030,6 +13326,7 @@ def _commit_dir(wt: str, fresh: bool) -> str:
     try:
         cp = subprocess.run(
             ["git", "-C", wt, "rev-parse", "--absolute-git-dir"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=10,
@@ -17570,13 +17867,16 @@ def _active_worktree_titles() -> dict:
     return active
 
 
-def _prune_base_clone_worktrees() -> None:
-    """``git worktree prune`` every base clone under the managed workspace dirs.
+def _prune_base_clone_worktrees(named=()) -> None:
+    """Forget ``named`` (the folders just removed) in every base clone under
+    the managed workspace dirs (:func:`removals.forget`, by name) — never a
+    repo-wide ``git worktree prune``, which forgets a person's worktree on an
+    unplugged drive too.
 
     A removed linked worktree leaves a stale registration in its base repo(s);
-    base clones are per-repo (``_base_<slug>``) so we prune every one under
-    every managed workspace dir (a cheap no-op when the worktree wasn't theirs).
-    Idempotent — shared by the single-delete and bulk-clear workspace paths."""
+    base clones are per-repo (``_base_<slug>``) so every one under every
+    managed workspace dir is asked. Idempotent — shared by the single-delete
+    and bulk-clear workspace paths."""
     ws_dirs = []
     s = provisioning.load_provision_settings()
     if s is not None:
@@ -17596,12 +17896,10 @@ def _prune_base_clone_worktrees() -> None:
                 continue
             base = os.path.join(ws, entry)
             if os.path.isdir(base):
-                _run_capped(
-                    ["git", "-C", base, "worktree", "prune"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=60,
-                )
+                from backend.web.core import removals
+
+                for path in named:
+                    removals.forget(base, path, "its workspace folder was deleted")
 
 
 @app.get("/api/workspaces")
@@ -17700,7 +17998,7 @@ async def delete_workspace(payload: dict) -> JSONResponse:
             # Waits for the teardown (end_session's default): the directory
             # is removed below, after its session is fully gone.
             ended = await asyncio.to_thread(
-                _session_end.end_session, ENGINE, holders[0], wipe=True
+                _session_end.end_session, ENGINE, holders[0], wipe=True, pressed=True
             )
         except _session_end.FolderInUse as err:
             return JSONResponse(err.to_json(), status_code=409)
@@ -17718,26 +18016,43 @@ async def delete_workspace(payload: dict) -> JSONResponse:
     # same branch fail.
     wt_repo = _worktree_repo_path(_worktree_gitdir(real))
 
-    def _remove() -> None:
-        shutil.rmtree(real, ignore_errors=True)
+    def _remove() -> str:
+        # 1.0: moved whole into the holding folder (core.holding), never
+        # deleted in place; Left over → Put away lists it, with Put back.
+        from backend.web.core import holding as _holding
+
+        if os.path.lexists(real):
+            _rec, err = _holding.put(
+                real,
+                "the person deleted the workspace",
+                repo=wt_repo or "",
+                kind="deleted",
+            )
+            if err:
+                return err
         _close_cursor_window(real)
         _remove_trust_entry(real)  # GC ~/.claude.json trust entry (G3)
         # Prune the stale registration so `git worktree` stays consistent: from
         # the repo the worktree itself pointed at when we know it, else the old
         # sweep over every base clone under every managed workspace dir.
         if wt_repo and os.path.isdir(wt_repo):
-            _run_capped(
-                ["git", "-C", wt_repo, "worktree", "prune"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
-            )
+            from backend.web.core import removals
+
+            removals.forget(wt_repo, real, "its workspace folder was deleted")
             _prune_empty_worktree_dirs()
         elif os.path.dirname(real).endswith("worktrees"):
-            _prune_base_clone_worktrees()
+            _prune_base_clone_worktrees([real])
+        return ""
 
-    await asyncio.to_thread(_remove)
-    return JSONResponse({"ok": True, "killed_session": killed, "children": children})
+    err = await asyncio.to_thread(_remove)
+    if err:
+        return JSONResponse(
+            {"error": "Its folder stays: %s" % err, "killed_session": killed},
+            status_code=409,
+        )
+    return JSONResponse(
+        {"ok": True, "killed_session": killed, "children": children, "held": True}
+    )
 
 
 def _realpath_or_empty(inst) -> str:

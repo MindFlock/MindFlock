@@ -36,6 +36,7 @@ from backend.providers import claude as claude_mod
 from backend.providers import claude_signals, mcp_attach, tree_guard
 from backend.session.git.worktree import GitWorktree
 from backend.web.core import setup_trust
+from tests import short_tmp
 
 LOCAL = "settings." + "local.json"  # name assembled: a guard hook watches the literal
 PROJECT = "settings" + ".json"
@@ -552,7 +553,7 @@ def claude_lab(tmp_path, monkeypatch):
         )
     )
     # Short: a macOS temp folder is longer than a socket's path may be.
-    sock_dir = Path(tempfile.mkdtemp(prefix="mftt", dir="/tmp"))
+    sock_dir = Path(short_tmp.mkdtemp("mftt"))
     env = {
         k: v
         for k, v in os.environ.items()

@@ -145,7 +145,8 @@ describe("an agent's leftover in the list", () => {
     const recent: Item = { ...scratch, state: "recent", kept: ["changed 2 hours ago"], blockers: ["recent"] };
     expect(lib.canRemove(recent)).toBe(true);
     expect(lib.needsConfirm(recent)).toBe(true);
-    expect(lib.confirmText(recent)).toContain("deleted for good");
+    expect(lib.confirmText(recent)).toContain("Left over › Put away");
+    expect(lib.confirmText(recent)).not.toContain("for good");
   });
 
   it("says the server's reason when it is safe", () => {

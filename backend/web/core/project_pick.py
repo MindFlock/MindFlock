@@ -219,8 +219,14 @@ def clone(url: str, dest: str, *, timeout: float = CLONE_TIMEOUT_S) -> dict:
         stdin=subprocess.DEVNULL,
     )
     if r.returncode != 0:
-        if not existed:
-            shutil.rmtree(full, ignore_errors=True)
+        if not existed and os.path.lexists(full):
+            # git removes what a failed clone made: what is there is not
+            # proven ours (judge 10), so it is moved, never deleted.
+            from backend.web.core import removals
+
+            removals.remove(
+                full, "what was at a clone's path when it failed", kind="clone_failed"
+            )
         return _raise(_git_words(r.stderr or r.stdout))
     gdir = git_dir(full)
     return {

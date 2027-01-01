@@ -36,6 +36,25 @@ def ide_launch_calls(monkeypatch):
     return calls
 
 
+@pytest.fixture(autouse=True)
+def branch_moves(monkeypatch):
+    """The story's branch moves through the one door (holding.move_branch,
+    judge 14: the old tip kept first); recorded here, never run. Set
+    ``branch_moves.answer`` to make it fail."""
+    from backend.web.core import holding
+
+    calls: list = []
+
+    def _move(repo, branch, to, why, **kw):
+        calls.append({"repo": repo, "branch": branch, "to": to, **kw})
+        return _move.answer
+
+    _move.answer = (True, "")
+    _move.calls = calls
+    monkeypatch.setattr(holding, "move_branch", _move)
+    return _move
+
+
 def _make_config(workspace_dir: Path) -> PipelineConfig:
     """Helper to create a minimal PipelineConfig for testing."""
     return PipelineConfig(
@@ -114,9 +133,9 @@ def _make_exec_mock(directory: Path) -> AsyncMock:
 
     With an empty clone (no pyproject.toml / uv.lock, so no auto-detected setup
     commands) and no cache seeds configured, the provision flow issues exactly
-    two exec calls in order:
-      1. git clone --depth=1 <repo_url> <dir>.clone-tmp
-      2. git checkout -B <branch> (cwd=<dir>)
+    one exec call, ``git clone --depth=1 <repo_url> <dir>.clone-tmp``; the
+    branch then moves through holding.move_branch (stubbed by the autouse
+    ``branch_moves`` fixture). A second process stays queued, unused.
     Setup commands (uv sync etc.) run through create_subprocess_shell instead,
     and the IDE launch goes through ide_launch.launch_ide (stubbed by the
     autouse ``ide_launch_calls`` fixture).
@@ -300,7 +319,7 @@ class TestGitCheckoutInvocation:
     @pytest.mark.asyncio
     @patch("backend.ticket_ingestion.provisioner.asyncio.create_subprocess_exec")
     async def test_git_checkout_called_with_correct_branch(
-        self, mock_exec: AsyncMock, tmp_path: Path
+        self, mock_exec: AsyncMock, tmp_path: Path, branch_moves
     ) -> None:
         story = _make_story(story_id=300)
         directory = _expected_directory(tmp_path, story)
@@ -309,14 +328,13 @@ class TestGitCheckoutInvocation:
         provisioner = EnvironmentProvisioner(_make_config(tmp_path))
         await provisioner.provision(story)
 
-        second_call = mock_exec.call_args_list[1]
-        args = second_call[0]
-        kwargs = second_call[1]
-        assert args[0] == "git"
-        assert args[1] == "checkout"
-        assert args[2] == "-B"
-        assert args[3] == "feature/sc-300/test-story"
-        assert kwargs["cwd"] == str(directory)
+        # Through the one door (judge 14): checkout -B at HEAD, its old tip
+        # kept first by holding.move_branch.
+        assert len(mock_exec.call_args_list) == 1  # the clone only
+        (move,) = branch_moves.calls
+        assert move["repo"] == str(directory)
+        assert move["branch"] == "feature/sc-300/test-story"
+        assert move["to"] == "HEAD" and move["how"] == "checkout"
 
 
 class TestCursorLaunchInvocation:
@@ -380,14 +398,12 @@ class TestProvisioningErrors:
     @pytest.mark.asyncio
     @patch("backend.ticket_ingestion.provisioner.asyncio.create_subprocess_exec")
     async def test_git_checkout_failure_raises_provisioning_error(
-        self, mock_exec: AsyncMock, tmp_path: Path
+        self, mock_exec: AsyncMock, tmp_path: Path, branch_moves
     ) -> None:
         story = _make_story()
         directory = _expected_directory(tmp_path, story)
-        mock_exec.side_effect = [
-            _clone_process_for(directory),  # git clone
-            _make_failed_process(stderr=b"fatal: branch error"),  # git checkout
-        ]
+        mock_exec.side_effect = [_clone_process_for(directory)]  # git clone
+        branch_moves.answer = (False, "fatal: branch error")
 
         provisioner = EnvironmentProvisioner(_make_config(tmp_path))
 

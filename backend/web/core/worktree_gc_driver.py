@@ -59,7 +59,7 @@ import json
 import os
 import threading
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from backend.web.core import disk_ledger as dl
 from backend.web.core import worktree_gc as gc
@@ -90,6 +90,16 @@ _next_pass_at = [0.0]
 #: One /proc read serves the usages built within this many seconds.
 PROCS_TTL_S = 5.0
 _procs_cache: List = [0.0, None]
+
+
+def procs_now() -> "dl.Procs":
+    """The processes read now, never from the cache (the reading that lets
+    a folder go, and the one more right before it goes); it fills the
+    cache for the readers that may use a few seconds' old one."""
+    p = dl.Procs.scan()
+    with _lock:
+        _procs_cache[:] = [time.monotonic(), p]
+    return p
 
 
 def _procs() -> "dl.Procs":
@@ -123,8 +133,8 @@ def enabled() -> bool:
 
 
 def settings() -> dict:
-    """``{"mode": "auto"|"ask"|"off", "after_days": n}`` (blank mode = ask,
-    no days = 14). Never raises."""
+    """``{"mode": "auto"|"ask"|"off", "after_days": n}`` (blank mode = off:
+    nothing is removed without a press; no days = 14). Never raises."""
     mode, days = "", None
     try:
         # Local import, like every settings reader that runs in the server.
@@ -135,7 +145,7 @@ def settings() -> dict:
     except Exception:  # noqa: BLE001
         pass
     if mode not in ("auto", "ask", "off"):
-        mode = "ask"
+        mode = "off"
     return {"mode": mode, "after_days": int(days or gc.DEFAULT_AFTER_DAYS)}
 
 
@@ -444,10 +454,14 @@ def build_usage(
         u.pr_merged = pr_merged
     try:
         procs = _procs()
-        u.proc_index = procs
-        u.procs = procs.using
-    except Exception:  # noqa: BLE001 — no /proc: nothing seen running
-        pass
+    except Exception:  # noqa: BLE001 — unread: blind, so nothing reads as idle
+        procs = dl.Procs()
+        procs.blind = True
+    u.proc_index = procs
+    u.procs = procs.using
+    # Whatever lets a folder go reads the processes again, now.
+    u.refresh_procs = procs_now
+    u.procs_at = time.monotonic()
     try:
         u.agent_made = dl.agent_made()
     except Exception:  # noqa: BLE001
@@ -469,11 +483,9 @@ def _state() -> dict:
 
 def _save_state(d: dict) -> None:
     try:
-        p = _state_path()
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(tmp, p)
+        from backend import fsutil
+
+        fsutil.atomic_write_json(_state_path(), d, indent=None, newline=False)
     except OSError:
         pass
 
@@ -615,13 +627,35 @@ def _ledger_view(items, inside=None) -> dict:
     return out
 
 
+def _own_numbers(items, summary, cfg, now) -> dict:
+    """Settings → Disk cleanup's one line: what MindFlock uses now and what
+    it frees by itself, and by when (core.made_by_us.honest). Never raises."""
+    try:
+        from backend.web.core import finished_tidy_driver as ftd
+        from backend.web.core import made_by_us
+
+        return made_by_us.honest(
+            items,
+            summary,
+            mode=str((cfg or {}).get("mode") or "off"),
+            entries=_closed_entries(None),
+            next_pass_at=_next_pass_at[0] or None,
+            since=ftd.since(),
+            now=now,
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _make_report(items, bases, now, cfg, *, sizing: bool, inside=None) -> dict:
+    summary = gc.summarize(items)
     return {
         "items": items,
         "ledger": _ledger_view(items, inside),
         # Every file once, however many checkouts hard-link it (uv's and
         # pnpm's caches): from what the size walks recorded, never a sum.
-        "summary": gc.summarize(items),
+        "summary": summary,
+        "own": _own_numbers(items, summary, cfg, now),
         "bases": sorted(bases.values(), key=lambda b: b.get("repo") or ""),
         "sizing": sizing,
         "scanned_at": now,
@@ -826,7 +860,8 @@ def _after_remove(srv):
 
 
 def _tidy() -> int:
-    """Remove the empty branch-slug folders removals leave under the root."""
+    """Remove the empty branch-slug folders removals leave under the root
+    (``rmdir`` only, through ``core.removals``)."""
     try:
         from backend.web.core.workspaces import _prune_empty_worktree_dirs
 
@@ -963,13 +998,18 @@ def collect_now(
             apply_dismissals([fresh])  # an ignored item is never collected
             return fresh
 
+        items = [i for i in rep["items"] if i.get("kind") not in dl.LEDGER_KINDS]
+        offered: List[dict] = []
+        if by == "auto":
+            items, offered = _auto_only(srv, items)
         res = gc.collect(
-            [i for i in rep["items"] if i.get("kind") not in dl.LEDGER_KINDS],
+            items,
             _recheck,
             usage=usage,
             limit=cap,
             after_remove=_after_remove(srv),
         )
+        res["skipped"] += offered
         for r in res["removed"]:
             src = by_path.get(r["path"]) or {}
             r.setdefault("category", src.get("category") or r.get("kind") or "")
@@ -1008,6 +1048,49 @@ def collect_now(
             )
         _drop_from_report([r["path"] for r in res["removed"]])
         return res
+
+
+#: Why the background pass leaves a session's folder that no closed entry
+#: names: the list offers it, a person decides.
+K_OFFER_ONLY = (
+    "no closed session names this folder (a session that crashed, or a folder "
+    "renamed by hand): it is offered in the list, never removed by itself"
+)
+
+
+def _closed_folders(srv) -> set:
+    out = set()
+    for e in _closed_entries(srv):
+        if not isinstance(e, dict):
+            continue
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+        for p in (e.get("folder"), wt.get("worktree_path")):
+            if p:
+                out.add(gc.norm(str(p)))
+    return out
+
+
+def _auto_only(srv, items: List[dict]) -> Tuple[List[dict], List[dict]]:
+    """``(what the background pass may remove, what it only offers)``: a
+    session's worktree or clone goes by itself only when a Recently closed
+    entry names its folder. One a crashed session left with no entry, or a
+    folder renamed by hand, is listed (Disk cleanup offers it) and never
+    removed automatically. An agent's own worktree keeps its rules."""
+    named = _closed_folders(srv)
+    keep: List[dict] = []
+    offered: List[dict] = []
+    for it in items:
+        if (
+            it.get("safe")
+            and it.get("kind") in (gc.KIND_WORKTREE, gc.KIND_CLONE)
+            and not it.get("agent")
+            and gc.norm(str(it.get("path") or "")) not in named
+        ):
+            offered.append({"path": it["path"], "reason": K_OFFER_ONLY})
+            continue
+        keep.append(it)
+    return keep, offered
 
 
 def _find_item(item_id: str) -> Optional[dict]:
@@ -1255,10 +1338,12 @@ def general_live_paths(
 
 
 def sweep_general(srv, after_days: float, *, dry_run: bool = False) -> List[str]:
-    """Remove the General session folders (``~/.mindflock/general/<session>``)
-    no live or recently closed session uses and nobody touched for
-    ``after_days`` (:func:`backend.session.general.SweepGeneralFolders`).
-    Never raises; [] on any trouble."""
+    """Remove the EMPTY General session folders
+    (``~/.mindflock/general/<session>``) no live or recently closed session
+    uses and nobody touched for ``after_days``: ``rmdir`` only, through
+    ``core.removals``. A General folder with anything in it is the person's:
+    no git can say what it holds, so it is never removed by itself. Never
+    raises; [] on any trouble."""
     try:
         from backend.session import general as _general
 

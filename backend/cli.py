@@ -1336,13 +1336,16 @@ def _build_parser() -> argparse.ArgumentParser:
     uninstall = sub.add_parser(
         "uninstall",
         parents=[server_opts],
-        help="remove MindFlock's worktrees, hooks and scratch files from your repos",
+        help="delete MindFlock's worktrees, hooks and scratch files from your repos",
         description=(
             "Undo what MindFlock wrote outside its own venv: session worktrees "
-            "(removed through git so your repos stay consistent), the activity "
-            "hooks merged into your repos' .claude/.codex settings, the "
-            ".mindflock_* scratch files and their .git/info/exclude lines. "
-            "Add --purge to also delete ~/.mindflock and ~/.mindflock-assistant. "
+            "are DELETED, not put away in the holding folder (through git, so "
+            "your repos stay consistent; work no branch holds goes with them), "
+            "the activity hooks merged into your repos' .claude/.codex settings, "
+            "the .mindflock_* scratch files and their .git/info/exclude lines. "
+            "Add --purge to also delete ~/.mindflock and ~/.mindflock-assistant, "
+            "and with them the holding folder (~/.mindflock/held) and every "
+            "folder put away in it. "
             "Finish by running the `uv tool uninstall mindflock` line this "
             "prints — it can't be run from inside the venv it deletes."
         ),
@@ -1350,7 +1353,9 @@ def _build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument(
         "--purge",
         action="store_true",
-        help="also delete ~/.mindflock and ~/.mindflock-assistant (settings, state, usage history)",
+        help="also delete ~/.mindflock and ~/.mindflock-assistant (settings, state, "
+        "usage history, and the holding folder ~/.mindflock/held with every "
+        "folder put away in it)",
     )
     uninstall.add_argument(
         "--keep-worktrees",
@@ -3738,14 +3743,29 @@ def _cmd_uninstall(args: argparse.Namespace) -> int:
     print()
     print("  sessions recorded:    %d" % len(plan.sessions))
     if not args.keep_worktrees:
-        print("  worktrees to remove:  %d" % len(removable))
+        print("  worktrees to delete:  %d" % len(removable))
         print("  orphaned worktrees:   %d" % len(plan.orphan_worktrees))
+        print("                        (deleted, not put away: nothing is kept)")
     print("  repos to clean:       %d" % len(plan.workdirs))
     if plan.run_files:
         print("  MCP run files:        %d" % len(plan.run_files))
     if args.purge:
         for path in plan.purge_dirs:
             print("  purge:                %s" % path)
+        held = uninstall_mod.held_dir()
+        if held:
+            inside = any(
+                held == d or held.startswith(d.rstrip(os.sep) + os.sep)
+                for d in plan.purge_dirs
+            )
+            print(
+                "  holding folder:       %s (%d put away: %s)"
+                % (
+                    held,
+                    uninstall_mod.held_count(),
+                    "deleted with it" if inside else "kept, it is outside the homes",
+                )
+            )
     else:
         print(
             "  keeping:              %s" % (", ".join(uninstall_mod.home_dirs()) or "—")
@@ -3753,9 +3773,12 @@ def _cmd_uninstall(args: argparse.Namespace) -> int:
     print()
 
     if not args.dry_run and not args.yes:
-        what = "Remove the items above"
+        what = "Delete the items above (deleted, not put away)"
         if args.purge:
-            what += " AND delete your settings, state and usage history"
+            what += (
+                " AND delete your settings, state, usage history and"
+                " everything in the holding folder"
+            )
         try:
             answer = input("%s? [y/N] " % what)
         except (EOFError, KeyboardInterrupt):
@@ -3815,6 +3838,10 @@ def _cmd_uninstall(args: argparse.Namespace) -> int:
         print(
             "Your settings and history are still in %s."
             % (" and ".join(uninstall_mod.home_dirs()) or "no MindFlock home directory")
+        )
+        print(
+            "Folders put away in the holding folder are still in %s."
+            % (uninstall_mod.held_dir() or "no holding folder")
         )
         print("Re-run with --purge to delete those too.")
     return 1 if report.errors else 0

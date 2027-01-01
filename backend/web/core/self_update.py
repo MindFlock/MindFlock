@@ -69,6 +69,7 @@ from backend import compat
 from backend.fsutil import atomic_write_json
 from backend import log
 from backend.config import config as _config
+from backend import gitutil as _gitutil
 
 #: Where release metadata is read from (``owner/repo``), and where the engine is
 #: installed from. Both overridable for a fork or a staging repo, matching the
@@ -1003,6 +1004,7 @@ def _resolve_commit(ref: str) -> str:
         try:
             cp = subprocess.run(
                 ["git", "ls-remote", INSTALL_REPO, spec.format(ref)],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 timeout=60,
@@ -1316,6 +1318,22 @@ def start_dev_update(*, auto: bool = False) -> dict:
             "error": "This development checkout is up to date.",
             "quiet": True,
         }
+    # The one rule (judge 18, A2-1): the fast-forward the script runs writes
+    # the new commits' files; an ignored file in their way is kept first.
+    from backend.web.core import holding
+
+    kept = holding.keep_rewrite(
+        str(st.get("checkout") or ""),
+        "update",
+        "the development checkout",
+        [st["target"]],
+    )
+    if kept["why"]:
+        return {
+            "ok": False,
+            "error": "what the development checkout holds couldn't be kept "
+            "before the update (%s): nothing was changed" % kept["why"],
+        }
     started_at = time.time()
     from_version = installed_version()
     version = st.get("target_version") or from_version
@@ -1354,6 +1372,8 @@ def start_dev_update(*, auto: bool = False) -> dict:
         auto=bool(auto),
         dev=True,
     )
+    if kept["ref"]:
+        fields["kept"] = kept["ref"]
     return _spawn(script_path, fields)
 
 

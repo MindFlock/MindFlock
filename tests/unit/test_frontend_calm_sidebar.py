@@ -410,10 +410,18 @@ def test_delete_only_fires_from_the_armed_state_and_closing_disarms():
     assert "run: (how?: DeleteHow) => deleteSession(title, true, how)," in model
     assert '"/cleanup"' not in row and '"/cleanup"' not in model
     actions = _code("lib/sessionActions.ts")
-    # The branch goes with unmerged commits only when the box was ticked.
+    # The branch goes with unmerged commits only when the box was ticked;
+    # the Shell tab's programs end only on "End them and delete" (judge 14);
+    # programs MindFlock didn't start stay, the folder moving under them,
+    # only on "Delete anyway" (judge 17, Z2).
     assert (
-        'instApi<EndResult>(title, "/cleanup", how.deleteBranch ? '
-        '{ method: "POST", json: { delete_branch: true } } : { method: "POST" })'
+        "const json = { ...(how.deleteBranch ? { delete_branch: true } : {}), "
+        "...(how.endShell ? { end_shell: true } : {}), "
+        "...(how.anyway ? { anyway: true } : {}) };"
+    ) in actions
+    assert (
+        'instApi<EndResult>(title, "/cleanup", Object.keys(json).length ? '
+        '{ method: "POST", json } : { method: "POST" })'
     ) in actions
     # A 409 "folder in use" is drawn on the row (setInUse), not swallowed.
     assert "if (inUse) onInUse?.(inUse);" in menu

@@ -79,22 +79,24 @@ def test_a_safe_item_carries_its_reasons(env):
     assert all(r in gc.REASONS for r in it["reasons"])
 
 
-def test_ignored_files_do_not_stop_cleanup_they_are_saved_first(env):
+def test_ignored_files_that_exist_only_here_keep_it_from_clear(env, monkeypatch):
+    """Clear takes only what may_go lets go (it used to save a folder's own
+    .env aside and remove the folder): one that holds an ignored file that
+    exists nowhere else stays, skipped with that reason and offered; the
+    person's Remove of the one item saves it with the patch (below)."""
+    from backend.web.core import finished_tidy as ft
+
+    monkeypatch.setattr(ft, "_using_now", lambda path, usage: "")  # nothing runs
     _ignore(env)
     wt = add_wt(env, "withenv")
     with open(os.path.join(wt, ".env"), "w") as f:
         f.write("TOKEN=abc\n")
     it = items(env)["withenv"]
-    # Merged-ness and the owner's auto mode are untouched: still safe.
-    assert it["safe"], it["kept"]
+    assert it["safe"], it["kept"]  # listed by Disk cleanup's own rules
     assert it["at_risk"]["files"] == [".env"]
     res = gc.collect([it], recheck_with(env), root=env["root"])
-    assert len(res["removed"]) == 1 and not os.path.exists(wt)
-    kept = res["removed"][0]["saved_ignored"]
-    assert kept.startswith(gc.kept_root())
-    with open(os.path.join(kept, "ignored", ".env")) as f:
-        assert f.read() == "TOKEN=abc\n"
-    assert ".env" in open(os.path.join(kept, "ignored-files.txt")).read()
+    assert res["removed"] == [] and os.path.isfile(os.path.join(wt, ".env"))
+    assert ".env" in res["skipped"][0]["reason"], res
 
 
 def test_too_many_bytes_to_save_keeps_the_item(env, monkeypatch):
@@ -108,7 +110,7 @@ def test_too_many_bytes_to_save_keeps_the_item(env, monkeypatch):
     assert it["state"] == gc.HOLDS_WORK
 
 
-def test_remove_on_request_saves_ignored_files_with_the_patch(env):
+def test_remove_on_request_moves_ignored_files_with_the_folder(env):
     _ignore(env)
     wt = add_wt(env, "wip")
     with open(os.path.join(wt, "README"), "a") as f:
@@ -118,9 +120,11 @@ def test_remove_on_request_saves_ignored_files_with_the_patch(env):
     it = items(env)["wip"]
     res = gc.remove_one(it, confirmed=True, root=env["root"])
     assert res["ok"], res
-    saved = res["saved"]
-    assert saved["patch"] and saved["ignored"] == saved["dir"]
-    assert open(os.path.join(saved["dir"], "ignored", ".env")).read() == "K=v\n"
+    from backend.web.core import holding
+
+    held = holding.find(wt)["folder"]
+    assert open(os.path.join(held, ".env")).read() == "K=v\n"
+    assert open(os.path.join(held, "README")).read().endswith("edit\n")
 
 
 # ------------------------------------------------------------- dismissals

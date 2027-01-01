@@ -1,8 +1,6 @@
 """Interactive clarification handler for low-context tickets."""
 
 import logging
-import tempfile
-from pathlib import Path
 
 from backend import untrusted_text
 
@@ -90,13 +88,8 @@ class InteractiveClarificationHandler:
         prompt: str,
         story: Ticket,
     ) -> None:
-        fd, path = tempfile.mkstemp(prefix=f"clarification_{story.id}_", suffix=".md")
-        try:
-            with open(fd, "w") as f:
-                f.write(prompt)
-        except Exception:
-            Path(path).unlink(missing_ok=True)
-            raise
+        # The prompt goes inline. (A copy written to the temp dir here was
+        # never read and never removed: one file left per clarification.)
         await self._claude_runner.invoke(
             env=env, story=story, supplemental_context=prompt
         )

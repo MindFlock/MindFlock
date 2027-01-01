@@ -42,6 +42,7 @@ from backend.web.core import mailbox as _mailbox
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import team_runs as _team_runs
 from backend.web.core import worktree_setup as _wt_setup
+from backend import gitutil as _gitutil
 
 
 def _server():
@@ -229,6 +230,7 @@ def _work_committed(inst, wt: str) -> bool:
         )
     cp = subprocess.run(
         ["git", "-C", wt, "merge-base", "--is-ancestor", head, "HEAD"],
+        env=_gitutil.safe_env(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,

@@ -19,6 +19,7 @@ import builtins
 import hashlib
 import json
 import os
+import pathlib
 import stat
 import subprocess
 import time
@@ -794,6 +795,82 @@ class TestReceiver:
         assert gone == [a["path"]]
         assert not os.path.exists(a["path"]) and not os.path.exists(a["path"] + ".json")
         assert os.path.isdir(b["path"])
+
+    def test_an_old_transfer_with_a_file_made_or_changed_there_stays(self, world):
+        a = _send(["README.md"]).json()
+        b = _send(["lib"]).json()
+        with open(os.path.join(a["path"], "notes.txt"), "w") as f:
+            f.write("made here\n")
+        shared = next(
+            os.path.join(dp, n) for dp, _, fn in os.walk(b["path"]) for n in fn
+        )
+        with open(shared, "a") as f:
+            f.write("# edited here\n")
+        old = time.time() - 30 * 86400
+        for t in (a, b):
+            os.utime(t["path"], (old, old))
+        inbox.KEPT.clear()
+        assert inbox.prune(14, server._inbox_in_use) == []
+        assert os.path.isdir(a["path"]) and os.path.isdir(b["path"])
+        assert "notes.txt" in inbox.KEPT[a["path"]]
+        assert "changed or were made there" in inbox.KEPT[b["path"]]
+
+
+def _old_bundle(world):
+    out = _send_session().json()
+    repo = out["repo_path"]
+    dest = os.path.dirname(repo)
+    old = time.time() - 30 * 86400
+    os.utime(dest, (old, old))
+    return repo, dest
+
+
+class TestReceivedCheckoutExpiry:
+    """A moved session's checkout in the inbox is its own repository: what is
+    made there exists nowhere else (core.kept_elsewhere)."""
+
+    def test_a_hostile_config_runs_nothing_while_it_is_checked(self, world, tmp_path):
+        repo, dest = _old_bundle(world)
+        ran = tmp_path / "ran"
+        hook = tmp_path / "hook.sh"
+        hook.write_text("#!/bin/sh\ntouch %s\n" % ran)
+        os.chmod(hook, 0o755)
+        _git(repo, "config", "core.fsmonitor", str(hook))
+        with open(os.path.join(repo, "made.txt"), "w") as f:
+            f.write("x\n")
+        inbox.KEPT.clear()
+        assert inbox.prune(14, server._inbox_in_use) == []
+        assert not ran.exists()
+        assert "doesn't track" in inbox.KEPT[dest]
+
+    def test_as_it_arrived_it_goes(self, world):
+        repo, dest = _old_bundle(world)
+        assert inbox.prune(14, server._inbox_in_use) == [dest]
+        assert not os.path.exists(dest)
+
+    @pytest.mark.parametrize("made", ["ignored", "commit", "stash", "changed"])
+    def test_work_made_there_keeps_it(self, world, made):
+        repo, dest = _old_bundle(world)
+        if made == "ignored":
+            os.makedirs(os.path.join(repo, ".git", "info"), exist_ok=True)
+            with open(os.path.join(repo, ".git", "info", "exclude"), "a") as f:
+                f.write(".env\n")
+            with open(os.path.join(repo, ".env"), "w") as f:
+                f.write("TOKEN=only-here\n")
+        elif made == "commit":
+            _commit(pathlib.Path(repo), "later.py", "X = 2\n", "made on this computer")
+        elif made == "stash":
+            with open(os.path.join(repo, "lib", "shared.py"), "a") as f:
+                f.write("Y = 3\n")
+            _git(repo, "stash")
+        else:
+            with open(os.path.join(repo, "lib", "shared.py"), "a") as f:
+                f.write("Y = 3\n")
+        os.utime(dest, (time.time() - 30 * 86400,) * 2)
+        inbox.KEPT.clear()
+        assert inbox.prune(14, server._inbox_in_use) == []
+        assert os.path.isdir(repo)
+        assert inbox.KEPT[dest]
 
 
 # --------------------------------------------------------------------------- #

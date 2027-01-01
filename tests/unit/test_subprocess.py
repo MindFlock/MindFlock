@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from backend import gitutil
 from backend.ticket_ingestion._subprocess import run_capture
 
 
@@ -90,18 +91,26 @@ class TestRunCaptureSuccess:
             await run_capture("git", "log", cwd="/some/dir", env={"A": "1"}, timeout=5)
         kwargs = spawn.await_args.kwargs
         assert kwargs["cwd"] == "/some/dir"
-        assert kwargs["env"] == {"A": "1"}
+        # The given env, plus the pinned git settings (judge 17, Z1).
+        assert kwargs["env"] == gitutil.safe_env({"A": "1"})
+        assert kwargs["env"]["A"] == "1"
         assert kwargs["stdout"] is not None and kwargs["stderr"] is not None
 
     async def test_cwd_and_env_omitted_when_none(self):
         # When cwd/env are None they must NOT be passed through — the child
-        # inherits the parent's cwd/environment.
+        # inherits the parent's cwd/environment. A git inherits it too, with
+        # the pinned git settings laid over it (judge 17, Z1).
         proc = _FakeProc()
+        with _patch_spawn(proc) as spawn:
+            await run_capture("tar", "-tf", "x", timeout=5)
+        kwargs = spawn.await_args.kwargs
+        assert "cwd" not in kwargs
+        assert "env" not in kwargs
         with _patch_spawn(proc) as spawn:
             await run_capture("git", "log", timeout=5)
         kwargs = spawn.await_args.kwargs
         assert "cwd" not in kwargs
-        assert "env" not in kwargs
+        assert kwargs["env"] == gitutil.safe_env(None)
 
 
 class TestRunCaptureTimeout:

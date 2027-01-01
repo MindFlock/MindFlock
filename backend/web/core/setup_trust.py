@@ -123,6 +123,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 from backend import config
 from backend.fsutil import atomic_write_json
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 
@@ -440,7 +441,8 @@ def text_hash(kind: str, text: str) -> str:
 def _git(path: str, *args: str) -> str:
     try:
         cp = subprocess.run(
-            ["git", "-C", path, *args],
+            _gitutil.pin_argv(["git", "-C", path, *args]),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=10,
@@ -465,6 +467,7 @@ def _resolve(path: str, rev: str) -> str:
     try:
         cp = subprocess.run(
             ["git", "-C", path, "rev-parse", "--verify", "--quiet", rev + "^{commit}"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=20,
@@ -1041,7 +1044,11 @@ def _built_on_older(d: dict, workdir: str, since: float, rev: str) -> Dict[str, 
         held.append(_git(main, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"))
     try:
         cp = subprocess.run(
-            ["git", "-C", workdir, "rev-list", head, "--not"] + [h for h in held if h],
+            _gitutil.pin_argv(
+                ["git", "-C", workdir, "rev-list", head, "--not"]
+                + [h for h in held if h]
+            ),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
@@ -1359,6 +1366,7 @@ def _unborn(path: str) -> bool:
     try:
         cp = subprocess.run(
             ["git", "-C", path, "show-ref", "--verify", "--quiet", branch],
+            env=_gitutil.safe_env(),
             capture_output=True,
             timeout=10,
             stdin=subprocess.DEVNULL,
@@ -1374,6 +1382,7 @@ def _unmerged(path: str, starts: Iterable[str], held: Iterable[str]) -> List[str
     try:
         cp = subprocess.run(
             ["git", "-C", path, "rev-list", "--ignore-missing", "--stdin"],
+            env=_gitutil.safe_env(),
             input="\n".join(list(starts) + ["^" + b for b in held]) + "\n",
             capture_output=True,
             text=True,

@@ -59,7 +59,8 @@ describe("the words", () => {
     expect(lib.needsConfirm(base)).toBe(false);
     const wip = item({ safe: false, state: "holds_work", untracked_files: 1, kept: ["1 untracked file"] });
     expect(lib.needsConfirm(wip)).toBe(true);
-    expect(lib.confirmText(wip, "/h/.mindflock/kept-work")).toContain("saved first as a patch in /h/.mindflock/kept-work");
+    // 1.0 (after judge 8): nothing is deleted in place; the folder moves whole.
+    expect(lib.confirmText(wip, "/h/.mindflock/kept-work")).toContain("moves whole, its work with it, to Left over › Put away");
     expect(lib.confirmText(item({ safe: false, unsaved_commits: 2 }))).toContain("branch u/done is kept");
     expect(lib.confirmText(item({ kind: "orphan", safe: false }))).toContain("can't be checked");
   });
@@ -94,6 +95,26 @@ describe("the words", () => {
     expect(lib.summaryLine({ count: 1, bytes: 10, safe_count: 0, safe_bytes: 0 })).toContain("Nothing is safe");
   });
 
+  it("says in one line what MindFlock uses and frees by itself, and when", () => {
+    const now = new Date(2026, 11, 29, 10, 0).getTime() / 1000;
+    const at = new Date(2026, 11, 29, 10, 10).getTime() / 1000;
+    const own = { used_bytes: 12 * 1024 ** 3, frees_bytes: 4 * 1024 ** 3, frees_by: at, frees_count: 3, mode: "auto" as const };
+    const line = lib.ownLine(own, now);
+    expect(line).toMatch(/^MindFlock uses 12 GB now\. It frees 4\.0 GB by itself \(3 finished folders\) by \S+/);
+    expect(lib.ownLine({ ...own, frees_count: 0, frees_bytes: 0, frees_by: null }, now)).toBe(
+      "MindFlock uses 12 GB now. Nothing more goes by itself right now.",
+    );
+    // Anything but auto: nothing goes by itself ("List, one click").
+    for (const mode of ["off", "ask"] as const)
+      expect(lib.ownLine({ ...own, mode }, now)).toBe(
+        "MindFlock uses 12 GB now. Nothing goes by itself: Left over lists what can go, one press each.",
+      );
+    // Sizes still measured: never a number that quietly counts them as zero.
+    expect(lib.ownLine({ ...own, used_bytes: null, frees_bytes: null }, now)).toContain("uses … now");
+    expect(lib.byWhen(at + 86400, now)).toMatch(/^by tomorrow /);
+    expect(lib.ownLine(undefined)).toBe("");
+  });
+
   it("tells on-disk size from what a removal frees (hard-linked caches)", () => {
     expect(lib.sizeText(item({ size_bytes: 10 * 1024 ** 3, free_bytes: 1.7 * 1024 ** 3 }))).toBe(
       "10 GB on disk · frees 1.7 GB",
@@ -126,10 +147,19 @@ describe("the words", () => {
     );
   });
 
-  it("defaults the mode to Ask me", () => {
-    expect(lib.cleanupModeOf(undefined)).toBe("ask");
+  it("defaults the mode to Off; Automatic lives in Experimental, not yet proven", () => {
+    expect(lib.cleanupModeOf(undefined)).toBe("off");
+    expect(lib.cleanupModeOf("")).toBe("off");
+    expect(lib.cleanupModeOf("ask")).toBe("ask");
     expect(lib.cleanupModeOf("auto")).toBe("auto");
-    expect(lib.CLEANUP_MODES.map((m) => m.label)).toEqual(["Automatic", "Ask me", "Off"]);
+    expect(lib.CLEANUP_MODES.map((m) => m.label)).toEqual(["Ask me", "Off"]);
+    // Shown in Disk cleanup only while chosen, so it can be left from there.
+    expect(lib.modeChoices("off").map((m) => m.value)).toEqual(["ask", "off"]);
+    expect(lib.modeChoices("auto").map((m) => m.value)).toEqual(["auto", "ask", "off"]);
+    expect(lib.AUTO_MODE.hint).toMatch(/^Not yet proven\./);
+    expect(lib.AUTO_TIDY_CHIP).toBe("Not yet proven");
+    expect(lib.AUTO_TIDY_LABEL.split(" ").length).toBeLessThanOrEqual(6);
+    expect(lib.AUTO_TIDY_HELP.length).toBeLessThanOrEqual(80);
   });
 });
 
@@ -222,18 +252,24 @@ describe("folders that can't be checked", () => {
 
   it("confirms in two steps naming the folder, its size and its work files", () => {
     const one = lib.uncheckedConfirm(gone, facts(), 1);
-    expect(one.title).toBe("Delete u/gone_1 (6.0 MB) for good?");
+    expect(one.title).toBe("Remove u/gone_1 (6.0 MB)?");
     expect(one.body).toContain("120 files (5.0 MB), 3 of them look like work");
-    expect(one.body).toContain("permanent");
+    expect(one.body).toContain("Move to Trash there sends it to your Trash");
     const two = lib.uncheckedConfirm(gone, facts(), 2);
-    expect(two.title).toContain("permanently");
+    expect(two.title).toContain("Put away");
     expect(two.body).toContain("3 files that look like work and 6.0 MB");
-    expect(two.confirmLabel).toBe("Delete permanently");
+    expect(two.confirmLabel).toBe("Move it");
   });
 
-  it("says a permanent deletion as one", () => {
-    expect(lib.removedText(gone, { ok: true, permanent: true, deleted: { files: 120, work_files: 3, bytes: 1024 } })).toBe(
-      "Deleted u/gone_1 permanently (120 files, 1.0 KB).",
+  it("says a move to the holding folder as one", () => {
+    expect(lib.removedText(gone, { ok: true, held: true, branch_deleted: "" })).toBe(
+      "Moved u/gone_1 to Left over › Put away, as it was.",
+    );
+  });
+
+  it("says an unchecked folder's removal as the move it is, never a deletion", () => {
+    expect(lib.removedText(gone, { ok: true, held: true, deleted: { files: 120, work_files: 3, bytes: 1024 } })).toBe(
+      "Moved u/gone_1 to Left over › Put away, as it was.",
     );
   });
 });
@@ -275,7 +311,7 @@ describe("the screen", () => {
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain("Remove u/wip?");
     expect(html).toContain("Remove anyway");
-    expect(html).toContain("/h/.mindflock/kept-work");
+    expect(html).toContain("Left over › Put away");
   });
 
   it("offers Look inside for a folder that can't be checked, and no Remove", () => {
@@ -308,10 +344,10 @@ describe("the screen", () => {
     expect(html).not.toContain('role="alertdialog"');
     html = render({ rep, looks: { g: facts() }, deleting: { id: "g", step: 1 } });
     expect(html).toContain('role="alertdialog"');
-    expect(html).toContain("Delete u/gone_1 (6.0 MB) for good?");
+    expect(html).toContain("Remove u/gone_1 (6.0 MB)?");
     expect(html).toContain("Continue…");
     html = render({ rep, looks: { g: facts() }, deleting: { id: "g", step: 2 } });
-    expect(html).toContain("Delete permanently");
+    expect(html).toContain("Move it");
     expect(html).toContain("Keep it");
   });
 

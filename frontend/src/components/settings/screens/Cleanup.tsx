@@ -9,9 +9,11 @@
  * or git's record of it, is gone) has its own section: "Look inside" shows
  * what it holds (GET /api/cleanup/inspect), and it goes only from there —
  * at once when nothing in it could be lost, else after two in-page confirm
- * steps that name its size and how many files look like work, deleted for
- * good (`even_unchecked`). The mode (Automatic · Ask me · Off) and the age
- * line save through POST /api/cleanup/settings.
+ * steps that name its size and how many files look like work, moved whole
+ * to Left over › Put away (`even_unchecked`). The mode (Ask me · Off; never chosen is Off, and
+ * Automatic shows only while it is chosen: it lives in Settings ›
+ * Experimental, not yet proven) and the age line save through POST
+ * /api/cleanup/settings.
  *
  * Each row also says which gitignored files exist only in it (a `.env`, local
  * config — `at_risk`; they are copied to the kept-work folder before it goes,
@@ -33,7 +35,7 @@ import { toast } from "../../../lib/toast";
 import { Confirm } from "../../ui/Confirm";
 import type { ScreenProps } from "../SettingsDialog";
 import {
-  CLEANUP_MODES,
+  modeChoices,
   KIND_ONE,
   agoText,
   atRiskLine,
@@ -60,6 +62,7 @@ import {
   splitDismissed,
   STATE_LABEL,
   summaryLine,
+  ownLine,
   usedAgo,
   whyLine,
   type CleanupItem,
@@ -277,13 +280,13 @@ export function CleanupView(p: {
               </InfoTip>
             </>
           }
-          help={CLEANUP_MODES.find((m) => m.value === mode)?.hint}
+          help={modeChoices(mode).find((m) => m.value === mode)?.hint}
         >
           <span id="cleanup-mode-label" className="set-cleanup-mode">
             <Segment
               value={mode}
               onChange={(v) => p.onMode(v as CleanupMode)}
-              options={CLEANUP_MODES.map((m) => ({ value: m.value, label: m.label }))}
+              options={modeChoices(mode).map((m) => ({ value: m.value, label: m.label }))}
             />
           </span>
         </Row>
@@ -306,6 +309,11 @@ export function CleanupView(p: {
         <LedgerPanel ledger={rep.ledger} mode={mode} />
       )}
 
+      {rep?.own && (
+        <div className="set-row cleanup-own" id="cleanup-own">
+          {ownLine(rep.own)}
+        </div>
+      )}
       <div className="set-row cleanup-head">
         <span className="cleanup-summary" id="cleanup-summary">
           {rep?.items == null ? "Looking at your disk…" : summaryLine(s)}

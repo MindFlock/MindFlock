@@ -34,7 +34,15 @@ async def run_capture(
         kwargs["cwd"] = cwd
     if env is not None:
         kwargs["env"] = env
-    proc = await asyncio.create_subprocess_exec(*args, **kwargs)
+    if args and args[0] == "git":
+        # Pinned git settings (judge 17, Z1: backend.gitutil.SAFE_CONFIG).
+        from backend import gitutil
+
+        kwargs["env"] = gitutil.safe_env(env)
+        run = tuple(gitutil.pin_argv(args))
+    else:
+        run = tuple(args)
+    proc = await asyncio.create_subprocess_exec(*run, **kwargs)
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:

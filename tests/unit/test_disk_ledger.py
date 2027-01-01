@@ -269,8 +269,12 @@ def test_procs_reads_cwd_open_files_arguments_and_environment(tmp_path):
     p = dl.Procs.scan(str(proc))
     assert p.using("/work/a") == "process 11 (node) is running in it"
     assert "has a file in it open" in p.using("/work/b")
-    assert "names it" in p.using("/work/c") and "names it" in p.using("/work/d")
-    assert p.using("/work/e")
+    # A path in the arguments or the environment is a name, never "in use"
+    # (judge 19, B1); it still says whose a folder is (holders, names=True).
+    assert p.using("/work/c") == "" and p.using("/work/d") == ""
+    assert p.using("/work/e") == ""
+    assert [h["pid"] for h in p.holders("/work/c")] == [13]
+    assert p.holders("/work/c", names=False) == []
     # A name that only STARTS the same is another folder.
     assert p.using("/work/a/s") == "" and p.using("/work/ab") == ""
     assert p.using("/elsewhere") == ""
@@ -541,7 +545,10 @@ def agent_items(env, repo, usage=None, now=LATER):
     }
 
 
-def test_an_agents_merged_clean_worktree_is_safe_and_collected(env, repo):
+def test_an_agents_merged_clean_worktree_is_listed_but_never_collected(env, repo):
+    """An agent CLI's own worktree (``.claude/worktrees``): merged and clean,
+    listed safe, yet collection never removes it — MindFlock didn't make it
+    (finished_tidy.may_go, the one rule); the person's Remove does."""
     wt = os.path.join(repo, ".claude", "worktrees", "agent-a")
     git(repo, "worktree", "add", "-q", "-b", "agent-a", wt)
     it = agent_items(env, repo)["agent-a"]
@@ -560,9 +567,10 @@ def test_an_agents_merged_clean_worktree_is_safe_and_collected(env, repo):
         )
 
     res = gc.collect([it], recheck, usage=usage, root=str(env.home / "worktrees"))
-    assert [r["path"] for r in res["removed"]] == [gc.norm(wt)] and not os.path.isdir(
-        wt
-    )
+    assert res["removed"] == [] and os.path.isdir(wt)
+    assert [x["reason"] for x in res["skipped"]] == [
+        "MindFlock didn't make this folder"
+    ]
     # Not MindFlock's branch: it stays.
     assert "agent-a" in git(repo, "branch", "--list", "agent-a")
 

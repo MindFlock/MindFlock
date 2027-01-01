@@ -36,6 +36,9 @@ const { LEFTOVERS_KEY } = await import("../components/tidy/useLeftovers");
 const { COULDNT_DO_KEY } = await import("../lib/couldntDo");
 const { REVIEW_KEY } = await import("../components/todo/review/data");
 const { CheckCardDetail } = await import("../components/todo/review/CheckCardDetail");
+// Left over's page comes with the pages that load on first open
+// (lazyPages.ts): have that chunk in, as a warmed app does, so one render draws it.
+await (await import("../lib/pagesChunk")).loadPages();
 
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
@@ -226,7 +229,7 @@ describe("every button in Decisions is the design system's", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const left = render("leftovers", true);
     expect(left).toMatch(/class="btn btn-secondary btn-sm tidy-open"/);
-    expect(left).toMatch(/class="btn btn-secondary" id="tidy-select-safe"/);
+    expect(left).toMatch(/class="btn btn-secondary btn-sm" id="tidy-close"/);
     const cd = render("couldnt", true);
     expect(cd).toContain(">Mark done<");
     expect(cd).toMatch(/class="btn btn-danger"[^>]*>Remove from the list</);
@@ -263,28 +266,27 @@ describe("every button in Decisions is the design system's", () => {
   });
 });
 
-describe("Left over: the row and its foot", () => {
-  it("a row never closed from here has no box to tick; Needs a look is a warning chip on the chips' line", () => {
+describe("Left over: one calm place, one button per row", () => {
+  it("no box to tick anywhere; each row its kind chip and one button that says what it does", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const html = render("leftovers", true);
     const row = (t: string) => html.slice(html.indexOf(`data-leftover="${t}"`), html.indexOf("</li>", html.indexOf(`data-leftover="${t}"`)));
+    expect(html).not.toContain('type="checkbox"');
     const dirty = row("dirty");
-    expect(dirty).not.toContain('type="checkbox"');
     expect(dirty).toContain('class="tidy-tick tidy-tick-none"');
     const top = dirty.slice(dirty.indexOf('class="tidy-top"'), dirty.indexOf('class="tidy-reason"'));
     expect(top).toMatch(/class="mf-chip mf-chip-sm mf-tone-quiet tidy-chip tidy-chip-dirty"/);
-    expect(top).toMatch(/class="mf-chip mf-chip-sm mf-tone-attention tidy-look"[^>]*>Needs a look</);
-    // The tickable rows: the app's checkbox, the action said in words.
-    expect(row("done-one")).toMatch(/<input type="checkbox" class="tidy-tick tidy-check"/);
+    // Never closed from here: its one button is Open.
+    expect(dirty).toMatch(/class="btn btn-secondary btn-sm tidy-open"[^>]*>Open</);
+    expect(dirty).not.toContain("tidy-close-one");
+    expect(row("done-one")).toMatch(/class="btn btn-secondary btn-sm tidy-close-one"[^>]*>Close</);
     expect(row("kept")).toContain(">Close, keep branch<");
-    expect(row("done-one")).not.toContain("tidy-look");
   });
 
-  it("Close is the standard primary; with nothing ticked it is disabled and says why", () => {
+  it("one button closes every session with nothing to lose, and says what stays", () => {
     storage.set("mf_decisions_mode_pick", "list");
     const html = render("leftovers", true);
-    // Nothing is ticked in a server render (the safe rows tick after load).
-    expect(html).toMatch(/<button type="button" class="btn btn-primary" id="tidy-close" disabled="" title="Tick the sessions to close">Close finished sessions</);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary btn-sm" id="tidy-close" title="Closes each finished session with nothing to lose: folder and branch stay; reopen any from Recently closed">Close all with nothing to lose</);
     // The system's disabled look (system.css, one for every tier): a solid
     // edge, never Settings' old dashed one leaking through.
     expect(css("styles/system.css")).toMatch(/\.btn:disabled,\s*\.btn-primary:disabled \{[^}]*border-style: solid;/);

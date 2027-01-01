@@ -759,62 +759,485 @@ preview sandbox: one hour). `MINDFLOCK_DISK_LEDGER=0` leaves them out.
 
 | Key | Values | Notes |
 |---|---|---|
-| `mode` | `auto` \| `ask` \| `off` \| `""` | `auto`: a background pass (15 min after start, then every 6 h) removes the provably safe leftovers by itself, at most 25 per pass. `ask` (and `""`, never chosen): the pass only looks, and the first time the safe set is worth reclaiming (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — the Settings list and `mindflock clean` still work on demand |
+| `mode` | `auto` \| `ask` \| `off` \| `""` | `""` (never chosen) is `off`: **nothing is removed without a press** (below). `auto` (Settings › Experimental, marked not yet proven): a background pass (15 min after start, then every 6 h) removes the provably safe leftovers by itself, at most 25 per pass, and so do the finished-folder tidy, the stray and temp sweeps, the merged-branch tidy and the home's own removals. `ask`: the pass only looks, and the first time the safe set is worth reclaiming (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — Left over, the Settings list and `mindflock clean` still work on demand. An `auto` chosen before 1.0 is switched to `off` once (`core/tidy_default.py`) and the 1.0 news says so in one line |
 | `after_days` | integer 1–3650 (unset = 14) | How long a worktree must sit unused before it can count as safe. "Used" is read only from signals a read cannot move: the newest entry of the worktree's own HEAD reflog (a commit, checkout, reset, the `worktree add` itself; else its HEAD commit's time), its creation record, and MindFlock's session records (a close, a session's last update). Never the folder's or the git index's mtime: anyone's `git status` rewrites the index, and that would reset the clock on every scan. Work that never reached a commit shows as uncommitted and keeps the worktree anyway. A session closed within this many days keeps its folder for Disk cleanup, since it can still be reopened; a clean one whose commits are on its branch goes sooner and Reopen rebuilds it (below) |
+
+#### Nothing goes without a press (1.0)
+
+The owner, 2026-12-30: "List, one click". With the default settings no code
+path removes a folder, branch or file, or ends a program, without a press:
+the **Left over** list is the product (To-do → Left over, one calm place,
+grouped: folders, branches, programs still running, sessions still open).
+Each closed session's folder that can lose nothing is listed with its size
+and one line of why it is safe, with **Remove** and, for all of them, **Remove
+all that are safe · frees …** (`GET /api/leftovers` → `ready`, judged in the
+background; `POST /api/leftovers/remove`, owner-only, judged again per
+folder through `finished_tidy.may_go` and `removals.away`). Automatic tidy is
+`cleanup.mode = auto` only, under Settings › Experimental, marked not yet
+proven. Stopping an agent (sleep, auto-close of a finished worker, a quiet
+session) stays on: it is resumable and its folder is kept; what else its
+pane left is ended only after a close or sleep a person pressed, and is
+otherwise listed under Programs still running with End it.
+`tests/unit/test_nothing_goes_without_a_press.py` walks every caller of the
+removals door and says what stands behind each (a press, `auto`, MindFlock's
+own scratch, a session someone asked for, a route the person started), and
+runs every automatic pass with the default settings to prove the door is
+never called.
+
+#### Nothing is deleted in place: the holding folder (1.0)
+
+The owner, after judge 8: eight judges in a row found a way for an in-place
+delete to lose something (a `git worktree remove` that stops half way, a
+file written during the last process read, a `node_modules` git tracks a
+patched package in, a pin dropped by an undo). So no press and no pass
+deletes the person's bytes in place. A folder that "goes" — **Remove**,
+**Put it away**, **Throw it away**, Disk cleanup's **Clear**, **Delete**
+of a session or workspace, a launch that needs a closed folder's branch,
+the tidy under `auto` — is MOVED whole, by one `rename` on the same volume,
+into `<home>/held/<id>/` (`core/holding.py`, next to the worktrees root so
+the rename never crosses a volume). Nothing is copied then deleted: a folder
+that can't be renamed (another volume, a lock) stays, and says why. A linked
+worktree stays registered with git (`git worktree repair`; if git can't be
+told, the folder goes back by the same rename), its HEAD is detached at the
+same commit so its branch is free, and a pin (`refs/mindflock/held/<id>`)
+holds that commit. Left over lists the holding folder as one more group,
+**Put away · N folders · X GB**: **Put back** per row (the rename back, git
+repaired, HEAD back on its branch when the branch is free and unmoved;
+Reopen does the same) and **Move all to Trash** for all, or **Move to
+Trash** per row under More — asked first, owner-only (`POST
+/api/leftovers/empty`). MindFlock never deletes a person's folder: Move to
+Trash moves it whole into the operating system's own Trash (below). Nothing
+goes to the Trash by itself in 1.0. No pass and no undo deletes a pin; Put
+back (and the Trash) drops one only when a local branch or tag holds its
+commit too. Within a closed folder
+that stays, nothing is deleted either (no `node_modules` slimming).
+
+The move sits at the door that deletes, not at its callers (judge 9): the
+engine's `GitWorktree.Cleanup` (Kill), `Remove` and `Setup` (a folder found
+at a new session's path), the provisioned clone's `Cleanup`,
+`cleanup_worktrees`, and `removals.remove` for any folder with a `.git` at
+its top (a temp clone Disk cleanup removes, by its button or its pass) all
+call `holding.put`, whatever root the folder sits under; when the move is
+impossible nothing is deleted instead, and the caller says why.
+
+One delete, by structure (judge 10). In the whole backend a tree or a
+person's file is deleted in place by one function only, `removals.remove`,
+and only with a proof (`removals.Made`) that the same call made the path and nobody has touched
+it since — `removals.mkdtemp` (a private folder, mode 0700, a random name),
+`removals.made` (taken right after the caller's own last write: a change
+since, or another name for it, and it moves instead) or
+`removals.pristine_checkout` (a failed start's checkout while git sees
+nothing changed, untracked, ignored, hidden or nested in it). A name is no
+proof: everything else `remove` is given — a working folder, a plain folder,
+a scratchpad, a preview sandbox, a single file, a failed clone's leftovers,
+a `*.clone-tmp` stray, a deleted peer share, what a re-clone needs the path
+of (no more `<path>.kept-<time>`), a stale verify checkout — is MOVED to
+the holding folder, and nothing in the holding folder is ever deleted.
+MindFlock's own state files (its records, markers,
+lists) go through `removals.drop_state`, which deletes a file only where
+MindFlock keeps its state. `tests/unit/test_one_delete.py` walks the AST of
+every backend module for `shutil.rmtree`, `os.remove`/`unlink`/`rmdir`, a
+`.unlink()`/`.rmdir()` and a git line with `worktree remove`, `branch -D`
+or `clean -f`, and fails on any function not named in its short allowlist,
+each entry with what it deletes and why that is never someone's work; a new
+door fails there, in unit. The one delete in place that stays outside it is
+`mindflock uninstall`, the person's own: its words say that worktrees are
+deleted, not put away, and that `--purge` deletes the holding folder
+(`~/.mindflock/held`) with everything in it.
+
+MindFlock never destroys a person's folder (judge 12). Twelve judges found
+each fault in the one place MindFlock still deleted bytes itself (Empty),
+and each cure grew new holes (counting commits, then keeping every commit:
+blobless clones that could never be emptied, a `.kept.git` nobody saw,
+borrowed objects, a row per remote branch). So that place is gone. **Move
+to Trash** moves a held folder whole and untouched — its `.git`, nested
+repositories, ignored files, everything — into the operating system's own
+Trash by one rename on the same volume, or one system call that does that
+rename (`core/os_trash.py`): on macOS `NSFileManager trashItemAtURL` (what
+Finder uses, so the Trash's **Put Back** knows where it came from) into
+`~/.Trash` or the volume's `.Trashes/<uid>`; on Linux and WSL the
+freedesktop.org Trash (`$XDG_DATA_HOME/Trash`, else the volume's
+`.Trash/<uid>` or `.Trash-<uid>`), a `.trashinfo` written first (its
+`Path` the held folder, `DeletionDate` local time); on Windows the Recycle
+Bin (`SHFileOperationW` with undo; a drive with none is refused, never
+deleted outright). There is no copy-then-delete: with no Trash on the
+folder's volume the press is not offered, and the row says why and where
+the folder is, for the person to remove themselves. The dialog says "Moves
+it to the Trash. It leaves your disk when you empty the Trash." git's note
+of a held worktree (the main repository's `.git/worktrees/<id>`: its
+index, HEAD, `refs/worktree/*` and its submodules' repositories under
+`modules/`) is **locked** from Put until its record goes (`git worktree
+lock --reason "put away by MindFlock"`), so the person's own `git gc`
+never prunes it while the folder is held or in the Trash, and the Trash's
+Put Back (into the holding folder, where it was trashed from) is a working
+checkout again, and its row comes back in Left over. Put back unlocks it;
+a lock the person set (another reason) is never taken off. At Move to
+Trash, and again when the record goes, every commit the note names is
+pinned in the same repository (plain `update-ref`, no fetch): HEAD as it
+is then (a commit made after the Put too), `refs/worktree/*`,
+`refs/bisect/*` and what a stopped merge, rebase, cherry-pick or revert
+needs, under `refs/mindflock/kept/<id>/…`. The record waits out of the
+list while the folder is in the Trash. MindFlock never knows a Trash was
+emptied (judge 14): "not where it put it" is also a folder dragged out, a
+Trash it can't read, another volume, Windows — so nothing ever goes
+because a folder is absent. Such a record is a row of Left over's **No
+longer in the Trash** ("w1: no longer where MindFlock put it in the Trash
+(emptied, moved or can't be read)"; a Recycle Bin that names no path:
+"w1: in the Recycle Bin, where MindFlock can't see it", from the start)
+with one press, **Forget it** (and **Forget all**), owner-only: `POST
+/api/leftovers/forget`. Until that press the note stays locked and pinned,
+so nothing is lost if the folder is dragged back anywhere; a folder that
+shows up again at its Trash path or in the holding folder is its old row
+again by itself. The press pins every commit the note names AND every
+entry of the note's HEAD reflog (`refs/mindflock/kept/<id>/reflog-<n>`,
+listed under Commits kept) and what was staged (the note's index written
+as a tree, a commit "<name>-staged" under `refs/mindflock/kept/<id>/staged`
+when it differs from HEAD's), then the note is unlocked and left to git's
+own `git worktree prune` (a folder that still exists somewhere stops being
+a checkout then; the dialog says so first), and the record goes; a folder
+that turns up in the holding folder afterwards is listed as "a folder
+without its git record", Move to Trash only. A whole clone is not put away
+while any worktree note in it belongs to a live record (held, in the Trash,
+no longer in the Trash) or a folder that exists (judge 15). Only branches,
+tags and MindFlock's pins (`refs/mindflock/kept/*`, `refs/mindflock/held/*`)
+hold a commit; MindFlock's other refs (checkpoints, PR heads) are deleted
+or moved only through `holding.move_ref`, which pins the old value first; a note
+holding submodule repositories stays locked instead, as its own row
+("History of w1's submodules, 12 MB · Drop": `POST
+/api/leftovers/drop-note {note, seen}`, owner-only, `seen` the name the
+dialog named). A record is honoured only when its id is its folder's name
+and its folder is directly in that record folder of the holding folder;
+any other is never listed, moved or cleared, and is logged once. Its pins
+stay, listed under **Commits kept** with **Drop**. No commit is counted or fetched: `keep_commits`,
+`held/.kept.git` and the per-commit rows are gone. `MINDFLOCK_TRASH_DIR`
+names a Trash folder to use instead (freedesktop layout); the test suite
+sets it per test, and a test run that names none is refused, so tests never
+touch the owner's Trash. Drop never trusts a remote-tracking ref: a commit
+is "held elsewhere" only when a local branch, a tag or another of
+MindFlock's pins has it, and Drop deletes the ref only — git deletes the
+commit at its own next `gc`; its words say so.
+
+Where a row's commits are is always said (judge 14), never counted: a
+worktree's row "Its commits stay in <repo>, under Commits kept"; a held
+folder that is a whole clone (its own `.git` directory) "A whole clone:
+commits never pushed exist only in it", one holding a clone "Holds a whole
+clone (<path>): …", and its Move to Trash dialog adds "…and leave with it
+when you empty the Trash". The clone search (judge 16) has no depth stop
+and skips nothing by name but `node_modules` (where only `<pkg>/.git` and
+`@scope/<pkg>/.git` are looked at), so `.venv/src` and `venv/src` are
+searched; it stops at 0.8 s or 400,000 folder entries instead
+(`holding.CLONE_SEARCH_S`, `CLONE_SEARCH_ENTRIES`). When it stops, or
+node_modules holds a `.git`, the row says "May hold a whole clone (not all
+of it was searched): commits never pushed could exist only in it" and the
+dialog says so too.
+
+Forget pins every commit, the reflog's and what was staged before it
+unlocks anything; if any pin fails, nothing is unlocked and the row stays,
+saying why ("couldn't keep what was staged: …"). A stopped merge's index is
+kept too: its resolved files as they are, and each unmerged file's staged
+versions beside it as `<path>.BASE`, `.OURS` and `.THEIRS`. A note kept for
+its submodules has each submodule repository's `core.worktree` unset when it
+points at a gone folder (git refuses to open the repository otherwise);
+the old values are kept in its record.
+
+One door moves a branch: `holding.move_branch` (judge 14). Before it moves
+or deletes a local branch it pins the old tip under
+`refs/mindflock/kept/<label>-tip-<time>` (Commits kept) unless the tip
+stays held: in the new tip's history, or in a local branch, a tag or a
+MindFlock ref — never a remote-tracking ref (`keep_tip` trusts those no
+more either). If the pin can't be made, nothing moves. Every site calls
+it: a clone's resume, a PR refresh (the PR branch's own tip, not only
+HEAD), the base clone's refresh, a story's branch, the cache refresher,
+`mindflock update`'s move back, session cleanup and Delete, Disk cleanup,
+branch tidy, a landed flight, a verify run's leftover, uninstall and a
+Rewind. `tests/unit/test_one_delete.py` fails on any `checkout -B`,
+`branch -f/-M/-D`, `reset` of no paths or `update-ref` of `refs/heads`
+outside it (the only names allowed: a branch the same call just made).
+`keep_worktree` (before a Rewind or a PR refresh overwrites a checkout)
+also keeps the index: the staged tree, written read-only from a copy of
+the real index, as a second kept commit (`<label>-index-<time>`) when it
+differs from both HEAD and the working tree.
+
+The Shell tab's programs are the person's (judge 14). Which are theirs
+is judged with no list of names (`session_reap.jobs_of`): an interactive
+shell gives every job it runs its own process group, so a person's
+program is in a group other than the shell's own and is the terminal's
+foreground group or holds the terminal (stdin, stdout or stderr; Linux
+reads `/proc/<pid>/fd`, elsewhere `lsof`). What the shell starts by
+itself — gitstatusd, zsh-async or powerlevel10k workers, a precmd hook,
+an agent started from an rc file — stays in the shell's group or holds no
+end of the terminal: it is the shell's, ends with it, is never named and
+never listed. A shell at its prompt never makes Delete ask. Close and
+Move never signal anything in it: a tab still running the person's
+programs stays open, and they are listed under Programs still running. A
+Delete answers **409** `{"error": "shell busy", "programs", "detached"}`
+and changes nothing; the dialog offers **End them and delete** (the
+request's `end_shell`) or Cancel, and only that press ends them before the
+folder moves. A job detached on purpose — `nohup` (it ignores the hangup;
+Linux reads `/proc/<pid>/status`, macOS `kern.proc.pid`'s
+`p_sigignore`) or `setsid` (another session) — is never signalled by any
+of this, the agent pane's reap included: it is listed as left running and
+the folder still moves.
+
+A process of yours that is neither pane's (your own terminal, a dev server
+started outside MindFlock) but works inside the folder is found by one
+look at every process of yours (`lsof -a -d cwd -u <you>`, or `/proc` on
+Linux; at most a second, and one look for a bulk Delete). MindFlock never
+signals it. Delete answers **409** `{"error": "in use", "others": [names]}`
+and changes nothing; the card says *Also in use by programs MindFlock
+didn't start: <names>. They keep running; the folder moves under them.*
+and offers **Delete anyway** (the request's `anyway`) or Cancel. Move to
+Trash in Left over asks the same, with **Move anyway**. A look that can't
+run (no `lsof`, past its second) says nothing about what runs there
+(judge 17, Z2).
+
+Put refuses, with words and touching nothing, a clone whose linked
+worktrees live outside it (it names them: remove them first, or move them
+in), since moving it would break them; a linked worktree whose folder is
+gone, or one inside the clone, is no dependent. A repository that borrows
+the clone's objects (`git clone --shared` / `--reference`) can't be seen
+from the clone: it fails while the clone is held or in the Trash, and works
+again the moment the clone is put back (from Left over, or from the Trash
+into the holding folder and then Put back), since nothing was destroyed.
+
+What overwrites a checkout in place keeps it first, too. **Rewind to here**
+(`flight_kinds/checkpoint.py`) commits the worktree as it is — tracked and
+untracked files, and since judge 12 each ignored file the reset (or the
+stash it re-applies) would overwrite or remove (`holding.in_the_way`: git
+overwrites an ignored file in its way without a word, e.g. an `.env`
+ignored now but tracked at the checkpoint), added with `add -f` — through a
+private index, so nothing of it is touched, on top of its HEAD, and keeps
+it under `refs/mindflock/kept/rewind-<time>` before its `reset --hard`; if
+the keep fails, the Rewind is refused. A PR checkout's refresh does the
+same for its `checkout -B` and `reset --hard` (`holding.needs_keep`, which
+looks at ignored files in the way too), and so does a clone session's
+resume when its checkout is on another branch.
+`tests/unit/test_one_delete.py` also finds `reset --hard`, `checkout -f` /
+`checkout -- <path>`, a `checkout` of a ref or `-B`, `switch`, `restore`,
+`update-ref -d`, `merge`/`rebase`/`cherry-pick`/`revert`/`am --abort`,
+`stash apply`/`pop`/`drop`/`clear`, `worktree prune`, `gc --prune` and
+`reflog expire`: each use keeps first or is named with its reason (most
+write no file: `-B` with no start point, `--detach` where HEAD is). A failed start never forgets a worktree note it
+did not make: a path git already notes for another worktree (moved by
+hand, or missing) is refused with words and nothing is touched.
+`removals.pristine_checkout` reads the checkout's shape before git's checks
+and again after; a record stuck in "moving" whose rename never happened is
+cleared after an hour.
+
+Delete, Close and Kill end the agent and its tmux session first, and its
+shell's tmux session, then move the folder, then take its pins; an agent
+or a shell that won't end leaves the folder where it is, and the teardown
+says what is still running. A Delete also ends what the shell's panes ran
+that outlived the hangup, before the folder moves. Any other close — a
+Move's included, which is the person's press — ends only what the agent
+pane's own process tree left; a job the agent detached and what the Shell
+tab runs stay running, listed under left running. A clone session's resume pins its branch's tip first
+(`refs/mindflock/kept/resume-tip-<time>`), and moves the branch with
+`checkout -B` only when that tip is in its HEAD's history; otherwise it
+refuses with words and leaves the branch and the checkout as they were.
+`tests/unit/test_one_delete.py` finds `branch -f`/`-M`, `reset` that moves
+a branch and `update-ref refs/heads/…` too. A pin Put back keeps (its
+commit was on no branch then), and a pin of a folder that went to the
+Trash, is recorded and listed under **Commits kept**, with **Drop**, asked
+first, naming the commits only it holds (`POST /api/leftovers/drop-pin
+{ref, seen}`, owner-only; more by then and it stays). If the holding
+folder's `flock` can't be taken, Put, Put back, Move to Trash and Drop
+refuse rather than run on a lock only this process sees. Disk cleanup's
+"safe" for a checkout counts a detached HEAD's commit as work. A worktree
+nested in the folder (an agent's `.claude/worktrees/<name>`) is told to git
+at its new place too, its HEAD detached and pinned (`<id>-n1`, …); a
+submodule whose git folder lives outside gets its two notes pointed there;
+Put back points them home again. Before a branch is deleted
+(`holding.keep_tip`) a ref other than it must hold its tip, else the held
+folder pins it (`<id>-t1`). Put, Put back, Move to Trash and that check take
+turns (one lock: the process's threads and an `flock` on
+`<home>/held/.lock`). Move to Trash acts only on a held folder that is
+there; a stop half way ("trashing" in its record) is finished by the next
+read of the list. Disk cleanup's "safe" for a checkout reads its gitignored
+files (`at_risk_ignored`) and its hidden edits (skip-worktree,
+assume-unchanged) as well. A kept file is written back only where nothing
+is at that moment (linked into place, never written over a file made
+meanwhile). `tests/unit/test_holding_doors.py` traces each route on real
+folders under and outside today's roots, hammers Put back and Move to
+Trash on one id 200 times, and covers nested worktrees, submodules and the
+tip pin. `tests/unit/test_holding.py` traces every removal path (one
+`rename` of the folder, no delete inside it, no `git worktree remove`), Put
+back's byte-for-byte return (ignored files, a staged file, a detached
+HEAD), a failed rename that leaves everything as it was, the one rename
+into the Trash and the Trash's Put Back, and that no `pressed_by_person`
+delete is left. `tests/unit/test_leftovers_r12.py` covers the Trash on each
+system (a scratch Trash, never the owner's), its refusals, Drop, Put's
+refusal and the ignored files in the way.
 
 #### Finished work's folders, and the one rule for what goes
 
-A closed session no longer keeps its folder for days so that it can be
-reopened: the folder goes, and **Reopen puts it back at the same path** from
-its branch (`backend/web/core/finished_tidy.py`, the pass in
-`finished_tidy_driver.py`, every 2 minutes). The agent's conversation is
-found again because the path is the same. Every way back uses it: Recently
-closed, Undo, a follow-up to a closed session, Not done yet, sent-back work,
-`mindflock reopen`, MCP and the phone all go through the one reopen
-(`server._reopen_closed_entry`). `cleanup.mode = off` turns it off.
+A closed session no longer needs to keep its folder so that it can be
+reopened: when the folder goes, **Reopen puts it back at the same path**
+from its branch (`backend/web/core/finished_tidy.py`; the person's Remove,
+or the pass in `finished_tidy_driver.py` every 2 minutes under `auto`). The
+agent's conversation is found again because the path is the same. Every way
+back uses it: Recently closed, Undo, a follow-up to a closed session, Not
+done yet, sent-back work, `mindflock reopen`, MCP and the phone all go
+through the one reopen (`server._reopen_closed_entry`).
 
-New work follows this by itself. Work closed before this version first ran
-does not: unless the person chose `auto`, one quiet card says how much of it
+Under `auto` new work follows this by itself, and work closed before this
+version first ran goes too. With `ask`, one quiet card says how much of it
 can go ("139 GB of finished work can go. Everything is saved in git.") with
 **Clear it** and the list one click away (`GET /api/cleanup/finished`);
 Clear it takes all of it at once in the background with one progress line
 (`POST /api/cleanup/finished/clear`; letting the card go, or `POST
 /api/cleanup/finished/not-now`, is Not now).
 
-| What | When it goes | What stays | What keeps it |
+**Only what cannot lose anything can go, by a press or under `auto`.**
+Everything else stays and is offered in To-do → Left over with its one
+reason and its size (under `auto` it also loses its rebuildable folders).
+
+| What | When it can go (a press, or by itself under `auto`) | What stays | What keeps it |
 |---|---|---|---|
-| A session an agent started (worker, ticket, PR review, judge, team-run task), once closed | 10 minutes after the close (an Undo inside that finds it untouched) | Its branch, its conversation, its Recently closed entry, and its commit pinned under `refs/mindflock/tidied/` | Any of the "never touched" list below |
-| A session you started, once closed | A day after the close | The same | The same |
+| A session an agent started (worker, ticket, PR review, judge, team-run task), once closed | 10 minutes after the close (an Undo inside that finds it untouched), when nothing in it can be lost (below) | Its branch, its conversation, its Recently closed entry | Anything in the "kept" list below: then it is offered |
+| A session you started, once closed | A day after the close, on the same rule | The same | The same |
 | A sleeping, paused or running session, or one a route, team run, queued prompt or queued launch names | Never: it is not finished | Everything | — |
-| Gitignored files that exist only in that folder (`.env`, notes) | With the folder, kept aside first in `~/.mindflock/kept-work/tidied/`; Reopen puts them back | — | More than 20 MB of them, or a file that can't be read: the folder stays and says why |
-| `.venv`, `node_modules`, caches, build output | With the folder; the worktree's preparation rebuilds them on Reopen | — | Never counted as work |
-| The agent CLI's local settings file (`.claude/settings.local.*`) holding only what MindFlock wrote (its hooks and status line) or copied from your checkout | With the folder | — | A setting someone added: kept aside and put back |
+| `.venv`, `node_modules`, caches | With the folder; in a folder that stays, they alone go (never `dist`, `build`, `out`, `vendor`), each a whole folder git ignores, inside the worktree, with the processes read again right before; the worktree's preparation rebuilds them | — | A program in the folder, a reading that can't tell, a `.git` file or folder anywhere inside (a checkout with its own commits, e.g. `pip install -e git+…` into `.venv/src/`), a folder just reopened, held by a session or locked |
+| A `.env` (any ignored file) with the same bytes as the main checkout's | With the folder; Reopen copies a top-level `.env*` back from the main checkout | — | Different bytes: the folder stays and is offered |
+| The agent CLI's local settings file (`.claude/settings.local.*`) holding only what MindFlock wrote (its hooks and status line) or copied from your checkout | With the folder | — | A setting someone added: the folder stays |
 | A `*.clone-tmp` a crashed clone left | An hour after its last change | — | A process in it |
-| An empty folder of the worktrees root's own levels (`~/.mindflock/worktrees/<owner>/…`) | An hour after its last change | — | Anything in it, a session, closed entry or creation record naming it; the inside of a worktree is never looked at |
-| A `git worktree list` entry whose MindFlock folder is gone | On the next pass (`git worktree prune`) | The branch | A stale entry of that repository outside MindFlock's folders |
+| An empty folder of the worktrees root's own levels (`~/.mindflock/worktrees/<owner>/…`), an empty General folder | An hour after its last change (General: after `after_days` unused) | — | Anything in it, a session, closed entry or creation record naming it; the inside of a worktree is never looked at |
+| A `git worktree list` entry whose folder is merely missing | Never: only the step that removed a folder forgets its entry, by name (a worktree moved by hand or on an unplugged drive keeps its git) | Everything | — |
+| A folder a crashed session left with no Recently closed entry, or one renamed by hand | Never by itself: Disk cleanup offers it, and a person removes it | Everything | — |
 | A merged branch MindFlock cut | Only with Disk cleanup's own removal of its worktree, as before | — | Not merged, or not cut by MindFlock |
 | Preview sandboxes, agents' temp folders and clones | Disk cleanup's pass, as before (one hour for a preview sandbox) | — | A process in it |
 
-**Never touched**, whatever the mode: uncommitted changes or untracked files,
-a detached HEAD with commits no branch has, a stash made on its branch, a
-folder a live process works in, another git checkout inside it, in-place
-sessions, General folders, full clones, folders MindFlock didn't make (not
-under the worktrees root, not a worktree its repository lists, or locked).
-The branch always stays. When unsure, it keeps the folder and says why. The
-removal is plain `git worktree remove` (never `--force`), re-checked right
-before; a crash at any point leaves either the folder or everything needed
-to rebuild it.
+**Kept (and offered), whatever the mode:** uncommitted changes or untracked
+files, bytes git's "clean" can't vouch for (a clean or smudge filter
+covers some file — a notebook's outputs a filter strips, Git LFS — or a
+file's bytes on disk are not what git would check out under its
+line-ending rules: "clean" to git, yet those bytes exist only there), a
+merge, rebase, bisect, cherry-pick or revert under way (asked by
+every door that removes or moves a worktree: the tidy, Disk cleanup, the
+re-run reclaim, the hand-off), an edit git was told not to look at, a commit no local branch or tag has
+(a commit only its own reflog names, or only a remote-tracking ref: that is
+a cache of the server's branch, gone at the next `fetch --prune`; the tidy
+pins a detached HEAD under `refs/mindflock/tidied/<id>` first, so that one
+goes, and Reopen brings it back at that commit), ignored files that
+exist nowhere else (`.env`, notes, output), another git checkout inside it,
+a folder a live process works in, in-place sessions, General folders, full
+clones, folders MindFlock didn't make (not under the worktrees root, not a
+worktree its repository lists, or locked). The branch always stays. A stash
+lives in the repository, not the folder: it never keeps one. The removal is
+plain `git worktree remove` (never `--force`): it is measured first, the
+programs are read again right before — the reading that lets it go is
+taken at that moment, never an older one of the pass, and the removal
+reads them once more just before it runs — then the files git ignores
+(any new or changed since they were judged keeps the folder), and git
+itself refuses a tree with any change. "A live process works in it" is read from `/proc` on Linux and
+from one `lsof` call on a Mac (20 s at most, a folder compared by the case
+on disk, a name with a newline read back): a folder is in use only by a
+process whose working folder or an open file is inside it, never by a path
+named in its arguments or environment (judge 19: the tmux server's own
+argument line names the first session's folder for as long as any session
+lives; `nano <folder>/notes.txt` run from elsewhere, with no file open, does
+not hold it either, and a Put away only moves the folder whole). MindFlock's
+own tmux server is never "a program running in it"; its sessions' programs
+are read as any process. Where it can't be read, the folder stays, and the reason says MindFlock can't see which programs are
+running. A reading that was cut can't tell either: a process with more
+than 4000 open files (only that many are read), or one whose folder was
+read but an open file couldn't be, may hold a file in any folder,
+so every folder stays while it runs ("MindFlock can't tell whether
+process 812 (indexer) holds a file in it: it has 5210 files open, more
+than MindFlock reads"); an `lsof` that ends with an error is read as
+blind, and so are arguments `ps` couldn't read. Other users' processes
+are not read (finding which of them could hold a folder isn't cheap:
+system programs always run), and neither is one of your own that Linux
+won't show you at all (its working folder refused: it holds powers your
+other programs lack, as a `systemd --user` often does; read as holding
+every folder, it kept every leftover on such a machine): the Left over
+list says so, end such a program before you tidy.
+
+**Put it away** (Tidy up, the person's press) takes a kept folder: its mark
+"going" is written first, then the last look (a program started, a Reopen
+meanwhile), then one rename moves the folder whole into the holding folder
+(below): uncommitted work, ignored files of any size and the index as they
+are. Reopen or Put back brings it back as it was. Killed at any step, the
+folder is either where it was (untouched: the mark is taken back) or whole
+in the holding folder (the next pass says so, and Reopen puts it back; a
+Put back stopped after its rename finishes on the next one). A mark is a
+claim, not a fact: every pass (the first one at startup) looks again at an
+entry marked "going" whose folder still stands. A 1.0 mark says its
+removal is a move (`moves`), so a folder that stands was never touched:
+nothing is written into it, and a tidy nobody pressed is finished through
+the same rule, asked again, or its mark is taken back. An older version's
+mark is mended only with what it says its removal took. With Cleanup off a
+pass touches no file: it only takes marks back. No pass and no undo
+deletes a pin; the copies an older version kept aside move to the holding
+folder once Reopen has put every file back. A new pin never writes over an earlier one (`<id>-2`, …). A second Put it away of the same
+folder never removes an older kept copy: the new one gets its own name
+beside it. A kept copy a Reopen couldn't put back (a different file is
+there now) stays, and Tidy up lists it until you delete it. **Delete**, for a folder kept for
+large ignored files, says their size first. Pins under `refs/mindflock/`
+show in `git log --all`; hiding them would need a change to your git
+config, so MindFlock leaves that to you
+(`git config log.excludeDecoration refs/mindflock/` hides their names).
+
+**Every removal and kill** of the cleanup goes through one module
+(`backend/web/core/removals.py`) and is written, with its reason, to
+`~/.mindflock/logs/removals.log`. A worktree nobody asked to remove goes
+only when one rule lets it (the questions above, the ignored files read
+again last): the tidy, Disk cleanup's pass and its **Clear**, the re-run and
+review reclaims and the General sweep all ask the same one. Clear takes
+only that much: a folder with its own ignored files (a `.env`), a full
+clone or a worktree MindFlock didn't make stays, skipped with its reason,
+and is removed by the person's own Remove of that one item; a merged branch
+goes only while it still points at the commit that was judged. The ticket
+pipeline asks the same: a re-provision, a PR review's re-clone and the
+refresher's workspace move a folder that can't go aside beside it
+(`<path>.kept-<time>`), and its startup prune removes only an empty stale
+folder (a clone stays for Disk cleanup to offer).
+
+**A close ends only what the agent started**: what is still in its agent
+pane's process tree when the close reads it, in the same boot, each
+process by its start time — never what the Shell tab started, never a job
+the agent detached from its pane (`nohup … &`, `setsid`, a double fork:
+found by the pane's mark in its environment, it left the tree on purpose),
+never a program that serves a port or a named socket (a database, a dev
+server, tmux, an editor's server), never an editor, a pager or a
+multiplexer even in the pane's tree (vim, nano, emacs, less, tmux, screen,
+zellij: it may hold unsaved text or other sessions), nor one MindFlock
+can't tell about. Those are listed in Tidy up ("still running on port
+8000", "it was detached from the session to keep running", "it is an
+editor (vim), which may hold your unsaved work: yours to close") with
+**End it**. A sleep's reap follows the same rule.
+
+A removal's key (`removals.Pass`, granted only by that one rule) is frozen
+and short-lived: its folder can't be changed after the grant, and it opens
+one removal within 60 s; past that the folder is asked again. Just before
+it removes, it reads the programs in the folder once more: one that
+started since the grant keeps the folder.
+
+**Two servers on one home** take one lock (`~/.mindflock/finished_tidy.lock`,
+an `flock` the system drops when its holder dies) before they tidy a folder
+or put one back, and a Reopen says on the Recently closed entry when it put
+the folder back (`back_at`), so no server tidies it in the next 30 minutes.
 
 **Putting it back** refuses, with the reason and nothing changed, when its
 path is taken by something else, its repository is gone or the disk is
-nearly full; a branch deleted meanwhile comes back from the pinned commit,
-and a branch that moved on comes back at its new tip. A removal cut half way
-(killed, power) is recognised by its mark: when the folder still has its
-`.git` and only tracked files are missing, those files are written back from
-git and the folder is used where it is (anything changed there since is left
-as it is); when its `.git` went too, what was left is moved to
-`~/.mindflock/kept-work/left-behind/` (never deleted) and the folder is
-rebuilt.
+nearly full; a branch deleted meanwhile comes back from the pinned commit
+(or, with no pin, its commit while git still has it), and a branch that
+moved on comes back at its new tip. A removal cut half way (killed, power)
+is recognised by its mark: a clean folder that still has its `.git` gets
+its missing tracked files back from git and is used where it is (anything
+changed there since is left as it is); a pinned one that doesn't hold all
+of its pin (index, tracked and untracked files) is never written over from
+HEAD, and a pin or kept copy goes only once all of it is proven to be in
+the folder, byte for byte — what is left is set aside and the folder is
+rebuilt from the pin; when its `.git` went too, what was left is moved to
+`~/.mindflock/kept-work/left-behind/` (never deleted; Tidy up lists it
+until you delete it) and the folder is rebuilt. A Reopen that was itself stopped half way says so on the mark
+(`rebuilding`, then `built`): the next Reopen takes out a folder that holds
+exactly its commit and nothing else (only the folder that Reopen made
+itself, by its inode: one made at the path meanwhile is left as it is and
+the Reopen says so), moves anything more to `left-behind/`,
+and rebuilds it with every saved file; after `built` it only drops the pin
+and the kept copies.
 
 The pin (`refs/mindflock/tidied/<id>`) and the kept-aside files stay until
 the person removes the entry from Recently closed or deletes it there.
@@ -834,7 +1257,7 @@ never synced. Owner-only through `POST /api/settings` (`{"transfers":
 | `max_mb` | integer 1–65536 (unset = 512) | The most one transfer may carry, in MB. The sender checks its own value before anything leaves (a bundle: its size once built); the receiver checks ITS value on the manifest |
 | `max_files` | integer (unset = 5000) | The most files one transfer may carry, on both sides alike |
 | `inbox_mb` | integer (unset = 4096) | This device's inbox quota (`~/.mindflock/inbox`; every unfinished transfer counts at its declared size, and a bundle's unpacked checkout counts too). A transfer, chunk or bundle checkout that would go past it is refused (`inbox_full`) |
-| `keep_days` | integer 1–3650 (unset = 14) | A received transfer no live session works in is removed after this many days — checked on the next receive. An unfinished transfer goes after 6 h, or 1 h with nothing written (also on a 5-minute timer) |
+| `keep_days` | integer 1–3650 (unset = 14) | A received transfer no live session works in is removed after this many days — checked on the next receive — if it still holds exactly what arrived (a file, an ignored file, a commit or a stash made there keeps it; the log says why). An unfinished transfer goes after 6 h, or 1 h with nothing written (also on a 5-minute timer) |
 | `allow_secrets` | bool (default false) | Whether a sender on this device may pass `include_secrets` at all. Off: `.env*`, keys, certificates, credential files and the files `.secrets.baseline` names are left out of every send (and of every commit of a bundle). A name-based guardrail, not a content scan. Never covers `.git`, agent login/config/transcripts or credential stores — those are never sent |
 
 ### Shared files (`hub`, settings store only)
@@ -1095,7 +1518,10 @@ doesn't parse). When `state.json` doesn't parse at server boot it is moved to
 says so, and a **needs you** to-do ("Session list restored from a backup")
 names the backup's time and the kept file. With no good backup it starts empty
 as before. A file from a newer MindFlock is not corruption: it is moved aside
-as `state.json.newer-<ts>` (the downgrade notice).
+as `state.json.newer-<ts>` (the downgrade notice). MindFlock never removes a
+`state.json.newer-*`: it is the newer version's list of sessions, and only
+you know when it is no longer needed. Of the `state.json.corrupt-*` copies
+the newest five are kept.
 
 ### `user_guards.json`
 
@@ -1262,6 +1688,96 @@ how to turn it off:
   "last", "want", "fails", "retry_at", "seen", "born"}}}`; entries not seen
   for 7 days are dropped when it is loaded. Safe to delete (each session is
   asked once again). `MINDFLOCK_SESSION_PURPOSES_FILE` moves it.
+
+## Your git config and MindFlock's own git calls
+
+A person's git config never changes what a git call made by MindFlock
+overwrites or drops. Every git MindFlock runs gets the settings below
+pinned, in that one call's environment (`GIT_CONFIG_COUNT`, plus
+`GIT_CONFIG_PARAMETERS`, the only form older gits read). Both have
+command-line scope, so they outrank the repository's config, yours and the
+system's. Your own git, your agents' git and your hooks' own settings are
+untouched. The table lives in `backend/gitutil.py` (`SAFE_CONFIG`), and
+`tests/unit/test_git_pins.py` fails if any git subprocess in `backend/` skips
+it.
+
+A remote's own `remote.<name>.prune` and `remote.<name>.pruneTags` outrank
+`fetch.prune`, and pinning them in config would make git see a remote of that
+name in a repository that has none. So every fetch and pull MindFlock runs
+says `--no-prune` on its command line instead (`gitutil.pin_argv`, applied by
+the same runners; the test checks every git argv goes through it). The one
+fetch that prunes on purpose, refreshing a project's remote-tracking branches,
+says `--no-prune-tags`, so only those refs are pruned and never your tags.
+
+| Setting | Pinned to | Why |
+|---|---|---|
+| `submodule.recurse` | `false` | With it set, reset, checkout, switch, read-tree and pull also reset or check out every submodule's working tree, overwriting an uncommitted edit there. MindFlock also keeps a dirty submodule's files before any overwrite of its own, so the keep never depends on this pin. |
+| `fetch.prune` | `false` | A fetch would delete each remote-tracking ref whose branch is gone from the remote, and that ref may be the only local name for its commits. |
+| `fetch.pruneTags` | `false` | A fetch would delete local tags the remote doesn't have, and a tag holds a commit. |
+| `merge.autoStash` | `false` | A merge would stash uncommitted work. If re-applying it conflicts, the work is left only in the stash. Without the setting, git refuses to merge into a dirty tree. |
+| `rebase.autoStash` | `false` | The same for a rebase. |
+| `rebase.updateRefs` | `false` | A rebase would also move every other local branch that points into the rebased commits, such as your own backup branch, leaving its old tip on no ref. |
+| `rebase.forkPoint` | `false` | A rebase onto a named branch would leave out commits of your branch that the upstream's reflog once had, dropping them. |
+| `push.followTags` | `false` | A push would also push every annotated tag the pushed commits reach: tags you didn't mean to publish. |
+| `push.recurseSubmodules` | `no` | A push would also push each submodule's commits to its own remote, or refuse the push. |
+| `pull.rebase` | `false` | A pull would rewrite local commits instead of merging them, leaving the old ones only in the reflog. |
+| `gc.auto` | `0` | A git that writes objects (fetch, commit, merge) may start an automatic gc. That gc deletes unreachable objects older than `gc.pruneExpire` (at once if you set it to `now`), expires reflogs and prunes worktree records. A commit held only by a reflog, or by a keep MindFlock is still making, could be lost. Your own git still runs gc as you set it. |
+| `maintenance.auto` | `false` | git 2.29 and later run `git maintenance run --auto` there instead, with the same effect. |
+| `status.showUntrackedFiles` | `normal` | Set to `no`, status hides untracked files, so a check whether a checkout holds anything would say it is clean. |
+| `diff.ignoreSubmodules` | `none` | Set to `all` or `dirty`, status and diff hide a submodule's changes, with the same effect. |
+
+These were reviewed and are not pinned:
+
+| Setting | Why not |
+|---|---|
+| `gc.pruneExpire`, `gc.worktreePruneExpire`, `gc.reflogExpire`, `gc.reflogExpireUnreachable` | They act only inside a gc. MindFlock never starts one: `gc.auto` is `0`, `maintenance.auto` is `false`, and it makes no `git gc` call. Your own gc keeps your values. |
+| `fetch.recurseSubmodules` | A fetch into submodule repositories only adds objects. It never touches a working tree. |
+| `core.hooksPath` (post-checkout, post-merge hooks) | Your hooks are your own tooling and still run on MindFlock's commits and pushes. Reset, read-tree, update-ref and commit-tree run no hooks. A checkout in a tree nobody vouched for already runs with hooks off, and every overwrite keeps the tree first. |
+| `core.excludesFile`, `info/exclude` | Ignored files that a reset or checkout would overwrite are kept first, whatever ignores them. |
+| `core.autocrlf`, filters (LFS) | They change how a file is written or stored, as they do in your own checkouts. Nothing is dropped. |
+| `remote.<name>.fetch` (refspecs) | Multi-valued and set per remote, so it can't be pinned generically. MindFlock's fetches name what they fetch or use the remote's own refspec. |
+| `remote.<name>.prune`, `remote.<name>.pruneTags` | Pinned in config they would make git see a remote of that name in a repository without one. The command line's `--no-prune` (or `--no-prune-tags`) covers them instead: see above. |
+| `rebase.autoSquash` | It only reorders and squashes the commits being rebased, and only in an interactive rebase, which MindFlock never runs. |
+| `fetch.fsckObjects`, `transfer.fsckObjects` | They can only make a fetch refuse. Nothing is moved or deleted. |
+| `branch.autoSetupRebase`, `branch.<name>.rebase` | Set per branch. MindFlock's only pull says `--rebase` itself, and its merges are merges. |
+| `merge.ff`, `pull.ff` | They refuse a merge or add a merge commit. Only the branch being worked on moves. |
+| `push.default`, `remote.pushDefault`, `push.autoSetupRemote`, `remote.<name>.push` | They choose what a push with no refspec pushes. Every push MindFlock makes names its remote and its refspec, and a test checks it. |
+| `advice.*`, `alias.*` | Advice only prints, and an alias never replaces a git command. |
+| `checkout.overwriteIgnore` | Not a git setting; it exists only as a flag of checkout and merge. |
+
+### Git in a shell line: MindFlock's own, or yours
+
+Some git runs as a shell line rather than a direct call. The same rule holds
+there:
+
+- **MindFlock's own lines are pinned.** The flight Sync step's rebase or
+  merge runs with the pins in its environment. The development checkout's
+  update script defines its own `git` function carrying them, so nothing it
+  restarts inherits them, and its fetch says `--no-prune`. The **Push**
+  button's line names its remote and refspec and pushes no tag or submodule
+  (`--no-follow-tags --recurse-submodules=no`).
+- **A line you wrote runs with your git config untouched.** This covers a
+  Command step's shell line and a project's own test or deploy command. It is
+  yours.
+
+`gitutil.SHELL_GIT` and `flight_driver.RUN_SHELL` list each one with whose
+it is, and `tests/unit/test_leftovers_r19.py` fails on a new one that is in
+neither list.
+
+### Git that writes your checkout from other commits
+
+Wherever MindFlock itself runs a git that writes the working tree from other
+commits, it keeps your checkout first, the way Rewind does. This covers Rebase
+and push, the Sync step's rebase or merge, a team run's lead merge, a merge
+from `kill_session`, a worker's fast-forward and the development checkout's
+update. Untracked files, and any ignored file the incoming commits would
+write or remove (a `.env` with your own values that the other branch now
+tracks), are kept under Commits kept, and the answer names them. If the keep
+can't be made, nothing runs. After an aborted rebase or merge, MindFlock
+compares the checkout with that keep and puts back what the abort changed
+before it says "nothing changed"; if something still differs, it says
+exactly what and where the copy is. `holding.REWRITES` lists every such call
+with its keep.
 
 ## Environment variables
 

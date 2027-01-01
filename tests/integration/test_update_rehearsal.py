@@ -24,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD_TAG = "v0.24.0"
@@ -85,7 +86,7 @@ pytestmark = [
 def test_update_rehearsal(tmp_path, part, steps):
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
-    run = Path(tempfile.mkdtemp(prefix="mfup-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfup-"))
     env = {
         k: v
         for k, v in os.environ.items()

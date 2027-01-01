@@ -5,8 +5,8 @@ since the two were merged — and the delete/cleanup paths: which directories ho
 deletable workspaces (:func:`_workspace_roots`), finding worktree leaves and
 sizing them, classifying entries (base clone / refresher / pr / worktree / plain
 workspace), the K4 delete guard (:func:`_base_clone_references`), the guarded
-permanent removal of a worktree directory (:func:`_remove_worktree_path` — only
-ever under a managed root), the merged page's row list (:func:`recent_rows`) and
+removal of a worktree directory into the holding folder
+(:func:`_remove_worktree_path` — only ever under a managed root), the merged page's row list (:func:`recent_rows`) and
 the unused-worktree sweep behind it (:func:`prune_stale_worktrees`, gated on
 :func:`_worktree_gitdir` so it can only ever remove worktrees git generated —
 never a repository, a clone, or a folder git did not make).
@@ -20,7 +20,6 @@ from __future__ import annotations
 import concurrent.futures
 import datetime as _datetime
 import os
-import shutil
 import stat
 import subprocess
 import threading
@@ -196,10 +195,12 @@ def _base_clone_references(base_dir: str):
 
 
 def _remove_worktree_path(folder: str, repo_path: str = "") -> bool:
-    """Permanently remove a worktree directory (guarded to managed roots).
+    """Take a worktree directory away (guarded to managed roots).
 
-    rmtrees the dir, closes any editor window on it, and prunes the stale
-    worktree registration from ``repo_path`` so ``git worktree`` stays clean.
+    1.0: nothing is deleted in place. The folder moves whole into the
+    holding folder (``core/holding.py``: one rename, git told where it
+    went), closes any editor window on it, and drops its trust entry. True
+    when it moved; a folder that can't be moved stays, untouched.
     """
     srv = _server()
     real = os.path.realpath(folder) if folder else ""
@@ -207,19 +208,18 @@ def _remove_worktree_path(folder: str, repo_path: str = "") -> bool:
         return False
     if not any(srv._strictly_under(real, root) for root in srv._workspace_roots()):
         return False
-    shutil.rmtree(real, ignore_errors=True)
+    from backend.web.core import holding
+
+    _rec, err = holding.put(
+        real,
+        "an unused workspace the person removed",
+        repo=repo_path or "",
+        kind="cleared",
+    )
+    if err:
+        return False
     _close_cursor_window(real)
     _remove_trust_entry(real)  # GC ~/.claude.json trust entry (G3)
-    if repo_path and os.path.isdir(repo_path):
-        _proc.run_capped(
-            ["git", "-C", repo_path, "worktree", "prune"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=60,
-        )
-    # `ignore_errors=True` swallows every EACCES, so a tree that survived in
-    # part would otherwise be reported as removed — and the caller would drop
-    # the closed entry that is the only handle back to it.
     return not os.path.exists(real)
 
 
@@ -482,10 +482,10 @@ def _prune_empty_worktree_dirs() -> int:
     # instant before the leaf lands — but the directories worth collecting are
     # precisely the ones the sweep just emptied, so "recent" describes them too,
     # and the guard removed the feature instead of the race.)
+    from backend.web.core import removals
+
     for dirpath in sorted(empties, key=lambda p: p.count(os.sep), reverse=True):
-        try:
-            os.rmdir(dirpath)
-        except OSError:
+        if removals.remove(dirpath, "an empty branch-slug folder", empty_only=True):
             continue
         removed += 1
     return removed

@@ -43,6 +43,7 @@ from backend.web.core import prompt_queue
 from backend.web.core import revive
 from backend.web.core import sleep
 from backend.web.core import team_runs
+from tests import short_tmp
 
 NOW = 1_800_000_000.0
 #: The real probe, before the autouse fixture swaps it for "nobody attached".
@@ -425,7 +426,7 @@ def test_a_sleeping_workers_gone_tmux_session_is_not_open_in_a_terminal():
     # is longer than a unix socket path may be (104 bytes), so tmux answers
     # "File name too long" — an unknown error, read as 1 — instead of "no
     # server running".
-    short = tempfile.mkdtemp(prefix="mfsl", dir="/tmp")
+    short = short_tmp.mkdtemp("mfsl")
     sock = os.path.join(short, "t.sock")
     env = {k: v for k, v in os.environ.items() if k != "TMUX"}
 

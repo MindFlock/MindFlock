@@ -1150,11 +1150,19 @@ async def launch(
             # git still refuses to check the branch out twice. Reclaim it when
             # nothing owns it and it holds no work — otherwise the provisioning
             # error stands, unchanged.
-            await asyncio.to_thread(
+            moved = await asyncio.to_thread(
                 srv._worktree_reclaim.reclaim_for_launch,
                 getattr(story, "repo_url", "") or "",
                 branch,
             )
+            if moved and srv.log.InfoLog is not None:
+                # Said where the person looks: nothing was deleted.
+                srv.log.InfoLog.Printf(
+                    "%s: a closed folder held branch %s; it was moved to the "
+                    "holding folder (Left over > Put away), not deleted",
+                    title,
+                    branch,
+                )
             # Still held (a live session works there, or the leftover has
             # work in it): a start with a route carries on in that work —
             # on the live session, the closed one reopened, or a session

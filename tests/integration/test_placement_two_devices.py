@@ -27,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests import short_tmp
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux"
@@ -42,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_two_devices_place_steer_hand_off_and_roll_back(tmp_path):
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
-    run = Path(tempfile.mkdtemp(prefix="mfpp-", dir="/tmp"))
+    run = Path(short_tmp.mkdtemp("mfpp-"))
     env = {
         k: v
         for k, v in os.environ.items()

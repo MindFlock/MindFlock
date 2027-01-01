@@ -22,3 +22,4 @@ export { HomeOverView } from "./components/home/HomeOverView";
 export { PastSessionDialog } from "./components/omnibox/PastSessionDialog";
 export { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
 export { NewStart } from "./components/home/NewStart";
+export { TidyView } from "./components/tidy/TidyView";

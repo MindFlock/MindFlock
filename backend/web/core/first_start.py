@@ -143,11 +143,15 @@ def agent() -> dict:
 def _git(
     path: str, *args: str, ident: Optional[List[str]] = None
 ) -> subprocess.CompletedProcess:
+    from backend import gitutil as _gitutil
+
+    # The pinned git settings, as every git MindFlock runs (gitutil.SAFE_CONFIG).
     return subprocess.run(
-        ["git", "-C", path, *(ident or []), *args],
+        _gitutil.pin_argv(["git", "-C", path, *(ident or []), *args]),
         capture_output=True,
         text=True,
         timeout=_GIT_TIMEOUT,
+        env=_gitutil.safe_env(),
     )
 
 

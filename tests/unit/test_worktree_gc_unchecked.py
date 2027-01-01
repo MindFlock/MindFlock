@@ -153,7 +153,7 @@ def test_a_look_inside_counts_work_apart_from_dependencies(env):
     assert tops["node_modules"]["files"] == 5
     assert facts["newest"] and facts["complete"]
     assert facts["verdict"] == "unknown" and not facts["safe"]
-    assert any("for good" in ln for ln in facts["summary"])
+    assert any("Put away" in ln for ln in facts["summary"])
 
 
 def test_a_dangling_gitdir_and_a_gone_repo_are_said(env, tmp_path):
@@ -252,9 +252,12 @@ def test_without_even_unchecked_it_stays_and_the_facts_come_back(env):
     res = remove(env, the(env, "left"))
     assert res["needs_confirm"] and res["unchecked"] and not res["ok"]
     assert res["facts"]["work_files"] == 1 and os.path.isdir(path)
-    assert "permanently" in res["error"]
+    assert "Put away" in res["error"] and "Trash" in res["error"]
     res = remove(env, the(env, "left"), even_unchecked=True)
-    assert res["ok"] and res["permanent"] and not os.path.exists(path)
+    # 1.0: moved whole to the holding folder; MindFlock deletes nothing.
+    assert (
+        res["ok"] and res["held"] and not res["permanent"] and not os.path.exists(path)
+    )
     assert res["deleted"]["work_files"] == 1
 
 
@@ -310,7 +313,12 @@ def test_a_read_only_folder_inside_is_still_removed(env):
     write(os.path.join(ro, "a.go"))
     os.chmod(ro, 0o555)
     os.chmod(os.path.join(path, "go"), 0o555)
-    assert gc._delete_tree(path) == "" and not os.path.exists(path)
+    from backend.web.core import removals  # the tree delete is the door's now
+
+    # In place only with proof the caller made it (judge 10): else it moves.
+    proof = removals.made(path)
+    assert removals.remove(path, "test", proof=proof) == ""
+    assert not os.path.exists(path)
 
 
 def test_the_deletion_never_crosses_into_another_filesystem(env, monkeypatch):
@@ -328,8 +336,11 @@ def test_the_deletion_never_crosses_into_another_filesystem(env, monkeypatch):
         st = real_stat(name, *a, **kw)
         return Other(st) if name == "mnt" else st
 
+    from backend.web.core import removals  # the tree delete is the door's now
+
+    proof = removals.made(path)  # in place only with proof (judge 10)
     monkeypatch.setattr(os, "stat", fake_stat)
-    err = gc._delete_tree(path)
+    err = removals.remove(path, "test", proof=proof)
     monkeypatch.undo()
     assert "another filesystem" in err
     assert os.path.isfile(os.path.join(path, "mnt", "data.bin"))

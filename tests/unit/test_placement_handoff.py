@@ -27,6 +27,7 @@ import pytest
 
 from backend.web.core import placement_handoff as Hd
 from backend.web.core import placement_log as L
+from tests import short_tmp
 
 _REAL_TMUX_ACTIVITY = Hd._tmux_activity
 
@@ -1196,7 +1197,7 @@ class TestReceiving:
 
         if not shutil.which("tmux"):
             pytest.skip("no tmux")
-        d = tempfile.mkdtemp(prefix="mfho", dir="/tmp")
+        d = short_tmp.mkdtemp("mfho")
         monkeypatch.delenv("TMUX", raising=False)
         monkeypatch.setenv("TMUX_TMPDIR", d)
         name = "mfho_copy"
@@ -2267,7 +2268,7 @@ class TestFinalReview:
 
         if not shutil.which("tmux"):
             pytest.skip("no tmux")
-        d = tempfile.mkdtemp(prefix="mfha", dir="/tmp")
+        d = short_tmp.mkdtemp("mfha")
         os.chmod(d, 0o700)
         monkeypatch.delenv("TMUX", raising=False)
         monkeypatch.setenv("TMUX_TMPDIR", d)

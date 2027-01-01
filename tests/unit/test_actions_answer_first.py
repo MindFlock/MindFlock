@@ -180,7 +180,8 @@ def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(
     release = threading.Event()
     reaped = threading.Event()
 
-    def slow_reap(tree, wait=0):
+    def slow_reap(tree, wait=0, **kw):
+        assert kw.get("pressed") is True  # the person's sleep
         release.wait(60)  # waiting for the reap would be a minute
         reaped.set()
         return 1
@@ -204,7 +205,9 @@ def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(
 def test_sleep_reaps_inline_under_the_test_switch(sleeping, monkeypatch):
     monkeypatch.setattr(session_teardown, "INLINE", True)
     order = []
-    monkeypatch.setattr(sleep, "_reap", lambda tree, wait=0: order.append("reap") or 0)
+    monkeypatch.setattr(
+        sleep, "_reap", lambda tree, wait=0, **kw: order.append("reap") or 0
+    )
     srv = _SleepSrv()
     srv._republish_session = lambda t: order.append("republish") or {}
     assert sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL) is None
@@ -220,7 +223,7 @@ def test_sleep_and_wake_tell_open_pages(sleeping, monkeypatch):
     got = []
     off = events.BUS.subscribe(got.append)
     try:
-        monkeypatch.setattr(sleep, "_reap", lambda tree, wait=0: 0)
+        monkeypatch.setattr(sleep, "_reap", lambda tree, wait=0, **kw: 0)
         srv = _SleepSrv()
         assert sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL) is None
         monkeypatch.setattr(sleep, "_server", lambda: SimpleNamespace(_QUEUE_STATE={}))

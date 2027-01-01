@@ -1092,7 +1092,21 @@ def _carry(srv, title: str, inst, rec: dict, w: dict) -> str:
             and _gm.rev_parse(wt, psha)
             and _gm.is_ancestor(wt, head, psha)
         ):
-            cp = _gm._git(wt, "merge", "--ff-only", "--quiet", psha, timeout=60)
+            # The one rule (judge 18, A2-1): an ignored file the fast-forward
+            # would write over is kept first; no keep, no fast-forward.
+            from backend.web.core import holding
+
+            kept = holding.keep_rewrite(wt, "carry", str(title or ""), [psha])
+            cp = None
+            if kept["why"]:
+                lines.append(
+                    "Your branch was not fast-forwarded to %s's HEAD: what your "
+                    "tree holds couldn't be kept first (%s)." % (parent, kept["why"])
+                )
+            else:
+                cp = _gm._git(wt, "merge", "--ff-only", "--quiet", psha, timeout=60)
+                if kept["ref"]:
+                    lines.append("MindFlock %s." % "; ".join(kept["words"]))
             if cp is not None and cp.returncode == 0:
                 try:
                     gw.baseCommitSHA = psha

@@ -262,6 +262,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     cap_arenas()
     _install_stack_dump()
     protect_from_oom()
+    # Typed into a session's pane, the server would carry that pane's
+    # TMUX_PANE and hand it to all it starts: drop it (session_reap).
+    from backend.web.core.session_reap import leave_pane_env
+
+    leave_pane_env()
     try:
         import uvicorn
         from backend.web.server import (

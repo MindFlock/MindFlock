@@ -1181,6 +1181,8 @@ def _come_home(
         _step("align")
         h1 = _write_chain(repo, h0, _align(repo, came, h0))
         ref = HOME_REF + hid
+        # A ref _import made create-only a moment ago, in this very call
+        # (nothing of anyone's on it yet): moved with its old value checked.
         _out("", "update-ref", ref, h1, came, git_dir=repo)
         t1 = _tree_after(repo, h1, patch)
         if tree and t1 != tree:

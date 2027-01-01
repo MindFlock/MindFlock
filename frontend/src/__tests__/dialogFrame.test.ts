@@ -224,7 +224,9 @@ describe("the shared words and count fill (lib/stateWords)", () => {
 describe("the small fixes", () => {
   it("an empty Left over drops its footer and the window shrinks", () => {
     const tidy = code("components/tidy/TidyView.tsx");
-    expect(tidy).toMatch(/\{items\.length > 0 && \(\s*<div className="tidy-foot">/);
+    // One calm place: no footer at all; an empty list is its one sentence.
+    expect(tidy).not.toContain('className="tidy-foot"');
+    expect(tidy).toMatch(/: !anything \? \(\s*<p className="tidy-empty/);
   });
 
   it("Intake hides + Add source while the add wizard is open", () => {

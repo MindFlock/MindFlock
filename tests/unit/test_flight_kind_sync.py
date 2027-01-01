@@ -274,7 +274,11 @@ def test_interrupted_job_is_rechecked_not_rerun_blindly(repos, flight):
 
 
 def test_a_failing_command_fails_with_its_output(repos, flight):
+    # The fetch runs before the job now (judge 18, A2-1: the keep needs the
+    # commits coming in), so git's own words come back through the driver.
     _, work = repos
-    out = fly(flight(work, **{"with": "nosuch"}))
+    f = flight(work, **{"with": "nosuch"})
+    out = asyncio.run(D._perform(f, {"action": "run", "note": ""}, NOW))
     assert out["action"] == "fail"
     assert "nosuch" in out["reason"]
+    assert D.job_of(f, f["steps"][0]) is None

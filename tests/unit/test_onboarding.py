@@ -536,7 +536,9 @@ def test_push_command_turns_prompts_off(monkeypatch, tmp_path):
 
     monkeypatch.setattr(live_stage, "push_log_path", lambda wt: str(tmp_path / "p.log"))
     cmd = live_stage.push_command("/wt")
-    assert cmd.startswith("GIT_TERMINAL_PROMPT=0 git push --no-verify -u origin HEAD")
+    assert cmd.startswith(
+        "GIT_TERMINAL_PROMPT=0 git push --no-verify --no-follow-tags --recurse-submodules=no -u origin HEAD"
+    )
     assert "| tee " in cmd
     # The MCP ship tool still finds the push in the shell tail.
     from backend.mcp import ship

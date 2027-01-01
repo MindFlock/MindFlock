@@ -57,6 +57,7 @@ from collections import OrderedDict
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from backend import untrusted_text
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 
@@ -923,6 +924,7 @@ def _conflicted(wt: str) -> List[str]:
     try:
         cp = subprocess.run(
             ["git", "-C", wt, "diff", "--name-only", "--diff-filter=U"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=10,
