@@ -91,6 +91,12 @@ def _kind() -> str:
     return "freedesktop"
 
 
+def bin_name() -> str:
+    """What this computer calls its Trash, as a question names it: "Recycle
+    Bin" on Windows, "Trash" elsewhere."""
+    return "Recycle Bin" if _kind() == "windows" else "Trash"
+
+
 def _dev(path: str) -> int:
     return os.stat(path).st_dev
 

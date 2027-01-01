@@ -222,6 +222,7 @@ def shell_git(top: pathlib.Path = ROOT) -> dict:
 #: agent (messages, prompts, labels): MindFlock never runs them. A string
 #: with a git command in neither this list nor gitutil.SHELL_GIT fails.
 SHELL_WORDS = {
+    "backend/cli_leftovers.py::forget_body",
     "backend/doctor.py::_check_git_windows",
     "backend/doctor.py::check_git",
     "backend/gitutil.py::<module>",

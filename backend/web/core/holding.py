@@ -2984,6 +2984,9 @@ def _clone_words(rec: dict) -> str:
 
 
 K_BRANCH_BACK = "Put back puts it on its branch %s again"
+K_BRANCH_REMAKE = (
+    "its branch %s is gone, and Put back makes it again at the same commit"
+)
 K_BRANCH_MOVED = "its branch %s has moved on since, so Put back leaves it on its commit"
 K_BRANCH_ELSEWHERE = (
     "its branch %s is checked out in another folder, so Put back leaves it "
@@ -2993,8 +2996,8 @@ K_BRANCH_ELSEWHERE = (
 
 def _branch_words(rec: dict) -> str:
     """What Put back will do with the branch it was on, as the row says it
-    (the same check as :func:`_put_back`): back on it (made again if it was
-    deleted), or left on its commit because the branch moved on or is
+    (the same check as :func:`_put_back`): back on it, made again if it is
+    gone, or left on its commit because the branch moved on or is
     checked out elsewhere. "" when it was on no branch."""
     repo = str(rec.get("repo") or "")
     branch = str(rec.get("detached_from") or "")
@@ -3002,8 +3005,12 @@ def _branch_words(rec: dict) -> str:
     if not (repo and branch and head and os.path.isdir(repo)):
         return ""
     why = _branch_free(repo, branch, head, str(rec.get("path") or ""))
-    if not why or why == K_BRANCH_GONE % branch:
+    if not why:
         return K_BRANCH_BACK % branch
+    if why == K_BRANCH_GONE % branch:
+        # Deleted with its session (or since): said as the result will
+        # say it (K_BRANCH_REMADE), not as if the branch were still there.
+        return K_BRANCH_REMAKE % branch
     if why == "its branch %s has moved on" % branch:
         return K_BRANCH_MOVED % branch
     return K_BRANCH_ELSEWHERE % branch
@@ -3037,6 +3044,8 @@ def lost() -> List[dict]:
     the row stays until the person presses Forget it (:func:`forget`). A
     folder that shows up again at its ``trash_path`` or in the holding
     folder is not listed: its row is back where it was."""
+    from backend.web.core import os_trash
+
     hroot = root()
     try:
         names = sorted(os.listdir(hroot), reverse=True)
@@ -3065,6 +3074,8 @@ def lost() -> List[dict]:
                 # Where its commits and what was staged stay (Forget's
                 # dialog names it: judge 15, X2).
                 "repo": _repo_of(rec),
+                # What this computer calls its Trash (Forget's dialog).
+                "bin": os_trash.bin_name(),
             }
         )
     return out

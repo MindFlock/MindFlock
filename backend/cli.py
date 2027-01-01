@@ -2198,6 +2198,145 @@ def _stdin_is_tty() -> bool:
         return False
 
 
+def _branch_risks(base: str, titles: List[str]) -> Optional[List[dict]]:
+    """``GET /api/delete-check``'s rows for ``titles`` (the branches whose
+    commits are not merged or pushed), the check the app's Delete question
+    makes; None when it can't be read (an older server, a failure)."""
+    try:
+        got = client.get(
+            base,
+            "/api/delete-check?titles="
+            + urllib.parse.quote(",".join(titles), safe=","),
+        )
+    except Exception:  # noqa: BLE001 — the question then says "unless"
+        return None
+    rows = got.get("sessions") if isinstance(got, dict) else None
+    if not isinstance(rows, list):
+        return None
+    return [r for r in rows if isinstance(r, dict) and r.get("title") in titles]
+
+
+def _delete_question(
+    titles: List[str],
+    instances: list,
+    risks: Optional[List[dict]],
+    delete_branch: bool,
+) -> str:
+    """Delete's ``[y/N]`` question: the words of the app's (deleteConfirmText
+    / deleteManyConfirmText), so the terminal and the app say the same
+    about the folder, the branch and its commits."""
+    many = len(titles) > 1
+    names = ", ".join(repr(t) for t in titles)
+    head = "Delete session%s %s? " % ("s" if many else "", names)
+    in_place = {
+        str(i.get("title"))
+        for i in instances
+        if isinstance(i, dict) and i.get("in_place") and i.get("title") in titles
+    }
+    if len(in_place) == len(titles):
+        return head + (
+            "%s from MindFlock; %s stay as %s are (`close` keeps %s to "
+            "reopen). [y/N] "
+            % (
+                "This removes them" if many else "This removes it",
+                "their folders and branches" if many else "its folder and branch",
+                "they",
+                "them" if many else "it",
+            )
+        )
+    kept = (
+        ""
+        if not in_place
+        else (
+            " (the one working in place keeps its own)"
+            if len(in_place) == 1
+            else " (the %d working in place keep theirs)" % len(in_place)
+        )
+    )
+    # Its branch by name, as the app's question says it.
+    one = next(
+        (
+            str(i.get("branch") or "")
+            for i in instances
+            if isinstance(i, dict) and i.get("title") == titles[0]
+        ),
+        "",
+    )
+    its = "Its branch “%s”" % one if one and not many else "Its branch"
+    moves = (
+        "This stops the agent%s and ends the session%s for good; %s to Left "
+        "over%s, uncommitted work and all (Put back there returns %s). "
+        % (
+            "s" if many else "",
+            "s" if many else "",
+            "their folders move" if many else "its folder moves",
+            kept,
+            "them" if many else "it",
+        )
+    )
+    if delete_branch:
+        branch = (
+            "%s too, even with commits that are nowhere else; %s commits stay in "
+            "the repository and Put back brings %s back."
+            % (
+                "Their branches go" if many else its + " goes",
+                "their" if many else "its",
+                "each branch" if many else "the branch",
+            )
+        )
+    elif risks is None:
+        branch = (
+            "%s too, unless %s commits that are not merged or pushed; %s commits "
+            "stay in the repository either way."
+            % (
+                "Their branches go" if many else its + " goes",
+                "they have" if many else "it has",
+                "their" if many else "its",
+            )
+        )
+    elif risks:
+        held = "; ".join(
+            "%s has %s"
+            % (
+                "“%s”" % (r.get("branch") or r.get("title")),
+                (
+                    "%d commit%s that %s not merged or pushed"
+                    % (
+                        r["commits"],
+                        "" if r["commits"] == 1 else "s",
+                        "is" if r["commits"] == 1 else "are",
+                    )
+                    if isinstance(r.get("commits"), int) and r["commits"] > 0
+                    else "commits that may not be merged or pushed"
+                ),
+            )
+            for r in risks
+        )
+        stays = "it stays" if len(risks) == 1 else "they stay"
+        if not many:
+            branch = (
+                "Its branch %s, so it stays unless you pass --delete-branch; its "
+                "commits stay in the repository either way." % held
+            )
+        else:
+            branch = (
+                "The branch %s, so %s unless you pass --delete-branch; the other "
+                "branches go. Their commits stay in the repository either way."
+                % (held, stays)
+            )
+    else:
+        branch = (
+            "%s too; %s commits stay in the repository, and Put back brings %s "
+            "back."
+            % (
+                "Their branches go" if many else its + " goes",
+                "their" if many else "its",
+                "each branch" if many else "the branch",
+            )
+        )
+    return head + moves + branch + " [y/N] "
+
+
 def _rm_sessions_in_use(payload: Optional[dict]) -> List[str]:
     """The titles in a cleanup 409's ``sessions`` list (strings or ``{"title"}``
     rows), in order, without duplicates."""
@@ -2216,7 +2355,7 @@ def _cmd_rm(args: argparse.Namespace) -> int:
     Close: ``POST /api/instances/{title}/close`` — the agent stops, the
     worktree and branch stay on disk and the session lands in Recently closed
     (reopenable from the web UI). Delete: ``POST /api/instances/{title}/cleanup``
-    — the session ends for good and its worktree moves to Left over (the
+    — the session ends for good and its folder moves to Left over (the
     branch goes unless its commits are nowhere else), so it asks ``[y/N]`` on a
     terminal and refuses without ``--yes`` when stdin isn't one. Every
     ``TITLE`` may be an unambiguous prefix, like ``attach``; all titles are
@@ -2235,29 +2374,21 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                     else ("delete", "use `close`")
                 )
                 print(
-                    "%s ends %s for good, moving the worktree to Left over, and "
+                    "%s ends %s for good, moving the folder to Left over, and "
                     "needs a terminal to confirm; pass --yes to delete without "
                     "asking (or %s to close the session%s instead)"
                     % (how, listed, keep, plural),
                     file=sys.stderr,
                 )
                 return 1
+            dropping = bool(getattr(args, "delete_branch", False))
             try:
                 answer = input(
-                    "Delete session%s %s? This stops the agent and ends the "
-                    "session for good; its worktree moves to Left over, "
-                    "uncommitted work and all (Put back there returns it). %s [y/N] "
-                    % (
-                        plural,
-                        listed,
-                        (
-                            "Branches go too, even with commits that are "
-                            "nowhere else; their commits stay in the repository "
-                            "and Put back brings a branch back."
-                            if getattr(args, "delete_branch", False)
-                            else "A branch with commits that are not merged or "
-                            "pushed stays."
-                        ),
+                    _delete_question(
+                        titles,
+                        instances,
+                        None if dropping else _branch_risks(base, titles),
+                        dropping,
                     )
                 )
             except (EOFError, KeyboardInterrupt):
@@ -2302,7 +2433,7 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                     (
                         ""
                         if kept
-                        else ": its worktree is in Left over (`mindflock leftovers`)"
+                        else ": its folder is in Left over (`mindflock leftovers`)"
                     ),
                 )
             )

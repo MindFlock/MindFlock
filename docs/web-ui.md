@@ -3786,7 +3786,8 @@ it. Its branch “<branch>” goes too; its commits stay in the repository, and
 Put back brings the branch back. The session itself can't be brought back:
 use Close to keep it.* Left over's row says the same from its side: *Its
 commits stay in the <repo> repository; Put back puts it on its branch <branch>
-again* (or that the branch moved on, or is checked out in another folder, so
+again* (or that the branch is gone and Put back makes it again at the same
+commit, or that it moved on, or is checked out in another folder, so
 Put back leaves it on its commit, and then its result line names a branch to
 make: *git switch -c <branch>-2*). The toast after it says where the folder went —
 *Deleted <name>: its folder is in Left over* (and a branch that stays, when

@@ -670,7 +670,10 @@ def test_the_row_says_what_put_back_will_do_with_its_branch(env):
     back = "Its commits stay in the %s repository; Put back puts it on its branch u/w1 again"
     assert row() == back % repo
     git(env["repo"], "branch", "-D", "u/w1")  # deleted: Put back makes it again
-    assert row() == back % repo
+    assert row() == (
+        "Its commits stay in the %s repository; its branch u/w1 is gone, and Put "
+        "back makes it again at the same commit" % repo
+    )
     git(env["repo"], "branch", "u/w1", head + "~1")
     assert row().endswith(
         "its branch u/w1 has moved on since, so Put back leaves it on its commit"

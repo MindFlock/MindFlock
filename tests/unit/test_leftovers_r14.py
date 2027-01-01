@@ -154,6 +154,20 @@ def test_w1_a_trashing_record_whose_folder_went_is_trashed_never_dropped(env):
     assert [x["id"] for x in holding.lost()] == [rec["id"]]
 
 
+def test_a_lost_row_names_this_computers_trash(env, monkeypatch):
+    # Forget's question said "Recycle Bin" on every computer: the row says
+    # what this one calls it.
+    from backend.web.core import os_trash
+
+    rec, _lost = _trash(env, "w-name")
+    _gone_from_the_trash(rec["id"])
+    monkeypatch.delenv(os_trash.ENV, raising=False)
+    monkeypatch.setattr(os_trash.sys, "platform", "darwin")
+    assert [x["bin"] for x in holding.lost()] == ["Trash"]
+    monkeypatch.setattr(os_trash.sys, "platform", "win32")
+    assert [x["bin"] for x in holding.lost()] == ["Recycle Bin"]
+
+
 def test_w1_the_forget_route_is_owner_only_and_forget_all_needs_each_name(
     env, monkeypatch
 ):

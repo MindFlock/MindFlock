@@ -1584,7 +1584,7 @@ class TestRmCommand:
         assert cli.main(["rm", "--wipe", "docs", "--yes"]) == 0
         assert posted == ["/api/instances/docs/cleanup"]
         out = capsys.readouterr().out
-        assert "deleted session docs: its worktree is in Left over" in out
+        assert "deleted session docs: its folder is in Left over" in out
 
     def test_wipe_in_place_does_not_say_the_folder_moved(
         self, posted, monkeypatch, capsys
@@ -1616,13 +1616,71 @@ class TestRmCommand:
         assert "[y/N]" in seen["prompt"]
         # Judge 10 daily 5: the loss named is the worktree's; a branch with
         # commits that are nowhere else stays (the server keeps it).
-        assert "ends the session for good" in seen["prompt"]
-        assert "moves to Left over, uncommitted work and all" in seen["prompt"]
+        assert "ends the sessions for good" in seen["prompt"]
+        assert "move to Left over, uncommitted work and all" in seen["prompt"]
         assert "DELETES" not in seen["prompt"]
-        assert "A branch with commits that are not merged or pushed stays" in (
-            seen["prompt"]
-        )
+        # No delete-check to read (this fake answers with the listing): the
+        # question says what the app says while it checks.
+        assert (
+            "Their branches go too, unless they have commits that are not merged "
+            "or pushed; their commits stay in the repository either way"
+        ) in seen["prompt"]
         assert "'fix-auth'" in seen["prompt"] and "'docs'" in seen["prompt"]
+
+    def _asked(self, monkeypatch, listing, check):
+        """The Delete question for ``docs``, with ``GET /api/instances``
+        answering ``listing`` and ``GET /api/delete-check`` ``check``."""
+        seen = {}
+
+        def _get(base, path, timeout=None):
+            if path.startswith("/api/delete-check"):
+                seen["check"] = path
+                return check
+            return listing
+
+        monkeypatch.setattr(client, "get", _get)
+
+        def _input(prompt):
+            seen["prompt"] = prompt
+            return "n"
+
+        monkeypatch.setattr("builtins.input", _input)
+        assert cli.main(["delete", "docs"]) == 0
+        return seen
+
+    def test_the_question_says_what_the_apps_says_about_the_branch(
+        self, posted, monkeypatch, tty_stdin
+    ):
+        # The app's Delete question and the terminal's say the same: the
+        # branch by name, whether it goes, and that its commits stay.
+        listing = [{"title": "docs", "branch": "me/docs"}]
+        seen = self._asked(monkeypatch, listing, {"sessions": [], "commits": 0})
+        assert seen["check"] == "/api/delete-check?titles=docs"
+        assert (
+            "its folder moves to Left over, uncommitted work and all (Put back "
+            "there returns it). Its branch “me/docs” goes too; its commits stay "
+            "in the repository, and Put back brings the branch back. [y/N] "
+        ) in seen["prompt"]
+        risky = {
+            "sessions": [{"title": "docs", "branch": "me/docs", "commits": 2}],
+            "commits": 2,
+        }
+        seen = self._asked(monkeypatch, listing, risky)
+        assert (
+            "Its branch “me/docs” has 2 commits that are not merged or pushed, so "
+            "it stays unless you pass --delete-branch; its commits stay in the "
+            "repository either way."
+        ) in seen["prompt"]
+        assert posted == []  # answered n
+
+    def test_the_question_of_a_session_in_place_keeps_its_folder(
+        self, posted, monkeypatch, tty_stdin
+    ):
+        listing = [{"title": "docs", "branch": "main", "in_place": True}]
+        seen = self._asked(monkeypatch, listing, {"sessions": []})
+        assert "its folder and branch stay as they are" in seen["prompt"]
+        assert "Left over" not in seen["prompt"]
+        assert seen["prompt"].endswith("[y/N] ")
 
     def test_wipe_declined_wipes_nothing(self, posted, monkeypatch, tty_stdin, capsys):
         monkeypatch.setattr("builtins.input", lambda prompt: "")
@@ -1754,7 +1812,7 @@ class TestCloseDeleteCommands:
         assert posted == []
         err = capsys.readouterr().err
         assert "delete ends 'docs' for good" in err and "use `close`" in err
-        assert "moving the worktree to Left over" in err
+        assert "moving the folder to Left over" in err
         assert "--wipe" not in err
 
     def test_rm_help_says_it_is_an_alias(self):
