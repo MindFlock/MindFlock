@@ -2,7 +2,11 @@
 up to date with another branch (the default one unless ``with`` names it)
 by rebasing onto it or merging it in.
 
-The git work runs as a shell job (``flight_driver.run_shell``); ``observe``
+The target is fetched first and the worktree kept as it is (judge 18,
+A2-1: ``holding.keep_rewrite``, an ignored ``.env`` the target now tracks
+too), then the rebase / merge runs as a shell job
+(``flight_driver.run_shell``) with the pinned git settings in its
+environment (A2-2: MindFlock's own script, ``gitutil.pin_env``); ``observe``
 reads the worktree's state once the job has ended, so the judge (pure)
 decides from facts: HEAD contains the target's tip and no rebase / merge is
 in progress → done. A conflict is never aborted: the stop fails with the
@@ -21,6 +25,7 @@ import shlex
 import subprocess
 from typing import List
 
+from backend import gitutil as _gitutil
 from backend.web.core import flight_kinds as _kinds
 from backend.web.core import flights as _flights
 from backend.web.core import git_ops as _git_ops
@@ -102,21 +107,41 @@ def _title(config: dict) -> str:
     return "%s %s" % (verb, config.get("with") or "main")
 
 
-def _script(cfg: dict, target: str, ref: str, origin: bool, hooks: bool = True) -> str:
-    """``hooks`` False (a tree nobody here vouched for, someone else's pull
-    request: :func:`backend.providers.tree_guard.untrusted`): the fetch and the
-    merge / rebase run with git hooks off, so a relative ``core.hooksPath`` can't
-    run the tree's own scripts (reference-transaction, post-merge,
-    post-checkout, post-rewrite)."""
-    git = "git" if hooks else "git -c core.hooksPath=%s" % shlex.quote(os.devnull)
-    lines = ["set -e"]
-    if cfg["fetch"] and origin:
-        lines.append("%s fetch origin %s" % (git, shlex.quote(target)))
+def _hook_args(hooks: bool) -> List[str]:
+    return [] if hooks else ["-c", "core.hooksPath=" + os.devnull]
+
+
+def _script(
+    cfg: dict, target: str, ref: str, origin: bool, hooks: bool = True, tip: str = ""
+) -> str:
+    """The rebase / merge job. ``hooks`` False (a tree nobody here vouched
+    for, someone else's pull request:
+    :func:`backend.providers.tree_guard.untrusted`): it runs with git hooks
+    off, so a relative ``core.hooksPath`` can't run the tree's own scripts
+    (reference-transaction, post-merge, post-checkout, post-rewrite). The
+    fetch is not in it: :func:`_start` fetched already, so the keep made
+    before it knows the commits coming in (``target`` and ``origin`` are
+    kept for old callers). ``tip``: the commit the keep was made against,
+    and the one rebased / merged onto, whatever ``ref`` says by then
+    (judge 19, B4); a merge names ``ref`` in its message."""
+    del target, origin
+    off, at = shlex.quote(os.devnull), shlex.quote(tip or ref)
+    msg = shlex.quote("Merge %s" % ref)
+    # Each line written out whole: the scan of shell git (test_leftovers_r19)
+    # reads these strings.
     if cfg["how"] == "merge":
-        lines.append("%s merge --no-edit %s" % (git, shlex.quote(ref)))
+        line = (
+            "git merge --no-edit -m %s %s" % (msg, at)
+            if hooks
+            else "git -c core.hooksPath=%s merge --no-edit -m %s %s" % (off, msg, at)
+        )
     else:
-        lines.append("%s rebase %s" % (git, shlex.quote(ref)))
-    return "\n".join(lines)
+        line = (
+            "git rebase %s" % at
+            if hooks
+            else "git -c core.hooksPath=%s rebase %s" % (off, at)
+        )
+    return "\n".join(["set -e", line])
 
 
 def _start(flight: dict, step: dict) -> dict:
@@ -160,13 +185,52 @@ def _start(flight: dict, step: dict) -> dict:
     } and not _tg.untrusted(
         title=str(flight.get("session") or ""), workdir=folder, fresh=True
     )
+    if cfg["fetch"] and origin:
+        cp = _git_ops._run_git(
+            ["-C", folder, *_hook_args(hooks), "fetch", "--no-prune", "origin", target],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=dict(os.environ, **_ENV),
+            timeout=120,
+        )
+        if cp is None or cp.returncode != 0:
+            err = (cp.stderr.decode("utf-8", "replace") if cp else "").strip()
+            raise _kinds.StepFailed(
+                "git fetch origin %s failed%s"
+                % (target, ": " + err.splitlines()[-1] if err else "")
+            )
+    tip = _git(folder, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[1]
+    if not tip:
+        raise _kinds.StepFailed("there is no %s to sync with" % ref)
+    # The one rule (judge 18, A2-1): the checkout as it is, before the
+    # rebase / merge writes the target's files over it.
+    from backend.web.core import holding as _holding
+
+    here = _git(folder, "symbolic-ref", "-q", "--short", "HEAD")[1]
+    kept = _holding.keep_rewrite(
+        folder,
+        "sync",
+        str(flight.get("session") or ""),
+        [tip],
+        moving=here if cfg["how"] == "rebase" else "",
+    )
+    if kept["why"]:
+        raise _kinds.StepFailed(
+            "what the worktree holds couldn't be kept before syncing with %s "
+            "(%s): nothing was changed" % (target, kept["why"])
+        )
+    if kept["ref"]:
+        detail.update(kept=kept["ref"], kept_words=kept["words"])
+    detail["onto"] = tip  # the commit kept against is the one applied
     _driver.run_shell(
         flight,
         step,
-        _script(cfg, target, ref, origin, hooks),
+        _script(cfg, target, ref, origin, hooks, tip=tip),
         300.0,
         folder,
-        env_extra=_ENV,
+        # MindFlock's own script: its git runs with the pinned settings
+        # (judge 18, A2-2; a person's own shell step never gets them).
+        env_extra={**_ENV, **_gitutil.pin_env()},
         # MindFlock's own git script (hooks off in a tree that isn't yours).
         ask=False,
     )

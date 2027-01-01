@@ -57,9 +57,14 @@ def test_delete_removes_the_folder_through_the_instance(w, tmp_path):
     inst = add(eng, calls, "a", wt)
     session_end.end_session(eng, "a", wipe=True, scrub=True)
     assert inst.kills == 1 and not wt.exists()
-    # Kill did not stop the fake's tmux: the exact-name fallback did.
-    assert ("kill_named", td.tmux.to_mindflock_tmux_name("a")) in calls
-    assert names(calls)[:1] == ["rz_forget"] and "rz_after" in names(calls)
+    # The agent's tmux session ends FIRST (judge 10), then its shell (judge
+    # 13: everything the session runs ends before its folder moves), then
+    # the folder moves and the instance's Kill runs.
+    assert names(calls)[:3] == [
+        "kill_agent",
+        "kill_shell",
+        "rz_forget",
+    ] and "rz_after" in names(calls)
     assert ("outline", str(wt)) in calls and ("trust", str(wt)) in calls
     assert _failures(calls) == []
 
@@ -402,3 +407,18 @@ def test_a_shell_probe_with_no_answer_still_kills(w, tmp_path, monkeypatch):
     monkeypatch.setattr(td, "_tmux_gone", lambda name: False)
     session_end.end_session(eng, "a", wipe=False)
     assert ("kill_shell", "a") in calls and calls.live == set()
+
+
+def test_delete_moves_nothing_while_the_agent_wont_end(w, tmp_path):
+    """Judge 10: the agent and its tmux session end before the folder
+    moves. One that won't end keeps the folder where it is, and the
+    teardown says why (listed, retried)."""
+    eng, calls = w
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    (wt / "notes.md").write_text("mine\n")
+    inst = add(eng, calls, "a", wt)
+    calls.stuck.add(td.tmux.to_mindflock_tmux_name("a"))
+    session_end.end_session(eng, "a", wipe=True, scrub=True)
+    assert inst.kills == 0 and (wt / "notes.md").read_text() == "mine\n"
+    assert any("still running" in str(e) for e in _failures(calls)), calls.events

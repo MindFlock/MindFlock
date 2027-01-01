@@ -119,17 +119,22 @@ def test_reopen_never_deletes_a_kept_file_it_did_not_put_back(env):
     entry, path = closed(env, "w-env")
     # What the person (or the agent) put in it: the real key.
     write(os.path.join(path, ".env"), "API_KEY=sk-live-the-only-copy\n")
-    r = ft.tidy(entry, usage(env))
+    assert not ft.tidy(entry, usage(env))[
+        "ok"
+    ]  # its .env exists only here: kept by itself
+    r = ft.tidy(entry, usage(env), person=True)  # "Put it away"
     assert r["ok"], r
     assert not os.path.exists(path)
-    kept = stored("w-env-1")[ft.MARK]["kept"]
-    assert (
-        open(os.path.join(kept, "ignored", ".env")).read().startswith("API_KEY=sk-live")
-    )
+    # 1.0 (after judge 8): the folder moved whole into the holding folder,
+    # its .env with it (nothing is kept aside, nothing deleted).
+    from backend.web.core import holding
+
+    kept = holding.read(stored("w-env-1")[ft.MARK]["held"])["folder"]
+    assert open(os.path.join(kept, ".env")).read().startswith("API_KEY=sk-live")
     assert ft.bring_back(stored("w-env-1"), prepare=False)
     back = open(os.path.join(path, ".env")).read()
     survives = back.startswith("API_KEY=sk-live") or (
-        os.path.isfile(os.path.join(kept, "ignored", ".env"))
+        os.path.isfile(os.path.join(kept, ".env"))
     )
     assert survives, (
         "after Reopen the folder's .env is %r and the kept copy of the real "

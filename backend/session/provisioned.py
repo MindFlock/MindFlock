@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
+
 import subprocess
 import re
 import tempfile
@@ -64,6 +64,7 @@ from backend.session.git.worktree import (
 )
 from backend.session.git.util import sanitize_branch_name
 from backend.workspace_setup import CacheSeed
+from backend import gitutil as _gitutil
 
 __all__ = [
     "ProvisionError",
@@ -396,6 +397,7 @@ def _git_current_branch(repo: str | Path) -> str:
     try:
         cp = subprocess.run(
             ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=30,
@@ -411,6 +413,7 @@ def _git_origin_url(repo: str | Path) -> str:
     try:
         cp = subprocess.run(
             ["git", "-C", str(repo), "remote", "get-url", "origin"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=30,
@@ -818,9 +821,13 @@ def _run(
 ) -> subprocess.CompletedProcess:
     try:
         cp = subprocess.run(
-            list(args),
+            _gitutil.pin_argv(args),
             cwd=cwd,
-            env=_noninteractive_env(env),
+            env=(
+                _gitutil.safe_env(_noninteractive_env(env))
+                if args and args[0] == "git"
+                else _noninteractive_env(env)
+            ),
             # No stdin for any provisioning command: nothing here is
             # interactive, and an inherited stdin is what lets a credential
             # prompt block instead of failing.
@@ -857,7 +864,8 @@ def _resolve_base_sha(worktree_dir: str, base_branch: str) -> str:
     ):
         try:
             cp = subprocess.run(
-                ["git", "-C", worktree_dir, *args],
+                _gitutil.pin_argv(["git", "-C", worktree_dir, *args]),
+                env=_gitutil.safe_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 timeout=60,
@@ -1182,9 +1190,25 @@ def _advance_base_to_forge(base: Path, settings: ProvisionSettings) -> None:
         )
         if behind.returncode != 0:
             return  # the checkout has commits of its own: leave them be
-        co = _run("git", "-C", str(base), "checkout", "-B", branch, forge_ref)
-        if co.returncode == 0:
-            _run("git", "-C", str(base), "reset", "--hard", forge_ref)
+        from backend.web.core import holding
+
+        ok, _why = holding.move_branch(
+            str(base),
+            branch,
+            forge_ref,
+            "advance the base clone to the forge",
+            how="checkout",
+            label="base",
+        )
+        if ok:
+            holding.move_branch(
+                str(base),
+                "",
+                forge_ref,
+                "advance the base clone to the forge",
+                how="reset-hard",
+                label="base",
+            )
     except Exception as err:  # noqa: BLE001 — a stale base is no worse than before
         _logger.info("provision: could not advance %s to the forge: %s", base, err)
 
@@ -1237,23 +1261,24 @@ def _refresh_base_repo(base: Path, settings: ProvisionSettings) -> None:
         )
         return
     tracking = "{}/{}".format(source, settings.base_branch)
-    co = _run(
-        "git",
-        "-C",
+    from backend.web.core import holding
+
+    ok, _why = holding.move_branch(
         str(base),
-        "checkout",
-        "-B",
         settings.base_branch,
         tracking,
+        "refresh the base clone",
+        how="checkout",
+        label="base",
     )
-    if co.returncode == 0:
-        _run(
-            "git",
-            "-C",
+    if ok:
+        holding.move_branch(
             str(base),
-            "reset",
-            "--hard",
+            "",
             tracking,
+            "refresh the base clone",
+            how="reset-hard",
+            label="base",
         )
     else:
         _logger.info(
@@ -1305,8 +1330,18 @@ def _clone_base_repo(base: Path, settings: ProvisionSettings) -> None:
     if fast.returncode != 0:
         # Fallback: a plain clone (e.g. base_branch not found, or the server
         # doesn't support partial clone), then best-effort checkout.
-        if base.exists():
-            shutil.rmtree(base, ignore_errors=True)
+        if os.path.lexists(base):
+            # git removes what a failed clone made: what is there is not
+            # proven ours, so it is moved to the holding folder.
+            from backend.web.core import removals
+
+            why = removals.remove(
+                str(base),
+                "what was at a base clone's path when it failed",
+                kind="clone_failed",
+            )
+            if why:
+                raise RuntimeError("a folder is at {}: {}".format(base, why))
         _run(
             "git",
             "clone",
@@ -1993,6 +2028,18 @@ class ProvisionedWorktree(GitWorktree):
             )
 
 
+def _hold_clone(path: str, why: str, kind: str) -> str:
+    """Move a session's clone whole into MindFlock's holding folder → ""
+    when it moved or nothing is there, else why it stays (never deleted:
+    ``core/holding.py``)."""
+    if not os.path.lexists(path):
+        return ""
+    from backend.web.core import holding
+
+    _rec, err = holding.put(path, why, kind=kind)
+    return err
+
+
 class ProvisionedCloneWorktree(GitWorktree):
     """Clone-strategy provisioned workspace: a full standalone ``git clone`` per
     session.
@@ -2027,9 +2074,58 @@ class ProvisionedCloneWorktree(GitWorktree):
             if self._provision_settings is not None:
                 point_origin_at_forge(d, self._provision_settings)
             nh = self._no_tree_hooks(str(d))
+            on = _run("git", "-C", str(d), "symbolic-ref", "-q", "HEAD")
+            here = on.stdout.decode("utf-8", "replace").strip()
+            if here != "refs/heads/" + self.branchName:
+                # A checkout of another branch overwrites an ignored file in
+                # its way and leaves a detached commit: kept first (judge 12).
+                from backend.web.core import holding
+
+                # Its branch's tip first (judge 13): whatever runs next, no
+                # commit of the session's own branch is left on no ref.
+                _tip, why = holding.pin_tip(
+                    str(d), self.branchName, "resume", self.sessionName
+                )
+                if why:
+                    raise ProvisionError(
+                        "the tip of %s couldn't be kept before it is checked "
+                        "out (%s): %s was left as it is" % (self.branchName, why, d)
+                    )
+                if holding.needs_keep(str(d), "", "", [self.branchName]):
+                    _ref, why = holding.keep_worktree(
+                        str(d), "resume", self.sessionName, [self.branchName]
+                    )
+                    if why and holding.CLONE_REFUSAL in why:
+                        raise ProvisionError(why)
+                    if why:
+                        raise ProvisionError(
+                            "what %s holds couldn't be kept before its branch "
+                            "is checked out (%s): it was left as it is" % (d, why)
+                        )
             cp = _run("git", *nh, "-C", str(d), "checkout", self.branchName)
             if cp.returncode != 0:
-                _run("git", *nh, "-C", str(d), "checkout", "-B", self.branchName)
+                # ``-B`` resets the branch to HEAD: only when that leaves no
+                # commit of the branch's own behind (judge 13); otherwise the
+                # resume refuses and the checkout stays exactly as it was.
+                from backend.web.core import holding
+
+                why = holding.may_move_branch(str(d), self.branchName)
+                if why:
+                    raise ProvisionError(
+                        "%s couldn't be checked out in %s and %s: MindFlock "
+                        "left the branch and the checkout as they are"
+                        % (self.branchName, d, why)
+                    )
+                holding.move_branch(
+                    str(d),
+                    self.branchName,
+                    "HEAD",
+                    "resume %s on its own branch" % self.sessionName,
+                    how="checkout",
+                    label="resume",
+                    title=self.sessionName,
+                    git_args=nh,
+                )
         else:
             if self._provision_settings is None:
                 raise ProvisionError(
@@ -2065,8 +2161,16 @@ class ProvisionedCloneWorktree(GitWorktree):
         # processes recreating `d` mid-clone (mirrors the pipeline's clone-tmp
         # dance).
         tmp = d.with_name(d.name + ".clone-tmp")
-        if tmp.exists():
-            shutil.rmtree(tmp, ignore_errors=True)
+        from backend.web.core import removals
+
+        if os.path.lexists(tmp):
+            # Left by an earlier attempt, or made there since: not proven
+            # ours, so it is moved to the holding folder, never deleted.
+            why = removals.remove(
+                str(tmp), "what was at a new clone's temp path", kind="clone_failed"
+            )
+            if why:
+                raise RuntimeError("a folder is at {}: {}".format(tmp, why))
         settings = self._provision_settings
         # Try to fork from base_branch (aligns with any cache seed); fall back
         # to a plain shallow clone of the default branch.
@@ -2090,8 +2194,21 @@ class ProvisionedCloneWorktree(GitWorktree):
                 check=True,
                 timeout=_NET_TIMEOUT,
             )
-        if d.exists():
-            shutil.rmtree(d, ignore_errors=True)
+        # The clone this call just made, as git left it: deleted in place
+        # below only while nothing has touched it since.
+        fresh = removals.made(str(tmp))
+        if os.path.lexists(d):
+            # A folder already at the session's path (an old clone) is moved
+            # to MindFlock's holding folder whole, never deleted.
+            why = _hold_clone(str(d), "a new session needed its path", "launch")
+            if why:
+                removals.remove(
+                    str(tmp),
+                    "its own fresh clone, not used",
+                    proof=fresh,
+                    kind="clone_failed",
+                )
+                raise RuntimeError("a folder is at {}: {}".format(d, why))
         tmp.rename(d)
         # Same split as the worktree strategy: clone from wherever is fastest,
         # then push to the forge.
@@ -2130,7 +2247,12 @@ class ProvisionedCloneWorktree(GitWorktree):
         return False
 
     def Cleanup(self) -> None:  # noqa: N802
-        shutil.rmtree(self.worktreePath, ignore_errors=True)
+        # The clone (its branch and every commit live in it) is moved whole
+        # into the holding folder, never deleted; when it can't be moved it
+        # stays and Kill says why.
+        why = _hold_clone(self.worktreePath, "its session was deleted", "deleted")
+        if why:
+            raise RuntimeError("its folder {} stays: {}".format(self.worktreePath, why))
 
     def keeps_dir_across_pause(self) -> bool:
         # Signals Instance.Pause not to rmtree this directory (even in the

@@ -65,6 +65,13 @@ export const MOVED_ROWS: readonly MovedRow[] = [
   { icon: "keyboard", text: "Your shortcuts still work; Y no longer presses a button that pushes or opens a PR" },
 ];
 
+/** The one line for an install whose tidy removed by itself before 1.0 and
+ * was switched off (GET /api/config ``tidy_switched_off``; backend
+ * core/tidy_default.py): shown under the rows, like the other lines of
+ * this install's own. */
+export const TIDY_OFF_LINE =
+  "Nothing is removed by itself any more: automatic tidy is off. Left over lists each folder with its size and why it is safe; one press removes it";
+
 /** On a Mac the Router row names ⌘K, the top box's key there. */
 export function rowText(row: MovedRow, mac: boolean): string {
   return mac ? row.text.replace("(Ctrl+Space)", "(⌘K)") : row.text;

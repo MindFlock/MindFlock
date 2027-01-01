@@ -449,6 +449,22 @@ def _forget_session_state(title: str) -> None:
     # …nor keeps its review notes (the Diff tab's notes are per session).
     from backend.web.core import review_notes as _review_notes
 
+    # …nor its hand edits waiting to be told, its ticket, or its kept
+    # messages (made_by_us: each ends with its session's delete).
+    from backend.web.core import hand_edits as _hand_edits
+    from backend.web.core import send_outcome as _send_outcome
+    from backend.web.core import session_tickets as _session_tickets
+
+    for _forget in (
+        _hand_edits.forget,
+        _session_tickets.forget,
+        _send_outcome.forget_kept,
+    ):
+        try:
+            _forget(title)
+        except Exception:  # noqa: BLE001 — a store that can't be read keeps
+            pass
+
     _review_notes.drop(title)
     # …nor described by the dead session's last task.
     _task_headlines.drop(title)

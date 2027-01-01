@@ -132,6 +132,18 @@ export interface CleanupReport {
   error?: string;
   /** The disk ledger's view (backend disk_ledger.breakdown). */
   ledger?: LedgerView;
+  /** What MindFlock uses now and frees by itself (core/made_by_us.honest). */
+  own?: OwnNumbers;
+}
+
+/** Disk cleanup's honest numbers; null while a size is still measured. */
+export interface OwnNumbers {
+  used_bytes: number | null;
+  frees_bytes: number | null;
+  /** When the last of it goes (epoch seconds), null when nothing does. */
+  frees_by: number | null;
+  frees_count: number;
+  mode: CleanupMode;
 }
 
 export type LedgerKind = "scratch" | "preview" | "tmp_clone" | "gitnexus";
@@ -187,8 +199,8 @@ export interface RemoveResult {
   needs_confirm?: boolean;
   branch_deleted?: string;
   saved?: { dir: string; patch: string; bundle: string; kept_branch: string; ignored?: string };
-  /** A folder that can't be checked was deleted for good. */
-  permanent?: boolean;
+  /** 1.0: it moved whole to the holding folder (Left over › Put away). */
+  held?: boolean;
   deleted?: { files: number; work_files: number; bytes: number };
 }
 
@@ -242,22 +254,42 @@ export interface InspectResult {
   facts?: InspectFacts;
 }
 
+/** The everyday choices (Settings › Disk cleanup). Neither removes
+ * anything by itself: "List, one click" (2026-12-30). */
 export const CLEANUP_MODES: readonly { value: CleanupMode; label: string; hint: string }[] = [
-  {
-    value: "auto",
-    label: "Automatic",
-    hint: "Removes the safe ones by itself every few hours. Anything that holds work is never touched.",
-  },
   {
     value: "ask",
     label: "Ask me",
-    hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press the button.",
+    hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press a button.",
   },
-  { value: "off", label: "Off", hint: "No background scan and no notice. This list still works when you open it." },
+  {
+    value: "off",
+    label: "Off",
+    hint: "Nothing is removed by itself and nothing is said. Left over and this list still work when you open them.",
+  },
 ];
 
+/** Automatic tidy: in Settings › Experimental, marked not yet proven.
+ * Shown here too only while it is the chosen mode, so it can be left. */
+export const AUTO_MODE: { value: CleanupMode; label: string; hint: string } = {
+  value: "auto",
+  label: "Automatic",
+  hint: "Not yet proven. Removes the safe ones by itself every few hours; anything that holds work is never touched. Settings › Experimental.",
+};
+
+/** Settings › Experimental's row for it (≤ 6-word label, ≤ 80-character help). */
+export const AUTO_TIDY_LABEL = "Tidy up by itself";
+export const AUTO_TIDY_HELP = "Removes finished folders and safe leftovers without asking. Off: one press each";
+export const AUTO_TIDY_CHIP = "Not yet proven";
+
+/** The modes the Disk cleanup row offers for the mode now chosen. */
+export function modeChoices(mode: CleanupMode): readonly { value: CleanupMode; label: string; hint: string }[] {
+  return mode === "auto" ? [AUTO_MODE, ...CLEANUP_MODES] : CLEANUP_MODES;
+}
+
+/** Never chosen means Off: nothing goes without a press. */
 export function cleanupModeOf(v: unknown): CleanupMode {
-  return v === "auto" || v === "off" ? v : "ask";
+  return v === "auto" || v === "ask" ? v : "off";
 }
 
 export function humanBytes(n: number | null | undefined): string {
@@ -496,23 +528,23 @@ export function uncheckedConfirm(
   const size = humanBytes(it.size_bytes ?? f.bytes);
   if (step === 1) {
     return {
-      title: "Delete " + it.name + " (" + size + ") for good?",
+      title: "Remove " + it.name + " (" + size + ")?",
       body:
         "It holds " +
         factsLine(f) +
-        ". Its files can't be checked, so nothing is saved first, and MindFlock has no trash: this is permanent.",
+        ". Its files can't be checked, so it moves whole to Left over › Put away; Move to Trash there sends it to your Trash.",
       confirmLabel: "Continue…",
     };
   }
   return {
-    title: "Last check: delete " + it.name + " permanently?",
+    title: "Last check: move " + it.name + " to Put away?",
     body:
       f.work_files +
       (f.work_files === 1 ? " file that looks" : " files that look") +
       " like work and " +
       size +
-      " go with it. There is no undo.",
-    confirmLabel: "Delete permanently",
+      " move with it, as they are. Put back brings it back.",
+    confirmLabel: "Move it",
   };
 }
 
@@ -520,22 +552,17 @@ export function uncheckedConfirm(
 export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work"): string {
   const parts: string[] = [];
   if (it.kind === "orphan") {
-    return "Its files can't be checked or saved: look inside first, then remove it for good if nothing in it matters.";
+    return "Its files can't be checked: look inside first. Removing it moves it whole to Left over › Put away.";
   }
   if (isLedgerKind(it)) {
-    return "It was changed recently. Nothing in it holds work, and it is deleted for good (there is no trash).";
+    return "It was changed recently. Nothing in it holds work; removing it moves it whole to Left over › Put away.";
   }
-  if (it.tracked_changes || it.untracked_files) {
-    parts.push("Its uncommitted changes are saved first as a patch in " + keptDir + ".");
+  void keptDir;
+  if (it.tracked_changes || it.untracked_files || it.unsaved_commits) {
+    parts.push("It moves whole, its work with it, to Left over › Put away: Put back brings it back, Move to Trash sends it to your Trash.");
   }
-  if (it.unsaved_commits) {
-    parts.push(
-      it.kind === "clone"
-        ? "Its unpushed commits are saved there as a bundle."
-        : it.branch
-          ? "Its branch " + it.branch + " is kept, with its commits."
-          : "Its commits are kept on a mindflock-kept/… branch.",
-    );
+  if (it.unsaved_commits && it.kind !== "clone" && it.branch) {
+    parts.push("Its branch " + it.branch + " is kept, with its commits.");
   }
   if (!it.ours) parts.push(it.agent ? "A session's agent made it." : "MindFlock didn't create it.");
   if (!parts.length) parts.push("Nothing in it is lost: its branch stays.");
@@ -544,9 +571,10 @@ export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work")
 
 /** What the removal kept, for the toast after it. */
 export function removedText(it: CleanupItem, r: RemoveResult): string {
-  if (r.permanent) {
-    const n = r.deleted?.files ?? 0;
-    return "Deleted " + it.name + " permanently (" + n + (n === 1 ? " file" : " files") + ", " + humanBytes(r.deleted?.bytes ?? 0) + ").";
+  if (r.held) {
+    const bits = ["Moved " + it.name + " to Left over › Put away, as it was."];
+    if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
+    return bits.join(" ");
   }
   const bits = ["Removed " + it.name + "."];
   if (r.saved?.patch) bits.push("Uncommitted changes saved to " + r.saved.patch + ".");
@@ -555,6 +583,33 @@ export function removedText(it: CleanupItem, r: RemoveResult): string {
   if (r.saved?.ignored) bits.push("Gitignored files only it had saved to " + r.saved.ignored + "/ignored.");
   if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
   return bits.join(" ");
+}
+
+/** "by 14:05", "by tomorrow 09:10", "by Fri 09:10": when the last of it
+ * goes, in the reader's own time. */
+export function byWhen(ts: number, now = Date.now() / 1000): string {
+  const d = new Date(ts * 1000);
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const day = (x: Date) => Math.floor((x.getTime() - x.getTimezoneOffset() * 60000) / 86400000);
+  const n = day(d) - day(new Date(now * 1000));
+  if (n <= 0) return "by " + hm;
+  if (n === 1) return "by tomorrow " + hm;
+  if (n < 7) return "by " + d.toLocaleDateString([], { weekday: "short" }) + " " + hm;
+  return "by " + d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+/** The one line of what MindFlock uses now and what it frees by itself, and
+ * when (Settings → Disk cleanup). */
+export function ownLine(o: OwnNumbers | undefined, now = Date.now() / 1000): string {
+  if (!o) return "";
+  const used = "MindFlock uses " + humanBytes(o.used_bytes) + " now.";
+  if (o.mode !== "auto") return used + " Nothing goes by itself: Left over lists what can go, one press each.";
+  if (!o.frees_count) return used + " Nothing more goes by itself right now.";
+  const what = o.frees_count === 1 ? "1 finished folder" : o.frees_count + " finished folders";
+  return (
+    used + " It frees " + humanBytes(o.frees_bytes) + " by itself (" + what + ")" +
+    (o.frees_by ? " " + byWhen(o.frees_by, now) : "") + "."
+  );
 }
 
 /** The header line over the list. */

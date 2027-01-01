@@ -39,11 +39,12 @@ import {
   seenFloor,
   SHOW_ME,
   SHOW_ME_TARGETS,
+  TIDY_OFF_LINE,
   WHAT_MOVED_PURPOSE,
   WHAT_MOVED_TITLE,
   type MovedRow,
 } from "../../lib/whatMoved";
-import { queryClient } from "../../state/queries";
+import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { IDEAS_KEY, IDEAS_PATH, movedLine, type IdeasListing } from "../ideas/ideaWords";
 import { Dialog } from "../ui/Dialog";
@@ -158,6 +159,7 @@ function savedKeymap(): unknown {
 
 /** The lines that apply only to this person, each with its icon. */
 function useOwnLines(open: boolean): MovedRow[] {
+  const config = useConfig().data;
   const ideas = useQuery(
     {
       queryKey: IDEAS_KEY,
@@ -173,6 +175,8 @@ function useOwnLines(open: boolean): MovedRow[] {
   if (kept) out.push({ icon: "idea", text: kept });
   const keys = droppedKeysLine(droppedKeyIds(savedKeymap(), KNOWN_KEY_IDS));
   if (keys) out.push({ icon: "keyboard", text: keys });
+  // Its tidy removed by itself before 1.0 and is off now (core.tidy_default).
+  if (config?.tidy_switched_off) out.push({ icon: "trash", text: TIDY_OFF_LINE });
   return out;
 }
 

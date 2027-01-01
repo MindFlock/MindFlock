@@ -6662,10 +6662,11 @@ id = "A15"
 area = "Automatic behaviour, limits and safety"
 was = "Disk cleanup of unused worktrees: Automatic / Ask me / Off (Settings › Disk cleanup)"
 status = "works"
-way = "Settings › Disk cleanup › Remove finished copies (Automatically · Ask me · Off)"
-where = ["frontend/src/components/settings/screens/Cleanup.tsx"]
+way = "Settings › Disk cleanup › Remove finished copies (Ask me · Off); Automatic is now Settings › Experimental › Tidy up by itself (marked Not yet proven)"
+where = ["frontend/src/components/settings/screens/Cleanup.tsx", "frontend/src/components/settings/screens/Experimental.tsx", "frontend/src/lib/cleanup.ts"]
 walked = "code"
 spec = "§9.3"
+note = "Automatic moved out of the everyday choices to Settings › Experimental: nothing goes without a press unless you turn it on there. Someone who had Automatic keeps it, and Disk cleanup shows it while it is the chosen mode so it can be left"
 [[row.checks]]
 kind = "setting"
 id = "cleanup.mode"
@@ -6675,7 +6676,19 @@ id = "cleanup.after_days"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/settings/screens/Cleanup.tsx"
-name = "CLEANUP_MODES"
+name = "modeChoices"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/lib/cleanup.ts"
+name = "AUTO_MODE"
+[[row.checks]]
+kind = "symbol"
+path = "frontend/src/components/settings/screens/Experimental.tsx"
+name = "AUTO_TIDY_LABEL"
+[[row.checks]]
+kind = "words"
+path = "frontend/src/lib/cleanup.ts"
+text = "Tidy up by itself"
 
 # ---- Team runs, Verify, Schedule -------------------------------------------
 [[row]]

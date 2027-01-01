@@ -199,6 +199,13 @@
   gap: 10px;
 }
 
+/* A Commits kept group's single rows, on Show (judge 15). */
+.tidy-group-members {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
 .tidy-action {
   font-size: 11px;
   white-space: nowrap;
@@ -247,4 +254,18 @@
 
 .tidy-failed-err {
   color: var(--red);
+}
+
+/* Closed sessions' folders that can go: the one button for all of them sits
+   under the head, before the rows. */
+.tidy-ready-all {
+  margin: 0 0 6px;
+}
+
+/* A kept folder's other ways out, under More: quiet, on one line. */
+.tidy-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
 }

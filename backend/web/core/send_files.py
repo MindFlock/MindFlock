@@ -52,6 +52,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from backend.web.core import remote as _remote
 from backend.web.core import send_session as _send_session
 from backend.web.core.send_session import Refusal
+from backend import gitutil as _gitutil
 
 #: Bytes per chunk on the wire (the receiver takes up to twice this).
 CHUNK = 4 * 1024 * 1024
@@ -232,11 +233,16 @@ def _git_lines(root: str, *args: str) -> Optional[List[str]]:
     try:
         cp = subprocess.run(
             # --literal-pathspecs: a folder named ":x" is a path, not magic.
-            ["git", "--literal-pathspecs", *pre, "-C", root, *args],
+            _gitutil.pin_argv(["git", "--literal-pathspecs", *pre, "-C", root, *args]),
             capture_output=True,
             timeout=30,
-            env=dict(
-                os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", **env_extra
+            env=_gitutil.safe_env(
+                dict(
+                    os.environ,
+                    GIT_TERMINAL_PROMPT="0",
+                    GIT_OPTIONAL_LOCKS="0",
+                    **env_extra,
+                )
             ),
         )
     except (OSError, subprocess.TimeoutExpired):

@@ -29,6 +29,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ def exclude_artifacts(directory: Path | str) -> None:
     try:
         cp = subprocess.run(
             ["git", "-C", str(directory), "rev-parse", "--git-path", "info/exclude"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=10,
@@ -121,7 +123,10 @@ def _drop_intent_to_add_artifacts(directory: Path) -> None:
     names = [a.rstrip("/") for a in WORKSPACE_ARTIFACTS]
     try:
         cp = subprocess.run(
-            ["git", "-C", str(directory), "status", "--porcelain", "--", *names],
+            _gitutil.pin_argv(
+                ["git", "-C", str(directory), "status", "--porcelain", "--", *names]
+            ),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=10,
@@ -140,7 +145,10 @@ def _drop_intent_to_add_artifacts(directory: Path) -> None:
         return
     try:
         subprocess.run(
-            ["git", "-C", str(directory), "rm", "--cached", "-q", "--", *ita],
+            _gitutil.pin_argv(
+                ["git", "-C", str(directory), "rm", "--cached", "-q", "--", *ita]
+            ),
+            env=_gitutil.safe_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=10,
@@ -535,6 +543,7 @@ def pin_cache_env(directory: Path, caches: list[CacheSeed]) -> None:
     tracked = (
         subprocess.run(
             ["git", "-C", str(directory), "ls-files", "--error-unmatch", str(hook)],
+            env=_gitutil.safe_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         ).returncode
@@ -561,6 +570,7 @@ def pin_cache_env(directory: Path, caches: list[CacheSeed]) -> None:
 def _git_hook_path(directory: Path) -> Path | None:
     cp = subprocess.run(
         ["git", "-C", str(directory), "rev-parse", "--git-path", "hooks/pre-commit"],
+        env=_gitutil.safe_env(),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )

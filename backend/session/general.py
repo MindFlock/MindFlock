@@ -17,8 +17,8 @@ belongs to that session" a plain path comparison.
 
 The folder outlives its session on purpose (a closed session can be reopened,
 and whatever the agent saved there is the person's), and
-:func:`SweepGeneralFolders` removes it once no session uses it and it has
-been left alone for the grace period. THE SWEEP NEVER REMOVES A FOLDER A LIVE
+:func:`SweepGeneralFolders` removes it once it is EMPTY, no session uses it
+and it has been left alone for the grace period. THE SWEEP NEVER REMOVES A FOLDER A LIVE
 SESSION RUNS IN: every session in the engine's state — running, paused or
 still being created — counts as live, whatever its age.
 """
@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import time
 from typing import Iterable, List, Optional
 
@@ -123,9 +122,10 @@ def SweepGeneralFolders(
     root: Optional[str] = None,
     dry_run: bool = False,
 ) -> List[str]:
-    """Remove the General folders no live session uses and nobody touched for
-    ``grace_seconds``; return the folders removed (or, with ``dry_run``, the
-    ones that would be).
+    """Remove the EMPTY General folders no live session uses and nobody
+    touched for ``grace_seconds`` (``rmdir``: one with anything in it is the
+    person's, and no git can say what it holds); return the folders removed
+    (or, with ``dry_run``, the ones that would be).
 
     ``live_paths`` are the folders of EVERY session the engine holds, in any
     status (the caller passes them all; a General session's ``Path`` is its
@@ -140,6 +140,7 @@ def SweepGeneralFolders(
     now = time.time() if now is None else now
     live = LiveGeneralFolders(live_paths)
     removed: List[str] = []
+    usage = None  # the processes, read once for the sweep (finished_tidy)
     try:
         entries = sorted(os.scandir(root), key=lambda e: e.name)
     except OSError:
@@ -152,10 +153,21 @@ def SweepGeneralFolders(
             continue
         if now - _last_touched(entry.path) < grace_seconds:
             continue
+        try:
+            if os.listdir(entry.path):
+                continue  # what is in it is the person's: never by itself
+        except OSError:
+            continue
         if not dry_run:
+            from backend.web.core import finished_tidy, removals
+
+            why = "an empty General folder no session uses"
             try:
-                shutil.rmtree(entry.path)
-            except OSError:
+                usage = usage or finished_tidy.usage_now()
+            except Exception:  # noqa: BLE001 — can't tell: may_go keeps it
+                pass
+            ok = finished_tidy.may_go(entry.path, usage, root=root)
+            if ok or removals.away(ok, why):
                 continue
         removed.append(entry.path)
     return removed

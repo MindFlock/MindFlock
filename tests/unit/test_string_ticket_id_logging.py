@@ -63,6 +63,7 @@ class _StrictHandler(logging.Handler):
 _WATCHED_LOGGERS = (
     "backend.ticket_ingestion.provisioner",
     "backend.ticket_ingestion.claude_runner",
+    "backend.ticket_ingestion.make_room",
 )
 
 
@@ -87,6 +88,15 @@ def strict_logs():
 def _no_real_ide(monkeypatch):
     """provision() routes the editor launch through ide_launch; stub it out."""
     monkeypatch.setattr(_ide_launch, "launch_ide", lambda path, argv=None: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_branch_move(monkeypatch):
+    """The story's branch moves through holding.move_branch (judge 14): not
+    a subprocess these tests queue; stubbed, it succeeds."""
+    from backend.web.core import holding
+
+    monkeypatch.setattr(holding, "move_branch", lambda *a, **k: (True, ""))
 
 
 def _config(workspace_dir: Path) -> PipelineConfig:
@@ -212,7 +222,8 @@ class TestProvisionerLogsStringIds:
         tmp_path: Path,
         strict_logs: _StrictHandler,
     ) -> None:
-        """The "Removing existing workspace" line only fires on a re-provision."""
+        """The "Put away the folder" line only fires on a re-provision (the old
+        clone moves whole to the holding folder; nothing is deleted)."""
         story = _string_id_ticket(_JIRA_ID, "jira", "jira")
         directory = _expected_directory(tmp_path, story)
         directory.mkdir(parents=True)
@@ -225,7 +236,7 @@ class TestProvisionerLogsStringIds:
         await EnvironmentProvisioner(_config(tmp_path)).provision(story)
 
         assert (
-            f"Removing existing workspace at {directory} for story {_JIRA_ID}"
+            f"Put away the folder at {directory} for story {_JIRA_ID}"
             in strict_logs.text()
         )
 
@@ -246,7 +257,7 @@ class TestProvisionerLogsStringIds:
             _clone_process_for(
                 directory, extra_files={"auto_fix_precommit_hook.py": "print('hi')\n"}
             ),
-            _ok_process(),  # git checkout -B
+            # (the branch moves through holding.move_branch, stubbed)
             _failed_process(),  # uv run python auto_fix_precommit_hook.py
         ]
 

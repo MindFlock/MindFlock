@@ -15,7 +15,7 @@ import pytest
 
 from backend.session import preflight
 from backend.session.git.worktree import GitWorktree
-from backend.session.git.worktree_ops import _safe_rmtree
+from backend.session.git.worktree_ops import _clear_target
 
 
 # --------------------------------------------------------------------------- #
@@ -211,24 +211,31 @@ def test_failed_worktree_add_raises_runtime_error_and_rolls_back(tmp_path, monke
 
 
 # --------------------------------------------------------------------------- #
-# _safe_rmtree: never deletes the repo, its ancestors, home, or /
+# _clear_target: never touches the repo, its ancestors, home, or /; any other
+# folder at a new checkout's path is moved to the holding folder, not deleted
 # --------------------------------------------------------------------------- #
-def test_safe_rmtree_refuses_repo_and_ancestors(tmp_path):
+def test_clear_target_refuses_repo_and_ancestors(tmp_path):
     repo = _init_repo(tmp_path / "parent" / "repo")
-    _safe_rmtree(str(repo), str(repo))
+    assert _clear_target(str(repo), str(repo), "a test")
     assert repo.is_dir()
-    _safe_rmtree(str(tmp_path / "parent"), str(repo))  # ancestor of the repo
+    assert _clear_target(str(tmp_path / "parent"), str(repo), "a test")
     assert repo.is_dir()
-    _safe_rmtree(str(Path.home()), str(repo))
+    assert _clear_target(str(Path.home()), str(repo), "a test")
     assert Path.home().is_dir()
 
 
-def test_safe_rmtree_deletes_ordinary_worktree_dir(tmp_path):
+def test_clear_target_moves_an_ordinary_folder_to_the_holding_folder(tmp_path):
+    from backend.web.core import holding
+
     repo = _init_repo(tmp_path / "repo")
     victim = tmp_path / "worktrees" / "session_y"
     victim.mkdir(parents=True)
-    _safe_rmtree(str(victim), str(repo))
+    (victim / "notes.md").write_text("mine\n")
+    assert _clear_target(str(victim), str(repo), "a test") == ""
     assert not victim.exists()
+    rec = holding.find(str(victim))
+    assert rec is not None
+    assert (Path(rec["folder"]) / "notes.md").read_text() == "mine\n"
 
 
 # --------------------------------------------------------------------------- #

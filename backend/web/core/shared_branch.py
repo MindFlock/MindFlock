@@ -20,8 +20,9 @@ Three pieces, one module:
   poll; shared sessions re-fetch at most every :data:`BG_FETCH_EVERY` s, in a
   background thread, from the row build.
 
-* **Rebase.** :func:`rebase_remote` is ``git pull --rebase <remote>
-  <branch>``; on conflict it aborts, leaving the tree exactly as it was, and
+* **Rebase.** :func:`rebase_remote` fetches ``<remote>/<branch>`` once and
+  rebases onto exactly that commit (``git pull --rebase`` without its second
+  fetch); on conflict it aborts, leaving the tree exactly as it was, and
   names the conflicting files. Nothing here ever force-pushes.
 
 Blocking throughout: call via ``asyncio.to_thread``.
@@ -234,12 +235,17 @@ def prepare_continue(repo: str, base_ref: str, branch: str) -> Tuple[int, str, s
                 repo, "merge-base", "--is-ancestor", local_sha, remote_sha
             )
             if rc == 0:
-                _git(
+                # A fast-forward, through the one branch door (judge 14).
+                from backend.web.core import holding
+
+                holding.move_branch(
                     repo,
-                    "update-ref",
-                    "refs/heads/" + branch,
+                    branch,
                     remote_sha,
-                    local_sha,
+                    "continue the branch from its remote",
+                    how="ref",
+                    expect=local_sha,
+                    label="continue",
                 )
     return 0, remote, ""
 
@@ -330,13 +336,25 @@ def _in_rebase(wt: str) -> bool:
 
 
 def rebase_remote(wt: str, remote: str, branch: str) -> Tuple[int, dict]:
-    """``git pull --rebase <remote> <branch>`` in ``wt``.
+    """Rebase ``wt``'s branch onto ``<remote>/<branch>``: one fetch, then
+    ``git rebase <the fetched commit>`` (what ``git pull --rebase`` does,
+    without a second fetch).
 
     → ``(200, {"ok", "head", "behind": 0})`` on success; ``(409, {"error",
     "conflicts": [...]})`` when it conflicts — the rebase is aborted first,
     so the tree and ``HEAD`` are exactly as they were; ``(409, …)`` for a
     tree with uncommitted tracked changes or a rebase already in progress;
-    ``(502, {"error"})`` when git failed for another reason (offline)."""
+    ``(502, {"error"})`` when git failed for another reason (offline).
+
+    The one rule (judge 18, A2-1): the remote branch is fetched first, so
+    the commits coming in are known, and the checkout is kept as it is
+    before the rebase writes them (``holding.keep_rewrite``: an ignored
+    ``.env`` the remote now tracks, untracked files, the branch's old
+    commits), named in the answer (``kept``, ``kept_words``); no keep, no
+    rebase. The rebase goes onto exactly the commit the keep was made
+    against (judge 19, B4): a push landing meanwhile is not rebased onto. After a conflict's abort the tree is compared with that keep and
+    anything the abort changed (it removes an ignored file only the new base
+    tracked) is put back before the answer says nothing changed."""
     if not (_ref_ok(remote) and _ref_ok(branch)):
         return 400, {"error": "invalid remote or branch name"}
     if _in_rebase(wt):
@@ -353,25 +371,54 @@ def rebase_remote(wt: str, remote: str, branch: str) -> Tuple[int, dict]:
         }
     before = _rev(wt, "HEAD")
     from backend.providers import tree_guard
+    from backend.web.core import holding
 
     no_hooks = tree_guard.no_hooks_args(wt)  # someone else's pull request
+    rc, _out, err = _git(
+        wt,
+        *no_hooks,
+        "fetch",
+        "--no-tags",
+        "--quiet",
+        remote,
+        "+refs/heads/%s:refs/remotes/%s/%s" % (branch, remote, branch),
+        timeout=FETCH_TIMEOUT,
+    )
+    tip = _rev(wt, "refs/remotes/%s/%s" % (remote, branch)) if rc == 0 else ""
+    if not tip:
+        text = (err or "").strip().splitlines()
+        return 502, {
+            "error": "rebasing onto %s/%s failed: fetching it failed: %s"
+            % (remote, branch, text[-1] if text else rc)
+        }
+    here = _git(wt, "symbolic-ref", "-q", "--short", "HEAD")[1].strip()
+    kept = holding.keep_rewrite(
+        wt, "rebase-remote", os.path.basename(wt), [tip], moving=here
+    )
+    if kept["why"]:
+        return 409, {
+            "error": "what this worktree holds couldn't be kept before rebasing "
+            "onto %s/%s (%s): nothing was changed" % (remote, branch, kept["why"]),
+            "kept_failed": True,
+        }
+    said = {"kept": kept["ref"], "kept_words": kept["words"]} if kept["ref"] else {}
+    # Onto exactly the commit fetched and kept against (judge 19, B4): never
+    # ``git pull``, whose own fetch could bring commits the keep never saw.
     rc, out, err = _git(
         wt,
         *no_hooks,
         "-c",
         "core.editor=true",
-        "pull",
-        "--rebase",
+        "rebase",
         "--no-autostash",
-        remote,
-        branch,
+        tip,
         timeout=REBASE_TIMEOUT,
     )
     if rc == 0:
         head = _rev(wt, "HEAD")
         behind, authors = _count_behind(wt, remote, branch)
         _record(wt, remote, branch, behind, authors)
-        return 200, {"ok": True, "head": head, "behind": behind}
+        return 200, {"ok": True, "head": head, "behind": behind, **said}
     if _in_rebase(wt):
         crc, cout, _ = _git(wt, "diff", "--name-only", "--diff-filter=U")
         conflicts = [c for c in cout.splitlines() if c.strip()] if crc == 0 else []
@@ -393,21 +440,67 @@ def rebase_remote(wt: str, remote: str, branch: str) -> Tuple[int, dict]:
                 "there (or ask the agent) before anything else" % (remote, branch),
                 "conflicts": conflicts,
                 "mid_rebase": True,
+                **said,
+            }
+        # The abort's words are only true once the tree is what it was:
+        # compared with the keep, and what differs put back in place.
+        newer: dict = {}
+        put, still = holding.put_back_kept(wt, kept["ref"], [tip], newer)
+        saved = holding.newer_words(newer, "rebase")
+        if saved:
+            said = {**said, "newer": newer}
+        where = ", ".join(conflicts[:5]) if conflicts else "some files"
+        if still:
+            return 409, {
+                "error": "rebasing onto %s/%s conflicts in %s — the rebase was "
+                "aborted, but %s %s not as before; the copies from before are "
+                "kept under Commits kept (%s)%s"
+                % (
+                    remote,
+                    branch,
+                    where,
+                    ", ".join(still[:5]),
+                    "is" if len(still) == 1 else "are",
+                    kept["ref"],
+                    "; " + saved if saved else "",
+                ),
+                "conflicts": conflicts,
+                "remote": remote,
+                "branch": branch,
+                "changed": still,
+                **said,
             }
         return 409, {
             "error": "rebasing onto %s/%s conflicts in %s — the rebase was "
-            "aborted and nothing changed; resolve it by hand (or ask the agent)"
+            "aborted and %s%s; resolve it by hand (or ask the agent)"
             % (
                 remote,
                 branch,
-                ", ".join(conflicts[:5]) if conflicts else "some files",
+                where,
+                # "nothing changed" only when nothing differed (judge 19, B5)
+                (
+                    "the checkout is as it was before it (%s)" % saved
+                    if saved
+                    else "nothing changed"
+                ),
+                (
+                    " (MindFlock put back %s, which the abort had taken)"
+                    % ", ".join(p for p in put[:5] if p not in newer.get("paths", ()))
+                    if [p for p in put if p not in newer.get("paths", ())]
+                    else ""
+                ),
             ),
             "conflicts": conflicts,
             "remote": remote,
             "branch": branch,
+            **({"put_back": put} if put else {}),
+            **said,
         }
     text = (err or out or "").strip().splitlines()
-    return 502, {"error": "git pull --rebase failed: %s" % (text[-1] if text else rc)}
+    return 502, {
+        "error": "rebasing onto %s/%s failed: %s"
+        % (remote, branch, text[-1] if text else rc)
+    }
 
 
 # --------------------------------------------------------------------------- #

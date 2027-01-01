@@ -686,7 +686,8 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
         wait_until(lambda: "b;" in tmux_out("capture-pane", "-p", "-t", "t"))
         assert "echo a; b;" in tmux_out("capture-pane", "-p", "-t", "t")
     finally:
-        subprocess.run(base + ["kill-session", "-t", "t"], env=env)
+        subprocess.run(base + ["kill-server"], env=env)
+        __import__("shutil").rmtree(short, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- #

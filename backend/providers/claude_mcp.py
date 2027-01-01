@@ -22,6 +22,7 @@ import json
 import os
 import subprocess
 from typing import Optional
+from backend import gitutil as _gitutil
 
 __all__ = [
     "user_config_path",
@@ -80,6 +81,7 @@ def _git_roots(workdir: str) -> list:
                 "--show-toplevel",
                 "--git-common-dir",
             ],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=5,

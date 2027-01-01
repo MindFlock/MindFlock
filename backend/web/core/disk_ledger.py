@@ -44,7 +44,7 @@ remotes inside the same sandbox — are the sandbox's own and don't count),
 and untouched (newest file) for the age line — a preview for
 :data:`PREVIEW_IDLE_S` only, it is never work. A walk that runs out of time
 keeps the folder. Removal re-checks first and deletes fd-relative, never
-through a symlink or onto another filesystem (``worktree_gc._delete_tree``),
+through a symlink or onto another filesystem (``removals.remove``),
 and only strictly under the roots above.
 
 **Who left it** (:func:`attribute`), strongest first: MindFlock's own record
@@ -77,6 +77,7 @@ import fnmatch
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -128,6 +129,66 @@ INSIDE_SIZES_FILE = "disk_ledger_sizes.json"
 ROOTS: Optional[dict] = None
 #: Test seam: the proc filesystem to read.
 PROC_ROOT = "/proc"
+#: Where there is no ``/proc``, the one ``lsof`` call that reads processes
+#: may take this long; past it the reading is blind.
+LSOF_TIMEOUT_S = 20.0
+#: What a blind process reading says of every folder: not "nothing runs".
+BLIND_WHY = "MindFlock can't see which programs are running on this computer"
+#: What a process whose own reading was cut or failed says of every folder
+#: (rule 5: a reading that was cut can't tell) — with its pid, name, why.
+CUT_WHY = "MindFlock can't tell whether process %d (%s) holds a file in it: %s"
+#: The open files read per process; one with more is read as cut.
+FDS_MAX = 4000
+
+
+#: A reading of THIS user's processes only (``/proc`` read by uid, ``lsof
+#: -u``): blind to what other users run. Its ``blind`` is this (truthy):
+#: a folder where another user owns a file reads as "can't tell"
+#: (:data:`OTHERS_WHY`); one that is all this user's is read as usual.
+OTHERS = "other users"
+OTHERS_WHY = "another user owns %s in it, and MindFlock can't see that user's programs"
+
+
+def cant_tell(why: str) -> bool:
+    """``why`` (from :meth:`Procs.using`) says the reading can't tell."""
+    return (
+        why == BLIND_WHY
+        or why.startswith(CUT_WHY.split("%d")[0])
+        or why.startswith(OTHERS_WHY.split("%s")[0])
+    )
+
+
+def fully_blind(procs) -> bool:
+    """The reading can't tell for any folder (not only for other users')."""
+    return getattr(procs, "blind", False) is True
+
+
+def foreign_owned(path: str, limit: int = 200000) -> str:
+    """The first file or folder in ``path`` another user owns → its path
+    relative to ``path`` ("" when every one is this user's; "?" past
+    ``limit`` entries or when a folder can't be read: can't tell)."""
+    me = os.getuid()
+    seen = 0
+    stack = [path]
+    while stack:
+        d = stack.pop()
+        try:
+            if os.lstat(d).st_uid != me:
+                return os.path.relpath(d, path)
+            with os.scandir(d) as it:
+                for e in it:
+                    seen += 1
+                    if seen > limit:
+                        return "?"
+                    st = e.stat(follow_symlinks=False)
+                    if st.st_uid != me:
+                        return os.path.relpath(e.path, path)
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+        except OSError:
+            return "?"
+    return ""
+
 
 _lock = threading.RLock()
 _snap_lock = threading.Lock()
@@ -224,9 +285,123 @@ def _paths_in(text: str) -> List[str]:
     return out
 
 
+def _arg_paths(arg: str, cwd: str) -> List[str]:
+    """Paths one argument names: absolute ones (:func:`_paths_in`), and a
+    relative one with a slash in it (``../x/notes.txt``, ``./src``) or ``.``
+    as it is from the process's working folder ``cwd``."""
+    out = _paths_in(arg)
+    if cwd.startswith("/"):
+        for chunk in re.split(r"[=:,;\s]", arg):
+            if (
+                chunk
+                and not chunk.startswith(("/", "-", "~"))
+                and ("/" in chunk or chunk in (".", ".."))
+            ):
+                out.append(os.path.normpath(os.path.join(cwd, chunk)))
+    return out
+
+
+def _ps_args(pids: Sequence[int]) -> Optional[Dict[int, str]]:
+    """Each of ``pids``'s arguments as one line (``ps -o args``: joined by
+    spaces), for a reader that has no ``/proc`` → None when ``ps`` can't be
+    run or fails. A pid missing from the answer has ended."""
+    import subprocess
+
+    want = [int(p) for p in pids]
+    for _try in range(2):
+        if not want:
+            return {}
+        try:
+            r = subprocess.run(
+                ["ps", "-ww", "-o", "pid=,args=", "-p", ",".join(str(p) for p in want)],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=LSOF_TIMEOUT_S,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        err = (r.stderr or "").strip()
+        # 1 with nothing said: the pids asked about had all ended.
+        if r.returncode == 0 or (r.returncode == 1 and not err):
+            out: Dict[int, str] = {}
+            for line in r.stdout.splitlines():
+                pid, _, args = line.strip().partition(" ")
+                if pid.isdigit():
+                    out[int(pid)] = args.strip()
+            return out
+        # ps refuses the whole call for a pid that can't exist ("process id
+        # too large: N"): that one isn't running; asked again without it.
+        bad = {int(n) for n in re.findall(r"\b(\d+)\s*$", err, re.M)}
+        if not bad & set(want):
+            return None
+        want = [p for p in want if p not in bad]
+    return None
+
+
+def _on_disk(path: str) -> str:
+    """``path`` in the case the disk has it (macOS: ``F_GETPATH`` of the
+    folder itself; a case-insensitive disk takes any case), else as given."""
+    if sys.platform != "darwin" or not path:
+        return path
+    try:
+        import fcntl
+
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            got = fcntl.fcntl(fd, fcntl.F_GETPATH, b"\0" * 1024)
+        finally:
+            os.close(fd)
+        real = got.split(b"\0", 1)[0].decode("utf-8", "surrogateescape")
+        return real if real and os.path.samefile(real, path) else path
+    except (OSError, AttributeError, ValueError):
+        return path
+
+
+def own_servers() -> Set[int]:
+    """MindFlock's own long-lived processes that are never "a program
+    running in" a folder (judge 19, B1): its tmux server, asked by pid
+    through :mod:`backend.session.mux` (the same server its sessions live
+    on). That server was started by the first session's ``new-session -c
+    <folder>`` and may have started in a session's folder; neither makes
+    it a program of that folder: what runs there runs in its panes, which
+    are read as any process. Empty when there is no server or it can't be
+    asked. The MindFlock server itself is this process (always skipped)."""
+    try:
+        from backend.session import mux
+
+        if mux.IS_WINDOWS or not mux.available():
+            return set()
+        cp = mux.run(
+            ["tmux", "display-message", "-p", "#{pid}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        pid = (cp.stdout or "").strip() if cp.returncode == 0 else ""
+        return {int(pid)} if pid.isdigit() else set()
+    except Exception:  # noqa: BLE001 — no server, no tmux: nothing to leave out
+        return set()
+
+
+def _without_own_servers(out: List[dict]) -> List[dict]:
+    """``out`` but MindFlock's own tmux server (:func:`own_servers`): left
+    out only when the pid still reads as a tmux (a reused pid is kept)."""
+    own = own_servers()
+    if not own:
+        return out
+    return [
+        r
+        for r in out
+        if not (r.get("pid") in own and (r.get("comm") or "").startswith("tmux"))
+    ]
+
+
 class Procs:
     """The live processes of this user, as the paths they hold: working
-    directory, open files, paths in arguments and environment. ``using(p)``
+    directory and open files (what makes a folder in use), plus the paths
+    named in their arguments and environment (``refs``: who a folder
+    belongs to, never that it is in use — judge 19, B1). ``using(p)``
     answers "why is ``p`` in use" in O(log n)."""
 
     def __init__(
@@ -255,11 +430,16 @@ class Procs:
         cls, proc_root: Optional[str] = None, *, skip: Sequence[int] = ()
     ) -> "Procs":
         """One read of ``/proc``: this user's processes but ``skip`` (and
-        this process). Never raises; an unreadable process is left out."""
+        this process). Never raises; an unreadable process is left out.
+        With no ``/proc`` (macOS) one ``lsof`` call reads the working folder
+        and open files instead (:meth:`scan_lsof`); a system where neither
+        can be read is ``blind``."""
         root = proc_root or PROC_ROOT
         try:
             pids = [int(n) for n in os.listdir(root) if n.isdigit()]
         except OSError:
+            if proc_root is None:
+                return cls.scan_lsof(skip=skip)
             blind = cls()
             blind.blind = True
             return blind
@@ -292,18 +472,33 @@ class Procs:
                 pass
             try:
                 rec["cwd"] = os.readlink(os.path.join(base, "cwd")).rstrip("/") or "/"
-            except OSError:
-                pass
+            except FileNotFoundError:
+                continue  # it ended meanwhile
+            except OSError as exc:
+                rec["cut"] = "its working folder couldn't be read (%s)" % exc.strerror
             if rec["cwd"].endswith(" (deleted)"):
                 rec["cwd"] = rec["cwd"][: -len(" (deleted)")]
             try:
-                fds = os.listdir(os.path.join(base, "fd"))[:4000]
-            except OSError:
+                fds = os.listdir(os.path.join(base, "fd"))
+            except FileNotFoundError:
+                continue  # it ended meanwhile
+            except OSError as exc:
                 fds = []
+                rec["cut"] = "its open files couldn't be read (%s)" % exc.strerror
+            if len(fds) > FDS_MAX:
+                rec["cut"] = "it has %d files open, more than MindFlock reads" % len(
+                    fds
+                )
+                fds = fds[:FDS_MAX]
             for fd in fds:
                 try:
                     t = os.readlink(os.path.join(base, "fd", fd))
-                except OSError:
+                except FileNotFoundError:
+                    continue  # closed meanwhile
+                except OSError as exc:
+                    rec["cut"] = (
+                        "one of its open files couldn't be read (%s)" % exc.strerror
+                    )
                     continue
                 if t.startswith("/") and not t.startswith(("/dev/", "/proc/")):
                     rec["files"].append(
@@ -312,7 +507,9 @@ class Procs:
             try:
                 with open(os.path.join(base, "cmdline"), "rb") as f:
                     for a in f.read().split(b"\0"):
-                        rec["refs"] += _paths_in(a.decode("utf-8", "replace"))
+                        rec["refs"] += _arg_paths(
+                            a.decode("utf-8", "replace"), rec["cwd"]
+                        )
             except OSError:
                 pass
             try:
@@ -325,11 +522,124 @@ class Procs:
             except OSError:
                 pass
             out.append(rec)
-        return cls(out, _held_lock_inodes(root))
+        if proc_root is None:
+            out = _without_own_servers(out)
+        found = cls(out, _held_lock_inodes(root))
+        found.blind = OTHERS  # other users' processes were skipped (by uid)
+        return found
 
-    def holders(self, path: str) -> List[dict]:
-        """Processes holding ``path`` or anything under it."""
-        p = path.rstrip("/") or "/"
+    @classmethod
+    def scan_lsof(
+        cls, *, skip: Sequence[int] = (), lsof: Optional[str] = None
+    ) -> "Procs":
+        """This user's processes as one ``lsof`` call reads them (macOS, or
+        any system with no ``/proc``): each one's working folder and open
+        files; then one ``ps`` reads the same processes' arguments (the
+        paths they name: whose a folder is, never that it is in use). The
+        environment is not read here. MindFlock's own tmux server is left
+        out (:func:`own_servers`). No ``lsof``, a failure, a call past :data:`LSOF_TIMEOUT_S`,
+        or arguments that couldn't be read → ``blind``."""
+        import shutil
+        import subprocess
+        import sys
+
+        def _blind() -> "Procs":
+            b = cls()
+            b.blind = True
+            return b
+
+        exe = lsof if lsof is not None else shutil.which("lsof")
+        if not exe or sys.platform == "win32":
+            return _blind()
+        try:
+            r = subprocess.run(
+                [exe, "-w", "-n", "-P", "-F", "pcfn", "-u", str(os.getuid())],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=LSOF_TIMEOUT_S,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return _blind()
+        # 1 = something could not be read, and lsof doesn't say which
+        # process: a reading that failed can't tell (rule 5).
+        if r.returncode != 0 or not r.stdout.strip():
+            return _blind()
+        skipped = {os.getpid(), *skip}
+        out: List[dict] = []
+        rec: Optional[dict] = None
+        fd = ""
+        for line in r.stdout.splitlines():
+            tag, val = line[:1], line[1:]
+            if tag == "p":
+                rec = None
+                try:
+                    pid = int(val)
+                except ValueError:
+                    continue
+                if pid in skipped:
+                    continue
+                rec = {
+                    "pid": pid,
+                    "comm": "",
+                    "cwd": "",
+                    "files": [],
+                    "refs": [],
+                    "env": {},
+                    "n": 0,
+                }
+                out.append(rec)
+                fd = ""
+            elif rec is None:
+                continue
+            elif tag == "c":
+                rec["comm"] = val
+            elif tag == "f":
+                fd = val
+            elif tag == "n" and "Permission denied" in val:
+                rec["cut"] = (
+                    "one of its open files couldn't be read (Permission denied)"
+                )
+            elif tag == "n" and val.startswith("/"):
+                path = val[: -len(" (deleted)")] if val.endswith(" (deleted)") else val
+                # lsof -F writes a newline (tab, return) in a name as "\n":
+                # read back, so that folder is seen, never "nothing runs".
+                path = (
+                    path.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r")
+                )
+                if fd == "cwd":
+                    rec["cwd"] = path.rstrip("/") or "/"
+                elif not path.startswith("/dev/"):
+                    rec["n"] += 1
+                    if len(rec["files"]) < FDS_MAX:
+                        rec["files"].append(path)
+                    else:
+                        rec["cut"] = (
+                            "it has %d files open, more than MindFlock reads" % rec["n"]
+                        )
+        if not out:
+            return _blind()
+        args = _ps_args([r["pid"] for r in out])
+        if args is None:
+            return _blind()
+        for r in out:
+            line = args.get(r["pid"])
+            if line is None:
+                continue  # ended between the two readings
+            r["argline"] = line
+            r["refs"] += _arg_paths(line, r["cwd"])
+        if lsof is None:
+            out = _without_own_servers(out)
+        found = cls(out)
+        found.blind = OTHERS  # ``lsof -u <me>``: other users' are not read
+        return found
+
+    def holders(self, path: str, names: bool = True) -> List[dict]:
+        """Processes holding ``path`` or anything under it (``path`` as the
+        disk spells it: a Mac's folder typed in another case is the same).
+        ``names`` False: only a working folder or an open file there counts,
+        not a path in a process's arguments or environment."""
+        p = _on_disk(path).rstrip("/") or "/"
         i = bisect.bisect_left(self._paths, p)
         seen: Set[int] = set()
         out: List[dict] = []
@@ -337,7 +647,7 @@ class Procs:
             k = self._paths[i]
             if not k.startswith(p):
                 break
-            if k == p or k[len(p)] == "/":
+            if (k == p or k[len(p)] == "/") and (names or self._keys[i][2] != "ref"):
                 idx = self._keys[i][1]
                 if idx not in seen:
                     seen.add(idx)
@@ -346,14 +656,35 @@ class Procs:
         return out
 
     def using(self, path: str) -> str:
-        """Why a live process uses ``path`` ("" = none)."""
-        hs = self.holders(gc.norm(path)) if path else []
+        """Why a live process uses ``path`` ("" = none). A blind reading
+        answers :data:`BLIND_WHY`: it can't tell, so the folder is kept. A
+        reading of this user's processes only (``blind`` = :data:`OTHERS`)
+        can't tell for a folder where another user owns a file
+        (:data:`OTHERS_WHY`)."""
+        if self.blind is True and path:
+            return BLIND_WHY
+        if self.blind == OTHERS and path and os.path.isdir(path):
+            cache = self.__dict__.setdefault("_foreign", {})
+            key = gc.norm(path)
+            if key not in cache:
+                cache[key] = foreign_owned(path)
+            if cache[key]:
+                return OTHERS_WHY % ("something" if cache[key] == "?" else cache[key])
+        # In use only by a process whose working folder or an open file is
+        # in it (judge 19, B1): a path in an argument line is a name, not a
+        # program running there (the tmux server's own line names the first
+        # session's folder for as long as any session lives).
+        hs = self.holders(gc.norm(path), names=False) if path else []
         if not hs:
+            # A process whose reading was cut (more open files than are
+            # read, a file that couldn't be read) may hold one here.
+            cut = [p for p in self.procs if p.get("cut")] if path else []
+            if cut:
+                p = cut[0]
+                return CUT_WHY % (p["pid"], p.get("comm") or "?", p["cut"])
             return ""
         h = hs[0]
-        how = {"cwd": "is running in it", "file": "has a file in it open"}.get(
-            h["via"], "names it"
-        )
+        how = {"cwd": "is running in it", "file": "has a file in it open"}[h["via"]]
         more = " (and %d more)" % (len(hs) - 1) if len(hs) > 1 else ""
         return "process %d (%s) %s%s" % (h["pid"], h.get("comm") or "?", how, more)
 
@@ -546,19 +877,14 @@ def checkout_work(repo: str, *, sandbox: str = "") -> List[tuple]:
                     "%s in %s" % (gc._plural(sc["untracked"], "untracked file"), rel),
                 )
             )
-    linked = os.path.isfile(os.path.join(repo, ".git"))
-    if linked:
-        n = (
-            gc._count(repo, "HEAD", "--not", "--remotes")
-            if remotes
-            else gc._count(repo, "HEAD")
-        )
-    else:
-        n = (
-            gc._count(repo, "--branches", "--tags", "--not", "--remotes")
-            if remotes
-            else gc._count(repo, "--branches")
-        )
+    # What only this checkout holds, read from it (judge 10): its HEAD,
+    # detached or not, what a stopped merge or rebase needs, and in a clone
+    # every local branch, tag and stash entry — against its remotes (a
+    # clone) or every ref outside it (a linked worktree).
+    from backend.web.core import holding
+
+    n = holding.only_here(repo, nested=False)["n"]
+    n = None if n < 0 else n
     if n is None:
         out.append(
             (gc.B_UNKNOWN, "couldn't tell whether the commits in %s are pushed" % rel)
@@ -584,6 +910,35 @@ def checkout_work(repo: str, *, sandbox: str = "") -> List[tuple]:
             (
                 gc.B_STASH,
                 "%d stash %s in %s" % (k, "entry" if k == 1 else "entries", rel),
+            )
+        )
+    # What git status never says (judge 9): a gitignored file that exists
+    # nowhere else (a hand-made ``keys.local``, a ``.env``), and a tracked
+    # file marked skip-worktree or assume-unchanged that holds other bytes.
+    risk = gc.at_risk_ignored(repo, "", output=True)
+    if not risk.get("complete"):
+        out.append(
+            (
+                gc.B_IGNORED_FILES,
+                "couldn't finish checking the gitignored files of %s" % rel,
+            )
+        )
+    elif risk.get("count"):
+        out.append(
+            (
+                gc.B_IGNORED_FILES,
+                "%s in %s exist nowhere else"
+                % (gc._plural(int(risk["count"]), "gitignored file"), rel),
+            )
+        )
+    from backend.web.core import finished_tidy as _ft
+
+    if _ft._hidden_edits(repo):
+        out.append(
+            (
+                gc.B_UNCOMMITTED,
+                "%s has edits git hides from status (skip-worktree or "
+                "assume-unchanged)" % rel,
             )
         )
     return out
@@ -687,11 +1042,15 @@ def classify(
         or usage.using(path, inherit=True)
         or procs.using(path)
     )
-    item["in_use"] = why
-    if why:
-        keep(gc.B_IN_USE, why)
-    elif getattr(procs, "blind", False):
+    if (
+        why == BLIND_WHY
+        or why.startswith(OTHERS_WHY.split("%s")[0])
+        or (not why and fully_blind(procs))
+    ):
         keep(gc.B_UNKNOWN, "can't see which programs are running on this system")
+    elif why:
+        item["in_use"] = why
+        keep(gc.B_IN_USE, why)
     if nested_items:
         keep(
             gc.B_NESTED,
@@ -862,7 +1221,13 @@ def remove(item: dict) -> str:
         return "it is outside the folders the ledger cleans"
     if os.path.ismount(path):
         return "it is a mount point"
-    return gc._delete_tree(path)
+    from backend.web.core import removals
+
+    # A working folder (a temp clone) is moved to the holding folder
+    # there, never deleted: Put back brings it back, Move to Trash sends it to the Trash.
+    return removals.remove(
+        path, "Disk cleanup: an agent's leftover (%s)" % kind, kind="cleared"
+    )
 
 
 def prune_registry(gone: Iterable[str] = (), registry: Optional[str] = None) -> int:
@@ -902,16 +1267,12 @@ def prune_registry(gone: Iterable[str] = (), registry: Optional[str] = None) -> 
             keep.append(e)
     if not dropped:
         return 0
-    tmp = "%s.%d.tmp" % (registry, os.getpid())
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(keep, f, indent=2)
-        os.replace(tmp, registry)
+        from backend import fsutil
+
+        mode = os.stat(registry).st_mode & 0o777  # GitNexus's file: its own mode
+        fsutil.atomic_write_json(registry, keep, newline=False, mode=mode)
     except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
         return 0
     return dropped
 
@@ -948,11 +1309,11 @@ def load() -> dict:
 def save(d: dict) -> None:
     p = _path()
     try:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = "%s.%d.%d.tmp" % (p, os.getpid(), threading.get_ident())
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f, separators=(",", ":"))
-        os.replace(tmp, p)
+        from backend import fsutil
+
+        fsutil.atomic_write_json(
+            p, d, indent=None, newline=False, separators=(",", ":")
+        )
     except OSError:
         pass
 

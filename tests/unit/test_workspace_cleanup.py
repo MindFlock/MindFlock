@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from backend.ticket_ingestion.workspace_cleanup import prune_stale_workspaces
 from backend.workspace_setup import refresher_dirname
 
@@ -10,21 +12,51 @@ REFRESHER_DIRNAME = refresher_dirname("testmon")
 _THREE_DAYS = 3 * 24 * 60 * 60
 
 
-def test_removes_dirs_and_files_older_than_three_days(tmp_path):
-    """Both stale folders and stale loose files are removed."""
+@pytest.fixture(autouse=True)
+def _scratch_home(tmp_path_factory, monkeypatch):
+    """may_go asks where MindFlock's worktrees are: a scratch home."""
+    monkeypatch.setenv("MINDFLOCK_HOME", str(tmp_path_factory.mktemp("home")))
+
+
+@pytest.fixture(autouse=True)
+def auto(monkeypatch):
+    """cleanup.mode = auto: the only setting under which anything goes by
+    itself ("List, one click"); the first test says what the default does."""
+    from backend.web.core import finished_tidy_driver as ftd
+
+    monkeypatch.setattr(ftd, "automatic", lambda: True)
+
+
+def test_the_default_removes_nothing(tmp_path, monkeypatch):
+    from backend.web.core import finished_tidy_driver as ftd
+
+    monkeypatch.setattr(ftd, "automatic", lambda: False)
+    empty = tmp_path / "pr-empty"
+    empty.mkdir()
+    assert prune_stale_workspaces(tmp_path, now=time.time() + 5 * 86400) == 0
+    assert empty.is_dir()
+
+
+def test_only_what_can_lose_nothing_goes_by_itself(tmp_path):
+    """Judge 5: a stale folder goes by itself only when it can lose nothing
+    (finished_tidy.may_go: empty). One with anything in it (a run's clone
+    and its work) and a loose file stay; Disk cleanup offers the clones."""
     stale_dir = tmp_path / "pr-1"
     stale_dir.mkdir()
     (stale_dir / "checkout.txt").write_text("x")
     stale_file = tmp_path / "old.log"
     stale_file.write_text("y")
+    empty = tmp_path / "pr-empty"
+    empty.mkdir()
 
     # Simulate booting 5 days after these entries were created.
     now = time.time() + 5 * 24 * 60 * 60
     removed = prune_stale_workspaces(tmp_path, now=now)
 
-    assert removed == 2
-    assert not stale_dir.exists()
-    assert not stale_file.exists()
+    assert removed == 1
+    assert not empty.exists()
+    assert (stale_dir / "checkout.txt").read_text() == "x"
+    assert stale_file.read_text() == "y"
 
 
 def test_keeps_entries_within_three_days(tmp_path):
@@ -140,7 +172,7 @@ def test_nested_edit_counts_as_recent(tmp_path, monkeypatch):
 
 
 def test_does_not_follow_symlinked_dirs(tmp_path):
-    """A stale symlink is unlinked, not recursively deleted through its target."""
+    """A stale symlink stays, and nothing is deleted through its target."""
     target = tmp_path / "real"
     target.mkdir()
     (target / "keep.txt").write_text("important")
@@ -153,7 +185,7 @@ def test_does_not_follow_symlinked_dirs(tmp_path):
     now = time.time() + 5 * 24 * 60 * 60
     removed = prune_stale_workspaces(links, now=now)
 
-    assert removed == 1
-    assert not link.exists()
+    assert removed == 0
+    assert link.is_symlink()
     # The symlink target and its contents are untouched.
     assert (target / "keep.txt").read_text() == "important"

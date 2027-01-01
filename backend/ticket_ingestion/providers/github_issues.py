@@ -41,6 +41,7 @@ from backend.ticket_ingestion.providers.base import (
     parse_acceptance_criteria,
     parse_iso8601,
 )
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 # Shared request budget (defined once in providers/base.py).
@@ -160,6 +161,7 @@ class GithubIssuesProvider(TicketProvider):
         try:
             out = subprocess.run(
                 ["git", "config", "--get", "remote.origin.url"],
+                env=_gitutil.safe_env(),
                 capture_output=True,
                 text=True,
                 timeout=10,

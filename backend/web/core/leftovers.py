@@ -498,7 +498,7 @@ def _end(srv, title: str) -> Tuple[Optional[str], str]:
     from backend.web.core import session_end as _session_end
 
     try:
-        _session_end.end_session(srv.ENGINE, title, wipe=False)
+        _session_end.end_session(srv.ENGINE, title, wipe=False, pressed=True)
     except Exception as err:  # noqa: BLE001
         return None, str(err) or err.__class__.__name__
     try:

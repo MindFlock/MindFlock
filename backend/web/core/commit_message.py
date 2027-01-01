@@ -33,6 +33,7 @@ import subprocess
 from typing import Any, Dict, Optional, Sequence
 
 from backend import compat
+from backend import gitutil as _gitutil
 
 #: Native Windows has no SIGKILL (kill_group ends the tree either way).
 _SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
@@ -99,11 +100,11 @@ def _git_out(
     env: Optional[dict] = None,
 ) -> str:
     cp = subprocess.run(
-        ["git", "-C", worktree, "--no-pager", *args],
+        _gitutil.pin_argv(["git", "-C", worktree, "--no-pager", *args]),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
-        env=env,
+        env=_gitutil.safe_env(env),
         timeout=timeout,
     )
     if cp.returncode != 0:
@@ -115,6 +116,7 @@ def diff_base(worktree: str) -> str:
     """``HEAD``, or the empty tree when there are no commits yet."""
     cp = subprocess.run(
         ["git", "-C", worktree, "rev-parse", "--verify", "-q", "HEAD"],
+        env=_gitutil.safe_env(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,

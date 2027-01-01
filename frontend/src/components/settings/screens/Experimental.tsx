@@ -17,6 +17,9 @@
  *                        to trust a computer
  *   Engine tuning        (while it is on) heavy commands at once, memory for
  *                        a starting agent, agent and helper memory allowances
+ *   Cleanup              Automatic tidy (``cleanup.mode = auto``), not yet
+ *                        proven: the one setting under which MindFlock
+ *                        removes anything by itself ("List, one click")
  *
  * The switches are `ui.experimental` (lib/experiments.ts), per computer; the
  * Code tree keeps its own per-browser switch (experimental/CodeTree.tsx).
@@ -55,6 +58,7 @@ import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 import { CodeTreeRow } from "../experimental/CodeTree";
 import { savedAt, SettingNumberRow } from "../rows";
+import { AUTO_TIDY_CHIP, AUTO_TIDY_HELP, AUTO_TIDY_LABEL } from "../../../lib/cleanup";
 import { useSettings } from "../useSettings";
 
 /** The chip on a row the 1.0 update kept on. */
@@ -173,6 +177,22 @@ function JsonObjectRow({ field, label, help, placeholder }: { field: string; lab
   );
 }
 
+/** Automatic tidy: ``cleanup.mode`` auto ⇄ off. Off is the default; the
+ * Left over list is the product, one press per folder. */
+function AutoTidyRow() {
+  const s = useSettings();
+  const on = s.get("cleanup", "mode") === "auto";
+  const id = "experimental-auto-tidy";
+  return (
+    <Row id={id} label={AUTO_TIDY_LABEL} help={AUTO_TIDY_HELP} chips={[AUTO_TIDY_CHIP]} setting="cleanup.mode">
+      <Switch
+        checked={on}
+        onChange={(v) => void s.saveField("cleanup", "mode", v ? "auto" : "off").then((ok) => ok && savedAt(id))}
+      />
+    </Row>
+  );
+}
+
 /** Engine tuning, shown while its switch is on: what had no UI in 0.x. How
  * many agents at once is in Health › This computer. */
 function EngineCard() {
@@ -241,6 +261,9 @@ export function Experimental(_: ScreenProps) {
         <ExperimentRow id="experimental-people-canvas" x="people-canvas" />
         <ExperimentRow id="experimental-start-branch" x="start-branch" />
         <ExperimentRow id="experimental-trust" x="trust" />
+      </Card>
+      <Card title="Cleanup">
+        <AutoTidyRow />
       </Card>
       {flags.items.engine === true && <EngineCard />}
     </>

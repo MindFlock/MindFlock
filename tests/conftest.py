@@ -68,10 +68,22 @@ for _p in (_REPO_ROOT,):
 # their real ``~/.mindflock/extensions/``. setdefault, not overwrite, so a run
 # that deliberately targets a fixture tree can still export its own. Ad-hoc
 # TestClient scripts need the same var set alongside MINDFLOCK_SETTINGS_FILE.
-os.environ.setdefault(
-    "MINDFLOCK_EXTENSIONS_DIR",
-    tempfile.mkdtemp(prefix="mindflock-test-extensions-"),
-)
+#
+# The folder is this process's own: it goes when the process exits, and a
+# run that crashed leaves it for the next run's sweep (core.made_by_us: the
+# name carries the pid, so only a folder whose process is gone goes; 1,995
+# of them had piled up on one machine before).
+if "MINDFLOCK_EXTENSIONS_DIR" not in os.environ:
+    import atexit as _atexit
+    import shutil as _shutil
+
+    from backend.web.core import made_by_us as _made_by_us
+
+    # A person started this run: it sweeps its own kind's crashed runs.
+    _made_by_us.sweep_temp((_made_by_us.TEST,), pressed=True)
+    _ext = tempfile.mkdtemp(prefix=_made_by_us.temp_name("mindflock-test-extensions-"))
+    _atexit.register(_shutil.rmtree, _ext, True)
+    os.environ["MINDFLOCK_EXTENSIONS_DIR"] = _ext
 # The pipeline's repo root (``state.json``, ``automation_here.json``, the
 # pipeline lock) resolves ``$MINDFLOCK_REPO_ROOT`` first — and the live server
 # exports it into every agent shell, naming the owner's REAL checkout. The
@@ -582,6 +594,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # every launch path writes one for a Claude session, so a test that starts
     # a session would otherwise drop files into the owner's real run dir.
     monkeypatch.setenv("MINDFLOCK_RUN_DIR", str(tmp_path / "mindflock" / "run"))
+    # The holding folder (core/holding.py): every removal MOVES a folder
+    # there, so a test that removes one would otherwise make it in the
+    # owner's real config dir. Same volume as the test's tmp worktrees.
+    monkeypatch.setenv("MINDFLOCK_HELD_DIR", str(tmp_path / "mindflock-held"))
+    # The Trash (core/os_trash.py): "Move to Trash" in Left over renames a
+    # held folder into the system's Trash. Never the owner's: a Trash folder
+    # of the test's own, freedesktop layout, same volume (os_trash refuses a
+    # test run that names none).
+    monkeypatch.setenv("MINDFLOCK_TRASH_DIR", str(tmp_path / "trash"))
     # Per-session hook markers (``~/.mindflock-assistant/.activity-markers`` and
     # ``.thread-markers``): the stores refuse the real dirs under pytest
     # (backend.config.home_guard), so every test starts with empty ones.

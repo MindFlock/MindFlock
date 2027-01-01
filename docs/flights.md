@@ -5936,10 +5936,17 @@ origin, else the local branch. A rebase / merge **already in progress**
 `detail.resumed` — that is the retry after a conflict, and the judge then
 ignores the earlier attempt's job. Otherwise `git status --porcelain`
 (untracked included) non-empty → `StepFailed("the worktree has uncommitted
-changes: commit them first, then sync")`; else `run_shell` a `set -e` script
-(`git fetch origin <target>` when `fetch` and an origin, then `git rebase
-<ref>` / `git merge --no-edit <ref>`, `GIT_EDITOR=true`, 5 min timeout).
-`detail` {folder, target, ref, how, before (HEAD), started}. `observe`
+changes: commit them first, then sync")`. Then `git fetch --no-prune origin
+<target>` when `fetch` and an origin (a failure fails the stop with git's
+words), and the worktree is kept as it is before anything is written (judge
+18, A2-1: `holding.keep_rewrite`; an ignored file the target tracks, such as
+a `.env` with your own values, is kept under Commits kept and named in
+`detail.kept_words`; when the keep can't be made the stop fails and nothing
+changes). Then `run_shell` a `set -e` script (`git rebase <ref>` / `git
+merge --no-edit <ref>`, `GIT_EDITOR=true`, 5 min timeout) with the pinned git
+settings in its environment (A2-2: `gitutil.pin_env`; a Command step's own
+line never gets them). `detail` {folder, target, ref, how, before (HEAD),
+started, kept?, kept_words?}. `observe`
 → `obs["sync"]`: the job; once it ended (or there is none) `busy`,
 `conflicts` (`git diff --name-only --diff-filter=U`), `contains` (`git
 merge-base --is-ancestor <tip> HEAD`), `head`, `ahead` (`<ref>..HEAD`). The
@@ -5974,7 +5981,18 @@ session's `_session_obs` activity `working` → 409 `working`; no worktree →
 <stash>` (plain `apply` as a fallback; either failing → 409
 `rewind_failed` naming what happened) and `flights.mutate(… op_jump(next
 step))` — not `flight_driver.operate`, so `step_op` announces the change
-once. The last stop leaves the cursor. Returns `{flight, sha}`.
+once. The last stop leaves the cursor. Returns `{flight, sha, kept}` (the
+Commits kept ref of the work it kept first). A git clone nested in the
+worktree that the reset would write a path in (judge 16) is kept faithfully
+first: each working file of it git doesn't ignore, as a real blob under its
+path (never a gitlink), and the answer adds `clones: ["kept 3 files of
+vendor/lib, another git clone inside this folder"]` (the toast says it). Its
+own `.git` is never touched. When that keep can't be complete (a file
+unreadable, more than the cap, a file where the clone's folder is) it
+refuses, nothing changed: 409 `rewind_failed` "vendor/lib is another git
+clone inside this folder. MindFlock can't keep its uncommitted files, so it
+won't rewind over it. Commit or move it, then try again." A PR refresh and
+a clone session's resume keep and refuse the same way.
 
 **For the integrator** (outside this task's fence):
 - `flight_driver.remove` should call `checkpoint.forget(f)` (with the flight

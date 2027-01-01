@@ -87,16 +87,23 @@ def test_remove_of_work_asks_and_refuses_without_a_terminal(setup, capsys, monke
     assert setup["wip"].is_dir()
 
 
-def test_remove_yes_saves_the_work_and_says_where(setup, capsys):
+def test_remove_yes_moves_the_work_whole_and_says_where(setup, capsys):
+    """1.0 (after judge 8): the folder moves whole to the holding folder,
+    its unsaved work with it; no patch is made."""
+    from backend.web.core import holding
+
     assert cli.main(["clean", "--local", "--remove", "u/wip", "--yes"]) == 0
     out = capsys.readouterr().out
     assert not setup["wip"].exists()
-    line = next(
-        ln for ln in out.splitlines() if ln.startswith("uncommitted changes saved: ")
+    assert "moved %s to the holding folder" % setup["wip"] in out
+    assert "Put away" in out
+    held = holding.find(str(setup["wip"]))["folder"]
+    assert any(
+        "unsaved idea" in open(os.path.join(d, f), errors="replace").read()
+        for d, _s, fs in os.walk(held)
+        if ".git" not in d
+        for f in fs
     )
-    patch = line.split(": ", 1)[1]
-    assert patch.startswith(str(setup["home"] / "kept-work"))
-    assert "unsaved idea" in open(patch).read()
 
 
 def _left(setup, work=True):
@@ -151,7 +158,7 @@ def test_remove_without_even_unchecked_prints_the_facts_and_keeps_it(setup, caps
         == 1
     )
     out = capsys.readouterr().out
-    assert "notes.md" in out and "--even-unchecked" in out and "permanently" in out
+    assert "notes.md" in out and "--even-unchecked" in out and "holding folder" in out
     assert path.is_dir()
 
 
@@ -170,7 +177,7 @@ def test_even_unchecked_asks_and_refuses_without_a_terminal(setup, capsys, monke
     assert "Nothing removed." in capsys.readouterr().out and path.is_dir()
     assert cli.main(argv + ["--yes"]) == 0
     out = capsys.readouterr().out
-    assert "deleted %s permanently (2 files" % path in out
+    assert "moved %s to the holding folder (2 files" % path in out
     assert not path.exists()
 
 

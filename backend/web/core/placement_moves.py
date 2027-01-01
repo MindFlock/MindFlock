@@ -205,6 +205,11 @@ def save(**sections: Any) -> None:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     json.dump(out, f, default=str)
                 os.replace(tmp, p)
+                from backend import fsutil
+
+                fsutil.sweep_stale_temps(
+                    os.path.dirname(p), os.path.basename(p) + ".", ".tmp", keep=p
+                )
             except BaseException:
                 try:
                     os.unlink(tmp)

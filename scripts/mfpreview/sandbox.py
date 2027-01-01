@@ -82,7 +82,16 @@ AGENT_STATES = ("signed-in", "signed-out", "missing")
 
 #: Env keys a scenario's ``env`` may not set: the isolation's own.
 _RESERVED_ENV = frozenset(
-    {"PATH", "PORT", "MFPREVIEW_ID", "PYTHONPATH", "SHELL", "MINDFLOCK_HOME_GUARD"}
+    {
+        "PATH",
+        "PORT",
+        "MFPREVIEW_ID",
+        "PYTHONPATH",
+        "SHELL",
+        "MINDFLOCK_HOME_GUARD",
+        # Its own Trash, inside the scratch folder: never the owner's (judge 19).
+        "MINDFLOCK_TRASH_DIR",
+    }
 )
 
 #: Caller variables that may pass through (locale and terminal only).
@@ -525,6 +534,7 @@ class Sandbox:
 
     # -- layout ---------------------------------------------------------------
     def lay_out(self) -> None:
+        sweep_crashed(self.scratch_parent, keep=[self.run_dir])
         self.scratch = Path(
             tempfile.mkdtemp(prefix="mfpv-", dir=str(self.scratch_parent))
         )
@@ -654,6 +664,9 @@ class Sandbox:
                 "TMUX_TMPDIR": str(self.tmux_socket.parent),
                 "MINDFLOCK_MULTIPLEXER": "tmux",
                 "MINDFLOCK_HOME": str(self.mf_home),
+                # Move to Trash lands here (freedesktop layout, made on first
+                # use): a scratch MindFlock never reaches the owner's Trash.
+                "MINDFLOCK_TRASH_DIR": str(s / "Trash"),
                 "MINDFLOCK_SETTINGS_FILE": str(self.settings_path),
                 "MINDFLOCK_ASSISTANT_DIR": str(self.home / ".mindflock-assistant"),
                 "MINDFLOCK_ACTIVITY_MARKER_DIR": str(self.marker_dir),
@@ -1003,6 +1016,32 @@ def _ps_pids(want: str, skip: Iterable[int]) -> List[int]:
         if pid.isdigit() and int(pid) not in skip and want in rest.split():
             pids.append(int(pid))
     return pids
+
+
+def sweep_crashed(parent: Path, keep: Iterable[Path] = ()) -> List[str]:
+    """What crashed previews left (``mfpv-*`` scratch homes, run folders)
+    older than a day, in ``parent`` and the temp dir, that no live process
+    uses (backend core/made_by_us.sweep_temp: our own prefixes only, never a
+    symlink, nothing when processes can't be listed). → the paths removed."""
+    try:
+        root = str(Path(__file__).resolve().parents[2])
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from backend.web.core import made_by_us
+    except Exception:  # noqa: BLE001 — an old checkout: nothing swept
+        return []
+    roots = []
+    for d in [str(parent)] + made_by_us.temp_roots():
+        try:
+            r = os.path.realpath(d)
+        except OSError:
+            continue
+        if r not in roots and os.path.isdir(r):
+            roots.append(r)
+    out = made_by_us.sweep_temp(
+        (made_by_us.PREVIEW,), roots=roots, keep=[str(k) for k in keep]
+    )
+    return list(out.get("removed") or [])
 
 
 def sweep(preview_id: str) -> int:

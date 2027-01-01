@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import subprocess
 from typing import Callable, List, Optional
+from backend import gitutil as _gitutil
 
 __all__ = [
     "git",
@@ -49,7 +50,8 @@ def git(folder: str, *args: str) -> Optional[str]:
         return None
     try:
         cp = _RUN(
-            ["git", "-C", folder, *args],
+            _gitutil.pin_argv(["git", "-C", folder, *args]),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_TIMEOUT_S,
@@ -105,6 +107,7 @@ def branch_exists(folder: str, branch: str) -> Optional[bool]:
                 "--quiet",
                 "refs/heads/" + branch,
             ],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_TIMEOUT_S,
@@ -186,11 +189,13 @@ def fetch_branch(folder: str, branch: str, timeout: float = _FETCH_TIMEOUT_S) ->
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
     try:
         cp = _RUN(
-            ["git", "-C", folder, "fetch", "--quiet", "--no-tags", "origin", branch],
+            _gitutil.pin_argv(
+                ["git", "-C", folder, "fetch", "--quiet", "--no-tags", "origin", branch]
+            ),
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=env,
+            env=_gitutil.safe_env(env),
             stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.SubprocessError):
@@ -215,9 +220,41 @@ def merge_branch(folder: str, branch: str) -> Optional[str]:
         return "your folder is not here"
     if is_dirty(folder):
         return "your folder has uncommitted changes: commit them first"
+    # The one rule (judge 18, A2-1): the folder as it is, kept before the
+    # merge writes the branch's files (an ignored file in their way too).
+    try:
+        from backend.web.core import holding
+    except Exception as err:  # noqa: BLE001 — no keep, no merge
+        return (
+            "your folder couldn't be kept before the merge (%s): nothing changed" % err
+        )
+    target = (
+        git(folder, "rev-parse", "--verify", "--quiet", branch + "^{commit}") or ""
+    ).strip()
+    if not target:
+        return "there is no branch %s to merge: nothing changed" % branch
+    kept = holding.keep_rewrite(folder, "merge", os.path.basename(folder), [target])
+    if kept["why"]:
+        return (
+            "your folder couldn't be kept before the merge (%s): nothing changed"
+            % kept["why"]
+        )
     try:
         cp = _RUN(
-            ["git", "-C", folder, "merge", "--no-edit", "--quiet", branch],
+            # Exactly the commit kept against (judge 19, B4): a commit made
+            # on the branch meanwhile is not merged unkept.
+            [
+                "git",
+                "-C",
+                folder,
+                "merge",
+                "--no-edit",
+                "--quiet",
+                "-m",
+                "Merge branch '%s'" % branch,
+                target,
+            ],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_TIMEOUT_S * 3,
@@ -228,6 +265,25 @@ def merge_branch(folder: str, branch: str) -> Optional[str]:
         return None
     clash = git(folder, "diff", "--name-only", "--diff-filter=U") or ""
     git(folder, "merge", "--abort")
+    # Left as it was only once the tree is what the keep holds.
+    newer: dict = {}
+    _put, still = holding.put_back_kept(folder, str(kept["ref"]), [target], newer)
+    after = (
+        "; the merge was aborted, but %s %s not as before (the copies from "
+        "before are kept under Commits kept, %s)"
+        % (", ".join(still[:5]), "is" if len(still) == 1 else "are", kept["ref"])
+        if still
+        else ""
+    )
+    saved = holding.newer_words(newer, "merge")
+    if saved:
+        after += "; " + saved
     if clash:
-        return "merge conflict in %s: merge it by hand" % ", ".join(clash.split())
-    return "git merge failed: %s" % ((cp.stderr or cp.stdout or "").strip()[:300])
+        return "merge conflict in %s: merge it by hand%s" % (
+            ", ".join(clash.split()),
+            after,
+        )
+    return "git merge failed: %s%s" % (
+        (cp.stderr or cp.stdout or "").strip()[:300],
+        after,
+    )

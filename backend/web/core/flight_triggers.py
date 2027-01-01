@@ -44,6 +44,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.fsutil import atomic_write_json, read_json
+from backend import gitutil as _gitutil
 
 __all__ = [
     "TICK_SECONDS",
@@ -119,12 +120,12 @@ def _git(folder: str, *args: str, timeout: int = 30) -> Tuple[int, str]:
     could not run (missing binary, timeout)."""
     try:
         cp = subprocess.run(
-            ["git", "-C", folder, *args],
+            _gitutil.pin_argv(["git", "-C", folder, *args]),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
             timeout=timeout,
-            env=dict(os.environ, **_ENV),
+            env=_gitutil.safe_env(dict(os.environ, **_ENV)),
         )
     except (OSError, subprocess.TimeoutExpired):
         return -1, ""

@@ -22,6 +22,7 @@ from typing import List
 from backend import git_auth_hints, gitutil, log
 from backend.session.git.remote_url import branch_url, is_local_path
 from backend.session.git.util import _exit_error, _trim_prefix, gh_available
+from backend import gitutil as _gitutil
 
 __all__ = [
     "MaxBranchSearchResults",
@@ -43,17 +44,20 @@ _NET_TIMEOUT: float = 600.0
 def fetch_branches(repo_path: str) -> None:
     """Fetch and prune remote-tracking branches (best-effort).
 
-    Runs ``git -C <repoPath> fetch --prune`` and ignores any failure so the
+    Runs ``git -C <repoPath> fetch --prune --no-prune-tags`` (pinned: a
+    person's tags are never pruned) and ignores any failure so the
     caller never breaks when offline (Go: ``_ = cmd.Run()``). Prompts off,
     and the connected GitHub sign-in as git's helper for github.com.
     """
     try:
         subprocess.run(
-            ["git", "-C", repo_path, "fetch", "--prune"],
+            _gitutil.pin_argv(["git", "-C", repo_path, "fetch", "--prune"]),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=_NET_TIMEOUT,
-            env=git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV),
+            env=_gitutil.safe_env(
+                git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV)
+            ),
         )
     except subprocess.TimeoutExpired:
         # Best-effort fetch: a hung network is treated like being offline.
@@ -82,6 +86,7 @@ def search_branches(repo_path: str, filter: str) -> List[str]:
                 "--sort=-committerdate",
                 "--format=%(refname:short)",
             ],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,  # CombinedOutput()
             timeout=_GIT_TIMEOUT,
@@ -309,7 +314,9 @@ class GitWorktreeGitMixin:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,  # CombinedOutput()
                 timeout=_NET_TIMEOUT,
-                env=git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV),
+                env=_gitutil.safe_env(
+                    git_auth_hints.github_env(git_auth_hints.NO_PROMPT_ENV)
+                ),
             )
         except subprocess.TimeoutExpired as err:
             push_err = "timed out after {:g}s".format(_NET_TIMEOUT)

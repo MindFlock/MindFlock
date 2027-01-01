@@ -1374,6 +1374,9 @@ export interface Config {
   onboarded: boolean;
   /** This MindFlock home was used before 1.0 (an update, not a new install). */
   used_before_1_0?: boolean;
+  /** This install's tidy removed by itself before 1.0 and is off now: the
+   * 1.0 news says so in one line (backend core/tidy_default.py). */
+  tidy_switched_off?: boolean;
   auth_mode: string;
   auth_enabled: boolean;
   /** Set when this browser is signed in with a guest link: the owner's label

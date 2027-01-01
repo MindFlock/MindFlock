@@ -72,3 +72,103 @@ def test_read_json_defaults(tmp_path):
     assert fsutil.read_json(p, None) == [1, 2]
     assert fsutil.read_json(p, {}, expect=dict) == {}  # wrong shape
     assert fsutil.read_json(tmp_path, "d") == "d"  # a directory: OSError
+
+
+# --- a killed save's temp file is swept by the store's next save --------------
+import time as _time
+
+from backend import fsutil as _fs
+
+
+def _old(p, days=3.0):
+    t = _time.time() - days * 86400
+    os.utime(p, (t, t))
+    return p
+
+
+def test_a_killed_saves_temp_file_goes_at_the_next_save(tmp_path, monkeypatch):
+    monkeypatch.setattr(_fs, "_swept", {})
+    monkeypatch.delenv("MINDFLOCK_TEMP_SWEEP", raising=False)
+    left = tmp_path / ".flf.ab12cd_9.tmp"
+    left.write_text("half")
+    _old(left)
+    _fs.atomic_write_json(
+        str(tmp_path / "flights.json"), {"flights": {}}, prefix=".flf."
+    )
+    assert not left.exists()
+    assert (tmp_path / "flights.json").exists()
+
+
+def test_the_sweep_takes_only_this_stores_old_plain_temp_files(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINDFLOCK_TEMP_SWEEP", raising=False)
+    d = tmp_path
+    keep = {
+        "fresh": d / ".flf.aaaaaaaa.tmp",  # a save under way right now
+        "other": d / ".flp.bbbbbbbb.tmp",  # another store's
+        "shape": d / ".flf.notmkstemp-name.tmp",  # not mkstemp's shape
+        "person": d / ".flf.my-notes.tmp",
+        "future": d / ".flf.cccccccc.tmp",  # a clock that jumped
+    }
+    for p in keep.values():
+        p.write_text("x")
+    for k in ("other", "shape", "person"):
+        _old(keep[k])
+    t = _time.time() + 30 * 86400
+    os.utime(keep["future"], (t, t))
+    folder = d / ".flf.dddddddd.tmp"
+    folder.mkdir()
+    _old(folder)
+    outside = tmp_path.parent / "outside.txt"
+    outside.write_text("not ours")
+    link = d / ".flf.eeeeeeee.tmp"
+    os.symlink(outside, link)
+    gone = d / ".flf.ffffffff.tmp"
+    gone.write_text("x")
+    _old(gone)
+    out = _fs.sweep_stale_temps(d, ".flf.", ".tmp", force=True)
+    assert out == [str(gone)]
+    assert all(p.exists() for p in keep.values())
+    assert (
+        folder.is_dir() and os.path.islink(link) and outside.read_text() == "not ours"
+    )
+
+
+def test_no_sweep_with_an_empty_suffix_or_cleanup_off(tmp_path, monkeypatch):
+    p = tmp_path / ".scan-abcdefgh"
+    p.write_text("x")
+    _old(p)
+    assert _fs.sweep_stale_temps(tmp_path, ".scan-", "", force=True) == []
+    q = tmp_path / ".flf.abcdefgh.tmp"
+    q.write_text("x")
+    _old(q)
+    monkeypatch.setenv("MINDFLOCK_TEMP_SWEEP", "0")
+    assert _fs.sweep_stale_temps(tmp_path, ".flf.", ".tmp", force=True) == []
+    assert p.exists() and q.exists()
+
+
+def test_the_target_itself_is_never_swept(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINDFLOCK_TEMP_SWEEP", raising=False)
+    target = tmp_path / ".x.abcdefgh.tmp"
+    target.write_text("the store")
+    _old(target)
+    assert _fs.sweep_stale_temps(tmp_path, ".x.", ".tmp", keep=target, force=True) == []
+    assert target.exists()
+
+
+def test_deleted_sessions_entries_are_capped_closed_ones_never():
+    from backend.web.core import recently_closed as rc
+
+    now = 1_800_000_000.0
+    old = now - 30 * 86400
+    items = [{"id": "c%d" % i, "closed_at": old} for i in range(3)]
+    items += [
+        {"id": "w%d" % i, "wiped": True, "closed_at": old}
+        for i in range(rc.WIPED_KEEP + 5)
+    ]
+    items += [{"id": "fresh", "wiped": True, "closed_at": now - 60}]
+    items += [{"id": "undated", "wiped": True}]
+    out = rc.cap_wiped(items, now=now)
+    ids = [e["id"] for e in out]
+    assert ids[:3] == ["c0", "c1", "c2"]
+    assert "w%d" % (rc.WIPED_KEEP - 1) in ids and "w%d" % rc.WIPED_KEEP not in ids
+    assert "fresh" in ids and "undated" in ids

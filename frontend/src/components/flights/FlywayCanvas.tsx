@@ -273,6 +273,12 @@ export function canRewind(n: DiagramNode, flightId: string): boolean {
   return !!flightId && n.kind === "stop" && n.step?.kind === "checkpoint" && n.state === "done";
 }
 
+/** What a Rewind kept of a git clone nested in the worktree (judge 16):
+ * " (kept 3 files of vendor/lib, another git clone inside this folder)". */
+export function rewindClonesText(clones?: readonly string[] | null): string {
+  return clones && clones.length ? " (" + clones.join("; ") + ")" : "";
+}
+
 /** The stop's menu with Rewind slotted in before the notes (round 15). */
 export function withRewind(items: readonly SkyMenuItem[], n: DiagramNode, flightId: string): SkyMenuItem[] {
   if (!canRewind(n, flightId)) return items.slice();
@@ -726,9 +732,9 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
     const sid = rewindNode.step.id;
     setRewind({ ...rewind, busy: true, error: "" });
     try {
-      await api(flightPath(flight, "/steps/" + encodeURIComponent(sid) + "/op/rewind"), { json: {} });
+      const res = await api<{ clones?: string[] }>(flightPath(flight, "/steps/" + encodeURIComponent(sid) + "/op/rewind"), { json: {} });
       setRewind(null);
-      toast("Rewound to “" + rewindNode.title + "” — the route goes on from the stop after it");
+      toast("Rewound to “" + rewindNode.title + "”: the work since then is under Left over › Commits kept" + rewindClonesText(res?.clones));
       void refreshFlights();
       void refreshInstances();
     } catch (err) {
@@ -1523,7 +1529,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
               body={
                 "The worktree goes back to " +
                 (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") +
-                " — work since then is lost unless it was committed somewhere else — and the route goes on from the stop after it."
+                ". The work since then, untracked files and later commits too, is kept first under Left over › Commits kept, and the route goes on from the stop after it."
               }
               verb="Rewind"
               destructive

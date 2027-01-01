@@ -7,8 +7,8 @@ clone, its size, whether it would be removed, and why the rest is kept.
 asking first (or ``--yes``) when it holds work, whose uncommitted changes are
 saved to a kept folder before it goes; ``--inspect ITEM`` looks inside a
 folder whose files can't be checked (its repository, or git's record of it,
-is gone), and ``--remove ITEM --even-unchecked`` deletes one for good after
-printing the same facts; ``--mode`` / ``--after-days`` set the background
+is gone), and ``--remove ITEM --even-unchecked`` moves one whole to the holding
+folder after printing the same facts; ``--mode`` / ``--after-days`` set the background
 behaviour.
 
 It prefers the running server (``--host`` / ``--port``): the server knows its
@@ -67,8 +67,8 @@ def add_parser(sub, server_opts) -> None:
             "in ~/.mindflock/kept-work/. A folder whose files can't be checked "
             "(its repository, or git's record of it, is gone) is never collected: "
             "--inspect ITEM shows what is in it, and --remove ITEM "
-            "--even-unchecked deletes it for good (nothing is saved; MindFlock "
-            "has no trash) unless the look finds nothing that could be lost."
+            "--even-unchecked moves it whole to the holding folder (Left over "
+            "> Put away), where Move to Trash sends it to your Trash."
         ),
     )
     act = p.add_mutually_exclusive_group()
@@ -93,8 +93,8 @@ def add_parser(sub, server_opts) -> None:
         "--even-unchecked",
         action="store_true",
         dest="even_unchecked",
-        help="with --remove: delete a folder whose files can't be checked, "
-        "permanently (the facts are printed first; asks unless --yes)",
+        help="with --remove: move a folder whose files can't be checked whole "
+        "to the holding folder (the facts are printed first; asks unless --yes)",
     )
     p.add_argument(
         "--yes", "-y", action="store_true", help="with --remove: don't ask first"
@@ -580,13 +580,13 @@ def _remove_unchecked(be, args, it: dict) -> int:
         if not args.even_unchecked:
             print(
                 "Its files can't be checked, so it isn't removed without "
-                "--even-unchecked. To delete it permanently (nothing is saved, "
-                "there is no undo):\n  mindflock clean --remove %s --even-unchecked"
-                % args.remove
+                "--even-unchecked. To move it to the holding folder (Left over > "
+                "Put away; Move to Trash there sends it to your Trash):\n"
+                "  mindflock clean --remove %s --even-unchecked" % args.remove
             )
             return 1
         if not args.yes and not _confirm(
-            "Delete %s permanently (%s files, %s, %s that look like work)?"
+            "Move %s to the holding folder (%s files, %s, %s that look like work)?"
             % (
                 it.get("name") or it.get("path"),
                 facts.get("files", 0),
@@ -602,7 +602,8 @@ def _remove_unchecked(be, args, it: dict) -> int:
         return 1
     d = out.get("deleted") or {}
     print(
-        "deleted %s permanently (%s files, %s)"
+        "moved %s to the holding folder (%s files, %s); Left over > Put away "
+        "puts it back, Move to Trash there sends it to your Trash"
         % (it.get("path"), d.get("files", 0), human(d.get("bytes")))
     )
     return 0
@@ -685,7 +686,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
             for why in it.get("kept") or []:
                 print("  - " + why)
             print(
-                "Its uncommitted changes will be saved as a patch first; an unmerged branch is kept."
+                "It moves whole to MindFlock's holding folder, its work with it; an unmerged branch is kept."
             )
             if not _confirm("Remove it anyway?"):
                 print("Nothing removed.")
@@ -695,14 +696,10 @@ def cmd_clean(args: argparse.Namespace) -> int:
         if not res.get("ok"):
             print("error: %s" % (res.get("error") or "not removed"), file=sys.stderr)
             return 1
-        print("removed %s" % it.get("path"))
-        saved = res.get("saved") or {}
-        if saved.get("patch"):
-            print("uncommitted changes saved: %s" % saved["patch"])
-        if saved.get("bundle"):
-            print("unpushed commits saved: %s" % saved["bundle"])
-        if saved.get("kept_branch"):
-            print("its commits are kept on branch %s" % saved["kept_branch"])
+        print("moved %s to the holding folder" % it.get("path"))
+        print(
+            "Left over > Put away puts it back; Move to Trash there sends it to your Trash."
+        )
         if res.get("branch_deleted"):
             print("deleted merged branch %s" % res["branch_deleted"])
         return 0

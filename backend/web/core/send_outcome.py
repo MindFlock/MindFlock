@@ -791,6 +791,15 @@ def drop_kept(title: str, kid: str) -> Optional[dict]:
         return dict(hit)
 
 
+def forget_kept(title: str) -> None:
+    """A deleted session's kept messages go with it (a namesake starts with
+    none)."""
+    with _KEPT_LOCK:
+        data = _kept_load()
+        if data.pop(str(title), None) is not None:
+            _kept_save(data)
+
+
 def kept_titles() -> List[str]:
     with _KEPT_LOCK:
         return list(_kept_load())

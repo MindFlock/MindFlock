@@ -65,6 +65,7 @@ import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
 from backend.web.core import work_open as _wo
+from backend import gitutil as _gitutil
 
 #: The live check's standing rules, given to the checker with the project's
 #: own notes. A live check only looks.
@@ -153,7 +154,8 @@ def _git(root: str, *args: str, timeout: float = 20.0) -> Tuple[int, str]:
         return -1, ""
     try:
         cp = subprocess.run(
-            ["git", "--no-optional-locks", "-C", root, *args],
+            _gitutil.pin_argv(["git", "--no-optional-locks", "-C", root, *args]),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,

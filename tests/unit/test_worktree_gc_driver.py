@@ -184,8 +184,9 @@ def test_the_pr_rung_needs_merged_at_this_very_head(home):
 # ----------------------------------------------------------------- settings
 
 
-def test_the_setting_defaults_to_ask_after_14_days_and_round_trips(home):
-    assert drv.settings() == {"mode": "ask", "after_days": 14}
+def test_the_setting_defaults_to_off_after_14_days_and_round_trips(home):
+    # Off: nothing is removed without a press ("List, one click").
+    assert drv.settings() == {"mode": "off", "after_days": 14}
     assert drv.set_settings("auto", 30) == {"mode": "auto", "after_days": 30}
     assert drv.settings() == {"mode": "auto", "after_days": 30}
     with pytest.raises(ValueError):
@@ -408,7 +409,9 @@ def test_inspect_and_remove_an_unchecked_folder_through_the_driver(home):
     rep = drv.scan(_srv(), fetch=False, measure=False)
     it = next(i for i in rep["items"] if i["path"] == gc.norm(path))
     res = drv.remove_item(_srv(), it["id"], confirm=True, even_unchecked=True)
-    assert res["ok"] and res["permanent"] and not os.path.exists(path)
+    assert (
+        res["ok"] and res["held"] and not os.path.exists(path)
+    )  # 1.0: moved, not deleted
 
 
 def test_settings_route_validates(home):

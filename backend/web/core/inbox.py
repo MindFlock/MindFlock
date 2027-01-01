@@ -48,7 +48,10 @@ receiving machine runs agents — so:
   tailnet address belongs to a discovered device: ``from_verified``), else
   the name the sender claims — the record says "claims to be" then.
 * **Kept** for ``transfers.keep_days`` (14): older transfers no live session
-  works in are removed on the next receive; an unfinished one after
+  works in are removed on the next receive and on the tidy pass (every
+  stray sweep, core.finished_tidy_driver) — only while they hold exactly
+  what arrived (:func:`kept_elsewhere.received`: a file, an ignored file, a
+  commit or a stash made there keeps it, said once in the log); an unfinished one after
   :data:`PARTIAL_TTL_S`, or :data:`PARTIAL_IDLE_S` with nothing written —
   also on the server's own 5-minute timer.
 * **Git there.** Every git MindFlock runs in a folder under the inbox goes
@@ -74,6 +77,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from backend.config import config
+from backend.web.core import kept_elsewhere as _kept_elsewhere
 from backend.web.core import send_files as _send_files
 from backend.web.core import session_bundle as _bundle
 from backend.web.core.send_session import Refusal, clean_line, clean_text
@@ -429,12 +433,32 @@ def prune_partials(now=None) -> List[str]:
     return gone
 
 
+#: Received folders past their time that stay, and why (path → sentence).
+KEPT: Dict[str, str] = {}
+
+
+def _say_kept(path: str, why: str) -> None:
+    """Remember why ``path`` stays; one log line when that reason changes."""
+    if KEPT.get(path) == why:
+        return
+    KEPT[path] = why
+    try:
+        from backend import log
+
+        if getattr(log, "InfoLog", None) is not None:
+            log.InfoLog.Printf("inbox keeps %s: %s", path, why)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def prune(
     keep_days: int, in_use: Callable[[str], bool] = lambda p: False, now=None
 ) -> List[str]:
     """Remove unfinished transfers (:func:`prune_partials`) and received
     ones older than ``keep_days`` that no live session works in
-    (``in_use(path)``). → the folders removed."""
+    (``in_use(path)``) and that hold exactly what arrived
+    (:func:`kept_elsewhere.received`; the rest stay, in :data:`KEPT`).
+    → the folders removed."""
     now = time.time() if now is None else now
     gone: List[str] = prune_partials(now)
     base = root()
@@ -453,6 +477,13 @@ def prune(
             except OSError:
                 continue
             if age > keep_days * 86400 and not in_use(p):
+                # Only while it holds exactly what arrived: a file or a
+                # commit made there exists nowhere else (core.kept_elsewhere).
+                why = _kept_elsewhere.received(p)
+                if why:
+                    _say_kept(p, why)
+                    continue
+                KEPT.pop(p, None)
                 shutil.rmtree(p, ignore_errors=True)
                 try:
                     os.unlink(p + ".json")

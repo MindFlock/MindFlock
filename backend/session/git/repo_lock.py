@@ -31,6 +31,7 @@ import threading
 from typing import Dict, Iterator, Optional
 
 from backend import compat
+from backend import gitutil as _gitutil
 
 __all__ = ["lock_key", "worktree_lock", "LOCK_FILE"]
 
@@ -51,6 +52,7 @@ def _common_dir(path: str) -> Optional[str]:
     try:
         res = subprocess.run(
             ["git", "-C", path, "rev-parse", "--git-common-dir"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=15,

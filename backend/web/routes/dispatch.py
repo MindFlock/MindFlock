@@ -77,6 +77,7 @@ from backend.web.core import route_codes as _route_codes
 from backend.web.core import work_place as _work_place
 from backend.web.routes import _server
 from backend.web.routes import router as _router_routes
+from backend import gitutil as _gitutil
 
 router = APIRouter()
 
@@ -874,13 +875,18 @@ def _git_url(path: str) -> str:
 
     try:
         names = subprocess.run(
-            ["git", "-C", path, "remote"], capture_output=True, text=True, timeout=10
+            ["git", "-C", path, "remote"],
+            env=_gitutil.safe_env(),
+            capture_output=True,
+            text=True,
+            timeout=10,
         ).stdout.split()
         if not names:
             return ""
         name = "origin" if "origin" in names else names[0]
         out = subprocess.run(
             ["git", "-C", path, "remote", "get-url", name],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=10,

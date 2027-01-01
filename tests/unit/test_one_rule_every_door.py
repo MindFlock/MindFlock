@@ -113,8 +113,9 @@ def test_a_side_branch_squash_merged_and_deleted_lets_the_folder_go(env):
     assert ft.loose_commits(path, env["repo"], "u/w1") == []
     res = ft.tidy(entry, usage(env))
     assert res["ok"], res
-    # Its commit keeps a name under our own prefix.
-    assert git(env["repo"], "rev-parse", ft.LANDED_PREFIX + side) == side
+    # Its bytes are on the branch (squashed): no name is kept for the
+    # commit any more (the refs/mindflock/landed/ names went).
+    assert git(env["repo"], "show", "u/w1:side.txt") == "side work"
 
 
 def _files(folder, n, at, size=10):
@@ -137,7 +138,9 @@ def test_a_hand_made_file_in_a_tool_marked_vendor_is_kept_aside(env):
     os.utime(os.path.join(vendor, "modules.txt"), (old, old))
     with open(os.path.join(vendor, "github.com", "x", "patch.go"), "w") as fh:
         fh.write("package x // my fix\n")
-    res = ft.check(entry, usage(env))
+    res = ft.check(entry, usage(env))  # by itself: kept, and said which file
+    assert not res["ok"] and "vendor/github.com/x/patch.go" in res["why"], res
+    res = ft.check(entry, usage(env), person=True)  # "Put it away": aside
     assert res["ok"] and res["keep"] == ["vendor/github.com/x/patch.go"], res
     # Only the tool's files: nothing kept, the folder goes as before.
     os.remove(os.path.join(vendor, "github.com", "x", "patch.go"))
@@ -153,7 +156,9 @@ def test_a_big_build_goes_and_a_report_written_apart_is_kept_aside(env):
     report = os.path.join(path, "dist", "report.csv")
     with open(report, "w") as fh:
         fh.write("a,b\n")
-    res = ft.check(entry, usage(env))
+    res = ft.check(entry, usage(env))  # by itself: kept, and said which file
+    assert not res["ok"] and "dist/report.csv" in res["why"], res
+    res = ft.check(entry, usage(env), person=True)  # "Put it away": aside
     assert res["ok"] and res["keep"] == ["dist/report.csv"], res
     item = _look(env, path)
     assert item["at_risk"]["files"] == ["dist/report.csv"]
@@ -196,7 +201,8 @@ def test_an_ignored_link_comes_back_as_a_link(env):
     entry, path = closed(env, "w1")
     ignore(env, "data")
     os.symlink("/nowhere/shared-data", os.path.join(path, "data"))
-    r = ft.tidy(entry, usage(env))
+    assert not ft.tidy(entry, usage(env))["ok"]  # only here: kept by itself
+    r = ft.tidy(entry, usage(env), person=True)  # "Put it away"
     assert r["ok"], r
     assert not os.path.exists(path)
     from tests.unit.test_finished_tidy import stored

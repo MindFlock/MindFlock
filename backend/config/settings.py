@@ -2630,12 +2630,15 @@ class CleanupSettings:
     """The worktree garbage collector on THIS machine (Settings → Disk
     cleanup, ``mindflock clean``).
 
-    ``mode``: ``"auto"`` removes the provably safe leftovers by itself (a
-    background pass every few hours); ``"ask"`` tells the person once when
-    there is a meaningful amount to reclaim and removes nothing on its own;
-    ``"off"`` neither scans nor tells (the Settings list and ``mindflock
-    clean`` still work on demand). Blank = never chosen, which acts as
-    ``"ask"``. ``after_days``: how long a worktree must sit unused before it
+    ``mode``: ``"auto"`` removes the provably safe leftovers and closed
+    sessions' folders by itself (a background pass every few hours;
+    Settings › Experimental, not yet proven); ``"ask"`` tells the person
+    once when there is a meaningful amount to reclaim and removes nothing on
+    its own; ``"off"`` neither scans nor tells (the Left over list, the
+    Settings list and ``mindflock clean`` still work on demand). Blank =
+    never chosen, which acts as ``"off"``: nothing is removed without a
+    press. An ``"auto"`` from before 1.0 is switched to ``"off"`` once
+    (``core.tidy_default.switch_once``). ``after_days``: how long a worktree must sit unused before it
     counts as safe (None = 14). Machine-local: never synced.
     """
 

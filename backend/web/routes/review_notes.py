@@ -42,6 +42,7 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import review_notes as _notes
 from backend.web.routes import _server
+from backend import gitutil as _gitutil
 
 router = APIRouter()
 
@@ -93,6 +94,7 @@ def _reader(inst, base: str):
                 return _lines(fh.read())
         cp = subprocess.run(
             ["git", "-C", wtp, "--no-pager", "show", base_ref(base) + ":" + file],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=30,

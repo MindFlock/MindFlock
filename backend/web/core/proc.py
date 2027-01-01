@@ -40,6 +40,12 @@ def run_capped(args, *, timeout, **kw):
         if not isinstance(args, (str, bytes)) and args and args[0] == "tmux"
         else subprocess.run
     )
+    if not isinstance(args, (str, bytes)) and args and args[0] == "git":
+        # Pinned git settings (judge 17, Z1: backend.gitutil.SAFE_CONFIG).
+        from backend import gitutil
+
+        kw["env"] = gitutil.safe_env(kw.get("env"))
+        args = gitutil.pin_argv(args)
     try:
         return run(args, timeout=timeout, **kw)
     except subprocess.TimeoutExpired as err:

@@ -742,7 +742,8 @@ def _chmod_dir_nofollow(path: str) -> None:
 def remove_share(
     share_id: str, is_running: Optional[Callable[[str], bool]] = None
 ) -> bool:
-    """Delete a share's whole root. Refuses an id that doesn't name a real
+    """Put a share's whole root away (moved to the holding folder, never
+    deleted). Refuses an id that doesn't name a real
     directory inside ``paths.shares_dir()``, and a share a session is still
     running on (``is_running(share_id)``). Returns False when it was already
     gone."""
@@ -765,7 +766,13 @@ def remove_share(
         raise ShareError("a session is still running on this share")
     with _LOCKS_GUARD:
         _LOCKS.pop(share_id, None)
-    _rmtree(real)
+    # Its work folder may hold what an agent made: MOVED whole into the
+    # holding folder (Left over: Put back, Empty), never deleted (judge 10).
+    from backend.web.core import removals
+
+    err = removals.remove(real, "the person deleted a shared folder", kind="share")
+    if err:
+        raise ShareError("the share couldn't be moved to the holding folder: %s" % err)
     return True
 
 

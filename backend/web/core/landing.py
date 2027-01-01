@@ -27,6 +27,7 @@ import subprocess
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from backend import gitutil as _gitutil
 
 _GIT_TIMEOUT_S = 8
 #: How long one answer serves the strip's polls.
@@ -76,7 +77,8 @@ def _git(root: str, *args: str) -> str:
     """``git -C root args…``'s stdout, stripped; "" on any failure."""
     try:
         cp = subprocess.run(
-            ["git", "-C", root, *args],
+            _gitutil.pin_argv(["git", "-C", root, *args]),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=_GIT_TIMEOUT_S,

@@ -16,7 +16,7 @@ import json
 import os
 import threading
 import time
-from typing import Dict, Iterable
+from typing import Dict, Iterable, Optional
 
 FILE_NAME = "worktrees_created.jsonl"
 
@@ -72,6 +72,67 @@ def record_created(
                 f.write(json.dumps(rec) + "\n")
     except Exception:  # noqa: BLE001 — a record must never fail a launch
         pass
+    write_marker(path, rec)
+
+
+#: Written into a worktree's own git admin folder (``.git/worktrees/<name>``,
+#: never the working folder): proof MindFlock made it that survives a lost
+#: record store, and goes with the worktree (git removes that folder).
+MARKER = "mindflock-made.json"
+
+
+def _admin_dir(path: str) -> str:
+    """The git admin folder of the linked worktree at ``path`` ("" when it
+    is not one: no ``.git`` FILE, or not under ``<repo>/.git/worktrees``)."""
+    try:
+        dotgit = os.path.join(path, ".git")
+        if os.path.islink(dotgit) or not os.path.isfile(dotgit):
+            return ""
+        with open(dotgit, encoding="utf-8") as fh:
+            line = fh.read(4096).strip()
+        if not line.startswith("gitdir:"):
+            return ""
+        gd = line[len("gitdir:") :].strip()
+        gd = os.path.realpath(gd if os.path.isabs(gd) else os.path.join(path, gd))
+        if os.path.basename(os.path.dirname(gd)) != "worktrees" or not os.path.isdir(
+            gd
+        ):
+            return ""
+        return gd
+    except (OSError, ValueError):
+        return ""
+
+
+def write_marker(path: str, rec: dict) -> None:
+    """Leave :data:`MARKER` in the worktree's admin folder. Never raises."""
+    gd = _admin_dir(path)
+    if not gd:
+        return
+    try:
+        target = os.path.join(gd, MARKER)
+        if not os.path.lexists(target):
+            with open(target, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh)
+    except OSError:
+        pass
+
+
+def read_marker(path: str) -> Optional[dict]:
+    """The marker MindFlock left when it made the worktree at ``path``,
+    None when there is none (a worktree an agent or a person made)."""
+    gd = _admin_dir(path)
+    if not gd:
+        return None
+    try:
+        with open(os.path.join(gd, MARKER), encoding="utf-8") as fh:
+            got = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return (
+        got
+        if isinstance(got, dict) and _norm(str(got.get("path") or "")) == _norm(path)
+        else None
+    )
 
 
 def load_records() -> Dict[str, dict]:

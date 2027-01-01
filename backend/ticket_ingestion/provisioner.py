@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import re
-import shutil
 from pathlib import Path
 
 from backend.ticket_ingestion._subprocess import run_capture
@@ -14,6 +13,7 @@ from backend.ticket_ingestion.clone_transport import (
     run_network_git,
 )
 from backend.ticket_ingestion.config import PipelineConfig
+from backend.ticket_ingestion.make_room import NoRoom, make_room
 from backend.ticket_ingestion.models import ProvisionedEnvironment, Ticket
 from backend.workspace_setup import (
     pin_cache_env,
@@ -149,17 +149,18 @@ class EnvironmentProvisioner:
         return await run_capture(*args, cwd=cwd, timeout=timeout)
 
     async def _git_clone(self, story: Ticket, directory: Path) -> None:
-        if directory.exists():
-            _logger.info(
-                "Removing existing workspace at %s for story %s", directory, story.id
-            )
-            shutil.rmtree(directory)
+        try:
+            await self._clone_into(story, directory)
+        except NoRoom as exc:
+            raise ProvisioningError(f"Story {story.id}: {exc}") from exc
+
+    async def _clone_into(self, story: Ticket, directory: Path) -> None:
+        make_room(directory, "story %s" % story.id)
         # Clone into a sibling temp dir to avoid races with background processes
         # (e.g. Excalidraw MCP, Cursor) that may recreate `directory` mid-clone
         # and drop log files into it, which would break `git clone <existing-nonempty>`.
         tmp_dir = directory.with_name(directory.name + ".clone-tmp")
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir)
+        make_room(tmp_dir, "story %s" % story.id)
         directory.parent.mkdir(parents=True, exist_ok=True)
         # Multi-repo ingestion: clone the ticket's own source repo when set,
         # else the global default. The URL is used as configured — apply_transport
@@ -181,13 +182,20 @@ class EnvironmentProvisioner:
         )
         if rc != 0:
             msg = stderr.decode(errors="replace").strip()
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+            from backend.web.core import removals
+
+            # What a failed clone leaves is not proven ours (git removes
+            # what it made): moved to the holding folder, never deleted.
+            removals.remove(
+                str(tmp_dir),
+                "what was at a ticket clone's path when its clone failed",
+                kind="clone_failed",
+            )
             raise ProvisioningError(
                 f"Git clone failed for story {story.id}: {msg} "
                 f"[{clone_failure_hint(clone_url)}]"
             )
-        if directory.exists():
-            shutil.rmtree(directory)
+        make_room(directory, "story %s" % story.id)
         tmp_dir.rename(directory)
 
     async def _run_setup_commands(self, story: Ticket, directory: Path) -> None:
@@ -206,11 +214,21 @@ class EnvironmentProvisioner:
         self, story: Ticket, directory: Path, branch_name: str
     ) -> None:
         _logger.info("Creating branch %s for story %s", branch_name, story.id)
-        rc, _, stderr = await self._run(
-            "git", "checkout", "-B", branch_name, cwd=str(directory)
+        from backend.web.core import holding
+
+        # -B with no start point: the branch at HEAD; one that exists with
+        # commits HEAD lacks keeps its tip first (holding.move_branch).
+        ok, msg = await asyncio.to_thread(
+            holding.move_branch,
+            str(directory),
+            branch_name,
+            "HEAD",
+            f"story {story.id}'s branch",
+            how="checkout",
+            label="story",
+            title=f"story {story.id}",
         )
-        if rc != 0:
-            msg = stderr.decode(errors="replace").strip()
+        if not ok:
             raise ProvisioningError(f"git checkout failed for story {story.id}: {msg}")
 
     async def _launch_cursor(self, story: Ticket, directory: Path) -> None:

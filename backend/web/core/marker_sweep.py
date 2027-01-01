@@ -26,6 +26,11 @@ assumed):
   route; a session that left another way kept it.
 * Thread markers are NOT here (``thread_markers.marker_dir`` is
   ``.thread-markers``) and are never touched.
+* The same rules bound two more per-session folders (:data:`NAMED`,
+  :func:`sweep_named`): ``.seed-prompts/<session>.md`` and
+  ``.exit-markers/<session>.code|.screen``, which nothing removed; there a
+  session in Recently closed counts as live too (a Reopen reads its exit
+  marker).
 
 **Provably dead** (:func:`sweep`): a file is removed only when ALL hold —
 
@@ -100,13 +105,14 @@ def sweep(
     now: Optional[float] = None,
     max_age_s: float = MAX_AGE_S,
     limit: int = MAX_PER_PASS,
-    unlink: Callable[[str], None] = os.unlink,
+    session_of: Callable[[str], Optional[str]] = None,
 ) -> int:
     """Remove the dead, old files from ``directory`` (see the module
     docstring); ``live`` = the safe session names still needed. Returns how
     many were removed. A file that cannot be stat'ed or removed is skipped.
     Never raises."""
     now = time.time() if now is None else now
+    session_of = session_of or _session_of
     removed = 0
     try:
         it = os.scandir(str(directory))
@@ -117,18 +123,130 @@ def sweep(
             if removed >= limit:
                 break
             try:
-                session = _session_of(entry.name)
+                session = session_of(entry.name)
                 if not session or session in live:
                     continue
                 if not entry.is_file(follow_symlinks=False):
                     continue
-                if now - entry.stat(follow_symlinks=False).st_mtime < max_age_s:
+                age = now - entry.stat(follow_symlinks=False).st_mtime
+                if age < max_age_s or age > 50 * 365 * 86400:
+                    # New, or a clock that jumped: kept.
                     continue
-                unlink(entry.path)
+                from backend.web.core import removals
+
+                why = "a dead session's old hook file"
+                if removals.drop_state(entry.path, why):
+                    continue
                 removed += 1
             except Exception:  # noqa: BLE001 — one file never stops the pass
                 continue
     return removed
+
+
+#: The other per-session folders of ``~/.mindflock-assistant`` this sweep
+#: bounds, by the suffixes their files carry (anything else there stays):
+#: the first prompt a launch fed in, and how an agent's last run ended.
+NAMED = (
+    (".seed-prompts", (".md",)),
+    (".exit-markers", (".code", ".screen")),
+)
+
+
+def _by_suffix(suffixes):
+    def session_of(name: str) -> Optional[str]:
+        for suf in suffixes:
+            if name.endswith(suf) and len(name) > len(suf):
+                return name[: -len(suf)]
+        return None
+
+    return session_of
+
+
+def _under(path: str, root: str) -> bool:
+    try:
+        p, r = os.path.realpath(path), os.path.realpath(root)
+        return os.path.commonpath([p, r]) == r and p != r
+    except (OSError, ValueError):
+        return False
+
+
+def named_dirs() -> list:
+    """``[(folder, suffixes)]`` of :data:`NAMED` on this machine: each one
+    only when its own env var names it or it sits strictly under the
+    assistant root this process uses (``MINDFLOCK_ASSISTANT_DIR``) — never a
+    folder fixed at import from the real home (``terminal._EXIT_MARKER_DIR``
+    in a test or scratch server whose assistant root is elsewhere)."""
+    out = []
+    try:
+        from backend.web.core import made_by_us
+        from backend.web.core import terminal
+
+        base = made_by_us.root_path(made_by_us.ASSISTANT)
+        for env, default, suffixes in (
+            (
+                "MINDFLOCK_SEED_PROMPT_DIR",
+                os.path.join(base, ".seed-prompts"),
+                NAMED[0][1],
+            ),
+            ("MINDFLOCK_EXIT_MARKER_DIR", str(terminal._EXIT_MARKER_DIR), NAMED[1][1]),
+        ):
+            named = os.environ.get(env, "").strip()
+            folder = named or (default if _under(default, base) else "")
+            if folder and _guarded(folder):
+                out.append((folder, suffixes))
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _guarded(folder: str) -> bool:
+    """``home_guard.guard`` lets ``folder`` through (under pytest or the
+    preview, never the real ``~/.mindflock-assistant``)."""
+    try:
+        from backend.config import home_guard
+
+        home_guard.guard(folder, "marker folder")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def own_assistant() -> bool:
+    """Whether this server may sweep the assistant folder: only on the
+    default home. A second or scratch home shares ``~/.mindflock-assistant``
+    with the real one, and its list of live sessions is not that one's."""
+    home = os.environ.get("MINDFLOCK_HOME", "").strip()
+    if not home:
+        return True
+    default = os.path.join(os.path.expanduser("~"), ".mindflock")
+    try:
+        return os.path.realpath(home) == os.path.realpath(default)
+    except (OSError, ValueError):
+        return False
+
+
+def sweep_named(directory, live: Set[str], suffixes, **kw) -> int:
+    """:func:`sweep` for a folder of ``<session><suffix>`` files: one whose
+    session is not live and that is older than :data:`MAX_AGE_S` goes."""
+    return sweep(directory, live, session_of=_by_suffix(tuple(suffixes)), **kw)
+
+
+def _closed_names() -> Optional[Set[str]]:
+    """The tmux names of sessions in Recently closed: a Reopen may read
+    their exit marker, so they count as live here. None when the store
+    can't be read (then those folders are not swept)."""
+    out: Set[str] = set()
+    try:
+        from backend.session import tmux
+        from backend.web.core import recently_closed
+
+        for e in recently_closed._load_recently_closed():
+            t = str((e or {}).get("title") or "") if isinstance(e, dict) else ""
+            if t:
+                out.add(tmux.to_mindflock_tmux_name(t))
+    except Exception:  # noqa: BLE001
+        return None
+    return out
 
 
 def _tmux_sessions() -> Optional[Set[str]]:
@@ -175,13 +293,21 @@ def pass_once(srv) -> int:
     """One sweep of the real marker directory; 0 when liveness cannot be
     established. Never raises."""
     try:
+        if not own_assistant():
+            return 0
         names = _tmux_sessions()
         if names is None:
             return 0
         titles = list(getattr(srv, "ENGINE").instances.keys())
         from backend.providers import activity_markers as am
 
-        n = sweep(am.marker_dir(), live_names(titles, names))
+        live = live_names(titles, names)
+        n = sweep(am.marker_dir(), live) if _guarded(am.marker_dir()) else 0
+        closed = _closed_names()
+        if closed is not None:
+            live_or_closed = live | live_names([], closed)
+            for folder, suffixes in named_dirs():
+                n += sweep_named(folder, live_or_closed, suffixes)
         if n:
             log = getattr(srv, "log", None)
             logger = getattr(log, "InfoLog", None) or getattr(log, "ErrorLog", None)

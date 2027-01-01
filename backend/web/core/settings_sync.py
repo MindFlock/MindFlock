@@ -102,6 +102,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Set, Tup
 
 from backend.fsutil import atomic_write_json
 from backend import log
+from backend import gitutil as _gitutil
 
 #: Seconds between sync passes (rescan local, pull every device).
 INTERVAL = 30.0
@@ -1017,6 +1018,7 @@ def _origin_of(path: str, *, remember: bool = True) -> Optional[str]:
         try:
             cp = subprocess.run(
                 ["git", "-C", path, "remote", "get-url", "origin"],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,

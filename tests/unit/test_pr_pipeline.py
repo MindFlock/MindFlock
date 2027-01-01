@@ -843,6 +843,22 @@ def _patch_git(monkeypatch, pr_provisioner, scripted):
     """
     monkeypatch.setattr(pr_provisioner, "_run", scripted)
     monkeypatch.setattr(pr_provisioner, "_run_network", scripted)
+    # The PR branch moves through the one door (holding.move_branch, judge
+    # 14: its old tip kept first, tested on a real repository in
+    # test_judge_leftovers14 / test_leftovers_r14): here it is the same
+    # scripted git, so the call log stays one ordered list.
+    from backend.web.core import holding
+
+    def _move(repo, branch, to, why, *, how="ref", **kw):
+        argv = {
+            "checkout": ("git", "checkout", "-B", branch, to),
+            "reset-hard": ("git", "reset", "--hard", to),
+        }[how]
+        scripted.calls.append(argv)
+        rc = scripted._rcs.pop(0)
+        return rc == 0, "" if rc == 0 else "boom"
+
+    monkeypatch.setattr(holding, "move_branch", _move)
 
 
 # Both remote spellings the provisioner must clone VERBATIM under the default
@@ -851,6 +867,16 @@ _CLONE_URLS = ["https://github.com/org/repo.git", "git@github.com:org/repo.git"]
 
 
 class TestPRProvisionerGitFlow:
+    @pytest.fixture(autouse=True)
+    def _nothing_to_keep(self, monkeypatch):
+        """git is scripted here, so the folder is no checkout that
+        ``holding.needs_keep`` could read (it would refuse); the keep
+        before a refresh is tested on a real repository in
+        test_leftovers_r11."""
+        from backend.web.core import holding
+
+        monkeypatch.setattr(holding, "needs_keep", lambda *a, **k: False)
+
     def _pr(self, clone_url="https://github.com/org/repo.git"):
         return PullRequest(
             number=9,
@@ -887,8 +913,10 @@ class TestPRProvisionerGitFlow:
         scripted = _ScriptedRun([1, 0, 0, 0, 0])
         rmtreed = []
         _patch_git(monkeypatch, pr_provisioner, scripted)
+        from backend.web.core import removals
+
         monkeypatch.setattr(
-            pr_provisioner.shutil, "rmtree", lambda p, **k: rmtreed.append(str(p))
+            removals, "remove", lambda p, why, **k: rmtreed.append(str(p)) or ""
         )
         await prov._clone(self._pr(clone_url), directory)
 
@@ -942,7 +970,9 @@ class TestPRProvisionerGitFlow:
         prov = self._provisioner(tmp_path)
         scripted = _ScriptedRun([1, 1])  # both blobless and full clone fail
         _patch_git(monkeypatch, pr_provisioner, scripted)
-        monkeypatch.setattr(pr_provisioner.shutil, "rmtree", lambda p, **k: None)
+        from backend.web.core import removals
+
+        monkeypatch.setattr(removals, "remove", lambda p, why, **k: "")
         with pytest.raises(pr_provisioner.PRProvisioningError, match="git clone"):
             await prov._clone(self._pr(), tmp_path / "pr-ws")
         # Never reached checkout: only the two clone attempts ran.
@@ -957,7 +987,9 @@ class TestPRProvisionerGitFlow:
         prov = self._provisioner(tmp_path)
         scripted = _ScriptedRun([1, 1])
         _patch_git(monkeypatch, pr_provisioner, scripted)
-        monkeypatch.setattr(pr_provisioner.shutil, "rmtree", lambda p, **k: None)
+        from backend.web.core import removals
+
+        monkeypatch.setattr(removals, "remove", lambda p, why, **k: "")
         with pytest.raises(pr_provisioner.PRProvisioningError, match="over SSH"):
             await prov._clone(
                 self._pr("git@github.com:org/repo.git"), tmp_path / "pr-ws"
@@ -1020,8 +1052,10 @@ class TestPRProvisionerGitFlow:
         scripted = _ScriptedRun([0, 0, 0, 0])
         rmtreed = []
         _patch_git(monkeypatch, pr_provisioner, scripted)
+        from backend.web.core import removals
+
         monkeypatch.setattr(
-            pr_provisioner.shutil, "rmtree", lambda p, **k: rmtreed.append(str(p))
+            removals, "remove", lambda p, why, **k: rmtreed.append(str(p)) or ""
         )
         await prov._clone(self._pr(), directory)
         # Only 4 calls: no directory wipe / full-clone retry happened.
@@ -1503,6 +1537,7 @@ class TestPRProvisionerProvision:
     async def test_refresh_failure_falls_back_to_reclone(self, tmp_path, monkeypatch):
         from backend.ticket_ingestion.pr_provisioner import PRProvisioningError
 
+        monkeypatch.setenv("MINDFLOCK_HOME", str(tmp_path / "home"))
         prov = self._prov(tmp_path)
         self._stub_workspace_setup(monkeypatch)
         directory = (tmp_path / "ws" / "pr-repo-9").resolve()
@@ -1520,6 +1555,13 @@ class TestPRProvisionerProvision:
         monkeypatch.setattr(prov, "_clone", fake_clone)
         await prov.provision(self._pr(), launch_cursor=False)
         assert cloned  # fell back to a fresh clone after refresh failed
+        # The broken clone was moved to the holding folder, never deleted
+        # (judge 5), like every other door (judge 10: no ``.kept-<time>``).
+        from backend.web.core import holding
+
+        held = holding.find(str(directory))
+        assert held and (directory.parent / held["folder"] / ".git").is_dir()
+        assert not [p for p in directory.parent.iterdir() if ".kept-" in p.name]
 
     async def test_launch_cursor_best_effort_swallows_errors(
         self, tmp_path, monkeypatch

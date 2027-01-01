@@ -28,6 +28,8 @@ import shlex
 import subprocess
 from typing import Mapping, Optional
 
+from backend import gitutil as _gitutil
+
 #: Commands with hooks people install on purpose.
 HOOK_CMDS = frozenset(
     {"commit", "push", "checkout", "switch", "worktree", "clone", "merge", "pull"}
@@ -128,8 +130,11 @@ def _incoming(folder: str, cmd: str, args: list) -> list:
             out.append(end)
             if cmd in ("checkout", "switch", "worktree"):
                 cp = subprocess.run(
-                    ["git", "-C", folder, "for-each-ref", "--format=%(refname)"]
-                    + ["refs/remotes/*/" + end],
+                    _gitutil.pin_argv(
+                        ["git", "-C", folder, "for-each-ref", "--format=%(refname)"]
+                        + ["refs/remotes/*/" + end]
+                    ),
+                    env=_gitutil.safe_env(),
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,

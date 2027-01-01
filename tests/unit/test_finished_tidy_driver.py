@@ -1,7 +1,8 @@
 """The server side of finished work's folders (core/finished_tidy_driver.py):
-new work goes by itself unless cleanup is off, the backlog waits for the
-person unless they chose auto, the offer is made once, and Clear it takes
-the whole backlog at once with one progress line. Scratch home only."""
+nothing goes by itself unless the person chose auto (the default, ask and
+off remove nothing: "List, one click", 2026-12-30), the offer is made once
+under ask, and Clear it takes the whole backlog at once with one progress
+line. Scratch home only."""
 
 from __future__ import annotations
 
@@ -42,14 +43,22 @@ def _mode(monkeypatch, mode):
     monkeypatch.setattr(ftd, "raw_mode", lambda: mode)
 
 
-def test_new_work_goes_by_itself_and_the_backlog_waits(home, monkeypatch):
-    _mode(monkeypatch, "")
+@pytest.mark.parametrize("mode", ["", "ask"])
+def test_the_default_and_ask_remove_nothing(home, monkeypatch, mode):
+    _mode(monkeypatch, mode)
     old, p_old = closed(home, "old", ago=5 * 3600)
     ftd.since(now=time.time() - 2 * 3600)  # this version arrived 2h ago
     new, p_new = closed(home, "new", ago=3600)
-    res = ftd.tidy_pass(None)
-    assert res["tidied"] == 1
-    assert not os.path.exists(p_new) and os.path.isdir(p_old)
+    assert ftd.tidy_pass(None) == {"mode": mode or "off"}
+    assert os.path.isdir(p_new) and os.path.isdir(p_old)
+
+
+def test_auto_takes_new_work_by_itself(home, monkeypatch):
+    _mode(monkeypatch, "auto")
+    ftd.since(now=time.time() - 2 * 3600)
+    new, p_new = closed(home, "new", ago=3600)
+    assert ftd.tidy_pass(None)["tidied"] == 1
+    assert not os.path.exists(p_new)
 
 
 def test_off_does_nothing(home, monkeypatch):
@@ -70,7 +79,7 @@ def test_auto_takes_the_backlog_too_and_offers_nothing(home, monkeypatch):
 
 
 def test_the_backlog_is_offered_once_then_cleared_at_once(home, monkeypatch):
-    _mode(monkeypatch, "")
+    _mode(monkeypatch, "ask")
     monkeypatch.setattr(ftd, "OFFER_COUNT", 2)
     paths = [closed(home, "old%d" % i, ago=5 * 3600)[1] for i in range(3)]
     keep = closed(home, "wip", ago=5 * 3600)[1]
@@ -101,7 +110,7 @@ def test_the_backlog_is_offered_once_then_cleared_at_once(home, monkeypatch):
 
 
 def test_not_now_puts_the_offer_away_for_good(home, monkeypatch):
-    _mode(monkeypatch, "")
+    _mode(monkeypatch, "ask")
     monkeypatch.setattr(ftd, "OFFER_COUNT", 1)
     closed(home, "old", ago=5 * 3600)
     ftd.since(now=time.time() - 2 * 3600)
@@ -110,7 +119,7 @@ def test_not_now_puts_the_offer_away_for_good(home, monkeypatch):
 
 
 def test_a_folder_the_pass_kept_is_not_looked_at_every_pass(home, monkeypatch):
-    _mode(monkeypatch, "")
+    _mode(monkeypatch, "auto")
     ftd.since(now=time.time() - 2 * 3600)
     e, p = closed(home, "wip", ago=3600)
     write(os.path.join(p, "draft.txt"), "wip\n")
@@ -123,7 +132,7 @@ def test_a_folder_the_pass_kept_is_not_looked_at_every_pass(home, monkeypatch):
 
 def test_a_pass_reads_its_processes_again_when_they_are_old(home):
     u = ftd._usage(None)
-    assert u.refresh_procs is drv._procs
+    assert u.refresh_procs is drv.procs_now  # never the 5 s cache
     assert time.monotonic() - u.procs_at < 5
 
 
@@ -198,3 +207,52 @@ def test_the_hourly_stray_sweep_stays_cheap_on_430_entries(home, monkeypatch):
     took = time.perf_counter() - t0
     assert res["empty"] == []  # the 30 open folders are named: they stay
     assert took < 2.0, took
+
+
+def test_why_a_folder_is_kept_is_logged_once_per_reason(monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.web.core import finished_tidy_driver as d
+
+    said = []
+    srv = SimpleNamespace(
+        log=SimpleNamespace(InfoLog=SimpleNamespace(Printf=lambda f, m: said.append(m)))
+    )
+    monkeypatch.setattr(d, "_why_said", {})
+    a, b = "/wt/u/a", "/wt/u/b"
+    d.say_why_kept(srv, {a: "it has changes nobody committed"}, [a, b])
+    d.say_why_kept(srv, {a: "it has changes nobody committed"}, [a, b])
+    assert said == ["keeps /wt/u/a: it has changes nobody committed"]
+    d.say_why_kept(srv, {a: "git has it locked", b: ""}, [a, b])
+    assert said[-1] == "keeps /wt/u/a: git has it locked" and len(said) == 2
+    # Gone from every list: forgotten, so its next reason is said again.
+    d.say_why_kept(srv, {}, [])
+    assert d._why_said == {}
+
+
+def test_the_tidy_pass_prunes_the_inbox_only_with_a_way_to_tell_whats_in_use(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from backend.web.core import finished_tidy_driver as d
+    from backend.web.core import inbox
+
+    calls = []
+    monkeypatch.setattr(
+        inbox,
+        "prune",
+        lambda days, in_use, now=None: calls.append((days, in_use)) or ["/x"],
+    )
+    monkeypatch.setattr(d, "_inbox_at", [0.0])
+    log = SimpleNamespace(InfoLog=SimpleNamespace(Printf=lambda f, m: None))
+    use = lambda p: False  # noqa: E731
+    assert d._prune_inbox(SimpleNamespace(log=log, _inbox_in_use=use), 10_000.0) == [
+        "/x"
+    ]
+    assert calls and calls[0][1] is use
+    # Within the interval: not again.
+    assert d._prune_inbox(SimpleNamespace(log=log, _inbox_in_use=use), 10_001.0) == []
+    monkeypatch.setattr(d, "_inbox_at", [0.0])
+    calls.clear()
+    assert d._prune_inbox(SimpleNamespace(log=log), 20_000.0) == [] and calls == []

@@ -226,6 +226,10 @@ test('the PNG codec round-trips', () => {
 
 // --- tray.js with fakes --------------------------------------------------------------
 
+// The tests' own folders: they go when the test process exits.
+const ownTmps = []
+process.once('exit', () => { for (const d of ownTmps) fs.rmSync(d, { recursive: true, force: true }) })
+
 function harness (opts) {
   const o = opts || {}
   let clock = 1_000_000
@@ -255,6 +259,7 @@ function harness (opts) {
   let status = 200
   const fetches = []
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-presence-'))
+  ownTmps.push(tmp)
   const focused = []
   const p = createPresence({
     electron: {

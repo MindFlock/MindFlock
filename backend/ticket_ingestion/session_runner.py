@@ -50,6 +50,7 @@ from backend.ticket_ingestion.pr_runner import build_consolidated_pr_prompt
 from backend.ticket_ingestion.provisioner import _branch_name_for
 from backend.ticket_ingestion.start_state import move_started, source_key_of
 from backend.ticket_ingestion.tracker_claims import mirror_started
+from backend import gitutil as _gitutil
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +358,7 @@ def _branch_here(repo_url: str, branch: str) -> bool:
                     "--quiet",
                     "refs/heads/" + branch,
                 ],
+                env=_gitutil.safe_env(),
                 capture_output=True,
                 timeout=10,
             ).returncode

@@ -28,6 +28,12 @@
   color: var(--text);
 }
 
+/* What MindFlock uses now and frees by itself: one line over the list. */
+.cleanup-own {
+  font-size: 13px;
+  color: var(--text);
+}
+
 .cleanup-error {
   color: var(--red);
 }

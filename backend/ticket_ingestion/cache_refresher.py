@@ -213,8 +213,9 @@ class CacheRefresher:
     async def _ensure_workspace(self) -> None:
         if (self.directory / ".git").is_dir():
             return
-        if self.directory.exists():
-            shutil.rmtree(self.directory)
+        from backend.ticket_ingestion.make_room import make_room
+
+        make_room(self.directory, "the %s refresher" % self.cache.name)
         self.directory.parent.mkdir(parents=True, exist_ok=True)
         _logger.info("Cloning refresher workspace into %s", self.directory)
         await self._check_run(
@@ -252,24 +253,24 @@ class CacheRefresher:
         # checkout then refuses to move ("would be overwritten") BEFORE the
         # reset below can discard them, wedging the refresher on that commit
         # forever while every new workspace is seeded from an ever-staler cache.
-        await self._check_run(
-            "git",
-            "checkout",
-            "-f",
-            "-B",
-            branch,
-            f"origin/{branch}",
-            cwd=cwd,
-            err="git checkout",
-        )
-        await self._check_run(
-            "git",
-            "reset",
-            "--hard",
-            f"origin/{branch}",
-            cwd=cwd,
-            err="git reset",
-        )
+        from backend.web.core import holding
+
+        for how in ("checkout", "reset-hard"):
+            ok, why = await asyncio.to_thread(
+                holding.move_branch,
+                cwd,
+                branch,
+                f"origin/{branch}",
+                "the cache refresher's own clone follows its branch",
+                how=how,
+                label="cache",
+                force=True,
+            )
+            if not ok:
+                raise RuntimeError(
+                    "git %s failed: %s"
+                    % ("checkout" if how == "checkout" else "reset", why)
+                )
         await self._check_run(
             "git",
             "clean",

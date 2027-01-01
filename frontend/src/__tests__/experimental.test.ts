@@ -81,6 +81,8 @@ describe("the ids", () => {
       "Sessions and routes",
       "Windows and panes",
       "Working with people",
+      // Automatic tidy, not yet proven ("List, one click"): cleanup.mode.
+      "Cleanup",
     ]);
   });
 

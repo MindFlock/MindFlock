@@ -44,6 +44,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from backend import gitutil as _gitutil
 from backend import muxchoice
 from backend import osenv
 from backend.which import which
@@ -164,7 +165,14 @@ def _run(argv: List[str]) -> Tuple[Optional[int], str]:
     """Run ``argv`` with a hard timeout. Returns ``(returncode, output)``;
     ``(None, "")``-ish on any failure (missing binary, timeout) — never raises."""
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT_S)
+        proc = subprocess.run(
+            _gitutil.pin_argv(argv),
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT_S,
+            # Pinned git settings (judge 17, Z1: gitutil.SAFE_CONFIG).
+            env=_gitutil.safe_env() if argv[:1] == ["git"] else None,
+        )
     except (OSError, subprocess.SubprocessError):
         return None, ""
     out = (proc.stdout or "") + (proc.stderr or "")

@@ -31,6 +31,7 @@ import zlib
 from typing import Optional, Sequence, Tuple
 
 from backend import compat
+from backend import gitutil as _gitutil
 
 # The three states MindFlock's UI understands. A marker with any other value is
 # ignored (treated as no signal).
@@ -837,6 +838,7 @@ def remove_git_exclude(workdir: str, rel: str) -> bool:
     try:
         cp = subprocess.run(
             ["git", "-C", workdir, "rev-parse", "--git-path", "info/exclude"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=30,
@@ -874,6 +876,7 @@ def ensure_git_excluded(workdir: str, rel: str) -> None:
     try:
         cp = subprocess.run(
             ["git", "-C", workdir, "rev-parse", "--git-path", "info/exclude"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )

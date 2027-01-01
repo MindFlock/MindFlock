@@ -12,6 +12,7 @@ from pathlib import Path
 
 import aiohttp
 
+from backend import gitutil as _gitutil
 from backend.ticket_ingestion.clone_transport import headless_git_env
 from backend.ticket_ingestion.config import (
     PipelineConfig,
@@ -72,7 +73,7 @@ async def _get_existing_branches(repo_url: str) -> set[str]:
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env=headless_git_env(),
+        env=_gitutil.safe_env(headless_git_env()),
     )
     branches: set[str] = set()
     try:

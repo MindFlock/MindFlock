@@ -87,6 +87,7 @@ from backend.session import scratch as _scratch
 from backend.web.core import events as _events
 from backend.web.core import ports as _ports
 from backend.workspace_setup import WorkspaceConfigError, parse_setup_commands
+from backend import gitutil as _gitutil
 
 try:  # Python 3.11+
     import tomllib
@@ -405,6 +406,7 @@ def _head_sha(wt_path: str) -> str:
     try:
         r = subprocess.run(
             ["git", "-C", wt_path, "rev-parse", "HEAD"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=10,
@@ -998,6 +1000,7 @@ def _main_checkout(wt_path: str) -> str:
                 "--path-format=absolute",
                 "--git-common-dir",
             ],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=10,

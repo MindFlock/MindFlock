@@ -44,6 +44,7 @@ from backend.session.storage import (
     Running,
     Status,
 )
+from backend import gitutil as _gitutil
 
 __all__ = [
     "Status",
@@ -2089,12 +2090,14 @@ def CheckMoveToRepo(inst, repo_path: str) -> str:
     try:
         top = subprocess.run(
             ["git", "-C", repo, "rev-parse", "--show-toplevel"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
         )
         head = subprocess.run(
             ["git", "-C", repo, "rev-parse", "--verify", "--quiet", "HEAD"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
@@ -2131,6 +2134,7 @@ def _worktree_has_work(path: str, base_sha: str) -> bool:
     try:
         st = subprocess.run(
             ["git", "-C", path, "status", "--porcelain"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
@@ -2141,6 +2145,7 @@ def _worktree_has_work(path: str, base_sha: str) -> bool:
             return True
         ahead = subprocess.run(
             ["git", "-C", path, "rev-list", "--count", base_sha + "..HEAD"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
@@ -2239,7 +2244,8 @@ def _rebase_path(path: str, olds, new: str) -> str:
 def _git_out(folder: str, *args: str) -> Tuple[int, str]:
     """``git -C <folder> <args>`` → ``(returncode, stdout+stderr)``."""
     r = subprocess.run(
-        ["git", "-C", folder, *args],
+        _gitutil.pin_argv(["git", "-C", folder, *args]),
+        env=_gitutil.safe_env(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -2389,6 +2395,7 @@ def _current_branch_of(repo_path: str) -> str:
     try:
         r = subprocess.run(
             ["git", "-C", repo_path, "symbolic-ref", "--quiet", "--short", "HEAD"],
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
@@ -2414,6 +2421,7 @@ def _is_local_branch(repo_path: str, name: str) -> bool:
                 "--quiet",
                 "refs/heads/{}".format(name),
             ],
+            env=_gitutil.safe_env(),
             capture_output=True,
             timeout=_GIT_PROBE_TIMEOUT_SECONDS,
         )

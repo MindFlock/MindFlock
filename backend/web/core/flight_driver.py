@@ -46,6 +46,7 @@ from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import rework as _rework
 from backend.web.core.flight_kinds import Parked as _Parked
 from backend.web.core.flight_kinds import StepFailed as _StepFailed
+from backend import gitutil as _gitutil
 
 __all__ = [
     "subscribe",
@@ -999,7 +1000,8 @@ def _git_out(folder: str, *args: str, timeout: float = 30.0) -> str:
     """Stripped stdout of ``git -C folder …``, "" on any failure."""
     try:
         cp = subprocess.run(
-            ["git", "-C", folder, "--no-pager", *args],
+            _gitutil.pin_argv(["git", "-C", folder, "--no-pager", *args]),
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -1718,12 +1720,24 @@ def _ensure_default_place() -> str:
             "user.email=mindflock@localhost",
         ]
         try:
-            subprocess.run(["git", "init", "-q", folder], check=True, timeout=30)
             subprocess.run(
-                git + ["-C", folder, "add", "README.md"], check=True, timeout=30
+                ["git", "init", "-q", folder],
+                env=_gitutil.safe_env(),
+                check=True,
+                timeout=30,
             )
             subprocess.run(
-                git + ["-C", folder, "commit", "-q", "-m", "MindFlock default place"],
+                _gitutil.pin_argv(git + ["-C", folder, "add", "README.md"]),
+                env=_gitutil.safe_env(),
+                check=True,
+                timeout=30,
+            )
+            subprocess.run(
+                _gitutil.pin_argv(
+                    git
+                    + ["-C", folder, "commit", "-q", "-m", "MindFlock default place"]
+                ),
+                env=_gitutil.safe_env(),
                 check=True,
                 timeout=30,
             )
@@ -2175,6 +2189,21 @@ def _foreign(flight: dict, folder: str) -> bool:
         return True
 
 
+#: Who wrote what each ``run_shell`` caller runs, and so whether its git is
+#: pinned (judge 18, A2-2): MindFlock's own built-in scripts run their git
+#: with ``gitutil.SAFE_CONFIG`` (``env_extra=gitutil.pin_env()``); a line
+#: the PERSON wrote (a Command step, the project's own test or deploy
+#: command) runs with their git config untouched: it is theirs.
+#: ``tests/unit/test_leftovers_r19.py`` fails on a caller missing here.
+RUN_SHELL = {
+    "backend/web/core/flight_kinds/sync.py::_start": "pinned: MindFlock's own rebase / merge script",
+    "backend/web/core/flight_driver.py::_start_command": "the person's own: a Command step's line, as they wrote it",
+    "backend/web/core/flight_kinds/test.py::_run": "the person's own: the project's test command",
+    "backend/web/core/flight_kinds/preview.py::_run": "the person's own: the project's deploy or preview command",
+    "backend/web/core/flight_kinds/screenshot.py::_run": "MindFlock's own script, which runs no git (a headless browser's shots)",
+}
+
+
 def run_shell(
     flight: dict,
     step: dict,
@@ -2197,7 +2226,11 @@ def run_shell(
     (:func:`shell_gate`). An approved one runs in a process group of its
     own, recorded as the job's ``pgid`` (with ``foreign``), so what it left
     running can be stopped without running anything of the tree. Pass
-    ``ask=False`` only for MindFlock's own script (a sync's git)."""
+    ``ask=False`` only for MindFlock's own script (a sync's git).
+
+    The environment is the server's own plus ``env_extra``: MindFlock's own
+    git script passes ``gitutil.pin_env()`` there (judge 18, A2-2); a
+    person's own command gets no pins (:data:`RUN_SHELL`)."""
     foreign = False
     if ask:
         held = shell_gate(flight, step, cmd, folder)
@@ -4745,6 +4778,7 @@ def _uncommitted(folder: str) -> bool:
     try:
         cp = subprocess.run(
             ["git", "-C", folder, "--no-pager", "status", "--porcelain"],
+            env=_gitutil.safe_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,

@@ -40,6 +40,7 @@ from typing import Optional, Tuple
 
 from backend.web.core import flights as F
 from backend.web.core.flight_kinds import Kind, StepFailed, register
+from backend import gitutil as _gitutil
 
 CLOSE = ("delete", "close")
 #: The tidy-up waits this long before looking (the done must be recorded).
@@ -69,12 +70,12 @@ def _judge(flight, step, ss, obs, now) -> dict:
 def _git(path: str, *args: str, timeout: float = 60.0) -> Tuple[int, str]:
     try:
         cp = subprocess.run(
-            ["git", "-C", path, *args],
+            _gitutil.pin_argv(["git", "-C", path, *args]),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=timeout,
-            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+            env=_gitutil.safe_env(dict(os.environ, GIT_TERMINAL_PROMPT="0")),
         )
     except (OSError, subprocess.TimeoutExpired) as err:
         return -1, str(err)
@@ -288,8 +289,18 @@ def _close_later(fid: str, sid: str, plan: dict, sleep=time.sleep) -> str:
     if closed == "deleted" and branch != plan["main"]:
         has = _git(repo, "rev-parse", "-q", "--verify", "refs/heads/" + branch)[0] == 0
         if plan["delete_branch"] and has:
-            rc, out = _git(repo, "branch", "-D", branch)
-            if rc != 0:
+            from backend.web.core import holding
+
+            done, out = holding.move_branch(
+                repo,
+                branch,
+                "",
+                "the flight landed it and the Delete asked for its branch",
+                how="delete",
+                label="landed",
+                title=plan["title"],
+            )
+            if not done:
                 problems.append("branch kept: %s" % out[-200:])
         elif not plan["delete_branch"] and not has and sha:
             # The worktree's own branch goes with it; put it back.

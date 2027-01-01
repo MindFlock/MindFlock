@@ -25,8 +25,8 @@ purpose.
 
 - A result word — *Merged*, *Pushed*, *Deleted*, *Verified*, *Sent*,
   *Copied* — appears only after the server or the system says so, and carries
-  the evidence when there is any: *Deleted sc-41 permanently (212 files,
-  38 MB)*, not *Cleaned up*.
+  the evidence when there is any: *Moved sc-41 to Left over › Put away
+  (212 files, 38 MB)*, not *Cleaned up*.
 - When something could not be checked, say that: *couldn't check*, *not
   confirmed yet*, *still running*. Never round an unknown up to a success or
   down to a failure.

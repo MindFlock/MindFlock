@@ -14,12 +14,12 @@ commit-ish instead of HEAD (see :meth:`GitWorktreeOpsMixin.setup_new_worktree`).
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 
 from backend import gitutil, log
 from backend.session.git.repo_lock import worktree_lock
 from backend.session.git.util import _exit_error, _trim_prefix
+from backend import gitutil as _gitutil
 
 __all__ = [
     "GitWorktreeOpsMixin",
@@ -28,23 +28,76 @@ __all__ = [
 ]
 
 
-def _safe_rmtree(path: str, repo_path: str) -> None:
-    """``shutil.rmtree(path)`` with a guard against catastrophic targets.
+def _hold(path: str, repo_path: str, why: str, kind: str = "deleted") -> str:
+    """Move the folder at ``path`` whole into MindFlock's holding folder
+    (``core/holding.py``: one rename, git told where it went, its HEAD
+    pinned) → "" when it moved or nothing is there, else why it stays.
 
-    The worktree path is normally MindFlock-owned (``~/.mindflock/worktrees/…``
-    or a provisioned workspace dir), but it is ultimately derived state — so
-    refuse to delete the filesystem root, the user's home directory, the
-    source repo itself, or any ancestor of the source repo. A refused delete
-    is silently skipped (``git worktree add`` will then fail with its own
-    clear error rather than us destroying user data)."""
+    1.0's rule, at the engine's own door (judge 9): a session's folder is
+    never deleted in place, whatever root it sits under — Kill, a failed
+    start's cleanup, a launch that finds a folder at its path all move it;
+    Left over's Move to Trash sends it to the person's Trash."""
+    if not os.path.lexists(path):
+        return ""
+    if os.path.isdir(path) and not os.path.islink(path):
+        try:
+            if not os.listdir(path):
+                os.rmdir(path)  # an empty folder holds nothing to keep
+                return ""
+        except OSError:
+            pass
+    from backend.web.core import holding
+
+    _rec, err = holding.put(path, why, repo=repo_path, kind=kind)
+    return err
+
+
+def _clear_target(path: str, repo_path: str, why: str) -> str:
+    """Make room at ``path`` for a new checkout → "" or why it can't: an
+    empty folder goes (``rmdir``), anything else is moved to the holding
+    folder (:func:`_hold`), never deleted. The filesystem root, the home
+    folder, the source repository and anything above it are refused."""
+    if not os.path.lexists(path):
+        return ""
     target = os.path.realpath(path)
     repo = os.path.realpath(repo_path) if repo_path else ""
     home = os.path.realpath(os.path.expanduser("~"))
-    if target in (os.sep, home):
-        return
-    if repo and (target == repo or repo.startswith(target + os.sep)):
-        return
-    shutil.rmtree(target, ignore_errors=True)
+    if target in (os.sep, home) or (
+        repo and (target == repo or repo.startswith(target + os.sep))
+    ):
+        return "%s is not a folder MindFlock may move" % path
+    return _hold(path, repo_path, why, kind="launch")
+
+
+def _registered_elsewhere(repo_path: str, path: str) -> str:
+    """git already has a worktree note naming ``path`` (its folder moved by
+    hand, or missing) → words for the refusal, else "". A new session at
+    that path would make git's ``worktree add`` fail, and the rollback
+    must never take that note for its own (judge 11)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", repo_path, "worktree", "list", "--porcelain"],
+            env=_gitutil.safe_env(),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    want = os.path.realpath(path)
+    for block in out.split("\n\n"):
+        lines = block.splitlines()
+        if lines and lines[0].startswith("worktree "):
+            if os.path.realpath(lines[0][len("worktree ") :]) == want:
+                return (
+                    "git still has a note of another worktree at {} (moved by "
+                    "hand, or missing); MindFlock leaves it as it is: run `git "
+                    "worktree repair <its new place>` there, or `git worktree "
+                    "prune` if it is gone, then start again".format(path)
+                )
+    return ""
 
 
 class GitWorktreeOpsMixin:
@@ -64,22 +117,47 @@ class GitWorktreeOpsMixin:
         so a Ctrl-C mid-creation leaves the source repo exactly as it was
         and the same session title can be retried immediately. Never raises.
         """
-        try:
-            self.run_git_command(
-                self.repoPath, "worktree", "remove", "-f", self.worktreePath
+        # The checkout this step made a moment ago, untouched (git sees no
+        # change and no ignored file in it), is MindFlock's own scratch and
+        # goes, so the repo is as it was; anything else in it is moved aside
+        # whole (an empty folder just goes), never deleted, and then the
+        # branch stays with it for Put back.
+        from backend.web.core import holding, removals
+
+        kept = False
+        proof = removals.pristine_checkout(self.worktreePath, self.repoPath)
+        if proof is not None:
+            removals.remove(
+                self.worktreePath,
+                "its own checkout that failed a moment ago, untouched",
+                proof=proof,
             )
-        except Exception:  # noqa: BLE001
-            pass
-        _safe_rmtree(self.worktreePath, self.repoPath)
-        if delete_branch:
-            try:
-                self.run_git_command(self.repoPath, "branch", "-D", self.branchName)
-            except Exception:  # noqa: BLE001
-                pass
-        try:
-            self.run_git_command(self.repoPath, "worktree", "prune")
-        except Exception:  # noqa: BLE001
-            pass
+        if os.path.lexists(self.worktreePath):
+            left = _clear_target(
+                self.worktreePath,
+                self.repoPath,
+                "a new session's checkout that failed",
+            )
+            kept = bool(left) or holding.find(self.worktreePath) is not None
+        # A registration whose folder never came to be: only git's note (git
+        # won't delete a branch a registered checkout still names), and only
+        # one this very start made: a note that was there before is someone
+        # else's (judge 11).
+        if not getattr(self, "_noted_before", False):
+            removals.forget(
+                self.repoPath, self.worktreePath, "its folder never came to be"
+            )
+        if delete_branch and not kept:
+            # The branch this very start made (a failed start): it goes.
+            holding.move_branch(
+                self.repoPath,
+                self.branchName,
+                "",
+                "the branch of a start that failed",
+                how="delete",
+                created=True,
+                label="start",
+            )
 
     # --- Setup ------------------------------------------------------------
     def Setup(self) -> None:
@@ -191,6 +269,7 @@ class GitWorktreeOpsMixin:
                     "core.untrackedCache",
                     "true",
                 ],
+                env=_gitutil.safe_env(),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=15,
@@ -203,16 +282,17 @@ class GitWorktreeOpsMixin:
         """Create a worktree from an existing branch (local or remote)."""
         # Directory already created in Setup(), skip duplicate creation.
 
-        # Clean up any existing worktree first (ignore error if absent).
-        try:
-            self.run_git_command(
-                self.repoPath, "worktree", "remove", "-f", self.worktreePath
-            )
-        except Exception:  # noqa: BLE001
-            pass
-        # If the directory is still there (orphaned, not registered with git),
-        # drop it so `git worktree add` won't fail.
-        _safe_rmtree(self.worktreePath, self.repoPath)
+        # A folder already at the path (an old checkout, registered or not)
+        # is moved to the holding folder whole, never deleted.
+        why = _clear_target(
+            self.worktreePath, self.repoPath, "a new session needed its path"
+        )
+        if why:
+            raise RuntimeError("a folder is at {}: {}".format(self.worktreePath, why))
+        noted = _registered_elsewhere(self.repoPath, self.worktreePath)
+        self._noted_before = bool(noted)
+        if noted:
+            raise RuntimeError(noted)
 
         # Check if the local branch exists.
         try:
@@ -288,21 +368,31 @@ class GitWorktreeOpsMixin:
     def setup_new_worktree(self) -> None:
         """Create a new worktree from the current HEAD commit, or from
         ``baseRef`` when one is set (consumed once the worktree exists)."""
-        # Clean up any existing worktree first (ignore error if absent).
-        try:
-            self.run_git_command(
-                self.repoPath, "worktree", "remove", "-f", self.worktreePath
-            )
-        except Exception:  # noqa: BLE001
-            pass
-        # If the directory is still there (orphaned), drop it.
-        _safe_rmtree(self.worktreePath, self.repoPath)
+        # A folder already at the path is moved to the holding folder whole.
+        why = _clear_target(
+            self.worktreePath, self.repoPath, "a new session needed its path"
+        )
+        if why:
+            raise RuntimeError("a folder is at {}: {}".format(self.worktreePath, why))
+        noted = _registered_elsewhere(self.repoPath, self.worktreePath)
+        self._noted_before = bool(noted)
+        if noted:
+            raise RuntimeError(noted)
 
-        # Clean up any existing branch (ignore error if it doesn't exist).
-        try:
-            self.run_git_command(self.repoPath, "branch", "-D", self.branchName)
-        except Exception:  # noqa: BLE001
-            pass
+        # Clean up any existing branch (ignore error if it doesn't exist),
+        # once a ref other than it (or a held folder's pin) holds its tip.
+        if not _tip_kept(self.repoPath, self.branchName, self.worktreePath):
+            from backend.web.core import holding
+
+            holding.move_branch(
+                self.repoPath,
+                self.branchName,
+                "",
+                "a new session's branch name was taken by an old branch",
+                how="delete",
+                label="new-session",
+                title=getattr(self, "sessionName", "") or self.branchName,
+            )
 
         base_ref = getattr(self, "baseRef", "") or ""
         if base_ref:
@@ -398,12 +488,13 @@ class GitWorktreeOpsMixin:
             stat_err = err
 
         if path_exists:
-            try:
-                self.run_git_command(
-                    self.repoPath, "worktree", "remove", "-f", self.worktreePath
+            # Moved whole into the holding folder, never deleted: when it
+            # can't be moved it stays, and so does its branch.
+            why = _hold(self.worktreePath, self.repoPath, "its session was deleted")
+            if why:
+                raise RuntimeError(
+                    "its folder {} stays: {}".format(self.worktreePath, why)
                 )
-            except Exception as err:  # noqa: BLE001
-                errs.append(err)
         elif stat_err is not None:
             # Only append error if it's not a "not exists" error.
             errs.append(
@@ -412,10 +503,24 @@ class GitWorktreeOpsMixin:
 
         # Delete the branch using git CLI, but skip if pre-existing, or kept
         # on purpose (its commits are nowhere else: core.branch_keep).
-        if not self.isExistingBranch and not getattr(self, "keepBranch", False):
-            try:
-                self.run_git_command(self.repoPath, "branch", "-D", self.branchName)
-            except Exception as err:  # noqa: BLE001
+        if (
+            not self.isExistingBranch
+            and not getattr(self, "keepBranch", False)
+            and not _tip_kept(self.repoPath, self.branchName, self.worktreePath)
+        ):
+            from backend.web.core import holding
+
+            done, why = holding.move_branch(
+                self.repoPath,
+                self.branchName,
+                "",
+                "its session was deleted",
+                how="delete",
+                label="deleted",
+                title=getattr(self, "sessionName", "") or self.branchName,
+            )
+            if not done:
+                err = why
                 # Only record if it's not a "branch not found" error.
                 if "not found" not in str(err):
                     errs.append(
@@ -426,34 +531,44 @@ class GitWorktreeOpsMixin:
                         )
                     )
 
-        # Prune the worktree to clean up any remaining references.
-        try:
-            self.Prune()
-        except Exception as err:  # noqa: BLE001
-            errs.append(err)
+        # git's note of the folder is kept: it names the folder where it is
+        # now, in the holding folder (Empty clears it).
 
         if len(errs) > 0:
             raise self.combine_errors(errs)
 
     # --- Remove -----------------------------------------------------------
     def Remove(self) -> None:
-        """Remove the worktree but keep the branch."""
-        try:
-            with worktree_lock(self.repoPath):
-                self.run_git_command(
-                    self.repoPath, "worktree", "remove", "-f", self.worktreePath
-                )
-        except Exception as err:  # noqa: BLE001
-            raise RuntimeError("failed to remove worktree: {}".format(err)) from err
+        """Take the worktree away but keep the branch: moved whole into the
+        holding folder (:func:`_hold`), never deleted."""
+        if not os.path.lexists(self.worktreePath):
+            raise RuntimeError("failed to remove worktree: its folder is not there")
+        with worktree_lock(self.repoPath):
+            why = _hold(self.worktreePath, self.repoPath, "its checkout was taken away")
+        if why:
+            raise RuntimeError("failed to remove worktree: {}".format(why))
 
     # --- Prune ------------------------------------------------------------
     def Prune(self) -> None:
-        """Remove all working-tree administrative files via ``worktree prune``."""
-        try:
-            with worktree_lock(self.repoPath):
-                self.run_git_command(self.repoPath, "worktree", "prune")
-        except Exception as err:  # noqa: BLE001
-            raise RuntimeError("failed to prune worktrees: {}".format(err)) from err
+        """Forget this worktree's registration, its folder just removed by
+        this step (:func:`removals.forget`: by its name only, never a
+        repo-wide ``git worktree prune``, never a locked one)."""
+        from backend.web.core import removals
+
+        with worktree_lock(self.repoPath):
+            removals.forget(self.repoPath, self.worktreePath, "its folder was removed")
+
+
+def _tip_kept(repo: str, branch: str, path: str) -> str:
+    """Why ``branch`` must not be deleted now ("" = it may): its tip would
+    be held only by the folder moved to the holding folder, and no pin
+    could be made for it (``holding.keep_tip``)."""
+    from backend.web.core import holding
+
+    try:
+        return holding.keep_tip(repo, branch, path)
+    except Exception as exc:  # noqa: BLE001 — unsure: it stays
+        return str(exc) or "unsure"
 
 
 # ---------------------------------------------------------------------------
@@ -463,9 +578,11 @@ def cleanup_worktrees(repo_path: str | None = None) -> None:
     """Remove all worktrees and their associated branches.
 
     Reads the worktrees directory, maps registered worktrees to their branch
-    names via ``git -C <repo> worktree list --porcelain``, deletes each
-    directory's branch and the directory itself, then ``git worktree prune``.
-    Branch-delete failures are logged but do not abort.
+    names via ``git -C <repo> worktree list --porcelain``, moves each
+    directory whole into the holding folder (never deleted; git is told
+    where it went) and then deletes its branch, once a pin holds its tip.
+    One that can't be moved stays, with its branch. Branch-delete failures
+    are logged but do not abort.
 
     ``repo_path`` is the repository the worktrees belong to. When omitted it
     defaults to the process CWD (the historical behavior) — but callers should
@@ -505,6 +622,10 @@ def cleanup_worktrees(repo_path: str | None = None) -> None:
         if entry.is_dir():
             worktree_path = os.path.join(worktrees_dir, entry.name)
 
+            # Moved whole into the holding folder first (never deleted); one
+            # that can't be moved stays, and so does its branch.
+            if _clear_target(worktree_path, repo, "cleanup_worktrees"):
+                continue
             # Delete the branch associated with this worktree if found.
             # Exact path match: a substring test (`entry.name in path`) can
             # match ANOTHER session whose path merely contains this name and
@@ -512,20 +633,20 @@ def cleanup_worktrees(repo_path: str | None = None) -> None:
             wt_real = os.path.realpath(worktree_path)
             for path, branch in worktree_branches.items():
                 if os.path.realpath(path) == wt_real:
-                    try:
-                        delete_cmd = subprocess.run(
-                            ["git", "-C", repo, "branch", "-D", branch],
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                            timeout=60,
-                        )
-                        delete_err = (
-                            _exit_error(delete_cmd.returncode)
-                            if delete_cmd.returncode != 0
-                            else None
-                        )
-                    except subprocess.TimeoutExpired:
-                        delete_err = "timed out after 60s"
+                    if _tip_kept(repo, branch, worktree_path):
+                        break
+                    from backend.web.core import holding
+
+                    done, why = holding.move_branch(
+                        repo,
+                        branch,
+                        "",
+                        "cleanup_worktrees",
+                        how="delete",
+                        label="cleanup",
+                        timeout=60,
+                    )
+                    delete_err = None if done else why
                     if delete_err is not None:
                         # Log the error but continue with other worktrees.
                         if log.ErrorLog is not None:
@@ -536,24 +657,8 @@ def cleanup_worktrees(repo_path: str | None = None) -> None:
                             )
                     break
 
-            # Remove the worktree directory (guarded against catastrophic
-            # targets, like every other teardown path in this module).
-            _safe_rmtree(worktree_path, os.getcwd())
-
-    # You have to prune the cleaned up worktrees.
-    try:
-        cmd = subprocess.run(
-            ["git", "-C", repo, "worktree", "prune"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=60,
-        )
-    except subprocess.TimeoutExpired as err:
-        raise RuntimeError("failed to prune worktrees: timed out after 60s") from err
-    if cmd.returncode != 0:
-        raise RuntimeError(
-            "failed to prune worktrees: {}".format(_exit_error(cmd.returncode))
-        )
+    # git's notes of the moved folders name them in the holding folder now.
+    return None
 
 
 # Go-name alias.

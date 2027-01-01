@@ -1104,8 +1104,8 @@ returns the guard's tokens and the MCP's apart):
   comes up for what still marks it. No keeps it unstarted. A pull request
   someone else marked keeps its agent card as before.
 
-A session deleted for good (`Instance.Kill`: tmux and worktree) frees its
-title (`setup_trust.session_gone`). A new session of that name is the
+A deleted session (Delete, not Close: `Instance.Kill` ends its tmux and
+moves its worktree to the holding folder) frees its title (`setup_trust.session_gone`). A new session of that name is the
 person's own, and only the commits stay marked, so a child or branch built
 on them keeps the mark. Marking a title again (a force-pushed pull request)
 keeps its earlier commits and folders. When no mark matches, a trust store

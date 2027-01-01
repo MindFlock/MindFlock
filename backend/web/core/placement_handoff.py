@@ -305,7 +305,22 @@ def snapshot(
             env=dict(carry._IDENTITY),
         )
     cp = gitutil.git(
-        ["diff", "--binary", "--full-index", "--no-renames", "HEAD", snap],
+        # The flags every saved patch uses (worktree_gc.PATCH_FLAGS): never a
+        # textconv driver's or an external diff's text, standard prefixes.
+        [
+            "diff",
+            "--binary",
+            "--full-index",
+            "--no-renames",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "HEAD",
+            snap,
+        ],
         wt,
         timeout=GIT_TIMEOUT,
         text=False,
@@ -4194,6 +4209,12 @@ async def move(
         # later failure may roll it back (that would leave it nowhere).
         closed_here, made_there = made_there, ""
         _set(title, closed_here=closed_here)
+        # A close answers at its commit and stops tmux on the teardown pool:
+        # wait (bounded, copy_stopped) for this copy's agent to really stop,
+        # so that "done" means one copy, there. The teardown first reads the
+        # pane's process trees, so the stop could come after the answer had
+        # reached the other computer (move_pair's gone-home saw both running).
+        await run(copy_stopped, title)
         try:  # its "Ready to review" went with it
             from backend.web.addons.todo import review as _review
 

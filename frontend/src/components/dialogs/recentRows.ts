@@ -47,6 +47,8 @@ export interface RecentRow {
   /** Its folder was tidied away after it finished (backend
    * core/finished_tidy): everything is in git and Reopen puts it back. */
   tidied?: boolean;
+  /** What its close ended that its panes left running ("node (pid 41)"). */
+  ended?: string[];
   /** The session that started it, and whether an agent did. */
   parent?: string;
   spawned?: boolean;
@@ -320,12 +322,12 @@ export function pruneMessage(r: PruneResult): string {
     `using, and anything touched in the last ${days} days.\n\n` +
     `Each branch and its commits stay in the repository the copy came ` +
     `from, so it is the checkout that goes, not the work. Files git ignores ` +
-    `(build output, a local database, the .env copied in at setup) go with it.` +
+    `(build output, a local database, the .env copied in at setup) move with it.` +
     (dirty
       ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} ` +
-        `uncommitted changes, which would be lost — asked about separately.`
+        `uncommitted changes, which move with the folder — asked about separately.`
       : "") +
-    `\n\nThis cannot be undone.`
+    `\n\nEach folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`
   );
 }
 
@@ -342,8 +344,8 @@ export function dirtyMessage(r: PruneResult): string {
       `${plural(dirty.length, "has", "have")} uncommitted changes. Delete ` +
       `${plural(dirty.length, "it", "them")} anyway?\n\n` +
       previewList(dirty.map((c) => c.name)) +
-      `\n\nCommitted work stays on the branch; these changes do not.\n\n` +
-      `This cannot be undone.`
+      `\n\nCommitted work stays on the branch; these changes move with the folder. ` +
+      `Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`
     );
   }
   return (
@@ -429,4 +431,10 @@ export function branchStaysLine(rows: readonly RecentRow[], risks: readonly Clos
   }
   if (!risks.length) return "";
   return (risks.length === 1 ? "1 of their branches stays" : risks.length + " of their branches stay") + ", with " + commits + " nowhere else.\n";
+}
+
+/** The Recently closed badge naming what a close ended: "ended node". */
+export function endedBadge(ended: string[]): string {
+  const names = [...new Set(ended.map((x) => x.replace(/ \(pid \d+\)$/, "")))];
+  return "ended " + names.slice(0, 2).join(", ") + (names.length > 2 ? " +" + (names.length - 2) : "");
 }

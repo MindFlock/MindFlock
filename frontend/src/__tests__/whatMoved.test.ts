@@ -116,6 +116,15 @@ describe("what it says (SPEC §14.4 is the authority: eight rows)", () => {
     expect(code("components/onboarding/WhatMoved.tsx")).toContain("const kept = movedLine(ideas.data);");
   });
 
+  it("the tidy line, only for an install whose tidy removed by itself before 1.0", () => {
+    expect(wm.TIDY_OFF_LINE).toBe(
+      "Nothing is removed by itself any more: automatic tidy is off. Left over lists each folder with its size and why it is safe; one press removes it",
+    );
+    expect(code("components/onboarding/WhatMoved.tsx")).toContain(
+      'if (config?.tidy_switched_off) out.push({ icon: "trash", text: TIDY_OFF_LINE });',
+    );
+  });
+
   it("a saved key whose action is gone (Steer) gets a line; every 0.24 action is still known", () => {
     const known = new Set(KEYMAP.map((e) => e.id).filter((x): x is string => !!x));
     expect(wm.droppedKeyIds({ keys: { new: [{ key: "n", alt: true, shift: true }], decisions: [] }, chords: {} }, known)).toEqual([]);

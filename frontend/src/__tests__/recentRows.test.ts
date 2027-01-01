@@ -220,7 +220,8 @@ describe("pruneMessage", () => {
     // so the confirmation has to say that it goes too — this is the only place
     // the user is told.
     expect(msg).toContain("Files git ignores");
-    expect(msg).toContain("cannot be undone");
+    expect(msg).toContain("Left over › Put away");
+    expect(msg).not.toContain("cannot be undone");
   });
 });
 
@@ -323,7 +324,7 @@ describe("Recently closed › Refresh says when nothing changed", () => {
   });
 });
 
-describe("Delete from disk says the branch stays (judge 10 daily 5)", () => {
+describe("Put away says the branch stays (judge 10 daily 5)", () => {
   const closed = (o: Record<string, unknown> = {}) =>
     ({ id: "rc1", source: "closed", name: "x", path: "/w/x", folder: "/w/x", kind: "worktree", worktree: true, exists: true, ...o }) as never;
   it("one row: with the number when its commits are nowhere else", () => {

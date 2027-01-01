@@ -321,8 +321,9 @@ def _closing_world(monkeypatch, *workers, rows):
     srv, _ = _world(*workers, rows=rows, monkeypatch=monkeypatch)
     ended = []
 
-    def _end(engine, title, wipe):
+    def _end(engine, title, wipe, pressed=False):
         assert wipe is False  # close, never delete
+        assert pressed is True  # the person's Close, or an agent's tidy request
         ended.append(title)
         srv.closed_store.insert(0, {"id": title + "-1", "title": title})
         engine.instances.pop(title, None)

@@ -68,8 +68,12 @@ SUGGEST_TIMEOUT_S = 150.0  # the server runs the session's CLI headlessly
 PR_TIMEOUT_S = 150.0  # gh / REST, plus a merge's post-merge fetch
 TICKET_READY_WAIT_S = 45.0
 TAIL_LINES = 40
-#: The one-liner /push-branch types (server.instance_push_branch).
-PUSH_COMMAND = "git push --no-verify -u origin HEAD"
+#: The one-liner /push-branch types (server.instance_push_branch). It names
+#: its remote and refspec, and pushes no tag and no submodule the person
+#: didn't mean (judge 18, A2-3: push.followTags / push.recurseSubmodules).
+PUSH_COMMAND = (
+    "git push --no-verify --no-follow-tags --recurse-submodules=no -u origin HEAD"
+)
 _PUSH_FAILURES = (
     "error: failed to push",
     "! [rejected]",

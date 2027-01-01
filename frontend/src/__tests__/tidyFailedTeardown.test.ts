@@ -43,12 +43,20 @@ describe("the Left over view", () => {
   const view = VIEW;
   const hook = HOOK;
 
-  it("lists them above the sessions, each with Try again and Dismiss", () => {
-    expect(view).toContain('id="tidy-failed"');
-    expect(view).toContain("Not fully cleaned up");
-    expect(view.indexOf('id="tidy-failed"')).toBeLessThan(view.indexOf("groups.map("));
+  it("lists them with the folders, above the sessions, each with Try again and Dismiss", () => {
+    expect(view).toContain("<TeardownRow t={t} />");
+    expect(view.indexOf('id="tidy-folders"')).toBeLessThan(view.indexOf("<TeardownRow t={t} />"));
+    expect(view.indexOf("<TeardownRow t={t} />")).toBeLessThan(view.indexOf('id="tidy-sessions"'));
     expect(view).toContain("Try again");
     expect(view).toContain("Dismiss");
+  });
+
+  it("offers End it on a program a close left running, for that very process (its start time)", () => {
+    expect(view).toContain("function LeftRow(");
+    expect(view).toContain("End it");
+    expect(view).toContain("endLeftRunning(r.pid, r.start)");
+    expect(hook).toContain('"/api/left-running/"');
+    expect(hook).toContain("json: { start }");
   });
 
   it("retries and dismisses through the teardown routes, then reads again", () => {

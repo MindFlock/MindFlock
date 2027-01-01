@@ -48,6 +48,7 @@ import subprocess
 import threading
 import uuid
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from backend import gitutil as _gitutil
 
 _logger = logging.getLogger(__name__)
 
@@ -548,7 +549,10 @@ def hold_prefix(tmux_name: str) -> str:
 def _git(workdir: str, *args: str, timeout: float = 20) -> Optional[str]:
     try:
         cp = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "-C", workdir, *args],
+            _gitutil.pin_argv(
+                ["git", "-c", "core.fsmonitor=false", "-C", workdir, *args]
+            ),
+            env=_gitutil.safe_env(),
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -670,7 +674,10 @@ def _head_blob(workdir: str, rel: str, own: Sequence[str]) -> Optional[str]:
 def _git_bytes(workdir: str, *args: str) -> Optional[bytes]:
     try:
         cp = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "-C", workdir, *args],
+            _gitutil.pin_argv(
+                ["git", "-c", "core.fsmonitor=false", "-C", workdir, *args]
+            ),
+            env=_gitutil.safe_env(),
             capture_output=True,
             timeout=20,
             stdin=subprocess.DEVNULL,
@@ -972,6 +979,7 @@ def is_commit(folder: str, rev: str) -> bool:
     """Whether ``rev`` names a commit in ``folder``'s repository."""
     cp = subprocess.run(
         ["git", "-C", folder, "rev-parse", "--verify", "--quiet", rev + "^{commit}"],
+        env=_gitutil.safe_env(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -1116,6 +1124,7 @@ def _note_head(title: str, workdir: str) -> None:
         for sha in known:
             cp = subprocess.run(
                 ["git", "-C", workdir, "merge-base", "--is-ancestor", sha, head],
+                env=_gitutil.safe_env(),
                 capture_output=True,
                 timeout=20,
                 stdin=subprocess.DEVNULL,

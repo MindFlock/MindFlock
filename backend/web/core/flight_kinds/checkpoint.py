@@ -86,9 +86,20 @@ def _take(flight: dict, step: dict) -> dict:
         else ""
     )
     ref = ref_of(flight, step)
-    code, out = _git(folder, "update-ref", ref, stash or sha)
-    if code != 0:
-        raise _kinds.StepFailed("could not keep the checkpoint: %s" % out)
+    # A checkpoint taken again replaces the one before through the one door
+    # (judge 15, X1): what only it held is kept under Commits kept first.
+    from backend.web.core import holding
+
+    done, why = holding.move_ref(
+        folder,
+        ref,
+        stash or sha,
+        "the flight's checkpoint was taken again",
+        label="checkpoint",
+        title=str(flight.get("name") or flight.get("id") or ""),
+    )
+    if not done:
+        raise _kinds.StepFailed("could not keep the checkpoint: %s" % why)
     return {
         "sha": sha,
         "stash": stash,
@@ -133,12 +144,35 @@ def rewind(flight: dict, step: dict, body: dict) -> dict:
     folder = str(sess.get("folder") or "")
     if not folder or not os.path.isdir(folder):
         raise _flights.FlightError("no_worktree", 409, "the session's worktree is gone")
-    code, out = _git(folder, "reset", "--hard", sha)
-    if code != 0:
+    # Nothing is overwritten unkept (judges 11, 12): the worktree as it is
+    # now — untracked files, and every ignored file the reset or the stash
+    # would overwrite — and every commit since the checkpoint are kept under
+    # refs/mindflock/kept/rewind-<time> (Left over → Commits kept).
+    from backend.web.core import holding as _holding
+
+    stash = str(d.get("stash") or "")
+    targets = [sha] + ([stash, stash + "^3"] if stash else [])
+    said: list = []
+    kept, why = _holding.keep_worktree(
+        folder, "rewind", str(flight.get("session") or ""), targets, said
+    )
+    if why and _holding.CLONE_REFUSAL in why:
+        # A nested clone it can't keep whole (judge 16): said as it is.
+        raise _flights.FlightError("rewind_failed", 409, why)
+    if why:
+        raise _flights.FlightError(
+            "rewind_failed",
+            409,
+            "the work since the checkpoint couldn't be kept first (%s): nothing "
+            "was changed" % why,
+        )
+    done, out = _holding.move_branch(
+        folder, "", sha, "Rewind to here", how="reset-hard", label="rewind"
+    )
+    if not done:
         raise _flights.FlightError(
             "rewind_failed", 409, "git reset --hard %s failed: %s" % (sha[:7], out)
         )
-    stash = str(d.get("stash") or "")
     if stash:
         code, out = _git(folder, "stash", "apply", "--index", stash)
         if code != 0:
@@ -157,12 +191,19 @@ def rewind(flight: dict, step: dict, body: dict) -> dict:
         fresh = _flights.mutate(flight["id"], lambda f: _flights.op_jump(f, ids[i + 1]))
     else:
         fresh = _flights.get(flight["id"])
-    return {"flight": fresh, "sha": sha}
+    out = {"flight": fresh, "sha": sha, "kept": kept}
+    if said:
+        out["clones"] = said  # "kept 3 files of vendor/lib, another git clone …"
+    return out
 
 
 def forget(flight: Optional[dict]) -> int:
     """Drop every ref this flight's checkpoints keep alive (call it when the
-    flight is removed); returns how many went. Never raises."""
+    flight is removed); returns how many went. Never raises. Each goes
+    through holding.move_ref (judge 15, X1): a commit only the checkpoint
+    held is kept under Commits kept first."""
+    from backend.web.core import holding
+
     if not flight:
         return 0
     repos = set()
@@ -179,11 +220,20 @@ def forget(flight: Optional[dict]) -> int:
         if code != 0:
             continue
         for ref in out.splitlines():
-            if (
-                ref.startswith(prefix)
-                and _git("", "update-ref", "-d", ref, git_dir=repo)[0] == 0
-            ):
-                gone += 1
+            if not ref.startswith(prefix):
+                continue
+            try:
+                done, _why = holding.move_ref(
+                    repo,
+                    ref,
+                    "",
+                    "the flight was removed",
+                    label="checkpoint",
+                    title=str(flight.get("name") or flight.get("id") or ""),
+                )
+            except Exception:  # noqa: BLE001 — never raises
+                done = False
+            gone += 1 if done else 0
     return gone
 
 

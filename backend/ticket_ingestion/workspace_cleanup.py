@@ -1,8 +1,10 @@
 """Prune stale workspaces on startup.
 
-On boot the pipeline removes any top-level entry under ``workspace_dir`` that
-has been untouched for ``max_age_seconds``. Two guards keep a workspace an
-agent is still working in from being deleted:
+On boot the pipeline removes a top-level entry under ``workspace_dir`` that
+has been untouched for ``max_age_seconds`` only when it can lose nothing
+(``finished_tidy.may_go``, through ``core/removals.py``: an empty folder);
+a clone with its work stays for Disk cleanup to offer. Two guards keep a
+workspace an agent is still working in from being touched at all:
 
 * **Live-session guard (primary):** any workspace containing the current
   working directory of a live tmux pane is skipped — a long-running detached
@@ -15,7 +17,6 @@ agent is still working in from being deleted:
 
 import logging
 import os
-import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -104,7 +105,10 @@ def prune_stale_workspaces(
     now: float | None = None,
     preserve: frozenset[str] = _PRESERVED_NAMES,
 ) -> int:
-    """Delete entries directly under ``workspace_dir`` older than ``max_age_seconds``.
+    """Remove the entries directly under ``workspace_dir`` older than
+    ``max_age_seconds`` that can lose nothing (``finished_tidy.may_go``: an
+    empty folder); a clone, a file or anything else stays, and Disk cleanup
+    offers the clones with their reason.
 
     Entries whose name is in ``preserve`` are always kept (e.g. the long-lived
     testmon refresher workspace), as is any workspace with a live tmux session
@@ -114,6 +118,20 @@ def prune_stale_workspaces(
     """
     workspace_dir = Path(workspace_dir)
     if not workspace_dir.is_dir():
+        return 0
+    # Nothing goes by itself unless the person chose cleanup.mode = auto
+    # ("List, one click"): the default leaves every entry for Disk cleanup.
+    try:
+        from backend.web.core import finished_tidy_driver as _ftd
+        from backend.web.core import tidy_default as _td
+
+        # The same gate as the server's: a 0.24 "auto" never chosen again
+        # is switched to off first (this process may start before the
+        # server's own switch ran).
+        _td.switch_once()
+        if not _ftd.automatic():
+            return 0
+    except Exception:  # noqa: BLE001 — unsure: nothing goes
         return 0
 
     now_ts = time.time() if now is None else now
@@ -139,13 +157,18 @@ def prune_stale_workspaces(
             continue
 
         age_days = (now_ts - touched) / 86400
+        # Only what can lose nothing goes by itself (finished_tidy.may_go:
+        # here an empty folder); a clone with its work, a file, anything
+        # else stays, and Disk cleanup offers it with its reason.
+        from backend.web.core import finished_tidy, removals
+
         try:
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry)
-            else:
-                entry.unlink()
-        except OSError as e:
-            _logger.warning("Failed to remove stale workspace %s: %s", entry, e)
+            ok = finished_tidy.may_go(str(entry), root=str(workspace_dir))
+            err = ok or removals.away(ok, "a ticket workspace, stale and empty")
+        except Exception as e:  # noqa: BLE001 — never block startup
+            err = str(e)
+        if err:
+            _logger.info("Keeping stale workspace %s: %s", entry, err)
             continue
 
         removed += 1

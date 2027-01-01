@@ -428,10 +428,11 @@ measured. `--no-size` lists at once with only the sizes already known.
   some of the branch's files), or it holds nothing but dependencies, caches
   and build output — it is removed like a safe item. Otherwise it is removed
   only with `--even-unchecked`, after a `y` (or `--yes`; no terminal
-  refuses): "Delete <name> permanently (N files, X, M that look like work)?".
-  MindFlock has no trash or holding folder, so this deletion is
-  **permanent** — nothing is saved first — and the CLI says so ("deleted
-  <path> permanently (N files, X)"). It deletes only a folder strictly inside
+  refuses): "Move <name> to the holding folder (N files, X, M that look like
+  work)?". It moves whole into the holding folder, nothing taken out of it,
+  and the CLI says so ("moved <path> to the holding folder (N files, X); Left
+  over > Put away puts it back, Move to Trash there sends it to your Trash").
+  It moves only a folder strictly inside
   MindFlock's own worktree (or session-clone) folders, symlinks resolved; never
   a symlink, a mount point, a folder on another filesystem than the one it
   sits in, one git still knows as a worktree, or one with other worktree

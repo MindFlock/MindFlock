@@ -967,11 +967,26 @@ def _alive(pid: int, start: int) -> bool:
     return st is not None and st[1] == start
 
 
-def _reap(tree: List[Tuple[int, int]], wait: float = REAP_WAIT_SECONDS) -> int:
+#: Why a straggler of a sleep nobody pressed is left running (Tidy up).
+W_SLEPT = "the session went to sleep by itself, so nothing it left is ended without you"
+
+
+def _reap(
+    tree: List[Tuple[int, int]],
+    wait: float = REAP_WAIT_SECONDS,
+    *,
+    pressed: bool = True,
+    title: str = "",
+    folder: str = "",
+) -> int:
     """After the hangup: SIGTERM whatever of ``tree`` still runs ``wait``
     seconds later (an MCP server that ignores a closed stdin), SIGKILL what
-    survives that. A pid is only signalled while its start time still matches
-    (never a recycled pid). Returns how many needed a signal."""
+    survives that — never a program that serves a port or socket (or may),
+    a MindFlock server or what one started (:func:`session_reap.never_ended`). A pid is only
+    signalled while its start time still matches (never a recycled pid).
+    ``pressed`` False (a sleep nobody asked for: idle, memory): nothing is
+    signalled; what still runs is listed in Tidy up with End it
+    (:data:`W_SLEPT`). Returns how many needed a signal."""
     deadline = time.monotonic() + wait
     left = list(tree)
     while left and time.monotonic() < deadline:
@@ -979,15 +994,49 @@ def _reap(tree: List[Tuple[int, int]], wait: float = REAP_WAIT_SECONDS) -> int:
         if left:
             time.sleep(0.25)
     left = [(p, s) for p, s in left if _alive(p, s)]
+    if left:
+        # Never a program that serves a port or socket (a database, a dev
+        # server, tmux), nor a MindFlock server or what one started: left.
+        try:
+            from backend.web.core import session_reap
+
+            keep = session_reap.never_ended([p for p, _s in left])
+        except Exception:  # noqa: BLE001 — unsure: end nothing
+            return 0
+        left = [(p, s) for p, s in left if p not in keep]
     if not left:
         return 0
+    if not pressed:
+        try:
+            from backend.web.core import session_reap
+
+            rows = []
+            for p, _ticks in left:
+                # Tidy up's rows carry the start as session_reap reads it
+                # (epoch seconds), not /proc's clock ticks: End it checks it.
+                st = session_reap._start_now(p)
+                if st is not None:
+                    rows.append(
+                        {
+                            "pid": p,
+                            "start": st,
+                            "why": W_SLEPT,
+                            "serves": [],
+                            "command": session_reap.command(p),
+                        }
+                    )
+            session_reap.note_left(title, folder, rows)
+        except Exception:  # noqa: BLE001 — listing is best-effort; nothing ends
+            pass
+        return 0
+    from backend.web.core import removals
+
     for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
         for pid, start in left:
             if _alive(pid, start):
-                try:
-                    os.kill(pid, sig)
-                except OSError:
-                    pass
+                removals.end(
+                    pid, sig, "left by a session put to sleep (its own pane's tree)"
+                )
         end = time.monotonic() + wait
         while time.monotonic() < end and any(_alive(p, s) for p, s in left):
             time.sleep(0.25)
@@ -1012,6 +1061,10 @@ def put_to_sleep(
         return V_VIEWED
     tree = _pane_tree(name)
     freed = _tree_mb(tree)
+    try:
+        folder = str(inst.GetWorktreePath() or "")
+    except Exception:  # noqa: BLE001
+        folder = ""
     # Its agent is running, so a hold left on it is stale (the rule
     # _ensure_agent_session applies on attach) — and would outrank the
     # record written next.
@@ -1043,7 +1096,11 @@ def put_to_sleep(
 
     def _finish() -> None:
         try:
-            signalled = _reap(tree) if tree else 0
+            signalled = (
+                _reap(tree, pressed=reason == REASON_MANUAL, title=title, folder=folder)
+                if tree
+                else 0
+            )
         except Exception:  # noqa: BLE001 — reaping is best-effort
             signalled = 0
         _info(
