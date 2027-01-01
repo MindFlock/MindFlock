@@ -205,10 +205,13 @@ def test_new_provider_launch_commands():
     )
     # cline: interactive TUI, no resume-last flag -> relaunch fresh.
     cl = providers.resolve("cline")
-    assert cl.build_launch_command(LaunchContext(program="cline")) == "cline -i"
+    assert (
+        cl.build_launch_command(LaunchContext(program="cline"))
+        == "cline -i --auto-approve false"
+    )
     assert (
         cl.build_launch_command(LaunchContext(program="cline", resume=True))
-        == "cline -i"
+        == "cline -i --auto-approve false"
     )
     # goose: session subcommand with -r resume + fresh fallback.
     gs = providers.resolve("goose")

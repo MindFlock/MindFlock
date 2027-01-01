@@ -155,6 +155,13 @@ _FIX_LEAD_RE = re.compile(
     r"make the \w+(?: \w+)? (?:a bit )?(?:bigger|smaller))\b",
     re.I,
 )
+#: The person saying it is small: "just the button", "the theme already
+#: exists", "nothing else", "a quick tweak". Unsure errs small.
+_SAYS_SMALL_RE = re.compile(
+    r"\b(?:just (?:the|a|one)|only (?:the|a|one)|already (?:exists?|there|has|have|in)|"
+    r"nothing else|nothing more|a quick|quick (?:fix|tweak|change)|tiny|one-line|one line change)\b",
+    re.I,
+)
 #: A ticket type or label that says what kind of work it is.
 _TICKET_FEATURE = {"story", "feature", "epic", "enhancement", "new feature"}
 _TICKET_SMALL = {"bug", "chore", "deps", "dependencies", "copy", "typo", "defect"}
@@ -173,6 +180,29 @@ _PLACE_RE = re.compile(
 )
 
 
+#: A part's noun naming another thing, not a part to make: before a small
+#: piece of a screen ("the export button", "a log line": the button, the
+#: line), or after "the / this / our" before another word ("the sync job",
+#: an existing job). "build the search page" still has its page.
+_SMALL_THING_RE = re.compile(
+    r"^\s+(?:button|buttons|line|lines|label|labels|link|links|icon|icons|"
+    r"message|messages|text|column|columns|field|fields|entry|entries|badge|"
+    r"tooltip|placeholder|spinner|banner|count|counter|title|heading|row|rows)\b"
+)
+_THE_RE = re.compile(r"\b(?:the|this|that|our|my|your|its|their)\s+$")
+_NEXT_WORD_RE = re.compile(r"^\s+(?!and\b|or\b|to\b|for\b|with\b|in\b|on\b)[a-z][\w-]*")
+
+
+def _names_another(low: str, start: int, end: int) -> bool:
+    """The noun at ``low[start:end]`` names another thing (see above)."""
+    after = low[end : end + 24]
+    if _SMALL_THING_RE.match(after):
+        return True
+    return bool(
+        _THE_RE.search(low[max(0, start - 8) : start]) and _NEXT_WORD_RE.match(after)
+    )
+
+
 def _parts(text: str) -> Dict[str, int]:
     """``{kind: how many}`` of the parts the words name ("three screens and
     a new setting" → screen 3, setting 1). A screen named only as where the
@@ -185,8 +215,11 @@ def _parts(text: str) -> Dict[str, int]:
         hits = [
             (m.group(1), m.group(2))
             for m in found
-            if kind != "screen"
-            or not _PLACE_RE.search(low[max(0, m.start(2) - 40) : m.start(2)])
+            if (
+                kind != "screen"
+                or not _PLACE_RE.search(low[max(0, m.start(2) - 40) : m.start(2)])
+            )
+            and not _names_another(low, m.start(2), m.end(2))
         ]
         if not hits:
             continue
@@ -249,6 +282,8 @@ def size(text: str, ticket: Optional[dict] = None) -> dict:
         score -= 1
     fixes = len(_FIX_RE.findall(low)) + (1 if _FIX_LEAD_RE.search(low) else 0)
     score -= 2.5 * min(2, fixes)
+    if _SAYS_SMALL_RE.search(low):
+        score -= 2.5
     if low.rstrip().endswith("?") or re.match(r"^(?:why|how|what|where)\b", low):
         score -= 3
     if ticket:

@@ -1410,16 +1410,38 @@ async def _create(
             # full queue), and this is the one window where an exception is
             # unrecoverable: the title is claimed and `_bg_start` has not been
             # scheduled yet, so the session would sit in the list as Loading for
-            # ever. Fall back to seeding the prompt the ordinary way — it loses
-            # the "hold it until setup succeeds" guarantee, which is a smaller
-            # loss than the session.
-            inst.Prompt = prompt
+            # ever. A launch that CARRIES a prompt (a provisioned launcher's
+            # seeder, a CLI with a prompt argument) seeds it the ordinary way:
+            # it loses the "hold it until setup succeeds" guarantee, a smaller
+            # loss than the session. A plain launch of a CLI with no prompt
+            # argument carries none: there the prompt is KEPT (core.
+            # send_outcome.keep) — shown on the row and in Needs you — and
+            # the drain puts it in the queue as soon as the queue takes it.
+            carries = (is_provisioned or srv._provider_seeds_prompt(program)) and (
+                not peer_share
+            )
+            if carries:
+                inst.Prompt = prompt
+                prompt_delivery = "seeded"
+            else:
+                inst.Prompt = ""
+                srv._send_outcome.keep(
+                    title,
+                    prompt,
+                    srv._send_outcome.VIA_FIRST_PROMPT,
+                    srv._send_outcome.WHY_NOT_QUEUED,
+                )
+                prompt_delivery = "kept"
             if srv.log.ErrorLog is not None:
                 srv.log.ErrorLog.Printf(
-                    "queueing the initial prompt for %s failed (%v) — seeding it "
-                    "directly instead",
+                    "queueing the initial prompt for %s failed (%v) — %s",
                     title,
                     err,
+                    (
+                        "seeding it at launch instead"
+                        if carries
+                        else "kept on its row; the queue is retried every pass"
+                    ),
                 )
     # What this session was asked to do, for its spawn record in the parent's
     # Thread — the queue path above clears inst.Prompt.

@@ -149,6 +149,7 @@ def test_schema_tables_match_the_parser():
         "activity",
         "connect",
         "peer",
+        "capabilities",
     }
 
 

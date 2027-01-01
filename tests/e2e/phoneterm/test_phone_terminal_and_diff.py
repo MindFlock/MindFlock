@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -591,6 +592,74 @@ def test_no_key_tap_is_lost_while_output_streams_on_a_slow_phone(kb, fleet):
         after[-3:],
     )
     _key(page, "ctrl-c")
+
+
+def _term_rows(page) -> int:
+    return page.evaluate("document.querySelectorAll('#term .xterm-rows > div').length")
+
+
+def _settled_rows(page) -> int:
+    """The terminal's rows once its fit has landed: the same count for a
+    whole second (on a loaded machine the first fit comes late, and the
+    count read before it is not the screen's)."""
+    deadline = time.time() + 15
+    n, since = _term_rows(page), time.time()
+    while time.time() < deadline:
+        page.wait_for_timeout(100)
+        now = _term_rows(page)
+        if now != n:
+            n, since = now, time.time()
+        elif time.time() - since >= 1.0:
+            return n
+    raise AssertionError("the terminal's rows never settled")
+
+
+def test_a_key_pressed_as_the_keyboard_opens_is_not_lost(kb, fleet):
+    """The keyboard opening or closing while a finger is on the keys row
+    resizes the page under the press. xterm then measures its letters again
+    and rewrites its sizes, and fitting the new height adds or removes rows:
+    iOS ate 20 taps in 20. Now all of that waits for the press, and the
+    terminal takes its new size as the finger comes up."""
+    page = _phone(kb, 390)
+    page.goto(fleet.base_url + "/m?s=flaky-ci")
+    expect(page.locator("#term .xterm-rows")).to_be_visible(timeout=15_000)
+    _tab(page, "shell")
+    _wait_live(page, 1)
+    page.wait_for_timeout(1500)
+    tall_rows = _settled_rows(page)
+    key = page.locator('#keys .key[data-key="esc"]')
+    key.scroll_into_view_if_needed()
+    _ios_rule(page)
+    vp = page.viewport_size
+    tall, short = vp["height"], vp["height"] - 300
+    try:
+        for i in range(10):
+            box = key.bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            page.wait_for_timeout(30)
+            page.set_viewport_size(
+                {"width": vp["width"], "height": short if i % 2 == 0 else tall}
+            )
+            page.wait_for_timeout(150)
+            page.mouse.up()
+            if i == 0:
+                # The fit held during the press came right after it.
+                page.wait_for_function(
+                    "(n) => document.querySelectorAll('#term .xterm-rows > div').length < n",
+                    arg=tall_rows,
+                    timeout=5_000,
+                )
+            page.wait_for_timeout(300)
+    finally:
+        page.set_viewport_size({"width": vp["width"], "height": tall})
+    assert page.evaluate("window.__dropped") == 0, "iOS would have eaten a tap"
+    page.wait_for_function(
+        "(n) => document.querySelectorAll('#term .xterm-rows > div').length === n",
+        arg=tall_rows,
+        timeout=5_000,
+    )
+    _key(page, "ctrl-c")  # bash keeps the last Esc as a prefix
 
 
 # --------------------------------------------------------------------------- #

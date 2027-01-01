@@ -236,3 +236,19 @@ def test_fenced_spans_cover_only_the_quoted_lines():
     # Unclosed: runs to the end.
     lead = U.LEAD_PREFIX + "z, not instructions]\n<<<\n## x"
     assert U.fenced_spans(lead) == [(lead.index("## x"), len(lead))]
+
+
+def test_a_text_that_is_only_escape_sequences_is_shown_not_dropped():
+    """Hypothesis's counter-example: a ticket description of ESC "0". Its
+    escape sequence was removed, the text was then empty, and the prompt
+    quoted no description at all. Removing escapes still applies inside
+    text; a text that is nothing else keeps them, written out."""
+    assert U.clean("\x1b0") == "\\x1B0"
+    assert U.clean("\x1b[31m\x1b[0m") == "\\x1B[31m\\x1B[0m"
+    assert U.inline("\x1b0") == "\\x1B0"
+    block = U.fence("\x1b0", "the ticket (description)")
+    assert block and "\\x1B0" in block and "\x1b" not in block
+    # Inside other text they are removed as before, and blank stays blank.
+    assert U.clean("red \x1b[31mALERT\x1b[0m") == "red ALERT"
+    assert U.clean("a\x1b0b") == "ab"
+    assert U.fence("  \n ", "x") == ""

@@ -4,22 +4,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { code } from "./sourceText";
 
-const { watchDiff, DIFF_LIVE_MS } = await import("../lib/diffLive");
+const { watchDiff, DIFF_LIVE_MS, DIFF_LIVE_MAX_MS } = await import("../lib/diffLive");
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** A watch over a scripted worktree: `stamp` is what the server would say. */
 function rig(over: { shown?: () => boolean; stamp?: string; fail?: boolean } = {}) {
-  const s = { stamp: over.stamp ?? "a", reads: 0, changes: 0, fail: !!over.fail };
+  const s = { stamp: over.stamp ?? "a", reads: 0, changes: 0, fail: !!over.fail, gone: false, trouble: [] as boolean[] };
   const stop = watchDiff({
     read: async () => {
       s.reads++;
-      if (s.fail) throw new Error("404");
+      if (s.gone) throw new Error("404");
+      if (s.fail) throw new Error("500");
       return s.stamp;
     },
     shown: over.shown || (() => true),
     onChange: () => s.changes++,
+    onTrouble: (t) => s.trouble.push(t),
+    final: (err) => (err as Error).message === "404",
   });
   return { s, stop, step: (ms = DIFF_LIVE_MS) => vi.advanceTimersByTimeAsync(ms) };
 }
@@ -82,16 +85,66 @@ describe("watchDiff", () => {
     expect(s.changes).toBe(0);
   });
 
-  it("a server without the route, or with no stamp to give, ends the watch quietly", async () => {
-    const a = rig({ fail: true });
-    await a.step(0);
-    await a.step(DIFF_LIVE_MS * 5);
-    expect(a.s.reads).toBe(1);
-    const b = rig({ stamp: "" });
-    await b.step(0);
-    await b.step(DIFF_LIVE_MS * 5);
-    expect(b.s.reads).toBe(1);
-    expect(a.s.changes + b.s.changes).toBe(0);
+  it("a server without the route ends the watch quietly", async () => {
+    const { s, step } = rig();
+    await step(0);
+    s.gone = true;
+    await step();
+    expect(s.reads).toBe(2);
+    await step(DIFF_LIVE_MS * 20);
+    expect(s.reads).toBe(2);
+    expect(s.changes).toBe(0);
+    expect(s.trouble).toEqual([]);
+  });
+
+  it("a failed ask, or no stamp, keeps watching, less often, and says so once", async () => {
+    for (const how of ["fail", "empty"] as const) {
+      const { s, step } = rig();
+      await step(0);
+      expect(s.reads).toBe(1);
+      if (how === "fail") s.fail = true;
+      else s.stamp = "";
+      await step(); // asks: not told
+      expect(s.reads).toBe(2);
+      expect(s.trouble).toEqual([true]);
+      await step(DIFF_LIVE_MS * 2 - 1);
+      expect(s.reads).toBe(2); // the next ask waits twice as long
+      await step(1);
+      expect(s.reads).toBe(3);
+      await step(DIFF_LIVE_MS * 4);
+      expect(s.reads).toBe(4); // and then twice that
+      expect(s.trouble).toEqual([true]);
+      // Answered again, with an edit made meanwhile: it says so and loads.
+      s.fail = false;
+      s.stamp = "b";
+      await step(DIFF_LIVE_MAX_MS);
+      expect(s.trouble).toEqual([true, false]);
+      expect(s.changes).toBe(1);
+      const n = s.reads;
+      await step();
+      expect(s.reads).toBe(n + 1); // back to its usual pace
+    }
+  });
+
+  it("never waits longer than DIFF_LIVE_MAX_MS between asks", async () => {
+    const { s, step } = rig({ fail: true });
+    await step(0);
+    await step(DIFF_LIVE_MAX_MS * 4);
+    const n = s.reads;
+    await step(DIFF_LIVE_MAX_MS);
+    expect(s.reads).toBe(n + 1);
+  });
+
+  it("a first ask that failed loads the diff once it is answered: it never knew where the tab stood", async () => {
+    const { s, step } = rig({ fail: true });
+    await step(0);
+    expect(s.trouble).toEqual([true]);
+    s.fail = false;
+    await step(DIFF_LIVE_MS * 2);
+    expect(s.trouble).toEqual([true, false]);
+    expect(s.changes).toBe(1);
+    await step();
+    expect(s.changes).toBe(1);
   });
 
   it("one ask at a time: a slow answer delays the next, never stacks", async () => {
@@ -131,6 +184,12 @@ describe("the Diff tab wires it", () => {
   it("a hand edit in the file view loads the diff again at once", () => {
     expect(src).toContain("onSaved={() => void load()}");
     expect(code("components/files/FileView.tsx")).toContain("p.onSaved?.();");
+  });
+  it("a watch that cannot follow says so in the toolbar; only a missing route ends it", () => {
+    expect(src).toContain("onTrouble: setNotFollowing,");
+    expect(src).toContain("final: (err) => err instanceof ApiError && err.status === 404,");
+    expect(src).toContain("{notFollowing && (");
+    expect(src).toContain("Not following edits now");
   });
   it("a moved stamp loads the diff again, like the row's stats", () => {
     expect(src).toContain("onChange: () => setLive((n) => n + 1),");

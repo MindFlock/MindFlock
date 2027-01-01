@@ -2509,6 +2509,8 @@ def _queue_summary(title: str, queues: dict) -> dict:
         }
         if held:
             out["mail_held"] = held
+        # A kept sentence needs no queue entry (core.send_outcome).
+        out.update(_send_outcome.row_fields(title, entry={}))
         return out
     out = {
         "pending": len(q["items"]),
@@ -2530,8 +2532,9 @@ def _queue_summary(title: str, queues: dict) -> dict:
             out["waits_since"] = _queue_wait_since(title)
     if held:
         out["mail_held"] = held
-    # The newest send MindFlock could not confirm (core.send_outcome).
-    out.update(_send_outcome.row_fields(title))
+    # The newest send MindFlock could not confirm, the queue's held item and
+    # the kept sentences (core.send_outcome).
+    out.update(_send_outcome.row_fields(title, entry=q))
     return out
 
 
@@ -10312,8 +10315,15 @@ async def instance_send(
             try:
                 _prompt_queue.enqueue(title, text)
             except Exception as qerr:  # noqa: BLE001 — a full queue: say so
+                kept = _send_outcome.keep(
+                    title,
+                    text,
+                    _send_outcome.VIA_PERSON,
+                    _send_outcome.WHY_NOT_SENT,
+                )
                 return JSONResponse(
-                    {"error": str(qerr), "moving": True}, status_code=409
+                    {"error": str(qerr), "moving": True, "kept": bool(kept)},
+                    status_code=409,
                 )
             return JSONResponse(
                 {"sent": False, "queued": True, "submitted": False, "moving": True}
@@ -10440,6 +10450,18 @@ async def instance_send(
         )
     if told is False:
         body = {"error": reason}
+        if submit and not enter and not dictating and text.strip():
+            # A person's submitted text that did not go (tmux refused, the
+            # queue was full, the agent couldn't start or wake): kept whole
+            # on the row and in Needs you, Send again one press away
+            # (core.send_outcome) — whatever the client does with its draft.
+            if _send_outcome.keep(
+                title,
+                text,
+                _send_outcome.VIA_PERSON,
+                _send_outcome.WHY_NOT_SENT,
+            ):
+                body["kept"] = True
         if reason == _SEND_IN_DIALOG:
             body["in_dialog"] = True
         if reason == _SEND_WAKING:
@@ -10650,8 +10672,11 @@ def _queue_state_json(title: str) -> dict:
         # the screen counts "· 12 min" on by itself.
         "waits_since": _queue_wait_since(title),
         # {"via", "at", "text"} of the newest send that was never seen in the
-        # input box (core.send_outcome), or null.
-        "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),
+        # input box (core.send_outcome), or null; ``unsure`` (the queue's held
+        # item) and ``kept`` (sentences in no queue) when there are any —
+        # each with its plain ``words`` and the two ``actions``.
+        "unconfirmed": None,
+        **_send_outcome.row_fields(title, full=True),
     }
 
 
@@ -10955,6 +10980,32 @@ def delete_queue(title: str, item: str = "") -> JSONResponse:
         _prompt_queue.clear(title)
     _emit_queue_changed(title)
     return JSONResponse(_queue_state_json(title))
+
+
+@app.post("/api/instances/{title}/unsure/{op}")
+def answer_unsure(title: str, op: str, payload: dict = None) -> JSONResponse:
+    """A person's answer to a sentence that may not have reached the agent
+    (the row's / Queue tab's ``unsure`` and ``kept``, the Needs you card):
+    ``op`` ``again`` (Send again) or ``arrived`` (It arrived). Body
+    ``{"item_id"}`` names a queue item, ``{"kept_id"}`` a kept sentence;
+    neither means the queue's held item (core.queue_driver.resolve_unsure).
+    → the queue state, or 400/404 ``{"error"}`` (409 with ``kept: true`` when
+    a kept sentence could not be queued: it stays kept)."""
+    if title not in ENGINE.instances:
+        return JSONResponse({"error": "no such session"}, status_code=404)
+    body = payload if isinstance(payload, dict) else {}
+    from backend.web.core import queue_driver as _qd
+
+    res = _qd.resolve_unsure(
+        title,
+        op,
+        item_id=str(body.get("item_id") or ""),
+        kept_id=str(body.get("kept_id") or ""),
+    )
+    if res.get("error"):
+        code = 409 if res.get("kept") else (400 if "unknown" in res["error"] else 404)
+        return JSONResponse(res, status_code=code)
+    return JSONResponse({**_queue_state_json(title), **res})
 
 
 # --------------------------------------------------------------------------- #
@@ -18014,6 +18065,7 @@ def list_providers() -> JSONResponse:
     fallback for an arbitrary typed-in program, not a choice.
     """
     from backend.providers import auth_profiles as _ap
+    from backend.providers import capabilities as _provider_capabilities
 
     out = []
     for p in providers.all_providers():
@@ -18044,6 +18096,14 @@ def list_providers() -> JSONResponse:
                     if _ap.default_account_names_model(p.name)
                     else list(p.model_choices())
                 ),
+                # The 1.0 features this CLI has, one row each in a fixed order
+                # (backend/providers/capabilities.py). Where ``has`` is false,
+                # show ``words`` (a plain sentence naming the CLI) instead of
+                # the control.
+                "capabilities": [
+                    {k: row[k] for k in ("feature", "title", "has", "words")}
+                    for row in _provider_capabilities.report(p)
+                ],
             }
         )
     default = ENGINE.default_program()

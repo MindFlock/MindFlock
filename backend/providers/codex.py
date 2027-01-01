@@ -125,6 +125,11 @@ class CodexProvider(GenericProvider):
 
         return dialogs.parse_codex(screen_text)
 
+    def dialog_kinds(self) -> tuple:
+        from . import dialogs
+
+        return tuple(dialogs.LAYOUT_KINDS["codex"])
+
     # --- usage-window knowledge ------------------------------------------- #
     def usage_mode(self) -> str:
         """Prefer the real auth mode from ``~/.codex/auth.json`` (ChatGPT plan

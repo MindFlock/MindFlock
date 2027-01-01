@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 
 @dataclass(frozen=True)
@@ -679,6 +679,30 @@ class BaseProvider:
         ``agent_state._agent_activity``). Default: True exactly when a
         subclass overrides :meth:`parse_dialog`."""
         return type(self).parse_dialog is not BaseProvider.parse_dialog
+
+    def dialog_kinds(self) -> Tuple[str, ...]:
+        """Which kinds of Needs-you card :meth:`parse_dialog` reads into
+        answer buttons — ``permission`` / ``question`` / ``plan``
+        (:data:`backend.providers.dialogs.LAYOUT_KINDS`). Default: none."""
+        return ()
+
+    # --- the 1.0 features, evenly ----------------------------------------- #
+    #: The 1.0 features this CLI does not have (names from
+    #: :data:`backend.providers.capabilities.CAPABILITIES`): a provider either
+    #: has a feature or says here that it does not, so the UI shows plain
+    #: words instead of a dead control (tests/unit/test_all_agents_even.py).
+    LACKS: Tuple[str, ...] = ()
+    #: ``{feature: sentence}``: this CLI's own words for a lack, in place of
+    #: the template in :data:`backend.providers.capabilities.CAPABILITIES`.
+    LACK_WORDS: Dict[str, str] = {}
+
+    def lacks(self) -> Tuple[str, ...]:
+        """The 1.0 features this CLI declares it does not have."""
+        return tuple(self.LACKS)
+
+    def lack_words(self) -> Dict[str, str]:
+        """This CLI's own sentences for its lacks (may be empty)."""
+        return dict(self.LACK_WORDS)
 
     def dialog_on_screen(self, screen_text: str) -> bool:
         """Screen evidence that the CLI is showing a live dialog RIGHT NOW —

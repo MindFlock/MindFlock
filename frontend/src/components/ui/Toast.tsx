@@ -85,14 +85,28 @@ export interface ToastItem {
   /** It answers something the person just did here (lib/toastLook): sent to
    * the bell unseen, it shows as the bottom bar's one line. */
   said?: boolean;
+  /** An answer's own toast at the press itself (lib/answerToast): it takes
+   * the place from another answer's toast. A later step of an answer
+   * (pushed, the PR opened) does not: see placeToast. */
+  press?: boolean;
 }
 
 export type ToastInput = Omit<ToastItem, "id"> & { id?: string };
 
 /** It matters after it leaves the screen: an Undo (or another action) or a
  * failure. A plain report ("Started api-auth") does not. */
-export function weighty(t: Pick<ToastItem, "action" | "stays">): boolean {
-  return !!t.action || !!t.stays;
+export function weighty(t: Pick<ToastItem, "action" | "stays"> & { id?: string }): boolean {
+  return !!t.action || !!t.stays || isAnswerToast(t.id);
+}
+
+/** An answer's one toast (lib/answerToast `answerToastId`: "answer:" and
+ * the session): the press, the reply and each step of what it did update it
+ * in place. It keeps its place like an Undo: never folded into the bell
+ * because the corner card is up, its place waits or the stack is full, so
+ * it never hides under "N more" (owner's walk, update 5). */
+export const ANSWER_TOAST_PREFIX = "answer:";
+export function isAnswerToast(id: string | undefined): boolean {
+  return !!id && id.startsWith(ANSWER_TOAST_PREFIX);
 }
 
 /** Where a new toast goes: onto the stack while it has room. Full, an Undo
@@ -108,6 +122,14 @@ export function placeToast(
   const plainOut = shown.find((t) => !weighty(t));
   if (!weighty(item) && !plainOut) return { shown: [...shown], folded: item, out: null };
   const out = plainOut ?? shown[0];
+  // A later step of an answer whose toast is no longer up never takes the
+  // place of another answer's toast: the person may have just pressed that
+  // one, and it would leave and come back as a second toast (the walk: the
+  // first ship's "Pushed" took the third ship's place, whose reply then
+  // took it back). That step waits in the bell. A press takes the place.
+  if (!plainOut && isAnswerToast(item.id) && !item.press && isAnswerToast(out.id)) {
+    return { shown: [...shown], folded: item, out: null };
+  }
   return { shown: [...shown.filter((t) => t !== out), item], folded: null, out };
 }
 
@@ -167,6 +189,10 @@ export function createToastStore(max = TOAST_MAX): ToastStore {
         emit();
         return item.id;
       }
+      // One that went to the bell comes back on screen as itself: its older
+      // words leave "N more", so one answer is never two notices (an answer's
+      // next step after its first words' time was up).
+      if (input.id && folded.some((t) => t.id === item.id)) folded = folded.filter((t) => t.id !== item.id);
       // A new failure folds the older ones into the bell: only the newest
       // is full size (foldOlderFailures).
       const older = item.stays ? shown.filter((t) => t.stays) : [];
@@ -303,7 +329,7 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
     // Its place waits (the corner card is up, a warning has the place):
     // after a moment it goes to the bell rather than wait unseen. An Undo
     // waits for its place (the corner makes room for one).
-    if (onScreen || item.action || !fold.current) return;
+    if (onScreen || item.action || isAnswerToast(item.id) || !fold.current) return;
     const t = setTimeout(() => fold.current?.("wait"), TOAST_WAIT_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -314,6 +340,7 @@ export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(
     <div
       ref={words}
       className={"ui-toast" + (item.action ? " has-action" : "") + (item.stays ? " is-stays" : "") + (cut ? " is-cut" : "")}
+      data-toast-id={item.id}
       role={alert ? "alert" : "status"}
       title={cut ? toastText(item) : undefined}
       onPointerEnter={() => hold("pointer", true)}

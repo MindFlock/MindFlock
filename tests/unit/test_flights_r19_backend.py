@@ -534,6 +534,12 @@ def test_the_queue_drain_takes_off_a_ready_chain(monkeypatch):
         "record_sent",
         lambda title, iid: {"items": [], "loop": False},
     )
+    # The item is written down as "being typed" before the keys go in.
+    monkeypatch.setattr(
+        Q._prompt_queue,
+        "mark_unsure",
+        lambda title, iid, why, *a, **k: {"id": iid, "text": "next"},
+    )
     f = ready(CMD)
     rec = {}
     assert Q._send_queued_item("s", "mf_s", {"id": "q1", "text": "next"}, rec, NOW)

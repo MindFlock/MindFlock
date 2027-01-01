@@ -55,6 +55,57 @@
         }
       }
     },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "lacks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "launch",
+              "resume",
+              "seed",
+              "activity",
+              "permission",
+              "question",
+              "plan",
+              "wake",
+              "usage",
+              "mcp",
+              "model"
+            ]
+          },
+          "uniqueItems": true,
+          "examples": [
+            [
+              "plan",
+              "usage"
+            ]
+          ],
+          "default": [],
+          "description": "The 1.0 features this CLI does NOT have (`[capabilities] lacks`), names from `backend.providers.capabilities.CAPABILITIES`. Every feature is either had (the data above wires it) or listed here; the UI then shows the feature's plain sentence instead of a dead control, and tests/unit/test_all_agents_even.py fails a bundled CLI that does neither. Listing a feature the data does wire fails the same test. Fills `ProviderConfig.lacks`."
+        },
+        "words": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(?:launch|resume|seed|activity|permission|question|plan|wake|usage|mcp|model)$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "examples": [
+            {
+              "plan": "My CLI has no plan step: it starts right away."
+            }
+          ],
+          "default": {},
+          "description": "`((feature, sentence), …)`: this CLI's own words for a lack, in place of the feature's template (`[capabilities.words]`). Fills `ProviderConfig.lack_words`."
+        }
+      }
+    },
     "classify": {
       "type": "object",
       "properties": {

@@ -925,3 +925,46 @@ def test_a_chore_after_and_is_still_no_new_work():
     [p] = _words("buy milk and call the accountant")
     [kept] = pr.hold_unclear([p], _SHOP, {"path": "/r/shop", "name": "shop"})
     assert (kept["to"] or {}).get("kind") != "new", kept
+
+
+def test_a_session_there_whose_computer_went_away_waits_for_it(route, monkeypatch):
+    """Never a sentence lost (w176): its computer went away before anything
+    was sent, so the words wait for it and go once when it is back."""
+    real = route.rt._send_away
+    calls = []
+
+    async def gone_first(title, text, *a, **k):
+        calls.append(text)
+        if len(calls) == 1:
+            route.state["up"][ML] = False  # it went away as we sent
+            return 503, {"error": "%s is not answering now" % ML, "unsent": True}
+        return await real(title, text, *a, **k)
+
+    monkeypatch.setattr(route.rt, "_send_away", gone_first)
+    b = _send(route, "tell trainer to use the bigger batch")
+    [p] = b["pieces"]
+    assert p["state"] == "later", p
+    assert p["to"]["when_back"] is True and p["to"]["device"] == ML
+    assert route.rig.queued == []
+    assert asyncio.run(route.rt.send_later()) == 1  # still away: it waits
+    route.state["up"][ML] = True
+    assert asyncio.run(route.rt.send_later()) == 0
+    assert asyncio.run(route.rt.send_later()) == 0
+    assert route.rig.queued == [
+        ("/api/instances/trainer/queue", "Use the bigger batch")
+    ]  # once
+    got = route.get("/api/dispatch/" + b["id"]).json()["batch"]["pieces"][0]
+    assert got["state"] == "queued"
+
+
+def test_a_link_that_dropped_mid_send_is_never_sent_again_by_itself(route, monkeypatch):
+    """It may have arrived: failed, "look there", never waiting to resend."""
+
+    async def dropped(title, text, *a, **k):
+        route.state["up"][ML] = False
+        return 503, {"error": "%s did not answer; look there before resending" % ML}
+
+    monkeypatch.setattr(route.rt, "_send_away", dropped)
+    [p] = _send(route, "tell trainer to use the bigger batch")["pieces"]
+    assert p["state"] == "failed"
+    assert "look there before resending" in p["error"]

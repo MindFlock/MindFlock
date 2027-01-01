@@ -234,6 +234,12 @@ def test_has_session_exit_codes_and_targets(home):
 
 
 def test_chain_stops_at_first_failure(home):
+    # A session of its own: with none alive there is no server to answer
+    # (as with tmux), and this test passed only while the test before it
+    # had left one running in the same process (alone, first on an xdist
+    # worker, or after the host's idle grace: "no server running").
+    s = name()
+    new(s, "sleep 30")
     r = tmux(
         "display-message",
         "-p",
@@ -250,6 +256,7 @@ def test_chain_stops_at_first_failure(home):
     )
     assert r.returncode == 1
     assert r.stdout == "A\n" and r.stderr == "can't find pane: missing-x\n"
+    tmux("kill-session", "-t", s)
 
 
 def test_scrollback_and_history_limit(home):
@@ -535,11 +542,16 @@ def test_two_clients_and_read_only(home):
 
 
 def test_attach_to_missing_session_reads_the_error(home):
+    # A live server to say so (with none, the answer is "no server running"):
+    # one session of its own, not one another test left behind.
+    s = name()
+    new(s, "sleep 30")
     term = client.attach("no-such-session-x")
     assert not term.isalive()
     assert term.read(1024) == b"can't find session: no-such-session-x\r\n"
     with pytest.raises(EOFError):
         term.read(10)
+    tmux("kill-session", "-t", s)
 
 
 def test_client_detached_hook_kills_session(home):

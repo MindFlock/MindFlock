@@ -70,6 +70,9 @@ export interface ToastOpts {
   /** The same id again updates that toast in place (ui/Toast): an answer
    * keeps one toast from the press to its real outcome (lib/answerToast). */
   id?: string;
+  /** An answer's toast at the press (ui/Toast `press`): it takes the place
+   * from another answer's toast; its later steps do not. */
+  press?: boolean;
   /** The muted line under the bold one (ui/Toast `message`). Only the
    * app's stack draws it. */
   message?: string;

@@ -7,6 +7,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { code } from "./sourceText";
 import { bannedButtonLabel, Dialog, enterRunsVerb, trapTarget } from "../components/ui/Dialog";
 import { Confirm, KEEP_IT } from "../components/ui/Confirm";
 import {
@@ -213,6 +214,44 @@ describe("ui/Toast", () => {
     const u = placeToast([item(1, { action: { label: "Undo", onRun: noop } })], item(5, { action: { label: "Undo", onRun: noop } }));
     expect(u.shown.map((t) => t.id)).toEqual(["t5"]);
     expect(u.out?.id).toBe("t1");
+  });
+
+  it("an answer's later step never takes the place of another answer's toast; a press does", () => {
+    const pressed = item(9, { id: "answer:docs-refresh", title: "Looks great: commit, push, open PR", press: true });
+    const step = item(8, { id: "answer:csv-polish", title: "Pushed crustacean/csv-polish to origin" });
+    expect(placeToast([pressed], step)).toEqual({ shown: [pressed], folded: step, out: null });
+    // A press takes an older answer's place (the store puts that one in the bell).
+    const next = item(7, { id: "answer:release-notes", title: "Looks great", press: true });
+    expect(placeToast([pressed], next)).toEqual({ shown: [next], folded: null, out: pressed });
+    // A later step still takes a plain report's place, and an Undo's rule stands.
+    expect(placeToast([item(1)], step)).toEqual({ shown: [step], folded: null, out: item(1) });
+  });
+
+  it("the deck's press is the toast that says press; its outcome and later steps are not", () => {
+    const deck = code("components/decisions/DecisionsView.tsx");
+    expect(deck).toContain("toast(line, { id: answerToastId(card.title || card.key), press: true, ...tellItOpts(card, op, text) });");
+    expect(deck.match(/press: true/g)?.length).toBe(1);
+    expect(code("lib/toastLook.ts")).toContain("...(o.press ? { press: true } : {}),");
+  });
+
+  it("the walk's three ships: the third answer's toast is one toast, from its press to its reply", () => {
+    const store = createToastStore();
+    const answer = (s: string, title: string, press = false) => store.show({ id: "answer:" + s, title, ...(press ? { press } : {}) });
+    answer("csv-polish", "Looks great: commit, push, open PR", true);
+    answer("csv-polish", "Marked reviewed. Already committed; pushing it");
+    answer("release-notes", "Looks great: commit, push, open PR", true);
+    answer("docs-refresh", "Looks great: commit, push, open PR", true);
+    const up = store.shown()[0];
+    answer("csv-polish", "Pushed crustacean/csv-polish to origin");
+    expect(store.shown()).toEqual([up]); // the same toast, still up
+    answer("docs-refresh", "Marked reviewed. Already committed; pushing it");
+    answer("csv-polish", "PR opened for csv-polish");
+    expect(store.shown().map((t) => [t.id, t.title])).toEqual([["answer:docs-refresh", "Marked reviewed. Already committed; pushing it"]]);
+    // The bell: each other answer once, by its newest words.
+    expect(store.folded().map((t) => [t.id, t.title])).toEqual([
+      ["answer:release-notes", "Looks great: commit, push, open PR"],
+      ["answer:csv-polish", "PR opened for csv-polish"],
+    ]);
   });
 
   it("dismiss frees a place; the same id again replaces that toast", () => {

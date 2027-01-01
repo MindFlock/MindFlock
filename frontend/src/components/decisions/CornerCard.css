@@ -76,9 +76,16 @@
   white-space: nowrap;
   color: var(--text);
 }
+/* On the folded line the buttons keep their size and the name gives way
+   after "asks you · when": a long name with THE count, Answer and Later
+   squeezed Later to half its size, past the card's edge, at every window
+   (tests/unit/test_corner_card_fits.py). */
 .corner-card[data-fold="true"] .corner-title {
-  flex-shrink: 0;
+  flex: 0 1 auto;
   max-width: 40%;
+}
+.corner-card[data-fold="true"] .corner-head > .btn {
+  flex: none;
 }
 
 /* Under 1200 px: the small one: the head, the headline, the look-at line

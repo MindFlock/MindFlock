@@ -17,6 +17,7 @@
  * its Base branch picker, and per-session launch flags behind progressive
  * disclosure. */
 
+import { lacksWords } from "../../lib/capabilities";
 import { Icon } from "../../icons";
 import { noteServerHome, pathLeaf, splitPath } from "../../lib/serverPaths";
 import {
@@ -42,6 +43,7 @@ import {
   useFlightKinds,
   useFlightPlans,
   useInstances,
+  useProviderCaps,
 } from "../../state/queries";
 import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
@@ -1165,11 +1167,15 @@ export function NewSessionDialog() {
    * button (Claude). Any other CLI would list its files and then wait on a Go
    * the UI can't send, so the option is off for it. An unknown agent (or an
    * older server without the field) keeps the option. */
+  const caps = useProviderCaps().data;
+  // The agent's own words when it can't (lib/capabilities `plan`): "Plan
+  // first isn't available for Codex: it starts working right away."
+  const planWhy = useMemo(() => lacksWords(caps, canonAgent(program), "plan"), [caps, canonAgent, program]);
   const planOk = useMemo(() => {
     const name = canonAgent(program);
     const prov = providers.find((p) => p.name === name);
-    return !prov || prov.plan_supported !== false;
-  }, [canonAgent, program, providers]);
+    return !planWhy && (!prov || prov.plan_supported !== false);
+  }, [canonAgent, program, providers, planWhy]);
 
   /** Split across workers needs an agent that gets the MindFlock tools. The
    * cap missing (an older server, config not loaded yet) is "unknown", not
@@ -3148,6 +3154,7 @@ export function NewSessionDialog() {
                       <PlanFirstRow
                         prompt={prompt}
                         planOk={planOk}
+                        planWhy={planWhy}
                         planFirst={planFirst}
                         setPlanFirst={setPlanFirst}
                       />

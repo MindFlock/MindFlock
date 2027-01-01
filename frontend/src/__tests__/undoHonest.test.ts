@@ -95,7 +95,7 @@ describe("an answer's toast never pretends (judge 7 newcomer 2b)", () => {
   });
   it("the press toast and the outcome toast both carry it, in the deck and in a pane", () => {
     const view = code("components/decisions/DecisionsView.tsx");
-    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key), ...tellItOpts(card, op, text) });");
+    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key), press: true, ...tellItOpts(card, op, text) });");
     expect(view).toContain("toast(o.line, { id: tid, ...tellItOpts(card, op, text), ...named(card.title) });");
     const pane = code("components/grid/PaneDecision.tsx");
     expect(pane).toContain("const tellIt = tellItOpts(card, op, text);\n  toast(line, tellIt);");

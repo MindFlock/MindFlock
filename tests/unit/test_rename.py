@@ -891,3 +891,15 @@ def test_an_encoded_slash_title_reaches_the_renamed_session(monkeypatch):
     # A title that was never renamed is left to 404 as before.
     scope = {"raw_path": b"/api/instances/nope%2Fx/budget"}
     assert rename.rewrite_raw_path(scope, eng.instances) == ""
+
+
+def test_a_kept_sentence_follows_the_rename(tmp_path, monkeypatch):
+    """A person's sentence kept on a session (core.send_outcome) still names
+    it after a rename, so Send again types it into the renamed session."""
+    from backend.web.core import send_outcome as so
+
+    monkeypatch.setenv("MINDFLOCK_KEPT_SENTENCES_FILE", str(tmp_path / "kept.json"))
+    assert so.keep("old-name", "split the export", so.VIA_PERSON, so.WHY_NOT_SENT)
+    rename_stores._send_outcome("old-name", "new-name")
+    assert [k["text"] for k in so.kept("new-name")] == ["split the export"]
+    assert so.kept("old-name") == []

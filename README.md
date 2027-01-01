@@ -119,7 +119,9 @@ agent can call the same tools from its shell with `mindflock agent <tool>`.
 
 44 agent CLIs come bundled, and any other is one TOML file. Claude Code,
 Codex, Antigravity, aider, OpenCode, Cline, Goose and GitHub Copilot have their
-screens read for activity and questions. The other 36 (Gemini, Cursor, Kiro,
+screens read for activity and questions. Gemini CLI and Qwen Code have theirs
+read for working and needs you (from the strings in their published packages;
+their prompts show no answer buttons yet). The other 34 (Cursor, Kiro,
 Grok, Devin, Amp, Crush, Kilo Code and more) launch with flags taken from
 their `--help` or their vendors' docs, but none of them has been run in a live
 session yet, and their screens are not read (activity comes from pane movement,

@@ -6,6 +6,7 @@
 import type { Instance, SessionMemory } from "../api/types";
 import { fmtTokens, fmtUsd, provLabel } from "./format";
 import { fmtMb, memoryTip } from "./sessionMemory";
+import { lacks } from "./capabilities";
 
 export interface Readout {
   label: string;
@@ -16,15 +17,22 @@ export interface Readout {
 export function paneMenuReadout(
   inst: Instance,
   hidden: { cost: boolean; diff: boolean; mem: SessionMemory | null },
+  /** Why its token use can't be read (lib/capabilities `usage`), "" when
+   * it can: then the cost is unknown, never ~$0.00. */
+  noUsage: string = lacks(inst.provider, "usage"),
 ): Readout[] {
   const out: Readout[] = [];
   if (hidden.cost) {
     const prov = provLabel(inst.provider);
-    out.push({
-      label: "Cost",
-      value: "~" + fmtUsd(inst.tokens_cost || 0) + (prov ? " · " + prov : ""),
-      tip: "What this session's tokens would cost at API prices, so far (an estimate; on a plan you don't pay it per session)",
-    });
+    out.push(
+      noUsage
+        ? { label: "Cost", value: "Unknown" + (prov ? " · " + prov : ""), tip: noUsage }
+        : {
+            label: "Cost",
+            value: "~" + fmtUsd(inst.tokens_cost || 0) + (prov ? " · " + prov : ""),
+            tip: "What this session's tokens would cost at API prices, so far (an estimate; on a plan you don't pay it per session)",
+          }
+    );
     const win = inst.tokens_ctx_window || 0;
     if (win) {
       const used = inst.tokens_ctx || 0;

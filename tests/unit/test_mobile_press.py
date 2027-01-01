@@ -205,8 +205,23 @@ def test_xterms_own_row_drawing_waits_for_the_press():
         ("handleFocus", "term-focus"),
         ("handleBlur", "term-focus"),
         ("clear", "term-clear"),
+        ("handleDevicePixelRatioChange", "term-measure"),
+        ("handleCharSizeChanged", "term-charsize"),
     ):
         assert '["%s", "%s"],' % (method, name) in hold, method
+    # A window resize mid-press (the keyboard opening): xterm measures its
+    # letters again and rewrites its sizes through these (20 taps in 20 lost
+    # without the hold), and the phone's fit waits as well.
+    assert (
+        'addDisposableDomListener)(_.window,"resize",(()=>this.handleDevicePixelRatioChange()))'
+        in xterm
+    )
+    assert "handleDevicePixelRatioChange(){this._charSizeService.measure()," in xterm
+    fit = mobile[mobile.index("  function doFit() {") :]
+    fit = fit[: fit.index("\n  }\n")]
+    assert fit.index('if (termLater("term-fit", doFit)) return;') < fit.index(
+        "fit.fit();"
+    )
     assert "if (termLater(m[1], function () { own.apply(rs, args); })) return;" in hold
     # Output that comes during the press waits as well.
     assert (

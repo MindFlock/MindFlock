@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import { holdWorking, releaseWorking } from "../state/queries";
 import { errMsg } from "./format";
 import { heldQueuedText, heldWasQueued, isHeldRefusal } from "./heldOffline";
+import { KEPT_LINE, keptOnError } from "./keptSend";
 import { noteSent } from "./tileState";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
@@ -31,7 +32,7 @@ export async function sendPrompt(title: string, text: string): Promise<boolean> 
       toast(heldQueuedText(windowName(title), heldWasQueued(err)));
       return true;
     }
-    toast("Couldn't send: " + errMsg(err));
+    toast("Couldn't send: " + errMsg(err) + (keptOnError(err) ? ". " + KEPT_LINE : ""));
     return false;
   }
 }

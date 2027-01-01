@@ -17,10 +17,10 @@ mf_seed_prompt() {
   tmux send-keys -t "$TMUX_PANE" Enter 2>/dev/null || true
 }
 if [ -f .mindflock_started ]; then
-  goose session -r || if [ $? -eq 137 ]; then (exit 137); else sleep 3; goose session -r; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; goose session; fi
+  GOOSE_MODE=auto goose session -r || if [ $? -eq 137 ]; then (exit 137); else sleep 3; GOOSE_MODE=auto goose session -r; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; GOOSE_MODE=auto goose session; fi
 else
   : > .mindflock_started
-  mf_seed_prompt & goose session
+  mf_seed_prompt & GOOSE_MODE=auto goose session
 fi
 if [ $? -eq 137 ]; then exit 137; fi
 while true; do
@@ -28,7 +28,7 @@ while true; do
   case "$cs_code" in 0|130) break;; esac
   echo "[agent died (code $cs_code) — resuming in 3s; press Ctrl-C for a shell]"
   sleep 3 || break
-  goose session -r || if [ $? -eq 137 ]; then (exit 137); else sleep 3; goose session -r; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; goose session; fi
+  GOOSE_MODE=auto goose session -r || if [ $? -eq 137 ]; then (exit 137); else sleep 3; GOOSE_MODE=auto goose session -r; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; GOOSE_MODE=auto goose session; fi
 done
 exec bash -i
 '

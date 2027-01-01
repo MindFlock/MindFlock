@@ -17,9 +17,13 @@ import {
 } from "../lib/sessionState";
 import { chipState } from "../lib/stage";
 import { rowStatus } from "../components/sidebar/rowStatus";
-import { unconfirmedLine } from "../lib/sendOutcome";
+import { KEPT_LINE, keptOnError, plainUnconfirmed, sendFailedLine, unconfirmedLine, unsureLines } from "../lib/sendOutcome";
+import { ApiError } from "../api/client";
+import SEND_PROMPT from "../lib/sendPrompt.ts?raw";
+import MOBILE from "../../../backend/web/static/mobile.js?raw";
 import { PRESENCE_EVERY_MS, presenceChanged, presenceReport } from "../lib/lookingPresence";
 import ROW from "../components/sidebar/SidebarRow.tsx?raw";
+import QUERIES from "../state/queries.ts?raw";
 import QUEUE from "../components/grid/QueueTab.tsx?raw";
 import TOASTS from "../components/EventToasts.tsx?raw";
 import NOTIF from "../components/settings/screens/Notifications.tsx?raw";
@@ -94,9 +98,67 @@ describe("unconfirmed sends", () => {
   });
 
   it("the queue tab shows it with one action, and both send paths toast it", () => {
-    expect(QUEUE).toContain("state.unconfirmed ?");
+    // Only a send no person can answer here (no queue item, nothing kept):
+    // the rest have Send again / It arrived (never-lose-a-sentence).
+    expect(QUEUE).toContain("{plainUnconfirmed(state) ? (");
     expect(QUEUE).toContain("CHECK_SESSION_LABEL");
     expect(QUEUE.match(/toastUnconfirmed\(title\)/g)?.length).toBe(2);
+  });
+});
+
+describe("a sentence that may not have reached the agent (never-lose-a-sentence)", () => {
+  it("a queue change anywhere refetches the rows, so the row's line goes with the answer", () => {
+    expect(QUERIES).toContain('"session.paused", "session.resumed", "session.queue_changed"])\n    ev.subscribe(name, refreshInstancesSoon);');
+  });
+
+  const acts = [
+    { op: "again" as const, label: "Send again" },
+    { op: "arrived" as const, label: "It arrived" },
+  ];
+  const unsure = { item_id: "q7", text: "run the tests", chars: 13, why: "sending", via: "queue", at: 1, words: "MindFlock stopped while it was typing this message.", actions: acts };
+  const kept = { id: "k1", text: "split the export", chars: 16, why: "not_queued", via: "you", at: 2, words: "Your message didn't reach the agent, and nothing was typed.", actions: [acts[0], { op: "arrived" as const, label: "Leave it" }] };
+
+  it("the queue's held item first, then each kept sentence, with the server's words and answers", () => {
+    const lines = unsureLines({ unsure, kept: [kept] });
+    expect(lines.map((l) => l.ref)).toEqual([{ item_id: "q7" }, { kept_id: "k1" }]);
+    expect(lines[0].words).toBe(unsure.words);
+    expect(lines[1].actions.map((a) => a.label)).toEqual(["Send again", "Leave it"]);
+    expect(unsureLines(null)).toEqual([]);
+  });
+
+  it("the old banner only for an unconfirmed send with no queue item and nothing kept", () => {
+    const unc = { outcome: "unconfirmed" as const, via: "message", at: 1, text: "hi" };
+    expect(plainUnconfirmed({ unconfirmed: unc })).toBe(unc);
+    expect(plainUnconfirmed({ unconfirmed: { ...unc, item_id: "q7" }, unsure })).toBeNull();
+    expect(plainUnconfirmed({ unconfirmed: unc, kept: [kept] })).toBeNull();
+  });
+
+  it("the queue tab answers each with its own buttons, and takes the queue state back", () => {
+    expect(QUEUE).toContain("{unsureLines(state).map((u) => (");
+    expect(QUEUE).toContain("onClick={() => answer(u, a.op)}");
+    expect(QUEUE).toContain("await answerUnsure(title, u, op)");
+  });
+
+  it("a send that did not go but was kept says so, on the desk and on the phone", () => {
+    const keptErr = new ApiError(409, "the queue is full", { error: "the queue is full", kept: true });
+    expect(keptOnError(keptErr)).toBe(true);
+    expect(keptOnError(new ApiError(409, "no", { error: "no" }))).toBe(false);
+    expect(sendFailedLine(keptErr)).toBe("Send failed: the queue is full. " + KEPT_LINE);
+    expect(KEPT_LINE).toBe("Kept on the session: Send again from Needs you");
+    expect(QUEUE).toContain("toast(sendFailedLine(err));");
+    expect(SEND_PROMPT).toContain('(keptOnError(err) ? ". " + KEPT_LINE : "")');
+    expect(MOBILE).toContain('var KEPT_LINE = "Kept on the session: Send again from Needs you";');
+    expect(MOBILE.match(/keptTail\((?:x\.)?j\)/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the row says the first one in the server's words and opens Needs you", () => {
+    const st = (o: Partial<Instance>) => rowStatus(inst(o) as Instance, ss(o));
+    const r = st({ activity: "idle", queue: { pending: 1, enabled: true, loop: false, wait_for_limit: false, limited_until: 0, unsure } as Instance["queue"] });
+    expect(r.line).toBe(unsure.words);
+    expect(r.needsYou).toBe(true);
+    const k = st({ activity: "idle", queue: { pending: 0, enabled: true, loop: false, wait_for_limit: false, limited_until: 0, kept: [kept] } as Instance["queue"] });
+    expect(k.line).toBe(kept.words);
+    expect(st({ activity: "idle" }).line).toBe("");
   });
 });
 

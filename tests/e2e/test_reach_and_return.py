@@ -9,6 +9,7 @@ vendor's CLI.
 * a hand edit lands in the worktree, the Diff tab shows it, and the agent
   reads one line about it with its next prompt (typed into its terminal);
 * an edit made in the second the Diff tab opens is shown too;
+* a Diff tab that cannot follow the worktree says so, and catches up;
 * a 20,000-line file opens and jumps to its end without a long frame;
 * Open in my editor runs the editor on that file at that line;
 * the checks strip's failed check and new review thread arrive without a
@@ -253,6 +254,46 @@ def test_an_edit_made_as_the_diff_tab_opens_is_shown(mf_server, page, open_app):
     expect(
         pane.locator(".pane-diff-inner", has_text="line 9 edited just after")
     ).to_be_visible(timeout=10_000)
+
+
+def test_a_diff_tab_that_cannot_follow_says_so_and_catches_up(
+    mf_server, page, open_app
+):
+    """The open Diff tab follows the worktree by asking for its stamp. One
+    failed ask used to end that for good, and the tab then sat on an old
+    diff without a word. Now it says it is not following, asks again (less
+    often), and once answered shows what changed meanwhile."""
+    wt, pane = _ready(page, mf_server, open_app, {"src/app.py": APP})
+    _changed_app(wt)
+    expect(pane.locator("button.tile-tab[data-tab='diff']")).to_contain_text(
+        "1", timeout=30_000
+    )
+    asks = {"n": 0}
+
+    def _stamp(route):
+        asks["n"] += 1
+        if asks["n"] <= 2:
+            route.fulfill(status=500, body='{"error": "busy"}')
+        else:
+            route.continue_()
+
+    page.route("**/diff-stamp", _stamp)
+    _no_dialog(page)
+    _diff_tab(pane)
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 20 CHANGED by the agent")
+    ).to_be_visible(timeout=15_000)
+    note = pane.locator(".diff-follow-off")
+    expect(note).to_have_text("Not following edits now", timeout=10_000)
+    text = (wt / "src" / "app.py").read_text()
+    (wt / "src" / "app.py").write_text(
+        text.replace("line 9 of the app", "line 9 edited while not followed")
+    )
+    expect(
+        pane.locator(".pane-diff-inner", has_text="line 9 edited while not followed")
+    ).to_be_visible(timeout=20_000)
+    expect(note).to_have_count(0)
+    assert asks["n"] >= 3, asks
 
 
 def test_a_20000_line_file_opens_without_freezing(mf_server, page, open_app):

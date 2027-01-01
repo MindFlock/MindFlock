@@ -163,6 +163,16 @@ before any other card, even in the moment before the server lists its ask.
   did not finish: the card reads "Stopped at your No: 3 files changed, not
   committed yet", and its list row and the phone's list say "Stopped at
   your No".
+- A sentence you sent that may not have reached its agent (the session was
+  paused, MindFlock stopped while typing it, or it couldn't confirm it
+  arrived) gets a card in **Waiting on you**, on the page and the phone:
+  "Your message didn't reach the agent, and nothing was typed." with your
+  words, **Send again** (it goes into the session's queue, typed when the
+  agent is ready; a click, never Y) and **Leave it** or **It arrived** (off
+  the list; nothing is typed). The session's row says the same sentence,
+  its Queue tab has the same two buttons, and a send that failed in the
+  send box, the top box or on the phone says "Kept on the session: Send
+  again from Needs you". Renaming the session keeps it.
 - **Every Needs you card reads in one order, top to bottom**, on the page and
   on the phone: the project its session serves, in one quiet line (its name
   and which point of the finish line the answer moves, "proposed point 2 of
@@ -962,7 +972,8 @@ output, a diff that finished loading and what a poll brought wait, and are
 drawn the moment the press ends, as on Home. That includes the terminal's
 rows redrawn for output that arrived just before the press (each scroll
 redraws them through the selection layer), so a slow phone loses no tap
-on ^C while a command prints. From a diff file, **Read the
+on ^C while a command prints, and the keyboard opening or closing under a
+press: the terminal takes its new size as the finger comes up. From a diff file, **Read the
 whole file** (the row at its top) opens the file at its first change: find
 in it, go to a line, or search all files; its lines wrap under their
 numbers. Back, or its ‹, returns to the same diff file.
@@ -2551,7 +2562,11 @@ the API (including the friendly 400 in this case) surface as toasts.
   two of an edit while it is on screen (it asks `…/diff-stamp` every 1.2 s,
   `lib/diffLive.ts`; a hidden tab or window asks nothing; its first ask goes
   out as the tab opens, so an edit in that first second is not taken for
-  where the tab stands), on a hand edit saved in the file view, and on **↻**. A diff
+  where the tab stands), on a hand edit saved in the file view, and on **↻**.
+  When it cannot follow (an ask failed, or the folder cannot be fingerprinted
+  now) the toolbar says *Not following edits now* and it asks again, less
+  often (30 s at most); answered, it shows what changed meanwhile. Only a
+  server without the route ends the watch. A diff
   past 2,500 lines draws only the files near the view (each other file holds
   an empty box of its height), so a 200-file diff opens and scrolls like a
   small one; a note's jump draws its file first. Each
@@ -3740,6 +3755,10 @@ done: open the PR (…)*), not again as *Shipping failed on …*. It says its
 reason (*Shipping failed on release-notes: failed
 to open a pull request: gh: not available*), and its **Open** puts the session
 it is about in front, even from Needs you (`EventToasts` `openSession`).
+An answer on a card is one toast from the press to what it really did
+(`lib/answerToast`). A later step of an earlier answer (*Pushed …*, *PR
+opened for …*) never takes the place of the answer you just pressed: it
+waits in the bell, so the toast you are reading does not leave and come back.
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
@@ -5575,7 +5594,10 @@ latest main`) send the same words to each.
    from 40, and a 25 ms tail bar passed or failed by the runner's load).
    Lines up to 40 characters have only the second bar: their middle line
    is mostly the web framework. A passing run reports its room in its
-   warnings summary. Each session's words are kept between
+   warnings summary. The tail is the long lines (84 to 149 words): each is
+   ranked about 14 times (its pieces, with and without a project's name),
+   so its work grows with its words. Fewer ranks per line is the known
+   lever; per-line memos of what is already cached measured nothing. Each session's words are kept between
    lines and indexed; within a typed line its ranks, names, candidates and
    routes are worked out once; a rank's reasons and facts only when read;
    a long pasted brief goes as one piece; the store is read once while it

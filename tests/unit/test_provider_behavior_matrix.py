@@ -92,14 +92,22 @@ _LAUNCH = [
         + "; fi",
         "OPENCODE_DISABLE_AUTOUPDATE=true opencode --auto",
     ),
-    # cline resume needs a session id, so it relaunches fresh; no skip flag.
-    ("cline", "cline -i", "cline -i", "cline -i"),
+    # cline resume needs a session id, so it relaunches fresh. Its tools
+    # auto-approve by default, so a session that asks turns that off and
+    # skip-permissions turns it back on after it.
+    (
+        "cline",
+        "cline -i --auto-approve false",
+        "cline -i --auto-approve false",
+        "cline -i --auto-approve false --auto-approve true",
+    ),
     # goose's chat lives under the `session` subcommand; resume is `-r`.
     (
         "goose",
         "goose session",
         "goose session -r || if [ $? -eq 137 ]; then (exit 137); else goose session; fi",
-        "goose session",
+        # GOOSE_MODE=auto is goose's skip-all-prompts switch (no flag).
+        "GOOSE_MODE=auto goose session",
     ),
 ]
 

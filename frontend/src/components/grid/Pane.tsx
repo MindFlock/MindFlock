@@ -7,6 +7,7 @@
  * session. Terminals are adopted from lib/terminals' registry so they never
  * remount with the pane. */
 
+import { lacks } from "../../lib/capabilities";
 import { gateCover } from "../../lib/waitWhy";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Instance } from "../../api/types";
@@ -891,7 +892,7 @@ function PaneImpl({
             ) : inst.waking ? (
               <>
                 <p>Waking its agent…</p>
-                <p className="muted">It carries on with the same conversation.</p>
+                <p className="muted">{lacks(inst.provider, "resume") || "It carries on with the same conversation."}</p>
               </>
             ) : inst.provisioned ? (
               <>

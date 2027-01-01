@@ -56,8 +56,10 @@ export function CornerStack({ slots }: { slots: Partial<Record<CornerSlotId, Rea
         // A slot whose panel drew nothing, or only an empty box (the toast
         // stack with no toast), wants no room.
         const h = panel && panel.childElementCount + (panel.textContent || "").trim().length > 0 ? el.offsetHeight : 0;
-        // A toast with an Undo always gets a place (lib/cornerStack).
-        const undo = !!panel?.querySelector(".ui-toast.has-action");
+        // A toast with an Undo always gets a place (lib/cornerStack), and so
+        // does an answer's own toast (ui/Toast isAnswerToast): the person
+        // just pressed it, and it no longer waits its way into the bell.
+        const undo = !!panel?.querySelector('.ui-toast.has-action, .ui-toast[data-toast-id^="answer:"]');
         return { id: el.dataset.slot as CornerSlotId, h, w: el.offsetWidth, undo };
       });
       const css = getComputedStyle(host);

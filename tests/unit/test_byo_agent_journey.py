@@ -47,7 +47,7 @@ def _no_overrides(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     "name, exe, command",
     [
-        ("cline", "cline", "cline -i"),
+        ("cline", "cline", "cline -i --auto-approve false"),
         ("goose", "goose", "goose session"),
         ("aider", "aider", "aider"),
         ("opencode", "opencode", "opencode"),

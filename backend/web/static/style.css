@@ -21069,8 +21069,11 @@ details.fl-group-waiting > summary {
   color: var(--text);
 }
 .corner-card[data-fold="true"] .corner-title {
-  flex-shrink: 0;
+  flex: 0 1 auto;
   max-width: 40%;
+}
+.corner-card[data-fold="true"] .corner-head > .btn {
+  flex: none;
 }
 .corner-card[data-size="small"] {
   width: 300px;
@@ -34223,6 +34226,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .diff-toolbar .diff-reload:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.diff-toolbar .diff-follow-off {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
 }
 .pane-head .tabs button.map-tab:not(.active) .map-badge.rz-breach {
   background: rgba(222, 97, 62, 0.2);
@@ -52899,6 +52907,9 @@ span.acct-grip {
   row-gap: var(--s2);
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
+}
+.home-entry:nth-last-child(-n + 12) {
+  content-visibility: visible;
 }
 .home-entry.is-current {
   outline: 2px solid var(--focus-ring);

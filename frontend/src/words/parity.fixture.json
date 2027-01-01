@@ -1064,6 +1064,35 @@
    }
   },
   {
+   "id": "c35",
+   "kind": "unsent",
+   "glyph": "k-question",
+   "band": "blocked",
+   "session": {
+    "title": "billing-export"
+   },
+   "subject": "billing-export",
+   "since": 1798300000,
+   "headline": "Sent? MindFlock couldn't confirm this message reached the agent: Send again, or say It arrived.",
+   "short": "Did your message arrive?",
+   "ref": "session:billing-export",
+   "look_at": {
+    "text": "Split the export by month and keep the old endpoint working"
+   },
+   "yes": {
+    "label": "Send again",
+    "effect": "MindFlock types it into the agent once more, when it is ready",
+    "op": "yes",
+    "careful": true
+   },
+   "no": {
+    "label": "It arrived",
+    "effect": "Off the list; nothing is typed",
+    "op": "no",
+    "note_required": false
+   }
+  },
+  {
    "id": "c36",
    "kind": "home_held",
    "glyph": "k-question",

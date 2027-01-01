@@ -6,7 +6,7 @@
  * file's sink, and each of those calls becomes a ui/Toast item here. Before
  * that (a test, a page with no stack) lib/toast draws its own slots. */
 
-import { TOAST_ACTION_MS, TOAST_MAX, TOAST_MS, toastStore, type ToastInput, type ToastStore } from "../components/ui/Toast";
+import { TOAST_ACTION_MS, TOAST_MAX, TOAST_MS, isAnswerToast, toastStore, weighty, type ToastInput, type ToastStore } from "../components/ui/Toast";
 import type { IconName } from "../icons";
 import { looksLikeError, setToastSink, type ToastOpts } from "./toast";
 
@@ -64,6 +64,7 @@ export function toastInput(msg: string, o: LookOpts = {}): ToastInput {
       : undefined;
   return {
     ...(o.id ? { id: o.id } : {}),
+    ...(o.press ? { press: true } : {}),
     // The answer to something done here: never lost in the bell unseen
     // (components/bars/items/notice).
     said: true,
@@ -92,14 +93,16 @@ export function cornerCardUp(): boolean {
  * an Undo or a failure is never dropped (ui/Toast puts it in the bell). */
 export function showToast(input: ToastInput, store: ToastStore = toastStore, card: boolean = cornerCardUp()): string {
   const shown = store.shown();
-  if (card && !input.action && !(input.id && shown.some((t) => t.id === input.id))) return store.toBell(input, "card");
+  // An answer's own toast shows whatever is up: the person just pressed it.
+  if (card && !input.action && !isAnswerToast(input.id) && !(input.id && shown.some((t) => t.id === input.id))) return store.toBell(input, "card");
   if (input.id && shown.some((t) => t.id === input.id)) return store.show(input);
   const same = shown.find((t) => t.title === input.title && (t.message || "") === (input.message || ""));
   if (same) return store.show({ ...input, id: same.id });
   if (shown.length >= TOAST_MAX) {
     // Never a failure the person has not dismissed: with only those and
     // Undos up, the newest folds into the bell (ui/Toast).
-    const old = shown.find((t) => !t.action && !t.stays);
+    // nor an answer's own toast (ui/Toast weighty).
+    const old = shown.find((t) => !weighty(t));
     if (old) store.dismiss(old.id);
   }
   return store.show(input);

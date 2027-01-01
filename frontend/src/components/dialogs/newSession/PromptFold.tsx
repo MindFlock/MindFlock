@@ -139,11 +139,14 @@ export function TaskField({
 export function PlanFirstRow({
   prompt,
   planOk,
+  planWhy = "",
   planFirst,
   setPlanFirst,
 }: {
   prompt: string;
   planOk: boolean;
+  /** Why this agent can't (lib/capabilities `plan`), "" when not known. */
+  planWhy?: string;
   planFirst: boolean;
   setPlanFirst: Set<boolean>;
 }) {
@@ -155,8 +158,7 @@ export function PlanFirstRow({
         planOk
           ? "Before any edit, the agent lists the files it will change and why, then waits. Review it " +
             "on the session's Map tab and press Go."
-          : "Only an agent that can declare a plan gets the Map's plan review and Go button — pick Claude " +
-            "for Plan first."
+          : planWhy || "Only an agent that can declare a plan gets the Map's plan review and Go button."
       }
     >
       <input
@@ -169,7 +171,7 @@ export function PlanFirstRow({
       Plan first{" "}
       <span className="muted">
         {!planOk
-          ? "(needs an agent with plan support — Claude)"
+          ? "(" + (planWhy || "needs an agent with plan support") + ")"
           : prompt.trim()
             ? "— the agent lists the files it will change and waits for your OK (Map tab)"
             : "— needs a task: the agent lists the files it will change and waits for your OK"}

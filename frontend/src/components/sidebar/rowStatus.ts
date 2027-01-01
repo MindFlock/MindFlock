@@ -16,6 +16,7 @@ import { heardLine, quietRow } from "../../lib/deviceHeard";
 import { shipOutcomeOf } from "../../lib/shipOutcome";
 import { workSays } from "../../lib/workOpen";
 import type { CardLine } from "../../lib/oneList";
+import { lacksWords, cachedProviders, type ProviderCaps } from "../../lib/capabilities";
 import { APPROVAL_LABEL, ASLEEP_REVIEW_LINE, fmtClock, readyToCheckOf, SIGN_IN_LABEL, START_FAILED_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
@@ -92,11 +93,27 @@ function askWords(inst: AskRow): { detail: string; line: string } {
   return { detail: q ? lower(q) : "asks a question", line: q || "Answer its question" };
 }
 
+/** The words of the first sentence that may not have reached the agent:
+ * the queue's held item, then the kept ones; "" for none. */
+export function unsureWords(inst: Partial<Pick<Instance, "queue">>): string {
+  const q = inst.queue;
+  if (!q) return "";
+  if (q.unsure && q.unsure.words) return oneLine(q.unsure.words);
+  const k = (q.kept || []).find((x) => x && x.words);
+  return k ? oneLine(k.words) : "";
+}
+
 type FlightLite = { state?: string; reason?: string; step?: { title?: string; state?: string } | null };
 
 /** The row's status. `noAgent` is the agent-blocked reading (not installed
  * here, not signed in), which wins over everything: nothing starts. */
-export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null, card?: CardLine | null): RowStatus {
+export function rowStatus(
+  inst: Partial<Instance>,
+  ss: SessionState,
+  noAgent?: AgentBlock | null,
+  card?: CardLine | null,
+  providers: readonly ProviderCaps[] = cachedProviders()
+): RowStatus {
   // The icon and the word are the state's, from the table; a word passed in
   // only adds to it ("Waits its turn · 2 ahead", "Waits · 3:40 pm").
   const out = (state: StateId, word: string = stateWord(state), detail = "", needsYou = false, line = ""): RowStatus => ({
@@ -203,6 +220,12 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   // (judge 8 daily 5; backend core.decisions `session_line`), never calmer:
   // "PR didn't open" (Failed), "Landed", "Ready for a PR". The card's state
   // and the ship's own words when both tell of the same failure.
+  // A sentence that may not have reached its agent (backend
+  // core/send_outcome: the queue's held item, or one kept in no queue): the
+  // row says it in the server's words, the first one, and opens Needs you
+  // at its card (Send again / It arrived).
+  const unsure = unsureWords(inst);
+  if (unsure) return out(card && card.state !== "landed" ? card.state : "asks", undefined, lower(unsure), true, unsure);
   if (card && card.state !== "landed") {
     const said = card.state === "failed" && shipped && !shipped.ok ? shipped.line : card.word;
     return out(card.state, undefined, card.state === "failed" ? lower(said) : "", true, said);
@@ -224,6 +247,11 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   if (shipped) return shipped.ok ? out("idle", undefined, lower(shipped.line), false, shipped.line) : out("failed", undefined, lower(shipped.line), true, shipped.line);
   if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
   if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
+  // An agent whose screen MindFlock doesn't read for a question (34 of the
+  // 44: lib/capabilities `activity`): idle may be waiting on you, so the
+  // row says what it can't know instead of "ready for your next message".
+  const unread = lacksWords(providers, inst.provider, "activity");
+  if (unread) return out("idle", undefined, lower(unread), false, unread);
   // Honest end states: an end the agent never reported is not a plain idle.
   if (ss.end === "unconfirmed") return out("idle", undefined, "can't confirm it finished");
   if (ss.uncommitted) {

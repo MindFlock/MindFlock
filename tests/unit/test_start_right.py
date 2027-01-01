@@ -82,6 +82,34 @@ def test_the_held_out_set_errs_only_toward_just_starting(capsys):
     assert rep["right"] >= 18
 
 
+def test_the_fresh_held_out_lines_never_call_a_small_one_a_feature(capsys):
+    """Eight lines written for update 5 by a writer who had not seen the
+    rule; blind they scored 7/8 (see the fixture's "about")."""
+    rep = sr.corpus_report(_items("start_right_holdout_fresh.json"))
+    with capsys.disabled():
+        print(
+            "\nstart-right fresh held out: %(right)d/%(total)d right, "
+            "%(small_called_feature)d small called feature, "
+            "%(feature_called_small)d feature called small" % rep
+        )
+    assert rep["total"] == 8
+    assert rep["small_called_feature"] == 0, rep["misses"]
+
+
+def test_words_saying_it_is_small_count():
+    """ "just the button, the theme already exists": the person says it is
+    small, and unsure errs small. Saying a feature plainly stays a feature."""
+    assert (
+        sr.size(
+            "can you add a dark-mode toggle to the existing header, just the "
+            "button, the theme already exists"
+        )["size"]
+        == sr.SMALL
+    )
+    assert sr.size("add a dark-mode toggle to the header")["size"] == sr.FEATURE
+    assert sr.size("Add dark mode")["size"] == sr.FEATURE
+
+
 def test_sizing_calls_no_model_and_reads_no_disk(monkeypatch):
     def boom(*a, **k):
         raise AssertionError("no model, no process, no file on the typing path")
@@ -880,6 +908,27 @@ def test_a_screen_named_as_the_place_is_not_a_screen_to_make():
         "This looks like a feature: a screen"
     )
     assert sr.size(FEATURE)["size"] == sr.FEATURE
+
+
+def test_a_part_noun_naming_another_thing_is_not_a_part_to_make():
+    """ "the export button", "a log line", "the sync job": the button, the
+    line, an existing job, not an export, a log or a connection to build
+    (the lead's corpus siblings of the dashboard spinner). A part that is
+    the thing made still counts."""
+    for t in (
+        "Add a tooltip to the export button on the reports page",
+        "Add a log line when the nightly backup starts",
+        "add a log line when the sync job starts",
+    ):
+        assert sr.size(t)["size"] == sr.SMALL, t
+    assert sr._parts("add a log line when the sync job starts") == {}
+    assert sr.size("build the search page with filters")["size"] == sr.FEATURE
+    assert sr._parts("add an export to csv") == {"flow": 1}
+    got = sr.size(
+        "add a webhook system: users register URLs, we sign and retry "
+        "deliveries, and show a delivery log"
+    )
+    assert got["size"] == sr.FEATURE
 
 
 def test_add_dark_mode_sizes_as_a_feature():

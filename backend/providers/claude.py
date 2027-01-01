@@ -863,6 +863,11 @@ class ClaudeProvider(BaseProvider):
 
         return dialogs.parse_claude(screen_text)
 
+    def dialog_kinds(self) -> tuple:
+        from . import dialogs
+
+        return tuple(dialogs.LAYOUT_KINDS["claude"])
+
     def input_holds(self, screen_text: str, sent: str) -> Optional[bool]:
         # The input box is the last pair of full-width rules on the screen,
         # with the prompt glyph opening its first row:

@@ -53,6 +53,11 @@ __all__ = [
     "set_flags",
     "peek_next",
     "record_sent",
+    "mark_unsure",
+    "clear_unsure",
+    "unsure_item",
+    "UNSURE_SENDING",
+    "UNSURE_UNCONFIRMED",
     "prune",
     "all_titles",
 ]
@@ -86,8 +91,14 @@ def queue_path() -> str:
 # request's ``say``, kept until the prompt actually goes in; an item without
 # it (every entry from before the field existed) reads as false. An item's
 # ``carries: true`` (also written only when true) marks a line that carries
-# the conversation on (see :func:`enqueue`'s ``carries``). Everything
-# defaults sanely when absent.
+# the conversation on (see :func:`enqueue`'s ``carries``). An item's
+# ``unsure: {"at", "why", "via"}`` (written only while it applies) says
+# MindFlock may already have typed it: ``why`` "sending" (the typing began
+# and its outcome was never written: the server stopped mid-send) or
+# "unconfirmed" (typed, Enter pressed, the text never seen in the input box).
+# Such an item is never typed again by itself (:func:`peek_next` holds the
+# queue on it): evidence that it arrived, or the person, settles it
+# (core.queue_driver.resolve_unsure). Everything defaults sanely when absent.
 def _load() -> dict:
     return read_json(queue_path(), {}, expect=dict)
 
@@ -140,6 +151,9 @@ def _normalize(entry) -> dict:
                     if it.get("carries") is True:
                         # Carries the conversation on (see enqueue).
                         item["carries"] = True
+                    unsure = _unsure_of(it.get("unsure"))
+                    if unsure:
+                        item["unsure"] = unsure
                     items.append(item)
             e["items"] = items[:_MAX_ITEMS]
         e["loop"] = bool(entry.get("loop", False))
@@ -158,6 +172,26 @@ def _normalize(entry) -> dict:
             # user's own toggle.
             e["held"] = True
     return e
+
+
+#: ``unsure.why``: the typing began and its outcome was never written.
+UNSURE_SENDING = "sending"
+#: ``unsure.why``: typed and Enter pressed, the text never seen in the box.
+UNSURE_UNCONFIRMED = "unconfirmed"
+_UNSURE_WHYS = (UNSURE_SENDING, UNSURE_UNCONFIRMED)
+
+
+def _unsure_of(raw) -> Optional[dict]:
+    """A stored ``unsure`` mark, canonical, or None (absent or unreadable).
+    An unknown ``why`` reads as "sending": the cautious reading, held."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        at = float(raw.get("at") or 0.0)
+    except (TypeError, ValueError):
+        at = 0.0
+    why = raw.get("why") if raw.get("why") in _UNSURE_WHYS else UNSURE_SENDING
+    return {"at": at, "why": why, "via": str(raw.get("via") or "queue")}
 
 
 # IDs must be stable but not depend on Date.now()/random (those are fine here —
@@ -404,12 +438,71 @@ def set_flags(
 def peek_next(title: str) -> Optional[dict]:
     """The item that would be sent next, without mutating the queue.
 
-    Returns ``None`` when the queue is empty or draining is disabled.
+    Returns ``None`` when the queue is empty or draining is disabled, and
+    while any item is ``unsure`` (MindFlock may already have typed it): the
+    queue waits for the evidence or the person's answer, so nothing is typed
+    twice and nothing overtakes a sentence that may not have arrived.
     """
     entry = get_state(title)
     if not entry["enabled"] or not entry["items"]:
         return None
+    if any(it.get("unsure") for it in entry["items"]):
+        return None
     return entry["items"][0]
+
+
+def mark_unsure(
+    title: str,
+    item_id: str,
+    why: str,
+    via: str = "queue",
+    now: Optional[float] = None,
+) -> Optional[dict]:
+    """Mark ``item_id`` as possibly typed already (``why``: "sending" just
+    before the keys go in, "unconfirmed" after a send never seen in the
+    box). Written to disk before it returns, so a server that stops right
+    after still knows. Returns the marked item, or None when it is gone.
+    Raises when the store can't be written: the caller types nothing then."""
+    mark = {
+        "at": time.time() if now is None else float(now),
+        "why": why if why in _UNSURE_WHYS else UNSURE_SENDING,
+        "via": str(via or "queue"),
+    }
+    with _LOCK:
+        data = _load()
+        entry = _normalize(data.get(title))
+        for it in entry["items"]:
+            if it["id"] == item_id:
+                it["unsure"] = mark
+                data[title] = entry
+                _save(data)
+                return dict(it)
+        return None
+
+
+def clear_unsure(title: str, item_id: str) -> Optional[dict]:
+    """Drop ``item_id``'s ``unsure`` mark: it is an ordinary queued item
+    again, typed by the drain in its turn (the send did not happen, or the
+    person chose Send again). Returns the item, or None when it is gone."""
+    with _LOCK:
+        data = _load()
+        entry = _normalize(data.get(title))
+        for it in entry["items"]:
+            if it["id"] == item_id:
+                if it.pop("unsure", None) is not None:
+                    data[title] = entry
+                    _save(data)
+                return dict(it)
+        return None
+
+
+def unsure_item(title: str) -> Optional[dict]:
+    """The first item MindFlock may already have typed (``unsure``), or
+    None."""
+    for it in list_queue(title):
+        if it.get("unsure"):
+            return it
+    return None
 
 
 def record_sent(title: str, item_id: str) -> dict:

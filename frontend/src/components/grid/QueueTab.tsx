@@ -12,8 +12,8 @@ import { instApi } from "../../api/client";
 import { fmtDurationShort } from "../../lib/format";
 import { displayName } from "../../state/store";
 import { toast } from "../../lib/toast";
-import { CHECK_SESSION_LABEL, checkSession, toastUnconfirmed, unconfirmedLine } from "../../lib/sendOutcome";
-import type { UnconfirmedSend } from "../../api/types";
+import { CHECK_SESSION_LABEL, answerUnsure, checkSession, plainUnconfirmed, sendFailedLine, toastUnconfirmed, unconfirmedLine, unsureLines, type UnsureLine } from "../../lib/sendOutcome";
+import type { KeptSentence, UnconfirmedSend, UnsureAction, UnsureSend } from "../../api/types";
 import { heldQueuedText, heldWasQueued, isHeldRefusal } from "../../lib/heldOffline";
 import { dropIndex, hoverSlot, reorderItems } from "./queueDnd";
 import { promptsFromFile } from "./queueImport";
@@ -36,6 +36,10 @@ interface QueueStatePayload {
   limited_until?: number;
   /** The newest send that couldn't be confirmed (lib/sendOutcome). */
   unconfirmed?: UnconfirmedSend | null;
+  /** The item held because it may not have reached the agent, and the
+   * person's sentences kept in no queue: each with Send again / It arrived. */
+  unsure?: UnsureSend | null;
+  kept?: KeptSentence[];
 }
 
 const queueCache = new Map<string, QueueStatePayload>();
@@ -115,6 +119,25 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
   );
 
   const flags = (f: Record<string, unknown>) => mutate("/queue/flags", { json: f });
+
+  // Send again / It arrived on a sentence that may not have reached the
+  // agent: the answer comes back as the queue's state.
+  const [answering, setAnswering] = useState(false);
+  const answer = async (u: UnsureLine, op: UnsureAction["op"]) => {
+    setAnswering(true);
+    try {
+      const st = (await answerUnsure(title, u, op)) as QueueStatePayload;
+      if (st && typeof st === "object" && "items" in st) {
+        setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
+        setState(st);
+      } else reload();
+    } catch (err) {
+      toast(sendFailedLine(err));
+      reload();
+    } finally {
+      setAnswering(false);
+    }
+  };
 
   // Revalidate on activation + refresh every 15s while active.
   useEffect(() => {
@@ -222,7 +245,8 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
         reload();
         return;
       }
-      toast("Send failed: " + ((err as Error).message || ""));
+      toast(sendFailedLine(err));
+      reload();
     }
   };
   const addText = async () => {
@@ -465,10 +489,21 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
         <div className={statusCls}>
           {statusIcon && <><Icon name={statusIcon} size={12} />{" "}</>}{statusText}
         </div>
-        {state.unconfirmed ? (
+        {unsureLines(state).map((u) => (
+          <div key={u.key} className="queue-status queue-unconfirmed queue-unsure" role="status">
+            <span aria-hidden="true">◌ </span>
+            {u.words}{" "}
+            {u.actions.map((a) => (
+              <button key={a.op} type="button" className="btn btn-secondary btn-sm" disabled={answering} onClick={() => answer(u, a.op)}>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        ))}
+        {plainUnconfirmed(state) ? (
           <div className="queue-status queue-unconfirmed" role="status">
             <span aria-hidden="true">◌ </span>
-            {unconfirmedLine(state.unconfirmed)}{" "}
+            {unconfirmedLine(plainUnconfirmed(state)!)}{" "}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => checkSession(title)}>
               {CHECK_SESSION_LABEL}
             </button>

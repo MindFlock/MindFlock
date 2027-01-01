@@ -148,6 +148,14 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
 }
+/* The newest entries, the ones on screen when Home opens (the thread ends at
+   the field): always drawn. Under content-visibility one could be laid out
+   at its 120 px stand-in first and then shrink to its real height, and the
+   line being read jumped (round8's answer line, 19 px). The long tail above
+   keeps the saving. */
+.home-entry:nth-last-child(-n + 12) {
+  content-visibility: visible;
+}
 .home-entry.is-current {
   outline: 2px solid var(--focus-ring);
   outline-offset: var(--s1);

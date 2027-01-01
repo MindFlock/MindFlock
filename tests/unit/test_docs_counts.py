@@ -33,6 +33,8 @@ SCREEN_READ = {
     "cline",
     "goose",
     "copilot",
+    "gemini",
+    "qwen",
 }
 
 

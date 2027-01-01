@@ -436,6 +436,26 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         rec["idle_since"] = None
         return False
     text = guarded
+    # Written down BEFORE the keys go in: "being typed". A server that stops
+    # between the keys and the record below finds the mark on its next start
+    # and holds the item for the person (Send again / It arrived) instead of
+    # typing it a second time. A mark that can't be written types nothing:
+    # an item whose send can't be recorded would be typed again next pass.
+    try:
+        if (
+            _prompt_queue.mark_unsure(title, nxt["id"], _prompt_queue.UNSURE_SENDING)
+            is None
+        ):
+            return False  # removed between the peek and now
+    except Exception as err:  # noqa: BLE001 — the queue file can't be written
+        rec["idle_since"] = None
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "[MONITORING] queue for %s holds: can't record a send (%v)",
+                title,
+                err,
+            )
+        return False
     typed = srv._voice_say(inst, title, text) if say else text
     # A hand edit saved in the file view rides in front (core.hand_edits).
     typed, told_edits = _hand_edits.ride(title, typed)
@@ -447,17 +467,33 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         _hand_edits.put_back(title, told_edits)
         if say:
             srv._voice_say_cancel(title)
+        # Nothing was typed: an ordinary queued item again, retried later.
+        try:
+            _prompt_queue.clear_unsure(title, nxt["id"])
+        except Exception:  # noqa: BLE001 — the mark holds it: safe either way
+            pass
         return False
-    # Sent or UNCONFIRMED (the text never showed in the input box before the
-    # Enter): either way it is popped and never typed again by itself — a
-    # resend could run it twice. Unconfirmed is shown on the Queue tab.
+    # SENT: popped. UNCONFIRMED (the text never showed in the input box
+    # before the Enter): KEPT in the queue, marked, and never typed again by
+    # itself — a resend could run it twice. The queue waits on it until the
+    # agent is seen working after it, its transcript shows it, or the person
+    # answers (resolve_unsure); the row and Needs you say so meanwhile.
     outcome = _send_outcome.take()
     _send_outcome.record(title, outcome, "queue", nxt["text"])
     # A first prompt left sitting in the input box gets ONE more Enter (never
     # a retype): the CLI was still drawing when the first Enter landed.
     if first and _types_first_prompt(inst):
         _start_thread(_confirm_submitted, name, typed, getattr(inst, "Program", ""))
-    entry = _prompt_queue.record_sent(title, nxt["id"])
+    if outcome == _send_outcome.UNCONFIRMED:
+        try:
+            _prompt_queue.mark_unsure(
+                title, nxt["id"], _prompt_queue.UNSURE_UNCONFIRMED
+            )
+        except Exception:  # noqa: BLE001 — the "being typed" mark still holds it
+            pass
+        entry = _prompt_queue.get_state(title)
+    else:
+        entry = _prompt_queue.record_sent(title, nxt["id"])
     rec["armed"] = False
     rec["sent_at"] = now
     rec["sent_text"] = typed
@@ -482,6 +518,154 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         except Exception:  # noqa: BLE001
             pass
     return True
+
+
+def _squashed_tail(text: str, size: int = 40) -> str:
+    return _send_outcome._squash(text or "")[-size:]
+
+
+def _transcript_shows(inst, text: str) -> bool:
+    """Whether ``inst``'s agent transcript has ``text`` as its newest prompt
+    from the person (``BaseProvider.last_prompt_full``: a CLI whose
+    transcript MindFlock reads; None from every other). The end of the text
+    is compared, whitespace and box characters dropped: what was typed may
+    carry a hand-edit note in front. Never raises."""
+    try:
+        got = _agent_state._session_last_prompt_full(inst)
+    except Exception:  # noqa: BLE001
+        return False
+    tail = _squashed_tail(text)
+    return bool(got) and len(tail) >= 8 and tail in _send_outcome._squash(got)
+
+
+def _settle_unsure(title: str) -> bool:
+    """Let go of ``title``'s unsure queue item when there is evidence it
+    arrived: the agent was seen working after the mark
+    (``agent_state.last_worked_at``), or its transcript's newest prompt is
+    that text (:func:`_transcript_shows`; not for a looping queue, whose
+    earlier copy of the same text proves nothing). Settled is sent:
+    popped (re-appended when looping), and the record of the unconfirmed
+    send is cleared. True when it settled one. Never raises."""
+    try:
+        item = _prompt_queue.unsure_item(title)
+        if item is None:
+            return False
+        mark = item.get("unsure") or {}
+        at = float(mark.get("at") or 0.0)
+        worked = _agent_state.last_worked_at(title)
+        arrived = worked is not None and worked > at
+        if not arrived:
+            st = _prompt_queue.get_state(title)
+            inst = _server().ENGINE.instances.get(title)
+            if inst is not None and not st["loop"]:
+                arrived = _transcript_shows(inst, item["text"])
+        if not arrived:
+            return False
+        _prompt_queue.record_sent(title, item["id"])
+        _send_outcome.clear(title)
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "[MONITORING] queued prompt to %s confirmed after the send", title
+            )
+        _server()._emit_queue_changed(title)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: ``resolve_unsure``'s answers.
+RESOLVE_AGAIN = "again"
+RESOLVE_ARRIVED = "arrived"
+
+
+def resolve_unsure(title: str, op: str, item_id: str = "", kept_id: str = "") -> dict:
+    """A person's answer to a sentence that may not have reached ``title``'s
+    agent — ``POST /api/instances/{title}/unsure/{op}``:
+
+    * ``arrived`` — it did: a queue item is recorded as sent (popped, or
+      re-appended when looping); a kept sentence is forgotten.
+    * ``again`` — send it again: a queue item loses its mark and the drain
+      types it in its turn (once: the send marks it again); a kept sentence
+      goes into the queue (first in line behind the lines that carry the
+      conversation on) and is forgotten once it is there.
+
+    ``item_id`` names a queue item, ``kept_id`` a kept sentence; neither
+    means the queue's unsure item. Returns ``{"ok": True, ...}`` or
+    ``{"error": ...}`` (an unknown op or nothing to answer). Never raises."""
+    if op not in (RESOLVE_AGAIN, RESOLVE_ARRIVED):
+        return {"error": "unknown answer: say again or arrived"}
+    try:
+        if kept_id:
+            rows = {k["id"]: k for k in _send_outcome.kept(title)}
+            row = rows.get(kept_id)
+            if row is None:
+                return {"error": "nothing kept by that id"}
+            if op == RESOLVE_AGAIN:
+                try:
+                    _prompt_queue.enqueue(
+                        title,
+                        row["text"],
+                        index=0,
+                        behind_carries=row["via"] != _send_outcome.VIA_FIRST_PROMPT,
+                        person=row["via"] == _send_outcome.VIA_PERSON,
+                        carries=row["via"] == _send_outcome.VIA_FIRST_PROMPT,
+                    )
+                except Exception as err:  # noqa: BLE001 — still kept: say why
+                    return {"error": "couldn't queue it: %s" % err, "kept": True}
+            _send_outcome.drop_kept(title, kept_id)
+            _send_outcome.clear(title)
+            _server()._emit_queue_changed(title)
+            kick()
+            return {"ok": True, "op": op, "kept_id": kept_id}
+        item = None
+        if item_id:
+            item = next(
+                (it for it in _prompt_queue.list_queue(title) if it["id"] == item_id),
+                None,
+            )
+        else:
+            item = _prompt_queue.unsure_item(title)
+        if item is None:
+            return {"error": "nothing waiting for an answer"}
+        if op == RESOLVE_ARRIVED:
+            _prompt_queue.record_sent(title, item["id"])
+        else:
+            _prompt_queue.clear_unsure(title, item["id"])
+            # A fresh dwell: the drain types it on a settled idle turn.
+            rec = _QUEUE_STATE.get(title)
+            if rec is not None:
+                rec["armed"] = True
+                rec["idle_since"] = None
+        _send_outcome.clear(title)
+        _server()._emit_queue_changed(title)
+        kick()
+        return {"ok": True, "op": op, "item_id": item["id"]}
+    except Exception as err:  # noqa: BLE001
+        return {"error": str(err) or "couldn't answer"}
+
+
+def _retry_kept(title: str) -> None:
+    """A first prompt the queue refused when the session was made (core.
+    session_create: its launch could not carry it): try the queue again
+    each pass, first in line, and forget it once it is there. Never
+    raises."""
+    try:
+        for row in _send_outcome.kept(title):
+            if row.get("why") != _send_outcome.WHY_NOT_QUEUED:
+                continue
+            try:
+                _prompt_queue.enqueue(title, row["text"], index=0, carries=True)
+            except Exception:  # noqa: BLE001 — still refused: kept, shown
+                return
+            _send_outcome.drop_kept(title, row["id"])
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf(
+                    "[MONITORING] the first prompt of %s is in its queue now",
+                    title,
+                )
+            _server()._emit_queue_changed(title)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _launched_at(inst, rec: dict) -> float:
@@ -1135,6 +1319,10 @@ def _drain_one_queue(title: str) -> None:
     """One drain decision for a single session. Never raises."""
     srv = _server()
     st = _prompt_queue.get_state(title)
+    # A sentence MindFlock may already have typed holds the queue (core.
+    # prompt_queue ``unsure``); evidence that it arrived lets it go.
+    if any(it.get("unsure") for it in st["items"]) and _settle_unsure(title):
+        st = _prompt_queue.get_state(title)
     # "held": parked by its worker order — only the order loop releases it
     # (after its fence lands), even when someone switched the queue on.
     if not st["enabled"] or not st["items"] or st.get("held"):
@@ -2023,6 +2211,13 @@ def _drain_pass() -> None:
                 at=mono,
                 open=bool((held & live) - engine_live),
             )
+    # A first prompt the queue refused at create (core.session_create) goes
+    # in now if the queue takes it; it is drained in the same pass.
+    for title in _send_outcome.kept_titles():
+        if title in engine_live:
+            _retry_kept(title)
+            if title not in titles and _prompt_queue.list_queue(title):
+                titles.append(title)
     for title in titles:
         try:
             _drain_one_queue(title)

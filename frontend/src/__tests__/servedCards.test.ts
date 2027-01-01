@@ -100,7 +100,7 @@ describe("every server kind is a card in the stack", () => {
 
   it("every card the web does not draw itself is drawn from its copy, and can be answered", () => {
     const copied = fixture.cards.filter((s) => !WEB_DRAWN.has(s.kind) && s.kind !== "overlap");
-    expect(copied.map((s) => s.kind).sort()).toEqual(["account_switch", "couldnt_start", "device_takes", "finish_line", "finished", "followup", "home_confirm", "home_held", "home_interview", "live_check", "memory_move", "project_production", "setup", "share_history", "sign_in"]);
+    expect(copied.map((s) => s.kind).sort()).toEqual(["account_switch", "couldnt_start", "device_takes", "finish_line", "finished", "followup", "home_confirm", "home_held", "home_interview", "live_check", "memory_move", "project_production", "setup", "share_history", "sign_in", "unsent"]);
     for (const s of copied) {
       const c = ownCardFor(s, deck)!;
       expect(c.key).toBe("card:" + s.id);
