@@ -537,6 +537,32 @@ pytest 9 drops a directory's `conftest.py` for a file passed after another
 directory's file that itself followed one from the first, so
 `peer/a.py unit/b.py peer/c.py` runs `c.py` without the peer fixtures.
 
+**When GitHub gives no macOS runner.** Hosted macOS runners run short: a
+`test (macos-latest)` job can sit queued about 15 minutes and end
+*cancelled* with no step run and the annotation "The job was not acquired
+by Runner of type hosted even after multiple attempts". Nothing failed; no
+other job cancelled it (it is alone in its matrix, `fail-fast: false`).
+Rerun it by hand: the run's page on GitHub, **Re-run jobs › Re-run failed
+jobs**, or
+
+```bash
+run=<run id>   # gh run list --workflow CI --branch <branch>
+job=$(gh run view "$run" --json jobs -q '.jobs[] | select(.name == "test (macos-latest)") | .databaseId')
+gh run rerun "$run" --job "$job"
+```
+
+A rerun keeps the job's name, so a required `test (macos-latest)` turns
+green on it; the other jobs' results stand.
+
+*Not automated yet.* The design, for when the owner wants it: a workflow
+on `workflow_run` (CI, completed) with `actions: write` and `checks: read`
+that reads the run's jobs, finds `test (macos-latest)` concluded
+*cancelled*, reruns it with `gh run rerun <run> --job <id>` only when its
+annotation says "was not acquired" (never a run a newer push superseded),
+and stops after the run's second attempt. It checks out nothing and runs
+no pull-request code. `workflow_run` starts only from the default
+branch's copy, so it can be proven only once it is on `main`.
+
 **Native Windows** has a job of its own, `test (windows-latest)`, so the
 matrix above is not slowed down: an import smoke (`backend.cli`,
 `backend.web.server`), the Windows tests (`tests/unit/test_winmux*.py`,

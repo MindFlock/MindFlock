@@ -164,6 +164,15 @@ export function homeLeftAway(): boolean {
 // address names it). The tile is a tile like any other: not touched.
 onWentElsewhere(() => setOver(false, "away"));
 
+/** The session a send is "here" in: the grid's focused session, or none
+ * while Home is open large over the grid, where that session is not on
+ * screen (the desktop walk: a task typed over Home was held with "Not sure
+ * add-readme is on this", a session the person could not see). Home as a
+ * tile leaves the grid in view, the focused tile with it. */
+export function hereFor(focused: string | null): string | null {
+  return over ? null : focused;
+}
+
 /** Whether Home is open over the grid. */
 export function useHomeOver(): boolean {
   return useSyncExternalStore(
@@ -171,6 +180,8 @@ export function useHomeOver(): boolean {
       overSubs.add(f);
       return () => overSubs.delete(f);
     },
+    () => over,
+    // Drawn to a string (tests): the same flag.
     () => over
   );
 }

@@ -53,6 +53,13 @@ describe("its words", () => {
       "demo-app has no commits yet, so the agent's own copy would be empty.",
     );
     expect(startWords(ready)).toBe("Works in demo-app with Claude Code.");
+    // Where it is, when the server says (the desktop walk: "which my-project?").
+    expect(startWords({ ...ready, project: { ...ready.project!, shown: "~/my-project" } })).toBe(
+      "Works in demo-app (~/my-project) with Claude Code.",
+    );
+    const deep = "~/work/clients/northwind/2026/quarterly-reports/the-new-dashboard/demo-app";
+    const cut = startWords({ ...ready, project: { ...ready.project!, shown: deep } });
+    expect(cut).toBe("Works in demo-app (~/work/clients/nort\u2026s/the-new-dashboard/demo-app) with Claude Code.");
     expect(commitWords(1)).toBe("Save its 1 file as the first commit");
     expect(commitWords(3)).toBe("Save its 3 files as the first commit");
     expect(commitWords(0)).toBe("Make a first commit");

@@ -521,6 +521,15 @@ describe("each thought's place, before Send", () => {
 // --------------------------------------------------------------------------- //
 // An "@name" that is no session (newcomer judge 4, finding 4)
 // --------------------------------------------------------------------------- //
+describe("Pick one under Where should your task go?", () => {
+  it("moves the highlight to the picked session's row, so Enter sends there", () => {
+    // The desktop walk: after a pick, Enter still did what Send it said.
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain("wb.viewProps.onPick(picked);");
+    expect(box).toContain('setCursor(destAt(DEST_ORDER.indexOf("send")));');
+  });
+});
+
 describe("an @name that matches nothing", () => {
   const NAMES = ["dark-mode", "api-auth", "flaky-ci"];
 
@@ -609,7 +618,7 @@ describe("an @name that matches nothing", () => {
     expect(box).toContain("} else if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
     expect(box).toMatch(/if \(r\.kind === "dispatch"\) \{\s*(\/\/[^\n]*\s*)?if \(atWaiting\) return;/);
     // The picked session gets the line as written, picked by hand.
-    expect(box).toContain('await quickSend(t, useUi.getState().focused, [{ quote: t, to: { kind: "session", title }, picked: true }]);');
+    expect(box).toContain('await quickSend(t, hereFor(useUi.getState().focused), [{ quote: t, to: { kind: "session", title }, picked: true }]);');
   });
 });
 

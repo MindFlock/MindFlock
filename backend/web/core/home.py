@@ -329,14 +329,21 @@ def where_of(
     return (name or None), str(me.get("label") or me.get("key") or ""), True
 
 
+def _shown_computer(name: str) -> str:
+    """A computer's name as the page shows it (lib/hostName shortHost): no
+    ".local" (the desktop walk: a Needs you card offered "A new session ·
+    laptop.local" where Home said "on laptop")."""
+    return re.sub(r"\.local$", "", str(name or ""), flags=re.I)
+
+
 def _choice_label(place: dict, me: dict, label_of) -> str:
     kind = place.get("kind")
     if kind == "session":
         session, computer, _here = where_of(place, None, me, label_of)
-        return "%s · %s" % (session or "", computer)
+        return "%s · %s" % (session or "", _shown_computer(computer))
     if kind == "new":
         _s, computer, _here = where_of(place, None, me, label_of)
-        return "A new session · %s" % computer
+        return "A new session · %s" % _shown_computer(computer)
     from backend.web.core import prompt_router as _pr
 
     words = _pr.place_words(place)

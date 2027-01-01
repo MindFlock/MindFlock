@@ -318,6 +318,11 @@ def fake_assistant(monkeypatch):
     monkeypatch.setattr(ha, "_end", end)
     monkeypatch.setattr(ha, "_type", lambda text: s["typed"].append(text) or True)
     monkeypatch.setattr(ha, "_STATE", {"last_ask": 0.0, "woke_at": 0.0})
+    # An install that already started something (the first-start line is
+    # not due), unless a test says otherwise.
+    from backend.web.core import first_start as _fs
+
+    monkeypatch.setattr(_fs, "due", lambda: False)
     # Never the real agent's screen: its input box as the test draws it.
     s["box"] = "ready"
     monkeypatch.setattr(ha, "_box", lambda: s["box"])
@@ -558,6 +563,24 @@ def test_the_agents_states_and_lines(fake_assistant):
     fake_assistant.update(activity="working")
     st = ha.agent_state()
     assert st["state"] == "working" and st["line"] and st["program"] == "claude"
+
+
+def test_before_it_ever_ran_it_is_not_called_asleep(fake_assistant, monkeypatch):
+    """The desktop walk: a new install's Home said "Asleep · wakes on your
+    next message" before anything had ever run. Until the first start is
+    done or Home wakes it, the line says when it starts."""
+    from backend.web.core import first_start as fs
+
+    monkeypatch.setattr(fs, "due", lambda: True)
+    st = ha.agent_state()
+    assert (st["state"], st["line"]) == ("asleep", "Starts when you ask it something")
+    # Woken once (then asleep again): asleep, in the usual words.
+    ha._STATE["woke_at"] = 1000.0
+    assert ha.agent_state()["line"] == ha.LINES["asleep"]
+    # Something was started on this install: the usual words too.
+    ha._STATE["woke_at"] = 0.0
+    monkeypatch.setattr(fs, "due", lambda: False)
+    assert ha.agent_state()["line"] == ha.LINES["asleep"]
 
 
 def test_idle_at_a_screen_of_its_own_is_never_ready(fake_assistant, monkeypatch):

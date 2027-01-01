@@ -44,9 +44,10 @@
  * schedules too (newcomer judge 4, finding 3). */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
-import { api, ApiError } from "../../api/client";
+import { api } from "../../api/client";
 import { toast } from "../../lib/toast";
-import { sendLater } from "../omnibox/placer";
+import { quickStart } from "../home/quickSend";
+import { memoryLow } from "../home/newPlan";
 import { agentName } from "../../lib/agentNames";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { useFlightKinds, useFlightPlans } from "../../state/queries";
@@ -653,50 +654,39 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     [onDone]
   );
 
-  // Send: the toast "Sent to api-auth" with Undo for 4 s, and nothing
-  // reaches the session before then (omnibox/placer sendLater); its tile
-  // then says "You sent: …".
+  // Send: through Home (home/quickSend quickStart), an entry in its thread
+  // like Enter's. It waits its few seconds with Undo there (and in a notice
+  // while Home is away; Undo gives the words back), and nothing reaches the
+  // session before then; its tile then says "You sent: …".
   const sendTo = useCallback(
     (s: WorkSession) => {
       const viaMatch = !picked && data?.match?.title === s.title;
-      const typed = trimmed;
-      sendLater(
-        {
-          text: viaMatch ? data!.text : trimmed,
-          target: s.title,
-          how: viaMatch ? data!.match!.how : "picked",
-          reason: viaMatch ? data!.match!.why : "picked in the work box",
-          confidence: viaMatch ? data!.match!.confidence : "",
-        },
-        { onUndo: () => onUndo?.(typed) }
+      setBusy(true);
+      quickStart(viaMatch ? data!.text : trimmed, { action: "continue", to: s.title }).then(
+        () => finish({ dest: "send", title: s.title }),
+        (err) => {
+          setBusy(false);
+          setError("Couldn't send it: " + errText(err));
+        }
       );
-      finish({ dest: "send", title: s.title });
     },
-    [data, picked, trimmed, finish, onUndo]
+    [data, picked, trimmed, finish]
   );
 
   const startNew = useCallback(
     async (startAnyway = false, repoPath?: string) => {
       setBusy(true);
       try {
-        const r = await api<{ result?: { title?: string }; item?: { target?: string } }>("/api/router/send", {
-          json: { text: trimmed, new: true, repo_path: repoPath || newRepo(data, lead)?.path || undefined, start_anyway: startAnyway || undefined },
-        });
-        const title = r.item?.target || r.result?.title || "";
-        if (title && route !== JUST_THE_AGENT) {
-          try {
-            await api("/api/flights/start", { json: { title, plan_id: route } });
-          } catch (err) {
-            toast(`Started ${title}, but its route didn't start: ${errText(err)}`, { error: true });
-          }
-        }
-        toast(title ? "Started " + title : "Started a new session");
-        finish({ dest: "new", title });
+        // Through Home, as + New starts (POST /api/home/start): an entry in
+        // its thread, with the route when one is picked.
+        const repo = repoPath || newRepo(data, lead)?.path || undefined;
+        const entry = await quickStart(trimmed, { action: "new", ...(repo ? { repo } : {}), ...(route !== JUST_THE_AGENT ? { route } : {}) }, { start_anyway: startAnyway });
+        finish({ dest: "new", title: entry.legs[0]?.session || "" });
       } catch (err) {
         setBusy(false);
-        const body = err instanceof ApiError ? (err.body as { result?: { memory_confirm?: boolean; message?: string } } | null) : null;
-        if (body?.result?.memory_confirm) {
-          setConfirm({ text: (body.result.message || "This computer is short of memory") + " — start anyway?", yes: "Start anyway", go: () => void startNew(true, repoPath) });
+        const low = memoryLow(err);
+        if (low) {
+          setConfirm({ text: low + " — start anyway?", yes: "Start anyway", go: () => void startNew(true, repoPath) });
           return;
         }
         setError("Couldn't start it: " + errText(err));

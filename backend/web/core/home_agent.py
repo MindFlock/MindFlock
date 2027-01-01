@@ -315,6 +315,10 @@ LINES = {
     "limit": "At its usage limit",
     "off": "Off · Home still sends",
 }
+#: Not running, and it never has: nothing was ever started on this install
+#: and Home has not woken it since the server started. "Asleep" there read
+#: as something gone wrong before the first word (the desktop walk).
+FIRST_LINE = "Starts when you ask it something"
 #: Idle by its state, but its screen shows no input box (a sign-in, a theme
 #: or trust menu, a question of its own): it says so, never "Ready".
 SCREEN_LINE = "At a screen of its own (a sign-in or a question)"
@@ -353,10 +357,25 @@ def _screen_forget() -> None:
         _SCREEN["busy_since"] = 0.0
 
 
+def _never_started() -> bool:
+    """Home's agent has not run yet: the first start is still due (nothing
+    was ever started, ``first_start.due``) and it was not woken since."""
+    with _LOCK:
+        if _STATE["woke_at"]:
+            return False
+    try:
+        from backend.web.core import first_start
+
+        return first_start.due()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def agent_state() -> dict:
     """``{"state", "line", "program", "enabled", "screen"}`` for Home's
     header and row. ``screen``: idle by its state but at a screen of its own
-    (:func:`_at_screen`); the state reads ``asks`` and the line says so."""
+    (:func:`_at_screen`); the state reads ``asks`` and the line says so.
+    Asleep before it ever ran, the line is :data:`FIRST_LINE`."""
     enabled = _enabled()
     screen = False
     if not enabled:
@@ -388,7 +407,11 @@ def agent_state() -> dict:
         _screen_forget()
     return {
         "state": state,
-        "line": SCREEN_LINE if screen else LINES[state],
+        "line": (
+            SCREEN_LINE
+            if screen
+            else FIRST_LINE if state == "asleep" and _never_started() else LINES[state]
+        ),
         "program": _program(),
         "enabled": enabled,
         "screen": screen,

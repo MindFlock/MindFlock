@@ -330,6 +330,39 @@ describe("where Home opens", () => {
     O.closeHomeOver();
     vi.unstubAllGlobals();
   });
+  it("sends no hidden session as here: none while Home is open large, the focused one with Home as a tile", async () => {
+    // The desktop walk: a task typed over Home was held with "Not sure
+    // add-readme… is on this", the grid's focused session under Home.
+    const O = await import("../components/home/homeOpen");
+    const { useUi } = await import("../state/store");
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    if (useUi.getState().specialOpen.includes("home")) useUi.getState().toggleSpecial("home");
+    O.closeHomeOver();
+    expect(O.hereFor("add-readme")).toBe("add-readme");
+    O.openHome();
+    expect(O.hereFor("add-readme")).toBeNull();
+    O.dockHome();
+    expect(O.hereFor("add-readme")).toBe("add-readme");
+    O.liftHome();
+    O.closeHomeOver();
+    vi.unstubAllGlobals();
+    // Both places a send starts read it.
+    const top = code("components/omnibox/TopBox.tsx");
+    expect(top).toContain("const hereNow = hereFor(useUi.getState().focused);");
+    expect(top).toContain("const here = homeOver ? null : focusedNow;");
+    expect(code("components/home/HomeField.tsx")).toContain("const here = homeOver ? null : focusedNow;");
+    // Where a new session starts is still the focused session's project
+    // (PR 645: without it "Start 3" stayed disabled and Enter started
+    // nothing): the plan gets it, the router does not.
+    expect(code("components/home/HomeField.tsx")).toContain("here={focusedNow || null}");
+    expect(code("components/home/HomeField.tsx")).toContain("here: here || null, target:");
+  });
   it("draws the large view inside the grid, with Dock as a tile, and the tile with Open large", () => {
     expect(code("components/grid/TerminalGrid.tsx")).toContain("<HomeOver />");
     expect(code("components/home/HomeOverView.tsx")).toContain("onClick={dockHome}");

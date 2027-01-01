@@ -5410,12 +5410,13 @@ sent); the server's `core/prompt_router.py` and its
 **Where you type.** The top box (Ctrl+Space, Ctrl+P, Alt+P): Enter sends each
 thought where it belongs, and the list under the box becomes the trail, each
 piece waiting 5 seconds with **Undo** before anything reaches anyone. Tab
-reaches the work box's four destinations; its **Send to api-auth** shows the
-toast "Sent to api-auth — <first words>" with **Undo** for 4 seconds, and
-nothing is typed into the session until they are up, so Undo truly takes it
-back unread (the words come back in the top box, to send elsewhere). Either
-way the session's tile then says "You sent: <first words>" until the agent
-replies. Several names at the front (`@api-auth @billing-export pull the
+reaches the work box's four destinations; its **Send to api-auth** and
+**Start a new session** go through Home too (`POST /api/home/start`): an
+entry in Home's thread, the same wait with **Undo** there (and in a notice
+while Home is not on screen), and nothing typed into the session before it
+is up, so Undo truly takes it back unread (the words come back in the box,
+to send elsewhere). Either way the session's tile then says "You sent:
+<first words>" until the agent replies. Several names at the front (`@api-auth @billing-export pull the
 latest main`) send the same words to each.
 
 **How it picks.** In order, the first that answers:

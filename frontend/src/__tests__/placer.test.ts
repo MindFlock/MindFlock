@@ -249,10 +249,19 @@ describe("no Router window, no Router word (T-056)", () => {
     expect(code("components/omnibox/placer.ts")).toContain("openHome();");
     expect(code("components/whatsNew/actions.ts")).toContain("router: () => openRecentlySent(),");
   });
-  it("the work box's Send waits 4 s with Undo (sendLater), never a bare send", () => {
+  it("the work box's Send and Start a new session go through Home, with its wait and Undo, never a bare send", () => {
+    // The desktop walk: a session started from the top box's Start a new
+    // session row was nowhere in Home's thread.
     const wb = code("components/work/WorkBox.tsx");
-    expect(wb).toContain("sendLater(");
-    expect(wb).toContain("{ onUndo: () => onUndo?.(typed) }");
+    expect(wb).toContain('quickStart(viaMatch ? data!.text : trimmed, { action: "continue", to: s.title })');
+    expect(wb).toContain('await quickStart(trimmed, { action: "new",');
+    expect(wb).not.toContain('"/api/router/send"');
     expect(wb).not.toContain('"Queued for "');
+    // Home's start: an entry, Dispatch's batch followed, the notice with
+    // Undo while Home is away.
+    const qs = code("components/home/quickSend.ts");
+    expect(qs).toContain('api<{ entry: HomeEntry }>("/api/home/start"');
+    expect(qs).toContain('via: "quick",');
+    expect(qs).toContain("if (!homeOnScreen()) sayQuickSent(entry);");
   });
 });
