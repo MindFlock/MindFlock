@@ -375,9 +375,9 @@ def words(res: Dict[str, Any]) -> str:
             s += " Still only in %s: %s." % (old, "; ".join(stayed))
         if res.get("ignored_only"):
             s += (
-                " The tidy keeps that folder for them, but Delete folders unused "
+                " The tidy keeps that folder for them, but Put away folders unused "
                 "for a week, in Recently closed, does not look at files git "
-                "ignores and would delete them with it."
+                "ignores and would move them with it to Left over › Put away."
             )
         return s + _there_words(res, away) + earlier
     copy = str(res.get("copy") or "")
@@ -743,7 +743,7 @@ def _now_here(res: Dict[str, Any]) -> Dict[str, Any]:
             stayed.append("files git ignores (%s)" % _names(files))
         elif not risk["complete"]:
             stayed.append("perhaps files git ignores (they could not all be read)")
-        # Only a folder MindFlock made is one that Delete folders unused for
+        # Only a folder MindFlock made is one that Put away folders unused for
         # a week may take.
         out["ignored_only"] = bool(stayed) and _made_here(old)
     except Exception:  # noqa: BLE001

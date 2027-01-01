@@ -40,7 +40,7 @@ describe("closed sessions' folders that can go", () => {
   it("says how many, the total, and the one button's total", () => {
     expect(readyHead(1, 0)).toBe("1 closed session's folder can go");
     expect(readyHead(3, 4.2 * GB)).toBe("3 closed sessions' folders can go, 4.20 GB in all");
-    expect(removeAllLabel(4.2 * GB)).toBe("Remove all that are safe · frees 4.20 GB");
+    expect(removeAllLabel(4.2 * GB)).toBe("Remove all that are safe · 4.20 GB");
     expect(removeAllLabel(0)).toBe("Remove all that are safe");
   });
 

@@ -465,7 +465,8 @@ def end_session(
 ) -> dict:
     """End the session ``title``; see the module docstring for the contract.
 
-    ``wipe`` removes the worktree and branch (``inst.Kill``); without it only
+    ``wipe`` moves the worktree whole to the holding folder (Left over ›
+    Put away) and drops the branch (``inst.Kill``); without it only
     the agent and shell panes are stopped. A branch with commits that are
     nowhere else stays unless ``delete_branch`` (core.branch_keep). ``force`` skips the folder-in-use
     refusal (the caller has confirmed the other sessions may lose the folder).

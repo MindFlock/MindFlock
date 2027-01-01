@@ -20,7 +20,7 @@ Installed via ``[project.scripts]``::
     mindflock accounts use work   # …make it the default for new sessions
     mindflock attach TITLE        # tmux attach to a session's terminal
     mindflock close TITLE... [--yes]   # close sessions (agent stops; worktree + branch kept)
-    mindflock delete TITLE... [--yes]  # …and delete the worktree + branch (asks y/N)
+    mindflock delete TITLE... [--yes]  # …and put the worktree away in Left over, drop the branch (asks y/N)
     mindflock rm [--wipe] TITLE...     # alias: rm = close, rm --wipe = delete
     mindflock pause TITLE...      # stop the agent; the session stays in the sidebar
     mindflock resume TITLE...     # get an agent going again: paused, closed or held closed
@@ -390,8 +390,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "over (the branch goes too, unless it has commits that are nowhere else)",
         description="Delete one or more sessions on the running server: the "
         "agent is stopped and the session ends for good; its worktree moves "
-        "whole to Left over in the web UI, uncommitted work and all, and Put "
-        "back there returns it (Empty there is the real delete). The branch "
+        "whole to Left over, uncommitted work and all: Put back there (or "
+        "`mindflock leftovers put-back`) returns it, Move to Trash there sends "
+        "it to your Trash. The branch "
         "goes too, unless it has commits that are not merged or pushed: then "
         "it stays, unless --delete-branch. Asks y/N on a terminal, and "
         "refuses without --yes when stdin is not one. TITLE may be any "
@@ -1199,6 +1200,10 @@ def _build_parser() -> argparse.ArgumentParser:
     from backend import cli_clean
 
     cli_clean.add_parser(sub, server_opts)
+
+    from backend import cli_leftovers
+
+    cli_leftovers.add_parser(sub, server_opts, server_opts_nested)
 
     from backend import cli_settings
 
@@ -2287,7 +2292,14 @@ def _cmd_rm(args: argparse.Namespace) -> int:
             )
             print(
                 "deleted session %s%s"
-                % (title, "" if kept else ": its worktree is in Left over")
+                % (
+                    title,
+                    (
+                        ""
+                        if kept
+                        else ": its worktree is in Left over (`mindflock leftovers`)"
+                    ),
+                )
             )
         return rc
     if not args.yes:
@@ -5598,6 +5610,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         try:
             return cli_clean.cmd_clean(args)
+        except client.ClientError as err:
+            print("error: %s" % _api_error_text(err), file=sys.stderr)
+            return 1
+    if args.command == "leftovers":
+        # Through the running server only: it holds the holding folder's lock.
+        from backend import cli_leftovers
+
+        try:
+            return cli_leftovers.cmd_leftovers(args)
+        except client.ServerNotFound as err:
+            print(str(err), file=sys.stderr)
+            return 1
         except client.ClientError as err:
             print("error: %s" % _api_error_text(err), file=sys.stderr)
             return 1

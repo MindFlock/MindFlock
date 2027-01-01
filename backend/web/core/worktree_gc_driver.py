@@ -1263,9 +1263,11 @@ def _human(n) -> str:
 
 def notice_text(count: int, nbytes: int) -> str:
     return (
-        "%d leftover%s (%s) can be removed safely: worktrees merged or pushed "
-        "and agents' temp folders, nothing uncommitted, unused for a while. "
-        "Settings → Disk cleanup." % (count, "" if count == 1 else "s", _human(nbytes))
+        "%d leftover%s (%s) can go safely to Left over: worktrees merged or "
+        "pushed and agents' temp folders, nothing uncommitted, unused for a "
+        "while. Nothing is deleted: the space comes back when you move them to "
+        "the Trash and empty it. Settings → Disk cleanup."
+        % (count, "" if count == 1 else "s", _human(nbytes))
     )
 
 

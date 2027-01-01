@@ -419,7 +419,7 @@ worktree setup**.
 **Removing a worktree is always safe**: a hard link is a name, and the data
 lives while any other worktree (or the source) links it; nothing is a shared
 *directory*. Disk cleanup's per-worktree size is hard-link aware ("X on disk
-· frees Y", `worktree_gc.walk_sizes`), so a prepared worktree reports the
+· Y its own", `worktree_gc.walk_sizes`), so a prepared worktree reports the
 little it really holds. A copy-on-write clone (btrfs/XFS/APFS) shares extents
 the size walk can't see, so there it over-reports what a removal frees.
 

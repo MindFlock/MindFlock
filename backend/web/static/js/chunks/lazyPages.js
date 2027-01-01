@@ -20372,7 +20372,7 @@ function CleanupView(p) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, {
 						label: "What counts as safe",
 						children: [
-							"A worktree is removed only when no session, route or run uses it, nothing in it is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it for ",
+							"A worktree goes (moved whole to Left over, never deleted) only when no session, route or run uses it, nothing in it is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it for ",
 							rep?.settings?.after_days || 14,
 							" days. Its branch goes too only when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour). Everything else stays, with the reason. The folder of a session you closed goes sooner: a day later (10 minutes for an agent's), once its work is safe on a branch. Reopen puts it back."
 						]
@@ -20435,7 +20435,7 @@ function CleanupView(p) {
 					id: "cleanup-collect",
 					disabled: !s?.safe_count || !!p.busy,
 					onClick: p.onCollect,
-					children: p.busy === "collect" ? "Removing…" : s?.safe_count ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")" : "Nothing safe to remove"
+					children: p.busy === "collect" ? "Moving…" : s?.safe_count ? "Clean now: move " + s.safe_count + " to Left over (" + humanBytes(s.safe_bytes) + ")" : "Nothing can go"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "btn btn-secondary",
@@ -20556,9 +20556,11 @@ function CleanupView(p) {
 				" lists the same, ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock clean --collect" }),
 				" ",
-				"removes the safe set, ",
+				"moves the safe set to Left over, ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock clean --inspect ITEM" }),
-				" looks inside a folder that can't be checked."
+				" looks inside a folder that can't be checked, ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "mindflock leftovers" }),
+				" lists Left over."
 			]
 		})
 	] });
@@ -20629,14 +20631,14 @@ function LedgerPanel(p) {
 				className: "cleanup-group cleanup-log",
 				id: "cleanup-log",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
-					"Removed lately ",
+					"Moved to Left over lately ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "cleanup-count",
 						children: l.log.length
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "cleanup-size",
-						children: [humanBytes(l.freed_total), " back in all"]
+						children: [humanBytes(l.freed_total), " in all"]
 					})
 				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "cleanup-list",
@@ -20650,7 +20652,7 @@ function LedgerPanel(p) {
 			l.log.length === 0 && l.freed_total === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "cleanup-ledger-line cleanup-ledger-muted",
 				children: [
-					"Nothing removed yet",
+					"Nothing moved yet",
 					p.mode === "off" ? "" : "; the log starts with the first pass",
 					"."
 				]
@@ -20658,7 +20660,7 @@ function LedgerPanel(p) {
 			l.log.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "cleanup-ledger-line cleanup-ledger-muted",
 				children: [
-					"Last removal ",
+					"Last moved ",
 					agoText(l.log[0].at, now),
 					"."
 				]

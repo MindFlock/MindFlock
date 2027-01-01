@@ -494,7 +494,8 @@ class TestItComesHome:
         # one button that would take it anyway.
         # (build/ is rebuilt output, as for the tidy: not named.)
         assert "Still only in %s: files git ignores (my.secret)." % w.wt in words
-        assert "Delete folders unused for a week" in words
+        assert "Put away folders unused for a week" in words
+        assert "would move them with it to Left over › Put away" in words
 
     def test_changes_made_in_the_old_folder_since_it_left_are_said(self, w):
         w.dirty()

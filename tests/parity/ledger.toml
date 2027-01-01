@@ -3575,7 +3575,7 @@ id = "reopen"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/dialogs/RecentDialog.tsx"
-text = "Delete unused worktrees"
+text = "Put away folders unused for "
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/dialogs/RecentDialog.tsx"
@@ -7704,9 +7704,9 @@ path = "backend/web/core/placement_log.py"
 [[row]]
 id = "U15"
 area = "Usage, cost and stats"
-was = "Disk: worktree list with reasons, \"Agent leftovers\" by kind / by session, \"Removed lately\" total (Settings › Disk cleanup)"
+was = "Disk: worktree list with reasons, \"Agent leftovers\" by kind / by session, \"Moved to Left over lately\" total (Settings › Disk cleanup)"
 status = "works"
-way = "Settings › Disk cleanup (the list with reasons, Agent leftovers, Removed lately)"
+way = "Settings › Disk cleanup (the list with reasons, Agent leftovers, Moved to Left over lately)"
 where = ["frontend/src/components/settings/screens/Cleanup.tsx"]
 walked = "desktop"
 spec = "§9.3"

@@ -4,7 +4,8 @@ ba79e831d ("Leftovers, simple: judge 18's rulings A2-1..A2-3").
 Every test has its own scratch git config (``GIT_CONFIG_GLOBAL`` in
 ``tmp_path``: never the owner's ``~/.gitconfig``), its own MindFlock home
 and its own Trash folder (tests/conftest.py). tmux only on a socket in
-``tmp_path`` with ``$TMUX``/``$TMUX_PANE`` unset; its server is killed by
+a fresh folder under ``tests/short_tmp`` (``tmp_path`` is too long for a
+socket on macOS) with ``$TMUX``/``$TMUX_PANE`` unset; its server is killed by
 that socket only.
 
 PART 1, the leftovers surface. Nothing found that loses work or ends
@@ -62,6 +63,8 @@ import sys
 import time
 
 import pytest
+
+from tests import short_tmp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -172,8 +175,11 @@ def test_1_the_tmux_server_never_holds_the_first_sessions_folder(tmp_path, monke
     elsewhere = tmp_path / "cwd"
     for d in (first, second, elsewhere):
         d.mkdir(parents=True)
-    sock = str(tmp_path / "tmux" / "sock")
-    os.makedirs(os.path.dirname(sock))
+    # The socket goes under the short temp root: pytest's tmp_path on macOS
+    # (/private/var/folders/…/pytest-of-…/…) is past the ~104-byte socket
+    # path limit, and tmux answers "File name too long".
+    sockdir = short_tmp.mkdtemp("mfj19")
+    sock = os.path.join(sockdir, "sock")
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
 
     def tmux(*args):
@@ -225,6 +231,7 @@ def test_1_the_tmux_server_never_holds_the_first_sessions_folder(tmp_path, monke
         )
     finally:
         tmux("kill-server")
+        shutil.rmtree(sockdir, ignore_errors=True)
 
 
 def test_2_docs_never_say_a_cleanup_deletes_in_place():

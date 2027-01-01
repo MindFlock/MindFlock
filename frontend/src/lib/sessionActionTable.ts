@@ -475,7 +475,7 @@ export const SESSION_ACTIONS = {
   delete: {
     label: "Delete session…",
     short: "Delete…",
-    note: "removes the worktree and branch",
+    note: "ends it for good; its folder moves to Left over",
     enabled: gitHere,
     run: (t) => void deleteSession(t),
   },

@@ -81,6 +81,9 @@ DESTRUCTIVE = re.compile(
     r"\b(delete|remove|close session|close (it|this|all|and)|discard|forget"
     r"|erase|reset|sign ?out|log ?out|stop waiting|stop (the |this )?(route|session|agent)"
     r"|kill|clear (all|everything)|throw away|revert|undo all|drop"
+    # They move a folder whole (Left over's Put away / Put back, Recently
+    # closed's Put away folders unused for a week):
+    r"|put (it |them )?away|put back"
     # They change the fleet itself (later presses would see another fleet):
     r"|sleep|wake|start (anyway|next anyway|it now|now)|restart|run now|carry on"
     r"|sure, just this once|all good|approve|answer"

@@ -260,12 +260,12 @@ export const CLEANUP_MODES: readonly { value: CleanupMode; label: string; hint: 
   {
     value: "ask",
     label: "Ask me",
-    hint: "Tells you once when there is a meaningful amount to reclaim. Nothing is removed until you press a button.",
+    hint: "Tells you once when a lot can go to Left over. Nothing moves until you press a button.",
   },
   {
     value: "off",
     label: "Off",
-    hint: "Nothing is removed by itself and nothing is said. Left over and this list still work when you open them.",
+    hint: "Nothing moves by itself and nothing is said. Left over and this list still work when you open them.",
   },
 ];
 
@@ -274,12 +274,12 @@ export const CLEANUP_MODES: readonly { value: CleanupMode; label: string; hint: 
 export const AUTO_MODE: { value: CleanupMode; label: string; hint: string } = {
   value: "auto",
   label: "Automatic",
-  hint: "Not yet proven. Removes the safe ones by itself every few hours; anything that holds work is never touched. Settings › Experimental.",
+  hint: "Not yet proven. Moves the safe ones to Left over by itself every few hours; anything that holds work is never touched. Settings › Experimental.",
 };
 
 /** Settings › Experimental's row for it (≤ 6-word label, ≤ 80-character help). */
 export const AUTO_TIDY_LABEL = "Tidy up by itself";
-export const AUTO_TIDY_HELP = "Removes finished folders and safe leftovers without asking. Off: one press each";
+export const AUTO_TIDY_HELP = "Moves finished folders and safe leftovers to Left over. Off: one press each";
 export const AUTO_TIDY_CHIP = "Not yet proven";
 
 /** The modes the Disk cleanup row offers for the mode now chosen. */
@@ -310,7 +310,7 @@ export function usedAgo(ts: number, now = Date.now() / 1000): string {
 }
 
 export const STATE_LABEL: Record<CleanupState, string> = {
-  safe: "Will be removed",
+  safe: "Can go",
   recent: "Used recently",
   holds_work: "Holds work",
   unchecked: "Can't be checked",
@@ -419,10 +419,10 @@ export function nextPassText(
   const when = ledger?.next_pass_at ? " " + inText(ledger.next_pass_at, now) : "";
   if (mode === "ask") {
     return n
-      ? "Next check" + when + ": " + what + " can go safely; nothing is removed until you press Clean now."
-      : "Next check" + when + ": nothing is safe to remove yet.";
+      ? "Next check" + when + ": " + what + " can go safely; nothing moves until you press Clean now."
+      : "Next check" + when + ": nothing can go yet.";
   }
-  return n ? "Next pass" + when + " removes " + what + "." : "Next pass" + when + ": nothing to remove yet.";
+  return n ? "Next pass" + when + " moves " + what + " to Left over." : "Next pass" + when + ": nothing can go yet.";
 }
 
 /** "2 need you (1.1 GB): uncommitted or unpushed work, never deleted." */
@@ -455,12 +455,13 @@ export function logLine(e: LedgerLogEntry, now = Date.now() / 1000): string {
   );
 }
 
-/** The toast after Clean now. */
+/** The toast after Clean now: moved, never "freed" (the folders are in
+ * Left over on the same disk until Move to Trash and an emptied Trash). */
 export function collectedText(r: { removed: unknown[]; freed_bytes: number }): string {
   const n = r.removed.length;
   return n
-    ? "Removed " + n + (n === 1 ? " leftover" : " leftovers") + ", " + humanBytes(r.freed_bytes) + " freed."
-    : "Nothing was removed: everything left holds work or is in use.";
+    ? "Moved " + n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(r.freed_bytes) + ") to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it."
+    : "Nothing moved: everything left holds work or is in use.";
 }
 
 /** The rows to group as usual, and the ones the person said to ignore. */
@@ -607,7 +608,7 @@ export function ownLine(o: OwnNumbers | undefined, now = Date.now() / 1000): str
   if (!o.frees_count) return used + " Nothing more goes by itself right now.";
   const what = o.frees_count === 1 ? "1 finished folder" : o.frees_count + " finished folders";
   return (
-    used + " It frees " + humanBytes(o.frees_bytes) + " by itself (" + what + ")" +
+    used + " It moves " + humanBytes(o.frees_bytes) + " to Left over by itself (" + what + ")" +
     (o.frees_by ? " " + byWhen(o.frees_by, now) : "") + "."
   );
 }
@@ -617,8 +618,8 @@ export function summaryLine(s: CleanupSummary | undefined): string {
   if (!s) return "";
   const mine = "MindFlock made " + s.count + " of these: " + humanBytes(s.bytes) + ".";
   const reclaim = s.safe_count
-    ? " " + s.safe_count + " can go safely, freeing " + humanBytes(s.safe_bytes) + "."
-    : " Nothing is safe to remove right now.";
+    ? " " + s.safe_count + " can go safely to Left over (" + humanBytes(s.safe_bytes) + ")."
+    : " Nothing can go right now.";
   const unchecked = s.unchecked_count
     ? " " + s.unchecked_count + " can't be checked (" + humanBytes(s.unchecked_bytes ?? null) + "): look inside each to decide."
     : "";
@@ -626,7 +627,7 @@ export function summaryLine(s: CleanupSummary | undefined): string {
     ? " Agents left " + s.agent_count + " more (" + humanBytes(s.agent_bytes ?? null) + "): their worktrees, temp and preview folders, clones and indexes."
     : "";
   const other = s.other_count
-    ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never removed."
+    ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never touched."
     : "";
   return mine + agents + reclaim + unchecked + other;
 }
@@ -636,12 +637,13 @@ export function freeBytes(it: CleanupItem): number {
   return Number(it.free_bytes ?? it.size_bytes ?? 0) || 0;
 }
 
-/** A section's "frees …" — "…" while one of its items is still unmeasured
- * (a removed folder has no size and doesn't count), never a sum that
- * quietly takes the unknown ones as zero. */
+/** A section's size of its own — "…" while one of its items is still
+ * unmeasured (a gone folder has no size and doesn't count), never a sum
+ * that quietly takes the unknown ones as zero. Not "frees": a folder that
+ * goes moves to Left over on the same disk. */
 export function groupFreesText(items: CleanupItem[]): string {
   const pending = items.some((i) => i.state !== "missing" && i.free_bytes == null && i.size_bytes == null);
-  return "frees " + humanBytes(pending ? null : items.reduce((a, i) => a + freeBytes(i), 0));
+  return humanBytes(pending ? null : items.reduce((a, i) => a + freeBytes(i), 0));
 }
 
 /** What the header adds while a scan runs. */
@@ -654,26 +656,26 @@ export function scanNote(rep: CleanupReport | null): string {
   return " Checking again…";
 }
 
-/** "10.1 GB on disk · frees 1.7 GB" when shared files make the two differ. */
+/** "10.1 GB on disk · 1.7 GB its own" when shared files make the two differ. */
 export function sizeText(it: CleanupItem): string {
   if (it.size_bytes == null) return humanBytes(null);
   if (it.free_bytes == null || it.free_bytes >= it.size_bytes * 0.95) return humanBytes(it.size_bytes);
-  return humanBytes(it.size_bytes) + " on disk · frees " + humanBytes(it.free_bytes);
+  return humanBytes(it.size_bytes) + " on disk · " + humanBytes(it.free_bytes) + " its own";
 }
 
 /** The sections the list is drawn in, in order, with the items in each. */
 export function groupItems(items: CleanupItem[]): { key: string; title: string; items: CleanupItem[] }[] {
   const by = (states: CleanupState[]) => items.filter((i) => states.includes(i.state));
   return [
-    { key: "safe", title: "Will be removed", items: by(["safe"]) },
+    { key: "safe", title: "Can go to Left over", items: by(["safe"]) },
     { key: "kept", title: "Kept", items: by(["holds_work", "recent", "missing", "unknown"]) },
     {
       key: "unchecked",
-      title: "Can't be checked (never removed automatically)",
+      title: "Can't be checked (never moved by itself)",
       items: by(["unchecked"]),
     },
     { key: "in_use", title: "In use", items: by(["in_use"]) },
-    { key: "not_ours", title: "Not MindFlock's (never removed automatically)", items: by(["not_ours"]) },
+    { key: "not_ours", title: "Not MindFlock's (never moved by itself)", items: by(["not_ours"]) },
   ].filter((g) => g.items.length);
 }
 
@@ -688,7 +690,7 @@ export function cleanupNoticeText(d: Record<string, unknown> | undefined): strin
   const detail = String(d?.detail || "");
   if (detail) return detail;
   const n = Number(d?.count) || 0;
-  return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can be removed safely.";
+  return n + (n === 1 ? " leftover worktree" : " leftover worktrees") + " can go safely to Left over.";
 }
 
 /** Finished work's folders (backend core/finished_tidy_driver): the one

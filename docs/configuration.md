@@ -753,13 +753,13 @@ folders (`$TMPDIR/claude-<uid>/…`), UI-preview sandboxes and run folders,
 throwaway clones in the temp dir, agents' own worktrees
 (`<repo>/.claude/worktrees/…`, only once merged) and GitNexus indexes whose
 checkout is gone. Each pass also ties every leftover to the session that left
-it and keeps a ledger with a log of what was removed and how much space came
-back (`~/.mindflock/disk_ledger.json`). `after_days` is their age line too (a
+it and keeps a ledger with a log of what went to Left over and how big it
+was (`~/.mindflock/disk_ledger.json`). `after_days` is their age line too (a
 preview sandbox: one hour). `MINDFLOCK_DISK_LEDGER=0` leaves them out.
 
 | Key | Values | Notes |
 |---|---|---|
-| `mode` | `auto` \| `ask` \| `off` \| `""` | `""` (never chosen) is `off`: **nothing is removed without a press** (below). `auto` (Settings › Experimental, marked not yet proven): a background pass (15 min after start, then every 6 h) removes the provably safe leftovers by itself, at most 25 per pass, and so do the finished-folder tidy, the stray and temp sweeps, the merged-branch tidy and the home's own removals. `ask`: the pass only looks, and the first time the safe set is worth reclaiming (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — Left over, the Settings list and `mindflock clean` still work on demand. An `auto` chosen before 1.0 is switched to `off` once (`core/tidy_default.py`) and the 1.0 news says so in one line |
+| `mode` | `auto` \| `ask` \| `off` \| `""` | `""` (never chosen) is `off`: **nothing moves without a press** (below). `auto` (Settings › Experimental, marked not yet proven): a background pass (15 min after start, then every 6 h) moves the provably safe leftovers to Left over by itself (nothing is deleted: below), at most 25 per pass, and so do the finished-folder tidy, the stray and temp sweeps, the merged-branch tidy and the home's own removals. `ask`: the pass only looks, and the first time the safe set is big enough (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — Left over, the Settings list and `mindflock clean` still work on demand. An `auto` chosen before 1.0 is switched to `off` once (`core/tidy_default.py`) and the 1.0 news says so in one line |
 | `after_days` | integer 1–3650 (unset = 14) | How long a worktree must sit unused before it can count as safe. "Used" is read only from signals a read cannot move: the newest entry of the worktree's own HEAD reflog (a commit, checkout, reset, the `worktree add` itself; else its HEAD commit's time), its creation record, and MindFlock's session records (a close, a session's last update). Never the folder's or the git index's mtime: anyone's `git status` rewrites the index, and that would reset the clock on every scan. Work that never reached a commit shows as uncommitted and keeps the worktree anyway. A session closed within this many days keeps its folder for Disk cleanup, since it can still be reopened; a clean one whose commits are on its branch goes sooner and Reopen rebuilds it (below) |
 
 #### Nothing goes without a press (1.0)
@@ -770,7 +770,7 @@ the **Left over** list is the product (To-do → Left over, one calm place,
 grouped: folders, branches, programs still running, sessions still open).
 Each closed session's folder that can lose nothing is listed with its size
 and one line of why it is safe, with **Remove** and, for all of them, **Remove
-all that are safe · frees …** (`GET /api/leftovers` → `ready`, judged in the
+all that are safe · 4.2 GB** (their size: they move to Put away, nothing is freed yet) (`GET /api/leftovers` → `ready`, judged in the
 background; `POST /api/leftovers/remove`, owner-only, judged again per
 folder through `finished_tidy.may_go` and `removals.away`). Automatic tidy is
 `cleanup.mode = auto` only, under Settings › Experimental, marked not yet

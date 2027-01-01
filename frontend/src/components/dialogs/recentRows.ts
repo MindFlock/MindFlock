@@ -299,11 +299,11 @@ export function nothingMessage(r: PruneResult): string {
   if (outside)
     parts.push(
       `${outside} outside MindFlock's own folder of copies (one you made yourself — ` +
-        `never removed from here)`
+        `never taken from here)`
     );
   if (k.protected) parts.push(`${k.protected} protected base ${plural(k.protected, "clone")}`);
   return (
-    `No unused copies of repos to remove.\n\n` +
+    `No unused copies of repos to put away.\n\n` +
     (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`)
   );
 }
@@ -315,9 +315,9 @@ export function pruneMessage(r: PruneResult): string {
   const size = r.total_bytes ? ` (${humanSize(r.total_bytes)})` : "";
   const dirty = r.dirty_count || 0;
   return (
-    `Delete ${n} unused ${copies(n)}${size}?\n\n` +
+    `Put away ${n} unused ${copies(n)}${size}?\n\n` +
     previewList(r.candidates.map((c) => c.name)) +
-    `\n\nOnly copies git made from a repo are ever removed — never a repository, a ` +
+    `\n\nOnly copies git made from a repo are ever taken — never a repository, a ` +
     `clone, or a folder git did not make. Left alone: anything a session is ` +
     `using, and anything touched in the last ${days} days.\n\n` +
     `Each branch and its commits stay in the repository the copy came ` +
@@ -341,8 +341,8 @@ export function dirtyMessage(r: PruneResult): string {
   if (!clean) {
     return (
       `All ${dirty.length} unused ${copies(dirty.length)} ` +
-      `${plural(dirty.length, "has", "have")} uncommitted changes. Delete ` +
-      `${plural(dirty.length, "it", "them")} anyway?\n\n` +
+      `${plural(dirty.length, "has", "have")} uncommitted changes. Put ` +
+      `${plural(dirty.length, "it", "them")} away anyway?\n\n` +
       previewList(dirty.map((c) => c.name)) +
       `\n\nCommitted work stays on the branch; these changes move with the folder. ` +
       `Each folder moves whole to Left over › Put away: Put back brings it back, Move to Trash there sends it to your Trash.`
@@ -352,26 +352,26 @@ export function dirtyMessage(r: PruneResult): string {
     `Include the ${dirty.length} ${copies(dirty.length)} with ` +
     `uncommitted changes?\n\n` +
     previewList(dirty.map((c) => c.name)) +
-    `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ` +
+    `\n\nPut away all ${r.candidates.length} — or only the ${clean} that ` +
     `${plural(clean, "is", "are")} clean.`
   );
 }
 
 /** The button labels that answer `dirtyMessage`. `clean` is null when every
- * candidate is dirty: then the only answers are "delete anyway" and "cancel". */
+ * candidate is dirty: then the only answers are "put away anyway" and "cancel". */
 export function dirtyChoices(r: PruneResult): { all: string; clean: string | null } {
   const dirty = r.candidates.filter((c) => c.dirty).length;
   const clean = r.candidates.length - dirty;
-  if (!clean) return { all: "Delete anyway", clean: null };
-  return { all: `Delete all ${r.candidates.length}`, clean: `Only the ${clean} clean` };
+  if (!clean) return { all: "Put away anyway", clean: null };
+  return { all: `Put away all ${r.candidates.length}`, clean: `Only the ${clean} clean` };
 }
 
 /** What actually happened, for the toast. */
 export function prunedMessage(r: PruneResult): string {
   const n = r.removed_count || 0;
   const bits = [
-    n ? `Removed ${n} ${copies(n)}` : "Removed nothing",
-    r.freed_bytes ? humanSize(r.freed_bytes) + " freed" : "",
+    n ? `Put away ${n} ${copies(n)} in Left over` : "Nothing put away",
+    r.freed_bytes ? humanSize(r.freed_bytes) + " still on this disk until Move to Trash there" : "",
     r.kept_dirty && r.kept_dirty.length
       ? `kept ${r.kept_dirty.length} with uncommitted work`
       : "",

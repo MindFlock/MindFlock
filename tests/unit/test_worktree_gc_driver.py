@@ -421,3 +421,14 @@ def test_settings_route_validates(home):
         "/api/cleanup/settings", json={"mode": "off", "after_days": 21}
     )
     assert r.status_code == 200 and r.json() == {"mode": "off", "after_days": 21}
+
+
+def test_the_notice_says_moved_never_removed():
+    """What the one cleanup notice says is what happens: the folders move to
+    Left over (core.removals → holding), nothing is deleted."""
+    from backend.web.core import worktree_gc_driver as d
+
+    text = d.notice_text(12, 31 * 1024**3)
+    assert text.startswith("12 leftovers (31.0 GB) can go safely to Left over")
+    assert "Nothing is deleted" in text and "empty it" in text
+    assert "removed" not in text and "freed" not in text

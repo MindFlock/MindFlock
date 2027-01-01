@@ -179,7 +179,7 @@ describe("nothingMessage", () => {
         },
       })
     );
-    expect(msg).toContain("No unused copies of repos to remove");
+    expect(msg).toContain("No unused copies of repos to put away");
     expect(msg).toContain("busy");
     expect(msg).toContain("3 used within the last 7 days");
     // The hard rule, said out loud in the one place a user asks "why not that
@@ -207,7 +207,7 @@ describe("pruneMessage", () => {
     const msg = pruneMessage(r);
     expect(msg).toContain("feature/a_1");
     expect(msg).toContain("feature/b_2");
-    expect(msg).toContain("Delete 2 unused copies of repos");
+    expect(msg).toContain("Put away 2 unused copies of repos");
   });
 
   it("promises what can never be deleted, and what a delete costs", () => {
@@ -240,7 +240,7 @@ describe("dirtyMessage", () => {
     expect(msg).toContain("dirty_3");
     // Answered by buttons now, not a native confirm's OK / Cancel — the text
     // names the two choices the buttons carry, never "OK" or "Cancel".
-    expect(msg).toContain("Delete all 3 — or only the 2 that are clean.");
+    expect(msg).toContain("Put away all 3 — or only the 2 that are clean.");
     expect(msg).not.toContain("OK —");
     expect(msg).not.toContain("Cancel —");
   });
@@ -252,7 +252,7 @@ describe("dirtyMessage", () => {
         dirty_count: 1,
       })
     );
-    expect(msg).toContain("Delete it anyway?");
+    expect(msg).toContain("Put it away anyway?");
     expect(msg).toContain("Committed work stays on the branch");
   });
 });
@@ -269,7 +269,7 @@ describe("dirtyChoices", () => {
         dirty_count: 1,
       })
     );
-    expect(c).toEqual({ all: "Delete all 3", clean: "Only the 2 clean" });
+    expect(c).toEqual({ all: "Put away all 3", clean: "Only the 2 clean" });
   });
 
   it("offers no clean-only answer when every candidate is dirty", () => {
@@ -279,7 +279,7 @@ describe("dirtyChoices", () => {
         dirty_count: 1,
       })
     );
-    expect(c).toEqual({ all: "Delete anyway", clean: null });
+    expect(c).toEqual({ all: "Put away anyway", clean: null });
   });
 });
 
@@ -294,10 +294,10 @@ describe("prunedMessage", () => {
         kept_dirty: ["c"],
       })
     );
-    expect(msg).toContain("Removed 2 copies of repos");
+    expect(msg).toContain("Put away 2 copies of repos in Left over");
     // Judge 6 newcomer: "worktree" was jargon in Recently closed.
     expect(msg).not.toContain("worktree");
-    expect(msg).toContain("1.0 KB freed");
+    expect(msg).toContain("1.0 KB still on this disk");
     expect(msg).toContain("kept 1 with uncommitted work");
   });
 });

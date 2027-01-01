@@ -102,15 +102,15 @@ describe("the ledger's words", () => {
   });
 
   it("says what the next pass does in each mode", () => {
-    expect(lib.nextPassText(ledger, "auto", NOW)).toBe("Next pass in 3 hours removes 5 leftovers (2.3 GB).");
+    expect(lib.nextPassText(ledger, "auto", NOW)).toBe("Next pass in 3 hours moves 5 leftovers (2.3 GB) to Left over.");
     expect(lib.nextPassText(ledger, "ask", NOW)).toBe(
-      "Next check in 3 hours: 5 leftovers (2.3 GB) can go safely; nothing is removed until you press Clean now.",
+      "Next check in 3 hours: 5 leftovers (2.3 GB) can go safely; nothing moves until you press Clean now.",
     );
     expect(lib.nextPassText(ledger, "off", NOW)).toBe(
       "Background cleanup is off: 5 leftovers (2.3 GB) can go when you press Clean now.",
     );
     const none = { ...ledger, next_pass: { count: 0, bytes: 0 }, next_pass_at: null };
-    expect(lib.nextPassText(none, "auto", NOW)).toBe("Next pass: nothing to remove yet.");
+    expect(lib.nextPassText(none, "auto", NOW)).toBe("Next pass: nothing can go yet.");
     expect(lib.nextPassText({ ...ledger, next_pass_at: NOW + 30 }, "auto", NOW)).toContain("any moment");
   });
 
@@ -129,8 +129,10 @@ describe("the ledger's words", () => {
   });
 
   it("toasts what Clean now removed", () => {
-    expect(lib.collectedText({ removed: [1, 2], freed_bytes: GB })).toBe("Removed 2 leftovers, 1.0 GB freed.");
-    expect(lib.collectedText({ removed: [], freed_bytes: 0 })).toContain("Nothing was removed");
+    expect(lib.collectedText({ removed: [1, 2], freed_bytes: GB })).toBe(
+      "Moved 2 leftovers (1.0 GB) to Left over › Put away. Nothing is deleted: the space comes back when you move them to the Trash and empty it.",
+    );
+    expect(lib.collectedText({ removed: [], freed_bytes: 0 })).toContain("Nothing moved");
   });
 
   it("counts agents' leftovers in the summary", () => {
@@ -196,10 +198,10 @@ describe("the Agent leftovers panel", () => {
     expect(html).toMatch(/id="cleanup-by-kind".*Session worktrees.*6\.0 GB.*Claude temp folders.*300 MB/s);
     expect(html).toContain("node_modules copies (inside the above)");
     expect(html).toMatch(/id="cleanup-by-session".*fix-bug.*Not tied to a session/s);
-    expect(html).toContain("Next pass in 3 hours removes 5 leftovers (2.3 GB).");
+    expect(html).toContain("Next pass in 3 hours moves 5 leftovers (2.3 GB) to Left over.");
     expect(html).toContain("1 needs you (700 MB)");
-    expect(html).toContain("Removed lately");
-    expect(html).toContain("40 MB back in all");
+    expect(html).toContain("Moved to Left over lately");
+    expect(html).toContain("40 MB in all");
     expect(html).toContain("123 (Claude temp folder, fix-bug)");
   });
 
@@ -210,7 +212,7 @@ describe("the Agent leftovers panel", () => {
 
   it("says nothing was removed yet before the first pass, and an error plainly", () => {
     const empty = { ...ledger, log: [], freed_total: 0 };
-    expect(panel({ ledger: empty })).toContain("Nothing removed yet; the log starts with the first pass.");
+    expect(panel({ ledger: empty })).toContain("Nothing moved yet; the log starts with the first pass.");
     expect(panel({ ledger: { ...ledger, error: "boom" } })).toContain("Couldn&#x27;t build the breakdown: boom");
   });
 

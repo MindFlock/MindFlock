@@ -524,6 +524,22 @@ def _tips_of(g: dict) -> Optional[List[str]]:
     return sorted(set(shas))
 
 
+def _stash_parts(at: str) -> set:
+    """The commits git makes inside each stash entry besides the entry
+    itself: its index commit and its untracked-files commit (the entry's
+    second and third parents). A person made one stash, not two or three
+    commits: each entry counts once. Two stashes a second apart gave two
+    index commits, the same second one (the same object): the count moved
+    with the clock."""
+    cp = _git(at, "log", "-g", "--format=%P", "refs/stash", "--")
+    if cp.returncode != 0:
+        return set()
+    out = set()
+    for line in (cp.stdout or "").splitlines():
+        out.update(line.split()[1:])
+    return out
+
+
 def _others_heads(common: str, folder: str) -> List[str]:
     """The HEADs of the repository's checkouts that are not in ``folder``:
     a commit one of them has outlives an Empty."""
@@ -584,6 +600,8 @@ def only_here(
         )
         b["tips"].update(tips)
         b["rels"].append(g["rel"])
+        if g["inside"] and g["gitdir"] == g["common"]:
+            b.setdefault("parts", set()).update(_stash_parts(g["at"]))
     total, where, kinds = 0, [], set()
     for common, b in by.items():
         if not b["tips"]:
@@ -594,10 +612,15 @@ def only_here(
             stop = ["--exclude=%s%s*" % (PIN_PREFIX, hid)] if hid else []
             stop += ["--glob=refs/*"]
             stop += _others_heads(common, folder)
-        cp = _git(common, "rev-list", "--count", *sorted(b["tips"]), "--not", *stop)
+        parts = b.get("parts") or set()
+        count = [] if parts else ["--count"]
+        cp = _git(common, "rev-list", *count, *sorted(b["tips"]), "--not", *stop)
         if cp.returncode != 0:
             return {"n": -1, "where": [], "words": K_CANT_TELL, "tips": []}
-        n = int((cp.stdout or "0").strip() or 0)
+        if parts:
+            n = len(set((cp.stdout or "").split()) - parts)
+        else:
+            n = int((cp.stdout or "0").strip() or 0)
         if n:
             total += n
             kinds.add("remote" if b["inside"] else "branch")
