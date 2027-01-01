@@ -193,7 +193,8 @@ def test_a_running_linked_editor_is_spared_by_its_file_and_shown_as_typed(tmp_pa
     pid = _orphan(os.path.join(d, "vim"))
     try:
         deadline = time.time() + 5
-        while not sr.command(pid) and time.time() < deadline:
+        # Until it runs the stand-in: right after the fork it is still sh.
+        while sr.command(pid) != "vim.basic" and time.time() < deadline:
             time.sleep(0.05)
         assert sr.command(pid) == "vim.basic"  # the program file
         why = sr.never_ended([pid])[pid]
@@ -213,7 +214,8 @@ def test_a_program_named_vim_basic_typed_as_such_keeps_its_name(tmp_path):
     pid = _orphan(exe)
     try:
         deadline = time.time() + 5
-        while not sr.command(pid) and time.time() < deadline:
+        # Until it runs the stand-in: right after the fork it is still sh.
+        while sr.command(pid) != "vim.basic" and time.time() < deadline:
             time.sleep(0.05)
         assert sr.never_ended([pid])[pid] == sr.W_KEPT % ("an editor", "vim.basic")
     finally:
@@ -233,7 +235,7 @@ def test_a_close_lists_a_linked_editor_as_typed(tmp_path):
     p = subprocess.Popen([os.path.join(d, "vim")], stdin=subprocess.DEVNULL)
     try:
         deadline = time.time() + 5
-        while not sr.command(p.pid) and time.time() < deadline:
+        while sr.command(p.pid) != "vim.basic" and time.time() < deadline:
             time.sleep(0.05)
         start = 0.0
         name = sr.shown_name(exe, os.path.join(d, "vim"))

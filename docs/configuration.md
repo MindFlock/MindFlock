@@ -1047,7 +1047,9 @@ refuse rather than run on a lock only this process sees. Disk cleanup's
 nested in the folder (an agent's `.claude/worktrees/<name>`) is told to git
 at its new place too, its HEAD detached and pinned (`<id>-n1`, …); a
 submodule whose git folder lives outside gets its two notes pointed there;
-Put back points them home again. Before a branch is deleted
+Move to Trash points its `core.worktree` into the Trash (git works in it
+there), the Trash's Put Back points it at the holding folder again, and Put
+back points them home again. Before a branch is deleted
 (`holding.keep_tip`) a ref other than it must hold its tip, else the held
 folder pins it (`<id>-t1`). Put, Put back, Move to Trash and that check take
 turns (one lock: the process's threads and an `flock` on
@@ -1135,8 +1137,11 @@ on disk, a name with a newline read back): a folder is in use only by a
 process whose working folder or an open file is inside it, never by a path
 named in its arguments or environment (judge 19: the tmux server's own
 argument line names the first session's folder for as long as any session
-lives; `nano <folder>/notes.txt` run from elsewhere, with no file open, does
-not hold it either, and a Put away only moves the folder whole). MindFlock's
+lives), except an editor's arguments: `nano <folder>/notes.txt` run from
+elsewhere read the file and closed it, and holds its unsaved text for that
+path ("process 812 (nano) is editing a file in it"). An editor is known by
+its program's name or the name it was started as (vim, nano, emacs, code,
+…; the list MindFlock never ends). MindFlock's
 own tmux server is never "a program running in it"; its sessions' programs
 are read as any process. Where it can't be read, the folder stays, and the reason says MindFlock can't see which programs are
 running. A reading that was cut can't tell either: a process with more
@@ -1145,7 +1150,8 @@ read but an open file couldn't be, may hold a file in any folder,
 so every folder stays while it runs ("MindFlock can't tell whether
 process 812 (indexer) holds a file in it: it has 5210 files open, more
 than MindFlock reads"); an `lsof` that ends with an error is read as
-blind, and so are arguments `ps` couldn't read. Other users' processes
+blind. Arguments `ps` couldn't read leave only a running editor unable to
+tell ("ps couldn't read which files it was opened on"). Other users' processes
 are not read (finding which of them could hold a folder isn't cheap:
 system programs always run), and neither is one of your own that Linux
 won't show you at all (its working folder refused: it holds powers your

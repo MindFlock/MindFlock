@@ -82,12 +82,32 @@
   --dlg-screen-size: var(--fs-lg);
 }
 
-/* The views under the title (ui/DialogTabs): Your list's tabs. */
+/* The views under the title (ui/DialogTabs): Your list's tabs. A narrow
+   window scrolls the row sideways (no bar shown), never clips a label: at
+   390 px "Done or removed" was cut off at the edge. The hairline is an inset
+   shadow, so the active tab's underline is drawn over it inside the row
+   (a border there was clipped by the scrolling box). */
 .dlg-tabs {
   flex: none;
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.dlg-tabs::-webkit-scrollbar {
+  display: none;
+}
+/* More tabs past an edge (DialogTabs sets data-more): that edge fades. */
+.dlg-tabs[data-more="end"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+.dlg-tabs[data-more="start"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent);
+}
+.dlg-tabs[data-more="both"] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
 }
 
 .dlg-tab {
@@ -99,9 +119,9 @@
   border-bottom: 2px solid transparent;
   border-radius: 0;
   color: var(--muted);
+  flex: none;
   padding: var(--ctl-pad);
   min-height: var(--ctl-h);
-  margin-bottom: -1px;
   font-size: var(--fs-md);
   font-family: inherit;
   cursor: pointer;

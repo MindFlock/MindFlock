@@ -1010,6 +1010,24 @@ def _same(pid: int, start: float, table: Optional[List[dict]] = None) -> bool:
     return now is not None and abs(now - start) < 2.0
 
 
+def _ended(pid: int, start: float) -> bool:
+    """``pid`` is no longer the process found at ``start``: gone, another
+    process now, or a zombie (it exited; only its parent's wait is left).
+    Such a one serves nothing and runs nothing."""
+    if not _same(pid, start):
+        return True
+    if os.path.isdir("/proc/self"):
+        try:
+            with open("/proc/%d/stat" % pid, encoding="ascii", errors="replace") as fh:
+                return fh.read().rsplit(")", 1)[1].split()[0] in ("Z", "X")
+        except FileNotFoundError:
+            return True
+        except (OSError, IndexError):
+            return False
+    st = _run(["ps", "-o", "stat=", "-p", str(pid)])
+    return st is not None and st.strip().startswith("Z")
+
+
 def _still(
     recs: Iterable[dict], since: float, table: Optional[List[dict]]
 ) -> List[dict]:
@@ -1073,6 +1091,15 @@ _MULTIPLEXERS = frozenset(
 )
 
 
+def is_editor(name: str) -> bool:
+    """``name`` (a program's file name, or the kernel's short command name)
+    is an editor, by its first word as :func:`kept_program` reads it."""
+    import re
+
+    m = re.match(r"[a-z]+", os.path.basename(str(name or "")).lower())
+    return bool(m) and m.group(0) in _EDITORS
+
+
 def kept_program(name: str) -> str:
     """``name`` (a program's file name) is an editor, a pager or a
     multiplexer → ``W_KEPT`` for it, else "". ``vim.basic``, ``Emacs-arm64``
@@ -1128,6 +1155,11 @@ def judge(
             if shown.get(pid):
                 why = why.replace("(%s)" % name, "(%s)" % shown[pid])
         elif on is None:
+            # Linux reads a process's sockets from /proc/<pid>/fd: one that
+            # ended meanwhile (a pane's shell on its SIGHUP) can't be read,
+            # and is not "left running" either (a CI run listed it so).
+            if _ended(pid, start):
+                continue
             why = W_UNSURE
         elif on:
             why = "it serves " + ", ".join(on)

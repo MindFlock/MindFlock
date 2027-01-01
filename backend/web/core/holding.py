@@ -103,7 +103,7 @@ K_LIVE_NOTE = (
 
 #: Why a folder is held, as the list says it (by the caller's ``kind``).
 WHY = {
-    "removed": "You removed it from Left over",
+    "removed": "You pressed Remove",
     "put_away": "You put it away",
     "deleted": "Its session was deleted",
     "cleared": "Cleared in Disk cleanup",
@@ -1717,12 +1717,17 @@ def _write_text(path: str, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _relink(rec: dict, base: str) -> str:
+def _relink(rec: dict, base: str, modules_only: bool = False) -> str:
     """Tell git where each nested checkout of the folder is now, under
     ``base`` (the holding folder, or its own path again: a submodule's two
-    notes then get their own words back) → "" or what failed."""
+    notes then get their own words back) → "" or what failed.
+    ``modules_only``: submodules alone (the Trash: a nested worktree works
+    there as it is, and git's note of it keeps naming the holding folder,
+    judge 12)."""
     home = gc.norm(base) == gc.norm(str(rec.get("path") or ""))
     for n in rec.get("nested") or []:
+        if modules_only and n.get("kind") == "worktree":
+            continue
         at = os.path.join(base, n["rel"])
         if n.get("kind") == "worktree":
             cp = _git(at, "worktree", "repair")
@@ -2884,6 +2889,15 @@ def _came_back(rec: dict, rec_dir: str) -> None:
     mine = {p["ref"] for p in _pins_of(rec)}
     _save_kept_pins([x for x in _kept_pins() if x["ref"] not in mine])
     rec = dict(rec, state="held")
+    # Git was told its submodules were in the Trash (:func:`_empty`): now
+    # where they are again.
+    if rec.get("trash_path") and rec.get("nested") and rec.get("folder"):
+        told = _relink(rec, str(rec["folder"]), modules_only=True)
+        if told:
+            rec["notes"] = list(rec.get("notes") or []) + [told]
+            _logger.warning(
+                "holding: %s came back from the Trash, but %s", rec.get("id"), told
+            )
     rec.pop("trash_path", None)
     _write(rec_dir, rec)
 
@@ -2910,6 +2924,9 @@ K_MAY_HOLD_CLONE = (
 )
 
 
+K_COMMITS_IN = "Its commits stay in the %s repository"
+
+
 def _clone_words(rec: dict) -> str:
     """What a row says of where its commits are, always (judge 14): a whole
     clone's leave with it; a worktree's stay in its repository."""
@@ -2928,7 +2945,11 @@ def _clone_words(rec: dict) -> str:
         return K_MAY_HOLD_CLONE
     repo = str(rec.get("repo") or "")
     if repo:
-        return "Its commits stay in %s, under Commits kept" % _repo_name(repo)
+        # The repository's name, not its path (a row repeated a 60-character
+        # path, four lines on a phone); Put back's title has the folder's.
+        # Not "under Commits kept": a held folder's pin is listed there
+        # only once it goes to the Trash.
+        return K_COMMITS_IN % os.path.basename(_repo_name(repo))
     return ""
 
 
@@ -3235,6 +3256,77 @@ def _pin_only(p: dict) -> int:
     return int((cp.stdout or "0").strip() or 0)
 
 
+def _pins_only(pins: List[dict]) -> List[int]:
+    """:func:`_pin_only` of each of ``pins``, with one ``rev-list`` per
+    repository instead of one per pin (Commits kept lists every pin each
+    time: a person who sent 100 folders to the Trash ran 300 git commands
+    per listing). The commits no holder but these pins has (``U``), each
+    with its parents in ``U``, children first; every pin marks its commit
+    and the marks go down to the parents; a commit counts for a pin when
+    its mark is the only one there (one mark per ref: a ref listed twice
+    is one pin, as it is to git). Same answers as :func:`_pin_only`:
+    another pin reaches a commit of ``U`` only through ``U`` (what a
+    branch holds, its history holds too)."""
+    out = [-1] * len(pins)
+    by: Dict[str, List[int]] = {}
+    commons: Dict[str, str] = {}
+    for i, p in enumerate(pins):
+        git_at, sha = str(p.get("repo") or ""), str(p.get("sha") or "")
+        if not (git_at and sha and os.path.isdir(git_at)):
+            continue
+        if git_at not in commons:
+            commons[git_at] = _common_of(git_at) or git_at
+        by.setdefault(commons[git_at], []).append(i)
+    for common, idx in by.items():
+        listed = {str(pins[i]["ref"]) for i in idx}
+        # Every holder but the listed pins, read once and fed on stdin: a
+        # command line naming a thousand pins is too long for Windows.
+        cp = _git(common, "for-each-ref", "--format=%(objectname) %(refname)", *HOLDERS)
+        if cp.returncode != 0:
+            continue
+        lines = sorted({str(pins[i]["sha"]) for i in idx})
+        for row in (cp.stdout or "").splitlines():
+            sha, _sp, ref = row.partition(" ")
+            if sha and ref not in listed:
+                lines.append("^" + sha)
+        cp = gc._git(
+            common,
+            "rev-list",
+            "--topo-order",
+            "--parents",
+            "--stdin",
+            input=("\n".join(lines) + "\n").encode(),
+        )
+        if cp.returncode != 0:
+            continue
+        order: List[str] = []
+        parents: Dict[str, List[str]] = {}
+        for line in (cp.stdout or "").splitlines():
+            ids = line.split()
+            if ids:
+                order.append(ids[0])
+                parents[ids[0]] = ids[1:]
+        bits = {r: 1 << n for n, r in enumerate(sorted(listed))}  # one per ref
+        marks: Dict[str, int] = {}
+        for i in idx:
+            sha = str(pins[i]["sha"])
+            if sha in parents:
+                marks[sha] = marks.get(sha, 0) | bits[str(pins[i]["ref"])]
+        for c in order:  # children before their parents (--topo-order)
+            m = marks.get(c, 0)
+            if m:
+                for q in parents[c]:
+                    if q in parents:
+                        marks[q] = marks.get(q, 0) | m
+        count: Dict[int, int] = {}
+        for m in marks.values():
+            if m & (m - 1) == 0:  # one pin's mark alone
+                count[m] = count.get(m, 0) + 1
+        for i in idx:
+            out[i] = count.get(bits[str(pins[i]["ref"])], 0)
+    return out
+
+
 _REC_ID = re.compile(r"(\d{8}-\d{6}_[0-9a-f]+_[0-9a-f]+)")
 
 
@@ -3376,8 +3468,8 @@ def kept_pins(flat: bool = False) -> List[dict]:
 
 def _kept_rows() -> List[dict]:
     out = []
-    for p in _kept_pins():
-        n = _pin_only(p)
+    pins = _kept_pins()
+    for p, n in zip(pins, _pins_only(pins)):
         out.append(
             dict(
                 p,
@@ -3769,6 +3861,14 @@ def _empty(hid: str) -> Tuple[int, str]:
     # such a row from the start.
     abs_dest = dest if os.path.isabs(dest) else ""
     gone = dict(rec, state="trashed", trash_path=abs_dest)
+    # A submodule's repository lives outside the folder and names its
+    # checkout (core.worktree): git is told it is in the Trash now, or
+    # every git command in it fails until the folder comes back.
+    if abs_dest and rec.get("nested"):
+        told = _relink(rec, abs_dest, modules_only=True)
+        if told:
+            gone["notes"] = list(rec.get("notes") or []) + [told + " in the Trash"]
+            _logger.warning("holding: %s went to the Trash, but %s", hid, told)
     if not abs_dest:
         gone["trash_name"] = dest or "the Trash"
     try:

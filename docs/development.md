@@ -885,6 +885,7 @@ errors the browser reported under each file.
 | `empty` / `empty-first-run` | no sessions; onboarded / the very first launch |
 | `hub` / `hub-full` / `hub-empty` | Shared files: a screenshot, a log, a snippet, a PDF, a phone screenshot and a picture an agent put, beside three sessions / 30 items / empty (view `hub` opens the drawer) |
 | `closed-workers` | Recently closed after a lead's 40 workers finished: 30 of their folders tidied (saved in git), 10 still on disk, the lead, and three more closed sessions — click the clock button to open the list (the workers fold into one line under the lead) |
+| `leftovers-empty`, `leftovers-one`, `leftovers-30` | Left over with no folder, one and 30, each a real checkout put away (closed by itself, Remove pressed, session deleted); shoot with `--view '#todo' --click '#todo-leftovers'` |
 
 **1.0 scenarios** (MindFlock 1.0, one per state a ticket's acceptance looks at):
 

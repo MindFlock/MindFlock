@@ -7406,7 +7406,7 @@ why.
   (`HeldRow`; the list's `held`, `core/holding.py`): moved whole by one
   rename by a Remove, Put it away, Throw it away, Clear, Delete or a launch
   that needed its branch, never deleted in place. Each row: its name, size
-  and who moved it ("You removed it from Left over"), where its commits are
+  and who moved it ("You pressed Remove"), where its commits are
   (always, judge 14: "Its commits stay in <repo>, under Commits kept", or
   for a whole clone "A whole clone: commits never pushed exist only in it";
   when the clone search didn't see all of it, "May hold a whole clone (not

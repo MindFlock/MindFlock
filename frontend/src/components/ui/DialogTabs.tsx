@@ -2,7 +2,7 @@
  * old Modal.tsx, unchanged). One tab stop; the arrows move between them.
  * Styled by `.dlg-tabs` / `.dlg-tab` (styles/dialog-frame rules). */
 
-import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { NEED_YOU_COUNT_CLASS } from "../../lib/stateWords";
 
 export interface DialogTab {
@@ -52,6 +52,35 @@ export function DialogTabs({
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const live = tabs.filter((t) => !t.disabled);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  // A narrow window scrolls the row (Modal.css .dlg-tabs): the tab shown is
+  // brought into it, never left off its edge, and the edge with more tabs
+  // past it fades (data-more), so a cut label reads as "scroll", not clipped.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const edges = () => {
+      const less = row.scrollLeft > 1;
+      const more = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+      const v = less && more ? "both" : more ? "end" : less ? "start" : "";
+      if ((row.dataset.more || "") !== v) row.dataset.more = v;
+    };
+    const el = refs.current[value];
+    if (el && row.scrollWidth > row.clientWidth) {
+      const left = el.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+      if (left < row.scrollLeft || left + el.offsetWidth > row.scrollLeft + row.clientWidth) {
+        row.scrollLeft = Math.max(0, left - 12);
+      }
+    }
+    edges();
+    row.addEventListener("scroll", edges, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(edges);
+    ro?.observe(row);
+    return () => {
+      row.removeEventListener("scroll", edges);
+      ro?.disconnect();
+    };
+  }, [value]);
   const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, key: string) => {
     const to = tabKeyTarget(e.key, live.findIndex((t) => t.key === key), live.length);
     if (to < 0) return;
@@ -60,7 +89,7 @@ export function DialogTabs({
     refs.current[live[to].key]?.focus();
   };
   return (
-    <div className="dlg-tabs" role="tablist" aria-label={label} id={id}>
+    <div className="dlg-tabs" role="tablist" aria-label={label} id={id} ref={rowRef}>
       {tabs.map((t) => {
         const on = t.key === value;
         return (

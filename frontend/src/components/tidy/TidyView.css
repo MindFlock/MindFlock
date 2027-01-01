@@ -11,6 +11,13 @@
   gap: 10px;
 }
 
+/* With the Needs-you rail on (a wide window) the view drops its left
+   padding for the rail's edge: Left over's text then touched the window's
+   edge, under tabs that start 12px in. */
+body.needs-you-rail #decisions-view > .tidy-body {
+  padding-left: var(--sp-5, 12px);
+}
+
 .tidy-head {
   display: flex;
   align-items: baseline;
@@ -70,7 +77,7 @@
 
 .tidy-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 10px;
   padding: 9px 11px;
@@ -94,11 +101,10 @@
   margin-top: 4px;
 }
 
-/* No box to tick: the cell keeps its width so every row's text lines up. */
+/* No row has a box to tick any more: the empty cell took 26px of every
+   row (more than a tenth of a phone's width) and read as a box missing. */
 .tidy-tick-none {
-  display: block;
-  width: 16px;
-  height: 16px;
+  display: none;
 }
 
 /* The app's checkbox (the New dialog's, NewSessionDialog.css): a rounded

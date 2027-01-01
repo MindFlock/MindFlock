@@ -87,7 +87,7 @@ export interface HeldFolder {
   bytes: number;
   /** When it went (epoch s). */
   at: number;
-  /** Who moved it, in a few words ("You removed it from Left over"). */
+  /** Who moved it, in a few words ("You pressed Remove"). */
   why: string;
   /** Where it is now, in the holding folder. */
   folder?: string;
@@ -97,8 +97,8 @@ export interface HeldFolder {
   trash_words?: string;
   state?: string;
   /** Where its commits are, always said (judge 14): "A whole clone:
-   * commits never pushed exist only in it", or "Its commits stay in
-   * <repo>, under Commits kept". */
+   * commits never pushed exist only in it", or "Its commits stay in the
+   * <repo name> repository". */
   commits?: string;
   /** It is (or holds) a whole clone: its unpushed commits leave with it
    * when the Trash is emptied. */
@@ -303,10 +303,21 @@ export function seenOf(items: Pick<HeldFolder, "id" | "trash">[]): Record<string
   return out;
 }
 
-/** What a Put back did, in one line. */
+/** A folder's path as a line says it: the home folder as ~, and a long one
+ * cut in the middle (the start says where, the end names it). */
+export function shownPath(path: string, max = 56): string {
+  const p = path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+  if (p.length <= max) return p;
+  const keep = max - 1;
+  const head = Math.ceil(keep * 0.4);
+  return p.slice(0, head) + "\u2026" + p.slice(p.length - (keep - head));
+}
+
+/** What a Put back did, in one line: one folder says where it is now (its
+ * session may be gone, so "where it was" names no place to look). */
 export function putBackLine(r: PutBackResult, name: (id: string) => string = (id) => id): string {
   const parts: string[] = [];
-  if (r.back.length === 1) parts.push(`${name(r.back[0].id)} is back where it was.`);
+  if (r.back.length === 1) parts.push(r.back[0].path ? `${name(r.back[0].id)} is back in ${shownPath(r.back[0].path)}.` : `${name(r.back[0].id)} is back where it was.`);
   else if (r.back.length) parts.push(`${r.back.length} folders are back where they were.`);
   for (const b of r.back) if (b.note) parts.push(b.note);
   const kept = Object.entries(r.kept);
@@ -314,13 +325,14 @@ export function putBackLine(r: PutBackResult, name: (id: string) => string = (id
   return parts.join(" ");
 }
 
-/** What a Move to Trash did, in one line. */
-export function emptiedLine(r: EmptyResult): string {
+/** What a Move to Trash did, in one line: one folder by its name, several
+ * counted. */
+export function emptiedLine(r: EmptyResult, name?: (id: string) => string): string {
   const n = r.emptied.length;
   const parts: string[] = [];
   if (n)
     parts.push(
-      `Moved ${n === 1 ? "1 folder" : n + " folders"} to the Trash` +
+      `Moved ${n === 1 ? (name ? name(r.emptied[0].id) : "1 folder") : n + " folders"} to the Trash` +
         (r.bytes ? ` (${humanSize(r.bytes)})` : "") +
         `. ${n === 1 ? "It leaves" : "They leave"} your disk when you empty the Trash.`,
     );
@@ -510,9 +522,17 @@ export const TIDY_TODO_TARGET = "leftovers";
 /** The Leftovers view's one line of intro (also its tab's title, in the
  * to-do list: here, not in TidyView, which loads with the pages that load on
  * first open). */
+/** Left over's first line (a new person reads it with no docs): what the
+ * page is, that nothing goes by itself, what the two buttons do, and the
+ * one thing MindFlock can't see. */
 export const TIDY_INTRO =
-  "What finished work left behind, each with why and one button. Nothing goes by itself, and MindFlock deletes nothing: a folder you remove waits under Put away, as it was, until you put it back or move it to your Trash. " +
-  "MindFlock sees only your own programs: one another user or the system runs in a folder isn't seen, so end it before you tidy.";
+  "What closed sessions left behind: their folders, and programs they left running. Nothing here goes by itself, and MindFlock deletes nothing. " +
+  "Put back returns a folder to where it was; Move to Trash sends it to your Trash, where you can still get it back. " +
+  "MindFlock can't see programs another user runs, so close those yourself first.";
+
+/** Left over with nothing in it. */
+export const TIDY_EMPTY =
+  "Nothing left over. When a session closes, what it leaves behind shows up here: its folder, a program still running, a finished session still open. Each says why it is here.";
 
 export const KIND_LABEL: Record<LeftoverKind, string> = {
   finished: "finished",
