@@ -191,3 +191,16 @@ describe("Move to repo… says what happens to the chat", () => {
     expect(src).toContain("const repos = moveRepoChips(guess, here);");
   });
 });
+
+describe("a General session's tile head answers the branch slot's question", () => {
+  it("says no repo where a branch goes, with the Where row's words in its tooltip", () => {
+    // A bare "General" there read like a branch of that name (whole-day walk).
+    expect(P.GENERAL_SLOT).toBe("no repo");
+    expect(P.GENERAL_TIP).toBe("General: ask or do anything on this computer — no repo, no branch, a folder of its own");
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toContain("branch={inst.general ? GENERAL_SLOT : displayBranch(inst)}");
+    expect(pane).toContain("sub: [inst.general ? GENERAL_SLOT : displayBranch(inst),");
+    expect(pane).toContain("(inst.general ? GENERAL_TIP : inst.branch || title) +");
+    expect(pane).not.toContain('inst.general ? "General"');
+  });
+});

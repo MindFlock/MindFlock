@@ -2510,6 +2510,15 @@ min-height: var(--ctl-h-lg); }
     margin-left: auto;
     margin-right: auto;
   }
+  /* Home's thread and the say-it bar under the list keep the column too: at
+     desktop width they ran the whole window under a 720 px head (a walk
+     read it as a narrow header over a page of another shape). */
+  #hth > .hth-head, #hth > .hth-top, #hth > .hth-log, #hth > .hth-box, #dsp-bar {
+    width: 100%;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+  }
   #home-list { padding-left: 16px; padding-right: 16px; }
   #app.flock .sheet-box { max-width: 640px; margin: 0 auto; }
   #app.flock .sheet { justify-content: center; }

@@ -588,6 +588,72 @@ def test_stub_paints_a_recorded_screen_as_the_dialog(tmp_path):
         os.waitpid(pid, 0)
 
 
+def test_stub_works_on_the_prompt_it_is_launched_with(tmp_path):
+    """A walk through the preview once saw its first prompt vanish: the stub
+    ignored ``claude "<prompt>"`` and sat idle. Launched with a prompt and no
+    screen of its own, it shows the prompt, works on it, then settles idle
+    with the stub's "nothing was really changed"."""
+    import os
+    import pty
+    import select
+    import time
+
+    tmux = tmp_path / "tmux"
+    tmux.write_text("#!/bin/sh\necho mindflock_w1\n")
+    tmux.chmod(0o755)
+    (tmp_path / "roles.json").write_text(json.dumps({"w1": {}}))
+    path = tmp_path / "claude"
+    path.write_text(
+        stub_agent.render(
+            sys.executable,
+            str(tmp_path / "roles.json"),
+            str(tmp_path / "markers"),
+            str(tmux),
+            "/dev/null",
+        )
+    )
+    path.chmod(0o755)
+    argv = [str(path), "--dangerously-skip-permissions", "--session-id", "abc"]
+    argv.append("Add a dark mode toggle")
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["TMUX_PANE"] = "%1"
+        os.execv(str(path), argv)
+
+    def frame(secs):
+        out = b""
+        end = time.time() + secs
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    break
+        return out.decode("utf-8", "replace").split("\x1b[2J")[-1]
+
+    def marker():
+        return [
+            json.loads(m.read_text())["state"]
+            for m in (tmp_path / "markers").glob("*.json")
+        ]
+
+    try:
+        first = frame(1.5)
+        assert "> Add a dark mode toggle" in first and "abc" not in first
+        assert "esc to interrupt" in first and marker() == ["working"]
+        end = time.time() + 20
+        last = first
+        while "nothing was really changed" not in last and time.time() < end:
+            last = frame(1.0)
+        assert "nothing was really changed" in last and "esc to interrupt" not in last
+        assert "> Add a dark mode toggle" in last and marker() == ["idle"]
+    finally:
+        os.kill(pid, 9)
+        os.close(fd)
+        os.waitpid(pid, 0)
+
+
 def test_stub_asks_a_question_in_steps_and_goes_on_one_step_per_answer(tmp_path):
     """Screen ``steps``: Claude Code 2.1.358's ask with two questions (the
     recordings claude358_ask_tabs / _review): step 1, a key, step 2 with the

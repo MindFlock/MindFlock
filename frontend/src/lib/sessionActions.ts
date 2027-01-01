@@ -58,6 +58,7 @@ import { focusTermAfterJump, releaseTerms } from "./terminals";
 import { confirmPop, errorPop } from "./errorPop";
 import { windowName } from "./windowName";
 import { keptBranchText, riskLine, type BranchRisk } from "./deleteCheck";
+import { leftoversChanged } from "../components/tidy/useLeftovers";
 
 function caps() {
   return queryClient.getQueryData<Config>(["config"])?.caps ?? {
@@ -870,9 +871,19 @@ export function closedToastText(name: string, kept?: string | null): string {
 /** The Close toast's tooltip: the Undo button, and its shortcut. */
 export const CLOSED_UNDO_HINT = "Reopen it — click to Undo (Ctrl+Shift+T)";
 
+/** What Delete does with a folder, said once for every question: since
+ * Left over (backend core/holding), a Delete moves the folder whole,
+ * uncommitted changes and all, and Put back there returns it; only Empty in
+ * Left over deletes files. What can't come back is the session itself. */
+const MOVES_ONE = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
+const GONE_ONE = "The session itself can't be brought back: use Close to keep it.";
+const GONE_MANY = "The sessions themselves can't be brought back: use Close to keep them.";
+
 /** Delete's question, wherever it is asked (the menu's inline strip, the
- * corner card): what goes, that uncommitted work goes with it, and that Close
- * is the keeping alternative. `risk` (components/sidebar/DeleteConfirm, from
+ * corner card): where the folder goes (Left over, uncommitted changes and
+ * all, Put back returns it), what happens to the branch, and that the
+ * session itself is what can't come back, Close being the keeping
+ * alternative. `risk` (components/sidebar/DeleteConfirm, from
  * `GET /api/delete-check`): the branch's commits that are nowhere else — it
  * stays unless the box is ticked (judge 10 daily 5); null: nothing on the
  * branch is lost; "checking": not known yet. */
@@ -880,18 +891,9 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
   if (inst?.in_place)
     return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
   const branch = inst?.branch ? " “" + inst.branch + "”" : "";
-  if (risk === "checking")
-    return (
-      "Deletes the folder, including uncommitted changes. Its branch" +
-      branch +
-      " goes too, unless it has commits that are not merged or pushed. This can't be undone — use Close to keep it."
-    );
-  if (risk) return "Deletes the folder, including uncommitted changes. " + riskLine([risk]) + " This can't be undone — use Close to keep it.";
-  return (
-    "Deletes the folder and branch" +
-    branch +
-    ", including uncommitted changes. This can't be undone — use Close to keep it."
-  );
+  if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. " + GONE_ONE;
+  if (risk) return MOVES_ONE + " " + riskLine([risk]) + " " + GONE_ONE;
+  return MOVES_ONE + " Its branch" + branch + " goes too. " + GONE_ONE;
 }
 
 /** The row menu's Delete tooltip. A session working in place keeps its
@@ -899,7 +901,7 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
 export function deleteMenuTitle(inst: { in_place?: boolean } | undefined): string {
   return inst?.in_place
     ? "Removes it from MindFlock; its folder and branch stay (asks first)"
-    : "Deletes its folder, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
+    : "Moves its folder to Left over, uncommitted changes included; a branch with unmerged commits stays unless you tick it (asks first)";
 }
 
 /** The bulk bar's Delete question for several sessions: the single-row
@@ -912,15 +914,10 @@ export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in
   if (inPlace === insts.length)
     return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
   const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
-  if (risks === "checking")
-    return (
-      "Deletes their folders, including uncommitted changes" +
-      where +
-      ". Their branches go too, unless they have commits that are not merged or pushed. This can't be undone — use Close to keep them."
-    );
-  if (risks && risks.length)
-    return "Deletes their folders, including uncommitted changes" + where + ". " + riskLine(risks, true) + " This can't be undone — use Close to keep them.";
-  return "Deletes their folders and branches, including uncommitted changes" + where + ". This can't be undone — use Close to keep them.";
+  const moves = "Ends these sessions and moves their folders to Left over" + where + ", uncommitted changes and all; Put back there returns them.";
+  if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed. " + GONE_MANY;
+  if (risks && risks.length) return moves + " " + riskLine(risks, true) + " " + GONE_MANY;
+  return moves + " Their branches go too. " + GONE_MANY;
 }
 
 /** Delete: remove the worktree and the branch. Asks first unless `confirmed`
@@ -990,7 +987,11 @@ export async function deleteSession(
 async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | { inUse: string[] } | null> {
   const name = displayName(title);
   // Read before the delete: the row is gone afterwards.
-  const inPlace = !!instances().find((i) => i.title === title)?.in_place;
+  const row = instances().find((i) => i.title === title);
+  const inPlace = !!row?.in_place;
+  // Another computer's session (lib/playbooks isRemote): its folder is in
+  // that computer's Left over.
+  const elsewhere = row && (row.device || row.title.includes("::")) ? row.device_label || row.device || row.title.split("::")[0] : "";
   // The question was asked and answered; from here it is the same as Close:
   // the row and its pane go at the click. The server checks the folder is
   // not in use, records the session and answers; the folder and branch are
@@ -998,8 +999,12 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   // branch with commits that are nowhere else stays unless the box was
   // ticked (the server keeps it without the word too).
   const before = beginEnd([title]);
-  const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch));
-  toast(said);
+  const said = deletedToastText(name, inPlace, null, keptBranchText(how.risks || [], !!how.deleteBranch), elsewhere);
+  const openLeftOver = () => {
+    leftoversChanged();
+    useUi.getState().openDecisions({ tab: "leftovers" });
+  };
+  toast(said, inPlace || elsewhere ? undefined : { action: { label: OPEN_LEFT_OVER, onClick: openLeftOver } });
   let r: EndResult | null = null;
   try {
     const json = { ...(how.deleteBranch ? { delete_branch: true } : {}), ...(how.endShell ? { end_shell: true } : {}), ...(how.anyway ? { anyway: true } : {}) };
@@ -1028,22 +1033,30 @@ async function deleteNow(title: string, how: DeleteHow = {}): Promise<"done" | {
   }
   const kept = keptRunningText(r);
   if (kept) toast(kept, { duration: 5000 });
+  // The folder is put away behind the answer: Left over reads it now.
+  if (!inPlace && !elsewhere) leftoversChanged();
   await endSettled([title]);
   return "done";
 }
 
-/** The Delete toast's words, said at the click. A session working in place
- * keeps its folder and branch (deleteConfirmText says so before), so it must
- * not say they went; nor a branch that stays because its commits are
- * nowhere else (`branchKept`, lib/deleteCheck keptBranchText). */
-export function deletedToastText(name: string, inPlace: boolean, kept?: string | null, branchKept?: string): string {
+/** The Delete toast's words, said at the click: where the folder went
+ * (Left over, on the computer the session ran on: `elsewhere`, that
+ * computer's name, for a session of another computer), and a branch that
+ * stays because its commits are nowhere else (`branchKept`, lib/deleteCheck
+ * keptBranchText). A session working in place keeps its folder and branch
+ * (deleteConfirmText says so before), so it must not say they went. */
+export function deletedToastText(name: string, inPlace: boolean, kept?: string | null, branchKept?: string, elsewhere?: string): string {
   return (
     "Deleted " +
     name +
-    (inPlace ? " — its folder and branch were kept" : branchKept ? " — " + branchKept : " — removing its worktree and branch") +
+    (inPlace ? " — its folder and branch were kept" : ": its folder is in Left over" + (elsewhere ? " on " + elsewhere : "") + (branchKept ? "; " + branchKept : "")) +
     (kept ? " · " + kept : "")
   );
 }
+
+/** The Delete toast's button: Left over, where Put back is (this
+ * computer's; another computer's Left over is opened there). */
+export const OPEN_LEFT_OVER = "Open Left over";
 
 export interface ClosedEntry {
   id: string;

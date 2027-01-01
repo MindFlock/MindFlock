@@ -517,3 +517,42 @@ def test_stuck_only_when_work_was_going_and_stopped_with_no_move_to_name():
     # a session at work: no finish line yet reads On track, never Stuck
     busy = F.project_state([], False, [S("l1", working=True)], NOW)
     assert busy["word"] == "track"
+
+
+def test_a_finish_line_just_agreed_is_your_move_to_send_work_not_stuck():
+    """The whole-day walk agreed a finish line and the project turned red
+    "Stuck" at once: agreeing tells no session to start, so nothing went and
+    stopped. Until a session does something after the agreement, it waits on
+    you to send one on it; work that went after it and stopped is Stuck."""
+    agreed = [view(stmt(), [S("l1")])]
+    before = S("l1", touched_at=NOW - 600)
+    st = F.project_state(agreed, True, [before], NOW, agreed_at=NOW - 60)
+    assert st["word"] == "you" and st["why"] == "agreed"
+    assert st["whose_move"] == {
+        "who": "you",
+        "card": None,
+        "move": "send",
+        "asked_at": NOW - 60,
+    }
+    words = W.state_words(st, F.count(agreed, True), NOW)
+    assert words["label"] == "Waiting on you · 1 min"
+    assert words["reason"] == (
+        "The finish line is agreed and no session has worked on it since. "
+        "Your move: send one on it."
+    )
+    # its sessions all closed: nothing says when they last worked, Stuck
+    gone = F.project_state(agreed, True, [], NOW, had_work=True, agreed_at=NOW - 60)
+    assert gone["word"] == "stuck" and gone["why"] == "nobody"
+    # a session worked after the agreement and stopped: Stuck, as before
+    after = S("l1", touched_at=NOW - 30)
+    st = F.project_state(agreed, True, [after], NOW, agreed_at=NOW - 60)
+    assert st["word"] == "stuck" and st["why"] == "nobody"
+    # at work after the agreement: On track
+    busy = S("l1", touched_at=NOW - 30, working=True)
+    assert F.project_state(agreed, True, [busy], NOW, agreed_at=NOW - 60)["word"] == (
+        "track"
+    )
+    # a deploy that never came stays Stuck, agreement or not
+    late = S("l1", touched_at=NOW - 600, merged_at=NOW - 900, deploy_until=NOW - 1)
+    st = F.project_state(agreed, True, [late], NOW, agreed_at=NOW - 60)
+    assert st["word"] == "stuck" and st["why"] == "late_deploy"

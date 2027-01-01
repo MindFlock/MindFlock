@@ -128,6 +128,12 @@ def test_h_the_phone_has_the_estimate_and_the_limit(open_page):
     limit = page.locator(".v1-pj-limit")
     expect(limit).to_contain_text("How far it goes by itself")
     expect(limit.locator("select")).to_have_value("ask")
+    # What is in the way, and its one action, come before the setting: on a
+    # phone the setting above them pushed the Answer below the fold.
+    assert page.evaluate(
+        "() => !!(document.querySelector('.v1-pj-boxes').compareDocumentPosition("
+        "document.querySelector('.v1-pj-limit')) & Node.DOCUMENT_POSITION_FOLLOWING)"
+    )
     assert page.errors == [], page.errors
 
 

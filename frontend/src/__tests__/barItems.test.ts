@@ -401,6 +401,18 @@ describe("polling stops while the window is hidden", () => {
   });
 });
 
+describe("the lower bar folded all it can (390 px)", () => {
+  const bars = css("components/bars/bars.css");
+
+  it("says Not done without \"yet\", and fades the middle's cut edge like the dialog tabs", () => {
+    expect(cssRule(bars, ".mf-bar--lower[data-fold-all] #lb-notdone .lb-yet")).toContain("display: none");
+    expect(code("components/LowerBar.tsx")).toContain('<span className="lb-yet">{NOT_DONE.slice(NOT_DONE_SHORT.length)}</span>');
+    for (const edge of ["end", "start", "both"])
+      expect(cssRule(bars, '.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"][data-more="' + edge + '"]')).toContain("mask-image");
+    expect(code("components/bars/BarItem.tsx")).toContain('useZoneEdges(ref, drawn.map((it) => it.id).join(" ")');
+  });
+});
+
 describe("the bottom bar's look, and what it is not", () => {
   const bars = css("components/bars/bars.css");
 

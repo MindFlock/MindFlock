@@ -362,3 +362,23 @@ def test_light_theme_follows_the_desktops_rule():
     assert "has no light mode" not in css.split("*/")[0]
     # The terminal turns light too (termPalette.ts ANSI_LIGHT).
     assert "if (isLight()) return {" in js and 'black: "#24292f"' in js
+
+
+def test_at_desktop_width_home_and_its_thread_share_one_column():
+    """A walk at 1440 px saw the phone page's head in a 720 px column over a
+    Home thread and say-it bar that ran the whole window: every part of the
+    page keeps the one centred column on a tablet or desktop."""
+    css = CSS.read_text(encoding="utf-8")
+    start = css.index("@media (min-width: 760px) and (min-height: 521px) {")
+    block = css[start : css.index("\n}\n", start)]
+    for part in (
+        "#home-bar",
+        "#home-list > *",
+        "#hth > .hth-head",
+        "#hth > .hth-top",
+        "#hth > .hth-log",
+        "#hth > .hth-box",
+        "#dsp-bar",
+    ):
+        assert part in block, part
+    assert block.count("max-width: 720px;") == 2

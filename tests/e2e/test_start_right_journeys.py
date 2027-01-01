@@ -34,6 +34,8 @@ from tests.e2e.test_journeys import SESSION_UP_TIMEOUT_MS  # noqa: E402
 SMALL = "fix the typo in the README install section"
 FEATURE = "add a settings page where people can choose their notification channels"
 GRACE_MS = 5_000
+#: The unanswered interview's wait on its own server (two minutes in use).
+SHORT_WAIT_S = 20
 
 
 def _call(srv, method: str, path: str, body=None):
@@ -256,22 +258,26 @@ def test_a_feature_ticket_is_offered_the_same_in_homes_thread(
     expect(leg).to_have_attribute("data-state", "undone", timeout=10_000)
 
 
+@pytest.mark.mf_server(env={"MINDFLOCK_INTERVIEW_WAIT_S": str(SHORT_WAIT_S)})
 def test_an_unanswered_interview_starts_after_two_minutes_and_takes_answers_later(
     mf_server, page, open_app
 ):
-    """Nobody answers: two minutes after the interview opens it starts on the
-    route by itself, its line says so, and the question left still takes an
-    answer (typed to the running agent)."""
+    """Nobody answers: when the wait is up (two minutes; this server's is
+    SHORT_WAIT_S, so the run does not sit out two minutes) the interview
+    starts on the route by itself, its line says so, and the question left
+    still takes an answer (typed to the running agent). The two minutes
+    themselves: test_start_right.py (INTERVIEW_WAIT_S == 120) and
+    homeStartRight.test.ts (120 s reads "starts by itself in 2 min")."""
     field = _home(mf_server, page, open_app)
     field.fill(FEATURE)
     field.press("Enter")
     leg = _leg(page, FEATURE)
     q = leg.locator(".home-start")
     expect(q).to_contain_text("1 of 4", timeout=GRACE_MS + 10_000)
-    expect(q).to_contain_text("starts by itself in 2 min")
+    expect(q).to_contain_text(re.compile(r"starts by itself in \d+ s"))
     expect(leg).to_contain_text(
         "Started without the notes: answer any time and the agent is told",
-        timeout=150_000,
+        timeout=(SHORT_WAIT_S + 30) * 1000,
     )
     _wait(lambda: _flights_on(mf_server, "builtin:startright"), 30, "the route armed")
     _shot(page, "late-1280")

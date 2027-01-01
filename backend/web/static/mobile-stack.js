@@ -823,7 +823,9 @@ var MindFlockStack = (function () {
     if (S.id && now.some(function (c) { return c.id === S.id; })) return;
     var gone = S.id;
     S.id = gone ? nextAfter(old, now, gone) : (now.length ? now[0].id : null);
-    if (gone && !S.mine[gone] && S.id) S.say = { id: S.id, text: "The one before was answered somewhere else." };
+    // A card whose answer from this phone is still on its way (S.busy) was
+    // answered here: the read just landed before the POST came back.
+    if (gone && !S.mine[gone] && S.busy !== gone && S.id) S.say = { id: S.id, text: "The one before was answered somewhere else." };
     if (gone && S.sheet && S.sheet.id === gone) closeSheet(true);
   }
 

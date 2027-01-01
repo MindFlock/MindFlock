@@ -113,6 +113,12 @@ describe("the one Delete question", () => {
     expect(deleteLoses(row("a", { stage: "pr", pr_merged: false }), { state: "idle" })).toEqual(["pushed work not merged yet"]);
     expect(deleteLoses(row("a", { stage: "pr", pr_merged: true }), { state: "idle" })).toEqual([]);
     expect(deleteLoses(row("a"), { state: "idle", risk: { title: "a", branch: "b", commits: 2 } })).toEqual(["2 commits are nowhere else"]);
+    // One fact once (lead, update 7: "commits never pushed, 1 commit is
+    // nowhere else"): the branch check's count says it, more exactly.
+    expect(deleteLoses(row("a", { stage: "committed" }), { state: "idle", risk: { title: "a", branch: "b", commits: 1 } })).toEqual(["1 commit is nowhere else"]);
+    expect(deleteLoses(row("a", { stage: "committed" }), { state: "idle", risk: { title: "a", branch: "b", commits: 1, loose: 1, branch_commits: 0 } })).toEqual([
+      "1 commit made off its branch",
+    ]);
     // Another computer that could not check its branch: named.
     expect(deleteLoses(row("m::a"), { state: "idle", unchecked: true })).toEqual(["its computer can't check its branch"]);
     // In place: its folder and branch stay, only its agent can lose.

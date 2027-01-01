@@ -286,7 +286,14 @@ def test_action_words_are_the_rails():
     assert '"Close", "stops the agent and moves it to Recently closed"' in js
     assert '"Closed — reopen from Recently closed"' in js
     assert '"Delete…"' in js
-    assert '"Deletes the folder and branch, including uncommitted changes.' in js
+    # Since Left over, the desktop's words: the folder moves there whole.
+    assert (
+        '"Ends the session and moves its folder to Left over, uncommitted '
+        'changes and all; Put back there returns it."' in js
+    )
+    assert '"The session itself can\'t be brought back: use Close to keep it."' in js
+    assert "can't be undone \\u2014 use Close" not in js
+    assert '": its folder is in Left over"' in js
     # No Pause row; Resume only on a paused session.
     assert '"Pause", "stops the agent' not in js
     assert '"Resume session"' in js

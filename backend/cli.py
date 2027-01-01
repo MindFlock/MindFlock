@@ -386,14 +386,16 @@ def _build_parser() -> argparse.ArgumentParser:
     delete = sub.add_parser(
         "delete",
         parents=[server_opts],
-        help="delete sessions: stop the agent and delete the worktree (and "
-        "the branch, unless it has commits that are nowhere else)",
+        help="delete sessions: stop the agent and move the worktree to Left "
+        "over (the branch goes too, unless it has commits that are nowhere else)",
         description="Delete one or more sessions on the running server: the "
-        "agent is stopped and the worktree is deleted; uncommitted work in it "
-        "is lost. The branch goes too, unless it has commits that are not "
-        "merged or pushed: then it stays, unless --delete-branch. Asks y/N on "
-        "a terminal, and refuses without --yes when stdin is not one. TITLE "
-        "may be any unambiguous prefix.",
+        "agent is stopped and the session ends for good; its worktree moves "
+        "whole to Left over in the web UI, uncommitted work and all, and Put "
+        "back there returns it (Empty there is the real delete). The branch "
+        "goes too, unless it has commits that are not merged or pushed: then "
+        "it stays, unless --delete-branch. Asks y/N on a terminal, and "
+        "refuses without --yes when stdin is not one. TITLE may be any "
+        "unambiguous prefix.",
     )
     _close_args(delete)
     delete.add_argument(
@@ -411,15 +413,18 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Alias of `close`; with --wipe, of `delete`. By default "
         "the agent is stopped and the session moves to Recently closed in the "
         "web UI: its worktree and branch stay on disk and it can be reopened. "
-        "With --wipe the worktree and branch are deleted as well; unpushed "
-        "work in them is lost. TITLE may be any unambiguous prefix.",
+        "With --wipe it is `delete`: the session ends for good, its worktree "
+        "moves to Left over (Put back there returns it) and its branch goes "
+        "unless it has commits that are nowhere else. TITLE may be any "
+        "unambiguous prefix.",
     )
     _close_args(rm)
     rm.add_argument(
         "--wipe",
         action="store_true",
-        help="also delete the worktree and its branch (irreversible); asks y/N on a "
-        "terminal, and refuses without --yes when stdin is not one",
+        help="delete instead: the session ends for good and its worktree moves "
+        "to Left over; asks y/N on a terminal, and refuses without --yes when "
+        "stdin is not one",
     )
 
     pause = sub.add_parser(
@@ -2203,7 +2208,8 @@ def _cmd_rm(args: argparse.Namespace) -> int:
     Close: ``POST /api/instances/{title}/close`` — the agent stops, the
     worktree and branch stay on disk and the session lands in Recently closed
     (reopenable from the web UI). Delete: ``POST /api/instances/{title}/cleanup``
-    — the worktree and branch are deleted too, so it asks ``[y/N]`` on a
+    — the session ends for good and its worktree moves to Left over (the
+    branch goes unless its commits are nowhere else), so it asks ``[y/N]`` on a
     terminal and refuses without ``--yes`` when stdin isn't one. Every
     ``TITLE`` may be an unambiguous prefix, like ``attach``; all titles are
     resolved before anything is ended so a typo ends nothing."""
@@ -2221,17 +2227,18 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                     else ("delete", "use `close`")
                 )
                 print(
-                    "%s deletes the worktree and branch of %s and needs a "
-                    "terminal to confirm; pass --yes to delete without asking (or "
-                    "%s to close the session%s and keep the files)"
+                    "%s ends %s for good, moving the worktree to Left over, and "
+                    "needs a terminal to confirm; pass --yes to delete without "
+                    "asking (or %s to close the session%s instead)"
                     % (how, listed, keep, plural),
                     file=sys.stderr,
                 )
                 return 1
             try:
                 answer = input(
-                    "Delete session%s %s? This stops the agent and DELETES the "
-                    "worktree — uncommitted work is lost. %s [y/N] "
+                    "Delete session%s %s? This stops the agent and ends the "
+                    "session for good; its worktree moves to Left over, "
+                    "uncommitted work and all (Put back there returns it). %s [y/N] "
                     % (
                         plural,
                         listed,
@@ -2272,7 +2279,16 @@ def _cmd_rm(args: argparse.Namespace) -> int:
                 )
                 rc = 1
                 continue
-            print("deleted session %s" % title)
+            # A session working in place keeps its folder (the user's own
+            # checkout): only a worktree MindFlock made moves to Left over.
+            kept = any(
+                isinstance(i, dict) and i.get("title") == title and i.get("in_place")
+                for i in instances
+            )
+            print(
+                "deleted session %s%s"
+                % (title, "" if kept else ": its worktree is in Left over")
+            )
         return rc
     if not args.yes:
         try:

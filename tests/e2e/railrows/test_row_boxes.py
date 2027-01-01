@@ -90,6 +90,7 @@ MEASURE = r"""(title) => {
       out.push(p.key + (p.text ? ' "' + p.text + '"' : '') + ' sticks out of its row');
   return {
     height: rr.height,
+    box: { x: rr.left, y: rr.top, width: rr.width, height: rr.height },
     over, out,
     pieces: pieces.map((p) => ({ key: p.key, text: p.text, info: p.info, l: p.l, t: p.t, r: p.r, b: p.b })),
   };
@@ -98,12 +99,15 @@ MEASURE = r"""(title) => {
 ROW_H = {"comfortable": 44, "compact": 30}
 
 
+TITLES = (
+    "() => [...document.querySelectorAll('#sidebar li.inst:not(.window-row)')]"
+    ".filter((li) => li.querySelector(':scope > .inst-row') && li.offsetParent)"
+    ".map((li) => li.dataset.title)"
+)
+
+
 def _titles(page):
-    return page.evaluate(
-        "() => [...document.querySelectorAll('#sidebar li.inst:not(.window-row)')]"
-        ".filter((li) => li.querySelector(':scope > .inst-row') && li.offsetParent)"
-        ".map((li) => li.dataset.title)"
-    )
+    return page.evaluate(TITLES)
 
 
 def _away(page):
@@ -123,21 +127,23 @@ def _check_row(page, title, density, where):
     whose words changed by themselves meanwhile (its time went from "now" to
     "1 min": the row reads differently at rest too) is measured again."""
     for _ in range(3):
-        _away(page)
-        before = _texts(_measure(page, title))
-        bad = _check_row_once(page, title, density, where)
+        bad, before = _check_row_once(page, title, density, where)
+        if not bad:
+            break
         page.wait_for_timeout(60)
-        if not bad or _texts(_measure(page, title)) == before:
+        if _texts(_measure(page, title)) == before:
             break
     return bad
 
 
 def _check_row_once(page, title, density, where):
+    """(problems, the row's words at rest): the words are what _check_row
+    compares afterwards to see whether the row changed by itself."""
     bad = []
     _away(page)
     rest = _measure(page, title)
     if rest is None:
-        return bad
+        return bad, {}
     tag = "%s %s" % (where, title)
     bad += ["%s: %s" % (tag, x) for x in rest["over"] + rest["out"]]
     if rest["height"] > ROW_H[density] + 0.5:
@@ -145,10 +151,10 @@ def _check_row_once(page, title, density, where):
             "%s: %.1f px high (a %s row is %d)"
             % (tag, rest["height"], density, ROW_H[density])
         )
-    row = page.locator("#sidebar li.inst[data-title='%s'] > .inst-row" % title)
-    box = row.bounding_box()
-    if not box:
-        return bad
+    # The row's box from the same measure (the viewport's, as the mouse's).
+    box = rest["box"]
+    if box["width"] < 1 or box["height"] < 1:
+        return bad, _texts(rest)
     # Over the name's end: never on a chip or button, so no tooltip or
     # menu opens over the row.
     page.mouse.move(box["x"] + box["width"] * 0.45, box["y"] + 8)
@@ -175,21 +181,24 @@ def _check_row_once(page, title, density, where):
             )
         if p["text"] != q["text"]:
             bad.append('%s: "%s" reads "%s" on hover' % (tag, p["text"], q["text"]))
-    _away(page)
-    return bad
+    # No move away here: the next check starts with one, and what follows a
+    # walk over the rows moves the mouse itself.
+    return bad, _texts(rest)
 
 
 def _places(page):
     """Every row's pieces, where they are: {title: {key: (l, t, r, b, text)}},
     and the row with keyboard focus under the key None (its ⋯ and ✕ show on
     focus, picking or not)."""
-    out = {
-        None: page.evaluate(
-            "() => document.activeElement?.closest?.('li.inst')?.dataset?.title || ''"
-        )
-    }
-    for t in _titles(page):
-        m = _measure(page, t)
+    # One call for the whole rail (a call per row was most of the time).
+    focus, measured = page.evaluate(
+        "() => { const measure = "
+        + MEASURE
+        + "; return [document.activeElement?.closest?.('li.inst')?.dataset?.title"
+        " || '', (" + TITLES + ")().map((t) => [t, measure(t)])]; }"
+    )
+    out = {None: focus}
+    for t, m in measured:
         if m:
             out[t] = {
                 p["key"]: (

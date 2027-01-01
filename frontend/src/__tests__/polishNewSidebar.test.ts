@@ -134,7 +134,7 @@ describe("the selection bar", () => {
   it("asks Delete with the row's wording: uncommitted work goes, in-place keeps its folder", () => {
     expect(deleteManyConfirmText([{ branch: "me/x" }])).toBe(deleteConfirmText({ branch: "me/x" }));
     expect(deleteManyConfirmText([{}, {}])).toBe(
-      "Deletes their folders and branches, including uncommitted changes. This can't be undone — use Close to keep them."
+      "Ends these sessions and moves their folders to Left over, uncommitted changes and all; Put back there returns them. Their branches go too. The sessions themselves can't be brought back: use Close to keep them."
     );
     expect(deleteManyConfirmText([{}, { in_place: true }])).toContain("(the 1 working in place keep theirs)");
     expect(deleteManyConfirmText([{ in_place: true }, { in_place: true }])).toBe(

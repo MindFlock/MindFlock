@@ -69,6 +69,7 @@ function sessionState() { return { label: "" }; } function verifyKey() { return 
 function claimPending() {} function pollApprovals() {} function attachWhenReady() {}
 function updateDot() {} function updatePlanCard() {} function updateFlightCard() {}
 function updateVerifyCard() {} function voiceOnPoll() {} function askOnPoll() {}
+function computersOnPoll() {}
 var bar = 0;
 function updateActions() { bar++; }
 var ANSWER;

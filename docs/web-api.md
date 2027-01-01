@@ -1645,7 +1645,7 @@ follow a rename (`core.rename_stores`, `projects`).
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/projects` | `{projects, summary, knows, offers, done_earlier, as_of, oldest_fact_age_s, devices_quiet}`: slipping first (Stuck, then Waiting on you oldest first, No finish line yet, then someone else, On track, Done). `summary` counts `stuck`, `you`, `no_finish`, `track`, `done_week` (and `other` only once `knows.waiting_on_people` is true). With no projects: empty lists, and nothing else is read |
-| GET | `/api/project/{id}` | the whole page: `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash}}`; `act` only while Stuck: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work`, `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
+| GET | `/api/project/{id}` | the whole page: `state`, `count`, `lede` (3 sentences, each with the Fact it rests on), `in_the_way` (`{text, whose_move, card?: {id, hash, if_no_answer}, act?: {label, hash}}`; `act` while Stuck, or waiting on you to start or send a session on an agreed finish line: "Open the last session" / "Open the merged session" with `#needs-you/<title>` while that session is open here, else "Start a new session" with `#new`), `now`, `next`, `statements`, `finish_line` (with `ask: {question, start}` while there are no statements: "What will be true when this is done?" and the prompt's own words as a start), `people` (`[{name, role?, from: ticket \| prompt \| you, cares: [statement id], told_at, told_words}]`), `knows`, `decisions`, `work`, `unknown`. **404** `{code: "no_project"}` for an unknown or deleted id |
 | GET | `/api/projects/line?for=<lineage_id>[,…]` | `{lines: {lineage_id: null \| {id, name, statement: {id, n, of, text} \| null, behind, proposed, state, state_word, rank}}}` (`state`: the state as the list words it, without its age; `rank`: the project's place in the list, 0 first); the server side is `projects.project_line_for(row_or_card)` |
 | POST | `/api/projects/make` | `{offer_id}` or `{name, sessions: [lineage_id], from_prompt?}` → the project, **201** |
 | POST | `/api/projects/not-one` | `{offer_id}` → the list; that group is never offered again |
@@ -1749,9 +1749,10 @@ is inside its expected time), No finish line yet (`no_finish`: nobody has
 agreed what done looks like; `whose_move` is `{who: "you", move:
 "finish_line", proposed: n}`, saying it or agreeing to the proposal is the
 person's move, never "Stuck"), Waiting on you to start (`move: "start"`: an
-agreed finish line no session was ever on), Stuck (work was going and
-stopped, with no move a person can name, or a deploy past its expected
-time). A statement's `state` is
+agreed finish line no session was ever on), Waiting on you to send one on
+it (`move: "send"`: agreed, and no open session has done anything since, for
+agreeing tells no session to start), Stuck (work was going and stopped, with
+no move a person can name, or a deploy past its expected time). A statement's `state` is
 `true`, `open`, `false` (a later live check failed), `unchecked_since_deploy`
 or `not_provable`; `missing` lists the proof still needed. Merged counts
 only when nothing serving the statement is still working or waits on an
@@ -5009,7 +5010,7 @@ Detaching a socket never kills the tmux session.
 | POST | `/api/workspaces/delete` | Body `{path}`. Must be under a managed root **and** a directory this server lists as a workspace — a flat child of a provisioning root, or a worktree leaf; a deeper path (e.g. inside a base clone) is refused, which is the "direct child" rule this row always claimed. Cache refreshers always protected. A base clone (`_base_*`) is deletable ONLY when nothing references it — no attached worktrees and no active session based on it; otherwise 400 naming the holders. Ends the active session on the dir first, through `end_session` (recorded in Recently closed; its children move up and are returned as `children`); **409** `{error: "folder in use", sessions}` and nothing changes when two or more live sessions share the dir. Prunes the stale registration from the repo named by the worktree's own `gitdir:` pointer (which is what makes it work for a *nested* worktree path). |
 | GET | `/api/recently-closed` | `[{id, title, branch, folder, in_place, provisioned, closed_at, exists, wiped, reason, branch_exists, repo, program, general}]` — `repo` is the repo the session worked in (`""` for a General one, then `general: true`) and `program` its agent command, so a deleted session's Decisions card can start a new one in the same place; `reason` is `""` for an ordinary close and `"workspace missing"` for a session the engine dropped at load because its folder and tmux were both gone (then `wiped: true`, and `branch_exists` says whether its branch is still in the repo; `/api/recent`'s closed rows carry the same three fields) — the undo store itself (Ctrl+Z / Ctrl+Shift+T and the Verify dialog's closed-session targets read this; the page reads `/api/recent`) |
 | POST | `/api/recently-closed/{id}/reopen` | Recreate a session on the preserved worktree (410 if the dir is gone) |
-| POST | `/api/recently-closed/{id}/forget` | Body `{wipe}` — drop the entry, optionally delete the worktree. **409** when a still-running session shares that directory (a copy and its origin keep one worktree); an in-place session's folder is the user's own repo and is never deleted |
+| POST | `/api/recently-closed/{id}/forget` | Body `{wipe}` — drop the entry, optionally move the worktree whole to Left over (`core/holding`; nothing is deleted in place). **409** when a still-running session shares that directory (a copy and its origin keep one worktree); an in-place session's folder is the user's own repo and is never moved |
 
 ## Guard hooks
 

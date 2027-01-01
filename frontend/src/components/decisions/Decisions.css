@@ -13,8 +13,10 @@ body.needs-you-rail .sidebar-resizer {
   display: none;
 }
 /* The list sits where the sidebar sat: from the window's left edge, the full
-   height, with the sidebar's hairline on its right. */
-body.needs-you-rail #decisions-view {
+   height, with the sidebar's hairline on its right. Only on the waiting tab,
+   the one with the rail: Your list, Couldn't do and Left over keep the view's
+   padding and start 12px in, under their tabs. */
+body.needs-you-rail #decisions-view[data-tab="waiting"] {
   padding-left: 0;
 }
 body.needs-you-rail #decisions-view[data-tab="waiting"] > .dc-split > .dc-queue-col:not(.is-full) {

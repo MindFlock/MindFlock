@@ -160,7 +160,7 @@ merged.
 
 ```bash
 mindflock close <name> --yes    # stop the agent; keep the worktree and branch (Recently closed)
-mindflock delete <name>         # or: delete the worktree AND the branch (asks y/N; unpushed work is lost)
+mindflock delete <name>         # or: end it for good; the worktree moves to Left over, the branch goes (asks y/N)
 ```
 
 **What you should see:** `closed session <name> (worktree and branch kept;

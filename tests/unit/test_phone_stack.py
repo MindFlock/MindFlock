@@ -548,13 +548,14 @@ function swipeOn(S, dx, dy) {
 """
 
 
-def screen(body: dict, script: str):
+def screen(body: dict, script: str, prelude: str = ""):
     return node(
         FAKE_DOM
         + f"global.MindFlockFlock = require({json.dumps(str(FLOCK))});\n"
         + f"global.MindFlockHome = require({json.dumps(str(HOME))});\n"
         + f"const S = require({json.dumps(str(STACK))});\n"
         + f"BODY = {json.dumps(body)};\n"
+        + prelude
         + "S.mount(home, { name: (t) => t, open: (t) => { made.opened = t; } });\n"
         # The stack reads again on a timer: end the run once the answer is out.
         + "const done = (o) => process.stdout.write(JSON.stringify(o), () => process.exit(0));\n"
@@ -616,6 +617,38 @@ def test_a_right_swipe_sends_the_yes_and_shows_the_outcome():
     assert got["now"] == "p2"
     # No markup from data: the only innerHTML is the icon set's, on an <svg>.
     assert got["html"] == []
+
+
+def test_a_list_read_while_the_answer_is_on_its_way_is_not_answered_elsewhere():
+    """The phone walk: a Yes on this phone, and a list read (the poll, or the
+    server's change event) landing before the POST comes back already lacks
+    the card. It was answered here, so the next card says nothing about
+    "somewhere else"; a card that goes with no press of this phone does."""
+    got = screen(
+        _body(_card(cid="c1"), _card(cid="p2"), _card(cid="p3")),
+        "S.open(); await tick(); await tick();\n"
+        "const say = () => all(home, cls('v1s-say')).map((n) => n.textContent);\n"
+        "const real = global.fetch; let answer = null;\n"
+        "global.fetch = (url, init) => (init && init.method === 'POST')\n"
+        "  ? (made.posts.push({ url }), new Promise((r) => { answer = () => r({ status: 200, json: () => Promise.resolve({ ok: true }) }); }))\n"
+        "  : real(url, init);\n"
+        "swipeOn(S, 160, 0); await tick();\n"
+        "BODY = _b(['p2', 'p3']); S.refresh(); await tick(); await tick();\n"
+        "const out = { posts: made.posts.map((x) => x.url), during: say(),\n"
+        "  now: all(home, cls('v1s-card'))[0].getAttribute('data-card') };\n"
+        "answer(); await tick(); await tick();\n"
+        "out.after = say();\n"
+        # p2 goes with no press here: that one was answered elsewhere.
+        "BODY = _b(['p3']); S.refresh(); await tick(); await tick();\n"
+        "out.elsewhere = say();\n"
+        "done(out);",
+        prelude="const _b = (ids) => ({ count: ids.length, cards: BODY.cards.filter((c) => ids.includes(c.id)) });\n",
+    )
+    assert got["posts"] == ["/api/decisions/c1/yes"]
+    assert got["now"] == "p2"
+    assert got["during"] == []
+    assert got["after"] == []
+    assert got["elsewhere"] == ["The one before was answered somewhere else."]
 
 
 def test_a_right_swipe_on_an_outward_card_sends_nothing_and_lights_the_button():

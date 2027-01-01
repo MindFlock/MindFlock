@@ -116,6 +116,49 @@ def test_your_computers_in_words_like_the_desktop():
 
 
 @needs_node
+def test_a_computer_has_the_name_the_desktop_gives_it_without_local():
+    """The phone's computer chip said "work-laptop.local" under a Home that
+    says "work-laptop" (a walk at desktop width): a Mac's ".local" goes, on
+    this computer's name and on every other one, as on the desktop."""
+    devices = {
+        "self": {"device": "laptop", "host": "work-laptop.local"},
+        "devices": [
+            {
+                "device": "laptop",
+                "host": "work-laptop.local",
+                "member": True,
+                "connected": True,
+            },
+            {
+                "device": "mini",
+                "host": "mac-mini.LOCAL",
+                "member": True,
+                "connected": True,
+            },
+        ],
+    }
+    assert run(f"C.selfName({json.dumps(devices)})") == "work-laptop"
+    got = run(f"C.others({{}}, null, {json.dumps(devices)}).map(c => c.name)")
+    assert got == ["mac-mini"]
+    peers = {
+        "peers": [
+            {
+                "device": "mini",
+                "host": "mac-mini.local",
+                "ok": True,
+                "stale": False,
+                "report": {"label": "mac-mini.local", "headroom": {}},
+            }
+        ]
+    }
+    assert run(f"C.others({json.dumps(peers)}, null, null).map(c => c.name)") == [
+        "mac-mini"
+    ]
+    # a name that only ends in "local" as a word keeps it
+    assert run('C.selfName({self: {host: "glocal"}})') == "glocal"
+
+
+@needs_node
 def test_this_computer_reads_ok_tight_or_busy():
     got = run("""[
           C.thisWord({ level: "ok", cpu: { level: "ok" } }),
@@ -359,6 +402,61 @@ def test_a_working_session_moves_at_its_next_pause_an_idle_one_at_once():
 
 
 @needs_node
+def test_a_move_this_phone_asked_for_is_said_step_by_step_wherever_you_are():
+    """The phone walk: Move to from inside the session, the server took the
+    request and then failed it ("mac-mini's MindFlock cannot receive files
+    yet"), and the session's screen said nothing (the line is the row's, in
+    the list). Each new step of a move this phone asked for is said once."""
+    got = run("""(() => {
+          const w = { to: "mac-mini", said: "", stage: "" };
+          const wait = { stage: "waiting", to: "mac-mini" };
+          const moving = { stage: "moving", to: "mac-mini" };
+          const failed = { stage: "failed", to: "mac-mini", error: "mac-mini's MindFlock cannot receive files yet" };
+          return [
+            C.watchStep(w, wait, true),
+            C.watchStep({ to: "mac-mini", said: "To mac-mini at its next pause", stage: "waiting" }, wait, true),
+            C.watchStep({ to: "mac-mini", said: "To mac-mini at its next pause", stage: "waiting" }, moving, true),
+            C.watchStep({ to: "mac-mini", said: "Moving to mac-mini\u2026", stage: "moving" }, failed, true),
+            C.watchStep({ to: "mac-mini", said: "Moving to mac-mini\u2026", stage: "moving" }, null, false),
+            // Over while it still waited (closed, or the wait dropped): nothing.
+            C.watchStep({ to: "mac-mini", said: "To mac-mini at its next pause", stage: "waiting" }, null, false),
+            C.watchStep({ to: "mac-mini", said: "", stage: "" }, null, true),
+          ];
+        })()""")
+    assert got == [
+        {"say": "To mac-mini at its next pause", "fail": False, "done": False},
+        {"say": "", "fail": False, "done": False},
+        {"say": "Moving to mac-mini\u2026", "fail": False, "done": False},
+        {
+            "say": "Couldn't move to mac-mini: mac-mini's MindFlock cannot receive files yet. Still here.",
+            "fail": True,
+            "done": True,
+        },
+        {"say": "Moved to mac-mini.", "fail": False, "done": True},
+        {"say": "", "fail": False, "done": True},
+        {"say": "", "fail": False, "done": True},
+    ]
+
+
+def test_the_phone_follows_one_move_after_each_list_read_through_its_status_line():
+    src = COMP.read_text()
+    assert (
+        'if (!C.moveMany) C.watch[title] = { to: label || device, said: "", stage: "" };'
+        in src
+    )
+    assert (
+        'if (step.say) { w.said = step.say; hook("say")(step.say, step.fail); }' in src
+    )
+    mob = MOBILE.read_text()
+    assert "say: function (msg, fail) { flashStatus(msg, fail ? 8000 : 0); }," in mob
+    assert (
+        "if (window.MindFlockComputers && window.MindFlockComputers.watch) window.MindFlockComputers.watch();"
+        in mob
+    )
+    assert "        computersOnPoll();\n" in mob  # in poll, after each list read
+
+
+@needs_node
 def test_bring_back_finds_the_move_that_sent_it_there():
     moves = [
         {
@@ -476,6 +574,14 @@ def test_never_move_this_one_and_the_selection_clearing():
     src = COMP.read_text()
     assert 'var NEVER_MOVE = "Never move this one";' in src
     assert 'var STAYS_HERE = "Stays on this computer \\u00b7 you pinned it";' in src
+    # Off, its line says what the pin does in a person's words: the phone
+    # walk met "the ladder and Move to leave it here" (the ladder is the
+    # server's name for the steps that free memory).
+    assert (
+        'var NEVER_MOVE_OFF = "Keeps it on this computer, even when memory runs low";'
+        in src
+    )
+    assert "ladder" not in "".join(re.findall(r'"[^"\n]*"', src)).lower()
     assert "Stays on this computer · you pinned it" in MOVE_MENU.read_text()
     # After a Move to for several (the selection bar), the selection clears,
     # as the desktop's selection bar does.

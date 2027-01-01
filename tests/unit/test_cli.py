@@ -1584,7 +1584,21 @@ class TestRmCommand:
         assert cli.main(["rm", "--wipe", "docs", "--yes"]) == 0
         assert posted == ["/api/instances/docs/cleanup"]
         out = capsys.readouterr().out
+        assert "deleted session docs: its worktree is in Left over" in out
+
+    def test_wipe_in_place_does_not_say_the_folder_moved(
+        self, posted, monkeypatch, capsys
+    ):
+        # A session working in place keeps its folder (the user's checkout).
+        monkeypatch.setattr(
+            client,
+            "get",
+            lambda base, path, timeout=None: [{"title": "docs", "in_place": True}],
+        )
+        assert cli.main(["delete", "docs", "--yes"]) == 0
+        out = capsys.readouterr().out
         assert "deleted session docs" in out
+        assert "Left over" not in out
 
     def test_wipe_on_tty_asks_y_n_naming_the_loss(self, posted, monkeypatch, tty_stdin):
         seen = {}
@@ -1602,7 +1616,9 @@ class TestRmCommand:
         assert "[y/N]" in seen["prompt"]
         # Judge 10 daily 5: the loss named is the worktree's; a branch with
         # commits that are nowhere else stays (the server keeps it).
-        assert "DELETES the worktree — uncommitted work is lost" in seen["prompt"]
+        assert "ends the session for good" in seen["prompt"]
+        assert "moves to Left over, uncommitted work and all" in seen["prompt"]
+        assert "DELETES" not in seen["prompt"]
         assert "A branch with commits that are not merged or pushed stays" in (
             seen["prompt"]
         )
@@ -1737,7 +1753,8 @@ class TestCloseDeleteCommands:
         assert cli.main(["delete", "docs"]) == 1
         assert posted == []
         err = capsys.readouterr().err
-        assert "delete deletes" in err and "use `close`" in err
+        assert "delete ends 'docs' for good" in err and "use `close`" in err
+        assert "moving the worktree to Left over" in err
         assert "--wipe" not in err
 
     def test_rm_help_says_it_is_an_alias(self):

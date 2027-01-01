@@ -1100,14 +1100,18 @@ session can be reopened later as a fresh agent on the same files. It asks
 (for scripts), and prints `closed session <title> (worktree and branch kept;
 see Recently closed)`.
 
-**Delete** is the destructive form: `delete` calls `POST
-/api/instances/{title}/cleanup`, which deletes the worktree, so uncommitted
-work in it is gone. The branch goes too, unless it has commits that are not
+**Delete** ends the session for good: `delete` calls `POST
+/api/instances/{title}/cleanup`, which moves the worktree whole to Left over,
+uncommitted work and all (Put back there returns it; Empty there is the one
+real delete). The branch goes too, unless it has commits that are not
 merged or pushed: such a branch stays (the server keeps it whoever asks),
 unless `--delete-branch` is passed (`{"delete_branch": true}`). On a terminal
-it asks `Delete session '<title>'? This stops the agent and DELETES the
-worktree — uncommitted work is lost. A branch with commits that are not merged
-or pushed stays. [y/N]`; `--yes` skips the question. When stdin is **not** a
+it asks `Delete session '<title>'? This stops the agent and ends the session
+for good; its worktree moves to Left over, uncommitted work and all (Put back
+there returns it). A branch with commits that are not merged or pushed stays.
+[y/N]`; `--yes` skips the question, and it prints `deleted session <title>:
+its worktree is in Left over` (an in-place session keeps its folder, and the
+line says only `deleted session <title>`). When stdin is **not** a
 terminal (a pipe, a script, CI) and `--yes` is absent it refuses with exit 1
 and says so, instead of guessing. If the server answers 409 because another
 session still uses the same folder (a copy session, say), the refusal names
