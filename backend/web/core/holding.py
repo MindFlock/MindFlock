@@ -3774,6 +3774,15 @@ K_STILL_DELETING = (
 )
 
 
+def after_its_delete(path: str) -> None:
+    """:func:`_after_its_delete` for the folder held from ``path``, if one
+    is: a caller that takes another lock before Put back (Reopen's
+    ``finished_tidy.bring_back``) waits here first, holding nothing."""
+    rec = find(path) if path else None
+    if rec is not None:
+        _after_its_delete(str(rec["id"]))
+
+
 def _after_its_delete(hid: str) -> None:
     """A Delete puts the folder away first, then stops the session
     (``inst.Kill``) and, for the /cleanup route, moves whatever is at the
