@@ -125,16 +125,17 @@ jobs:
     # part, each part a set of whole test files planned by
     # scripts/check_parts.py from tests/durations.json (seconds per file) so
     # the parts take about as long as each other. One runner took ~39 min;
-    # four take about a quarter each, plus setup. The required check is the
+    # four took 8 to 12 min each (the slowest set the run's wall); six take
+    # about 6 each, so no part outlasts the e2e parts. The required check is the
     # final job below, `test (ubuntu-latest)`, which passes only when every
     # part passed AND the parts together ran exactly the tests a full
     # collection finds. To change the number of parts, edit `part:` here and
     # PARTS in that job together.
-    name: test (ubuntu-latest, part ${{ matrix.part }}/4)
+    name: test (ubuntu-latest, part ${{ matrix.part }}/6)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -164,7 +165,7 @@ jobs:
         run: |
           # tests/e2e is the journeys' own job below (naming its files here
           # would opt them in; a plain run skips them).
-          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/4 --exclude tests/e2e --show > part-files.txt
+          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/6 --exclude tests/e2e --show > part-files.txt
           echo "$(wc -l < part-files.txt) files in this part"
           # shellcheck disable=SC2046
           uv run pytest -q -n auto --dist worksteal --timeout=300 --durations=25 \
@@ -215,7 +216,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PARTS: "4"
+      PARTS: "6"
     steps:
       - uses: actions/checkout@v5
       - name: Every part passed
@@ -377,20 +378,21 @@ jobs:
     # Settings → Connections, the Ctrl+W guard. They assert on visible text
     # and DOM state so a UX rough edge cannot come back silently.
     #
-    # They took ~17 min on one runner; they run as three parts of whole files
-    # (scripts/check_parts.py, the same planner as the Linux suite), and the
-    # job below keeps the old check name and proves every journey ran once.
+    # They took ~45 min on one runner; they run as six parts of whole files
+    # (scripts/check_parts.py, the same planner as the Linux suite), about 8
+    # min each (three parts took 13 to 17: the run's wall), and the job below
+    # keeps the old check name and proves every journey ran once.
     #
     # NOT in the required set, and `continue-on-error` so a browser hiccup
     # cannot block a release while the harness is new: a red run here is a
     # signal to read, not a gate. Drop continue-on-error once a few releases
     # have shown it steady. Failures upload tests/e2e/_artifacts (a screenshot
     # + the server log per failed journey).
-    name: e2e journeys (part ${{ matrix.part }}/3)
+    name: e2e journeys (part ${{ matrix.part }}/6)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -422,7 +424,7 @@ jobs:
       - name: Run part ${{ matrix.part }} of the journeys
         shell: bash
         run: |
-          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/3 \
+          python3 scripts/check_parts.py plan --part ${{ matrix.part }}/6 \
             --under tests/e2e --exclude tests/e2e/liveround --show > part-files.txt
           cat part-files.txt
           # shellcheck disable=SC2046
@@ -482,8 +484,15 @@ jobs:
   live-round:
     # One piece of work all the way: merged, live check fails, sent back,
     # fixed, checked again, done (tests/e2e/liveround). It waits for real
-    # turns and checks, about 16 minutes, so it runs beside the journeys.
-    name: live round (headless Chrome)
+    # turns and checks, so it runs beside the journeys, in two parts of two
+    # rounds (each test has a world of its own: nothing is shared). One job
+    # took 13 min; each part about 6.5. Part 1 names its two rounds; part 2
+    # runs everything else, so a round added later runs there by itself.
+    name: live round (headless Chrome, part ${{ matrix.part }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
@@ -513,7 +522,14 @@ jobs:
         run: uv sync --group web --group dev
 
       - name: Run the live round
-        run: uv run pytest tests/e2e/liveround -q -rxs
+        run: |
+          # 218 + 149 s and 214 + 164 s on PR 639's run.
+          FIRST="tests/e2e/liveround/test_live_round.py::test_the_whole_round_from_merged_to_really_done tests/e2e/liveround/test_live_round.py::test_the_session_closed_before_the_fix"
+          if [ "${{ matrix.part }}" = 1 ]; then
+            uv run pytest -q -rxs $FIRST
+          else
+            uv run pytest tests/e2e/liveround -q -rxs $(for t in $FIRST; do printf -- '--deselect %s ' "$t"; done)
+          fi
         env:
           MINDFLOCK_E2E_SHOTS: "1"
 
@@ -521,7 +537,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: live-round-artifacts
+          name: live-round-artifacts-${{ matrix.part }}
           path: tests/e2e/_artifacts
           if-no-files-found: ignore
 

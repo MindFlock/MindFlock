@@ -488,13 +488,13 @@ below:
 
 | Event | Ubuntu | macOS |
 |---|---|---|
-| pull request | full suite, in 4 parts side by side | the platform-sensitive slice in `tests/macos_pr_tests.txt` |
-| push to `main`, tag | full suite, in 4 parts | full suite |
-| nightly (07:17 UTC), `workflow_dispatch` | full suite, in 4 parts | full suite |
+| pull request | full suite, in 6 parts side by side | the platform-sensitive slice in `tests/macos_pr_tests.txt` |
+| push to `main`, tag | full suite, in 6 parts | full suite |
+| nightly (07:17 UTC), `workflow_dispatch` | full suite, in 6 parts | full suite |
 
 **Linux runs in parts.** One runner took ~39 min for the whole suite. Now
-`test-linux` runs four parts on four runners at once (`test (ubuntu-latest,
-part K/4)`), each a set of whole test files that `scripts/check_parts.py`
+`test-linux` runs six parts on six runners at once (`test (ubuntu-latest,
+part K/6)`), each a set of whole test files that `scripts/check_parts.py`
 plans from `tests/durations.json` (seconds per file, so the parts take about
 as long as each other). Beside them, `test-collect` lists every test id. The
 required check, `test (ubuntu-latest)`, is the job that needs them all: it is
@@ -506,12 +506,16 @@ seconds of its own); when the parts drift apart, download the
 `tests/durations.json`. To run one part locally the way CI does:
 
 ```bash
-uv run pytest -n 2 $(python3 scripts/check_parts.py plan --part 2/4 --exclude tests/e2e --show)
+uv run pytest -n 2 $(python3 scripts/check_parts.py plan --part 2/6 --exclude tests/e2e --show)
 ```
 
-The journeys run the same way, in three parts (`e2e journeys (part K/3)`)
+The journeys run the same way, in six parts (`e2e journeys (part K/6)`)
 and one job under the old name, `e2e journeys (headless Chrome)`, that checks
-every journey ran once.
+every journey ran once. The live round runs beside them in two parts (`live
+round (headless Chrome, part K/2)`): part 1 names two of its rounds, part 2
+runs the rest. The run's wall is its slowest job: keep every part near 8
+minutes (PR 639's run: e2e parts 13 to 17 min, Linux parts 8 to 12, the live
+round 13, before the split).
 
 Serially, the Ubuntu job took ~14 min and macOS ~23 min — and hosted macOS
 runners are scarce enough that a PR's macOS job often sat queued until GitHub
