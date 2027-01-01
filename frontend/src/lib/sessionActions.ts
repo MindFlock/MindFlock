@@ -891,9 +891,9 @@ export function deleteConfirmText(inst: { branch?: string; in_place?: boolean } 
   if (inst?.in_place)
     return "Removes this session. Its folder and branch stay as they are; Close keeps the session to reopen.";
   const branch = inst?.branch ? " “" + inst.branch + "”" : "";
-  if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed. " + GONE_ONE;
+  if (risk === "checking") return MOVES_ONE + " Its branch" + branch + " goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. " + GONE_ONE;
   if (risk) return MOVES_ONE + " " + riskLine([risk]) + " " + GONE_ONE;
-  return MOVES_ONE + " Its branch" + branch + " goes too. " + GONE_ONE;
+  return MOVES_ONE + " Its branch" + branch + " goes too; its commits stay in the repository, and Put back brings the branch back. " + GONE_ONE;
 }
 
 /** The row menu's Delete tooltip. A session working in place keeps its
@@ -915,9 +915,9 @@ export function deleteManyConfirmText(insts: ReadonlyArray<{ branch?: string; in
     return "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen.";
   const where = inPlace ? " (the " + inPlace + " working in place keep theirs)" : "";
   const moves = "Ends these sessions and moves their folders to Left over" + where + ", uncommitted changes and all; Put back there returns them.";
-  if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed. " + GONE_MANY;
+  if (risks === "checking") return moves + " Their branches go too, unless they have commits that are not merged or pushed; their commits stay in the repository either way. " + GONE_MANY;
   if (risks && risks.length) return moves + " " + riskLine(risks, true) + " " + GONE_MANY;
-  return moves + " Their branches go too. " + GONE_MANY;
+  return moves + " Their branches go too; their commits stay in the repository, and Put back brings each branch back. " + GONE_MANY;
 }
 
 /** Delete: remove the worktree and the branch. Asks first unless `confirmed`

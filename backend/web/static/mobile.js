@@ -6078,7 +6078,7 @@
   // the folder whole to Left over; the session is what can't come back.
   var DELETE_MOVES = "Ends the session and moves its folder to Left over, uncommitted changes and all; Put back there returns it.";
   var DELETE_GONE = "The session itself can't be brought back: use Close to keep it.";
-  var DELETE_CHECKING = DELETE_MOVES + " Its branch goes too, unless it has commits that are not merged or pushed. " + DELETE_GONE;
+  var DELETE_CHECKING = DELETE_MOVES + " Its branch goes too, unless it has commits that are not merged or pushed; its commits stay in the repository either way. " + DELETE_GONE;
   // "2 commits are nowhere else" (the desktop's lib/deleteCheck nowhereElse).
   function nowhereElse(n) {
     if (!(n > 0)) return "its commits may be nowhere else";
@@ -6090,7 +6090,7 @@
   function looseKept(n) { return n + (n === 1 ? " commit" : " commits") + " made off its branch " + (n === 1 ? "is kept on a branch of its own" : "are kept on a branch of their own"); }
   // The strip's words once the check is back (the desktop's deleteConfirmText).
   function deleteStripText(r) {
-    if (!r) return DELETE_MOVES + " Its branch goes too. " + DELETE_GONE;
+    if (!r) return DELETE_MOVES + " Its branch goes too; its commits stay in the repository, and Put back brings the branch back. " + DELETE_GONE;
     if (onlyLoose(r)) return DELETE_MOVES + " " + looseKept(r.commits).replace(/^./, function (c) { return c.toUpperCase(); }) + ". " + DELETE_GONE;
     var has = r.commits > 0 ? "has " + r.commits + (r.commits === 1 ? " commit that is" : " commits that are") + " not merged or pushed" : "may have commits that are not merged or pushed";
     return DELETE_MOVES + " Its branch \u201c" + r.branch + "\u201d " + has + ", so it stays unless you tick the box. " + DELETE_GONE;

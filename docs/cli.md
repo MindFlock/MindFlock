@@ -468,10 +468,12 @@ so. Every line fits 80 columns.
 Put away: 2 folders, 2.0 GB.
 
   3f9a1c  release-notes                                    300.0 KB  2 hours ago
-          Its session was deleted. Its commits stay in the acme-api repository.
+          Its session was deleted. Its commits stay in the acme-api repository;
+          Put back puts it on its branch fix/release-notes again.
           Was at ~/.mindflock/worktrees/acme/release-notes_18f5d6ae8bf5
   94cc1d  search-index                                        2.0 GB  3 days ago
-          You pressed Remove. Its commits stay in the acme-api repository.
+          You pressed Remove. Its commits stay in the acme-api repository; Put
+          back puts it on its branch search-index again.
           Was at ~/.mindflock/worktrees/acme/search-index_18f5d6ae8bf7
 
 MindFlock deleted none of them. The space comes back only when a folder is moved
