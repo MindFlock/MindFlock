@@ -5,6 +5,7 @@ server's routes (a stand-in server here), read as a new person reads it:
 from __future__ import annotations
 
 import io
+import textwrap
 
 import pytest
 
@@ -136,7 +137,9 @@ def test_the_list_fits_80_columns_and_says_nothing_was_deleted(server, capsys):
 def test_an_empty_list_says_what_would_be_there(server, capsys):
     server.held = {"items": [], "count": 0, "bytes": 0}
     code, out, _ = _run([], capsys)
-    assert code == 0 and out.strip() == cli_leftovers.K_NONE
+    assert code == 0 and out.strip() == textwrap.fill(
+        cli_leftovers.K_NONE, cli_leftovers.WIDTH
+    )
 
 
 def test_a_folder_is_named_by_its_id_its_short_id_or_its_one_name():

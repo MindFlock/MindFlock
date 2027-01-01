@@ -354,7 +354,7 @@ other worktrees of the same repositories (an agent's own
 its state, size, the space only it takes (OWN: what the Trash gives back
 once it is emptied; shared hard links not counted), last use and the reason
 it can go or stays. MindFlock deletes nothing: what goes moves whole to Left
-over (the app's Left over), where Put back returns it and Move to
+over (`mindflock leftovers`), where Put back returns it and Move to
 Trash sends it to your Trash; the space comes back when you empty the Trash.
 
 ```

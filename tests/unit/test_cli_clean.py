@@ -102,6 +102,7 @@ def test_remove_of_work_asks_and_refuses_without_a_terminal(setup, capsys, monke
     assert cli.main(["clean", "--local", "--remove", "u/wip"]) == 1
     out = capsys.readouterr().out
     assert "1 untracked file" in out and "Nothing moved." in out
+    assert "(No terminal to ask: add --yes.)" in out
     assert setup["wip"].is_dir()
 
 

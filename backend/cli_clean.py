@@ -62,8 +62,8 @@ def add_parser(sub, server_opts) -> None:
             "remote (squash and rebase merges count, also after the base "
             "moved on), unused longer than cleanup.after_days. "
             "MindFlock deletes nothing: --collect moves exactly that set, "
-            "each folder whole, to Left over (the app's Left over > Put "
-            "away), and deletes a branch only when it is merged. --remove "
+            "each folder whole, to Left over, and deletes a branch only when "
+            "it is merged. --remove "
             "ITEM moves one item there; one that holds work asks first, and "
             "its work goes with it. In Left over (`mindflock leftovers`), "
             "put-back returns a folder and trash sends it to your Trash; the "
@@ -567,6 +567,14 @@ def render_facts(facts: dict) -> str:
     return "\n".join(out)
 
 
+def _nothing_moved() -> str:
+    """The refusal line; without a terminal the question could not be asked,
+    so it says how to go ahead (as `mindflock leftovers trash` does)."""
+    return "Nothing moved." + (
+        "" if sys.stdin.isatty() else " (No terminal to ask: add --yes.)"
+    )
+
+
 def _remove_unchecked(be, args, it: dict) -> int:
     """``--remove`` of a folder whose files can't be checked: the facts
     first, then only with ``--even-unchecked`` (and a yes) unless nothing in
@@ -584,8 +592,8 @@ def _remove_unchecked(be, args, it: dict) -> int:
         if not args.even_unchecked:
             print(
                 "Its files can't be checked, so it isn't moved without "
-                "--even-unchecked. To move it to Left over (Left over > Put "
-                "away; Move to Trash there sends it to your Trash):\n"
+                "--even-unchecked. To move it to Left over (Move to Trash "
+                "there sends it to your Trash):\n"
                 "  mindflock clean --remove %s --even-unchecked" % args.remove
             )
             return 1
@@ -598,7 +606,7 @@ def _remove_unchecked(be, args, it: dict) -> int:
                 facts.get("work_files", 0),
             )
         ):
-            print("Nothing moved.")
+            print(_nothing_moved())
             return 1
     out = be.remove(it["id"], True, even_unchecked=bool(args.even_unchecked))
     if not out.get("ok"):
@@ -706,7 +714,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
                 "It moves whole to Left over, its work with it; an unmerged branch is kept."
             )
             if not _confirm("Move it to Left over anyway?"):
-                print("Nothing moved.")
+                print(_nothing_moved())
                 return 1
             confirm = True
         res = be.remove(it["id"], confirm)
