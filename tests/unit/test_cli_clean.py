@@ -350,3 +350,75 @@ def test_through_the_server_the_list_comes_before_the_sizes(monkeypatch):
     assert listed == [[None]]  # once, before the sizes
     assert steps == [("check", 1, 2), ("size", 0, 1)]
     assert rep["items"][0]["size_bytes"] == 5
+
+
+def test_a_path_is_shown_as_the_person_spells_it(tmp_path, monkeypatch):
+    # git lists a worktree by where it really is; the person knows it by the
+    # link they go through (/var on macOS is /private/var).
+    # tmp_path itself is under /private/var on macOS: spell it plainly too.
+    base = type(tmp_path)(cli_clean.plain_path(str(tmp_path)))
+    real = base / "real"
+    (real / "worktrees" / "u").mkdir(parents=True)
+    link = base / "home"
+    link.symlink_to(real)
+    monkeypatch.setenv("MINDFLOCK_HOME", str(link))
+    got = os.path.realpath(real / "worktrees" / "u")
+    assert cli_clean.plain_path(got) == str(link / "worktrees" / "u")
+    assert cli_clean.plain_path(str(link / "x")) == str(link / "x")
+    assert cli_clean.plain_path("/nowhere/else") == "/nowhere/else"
+    assert cli_clean.plain_path("") == ""
+    # The table names it relative to the worktrees folder, whatever the
+    # spelling of either, and --remove finds it by the person's spelling.
+    rep = {
+        "worktrees_root": str(link / "worktrees"),
+        "items": [{"id": "i1", "path": got, "state": "recent", "kept": []}],
+    }
+    assert cli_clean._name(rep["items"][0], rep["worktrees_root"]) == "u"
+    assert cli_clean._find(rep, str(link / "worktrees" / "u"))["id"] == "i1"
+    assert cli_clean._find(rep, got)["id"] == "i1"
+    # ... and `mindflock leftovers` says the same spelling.
+    from backend import cli_leftovers
+
+    assert cli_leftovers.home_short(got).endswith(
+        os.path.join("home", "worktrees", "u")
+    )
+
+
+@pytest.mark.parametrize(
+    "state,codes,head",
+    [
+        ("holds_work", ["uncommitted", "recent"], "holds work:"),
+        ("not_ours", ["not_ours"], "isn't MindFlock's:"),
+        (
+            "not_ours",
+            ["not_ours", "untracked"],
+            "isn't MindFlock's, and it holds work:",
+        ),
+        ("recent", ["recent"], "doesn't go by itself yet:"),
+        ("in_use", ["in_use"], "doesn't go by itself yet:"),
+    ],
+)
+def test_remove_says_which_reason_it_asks(state, codes, head):
+    it = {"path": "/w/x", "state": state, "blockers": codes}
+    assert cli_clean._refusal_head(it) == "/w/x " + head
+
+
+def test_the_table_says_the_age_once(monkeypatch):
+    now = 1_798_800_000.0
+    monkeypatch.setattr(cli_clean.time, "time", lambda: now)
+    rep = {
+        "settings": {"after_days": 14},
+        "items": [
+            {
+                "id": "i1",
+                "path": "/w/x",
+                "state": "holds_work",
+                "last_used": now - 60,
+                "kept": ["1 untracked file", "used just now"],
+                "blockers": ["untracked", "recent"],
+            }
+        ],
+    }
+    out = cli_clean.render_table(rep)
+    assert "today" in out and "used just now" not in out
+    assert "1 untracked file; used in the last 14 days" in out

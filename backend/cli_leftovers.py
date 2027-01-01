@@ -227,6 +227,11 @@ def trash_body(h: dict) -> str:
 
 
 def home_short(path: str) -> str:
+    """``path`` as the person spells it (``cli_clean.plain_path``: /var, not
+    /private/var), the home folder as ``~``."""
+    from backend.cli_clean import plain_path
+
+    path = plain_path(path)
     home = os.path.expanduser("~")
     if home and (path == home or path.startswith(home + os.sep)):
         return "~" + path[len(home) :]

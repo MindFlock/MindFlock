@@ -160,6 +160,35 @@ def human(n) -> str:
     return "?"
 
 
+#: Spellings a person sees and types, tried in this order, for a path git or
+#: the OS gave resolved (/private/var/… on macOS, a home reached by a link).
+_PLAIN_ROOTS = ("MINDFLOCK_HOME", "HOME")
+_PLAIN_SYSTEM = ("/var", "/tmp", "/etc")
+
+
+def plain_path(path: str, *roots: str) -> str:
+    """``path`` in the spelling the person sees: git lists a worktree by its
+    resolved path (``/private/var/…``), the shell and MindFlock's own records
+    say ``/var/…``. The first of ``roots``, ``$MINDFLOCK_HOME``, ``$HOME``,
+    /var, /tmp, /etc that is a link to where ``path`` really is lends its
+    spelling; anything else comes back as it was."""
+    if not path:
+        return path
+    cands = list(roots) + [os.environ.get(k, "") for k in _PLAIN_ROOTS]
+    for alias in cands + list(_PLAIN_SYSTEM):
+        alias = (alias or "").rstrip(os.sep)
+        if not alias or not os.path.isabs(alias):
+            continue
+        real = os.path.realpath(alias)
+        if real == alias:
+            if path == alias or path.startswith(alias + os.sep):
+                return path  # already in a spelling the person knows
+            continue
+        if path == real or path.startswith(real + os.sep):
+            return alias + path[len(real) :]
+    return path
+
+
 def _ago(ts) -> str:
     if not ts:
         return "-"
@@ -176,7 +205,8 @@ def _shown(rep: dict, show_all: bool) -> list:
 
 
 def _name(i: dict, root: str) -> str:
-    path = i.get("path") or ""
+    root = plain_path(root)
+    path = plain_path(i.get("path") or "", root)
     return (
         os.path.relpath(path, root) if root and path.startswith(root + os.sep) else path
     )
@@ -185,12 +215,13 @@ def _name(i: dict, root: str) -> str:
 def render_table(rep: dict, show_all: bool = False) -> str:
     """The item table (sizes as known: "?" for one not measured yet)."""
     root = rep.get("worktrees_root") or ""
+    days = (rep.get("settings") or {}).get("after_days", 14)
     rows = []
     for i in _shown(rep, show_all):
         why = (
             (i.get("safe_reason") or ("merged" if i.get("merged") else "pushed"))
             if i.get("safe")
-            else "; ".join(i.get("kept") or [])
+            else "; ".join(_why_kept(i, days))
         )
         rows.append(
             [
@@ -207,6 +238,20 @@ def render_table(rep: dict, show_all: bool = False) -> str:
     from backend.cli import _render_table
 
     return _render_table(rows, ["STATE", "SIZE", "OWN", "USED", "ITEM", "WHY"])
+
+
+def _why_kept(i: dict, days) -> list:
+    """The reasons an item stays, for the table's WHY. USED already says when
+    it was used, so the recent reason says the rule instead ("used in the
+    last 14 days"): the age is said once."""
+    kept = list(i.get("kept") or [])
+    codes = list(i.get("blockers") or [])
+    if len(codes) == len(kept):
+        kept = [
+            ("used in the last %s days" % days) if c == "recent" else k
+            for c, k in zip(codes, kept)
+        ]
+    return kept
 
 
 def render_sizes(rep: dict, ids, show_all: bool = False) -> str:
@@ -508,7 +553,9 @@ def _find(rep: dict, needle: str) -> Optional[dict]:
     for i in items:
         p = i.get("path") or ""
         rel = os.path.relpath(p, root) if root and p.startswith(root + os.sep) else ""
-        if needle in (i.get("id"), p, rel, i.get("name")) or full == p:
+        if needle in (i.get("id"), p, rel, i.get("name"), plain_path(p)) or (
+            full == os.path.realpath(p)
+        ):
             return i
     matches = [i for i in items if os.path.basename(i.get("path") or "") == needle]
     return matches[0] if len(matches) == 1 else None
@@ -521,7 +568,7 @@ def _when(ts) -> str:
 def render_facts(facts: dict) -> str:
     """What a look inside a folder that can't be checked found
     (``worktree_gc.inspect_unchecked``), for a person deciding."""
-    out = [facts.get("path") or ""]
+    out = [plain_path(facts.get("path") or "")]
     out += ["  " + ln for ln in facts.get("summary") or []]
     top = facts.get("top") or []
     if top:
@@ -567,6 +614,29 @@ def render_facts(facts: dict) -> str:
     return "\n".join(out)
 
 
+def _refusal_head(it: dict) -> str:
+    """Why ``--remove`` asks first, in its own words: the folder holds work,
+    isn't one MindFlock made, both, or is kept for another reason the lines
+    below give (in use, used lately, …)."""
+    codes = set(it.get("blockers") or [])
+    work = it.get("state") == "holds_work" or bool(codes & _WORK_CODES)
+    mine = "not_ours" not in codes and it.get("state") != "not_ours"
+    path = plain_path(it.get("path") or "")
+    if work and not mine:
+        return "%s isn't MindFlock's, and it holds work:" % path
+    if work:
+        return "%s holds work:" % path
+    if not mine:
+        return "%s isn't MindFlock's:" % path
+    return "%s doesn't go by itself yet:" % path
+
+
+#: Blocker codes that mean work is in the folder (worktree_gc BLOCKERS).
+_WORK_CODES = frozenset(
+    ("uncommitted", "untracked", "unpushed_commits", "stash", "ignored_files")
+)
+
+
 def _nothing_moved() -> str:
     """The refusal line; without a terminal the question could not be asked,
     so it says how to go ahead (as `mindflock leftovers trash` does)."""
@@ -600,7 +670,7 @@ def _remove_unchecked(be, args, it: dict) -> int:
         if not args.yes and not _confirm(
             "Move %s to Left over (%s files, %s, %s that look like work)?"
             % (
-                it.get("name") or it.get("path"),
+                it.get("name") or plain_path(it.get("path") or ""),
                 facts.get("files", 0),
                 human(facts.get("bytes")),
                 facts.get("work_files", 0),
@@ -616,7 +686,7 @@ def _remove_unchecked(be, args, it: dict) -> int:
     print(
         "moved %s to Left over (%s files, %s); Put back there returns it, "
         "Move to Trash sends it to your Trash"
-        % (it.get("path"), d.get("files", 0), human(d.get("bytes")))
+        % (plain_path(it.get("path") or ""), d.get("files", 0), human(d.get("bytes")))
     )
     return 0
 
@@ -662,11 +732,16 @@ def cmd_clean(args: argparse.Namespace) -> int:
     if args.collect:
         res = be.collect()
         for r in res.get("removed") or []:
-            print("moved    %s  (%s)" % (r.get("path"), human(r.get("freed_bytes"))))
+            print(
+                "moved    %s  (%s)"
+                % (plain_path(r.get("path") or ""), human(r.get("freed_bytes")))
+            )
         for b in res.get("branches_deleted") or []:
             print("deleted merged branch %s" % b)
         for s in res.get("skipped") or []:
-            print("kept     %s  — %s" % (s.get("path"), s.get("reason")))
+            print(
+                "kept     %s  — %s" % (plain_path(s.get("path") or ""), s.get("reason"))
+            )
         print(collect_line(len(res.get("removed") or []), res.get("freed_bytes")))
         return 0
     prog = _Progress(sys.stderr.isatty())
@@ -689,7 +764,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
                 print(
                     "%s can be checked: %s"
                     % (
-                        it.get("path"),
+                        plain_path(it.get("path") or ""),
                         it.get("safe_reason") or "; ".join(it.get("kept") or []),
                     )
                 )
@@ -707,7 +782,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
             return _remove_unchecked(be, args, it)
         confirm = bool(args.yes)
         if not it.get("safe") and not confirm:
-            print("%s holds work or isn't MindFlock's:" % it.get("path"))
+            print(_refusal_head(it))
             for why in it.get("kept") or []:
                 print("  - " + why)
             print(
@@ -721,7 +796,7 @@ def cmd_clean(args: argparse.Namespace) -> int:
         if not res.get("ok"):
             print("error: %s" % (res.get("error") or "not moved"), file=sys.stderr)
             return 1
-        print("moved %s to Left over" % it.get("path"))
+        print("moved %s to Left over" % plain_path(it.get("path") or ""))
         print("Put back there returns it; Move to Trash sends it to your Trash.")
         if res.get("branch_deleted"):
             print("deleted merged branch %s" % res["branch_deleted"])
