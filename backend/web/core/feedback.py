@@ -81,8 +81,11 @@ class FeedbackError(ValueError):
 #: A URL's userinfo (``https://user:pass@host``, ``https://oauth2:glpat-…@``,
 #: a bare token ``https://ghp_…@github.com``): the scheme stays, the
 #: credentials go. A short name with no password (``ssh://git@host``) stays.
+#: The scheme is at most 64 characters (the longest registered one is under
+#: 40): unbounded, every word boundary in a long ``a-b-c-…`` run scanned to
+#: its end, so the cost grew with the square of the report's length.
 _URL_USERINFO_RE = re.compile(
-    r"(?i)\b([a-z][a-z0-9+.\-]*://)([^\s/@:]+:[^\s/@]*|[^\s/@:]{20,})@"
+    r"(?i)\b([a-z][a-z0-9+.\-]{0,63}://)([^\s/@:]+:[^\s/@]*|[^\s/@:]{20,})@"
 )
 #: An ``Authorization:`` header, whatever its scheme (Basic, Bearer, …):
 #: the header and scheme stay.
@@ -105,9 +108,13 @@ _DASH_P_RE = re.compile(
     r"(['\"]?)[^\s'\"]+\2"
 )
 #: ``password=…`` / ``secret: …`` / ``"password": "…"`` — any length: a short
-#: password is still one, and a quoted one may hold spaces.
+#: password is still one, and a quoted one may hold spaces. The name is
+#: one run of name characters holding one of the words: the lookahead finds
+#: the word, then the run is taken whole, with no way back into it (a long
+#: ``passwordpassword…`` run was otherwise retried at every copy of the
+#: word, each time to its end: the square of its length).
 _PASSWORD_VALUE_RE = re.compile(
-    r"(?i)\b([A-Z0-9_]*(?:secret|password|passwd)[A-Z0-9_]*)"
+    r"(?i)\b(?=[A-Z0-9_]*?(?:secret|password|passwd))([A-Z0-9_]++)"
     r"(\\?['\"]?\s*[=:]\s*)(?!\\?['\"]?\[removed\])"
     r"(?:\\?\"[^\"\n]+\"|\\?'[^'\n]+'|[^\s'\"]+)"
 )

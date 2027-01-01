@@ -29,6 +29,7 @@ from backend.web.core import (
     remote,
     tailnet_trust,
 )
+from tests._timing import calibration_ms, cheapest
 from tests.unit.test_configure_guard import (  # noqa: F401 — fixtures
     LOOPBACK,
     TAILNET,
@@ -646,7 +647,22 @@ def test_a_quoted_cookie_header_is_removed():
     + ["cookie", "authorization: ", "token ", "eyJa.", "://a:", "a=", "' ", "SG.", "/"],
 )
 def test_a_long_report_is_cleaned_at_once(seed):
-    text = (seed * 20000)[:20000]
-    began = time.process_time()
-    feedback.scrub(text)
-    assert time.process_time() - began < 2
+    """Cleaning a report costs in step with its length, never its square:
+    four times the characters cost about four times as much, where a pattern
+    that rescans to the end from every start costs sixteen. Both lengths are
+    timed on this process's CPU clock, the cheapest of three runs each, so a
+    slow or busy machine, slower at both, cannot fail the ratio. The long one
+    is also a small share of the calibration loop (tests/_timing.py), taken
+    before and after, the slower, as test_router_scale does."""
+    short, long_ = (seed * 10000)[:10000], (seed * 40000)[:40000]
+    feedback.scrub(long_)  # compiled and warm
+    calib = calibration_ms(runs=3)
+    t1 = cheapest(lambda: feedback.scrub(short))
+    t4 = cheapest(lambda: feedback.scrub(long_))
+    calib = max(calib, calibration_ms(runs=3))
+    # 4 is linear, 16 the square. The slack, a tenth of the loop (about
+    # 3 ms), keeps a seed cleaned in well under a millisecond from reading
+    # clock noise as growth.
+    assert t4 < 8 * t1 + calib / 10000, (t1, t4, calib)
+    # About 18 ms at most on a loop of 31 ms; the square was over 2 s.
+    assert t4 * 1000 < 10 * calib, (t4, calib)

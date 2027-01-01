@@ -141,9 +141,8 @@ def reclaim_for_branch(
         return ""
     if log.InfoLog is not None:
         log.InfoLog.Printf(
-            "moved the closed folder %s (branch %s, no live session) to the "
-            "holding folder so the run can use its branch; Left over > Put "
-            "away puts it back",
+            "moved the closed folder %s (branch %s, no live session) to Left "
+            "over so the run can use its branch; Put back there returns it",
             held_at,
             branch_name,
         )

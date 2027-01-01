@@ -30,9 +30,10 @@ WIDTH = 80
 TRASH_TIMEOUT_S = 600.0
 
 K_NONE = (
-    "Nothing is put away. When a session is deleted, or Left over or "
-    "`mindflock clean` moves a folder, it is listed here, whole."
+    "Nothing is put away. A folder is listed here, whole, when a session "
+    "is deleted, or when `mindflock clean` or Left over moves it."
 )
+K_ID = "the ID the list shows, the folder's name, or the full id"
 K_HOW = (
     "Put back:      mindflock leftovers put-back ID\n"
     "Move to Trash: mindflock leftovers trash ID"
@@ -49,9 +50,9 @@ def add_parser(sub, server_opts, server_opts_nested) -> None:
         parents=[server_opts],
         help="list the folders MindFlock put away; put one back or move it to the Trash",
         description=(
-            "Left over's Put away: the folders MindFlock moved whole into its "
-            "holding folder (a deleted session's, one `mindflock clean` took, "
-            "one Left over put away), with their size and age. MindFlock "
+            "The folders MindFlock moved whole to Left over (a deleted "
+            "session's, one `mindflock clean` took, one put away there), with "
+            "their size and age: the app lists them under Put away. MindFlock "
             "deletes nothing: put-back moves a folder back to where it was, "
             "and trash sends it to your Trash, where you can still get it "
             "back; it leaves the disk when you empty the Trash. ID is the one "
@@ -73,13 +74,13 @@ def add_parser(sub, server_opts, server_opts_nested) -> None:
         parents=[server_opts_nested],
         help="move folders back to where they were",
     )
-    pb.add_argument("ids", nargs="+", metavar="ID")
+    pb.add_argument("ids", nargs="+", metavar="ID", help=K_ID)
     tr = lsub.add_parser(
         "trash",
         parents=[server_opts_nested],
         help="move folders to your Trash (asks first)",
     )
-    tr.add_argument("ids", nargs="+", metavar="ID")
+    tr.add_argument("ids", nargs="+", metavar="ID", help=K_ID)
     tr.add_argument(
         "--yes", "-y", action="store_true", help="don't ask first (for scripts)"
     )
@@ -157,7 +158,7 @@ def render(held: dict, now: Optional[float] = None) -> str:
     now = _clock() if now is None else now
     items = held.get("items") or []
     if not items:
-        return K_NONE
+        return textwrap.fill(K_NONE, WIDTH)
     n = len(items)
     out = [
         "Put away: %d folder%s, %s."
