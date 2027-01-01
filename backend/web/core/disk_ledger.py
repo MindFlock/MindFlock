@@ -1288,7 +1288,7 @@ def remove(item: dict) -> str:
     # A working folder (a temp clone) is moved to the holding folder
     # there, never deleted: Put back brings it back, Move to Trash sends it to the Trash.
     return removals.remove(
-        path, "Disk cleanup: an agent's leftover (%s)" % kind, kind="cleared"
+        path, "Disk cleanup: an agent's leftover (%s)" % kind, kind=gc.HOLD_KIND.get()
     )
 
 

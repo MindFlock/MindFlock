@@ -53,6 +53,7 @@ pile has built up. ``off`` does nothing. Off under pytest and with
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as _dt
 import hashlib
 import json
@@ -974,8 +975,26 @@ def _collect_ledger(srv, items: List[dict], cfg: dict, limit: int) -> dict:
     return {"removed": removed, "skipped": skipped, "freed_bytes": freed}
 
 
+@contextlib.contextmanager
+def _asked(by: str, via: str):
+    """Who asked, for the words of each folder put away meanwhile
+    (``worktree_gc.HOLD_KIND``): the background pass, ``mindflock clean``
+    (``via="cli"``) or Disk cleanup's buttons."""
+    kind = "auto" if by == "auto" else ("clean_cli" if via == "cli" else "cleared")
+    token = gc.HOLD_KIND.set(kind)
+    try:
+        yield
+    finally:
+        gc.HOLD_KIND.reset(token)
+
+
 def collect_now(
-    srv=None, *, limit: Optional[int] = None, log=None, by: str = "person"
+    srv=None,
+    *,
+    limit: Optional[int] = None,
+    log=None,
+    by: str = "person",
+    via: str = "app",
 ) -> dict:
     """Scan, then remove every safe item (each re-checked right before):
     worktrees and clones (:func:`worktree_gc.collect`), then the agents'
@@ -983,8 +1002,8 @@ def collect_now(
     Every removal goes into the ledger's log (``by``: ``auto`` for the
     background pass, ``person`` for the button). Blocking. Returns
     :func:`worktree_gc.collect`'s result plus ``tidied`` and
-    ``registry_pruned``."""
-    with _remove_lock:
+    ``registry_pruned``. ``via``: ``cli`` for ``mindflock clean``."""
+    with _remove_lock, _asked(by, via):
         cfg = settings()
         rep = scan(srv)
         usage = build_usage(srv, after_days=cfg["after_days"])
@@ -1138,7 +1157,12 @@ def inspect_item(srv, item_id: str) -> dict:
 
 
 def remove_item(
-    srv, item_id: str, *, confirm: bool, even_unchecked: bool = False
+    srv,
+    item_id: str,
+    *,
+    confirm: bool,
+    even_unchecked: bool = False,
+    via: str = "app",
 ) -> dict:
     """Remove the item ``item_id`` of the last report on a person's request
     (see :func:`worktree_gc.remove_one`; ``even_unchecked``: delete a
@@ -1151,7 +1175,7 @@ def remove_item(
             "missing": True,
             "error": "Not in the current list; refresh it.",
         }
-    with _remove_lock:
+    with _remove_lock, _asked("person", via):
         cfg = settings()
         usage = build_usage(srv, after_days=cfg["after_days"])
         try:

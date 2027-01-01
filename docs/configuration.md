@@ -802,7 +802,8 @@ told, the folder goes back by the same rename), its HEAD is detached at the
 same commit so its branch is free, and a pin (`refs/mindflock/held/<id>`)
 holds that commit. Left over lists the holding folder as one more group,
 **Put away · N folders · X GB**: **Put back** per row (the rename back, git
-repaired, HEAD back on its branch when the branch is free and unmoved;
+repaired, HEAD back on its branch when the branch is free and unmoved, the
+branch made again at the same commit when it was deleted meanwhile;
 Reopen does the same) and **Move all to Trash** for all, or **Move to
 Trash** per row under More — asked first, owner-only (`POST
 /api/leftovers/empty`). MindFlock never deletes a person's folder: Move to

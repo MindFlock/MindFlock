@@ -85,11 +85,14 @@ async def get_cleanup(refresh: int = 0, fetch: int = 1, size: int = 1) -> JSONRe
 
 
 @router.post("/api/cleanup/collect")
-async def post_cleanup_collect(request: Request) -> JSONResponse:
+async def post_cleanup_collect(
+    request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
     if not await _owner(request):
         return _refused()
     srv = _server()
-    res = await asyncio.to_thread(_driver.collect_now, srv)
+    via = "cli" if isinstance(payload, dict) and payload.get("via") == "cli" else "app"
+    res = await asyncio.to_thread(_driver.collect_now, srv, via=via)
     return JSONResponse({"ok": True, **res})
 
 
@@ -121,6 +124,7 @@ async def post_cleanup_remove(
         item_id,
         confirm=bool(body.get("confirm")),
         even_unchecked=body.get("even_unchecked") is True,
+        via="cli" if body.get("via") == "cli" else "app",
     )
     if res.get("missing"):
         return JSONResponse(res, status_code=404)

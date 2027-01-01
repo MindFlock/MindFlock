@@ -102,6 +102,7 @@ from __future__ import annotations
 import base64
 import concurrent.futures
 import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -3216,6 +3217,15 @@ def _delete_branch(repo: str, branch: str, head: str) -> bool:
     return True
 
 
+#: Who asked for a Disk cleanup move, as the held list names it
+#: (``holding.WHY``): ``cleared`` (Disk cleanup's buttons), ``auto`` (its
+#: background pass), ``clean_cli`` (``mindflock clean``). The driver sets it
+#: around a collect or a remove (``worktree_gc_driver._asked``).
+HOLD_KIND: "contextvars.ContextVar[str]" = contextvars.ContextVar(
+    "hold_kind", default="cleared"
+)
+
+
 def _hold(item: dict, why: str) -> str:
     """1.0: Disk cleanup's Remove and Clear MOVE the folder whole into the
     holding folder (``core/holding.py``: one rename, git told where a
@@ -3228,7 +3238,7 @@ def _hold(item: dict, why: str) -> str:
         item["path"],
         why,
         repo=repo,
-        kind="cleared",
+        kind=HOLD_KIND.get(),
         size=(
             item.get("free_bytes")
             if item.get("free_bytes") is not None

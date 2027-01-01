@@ -16,7 +16,10 @@ where it is (``git worktree repair``), its HEAD is detached at the same
 commit (so its branch is free for a new session, and a branch delete is
 not refused) and a pin (``refs/mindflock/held/<id>``) holds that commit.
 **Put back** renames it back, tells git, and puts HEAD back on its branch
-when the branch still points at that commit and no other worktree has it.
+when the branch still points at that commit and no other worktree has it;
+a branch deleted meanwhile (a Delete drops a merged or pushed one) is made
+again at that commit first. Otherwise its note says why it stays on its
+commit and names a free branch to make there.
 
 **Move to Trash** (the owner, after judge 12): MindFlock never destroys a
 person's folder. The owner's press (one folder or all) moves a held folder
@@ -106,7 +109,9 @@ WHY = {
     "removed": "You pressed Remove",
     "put_away": "You put it away",
     "deleted": "Its session was deleted",
-    "cleared": "Cleared in Disk cleanup",
+    "cleared": "Put away from Disk cleanup",
+    "clean_cli": "Put away by mindflock clean",
+    "recent": "Put away from Recently closed",
     "launch": "A new session needed its branch",
     "auto": "Tidied up by itself",
     "copy": "A kept copy you deleted",
@@ -3661,6 +3666,43 @@ def _keep_tip(repo: str, branch: str, path: str) -> str:
         return "the tip of %s couldn't be pinned for its held folder" % branch
 
 
+#: Put back's notes on HEAD (the result line says them after "is back in").
+K_BRANCH_GONE = "its branch %s is gone"
+K_BRANCH_REMADE = "Its branch %s was gone, so it is made again at the same commit."
+K_ON_BRANCH = "On its branch %s again."
+K_ON_ITS_COMMIT = (
+    "It is back on its commit, not on a branch: %s. To carry on there on a "
+    "branch of its own: git switch -c %s"
+)
+
+
+def _remake_branch(repo: str, branch: str, head: str) -> bool:
+    """``branch`` made again at ``head`` (only if no branch has that name:
+    the empty old value makes git refuse otherwise) → whether it was."""
+    cp = _git(
+        repo,
+        "update-ref",
+        "-m",
+        "MindFlock: put back, its branch made again",
+        "refs/heads/" + branch,
+        head,
+        "",
+    )
+    return cp.returncode == 0
+
+
+def _free_branch(repo: str, branch: str) -> str:
+    """A name for a new branch there that no branch has: ``<branch>-2``,
+    ``-3``, … (the one Put back's note tells the person to make)."""
+    for n in range(2, 100):
+        name = "%s-%d" % (branch, n)
+        if not (
+            gc._out(repo, "rev-parse", "--verify", "-q", "refs/heads/" + name) or ""
+        ).strip():
+            return name
+    return "<a new name>"
+
+
 def _branch_free(repo: str, branch: str, head: str, back_at: str) -> str:
     """Why HEAD can't go back on ``branch`` ("" = it can): the branch must
     point at the very commit, and no other worktree may have it."""
@@ -3668,7 +3710,7 @@ def _branch_free(repo: str, branch: str, head: str, back_at: str) -> str:
         gc._out(repo, "rev-parse", "--verify", "-q", "refs/heads/" + branch) or ""
     ).strip()
     if not tip:
-        return "its branch %s is gone" % branch
+        return K_BRANCH_GONE % branch
     if tip != head:
         return "its branch %s has moved on" % branch
     cp = _git(repo, "worktree", "list", "--porcelain")
@@ -3763,9 +3805,17 @@ def _put_back(hid: str) -> Tuple[str, str]:
         if not (branch and head):
             continue
         why = _branch_free(git_at, branch, head, at)
+        remade = False
+        if why == K_BRANCH_GONE % branch and _remake_branch(git_at, branch, head):
+            # Deleted since (a Delete drops a merged or pushed branch): made
+            # again at the very commit, so the folder is as it was.
+            notes.append(K_BRANCH_REMADE % branch)
+            why, remade = "", True
         if why:
-            notes.append("It is back on its commit, not on a branch: %s." % why)
+            notes.append(K_ON_ITS_COMMIT % (why, _free_branch(git_at, branch)))
         else:
+            if at == dst and not remade:
+                notes.append(K_ON_BRANCH % branch)
             _git(
                 at,
                 "symbolic-ref",

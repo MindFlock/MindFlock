@@ -129,8 +129,9 @@ def test_a_folder_on_its_branch_comes_back_on_its_branch(env):
     assert rec["detached_from"] == "u/w1"
     listed = git(env["repo"], "worktree", "list", "--porcelain").splitlines()
     assert "branch refs/heads/u/w1" not in listed
-    holding.put_back(rec["id"])
+    _back, note = holding.put_back(rec["id"])
     assert git(path, "symbolic-ref", "HEAD") == "refs/heads/u/w1"
+    assert note == "On its branch u/w1 again."
     assert open(os.path.join(path, "draft.txt")).read() == "draft\n"
 
 
@@ -604,6 +605,54 @@ def test_a_branch_checked_out_elsewhere_meanwhile_stays_detached_on_put_back(env
         == 1
     )
     assert git(path, "rev-parse", "HEAD") == head
+    # ... and the note says what to do next, with a name no branch has.
+    assert note.endswith(
+        "To carry on there on a branch of its own: git switch -c u/w1-2"
+    )
+
+
+def _detached(path):
+    return (
+        subprocess.run(
+            ["git", "-C", path, "symbolic-ref", "-q", "HEAD"], capture_output=True
+        ).returncode
+        == 1
+    )
+
+
+def test_a_branch_deleted_meanwhile_is_made_again_on_put_back(env):
+    # Delete drops a merged or pushed branch (its commit stays pinned): Put
+    # back makes it again at the same commit, so the folder is as it was.
+    entry, path = closed(env, "w1")
+    head = git(path, "rev-parse", "HEAD")
+    assert ft.tidy(entry, usage(env), person=True)["ok"]
+    rec = holding.find(path)
+    git(env["repo"], "branch", "-D", "u/w1")
+    _back, note = holding.put_back(rec["id"])
+    assert git(path, "symbolic-ref", "HEAD") == "refs/heads/u/w1"
+    assert git(env["repo"], "rev-parse", "refs/heads/u/w1") == head
+    assert note == "Its branch u/w1 was gone, so it is made again at the same commit."
+
+
+def test_a_branch_that_moved_on_is_left_alone_and_a_free_name_offered(env):
+    entry, path = closed(env, "w1")
+    head = git(path, "rev-parse", "HEAD")
+    assert ft.tidy(entry, usage(env), person=True)["ok"]
+    rec = holding.find(path)
+    # Someone carried on on the branch meanwhile; -2 is taken too.
+    other = os.path.join(env["root"], "u", "other")
+    git(env["repo"], "worktree", "add", "-q", other, "u/w1")
+    git(other, "commit", "-q", "--allow-empty", "-m", "more")
+    git(env["repo"], "worktree", "remove", other)
+    moved = git(env["repo"], "rev-parse", "refs/heads/u/w1")
+    git(env["repo"], "branch", "u/w1-2", head)
+    _back, note = holding.put_back(rec["id"])
+    assert _detached(path) and git(path, "rev-parse", "HEAD") == head
+    assert git(env["repo"], "rev-parse", "refs/heads/u/w1") == moved  # untouched
+    assert note == (
+        "It is back on its commit, not on a branch: its branch u/w1 has moved "
+        "on. To carry on there on a branch of its own: git switch -c u/w1-3"
+    )
 
 
 # ------------------------------------------------------------- the readings

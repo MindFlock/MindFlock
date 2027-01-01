@@ -116,7 +116,10 @@ def test_remove_yes_moves_the_work_whole_and_says_where(setup, capsys):
     assert not setup["wip"].exists()
     assert "moved %s to Left over" % setup["wip"] in out
     assert "to Left over" in out and "Put back there returns it" in out
-    held = holding.find(str(setup["wip"]))["folder"]
+    rec = holding.find(str(setup["wip"]))
+    # Left over says who moved it: this command, not Disk cleanup.
+    assert holding.WHY[rec["kind"]] == "Put away by mindflock clean"
+    held = rec["folder"]
     assert any(
         "unsaved idea" in open(os.path.join(d, f), errors="replace").read()
         for d, _s, fs in os.walk(held)
@@ -422,3 +425,21 @@ def test_the_table_says_the_age_once(monkeypatch):
     out = cli_clean.render_table(rep)
     assert "today" in out and "used just now" not in out
     assert "1 untracked file; used in the last 14 days" in out
+
+
+def test_through_the_server_it_says_the_command_asked(monkeypatch):
+    # The server can't tell `mindflock clean` from Disk cleanup's buttons
+    # unless it is told: both calls say so.
+    sent = []
+    monkeypatch.setattr(
+        cli_clean.client,
+        "post",
+        lambda base, path, body, timeout=None: sent.append((path, body)) or {},
+    )
+    be = cli_clean._Server("http://127.0.0.1:1")
+    be.collect()
+    be.remove("i1", True)
+    assert sent == [
+        ("/api/cleanup/collect", {"via": "cli"}),
+        ("/api/cleanup/remove", {"id": "i1", "confirm": True, "via": "cli"}),
+    ]
