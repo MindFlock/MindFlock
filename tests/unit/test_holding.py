@@ -791,3 +791,67 @@ def test_a_reopen_that_waited_while_the_folder_moved_puts_it_back(env, monkeypat
     assert ft.bring_back(entry, prepare=False) is True
     assert snapshot(path) == before
     assert holding.held() == []
+
+
+# ------------------------------------------------ Put back and its Delete
+
+
+def _a_delete_running(monkeypatch, title):
+    """A Delete's teardown of ``title`` still running (session_teardown keeps
+    it in ENDING until it is done, its ``finished`` event then set)."""
+    import threading
+    from types import SimpleNamespace
+
+    from backend.session import tmux
+    from backend.web.core import session_teardown as td
+
+    rec = SimpleNamespace(finished=threading.Event())
+    name = tmux.to_mindflock_tmux_name(title)
+    monkeypatch.setitem(td.ENDING, name, rec)
+
+    def done():
+        td.ENDING.pop(name, None)
+        rec.finished.set()
+
+    return done
+
+
+def test_put_back_waits_for_the_delete_that_put_the_folder_away(env, monkeypatch):
+    # The Delete put the folder away and is still stopping the session: a
+    # Put back now would be moved away again by the rest of the teardown.
+    import threading
+
+    entry, path = closed(env, "w1")
+    write(os.path.join(path, "notes.txt"), "half a thought\n")
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="deleted")
+    assert rec and not err, err
+    done = _a_delete_running(monkeypatch, "w1")
+    timer = threading.Timer(0.5, done)
+    timer.start()
+    try:
+        back, _note = holding.put_back(rec["id"])
+    finally:
+        timer.cancel()
+    assert back == path and os.path.isfile(os.path.join(path, "notes.txt"))
+
+
+def test_put_back_refuses_while_the_delete_is_still_running(env, monkeypatch):
+    entry, path = closed(env, "w1")
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="deleted")
+    assert rec and not err, err
+    _a_delete_running(monkeypatch, "w1")
+    monkeypatch.setattr(holding, "DELETE_WAIT_S", 0.2)
+    with pytest.raises(ValueError, match="still being deleted"):
+        holding.put_back(rec["id"])
+    assert holding.find(path) and not os.path.exists(path)  # nothing changed
+
+
+def test_only_a_deleted_sessions_folder_waits(env, monkeypatch):
+    # Another session called w1 being deleted says nothing about a folder
+    # the person put away themselves.
+    entry, path = closed(env, "w1")
+    rec, err = holding.put(path, "t", repo=env["repo"], title="w1", kind="put_away")
+    assert rec and not err, err
+    _a_delete_running(monkeypatch, "w1")
+    monkeypatch.setattr(holding, "DELETE_WAIT_S", 0.2)
+    assert holding.put_back(rec["id"])[0] == path
