@@ -137,6 +137,8 @@ def shell_tab(scratch_tmux, tmp_path, request):
     kind = request.param
     if kind == "fish" and not shutil.which("fish"):
         pytest.skip("fish is not installed on this machine")
+    if kind.startswith("zsh") and not shutil.which("zsh"):
+        pytest.skip("zsh is not installed on this machine")
     t = scratch_tmux
     tag = uuid.uuid4().hex[:6]
     d = str(tmp_path)
@@ -261,10 +263,13 @@ def test_a_background_sleep_is_named(shell_tab):
 def test_vim_open_is_named(shell_tab):
     if not shutil.which("vim"):
         pytest.skip("vim is not installed")
+    # Named by its program file, as every program is: vim on a Mac, vim.basic
+    # on Debian and Ubuntu (vim there is a link to it); an editor either way.
+    want = os.path.basename(os.path.realpath(shutil.which("vim")))
     shell_tab["typed"]("vim -u NONE -N")
-    got = _programs(shell_tab["name"], ["vim"])
+    got = _programs(shell_tab["name"], [want])
     shell_tab["t"]["started"].extend(r["pid"] for r in got["running"])
-    assert _busy(shell_tab["name"])["programs"] == ["vim"]
+    assert _busy(shell_tab["name"])["programs"] == [want]
 
 
 @pytest.mark.parametrize("shell_tab", ALL, indirect=True)

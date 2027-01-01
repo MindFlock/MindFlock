@@ -254,22 +254,22 @@ LISTEN_C = (
 
 def _program_named(base: str, name: str, *, listen: bool = False) -> str:
     """A program that sleeps (``listen``: on a port of its own, as a database
-    does), whose program name is ``name``. macOS kills a copied system
-    binary (code signing), so there it is compiled."""
+    does), whose program name is ``name``. Compiled everywhere: macOS kills
+    a copied system binary (code signing), and a copied ``sleep`` on Linux
+    may be a multi-call coreutils (Ubuntu 26.04's) that, named ``vim``, exits
+    at once."""
     dst = os.path.join(base, name)
     if listen:
         if not shutil.which("cc"):
             pytest.skip("no C compiler to make a stand-in server")
         write(dst + ".c", LISTEN_C)
         subprocess.run(["cc", "-o", dst, dst + ".c"], check=True, capture_output=True)
-    elif sys.platform == "darwin":
+    else:
         if not shutil.which("cc"):
             pytest.skip("no C compiler to make a stand-in program")
         src = dst + ".c"
         write(src, "#include <unistd.h>\nint main(void){sleep(300);return 0;}\n")
         subprocess.run(["cc", "-o", dst, src], check=True, capture_output=True)
-    else:
-        shutil.copyfile(shutil.which("sleep"), dst)
     os.chmod(dst, 0o755)
     return dst
 
