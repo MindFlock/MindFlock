@@ -3758,11 +3758,39 @@ def put_back(hid: str) -> Tuple[str, str]:
     is told where it is (and where each worktree nested in it is), and HEAD
     goes back on its branch when it can (else the note says why it stays on
     its commit, detached)."""
+    _after_its_delete(hid)
     try:
         with _lock:
             return _put_back(hid)
     except LockError as exc:
         raise ValueError(str(exc)) from exc
+
+
+#: How long Put back waits for the Delete that put the folder away to finish.
+DELETE_WAIT_S = 60.0
+K_STILL_DELETING = (
+    "its session is still being deleted (the agent is being stopped): Put "
+    "back again in a moment"
+)
+
+
+def _after_its_delete(hid: str) -> None:
+    """A Delete puts the folder away first, then stops the session
+    (``inst.Kill``) and, for the /cleanup route, moves whatever is at the
+    folder's path once more (session_teardown ``_wipe``). A Put back in
+    between came back only to be moved again. So a folder a Delete put away
+    waits for that teardown to finish; still running after
+    :data:`DELETE_WAIT_S` → ValueError, nothing changed."""
+    rec = read(hid)
+    title = str((rec or {}).get("title") or "")
+    if not rec or rec.get("kind") != "deleted" or not title:
+        return
+    from backend.web.core import session_teardown
+
+    if session_teardown.pending(title) and not session_teardown.wait(
+        title, timeout=DELETE_WAIT_S
+    ):
+        raise ValueError(K_STILL_DELETING)
 
 
 def _put_back(hid: str) -> Tuple[str, str]:
