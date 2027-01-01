@@ -214,7 +214,7 @@ def _remove_worktree_path(folder: str, repo_path: str = "") -> bool:
         real,
         "an unused workspace the person removed",
         repo=repo_path or "",
-        kind="cleared",
+        kind="recent",
     )
     if err:
         return False

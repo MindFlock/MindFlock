@@ -464,11 +464,14 @@ class _Server:
 
     def collect(self) -> dict:
         return client.post(
-            self.base, "/api/cleanup/collect", {}, timeout=COLLECT_TIMEOUT_S
+            self.base,
+            "/api/cleanup/collect",
+            {"via": "cli"},  # Left over says `mindflock clean` moved them
+            timeout=COLLECT_TIMEOUT_S,
         )
 
     def remove(self, item_id: str, confirm: bool, even_unchecked: bool = False) -> dict:
-        body = {"id": item_id, "confirm": confirm}
+        body = {"id": item_id, "confirm": confirm, "via": "cli"}
         if even_unchecked:
             body["even_unchecked"] = True
         try:
@@ -521,11 +524,11 @@ class _Local:
         return rep
 
     def collect(self) -> dict:
-        return self.drv.collect_now(None)
+        return self.drv.collect_now(None, via="cli")
 
     def remove(self, item_id: str, confirm: bool, even_unchecked: bool = False) -> dict:
         return self.drv.remove_item(
-            None, item_id, confirm=confirm, even_unchecked=even_unchecked
+            None, item_id, confirm=confirm, even_unchecked=even_unchecked, via="cli"
         )
 
     def inspect(self, item_id: str) -> dict:

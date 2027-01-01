@@ -382,7 +382,9 @@ def test_the_workspaces_sweep_moves(env, deep_trace, monkeypatch):
     monkeypatch.setattr(ws, "_remove_trust_entry", lambda p: None)
     assert ws._remove_worktree_path(path, env["repo"])
     assert _deleted_in_place(deep_trace, path) == []
-    _held_intact(path, before)
+    rec = _held_intact(path, before)
+    # Left over says where it was put away from.
+    assert holding.WHY[rec["kind"]] == "Put away from Recently closed"
 
 
 def test_the_door_moves_anything_and_deletes_only_what_it_proves_its_own(

@@ -319,7 +319,7 @@ def test_removing_and_configuring_is_owner_only(monkeypatch):
     monkeypatch.setattr(
         drv,
         "collect_now",
-        lambda srv: {
+        lambda srv, via="app": {
             "removed": [],
             "skipped": [],
             "branches_deleted": [],
@@ -341,7 +341,7 @@ def test_remove_route_maps_outcomes_to_status_codes(monkeypatch):
     monkeypatch.setattr(
         drv,
         "remove_item",
-        lambda srv, item_id, confirm, even_unchecked=False: dict(
+        lambda srv, item_id, confirm, even_unchecked=False, via="app": dict(
             out[item_id], confirm=confirm, even_unchecked=even_unchecked
         ),
     )
@@ -432,3 +432,53 @@ def test_the_notice_says_moved_never_removed():
     assert text.startswith("12 leftovers (31.0 GB) can go safely to Left over")
     assert "Nothing is deleted" in text and "empty it" in text
     assert "removed" not in text and "freed" not in text
+
+
+@pytest.mark.parametrize(
+    "by,via,kind",
+    [
+        ("person", "app", "cleared"),
+        ("person", "cli", "clean_cli"),
+        ("auto", "app", "auto"),
+        ("auto", "cli", "auto"),
+    ],
+)
+def test_a_folder_put_away_says_who_asked(by, via, kind):
+    from backend.web.core import holding
+
+    assert gc.HOLD_KIND.get() == "cleared"
+    with drv._asked(by, via):
+        assert gc.HOLD_KIND.get() == kind
+    assert gc.HOLD_KIND.get() == "cleared"
+    assert holding.WHY[kind] in (
+        "Put away from Disk cleanup",
+        "Put away by mindflock clean",
+        "Tidied up by itself",
+    )
+
+
+def test_the_routes_pass_on_that_the_command_asked(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        drv,
+        "collect_now",
+        lambda srv, via="app": seen.append(("collect", via)) or {"removed": []},
+    )
+    monkeypatch.setattr(
+        drv,
+        "remove_item",
+        lambda srv, item_id, confirm, even_unchecked=False, via="app": seen.append(
+            ("remove", via)
+        )
+        or {"ok": True},
+    )
+    local_client.post("/api/cleanup/collect", json={"via": "cli"})
+    local_client.post("/api/cleanup/collect", json={})
+    local_client.post("/api/cleanup/remove", json={"id": "x", "via": "cli"})
+    local_client.post("/api/cleanup/remove", json={"id": "x", "via": "other"})
+    assert seen == [
+        ("collect", "cli"),
+        ("collect", "app"),
+        ("remove", "cli"),
+        ("remove", "app"),
+    ]

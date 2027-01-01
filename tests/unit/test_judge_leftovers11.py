@@ -54,8 +54,8 @@ def _worktree(env, name, branch):
 
 
 def test_empty_count_names_a_commit_an_adopted_kept_pin_holds(env):
-    """A folder put away, its branch deleted, put back (its commit on no
-    branch: Put back keeps the pin, the list names it), worked on, put away
+    """A folder put away, its branch moved elsewhere, put back (its commit on
+    no branch: Put back keeps the pin, the list names it), worked on, put away
     again. The new record adopts the kept pin (``_adopt_kept_pins``) and
     Empty deletes it — but the dialog's count (``only_here``) excludes only
     ``refs/mindflock/held/<new id>*``, so the adopted pin
@@ -68,9 +68,11 @@ def test_empty_count_names_a_commit_an_adopted_kept_pin_holds(env):
 
     rec1, err = holding.put(w, "judge 11: put away", repo=repo, kind="put_away")
     assert rec1 and not err, err
-    # The branch is deleted while the folder is held (the person, or a
-    # launch that needed the name once a pin held its tip).
-    git(repo, "branch", "-D", "u/adopt")
+    # The branch moves elsewhere while the folder is held (the person, or a
+    # launch that reused the name once a pin held its tip). A branch deleted
+    # meanwhile is made again by Put back (and holds the commit); one that
+    # moved on is left alone, so the folder comes back on its commit.
+    git(repo, "branch", "-f", "u/adopt", c1 + "~1")
     holding.put_back(rec1["id"])
     kept = [p for p in holding.kept_pins() if p["sha"] == c1]
     assert kept, "Put back keeps the pin of a commit on no branch"
